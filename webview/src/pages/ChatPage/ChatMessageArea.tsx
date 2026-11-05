@@ -6,6 +6,7 @@ import { groupStepRuns } from './groupStepRuns';
 import { StepGroup } from './StepGroup';
 import { ProjectSelectorPage } from '@/pages/ProjectSelectorPage';
 import { useSessionContext } from '../../contexts/SessionContext';
+import { useSessionParentState } from '@/hooks/useSessionParent';
 import { useChatStreamContext } from '../../contexts/ChatStreamContext';
 import { StreamErrorBanner } from './StreamErrorBanner';
 import './streaming.css';
@@ -87,7 +88,11 @@ export function ChatMessageArea(props: Props) {
   const catalog = useCliConfigOrNull();
   const canNativeRewind = currentSessionHarness === 'native' && catalog?.controlResponse?.response.response.capabilities?.rewind === true;
   const openNativeCheckpoint = useCallback((messageId: string, onUndone?: (restored?: boolean) => void, mode?: 'undo' | 'regenerate') => setCheckpointTarget({ messageId, onUndone, mode }), []);
-  const sendActions = useSendActions(mergedMessages, canNativeRewind ? openNativeCheckpoint : undefined, { isStreaming, inputMode, sendMessage });
+  // A delegated child is read-only: the core refuses to take its turns back, so none is offered (nor
+  // until it is known whether this chat is one).
+  const owner = useSessionParentState(currentSessionId, workingDirectory);
+  const isDelegatedChild = !owner.settled || owner.parent !== null;
+  const sendActions = useSendActions(mergedMessages, canNativeRewind ? openNativeCheckpoint : undefined, { isStreaming, inputMode, sendMessage, isDelegatedChild });
   useEffect(() => setCheckpointTarget(null), [currentSessionId, workingDirectory]);
   useMessageNavigation({
     sessionId: currentSessionId, messages: mergedMessages, hasMore, oldestLoadedUuid, isLoadingMore, onLoadMore,
@@ -237,7 +242,7 @@ export function ChatMessageArea(props: Props) {
       </SectionFoldContext.Provider>
       </WebSearchSourcesContext.Provider>
       </OpenStateChatContext.Provider>
-      {!isStreaming && sections.length > 0 && sendActions?.canRegenerate?.(sections[sections.length - 1].key) && (
+      {!isStreaming && !sendActions?.editing && sections.length > 0 && sendActions?.canRegenerate?.(sections[sections.length - 1].key) && (
         <LastReplyActions onRegenerate={() => sendActions?.regenerate?.(sections[sections.length - 1].key)} />
       )}
       {isStreaming

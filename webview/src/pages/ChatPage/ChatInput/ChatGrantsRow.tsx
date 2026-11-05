@@ -92,7 +92,7 @@ export function ChatGrantsRow() {
   return (
     <>
       <div className="mx-1 my-1 border-t border-border-subtle" />
-      <div className="mx-1 flex items-center gap-2.5 rounded-md px-2.5 py-1.5" data-testid="chat-grants-row">
+      <div className="mx-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md px-2.5 py-1.5" data-testid="chat-grants-row">
         {forgotten && count === 0
           ? <span role="status" className="min-w-0 flex-1 text-[0.8rem] text-text-tertiary">{t('native.chatGrants.forgotten')}</span>
           : <>
@@ -107,6 +107,8 @@ export function ChatGrantsRow() {
               {t('native.chatGrants.forget')}
             </button>
           </>}
+        {/* The tooltip is not reachable by touch or on a paired device, so the same list is text too. */}
+        {parts.length > 0 && !(forgotten && count === 0) && <p className="m-0 basis-full break-words text-[0.75rem] text-text-tertiary" data-testid="chat-grants-detail">{parts.join(' · ')}</p>}
         {error && <span role="alert" className="text-[0.8rem] text-state-error-fg">{error}</span>}
       </div>
     </>

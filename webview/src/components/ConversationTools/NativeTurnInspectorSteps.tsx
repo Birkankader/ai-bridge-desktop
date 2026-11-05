@@ -191,8 +191,14 @@ export function TurnStepRow({ step, turnSeq, turnMs, scope, format }: { step: Na
   } else if (step.kind === 'tool') {
     title = step.name;
   } else {
-    const event = t(`turnInspector.event.${(step as NativeTurnEventStep).type}`, { defaultValue: (step as NativeTurnEventStep).type });
-    title = (step as NativeTurnEventStep).label ? t('turnInspector.eventWithLabel', { event, label: (step as NativeTurnEventStep).label }) : event;
+    const { type, label } = step as NativeTurnEventStep;
+    // A record type this screen has no words for is "Other step", never the record's own name.
+    const event = t(`turnInspector.event.${type}`, { defaultValue: t('turnInspector.event.other') });
+    // The core passes some labels as raw values (`filter`, `merge`); the ones it knows are put in words,
+    // the rest of them (a model name, a task title, an error line) are shown as they are.
+    const coded = type === 'auto_continue' || type === 'delegation_results';
+    const shown = coded ? t(`turnInspector.eventLabel.${type}.${label}`, { defaultValue: '' }) : label;
+    title = shown ? t('turnInspector.eventWithLabel', { event, label: shown }) : event;
   }
   return (
     <li className="rounded-lg border border-border-subtle p-2" data-step-kind={step.kind}>

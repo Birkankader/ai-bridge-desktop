@@ -17,6 +17,7 @@ const state = vi.hoisted(() => ({
 }));
 vi.mock('@/contexts/SessionContext', () => ({ useSessionContext: () => state.session }));
 vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => state.stream }));
+vi.mock('@/hooks/useSessionParent', () => ({ useSessionParentState: () => ({ parent: null, settled: true }) }));
 vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ send: state.send }) }));
 vi.mock('../useSendActions', () => ({ useSendActions: () => null }));
 vi.mock('../performance/useLowResourceMode', () => ({ useLowResourceMode: () => true }));

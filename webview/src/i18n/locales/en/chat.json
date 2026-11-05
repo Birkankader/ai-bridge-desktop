@@ -1141,6 +1141,8 @@
     "confirmTitle": "Regenerate the last reply?",
     "confirmMessage": "This writes the files shown and then sends your message again.",
     "confirmButton": "Restore and regenerate",
+    "stale": "The chat changed. Try again.",
+    "otherTurn": "Only the files of the last reply can be restored here.",
     "failed": "The reply was not regenerated: {{error}}",
     "failedAfterRestore": "The files were restored, but the message was not sent again: {{error}}"
   },
@@ -1149,7 +1151,7 @@
     "label": "Edit your message",
     "send": "Send",
     "cancel": "Cancel",
-    "hint": "Ctrl+Enter sends, Esc cancels. The reply below is replaced."
+    "hint": "Ctrl/Cmd+Enter sends, Esc cancels. The reply below is replaced."
   },
   "panels": {
     "close": "Close panel",
@@ -1409,7 +1411,19 @@
       "compaction_threshold_failed": "Summary did not complete",
       "delegation_task_accepted": "Task handed to a helper",
       "delegation_results": "Task results delivered",
-      "turn_budget_exhausted": "Out of turns"
+      "turn_budget_exhausted": "Out of turns",
+      "other": "Other step"
+    },
+    "eventLabel": {
+      "auto_continue": {
+        "filter": "the reply was filtered",
+        "output": "the reply was cut off",
+        "report": "a helper's report was missing"
+      },
+      "delegation_results": {
+        "merge": "merged",
+        "inline": "in the message"
+      }
     },
     "eventWithLabel": "{{event}}: {{label}}",
     "records": "Original records",

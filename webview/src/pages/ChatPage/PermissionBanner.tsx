@@ -489,7 +489,8 @@ export function PermissionBanner(props: Props) {
       subtitle={subtitle}
       subtitleIsPath={!described && !!where}
       subtitleTitle={where ? parts.fullPath : undefined}
-      notice={[modeHint, notice].filter(Boolean).join(' ') || undefined}
+      notice={notice}
+      hint={modeHint || undefined}
       preview={permission.runId ? (
         <NativePermissionPreview
           preview={permission.nativePreview}

@@ -1148,6 +1148,8 @@
     "confirmTitle": "¿Regenerar la última respuesta?",
     "confirmMessage": "Se escribirán los archivos mostrados y luego se volverá a enviar tu mensaje.",
     "confirmButton": "Restaurar y regenerar",
+    "stale": "El chat cambió. Inténtalo de nuevo.",
+    "otherTurn": "Aquí solo se pueden restaurar los archivos de la última respuesta.",
     "failed": "No se regeneró la respuesta: {{error}}",
     "failedAfterRestore": "Los archivos se restauraron, pero el mensaje no se volvió a enviar: {{error}}"
   },
@@ -1156,7 +1158,7 @@
     "label": "Editar tu mensaje",
     "send": "Enviar",
     "cancel": "Cancelar",
-    "hint": "Ctrl+Intro envía, Esc cancela. La respuesta de abajo se sustituye."
+    "hint": "Ctrl/Cmd+Intro envía, Esc cancela. La respuesta de abajo se sustituye."
   },
   "panels": {
     "close": "Cerrar panel",
@@ -1416,7 +1418,19 @@
       "compaction_threshold_failed": "El resumen no se completó",
       "delegation_task_accepted": "Tarea entregada a un ayudante",
       "delegation_results": "Resultados de tareas entregados",
-      "turn_budget_exhausted": "Sin turnos restantes"
+      "turn_budget_exhausted": "Sin turnos restantes",
+      "other": "Otro paso"
+    },
+    "eventLabel": {
+      "auto_continue": {
+        "filter": "respuesta filtrada",
+        "output": "respuesta cortada",
+        "report": "faltaba el informe de un ayudante"
+      },
+      "delegation_results": {
+        "merge": "combinado",
+        "inline": "en el mensaje"
+      }
     },
     "eventWithLabel": "{{event}}: {{label}}",
     "records": "Registros originales",

@@ -36,6 +36,8 @@ vi.mock('@/contexts/CliConfigContext', () => ({
   useCliConfigOrNull: () => ({ controlResponse: { response: { response: { capabilities: { rewind: true } } } } }),
 }));
 vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ send: vi.fn().mockResolvedValue({ status: 'ok' }) }) }));
+const owner = vi.hoisted(() => ({ parent: null as null | { rootSessionId: string }, settled: true }));
+vi.mock('@/hooks/useSessionParent', () => ({ useSessionParentState: () => owner }));
 vi.mock('@/contexts/ApiContext', () => ({ useApi: () => ({ sessions: { load: vi.fn() } }) }));
 vi.mock('@/components/ConversationTools/NativeCheckpointsDialog', () => ({
   NativeCheckpointsDialog: (props: { mode?: string; messageId?: string; onUndone?: (restored?: boolean) => void }) => (
@@ -63,12 +65,12 @@ const journal = (events: EngineEventEnvelope[]): LoadedMessageDto => ({
 /** Two ended turns of a built-in chat. */
 function chat(extra: EngineEventEnvelope[] = []): LoadedMessageDto[] {
   return [
-    send('m1', 'first question'), reply('a1', 'first answer'),
-    send('m2', 'second question'), reply('a2', 'second answer'),
+    send('msg-1-aaa', 'first question'), reply('a1', 'first answer'),
+    send('msg-2-bbb', 'second question'), reply('a2', 'second answer'),
     journal([
-      frame(1, 'run-1', { type: 'turn_started', messageId: 'm1', content: 'first question' }),
+      frame(1, 'run-1', { type: 'turn_started', messageId: 'msg-1-aaa', content: 'first question' }),
       frame(2, 'run-1', { type: 'turn_ended', status: 'completed' }),
-      frame(3, 'run-2', { type: 'turn_started', messageId: 'm2', content: 'second question' }),
+      frame(3, 'run-2', { type: 'turn_started', messageId: 'msg-2-bbb', content: 'second question' }),
       frame(4, 'run-2', { type: 'turn_ended', status: 'failed' }),
       ...extra,
     ]),
@@ -92,6 +94,8 @@ beforeEach(() => {
   sendMessage.mockResolvedValue(true);
   Element.prototype.scrollIntoView = vi.fn();
   mockSessionContext.currentSessionHarness = 'native';
+  owner.parent = null;
+  owner.settled = true;
   vi.spyOn(console, 'log').mockImplementation(() => {});
 });
 afterEach(() => {
@@ -107,13 +111,13 @@ describe('Regenerate the last reply', () => {
     await user.click(screen.getByRole('button', { name: REGENERATE }));
     const dialog = screen.getByTestId('checkpoints');
     expect(dialog).toHaveAttribute('data-mode', 'regenerate');
-    expect(dialog).toHaveAttribute('data-message', 'm2');
+    expect(dialog).toHaveAttribute('data-message', 'msg-2-bbb');
     // Nothing is sent until the restore says it is done.
     expect(sendMessage).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'finish restore' }));
     expect(sendMessage).toHaveBeenCalledTimes(1);
     expect(sendMessage).toHaveBeenCalledWith('second question', 'default', [], [],
-      expect.objectContaining({ withdrawMessageId: 'm2' }));
+      expect.objectContaining({ withdrawMessageId: 'msg-2-bbb' }));
     expect(screen.queryByTestId('checkpoints')).not.toBeInTheDocument();
   });
 
@@ -124,22 +128,46 @@ describe('Regenerate the last reply', () => {
       return renderArea([send('u1', 'hello', false), reply('r1', 'hi', false)]);
     }],
     ['while the last turn has not ended', () => renderArea([
-      send('m1', 'first question'), reply('a1', 'so far'),
-      journal([frame(1, 'run-1', { type: 'turn_started', messageId: 'm1', content: 'first question' })]),
+      send('msg-1-aaa', 'first question'), reply('a1', 'so far'),
+      journal([frame(1, 'run-1', { type: 'turn_started', messageId: 'msg-1-aaa', content: 'first question' })]),
     ])],
     ['after the turn was already replaced', () => renderArea(chat([
-      frame(5, 'withdrawal', { type: 'turn_withdrawn', messageId: 'm2', withdrawnRunId: 'run-2', reason: 'edit' }),
+      frame(5, 'withdrawal', { type: 'turn_withdrawn', messageId: 'msg-2-bbb', withdrawnRunId: 'run-2', reason: 'edit' }),
     ]))],
     ['for a turn the app started', () => renderArea([
-      send('m1', 'keep going'), reply('a1', 'done'),
+      send('msg-1-aaa', 'keep going'), reply('a1', 'done'),
       journal([
-        frame(1, 'run-1', { type: 'turn_started', messageId: 'm1', content: 'keep going', origin: 'goal' }),
+        frame(1, 'run-1', { type: 'turn_started', messageId: 'msg-1-aaa', content: 'keep going', origin: 'goal' }),
         frame(2, 'run-1', { type: 'turn_ended', status: 'completed' }),
       ]),
     ])],
   ])('is not offered %s', (_name, draw) => {
     draw();
     expect(screen.queryByRole('button', { name: REGENERATE })).not.toBeInTheDocument();
+  });
+});
+
+describe('Regenerate in a delegated child, and while the editor is open', () => {
+  it('is not offered in a child chat, nor before it is known whether the chat is one', () => {
+    owner.parent = { rootSessionId: 'root' };
+    const { unmount } = renderArea(chat());
+    expect(screen.queryByRole('button', { name: REGENERATE })).not.toBeInTheDocument();
+    unmount();
+    owner.parent = null;
+    owner.settled = false;
+    renderArea(chat());
+    expect(screen.queryByRole('button', { name: REGENERATE })).not.toBeInTheDocument();
+  });
+
+  it('is replaced by the editor while a message is being edited', async () => {
+    const user = userEvent.setup();
+    renderArea(chat());
+    await openMenuOn(user, 'second question');
+    await user.click(screen.getByRole('menuitem', { name: EDIT }));
+    expect(screen.getByRole('textbox')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: REGENERATE })).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: REGENERATE })).toBeInTheDocument();
   });
 });
 
@@ -183,7 +211,7 @@ describe('Edit and resend', () => {
     expect(sendMessage).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'finish restore' }));
     expect(sendMessage).toHaveBeenCalledWith('a better question', 'default', [], [],
-      expect.objectContaining({ withdrawMessageId: 'm2' }));
+      expect.objectContaining({ withdrawMessageId: 'msg-2-bbb' }));
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 });

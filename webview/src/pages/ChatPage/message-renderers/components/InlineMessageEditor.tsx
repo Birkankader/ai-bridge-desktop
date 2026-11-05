@@ -32,10 +32,16 @@ export function InlineMessageEditor({ initialText, onSend, onCancel }: Props) {
     if (!element) return;
     element.focus();
     element.setSelectionRange(element.value.length, element.value.length);
+    // When the editor goes away focus would fall to the page; it goes back to the bubble's own menu button.
+    const menuButton = element.closest('.workbench-user-send')?.querySelector<HTMLElement>('button[aria-haspopup="menu"]');
+    return () => {
+      const active = document.activeElement;
+      if (menuButton?.isConnected && (!active || active === document.body)) menuButton.focus();
+    };
   }, []);
 
   return (
-    <div className="w-full min-w-[18rem] space-y-2 rounded-lg border border-border-default bg-surface-raised p-2">
+    <div className="w-full min-w-0 space-y-2 sm:min-w-[18rem] rounded-lg border border-border-default bg-surface-raised p-2">
       <textarea
         ref={area}
         value={text}
@@ -43,6 +49,8 @@ export function InlineMessageEditor({ initialText, onSend, onCancel }: Props) {
         aria-label={t('editLast.label')}
         onChange={event => setText(event.target.value)}
         onKeyDown={event => {
+          // An Escape or Enter that only works the input method's candidate list is not ours.
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (event.key === 'Escape') {
             event.preventDefault();
             onCancel();

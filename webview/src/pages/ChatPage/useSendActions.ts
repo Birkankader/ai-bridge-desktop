@@ -16,6 +16,8 @@ import type { SendMessageOptions } from '@/contexts/ChatStreamContext';
 export interface RegenerateSource {
   isStreaming: boolean;
   inputMode: InputMode;
+  /** A delegated child chat: the core refuses to take its turns back, so nothing is offered. */
+  isDelegatedChild?: boolean;
   sendMessage?: (
     content: string,
     inputMode: InputMode,
@@ -91,12 +93,13 @@ export function useSendActions(
 
   const [editing, setEditing] = useState<string | null>(null);
   const isStreaming = regenerateSource?.isStreaming ?? true;
+  const isDelegatedChild = regenerateSource?.isDelegatedChild ?? false;
   const canRegenerate = useCallback(
     (sendUuid: string) => !!regenerateSource?.sendMessage
       && sendByKey(sendUuid)?.runtimeId === 'native'
-      && isRecordedSend(sendByKey(sendUuid))
+      && !isDelegatedChild
       && canRegenerateTurn(messages, sendUuid, isStreaming),
-    [regenerateSource?.sendMessage, sendByKey, messages, isStreaming],
+    [regenerateSource?.sendMessage, sendByKey, messages, isStreaming, isDelegatedChild],
   );
 
   const openFork = useCallback(
@@ -193,12 +196,14 @@ export function useSendActions(
   // Takes the last turn back and sends its message again; `text` is the edit, when there is one.
   const regenerate = useCallback(
     (sendUuid: string, text?: string) => {
+      // A built-in send is named by the id the app minted for it, which is also its turn's
+      // `messageId` in the journal: the journal's turn is the identity, not the CLI's uuid.
       const turn = lastNativeTurn(messages);
-      const recorded = recordedUuidOf(sendByKey(sendUuid));
-      if (!sendMessage || !inputMode || !recorded || !turn || turn.messageId !== recorded) {
-        toast.error(t('regenerate.failed', { error: '' }));
+      if (!sendMessage || !inputMode || !turn || turn.messageId !== sendUuid || isDelegatedChild) {
+        toast.error(t('regenerate.stale'));
         return;
       }
+      const recorded = turn.messageId;
       const go = (restored?: boolean) => {
         setEditing(null);
         const refused = (error: Error) => toast.error(t(restored ? 'regenerate.failedAfterRestore' : 'regenerate.failed', { error: error.message }));
@@ -208,7 +213,7 @@ export function useSendActions(
       if (openNativeCheckpoint) openNativeCheckpoint(sendUuid, go, 'regenerate');
       else go();
     },
-    [messages, sendByKey, sendMessage, inputMode, openNativeCheckpoint, t],
+    [messages, sendMessage, inputMode, openNativeCheckpoint, isDelegatedChild, t],
   );
   const editText = useCallback(
     (sendUuid: string) => {

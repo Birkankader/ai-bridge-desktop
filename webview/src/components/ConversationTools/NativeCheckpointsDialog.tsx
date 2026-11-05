@@ -175,6 +175,11 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope, onUnd
     const recovery = page?.recovery;
     const restoreId = resolution ? recovery?.restoreId : preview?.previewId;
     if (!restoreId || busy || active) return;
+    // Regenerating takes this one turn back; the files of any other turn are not ours to write.
+    if (regenerating && !resolution && !isTargetCheckpoint(preview?.checkpointId)) {
+      setError(t('regenerate.otherTurn'));
+      return;
+    }
     setBusy('restore'); setError(''); setResult(null);
     setActive({ restoreId, checkpointId: recovery?.checkpointId ?? preview!.checkpointId, status: 'running', files: [] });
     // Retrying after a timeout must use GET state or a fresh preview; never guess whether writes finished.
@@ -196,6 +201,12 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope, onUnd
     finally { if (alive.current) { setCancelling(false); void load(); } }
   };
   const recovery = page?.recovery;
+  /** Whether a checkpoint is the one of the turn being regenerated. */
+  function isTargetCheckpoint(checkpointId: string | undefined) {
+    return !!checkpointId && !!page?.checkpoints.some(row => row.checkpointId === checkpointId && row.messageId === messageId);
+  }
+  // Regenerating lists only the turn it takes back; the full list is for restoring a chosen turn.
+  const rows = regenerating && messageId ? page?.checkpoints.filter(row => row.messageId === messageId) : page?.checkpoints;
   const blocked = !!busy || !!active || !!recovery;
   /** A local, readable date for a recorded turn; the raw timestamp stays in the tooltip. */
   const day = (iso: string) => {
@@ -269,7 +280,7 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope, onUnd
     {/* One row per turn with one action: see what restoring would write, then
         answer the confirmation. The whole row is not the button, so the two
         actions cannot be mistaken for each other. */}
-    {page?.checkpoints.map(checkpoint => <div key={checkpoint.checkpointId} data-checkpoint={checkpoint.checkpointId}
+    {rows?.map(checkpoint => <div key={checkpoint.checkpointId} data-checkpoint={checkpoint.checkpointId}
       className={`rounded-lg border p-3 ${selected === checkpoint.checkpointId ? 'border-accent-primary' : 'border-border-subtle'}`}>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">

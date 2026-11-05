@@ -1148,6 +1148,8 @@
     "confirmTitle": "Regenerar a última resposta?",
     "confirmMessage": "Os arquivos mostrados serão gravados e depois sua mensagem será enviada de novo.",
     "confirmButton": "Restaurar e regenerar",
+    "stale": "A conversa mudou. Tente de novo.",
+    "otherTurn": "Aqui só é possível restaurar os arquivos da última resposta.",
     "failed": "A resposta não foi regenerada: {{error}}",
     "failedAfterRestore": "Os arquivos foram restaurados, mas a mensagem não foi enviada de novo: {{error}}"
   },
@@ -1156,7 +1158,7 @@
     "label": "Editar sua mensagem",
     "send": "Enviar",
     "cancel": "Cancelar",
-    "hint": "Ctrl+Enter envia, Esc cancela. A resposta abaixo é substituída."
+    "hint": "Ctrl/Cmd+Enter envia, Esc cancela. A resposta abaixo é substituída."
   },
   "panels": {
     "close": "Fechar painel",
@@ -1416,7 +1418,19 @@
       "compaction_threshold_failed": "O resumo não foi concluído",
       "delegation_task_accepted": "Tarefa entregue a um ajudante",
       "delegation_results": "Resultados de tarefas entregues",
-      "turn_budget_exhausted": "Sem turnos restantes"
+      "turn_budget_exhausted": "Sem turnos restantes",
+      "other": "Outra etapa"
+    },
+    "eventLabel": {
+      "auto_continue": {
+        "filter": "resposta filtrada",
+        "output": "resposta cortada",
+        "report": "faltava o relatório de um auxiliar"
+      },
+      "delegation_results": {
+        "merge": "mesclado",
+        "inline": "na mensagem"
+      }
     },
     "eventWithLabel": "{{event}}: {{label}}",
     "records": "Registros originais",

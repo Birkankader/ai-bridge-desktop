@@ -31,6 +31,7 @@ vi.mock('../../../contexts/SessionContext', () => ({
 // The send menu's rewind entry talks to the backend through the bridge, and its
 // fork entry asks the api layer to load the branch it opens (issue #356). These
 // tests only render the menu, so stubs are enough.
+vi.mock('@/hooks/useSessionParent', () => ({ useSessionParentState: () => ({ parent: null, settled: true }) }));
 vi.mock('@/contexts/BridgeContext', () => ({
   useBridgeContext: () => ({ send: vi.fn().mockResolvedValue({ status: 'ok' }) }),
 }));

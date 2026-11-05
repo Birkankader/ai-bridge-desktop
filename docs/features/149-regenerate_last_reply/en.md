@@ -73,5 +73,5 @@ In those cases **Fork conversation** and **Undo this turn** are still there.
 - Changing attachments while editing.
 
 If something fails after the earlier turn was withdrawn (for example the provider settings
-changed), the chat simply has no reply to that message yet. Nothing is lost; send the message
-again as usual.
+changed), the chat simply has no reply to that message yet. Nothing is lost: when the send is refused, the message is put back in the message box (if it
+is empty), and the journal keeps it either way; send it again as usual.

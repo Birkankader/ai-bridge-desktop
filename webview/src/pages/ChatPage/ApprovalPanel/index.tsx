@@ -30,6 +30,8 @@ interface Props {
   subtitleTitle?: string;
   /** Optional highlighted note shown under the title (e.g. a usage warning). */
   notice?: string;
+  /** A quiet one-line remark (why the card is asked), kept apart from the framed `notice`. */
+  hint?: string;
   /**
    * Optional content between the heading and the options — what the question
    * is about, shown where it is read before answering. Used by the permission
@@ -60,7 +62,7 @@ export function ApprovalPanel(props: Props) {
   const { t } = useTranslation('chat');
   const agent = agentName(useChatHarness());
   const titleId = useId();
-  const { title, icon, busy = false, error, collapsedTitle, subtitle, subtitleIsPath = false, subtitleTitle, notice, preview, beforeOptions, hideAnswers = false, options, onOptionSelect, textareaPlaceholder = t('approvalPanel.defaultTextareaPlaceholder', { agent }), onTextSubmit, onCancel, showCancelHint = true } = props;
+  const { title, icon, busy = false, error, collapsedTitle, subtitle, subtitleIsPath = false, subtitleTitle, notice, hint, preview, beforeOptions, hideAnswers = false, options, onOptionSelect, textareaPlaceholder = t('approvalPanel.defaultTextareaPlaceholder', { agent }), onTextSubmit, onCancel, showCancelHint = true } = props;
 
   const [focusedIndex, setFocusedIndex] = useState(0);
   const [feedbackText, setFeedbackText] = useState('');
@@ -143,6 +145,7 @@ export function ApprovalPanel(props: Props) {
                 {subtitle}
               </p>
             )}
+            {hint && <p className="m-0 mt-[2px] break-words text-[0.9230rem] text-text-tertiary">{hint}</p>}
             {notice && (
               <p className="mt-2 rounded-[4px] border border-border-subtle bg-surface-hover px-2.5 py-2 text-[0.9230rem] text-text-secondary">
                 {notice}

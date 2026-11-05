@@ -552,6 +552,13 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
       } catch (error) {
         console.error('[ChatStreamContext] Failed to send message to bridge:', error);
         options?.onRefused?.(error instanceof Error ? error : new Error(String(error)));
+        // A refused Regenerate or Edit and resend may already have taken the last turn back, and
+        // with it the message from the transcript: hand its text back so it is never only in the
+        // journal. A draft the user has typed since is left alone.
+        if (options?.withdrawMessageId && content.trim() && !inputRef.current.trim()
+          && sessionRef.current.currentSessionId === sessionId) {
+          setInput(content);
+        }
         // A delayed rejection belongs to the originating chat. Never stop a
         // different session opened while this admission request was pending.
         if (sessionRef.current.currentSessionId === sessionId ||
@@ -563,7 +570,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
         admissionsRef.current.delete(admission);
       }
     },
-    [addUserMessage, bridge, resolveSendSession, sessionModel, nativeModelChoice, reportSendError, requestStop]
+    [addUserMessage, bridge, resolveSendSession, sessionModel, nativeModelChoice, reportSendError, requestStop, inputRef, setInput]
   );
 
   // Run one of the slash commands the CLI won't take as text over stream-json.

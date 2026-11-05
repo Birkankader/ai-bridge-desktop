@@ -16,6 +16,7 @@ const mockSessionContext = {
 const mockChatStreamContext = { messages: [] as LoadedMessageDto[], retry: vi.fn() };
 
 vi.mock('../../../contexts/SessionContext', () => ({ useSessionContext: () => mockSessionContext }));
+vi.mock('@/hooks/useSessionParent', () => ({ useSessionParentState: () => ({ parent: null, settled: true }) }));
 vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ send: vi.fn().mockResolvedValue({ status: 'ok' }) }) }));
 vi.mock('@/contexts/ApiContext', () => ({ useApi: () => ({ sessions: { load: vi.fn() } }) }));
 vi.mock('../../../contexts/ChatStreamContext', () => ({ useChatStreamContext: () => mockChatStreamContext }));

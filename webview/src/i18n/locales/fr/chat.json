@@ -1148,6 +1148,8 @@
     "confirmTitle": "Régénérer la dernière réponse ?",
     "confirmMessage": "Les fichiers affichés seront écrits, puis votre message sera renvoyé.",
     "confirmButton": "Restaurer et régénérer",
+    "stale": "La conversation a changé. Réessayez.",
+    "otherTurn": "Seuls les fichiers de la dernière réponse peuvent être restaurés ici.",
     "failed": "La réponse n'a pas été régénérée : {{error}}",
     "failedAfterRestore": "Les fichiers ont été restaurés, mais le message n'a pas été renvoyé : {{error}}"
   },
@@ -1156,7 +1158,7 @@
     "label": "Modifier votre message",
     "send": "Envoyer",
     "cancel": "Annuler",
-    "hint": "Ctrl+Entrée envoie, Échap annule. La réponse ci-dessous est remplacée."
+    "hint": "Ctrl/Cmd+Entrée envoie, Échap annule. La réponse ci-dessous est remplacée."
   },
   "panels": {
     "close": "Fermer le panneau",
@@ -1416,7 +1418,19 @@
       "compaction_threshold_failed": "Le résumé n’a pas abouti",
       "delegation_task_accepted": "Tâche confiée à un assistant",
       "delegation_results": "Résultats de tâches remis",
-      "turn_budget_exhausted": "Plus de tours disponibles"
+      "turn_budget_exhausted": "Plus de tours disponibles",
+      "other": "Autre étape"
+    },
+    "eventLabel": {
+      "auto_continue": {
+        "filter": "réponse filtrée",
+        "output": "réponse coupée",
+        "report": "rapport d'un assistant manquant"
+      },
+      "delegation_results": {
+        "merge": "fusionné",
+        "inline": "dans le message"
+      }
     },
     "eventWithLabel": "{{event}} : {{label}}",
     "records": "Enregistrements d’origine",

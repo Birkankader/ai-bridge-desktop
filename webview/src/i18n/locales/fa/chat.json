@@ -1148,6 +1148,8 @@
     "confirmTitle": "آخرین پاسخ دوباره تولید شود؟",
     "confirmMessage": "فایل‌های نشان‌داده‌شده نوشته می‌شوند و سپس پیام شما دوباره فرستاده می‌شود.",
     "confirmButton": "بازیابی و تولید دوباره",
+    "stale": "گفتگو تغییر کرد. دوباره تلاش کنید.",
+    "otherTurn": "در اینجا فقط فایل‌های آخرین پاسخ بازیابی می‌شوند.",
     "failed": "پاسخ دوباره تولید نشد: {{error}}",
     "failedAfterRestore": "فایل‌ها بازیابی شدند، اما پیام دوباره فرستاده نشد: {{error}}"
   },
@@ -1156,7 +1158,7 @@
     "label": "ویرایش پیام شما",
     "send": "ارسال",
     "cancel": "انصراف",
-    "hint": "Ctrl+Enter می‌فرستد و Esc لغو می‌کند. پاسخ زیر جایگزین می‌شود."
+    "hint": "Ctrl/Cmd+Enter می‌فرستد و Esc لغو می‌کند. پاسخ زیر جایگزین می‌شود."
   },
   "panels": {
     "close": "بستن پنل",
@@ -1416,7 +1418,19 @@
       "compaction_threshold_failed": "خلاصه‌سازی کامل نشد",
       "delegation_task_accepted": "کار به یک دستیار سپرده شد",
       "delegation_results": "نتیجه کارها تحویل داده شد",
-      "turn_budget_exhausted": "نوبت‌ها تمام شد"
+      "turn_budget_exhausted": "نوبت‌ها تمام شد",
+      "other": "مرحله‌ای دیگر"
+    },
+    "eventLabel": {
+      "auto_continue": {
+        "filter": "پاسخ فیلتر شد",
+        "output": "پاسخ نیمه‌کاره ماند",
+        "report": "گزارش یک دستیار نبود"
+      },
+      "delegation_results": {
+        "merge": "ادغام شد",
+        "inline": "در پیام"
+      }
     },
     "eventWithLabel": "{{event}}: {{label}}",
     "records": "رکوردهای اصلی",

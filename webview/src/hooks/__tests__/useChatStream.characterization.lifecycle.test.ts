@@ -217,6 +217,15 @@ describe('useChatStream characterization: resets, interrupts, session switch, er
     expect(result.current.messages.some(m => m.uuid === own)).toBe(false);
   });
 
+  it('reportSendError shows nothing for a refused regeneration that has no optimistic row (images only)', () => {
+    const { bridge } = createMockBridge();
+    const onError = vi.fn();
+    const { result } = renderHook(() => useChatStream({ bridge, onError }));
+    act(() => result.current.reportSendError(new Error('refused'), undefined, true));
+    expect(result.current.error).toBeNull();
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it('C14 retry resends the user prompt through the latest send and ends the turn when the send rejects', async () => {
     const { bridge } = createMockBridge();
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});

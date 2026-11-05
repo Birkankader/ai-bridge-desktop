@@ -52,7 +52,7 @@ export function OptionButton(props: Props) {
             )}
         >
             <span className={cn('w-[12px] shrink-0 text-[0.923rem] tabular-nums', primary ? 'opacity-80' : 'text-text-tertiary')}>{option.key}</span>
-            <span className="min-w-0 flex-1">{option.label}</span>
+            <span className="min-w-0 flex-1 break-words">{option.label}</span>
             {primary && (
                 <kbd
                     aria-hidden="true"

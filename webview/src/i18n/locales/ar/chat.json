@@ -1260,6 +1260,8 @@
     "confirmTitle": "هل تريد إعادة توليد آخر رد؟",
     "confirmMessage": "ستُكتب الملفات المعروضة، ثم تُرسل رسالتك مرة أخرى.",
     "confirmButton": "استعادة وإعادة التوليد",
+    "stale": "تغيّرت المحادثة. حاول مرة أخرى.",
+    "otherTurn": "يمكن هنا استعادة ملفات الرد الأخير فقط.",
     "failed": "لم تتم إعادة توليد الرد: {{error}}",
     "failedAfterRestore": "استُعيدت الملفات، لكن الرسالة لم تُرسل مرة أخرى: {{error}}"
   },
@@ -1268,7 +1270,7 @@
     "label": "تعديل رسالتك",
     "send": "إرسال",
     "cancel": "إلغاء",
-    "hint": "Ctrl+Enter للإرسال وEsc للإلغاء. يُستبدل الرد الموجود أدناه."
+    "hint": "Ctrl/Cmd+Enter للإرسال وEsc للإلغاء. يُستبدل الرد الموجود أدناه."
   },
   "panels": {
     "close": "إغلاق اللوحة",
@@ -1568,7 +1570,19 @@
       "compaction_threshold_failed": "لم يكتمل التلخيص",
       "delegation_task_accepted": "سُلّمت مهمة إلى مساعد",
       "delegation_results": "سُلّمت نتائج المهام",
-      "turn_budget_exhausted": "نفدت الأدوار"
+      "turn_budget_exhausted": "نفدت الأدوار",
+      "other": "خطوة أخرى"
+    },
+    "eventLabel": {
+      "auto_continue": {
+        "filter": "تمت تصفية الرد",
+        "output": "تم قطع الرد",
+        "report": "كان تقرير المساعد مفقودًا"
+      },
+      "delegation_results": {
+        "merge": "تم الدمج",
+        "inline": "ضمن الرسالة"
+      }
     },
     "eventWithLabel": "{{event}}: {{label}}",
     "records": "السجلات الأصلية",

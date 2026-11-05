@@ -710,10 +710,12 @@ impl NativeRuntime {
             "resource:{}:{}:{}:{}",
             route.server.id, route.server.revision, route.catalogue, route.uri
         );
+        // The same rule as for a tool: nothing of the app's computer-use server is kept for every chat.
+        let saved_key = (!super::computer_use::owned(&route.server)).then_some(grant_key.as_str());
         let tool_policy = crate::native::tool_approvals::policy(
             &self.rules,
             crate::native::tool_approvals::ToolGroup::Mcp,
-            Some(&grant_key),
+            saved_key,
             run.child.is_some(),
         );
         notice_once(run, &tool_policy, &emit)?;
@@ -744,7 +746,7 @@ impl NativeRuntime {
             let (tx, rx) = tokio::sync::oneshot::channel();
             offered_grant = tool_policy.offer(
                 Some(crate::native::tool_approvals::ToolGroup::Mcp),
-                Some(&grant_key),
+                saved_key,
                 crate::native::tool_approvals::label_for("mcp_resource", &preview),
             );
             *lock(&run.pending) = Some(Pending {

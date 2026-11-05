@@ -293,6 +293,19 @@ describe('regenerate the last reply', () => {
     expect(onUndone).toHaveBeenCalledWith(true);
   });
 
+  it('lists only the turn it takes back, so the files of no other turn can be restored from here', async () => {
+    const older = { ...page.checkpoints[0], checkpointId: 'older', runId: 'older', messageId: 'earlier', label: 'An earlier change' };
+    state.send.mockImplementation((type: string) => {
+      if (type === MessageType.GET_NATIVE_CHECKPOINTS) return Promise.resolve({ ...page, checkpoints: [older, ...page.checkpoints] });
+      if (type === MessageType.PREVIEW_NATIVE_CHECKPOINT) return Promise.resolve(preview);
+      return Promise.resolve({});
+    });
+    render(<NativeCheckpointsDialog onClose={vi.fn()} messageId="user" onUndone={vi.fn()} mode="regenerate" />);
+    expect(await screen.findByText('Change the file')).toBeVisible();
+    expect(screen.queryByText('An earlier change')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: label('previewThisTurn') })).toHaveLength(1);
+  });
+
   it('does not ask when the turn left no file to put back: it hands over once and closes', async () => {
     const onUndone = vi.fn();
     const onClose = vi.fn();

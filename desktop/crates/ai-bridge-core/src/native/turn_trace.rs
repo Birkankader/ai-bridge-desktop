@@ -369,6 +369,27 @@ impl Fold {
         }
     }
 
+    /// Whether a record another run wrote belongs to this turn all the same. An automatic compaction
+    /// runs inside the turn but writes under its own id, so its started and committed records, its
+    /// model request and that request's frames, retries and usage have another `runId` and are still
+    /// part of what the turn did. Once the turn has ended nothing of another run is taken (a manual
+    /// compaction after it is not this turn's), and a record that names no compaction and no request
+    /// this turn saw is left out, as the records of any other run are.
+    fn takes_foreign(&self, line: &Line) -> bool {
+        if self.ended_seq.is_some() {
+            return false;
+        }
+        let event = &line.event;
+        let kind = event.event_type.as_deref().unwrap_or("");
+        kind.starts_with("compaction_")
+            || (kind == "provider_request" && event.purpose.as_deref() == Some("compaction"))
+            || (kind.starts_with("provider_") || kind == "usage")
+                && event
+                    .request_id
+                    .as_ref()
+                    .is_some_and(|id| self.requests.contains_key(id))
+    }
+
     fn observe(&mut self, line: Line) {
         let at_ms = millis(&line.timestamp);
         if at_ms.is_some() {
@@ -902,7 +923,7 @@ pub(super) fn trace(
             fold.next_turn = true;
             break;
         }
-        if fold.run_id.as_deref() != Some(record.run_id.as_str()) {
+        if fold.run_id.as_deref() != Some(record.run_id.as_str()) && !fold.takes_foreign(&record) {
             continue;
         }
         fold.observe(record);
@@ -918,15 +939,9 @@ impl NativeRuntime {
     /// The turns of a chat for the picker, newest first. `preview` is a label cut from the message; the
     /// record itself is reachable through [`NativeRuntime::turn_records`].
     pub fn turn_list(&self, cwd: &str, id: &str) -> Result<Value, String> {
-        let records = self.store.read_turn_starts(cwd, id)?;
-        let starts: Vec<&Value> = records
-            .iter()
-            .filter(|record| record["event"]["type"] == "turn_started")
-            .collect();
-        let omitted = starts.len().saturating_sub(MAX_TURNS);
+        let (starts, omitted) = self.store.read_newest_turn_starts(cwd, id, MAX_TURNS)?;
         let turns: Vec<Value> = starts
             .iter()
-            .skip(omitted)
             .rev()
             .map(|record| {
                 json!({
@@ -1353,6 +1368,74 @@ mod tests {
         assert_eq!(steps[3]["label"], "output");
         assert_eq!(steps[4]["label"], "Check the tests");
         assert_eq!(answer["turn"]["status"], "cancelled");
+    }
+
+    #[test]
+    fn an_automatic_compaction_inside_the_turn_is_part_of_it() {
+        const COMPACTION: &str = "compaction-1";
+        let mut journal = Journal::new();
+        started(&mut journal);
+        request(&mut journal, 10, "a", "chat");
+        journal.add(
+            RUN,
+            40,
+            json!({"type":"provider_message","message":{"role":"assistant","content":"x"}}),
+            None,
+        );
+        let began = journal.add(
+            COMPACTION,
+            100,
+            json!({"type":"compaction_started","compactionId":COMPACTION,"trigger":"auto"}),
+            None,
+        );
+        journal.add(
+            COMPACTION,
+            110,
+            json!({"type":"provider_request","requestId":"s","purpose":"compaction","protocol":"openai_chat","model":"glm","messageCount":9,"contextJsonBytes":4096}),
+            None,
+        );
+        journal.add(
+            COMPACTION,
+            300,
+            json!({"type":"usage","requestId":"s","purpose":"compaction","usage":{"prompt_tokens":70,"completion_tokens":7}}),
+            None,
+        );
+        let made = journal.add(
+            COMPACTION,
+            320,
+            json!({"type":"compaction_committed","compactionId":COMPACTION,"trigger":"auto"}),
+            None,
+        );
+        // A record of an unrelated run is still left out.
+        journal.add(
+            "stranger",
+            330,
+            json!({"type":"provider_request","requestId":"z","purpose":"chat"}),
+            None,
+        );
+        journal.add(
+            RUN,
+            500,
+            json!({"type":"turn_ended","status":"completed"}),
+            None,
+        );
+        // After the turn ended, a manual compaction is not part of it.
+        journal.add(
+            "compaction-2",
+            900,
+            json!({"type":"compaction_started","compactionId":"compaction-2","trigger":"manual"}),
+            None,
+        );
+        let answer = journal.run(false, Limits::default());
+        let steps = answer["steps"].as_array().unwrap();
+        assert_eq!(steps.len(), 4);
+        assert_eq!(steps[1]["type"], "compaction_started");
+        assert_eq!(steps[1]["seqs"], json!([began]));
+        assert_eq!(steps[2]["purpose"], "compaction");
+        assert_eq!(steps[3]["type"], "compaction_committed");
+        assert_eq!(steps[3]["seqs"], json!([made]));
+        assert_eq!(answer["turn"]["totals"]["requests"], 2);
+        assert_eq!(answer["turn"]["totals"]["promptTokens"], 70);
     }
 
     #[test]

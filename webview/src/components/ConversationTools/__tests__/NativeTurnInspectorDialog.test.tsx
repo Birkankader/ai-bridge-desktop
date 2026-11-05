@@ -5,10 +5,10 @@ import { NativeTurnInspectorDialog } from '../NativeTurnInspectorDialog';
 import { MessageType, type NativeTurnList, type NativeTurnTrace } from '@/shared';
 import type { SessionParent } from '@/shared';
 
-const state = vi.hoisted(() => ({ send: vi.fn(), parent: null as SessionParent | null }));
+const state = vi.hoisted(() => ({ send: vi.fn(), parent: null as SessionParent | null, settled: true }));
 vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ send: state.send }) }));
 vi.mock('@/contexts/SessionContext', () => ({ useSessionContext: () => ({ currentSessionId: 's1', workingDirectory: '/workspace' }) }));
-vi.mock('@/hooks/useSessionParent', () => ({ useSessionParent: () => state.parent }));
+vi.mock('@/hooks/useSessionParent', () => ({ useSessionParentState: () => ({ parent: state.parent, settled: state.settled }) }));
 
 const list: NativeTurnList = {
   turns: [
@@ -48,6 +48,7 @@ const trace: NativeTurnTrace = {
 let current: NativeTurnTrace;
 beforeEach(() => {
   state.parent = null;
+  state.settled = true;
   current = trace;
   state.send.mockReset();
   state.send.mockImplementation((type: string, payload: Record<string, unknown>) => {
@@ -178,5 +179,29 @@ describe('the turn inspector', () => {
     expect(state.send).toHaveBeenCalledWith(MessageType.GET_NATIVE_TURN_TRACE, {
       sessionId: 's1', workingDir: '/workspace', nativeTask: { rootSessionId: 'root', rootRunId: 'run-r', taskId: 'task-1' }, turnSeq: 12,
     });
+  });
+
+  it('asks nothing until it is known whether the chat is a child', async () => {
+    state.settled = false;
+    const { rerender } = render(<NativeTurnInspectorDialog onClose={vi.fn()} />);
+    expect(screen.getByText('Reading the turn…')).toBeVisible();
+    expect(state.send).not.toHaveBeenCalled();
+    state.settled = true;
+    rerender(<NativeTurnInspectorDialog onClose={vi.fn()} />);
+    await screen.findByRole('list', { name: 'Steps of the turn' });
+  });
+
+  it('drops the previous turn while another one is read', async () => {
+    const user = userEvent.setup();
+    render(<NativeTurnInspectorDialog onClose={vi.fn()} />);
+    await screen.findByRole('list', { name: 'Steps of the turn' });
+    let finish: (value: NativeTurnTrace) => void = () => {};
+    state.send.mockImplementation((type: string) => type === MessageType.GET_NATIVE_TURN_TRACE
+      ? new Promise<NativeTurnTrace>((resolve) => { finish = resolve; })
+      : Promise.resolve(list));
+    await user.selectOptions(screen.getByRole('combobox'), '3');
+    expect(screen.queryByRole('list', { name: 'Steps of the turn' })).toBeNull();
+    finish(trace);
+    await screen.findByRole('list', { name: 'Steps of the turn' });
   });
 });

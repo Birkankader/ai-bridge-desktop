@@ -1148,6 +1148,8 @@
     "confirmTitle": "Letzte Antwort neu generieren?",
     "confirmMessage": "Die angezeigten Dateien werden geschrieben, danach wird Ihre Nachricht erneut gesendet.",
     "confirmButton": "Wiederherstellen und neu generieren",
+    "stale": "Der Chat hat sich geändert. Versuche es erneut.",
+    "otherTurn": "Hier können nur die Dateien der letzten Antwort wiederhergestellt werden.",
     "failed": "Die Antwort wurde nicht neu generiert: {{error}}",
     "failedAfterRestore": "Die Dateien wurden wiederhergestellt, die Nachricht wurde jedoch nicht erneut gesendet: {{error}}"
   },
@@ -1156,7 +1158,7 @@
     "label": "Nachricht bearbeiten",
     "send": "Senden",
     "cancel": "Abbrechen",
-    "hint": "Strg+Enter sendet, Esc bricht ab. Die Antwort darunter wird ersetzt."
+    "hint": "Strg/Cmd+Enter sendet, Esc bricht ab. Die Antwort darunter wird ersetzt."
   },
   "panels": {
     "close": "Panel schließen",
@@ -1416,7 +1418,19 @@
       "compaction_threshold_failed": "Zusammenfassung nicht abgeschlossen",
       "delegation_task_accepted": "Aufgabe an einen Helfer übergeben",
       "delegation_results": "Aufgabenergebnisse übergeben",
-      "turn_budget_exhausted": "Keine Turns mehr übrig"
+      "turn_budget_exhausted": "Keine Turns mehr übrig",
+      "other": "Anderer Schritt"
+    },
+    "eventLabel": {
+      "auto_continue": {
+        "filter": "Antwort gefiltert",
+        "output": "Antwort abgeschnitten",
+        "report": "Bericht eines Helfers fehlte"
+      },
+      "delegation_results": {
+        "merge": "zusammengeführt",
+        "inline": "in der Nachricht"
+      }
     },
     "eventWithLabel": "{{event}}: {{label}}",
     "records": "Originaldatensätze",

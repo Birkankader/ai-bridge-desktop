@@ -56,7 +56,8 @@ thousands); **AI Bridge event records** holds them.
   days.
 - A task handed to a helper is one line in its parent's turn. Its own requests are inspected in the child
   chat.
-- It reads only. Nothing is sent anywhere and nothing is written; an older turn is read straight from the
+- It reads only. Nothing is sent anywhere and nothing in the chat or in your files is written (at most the chat's
+  page index, a cache the app rebuilds, is brought up to date); an older turn is read straight from the
   journal, so a turn of a very large chat costs a read, not memory. A turn bigger than 512 MB is read up
   to that size and the list says it stops early; as the end of such a turn is never read, its status says
   unknown and its length is left out.

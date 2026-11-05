@@ -339,6 +339,29 @@ impl Store {
         let spans: Vec<Span> = pages.turns.iter().map(|turn| turn.0).collect();
         read_spans(&file, &spans, id)
     }
+    /// The newest `limit` `turn_started` records of a chat, in order, and how many older turns there are.
+    /// A chat that ran for days has thousands of turns: only the ones asked for are read from the disk.
+    pub fn read_newest_turn_starts(
+        &self,
+        cwd: &str,
+        id: &str,
+        limit: usize,
+    ) -> Result<(Vec<Value>, usize), String> {
+        let dir = self.directory(cwd, id)?;
+        if self.fits_one_page(&dir)? {
+            let starts: Vec<Value> = self
+                .read(cwd, id)?
+                .into_iter()
+                .filter(|record| record["event"]["type"] == "turn_started")
+                .collect();
+            let omitted = starts.len().saturating_sub(limit);
+            return Ok((starts.into_iter().skip(omitted).collect(), omitted));
+        }
+        let (pages, file) = open_pages(&dir)?;
+        let omitted = pages.turns.len().saturating_sub(limit);
+        let spans: Vec<Span> = pages.turns[omitted..].iter().map(|turn| turn.0).collect();
+        Ok((read_spans(&file, &spans, id)?, omitted))
+    }
     /// The byte range of the turn that starts at record `turn_seq`, up to the next turn, as whole lines,
     /// with the journal open for reading; `None` when the map knows no turn that starts there. A journal
     /// that fits in one page has no map: it comes back whole, and the caller finds the turn by its
@@ -402,6 +425,10 @@ impl Store {
                 continue;
             };
             found |= head.seq == turn_seq && head.event.kind == "turn_started";
+            // The next turn begins here: a journal without a map runs on into it.
+            if found && head.seq != turn_seq && head.event.kind == "turn_started" {
+                break;
+            }
             if head.seq > last {
                 break;
             }
@@ -936,6 +963,17 @@ mod tests {
                 .cloned()
                 .collect();
             assert_eq!(got, expected, "{id}");
+            // A record of a later turn is not this turn's, mapped journal or not.
+            let later = seqs_of(&all, "run-4");
+            if let Some(later) = later.get(1) {
+                assert!(
+                    rig.store
+                        .read_turn_records(rig.cwd(), id, wanted[0], &[*later])
+                        .unwrap()
+                        .is_empty(),
+                    "{id}"
+                );
+            }
             // A record of another turn is not this turn's, and an unknown turn is an error.
             let other = seqs_of(&all, "run-0")[1];
             assert!(rig
@@ -949,6 +987,31 @@ mod tests {
                     .unwrap_err(),
                 "This turn was not found."
             );
+        }
+    }
+
+    #[test]
+    fn the_newest_turn_starts_are_read_alone_and_the_rest_counted() {
+        let rig = Rig::new();
+        for (id, turns, bytes) in [("long", 200, 16 * 1024), ("short", 4, 16)] {
+            rig.chat(id, turns, bytes);
+            let all = rig.store.read(rig.cwd(), id).unwrap();
+            let starts: Vec<&Value> = all
+                .iter()
+                .filter(|r| r["event"]["type"] == "turn_started")
+                .collect();
+            let (got, omitted) = rig.store.read_newest_turn_starts(rig.cwd(), id, 3).unwrap();
+            assert_eq!(omitted, starts.len() - 3, "{id}");
+            let expected: Vec<Value> = starts[starts.len() - 3..]
+                .iter()
+                .map(|r| (*r).clone())
+                .collect();
+            assert_eq!(got, expected, "{id}");
+            let (everything, none) = rig
+                .store
+                .read_newest_turn_starts(rig.cwd(), id, 1000)
+                .unwrap();
+            assert_eq!((everything.len(), none), (starts.len(), 0), "{id}");
         }
     }
 

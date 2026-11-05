@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useSessionContext } from '@/contexts/SessionContext';
-import { useSessionParent } from '@/hooks/useSessionParent';
+import { useSessionParentState } from '@/hooks/useSessionParent';
 import { useTranslation } from '@/i18n';
 import { MessageType, type NativeTurnList, type NativeTurnTrace } from '@/shared';
 import { ConversationDialog } from './ConversationDialog';
@@ -37,7 +37,8 @@ function InspectorContent({ sessionId, workingDir }: { sessionId: string; workin
   const { t, i18n } = useTranslation('chat');
   const { send } = useBridgeContext();
   // A child chat is asked about with the exact task that owns it, as its checkpoints are.
-  const parent = useSessionParent(sessionId, workingDir);
+  // The first request waits for the answer: sent without the task, a child's would be refused.
+  const { parent, settled } = useSessionParentState(sessionId, workingDir);
   const scope = useMemo<TurnScope>(() => ({
     sessionId,
     workingDir,
@@ -73,12 +74,13 @@ function InspectorContent({ sessionId, workingDir }: { sessionId: string; workin
       if (current()) setBusy(false);
     }
   }, [send, scope]);
-  useEffect(() => { void load(null); }, [load]);
+  useEffect(() => { if (settled) void load(null); }, [load, settled]);
 
   const choose = async (seq: number) => {
     const request = ++generation.current;
     const current = () => alive.current && request === generation.current;
-    setSelected(seq); setBusy(true); setError('');
+    // The previous turn's trace is dropped so the list never describes a turn the picker no longer names.
+    setSelected(seq); setTrace(null); setBusy(true); setError('');
     try {
       const answer = checked(await send<NativeTurnTrace>(MessageType.GET_NATIVE_TURN_TRACE, { ...scope, turnSeq: seq }));
       if (current()) setTrace(answer);

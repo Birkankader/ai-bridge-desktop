@@ -221,3 +221,38 @@ describe('handleSubmit with a command that goes over a control_request', () => {
     expect(setInput).not.toHaveBeenCalled();
   });
 });
+
+describe('a refused Regenerate or Edit and resend', () => {
+  const refuse = () => mocks.send.mockImplementation(async (type: string) => (
+    type === MessageType.SEND_MESSAGE ? { status: 'error', error: 'This chat is busy; wait for its current turn to finish.' } : {}
+  ));
+
+  it('hands the message back to an empty composer and tells the sender once', async () => {
+    mocks.session.currentSessionId = 'chat';
+    draft.current = '';
+    refuse();
+    const onRefused = vi.fn();
+    const { result } = renderHook(() => useChatStreamContext(), { wrapper: Wrapper });
+    let accepted = true;
+    await act(async () => {
+      accepted = await result.current.sendMessage('the edited question', InputModeValues.ASK_BEFORE_EDIT, [], [], { withdrawMessageId: 'msg-1', onRefused });
+    });
+    expect(accepted).toBe(false);
+    expect(onRefused).toHaveBeenCalledTimes(1);
+    expect(setInput).toHaveBeenCalledWith('the edited question');
+    expect(result.current.error).toBeNull();
+  });
+
+  it('leaves a draft the person has typed since alone, and an ordinary refused send untouched', async () => {
+    mocks.session.currentSessionId = 'chat';
+    refuse();
+    const { result } = renderHook(() => useChatStreamContext(), { wrapper: Wrapper });
+    draft.current = 'something new';
+    await act(async () => {
+      await result.current.sendMessage('old', InputModeValues.ASK_BEFORE_EDIT, [], [], { withdrawMessageId: 'msg-1' });
+    });
+    draft.current = '';
+    await act(async () => { await result.current.sendMessage('plain', InputModeValues.ASK_BEFORE_EDIT, [], []); });
+    expect(setInput).not.toHaveBeenCalled();
+  });
+});

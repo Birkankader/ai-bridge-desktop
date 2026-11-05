@@ -217,10 +217,17 @@ export function reportSendError(rt: ChatStreamRuntime, sendError: Error, userMes
     rt.set.setError(sendError);
     rt.set.setAuthDiagnosis(null);
   }
+  if (discard) {
+    // No optimistic row exists for a send of images alone, and nothing else is shown either.
+    if (userMessageId) {
+      rt.set.setMessages(prev => prev.filter(message => message.uuid !== userMessageId));
+      if (rt.refs.optimisticTurnUserIdRef.current === userMessageId) endStreaming(rt);
+    }
+    return;
+  }
   // Rejecting a follow-up must not end the turn that already owns the stream.
-  if (userMessageId && (discard || rt.refs.optimisticTurnUserIdRef.current !== userMessageId)) {
+  if (userMessageId && rt.refs.optimisticTurnUserIdRef.current !== userMessageId) {
     rt.set.setMessages(prev => prev.filter(message => message.uuid !== userMessageId));
-    if (discard && rt.refs.optimisticTurnUserIdRef.current === userMessageId) endStreaming(rt);
     return;
   }
   rt.latest.onErrorRef.current?.(sendError);

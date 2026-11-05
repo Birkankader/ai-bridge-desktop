@@ -713,9 +713,12 @@ fn save_attachments(dir: &std::path::Path, attachments: &[Value]) -> Result<Vec<
                 store_attachment(&file_dir, &file_name, &bytes)?;
                 // A message sent again reads the chat's stored copy, and says where the file
                 // first came from, so the model sees the same path as in the first turn.
+                // Only for that: a path a client names for a file it attaches now is the file's
+                // own, never one it claims the file came from.
+                let resent = std::path::Path::new(source).starts_with(&file_dir);
                 let shown = attachment["sourcePath"]
                     .as_str()
-                    .filter(|path| !path.is_empty())
+                    .filter(|path| resent && !path.is_empty())
                     .unwrap_or(source);
                 saved.push(json!({
                     "type":"file",

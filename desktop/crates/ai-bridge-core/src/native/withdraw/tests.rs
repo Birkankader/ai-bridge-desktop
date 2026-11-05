@@ -231,6 +231,23 @@ fn an_image_comes_back_as_the_same_bytes() {
 }
 
 #[test]
+fn a_claimed_source_path_counts_only_for_a_file_the_chat_already_stored() {
+    let dir = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let file = elsewhere.path().join("notes.txt");
+    std::fs::write(&file, "fresh").unwrap();
+    // A new attachment names itself, whatever path it claims to come from.
+    let fresh = json!({"type":"file","fileName":"notes.txt","absolutePath":file.to_str().unwrap(),"sourcePath":"/etc/passwd"});
+    let saved = crate::native::save_attachments(dir.path(), &[fresh]).unwrap();
+    assert_eq!(saved[0]["sourcePath"], file.to_str().unwrap());
+    // A message sent again carries the path of its first send.
+    let stored = stored_file(dir.path(), "the notes a user attached");
+    let resent = resend_attachments(dir.path(), &[stored]).unwrap();
+    let saved = crate::native::save_attachments(dir.path(), &resent).unwrap();
+    assert_eq!(saved[0]["sourcePath"], "C:\\old\\notes.txt");
+}
+
+#[test]
 fn a_text_file_comes_back_as_its_stored_copy_and_passes_the_send_checks() {
     let dir = tempfile::tempdir().unwrap();
     let stored = stored_file(dir.path(), "the notes a user attached");

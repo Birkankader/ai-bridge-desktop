@@ -29,7 +29,8 @@ function SendActionMenuContent({ sectionKey, collapsed, onToggle, onClose }: Men
   // command line.
   const canFork = actions?.canFork(sectionKey) ?? false;
   // The built-in agent's last send only: it turns the bubble into an editor and sends it again.
-  const canEdit = actions?.canRegenerate?.(sectionKey) ?? false;
+  // Not while the editor is already open: the editor and Regenerate would send different text.
+  const canEdit = !actions?.editing && (actions?.canRegenerate?.(sectionKey) ?? false);
 
   return (
     <>

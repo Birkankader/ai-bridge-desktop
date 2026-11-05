@@ -1144,6 +1144,8 @@
     "confirmTitle": "Son yanıt yeniden oluşturulsun mu?",
     "confirmMessage": "Gösterilen dosyalar yazılır, ardından mesajınız yeniden gönderilir.",
     "confirmButton": "Geri yükle ve yeniden oluştur",
+    "stale": "Sohbet değişti. Tekrar deneyin.",
+    "otherTurn": "Burada yalnızca son yanıtın dosyaları geri yüklenebilir.",
     "failed": "Yanıt yeniden oluşturulamadı: {{error}}",
     "failedAfterRestore": "Dosyalar geri yüklendi ama mesaj yeniden gönderilemedi: {{error}}"
   },
@@ -1152,7 +1154,7 @@
     "label": "Mesajınızı düzenleyin",
     "send": "Gönder",
     "cancel": "İptal",
-    "hint": "Ctrl+Enter gönderir, Esc iptal eder. Aşağıdaki yanıt değiştirilir."
+    "hint": "Ctrl/Cmd+Enter gönderir, Esc iptal eder. Aşağıdaki yanıt değiştirilir."
   },
   "panels": {
     "close": "Paneli kapat",
@@ -1412,7 +1414,19 @@
       "compaction_threshold_failed": "Özet tamamlanamadı",
       "delegation_task_accepted": "Görev bir yardımcıya verildi",
       "delegation_results": "Görev sonuçları teslim edildi",
-      "turn_budget_exhausted": "Tur hakkı bitti"
+      "turn_budget_exhausted": "Tur hakkı bitti",
+      "other": "Başka adım"
+    },
+    "eventLabel": {
+      "auto_continue": {
+        "filter": "yanıt filtrelendi",
+        "output": "yanıt yarıda kesildi",
+        "report": "bir yardımcının raporu eksikti"
+      },
+      "delegation_results": {
+        "merge": "birleştirildi",
+        "inline": "iletide"
+      }
     },
     "eventWithLabel": "{{event}}: {{label}}",
     "records": "Özgün kayıtlar",

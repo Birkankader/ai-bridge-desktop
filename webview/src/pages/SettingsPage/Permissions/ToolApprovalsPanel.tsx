@@ -35,9 +35,14 @@ function checked<T>(response: T): T {
 const isGroup = (value: string): value is Group => (GROUPS as readonly string[]).includes(value);
 const isMode = (value: unknown): value is Exclude<Mode, 'default'> => value === 'ask' || value === 'chat' || value === 'always';
 
-function dateOf(value: string): string {
+function dateOf(value: string, language: string): string {
   const time = Date.parse(value);
-  return Number.isNaN(time) ? '' : new Date(time).toLocaleDateString();
+  if (Number.isNaN(time)) return '';
+  try {
+    return new Date(time).toLocaleDateString(language);
+  } catch {
+    return new Date(time).toLocaleDateString();
+  }
 }
 
 /**
@@ -49,7 +54,7 @@ function dateOf(value: string): string {
  * Deleting a saved approval is immediate: it only brings the card back.
  */
 export function ToolApprovalsPanel() {
-  const { t } = useTranslation('settings');
+  const { t, i18n } = useTranslation('settings');
   // The sibling settings rows read the singleton too: this page must render where no provider is
   // installed. Until the bridge is connected there is nothing to list, so nothing is requested.
   const { send, isConnected } = useBridge();
@@ -147,7 +152,7 @@ export function ToolApprovalsPanel() {
                   <p dir="auto" className="m-0 break-all text-sm text-text-primary">{grant.label}</p>
                   <p className="m-0 break-words text-xs text-text-secondary">
                     {t('toolApprovals.saved.group')}: {isGroup(grant.group) ? t(`toolApprovals.groups.${grant.group}`) : grant.group}
-                    {dateOf(grant.createdAt) && ` · ${t('toolApprovals.saved.created')}: ${dateOf(grant.createdAt)}`}
+                    {dateOf(grant.createdAt, i18n.language) && ` · ${t('toolApprovals.saved.created')}: ${dateOf(grant.createdAt, i18n.language)}`}
                   </p>
                 </div>
                 <button

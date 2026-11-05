@@ -10,6 +10,15 @@ const known = new Map<string, Promise<SessionParent | null>>();
  * its own, read-only: this is how the window knows it is looking at one.
  */
 export function useSessionParent(sessionId: string | null | undefined, workingDir: string | null | undefined): SessionParent | null {
+  return useSessionParentState(sessionId, workingDir).parent;
+}
+
+/**
+ * [useSessionParent] plus whether the question has been answered yet: `settled` is false until the
+ * core has said whether this chat is a child (or the question failed), so a caller that must send the
+ * owning task with its first request can wait instead of sending it without.
+ */
+export function useSessionParentState(sessionId: string | null | undefined, workingDir: string | null | undefined): { parent: SessionParent | null; settled: boolean } {
   const bridge = useBridgeContextOrNull();
   const send = bridge?.send;
   const connected = bridge?.isConnected !== false;
@@ -29,9 +38,11 @@ export function useSessionParent(sessionId: string | null | undefined, workingDi
     }
     asked.then(parent => { if (alive) setAnswer({ key, parent }); }, (error) => {
       console.warn('[useSessionParent] GET_SESSION_PARENT failed', error);
+      // Not knowing is treated as not a child, so a caller that waits is not held up for good.
+      if (alive) setAnswer({ key, parent: null });
     });
     return () => { alive = false; };
   }, [key, send, connected, sessionId, workingDir]);
 
-  return answer && answer.key === key ? answer.parent : null;
+  return answer && answer.key === key ? { parent: answer.parent, settled: true } : { parent: null, settled: false };
 }
