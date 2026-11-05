@@ -78,9 +78,22 @@ fn children_running(group: &Value) -> bool {
             .any(|task| !super::super::delegation::terminal(task["status"].as_str().unwrap_or("")))
     })
 }
+/// The runs a `turn_withdrawn` record took back (the last turn of a chat, sent again). Every record of
+/// such a run is left out of the provider view. The set is taken over the whole journal, not up to a
+/// view's end: a withdrawal is refused when a compaction follows the turn's start, so every summary
+/// committed before it ends below the withdrawn run and its hashed bytes do not change; one committed
+/// later sees the withdrawal in its own prefix. A run is only ever withdrawn after it ended.
+fn withdrawn_runs(records: &[Value]) -> HashSet<&str> {
+    records
+        .iter()
+        .filter(|r| r["event"]["type"] == "turn_withdrawn")
+        .filter_map(|r| r["event"]["withdrawnRunId"].as_str())
+        .collect()
+}
 fn turns(records: &[Value]) -> Result<Vec<Turn>, String> {
     let mut out: Vec<Turn> = vec![];
     let mut runs = HashMap::new();
+    let withdrawn = withdrawn_runs(records);
     for r in records {
         let e = &r["event"];
         let run = r["runId"].as_str().ok_or_else(invalid)?;
@@ -216,6 +229,12 @@ fn turns(records: &[Value]) -> Result<Vec<Turn>, String> {
             )
         ) {
             return Err(invalid());
+        }
+    }
+    // No summary ends strictly inside a turn that was taken back: none of it is in the view.
+    for (run, index) in &runs {
+        if withdrawn.contains(run) {
+            out[*index].closed_groups.clear();
         }
     }
     Ok(out)
@@ -417,11 +436,14 @@ fn text_file(dir: Option<&Path>, attachment: &Value) -> Option<String> {
 }
 
 fn latest_plan(records: &[Value], end: u64, label: &str) -> Option<String> {
-    let steps = records
-        .iter()
-        .rev()
-        .find(|record| seq(record) <= end && record["event"]["type"] == "plan_updated")?["event"]
-        ["steps"]
+    let withdrawn = withdrawn_runs(records);
+    let steps = records.iter().rev().find(|record| {
+        seq(record) <= end
+            && record["event"]["type"] == "plan_updated"
+            && record["runId"]
+                .as_str()
+                .is_none_or(|run| !withdrawn.contains(run))
+    })?["event"]["steps"]
         .as_array()?;
     let lines = steps
         .iter()
@@ -500,11 +522,17 @@ fn view(
             .as_array()
             .map_or(0, Vec::len)
     };
+    let withdrawn = withdrawn_runs(records);
     let first_sent = screenshots_not_sent(
         records
             .iter()
             .filter(|r| {
-                seq(r) > summary.cut && seq(r) <= end && r["event"]["type"] == "tool_result"
+                seq(r) > summary.cut
+                    && seq(r) <= end
+                    && r["event"]["type"] == "tool_result"
+                    && r["runId"]
+                        .as_str()
+                        .is_none_or(|run| !withdrawn.contains(run))
             })
             .map(screenshots)
             .sum(),
@@ -552,19 +580,25 @@ fn view(
         .filter(|r| seq(r) <= end && r["event"]["type"] == "prompt_blocked")
         .filter_map(|r| r["runId"].as_str())
         .collect();
+    // A turn the user took back (`turn_withdrawn`, to send its message again) is left out whole, every
+    // record of its run, as a blocked prompt is. The transcript and the journal keep it. The byte
+    // estimates of `kept_bytes` and `plan_within_turn` may still count it: they only overestimate.
     // A summary that ends inside a turn is followed by the rest of that turn, so what the turn is
     // answering stays word for word and the provider still sees a user message first.
     if let Some(start) = cut_turn.filter(|start| {
         start["runId"]
             .as_str()
-            .is_none_or(|run| !blocked.contains(run))
+            .is_none_or(|run| !blocked.contains(run) && !withdrawn.contains(run))
     }) {
         out.push(json!({"role":"user","content":user_content(&start["event"], images)}));
     }
-    for r in records
-        .iter()
-        .filter(|r| seq(r) > summary.cut && seq(r) <= shown)
-    {
+    for r in records.iter().filter(|r| {
+        seq(r) > summary.cut
+            && seq(r) <= shown
+            && r["runId"]
+                .as_str()
+                .is_none_or(|run| !withdrawn.contains(run))
+    }) {
         let e = &r["event"];
         let run_blocked = |record: &Value| {
             record["runId"]

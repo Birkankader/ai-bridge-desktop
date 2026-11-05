@@ -204,6 +204,19 @@ describe('useChatStream characterization: resets, interrupts, session switch, er
     expect(onError).toHaveBeenCalledTimes(2);
   });
 
+  it('reportSendError can discard a refused regeneration: no banner, and its optimistic row goes away', () => {
+    const { bridge } = createMockBridge();
+    const onError = vi.fn();
+    const { result } = renderHook(() => useChatStream({ bridge, onError }));
+    let own: string | undefined;
+    act(() => { own = result.current.addUserMessage('again'); });
+    act(() => result.current.reportSendError(new Error('Only the last reply can be regenerated.'), own, true));
+    expect(result.current.error).toBeNull();
+    expect(onError).not.toHaveBeenCalled();
+    expect(result.current.isStreaming).toBe(false);
+    expect(result.current.messages.some(m => m.uuid === own)).toBe(false);
+  });
+
   it('C14 retry resends the user prompt through the latest send and ends the turn when the send rejects', async () => {
     const { bridge } = createMockBridge();
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});

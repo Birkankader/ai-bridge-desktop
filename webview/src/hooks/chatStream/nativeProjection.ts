@@ -107,6 +107,19 @@ function toolStatus(
 }
 
 const WAIT_NOTICE = 'native-wait-notice';
+/**
+ * Rows that one id serves across runs, so a withdrawn turn never takes them away: the prompt-context
+ * line, the provider wait line, the goal and plan rows, the journal, and the rows other operations made
+ * (a restore, a summary) under their own ids.
+ */
+const SHARED_ROW_IDS = new Set(['native-rules', WAIT_NOTICE, 'native-goal', 'native-plan']);
+const isSharedRow = (id: string | undefined) => !id || SHARED_ROW_IDS.has(id)
+  || id.startsWith('native-journal:') || id.startsWith('native-restore:') || id.startsWith('native-compaction:');
+/** The newest frame that matches (`findLast` is newer than the pages this app supports). */
+function lastFrame(frames: EngineEventEnvelope[], match: (frame: EngineEventEnvelope) => boolean): EngineEventEnvelope | undefined {
+  for (let index = frames.length - 1; index >= 0; index--) if (match(frames[index])) return frames[index];
+  return undefined;
+}
 const thinkingId = (messageId: string) => `native-thinking:${messageId}`;
 
 function rebuildPositions(projection: Projection) {
@@ -155,7 +168,8 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
     const existingIndex = positions.get(id);
     const existing = existingIndex === undefined ? undefined : messages[existingIndex];
     const row: LoadedMessageDto = { ...existing, type, uuid: id, sessionId: envelope.sessionId,
-      runtimeId: 'native', timestamp: existing?.timestamp ?? envelope.timestamp, isStreaming: streaming,
+      runtimeId: 'native', nativeRunId: existing?.nativeRunId ?? envelope.runId,
+      timestamp: existing?.timestamp ?? envelope.timestamp, isStreaming: streaming,
       ...(type === LoadedMessageType.User ? { deliveryState: undefined } : {}),
       ...(context ? { context } : {}),
       message: { role: type === LoadedMessageType.User ? MessageRole.User : MessageRole.Assistant,
@@ -190,7 +204,8 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
     const existing = existingIndex === undefined ? undefined : messages[existingIndex];
     const tool = update(existing?.nativeTool ?? { toolCallId, name: '', arguments: {}, status: 'running' });
     const row: LoadedMessageDto = { ...existing, type: LoadedMessageType.Assistant, uuid: id,
-      sessionId: envelope.sessionId, runtimeId: 'native', timestamp: existing?.timestamp ?? envelope.timestamp,
+      sessionId: envelope.sessionId, runtimeId: 'native', nativeRunId: existing?.nativeRunId ?? envelope.runId,
+      timestamp: existing?.timestamp ?? envelope.timestamp,
       message: { role: MessageRole.Assistant, content: tool.name }, nativeTool: tool };
     if (existingIndex === undefined) {
       messages.push(row);
@@ -256,8 +271,8 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       const block = Array.isArray(before?.message?.content) ? before.message.content[0] : undefined;
       const thinking = `${block && 'thinking' in block ? block.thinking : ''}${event.text}`;
       const row: LoadedMessageDto = { ...before, type: LoadedMessageType.Assistant, uuid: id,
-        sessionId: envelope.sessionId, runtimeId: 'native', timestamp: before?.timestamp ?? envelope.timestamp,
-        isStreaming: true, message: { role: MessageRole.Assistant, content: [{ type: ContentBlockType.Thinking, thinking }] } };
+        sessionId: envelope.sessionId, runtimeId: 'native', nativeRunId: before?.nativeRunId ?? envelope.runId,
+        timestamp: before?.timestamp ?? envelope.timestamp, isStreaming: true, message: { role: MessageRole.Assistant, content: [{ type: ContentBlockType.Thinking, thinking }] } };
       if (at === undefined) {
         messages.push(row);
         positions.set(id, messages.length - 1);
@@ -313,7 +328,7 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       const id = `native-hook:${envelope.seq}`;
       messages.push({
         type: LoadedMessageType.System, uuid: id, sessionId: envelope.sessionId,
-        runtimeId: 'native', timestamp: envelope.timestamp, nativeHook: event,
+        runtimeId: 'native', nativeRunId: envelope.runId, timestamp: envelope.timestamp, nativeHook: event,
       });
       positions.set(id, messages.length - 1);
       break;
@@ -322,7 +337,7 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       const id = `native-rules:${envelope.seq}`;
       messages.push({
         type: LoadedMessageType.System, uuid: id, sessionId: envelope.sessionId,
-        runtimeId: 'native', timestamp: envelope.timestamp, nativeRulesNotice: event.files,
+        runtimeId: 'native', nativeRunId: envelope.runId, timestamp: envelope.timestamp, nativeRulesNotice: event.files,
       });
       positions.set(id, messages.length - 1);
       break;
@@ -476,6 +491,35 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
         skippedSkills.length ? i18n.t('native.skillsSkipped', { ns: 'chat', files: skippedSkills.map(skill => skill.name).join(', ') }) : '',
       ].filter(Boolean).join('\n');
       upsert('native-rules', LoadedMessageType.System, text);
+      break;
+    }
+    case 'turn_withdrawn': {
+      // The turn's rows leave the transcript; one quiet line stays in their place. The journal, and
+      // the technical details read from it, keep every record of the run.
+      for (let index = messages.length - 1; index >= 0; index--) {
+        const message = messages[index];
+        if (message.nativeRunId !== event.withdrawnRunId || isSharedRow(message.uuid)) continue;
+        if (message.uuid) projection.streamingIds?.delete(message.uuid);
+        messages.splice(index, 1);
+      }
+      rebuildPositions(projection);
+      // The plan row is shared, but the model no longer sees a plan this turn wrote: show the latest
+      // plan of a turn that still counts, or none (the provider view does the same).
+      const planAt = positions.get('native-plan');
+      const lastPlan = lastFrame(active.events, frame => frame.event.type === 'plan_updated');
+      if (planAt !== undefined && lastPlan?.runId === event.withdrawnRunId) {
+        const withdrawnRuns = new Set(active.events
+          .filter(frame => frame.event.type === 'turn_withdrawn')
+          .map(frame => frame.event.type === 'turn_withdrawn' ? frame.event.withdrawnRunId : ''));
+        const earlier = lastFrame(active.events, frame => frame.event.type === 'plan_updated' && !withdrawnRuns.has(frame.runId));
+        if (earlier && earlier.event.type === 'plan_updated') {
+          messages[planAt] = { ...messages[planAt], timestamp: earlier.timestamp, nativePlan: earlier.event };
+        } else if (!active.shortened) {
+          messages.splice(planAt, 1);
+          rebuildPositions(projection);
+        }
+      }
+      upsert(`native-withdrawn:${event.withdrawnRunId}`, LoadedMessageType.System, i18n.t('native.replyWithdrawn', { ns: 'chat' }));
       break;
     }
     case 'checkpoint_restore_finished':

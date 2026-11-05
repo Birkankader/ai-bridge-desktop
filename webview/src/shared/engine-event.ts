@@ -88,6 +88,8 @@ export type EngineEvent =
   /** A `UserPromptSubmit` hook blocked this turn's prompt; the turn is left out of the model's view. */
   | { type: 'prompt_blocked'; messageId: string }
   | { type: 'error'; message: string }
+  /** The chat's last turn was taken back to send its message again; every record of that run stays in the journal and leaves the model's view. */
+  | { type: 'turn_withdrawn'; messageId: string; withdrawnRunId: string; reason: 'regenerate' | 'edit' }
   | { type: 'checkpoint_recorded'; checkpointId: string; mutationId: string; toolCallId: string }
   | { type: 'checkpoint_restore_started'; restoreId: string; checkpointId: string }
   /** The oldest per-turn workspace snapshots of this chat were removed to keep its disk use bounded. */

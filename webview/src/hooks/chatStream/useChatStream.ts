@@ -69,7 +69,7 @@ export function useChatStream(options: UseChatStreamOptions): UseChatStreamRetur
   const retry = useCallback((messageId: string) => actions.retry(rt, isStreaming, messageId), [rt, isStreaming]);
   const stop = useCallback(() => actions.stop(rt), [rt]);
   const reportSendError = useCallback(
-    (sendError: Error, userMessageId?: string) => actions.reportSendError(rt, sendError, userMessageId),
+    (sendError: Error, userMessageId?: string, discard?: boolean) => actions.reportSendError(rt, sendError, userMessageId, discard),
     [rt],
   );
   const clearError = useCallback(() => actions.clearError(rt), [rt]);

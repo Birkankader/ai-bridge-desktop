@@ -34,7 +34,14 @@ function reservationHolds(pending: { id: string; locationKey: string }, key: str
   return true;
 }
 
-interface SendMessageOptions {
+export interface SendMessageOptions {
+  /**
+   * Built-in agent only: take the chat's last turn, the send with this message id, out of the
+   * conversation the model sees before this send (Regenerate, Edit and resend).
+   */
+  withdrawMessageId?: string;
+  /** Called with the reason when the core or the bridge refuses this send. */
+  onRefused?: (error: Error) => void;
   /** Identifies a scheduled delivery locally, without changing provider data. */
   scheduledMessageId?: string;
   /** The condition this send sets as the chat's goal (`/goal <condition>`). */
@@ -517,6 +524,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
         nativeModel: options?.nativeModel ?? nativeModelChoice ?? undefined,
         workspaceId: currentSession.workspaceId ?? undefined,
         goal: options?.goal,
+        withdrawMessageId: options?.withdrawMessageId,
       };
 
       // The backend acknowledges admission immediately and broadcasts whether
@@ -543,11 +551,12 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
         return true;
       } catch (error) {
         console.error('[ChatStreamContext] Failed to send message to bridge:', error);
+        options?.onRefused?.(error instanceof Error ? error : new Error(String(error)));
         // A delayed rejection belongs to the originating chat. Never stop a
         // different session opened while this admission request was pending.
         if (sessionRef.current.currentSessionId === sessionId ||
             (isNewSession && sessionRef.current.currentSessionId === null)) {
-          reportSendError(error instanceof Error ? error : new Error(String(error)), userUuid);
+          reportSendError(error instanceof Error ? error : new Error(String(error)), userUuid, !!options?.withdrawMessageId);
         }
         return false;
       } finally {

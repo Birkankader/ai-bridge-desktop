@@ -202,6 +202,7 @@
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
+    "replyWithdrawn": "Eine frühere Antwort auf diese Nachricht wurde ersetzt. Sie bleibt im Journal des Chats.",
     "hook": {
       "blocked": "Ein Hook hat dies blockiert: {{reason}}",
       "asked": "Ein Hook fragt nach deiner Zustimmung: {{reason}}",
@@ -1114,6 +1115,24 @@
     "noFiles": "Diese Runde hat keine Dateiänderung hinterlassen, die wiederherzustellen wäre. Nur die Unterhaltung geht zurück, auf einem neuen Zweig.",
     "button": "Diese Runde rückgängig machen",
     "forkFailed": "Die Dateien wurden wiederhergestellt, die Unterhaltung jedoch nicht zurückgesetzt. Verwenden Sie bei dieser Nachricht „Unterhaltung abzweigen“."
+  },
+  "regenerate": {
+    "button": "Neu generieren",
+    "buttonLabel": "Letzte Antwort neu generieren",
+    "title": "Letzte Antwort neu generieren",
+    "explains": "Stellt die Dateien wieder her, die diese Runde geändert hat, und sendet dann Ihre Nachricht erneut. Die frühere Antwort verschwindet aus der Unterhaltung, die das Modell sieht; sie bleibt im Journal des Chats.",
+    "confirmTitle": "Letzte Antwort neu generieren?",
+    "confirmMessage": "Die angezeigten Dateien werden geschrieben, danach wird Ihre Nachricht erneut gesendet.",
+    "confirmButton": "Wiederherstellen und neu generieren",
+    "failed": "Die Antwort wurde nicht neu generiert: {{error}}",
+    "failedAfterRestore": "Die Dateien wurden wiederhergestellt, die Nachricht wurde jedoch nicht erneut gesendet: {{error}}"
+  },
+  "editLast": {
+    "menu": "Bearbeiten und erneut senden…",
+    "label": "Nachricht bearbeiten",
+    "send": "Senden",
+    "cancel": "Abbrechen",
+    "hint": "Strg+Enter sendet, Esc bricht ab. Die Antwort darunter wird ersetzt."
   },
   "panels": {
     "close": "Panel schließen",

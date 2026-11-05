@@ -110,7 +110,7 @@ export interface UseChatStreamReturn {
   /** Sets isStreaming = false. Sending over the bridge is ChatStreamContext's job. */
   stop: () => void;
   /** Surface a rejected bridge admission through the ordinary stream error UI. */
-  reportSendError: (error: Error, userMessageId?: string) => void;
+  reportSendError: (error: Error, userMessageId?: string, discard?: boolean) => void;
   /** Dismiss the stream error banner. */
   clearError: () => void;
   /** Reset all internal stream state (used by clear conversation, etc.) */

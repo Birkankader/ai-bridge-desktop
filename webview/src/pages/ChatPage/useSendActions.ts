@@ -1,13 +1,29 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useApi } from '@/contexts/ApiContext';
 import { i18n, useTranslation } from '@/i18n';
 import { MessageType } from '@/shared';
-import { getTextContent, type LoadedMessageDto } from '../../types';
+import { getTextContent, type Attachment, type Context, type LoadedMessageDto } from '../../types';
 import { canRewindTo, isRecordedSend, recordedUuidOf } from './rewindTargets';
+import { canRegenerateTurn, lastNativeTurn } from './regenerate';
 import type { SendActionsValue } from './SendActionsContext';
+import type { InputMode } from '@/types/chatInput';
+import type { SendMessageOptions } from '@/contexts/ChatStreamContext';
+
+/** What sending a built-in chat's last message again needs from the chat stream. */
+export interface RegenerateSource {
+  isStreaming: boolean;
+  inputMode: InputMode;
+  sendMessage?: (
+    content: string,
+    inputMode: InputMode,
+    context?: Context[],
+    attachments?: Attachment[],
+    options?: SendMessageOptions,
+  ) => Promise<boolean>;
+}
 
 /**
  * Wires the ⋮ menu's per-send actions to the backend (issue #356).
@@ -37,10 +53,17 @@ import type { SendActionsValue } from './SendActionsContext';
  * recorded by its own ledger and the fork is a copy ending before the send. So the
  * source chat can always be read again, and a failure between the two leaves the
  * files restored and nothing lost, which the toast says.
+ *
+ * ## Regenerating the last reply is a send that takes the last turn back
+ *
+ * The same restore comes first (its dialog in regenerate mode), then an ordinary send carrying
+ * `withdrawMessageId`: the core writes one `turn_withdrawn` record and starts a new turn with the
+ * original attachments. Only the chat's last turn qualifies; nothing is edited in place.
  */
 export function useSendActions(
   messages: LoadedMessageDto[],
-  openNativeCheckpoint?: (messageId: string, onUndone?: () => void) => void,
+  openNativeCheckpoint?: (messageId: string, onUndone?: (restored?: boolean) => void, mode?: 'undo' | 'regenerate') => void,
+  regenerateSource?: RegenerateSource,
 ): SendActionsValue {
   const { t } = useTranslation('chat');
   const bridge = useBridgeContext();
@@ -64,6 +87,16 @@ export function useSendActions(
       ? !!openNativeCheckpoint && messages.some(message => message.nativeEvents?.some(frame => frame.event.type === 'turn_started' && frame.event.messageId === sendUuid))
       : canRewindTo(messages, sendByKey(sendUuid)),
     [messages, sendByKey, openNativeCheckpoint],
+  );
+
+  const [editing, setEditing] = useState<string | null>(null);
+  const isStreaming = regenerateSource?.isStreaming ?? true;
+  const canRegenerate = useCallback(
+    (sendUuid: string) => !!regenerateSource?.sendMessage
+      && sendByKey(sendUuid)?.runtimeId === 'native'
+      && isRecordedSend(sendByKey(sendUuid))
+      && canRegenerateTurn(messages, sendUuid, isStreaming),
+    [regenerateSource?.sendMessage, sendByKey, messages, isStreaming],
   );
 
   const openFork = useCallback(
@@ -155,6 +188,38 @@ export function useSendActions(
     [openNativeCheckpoint, openFork],
   );
 
+  const sendMessage = regenerateSource?.sendMessage;
+  const inputMode = regenerateSource?.inputMode;
+  // Takes the last turn back and sends its message again; `text` is the edit, when there is one.
+  const regenerate = useCallback(
+    (sendUuid: string, text?: string) => {
+      const turn = lastNativeTurn(messages);
+      const recorded = recordedUuidOf(sendByKey(sendUuid));
+      if (!sendMessage || !inputMode || !recorded || !turn || turn.messageId !== recorded) {
+        toast.error(t('regenerate.failed', { error: '' }));
+        return;
+      }
+      const go = (restored?: boolean) => {
+        setEditing(null);
+        const refused = (error: Error) => toast.error(t(restored ? 'regenerate.failedAfterRestore' : 'regenerate.failed', { error: error.message }));
+        void sendMessage(text ?? turn.content, inputMode, [], [], { withdrawMessageId: recorded, onRefused: refused })
+          .catch(error => refused(error instanceof Error ? error : new Error(String(error))));
+      };
+      if (openNativeCheckpoint) openNativeCheckpoint(sendUuid, go, 'regenerate');
+      else go();
+    },
+    [messages, sendByKey, sendMessage, inputMode, openNativeCheckpoint, t],
+  );
+  const editText = useCallback(
+    (sendUuid: string) => {
+      const turn = lastNativeTurn(messages);
+      return turn?.messageId === sendUuid ? turn.content : undefined;
+    },
+    [messages],
+  );
+  const startEdit = useCallback((sendUuid: string) => setEditing(sendUuid), []);
+  const cancelEdit = useCallback(() => setEditing(null), []);
+
   const runRewind = useCallback(
     async (sendUuid: string): Promise<boolean> => {
       const recorded = recordedUuidOf(sendByKey(sendUuid));
@@ -217,7 +282,13 @@ export function useSendActions(
       forkAndRewind,
       nativeRewind: !!openNativeCheckpoint,
       undoTurn: openNativeCheckpoint ? undoTurn : undefined,
+      canRegenerate,
+      regenerate,
+      editText,
+      editing,
+      startEdit,
+      cancelEdit,
     }),
-    [canFork, canRewind, rewindCode, openFork, forkAndRewind, openNativeCheckpoint, undoTurn],
+    [canFork, canRewind, rewindCode, openFork, forkAndRewind, openNativeCheckpoint, undoTurn, canRegenerate, regenerate, editText, editing, startEdit, cancelEdit],
   );
 }

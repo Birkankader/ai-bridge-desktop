@@ -202,6 +202,7 @@
     "recoveryNotice": "Sağlayıcı isteği başarısız oldu; yarım kalan yanıt atıldı · {{seconds}} sn içinde otomatik olarak devam edilecek (deneme {{attempt}}).",
     "responseTruncated": "Yanıt çıktı sınırında kesildi. Devam etmek için bir mesaj yazın; yukarıdaki kısmi metin tamamlanmış bir yanıt değildir.",
     "budgetExhausted": "Tur, model isteği bütçesine ulaştı. Devam etmek için bir mesaj yazın; hiçbir işlem yeniden oynatılmadı.",
+    "replyWithdrawn": "Bu mesaja verilen önceki bir yanıt değiştirildi. Sohbetin günlüğünde kalır.",
     "hook": {
       "blocked": "Kanca bunu engelledi: {{reason}}",
       "asked": "Bir kanca onayınızı istedi: {{reason}}",
@@ -1110,6 +1111,24 @@
     "noFiles": "Bu turda geri alınacak dosya düzenlemesi kalmadı. Yalnızca konuşma, yeni bir dalda geri alınır.",
     "button": "Bu turu geri al",
     "forkFailed": "Dosyalar geri yüklendi ama konuşma geri alınamadı. Bu mesajda Konuşmayı çatalla seçeneğini kullanın."
+  },
+  "regenerate": {
+    "button": "Yeniden oluştur",
+    "buttonLabel": "Son yanıtı yeniden oluştur",
+    "title": "Son yanıtı yeniden oluştur",
+    "explains": "Bu turun değiştirdiği dosyaları geri koyar, sonra mesajınızı yeniden gönderir. Önceki yanıt modelin gördüğü konuşmadan çıkar; sohbetin günlüğünde kalır.",
+    "confirmTitle": "Son yanıt yeniden oluşturulsun mu?",
+    "confirmMessage": "Gösterilen dosyalar yazılır, ardından mesajınız yeniden gönderilir.",
+    "confirmButton": "Geri yükle ve yeniden oluştur",
+    "failed": "Yanıt yeniden oluşturulamadı: {{error}}",
+    "failedAfterRestore": "Dosyalar geri yüklendi ama mesaj yeniden gönderilemedi: {{error}}"
+  },
+  "editLast": {
+    "menu": "Düzenle ve yeniden gönder…",
+    "label": "Mesajınızı düzenleyin",
+    "send": "Gönder",
+    "cancel": "İptal",
+    "hint": "Ctrl+Enter gönderir, Esc iptal eder. Aşağıdaki yanıt değiştirilir."
   },
   "panels": {
     "close": "Paneli kapat",

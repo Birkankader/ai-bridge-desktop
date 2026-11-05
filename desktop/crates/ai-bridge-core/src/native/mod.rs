@@ -50,6 +50,8 @@ mod turn_recovery;
 pub(crate) mod usage_report;
 mod user_files;
 pub mod web_search;
+mod withdraw;
+pub use withdraw::Withdrawal;
 mod workspace;
 pub mod worktrees;
 use crate::{
@@ -682,10 +684,16 @@ fn save_attachments(dir: &std::path::Path, attachments: &[Value]) -> Result<Vec<
                 let hash = files::hash(&bytes);
                 let file_name = format!("{hash}.txt");
                 store_attachment(&file_dir, &file_name, &bytes)?;
+                // A message sent again reads the chat's stored copy, and says where the file
+                // first came from, so the model sees the same path as in the first turn.
+                let shown = attachment["sourcePath"]
+                    .as_str()
+                    .filter(|path| !path.is_empty())
+                    .unwrap_or(source);
                 saved.push(json!({
                     "type":"file",
                     "fileName":attachment["fileName"].as_str().unwrap_or("file.txt"),
-                    "sourcePath":source,
+                    "sourcePath":shown,
                     "encoding":encoding_name(encoding),
                     "path":format!("files/{file_name}"),
                     "sha256":hash,

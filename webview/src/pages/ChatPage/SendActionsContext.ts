@@ -35,6 +35,19 @@ export interface SendActionsValue {
    * the branch once the restore completed. Absent where the chat cannot restore.
    */
   undoTurn?: (sendUuid: string) => void;
+  /**
+   * Whether this send is the built-in chat's last turn, ended, so Regenerate and Edit and resend apply:
+   * the core takes that turn back and sends the message again. Absent where nothing can send.
+   */
+  canRegenerate?: (sendUuid: string) => boolean;
+  /** Put the files back, take the last turn back and send its message again (edited when `text` is given). */
+  regenerate?: (sendUuid: string, text?: string) => void;
+  /** What the last send carried, as the journal recorded it: the text the inline editor starts from. */
+  editText?: (sendUuid: string) => string | undefined;
+  /** The send whose bubble is an inline editor now. */
+  editing?: string | null;
+  startEdit?: (sendUuid: string) => void;
+  cancelEdit?: () => void;
 }
 
 export const SendActionsContext = createContext<SendActionsValue | null>(null);

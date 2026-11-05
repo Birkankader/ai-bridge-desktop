@@ -68,25 +68,31 @@ export interface NativeChildCheckpointScope { sessionId: string; workingDir: str
  * (a fork ending before the send, which leaves this chat as it is). Only a restore that finished as
  * `completed` hands over: a cancelled or failed one, or one that needs recovery, stops here with its
  * files accounted for in the result, and the conversation stays where it is.
+ *
+ * In `regenerate` mode it is the same restore in front of Regenerate and Edit and resend: the
+ * hand-over sends the message again instead of forking. A turn that left no file to put back does not
+ * ask: the dialog hands over and closes at once.
  */
-export function NativeCheckpointsDialog({ onClose, messageId, childScope, onUndone }: { onClose: () => void; messageId?: string; childScope?: NativeChildCheckpointScope; onUndone?: () => void }) {
+export function NativeCheckpointsDialog({ onClose, messageId, childScope, onUndone, mode }: { onClose: () => void; messageId?: string; childScope?: NativeChildCheckpointScope; onUndone?: (restored?: boolean) => void; mode?: 'undo' | 'regenerate' }) {
   const { currentSessionId, workingDirectory } = useSessionContext();
   const { t } = useTranslation('chat');
   const native = useNativeTasks();
   const workflow = useWorkflowStateOrNull();
   // Only a chat that really delegated work has child checkpoints to explain.
   const hasChildren = !!native?.group?.tasks.length;
-  return <ConversationDialog title={t(onUndone ? 'undoTurn.title' : 'checkpoints.title')} onClose={onClose}>
+  return <ConversationDialog title={t(onUndone ? (mode === 'regenerate' ? 'regenerate.title' : 'undoTurn.title') : 'checkpoints.title')} onClose={onClose}>
     {!childScope && hasChildren && <div className="space-y-2 px-4 pt-4 text-sm text-text-secondary"><p>{t('delegation.rootCheckpointScope')}</p>
       {workflow && <button type="button" className="text-text-link underline" onClick={() => { onClose(); workflow.openPanel(); }}>{t('delegation.checkpoints')}</button>}
     </div>}
     {(childScope?.sessionId ?? currentSessionId) && (childScope?.workingDir ?? workingDirectory)
-      ? <CheckpointContent key={`${childScope?.sessionId ?? currentSessionId}:${childScope?.workingDir ?? workingDirectory}`} sessionId={childScope?.sessionId ?? currentSessionId!} workingDir={childScope?.workingDir ?? workingDirectory!} childScope={childScope} messageId={messageId} onUndone={onUndone} />
+      ? <CheckpointContent key={`${childScope?.sessionId ?? currentSessionId}:${childScope?.workingDir ?? workingDirectory}`} sessionId={childScope?.sessionId ?? currentSessionId!} workingDir={childScope?.workingDir ?? workingDirectory!} childScope={childScope} messageId={messageId} onUndone={onUndone} mode={mode} onClose={onClose} />
       : <p className="p-4 text-sm text-text-secondary">{t('checkpoints.noSession')}</p>}
   </ConversationDialog>;
 }
 
-function CheckpointContent({ sessionId, workingDir, messageId, childScope, onUndone }: { sessionId: string; workingDir: string; messageId?: string; childScope?: NativeChildCheckpointScope; onUndone?: () => void }) {
+function CheckpointContent({ sessionId, workingDir, messageId, childScope, onUndone, mode, onClose }: { sessionId: string; workingDir: string; messageId?: string; childScope?: NativeChildCheckpointScope; onUndone?: (restored?: boolean) => void; mode?: 'undo' | 'regenerate'; onClose: () => void }) {
+  const regenerating = mode === 'regenerate';
+  const flow = regenerating ? 'regenerate' : 'undoTurn';
   const { t, i18n } = useTranslation('chat');
   const { send, subscribe } = useBridgeContext();
   const { confirmDialog, confirm } = useConfirmDialog();
@@ -178,7 +184,7 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope, onUnd
         { ...scope, ...(resolution ? { restoreId, resolution } : { previewId: restoreId }) }, { timeout: 60_000 }));
       if (!alive.current) return;
       setResult(response); setActive(null);
-      if (!resolution && response.status === 'completed') onUndone?.();
+      if (!resolution && response.status === 'completed') onUndone?.(true);
     } catch (e) { if (alive.current) setError(e instanceof Error ? e.message : String(e)); }
     finally { if (alive.current) { setBusy(null); setCancelling(false); void load(); } }
   };
@@ -204,9 +210,9 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope, onUnd
   // Restoring writes files, so it is one action per turn and it asks first.
   const restoreAfterConfirm = async () => {
     const ok = await confirm({
-      title: t(onUndone ? 'undoTurn.confirmTitle' : 'checkpoints.confirmTitle'),
-      message: t(onUndone ? 'undoTurn.confirmMessage' : 'checkpoints.confirmMessage'),
-      confirmLabel: t(onUndone ? 'undoTurn.button' : 'checkpoints.restore'),
+      title: t(onUndone ? `${flow}.confirmTitle` : 'checkpoints.confirmTitle'),
+      message: t(onUndone ? `${flow}.confirmMessage` : 'checkpoints.confirmMessage'),
+      confirmLabel: t(onUndone ? (regenerating ? 'regenerate.confirmButton' : 'undoTurn.button') : 'checkpoints.restore'),
       variant: 'danger',
     });
     if (ok) await restore();
@@ -214,6 +220,14 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope, onUnd
   // Nothing to write: a turn the ledger has no row for, or one whose files are already as they were.
   const nothingToRestore = !!onUndone && !busy && !active && !recovery
     && (noCheckpoint || (!!preview && preview.files.length === 0 && preview.conflicts.length === 0));
+  // Regenerating asks nothing when there is nothing to put back: hand over once and close.
+  const handedOver = useRef(false);
+  useEffect(() => {
+    if (!regenerating || !nothingToRestore || handedOver.current) return;
+    handedOver.current = true;
+    onUndone?.(false);
+    onClose();
+  }, [regenerating, nothingToRestore, onUndone, onClose]);
   const undoConversationOnly = async () => {
     const ok = await confirm({
       title: t('undoTurn.confirmTitle'),
@@ -224,7 +238,7 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope, onUnd
     if (ok) onUndone?.();
   };
   return <div className="space-y-4 overflow-auto p-4" aria-busy={!!busy}>
-    {onUndone && <p className="text-sm">{t('undoTurn.explains')}</p>}
+    {onUndone && <p className="text-sm">{t(`${flow}.explains`)}</p>}
     {/* Three paragraphs, one size: they are one explanation of what this list
         covers, not three levels of it. */}
     <p className="text-sm text-text-secondary">{t('checkpoints.coverage')}</p>
@@ -275,7 +289,7 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope, onUnd
       </div>
     </div>)}
     {busy === 'preview' && <p role="status" className="text-sm">{t('checkpoints.previewing')}</p>}
-    {nothingToRestore && <section className="space-y-3">
+    {nothingToRestore && !regenerating && <section className="space-y-3">
       <p className="text-sm text-text-secondary">{t('undoTurn.noFiles')}</p>
       <button type="button" onClick={() => void undoConversationOnly()} className={`${buttonClass} bg-accent-primary text-text-inverse`}>{t('undoTurn.button')}</button>
     </section>}
@@ -293,7 +307,7 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope, onUnd
       {preview.conflicts.map((conflict, index) => <p role="alert" key={`${conflict.path}:${index}`} className="break-all text-sm text-state-error-fg">{conflict.path}: {conflict.reason}</p>)}
       {preview.files.map(file => <FilePreview key={file.path} file={file} workingDir={workingDir} />)}
       {!preview.canRestore && <p role="alert" className="text-sm text-state-warning-fg">{t('checkpoints.blocked')}</p>}
-      <button type="button" disabled={blocked || !preview.canRestore || !!preview.conflicts.length || preview.files.some(file => !!file.conflict)} onClick={() => void restoreAfterConfirm()} className={`${buttonClass} bg-accent-primary text-text-inverse`}>{t(onUndone ? 'undoTurn.button' : 'checkpoints.restore')}</button>
+      <button type="button" disabled={blocked || !preview.canRestore || !!preview.conflicts.length || preview.files.some(file => !!file.conflict)} onClick={() => void restoreAfterConfirm()} className={`${buttonClass} bg-accent-primary text-text-inverse`}>{t(onUndone ? (regenerating ? 'regenerate.confirmButton' : 'undoTurn.button') : 'checkpoints.restore')}</button>
     </section>}
     {confirmDialog}
   </div>;

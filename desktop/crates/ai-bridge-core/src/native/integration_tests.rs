@@ -47,6 +47,8 @@ mod team_stage0_tests;
 mod title_patch_tests;
 #[path = "turn_failures_tests.rs"]
 mod turn_failures_tests;
+#[path = "withdraw_tests.rs"]
+mod withdraw_tests;
 use super::{NativeRuntime, PermissionAnswer, Turn};
 use crate::host::Host as _;
 use crate::protocol::MessageType;

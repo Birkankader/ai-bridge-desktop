@@ -24,7 +24,11 @@ export enum MessageType {
   // ───────────────────────────────────────────────────────────────────────
 
   // -- Chat session lifecycle & messaging --
-  /** Send a user prompt to the Claude CLI for the active session. */
+  /**
+   * Send a user prompt to the Claude CLI for the active session.
+   * `withdrawMessageId` (built-in agent only): take the chat's last turn, that send, out of the
+   * conversation the model sees before this send; the send reuses its attachments.
+   */
   SEND_MESSAGE = 'SEND_MESSAGE',
   GET_RUNTIME_RESOURCES = 'GET_RUNTIME_RESOURCES',
   GET_RUNTIME_TASKS = 'GET_RUNTIME_TASKS',

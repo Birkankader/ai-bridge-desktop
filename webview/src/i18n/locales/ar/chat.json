@@ -202,6 +202,7 @@
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
+    "replyWithdrawn": "استُبدل رد سابق على هذه الرسالة. يبقى في سجل المحادثة.",
     "hook": {
       "blocked": "اعترض خطاف هذا الإجراء: {{reason}}",
       "asked": "يطلب خطاف موافقتك: {{reason}}",
@@ -1206,6 +1207,24 @@
     "noFiles": "لم يترك هذا الدور أي تعديل ملف للتراجع عنه. تعود المحادثة فقط إلى الوراء، في فرع جديد.",
     "button": "التراجع عن هذا الدور",
     "forkFailed": "استُعيدت الملفات، لكن المحادثة لم تعد إلى الوراء. استخدم «تفريع المحادثة» على هذه الرسالة."
+  },
+  "regenerate": {
+    "button": "إعادة التوليد",
+    "buttonLabel": "إعادة توليد آخر رد",
+    "title": "إعادة توليد آخر رد",
+    "explains": "يعيد الملفات التي غيّرها هذا الدور، ثم يرسل رسالتك مرة أخرى. يخرج الرد السابق من المحادثة التي يراها النموذج، ويبقى في سجل المحادثة.",
+    "confirmTitle": "هل تريد إعادة توليد آخر رد؟",
+    "confirmMessage": "ستُكتب الملفات المعروضة، ثم تُرسل رسالتك مرة أخرى.",
+    "confirmButton": "استعادة وإعادة التوليد",
+    "failed": "لم تتم إعادة توليد الرد: {{error}}",
+    "failedAfterRestore": "استُعيدت الملفات، لكن الرسالة لم تُرسل مرة أخرى: {{error}}"
+  },
+  "editLast": {
+    "menu": "تعديل وإعادة الإرسال…",
+    "label": "تعديل رسالتك",
+    "send": "إرسال",
+    "cancel": "إلغاء",
+    "hint": "Ctrl+Enter للإرسال وEsc للإلغاء. يُستبدل الرد الموجود أدناه."
   },
   "panels": {
     "close": "إغلاق اللوحة",

@@ -28,6 +28,8 @@ function SendActionMenuContent({ sectionKey, collapsed, onToggle, onClose }: Men
   // still the webview's own, and every one of these actions names the send on a
   // command line.
   const canFork = actions?.canFork(sectionKey) ?? false;
+  // The built-in agent's last send only: it turns the bubble into an editor and sends it again.
+  const canEdit = actions?.canRegenerate?.(sectionKey) ?? false;
 
   return (
     <>
@@ -42,6 +44,19 @@ function SendActionMenuContent({ sectionKey, collapsed, onToggle, onClose }: Men
       >
         {collapsed ? t('sendActions.expandReply') : t('sendActions.collapseReply')}
       </button>
+      {actions && canEdit && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            actions.startEdit?.(sectionKey);
+            onClose();
+          }}
+          className={itemClass}
+        >
+          {t('editLast.menu')}
+        </button>
+      )}
       {actions && (canFork || canRewind) && (
         <>
           <div className="border-t border-border-default" />

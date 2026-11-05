@@ -210,12 +210,17 @@ export function stop(rt: ChatStreamRuntime): void {
   endStreaming(rt);
 }
 
-export function reportSendError(rt: ChatStreamRuntime, sendError: Error, userMessageId?: string): void {
-  rt.set.setError(sendError);
-  rt.set.setAuthDiagnosis(null);
+export function reportSendError(rt: ChatStreamRuntime, sendError: Error, userMessageId?: string, discard = false): void {
+  // A refused Regenerate or Edit and resend is told once by the sender's own toast, and its optimistic
+  // copy of the message goes away (the original is still in the chat): nothing else is shown.
+  if (!discard) {
+    rt.set.setError(sendError);
+    rt.set.setAuthDiagnosis(null);
+  }
   // Rejecting a follow-up must not end the turn that already owns the stream.
-  if (userMessageId && rt.refs.optimisticTurnUserIdRef.current !== userMessageId) {
+  if (userMessageId && (discard || rt.refs.optimisticTurnUserIdRef.current !== userMessageId)) {
     rt.set.setMessages(prev => prev.filter(message => message.uuid !== userMessageId));
+    if (discard && rt.refs.optimisticTurnUserIdRef.current === userMessageId) endStreaming(rt);
     return;
   }
   rt.latest.onErrorRef.current?.(sendError);

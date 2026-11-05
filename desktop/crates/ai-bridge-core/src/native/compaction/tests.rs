@@ -720,3 +720,157 @@ fn a_reply_reads_as_a_summary_only_under_one_of_its_headings() {
         assert!(!super::reads_as_summary(reply), "{reply}");
     }
 }
+
+/// One ended turn of a chat: the send, the reply and the end, with the message id the webview names.
+fn sent(records: &mut Vec<Value>, run: &str, message: &str, text: &str) {
+    push(
+        records,
+        run,
+        json!({"type":"turn_started","messageId":message,"content":text,"attachments":[]}),
+    );
+    push(
+        records,
+        run,
+        json!({"type":"provider_message","message":{"role":"assistant","content":format!("reply to {text}")}}),
+    );
+    push(
+        records,
+        run,
+        json!({"type":"turn_ended","status":"completed"}),
+    );
+}
+fn withdraw(records: &mut Vec<Value>, run: &str) {
+    push(
+        records,
+        "withdrawal",
+        json!({"type":"turn_withdrawn","messageId":"send","withdrawnRunId":run,"reason":"edit"}),
+    );
+}
+
+#[test]
+fn a_withdrawn_turn_is_left_out_of_the_provider_view_and_the_rest_stays() {
+    let mut records = vec![];
+    sent(&mut records, "t1", "m1", "first question");
+    sent(&mut records, "t2", "m2", "second question");
+    push(
+        &mut records,
+        "restore",
+        json!({"type":"checkpoint_restore_finished","restoreId":"restore","message":"Files were restored."}),
+    );
+    withdraw(&mut records, "t2");
+    sent(&mut records, "t3", "m3", "second question, edited");
+    let view = context::messages(&records).unwrap();
+    let text = json!(view).to_string();
+    assert!(text.contains("first question") && text.contains("reply to first question"));
+    assert!(text.contains("second question, edited"));
+    assert!(!text.contains("reply to second question\""), "{text}");
+    assert!(!text.contains("\"second question\""), "{text}");
+    // The restore notice has a run of its own, so the model still hears that files changed.
+    assert!(text.contains("Files were restored."));
+    assert_eq!(
+        view.iter().filter(|m| m["role"] == "user").count(),
+        2,
+        "{text}"
+    );
+    // The chat turn's own view agrees.
+    let dir = tempfile::tempdir().unwrap();
+    let turn = context::messages_in(&records, dir.path()).unwrap();
+    assert!(!json!(turn).to_string().contains("\"second question\""));
+}
+
+#[test]
+fn a_withdrawn_turns_plan_does_not_come_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut records = vec![];
+    sent(&mut records, "t1", "m1", "first question");
+    push(
+        &mut records,
+        "t2",
+        json!({"type":"turn_started","messageId":"m2","content":"plan it","attachments":[]}),
+    );
+    plan_call(&mut records, "t2", "withdrawn step");
+    push(
+        &mut records,
+        "t2",
+        json!({"type":"turn_ended","status":"completed"}),
+    );
+    withdraw(&mut records, "t2");
+    sent(&mut records, "t3", "m3", "go on");
+    let summary = context::Summary {
+        id: Some("summary".into()),
+        cut: 3,
+        text: "first".into(),
+    };
+    let view = context::turn_view(&records, &summary, dir.path(), Default::default());
+    assert!(!json!(view).to_string().contains("withdrawn step"));
+    assert!(!json!(context::messages(&records).unwrap())
+        .to_string()
+        .contains("withdrawn step"));
+    assert!(context::validate(&records, None).is_ok());
+}
+
+#[test]
+fn a_summary_committed_before_a_withdrawn_turn_still_verifies() {
+    let mut records = vec![];
+    sent(&mut records, "t1", "m1", "one");
+    sent(&mut records, "t2", "m2", "two");
+    sent(&mut records, "t3", "m3", "three");
+    let plan = context::plan(&records).unwrap();
+    assert_eq!(plan.cut, 3);
+    let head = records.last().unwrap()["seq"].as_u64().unwrap();
+    push(
+        &mut records,
+        "c1",
+        json!({"type":"compaction_started","compactionId":"c1","sourceHeadSeq":head,"coveredThroughSeq":plan.cut,"beforeContextJsonBytes":plan.before,"trigger":"manual"}),
+    );
+    push(
+        &mut records,
+        "c1",
+        json!({"type":"compaction_committed","compactionId":"c1","sourceHeadSeq":head,"coveredThroughSeq":plan.cut,"previousCompactionId":null,"sourceContextSha256":context::hash(&plan.source),"summary":"one happened","beforeContextJsonBytes":plan.before,"afterContextJsonBytes":plan.before - 1,"compactedTurnCount":plan.compacted,"retainedTurnCount":plan.retained,"trigger":"manual"}),
+    );
+    assert_eq!(context::validate(&records, None).unwrap().cut, 3);
+    let before = context::source(&records[..records.len()], &Default::default(), 3);
+    sent(&mut records, "t4", "m4", "four");
+    withdraw(&mut records, "t4");
+    sent(&mut records, "t5", "m5", "four, edited");
+    let summary = context::validate(&records, None).unwrap();
+    assert_eq!(summary.id.as_deref(), Some("c1"));
+    // The bytes a summary hashes do not change when later turns come and go.
+    assert_eq!(context::source(&records, &Default::default(), 3), before);
+    let text = json!(context::messages(&records).unwrap()).to_string();
+    assert!(!text.contains("reply to four\"") && text.contains("four, edited"));
+}
+
+#[test]
+fn a_summary_never_ends_inside_a_withdrawn_turn() {
+    let build = |withdrawn: bool| {
+        let mut records = vec![];
+        sent(&mut records, "t1", "m1", "first question");
+        push(
+            &mut records,
+            "t2",
+            json!({"type":"turn_started","messageId":"m2","content":"plan it","attachments":[]}),
+        );
+        plan_call(&mut records, "t2", &"early step ".repeat(20));
+        plan_call(&mut records, "t2", &"late step ".repeat(20_000));
+        push(
+            &mut records,
+            "t2",
+            json!({"type":"turn_ended","status":"completed"}),
+        );
+        let (first, last) = (4, records.len() as u64);
+        if withdrawn {
+            withdraw(&mut records, "t2");
+        }
+        sent(&mut records, "t3", "m3", "go on");
+        (records, first, last)
+    };
+    // The same journal without a withdrawal may be cut between the two tool groups of t2 ...
+    let (records, first, last) = build(false);
+    let inside = cut(&records).unwrap();
+    assert!(inside > first && inside < last, "{inside}");
+    // ... and once t2 was taken back, no cut is strictly inside it.
+    let (records, first, last) = build(true);
+    let cut = cut(&records).unwrap();
+    assert!(cut <= first || cut >= last, "{cut}");
+}

@@ -202,6 +202,7 @@
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
+    "replyWithdrawn": "Прежний ответ на это сообщение заменён. Он остаётся в журнале чата.",
     "hook": {
       "blocked": "Хук заблокировал это: {{reason}}",
       "asked": "Хук запрашивает ваше подтверждение: {{reason}}",
@@ -1160,6 +1161,24 @@
     "noFiles": "Этот ход не оставил правок файлов, которые нужно отменять. Назад вернётся только разговор, в новой ветке.",
     "button": "Отменить этот ход",
     "forkFailed": "Файлы восстановлены, но разговор не возвращён назад. Используйте для этого сообщения «Ответвить разговор»."
+  },
+  "regenerate": {
+    "button": "Сгенерировать заново",
+    "buttonLabel": "Сгенерировать последний ответ заново",
+    "title": "Сгенерировать последний ответ заново",
+    "explains": "Возвращает файлы, изменённые этим ходом, и снова отправляет ваше сообщение. Прежний ответ исчезает из разговора, который видит модель, но остаётся в журнале чата.",
+    "confirmTitle": "Сгенерировать последний ответ заново?",
+    "confirmMessage": "Показанные файлы будут записаны, затем ваше сообщение будет отправлено снова.",
+    "confirmButton": "Восстановить и сгенерировать",
+    "failed": "Не удалось сгенерировать ответ заново: {{error}}",
+    "failedAfterRestore": "Файлы восстановлены, но сообщение не отправлено снова: {{error}}"
+  },
+  "editLast": {
+    "menu": "Изменить и отправить снова…",
+    "label": "Изменить сообщение",
+    "send": "Отправить",
+    "cancel": "Отмена",
+    "hint": "Ctrl+Enter отправляет, Esc отменяет. Ответ ниже будет заменён."
   },
   "panels": {
     "close": "Закрыть панель",

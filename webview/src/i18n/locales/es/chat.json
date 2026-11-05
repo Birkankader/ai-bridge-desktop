@@ -202,6 +202,7 @@
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
+    "replyWithdrawn": "Se sustituyó una respuesta anterior a este mensaje. Queda en el registro del chat.",
     "hook": {
       "blocked": "Un hook bloqueó esto: {{reason}}",
       "asked": "Un hook pidió tu aprobación: {{reason}}",
@@ -1114,6 +1115,24 @@
     "noFiles": "Este turno no dejó ninguna edición de archivo que deshacer. Solo la conversación vuelve atrás, en una rama nueva.",
     "button": "Deshacer este turno",
     "forkFailed": "Los archivos se restauraron, pero la conversación no volvió atrás. Usa «Bifurcar conversación» en este mensaje."
+  },
+  "regenerate": {
+    "button": "Regenerar",
+    "buttonLabel": "Regenerar la última respuesta",
+    "title": "Regenerar la última respuesta",
+    "explains": "Devuelve los archivos que cambió este turno y luego vuelve a enviar tu mensaje. La respuesta anterior sale de la conversación que ve el modelo; queda en el registro del chat.",
+    "confirmTitle": "¿Regenerar la última respuesta?",
+    "confirmMessage": "Se escribirán los archivos mostrados y luego se volverá a enviar tu mensaje.",
+    "confirmButton": "Restaurar y regenerar",
+    "failed": "No se regeneró la respuesta: {{error}}",
+    "failedAfterRestore": "Los archivos se restauraron, pero el mensaje no se volvió a enviar: {{error}}"
+  },
+  "editLast": {
+    "menu": "Editar y reenviar…",
+    "label": "Editar tu mensaje",
+    "send": "Enviar",
+    "cancel": "Cancelar",
+    "hint": "Ctrl+Intro envía, Esc cancela. La respuesta de abajo se sustituye."
   },
   "panels": {
     "close": "Cerrar panel",

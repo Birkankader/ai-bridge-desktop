@@ -724,4 +724,67 @@ mod tests {
         assert_eq!(goal, ["goal_set"]);
         assert_eq!(page.records.last().unwrap()["event"]["turnsUsed"], 3);
     }
+
+    #[test]
+    fn pages_keep_a_withdrawal_with_its_turn() {
+        // `turn_withdrawn` is written after the turn's end and before the next send, and a page is
+        // cut only at a send, so a page that holds the withdrawn turn holds its withdrawal.
+        let rig = Rig::new();
+        let mut journal = rig.store.open(rig.cwd(), "withdrawn").unwrap();
+        let text = "x".repeat(16 * 1024);
+        for turn in 0..150 {
+            let run = format!("run-{turn}");
+            journal
+                .append(
+                    &run,
+                    json!({"type":"turn_started","messageId":format!("u{turn}"),"content":"go"}),
+                    None,
+                )
+                .unwrap();
+            journal
+                .append(
+                    &run,
+                    json!({"type":"text_delta","messageId":"a","text":text}),
+                    None,
+                )
+                .unwrap();
+            journal
+                .append(
+                    &run,
+                    json!({"type":"turn_ended","status":"completed"}),
+                    None,
+                )
+                .unwrap();
+            if turn % 3 == 0 {
+                journal
+                    .append(
+                        &format!("withdrawal-{turn}"),
+                        json!({"type":"turn_withdrawn","messageId":format!("u{turn}"),"withdrawnRunId":run,"reason":"edit"}),
+                        None,
+                    )
+                    .unwrap();
+            }
+        }
+        drop(journal);
+        let pages = pages_back(&rig, "withdrawn");
+        assert!(pages.len() > 2);
+        let mut seen = 0;
+        for page in &pages {
+            for record in page
+                .records
+                .iter()
+                .filter(|r| r["event"]["type"] == "turn_withdrawn")
+            {
+                seen += 1;
+                assert!(
+                    page.records
+                        .iter()
+                        .any(|r| r["event"]["type"] == "turn_started"
+                            && r["runId"] == record["event"]["withdrawnRunId"]),
+                    "a withdrawal without its turn on the page"
+                );
+            }
+        }
+        assert_eq!(seen, 50);
+    }
 }

@@ -273,3 +273,48 @@ describe('undo this turn', () => {
     expect(state.send).not.toHaveBeenCalledWith(MessageType.RESTORE_NATIVE_CHECKPOINT, expect.anything(), expect.anything());
   });
 });
+
+describe('regenerate the last reply', () => {
+  const regen = (key: string) => i18n.t(`regenerate.${key}`, { ns: 'chat' });
+
+  it('previews the files, asks in its own words, restores, and then hands over to send again', async () => {
+    const user = userEvent.setup();
+    const onUndone = vi.fn();
+    const onClose = vi.fn();
+    render(<NativeCheckpointsDialog onClose={onClose} messageId="user" onUndone={onUndone} mode="regenerate" />);
+
+    expect(await screen.findByText(regen('explains'))).toBeVisible();
+    expect(await screen.findByText('original dirty text')).toBeVisible();
+    await user.click(await screen.findByRole('button', { name: regen('confirmButton') }));
+    const dialog = await screen.findByRole('dialog', { name: regen('confirmTitle') });
+    await user.click(within(dialog).getByRole('button', { name: regen('confirmButton') }));
+
+    await waitFor(() => expect(onUndone).toHaveBeenCalledTimes(1));
+    expect(onUndone).toHaveBeenCalledWith(true);
+  });
+
+  it('does not ask when the turn left no file to put back: it hands over once and closes', async () => {
+    const onUndone = vi.fn();
+    const onClose = vi.fn();
+    render(<NativeCheckpointsDialog onClose={onClose} messageId="another" onUndone={onUndone} mode="regenerate" />);
+
+    await waitFor(() => expect(onUndone).toHaveBeenCalledTimes(1));
+    expect(onUndone).toHaveBeenCalledWith(false);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: i18n.t('undoTurn.button', { ns: 'chat' }) })).not.toBeInTheDocument();
+    expect(state.send).not.toHaveBeenCalledWith(MessageType.RESTORE_NATIVE_CHECKPOINT, expect.anything(), expect.anything());
+  });
+
+  it('hands over once when the preview shows nothing to write', async () => {
+    const onUndone = vi.fn();
+    state.send.mockImplementation((type: string) => {
+      if (type === MessageType.GET_NATIVE_CHECKPOINTS) return Promise.resolve(page);
+      if (type === MessageType.PREVIEW_NATIVE_CHECKPOINT) return Promise.resolve({ ...preview, files: [], conflicts: [] });
+      return Promise.resolve({});
+    });
+    render(<NativeCheckpointsDialog onClose={vi.fn()} messageId="user" onUndone={onUndone} mode="regenerate" />);
+    await waitFor(() => expect(onUndone).toHaveBeenCalledTimes(1));
+    await act(async () => { await Promise.resolve(); });
+    expect(onUndone).toHaveBeenCalledTimes(1);
+  });
+});

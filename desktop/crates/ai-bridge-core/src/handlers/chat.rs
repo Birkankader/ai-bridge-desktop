@@ -122,7 +122,10 @@ pub(super) async fn send_message(ctx: Ctx, request: Envelope) -> HandlerResult {
         .payload_non_empty_str("workspaceId")
         .map(str::to_owned);
 
-    if content.is_empty() && attachments.as_ref().is_none_or(Vec::is_empty) {
+    // A regenerated send carries no attachments of its own: the core rebuilds the original ones, so
+    // an images-only message arrives here empty and is still a send.
+    let regenerates = request.payload_non_empty_str("withdrawMessageId").is_some();
+    if content.is_empty() && attachments.as_ref().is_none_or(Vec::is_empty) && !regenerates {
         // ACK on the success path with nothing to send.
         ctx.ack(&request, Map::new());
         return Ok(());
@@ -231,6 +234,11 @@ async fn admit(
         .await;
     }
 
+    // Taking a turn back is the built-in agent's own journal record; a CLI chat's equivalents are
+    // Fork and Rewind.
+    if request.payload_non_empty_str("withdrawMessageId").is_some() {
+        return Err("Regenerating a reply is available on the built-in agent only.".into());
+    }
     let (input_mode, model) = (prompt.input_mode.clone(), prompt.model.clone());
     let shared: SharedPrompt = Arc::new(Mutex::new(prompt));
     let (task_id_tx, task_id_rx) = oneshot::channel::<String>();
@@ -442,9 +450,31 @@ async fn admit_native(
     cwd: &str,
     id: &str,
     message_id: &str,
-    prompt: QueuedPrompt,
+    mut prompt: QueuedPrompt,
 ) -> Result<(), String> {
     let services = &ctx.services;
+    // Regenerate or edit the last message: the chat's last turn is taken back below, once the send
+    // is admitted. Prepared first (read-only), so a refusal writes nothing and the original
+    // attachments are checked like any typed send.
+    let withdrawal = request
+        .payload_non_empty_str("withdrawMessageId")
+        .map(|message| services.native.prepare_withdrawal(cwd, id, message))
+        .transpose()?;
+    if let Some(withdrawal) = &withdrawal {
+        if prompt
+            .attachments
+            .as_ref()
+            .is_some_and(|all| !all.is_empty())
+        {
+            return Err("A regenerated message reuses its original attachments.".into());
+        }
+        if request.payload_non_empty_str("goal").is_some() {
+            return Err("A regenerated message cannot set a goal.".into());
+        }
+        if !withdrawal.attachments.is_empty() {
+            prompt.attachments = Some(withdrawal.attachments.clone());
+        }
+    }
     // The store decides what an attachment may be, and this runs the same function it runs — before
     // the acknowledgement, so a refused file (binary, oversized, empty, folder, too many, an image
     // with image input off) is an error on that send instead of a turn that fails after it was
@@ -498,6 +528,23 @@ async fn admit_native(
         .native
         .checkpoints
         .check_admission(&admission_roots)?;
+    // The last thing that can refuse: it writes one `turn_withdrawn` record. If something after it
+    // fails, the chat has a withdrawn last turn and no new one; nothing is lost, and sending the
+    // message again is an ordinary send.
+    if let Some(withdrawal) = &withdrawal {
+        // A message already waiting in the queue would run after the withdrawal and before this one.
+        if services.tasks.limiter().has_task(id) {
+            return Err("This chat is busy; wait for its current turn to finish.".into());
+        }
+        let reason = if prompt.content == withdrawal.content {
+            "regenerate"
+        } else {
+            "edit"
+        };
+        services
+            .native
+            .withdraw_turn(cwd, withdrawal, reason, &admission_roots)?;
+    }
     let shared = Arc::new(Mutex::new(prompt));
     let echo = {
         let shared = Arc::clone(&shared);

@@ -202,6 +202,7 @@
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
+    "replyWithdrawn": "An earlier reply to this message was replaced. It stays in the chat's journal.",
     "hook": {
       "blocked": "Hook blocked this: {{reason}}",
       "asked": "A hook asked for your approval: {{reason}}",
@@ -1107,6 +1108,24 @@
     "noFiles": "This turn left no file edit to put back. Only the conversation goes back, on a new branch.",
     "button": "Undo this turn",
     "forkFailed": "The files were restored, but the conversation was not taken back. Use Fork conversation on this message."
+  },
+  "regenerate": {
+    "button": "Regenerate",
+    "buttonLabel": "Regenerate the last reply",
+    "title": "Regenerate the last reply",
+    "explains": "Puts back the files this turn changed, then sends your message again. The earlier reply leaves the conversation the model sees; it stays in the chat's journal.",
+    "confirmTitle": "Regenerate the last reply?",
+    "confirmMessage": "This writes the files shown and then sends your message again.",
+    "confirmButton": "Restore and regenerate",
+    "failed": "The reply was not regenerated: {{error}}",
+    "failedAfterRestore": "The files were restored, but the message was not sent again: {{error}}"
+  },
+  "editLast": {
+    "menu": "Edit and resend…",
+    "label": "Edit your message",
+    "send": "Send",
+    "cancel": "Cancel",
+    "hint": "Ctrl+Enter sends, Esc cancels. The reply below is replaced."
   },
   "panels": {
     "close": "Close panel",

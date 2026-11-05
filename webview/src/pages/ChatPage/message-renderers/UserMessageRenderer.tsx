@@ -10,6 +10,8 @@ import { NativeImageAttachments } from './components/NativeImageAttachments';
 import { ImageSummaries } from './components/ImageSummaries';
 import { MessageActions } from './components/MessageActions';
 import { SendActionMenu } from './components/SendActionMenu';
+import { InlineMessageEditor } from './components/InlineMessageEditor';
+import { useSendActionsValue } from '../SendActionsContext';
 import { SendFoldToggle } from './components/SendFoldToggle';
 import { parseUserContent } from './utils/parseUserContent';
 import { tokenizeMessagePaths } from './utils/tokenizeMessagePaths';
@@ -47,6 +49,7 @@ const UserBubble: React.FC<UserMessageRendererProps> = ({ message }) => {
   const { controlResponse } = useCliConfig();
   const { t } = useTranslation('chatTools');
   const parsedContent = parseUserContent(getTextContent(message));
+  const sendActions = useSendActionsValue();
 
   const imageBlocks = useMemo(() => {
     const content = message.message?.content;
@@ -239,7 +242,11 @@ const UserBubble: React.FC<UserMessageRendererProps> = ({ message }) => {
             {/* Folds the reply below this send; see `SendFoldToggle`. */}
             <SendFoldToggle />
             {/* A send of images alone has no text for a box to hold; the images take its place. */}
-            {imagesOnly ? nativeImageList : (
+            {sendActions?.editing && sendActions.editing === message.uuid ? (
+              <InlineMessageEditor initialText={sendActions.editText?.(message.uuid!) ?? parsedContent.text}
+                onSend={text => sendActions.regenerate?.(message.uuid!, text)}
+                onCancel={() => sendActions.cancelEdit?.()} />
+            ) : imagesOnly ? nativeImageList : (
             <MessageBox>
               <div className="text-text-primary text-[1.1538rem] leading-[1.55] whitespace-pre-wrap break-words">
                 {tokenizeMessagePaths(parsedContent.text).map((seg, idx) =>

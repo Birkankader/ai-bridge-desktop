@@ -202,6 +202,7 @@
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
+    "replyWithdrawn": "Une réponse précédente à ce message a été remplacée. Elle reste dans le journal de la discussion.",
     "hook": {
       "blocked": "Un hook a bloqué ceci : {{reason}}",
       "asked": "Un hook demande votre approbation : {{reason}}",
@@ -1114,6 +1115,24 @@
     "noFiles": "Ce tour n'a laissé aucune modification de fichier à annuler. Seule la conversation revient en arrière, sur une nouvelle branche.",
     "button": "Annuler ce tour",
     "forkFailed": "Les fichiers ont été restaurés, mais la conversation n'est pas revenue en arrière. Utilisez « Bifurquer la conversation » sur ce message."
+  },
+  "regenerate": {
+    "button": "Régénérer",
+    "buttonLabel": "Régénérer la dernière réponse",
+    "title": "Régénérer la dernière réponse",
+    "explains": "Remet les fichiers que ce tour a modifiés, puis renvoie votre message. La réponse précédente sort de la conversation que voit le modèle ; elle reste dans le journal de la discussion.",
+    "confirmTitle": "Régénérer la dernière réponse ?",
+    "confirmMessage": "Les fichiers affichés seront écrits, puis votre message sera renvoyé.",
+    "confirmButton": "Restaurer et régénérer",
+    "failed": "La réponse n'a pas été régénérée : {{error}}",
+    "failedAfterRestore": "Les fichiers ont été restaurés, mais le message n'a pas été renvoyé : {{error}}"
+  },
+  "editLast": {
+    "menu": "Modifier et renvoyer…",
+    "label": "Modifier votre message",
+    "send": "Envoyer",
+    "cancel": "Annuler",
+    "hint": "Ctrl+Entrée envoie, Échap annule. La réponse ci-dessous est remplacée."
   },
   "panels": {
     "close": "Fermer le panneau",

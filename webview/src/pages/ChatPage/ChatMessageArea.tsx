@@ -23,6 +23,7 @@ import { useCliConfigOrNull } from '@/contexts/CliConfigContext';
 import { NativeCheckpointsDialog } from '@/components/ConversationTools/NativeCheckpointsDialog';
 import { useSectionFold } from './useSectionFold';
 import { CollapsedReplyNotice } from './CollapsedReplyNotice';
+import { LastReplyActions } from './LastReplyActions';
 import { useTranslation } from '@/i18n';
 import { useDeferredPageActivity } from './performance/usePageActivity';
 import { useLowResourceMode } from './performance/useLowResourceMode';
@@ -48,7 +49,7 @@ interface Props {
 export function ChatMessageArea(props: Props) {
   const { t } = useTranslation('chat');
   const { isStreaming, mergedMessages: incomingMessages, hasMore, isLoadingMore, onLoadMore } = props;
-  const { workingDirectory, currentSessionId, currentSessionHarness } = useSessionContext();
+  const { workingDirectory, currentSessionId, currentSessionHarness, inputMode } = useSessionContext();
   const lowResource = useLowResourceMode();
   const pageActive = useDeferredPageActivity();
   const admittedMessages = useMemo(() => incomingMessages.filter(message => message.deliveryState !== 'queued'), [incomingMessages]);
@@ -58,7 +59,7 @@ export function ChatMessageArea(props: Props) {
   const longChat = mergedMessages.length >= LONG_CHAT_MESSAGES;
   // Low resource mode also stops updating distant rows; any long chat skips their layout and paint.
   const suspendDistantMessages = lowResource && longChat;
-  const { retry: onRetry, apiRecoveryStatus, apiRetry, oldestLoadedUuid } = useChatStreamContext();
+  const { retry: onRetry, apiRecoveryStatus, apiRetry, oldestLoadedUuid, sendMessage } = useChatStreamContext();
   // A pending automatic retry has ended its turn but not the user's task.
   const recovery = apiRecoveryStatus && apiRecoveryStatus.phase !== 'failed' ? apiRecoveryStatus : null;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -82,11 +83,11 @@ export function ChatMessageArea(props: Props) {
   const fold = useSectionFold();
   // Rewind and fork are answered from the whole transcript, so they are worked
   // out here and handed down rather than recomputed inside each send's menu.
-  const [checkpointTarget, setCheckpointTarget] = useState<{ messageId: string; onUndone?: () => void } | null>(null);
+  const [checkpointTarget, setCheckpointTarget] = useState<{ messageId: string; onUndone?: (restored?: boolean) => void; mode?: 'undo' | 'regenerate' } | null>(null);
   const catalog = useCliConfigOrNull();
   const canNativeRewind = currentSessionHarness === 'native' && catalog?.controlResponse?.response.response.capabilities?.rewind === true;
-  const openNativeCheckpoint = useCallback((messageId: string, onUndone?: () => void) => setCheckpointTarget({ messageId, onUndone }), []);
-  const sendActions = useSendActions(mergedMessages, canNativeRewind ? openNativeCheckpoint : undefined);
+  const openNativeCheckpoint = useCallback((messageId: string, onUndone?: (restored?: boolean) => void, mode?: 'undo' | 'regenerate') => setCheckpointTarget({ messageId, onUndone, mode }), []);
+  const sendActions = useSendActions(mergedMessages, canNativeRewind ? openNativeCheckpoint : undefined, { isStreaming, inputMode, sendMessage });
   useEffect(() => setCheckpointTarget(null), [currentSessionId, workingDirectory]);
   useMessageNavigation({
     sessionId: currentSessionId, messages: mergedMessages, hasMore, oldestLoadedUuid, isLoadingMore, onLoadMore,
@@ -236,6 +237,9 @@ export function ChatMessageArea(props: Props) {
       </SectionFoldContext.Provider>
       </WebSearchSourcesContext.Provider>
       </OpenStateChatContext.Provider>
+      {!isStreaming && sections.length > 0 && sendActions?.canRegenerate?.(sections[sections.length - 1].key) && (
+        <LastReplyActions onRegenerate={() => sendActions?.regenerate?.(sections[sections.length - 1].key)} />
+      )}
       {isStreaming
         ? <ApiRetryIndicator retry={apiRetry} lowResource={lowResource}
             label={recovery?.phase === 'compacting' ? t('apiRecovery.compacting') : undefined} />
@@ -243,10 +247,11 @@ export function ChatMessageArea(props: Props) {
       <StreamErrorBanner />
       {checkpointTarget && <NativeCheckpointsDialog
         messageId={checkpointTarget.messageId}
+        mode={checkpointTarget.mode}
         onClose={() => setCheckpointTarget(null)}
-        onUndone={checkpointTarget.onUndone && (() => {
+        onUndone={checkpointTarget.onUndone && ((restored?: boolean) => {
           setCheckpointTarget(null);
-          checkpointTarget.onUndone?.();
+          checkpointTarget.onUndone?.(restored);
         })}
       />}
     </div>

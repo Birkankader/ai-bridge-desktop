@@ -202,6 +202,7 @@
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
+    "replyWithdrawn": "پاسخ قبلی به این پیام جایگزین شد. در دفتر ثبت گفتگو می‌ماند.",
     "hook": {
       "blocked": "یک قلاب این را مسدود کرد: {{reason}}",
       "asked": "یک قلاب تأیید شما را خواست: {{reason}}",
@@ -1114,6 +1115,24 @@
     "noFiles": "این نوبت ویرایش فایلی برای واگرد باقی نگذاشته است. فقط گفتگو، در یک شاخه تازه، به عقب برمی‌گردد.",
     "button": "واگرد این نوبت",
     "forkFailed": "فایل‌ها بازیابی شدند، اما گفتگو به عقب برنگشت. روی این پیام از «انشعاب گفتگو» استفاده کنید."
+  },
+  "regenerate": {
+    "button": "تولید دوباره",
+    "buttonLabel": "تولید دوباره آخرین پاسخ",
+    "title": "تولید دوباره آخرین پاسخ",
+    "explains": "فایل‌هایی را که این نوبت تغییر داده بود برمی‌گرداند و سپس پیام شما را دوباره می‌فرستد. پاسخ قبلی از گفتگویی که مدل می‌بیند خارج می‌شود و در دفتر ثبت گفتگو می‌ماند.",
+    "confirmTitle": "آخرین پاسخ دوباره تولید شود؟",
+    "confirmMessage": "فایل‌های نشان‌داده‌شده نوشته می‌شوند و سپس پیام شما دوباره فرستاده می‌شود.",
+    "confirmButton": "بازیابی و تولید دوباره",
+    "failed": "پاسخ دوباره تولید نشد: {{error}}",
+    "failedAfterRestore": "فایل‌ها بازیابی شدند، اما پیام دوباره فرستاده نشد: {{error}}"
+  },
+  "editLast": {
+    "menu": "ویرایش و ارسال دوباره…",
+    "label": "ویرایش پیام شما",
+    "send": "ارسال",
+    "cancel": "انصراف",
+    "hint": "Ctrl+Enter می‌فرستد و Esc لغو می‌کند. پاسخ زیر جایگزین می‌شود."
   },
   "panels": {
     "close": "بستن پنل",
