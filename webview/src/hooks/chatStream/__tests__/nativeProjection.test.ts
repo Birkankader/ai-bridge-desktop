@@ -354,6 +354,33 @@ describe('native resilience projection', () => {
     expect(history.some(row => row.nativeEventsShortened)).toBe(false);
   });
 
+  it('ends a thought with how long it took, and a thought after the reply ends with the turn', () => {
+    const at = (seq: number, seconds: number, event: EngineEvent): EngineEventEnvelope =>
+      ({ ...frame(seq, event), timestamp: new Date(Date.UTC(2026, 9, 29, 0, 0, seconds)).toISOString() });
+    const records: EngineEventEnvelope[] = [
+      at(1, 0, { type: 'turn_started', messageId: 'u', content: 'Go' }),
+      at(2, 1, { type: 'reasoning_delta', messageId: 'a', text: 'Plan' }),
+      at(3, 4, { type: 'text_delta', messageId: 'a', text: 'Done.' }),
+      at(4, 5, { type: 'reasoning_delta', messageId: 'b', text: '\n' }),
+      at(5, 7, { type: 'turn_ended', status: 'completed' }),
+    ];
+    const thought = (list: LoadedMessageDto[], id: string) => {
+      const row = list.find(message => message.uuid === `native-thinking:${id}`);
+      const content = row?.message?.content;
+      return { streaming: row?.isStreaming, block: Array.isArray(content) ? content[0] : undefined };
+    };
+    let live: LoadedMessageDto[] = [];
+    for (const record of records) {
+      live = projectNativeEvent(live, record);
+      if (record.seq === 4) expect(thought(live, 'b').streaming).toBe(true);
+    }
+    const history = projectNativeHistory(records);
+    for (const list of [live, history]) {
+      expect(thought(list, 'a')).toEqual({ streaming: false, block: expect.objectContaining({ thinking: 'Plan', durationMillis: 3000 }) });
+      expect(thought(list, 'b')).toEqual({ streaming: false, block: expect.objectContaining({ thinking: '\n', durationMillis: 2000 }) });
+    }
+  });
+
   it('projects a frame of records as one pass and the same as one at a time', () => {
     const records = [
       frame(1, { type: 'turn_started', messageId: 'u', content: 'Go' }),

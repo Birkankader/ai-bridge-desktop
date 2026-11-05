@@ -30,6 +30,11 @@ describe('ThinkingStreamingMessage', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('draws nothing for a finished block of blank lines that has no duration', () => {
+    const { container } = render(<ThinkingStreamingMessage thinking={'\n\n'} isStreaming={false} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it('keeps substantive thinking, and a block still thinking keeps its one status', () => {
     const substantive = render(
       <ThinkingStreamingMessage thinking="Checking the parser." isStreaming={false} durationMillis={1200} />,

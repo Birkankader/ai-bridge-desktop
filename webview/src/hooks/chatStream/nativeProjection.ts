@@ -122,6 +122,22 @@ function lastFrame(frames: EngineEventEnvelope[], match: (frame: EngineEventEnve
 }
 const thinkingId = (messageId: string) => `native-thinking:${messageId}`;
 
+/**
+ * A thinking row that stopped, with how long it thought: from its first piece to the record that
+ * ended it, as a Claude block gets at its content_block_stop. Without it a finished block read
+ * "Thinking" as if it were still going.
+ */
+function thinkingStopped(row: LoadedMessageDto, stoppedAt: string): LoadedMessageDto {
+  const content = row.message?.content;
+  const block = Array.isArray(content) ? content[0] : undefined;
+  const duration = Date.parse(stoppedAt) - Date.parse(row.timestamp ?? '');
+  if (!row.message || !block || block.type !== ContentBlockType.Thinking || 'durationMillis' in block || !Number.isFinite(duration)) {
+    return { ...row, isStreaming: false };
+  }
+  return { ...row, isStreaming: false,
+    message: { ...row.message, content: [{ ...block, durationMillis: Math.max(0, duration) }] } };
+}
+
 function rebuildPositions(projection: Projection) {
   projection.positions.clear();
   projection.messages.forEach((message, index) => {
@@ -195,7 +211,7 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
     const id = thinkingId(messageId);
     const at = positions.get(id);
     if (at === undefined || !messages[at].isStreaming) return;
-    messages[at] = { ...messages[at], isStreaming: false };
+    messages[at] = thinkingStopped(messages[at], envelope.timestamp);
     projection.streamingIds?.delete(id);
   };
   const upsertTool = (toolCallId: string, update: (tool: NativeToolProjection) => NativeToolProjection) => {
@@ -532,20 +548,24 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
         positions.set(`native-compaction:${event.compactionId}`, messages.length - 1);
       }
       break;
-    case 'turn_ended':
+    case 'turn_ended': {
       clearWaitNotice();
+      // A thought that no reply followed, such as one that came after the reply, ends with the turn.
+      const stopped = (message: LoadedMessageDto) => message.uuid?.startsWith('native-thinking:')
+        ? thinkingStopped(message, envelope.timestamp)
+        : { ...message, isStreaming: false };
       if (projection.streamingIds) {
         for (const id of projection.streamingIds) {
           const index = positions.get(id);
           if (index !== undefined && messages[index]?.isStreaming) {
-            messages[index] = { ...messages[index], isStreaming: false };
+            messages[index] = stopped(messages[index]);
           }
         }
         projection.streamingIds.clear();
       } else {
         messages.forEach((message, index) => {
           if (message.runtimeId === 'native' && message.isStreaming) {
-            messages[index] = { ...message, isStreaming: false };
+            messages[index] = stopped(message);
           }
         });
       }
@@ -555,6 +575,7 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
         }
       });
       break;
+    }
   }
 }
 

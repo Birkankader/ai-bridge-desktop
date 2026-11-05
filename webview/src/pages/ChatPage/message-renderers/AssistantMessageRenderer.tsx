@@ -70,7 +70,7 @@ export const AssistantMessageRenderer: React.FC<AssistantMessageRendererProps> =
       ? content.trim() === ''
       : blocks.every(block => {
           if (block.type === ContentBlockType.Text) return block.text.trim() === '';
-          if (block.type === ContentBlockType.Thinking) return !(block as ThinkingBlockDto).thinking;
+          if (block.type === ContentBlockType.Thinking) return !(block as ThinkingBlockDto).thinking?.trim();
           return false;
         });
     if (isEmpty) return null;

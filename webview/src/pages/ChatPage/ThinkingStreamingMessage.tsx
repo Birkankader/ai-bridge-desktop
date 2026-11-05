@@ -60,10 +60,11 @@ export const ThinkingStreamingMessage: React.FC<ThinkingStreamingMessageProps> =
         }
     }, [isStreaming]);
 
-    // A finished block that recorded no text is an empty shell ("Thought for 0s");
-    // there is nothing to read, so it is not drawn. A block still thinking keeps
-    // its one active status, and substantive thinking is always kept.
-    if (!thinking.trim() && durationMillis !== undefined && !isStreaming) return null;
+    // A finished block that recorded no text, or only blank lines, is an empty shell
+    // ("Thought for 0s", or a bare "Thinking" when no duration was stamped); there is
+    // nothing to read, so it is not drawn. A block still thinking keeps its one
+    // active status, and substantive thinking is always kept.
+    if (!thinking.trim() && !isStreaming) return null;
 
     return (
         <ToolWrapper message={message} className="!mt-0">
