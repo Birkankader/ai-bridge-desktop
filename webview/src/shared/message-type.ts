@@ -937,6 +937,23 @@ export enum MessageType {
   /** outbound backend→webview, to every window. It changed: ask GET_REMOTE_ACCESS again. No payload. */
   REMOTE_ACCESS_CHANGED = 'REMOTE_ACCESS_CHANGED',
 
+  // -- The aib command (the built-in agent from a console) --
+  /**
+   * inbound webview→backend. Where the `aib` command stands: ACK `{ available, installed, location,
+   * folderMissingFromPath }`. `available` is false in a build without it; `location` is the folder
+   * that goes on PATH (Windows) or the link `~/.local/bin/aib` (elsewhere). Refused from a paired
+   * device, like the two below.
+   */
+  GET_AIB_COMMAND = 'GET_AIB_COMMAND',
+  /**
+   * inbound webview→backend. Put `aib` where a terminal opened from now on finds it: the install
+   * folder's `bin` on the user's own PATH (Windows), the link `~/.local/bin/aib` (elsewhere). ACK is the
+   * new state; ERROR says why it did not.
+   */
+  INSTALL_AIB_COMMAND = 'INSTALL_AIB_COMMAND',
+  /** inbound webview→backend. Undo INSTALL_AIB_COMMAND and nothing else; ACK is the new state, ERROR why not. */
+  UNINSTALL_AIB_COMMAND = 'UNINSTALL_AIB_COMMAND',
+
   // -- Settings change push --
   /** GUI settings changed on disk/externally; clients should refresh. */
   SETTINGS_CHANGED = 'SETTINGS_CHANGED',

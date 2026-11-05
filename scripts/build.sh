@@ -101,7 +101,8 @@ Desktop (Tauri app, desktop/; Rust backend, UI from webview/):
   desktop-build  wv-build + helper program + `tauri build` -> dist/ai-bridge-desktop-<ver>-<os>-<arch>-setup.exe
                    (Windows NSIS installer; needs Rust 1.88+ MSVC; first build is slow)
                    The helper (ai-bridge-agent-tools) is built in release and bundled as a Tauri
-                   sidecar through desktop/src-tauri/tauri.bundle.conf.json.
+                   sidecar through desktop/src-tauri/tauri.bundle.conf.json, and its `aib` launcher
+                   as the install folder's bin/aib.exe (Settings puts that folder on PATH).
                    Updates: when desktop/src-tauri/tauri.updater.conf.json exists (the public key and
                    the feed; make it from tauri.updater.conf.json.example) it is merged in, and the
                    app checks that feed. Without the file the build has no update feed. With the file
@@ -374,6 +375,9 @@ case "${1:-}" in
     case "$triple" in *windows*) exe=".exe" ;; esac
     mkdir -p "$ROOT/desktop/src-tauri/binaries"
     cp "$target_dir/release/ai-bridge-agent-tools$exe" "$ROOT/desktop/src-tauri/binaries/ai-bridge-agent-tools-$triple$exe"
+    # The `aib` command, built with the helper: a resource the installer puts in the install folder's
+    # `bin`, the one folder Settings puts on the user's PATH (tauri.bundle.conf.json `resources`).
+    cp "$target_dir/release/aib$exe" "$ROOT/desktop/src-tauri/binaries/aib.exe"
     echo "=== Tauri build (Rust release + NSIS installer) ==="
     # The configurations merged over tauri.conf.json, in order (`tauri build` takes --config more than
     # once). A signature from an earlier build must not be taken for this one's.

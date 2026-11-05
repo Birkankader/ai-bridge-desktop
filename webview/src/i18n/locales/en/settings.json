@@ -598,6 +598,15 @@
     "projectOverrideLabel": "P",
     "openDocs": "Open docs"
   },
+  "aibCommand": {
+    "label": "aib command",
+    "description": "Use the built-in agent from a terminal, like claude -p: aib -p \"fix the failing test\".",
+    "install": "Install in PATH",
+    "uninstall": "Remove from PATH",
+    "installed": "On PATH from {{location}}. Open a new terminal to use it.",
+    "folderMissing": "Linked at {{location}}, but its folder is not on PATH. Add it in your shell profile.",
+    "unavailable": "This build has no aib command."
+  },
   "ide": {
     "devTools": {
       "label": "Developer tools",
@@ -707,7 +716,8 @@
       "dialog": "This opens a dialog on the computer, so it does not work from here.",
       "desktop": "This would open on the computer's screen, so it does not work from here.",
       "update": "Updates can only be installed on the computer.",
-      "manage": "Access from other devices can only be managed on the computer."
+      "manage": "Access from other devices can only be managed on the computer.",
+      "command": "The aib command can only be installed on the computer."
     },
     "pair": {
       "title": "Pair this device",

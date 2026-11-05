@@ -12,7 +12,8 @@
 //! * the OS: opening a URL, opening a file in the user's editor and a project in their terminal
 //!   (the launch logic is `ai_bridge_core::apps::open`, started through the OS), native file and
 //!   folder dialogs (`tauri-plugin-dialog`), notifications (`tauri-plugin-notification`) with
-//!   taskbar attention, and watching a file for content changes (`notify`).
+//!   taskbar attention, and watching a file for content changes (`notify`);
+//! * the `aib` command on the user's PATH, from Settings (`crate::aib_command`).
 //!
 //! # Notifications and clicks
 //!
@@ -25,15 +26,15 @@
 
 use crate::keep_awake::KeepAwake;
 use crate::remote::RemoteListener;
-use crate::{ipc, opener, preview, window_state, windows};
+use crate::{aib_command, ipc, opener, preview, window_state, windows};
 use ai_bridge_core::app_update::newest_of_channels;
 use ai_bridge_core::apps::open::AppOpener;
 use ai_bridge_core::desktop_state::WindowTracker;
 use ai_bridge_core::files::watch::watch_file_content;
 use ai_bridge_core::host::{
-    DownloadProgress, FileChanged, Host, HostError, HostResult, PickMode, PreviewEvents,
-    TaskbarState, UpdateChannel, UpdateCheck, UpdateInfo, UpdateProgress, WatchHandle,
-    WindowChrome, WindowTheme, UPDATES_NOT_CONFIGURED,
+    AibCommand, DownloadProgress, FileChanged, Host, HostError, HostResult, PickMode,
+    PreviewEvents, TaskbarState, UpdateChannel, UpdateCheck, UpdateInfo, UpdateProgress,
+    WatchHandle, WindowChrome, WindowTheme, UPDATES_NOT_CONFIGURED,
 };
 use ai_bridge_core::Paths;
 use async_trait::async_trait;
@@ -668,6 +669,31 @@ impl Host for DesktopHost {
     fn credential_store(&self) -> Arc<dyn ai_bridge_core::credential_store::CredentialStore> {
         ai_bridge_core::credential_store::platform_store()
     }
+
+    async fn aib_command(&self) -> HostResult<AibCommand> {
+        let folder = aib_command::app_folder(&self.app)?;
+        blocking(move || aib_command::state(&folder)).await
+    }
+
+    async fn install_aib_command(&self) -> HostResult<AibCommand> {
+        let folder = aib_command::app_folder(&self.app)?;
+        blocking(move || aib_command::install(&folder)).await
+    }
+
+    async fn uninstall_aib_command(&self) -> HostResult<AibCommand> {
+        let folder = aib_command::app_folder(&self.app)?;
+        blocking(move || aib_command::uninstall(&folder)).await
+    }
+}
+
+/// Registry, file and broadcast work off the async threads: telling every window of a change waits for
+/// each of them for a moment.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> HostResult<T> + Send + 'static,
+) -> HostResult<T> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|error| HostError::Failed(error.to_string()))?
 }
 
 /// The update is installed: start it. Windows' installer has already restarted the app, so
@@ -778,6 +804,10 @@ mod tests {
             "self.keep_awake.set(on)",
             "self.remote\n            .start(address, router)",
             "self.remote.stop().await",
+            // The aib command defaults to "this build has none": these must be the real ones.
+            "aib_command::state(&folder)",
+            "aib_command::install(&folder)",
+            "aib_command::uninstall(&folder)",
         ] {
             assert!(implementation.contains(marker), "DesktopHost: {marker}");
         }

@@ -152,11 +152,42 @@ impl Rig {
         services.shutdown_all().await;
     }
     async fn run(&self, extra: &[&str], prompt: &str) -> (i32, String, String) {
+        let mut args: Vec<&str> = extra.to_vec();
+        args.push(prompt);
+        self.run_with_input(&args, None).await
+    }
+    /// A run whose messages come from stdin, one per line (`--input-format stream-json`).
+    async fn run_streamed(&self, lines: &[Value]) -> (i32, String, String) {
+        let text: String = lines
+            .iter()
+            .map(|line| {
+                format!(
+                    "{line}
+"
+                )
+            })
+            .collect();
+        self.run_with_input(
+            &[
+                "--input-format",
+                "stream-json",
+                "--output-format",
+                "stream-json",
+            ],
+            Some(text),
+        )
+        .await
+    }
+    async fn run_with_input(&self, extra: &[&str], input: Option<String>) -> (i32, String, String) {
         let cwd = self.cwd();
         let mut args: Vec<String> = vec!["--cwd".into(), cwd];
         args.extend(extra.iter().map(|arg| (*arg).to_owned()));
-        args.push(prompt.into());
         let (out, err) = (Captured::default(), Captured::default());
+        let input = input.map(|text| {
+            Box::new(tokio::io::BufReader::new(std::io::Cursor::new(
+                text.into_bytes(),
+            ))) as Box<dyn tokio::io::AsyncBufRead + Unpin + Send>
+        });
         let run = run_with(
             parse(&args).unwrap(),
             self.paths(),
@@ -164,6 +195,7 @@ impl Rig {
             Streams {
                 out: Box::new(out.clone()),
                 err: Box::new(err.clone()),
+                input,
             },
         );
         let code = tokio::time::timeout(std::time::Duration::from_secs(60), run)
@@ -251,6 +283,11 @@ async fn bypass_runs_the_tool_and_json_prints_every_event_on_its_own_line() {
         "{kinds:?}"
     );
     assert_eq!(*kinds.last().unwrap(), "turn_ended");
+    // The result object comes last, after every event of the turn.
+    let result = lines.last().unwrap();
+    assert_eq!(result["type"], "result");
+    assert_eq!(result["status"], "completed");
+    assert_eq!(result["result"], "Done.");
     assert!(!err.contains("declined"), "{err}");
 }
 
@@ -343,4 +380,318 @@ fn a_chat_another_process_holds_is_refused_and_not_touched() {
     assert!(err.contains("Another AI Bridge process"), "{err}");
     assert_eq!(std::fs::read(&journal).unwrap(), before);
     drop(hold);
+}
+
+fn offered(request: &Value) -> Vec<String> {
+    request["tools"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|tool| tool["function"]["name"].as_str().map(str::to_owned))
+        .collect()
+}
+
+fn told(request: &Value) -> String {
+    request["messages"].to_string()
+}
+
+fn session_of(said: &str) -> String {
+    said.lines()
+        .find_map(|line| line.strip_prefix("session: "))
+        .unwrap()
+        .to_owned()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn json_prints_one_result_object_with_the_chat_and_what_it_cost() {
+    let rig = Rig::new();
+    let (endpoint, _) = gateway(vec![answer("All good.")]).await;
+    rig.configure(&endpoint).await;
+    let (code, out, err) = rig.run(&["-p", "--output-format", "json"], "hello").await;
+    assert_eq!(code, 0, "{err}");
+    let lines: Vec<&str> = out.lines().collect();
+    assert_eq!(lines.len(), 1, "{out}");
+    let result: Value = serde_json::from_str(lines[0]).unwrap();
+    assert_eq!(result["type"], "result");
+    assert_eq!(result["status"], "completed");
+    assert_eq!(result["isError"], false);
+    assert_eq!(result["result"], "All good.");
+    assert_eq!(result["sessionId"], session_of(&err));
+    assert!(result["durationMs"].is_u64());
+    assert!(result["usage"].is_object());
+    assert_eq!(result["declined"], json!([]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn continue_goes_on_in_the_chat_written_last() {
+    let rig = Rig::new();
+    let (endpoint, requests) =
+        gateway(vec![answer("First."), answer("Second."), answer("Third.")]).await;
+    rig.configure(&endpoint).await;
+    let (code, _, first) = rig.run(&[], "one").await;
+    assert_eq!(code, 0, "{first}");
+    let (code, _, second) = rig.run(&[], "two").await;
+    assert_eq!(code, 0, "{second}");
+    let (code, out, third) = rig.run(&["-c"], "three").await;
+    assert_eq!(code, 0, "{third}");
+    assert_eq!(out.trim(), "Third.");
+    assert_eq!(session_of(&third), session_of(&second));
+    assert_ne!(session_of(&second), session_of(&first));
+    let last = told(&requests.lock().unwrap()[2]);
+    assert!(
+        last.contains("Second.") && !last.contains("First."),
+        "{last}"
+    );
+    // A folder with no chat has nothing to continue.
+    let empty = Rig::new();
+    empty.configure(&endpoint).await;
+    let (code, _, err) = empty.run(&["--continue"], "x").await;
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("no built-in chat"), "{err}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_allowed_tool_runs_without_a_card_and_says_why() {
+    let rig = Rig::new();
+    let (endpoint, requests) = gateway(vec![write_file_call(), answer("Written.")]).await;
+    rig.configure(&endpoint).await;
+    let (code, out, err) = rig
+        .run(&["--allowed-tools", "write_file,Read"], "make the file")
+        .await;
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(out.trim(), "Written.");
+    assert_eq!(rig.file("made.txt").as_deref(), Some("written"));
+    assert!(!err.contains("declined"), "{err}");
+    // The model is told up front which calls go through.
+    let first = told(&requests.lock().unwrap()[0]);
+    assert!(
+        first.contains("run without approval: write_file, Read"),
+        "{first}"
+    );
+    let records = rig.records(&err);
+    let granted = records
+        .iter()
+        .find(|record| record["event"]["type"] == "permission_granted")
+        .unwrap();
+    assert_eq!(granted["event"]["scope"], "commandLine");
+    assert_eq!(granted["event"]["rule"], "write_file");
+    let started = records
+        .iter()
+        .find(|record| record["event"]["type"] == "turn_started")
+        .unwrap();
+    assert_eq!(
+        started["event"]["commandLine"],
+        json!({"allowedTools":["write_file","Read"]})
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn accept_edits_allows_the_file_tools() {
+    let rig = Rig::new();
+    let (endpoint, _) = gateway(vec![write_file_call(), answer("Written.")]).await;
+    rig.configure(&endpoint).await;
+    let (code, _, err) = rig
+        .run(&["--permission-mode", "acceptEdits"], "make the file")
+        .await;
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(rig.file("made.txt").as_deref(), Some("written"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_disallowed_tool_is_not_offered_and_a_wrong_name_is_said() {
+    let rig = Rig::new();
+    let (endpoint, requests) = gateway(vec![answer("Fine.")]).await;
+    rig.configure(&endpoint).await;
+    let (code, _, err) = rig
+        .run(
+            &["--disallowed-tools", "Bash write_file no_such_tool"],
+            "hello",
+        )
+        .await;
+    assert_eq!(code, 0, "{err}");
+    let tools = offered(&requests.lock().unwrap()[0]);
+    assert!(tools.contains(&"read_file".to_owned()), "{tools:?}");
+    assert!(!tools.contains(&"run_command".to_owned()), "{tools:?}");
+    assert!(!tools.contains(&"write_file".to_owned()), "{tools:?}");
+    assert!(
+        err.contains("notice: The command line names tools this chat does not have: no_such_tool."),
+        "{err}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn max_turns_ends_the_turn_where_it_is_and_the_exit_says_so() {
+    let rig = Rig::new();
+    let (endpoint, requests) = gateway(vec![write_file_call()]).await;
+    rig.configure(&endpoint).await;
+    let (code, out, err) = rig
+        .run(
+            &[
+                "--mode",
+                "bypass",
+                "--max-turns",
+                "1",
+                "--output-format",
+                "json",
+            ],
+            "make the file",
+        )
+        .await;
+    assert_eq!(code, 1, "{err}");
+    assert_eq!(requests.lock().unwrap().len(), 1);
+    // The tool of the one request ran; the second request was never made.
+    assert_eq!(rig.file("made.txt").as_deref(), Some("written"));
+    let result: Value = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(result["status"], "budget_exhausted");
+    assert_eq!(result["isError"], true);
+    assert!(err.contains("stopped: The run's --max-turns 1"), "{err}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_appended_system_prompt_reaches_every_request() {
+    let rig = Rig::new();
+    let (endpoint, requests) = gateway(vec![write_file_call(), answer("Done.")]).await;
+    rig.configure(&endpoint).await;
+    let (code, _, err) = rig
+        .run(
+            &[
+                "--mode",
+                "bypass",
+                "--append-system-prompt",
+                "Always answer in Turkish.",
+            ],
+            "make the file",
+        )
+        .await;
+    assert_eq!(code, 0, "{err}");
+    let requests = requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    for request in requests.iter() {
+        assert!(told(request).contains("Always answer in Turkish."));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn model_and_profile_choose_the_chats_model() {
+    let rig = Rig::new();
+    let (endpoint, requests) = gateway(vec![answer("One."), answer("Two.")]).await;
+    rig.configure(&endpoint).await;
+    let (code, _, err) = rig
+        .run(&["--profile", "default", "--model", "glm-other"], "hello")
+        .await;
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(requests.lock().unwrap()[0]["model"], "glm-other");
+    // The chat keeps it, as it keeps a choice made in the composer.
+    let (code, _, again) = rig.run(&["--resume", &session_of(&err)], "again").await;
+    assert_eq!(code, 0, "{again}");
+    assert_eq!(requests.lock().unwrap()[1]["model"], "glm-other");
+    let (code, _, err) = rig.run(&["--profile", "Nobody"], "x").await;
+    assert_eq!(code, 2, "{err}");
+    assert!(
+        err.contains("No provider profile is called Nobody"),
+        "{err}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn every_line_of_stdin_is_a_turn_of_the_same_chat() {
+    let rig = Rig::new();
+    let (endpoint, requests) = gateway(vec![answer("First."), answer("Second.")]).await;
+    rig.configure(&endpoint).await;
+    let message = |text: &str| json!({"type":"user","message":{"role":"user","content":text}});
+    let (code, out, err) = rig.run_streamed(&[message("one"), message("two")]).await;
+    assert_eq!(code, 0, "{err}");
+    let results: Vec<Value> = out
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|line| line["type"] == "result")
+        .collect();
+    assert_eq!(results.len(), 2, "{out}");
+    assert_eq!(results[0]["result"], "First.");
+    assert_eq!(results[1]["result"], "Second.");
+    assert_eq!(results[0]["sessionId"], results[1]["sessionId"]);
+    assert!(told(&requests.lock().unwrap()[1]).contains("First."));
+    // A line that is not a message ends the run as a wrong command line.
+    let (code, out, _) = rig.run_streamed(&[json!({"type":"nonsense"})]).await;
+    assert_eq!(code, 2);
+    let result: Value = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(result["isError"], true);
+}
+
+/// The real program: the prompt piped to stdin comes after the argument, as `claude -p` reads it.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_real_program_reads_what_is_piped_to_it() {
+    let rig = Rig::new();
+    let (endpoint, requests) = gateway(vec![answer("Explained.")]).await;
+    rig.configure(&endpoint).await;
+    let cwd = rig.cwd();
+    let mut child = tokio::process::Command::new(BINARY)
+        .args([
+            "run",
+            "--cwd",
+            &cwd,
+            "--output-format",
+            "json",
+            "explain this",
+        ])
+        .env("HOME", rig.home.path())
+        .env("USERPROFILE", rig.home.path())
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    stdin.write_all(b"error: the build failed\n").await.unwrap();
+    drop(stdin);
+    let output = tokio::time::timeout(std::time::Duration::from_secs(60), child.wait_with_output())
+        .await
+        .unwrap()
+        .unwrap();
+    let err = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert_eq!(output.status.code(), Some(0), "{err}");
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["result"], "Explained.");
+    let sent = told(&requests.lock().unwrap()[0]);
+    assert!(
+        sent.contains(r"explain this\n\nerror: the build failed"),
+        "{sent}"
+    );
+}
+
+#[test]
+fn help_and_version_answer_without_a_turn() {
+    let home = tempfile::tempdir().unwrap();
+    let help = binary(home.path())
+        .args(["run", "--help"])
+        .output()
+        .unwrap();
+    assert_eq!(help.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&help.stdout).contains("--allowed-tools"));
+    let version = binary(home.path()).args(["run", "-v"]).output().unwrap();
+    assert_eq!(version.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&version.stdout).contains(env!("CARGO_PKG_VERSION")));
+}
+
+/// `aib` runs the helper beside it with `run` and the same arguments, and hands back its exit code.
+#[test]
+fn the_aib_launcher_runs_the_helper_beside_it() {
+    let home = tempfile::tempdir().unwrap();
+    let launcher = || {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_aib"));
+        command
+            .env("HOME", home.path())
+            .env("USERPROFILE", home.path())
+            .env_remove("AI_BRIDGE_AGENT_TOOLS");
+        command
+    };
+    let version = launcher().arg("--version").output().unwrap();
+    assert_eq!(version.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&version.stdout).contains(env!("CARGO_PKG_VERSION")));
+    let wrong = launcher()
+        .args(["--output-format", "yaml", "x"])
+        .output()
+        .unwrap();
+    assert_eq!(wrong.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&wrong.stderr).contains("Unknown output format yaml"));
 }

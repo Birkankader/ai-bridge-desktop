@@ -16,6 +16,12 @@ path = "src/lib.rs"
 name = "ai-bridge-agent-tools"
 path = "src/main.rs"
 
+# The `aib` command: a launcher that runs `ai-bridge-agent-tools run` (src/bin/aib.rs). The installer
+# puts it in the install folder's `bin`, the folder Settings puts on the user's PATH.
+[[bin]]
+name = "aib"
+path = "src/bin/aib.rs"
+
 [dependencies]
 ai-bridge-core.workspace = true
 async-trait.workspace = true
@@ -53,6 +59,8 @@ windows = { version = "0.61", features = [
     "Win32_Graphics_Gdi",
     "Win32_Security",
     "Win32_System_Com",
+    # `aib` leaves Ctrl+C to the helper it runs (src/bin/aib.rs).
+    "Win32_System_Console",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_LibraryLoader",
     "Win32_System_Threading",

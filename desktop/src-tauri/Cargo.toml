@@ -50,10 +50,18 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
 
-# SetThreadExecutionState: the machine stays awake while the agent works (src/keep_awake.rs). An existing
-# major of windows-sys, already in Cargo.lock through Tauri's dependencies.
+# SetThreadExecutionState: the machine stays awake while the agent works (src/keep_awake.rs); the user's
+# PATH in the registry and the broadcast of its change, for the aib command (src/aib_command.rs; Security
+# only for the volatile scratch key of its test). An existing major of windows-sys, already in Cargo.lock
+# through Tauri's dependencies.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_System_Power"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Power",
+    "Win32_System_Registry",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 [dev-dependencies]
 tempfile.workspace = true

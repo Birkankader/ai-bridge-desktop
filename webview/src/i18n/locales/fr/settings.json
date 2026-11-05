@@ -598,6 +598,15 @@
     "projectOverrideLabel": "P",
     "openDocs": "Ouvrir la doc"
   },
+  "aibCommand": {
+    "label": "Commande aib",
+    "description": "Utilisez l’agent intégré depuis un terminal, comme claude -p : aib -p \"corrige le test qui échoue\".",
+    "install": "Installer dans le PATH",
+    "uninstall": "Retirer du PATH",
+    "installed": "{{location}} est dans le PATH. Ouvrez un nouveau terminal pour l’utiliser.",
+    "folderMissing": "Lien créé à {{location}}, mais son dossier n’est pas dans le PATH. Ajoutez-le dans le profil de votre shell.",
+    "unavailable": "Cette version n’a pas de commande aib."
+  },
   "ide": {
     "devTools": {
       "label": "Outils de développement",
@@ -707,7 +716,8 @@
       "dialog": "Cela ouvre une boîte de dialogue sur l’ordinateur et ne fonctionne donc pas d’ici.",
       "desktop": "Cela s’ouvrirait sur l’écran de l’ordinateur et ne fonctionne donc pas d’ici.",
       "update": "Les mises à jour ne s’installent que sur l’ordinateur.",
-      "manage": "L’accès depuis d’autres appareils ne se gère que sur l’ordinateur."
+      "manage": "L’accès depuis d’autres appareils ne se gère que sur l’ordinateur.",
+      "command": "La commande aib ne s’installe que sur l’ordinateur."
     },
     "pair": {
       "title": "Associer cet appareil",

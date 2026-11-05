@@ -789,6 +789,15 @@ const REFUSED: &[(&[MessageType], &str, &str)] = &[
         "manage",
         "Access from other devices is managed on the computer running AI Bridge.",
     ),
+    (
+        &[
+            MessageType::GET_AIB_COMMAND,
+            MessageType::INSTALL_AIB_COMMAND,
+            MessageType::UNINSTALL_AIB_COMMAND,
+        ],
+        "command",
+        "The aib command is installed from the computer running AI Bridge.",
+    ),
 ];
 
 #[cfg(test)]

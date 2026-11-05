@@ -598,6 +598,15 @@
     "projectOverrideLabel": "P",
     "openDocs": "Doku öffnen"
   },
+  "aibCommand": {
+    "label": "aib-Befehl",
+    "description": "Den eingebauten Agenten im Terminal nutzen, wie claude -p: aib -p \"behebe den fehlschlagenden Test\".",
+    "install": "In PATH installieren",
+    "uninstall": "Aus PATH entfernen",
+    "installed": "{{location}} ist im PATH. Öffne ein neues Terminal, um ihn zu nutzen.",
+    "folderMissing": "Verknüpft unter {{location}}, aber der Ordner ist nicht im PATH. Füge ihn in deinem Shell-Profil hinzu.",
+    "unavailable": "Dieser Build hat keinen aib-Befehl."
+  },
   "ide": {
     "devTools": {
       "label": "Entwicklertools",
@@ -707,7 +716,8 @@
       "dialog": "Das öffnet einen Dialog auf dem Computer und funktioniert daher nicht von hier.",
       "desktop": "Das würde sich auf dem Bildschirm des Computers öffnen und funktioniert daher nicht von hier.",
       "update": "Updates lassen sich nur auf dem Computer installieren.",
-      "manage": "Der Zugriff anderer Geräte lässt sich nur auf dem Computer verwalten."
+      "manage": "Der Zugriff anderer Geräte lässt sich nur auf dem Computer verwalten.",
+      "command": "Der Befehl aib lässt sich nur auf dem Computer installieren."
     },
     "pair": {
       "title": "Dieses Gerät koppeln",

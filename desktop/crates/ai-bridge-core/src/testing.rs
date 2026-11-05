@@ -2,7 +2,7 @@
 //! [`Services`] over a temporary home directory. No window, no network, no real `claude`.
 
 use crate::host::{
-    DownloadProgress, FileChanged, Host, HostError, HostResult, PickMode, PreviewEvent,
+    AibCommand, DownloadProgress, FileChanged, Host, HostError, HostResult, PickMode, PreviewEvent,
     PreviewEvents, TaskbarState, UpdateChannel, UpdateCheck, UpdateProgress, WatchHandle,
     WindowChrome, WindowTheme,
 };
@@ -90,6 +90,8 @@ pub(crate) enum HostCall {
     DownloadUpdate,
     InstallUpdate,
     SetKeepAwake(bool),
+    InstallAibCommand,
+    UninstallAibCommand,
 }
 
 /// A [`Host`] that records every call and can be told to fail or to pick some paths.
@@ -108,6 +110,9 @@ pub(crate) struct RecordingHost {
     chrome: Mutex<Option<WindowChrome>>,
     /// The native provider's secret store. A fake: the real store and a real key are never touched.
     credentials: Arc<crate::credential_store::FakeCredentialStore>,
+    /// The `aib` command, once [`RecordingHost::set_aib_command`] gives this host one; until then it
+    /// answers as a host with none.
+    aib_command: Mutex<Option<AibCommand>>,
 }
 
 /// What a recording host's updater answers.
@@ -170,6 +175,22 @@ impl RecordingHost {
     /// The fake secret store, so a test can look at what was written or make it refuse.
     pub(crate) fn credentials(&self) -> &crate::credential_store::FakeCredentialStore {
         &self.credentials
+    }
+
+    /// Give the host an `aib` command in this state; install and uninstall then flip `installed`.
+    pub(crate) fn set_aib_command(&self, state: AibCommand) {
+        *self.aib_command.lock().unwrap() = Some(state);
+    }
+
+    /// Record `call`, then set the command's `installed` as it says, when this host has one.
+    fn change_aib_command(&self, call: HostCall, installed: bool) -> HostResult<AibCommand> {
+        self.record(call)?;
+        let mut state = self.aib_command.lock().unwrap();
+        let state = state
+            .as_mut()
+            .ok_or_else(|| HostError::Rejected(crate::host::NO_AIB_COMMAND.into()))?;
+        state.installed = installed;
+        Ok(state.clone())
     }
 
     fn updater_script(&self) -> Option<UpdaterScript> {
@@ -411,6 +432,18 @@ impl Host for RecordingHost {
 
     fn credential_store(&self) -> Arc<dyn crate::credential_store::CredentialStore> {
         self.credentials.clone()
+    }
+
+    async fn aib_command(&self) -> HostResult<AibCommand> {
+        Ok(self.aib_command.lock().unwrap().clone().unwrap_or_default())
+    }
+
+    async fn install_aib_command(&self) -> HostResult<AibCommand> {
+        self.change_aib_command(HostCall::InstallAibCommand, true)
+    }
+
+    async fn uninstall_aib_command(&self) -> HostResult<AibCommand> {
+        self.change_aib_command(HostCall::UninstallAibCommand, false)
     }
 }
 

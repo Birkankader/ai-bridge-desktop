@@ -78,6 +78,7 @@ import { LowResourceRow } from './Advanced/LowResourceRow';
 import { DevToolsRow } from './Advanced/DevToolsRow';
 import { RetainedTasksRow } from './Advanced/RetainedTasksRow';
 import { RemoteAccessRow } from './Advanced/RemoteAccessRow';
+import { AibCommandRow } from './Advanced/AibCommandRow';
 import { EnvironmentRow } from './About/EnvironmentRow';
 import { UpdateVersionRow } from './About/UpdateVersionRow';
 import { CheckForUpdatesOnStartRow } from './About/CheckForUpdatesOnStartRow';
@@ -411,6 +412,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'remote-access', category: 'about', group: 'groups.diagnostics', kind: 'row', component: RemoteAccessRow,
     label: 'remote.title', description: 'remote.description',
     keywords: 'remote access uzaktan erişim telefon phone device cihaz pairing eşleştirme tailscale network ağ port server sunucu' },
+  { id: 'aib-command', category: 'about', group: 'groups.diagnostics', kind: 'row', component: AibCommandRow,
+    label: 'aibCommand.label', description: 'aibCommand.description',
+    keywords: 'aib cli komut satırı command line terminal konsol console headless claude -p print path yol kur install shell kabuk betik script' },
   { id: 'environment', category: 'about', group: 'groups.diagnostics', kind: 'row', component: EnvironmentRow,
     label: 'about.versionInfo.environment',
     keywords: 'webview web view sürüm version işletim sistemi os platform environment ortam' },

@@ -379,6 +379,8 @@ pub struct Run {
     group: Mutex<Option<Arc<delegation::Group>>>,
     child: Option<(Arc<delegation::Group>, Arc<delegation::Child>)>,
     requests: std::sync::atomic::AtomicU64,
+    /// The turn stopped at a console run's `--max-turns`: it ends as `budget_exhausted`.
+    budget_exhausted: AtomicBool,
     limiter: crate::tasks::TaskLimiter,
     done: AtomicBool,
     /// A waiting message was sent now ([`NativeRuntime::steer`]): this turn ends at its next boundary.
@@ -838,6 +840,8 @@ pub struct NativeRuntime {
     stopping: AtomicBool,
     /// Nobody can answer a card in this process: what to tell the model when one is declined.
     unattended: std::sync::OnceLock<String>,
+    /// What a console run's command line asks of this process's turns (`--allowed-tools` and the rest).
+    headless: std::sync::OnceLock<headless::HeadlessPolicy>,
     awake: Arc<KeepAwake>,
     grants: Mutex<HashMap<String, SessionGrants>>,
     rules: permission_rules::RuleStore,
@@ -921,6 +925,16 @@ impl NativeRuntime {
     pub fn set_unattended(&self, reason: &str) {
         let _ = self.unattended.set(reason.to_owned());
     }
+    /// What a console run's command line asks of every turn of this process, children included. The
+    /// first one set stays: a process runs one command line.
+    pub fn set_headless_policy(&self, policy: headless::HeadlessPolicy) {
+        if !policy.is_empty() {
+            let _ = self.headless.set(policy);
+        }
+    }
+    fn headless_policy(&self) -> Option<&headless::HeadlessPolicy> {
+        self.headless.get()
+    }
     /// From here on a script answers every request of this runtime. Only a console run and the tests
     /// get here. Such a run is about the chat going on, so it takes no workspace snapshots and pays for
     /// no power cut, which is what lets it go through days of faults in seconds.
@@ -959,6 +973,7 @@ impl NativeRuntime {
             monitor: monitor::Monitor::default(),
             stopping: AtomicBool::new(false),
             unattended: std::sync::OnceLock::new(),
+            headless: std::sync::OnceLock::new(),
             awake: Arc::default(),
             grants: Mutex::default(),
             rules: permission_rules::RuleStore::new(paths),
@@ -1768,6 +1783,7 @@ impl NativeRuntime {
                 group: Mutex::new(None),
                 child: child.clone(),
                 requests: std::sync::atomic::AtomicU64::new(0),
+                budget_exhausted: AtomicBool::new(false),
                 limiter: self.tasks.limiter().clone(),
                 done: AtomicBool::new(false),
                 steered: AtomicBool::new(false),
@@ -1873,6 +1889,8 @@ impl NativeRuntime {
             let cancelled = run.cancel.load(Ordering::SeqCst);
             let status = if cancelled {
                 "cancelled"
+            } else if result.is_ok() && run.budget_exhausted.load(Ordering::SeqCst) {
+                "budget_exhausted"
             } else if result.is_ok() {
                 "completed"
             } else {
@@ -2015,6 +2033,9 @@ impl NativeRuntime {
         let headless = self.unattended.get().map(|_| "headless");
         if let Some(origin) = turn.origin.or(headless) {
             started["origin"] = json!(origin);
+        }
+        if let Some(policy) = self.headless_policy().filter(|_| run.child.is_none()) {
+            started["commandLine"] = policy.journaled();
         }
         emit(started, None)?;
         if run.child.is_none() && !run.plan_mode() && self.config.simulation().is_none() {
@@ -2207,6 +2228,17 @@ impl NativeRuntime {
             clients.snapshot.seal();
         }
         if let Some((group,_))=&run.child { if Ok(clients.snapshot.generation.clone())!=group.mcp_generation || self.mcp.generation()!=group.mcp_generation {return Err("Child MCP authority changed during discovery".into());} }
+        // A console run's `--disallowed-tools` takes tools out of every turn of its process, a
+        // child's too. An entry that names no tool is said once, at the root's turn.
+        if let Some(policy) = self.headless_policy() {
+            if run.child.is_none() {
+                let unknown = policy.unknown(&clients.snapshot);
+                if !unknown.is_empty() {
+                    emit(json!({"type":"hook_notice","message":format!("The command line names tools this chat does not have: {}.", unknown.join(", "))}), None)?;
+                }
+            }
+            policy.narrow(&mut clients.snapshot);
+        }
         emit(clients.snapshot.event(),None)?;
         let executor = ToolExecutor::new();
         let mut seen: HashSet<String> = lock(journal)
@@ -2306,7 +2338,21 @@ impl NativeRuntime {
         // A turn has no limit of its own: a user may leave it running for days, and Stop ends it. A
         // profile's older `requestBudget` stays in its file and limits nothing.
         loop {
-            run.requests.fetch_add(1, Ordering::SeqCst);
+            let requests = run.requests.fetch_add(1, Ordering::SeqCst) + 1;
+            // A console run's `--max-turns` bounds the model requests of each root turn. The turn
+            // ends where it is, as `budget_exhausted`; the next message goes on from there.
+            if let Some(max) = self
+                .headless_policy()
+                .and_then(|policy| policy.max_turns)
+                .filter(|max| run.child.is_none() && requests > *max)
+            {
+                emit(
+                    json!({"type":"turn_budget_exhausted","message":format!("The run's --max-turns {max} was reached before the model finished.")}),
+                    None,
+                )?;
+                run.budget_exhausted.store(true, Ordering::SeqCst);
+                return Ok(());
+            }
             let limits = self.config.model_limits(profile);
             if budget.report_limits(limits.context_window, limits.max_output) {
                 self.publish_budget(&turn.session_id, &budget);
@@ -2456,6 +2502,9 @@ impl NativeRuntime {
                     .filter(goal::Goal::working);
                 if let Some(goal) = active {
                     later.push(goal::system_message(&goal));
+                }
+                if let Some(policy) = self.headless_policy() {
+                    later.extend(policy.system_messages());
                 }
             }
             let queued = self.tasks.limiter().queued_messages(&turn.session_id).len();
@@ -3424,6 +3473,24 @@ impl NativeRuntime {
                                     }
                                 }
                             }
+                            let refused = self.headless_policy().and_then(|policy| {
+                                policy.refusing_command(
+                                    name,
+                                    preview["command"].as_str().unwrap_or(""),
+                                    preview["shell"].as_str().unwrap_or(""),
+                                )
+                            });
+                            if let Some(entry) = refused {
+                                let error = format!(
+                                    "This run's command line refuses this command (--disallowed-tools {}). It was not run. Do not try to reach the same result another way; say so at the end.",
+                                    entry.text
+                                );
+                                emit(
+                                    json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":error},"isError":true,"outcome":"not_started"}),
+                                    None,
+                                )?;
+                                continue;
+                            }
                         }
                         if !rules_truncated {
                             let mut targets = tools::patch::targets(&preview);
@@ -3557,6 +3624,31 @@ impl NativeRuntime {
                                 }
                             }
                         }
+                        // A console run's `--allowed-tools` is the user's own answer for that run,
+                        // given before it started, so what it names goes without the card nobody is
+                        // there to answer. It binds a child of the run too. Like a rule it never
+                        // covers changes under .git, a hard-linked file or a command with a secret,
+                        // and a command it allows runs without network.
+                        let mut allowed_by_command_line = None;
+                        if !automatic
+                            && !context.force_card
+                            && secret_references.is_empty()
+                            && policy::may_skip_approval(true, git_metadata, hardlinked)
+                        {
+                            let command = is_command.then(|| {
+                                (
+                                    preview["command"].as_str().unwrap_or(""),
+                                    preview["shell"].as_str().unwrap_or(""),
+                                )
+                            });
+                            if let Some(entry) = self
+                                .headless_policy()
+                                .and_then(|policy| policy.allowing(&[name], command))
+                            {
+                                allowed_by_command_line = Some(entry.text.clone());
+                                automatic = true;
+                            }
+                        }
                         let request = uuid::Uuid::new_v4().to_string();
                         let mut remember_session = false;
                         let mut chosen_rule = None;
@@ -3567,6 +3659,10 @@ impl NativeRuntime {
                             if let Some(rule) = &allowed_by_rule {
                                 granted["scope"] = json!("rule");
                                 granted["rule"] = json!(rule);
+                            }
+                            if let Some(entry) = &allowed_by_command_line {
+                                granted["scope"] = json!("commandLine");
+                                granted["rule"] = json!(entry);
                             }
                             if bypass {
                                 if !session_granted {

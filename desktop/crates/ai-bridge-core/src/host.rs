@@ -136,6 +136,26 @@ impl std::fmt::Debug for WatchHandle {
 /// Called (from any thread) when a watched file's content moved.
 pub type FileChanged = Arc<dyn Fn() + Send + Sync>;
 
+/// Where the `aib` command stands on this machine (`GET_AIB_COMMAND`): AI Bridge's built-in agent
+/// from a console, the helper's `run` under a short name.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AibCommand {
+    /// This install has the command: the installer's `bin/aib` on Windows, the helper elsewhere.
+    pub available: bool,
+    /// A terminal opened from now on finds it: its folder is on the user's own PATH (Windows), or
+    /// the link `~/.local/bin/aib` points at it (elsewhere).
+    pub installed: bool,
+    /// The folder that goes on PATH (Windows), or the link (elsewhere).
+    pub location: Option<String>,
+    /// Elsewhere than Windows: the link's folder is not on PATH yet, which only the user's shell
+    /// profile can change.
+    pub folder_missing_from_path: bool,
+}
+
+/// What a host with no installed app answers when asked to install the `aib` command.
+pub const NO_AIB_COMMAND: &str = "This build of AI Bridge has no aib command.";
+
 /// A newer version of the app than the one running (`Host::check_update`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateInfo {
@@ -437,6 +457,28 @@ pub trait Host: Send + Sync {
     /// a device started goes on. A no-op when nothing listens.
     async fn stop_remote_listener(&self) -> HostResult<()> {
         Ok(())
+    }
+
+    /// Where the `aib` command stands (`GET_AIB_COMMAND`).
+    ///
+    /// The three `aib` methods default to "this build has none", the answer of a host with no
+    /// installed app (the hosts of tests); a host that has one must implement them, and
+    /// `desktop/src-tauri`'s own test pins that `DesktopHost` does.
+    async fn aib_command(&self) -> HostResult<AibCommand> {
+        Ok(AibCommand::default())
+    }
+
+    /// Put the `aib` command where a terminal finds it: on Windows the install folder's `bin`, which
+    /// holds nothing else, goes on the user's own PATH; elsewhere the link `~/.local/bin/aib` points at
+    /// the helper. Terminals opened afterwards find it; nothing else on PATH changes.
+    async fn install_aib_command(&self) -> HostResult<AibCommand> {
+        Err(HostError::Rejected(NO_AIB_COMMAND.into()))
+    }
+
+    /// Undo [`Host::install_aib_command`]: take that folder off PATH, or remove that link when it
+    /// still points at this app. Nothing else is touched.
+    async fn uninstall_aib_command(&self) -> HostResult<AibCommand> {
+        Err(HostError::Rejected(NO_AIB_COMMAND.into()))
     }
 
     /// Genuine no-op on desktop: there are no editor buffers to reload.

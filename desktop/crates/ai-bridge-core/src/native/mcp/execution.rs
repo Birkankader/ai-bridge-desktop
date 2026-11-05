@@ -285,7 +285,20 @@ impl NativeRuntime {
             &super::super::GrantKind::Mcp(&grant_key),
             &context.roots,
         );
-        let automatic = !context.force_card && (handed_over || run.bypass() || session_granted);
+        let mut automatic = !context.force_card && (handed_over || run.bypass() || session_granted);
+        // A console run's `--allowed-tools` names a tool as the model calls it, as hooks see it
+        // (`mcp__<server>__<tool>`) or a whole server (`mcp__<server>`).
+        let mut allowed_by_command_line = None;
+        if !automatic && !context.force_card {
+            let hook_name = route.hook_name();
+            let server = format!("mcp__{}", route.server.name);
+            if let Some(entry) = self.headless_policy().and_then(|policy| {
+                policy.allowing(&[name, hook_name.as_str(), server.as_str()], None)
+            }) {
+                allowed_by_command_line = Some(entry.text.clone());
+                automatic = true;
+            }
+        }
         let request = uuid::Uuid::new_v4().to_string();
         let mut remember_session = false;
         if automatic {
@@ -293,12 +306,16 @@ impl NativeRuntime {
                 "setting"
             } else if session_granted {
                 "session"
+            } else if allowed_by_command_line.is_some() {
+                "commandLine"
             } else {
                 "mode"
             };
-            emit(
-                json!({"type":"permission_granted","requestId":request,"toolCallId":id,"name":name,"preview":preview,"scope":scope}),
-            )?;
+            let mut granted = json!({"type":"permission_granted","requestId":request,"toolCallId":id,"name":name,"preview":preview,"scope":scope});
+            if let Some(entry) = &allowed_by_command_line {
+                granted["rule"] = json!(entry);
+            }
+            emit(granted)?;
         } else {
             let (tx, rx) = tokio::sync::oneshot::channel();
             *lock(&run.pending) = Some(Pending {

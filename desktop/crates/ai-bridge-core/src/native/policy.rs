@@ -598,6 +598,23 @@ pub(crate) fn rule_matches(rule: &CommandRule, context: &RuleContext<'_>) -> boo
     !is_open_launcher(&prefix) && has_word_prefix(&prefix, &command)
 }
 
+/// Whether the command words a console run allowed with `--allowed-tools` cover this command. They
+/// are read the way a saved rule's prefix is ([`rule_command_words`], no open launcher), but bound
+/// to no shell, root or environment: they bind only the run whose command line names them. `exact`
+/// asks for the same words and no more.
+pub(crate) fn command_allowed(words: &str, exact: bool, command: &str, shell: &str) -> bool {
+    let (Some(allowed), Some(command)) = (prefix_words(words), rule_command_words(command, shell))
+    else {
+        return false;
+    };
+    !is_open_launcher(&allowed)
+        && if exact {
+            allowed == command
+        } else {
+            has_word_prefix(&allowed, &command)
+        }
+}
+
 /// One user-created deny rule: plain words, like an allow rule's prefix, and nothing else. Unlike
 /// an allow rule it is bound to no shell, project or environment: "never run this" means anywhere.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -598,6 +598,15 @@
     "projectOverrideLabel": "P",
     "openDocs": "Belgeleri aç"
   },
+  "aibCommand": {
+    "label": "aib komutu",
+    "description": "Yerleşik ajanı terminalden claude -p gibi kullanın: aib -p \"başarısız testi düzelt\".",
+    "install": "PATH'e kur",
+    "uninstall": "PATH'ten kaldır",
+    "installed": "{{location}} PATH'te. Kullanmak için yeni bir terminal açın.",
+    "folderMissing": "{{location}} bağlandı, ama klasörü PATH'te değil. Kabuk profilinize ekleyin.",
+    "unavailable": "Bu sürümde aib komutu yok."
+  },
   "ide": {
     "devTools": {
       "label": "Geliştirici araçları",
@@ -707,7 +716,8 @@
       "dialog": "Bu, bilgisayarda bir iletişim kutusu açar; bu yüzden buradan çalışmaz.",
       "desktop": "Bu, bilgisayarın ekranında açılır; bu yüzden buradan çalışmaz.",
       "update": "Güncellemeler yalnızca bilgisayarda yüklenebilir.",
-      "manage": "Diğer cihazlardan erişim yalnızca bilgisayardan yönetilebilir."
+      "manage": "Diğer cihazlardan erişim yalnızca bilgisayardan yönetilebilir.",
+      "command": "aib komutu yalnızca bilgisayardan kurulabilir."
     },
     "pair": {
       "title": "Bu cihazı eşleştir",

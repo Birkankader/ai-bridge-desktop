@@ -9,8 +9,8 @@
 //!   Chrome or Edge ([`web`]).
 //! * `acp-bridge --harness <id> [claude flags...]` - runs a third-party agent over the Agent Client
 //!   Protocol while speaking the Claude CLI's stream-json on stdio ([`acp`]).
-//! * `run --cwd <dir> [--session <id>] [--json] [--mode <mode>] <prompt>` - one built-in agent turn from a
-//!   console ([`headless`]).
+//! * `run [claude -p flags...] [prompt]` - the built-in agent from a console ([`headless`]); the `aib`
+//!   command runs it.
 //!
 //! `--text-screenshots` is for a model that does not read images: screenshots and shader output then come
 //! back as a text description ([`ai_bridge_core::images`]).

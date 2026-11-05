@@ -1,5 +1,6 @@
 {
   "bundle": {
-    "externalBin": ["binaries/ai-bridge-agent-tools"]
+    "externalBin": ["binaries/ai-bridge-agent-tools"],
+    "resources": { "binaries/aib.exe": "bin/aib.exe" }
   }
 }

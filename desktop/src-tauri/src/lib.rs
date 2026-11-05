@@ -9,6 +9,7 @@
 //! * [`remote`]: the transport for a paired device, off until the user turns it on;
 //! * [`logging`]: `~/.ai-bridge/logs/desktop.log` and `webview.log`.
 
+mod aib_command;
 mod host;
 mod ipc;
 mod keep_awake;
@@ -320,6 +321,27 @@ mod tests {
             "the identifier names folders under %APPDATA% and %LOCALAPPDATA%"
         );
         assert_ne!(identifier, ".ai-bridge");
+    }
+
+    /// The installer carries the helper beside the app and the `aib` launcher alone in `bin`, the
+    /// folder Settings puts on the user's PATH: nothing else may land there (the uninstaller above all),
+    /// and only the release build lists either (`tauri_build` fails on a file that is not there yet).
+    #[test]
+    fn the_aib_command_is_alone_in_the_bin_folder_of_the_install() {
+        let bundle: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.bundle.conf.json")).unwrap();
+        assert_eq!(
+            bundle["bundle"]["externalBin"],
+            json!(["binaries/ai-bridge-agent-tools"])
+        );
+        assert_eq!(
+            bundle["bundle"]["resources"],
+            json!({ "binaries/aib.exe": "bin/aib.exe" })
+        );
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert!(config["bundle"].get("resources").is_none());
+        assert!(config["bundle"].get("externalBin").is_none());
     }
 
     /// The template the user copies to `tauri.updater.conf.json`: it names the feed of the release

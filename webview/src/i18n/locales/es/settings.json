@@ -598,6 +598,15 @@
     "projectOverrideLabel": "Y",
     "openDocs": "Abrir documentación"
   },
+  "aibCommand": {
+    "label": "Comando aib",
+    "description": "Usa el agente integrado desde una terminal, como claude -p: aib -p \"arregla la prueba que falla\".",
+    "install": "Instalar en PATH",
+    "uninstall": "Quitar de PATH",
+    "installed": "{{location}} está en PATH. Abre una terminal nueva para usarlo.",
+    "folderMissing": "Enlazado en {{location}}, pero su carpeta no está en PATH. Añádela en el perfil de tu shell.",
+    "unavailable": "Esta versión no tiene el comando aib."
+  },
   "ide": {
     "devTools": {
       "label": "Herramientas de desarrollo",
@@ -707,7 +716,8 @@
       "dialog": "Esto abre un cuadro de diálogo en el ordenador, así que no funciona desde aquí.",
       "desktop": "Esto se abriría en la pantalla del ordenador, así que no funciona desde aquí.",
       "update": "Las actualizaciones solo se pueden instalar en el ordenador.",
-      "manage": "El acceso desde otros dispositivos solo se puede gestionar en el ordenador."
+      "manage": "El acceso desde otros dispositivos solo se puede gestionar en el ordenador.",
+      "command": "El comando aib solo se puede instalar en el ordenador."
     },
     "pair": {
       "title": "Emparejar este dispositivo",

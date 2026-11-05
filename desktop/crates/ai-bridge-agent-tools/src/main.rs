@@ -14,10 +14,12 @@
 //!     Runs a third-party agent over the Agent Client Protocol while speaking the Claude CLI's
 //!     stream-json protocol on stdio (the app starts it in place of `claude`).
 //!
-//! ai-bridge-agent-tools run --cwd <dir> [--session <id>] [--json] [--mode ask_before_edit|plan|bypass] <prompt>
-//!     One built-in agent turn from a console, in the data folder and journal of the app. The final
-//!     text, or every engine event as a JSON line, goes to stdout; the chat's id and what was declined
-//!     go to stderr. Exit codes: 0 completed, 1 did not, 2 a wrong command line.
+//! ai-bridge-agent-tools run [claude -p flags...] [prompt]
+//!     The built-in agent from a console, in the data folder and journal of the app, with the command
+//!     line of `claude -p` (`--help` lists it). The answer, one result object or every engine event as
+//!     a JSON line goes to stdout; the chat's id and what was declined go to stderr. Exit codes: 0
+//!     completed, 1 did not, 2 a wrong command line. The `aib` command is this subcommand: the
+//!     installer's `bin/aib` launcher runs it, and this program run under the name `aib` (a link) is it.
 //! ```
 //!
 //! The first three run as their own child processes, under the same supervision (job object, process group) as the CLI
@@ -92,9 +94,28 @@ async fn run_web(text_screenshots: bool) -> i32 {
     code
 }
 
+/// Whether this program was started under the name `aib`, as a link to it is.
+fn started_as_aib() -> bool {
+    std::env::args_os()
+        .next()
+        .as_deref()
+        .and_then(|program| std::path::Path::new(program).file_stem())
+        .is_some_and(|stem| stem.eq_ignore_ascii_case("aib"))
+}
+
 #[tokio::main]
 async fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if started_as_aib() {
+        // The chat's own helpers (the computer-use and web servers) are this program under its own
+        // name: where a link points, not where it is.
+        if std::env::var_os(ai_bridge_core::harness::launch::AGENT_TOOLS_ENV).is_none() {
+            if let Ok(program) = std::env::current_exe().and_then(std::fs::canonicalize) {
+                std::env::set_var(ai_bridge_core::harness::launch::AGENT_TOOLS_ENV, program);
+            }
+        }
+        std::process::exit(ai_bridge_agent_tools::headless::run(&args).await);
+    }
     let Some((tool, rest)) = args.split_first() else {
         eprintln!("{USAGE}");
         std::process::exit(2);

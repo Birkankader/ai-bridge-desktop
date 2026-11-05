@@ -6,6 +6,7 @@
 //! info, and the thin handlers that call the [`crate::Host`]. Every other type falls to the router's
 //! unknown-type path until its milestone ports it.
 
+mod aib_command;
 mod app_update;
 mod background;
 mod chat;
@@ -568,6 +569,16 @@ pub fn register_all(router: &mut Router) {
         .register(
             MessageType::DELETE_REMOTE_DEVICE,
             remote::delete_remote_device,
+        )
+        // the `aib` command: the built-in agent from a console, put on PATH from Settings
+        .register(MessageType::GET_AIB_COMMAND, aib_command::get_aib_command)
+        .register(
+            MessageType::INSTALL_AIB_COMMAND,
+            aib_command::install_aib_command,
+        )
+        .register(
+            MessageType::UNINSTALL_AIB_COMMAND,
+            aib_command::uninstall_aib_command,
         )
         // workspaces: a main project and its linked projects driven as one chat
         .register(MessageType::GET_WORKSPACES, workspaces::get_workspaces)
