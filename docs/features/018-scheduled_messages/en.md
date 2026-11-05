@@ -2,7 +2,7 @@
 
 > Related: ships on the `feat/auto-resume-on-limit-reset` branch (no PR/issue number yet).
 
-**Scheduled messages** is a Slack-style "send later" for your chat. Write a message now, pick when it should go out, and at that moment the GUI sends it for you — exactly as if you'd typed it and pressed send yourself. Reservations are bound to the session you make them in, and you can list, edit, and cancel them any time.
+**Scheduled messages** is a Slack-style "send later" for your chat. Write a message now, pick when it should go out, and at that moment the GUI sends it for you — exactly as if you'd typed it and pressed send yourself. Reservations are bound to the session you make them in, and you can list, edit, and cancel them any time. A scheduled message can also **repeat** (hourly, daily, on weekdays or weekly): see [Repeating scheduled messages](../146-recurring_scheduled_messages/en.md).
 
 > **Available to everyone in AI Bridge.** Scheduling and auto-resume do not require sponsorship. Claude authentication and usage limits still apply. Screenshots below are from the upstream version.
 

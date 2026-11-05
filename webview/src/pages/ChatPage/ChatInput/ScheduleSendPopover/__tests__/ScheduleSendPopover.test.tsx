@@ -1,7 +1,8 @@
 import type React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
-import { MessageType, ScheduledMessageKind, type ScheduledMessage } from '@/shared';
+import { MessageType, ScheduledMessageKind, ScheduledRepeatFrequency, type ScheduledMessage } from '@/shared';
+import { systemTimeZone } from '../repeat';
 
 // ---------------------------------------------------------------------------
 // Mutable context read by the mocked hooks.
@@ -256,5 +257,144 @@ describe('ScheduleSendPopover (edit mode)', () => {
     expect(sponsorRequestMock).not.toHaveBeenCalled();
     expect(sendMock).toHaveBeenCalledWith(MessageType.UPDATE_SCHEDULED_MESSAGE, expect.objectContaining({ id: 'res-1' }));
     expect(onCloseMock).toHaveBeenCalled();
+  });
+});
+
+describe('ScheduleSendPopover (repeat)', () => {
+  const chooseRepeat = (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'scheduleSend.repeatLabel' }));
+    fireEvent.click(screen.getByRole('option', { name }));
+  };
+
+  it('does not repeat by default: the When block shows and no repeat is sent', async () => {
+    ctx.draft = 'continue';
+    renderPopover();
+    expect(screen.getByRole('button', { name: 'scheduleSend.whenLabel' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('scheduleSend.timeZoneLabel')).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByText('scheduleSend.submit'));
+    });
+    await waitFor(() => expect(sendMock).toHaveBeenCalled());
+    expect(sendMock.mock.calls[0][1]).not.toHaveProperty('repeat');
+  });
+
+  it('every hour: asks for a minute, hides When and sends the repeat without a sendAt', async () => {
+    ctx.draft = 'check CI';
+    renderPopover();
+    chooseRepeat('scheduleSend.repeat.hourly');
+    expect(screen.queryByRole('button', { name: 'scheduleSend.whenLabel' })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('scheduleSend.minuteLabel'), { target: { value: '15' } });
+    await act(async () => {
+      fireEvent.click(screen.getByText('scheduleSend.submit'));
+    });
+    await waitFor(() => expect(sendMock).toHaveBeenCalled());
+    const [type, payload] = sendMock.mock.calls[0];
+    expect(type).toBe(MessageType.SCHEDULE_MESSAGE);
+    expect(payload).toEqual({
+      sessionId: 'sess-a',
+      message: 'check CI',
+      kind: ScheduledMessageKind.USER_SCHEDULED,
+      repeat: { frequency: 'hourly', minute: 15, timeZone: systemTimeZone() },
+    });
+  });
+
+  it('every day and every weekday: a time and the time zone', async () => {
+    ctx.draft = 'check CI';
+    renderPopover();
+    chooseRepeat('scheduleSend.repeat.weekdays');
+    expect(screen.queryByLabelText('scheduleSend.minuteLabel')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('scheduleSend.weekdayLabel')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('scheduleSend.timeLabel'), { target: { value: '08:30' } });
+    await act(async () => {
+      fireEvent.click(screen.getByText('scheduleSend.submit'));
+    });
+    await waitFor(() => expect(sendMock).toHaveBeenCalled());
+    expect(sendMock.mock.calls[0][1]!.repeat).toEqual({
+      frequency: 'weekdays', time: '08:30', timeZone: systemTimeZone(),
+    });
+  });
+
+  it('every week: a weekday as well', async () => {
+    ctx.draft = 'weekly report';
+    renderPopover();
+    chooseRepeat('scheduleSend.repeat.weekly');
+    expect(screen.getByLabelText('scheduleSend.weekdayLabel')).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByText('scheduleSend.submit'));
+    });
+    await waitFor(() => expect(sendMock).toHaveBeenCalled());
+    expect(sendMock.mock.calls[0][1]!.repeat).toEqual({
+      frequency: 'weekly', time: '09:00', weekday: 'monday', timeZone: systemTimeZone(),
+    });
+  });
+
+  it('the time zone defaults to the computer\'s', () => {
+    renderPopover();
+    chooseRepeat('scheduleSend.repeat.daily');
+    expect(screen.getByRole('button', { name: 'scheduleSend.timeZoneLabel' })).toHaveTextContent(
+      systemTimeZone(),
+    );
+  });
+
+  it('disables submit while the time is empty', () => {
+    ctx.draft = 'check CI';
+    renderPopover();
+    chooseRepeat('scheduleSend.repeat.daily');
+    fireEvent.change(screen.getByLabelText('scheduleSend.timeLabel'), { target: { value: '' } });
+    expect(screen.getByText('scheduleSend.submit').closest('button')).toBeDisabled();
+  });
+
+  it('edit mode starts from the reservation\'s repeat and sends it back', async () => {
+    renderPopover({
+      editReservation: {
+        id: 'res-2',
+        sessionId: 'sess-a',
+        sendAt: '2031-06-15T06:00:00.000Z',
+        message: 'check CI',
+        kind: ScheduledMessageKind.USER_SCHEDULED,
+        createdAt: '2031-06-14T00:00:00.000Z',
+        repeat: { frequency: ScheduledRepeatFrequency.DAILY, time: '07:45', timeZone: 'Europe/Istanbul' },
+      },
+    });
+    expect(screen.queryByRole('button', { name: 'scheduleSend.whenLabel' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('scheduleSend.timeLabel')).toHaveValue('07:45');
+    expect(screen.getByRole('button', { name: 'scheduleSend.timeZoneLabel' })).toHaveTextContent(
+      'Europe/Istanbul',
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByText('scheduleSend.updateSubmit'));
+    });
+    await waitFor(() => expect(sendMock).toHaveBeenCalled());
+    expect(sendMock.mock.calls[0]).toEqual([
+      MessageType.UPDATE_SCHEDULED_MESSAGE,
+      {
+        sessionId: 'sess-a',
+        id: 'res-2',
+        message: 'check CI',
+        repeat: { frequency: 'daily', time: '07:45', timeZone: 'Europe/Istanbul' },
+      },
+    ]);
+  });
+
+  it('edit mode: choosing "does not repeat" sends repeat null with the time', async () => {
+    renderPopover({
+      editReservation: {
+        id: 'res-2',
+        sessionId: 'sess-a',
+        sendAt: '2031-06-15T06:00:00.000Z',
+        message: 'check CI',
+        kind: ScheduledMessageKind.USER_SCHEDULED,
+        createdAt: '2031-06-14T00:00:00.000Z',
+        repeat: { frequency: ScheduledRepeatFrequency.DAILY, time: '07:45', timeZone: 'UTC' },
+      },
+    });
+    chooseRepeat('scheduleSend.repeat.none');
+    await act(async () => {
+      fireEvent.click(screen.getByText('scheduleSend.updateSubmit'));
+    });
+    await waitFor(() => expect(sendMock).toHaveBeenCalled());
+    const p = sendMock.mock.calls[0][1]!;
+    expect(p.repeat).toBeNull();
+    expect(typeof p.sendAt).toBe('string');
   });
 });

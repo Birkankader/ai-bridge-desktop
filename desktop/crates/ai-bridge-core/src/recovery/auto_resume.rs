@@ -144,7 +144,7 @@ mod tests {
             kind: kind::AUTO_RESUME.into(),
             created_at: "2026-03-30T09:00:00.000Z".into(),
             panel_id: None,
-            extra: Map::new(),
+            ..Default::default()
         }
     }
 

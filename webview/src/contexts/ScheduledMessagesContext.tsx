@@ -9,13 +9,19 @@ import {
 } from 'react';
 import { useBridgeContext } from './BridgeContext';
 import { useSessionContext } from './SessionContext';
+import toast from 'react-hot-toast';
 import { MessageType, type ScheduledMessage } from '@/shared';
+import { useTranslation } from '@/i18n';
 
 interface ScheduledMessagesValue {
   /** The current session's reservations (all kinds), newest-relevant first. */
   reservations: ScheduledMessage[];
   /** Cancel a reservation by id. */
   cancel: (id: string) => void;
+  /** Send a reservation now (a repeating one keeps its next run); the error is shown as a toast. */
+  runNow: (id: string) => void;
+  /** Pause or resume a repeating reservation. */
+  setPaused: (id: string, paused: boolean) => void;
   // Panel UI state (mirrors WorkflowStateContext's Background tasks panel).
   panelOpen: boolean;
   openPanel: () => void;
@@ -39,6 +45,7 @@ const ScheduledMessagesContext = createContext<ScheduledMessagesValue | null>(nu
 export function ScheduledMessagesProvider({ children }: { children: ReactNode }) {
   const { send, subscribe, isConnected } = useBridgeContext();
   const { currentSessionId } = useSessionContext();
+  const { t } = useTranslation('chat');
 
   const [reservations, setReservations] = useState<ScheduledMessage[]>([]);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -100,10 +107,40 @@ export function ScheduledMessagesProvider({ children }: { children: ReactNode })
     [currentSessionId, send],
   );
 
+  const runNow = useCallback(
+    (id: string) => {
+      if (!currentSessionId) return;
+      send(MessageType.RUN_SCHEDULED_MESSAGE, { sessionId: currentSessionId, id }).catch(
+        (error: unknown) => {
+          const text = error instanceof Error ? error.message : String(error);
+          toast.error(t('scheduledMessages.runNowFailed', { error: text }));
+        },
+      );
+    },
+    [currentSessionId, send, t],
+  );
+
+  const setPaused = useCallback(
+    (id: string, paused: boolean) => {
+      if (!currentSessionId) return;
+      // The UPDATED broadcast refreshes the list.
+      void send(MessageType.UPDATE_SCHEDULED_MESSAGE, {
+        sessionId: currentSessionId,
+        id,
+        paused,
+      }).catch(() => {
+        /* best-effort */
+      });
+    },
+    [currentSessionId, send],
+  );
+
   const value = useMemo<ScheduledMessagesValue>(
     () => ({
       reservations,
       cancel,
+      runNow,
+      setPaused,
       panelOpen,
       openPanel,
       closePanel,
@@ -111,7 +148,7 @@ export function ScheduledMessagesProvider({ children }: { children: ReactNode })
       startEdit,
       stopEdit,
     }),
-    [reservations, cancel, panelOpen, openPanel, closePanel, editing, startEdit, stopEdit],
+    [reservations, cancel, runNow, setPaused, panelOpen, openPanel, closePanel, editing, startEdit, stopEdit],
   );
 
   return (

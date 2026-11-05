@@ -78,6 +78,9 @@ sha2 = "0.10"
 # Cargo.lock through Tauri's dependencies, so no new version.
 subtle = "2"
 thiserror.workspace = true
+# Recurring scheduled messages (src/scheduled/recurrence): the next run in an IANA time zone, across DST.
+# The 0.2.38 already in Cargo.lock (serde_with's), with the tz database bundled on Windows; no new version.
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
 # `net` for the image proxy's listener (src/image_proxy).
 tokio = { workspace = true, features = ["net"] }
 tracing.workspace = true

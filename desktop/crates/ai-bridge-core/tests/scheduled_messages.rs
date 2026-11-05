@@ -463,3 +463,257 @@ async fn deleting_a_session_drops_its_reservations_so_none_fires_into_a_conversa
     tokio::time::sleep(std::time::Duration::from_millis(3_500)).await;
     assert_eq!(deliveries(&rig, "w1"), 0);
 }
+
+// --- repeating messages ---------------------------------------------------------------------------
+
+fn daily(time: &str, zone: &str) -> Value {
+    json!({ "frequency": "daily", "time": time, "timeZone": zone })
+}
+
+async fn schedule_repeating(rig: &Rig, window: &str, session: &str, repeat: Value) -> Value {
+    let answer = rig
+        .request(
+            window,
+            MessageType::SCHEDULE_MESSAGE,
+            json!({ "sessionId": session, "message": "check CI", "kind": "USER_SCHEDULED",
+                "repeat": repeat }),
+        )
+        .await;
+    assert_eq!(answer.kind(), "ACK", "{:?}", answer.payload());
+    answer.payload()["scheduledMessage"].clone()
+}
+
+#[tokio::test]
+async fn a_repeating_message_gets_its_first_run_from_the_core_and_asks_for_no_send_at() {
+    let rig = Rig::new();
+    watch(&rig, "w1", "sess-a");
+
+    let reservation =
+        schedule_repeating(&rig, "w1", "sess-a", daily("09:00", "Europe/Istanbul")).await;
+
+    assert_eq!(reservation["repeat"], daily("09:00", "Europe/Istanbul"));
+    let send_at = reservation["sendAt"].as_str().unwrap();
+    let due = ai_bridge_core::time::millis_from_iso(send_at).unwrap();
+    let now = now_millis();
+    assert!(
+        due > now && due <= now + 24 * 3_600_000 + 1_000,
+        "{send_at}"
+    );
+    // 09:00 in Istanbul (UTC+3, no daylight saving time) is 06:00 UTC.
+    assert!(send_at.contains("T06:00:00"), "{send_at}");
+    assert_eq!(stored(&rig)["sess-a"][0]["repeat"], reservation["repeat"]);
+}
+
+#[tokio::test]
+async fn a_repeat_without_a_time_zone_gets_the_computers() {
+    let rig = Rig::new();
+    watch(&rig, "w1", "sess-a");
+    let reservation = schedule_repeating(
+        &rig,
+        "w1",
+        "sess-a",
+        json!({ "frequency": "hourly", "minute": 5 }),
+    )
+    .await;
+    let zone = reservation["repeat"]["timeZone"].as_str().unwrap_or("");
+    assert!(!zone.is_empty());
+}
+
+#[tokio::test]
+async fn a_repeat_that_is_not_allowed_or_not_valid_is_refused_and_nothing_is_written() {
+    let rig = Rig::new();
+    watch(&rig, "w1", "sess-a");
+    let cases = [
+        (
+            json!({ "sessionId": "sess-a", "message": "m", "kind": "AUTO_RESUME",
+                "repeat": daily("09:00", "UTC") }),
+            "Only a message you schedule can repeat.",
+        ),
+        (
+            json!({ "sessionId": "sess-a", "message": "m", "repeat": daily("09:00", "UTC") }),
+            "Only a message you schedule can repeat.",
+        ),
+        (
+            json!({ "sessionId": "sess-a", "message": "m", "kind": "USER_SCHEDULED",
+                "repeat": daily("09:00", "Nowhere/Land") }),
+            "repeat: timeZone \"Nowhere/Land\" is not a known time zone.",
+        ),
+        (
+            json!({ "sessionId": "sess-a", "message": "m", "kind": "USER_SCHEDULED",
+                "repeat": { "frequency": "hourly", "minute": 60, "timeZone": "UTC" } }),
+            "repeat: minute must be from 0 to 59.",
+        ),
+        (
+            json!({ "sessionId": "sess-a", "message": "m", "kind": "USER_SCHEDULED",
+                "repeat": daily("24:00", "UTC") }),
+            "repeat: time must be HH:MM on a 24-hour clock.",
+        ),
+    ];
+    for (payload, error) in cases {
+        let answer = rig
+            .request("w1", MessageType::SCHEDULE_MESSAGE, payload.clone())
+            .await;
+        assert_eq!(answer.kind(), "ERROR", "{payload}");
+        assert_eq!(answer.payload()["error"], error, "{payload}");
+    }
+    let unknown = rig
+        .request(
+            "w1",
+            MessageType::SCHEDULE_MESSAGE,
+            json!({ "sessionId": "sess-a", "message": "m", "kind": "USER_SCHEDULED",
+                "repeat": { "frequency": "cron", "timeZone": "UTC" } }),
+        )
+        .await;
+    assert_eq!(unknown.kind(), "ERROR");
+    assert!(!store_path(&rig).exists(), "nothing was written");
+}
+
+#[tokio::test]
+async fn a_chat_has_at_most_twenty_repeating_messages() {
+    let rig = Rig::new();
+    watch(&rig, "w1", "sess-a");
+    for _ in 0..20 {
+        schedule_repeating(&rig, "w1", "sess-a", daily("09:00", "UTC")).await;
+    }
+    let answer = rig
+        .request(
+            "w1",
+            MessageType::SCHEDULE_MESSAGE,
+            json!({ "sessionId": "sess-a", "message": "m", "kind": "USER_SCHEDULED",
+                "repeat": daily("09:00", "UTC") }),
+        )
+        .await;
+    assert_eq!(answer.kind(), "ERROR");
+    assert_eq!(
+        answer.payload()["error"],
+        "A chat can have 20 repeating messages at most."
+    );
+    // Another chat, and a one-off message, are not counted against it.
+    schedule_repeating(&rig, "w1", "sess-b", daily("09:00", "UTC")).await;
+    schedule(
+        &rig,
+        "w1",
+        "sess-a",
+        "2099-01-01T00:00:00.000Z",
+        Some("USER_SCHEDULED"),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn pausing_and_resuming_go_through_the_update_message() {
+    let rig = Rig::new();
+    watch(&rig, "w1", "sess-a");
+    let reservation = schedule_repeating(&rig, "w1", "sess-a", daily("09:00", "UTC")).await;
+
+    let paused = rig
+        .request(
+            "w1",
+            MessageType::UPDATE_SCHEDULED_MESSAGE,
+            json!({ "sessionId": "sess-a", "id": reservation["id"], "paused": true }),
+        )
+        .await;
+    assert_eq!(paused.kind(), "ACK");
+    assert_eq!(stored(&rig)["sess-a"][0]["paused"], true);
+
+    let resumed = rig
+        .request(
+            "w1",
+            MessageType::UPDATE_SCHEDULED_MESSAGE,
+            json!({ "sessionId": "sess-a", "id": reservation["id"], "paused": false }),
+        )
+        .await;
+    assert_eq!(resumed.kind(), "ACK");
+    assert!(stored(&rig)["sess-a"][0].get("paused").is_none());
+
+    // A repeat that is not valid is an error, and the reservation stays as it was.
+    let bad = rig
+        .request(
+            "w1",
+            MessageType::UPDATE_SCHEDULED_MESSAGE,
+            json!({ "sessionId": "sess-a", "id": reservation["id"],
+                "repeat": { "frequency": "weekly", "time": "09:00", "timeZone": "UTC" } }),
+        )
+        .await;
+    assert_eq!(bad.kind(), "ERROR");
+    assert_eq!(
+        bad.payload()["error"],
+        "repeat: weekday is required for a weekly repeat."
+    );
+    assert_eq!(stored(&rig)["sess-a"][0]["repeat"]["frequency"], "daily");
+}
+
+#[tokio::test]
+async fn run_now_hands_the_message_to_the_window_and_the_answer_with_its_run_settles_it() {
+    let rig = Rig::new();
+    watch(&rig, "w1", "sess-a");
+    let reservation = schedule_repeating(&rig, "w1", "sess-a", daily("09:00", "UTC")).await;
+
+    let answer = rig
+        .request(
+            "w1",
+            MessageType::RUN_SCHEDULED_MESSAGE,
+            json!({ "sessionId": "sess-a", "id": reservation["id"] }),
+        )
+        .await;
+    assert_eq!(answer.kind(), "ACK", "{:?}", answer.payload());
+    let delivery = wait_for_delivery(&rig, "w1").await;
+    let occurrence = delivery["occurrence"].as_str().unwrap().to_owned();
+    assert!(occurrence.starts_with("now:"), "{occurrence}");
+    assert_eq!(delivery["message"], "check CI");
+
+    // An answer for another run settles nothing.
+    answer_delivery(
+        &rig,
+        "w1",
+        json!({ "sessionId": "sess-a", "id": reservation["id"], "occurrence": "now:other" }),
+    )
+    .await;
+    assert!(stored(&rig)["sess-a"][0].get("lastStatus").is_none());
+
+    answer_delivery(
+        &rig,
+        "w1",
+        json!({ "sessionId": "sess-a", "id": reservation["id"], "occurrence": occurrence }),
+    )
+    .await;
+    let entry = &stored(&rig)["sess-a"][0];
+    assert_eq!(entry["lastStatus"], "sent");
+    assert_eq!(entry["sendAt"], reservation["sendAt"], "the next run stays");
+}
+
+#[tokio::test]
+async fn run_now_that_cannot_be_handed_over_is_an_error_naming_why() {
+    let rig = Rig::new();
+    let missing = rig
+        .request(
+            "w1",
+            MessageType::RUN_SCHEDULED_MESSAGE,
+            json!({ "sessionId": "sess-a" }),
+        )
+        .await;
+    assert_eq!(missing.kind(), "ERROR");
+    assert_eq!(missing.payload()["error"], "sessionId and id are required");
+
+    watch(&rig, "w1", "sess-a");
+    let unknown = rig
+        .request(
+            "w1",
+            MessageType::RUN_SCHEDULED_MESSAGE,
+            json!({ "sessionId": "sess-a", "id": "nope" }),
+        )
+        .await;
+    assert_eq!(unknown.kind(), "ERROR");
+    assert_eq!(unknown.payload()["error"], "No such scheduled message.");
+
+    let auto = schedule(&rig, "w1", "sess-a", "2099-01-01T00:00:00.000Z", None).await;
+    let refused = rig
+        .request(
+            "w1",
+            MessageType::RUN_SCHEDULED_MESSAGE,
+            json!({ "sessionId": "sess-a", "id": auto["id"] }),
+        )
+        .await;
+    assert_eq!(refused.kind(), "ERROR");
+    assert_eq!(refused.payload()["error"], "Auto-resume runs on its own.");
+}

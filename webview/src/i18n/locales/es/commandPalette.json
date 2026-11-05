@@ -56,7 +56,21 @@
       "hours": "h",
       "minutes": "min",
       "seconds": "s"
-    }
+    },
+    "repeatLabel": "Repetir",
+    "repeat": {
+      "none": "No se repite",
+      "hourly": "Cada hora",
+      "daily": "Cada día",
+      "weekdays": "Cada día laborable (lun–vie)",
+      "weekly": "Cada semana"
+    },
+    "minuteLabel": "En el minuto",
+    "timeLabel": "A las",
+    "weekdayLabel": "El",
+    "timeZoneLabel": "Zona horaria",
+    "timeZoneSearch": "Buscar zonas horarias",
+    "timeZoneNoMatch": "Ninguna zona horaria coincide"
   },
   "model": {
     "switchModel": "Cambiar modelo...",

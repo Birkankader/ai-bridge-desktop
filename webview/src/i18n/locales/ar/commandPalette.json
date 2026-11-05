@@ -56,7 +56,21 @@
       "hours": "ساعات",
       "minutes": "دقائق",
       "seconds": "ثوانٍ"
-    }
+    },
+    "repeatLabel": "التكرار",
+    "repeat": {
+      "none": "لا يتكرر",
+      "hourly": "كل ساعة",
+      "daily": "كل يوم",
+      "weekdays": "كل يوم عمل (الاثنين–الجمعة)",
+      "weekly": "كل أسبوع"
+    },
+    "minuteLabel": "عند الدقيقة",
+    "timeLabel": "في الساعة",
+    "weekdayLabel": "في يوم",
+    "timeZoneLabel": "المنطقة الزمنية",
+    "timeZoneSearch": "ابحث عن منطقة زمنية",
+    "timeZoneNoMatch": "لا توجد منطقة زمنية مطابقة"
   },
   "model": {
     "switchModel": "تبديل النموذج...",

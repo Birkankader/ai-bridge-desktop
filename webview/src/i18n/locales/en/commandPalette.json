@@ -56,7 +56,21 @@
       "hours": "hours",
       "minutes": "min",
       "seconds": "sec"
-    }
+    },
+    "repeatLabel": "Repeat",
+    "repeat": {
+      "none": "Does not repeat",
+      "hourly": "Every hour",
+      "daily": "Every day",
+      "weekdays": "Every weekday (Mon–Fri)",
+      "weekly": "Every week"
+    },
+    "minuteLabel": "At minute",
+    "timeLabel": "At",
+    "weekdayLabel": "On",
+    "timeZoneLabel": "Time zone",
+    "timeZoneSearch": "Search time zones",
+    "timeZoneNoMatch": "No matching time zone"
   },
   "model": {
     "switchModel": "Switch model...",

@@ -56,7 +56,21 @@
       "hours": "ч",
       "minutes": "мин",
       "seconds": "с"
-    }
+    },
+    "repeatLabel": "Повтор",
+    "repeat": {
+      "none": "Не повторять",
+      "hourly": "Каждый час",
+      "daily": "Каждый день",
+      "weekdays": "Каждый будний день (пн–пт)",
+      "weekly": "Каждую неделю"
+    },
+    "minuteLabel": "На минуте",
+    "timeLabel": "В",
+    "weekdayLabel": "День недели",
+    "timeZoneLabel": "Часовой пояс",
+    "timeZoneSearch": "Поиск часового пояса",
+    "timeZoneNoMatch": "Нет подходящего часового пояса"
   },
   "model": {
     "switchModel": "Сменить модель...",

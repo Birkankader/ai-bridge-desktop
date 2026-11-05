@@ -65,18 +65,37 @@ export enum MessageType {
   RECLAIM_SESSION = 'RECLAIM_SESSION',
 
   // -- Scheduled messages ("send later" engine, session-scoped) --
-  /** Create a scheduled message reservation for a session. inbound webview→backend */
+  /**
+   * Create a scheduled message reservation for a session. An optional
+   * `repeat { frequency, minute?, time?, weekday?, timeZone }` makes it repeat
+   * (only for USER_SCHEDULED); the core then sets `sendAt` to the first run
+   * and the request needs no `sendAt`. inbound webview→backend
+   */
   SCHEDULE_MESSAGE = 'SCHEDULE_MESSAGE',
   /** Cancel a scheduled message reservation by id. inbound webview→backend */
   CANCEL_SCHEDULED_MESSAGE = 'CANCEL_SCHEDULED_MESSAGE',
-  /** Edit a scheduled message reservation in place (message and/or sendAt) by id. inbound webview→backend */
+  /**
+   * Edit a scheduled message reservation in place (message and/or sendAt,
+   * and/or `paused` to pause or resume a repeating one, `repeat` to change how
+   * it repeats; `repeat: null` makes it one-off, with `sendAt` as its time) by
+   * id. inbound webview→backend
+   */
   UPDATE_SCHEDULED_MESSAGE = 'UPDATE_SCHEDULED_MESSAGE',
   /** List the scheduled message reservations for a session. inbound webview→backend */
   GET_SCHEDULED_MESSAGES = 'GET_SCHEDULED_MESSAGES',
   /**
-   * One-way notification after a scheduled SEND_MESSAGE admission. Success
-   * removes the reservation. `{ delivered: false }` releases its recipient
-   * claim while retaining the reservation for a later attach/edit. A lost
+   * Send a scheduled message now, through the same one-window delivery as a due
+   * run, `{ sessionId, id }`. A repeating one keeps its next run; a one-off one
+   * is removed once sent. inbound webview→backend
+   */
+  RUN_SCHEDULED_MESSAGE = 'RUN_SCHEDULED_MESSAGE',
+  /**
+   * One-way notification after a scheduled SEND_MESSAGE admission,
+   * `{ id, sessionId, occurrence?, delivered? }` (`occurrence` echoes the one
+   * DELIVER_SCHEDULED_MESSAGE carried). Success removes a one-off reservation;
+   * a repeating one is moved to its next run instead. `{ delivered: false }`
+   * releases its recipient claim while retaining the reservation for a later
+   * attach/edit (a repeating one records the failed send and moves on). A lost
    * notification leaves it available for redelivery. inbound webview→backend
    */
   SCHEDULED_MESSAGE_DELIVERED = 'SCHEDULED_MESSAGE_DELIVERED',
@@ -963,8 +982,11 @@ export enum MessageType {
    * A due reservation should be delivered NOW by this ONE tab (the engine sends
    * this to a single chosen connection, never a broadcast, so the message isn't
    * sent multiple times). The tab runs the same send path a person does. Carries
-   * { id, sessionId, message, needsSessionSwitch } — when needsSessionSwitch, the
-   * tab first loads sessionId before sending. The tab ACKs with
+   * { id, sessionId, message, needsSessionSwitch, occurrence? } — when
+   * needsSessionSwitch, the tab first loads sessionId before sending. A
+   * repeating or manually run reservation carries an `occurrence` naming this
+   * run, so the tab does not take the next run for a repeat of this one; it
+   * echoes it in its ACK. The tab ACKs with
    * SCHEDULED_MESSAGE_DELIVERED once sent. outbound backend→webview (one connection)
    */
   DELIVER_SCHEDULED_MESSAGE = 'DELIVER_SCHEDULED_MESSAGE',

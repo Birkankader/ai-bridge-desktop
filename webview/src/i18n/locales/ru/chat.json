@@ -707,7 +707,31 @@
       "second_few": "через {{count}} с",
       "second_many": "через {{count}} с",
       "second_other": "через {{count}} с"
-    }
+    },
+    "runNow": "Выполнить сейчас",
+    "pause": "Приостановить",
+    "resume": "Возобновить",
+    "paused": "Приостановлено",
+    "pausedAfterFailures": "Приостановлено после {{count}} неудачных отправок подряд",
+    "pausedAfterFailures_one": "Приостановлено после {{count}} неудачной отправки",
+    "pausedAfterFailures_few": "Приостановлено после {{count}} неудачных отправок подряд",
+    "pausedAfterFailures_many": "Приостановлено после {{count}} неудачных отправок подряд",
+    "pausedAfterFailures_other": "Приостановлено после {{count}} неудачных отправок подряд",
+    "repeat": {
+      "hourly": "Каждый час в :{{minute}}",
+      "daily": "Каждый день в {{time}}",
+      "weekdays": "Каждый будний день в {{time}}",
+      "weekly": "Каждую неделю: {{weekday}}, {{time}}",
+      "zone": "{{label}} · {{zone}}"
+    },
+    "lastRun": "Последний запуск {{when}}: {{status}}",
+    "status": {
+      "sent": "отправлено",
+      "notSent": "не отправлено",
+      "missed": "пропущено (приложение было закрыто или компьютер спал)",
+      "noWindow": "не было открытого окна"
+    },
+    "runNowFailed": "Не удалось отправить сейчас: {{error}}"
   },
   "modelSwitch": {
     "selectModel": "Выберите модель",

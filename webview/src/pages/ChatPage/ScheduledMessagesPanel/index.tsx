@@ -1,27 +1,44 @@
 import { useEffect, useRef, useState } from 'react';
-import { PencilSquareIcon, TrashIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import {
+  ArrowPathIcon,
+  PauseIcon,
+  PencilSquareIcon,
+  PlayCircleIcon,
+  PlayIcon,
+  TrashIcon,
+  XMarkIcon,
+} from '@heroicons/react/24/outline';
 import { Portal } from '@/components/Portal';
 import { useScheduledMessages } from '@/contexts/ScheduledMessagesContext';
-import { ScheduledMessageKind, type ScheduledMessage } from '@/shared';
+import {
+  SCHEDULED_PAUSED_AFTER_FAILURES,
+  ScheduledMessageKind,
+  type ScheduledMessage,
+} from '@/shared';
 import { useTranslation } from '@/i18n';
 import { ScheduleSendPopover } from '../ChatInput/ScheduleSendPopover';
-import { formatAbsolute, relativeParts } from './formatSchedule';
+import { formatAbsolute, formatRepeat, relativeParts } from './formatSchedule';
 import { useNow } from '@/hooks/useNow';
 import { useEscapeLayer } from '@/components/escapeLayer';
 
 function ReservationRow({ reservation, now }: { reservation: ScheduledMessage; now: number }) {
-  const { t } = useTranslation('chat');
-  const { cancel, startEdit } = useScheduledMessages();
+  const { t, i18n } = useTranslation('chat');
+  const { cancel, startEdit, runNow, setPaused } = useScheduledMessages();
   // Auto-resume reservations are managed by the limit banner, not hand-editable;
   // still listed (read-only) so the user sees everything pending on the session.
   const isAutoResume = reservation.kind === ScheduledMessageKind.AUTO_RESUME;
+  // A message the user scheduled can be sent now; one that repeats can also be paused.
+  const isUserScheduled = reservation.kind === ScheduledMessageKind.USER_SCHEDULED;
+  const repeat = reservation.repeat;
+  const paused = repeat !== undefined && reservation.paused === true;
   // Toggle between the 3-line clamp and the full message.
   const [expanded, setExpanded] = useState(false);
 
   // Live "in N …" label (top-right), recomputed each second via `now`.
   const rel = relativeParts(Date.parse(reservation.sendAt), now);
-  const relativeLabel =
-    rel.unit === 'now'
+  const relativeLabel = paused
+    ? t('scheduledMessages.paused')
+    : rel.unit === 'now'
       ? t('scheduledMessages.relative.soon')
       : t(`scheduledMessages.relative.${rel.unit}`, { count: rel.count });
 
@@ -43,11 +60,52 @@ function ReservationRow({ reservation, now }: { reservation: ScheduledMessage; n
           {relativeLabel}
         </span>
       </div>
+      {repeat && (
+        <div className="mt-1 flex items-center gap-1.5 text-[0.7692rem] text-text-secondary">
+          <ArrowPathIcon className="w-3.5 h-3.5 shrink-0" />
+          <span className="min-w-0 break-words">{formatRepeat(repeat, t, i18n?.language)}</span>
+        </div>
+      )}
+      {repeat && reservation.lastRunAt && reservation.lastStatus && (
+        <div className="mt-0.5 text-[0.7692rem] text-text-tertiary">
+          {t('scheduledMessages.lastRun', {
+            when: formatAbsolute(reservation.lastRunAt),
+            status: t(`scheduledMessages.status.${reservation.lastStatus}`),
+          })}
+        </div>
+      )}
+      {paused && reservation.pausedReason === SCHEDULED_PAUSED_AFTER_FAILURES && (
+        <div className="mt-0.5 text-[0.7692rem] text-state-error-fg">
+          {t('scheduledMessages.pausedAfterFailures', {
+            count: reservation.consecutiveFailures ?? 0,
+          })}
+        </div>
+      )}
       <div className="mt-1.5 flex items-center justify-between gap-2">
         <span className="text-[0.8461rem] text-text-tertiary tabular-nums">
           {formatAbsolute(reservation.sendAt)}
         </span>
         <div className="flex items-center gap-1 shrink-0">
+          {isUserScheduled && (
+            <button
+              onClick={() => runNow(reservation.id)}
+              className="p-1 rounded text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+              title={t('scheduledMessages.runNow')}
+              aria-label={t('scheduledMessages.runNow')}
+            >
+              <PlayIcon className="w-4 h-4" />
+            </button>
+          )}
+          {isUserScheduled && repeat && (
+            <button
+              onClick={() => setPaused(reservation.id, !paused)}
+              className="p-1 rounded text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+              title={t(paused ? 'scheduledMessages.resume' : 'scheduledMessages.pause')}
+              aria-label={t(paused ? 'scheduledMessages.resume' : 'scheduledMessages.pause')}
+            >
+              {paused ? <PlayCircleIcon className="w-4 h-4" /> : <PauseIcon className="w-4 h-4" />}
+            </button>
+          )}
           {!isAutoResume && (
             <button
               onClick={() => startEdit(reservation)}
@@ -91,9 +149,11 @@ export function ScheduledMessagesPanel() {
     return () => prevFocus?.focus?.();
   }, [panelOpen]);
 
-  // Soonest send time first (a display-only sort — the original list is untouched).
+  // Soonest send time first, paused ones last (a display-only sort — the original list is untouched).
   const sorted = [...reservations].sort(
-    (a, b) => Date.parse(a.sendAt) - Date.parse(b.sendAt),
+    (a, b) =>
+      Number(a.paused === true) - Number(b.paused === true) ||
+      Date.parse(a.sendAt) - Date.parse(b.sendAt),
   );
 
   if (!panelOpen) return null;

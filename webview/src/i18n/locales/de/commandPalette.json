@@ -56,7 +56,21 @@
       "hours": "Std.",
       "minutes": "Min.",
       "seconds": "Sek."
-    }
+    },
+    "repeatLabel": "Wiederholen",
+    "repeat": {
+      "none": "Nicht wiederholen",
+      "hourly": "Jede Stunde",
+      "daily": "Jeden Tag",
+      "weekdays": "Jeden Werktag (Mo–Fr)",
+      "weekly": "Jede Woche"
+    },
+    "minuteLabel": "Zur Minute",
+    "timeLabel": "Um",
+    "weekdayLabel": "Am",
+    "timeZoneLabel": "Zeitzone",
+    "timeZoneSearch": "Zeitzonen suchen",
+    "timeZoneNoMatch": "Keine passende Zeitzone"
   },
   "model": {
     "switchModel": "Modell wechseln...",

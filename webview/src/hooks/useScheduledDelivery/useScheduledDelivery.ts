@@ -4,8 +4,11 @@ import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useChatStreamContext } from '@/contexts/ChatStreamContext';
 
-type Delivery = { id: string; sessionId: string; message: string };
-const deliveryKey = ({ id, sessionId }: Delivery) => `${sessionId}:${id}`;
+type Delivery = { id: string; sessionId: string; message: string; occurrence?: string };
+// A repeating reservation keeps its id, so each run is told apart by its occurrence: the
+// second run must not be taken for a repeat push of the first.
+const deliveryKey = ({ id, sessionId, occurrence }: Delivery) =>
+  `${sessionId}:${id}:${occurrence ?? ''}`;
 
 /**
  * Deliver through the normal composer path and acknowledge only confirmed task
@@ -41,6 +44,7 @@ export function useScheduledDelivery(): void {
       const sent = liveRef.current.sendRaw(MessageType.SCHEDULED_MESSAGE_DELIVERED, {
         id: delivery.id,
         sessionId: delivery.sessionId,
+        ...(delivery.occurrence ? { occurrence: delivery.occurrence } : {}),
         ...(delivered ? {} : { delivered: false }),
       });
       if (!sent) {
@@ -56,7 +60,12 @@ export function useScheduledDelivery(): void {
   useEffect(() => subscribe(MessageType.DELIVER_SCHEDULED_MESSAGE, (msg) => {
     const p = msg.payload as Partial<Delivery> | undefined;
     if (!p?.id || !p.sessionId || typeof p.message !== 'string' || !p.message.trim()) return;
-    const delivery: Delivery = { id: p.id, sessionId: p.sessionId, message: p.message };
+    const delivery: Delivery = {
+      id: p.id,
+      sessionId: p.sessionId,
+      message: p.message,
+      ...(typeof p.occurrence === 'string' && p.occurrence ? { occurrence: p.occurrence } : {}),
+    };
     const key = deliveryKey(delivery);
     if (admittedRef.current.has(key)) {
       notifyDelivery(delivery, true);

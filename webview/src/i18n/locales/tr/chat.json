@@ -671,7 +671,28 @@
       "minute_other": "{{count}} dk sonra",
       "second_one": "{{count}} sn sonra",
       "second_other": "{{count}} sn sonra"
-    }
+    },
+    "runNow": "Şimdi çalıştır",
+    "pause": "Duraklat",
+    "resume": "Sürdür",
+    "paused": "Duraklatıldı",
+    "pausedAfterFailures_one": "Art arda {{count}} gönderim başarısız olduğu için duraklatıldı",
+    "pausedAfterFailures_other": "Art arda {{count}} gönderim başarısız olduğu için duraklatıldı",
+    "repeat": {
+      "hourly": "Her saat :{{minute}} dakikasında",
+      "daily": "Her gün saat {{time}}",
+      "weekdays": "Hafta içi her gün saat {{time}}",
+      "weekly": "Her {{weekday}} saat {{time}}",
+      "zone": "{{label}} · {{zone}}"
+    },
+    "lastRun": "Son çalıştırma {{when}}: {{status}}",
+    "status": {
+      "sent": "gönderildi",
+      "notSent": "gönderilemedi",
+      "missed": "kaçırıldı (uygulama kapalıydı veya bilgisayar uykudaydı)",
+      "noWindow": "açık pencere yoktu"
+    },
+    "runNowFailed": "Şimdi gönderilemedi: {{error}}"
   },
   "modelSwitch": {
     "selectModel": "Model seçin",

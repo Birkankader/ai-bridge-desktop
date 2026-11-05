@@ -56,7 +56,21 @@
       "hours": "ساعت",
       "minutes": "دقیقه",
       "seconds": "ثانیه"
-    }
+    },
+    "repeatLabel": "تکرار",
+    "repeat": {
+      "none": "تکرار نمی‌شود",
+      "hourly": "هر ساعت",
+      "daily": "هر روز",
+      "weekdays": "هر روز هفته (دوشنبه تا جمعه)",
+      "weekly": "هر هفته"
+    },
+    "minuteLabel": "در دقیقه",
+    "timeLabel": "در ساعت",
+    "weekdayLabel": "در روز",
+    "timeZoneLabel": "منطقه زمانی",
+    "timeZoneSearch": "جستجوی منطقه زمانی",
+    "timeZoneNoMatch": "منطقه زمانی مطابقی نیست"
   },
   "model": {
     "switchModel": "تغییر مدل...",

@@ -739,7 +739,33 @@
       "second_few": "بعد {{count}} ثوانٍ",
       "second_many": "بعد {{count}} ثانية",
       "second_other": "بعد {{count}} ثانية"
-    }
+    },
+    "runNow": "شغّل الآن",
+    "pause": "إيقاف مؤقت",
+    "resume": "استئناف",
+    "paused": "متوقف مؤقتًا",
+    "pausedAfterFailures": "أُوقف مؤقتًا بعد فشل {{count}} عملية إرسال على التوالي",
+    "pausedAfterFailures_zero": "أُوقف مؤقتًا بعد فشل {{count}} عملية إرسال على التوالي",
+    "pausedAfterFailures_one": "أُوقف مؤقتًا بعد فشل إرسال واحد",
+    "pausedAfterFailures_two": "أُوقف مؤقتًا بعد فشل عمليتي إرسال على التوالي",
+    "pausedAfterFailures_few": "أُوقف مؤقتًا بعد فشل {{count}} عمليات إرسال على التوالي",
+    "pausedAfterFailures_many": "أُوقف مؤقتًا بعد فشل {{count}} عملية إرسال على التوالي",
+    "pausedAfterFailures_other": "أُوقف مؤقتًا بعد فشل {{count}} عملية إرسال على التوالي",
+    "repeat": {
+      "hourly": "كل ساعة عند الدقيقة :{{minute}}",
+      "daily": "كل يوم في {{time}}",
+      "weekdays": "كل يوم عمل في {{time}}",
+      "weekly": "كل {{weekday}} في {{time}}",
+      "zone": "{{label}} · {{zone}}"
+    },
+    "lastRun": "آخر تشغيل {{when}}: {{status}}",
+    "status": {
+      "sent": "أُرسلت",
+      "notSent": "لم تُرسل",
+      "missed": "فاتت (كان التطبيق مغلقًا أو الجهاز في وضع السكون)",
+      "noWindow": "لم تكن هناك نافذة مفتوحة"
+    },
+    "runNowFailed": "تعذّر الإرسال الآن: {{error}}"
   },
   "modelSwitch": {
     "selectModel": "اختر نموذجًا",

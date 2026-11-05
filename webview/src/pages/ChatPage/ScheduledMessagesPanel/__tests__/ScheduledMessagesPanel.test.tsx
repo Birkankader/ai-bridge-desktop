@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { ScheduledMessageKind, type ScheduledMessage } from '@/shared';
+import {
+  ScheduledMessageKind,
+  ScheduledRepeatFrequency,
+  ScheduledRunStatus,
+  type ScheduledMessage,
+} from '@/shared';
 
 // ── Mutable context read by the mocked hook ──────────────────────────────────
 const state = {
@@ -12,6 +17,8 @@ const closePanel = vi.fn();
 const cancel = vi.fn();
 const startEdit = vi.fn();
 const stopEdit = vi.fn();
+const runNow = vi.fn();
+const setPaused = vi.fn();
 
 vi.mock('@/contexts/ScheduledMessagesContext', () => ({
   useScheduledMessages: () => ({
@@ -20,12 +27,18 @@ vi.mock('@/contexts/ScheduledMessagesContext', () => ({
     openPanel,
     closePanel,
     cancel,
+    runNow,
+    setPaused,
     editing: null,
     startEdit,
     stopEdit,
   }),
 }));
-vi.mock('@/i18n', () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
+vi.mock('@/i18n', () => ({
+  useTranslation: () => ({
+    t: (k: string, o?: Record<string, unknown>) => (o ? `${k} ${JSON.stringify(o)}` : k),
+  }),
+}));
 // The edit overlay pulls in the popover (many contexts); stub it out — this
 // suite covers the panel, not the popover internals.
 vi.mock('../../ChatInput/ScheduleSendPopover', () => ({
@@ -53,6 +66,8 @@ beforeEach(() => {
   cancel.mockClear();
   startEdit.mockClear();
   stopEdit.mockClear();
+  runNow.mockClear();
+  setPaused.mockClear();
 });
 
 describe('ScheduledMessagesPanel', () => {
@@ -116,5 +131,83 @@ describe('ScheduledMessagesPanel', () => {
     expect(msg.className).not.toContain('line-clamp-3');
     fireEvent.click(msg);
     expect(msg.className).toContain('line-clamp-3');
+  });
+});
+
+describe('ScheduledMessagesPanel (repeating messages)', () => {
+  function repeating(over: Partial<ScheduledMessage> = {}): ScheduledMessage {
+    return {
+      ...res('rep'),
+      repeat: { frequency: ScheduledRepeatFrequency.WEEKDAYS, time: '09:00', timeZone: 'Europe/Istanbul' },
+      ...over,
+    };
+  }
+
+  it('shows how it repeats and the last run with its status', () => {
+    state.reservations = [
+      repeating({ lastRunAt: '2030-12-31T06:00:03.000Z', lastStatus: ScheduledRunStatus.NOT_SENT }),
+    ];
+    render(<ScheduledMessagesPanel />);
+    expect(screen.getByText(/scheduledMessages\.repeat\.zone/)).toBeInTheDocument();
+    expect(screen.getByText(/scheduledMessages\.repeat\.weekdays/)).toBeInTheDocument();
+    expect(screen.getByText(/scheduledMessages\.lastRun/)).toHaveTextContent(
+      'scheduledMessages.status.notSent',
+    );
+  });
+
+  it('a one-off message shows neither a repeat nor a last run', () => {
+    state.reservations = [res('r1')];
+    render(<ScheduledMessagesPanel />);
+    expect(screen.queryByText(/scheduledMessages\.repeat/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/scheduledMessages\.lastRun/)).not.toBeInTheDocument();
+    expect(screen.queryByTitle('scheduledMessages.pause')).not.toBeInTheDocument();
+  });
+
+  it('Run now sends the reservation now, for a one-off and a repeating message alike', () => {
+    state.reservations = [res('one'), repeating({ id: 'rep' })];
+    render(<ScheduledMessagesPanel />);
+    const buttons = screen.getAllByTitle('scheduledMessages.runNow');
+    expect(buttons).toHaveLength(2);
+    fireEvent.click(buttons[0]);
+    fireEvent.click(buttons[1]);
+    expect(runNow.mock.calls).toEqual([['one'], ['rep']]);
+  });
+
+  it('Pause pauses a repeating message and Resume resumes it', () => {
+    state.reservations = [repeating()];
+    const { unmount } = render(<ScheduledMessagesPanel />);
+    fireEvent.click(screen.getByTitle('scheduledMessages.pause'));
+    expect(setPaused).toHaveBeenCalledWith('rep', true);
+    unmount();
+
+    state.reservations = [repeating({ paused: true })];
+    render(<ScheduledMessagesPanel />);
+    fireEvent.click(screen.getByTitle('scheduledMessages.resume'));
+    expect(setPaused).toHaveBeenCalledWith('rep', false);
+  });
+
+  it('a paused message says so instead of when it runs, with the reason after failures', () => {
+    state.reservations = [
+      repeating({ paused: true, pausedReason: 'failures', consecutiveFailures: 3 }),
+    ];
+    render(<ScheduledMessagesPanel />);
+    expect(screen.getByText('scheduledMessages.paused')).toBeInTheDocument();
+    expect(screen.getByText(/scheduledMessages\.pausedAfterFailures/)).toHaveTextContent('"count":3');
+  });
+
+  it('paused messages are listed after the ones that will run', () => {
+    state.reservations = [
+      repeating({ id: 'paused', message: 'paused one', paused: true, sendAt: '2030-01-01T00:00:00.000Z' }),
+      res('later'),
+    ];
+    render(<ScheduledMessagesPanel />);
+    const texts = screen.getAllByText(/^message |^paused one$/).map((el) => el.textContent);
+    expect(texts).toEqual(['message later', 'paused one']);
+  });
+
+  it('an auto-resume reservation has neither Run now nor Pause', () => {
+    state.reservations = [res('ar', ScheduledMessageKind.AUTO_RESUME)];
+    render(<ScheduledMessagesPanel />);
+    expect(screen.queryByTitle('scheduledMessages.runNow')).not.toBeInTheDocument();
   });
 });

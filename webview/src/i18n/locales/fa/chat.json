@@ -675,7 +675,28 @@
       "second": "{{count}} ثانیه دیگر",
       "second_one": "{{count}} ثانیه دیگر",
       "second_other": "{{count}} ثانیه دیگر"
-    }
+    },
+    "runNow": "اکنون اجرا کن",
+    "pause": "توقف",
+    "resume": "ازسرگیری",
+    "paused": "متوقف شد",
+    "pausedAfterFailures_one": "پس از {{count}} ارسال ناموفق پیاپی متوقف شد",
+    "pausedAfterFailures_other": "پس از {{count}} ارسال ناموفق پیاپی متوقف شد",
+    "repeat": {
+      "hourly": "هر ساعت در دقیقه :{{minute}}",
+      "daily": "هر روز ساعت {{time}}",
+      "weekdays": "هر روز هفته (دوشنبه تا جمعه) ساعت {{time}}",
+      "weekly": "هر {{weekday}} ساعت {{time}}",
+      "zone": "{{label}} · {{zone}}"
+    },
+    "lastRun": "آخرین اجرا {{when}}: {{status}}",
+    "status": {
+      "sent": "ارسال شد",
+      "notSent": "ارسال نشد",
+      "missed": "از دست رفت (برنامه بسته بود یا رایانه در حالت خواب بود)",
+      "noWindow": "هیچ پنجره‌ای باز نبود"
+    },
+    "runNowFailed": "ارسال فوری ممکن نشد: {{error}}"
   },
   "modelSwitch": {
     "selectModel": "یک مدل انتخاب کنید",

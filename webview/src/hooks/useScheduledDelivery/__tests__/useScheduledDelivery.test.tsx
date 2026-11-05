@@ -101,6 +101,45 @@ describe('useScheduledDelivery', () => {
     expect(sendRawMock).toHaveBeenCalledTimes(2);
   });
 
+  it('sends two runs of one repeating reservation, told apart by their occurrence', async () => {
+    renderHook(() => useScheduledDelivery());
+    emit({ ...delivery(), occurrence: '2031-01-01T06:00:00.000Z' });
+    await flush();
+    emit({ ...delivery(), occurrence: '2031-01-02T06:00:00.000Z' });
+    await flush();
+    expect(sendMessageMock).toHaveBeenCalledTimes(2);
+    expect(sendRawMock).toHaveBeenNthCalledWith(1, MessageType.SCHEDULED_MESSAGE_DELIVERED, {
+      id: 'r1', sessionId: 'sess-a', occurrence: '2031-01-01T06:00:00.000Z',
+    });
+    expect(sendRawMock).toHaveBeenNthCalledWith(2, MessageType.SCHEDULED_MESSAGE_DELIVERED, {
+      id: 'r1', sessionId: 'sess-a', occurrence: '2031-01-02T06:00:00.000Z',
+    });
+  });
+
+  it('sends one run once when its push repeats, and answers again with the same occurrence', async () => {
+    renderHook(() => useScheduledDelivery());
+    const run = { ...delivery(), occurrence: 'now:abc' };
+    emit(run);
+    await flush();
+    emit(run);
+    await flush();
+    expect(sendMessageMock).toHaveBeenCalledOnce();
+    expect(sendRawMock).toHaveBeenCalledTimes(2);
+    expect(sendRawMock).toHaveBeenLastCalledWith(MessageType.SCHEDULED_MESSAGE_DELIVERED, {
+      id: 'r1', sessionId: 'sess-a', occurrence: 'now:abc',
+    });
+  });
+
+  it('echoes the occurrence on a refused send too', async () => {
+    sendMessageMock.mockResolvedValueOnce(false);
+    renderHook(() => useScheduledDelivery());
+    emit({ ...delivery(), occurrence: 'now:abc' });
+    await flush();
+    expect(sendRawMock).toHaveBeenCalledExactlyOnceWith(MessageType.SCHEDULED_MESSAGE_DELIVERED, {
+      id: 'r1', sessionId: 'sess-a', occurrence: 'now:abc', delivered: false,
+    });
+  });
+
   it.each(['false', 'rejected'])('retains the reservation on %s admission and allows a later redelivery', async (failure) => {
     if (failure === 'false') sendMessageMock.mockResolvedValueOnce(false);
     else sendMessageMock.mockRejectedValueOnce(new Error('bridge disconnected'));

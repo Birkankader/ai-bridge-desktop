@@ -6,6 +6,10 @@
  * the session's Claude CLI process. Reservations are bound to a SESSION (not an
  * account) — a session may hold several independent reservations.
  *
+ * A message the user schedules can also repeat (`repeat`): `sendAt` is then
+ * always its next run, and the reservation stays after each run with its last
+ * run, status and failure count (`lastRunAt`, `lastStatus`, `consecutiveFailures`).
+ *
  * A higher-level feature (e.g. "auto-resume") creates a reservation and tags it
  * with `kind` so the engine can pick the right pre-send hook. The engine itself
  * knows nothing about the domain decision (quota reset, etc.); that lives in the
@@ -44,12 +48,65 @@ export enum AutoResumeStatusPhase {
   FAILED = 'FAILED',
 }
 
+/** How often a repeating scheduled message runs. */
+export enum ScheduledRepeatFrequency {
+  /** Every hour at `minute`. */
+  HOURLY = 'hourly',
+  /** Every day at `time`. */
+  DAILY = 'daily',
+  /** Monday to Friday at `time`. */
+  WEEKDAYS = 'weekdays',
+  /** Once a week on `weekday` at `time`. */
+  WEEKLY = 'weekly',
+}
+
+/** The weekday names a weekly repeat uses, Monday first. */
+export const SCHEDULED_REPEAT_WEEKDAYS = [
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+  'sunday',
+] as const;
+
+export type ScheduledRepeatWeekday = (typeof SCHEDULED_REPEAT_WEEKDAYS)[number];
+
+/** How a scheduled message repeats. */
+export interface ScheduledRepeat {
+  frequency: ScheduledRepeatFrequency;
+  /** 0 to 59; `hourly` only. */
+  minute?: number;
+  /** `HH:MM` on a 24-hour clock; `daily`, `weekdays` and `weekly`. */
+  time?: string;
+  /** `weekly` only. */
+  weekday?: ScheduledRepeatWeekday;
+  /** An IANA time zone name, such as `Europe/Istanbul`. */
+  timeZone: string;
+}
+
+/** What became of the last run of a repeating scheduled message. */
+export enum ScheduledRunStatus {
+  /** The chat took the message. */
+  SENT = 'sent',
+  /** The chat refused the send. */
+  NOT_SENT = 'notSent',
+  /** The app was closed or the computer asleep for longer than the run's grace: not sent. */
+  MISSED = 'missed',
+  /** The run was due and no window was open to send it. */
+  NO_WINDOW = 'noWindow',
+}
+
+/** `pausedReason` of a message paused after three sends failed in a row. */
+export const SCHEDULED_PAUSED_AFTER_FAILURES = 'failures';
+
 export interface ScheduledMessage {
   /** Reservation id (unique per reservation). */
   id: string;
   /** The session this reservation is bound to. */
   sessionId: string;
-  /** ISO 8601 timestamp at which the message should be sent. */
+  /** ISO 8601 timestamp at which the message should be sent (the next run of a repeating one). */
   sendAt: string;
   /** The message to deliver at `sendAt` (e.g. "continue"). */
   message: string;
@@ -66,4 +123,16 @@ export interface ScheduledMessage {
    * tabs may not carry a panelId, and older reservations predate this field.
    */
   panelId?: string;
+  /** How it repeats. Absent: a one-off message, removed once sent. */
+  repeat?: ScheduledRepeat;
+  /** A repeating message that does not run until it is resumed. */
+  paused?: boolean;
+  /** Why it is paused when the user did not do it (`SCHEDULED_PAUSED_AFTER_FAILURES`). */
+  pausedReason?: string;
+  /** ISO 8601 timestamp of the last run (the due time of a missed one). */
+  lastRunAt?: string;
+  /** What became of the last run. */
+  lastStatus?: ScheduledRunStatus;
+  /** Sends the chat refused in a row. */
+  consecutiveFailures?: number;
 }

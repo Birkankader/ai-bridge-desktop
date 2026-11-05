@@ -48,6 +48,26 @@ impl From<StoreError> for crate::router::HandlerError {
 pub struct Patch {
     pub message: Option<String>,
     pub send_at: Option<String>,
+    /// Pause (`true`) or resume (`false`) a repeating message. Read by
+    /// [`crate::scheduled::Scheduler::edit_scheduled_message`], which works out the next run;
+    /// [`ScheduledStore::update`] leaves it alone.
+    pub paused: Option<bool>,
+    /// `Some(Some(repeat))` makes the message repeat that way (or changes how); `Some(None)` makes
+    /// it a one-off message (then `send_at` is its time). `None` leaves it as it is. Read by the
+    /// scheduler, like `paused`.
+    pub repeat: Option<Option<Value>>,
+}
+
+impl Patch {
+    /// Put `message` and `sendAt` into an entry.
+    pub(super) fn apply_fields(&self, object: &mut Map<String, Value>) {
+        if let Some(message) = &self.message {
+            object.insert("message".into(), message.clone().into());
+        }
+        if let Some(send_at) = &self.send_at {
+            object.insert("sendAt".into(), send_at.clone().into());
+        }
+    }
 }
 
 /// The reservations file.
@@ -139,6 +159,23 @@ impl ScheduledStore {
         id: &str,
         patch: &Patch,
     ) -> Result<Option<ScheduledMessage>, StoreError> {
+        self.modify(session_id, id, |object| {
+            patch.apply_fields(object);
+            Ok(())
+        })
+        .await
+    }
+
+    /// Change one entry as the JSON object it is, and persist. `change` may add, replace and remove
+    /// keys; every key it leaves alone stays as it was, one this build does not know included. An
+    /// error from it abandons the write. The updated reservation, or `None` when the session has no
+    /// reservation with that id (`change` is not called then).
+    pub async fn modify(
+        &self,
+        session_id: &str,
+        id: &str,
+        change: impl FnOnce(&mut Map<String, Value>) -> Result<(), StoreError>,
+    ) -> Result<Option<ScheduledMessage>, StoreError> {
         if !self.has_session(session_id).await {
             return Ok(None);
         }
@@ -152,12 +189,7 @@ impl ScheduledStore {
                 return Ok(None);
             };
             if let Some(object) = entry.as_object_mut() {
-                if let Some(message) = &patch.message {
-                    object.insert("message".into(), message.clone().into());
-                }
-                if let Some(send_at) = &patch.send_at {
-                    object.insert("sendAt".into(), send_at.clone().into());
-                }
+                change(object).map_err(|error| error.0)?;
             }
             *slot = Some(entry.clone());
             Ok(Some(all))
@@ -249,7 +281,7 @@ mod tests {
             kind: kind::AUTO_RESUME.into(),
             created_at: "2029-12-31T00:00:00.000Z".into(),
             panel_id: None,
-            extra: Map::new(),
+            ..Default::default()
         }
     }
 
@@ -335,6 +367,7 @@ mod tests {
                 &Patch {
                     message: Some("edited".into()),
                     send_at: None,
+                    ..Default::default()
                 },
             )
             .await
@@ -447,6 +480,7 @@ mod tests {
                 &Patch {
                     message: Some("edited".into()),
                     send_at: Some("2031-02-02T02:02:00.000Z".into()),
+                    ..Default::default()
                 },
             )
             .await
@@ -478,6 +512,7 @@ mod tests {
         let patch = Patch {
             message: Some("x".into()),
             send_at: None,
+            ..Default::default()
         };
         assert_eq!(store.update("sess-a", "nope", &patch).await.unwrap(), None);
         assert_eq!(store.update("sess-nope", "r1", &patch).await.unwrap(), None);
@@ -486,6 +521,85 @@ mod tests {
             store.read_for_session("sess-a").await[0].message,
             "continue"
         );
+    }
+
+    #[tokio::test]
+    async fn modify_changes_the_entry_as_json_and_keeps_every_key_it_leaves_alone() {
+        let (_dir, store) = store();
+        std::fs::create_dir_all(store.path().parent().unwrap()).unwrap();
+        std::fs::write(
+            store.path(),
+            r#"{"sess-a":[{"id":"r1","sessionId":"sess-a","sendAt":"2030-01-01T00:00:00.000Z","message":"continue","kind":"USER_SCHEDULED","createdAt":"","note":"mine","paused":true}]}"#,
+        )
+        .unwrap();
+
+        let updated = store
+            .modify("sess-a", "r1", |object| {
+                object.remove("paused");
+                object.insert("lastStatus".into(), "sent".into());
+                Ok(())
+            })
+            .await
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(updated.paused, None);
+        assert_eq!(updated.last_status.as_deref(), Some("sent"));
+        let saved: Value =
+            serde_json::from_str(&std::fs::read_to_string(store.path()).unwrap()).unwrap();
+        assert!(saved["sess-a"][0].get("paused").is_none());
+        assert_eq!(saved["sess-a"][0]["lastStatus"], "sent");
+        assert_eq!(saved["sess-a"][0]["note"], "mine");
+    }
+
+    #[tokio::test]
+    async fn modify_returns_none_for_an_unknown_id_or_session_and_an_error_writes_nothing() {
+        let (_dir, store) = store();
+        store.add(&message("sess-a", "r1")).await.unwrap();
+        let before = std::fs::read_to_string(store.path()).unwrap();
+
+        let unknown = store
+            .modify("sess-a", "nope", |_| panic!("not called"))
+            .await
+            .unwrap();
+        assert_eq!(unknown, None);
+        let no_session = store
+            .modify("sess-nope", "r1", |_| panic!("not called"))
+            .await
+            .unwrap();
+        assert_eq!(no_session, None);
+
+        let refused = store
+            .modify("sess-a", "r1", |object| {
+                object.insert("message".into(), "changed".into());
+                Err(StoreError("no".into()))
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(refused.0, "no");
+        assert_eq!(std::fs::read_to_string(store.path()).unwrap(), before);
+    }
+
+    #[tokio::test]
+    async fn a_repeating_entry_is_stored_with_its_repeat_and_keeps_its_unknown_repeat_keys() {
+        let (_dir, store) = store();
+        let repeating = ScheduledMessage {
+            repeat: serde_json::from_value(json!({
+                "frequency": "daily", "time": "09:00", "timeZone": "UTC", "later": 1
+            }))
+            .ok(),
+            paused: Some(true),
+            paused_reason: Some("failures".into()),
+            last_run_at: Some("2029-12-31T09:00:00.000Z".into()),
+            last_status: Some("notSent".into()),
+            consecutive_failures: Some(3),
+            ..message("sess-a", "r1")
+        };
+        store.add(&repeating).await.unwrap();
+        let raw = store.read_raw_for_session("sess-a").await;
+        assert_eq!(raw[0]["repeat"]["later"], 1);
+        assert_eq!(raw[0]["consecutiveFailures"], 3);
+        assert_eq!(store.read_for_session("sess-a").await, [repeating]);
     }
 
     #[cfg(unix)]

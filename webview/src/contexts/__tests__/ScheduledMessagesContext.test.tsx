@@ -30,6 +30,11 @@ function emit(type: string, payload: Record<string, unknown>) {
 vi.mock('@/contexts/BridgeContext', () => ({
   useBridgeContext: () => ({ send: sendMock, subscribe: subscribeMock, isConnected: true }),
 }));
+const { toastErrorMock } = vi.hoisted(() => ({ toastErrorMock: vi.fn() }));
+vi.mock('react-hot-toast', () => ({ default: { error: toastErrorMock } }));
+vi.mock('@/i18n', () => ({
+  useTranslation: () => ({ t: (key: string, o?: { error?: string }) => (o?.error ? `${key}: ${o.error}` : key) }),
+}));
 vi.mock('@/contexts/SessionContext', () => ({
   useSessionContext: () => ({ currentSessionId: ctx.currentSessionId }),
 }));
@@ -57,6 +62,7 @@ function res(id: string, sessionId = 'sess-a'): ScheduledMessage {
 beforeEach(() => {
   handlers.clear();
   sendMock.mockClear();
+  toastErrorMock.mockClear();
   subscribeMock.mockClear();
   ctx.currentSessionId = 'sess-a';
   initialSchedules = [];
@@ -94,6 +100,38 @@ describe('ScheduledMessagesContext', () => {
     expect(sendMock).toHaveBeenCalledWith(MessageType.CANCEL_SCHEDULED_MESSAGE, {
       sessionId: 'sess-a',
       id: 'r1',
+    });
+  });
+
+  it('runNow(id) sends RUN_SCHEDULED_MESSAGE and shows the core\'s reason when it is refused', async () => {
+    const { result } = renderHook(() => useScheduledMessages(), { wrapper });
+    act(() => result.current.runNow('r1'));
+    expect(sendMock).toHaveBeenCalledWith(MessageType.RUN_SCHEDULED_MESSAGE, {
+      sessionId: 'sess-a',
+      id: 'r1',
+    });
+    expect(toastErrorMock).not.toHaveBeenCalled();
+
+    sendMock.mockImplementationOnce(() => Promise.reject(new Error('No window can send it now.')));
+    await act(async () => result.current.runNow('r1'));
+    expect(toastErrorMock).toHaveBeenCalledWith(
+      'scheduledMessages.runNowFailed: No window can send it now.',
+    );
+  });
+
+  it('setPaused(id, paused) sends UPDATE_SCHEDULED_MESSAGE with paused', () => {
+    const { result } = renderHook(() => useScheduledMessages(), { wrapper });
+    act(() => result.current.setPaused('r1', true));
+    expect(sendMock).toHaveBeenCalledWith(MessageType.UPDATE_SCHEDULED_MESSAGE, {
+      sessionId: 'sess-a',
+      id: 'r1',
+      paused: true,
+    });
+    act(() => result.current.setPaused('r1', false));
+    expect(sendMock).toHaveBeenLastCalledWith(MessageType.UPDATE_SCHEDULED_MESSAGE, {
+      sessionId: 'sess-a',
+      id: 'r1',
+      paused: false,
     });
   });
 

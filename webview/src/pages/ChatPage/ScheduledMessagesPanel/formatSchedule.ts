@@ -3,6 +3,8 @@
  * relative-time math is unit-testable with a fixed `now`.
  */
 
+import { ScheduledRepeatFrequency, SCHEDULED_REPEAT_WEEKDAYS, type ScheduledRepeat } from '@/shared';
+
 /**
  * Absolute send time, to the SECOND, in 24-hour form (shorter than 12h + AM/PM).
  * `YYYY-MM-DD HH:mm:ss` in local time. Used as the card's precise timestamp.
@@ -16,6 +18,48 @@ export function formatAbsolute(iso: string): string {
     `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
     `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
   );
+}
+
+/** The translate function the formatters need (i18next's `t`, or a stand-in in a test). */
+type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+/** The weekday's name in `locale`, from a fixed date, so no seven translations are kept. */
+export function weekdayName(weekday: string, locale?: string): string {
+  const index = SCHEDULED_REPEAT_WEEKDAYS.indexOf(weekday as (typeof SCHEDULED_REPEAT_WEEKDAYS)[number]);
+  if (index < 0) return weekday;
+  // 2024-01-01 is a Monday.
+  return new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(new Date(2024, 0, 1 + index));
+}
+
+/**
+ * How a repeating message repeats, in words: "Every weekday at 09:00 · Europe/Istanbul".
+ * Keys are in the chat namespace under `scheduledMessages.repeat`.
+ */
+export function formatRepeat(repeat: ScheduledRepeat, t: Translate, locale?: string): string {
+  const time = repeat.time ?? '';
+  let label: string;
+  switch (repeat.frequency) {
+    case ScheduledRepeatFrequency.HOURLY:
+      label = t('scheduledMessages.repeat.hourly', {
+        minute: String(repeat.minute ?? 0).padStart(2, '0'),
+      });
+      break;
+    case ScheduledRepeatFrequency.DAILY:
+      label = t('scheduledMessages.repeat.daily', { time });
+      break;
+    case ScheduledRepeatFrequency.WEEKDAYS:
+      label = t('scheduledMessages.repeat.weekdays', { time });
+      break;
+    case ScheduledRepeatFrequency.WEEKLY:
+      label = t('scheduledMessages.repeat.weekly', {
+        weekday: weekdayName(repeat.weekday ?? '', locale),
+        time,
+      });
+      break;
+    default:
+      return repeat.timeZone;
+  }
+  return t('scheduledMessages.repeat.zone', { label, zone: repeat.timeZone });
 }
 
 /** The unit + count for a relative "in N …" label, resolved from ms-until-send. */

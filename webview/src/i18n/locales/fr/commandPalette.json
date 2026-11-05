@@ -56,7 +56,21 @@
       "hours": "h",
       "minutes": "min",
       "seconds": "s"
-    }
+    },
+    "repeatLabel": "Répéter",
+    "repeat": {
+      "none": "Ne se répète pas",
+      "hourly": "Toutes les heures",
+      "daily": "Tous les jours",
+      "weekdays": "Tous les jours ouvrés (lun–ven)",
+      "weekly": "Toutes les semaines"
+    },
+    "minuteLabel": "À la minute",
+    "timeLabel": "À",
+    "weekdayLabel": "Le",
+    "timeZoneLabel": "Fuseau horaire",
+    "timeZoneSearch": "Rechercher un fuseau horaire",
+    "timeZoneNoMatch": "Aucun fuseau horaire correspondant"
   },
   "model": {
     "switchModel": "Changer de modèle...",

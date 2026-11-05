@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { formatAbsolute, relativeParts } from '../formatSchedule';
+import { ScheduledRepeatFrequency } from '@/shared';
+import { formatAbsolute, formatRepeat, relativeParts, weekdayName } from '../formatSchedule';
 
 describe('formatAbsolute', () => {
   it('formats to the second in 24-hour local time', () => {
@@ -48,5 +49,44 @@ describe('relativeParts', () => {
 
   it('returns "now" for an unparseable time', () => {
     expect(relativeParts(NaN, now)).toEqual({ unit: 'now', count: 0 });
+  });
+});
+
+describe('formatRepeat', () => {
+  // A stand-in for i18next's t: the key and its options, so every argument is visible.
+  const t = (key: string, options?: Record<string, unknown>) =>
+    options ? `${key} ${JSON.stringify(options)}` : key;
+  const zone = 'Europe/Istanbul';
+
+  it('hourly names the minute, zero-padded', () => {
+    const text = formatRepeat(
+      { frequency: ScheduledRepeatFrequency.HOURLY, minute: 5, timeZone: zone },
+      t,
+    );
+    expect(text).toContain('scheduledMessages.repeat.hourly');
+    expect(text).toContain('05');
+    expect(text).toContain(zone);
+  });
+
+  it('daily and weekdays name the time', () => {
+    for (const frequency of [ScheduledRepeatFrequency.DAILY, ScheduledRepeatFrequency.WEEKDAYS]) {
+      const text = formatRepeat({ frequency, time: '09:00', timeZone: zone }, t);
+      expect(text).toContain(`scheduledMessages.repeat.${frequency}`);
+      expect(text).toContain('09:00');
+      expect(text).toContain(zone);
+    }
+  });
+
+  it('weekly names the weekday in the given language, and the time', () => {
+    const text = formatRepeat(
+      { frequency: ScheduledRepeatFrequency.WEEKLY, time: '18:30', weekday: 'friday', timeZone: 'UTC' },
+      t,
+      'en',
+    );
+    expect(text).toContain('Friday');
+    expect(text).toContain('18:30');
+    expect(weekdayName('monday', 'en')).toBe('Monday');
+    expect(weekdayName('sunday', 'en')).toBe('Sunday');
+    expect(weekdayName('someday', 'en')).toBe('someday');
   });
 });

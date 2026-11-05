@@ -56,7 +56,21 @@
       "hours": "saat",
       "minutes": "dk",
       "seconds": "sn"
-    }
+    },
+    "repeatLabel": "Tekrar",
+    "repeat": {
+      "none": "Tekrarlanmaz",
+      "hourly": "Her saat",
+      "daily": "Her gün",
+      "weekdays": "Her hafta içi günü (Pzt–Cum)",
+      "weekly": "Her hafta"
+    },
+    "minuteLabel": "Dakika",
+    "timeLabel": "Saat",
+    "weekdayLabel": "Gün",
+    "timeZoneLabel": "Saat dilimi",
+    "timeZoneSearch": "Saat dilimi ara",
+    "timeZoneNoMatch": "Eşleşen saat dilimi yok"
   },
   "model": {
     "switchModel": "Model değiştir…",

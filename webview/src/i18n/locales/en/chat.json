@@ -668,7 +668,28 @@
       "minute_other": "in {{count}} min",
       "second_one": "in {{count}} sec",
       "second_other": "in {{count}} sec"
-    }
+    },
+    "runNow": "Run now",
+    "pause": "Pause",
+    "resume": "Resume",
+    "paused": "Paused",
+    "pausedAfterFailures_one": "Paused after {{count}} failed send",
+    "pausedAfterFailures_other": "Paused after {{count}} sends failed in a row",
+    "repeat": {
+      "hourly": "Every hour at :{{minute}}",
+      "daily": "Every day at {{time}}",
+      "weekdays": "Every weekday at {{time}}",
+      "weekly": "Every {{weekday}} at {{time}}",
+      "zone": "{{label}} · {{zone}}"
+    },
+    "lastRun": "Last run {{when}}: {{status}}",
+    "status": {
+      "sent": "sent",
+      "notSent": "not sent",
+      "missed": "missed (the app was closed or asleep)",
+      "noWindow": "no window was open"
+    },
+    "runNowFailed": "Could not send it now: {{error}}"
   },
   "modelSwitch": {
     "selectModel": "Select a model",

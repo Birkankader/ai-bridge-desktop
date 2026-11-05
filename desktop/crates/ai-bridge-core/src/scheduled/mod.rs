@@ -25,14 +25,23 @@
 //! [`INSTALL_RETRY`], so it goes out at once if the install does not go ahead, and stays in its
 //! file for the next start if it does.
 //!
+//! A message the user schedules can repeat (hourly, daily, on weekdays, weekly, in a time zone;
+//! [`recurrence`]). Its reservation then stays: `sendAt` is always the next run, and every run, once
+//! the window has answered, moves it on ([`Scheduler::settle_scheduled_delivery`]). A run that is late
+//! by more than its grace is not sent but recorded as missed, and one send per wake-up is the most
+//! there is. The last run, its status and the failures in a row are kept in the reservation; three
+//! sends that fail in a row pause it.
+//!
 //! The timers live in memory only. The reservations outlive the app in
 //! `~/.ai-bridge/scheduled-messages.json` ([`store`]) and are re-armed whenever a session's CLI is
 //! started ([`Scheduler::restore_schedules_for_session`], called from the session driver).
 
 pub mod clock;
+pub mod recurrence;
 pub mod store;
 
 pub use clock::{ElapsedClock, SystemClock, WallClock};
+pub use recurrence::Repeat;
 pub use store::{Patch, ScheduledStore, StoreError};
 
 use crate::app_update::{GateSlot, InstallGate};
@@ -40,7 +49,7 @@ use crate::connections::{ConnectionId, Connections};
 use crate::protocol::{Envelope, MessageType};
 use crate::router::Sink;
 use crate::sessions::LiveSessions;
-use crate::time::millis_from_iso;
+use crate::time::{iso_from_millis, millis_from_iso};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -67,7 +76,7 @@ pub mod kind {
 
 /// A "send later" reservation bound to ONE chat session (`ScheduledMessage`). Field names are
 /// preserved verbatim end to end; a key this build does not know is kept in `extra`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScheduledMessage {
     /// Reservation id (unique per reservation).
@@ -90,8 +99,50 @@ pub struct ScheduledMessage {
     /// delivery falls back to another window on the session, then the most recently focused one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub panel_id: Option<String>,
+    /// How it repeats. Absent: a one-off message, removed once it is sent. Present: `sendAt` is the
+    /// next run, and the reservation stays after each run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<Repeat>,
+    /// A repeating message that does not run until it is resumed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused: Option<bool>,
+    /// Why it is paused when the user did not do it: [`PAUSED_AFTER_FAILURES`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused_reason: Option<String>,
+    /// ISO 8601 timestamp of the last run (the due time of a missed one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_run_at: Option<String>,
+    /// What became of the last run: `sent`, `notSent`, `missed` or `noWindow`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_status: Option<String>,
+    /// Sends that were not admitted in a row; [`MAX_CONSECUTIVE_FAILURES`] pause the reservation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consecutive_failures: Option<u32>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+/// `pausedReason` of a reservation paused after [`MAX_CONSECUTIVE_FAILURES`] failed sends.
+pub const PAUSED_AFTER_FAILURES: &str = "failures";
+
+/// `lastStatus` values.
+pub mod status {
+    pub const SENT: &str = "sent";
+    pub const NOT_SENT: &str = "notSent";
+    pub const MISSED: &str = "missed";
+    pub const NO_WINDOW: &str = "noWindow";
+}
+
+/// A repeating message is paused when this many sends in a row were not admitted by the chat.
+pub const MAX_CONSECUTIVE_FAILURES: u32 = 3;
+
+/// How many repeating messages one chat may have.
+pub const MAX_REPEATING_PER_CHAT: usize = 20;
+
+impl ScheduledMessage {
+    pub fn is_paused(&self) -> bool {
+        self.paused == Some(true)
+    }
 }
 
 /// What a pre-send hook decided (`{ proceed, done?, error? }`).
@@ -151,12 +202,62 @@ const MAX_TIMER_DELAY_MS: i64 = (1 << 31) - 1;
 /// installed.
 pub const INSTALL_RETRY: Duration = Duration::from_secs(2);
 
+/// How long a due run of a repeating reservation waits for a window to appear before it looks
+/// again (until its grace runs out).
+pub const NO_WINDOW_RETRY: Duration = Duration::from_secs(5);
+
 #[derive(Default)]
 struct Engine {
     /// Live timers keyed by reservation id (in memory; lost on a restart, rebuilt by restore).
     timers: HashMap<String, Timer>,
     /// One live recipient per reservation until ACK; a new connection may retry delivery.
-    awaiting_delivery: HashMap<String, ConnectionId>,
+    awaiting_delivery: HashMap<String, Awaiting>,
+}
+
+/// A delivery that is out with a window.
+#[derive(Clone)]
+struct Awaiting {
+    connection: ConnectionId,
+    /// Which run it is: the run's `sendAt` for a due one, `now:<id>` for "Run now". The window
+    /// echoes it, so the answer of an earlier run does not settle this one.
+    occurrence: String,
+    /// The user asked for it (Run now): it does not move the next run.
+    manual: bool,
+}
+
+/// What became of a run of a repeating reservation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Outcome {
+    /// Sent at its time.
+    Sent,
+    /// The chat refused the send.
+    NotSent,
+    /// Late by more than the grace: not sent.
+    Missed,
+    /// Due, with no window to send it.
+    NoWindow,
+    /// Due while a Run now was out with a window: moved on, nothing else recorded.
+    Skipped,
+    /// Run now, sent.
+    ManualSent,
+    /// Run now, refused.
+    ManualNotSent,
+}
+
+impl Outcome {
+    fn manual(self) -> bool {
+        matches!(self, Outcome::ManualSent | Outcome::ManualNotSent)
+    }
+
+    fn status(self) -> Option<&'static str> {
+        match self {
+            Outcome::Sent | Outcome::ManualSent => Some(status::SENT),
+            Outcome::NotSent | Outcome::ManualNotSent => Some(status::NOT_SENT),
+            Outcome::Missed => Some(status::MISSED),
+            Outcome::NoWindow => Some(status::NO_WINDOW),
+            Outcome::Skipped => None,
+        }
+    }
 }
 
 struct Timer {
@@ -169,6 +270,8 @@ struct Timer {
 
 enum Verdict {
     Deliver(Option<DeliveryTarget>),
+    /// No window yet for a repeating run that is still within its grace: the timer stays.
+    Retry,
     GiveUp,
     Wait,
 }
@@ -309,12 +412,16 @@ impl Scheduler {
     /// never create duplicate timers; a reservation whose delivery is out with a window that is
     /// still there is not armed either.
     pub fn register_timer(self: &Arc<Self>, message: ScheduledMessage, hook: ScheduleHook) {
+        // A paused reservation does not run until it is resumed.
+        if message.is_paused() {
+            return;
+        }
         let mut engine = self.engine();
         if engine.timers.contains_key(&message.id) {
             return;
         }
         if let Some(previous) = engine.awaiting_delivery.get(&message.id).cloned() {
-            if self.connections.contains(&previous) {
+            if self.connections.contains(&previous.connection) {
                 return;
             }
             engine.awaiting_delivery.remove(&message.id);
@@ -376,6 +483,44 @@ impl Scheduler {
             return;
         }
 
+        // A run the user asked for (Run now) is out with a window: this one is not sent as well.
+        let in_flight = self
+            .engine()
+            .awaiting_delivery
+            .get(&message.id)
+            .is_some_and(|awaiting| self.connections.contains(&awaiting.connection));
+        if in_flight {
+            if message.repeat.is_some() {
+                // Moved on; the manual run settles itself and re-arms.
+                self.advance(&message.session_id, &message.id, Outcome::Skipped)
+                    .await;
+            } else {
+                // The manual run settles it. Nothing is left sleeping on a timer that is over.
+                let mut engine = self.engine();
+                if engine
+                    .timers
+                    .get(&message.id)
+                    .is_some_and(|timer| timer.token == token)
+                {
+                    engine.timers.remove(&message.id);
+                }
+            }
+            return;
+        }
+
+        // A run of a repeating message that is late by more than its grace (the app was closed or
+        // the computer asleep) is not sent: it is recorded and the message moves to its next run.
+        // One-off messages are sent however late.
+        if let Some(repeat) = &message.repeat {
+            let late = millis_from_iso(&message.send_at)
+                .map_or(0, |due| self.clock.now_ms().saturating_sub(due));
+            if late > repeat.grace_ms() {
+                self.advance(&message.session_id, &message.id, Outcome::Missed)
+                    .await;
+                return;
+            }
+        }
+
         let result = hook(message.clone()).await;
 
         // Cancellation, editing or shutdown may invalidate a hook that was awaiting. Its timer
@@ -389,47 +534,63 @@ impl Scheduler {
             {
                 return;
             }
-            engine.timers.remove(&message.id);
-            if result.proceed {
-                // Deliver like a person would: hand the message to ONE chosen window, which runs
-                // its normal send path. The reservation is kept until that window answers
-                // (SCHEDULED_MESSAGE_DELIVERED), so a window dying mid-delivery redelivers. If no
-                // window is available right now, do nothing: the reservation stays and re-fires
-                // when a window attaches (restore).
-                let target = self.pick_scheduled_delivery_target(
+            // A run of a repeating message that finds no window (the app was just started and its
+            // window is not up yet) is still on time: look again shortly, as long as its grace
+            // allows. Only when the grace runs out with no window is the run given up.
+            let target = result.proceed.then(|| {
+                self.pick_scheduled_delivery_target(
                     &message.session_id,
                     message.panel_id.as_deref(),
-                );
-                if let Some(target) = &target {
-                    engine
-                        .awaiting_delivery
-                        .insert(message.id.clone(), target.connection_id.clone());
-                }
-                Verdict::Deliver(target)
-            } else if result.done {
-                Verdict::GiveUp
+                )
+            });
+            if matches!(target, Some(None))
+                && message.repeat.is_some()
+                && self.can_wait_for_window(&message)
+            {
+                Verdict::Retry
             } else {
-                // A waiting hook leaves the reservation for restore or explicit re-arming.
-                Verdict::Wait
+                engine.timers.remove(&message.id);
+                if let Some(target) = target {
+                    // Deliver like a person would: hand the message to ONE chosen window, which
+                    // runs its normal send path. The reservation is kept until that window answers
+                    // (SCHEDULED_MESSAGE_DELIVERED), so a window dying mid-delivery redelivers. If
+                    // no window is available right now, do nothing: the reservation stays and
+                    // re-fires when a window attaches (restore).
+                    if let Some(target) = &target {
+                        engine.awaiting_delivery.insert(
+                            message.id.clone(),
+                            Awaiting {
+                                connection: target.connection_id.clone(),
+                                occurrence: message.send_at.clone(),
+                                manual: false,
+                            },
+                        );
+                    }
+                    Verdict::Deliver(target)
+                } else if result.done {
+                    Verdict::GiveUp
+                } else {
+                    // A waiting hook leaves the reservation for restore or explicit re-arming.
+                    Verdict::Wait
+                }
             }
         };
         match verdict {
             Verdict::Deliver(Some(target)) => {
-                let mut payload = Map::new();
-                payload.insert("id".into(), message.id.clone().into());
-                payload.insert("sessionId".into(), message.session_id.clone().into());
-                payload.insert("message".into(), message.message.clone().into());
-                payload.insert(
-                    "needsSessionSwitch".into(),
-                    target.needs_session_switch.into(),
-                );
-                self.send_to(
-                    &target.connection_id,
-                    MessageType::DELIVER_SCHEDULED_MESSAGE,
-                    payload,
-                );
+                // Only a repeating message names its run: a one-off one is its own, as it always was.
+                let occurrence = message.repeat.is_some().then_some(message.send_at.as_str());
+                self.push_delivery(&message, &target, occurrence);
             }
-            Verdict::Deliver(None) | Verdict::Wait => {}
+            Verdict::Deliver(None) => {
+                // No window to send it and no grace left: a repeating message moves on to its next
+                // run, which the status says; a one-off one stays for the next attach.
+                if message.repeat.is_some() {
+                    self.advance(&message.session_id, &message.id, Outcome::NoWindow)
+                        .await;
+                }
+            }
+            Verdict::Retry => self.postpone_by(message, hook, token, NO_WINDOW_RETRY),
+            Verdict::Wait => {}
             Verdict::GiveUp => {
                 // The hook gave up: drop the reservation and notify.
                 if let Err(error) = self.store.remove(&message.session_id, &message.id).await {
@@ -440,9 +601,30 @@ impl Scheduler {
         }
     }
 
+    /// Whether a due run of a repeating message can still wait one [`NO_WINDOW_RETRY`] for a window
+    /// without going past its grace.
+    fn can_wait_for_window(&self, message: &ScheduledMessage) -> bool {
+        let (Some(repeat), Some(due)) = (&message.repeat, millis_from_iso(&message.send_at)) else {
+            return false;
+        };
+        let retry_ms = i64::try_from(NO_WINDOW_RETRY.as_millis()).unwrap_or(i64::MAX);
+        self.clock.now_ms().saturating_add(retry_ms) <= due.saturating_add(repeat.grace_ms())
+    }
+
     /// Keep the timer of `message` and wake it again after [`INSTALL_RETRY`]. A timer that was
     /// replaced or cancelled meanwhile (another token, or none) is left alone.
     fn postpone(self: &Arc<Self>, message: ScheduledMessage, hook: ScheduleHook, token: u64) {
+        self.postpone_by(message, hook, token, INSTALL_RETRY);
+    }
+
+    /// [`Scheduler::postpone`] with the wait chosen.
+    fn postpone_by(
+        self: &Arc<Self>,
+        message: ScheduledMessage,
+        hook: ScheduleHook,
+        token: u64,
+        delay: Duration,
+    ) {
         let mut engine = self.engine();
         let Some(timer) = engine.timers.get_mut(&message.id) else {
             return;
@@ -452,10 +634,36 @@ impl Scheduler {
         }
         let scheduler = Arc::clone(self);
         let sleep = self.runtime.spawn(async move {
-            tokio::time::sleep(INSTALL_RETRY).await;
+            tokio::time::sleep(delay).await;
             scheduler.wake(message, hook, token).await;
         });
         timer.sleeping = Some(sleep.abort_handle());
+    }
+
+    /// Hand a reservation to the window that sends it. `occurrence` names the run, when it has a
+    /// name: the window echoes it, and does not take a later run for a repeat of this one.
+    fn push_delivery(
+        &self,
+        message: &ScheduledMessage,
+        target: &DeliveryTarget,
+        occurrence: Option<&str>,
+    ) {
+        let mut payload = Map::new();
+        payload.insert("id".into(), message.id.clone().into());
+        payload.insert("sessionId".into(), message.session_id.clone().into());
+        payload.insert("message".into(), message.message.clone().into());
+        payload.insert(
+            "needsSessionSwitch".into(),
+            target.needs_session_switch.into(),
+        );
+        if let Some(occurrence) = occurrence {
+            payload.insert("occurrence".into(), occurrence.into());
+        }
+        self.send_to(
+            &target.connection_id,
+            MessageType::DELIVER_SCHEDULED_MESSAGE,
+            payload,
+        );
     }
 
     fn send_to(&self, connection: &str, kind: MessageType, payload: Map<String, Value>) {
@@ -486,11 +694,92 @@ impl Scheduler {
     fn forget(&self, id: &str) {
         let mut engine = self.engine();
         engine.awaiting_delivery.remove(id);
+        Self::drop_timer(&mut engine, id);
+    }
+
+    /// Forget a reservation's timer only; a delivery that is out with a window stays.
+    fn forget_timer(&self, id: &str) {
+        Self::drop_timer(&mut self.engine(), id);
+    }
+
+    fn drop_timer(engine: &mut Engine, id: &str) {
         if let Some(timer) = engine.timers.remove(id) {
             if let Some(sleep) = timer.sleeping {
                 sleep.abort();
             }
         }
+    }
+
+    /// A run of a repeating reservation is over: record what became of it, move it to its next run
+    /// (a Run now does not move it), pause it after [`MAX_CONSECUTIVE_FAILURES`] failed sends in a
+    /// row, arm its timer again unless it is paused, and tell the session.
+    async fn advance(self: &Arc<Self>, session_id: &str, id: &str, outcome: Outcome) {
+        let now = self.clock.now_ms();
+        let modified = self
+            .store
+            .modify(session_id, id, |object| {
+                let repeat = repeat_in(object)
+                    .ok_or_else(|| StoreError("This message does not repeat.".into()))?;
+                let due = object
+                    .get("sendAt")
+                    .and_then(Value::as_str)
+                    .and_then(millis_from_iso);
+                if let Some(status) = outcome.status() {
+                    object.insert("lastStatus".into(), status.into());
+                    // A missed run is shown at the time it was due.
+                    let ran = if outcome == Outcome::Missed {
+                        due.unwrap_or(now)
+                    } else {
+                        now
+                    };
+                    object.insert("lastRunAt".into(), iso_from_millis(ran).into());
+                }
+                let failures = object
+                    .get("consecutiveFailures")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0);
+                match outcome {
+                    Outcome::Sent | Outcome::ManualSent => {
+                        object.insert("consecutiveFailures".into(), 0.into());
+                    }
+                    Outcome::NotSent | Outcome::ManualNotSent => {
+                        let failures = failures.saturating_add(1);
+                        object.insert("consecutiveFailures".into(), failures.into());
+                        if failures >= u64::from(MAX_CONSECUTIVE_FAILURES) {
+                            object.insert("paused".into(), true.into());
+                            object.insert("pausedReason".into(), PAUSED_AFTER_FAILURES.into());
+                        }
+                    }
+                    Outcome::Missed | Outcome::NoWindow | Outcome::Skipped => {}
+                }
+                if !outcome.manual() {
+                    let from = due.map_or(now, |due| due.max(now));
+                    let next = repeat
+                        .next_after(from)
+                        .ok_or_else(|| StoreError("The next run cannot be worked out.".into()))?;
+                    object.insert("sendAt".into(), iso_from_millis(next).into());
+                }
+                Ok(())
+            })
+            .await;
+        match modified {
+            Ok(Some(updated)) => {
+                if outcome == Outcome::Skipped {
+                    // The Run now that is out with a window settles itself and re-arms.
+                    self.forget_timer(id);
+                } else {
+                    self.forget(id);
+                }
+                let hook = self.resolve_hook(&updated.kind);
+                self.register_timer(updated, hook);
+            }
+            Ok(None) => {}
+            Err(error) => {
+                tracing::warn!(id, %error, "could not move a repeating scheduled message on");
+                self.forget_timer(id);
+            }
+        }
+        self.broadcast_update(session_id).await;
     }
 
     // --- the operations -----------------------------------------------------------------------
@@ -508,20 +797,99 @@ impl Scheduler {
         Ok(())
     }
 
-    /// Edit a reservation in place (message and/or sendAt): persist the patch, re-arm its timer
-    /// against the (possibly new) sendAt, and broadcast. `false` when no such reservation exists.
-    /// Id, kind, panel and creation time are kept.
+    /// Edit a reservation in place (message, sendAt, pause or resume, how it repeats): persist the
+    /// patch, re-arm its timer against the (possibly new) sendAt, and broadcast. `false` when no
+    /// such reservation exists. Id, kind, panel and creation time are kept.
+    ///
+    /// Resuming, and a new `repeat`, set `sendAt` to the next matching time after now (the core's
+    /// word, not the window's); a resume also clears the failure count. Pausing stops the timer.
     pub async fn edit_scheduled_message(
         self: &Arc<Self>,
         session_id: &str,
         id: &str,
         patch: &Patch,
     ) -> Result<bool, StoreError> {
-        let Some(updated) = self.store.update(session_id, id, patch).await? else {
+        // The new repeat is read and checked before anything is written.
+        let new_repeat: Option<Option<Repeat>> = match &patch.repeat {
+            None => None,
+            Some(None) => Some(None),
+            Some(Some(value)) => {
+                let repeat: Repeat = serde_json::from_value(value.clone())
+                    .map_err(|error| StoreError(format!("repeat is not valid: {error}")))?;
+                repeat
+                    .validate()
+                    .map_err(|error| StoreError(format!("repeat: {error}")))?;
+                Some(Some(repeat))
+            }
+        };
+        if matches!(new_repeat, Some(None)) && patch.send_at.is_none() {
+            return Err(StoreError(
+                "A message that does not repeat needs the time to send it at.".into(),
+            ));
+        }
+        let now = self.clock.now_ms();
+        let Some(updated) = self
+            .store
+            .modify(session_id, id, |object| {
+                patch.apply_fields(object);
+                let mut next_run = false;
+                match &new_repeat {
+                    Some(None) => {
+                        for key in REPEAT_KEYS {
+                            object.remove(*key);
+                        }
+                    }
+                    Some(Some(repeat)) => {
+                        if object.get("kind").and_then(Value::as_str) == Some(kind::AUTO_RESUME) {
+                            return Err(StoreError(
+                                "Only a message you schedule can repeat.".into(),
+                            ));
+                        }
+                        // The same repeat sent again (the user edited only the text) keeps the
+                        // next run where it is.
+                        let unchanged = repeat_in(object).as_ref() == Some(repeat);
+                        let value = serde_json::to_value(repeat)
+                            .map_err(|error| StoreError(error.to_string()))?;
+                        object.insert("repeat".into(), value);
+                        next_run = !unchanged;
+                    }
+                    None => {}
+                }
+                match patch.paused {
+                    Some(true) => {
+                        if repeat_in(object).is_none() {
+                            return Err(StoreError(
+                                "Only a repeating message can be paused.".into(),
+                            ));
+                        }
+                        object.insert("paused".into(), true.into());
+                        // The user paused it: there is no reason to show.
+                        object.remove("pausedReason");
+                    }
+                    Some(false) => {
+                        object.remove("paused");
+                        object.remove("pausedReason");
+                        object.remove("consecutiveFailures");
+                        next_run = true;
+                    }
+                    None => {}
+                }
+                if next_run {
+                    if let Some(repeat) = repeat_in(object) {
+                        let next = repeat.next_after(now).ok_or_else(|| {
+                            StoreError("The next run cannot be worked out.".into())
+                        })?;
+                        object.insert("sendAt".into(), iso_from_millis(next).into());
+                    }
+                }
+                Ok(())
+            })
+            .await?
+        else {
             return Ok(false);
         };
         // Clear the old timer first, so a new sendAt takes effect (registering an armed id does
-        // nothing).
+        // nothing). A paused reservation is not armed again.
         self.forget(id);
         let hook = self.resolve_hook(&updated.kind);
         self.register_timer(updated, hook);
@@ -541,35 +909,108 @@ impl Scheduler {
     /// current attempt: a rejected admission releases the claim for a later attach without
     /// deleting or immediately retrying the reservation. Other windows and stale acknowledgements
     /// cannot settle the active recipient's work. The reservation, when this settled one.
+    ///
+    /// `occurrence` is the run the window echoes (`DELIVER_SCHEDULED_MESSAGE` names it); an answer
+    /// that names another run than the one out with the window is an old one and settles nothing.
+    /// A repeating reservation stays and moves on to its next run; a one-off one is removed when
+    /// delivered.
     pub async fn settle_scheduled_delivery(
-        &self,
+        self: &Arc<Self>,
         session_id: &str,
         id: &str,
         connection_id: &str,
+        occurrence: Option<&str>,
         delivered: bool,
     ) -> Option<ScheduledMessage> {
-        let is_recipient =
-            || self.engine().awaiting_delivery.get(id).map(String::as_str) == Some(connection_id);
-        if !is_recipient() {
-            return None;
-        }
+        let current = || {
+            self.engine()
+                .awaiting_delivery
+                .get(id)
+                .filter(|awaiting| {
+                    awaiting.connection == connection_id
+                        && occurrence.is_none_or(|run| awaiting.occurrence == run)
+                })
+                .cloned()
+        };
+        let awaiting = current()?;
         let message = self
             .store
             .read_for_session(session_id)
             .await
             .into_iter()
             .find(|schedule| schedule.id == id)?;
-        if !is_recipient() {
+        if current().is_none_or(|now| now.occurrence != awaiting.occurrence) {
             return None;
         }
-        if delivered {
+        if message.repeat.is_some() {
+            let outcome = match (awaiting.manual, delivered) {
+                (false, true) => Outcome::Sent,
+                (false, false) => Outcome::NotSent,
+                (true, true) => Outcome::ManualSent,
+                (true, false) => Outcome::ManualNotSent,
+            };
+            self.advance(session_id, id, outcome).await;
+        } else if delivered {
             if let Err(error) = self.cancel_schedule(session_id, id).await {
                 tracing::warn!(id, %error, "could not remove a delivered scheduled message");
             }
         } else {
             self.engine().awaiting_delivery.remove(id);
+            // A Run now that was refused leaves the reservation as it was: still waiting for its
+            // time, when that has not come. (A due one is not tried again by itself.)
+            let waiting =
+                millis_from_iso(&message.send_at).is_some_and(|due| due > self.clock.now_ms());
+            if awaiting.manual && waiting {
+                let hook = self.resolve_hook(&message.kind);
+                self.register_timer(message.clone(), hook);
+            }
         }
         Some(message)
+    }
+
+    /// Send a reservation now ("Run now"), through the same one-window delivery as a due run, the
+    /// window that asked first. A repeating one keeps its next run; a one-off one is removed once
+    /// the window says it was sent. The error is what the window shows.
+    pub async fn run_scheduled_message(
+        self: &Arc<Self>,
+        session_id: &str,
+        id: &str,
+        connection: &str,
+    ) -> Result<(), StoreError> {
+        let message = self
+            .store
+            .read_for_session(session_id)
+            .await
+            .into_iter()
+            .find(|schedule| schedule.id == id)
+            .ok_or_else(|| StoreError("No such scheduled message.".into()))?;
+        if message.kind == kind::AUTO_RESUME {
+            return Err(StoreError("Auto-resume runs on its own.".into()));
+        }
+        let target = self
+            .pick_scheduled_delivery_target(session_id, Some(connection))
+            .ok_or_else(|| StoreError("No window can send it now.".into()))?;
+        let occurrence = format!("now:{}", uuid::Uuid::new_v4());
+        {
+            let mut engine = self.engine();
+            if engine
+                .awaiting_delivery
+                .get(id)
+                .is_some_and(|awaiting| self.connections.contains(&awaiting.connection))
+            {
+                return Err(StoreError("This message is being sent now.".into()));
+            }
+            engine.awaiting_delivery.insert(
+                id.to_owned(),
+                Awaiting {
+                    connection: target.connection_id.clone(),
+                    occurrence: occurrence.clone(),
+                    manual: true,
+                },
+            );
+        }
+        self.push_delivery(&message, &target, Some(&occurrence));
+        Ok(())
     }
 
     /// Drop every reservation belonging to a session, clearing their timers first. Called when the
@@ -628,6 +1069,21 @@ impl Scheduler {
     pub fn armed_count(&self) -> usize {
         self.engine().timers.len()
     }
+}
+
+/// The keys of an entry that only a repeating message has; a one-off message has none of them.
+const REPEAT_KEYS: &[&str] = &[
+    "repeat",
+    "paused",
+    "pausedReason",
+    "lastRunAt",
+    "lastStatus",
+    "consecutiveFailures",
+];
+
+/// The `repeat` of a stored entry, when it has one this build can read.
+fn repeat_in(object: &Map<String, Value>) -> Option<Repeat> {
+    serde_json::from_value(object.get("repeat")?.clone()).ok()
 }
 
 /// The JSON of a reservation, as the ACK of `SCHEDULE_MESSAGE` and the list carry it.

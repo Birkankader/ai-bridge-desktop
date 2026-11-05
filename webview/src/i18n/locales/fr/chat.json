@@ -675,7 +675,28 @@
       "second": "dans {{count}} s",
       "second_one": "dans {{count}} s",
       "second_other": "dans {{count}} s"
-    }
+    },
+    "runNow": "Exécuter maintenant",
+    "pause": "Mettre en pause",
+    "resume": "Reprendre",
+    "paused": "En pause",
+    "pausedAfterFailures_one": "En pause après {{count}} envoi échoué",
+    "pausedAfterFailures_other": "En pause après {{count}} envois échoués de suite",
+    "repeat": {
+      "hourly": "Toutes les heures à la minute :{{minute}}",
+      "daily": "Tous les jours à {{time}}",
+      "weekdays": "Tous les jours ouvrés à {{time}}",
+      "weekly": "Chaque {{weekday}} à {{time}}",
+      "zone": "{{label}} · {{zone}}"
+    },
+    "lastRun": "Dernière exécution {{when}} : {{status}}",
+    "status": {
+      "sent": "envoyé",
+      "notSent": "non envoyé",
+      "missed": "manqué (l'application était fermée ou l'ordinateur en veille)",
+      "noWindow": "aucune fenêtre n'était ouverte"
+    },
+    "runNowFailed": "Envoi impossible maintenant : {{error}}"
   },
   "modelSwitch": {
     "selectModel": "Sélectionner un modèle",

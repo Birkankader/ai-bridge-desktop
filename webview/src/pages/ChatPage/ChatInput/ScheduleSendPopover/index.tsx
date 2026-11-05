@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ClockIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
-import { MessageType, ScheduledMessageKind, type ScheduledMessage } from '@/shared';
+import {
+  MessageType,
+  SCHEDULED_REPEAT_WEEKDAYS,
+  ScheduledMessageKind,
+  ScheduledRepeatFrequency,
+  type ScheduledMessage,
+  type ScheduledRepeatWeekday,
+} from '@/shared';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useChatInputState } from '@/contexts/ChatInputStateContext';
@@ -19,6 +26,16 @@ import {
   durationToMs,
   toDatetimeLocalValue,
 } from './presets';
+import {
+  REPEAT_CHOICES,
+  REPEAT_LABEL_KEY,
+  type RepeatChoice,
+  type RepeatDraft,
+  buildRepeat,
+  isRepeatValid,
+  repeatDraftFrom,
+  supportedTimeZones,
+} from './repeat';
 
 interface Props {
   /** Close the popover (Esc, backdrop, X, or a successful schedule). */
@@ -51,7 +68,7 @@ const DURATION_FIELDS: { key: keyof Duration; labelKey: string; max: number }[] 
 export function ScheduleSendPopover(props: Props) {
   const { onClose, editReservation } = props;
   const isEdit = editReservation !== undefined;
-  const { t } = useTranslation('commandPalette');
+  const { t, i18n } = useTranslation('commandPalette');
   const { send } = useBridgeContext();
   const { currentSessionId } = useSessionContext();
   const { input: composerDraft } = useChatInputState();
@@ -147,15 +164,41 @@ export function ScheduleSendPopover(props: Props) {
     ),
   );
   const [submitting, setSubmitting] = useState(false);
+  // How it repeats. With a repeat the When block is not used: the core works out the first run.
+  const [repeatDraft, setRepeatDraft] = useState<RepeatDraft>(() =>
+    repeatDraftFrom(editReservation),
+  );
+  const repeats = repeatDraft.choice !== 'none';
+  const updateRepeat = (change: Partial<RepeatDraft>): void =>
+    setRepeatDraft((prev) => ({ ...prev, ...change }));
 
   const presetOptions: SelectOption[] = PRESET_OPTIONS.map((p) => ({
     value: p,
     label: t(PRESET_LABEL_KEY[p]),
   }));
+  const repeatOptions: SelectOption[] = REPEAT_CHOICES.map((choice) => ({
+    value: choice,
+    label: t(REPEAT_LABEL_KEY[choice]),
+  }));
+  const weekdayOptions: SelectOption[] = SCHEDULED_REPEAT_WEEKDAYS.map((day, index) => ({
+    value: day,
+    // 2024-01-01 is a Monday: the day names come from the locale, no 7 translations to keep.
+    label: new Intl.DateTimeFormat(i18n?.language, { weekday: 'long' }).format(
+      new Date(2024, 0, 1 + index),
+    ),
+  }));
+  // The long list of zones is only built once a repeat is chosen.
+  const timeZoneOptions: SelectOption[] = useMemo(() => {
+    if (!repeats) return [];
+    const zones = new Set(supportedTimeZones());
+    zones.add(repeatDraft.timeZone);
+    return [...zones].map((zone) => ({ value: zone, label: zone }));
+  }, [repeats, repeatDraft.timeZone]);
 
   // Whether the current selection resolves to a valid future-or-now send time.
   const canSubmit = useMemo(() => {
     if (!currentSessionId || !message.trim()) return false;
+    if (repeats) return isRepeatValid(repeatDraft);
     if (preset === SchedulePresetId.Custom) {
       return !Number.isNaN(Date.parse(customValue));
     }
@@ -163,7 +206,7 @@ export function ScheduleSendPopover(props: Props) {
       return durationToMs(duration) > 0;
     }
     return true;
-  }, [currentSessionId, message, preset, customValue, duration]);
+  }, [currentSessionId, message, preset, customValue, duration, repeats, repeatDraft]);
 
   const setDurationField = (key: keyof Duration, raw: string): void => {
     const field = DURATION_FIELDS.find((f) => f.key === key)!;
@@ -174,14 +217,18 @@ export function ScheduleSendPopover(props: Props) {
   const handleSubmit = async (): Promise<void> => {
     if (!canSubmit || !currentSessionId || submitting) return;
 
+    // A repeat sends no time: the core works out the first run (the next matching time).
+    const repeat = buildRepeat(repeatDraft);
     // Resolve the absolute send time now (relative options are relative to submit time).
-    let sendAtDate: Date;
-    if (preset === SchedulePresetId.Custom) {
-      sendAtDate = new Date(Date.parse(customValue));
-    } else if (preset === SchedulePresetId.AfterDuration) {
-      sendAtDate = resolveAfterDurationSendAt(duration, Date.now());
-    } else {
-      sendAtDate = resolvePresetSendAt(preset, Date.now());
+    let sendAtDate: Date | null = null;
+    if (!repeat) {
+      if (preset === SchedulePresetId.Custom) {
+        sendAtDate = new Date(Date.parse(customValue));
+      } else if (preset === SchedulePresetId.AfterDuration) {
+        sendAtDate = resolveAfterDurationSendAt(duration, Date.now());
+      } else {
+        sendAtDate = resolvePresetSendAt(preset, Date.now());
+      }
     }
 
     setSubmitting(true);
@@ -190,16 +237,19 @@ export function ScheduleSendPopover(props: Props) {
         await send(MessageType.UPDATE_SCHEDULED_MESSAGE, {
           sessionId: currentSessionId,
           id: editReservation.id,
-          sendAt: sendAtDate.toISOString(),
           message: message.trim(),
+          ...(sendAtDate ? { sendAt: sendAtDate.toISOString() } : {}),
+          // A repeating message made one-off says so; a one-off one that repeats now says how.
+          ...(repeat ? { repeat } : editReservation.repeat ? { repeat: null } : {}),
         });
         toast.success(t('scheduleSend.updatedToast'));
       } else {
         await send(MessageType.SCHEDULE_MESSAGE, {
           sessionId: currentSessionId,
-          sendAt: sendAtDate.toISOString(),
+          ...(sendAtDate ? { sendAt: sendAtDate.toISOString() } : {}),
           message: message.trim(),
           kind: ScheduledMessageKind.USER_SCHEDULED,
+          ...(repeat ? { repeat } : {}),
         });
         toast.success(t('scheduleSend.scheduledToast'));
       }
@@ -255,8 +305,88 @@ export function ScheduleSendPopover(props: Props) {
         </div>
       </div>
 
+      {/* Repeat: with a repeat chosen the When block below is not shown. */}
+      <div className="flex flex-col gap-2">
+        <span className="text-[0.8rem] text-text-tertiary">{t('scheduleSend.repeatLabel')}</span>
+        <Select
+          value={repeatDraft.choice}
+          options={repeatOptions}
+          onChange={(v) => updateRepeat({ choice: v as RepeatChoice })}
+          ariaLabel={t('scheduleSend.repeatLabel')}
+          className="bg-surface-overlay border border-border-default rounded-md px-2.5 py-1.5 text-[0.85rem] text-text-primary"
+        />
+
+        {repeats && (
+          <div className="flex flex-wrap items-center gap-2">
+            {repeatDraft.choice === ScheduledRepeatFrequency.HOURLY && (
+              <label className="flex items-center gap-1">
+                <span className="text-[0.8rem] text-text-tertiary">
+                  {t('scheduleSend.minuteLabel')}
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  max={59}
+                  value={repeatDraft.minute}
+                  onChange={(e) =>
+                    updateRepeat({
+                      minute: Math.max(0, Math.min(59, Math.floor(Number(e.target.value) || 0))),
+                    })
+                  }
+                  aria-label={t('scheduleSend.minuteLabel')}
+                  className="w-16 rounded-md border border-border-default bg-surface-overlay px-2 py-1 text-[0.85rem] text-text-primary focus:border-border-strong focus:outline-none"
+                />
+              </label>
+            )}
+            {repeatDraft.choice === ScheduledRepeatFrequency.WEEKLY && (
+              <label className="flex items-center gap-1">
+                <span className="text-[0.8rem] text-text-tertiary">
+                  {t('scheduleSend.weekdayLabel')}
+                </span>
+                <Select
+                  value={repeatDraft.weekday}
+                  options={weekdayOptions}
+                  onChange={(v) => updateRepeat({ weekday: v as ScheduledRepeatWeekday })}
+                  ariaLabel={t('scheduleSend.weekdayLabel')}
+                  className="bg-surface-overlay border border-border-default rounded-md px-2.5 py-1 text-[0.85rem] text-text-primary"
+                />
+              </label>
+            )}
+            {repeatDraft.choice !== ScheduledRepeatFrequency.HOURLY && (
+              <label className="flex items-center gap-1">
+                <span className="text-[0.8rem] text-text-tertiary">
+                  {t('scheduleSend.timeLabel')}
+                </span>
+                <input
+                  type="time"
+                  value={repeatDraft.time}
+                  onChange={(e) => updateRepeat({ time: e.target.value })}
+                  aria-label={t('scheduleSend.timeLabel')}
+                  className="rounded-md border border-border-default bg-surface-overlay px-2 py-1 text-[0.85rem] text-text-primary focus:border-border-strong focus:outline-none"
+                />
+              </label>
+            )}
+            <div className="flex w-full flex-col gap-1">
+              <span className="text-[0.8rem] text-text-tertiary">
+                {t('scheduleSend.timeZoneLabel')}
+              </span>
+              <Select
+                value={repeatDraft.timeZone}
+                options={timeZoneOptions}
+                onChange={(v) => updateRepeat({ timeZone: v })}
+                ariaLabel={t('scheduleSend.timeZoneLabel')}
+                searchPlaceholder={t('scheduleSend.timeZoneSearch')}
+                noMatchLabel={t('scheduleSend.timeZoneNoMatch')}
+                className="bg-surface-overlay border border-border-default rounded-md px-2.5 py-1.5 text-[0.85rem] text-text-primary"
+              />
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Time selection: a preset dropdown, plus the "after duration" fields or
           the custom datetime input depending on the choice. */}
+      {!repeats && (
       <div className="flex flex-col gap-2">
         <span className="text-[0.8rem] text-text-tertiary">{t('scheduleSend.whenLabel')}</span>
         <Select
@@ -299,6 +429,7 @@ export function ScheduleSendPopover(props: Props) {
           />
         )}
       </div>
+      )}
 
       {/* Submit the reservation once its session, message and time are valid. */}
       <button

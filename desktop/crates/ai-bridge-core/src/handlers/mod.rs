@@ -496,6 +496,10 @@ pub fn register_all(router: &mut Router) {
             MessageType::SCHEDULED_MESSAGE_DELIVERED,
             scheduled::scheduled_message_delivered,
         )
+        .register(
+            MessageType::RUN_SCHEDULED_MESSAGE,
+            scheduled::run_scheduled_message,
+        )
         // rewinding the files of a send, and branching a conversation at one
         .register(MessageType::REWIND_CODE, rewind::rewind_code)
         .register(MessageType::FORK_SESSION, rewind::fork_session)
