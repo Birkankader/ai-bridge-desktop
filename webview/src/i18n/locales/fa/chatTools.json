@@ -425,6 +425,7 @@
     },
     "result": {
       "awaitingApproval": "در انتظار تأیید",
+      "awaitingAnswer": "در انتظار پاسخ شما",
       "unfinished": "تکمیل نشد",
       "running": "در حال اجرا",
       "noResult": "بدون نتیجه",

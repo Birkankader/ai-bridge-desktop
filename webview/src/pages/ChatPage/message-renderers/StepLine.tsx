@@ -182,6 +182,8 @@ function describeResult(result: StepResult, t: TFunction): ResultView | null {
       return null;
     case 'awaitingApproval':
       return { text: t('step.result.awaitingApproval'), tone: 'normal' };
+    case 'awaitingAnswer':
+      return { text: t('step.result.awaitingAnswer'), tone: 'normal' };
     case 'unfinished':
       return { text: t('step.result.unfinished'), tone: 'normal' };
     case 'notStarted':

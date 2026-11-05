@@ -441,6 +441,7 @@
     },
     "result": {
       "awaitingApproval": "Ожидает подтверждения",
+      "awaitingAnswer": "Ожидает вашего ответа",
       "unfinished": "Не завершено",
       "running": "Выполняется",
       "noResult": "Нет результата",

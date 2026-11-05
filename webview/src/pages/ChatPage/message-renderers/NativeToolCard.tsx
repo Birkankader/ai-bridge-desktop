@@ -7,6 +7,7 @@ import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { cn } from '@/utils/cn';
 import { useInStepGroup } from './ToolRenderers/common';
 import { useAwaitingApprovalToolId } from './ToolRenderers/common/awaitingApproval';
+import { usePromptOwnedToolId } from './ToolRenderers/common/promptOwned';
 import { useChatStreamActiveOrNull } from '@/contexts/ChatStreamContext';
 import { useRememberedOpen } from '../rememberedOpen';
 import { describeNativeToolStep, nativeToolPath, nativeToolStatus } from './stepSummary';
@@ -60,11 +61,14 @@ export function NativeToolCard({ tool, timestamp, sessionId }: { tool: NativeToo
   const grouped = useInStepGroup();
   const workingDirectory = useWorkingDirOrNull()?.workingDirectory ?? null;
   const status = nativeToolStatus(tool);
-  const awaitingApproval = useAwaitingApprovalToolId() === tool.toolCallId;
+  // An `ask_user` call whose question card is open waits on the user's answer, as a
+  // permission card's call waits on approval.
+  const awaitingAnswer = usePromptOwnedToolId() === tool.toolCallId && tool.status === 'running';
+  const awaitingApproval = useAwaitingApprovalToolId() === tool.toolCallId || awaitingAnswer;
   // A journal restores a call that was running when the app quit with its
   // "running" status, but no run is behind it any more: the row must not claim
-  // it is still running. A pending permission means a live run, even while no
-  // frame streams, so that one is left alone.
+  // it is still running. A pending permission or question means a live run, even
+  // while no frame streams, so that one is left alone.
   const runActive = useChatStreamActiveOrNull();
   const unfinished = runActive === false && tool.status === 'running' && !awaitingApproval;
   const [toggled, setToggled] = useRememberedOpen(tool.toolCallId);
@@ -100,8 +104,10 @@ export function NativeToolCard({ tool, timestamp, sessionId }: { tool: NativeToo
     });
     return unfinished
       ? { ...described, result: { kind: 'unfinished' as const } }
-      : described;
-  }, [tool, workingDirectory, i18n.language, timestamp, awaitingApproval, unfinished]);
+      : awaitingAnswer
+        ? { ...described, result: { kind: 'awaitingAnswer' as const } }
+        : described;
+  }, [tool, workingDirectory, i18n.language, timestamp, awaitingApproval, awaitingAnswer, unfinished]);
 
   return (
     <div

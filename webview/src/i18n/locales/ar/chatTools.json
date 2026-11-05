@@ -457,6 +457,7 @@
     },
     "result": {
       "awaitingApproval": "بانتظار الموافقة",
+      "awaitingAnswer": "بانتظار إجابتك",
       "unfinished": "لم يكتمل",
       "running": "قيد التشغيل",
       "noResult": "لا نتيجة",

@@ -21,6 +21,7 @@ export type StepIcon =
 export type StepResult =
   | { kind: 'running' }
   | { kind: 'awaitingApproval' }
+  | { kind: 'awaitingAnswer' }
   | { kind: 'unfinished' }
   | { kind: 'notStarted' }
   | { kind: 'noResult' }

@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NativeToolCard } from '../message-renderers/NativeToolCard';
 import { AwaitingApprovalToolContext } from '../message-renderers/ToolRenderers/common/awaitingApproval';
+import { PromptOwnedToolContext } from '../message-renderers/ToolRenderers/common/promptOwned';
 import { projectNativeEvent, projectNativeHistory } from '@/hooks/chatStream/nativeProjection';
 import { MessageType } from '@/shared';
 import type { EngineEvent, EngineEventEnvelope } from '@/shared';
@@ -123,6 +124,27 @@ describe('native tool card', () => {
     expect(row.textContent).toContain('Run node test.js');
     expect(row.textContent).toContain('Did not finish');
     expect(row.textContent).not.toContain('Running node test.js');
+  });
+
+  it('reads a question whose card is open as waiting for an answer, also after a reload', () => {
+    // After a reload no frame streams, yet the run waits on the card below.
+    run.active = false;
+    const tool = {
+      toolCallId: 'ask', name: 'ask_user', status: 'running' as const, arguments: {},
+      preview: { tool: 'ask_user', questions: [{ question: 'Which database?', options: [] }] },
+    };
+    const view = render(
+      <PromptOwnedToolContext.Provider value="ask">
+        <NativeToolCard tool={tool} />
+      </PromptOwnedToolContext.Provider>,
+    );
+    const row = screen.getByRole('button', { expanded: false });
+    expect(row.textContent).toContain('Which database?');
+    expect(row.textContent).toContain('Waiting for your answer');
+    expect(row.textContent).not.toContain('Did not finish');
+    // With no card open, the same call is one that was cut off.
+    view.rerender(<NativeToolCard tool={tool} />);
+    expect(screen.getByRole('button', { expanded: false }).textContent).toContain('Did not finish');
   });
 
   it('reads a command waiting for approval in the base form, with that word at the end', () => {

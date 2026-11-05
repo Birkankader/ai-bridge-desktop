@@ -313,6 +313,7 @@
     },
     "result": {
       "awaitingApproval": "Onay bekliyor",
+      "awaitingAnswer": "Yanıtını bekliyor",
       "unfinished": "Tamamlanmadı",
       "running": "Çalışıyor",
       "noResult": "Sonuç yok",

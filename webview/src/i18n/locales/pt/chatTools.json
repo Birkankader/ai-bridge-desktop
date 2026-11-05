@@ -425,6 +425,7 @@
     },
     "result": {
       "awaitingApproval": "Aguardando aprovação",
+      "awaitingAnswer": "Aguardando sua resposta",
       "unfinished": "Não terminou",
       "running": "Em execução",
       "noResult": "Sem resultado",
