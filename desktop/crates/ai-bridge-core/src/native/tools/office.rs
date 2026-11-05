@@ -146,7 +146,8 @@ struct Package<R: Read + Seek> {
 }
 
 impl<R: Read + Seek> Package<R> {
-    fn open(reader: R, limits: Limits) -> Result<Self, Failure> {
+    fn open(mut reader: R, limits: Limits) -> Result<Self, Failure> {
+        check_directory(&mut reader, limits.entries)?;
         let archive = ZipArchive::new(reader).map_err(|_| Failure::Damaged)?;
         if archive.len() > limits.entries {
             return Err(Failure::TooLarge);
@@ -192,10 +193,22 @@ impl<R: Read + Seek> Package<R> {
         Ok(Some(bytes))
     }
 
+    /// The first `n` bytes of one part, or `None` when it is missing, encrypted or unreadable. Only
+    /// to compare a short marker, so a part that unpacks to gigabytes costs nothing.
+    fn read_prefix(&mut self, name: &str, n: usize) -> Option<Vec<u8>> {
+        let part = self.archive.by_name(name).ok()?;
+        if part.encrypted() {
+            return None;
+        }
+        let mut bytes = Vec::new();
+        part.take(n as u64).read_to_end(&mut bytes).ok()?;
+        Some(bytes)
+    }
+
     /// Which format this zip is, by the parts it holds.
     fn kind(&mut self) -> Option<Kind> {
         if self.has("mimetype") {
-            let mime = self.read("mimetype").ok()??;
+            let mime = self.read_prefix("mimetype", ODT_MIME.len().max(ODS_MIME.len()) + 8)?;
             let mime = mime.trim_ascii();
             if mime == ODT_MIME {
                 return Some(Kind::Odt);
@@ -216,8 +229,65 @@ impl<R: Read + Seek> Package<R> {
 
 const ZIP_MAGIC: &[u8] = b"PK\x03\x04";
 
+/// The most parts whose directory `kind_of` will open: the most a plain zip can state (65 535 marks
+/// a zip64 directory). A zip with more parts than [`MAX_ENTRIES`] below it is still a document that
+/// the read refuses as too large; one above it is not identified and is refused as binary.
+const MAX_KIND_ENTRIES: usize = 65_534;
+/// The most bytes of directory that are ever parsed, whoever asks.
+const MAX_DIRECTORY_BYTES: u32 = 16 * 1024 * 1024;
+
+/// Refuse a zip whose end-of-directory record states more parts or more directory than may be
+/// parsed, before the zip library builds one record for each of them. Every candidate record in the
+/// last 64 KiB is checked, so a planted second record cannot hide a large one. A file with none, or
+/// one that states zip64 sizes, is refused: `Damaged`, or `TooLarge`.
+fn check_directory<R: Read + Seek>(reader: &mut R, max_entries: usize) -> Result<(), Failure> {
+    use std::io::SeekFrom;
+    const EOCD: &[u8] = b"PK";
+    let length = reader
+        .seek(SeekFrom::End(0))
+        .map_err(|_| Failure::Damaged)?;
+    let window = length.min(22 + 65_535);
+    reader
+        .seek(SeekFrom::Start(length - window))
+        .map_err(|_| Failure::Damaged)?;
+    let mut tail = Vec::with_capacity(window as usize);
+    reader
+        .by_ref()
+        .take(window)
+        .read_to_end(&mut tail)
+        .map_err(|_| Failure::Damaged)?;
+    reader
+        .seek(SeekFrom::Start(0))
+        .map_err(|_| Failure::Damaged)?;
+    let mut found = false;
+    for at in 0..tail.len().saturating_sub(21) {
+        if &tail[at..at + 4] != EOCD {
+            continue;
+        }
+        found = true;
+        let entries = u16::from_le_bytes([tail[at + 10], tail[at + 11]]);
+        let size = u32::from_le_bytes([tail[at + 12], tail[at + 13], tail[at + 14], tail[at + 15]]);
+        let offset =
+            u32::from_le_bytes([tail[at + 16], tail[at + 17], tail[at + 18], tail[at + 19]]);
+        if entries == u16::MAX
+            || size == u32::MAX
+            || offset == u32::MAX
+            || entries as usize > max_entries
+            || size > MAX_DIRECTORY_BYTES
+        {
+            return Err(Failure::TooLarge);
+        }
+    }
+    if found {
+        Ok(())
+    } else {
+        Err(Failure::Damaged)
+    }
+}
+
 /// Which office format the file at `path` is, by its content; `None` for anything else, a PDF and a
-/// text file included. Reads the zip's directory, not the document.
+/// text file included. Reads the zip's directory, not the document, and never more of it than
+/// [`check_directory`] allows.
 pub(crate) fn kind_of(path: &Path) -> Option<Kind> {
     let mut file = std::fs::File::open(path).ok()?;
     let mut magic = [0u8; 4];
@@ -225,12 +295,12 @@ pub(crate) fn kind_of(path: &Path) -> Option<Kind> {
     if magic != ZIP_MAGIC {
         return None;
     }
-    // A zip over the limits is still a document: the read says it is too large. So the directory
-    // is opened without the cap on its parts, which only the extraction enforces.
+    // A zip over the limits of a read is still a document: the read says it is too large. So the
+    // directory is opened with the wider bound of `MAX_KIND_ENTRIES`, and the parts are not read.
     Package::open(
         BufReader::new(std::fs::File::open(path).ok()?),
         Limits {
-            entries: usize::MAX,
+            entries: MAX_KIND_ENTRIES,
             ..Limits::default()
         },
     )
@@ -240,7 +310,17 @@ pub(crate) fn kind_of(path: &Path) -> Option<Kind> {
 
 /// The text of the document at `path`. `cancelled` is asked while the extraction runs.
 pub(crate) fn read(path: &Path, cancelled: impl Fn() -> bool) -> Result<Arc<OfficeText>, String> {
-    read_within(path, cancelled, MAX_TIME, |bytes| {
+    read_for(path, cancelled, MAX_TIME)
+}
+
+/// [`read`] that gives up after `max_time` (at most the usual limit), for a caller with a budget of
+/// its own. The extraction goes on in its thread and its text is kept for the next read.
+pub(crate) fn read_for(
+    path: &Path,
+    cancelled: impl Fn() -> bool,
+    max_time: Duration,
+) -> Result<Arc<OfficeText>, String> {
+    read_within(path, cancelled, max_time.min(MAX_TIME), |bytes| {
         extract(&bytes, Limits::default())
     })
 }
@@ -268,6 +348,7 @@ fn read_within(
         return Ok(found);
     }
     let (sender, receiver) = mpsc::channel();
+    let thread_digest = digest.clone();
     // Its own thread, so a document that keeps the parser busy costs this read and not the agent:
     // the read gives up at the deadline and the thread ends when the parser does.
     std::thread::Builder::new()
@@ -275,7 +356,12 @@ fn read_within(
         .spawn(move || {
             let result =
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || work(bytes)))
-                    .unwrap_or(Err(Failure::Damaged));
+                    .unwrap_or(Err(Failure::Damaged))
+                    .map(Arc::new);
+            // Kept even when the reader has given up: the next read of the same file is then free.
+            if let Ok(text) = &result {
+                remember(thread_digest, Arc::clone(text));
+            }
             let _ = sender.send(result);
         })
         .map_err(|e| e.to_string())?;
@@ -294,8 +380,6 @@ fn read_within(
             Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
     };
-    let text = Arc::new(text);
-    remember(digest, Arc::clone(&text));
     Ok(text)
 }
 
@@ -820,6 +904,7 @@ fn sheet_rows(xml: &[u8], shared: &[String], out: &mut Out) -> Result<bool, Fail
                             .and_then(|i| shared.get(i))
                             .cloned()
                             .unwrap_or_default(),
+                        "b" if value.trim().is_empty() => String::new(),
                         "b" if value.trim() == "1" => "TRUE".to_owned(),
                         "b" => "FALSE".to_owned(),
                         _ if value.is_empty() => inline.clone(),

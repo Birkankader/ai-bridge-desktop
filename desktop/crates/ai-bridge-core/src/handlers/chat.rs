@@ -481,7 +481,8 @@ async fn admit_native(
     // acknowledged. The store runs it again when the turn starts; it stays the authority on what is
     // written and journaled.
     if let Some(attachments) = prompt.attachments.as_deref().filter(|all| !all.is_empty()) {
-        crate::native::validate_attachments(attachments)?;
+        crate::native::validate_attachments_within(attachments, crate::native::ADMISSION_BUDGET)
+            .await?;
         // A team template that is gone refuses the send now, not the turn after it.
         services.native.resolve_team_attachments(attachments)?;
     }

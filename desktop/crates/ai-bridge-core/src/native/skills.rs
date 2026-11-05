@@ -229,8 +229,10 @@ pub(crate) fn metadata(text: &str) -> Option<SkillMeta> {
         let raw = raw.trim();
         let value = raw.trim_matches(['"', '\'']);
         match key.trim().to_ascii_lowercase().as_str() {
-            "name" if !value.is_empty() => name = Some(value.to_owned()),
-            "description" if !value.is_empty() => description = Some(value.to_owned()),
+            "name" if top_level && !value.is_empty() => name = Some(value.to_owned()),
+            "description" if top_level && !value.is_empty() => {
+                description = Some(value.to_owned());
+            }
             "disable-model-invocation" if top_level => {
                 meta.model_invocable = !parse_bool(value)?;
             }
@@ -776,7 +778,10 @@ impl Skills {
         // must never expose a skill the user meant to hide. Neither the user nor the agent can
         // start one with both switches off, so it is not there for either.
         match &meta {
-            Some(meta) if meta.name == name && (meta.model_invocable || meta.user_invocable) => {}
+            Some(meta)
+                if meta.name == name
+                    && meta.description.chars().count() <= MAX_DESCRIPTION
+                    && (meta.model_invocable || meta.user_invocable) => {}
             _ => return Err(not_listed()),
         }
         Ok(Resolved {
@@ -2027,5 +2032,43 @@ mod tests {
             std::fs::read(folder.join("references/a.md")).unwrap(),
             b"changed"
         );
+    }
+
+    #[test]
+    fn a_description_over_the_limit_is_not_readable_by_name_either() {
+        let home = tempfile::tempdir().unwrap();
+        let long = "d".repeat(MAX_DESCRIPTION + 1);
+        install(
+            home.path(),
+            "release",
+            &format!(
+                "---
+name: release
+description: {long}
+---
+Body.
+"
+            ),
+        );
+        assert!(skills(home.path()).for_prompt().0.is_empty());
+        assert!(skills(home.path()).read("release").is_err());
+    }
+
+    #[test]
+    fn an_indented_name_or_description_does_not_replace_the_real_one() {
+        let meta = metadata(
+            "---
+name: release
+description: Tag it
+metadata:
+  name: other
+  description: nested
+---
+Body
+",
+        )
+        .unwrap();
+        assert_eq!(meta.name, "release");
+        assert_eq!(meta.description, "Tag it");
     }
 }

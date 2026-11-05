@@ -2997,6 +2997,19 @@ async fn read_skill_reads_a_listed_file_by_exact_path_and_is_still_read_only() {
     )
     .unwrap();
     std::fs::write(skill.join("references/x.md"), "the x reference").unwrap();
+    // The schema admits the longest path a listing can return: `references` and four 64-character parts.
+    let schema = ToolExecutor::definitions();
+    let read_skill = schema
+        .iter()
+        .find(|tool| tool["function"]["name"] == "read_skill")
+        .unwrap();
+    let limit = read_skill["function"]["parameters"]["properties"]["file"]["maxLength"]
+        .as_u64()
+        .unwrap();
+    assert!(
+        limit as usize >= "references".len() + 4 * (1 + 64),
+        "{limit}"
+    );
     std::fs::write(ctx.skills_dir.join("secret.md"), "not a skill file").unwrap();
 
     // The listing comes with the skill, and its suggestion is only that.

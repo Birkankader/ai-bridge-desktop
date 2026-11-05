@@ -30,7 +30,8 @@ Run the full test suite, tag the release, then publish it.
   128 characters, makes the skill a **frontmatter** problem: it is listed in Settings with the reason
   and never loaded. A typo must never quietly expose a skill you meant to hide. A skill you wrote
   before this release with, for example, `disable-model-invocation: yes` shows that problem until you
-  write `true`.
+  write `true`. A trailing comment on the same line (`true # only /name`) counts as part of the value, so
+  keep comments on their own line.
 - `disable-model-invocation: true` together with `user-invocable: false` leaves nobody able to start the
   skill. It is listed with its description and the reason (**invocation**), never loaded, and the agent
   cannot read it either.

@@ -71,14 +71,19 @@ export function SkillsPanel() {
                 {skill.bundled && <p className="m-0 text-xs text-text-tertiary">{t('skills.bundled')}</p>}
                 {/* Two lines at most, as on the agents list; the whole text is on hover. */}
                 {skill.problem
-                  ? <p className="m-0 break-words text-xs text-state-warning-fg">{t(`skills.problem.${skill.problem}`)}</p>
+                  ? <p title={t(`skills.problem.${skill.problem}`)} className="m-0 line-clamp-2 break-words text-xs text-state-warning-fg">{t(`skills.problem.${skill.problem}`)}</p>
                   : <p title={skill.description} className="m-0 line-clamp-2 break-words text-xs text-text-secondary">{skill.description}</p>}
                 {/* An invocation problem keeps the description, so the user sees which skill it is. */}
                 {skill.problem === 'invocation' && skill.description
                   && <p title={skill.description} className="m-0 line-clamp-2 break-words text-xs text-text-secondary">{skill.description}</p>}
-                {!skill.problem && optionNotes(skill, t).map(note => (
-                  <p key={note} dir="auto" className="m-0 break-words text-xs text-text-tertiary">{note}</p>
-                ))}
+                {/* One muted line of notes that wraps; each is two lines at most, whole text on hover. */}
+                {!skill.problem && optionNotes(skill, t).length > 0 && (
+                  <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
+                    {optionNotes(skill, t).map(note => (
+                      <p key={note} dir="auto" title={note} className="m-0 line-clamp-2 min-w-0 break-words text-xs text-text-tertiary">{note}</p>
+                    ))}
+                  </div>
+                )}
               </div>
               <ToggleSwitch
                 checked={skill.enabled}

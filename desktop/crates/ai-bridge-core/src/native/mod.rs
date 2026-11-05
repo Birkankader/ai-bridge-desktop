@@ -517,11 +517,41 @@ fn image_mime(attachment: &Value) -> Option<&str> {
 /// cannot disagree: `decode` refuses NULs and control bytes, so a binary file is named, never
 /// attached.
 fn read_text_file(source: &str) -> Result<(Vec<u8>, files::Encoding), String> {
-    if tools::pdf::is_pdf(std::path::Path::new(source)) {
-        return read_pdf_text(source);
-    }
-    if tools::office::kind_of(std::path::Path::new(source)).is_some() {
-        return read_office_text(source);
+    Ok(read_text_file_until(source, None)?.expect("a read without a deadline always ends"))
+}
+
+/// [`read_text_file`] that stops reading a PDF or an office document at `deadline`: `None` then, the
+/// file not judged. The extraction goes on in its thread and keeps its text, so the read that the
+/// store makes when the turn starts is usually free.
+fn read_text_file_until(
+    source: &str,
+    deadline: Option<std::time::Instant>,
+) -> Result<Option<(Vec<u8>, files::Encoding)>, String> {
+    let path = std::path::Path::new(source);
+    let document = tools::pdf::is_pdf(path)
+        .then_some(false)
+        .or_else(|| tools::office::kind_of(path).map(|_| true));
+    if let Some(office) = document {
+        let remaining = match deadline {
+            Some(deadline) => {
+                let left = deadline.saturating_duration_since(std::time::Instant::now());
+                if left.is_zero() {
+                    return Ok(None);
+                }
+                left
+            }
+            None => std::time::Duration::MAX,
+        };
+        let read = if office {
+            read_office_text(source, remaining)
+        } else {
+            read_pdf_text(source, remaining)
+        };
+        return match read {
+            // Out of time is not a verdict on the file.
+            Err(_) if deadline.is_some_and(|d| std::time::Instant::now() >= d) => Ok(None),
+            read => read.map(Some),
+        };
     }
     let mut file = std::fs::OpenOptions::new()
         .read(true)
@@ -544,13 +574,16 @@ fn read_text_file(source: &str) -> Result<(Vec<u8>, files::Encoding), String> {
     }
     let (_, encoding) = files::decode(&bytes)
         .map_err(|_| format!("{source} is not a text file; binary files are refused."))?;
-    Ok((bytes, encoding))
+    Ok(Some((bytes, encoding)))
 }
 
 /// A PDF attached to a message carries its text, as a text file does: the model reads text on any
 /// provider. The stored copy, its hash and its size are of that text.
-fn read_pdf_text(source: &str) -> Result<(Vec<u8>, files::Encoding), String> {
-    let pdf = tools::pdf::read(std::path::Path::new(source), || false)
+fn read_pdf_text(
+    source: &str,
+    max_time: std::time::Duration,
+) -> Result<(Vec<u8>, files::Encoding), String> {
+    let pdf = tools::pdf::read_for(std::path::Path::new(source), || false, max_time)
         .map_err(|error| format!("{source}: {error}"))?;
     if pdf.empty.len() + pdf.failed.len() == pdf.pages {
         return Err(format!(
@@ -559,7 +592,7 @@ fn read_pdf_text(source: &str) -> Result<(Vec<u8>, files::Encoding), String> {
     }
     if pdf.text.len() > MAX_TEXT_FILE_BYTES {
         return Err(format!(
-            "The text of {source} is {} KiB, more than the {} KiB an attachment carries. Ask the agent to read it with read_file instead.",
+            "The text of {source} is {} KiB, more than the {} KiB an attachment carries. Put it in the project folder and ask the agent to read it with read_file, or attach a shorter part.",
             pdf.text.len().div_ceil(1024),
             MAX_TEXT_FILE_BYTES / 1024
         ));
@@ -569,12 +602,15 @@ fn read_pdf_text(source: &str) -> Result<(Vec<u8>, files::Encoding), String> {
 
 /// A DOCX, XLSX, ODT or ODS attached to a message carries its text, as a PDF does. The stored copy,
 /// its hash and its size are of that text.
-fn read_office_text(source: &str) -> Result<(Vec<u8>, files::Encoding), String> {
-    let document = tools::office::read(std::path::Path::new(source), || false)
+fn read_office_text(
+    source: &str,
+    max_time: std::time::Duration,
+) -> Result<(Vec<u8>, files::Encoding), String> {
+    let document = tools::office::read_for(std::path::Path::new(source), || false, max_time)
         .map_err(|error| format!("{source}: {error}"))?;
     if document.truncated || document.text.len() > MAX_TEXT_FILE_BYTES {
         return Err(format!(
-            "The text of {source} is more than the {} KiB an attachment carries. Ask the agent to read it with read_file instead.",
+            "The text of {source} is more than the {} KiB an attachment carries. Put it in the project folder and ask the agent to read it with read_file, or attach a shorter part.",
             MAX_TEXT_FILE_BYTES / 1024
         ));
     }
@@ -623,6 +659,36 @@ pub(crate) fn remove_leftovers(
 /// error on that send instead of a turn that starts and fails afterwards. Image *bytes* are the
 /// store's business (it decodes them anyway); this checks the declared type and that data is there.
 pub(crate) fn validate_attachments(attachments: &[Value]) -> Result<(), String> {
+    validate_attachments_until(attachments, None)
+}
+
+/// How long a send may spend reading its PDFs and office documents before it is acknowledged. The
+/// client answers a request after 30 seconds, so the acknowledgement must come well inside that.
+pub(crate) const ADMISSION_BUDGET: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// [`validate_attachments`] that spends at most `budget` on documents, on a blocking thread: the
+/// reading of a document is minutes of work for the worst file and must not hold a runtime thread.
+/// A document not judged in time is accepted here and judged by the store when the turn starts,
+/// where a refusal is reported on the turn (the text is usually cached by then).
+pub(crate) async fn validate_attachments_within(
+    attachments: &[Value],
+    budget: std::time::Duration,
+) -> Result<(), String> {
+    if !attachments.iter().any(|a| a["type"] == "file") {
+        return validate_attachments(attachments);
+    }
+    let attachments = attachments.to_vec();
+    tokio::task::spawn_blocking(move || {
+        validate_attachments_until(&attachments, Some(std::time::Instant::now() + budget))
+    })
+    .await
+    .map_err(|_| "Checking the attachments was interrupted.".to_string())?
+}
+
+fn validate_attachments_until(
+    attachments: &[Value],
+    deadline: Option<std::time::Instant>,
+) -> Result<(), String> {
     if attachments.is_empty() {
         return Ok(());
     }
@@ -654,7 +720,9 @@ pub(crate) fn validate_attachments(attachments: &[Value]) -> Result<(), String> 
                     .as_str()
                     .filter(|path| !path.is_empty())
                     .ok_or("The file attachment has no path.")?;
-                let (bytes, _) = read_text_file(source)?;
+                let Some((bytes, _)) = read_text_file_until(source, deadline)? else {
+                    continue;
+                };
                 text_bytes = text_bytes.saturating_add(bytes.len());
                 if text_bytes > MAX_TEXT_TOTAL_BYTES {
                     return Err(format!(

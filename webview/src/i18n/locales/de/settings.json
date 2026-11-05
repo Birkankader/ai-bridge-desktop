@@ -363,7 +363,7 @@
   },
   "skills": {
     "title": "Fähigkeiten",
-    "description": "Eine SKILL.md pro Ordner in deinem Datenordner. Eine aktivierte Fähigkeit ist ein /-Befehl und leitet einen Agenten an, wenn sie passt; sie genehmigt nie etwas.",
+    "description": "Eine SKILL.md pro Ordner in deinem Datenordner. Eine aktivierte Fähigkeit ist ein /-Befehl und leitet einen Agenten an, wenn sie passt, sofern ihre Optionen nichts anderes sagen; sie genehmigt nie etwas.",
     "empty": "Keine Fähigkeiten installiert. Lege einen Fähigkeitsordner mit einer SKILL.md an.",
     "problem": {
       "name": "Der Ordnername darf nur Buchstaben, Ziffern, - und _ enthalten",
@@ -372,7 +372,7 @@
       "symlink": "Verknüpfungen werden nicht verfolgt",
       "not_utf8": "Die Fähigkeitsdatei ist kein gültiges UTF-8",
       "too_large": "Die Fähigkeitsdatei ist zu groß",
-      "frontmatter": "SKILL.md braucht einen Namen und eine Beschreibung im Frontmatter, der Name muss zum Ordner passen, und die Optionen müssen gültig sein: disable-model-invocation und user-invocable sind true oder false, argument-hint ist kurz, allowed-tools ist eine kurze Liste.",
+      "frontmatter": "SKILL.md braucht einen Namen und eine Beschreibung, der Name muss zum Ordner passen, und die Optionen müssen gültig sein.",
       "invocation": "Weder du noch der Agent kann diese Fähigkeit starten: Sie schaltet beides ab."
     },
     "bundled": "Gehört zur App, für jeden Agenten",
@@ -380,8 +380,8 @@
     "agentOnly": "Nur der Agent nutzt sie; kein /-Befehl",
     "argumentHint": "Argumente: {{hint}}",
     "allowedTools": "Schlägt Werkzeuge vor: {{tools}} (nie im Voraus genehmigt)",
-    "files_one": "{{count}} mitgelieferte Datei",
-    "files_other": "{{count}} mitgelieferte Dateien"
+    "files_one": "{{count}} Datei in ihrem Ordner",
+    "files_other": "{{count}} Dateien in ihrem Ordner"
   },
   "scope": {
     "label": "Wo Änderungen gelten",

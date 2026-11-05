@@ -363,7 +363,7 @@
   },
   "skills": {
     "title": "Beceriler",
-    "description": "Veri klasörünüzde klasör başına bir SKILL.md. Etkin bir beceri bir / komutudur ve uygun olduğunda ajanı yönlendirir; hiçbir şeyi onaylamaz.",
+    "description": "Veri klasörünüzde klasör başına bir SKILL.md. Etkin bir beceri bir / komutudur ve uygun olduğunda ajanı yönlendirir, seçenekleri aksini söylemedikçe; hiçbir şeyi onaylamaz.",
     "empty": "Kurulu beceri yok. SKILL.md içeren bir beceri klasörü ekleyin.",
     "problem": {
       "name": "Klasör adı harf, rakam, - ve _ kullanmalı",
@@ -372,7 +372,7 @@
       "symlink": "Bağlantılar izlenmez",
       "not_utf8": "Beceri dosyası geçerli UTF-8 değil",
       "too_large": "Beceri dosyası çok büyük",
-      "frontmatter": "SKILL.md'nin ön bilgi bloğunda bir ad ve açıklama olmalı, ad klasörle aynı olmalı ve seçenekleri geçerli olmalı: disable-model-invocation ile user-invocable true ya da false olur, argument-hint kısa olur, allowed-tools kısa bir listedir.",
+      "frontmatter": "SKILL.md'nin bir adı ve açıklaması olmalı, ad klasörle aynı olmalı ve seçenekleri geçerli olmalı.",
       "invocation": "Ne siz ne de ajan bu beceriyi başlatabilir: ikisini de kapatıyor."
     },
     "bundled": "Uygulamayla gelir, her ajan için",
@@ -380,8 +380,8 @@
     "agentOnly": "Yalnızca ajan kullanır; / komutu yok",
     "argumentHint": "Argümanlar: {{hint}}",
     "allowedTools": "Önerdiği araçlar: {{tools}} (önceden hiçbir zaman onaylanmaz)",
-    "files_one": "{{count}} birlikte gelen dosya",
-    "files_other": "{{count}} birlikte gelen dosya"
+    "files_one": "{{count}} dosya klasöründe",
+    "files_other": "{{count}} dosya klasöründe"
   },
   "scope": {
     "label": "Değişikliklerin geçerli olduğu yer",

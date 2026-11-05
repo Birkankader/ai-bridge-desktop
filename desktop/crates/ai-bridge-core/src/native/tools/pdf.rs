@@ -79,6 +79,17 @@ pub(crate) fn is_pdf(path: &Path) -> bool {
 
 /// The text of the PDF at `path`. `cancelled` is asked while the extraction runs.
 pub(crate) fn read(path: &Path, cancelled: impl Fn() -> bool) -> Result<Arc<PdfText>, String> {
+    read_for(path, cancelled, MAX_TIME)
+}
+
+/// [`read`] that gives up after `max_time` (at most the usual limit), for a caller with a budget of
+/// its own. The extraction goes on in its thread and its text is kept for the next read.
+pub(crate) fn read_for(
+    path: &Path,
+    cancelled: impl Fn() -> bool,
+    max_time: Duration,
+) -> Result<Arc<PdfText>, String> {
+    let max_time = max_time.min(MAX_TIME);
     let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut bytes = Vec::new();
     file.take(MAX_PDF_BYTES as u64 + 1)
@@ -95,17 +106,23 @@ pub(crate) fn read(path: &Path, cancelled: impl Fn() -> bool) -> Result<Arc<PdfT
         return Ok(found);
     }
     let (sender, receiver) = mpsc::channel();
+    let thread_digest = digest.clone();
     // Its own thread, so a PDF that keeps the parser busy costs this read and not the agent: the
     // read gives up at the deadline and the thread ends when the parser does.
     std::thread::Builder::new()
         .name("pdf-text".into())
         .spawn(move || {
             let result = std::panic::catch_unwind(move || extract(&bytes))
-                .unwrap_or_else(|_| Err("The PDF could not be read.".into()));
+                .unwrap_or_else(|_| Err("The PDF could not be read.".into()))
+                .map(Arc::new);
+            // Kept even when the reader has given up: the next read of the same file is then free.
+            if let Ok(text) = &result {
+                remember(thread_digest, Arc::clone(text));
+            }
             let _ = sender.send(result);
         })
         .map_err(|e| e.to_string())?;
-    let deadline = Instant::now() + MAX_TIME;
+    let deadline = Instant::now() + max_time;
     let text = loop {
         match receiver.recv_timeout(Duration::from_millis(200)) {
             Ok(result) => break result?,
@@ -116,14 +133,12 @@ pub(crate) fn read(path: &Path, cancelled: impl Fn() -> bool) -> Result<Arc<PdfT
             Err(mpsc::RecvTimeoutError::Timeout) if Instant::now() >= deadline => {
                 return Err(format!(
                     "Reading the PDF's text took more than {} seconds and was stopped.",
-                    MAX_TIME.as_secs()
+                    max_time.as_secs()
                 ))
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
     };
-    let text = Arc::new(text);
-    remember(digest, Arc::clone(&text));
     Ok(text)
 }
 

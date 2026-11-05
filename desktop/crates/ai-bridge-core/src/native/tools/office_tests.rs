@@ -130,7 +130,7 @@ fn xlsx_parts(sheets: &[(&str, &str)], rels: &str, shared: &str) -> Vec<u8> {
         "<row r=\"1\"><c r=\"A1\" t=\"s\"><v>0</v></c>",
         "<c r=\"B1\" t=\"inlineStr\"><is><t>inline</t></is></c>",
         "<c r=\"C1\" t=\"b\"><v>1</v></c>",
-        "<c r=\"D1\"><v>42.5</v></c><c r=\"E1\"/></row>",
+        "<c r=\"D1\"><v>42.5</v></c><c r=\"E1\" t=\"b\"/></row>",
         "<row r=\"2\"><c r=\"B2\" t=\"s\"><v>1</v></c><c r=\"C2\" t=\"b\"><v>0</v></c></row>",
         "<row r=\"3\"><c r=\"A3\"/></row>",
         "</sheetData></worksheet>",
@@ -640,4 +640,149 @@ fn a_text_file_with_a_document_name_is_still_a_text_file() {
         serde_json::json!({"type":"file","fileName":"notes.docx","absolutePath":path.to_str().unwrap()}),
     ])
     .unwrap();
+}
+
+/// A zip's end record claiming `entries` parts and `size` bytes of directory, with no directory
+/// behind it: what a crafted file states to make a reader allocate for them.
+fn zip_claiming(entries: u16, size: u32) -> Vec<u8> {
+    let mut bytes = b"PK".to_vec();
+    bytes.extend_from_slice(b"PK    ");
+    bytes.extend_from_slice(&entries.to_le_bytes());
+    bytes.extend_from_slice(&entries.to_le_bytes());
+    bytes.extend_from_slice(&size.to_le_bytes());
+    bytes.extend_from_slice(&0u32.to_le_bytes());
+    bytes.extend_from_slice(&0u16.to_le_bytes());
+    bytes
+}
+
+#[test]
+fn a_directory_that_states_more_than_may_be_parsed_is_refused_before_it_is_parsed() {
+    let open = |bytes: Vec<u8>| Package::open(Cursor::new(bytes), Limits::default()).err();
+    // More parts than a read allows, a zip64 marker, and a directory of hundreds of megabytes.
+    assert_eq!(open(zip_claiming(60_000, 100)), Some(Failure::TooLarge));
+    assert_eq!(open(zip_claiming(u16::MAX, 100)), Some(Failure::TooLarge));
+    assert_eq!(open(zip_claiming(10, u32::MAX)), Some(Failure::TooLarge));
+    assert_eq!(
+        open(zip_claiming(10, 512 * 1024 * 1024)),
+        Some(Failure::TooLarge)
+    );
+    // A planted second record cannot hide a large one behind a small one.
+    let mut two = zip_claiming(60_000, 100);
+    two.extend_from_slice(&zip_claiming(1, 10)[4..]);
+    assert_eq!(open(two), Some(Failure::TooLarge));
+    // No record at all is damage.
+    assert_eq!(open(b"PK nothing".to_vec()), Some(Failure::Damaged));
+    // The same file is not identified, and costs nothing.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("claim.docx");
+    std::fs::write(&path, zip_claiming(u16::MAX, u32::MAX)).unwrap();
+    assert_eq!(kind_of(&path), None);
+    // A real document is still opened.
+    assert!(Package::open(Cursor::new(docx("<w:p/>")), Limits::default()).is_ok());
+}
+
+#[test]
+fn a_zip_of_more_parts_than_a_read_allows_is_still_identified_up_to_the_wider_bound() {
+    let names: Vec<String> = (0..MAX_ENTRIES * 2).map(|i| format!("p/{i}.txt")).collect();
+    let mut parts: Vec<(&str, &[u8])> = vec![("word/document.xml", &b"<w:document/>"[..])];
+    parts.extend(names.iter().map(|name| (name.as_str(), &b""[..])));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("many.docx");
+    std::fs::write(&path, sample_zip(&parts)).unwrap();
+    assert_eq!(kind_of(&path), Some(Kind::Docx));
+    assert!(read(&path, || false).err().unwrap().contains("too large"));
+}
+
+#[test]
+fn a_huge_mimetype_part_is_compared_by_its_first_bytes_only() {
+    let marker = [ODT_MIME, &vec![b' '; 40 * 1024 * 1024]].concat();
+    let bytes = sample_zip(&[("mimetype", &marker), ("content.xml", b"<x/>")]);
+    let mut package = Package::open(Cursor::new(bytes), Limits::default()).unwrap();
+    // Only the first bytes are unpacked: the marker is found, and the 40 MiB behind it cost nothing.
+    assert_eq!(package.kind(), Some(Kind::Odt));
+    assert_eq!(package.unpacked, 0);
+}
+
+#[test]
+fn an_empty_boolean_cell_is_blank_and_not_false() {
+    let rels = "<Relationships><Relationship Id=\"rId2\" Target=\"worksheets/sheet2.xml\"/></Relationships>";
+    let sheet = "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"b\"/><c r=\"B1\" t=\"b\"><v/></c><c r=\"C1\" t=\"b\"><v>0</v></c></row></sheetData></worksheet>";
+    let workbook =
+        "<workbook><sheets><sheet name=\"S\" sheetId=\"1\" r:id=\"rId2\" xmlns:r=\"r\"/></sheets></workbook>";
+    let bytes = sample_zip(&[
+        ("xl/workbook.xml", workbook.as_bytes()),
+        ("xl/_rels/workbook.xml.rels", rels.as_bytes()),
+        ("xl/worksheets/sheet2.xml", sheet.as_bytes()),
+    ]);
+    assert_eq!(
+        text_of(&bytes),
+        "## Sheet: S
+		FALSE"
+    );
+}
+
+#[tokio::test]
+async fn a_send_with_documents_is_judged_within_its_budget_and_the_rest_is_left_to_the_turn() {
+    let source = tempfile::tempdir().unwrap();
+    let doc = source.path().join("late.docx");
+    std::fs::write(&doc, sample_docx(&["Some text"])).unwrap();
+    let text = source.path().join("notes.txt");
+    std::fs::write(
+        &text, "words
+",
+    )
+    .unwrap();
+    let binary = source.path().join("blob.bin");
+    std::fs::write(&binary, [0u8, 1, 2, 3]).unwrap();
+    let file = |path: &std::path::Path| serde_json::json!({"type":"file","fileName":"f","absolutePath":path.to_str().unwrap()});
+    let zero = std::time::Duration::ZERO;
+    // A document that cannot be judged in time is accepted here; the store judges it later.
+    crate::native::validate_attachments_within(&[file(&doc)], zero)
+        .await
+        .unwrap();
+    // Everything that costs nothing is still checked at once.
+    let error = crate::native::validate_attachments_within(&[file(&doc), file(&binary)], zero)
+        .await
+        .unwrap_err();
+    assert!(error.contains("not a text file"), "{error}");
+    crate::native::validate_attachments_within(&[file(&text)], zero)
+        .await
+        .unwrap();
+    // With time it is judged: a document with no text is refused.
+    let empty = source.path().join("empty.docx");
+    std::fs::write(&empty, docx("<w:p/>")).unwrap();
+    let error = crate::native::validate_attachments_within(
+        &[file(&empty)],
+        crate::native::ADMISSION_BUDGET,
+    )
+    .await
+    .unwrap_err();
+    assert!(error.contains("has no text"), "{error}");
+}
+
+#[test]
+fn a_read_that_gives_up_still_keeps_its_text_for_the_next_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("slow.docx");
+    std::fs::write(&path, sample_docx(&["Kept text"])).unwrap();
+    let first = read_within(
+        &path,
+        || false,
+        Duration::ZERO,
+        |bytes| {
+            std::thread::sleep(Duration::from_millis(400));
+            extract(&bytes, Limits::default())
+        },
+    );
+    assert!(first.err().unwrap().contains("took more than"));
+    std::thread::sleep(Duration::from_millis(1200));
+    // The extraction finished in its thread; this read does not extract again.
+    let again = read_within(
+        &path,
+        || false,
+        Duration::ZERO,
+        |_| panic!("extracted again"),
+    )
+    .unwrap();
+    assert_eq!(again.text, "Kept text");
 }

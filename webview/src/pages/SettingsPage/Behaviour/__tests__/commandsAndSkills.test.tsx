@@ -99,12 +99,15 @@ describe('the user content settings', () => {
     expect(screen.getByText('Starts only with /release')).toBeInTheDocument();
     expect(screen.getByText('Arguments: <version>')).toBeInTheDocument();
     expect(screen.getByText('Suggests tools: Read, Bash(git tag:*) (never approved in advance)')).toBeInTheDocument();
-    expect(screen.getByText('3 bundled files')).toBeInTheDocument();
+    expect(screen.getByText('3 files in its folder')).toBeInTheDocument();
+    // A long note is held to two lines and keeps its whole text on hover.
+    expect(screen.getByText('Arguments: <version>')).toHaveClass('line-clamp-2');
+    expect(screen.getByText('Arguments: <version>')).toHaveAttribute('title', 'Arguments: <version>');
     expect(screen.getByText('Only the agent uses it; no / command')).toBeInTheDocument();
-    expect(screen.getByText('1 bundled file')).toBeInTheDocument();
+    expect(screen.getByText('1 file in its folder')).toBeInTheDocument();
     // A skill with none of it shows only its description.
     expect(screen.getByText('Nothing special')).toBeInTheDocument();
-    expect(screen.getAllByText(/bundled file/)).toHaveLength(2);
+    expect(screen.getAllByText(/in its folder/)).toHaveLength(2);
     // Turning both off is a problem: the reason and the description, and no switch to flip.
     expect(screen.getByText(i18n.t('skills.problem.invocation', { ns: 'settings' }))).toBeInTheDocument();
     expect(screen.getByText('Turns both off')).toBeInTheDocument();
