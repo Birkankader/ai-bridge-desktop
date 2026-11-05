@@ -101,6 +101,9 @@ export enum ScheduledRunStatus {
 /** `pausedReason` of a message paused after three sends failed in a row. */
 export const SCHEDULED_PAUSED_AFTER_FAILURES = 'failures';
 
+/** `pausedReason` of a message paused because its next run could not be worked out. */
+export const SCHEDULED_PAUSED_NO_NEXT_RUN = 'no-next-run';
+
 export interface ScheduledMessage {
   /** Reservation id (unique per reservation). */
   id: string;

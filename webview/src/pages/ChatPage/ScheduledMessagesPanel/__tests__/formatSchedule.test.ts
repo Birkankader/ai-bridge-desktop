@@ -1,6 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import { ScheduledRepeatFrequency } from '@/shared';
-import { formatAbsolute, formatRepeat, relativeParts, weekdayName } from '../formatSchedule';
+import { formatAbsolute, formatRepeat, isolateLtr, relativeParts, weekdayName } from '../formatSchedule';
+
+describe('isolateLtr', () => {
+  it('wraps a text in a left-to-right isolate and nothing else', () => {
+    const wrapped = isolateLtr('2026-07-26 21:05:09');
+    expect(wrapped.codePointAt(0)).toBe(0x2066);
+    expect(wrapped.codePointAt(wrapped.length - 1)).toBe(0x2069);
+    expect(wrapped.slice(1, -1)).toBe('2026-07-26 21:05:09');
+  });
+});
 
 describe('formatAbsolute', () => {
   it('formats to the second in 24-hour local time', () => {

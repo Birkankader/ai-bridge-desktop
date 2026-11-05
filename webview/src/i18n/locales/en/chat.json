@@ -689,7 +689,9 @@
       "missed": "missed (the app was closed or asleep)",
       "noWindow": "no window was open"
     },
-    "runNowFailed": "Could not send it now: {{error}}"
+    "runNowFailed": "Could not send it now: {{error}}",
+    "pauseFailed": "Could not pause or resume it: {{error}}",
+    "pausedNoNextRun": "Paused: the next run could not be worked out"
   },
   "modelSwitch": {
     "selectModel": "Select a model",

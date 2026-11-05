@@ -71,6 +71,14 @@ export function useScheduledDelivery(): void {
       notifyDelivery(delivery, true);
       return;
     }
+    // An older run of this reservation can never be pushed again, so its key is let go: the set
+    // would otherwise hold one key per run for as long as the page lives.
+    if (delivery.occurrence) {
+      const prefix = `${delivery.sessionId}:${delivery.id}:`;
+      for (const old of admittedRef.current) {
+        if (old.startsWith(prefix)) admittedRef.current.delete(old);
+      }
+    }
     if (inFlightRef.current === key || pendingRef.current.has(key)) return;
     pendingRef.current.set(key, delivery);
     setDeliveryRevision((revision) => revision + 1);

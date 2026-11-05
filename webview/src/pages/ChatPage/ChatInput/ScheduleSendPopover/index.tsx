@@ -254,8 +254,10 @@ export function ScheduleSendPopover(props: Props) {
         toast.success(t('scheduleSend.scheduledToast'));
       }
       onClose();
-    } catch {
-      // Keep the popover open and preserve the draft so the user can retry.
+    } catch (error) {
+      // Keep the popover open and preserve the draft so the user can retry, and say why it was refused
+      // (too many repeating messages, an unknown time zone, a repeat that is not valid).
+      toast.error(error instanceof Error ? error.message : String(error));
     } finally {
       setSubmitting(false);
     }

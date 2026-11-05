@@ -166,7 +166,7 @@ async fn entries_are_in_the_prefix_before_the_environment_and_stay_frozen() {
             })
         })
         .expect("the changed entries follow the history");
-    assert!(added > last_user - 1);
+    assert!(added > last_user);
 }
 
 #[tokio::test]

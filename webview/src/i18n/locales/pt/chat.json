@@ -696,7 +696,9 @@
       "missed": "perdido (o app estava fechado ou o computador em suspensão)",
       "noWindow": "nenhuma janela estava aberta"
     },
-    "runNowFailed": "Não foi possível enviar agora: {{error}}"
+    "runNowFailed": "Não foi possível enviar agora: {{error}}",
+    "pauseFailed": "Não foi possível pausar ou retomar: {{error}}",
+    "pausedNoNextRun": "Pausado: não foi possível calcular a próxima execução"
   },
   "modelSwitch": {
     "selectModel": "Selecione um modelo",

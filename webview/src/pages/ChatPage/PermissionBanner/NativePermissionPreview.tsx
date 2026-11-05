@@ -186,7 +186,8 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
     </>}
     {webSearch && <WebSearchPreview proposal={proposal} />}
     {memoryTool && <>
-      <p className="break-all font-mono" dir="ltr">{t('native.memory.key', { key: escapeHiddenChars(String(proposal.key ?? '')) })}</p>
+      {/* The label follows the language; only the name is isolated left-to-right. */}
+      <p className="break-all font-mono">{t('native.memory.key', { key: `\u2066${escapeHiddenChars(String(proposal.key ?? ''))}\u2069` })}</p>
       {proposal.tool === 'set_memory'
         ? <pre data-memory-text className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded border border-border-subtle bg-surface-hover p-2"><VisibleText text={memoryText} /></pre>
         : null}

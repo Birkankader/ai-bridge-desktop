@@ -119,6 +119,13 @@ describe('ScheduledMessagesContext', () => {
     );
   });
 
+  it('setPaused says why when it is refused', async () => {
+    const { result } = renderHook(() => useScheduledMessages(), { wrapper });
+    sendMock.mockImplementationOnce(() => Promise.reject(new Error('nope')));
+    await act(async () => result.current.setPaused('r1', true));
+    expect(toastErrorMock).toHaveBeenCalledWith('scheduledMessages.pauseFailed: nope');
+  });
+
   it('setPaused(id, paused) sends UPDATE_SCHEDULED_MESSAGE with paused', () => {
     const { result } = renderHook(() => useScheduledMessages(), { wrapper });
     act(() => result.current.setPaused('r1', true));

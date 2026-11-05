@@ -195,6 +195,23 @@ describe('ScheduledMessagesPanel (repeating messages)', () => {
     expect(screen.getByText(/scheduledMessages\.pausedAfterFailures/)).toHaveTextContent('"count":3');
   });
 
+  it('a paused message shows no stale run time, and says when its next run could not be worked out', () => {
+    state.reservations = [repeating({ paused: true, pausedReason: 'no-next-run' })];
+    render(<ScheduledMessagesPanel />);
+    expect(screen.getByText('scheduledMessages.pausedNoNextRun')).toBeInTheDocument();
+    expect(screen.queryByText(/^\d{4}-\d{2}-\d{2} /)).not.toBeInTheDocument();
+  });
+
+  it('a row that goes away hands focus back to the panel', () => {
+    state.reservations = [res('r1')];
+    const { rerender } = render(<ScheduledMessagesPanel />);
+    const button = screen.getByTitle('scheduledMessages.cancel');
+    button.focus();
+    state.reservations = [];
+    rerender(<ScheduledMessagesPanel />);
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
   it('paused messages are listed after the ones that will run', () => {
     state.reservations = [
       repeating({ id: 'paused', message: 'paused one', paused: true, sendAt: '2030-01-01T00:00:00.000Z' }),

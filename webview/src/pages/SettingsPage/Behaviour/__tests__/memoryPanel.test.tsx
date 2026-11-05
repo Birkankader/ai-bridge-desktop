@@ -73,7 +73,7 @@ describe('MemoryPanel', () => {
     await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.CREATE_NATIVE_MEMORY_ENTRY, { key: 'editor', text: 'Uses Neovim.' }));
     await waitFor(() => expect(screen.queryByLabelText('Name')).toBeNull());
 
-    fireEvent.click(within(row('tone')).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(row('tone')).getByRole('button', { name: 'Delete: tone' }));
     await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.DELETE_NATIVE_MEMORY_ENTRY, { key: 'tone' }));
     expect(await screen.findByText(/Nothing saved yet/)).toBeInTheDocument();
   });
@@ -87,5 +87,54 @@ describe('MemoryPanel', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('The memory is not valid');
     fireEvent.click(screen.getByRole('switch', { name: 'Use memory' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('at most 40 entries');
+  });
+
+  it('puts a refused edit back to the saved text and keeps focus in the list after a delete', async () => {
+    render(<MemoryPanel />);
+    const input = await screen.findByDisplayValue('Answer in Turkish.');
+    bridge.send.mockImplementation(async (type: string) => {
+      if (type === MessageType.GET_NATIVE_MEMORY) return view();
+      throw new Error('That text is not allowed.');
+    });
+    fireEvent.change(input, { target: { value: 'bad\u0007text' } });
+    fireEvent.blur(input);
+    expect(await screen.findByRole('alert')).toHaveTextContent('not allowed');
+    expect(await screen.findByDisplayValue('Answer in Turkish.')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('bad\u0007text')).toBeNull();
+
+    bridge.send.mockImplementation(async (type: string) => {
+      if (type === MessageType.DELETE_NATIVE_MEMORY_ENTRY) return view({ entries: [view().entries[1]] });
+      return view();
+    });
+    const del = within(row('tone')).getByRole('button', { name: 'Delete: tone' });
+    del.focus();
+    fireEvent.click(del);
+    await waitFor(() => expect(row('tone')).toBeNull());
+    await waitFor(() => expect(within(row('style')).getByRole('button', { name: 'Delete: style' })).toHaveFocus());
+  });
+
+  it('keeps the switch usable while an entry save is in flight, and shows its label', async () => {
+    render(<MemoryPanel />);
+    await screen.findByDisplayValue('Answer in Turkish.');
+    expect(screen.getByText('Use memory')).toBeInTheDocument();
+    let release: () => void = () => {};
+    bridge.send.mockImplementation((type: string) => {
+      if (type === MessageType.UPDATE_NATIVE_MEMORY_ENTRY) return new Promise(resolve => { release = () => resolve(view()); });
+      return Promise.resolve(view({ enabled: false }));
+    });
+    const input = screen.getByDisplayValue('Answer in Turkish.');
+    fireEvent.change(input, { target: { value: 'Answer briefly.' } });
+    fireEvent.blur(input);
+    expect(screen.getByRole('switch', { name: 'Use memory' })).not.toBeDisabled();
+    release();
+  });
+
+  it('moves focus into the name field when the add form opens', async () => {
+    render(<MemoryPanel />);
+    await screen.findByDisplayValue('Answer in Turkish.');
+    fireEvent.click(screen.getByRole('button', { name: 'Add an entry' }));
+    await waitFor(() => expect(screen.getByLabelText('Name')).toHaveFocus());
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add an entry' })).toHaveFocus());
   });
 });

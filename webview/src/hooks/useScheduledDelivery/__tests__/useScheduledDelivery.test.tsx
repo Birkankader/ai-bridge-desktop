@@ -116,6 +116,23 @@ describe('useScheduledDelivery', () => {
     });
   });
 
+  it('lets go of an older run once a later one is admitted, so the record does not grow with every run', async () => {
+    renderHook(() => useScheduledDelivery());
+    emit({ ...delivery(), occurrence: '2031-01-01T06:00:00.000Z' });
+    await flush();
+    emit({ ...delivery(), occurrence: '2031-01-02T06:00:00.000Z' });
+    await flush();
+    expect(sendMessageMock).toHaveBeenCalledTimes(2);
+    // The later run is still remembered: its repeated push only answers again.
+    emit({ ...delivery(), occurrence: '2031-01-02T06:00:00.000Z' });
+    await flush();
+    expect(sendMessageMock).toHaveBeenCalledTimes(2);
+    // The older one is not (it can never be pushed again, so nothing keeps its key).
+    emit({ ...delivery(), occurrence: '2031-01-01T06:00:00.000Z' });
+    await flush();
+    expect(sendMessageMock).toHaveBeenCalledTimes(3);
+  });
+
   it('sends one run once when its push repeats, and answers again with the same occurrence', async () => {
     renderHook(() => useScheduledDelivery());
     const run = { ...delivery(), occurrence: 'now:abc' };

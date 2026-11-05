@@ -12,12 +12,13 @@ import { Portal } from '@/components/Portal';
 import { useScheduledMessages } from '@/contexts/ScheduledMessagesContext';
 import {
   SCHEDULED_PAUSED_AFTER_FAILURES,
+  SCHEDULED_PAUSED_NO_NEXT_RUN,
   ScheduledMessageKind,
   type ScheduledMessage,
 } from '@/shared';
 import { useTranslation } from '@/i18n';
 import { ScheduleSendPopover } from '../ChatInput/ScheduleSendPopover';
-import { formatAbsolute, formatRepeat, relativeParts } from './formatSchedule';
+import { formatAbsolute, formatRepeat, isolateLtr, localTimeZone, relativeParts } from './formatSchedule';
 import { useNow } from '@/hooks/useNow';
 import { useEscapeLayer } from '@/components/escapeLayer';
 
@@ -33,11 +34,12 @@ function ReservationRow({ reservation, now }: { reservation: ScheduledMessage; n
   const paused = repeat !== undefined && reservation.paused === true;
   // Toggle between the 3-line clamp and the full message.
   const [expanded, setExpanded] = useState(false);
+  const localZone = localTimeZone();
 
   // Live "in N …" label (top-right), recomputed each second via `now`.
   const rel = relativeParts(Date.parse(reservation.sendAt), now);
   const relativeLabel = paused
-    ? t('scheduledMessages.paused')
+    ? null
     : rel.unit === 'now'
       ? t('scheduledMessages.relative.soon')
       : t(`scheduledMessages.relative.${rel.unit}`, { count: rel.count });
@@ -56,9 +58,15 @@ function ReservationRow({ reservation, now }: { reservation: ScheduledMessage; n
           {reservation.message}
         </button>
         {/* Live relative time, top-right. */}
-        <span className="shrink-0 text-[0.7692rem] text-text-tertiary tabular-nums mt-0.5">
-          {relativeLabel}
-        </span>
+        {paused ? (
+          <span className="shrink-0 mt-0.5 rounded-full bg-surface-hover px-2 py-0.5 text-[0.7692rem] font-medium text-state-warning-fg">
+            {t('scheduledMessages.paused')}
+          </span>
+        ) : (
+          <span className="shrink-0 text-[0.7692rem] text-text-tertiary tabular-nums mt-0.5">
+            {relativeLabel}
+          </span>
+        )}
       </div>
       {repeat && (
         <div className="mt-1 flex items-center gap-1.5 text-[0.7692rem] text-text-secondary">
@@ -69,7 +77,7 @@ function ReservationRow({ reservation, now }: { reservation: ScheduledMessage; n
       {repeat && reservation.lastRunAt && reservation.lastStatus && (
         <div className="mt-0.5 text-[0.7692rem] text-text-tertiary">
           {t('scheduledMessages.lastRun', {
-            when: formatAbsolute(reservation.lastRunAt),
+            when: isolateLtr(formatAbsolute(reservation.lastRunAt)),
             status: t(`scheduledMessages.status.${reservation.lastStatus}`),
           })}
         </div>
@@ -81,9 +89,17 @@ function ReservationRow({ reservation, now }: { reservation: ScheduledMessage; n
           })}
         </div>
       )}
+      {paused && reservation.pausedReason === SCHEDULED_PAUSED_NO_NEXT_RUN && (
+        <div className="mt-0.5 text-[0.7692rem] text-state-error-fg">
+          {t('scheduledMessages.pausedNoNextRun')}
+        </div>
+      )}
       <div className="mt-1.5 flex items-center justify-between gap-2">
-        <span className="text-[0.8461rem] text-text-tertiary tabular-nums">
-          {formatAbsolute(reservation.sendAt)}
+        {/* A paused message has no next run: the time it holds is the one it would have had. The times
+            are the computer's, so a schedule kept in another zone says which zone that is. */}
+        <span dir="ltr" className="text-[0.8461rem] text-text-tertiary tabular-nums">
+          {paused ? '' : formatAbsolute(reservation.sendAt)}
+          {!paused && repeat && localZone && repeat.timeZone !== localZone ? ` · ${localZone}` : ''}
         </span>
         <div className="flex items-center gap-1 shrink-0">
           {isUserScheduled && (
@@ -148,6 +164,18 @@ export function ScheduledMessagesPanel() {
     panelRef.current?.focus();
     return () => prevFocus?.focus?.();
   }, [panelOpen]);
+
+  // A row that goes away (Run now of a one-off message, Cancel) takes the focused button with it: focus
+  // goes back to the panel instead of the page, so the keyboard user does not start from the top.
+  const count = reservations.length;
+  const lastCount = useRef(count);
+  useEffect(() => {
+    if (panelOpen && count < lastCount.current) {
+      const active = document.activeElement;
+      if (!active || active === document.body) panelRef.current?.focus();
+    }
+    lastCount.current = count;
+  }, [count, panelOpen]);
 
   // Soonest send time first, paused ones last (a display-only sort — the original list is untouched).
   const sorted = [...reservations].sort(

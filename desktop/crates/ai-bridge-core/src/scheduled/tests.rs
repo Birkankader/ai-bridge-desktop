@@ -1046,8 +1046,120 @@ async fn a_repeating_message_with_no_window_waits_for_one_and_gives_up_when_its_
     let entry = rig.entry("r1").await;
     assert_eq!(entry["lastStatus"], "noWindow");
     assert_eq!(entry["sendAt"], iso_from_millis(START + HOUR + DAY));
-    assert!(rig.sink.broadcasts().is_empty());
     assert_eq!(rig.scheduler.armed_count(), 1);
+
+    // A window that comes up afterwards is not sent the run that was given up.
+    rig.connections.add("conn-1");
+    rig.sessions.subscribe("conn-1", "sess-a", None);
+    advance(10_000).await;
+    assert!(rig.deliveries("conn-1").is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn editing_the_text_of_a_repeating_message_while_its_run_is_out_does_not_send_it_twice() {
+    let rig = rig();
+    rig.schedule(repeating("r1")).await;
+    advance(HOUR).await;
+    let occurrence = iso_from_millis(START + HOUR);
+    assert_eq!(rig.deliveries("conn-1").len(), 1);
+
+    // The text changes (the popover sends the repeat again, and no time).
+    let patch = Patch {
+        message: Some("edited".into()),
+        repeat: Some(Some(serde_json::to_value(daily_at_nine()).unwrap())),
+        ..Default::default()
+    };
+    assert!(rig
+        .scheduler
+        .edit_scheduled_message("sess-a", "r1", &patch)
+        .await
+        .unwrap());
+    advance(10_000).await;
+    assert_eq!(
+        rig.deliveries("conn-1").len(),
+        1,
+        "the run is not sent again"
+    );
+
+    // The window's answer still settles that run and moves the message on.
+    assert!(rig.answer("r1", Some(&occurrence), true).await);
+    let entry = rig.entry("r1").await;
+    assert_eq!(entry["message"], "edited");
+    assert_eq!(entry["sendAt"], iso_from_millis(START + HOUR + DAY));
+    assert_eq!(rig.scheduler.armed_count(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_repeating_run_whose_window_went_away_is_taken_up_again_when_a_window_attaches() {
+    let rig = rig();
+    rig.schedule(repeating("r1")).await;
+    advance(HOUR).await;
+    assert_eq!(rig.deliveries("conn-1").len(), 1);
+
+    // The page reloads before it answers; the new one asks for the list, which restores.
+    rig.connections.remove("conn-1");
+    rig.connections.add("conn-2");
+    rig.sessions.subscribe("conn-2", "sess-a", None);
+    rig.scheduler.restore_schedules_for_session("sess-a").await;
+    advance(0).await;
+
+    let deliveries = rig.deliveries("conn-2");
+    assert_eq!(deliveries.len(), 1);
+    assert_eq!(deliveries[0]["occurrence"], iso_from_millis(START + HOUR));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_repeating_message_whose_next_run_cannot_be_worked_out_is_paused_with_a_reason() {
+    let rig = rig();
+    let mut message = repeating("r1");
+    if let Some(repeat) = &mut message.repeat {
+        repeat.time_zone = "Nowhere/Land".into();
+    }
+    rig.scheduler.store().add(&message).await.unwrap();
+    rig.scheduler.restore_all_schedules().await;
+    advance(HOUR).await;
+    let occurrence = iso_from_millis(START + HOUR);
+    assert_eq!(rig.deliveries("conn-1").len(), 1);
+
+    assert!(rig.answer("r1", Some(&occurrence), true).await);
+    let entry = rig.entry("r1").await;
+    assert_eq!(entry["paused"], true);
+    assert_eq!(entry["pausedReason"], PAUSED_NO_NEXT_RUN);
+    assert_eq!(rig.scheduler.armed_count(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn run_now_that_lands_while_the_hook_decides_is_not_sent_with_the_due_run() {
+    let rig = rig();
+    let (finish, finished) = oneshot::channel::<()>();
+    let finished = Arc::new(Mutex::new(Some(finished)));
+    rig.scheduler.register_hook(
+        kind::USER_SCHEDULED,
+        Arc::new(move |_| {
+            let waiting = lock(&finished).take();
+            Box::pin(async move {
+                if let Some(waiting) = waiting {
+                    let _ = waiting.await;
+                }
+                HookResult::proceed()
+            })
+        }),
+    );
+    rig.schedule(one_off("o1", HOUR)).await;
+    advance(HOUR).await;
+    rig.scheduler
+        .run_scheduled_message("sess-a", "o1", "conn-1")
+        .await
+        .unwrap();
+    assert_eq!(rig.deliveries("conn-1").len(), 1);
+
+    let _ = finish.send(());
+    advance(10_000).await;
+    assert_eq!(
+        rig.deliveries("conn-1").len(),
+        1,
+        "only the manual run went out"
+    );
 }
 
 #[tokio::test(start_paused = true)]

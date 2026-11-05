@@ -170,8 +170,10 @@ export function Select(props: Props) {
         close(true);
         break;
       case 'Tab':
-        // Let focus move on, but close the list so it doesn't linger detached.
-        close();
+        // Let focus move on, but close the list so it doesn't linger detached. From the filter box
+        // (which is about to be removed) focus first goes back to the trigger, so Tab leaves from
+        // there and not from a detached input, which would drop focus outside a surrounding dialog.
+        close(typing);
         break;
     }
   };

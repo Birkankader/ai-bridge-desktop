@@ -263,6 +263,12 @@ pub(super) async fn get_scheduled_messages(ctx: Ctx, request: Envelope) -> Handl
         ctx.error(&request, "sessionId is required");
         return Ok(());
     };
+    // A window that attaches asks for the list: a repeating run whose delivery was out with a window
+    // that is gone is taken up again here instead of waiting for the next start of the app.
+    ctx.services
+        .scheduled
+        .restore_schedules_for_session(session_id)
+        .await;
     let schedules = ctx
         .services
         .scheduled

@@ -128,11 +128,12 @@ export function ScheduledMessagesProvider({ children }: { children: ReactNode })
         sessionId: currentSessionId,
         id,
         paused,
-      }).catch(() => {
-        /* best-effort */
+      }).catch((error: unknown) => {
+        const text = error instanceof Error ? error.message : String(error);
+        toast.error(t('scheduledMessages.pauseFailed', { error: text }));
       });
     },
-    [currentSessionId, send],
+    [currentSessionId, send, t],
   );
 
   const value = useMemo<ScheduledMessagesValue>(

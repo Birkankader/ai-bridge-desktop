@@ -692,7 +692,9 @@
       "missed": "kaçırıldı (uygulama kapalıydı veya bilgisayar uykudaydı)",
       "noWindow": "açık pencere yoktu"
     },
-    "runNowFailed": "Şimdi gönderilemedi: {{error}}"
+    "runNowFailed": "Şimdi gönderilemedi: {{error}}",
+    "pauseFailed": "Duraklatılamadı veya sürdürülemedi: {{error}}",
+    "pausedNoNextRun": "Duraklatıldı: sonraki çalışma zamanı hesaplanamadı"
   },
   "modelSwitch": {
     "selectModel": "Model seçin",

@@ -696,7 +696,9 @@
       "missed": "verpasst (die App war geschlossen oder der Computer im Ruhezustand)",
       "noWindow": "kein Fenster war geöffnet"
     },
-    "runNowFailed": "Konnte nicht jetzt gesendet werden: {{error}}"
+    "runNowFailed": "Konnte nicht jetzt gesendet werden: {{error}}",
+    "pauseFailed": "Pausieren oder Fortsetzen nicht möglich: {{error}}",
+    "pausedNoNextRun": "Pausiert: Die nächste Ausführung konnte nicht berechnet werden"
   },
   "modelSwitch": {
     "selectModel": "Modell auswählen",

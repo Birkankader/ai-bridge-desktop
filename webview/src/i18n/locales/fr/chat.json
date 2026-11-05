@@ -696,7 +696,9 @@
       "missed": "manqué (l'application était fermée ou l'ordinateur en veille)",
       "noWindow": "aucune fenêtre n'était ouverte"
     },
-    "runNowFailed": "Envoi impossible maintenant : {{error}}"
+    "runNowFailed": "Envoi impossible maintenant : {{error}}",
+    "pauseFailed": "Impossible de mettre en pause ou de reprendre : {{error}}",
+    "pausedNoNextRun": "En pause : la prochaine exécution n’a pas pu être calculée"
   },
   "modelSwitch": {
     "selectModel": "Sélectionner un modèle",

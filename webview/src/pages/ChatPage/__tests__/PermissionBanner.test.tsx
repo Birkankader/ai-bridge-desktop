@@ -101,7 +101,7 @@ describe('the memory card', () => {
   it('shows the key, the new and the old text, the warning and the size, and why full access still asks', () => {
     const { container } = draw(card());
     expect(screen.getByText('Save this to memory?')).toBeInTheDocument();
-    expect(screen.getByText('Name: tone')).toBeInTheDocument();
+    expect(screen.getByText(/^Name: .?tone.?$/)).toBeInTheDocument();
     expect(container.querySelector('[data-memory-text]')).toHaveTextContent('Be brief.');
     expect(screen.getByText('Replaces:')).toBeInTheDocument();
     expect(container.querySelector('[data-memory-before]')).toHaveTextContent('Be verbose.');

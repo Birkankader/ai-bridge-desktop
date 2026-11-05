@@ -81,6 +81,9 @@ Except in special cases, do not introduce a Save button. **Input = save** must h
 - `Select` / `ToggleSwitch`: save immediately in `onChange`.
 - Free input (`input`): save in `onBlur` (when focus leaves). Skip saving if the value did not change.
 - Do not add ~~a separate `Save` button~~ or ~~auxiliary buttons such as "Save to global / Save to project"~~.
+- Exception: a form that adds a new item needing two or more fields at once (the Hooks panel, the Memory panel's
+  "Add an entry") has an explicit Add and Cancel. Saving on blur would fire on Cancel and when moving from one
+  field to the next. Editing an item that already exists still saves on blur.
 
 ## Component patterns
 

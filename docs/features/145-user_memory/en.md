@@ -39,7 +39,8 @@ that front part, because the provider caches it: a chat that is already running 
 change **after its history** with its next message, and a chat started afterwards has it in front.
 After a summary of a long chat the front part is made again, with memory as it is then.
 
-A running chat is told only about **added or changed** entries. If you turn memory off, or delete
+A running chat keeps the memory it started with, plus the entries added or changed since, until a
+summary of it is made or you start a new chat. It is told only about **added or changed** entries. If you turn memory off, or delete
 or shorten an entry, a chat that is already running **keeps the memory it started with** until a
 summary of it is made or you start a new chat. Start a new chat after removing an entry you do not
 want followed.
@@ -56,7 +57,8 @@ from files, web pages or tool output.
 
 **Every call asks you first**, on a card of its own: the name, the new text (with hidden characters
 written out), the text it would replace or remove, a warning that every new built-in chat will
-receive it, and the size memory would have afterwards. The only answers are **Allow once** and
+receive it, and the size memory would have afterwards. The warning line is shown for a save only; a removal shows the text it
+removes instead, since it hands nothing new to later chats. The only answers are **Allow once** and
 **Deny**. There is no "for this chat" and no "in every chat" answer, and **nothing skips the card**:
 not full-access mode (the card then says why it still asks), not a saved rule, and not the
 `--allowed-tools` of a console run. The reason is that a memory entry outlives the chat: text planted

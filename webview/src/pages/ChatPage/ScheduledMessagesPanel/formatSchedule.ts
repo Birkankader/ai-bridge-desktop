@@ -20,6 +20,23 @@ export function formatAbsolute(iso: string): string {
   );
 }
 
+/**
+ * `text` kept as one left-to-right run inside a sentence of a right-to-left language, so a date and a
+ * clock inside it are not reordered.
+ */
+export function isolateLtr(text: string): string {
+  return String.fromCharCode(0x2066) + text + String.fromCharCode(0x2069);
+}
+
+/** The name of the zone this computer shows times in, or an empty string when it cannot be told. */
+export function localTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
+  } catch {
+    return '';
+  }
+}
+
 /** The translate function the formatters need (i18next's `t`, or a stand-in in a test). */
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 

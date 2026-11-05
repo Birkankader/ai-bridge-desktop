@@ -125,6 +125,10 @@ pub struct ScheduledMessage {
 /// `pausedReason` of a reservation paused after [`MAX_CONSECUTIVE_FAILURES`] failed sends.
 pub const PAUSED_AFTER_FAILURES: &str = "failures";
 
+/// `pausedReason` of a reservation paused because its next run cannot be worked out (its time zone
+/// is no longer known, or the stored repeat was edited by hand).
+pub const PAUSED_NO_NEXT_RUN: &str = "no-next-run";
+
 /// `lastStatus` values.
 pub mod status {
     pub const SENT: &str = "sent";
@@ -534,6 +538,16 @@ impl Scheduler {
             {
                 return;
             }
+            // A Run now that landed while the hook was deciding holds the window: this run is not
+            // sent as well.
+            if engine
+                .awaiting_delivery
+                .get(&message.id)
+                .is_some_and(|awaiting| self.connections.contains(&awaiting.connection))
+            {
+                engine.timers.remove(&message.id);
+                return;
+            }
             // A run of a repeating message that finds no window (the app was just started and its
             // window is not up yet) is still on time: look again shortly, as long as its grace
             // allows. Only when the grace runs out with no window is the run given up.
@@ -754,10 +768,16 @@ impl Scheduler {
                 }
                 if !outcome.manual() {
                     let from = due.map_or(now, |due| due.max(now));
-                    let next = repeat
-                        .next_after(from)
-                        .ok_or_else(|| StoreError("The next run cannot be worked out.".into()))?;
-                    object.insert("sendAt".into(), iso_from_millis(next).into());
+                    match repeat.next_after(from) {
+                        Some(next) => {
+                            object.insert("sendAt".into(), iso_from_millis(next).into());
+                        }
+                        None => {
+                            // Not a silent stop: the row says it is paused and why.
+                            object.insert("paused".into(), true.into());
+                            object.insert("pausedReason".into(), PAUSED_NO_NEXT_RUN.into());
+                        }
+                    }
                 }
                 Ok(())
             })
@@ -889,8 +909,18 @@ impl Scheduler {
             return Ok(false);
         };
         // Clear the old timer first, so a new sendAt takes effect (registering an armed id does
-        // nothing). A paused reservation is not armed again.
-        self.forget(id);
+        // nothing). A paused reservation is not armed again. A delivery that is out with a window
+        // for the very run the entry still holds stays: dropping it would send that run twice.
+        let in_flight = self
+            .engine()
+            .awaiting_delivery
+            .get(id)
+            .is_some_and(|awaiting| awaiting.manual || awaiting.occurrence == updated.send_at);
+        if in_flight {
+            self.forget_timer(id);
+        } else {
+            self.forget(id);
+        }
         let hook = self.resolve_hook(&updated.kind);
         self.register_timer(updated, hook);
         self.broadcast_update(session_id).await;

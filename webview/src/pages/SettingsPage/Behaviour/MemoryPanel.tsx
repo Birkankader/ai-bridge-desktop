@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useBridge } from '@/hooks/useBridge';
 import { MessageType, type NativeMemoryEntry, type NativeMemoryView } from '@/shared';
 import { useTranslation } from '@/i18n';
@@ -11,11 +11,16 @@ const MAX_TEXT = 500;
 const field = 'w-full rounded-md border border-border-default bg-transparent px-2 py-1 text-sm text-text-primary focus:border-border-focus focus:outline-none';
 const small = 'm-0 text-xs text-text-secondary';
 
-function changedOn(entry: NativeMemoryEntry): string {
+function changedOn(entry: NativeMemoryEntry, language: string | undefined): string {
   const when = entry.updatedAt ?? entry.createdAt;
   if (!when) return '';
   const date = new Date(when);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString();
+  if (Number.isNaN(date.getTime())) return '';
+  try {
+    return new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(date);
+  } catch {
+    return date.toLocaleDateString();
+  }
 }
 
 interface RowProps {
@@ -26,9 +31,9 @@ interface RowProps {
 }
 
 function EntryRow({ entry, busy, onUpdate, onDelete }: RowProps) {
-  const { t } = useTranslation('settings');
+  const { t, i18n } = useTranslation('settings');
   const [text, setText] = useState(entry.text);
-  const date = changedOn(entry);
+  const date = changedOn(entry, i18n?.language);
   return (
     <li data-memory-entry={entry.key} className="space-y-1 py-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -37,22 +42,25 @@ function EntryRow({ entry, busy, onUpdate, onDelete }: RowProps) {
         {date && <span className="text-xs text-text-tertiary">{t('memory.changed', { date })}</span>}
         <button
           type="button"
+          data-memory-delete
           disabled={busy}
+          aria-label={`${t('memory.delete')}: ${entry.key}`}
           onClick={() => onDelete(entry.key)}
           className="ms-auto rounded-md px-2 py-1 text-sm text-state-error-fg hover:bg-surface-hover disabled:opacity-50"
         >
           {t('memory.delete')}
         </button>
       </div>
-      <input
+      <textarea
         value={text}
         title={entry.text}
         aria-label={`${t('memory.text')}: ${entry.key}`}
         maxLength={MAX_TEXT}
+        rows={2}
         disabled={busy}
         onChange={(event) => setText(event.target.value)}
         onBlur={() => { if (text.trim() !== entry.text) onUpdate(entry.key, text); }}
-        className={field}
+        className={`${field} resize-none`}
       />
     </li>
   );
@@ -72,6 +80,15 @@ export function MemoryPanel() {
   const [adding, setAdding] = useState(false);
   const [key, setKey] = useState('');
   const [text, setText] = useState('');
+  // Counted up when a refused change reloads the list, so every row starts again from what is saved.
+  const [revision, setRevision] = useState(0);
+  // The switch has its own flag: a click on it must not be lost to a row's save that is in flight.
+  const [switching, setSwitching] = useState(false);
+  const listRef = useRef<HTMLUListElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const keyRef = useRef<HTMLInputElement>(null);
+  // Where focus goes once the control it was on is gone: the delete button now at this index, or the add button.
+  const refocus = useRef<{ index: number } | 'add' | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -85,6 +102,24 @@ export function MemoryPanel() {
     if (isConnected) void load();
   }, [load, isConnected]);
 
+  // Put focus where the keyboard user was: the control they used may be gone (a deleted row, the folded form).
+  useEffect(() => {
+    const target = refocus.current;
+    if (target === null) return;
+    refocus.current = null;
+    if (target === 'add') {
+      addRef.current?.focus();
+      return;
+    }
+    const buttons = listRef.current?.querySelectorAll<HTMLElement>('[data-memory-delete]');
+    if (buttons && buttons.length > 0) buttons[Math.min(target.index, buttons.length - 1)].focus();
+    else addRef.current?.focus();
+  }, [view, adding]);
+
+  useEffect(() => {
+    if (adding) keyRef.current?.focus();
+  }, [adding]);
+
   const run = async (type: MessageType, payload: Record<string, unknown>): Promise<boolean> => {
     setBusy(true);
     setError('');
@@ -94,6 +129,7 @@ export function MemoryPanel() {
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
       // What a row shows goes back to what is saved.
+      setRevision((value) => value + 1);
       await load();
       return false;
     } finally {
@@ -104,6 +140,7 @@ export function MemoryPanel() {
   const add = async () => {
     if (!key.trim() || !text.trim()) return;
     if (await run(MessageType.CREATE_NATIVE_MEMORY_ENTRY, { key: key.trim(), text })) {
+      refocus.current = 'add';
       setAdding(false);
       setKey('');
       setText('');
@@ -116,12 +153,18 @@ export function MemoryPanel() {
       title={t('memory.title')}
       description={t('memory.description')}
       titleAction={view && (
-        <ToggleSwitch
-          checked={view.enabled}
-          disabled={busy}
-          ariaLabel={t('memory.enabled')}
-          onChange={(enabled) => { void run(MessageType.UPDATE_NATIVE_MEMORY, { enabled }); }}
-        />
+        <span className="flex items-center gap-2">
+          <span className="text-xs text-text-secondary">{t('memory.enabled')}</span>
+          <ToggleSwitch
+            checked={view.enabled}
+            disabled={switching}
+            ariaLabel={t('memory.enabled')}
+            onChange={(enabled) => {
+              setSwitching(true);
+              void run(MessageType.UPDATE_NATIVE_MEMORY, { enabled }).finally(() => setSwitching(false));
+            }}
+          />
+        </span>
       )}
     >
       {view?.notice && <p role="status" className="pb-2 text-sm text-state-warning-fg">{view.notice}</p>}
@@ -134,14 +177,17 @@ export function MemoryPanel() {
           </p>
           {entries.length === 0
             ? <p className="py-2 text-sm text-text-secondary">{t('memory.empty')}</p>
-            : <ul className="m-0 list-none divide-y divide-border-default p-0">
+            : <ul ref={listRef} className="m-0 list-none divide-y divide-border-default p-0">
               {entries.map(entry => (
                 <EntryRow
-                  key={`${entry.key}:${entry.updatedAt ?? ''}`}
+                  key={`${entry.key}:${entry.updatedAt ?? ''}:${revision}`}
                   entry={entry}
                   busy={busy}
                   onUpdate={(entryKey, value) => { void run(MessageType.UPDATE_NATIVE_MEMORY_ENTRY, { key: entryKey, text: value }); }}
-                  onDelete={(entryKey) => { void run(MessageType.DELETE_NATIVE_MEMORY_ENTRY, { key: entryKey }); }}
+                  onDelete={(entryKey) => {
+                    refocus.current = { index: entries.findIndex(item => item.key === entryKey) };
+                    void run(MessageType.DELETE_NATIVE_MEMORY_ENTRY, { key: entryKey });
+                  }}
                 />
               ))}
             </ul>}
@@ -155,6 +201,7 @@ export function MemoryPanel() {
               <label className="block text-xs font-medium text-text-secondary">
                 {t('memory.key')}
                 <input
+                  ref={keyRef}
                   value={key}
                   maxLength={MAX_KEY}
                   dir="ltr"
@@ -184,7 +231,7 @@ export function MemoryPanel() {
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => { setAdding(false); setKey(''); setText(''); }}
+                  onClick={() => { refocus.current = 'add'; setAdding(false); setKey(''); setText(''); }}
                   className="rounded-md px-3 py-1 text-sm text-text-secondary hover:bg-surface-hover disabled:opacity-50"
                 >
                   {t('memory.cancel')}
@@ -192,6 +239,7 @@ export function MemoryPanel() {
               </div>
             </form>
             : <button
+              ref={addRef}
               type="button"
               disabled={busy}
               onClick={() => setAdding(true)}

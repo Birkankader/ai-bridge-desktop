@@ -14,9 +14,10 @@ const ctx = {
 
 const sendMock = vi.fn((_type: string, _payload?: Record<string, unknown>) => Promise.resolve({}));
 const onCloseMock = vi.fn();
-const { sponsorRequestMock, toastSuccessMock } = vi.hoisted(() => ({
+const { sponsorRequestMock, toastSuccessMock, toastErrorMock } = vi.hoisted(() => ({
   sponsorRequestMock: vi.fn(),
   toastSuccessMock: vi.fn(),
+  toastErrorMock: vi.fn(),
 }));
 
 vi.mock('@/contexts/BridgeContext', () => ({
@@ -42,7 +43,7 @@ vi.mock('@/components', () => ({
   SettingBadgeVariant: { Sponsor: 'sponsor', ClaudeNative: 'claudeNative' },
 }));
 vi.mock('react-hot-toast', () => ({
-  default: { success: toastSuccessMock },
+  default: { success: toastSuccessMock, error: toastErrorMock },
 }));
 
 import { ScheduleSendPopover } from '../index';
@@ -56,6 +57,7 @@ beforeEach(() => {
   onCloseMock.mockClear();
   sponsorRequestMock.mockReset();
   toastSuccessMock.mockClear();
+  toastErrorMock.mockClear();
   ctx.sessionId = 'sess-a';
   ctx.draft = '';
   sponsorRequestMock.mockRejectedValue(new Error('sponsorship service offline'));
@@ -104,6 +106,17 @@ describe('ScheduleSendPopover', () => {
     expect(Number.isNaN(Date.parse(p.sendAt as string))).toBe(false);
     expect(toastSuccessMock).toHaveBeenCalled();
     expect(onCloseMock).toHaveBeenCalled();
+  });
+
+  it('keeps the popover open and says why when the core refuses the schedule', async () => {
+    ctx.draft = 'continue';
+    sendMock.mockImplementationOnce(() => Promise.reject(new Error('At most 20 repeating messages.')));
+    renderPopover();
+    await act(async () => {
+      fireEvent.click(screen.getByText('scheduleSend.submit'));
+    });
+    expect(toastErrorMock).toHaveBeenCalledWith('At most 20 repeating messages.');
+    expect(onCloseMock).not.toHaveBeenCalled();
   });
 
   it('creates a schedule without contacting the unavailable sponsor service', async () => {
