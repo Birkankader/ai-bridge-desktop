@@ -320,6 +320,7 @@ impl Reserve {
         let later = super::delegation::definitions()
             .into_iter()
             .chain(resource_definitions())
+            .chain(super::memory::definitions())
             .collect::<Vec<_>>();
         Self {
             tools: later.len(),

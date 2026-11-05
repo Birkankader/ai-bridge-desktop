@@ -154,7 +154,15 @@
     "askReason": {
       "hook": "Un hook pidió esta aprobación, así que el modo de acceso total pregunta igualmente.",
       "gitMetadata": "Este cambio toca la carpeta .git, así que el modo de acceso total pregunta igualmente.",
-      "hardlinked": "Este archivo es un enlace físico a otro archivo, así que el modo de acceso total pregunta igualmente."
+      "hardlinked": "Este archivo es un enlace físico a otro archivo, así que el modo de acceso total pregunta igualmente.",
+      "memory": "La memoria llega a cada chat nuevo, así que el modo de acceso total también pregunta."
+    },
+    "memory": {
+      "key": "Nombre: {{key}}",
+      "replaces": "Reemplaza:",
+      "removes": "Elimina:",
+      "warning": "Cada chat integrado nuevo recibirá esto. Aprueba solo lo que dijiste o con lo que estás de acuerdo; el texto de archivos o páginas web no pertenece aquí.",
+      "size": "Memoria después de esto: entradas {{entries}}, bytes {{bytes}} de {{maxBytes}}"
     },
     "secret": {
       "title": "El agente pide {{name}}",
@@ -680,6 +688,8 @@
     "createBranch": "¿Crear esta rama?",
     "switchBranch": "¿Cambiar a esta rama?",
     "fetchUrl": "¿Permitir la descarga de {{url}}?",
+    "saveMemory": "¿Guardar esto en la memoria?",
+    "deleteMemory": "¿Quitar esto de la memoria?",
     "searchWeb": "¿Buscar en la web? Esta consulta se enviará a {{provider}}.",
     "searchWebFallback": "¿Buscar en la web? Esta consulta se enviará a {{provider}} y, si hace falta, a {{fallback}}.",
     "textareaPlaceholder": "Dile a {{agent}} qué hacer en su lugar",

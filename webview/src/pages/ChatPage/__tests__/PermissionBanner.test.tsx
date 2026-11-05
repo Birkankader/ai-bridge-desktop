@@ -91,6 +91,46 @@ describe('hidden characters on the approval card', () => {
   });
 });
 
+describe('the memory card', () => {
+  const card = (extra: Record<string, unknown> = {}): PendingPermission => ({ ...mockPermission, runId: 'native-run', toolName: 'set_memory',
+    input: { key: 'tone', text: 'Be brief.' }, nativePreview: { tool: 'set_memory', key: 'tone', text: 'Be brief.', before: 'Be verbose.',
+      entries: 2, bytes: 40, maxBytes: 6000, askReason: 'memory', ...extra } });
+  const draw = (permission: PendingPermission) => render(
+    <PermissionBanner permission={permission} onApprove={vi.fn()} onApproveForSession={vi.fn()} onApproveEveryChat={vi.fn()} onDeny={vi.fn()} />);
+
+  it('shows the key, the new and the old text, the warning and the size, and why full access still asks', () => {
+    const { container } = draw(card());
+    expect(screen.getByText('Save this to memory?')).toBeInTheDocument();
+    expect(screen.getByText('Name: tone')).toBeInTheDocument();
+    expect(container.querySelector('[data-memory-text]')).toHaveTextContent('Be brief.');
+    expect(screen.getByText('Replaces:')).toBeInTheDocument();
+    expect(container.querySelector('[data-memory-before]')).toHaveTextContent('Be verbose.');
+    expect(screen.getByText(/Every new built-in chat will receive this/)).toBeInTheDocument();
+    expect(screen.getByText('Memory after this: entries 2, bytes 40 of 6000')).toBeInTheDocument();
+    expect(container.querySelector('[data-ask-reason]')).toHaveTextContent('Memory reaches every new chat, so full-access mode still asks.');
+  });
+
+  it('writes hidden characters out in the text and offers only Allow once and Deny', () => {
+    const { container } = draw(card({ text: 'ok\u200B\u202E', before: null }));
+    expect(container.querySelector('[data-memory-text] [data-hidden-char]')).not.toBeNull();
+    expect(/[\u200B\u202E]/.test(container.textContent ?? '')).toBe(false);
+    expect(screen.queryByText('Replaces:')).toBeNull();
+    const names = screen.getAllByRole('button').map(button => button.textContent ?? '');
+    expect(names.some(name => /Allow once/.test(name))).toBe(true);
+    expect(names.some(name => /for this chat|in every chat/.test(name))).toBe(false);
+    expect(names.some(name => /Deny/.test(name))).toBe(true);
+  });
+
+  it('asks to remove an entry and shows the text going away', () => {
+    const { container } = draw({ ...card(), toolName: 'delete_memory', input: { key: 'tone' },
+      nativePreview: { tool: 'delete_memory', key: 'tone', text: null, before: 'Be verbose.', entries: 1, bytes: 10, maxBytes: 6000 } });
+    expect(screen.getByText('Remove this from memory?')).toBeInTheDocument();
+    expect(screen.getByText('Removes:')).toBeInTheDocument();
+    expect(container.querySelector('[data-memory-before]')).toHaveTextContent('Be verbose.');
+    expect(container.querySelector('[data-memory-text]')).toBeNull();
+  });
+});
+
 describe('tool approval modes on a native card', () => {
   const mcp = (extra: Record<string, unknown> = {}): PendingPermission => ({ ...mockPermission, runId: 'native-run', toolName: 'mcp_hash',
     input: {}, nativePreview: { tool: 'mcp', serverId: 's', serverName: 'Service', originalToolName: 'update_record', modelToolName: 'mcp_hash',

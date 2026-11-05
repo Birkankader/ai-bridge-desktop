@@ -164,6 +164,11 @@ function titleParts(toolName: string, input: Record<string, unknown>, workingDir
       return { key: 'permissionBanner.createBranch', values: {}, file: '', fullPath: '' };
     case 'git_switch':
       return { key: 'permissionBanner.switchBranch', values: {}, file: '', fullPath: '' };
+    // Memory reaches every new chat, so its card has no "for this chat" answer (see sessionGrantEligible).
+    case 'set_memory':
+      return { key: 'permissionBanner.saveMemory', values: {}, file: '', fullPath: '' };
+    case 'delete_memory':
+      return { key: 'permissionBanner.deleteMemory', values: {}, file: '', fullPath: '' };
     case 'Bash':
     case 'run_command':
       return { key: 'permissionBanner.runCommand', values: {}, file: '', fullPath: '' };

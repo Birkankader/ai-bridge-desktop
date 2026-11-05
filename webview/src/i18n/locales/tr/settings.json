@@ -915,6 +915,22 @@
     "cacheShare": "Önbellek payı",
     "notReported": "Bildirilmedi"
   },
+  "memory": {
+    "title": "Hafıza",
+    "description": "Yerleşik ajanın sohbetler arasında tuttuğu bilgiler ve tercihler. Ajan her değişiklikten önce sorar.",
+    "enabled": "Hafızayı kullan",
+    "usage": "Kayıtlar: {{entries}} / {{maxEntries}} · bayt: {{bytes}} / {{maxBytes}}",
+    "empty": "Henüz bir şey kaydedilmedi. Ajandan bir şeyi hatırlamasını isteyin ya da bir kayıt ekleyin.",
+    "add": "Kayıt ekle",
+    "key": "Ad",
+    "text": "Metin",
+    "delete": "Sil",
+    "fromChat": "Bir sohbetten kaydedildi",
+    "offNote": "Kapalı: sohbetlere hiçbir şey eklenmez ve ajan kaydedemez.",
+    "save": "Ekle",
+    "cancel": "Vazgeç",
+    "changed": "Değiştirildi {{date}}"
+  },
   "teams": {
     "title": "Ekip şablonları",
     "description": "Bir mesajın ataç menüsünden seçilen ajanlar, aynı anda görev sayısı ve plan iskeleti. Şablon yetki vermez.",

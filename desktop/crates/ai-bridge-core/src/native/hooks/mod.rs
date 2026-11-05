@@ -231,11 +231,13 @@ impl Hooks {
     fn view_locked(&self) -> Value {
         // Not `ToolExecutor::definitions()` alone: the root run adds delegation and the MCP
         // catalogues add the two resource tools, and a matcher can name all five. Take the
-        // names from those same texts rather than keeping a second list here.
+        // names from those same texts rather than keeping a second list here. Memory's two are
+        // offered to a root run while memory is on, and a matcher can name them.
         let sources = [
             crate::native::tools::ToolExecutor::definitions(),
             crate::native::delegation::definitions(),
             crate::native::mcp::resource_definitions(),
+            crate::native::memory::definitions(),
         ];
         let tools = sources
             .iter()

@@ -154,7 +154,15 @@
     "askReason": {
       "hook": "Bu onayı bir hook istedi, bu yüzden tam erişim kipi yine de soruyor.",
       "gitMetadata": "Bu değişiklik .git klasörüne dokunuyor, bu yüzden tam erişim kipi yine de soruyor.",
-      "hardlinked": "Bu dosya başka bir dosyaya sabit bağlantı, bu yüzden tam erişim kipi yine de soruyor."
+      "hardlinked": "Bu dosya başka bir dosyaya sabit bağlantı, bu yüzden tam erişim kipi yine de soruyor.",
+      "memory": "Hafıza her yeni sohbete ulaşır, bu yüzden tam erişim modu da sorar."
+    },
+    "memory": {
+      "key": "Ad: {{key}}",
+      "replaces": "Yerine geçer:",
+      "removes": "Kaldırır:",
+      "warning": "Her yeni yerleşik sohbet bunu alacak. Yalnızca söylediğinizi ya da katıldığınızı onaylayın; dosyalardan veya web sayfalarından gelen metin buraya ait değildir.",
+      "size": "Bundan sonra hafıza: kayıt {{entries}}, bayt {{bytes}} / {{maxBytes}}"
     },
     "secret": {
       "title": "Ajan {{name}} istiyor",
@@ -676,6 +684,8 @@
     "createBranch": "Bu dal oluşturulsun mu?",
     "switchBranch": "Bu dala geçilsin mi?",
     "fetchUrl": "{{url}} adresinin getirilmesine izin verilsin mi?",
+    "saveMemory": "Hafızaya kaydedilsin mi?",
+    "deleteMemory": "Hafızadan kaldırılsın mı?",
     "searchWeb": "Web'de arama yapılsın mı? Bu sorgu {{provider}} sunucusuna gönderilecek.",
     "searchWebFallback": "Web'de aransın mı? Bu sorgu {{provider}} sağlayıcısına, gerekirse {{fallback}} sağlayıcısına da gönderilecek.",
     "textareaPlaceholder": "{{agent}} yerine ne yapması gerektiğini yazın",

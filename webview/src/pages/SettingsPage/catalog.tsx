@@ -52,6 +52,7 @@ import { CommandsPanel } from './Behaviour/CommandsPanel';
 import { SkillsPanel } from './Behaviour/SkillsPanel';
 import { AgentsPanel } from './Behaviour/AgentsPanel';
 import { TeamTemplatesPanel } from './Behaviour/TeamTemplatesPanel';
+import { MemoryPanel } from './Behaviour/MemoryPanel';
 import { HooksPanel } from './Behaviour/HooksPanel';
 import { PluginsPanel } from './Behaviour/PluginsPanel';
 import { ShortcutsPanel } from './Behaviour/ShortcutsPanel';
@@ -335,6 +336,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'teams', category: 'commands', kind: 'panel', component: TeamTemplatesPanel,
     label: 'teams.title', description: 'teams.description',
     keywords: 'ekip ekipler takım şablon şablonlar ekip şablonu team teams template templates plan iskelet skeleton propose_task_plan native-team-templates' },
+  { id: 'memory', category: 'commands', kind: 'panel', component: MemoryPanel,
+    label: 'memory.title', description: 'memory.description',
+    keywords: 'hafıza bellek hatırla hatırlat anı memory remember remembered preference tercih set_memory delete_memory native-memory ~/.ai-bridge/native-memory.json' },
 
   // Plugins & hooks: bundles you install, and your own commands at moments of the work.
   { id: 'plugins', category: 'plugins', kind: 'panel', component: PluginsPanel,

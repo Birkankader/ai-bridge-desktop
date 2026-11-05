@@ -915,6 +915,22 @@
     "cacheShare": "Cache share",
     "notReported": "Not reported"
   },
+  "memory": {
+    "title": "Memory",
+    "description": "Facts and preferences the built-in agent keeps across chats. The agent asks before every change.",
+    "enabled": "Use memory",
+    "usage": "Entries: {{entries}} of {{maxEntries}} · bytes: {{bytes}} of {{maxBytes}}",
+    "empty": "Nothing saved yet. Ask the agent to remember something, or add an entry.",
+    "add": "Add an entry",
+    "key": "Name",
+    "text": "Text",
+    "delete": "Delete",
+    "fromChat": "Saved from a chat",
+    "offNote": "Off: nothing is added to chats and the agent cannot save.",
+    "save": "Add",
+    "cancel": "Cancel",
+    "changed": "Changed {{date}}"
+  },
   "teams": {
     "title": "Team templates",
     "description": "Agents, tasks at once and a plan skeleton to pick from a message's attach menu. A template grants nothing.",

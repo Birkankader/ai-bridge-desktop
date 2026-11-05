@@ -141,7 +141,7 @@ describe('settings catalog', () => {
       'computer-use', 'computer-use-full-control', 'web-tools',
       'tool-approvals', 'permission-rules',
     ]);
-    expect(ids(entriesOf('commands'))).toEqual(['commands', 'skills', 'agents', 'teams']);
+    expect(ids(entriesOf('commands'))).toEqual(['commands', 'skills', 'agents', 'teams', 'memory']);
     expect(ids(entriesOf('plugins'))).toEqual(['plugins', 'hooks']);
     expect(ids(entriesOf('shortcuts'))).toEqual(['shortcuts']);
     // A panel brings its own box, so only the rows take a group.

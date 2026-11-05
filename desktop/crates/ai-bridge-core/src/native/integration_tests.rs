@@ -15,6 +15,8 @@ mod delegation_tests;
 mod goal_tests;
 #[path = "hooks_tests.rs"]
 mod hooks_tests;
+#[path = "memory_tests.rs"]
+mod memory_tests;
 #[path = "merge_tests.rs"]
 mod merge_tests;
 #[path = "new_chat_tests.rs"]

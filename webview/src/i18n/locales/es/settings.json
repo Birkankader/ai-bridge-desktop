@@ -915,6 +915,22 @@
     "cacheShare": "Parte de caché",
     "notReported": "No informado"
   },
+  "memory": {
+    "title": "Memoria",
+    "description": "Datos y preferencias que el agente integrado conserva entre chats. El agente pregunta antes de cada cambio.",
+    "enabled": "Usar la memoria",
+    "usage": "Entradas: {{entries}} de {{maxEntries}} · bytes: {{bytes}} de {{maxBytes}}",
+    "empty": "Aún no hay nada guardado. Pide al agente que recuerde algo o añade una entrada.",
+    "add": "Añadir una entrada",
+    "key": "Nombre",
+    "text": "Texto",
+    "delete": "Eliminar",
+    "fromChat": "Guardada desde un chat",
+    "offNote": "Desactivada: no se añade nada a los chats y el agente no puede guardar.",
+    "save": "Añadir",
+    "cancel": "Cancelar",
+    "changed": "Cambiada {{date}}"
+  },
   "teams": {
     "title": "Plantillas de equipo",
     "description": "Agentes, tareas a la vez y un esqueleto de plan para elegir en el menú de adjuntos de un mensaje. Una plantilla no concede nada.",

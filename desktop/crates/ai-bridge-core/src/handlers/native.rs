@@ -499,6 +499,62 @@ pub(super) async fn delete_team_template(ctx: Ctx, request: Envelope) -> Handler
     answer(&ctx, &request, result);
     Ok(())
 }
+/// The built-in agent's global memory. Never reads a project.
+pub(super) async fn get_memory(ctx: Ctx, request: Envelope) -> HandlerResult {
+    answer(&ctx, &request, Ok(ctx.services.native.memory.view()));
+    Ok(())
+}
+/// Turn memory on or off. Like the entry changes below, this is the one action that replaces a file
+/// this version could not read, keeping its bytes aside.
+pub(super) async fn update_memory(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = match request
+        .payload
+        .as_ref()
+        .and_then(|p| p["enabled"].as_bool())
+    {
+        Some(enabled) => ctx.services.native.memory.update_enabled(enabled),
+        None => Err("enabled is required".into()),
+    };
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// An entry the user typed. The agent's own saves go through `set_memory` and its approval card.
+pub(super) async fn create_memory_entry(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = match (
+        request.payload_non_empty_str("key"),
+        request.payload_non_empty_str("text"),
+    ) {
+        (Some(key), Some(text)) => ctx
+            .services
+            .native
+            .memory
+            .create_entry(key, text, "settings", None),
+        (None, _) => Err("key is required".into()),
+        (_, None) => Err("text is required".into()),
+    };
+    answer(&ctx, &request, result);
+    Ok(())
+}
+pub(super) async fn update_memory_entry(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = match (
+        request.payload_non_empty_str("key"),
+        request.payload_non_empty_str("text"),
+    ) {
+        (Some(key), Some(text)) => ctx.services.native.memory.update_entry(key, text),
+        (None, _) => Err("key is required".into()),
+        (_, None) => Err("text is required".into()),
+    };
+    answer(&ctx, &request, result);
+    Ok(())
+}
+pub(super) async fn delete_memory_entry(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = match request.payload_non_empty_str("key") {
+        Some(key) => ctx.services.native.memory.delete_entry(key),
+        None => Err("key is required".into()),
+    };
+    answer(&ctx, &request, result);
+    Ok(())
+}
 pub(super) async fn get_web_search(ctx: Ctx, request: Envelope) -> HandlerResult {
     answer(&ctx, &request, Ok(ctx.services.native.web_search.view()));
     Ok(())

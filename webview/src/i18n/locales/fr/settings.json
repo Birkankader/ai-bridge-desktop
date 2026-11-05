@@ -915,6 +915,22 @@
     "cacheShare": "Part du cache",
     "notReported": "Non signalé"
   },
+  "memory": {
+    "title": "Mémoire",
+    "description": "Faits et préférences que l'agent intégré garde d'un chat à l'autre. L'agent demande avant chaque modification.",
+    "enabled": "Utiliser la mémoire",
+    "usage": "Entrées : {{entries}} sur {{maxEntries}} · octets : {{bytes}} sur {{maxBytes}}",
+    "empty": "Rien d'enregistré pour l'instant. Demandez à l'agent de retenir quelque chose, ou ajoutez une entrée.",
+    "add": "Ajouter une entrée",
+    "key": "Nom",
+    "text": "Texte",
+    "delete": "Supprimer",
+    "fromChat": "Enregistrée depuis un chat",
+    "offNote": "Désactivée : rien n'est ajouté aux chats et l'agent ne peut pas enregistrer.",
+    "save": "Ajouter",
+    "cancel": "Annuler",
+    "changed": "Modifiée {{date}}"
+  },
   "teams": {
     "title": "Modèles d'équipe",
     "description": "Agents, tâches simultanées et squelette de plan à choisir dans le menu des pièces jointes d'un message. Un modèle n'accorde rien.",

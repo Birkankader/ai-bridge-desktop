@@ -182,6 +182,15 @@ describe('native steps speak human', () => {
   });
 });
 
+describe('memory steps', () => {
+  it('say what was saved or removed by key, and when it was not', () => {
+    expect(describeNativeToolStep({ tool: native('set_memory', { key: 'tone', text: 'x' }) })).toMatchObject({ sentence: 'saveMemory', target: 'tone' });
+    expect(describeNativeToolStep({ tool: native('set_memory', { key: 'tone' }, { status: 'error' }) }).sentence).toBe('saveMemoryFailed');
+    expect(describeNativeToolStep({ tool: native('delete_memory', { key: 'tone' }) })).toMatchObject({ sentence: 'deleteMemory', target: 'tone' });
+    expect(describeNativeToolStep({ tool: native('delete_memory', { key: 'tone' }, { status: 'error' }) }).sentence).toBe('deleteMemoryFailed');
+  });
+});
+
 describe('projectRelativePath', () => {
   it('is the project-relative path inside the project, "." at its root, and a short hint outside', () => {
     expect(projectRelativePath('C:/work/app/src/a.ts', 'c:\\work\\app')).toBe('src/a.ts');

@@ -21,6 +21,7 @@ mod integration_tests;
 #[cfg(test)]
 mod live_eval_tests;
 pub mod mcp;
+pub mod memory;
 mod merge;
 mod monitor;
 mod new_chat;
@@ -877,6 +878,7 @@ pub struct NativeRuntime {
     pub web_search: web_search::WebSearch,
     pub formatter: formatter::Formatter,
     pub teams: teams::Teams,
+    pub memory: memory::Memory,
     pub mcp: mcp::NativeMcp,
     pub store: store::Store,
     sessions: Arc<LiveSessions>,
@@ -1017,6 +1019,7 @@ impl NativeRuntime {
             web_search: web_search::WebSearch::new(paths),
             formatter: formatter::Formatter::new(paths),
             teams: teams::Teams::new(paths),
+            memory: memory::Memory::new(paths),
             mcp: mcp::NativeMcp::new(paths),
             store: store::Store::new(paths),
             sessions,
@@ -2342,6 +2345,22 @@ impl NativeRuntime {
                     emit(json!({"type":"hook_notice","message":notice}), None)?;
                 }
             }
+            // Memory is the user's, so a delegated child and a console run have no tools for it. A file
+            // that cannot be read is said once per chat, like a broken agent file.
+            if self.headless_policy().is_none() {
+                match self.memory.active_state() {
+                    Ok(true) => clients.snapshot.definitions.extend(memory::definitions()),
+                    Ok(false) => {}
+                    Err(notice) => {
+                        let already = lock(journal).records.iter().any(|record| {
+                            record["event"]["type"] == "hook_notice" && record["event"]["message"] == json!(notice)
+                        });
+                        if !already {
+                            emit(json!({"type":"hook_notice","message":notice}), None)?;
+                        }
+                    }
+                }
+            }
             clients.snapshot.definitions.extend(delegation::definitions_with_agents(&agents));
             if clients.snapshot.definitions.len()>mcp::MAX_TOOLS || json!(clients.snapshot.definitions).to_string().len()>mcp::MAX_CATALOGUE {return Err("Native toolset exceeds catalogue bounds".into());}
             clients.snapshot.seal();
@@ -2538,13 +2557,22 @@ impl NativeRuntime {
                 dirs.sort();
                 dirs
             };
-            let prepared_prompt = prompt::build_with_skills(
+            let mut prepared_prompt = prompt::build_with_skills(
                 &turn.roots,
                 profile.public["model"].as_str().unwrap_or(""),
                 &touched,
                 &skills,
                 command_sandbox,
             );
+            // The user's memory goes in front of the environment message, so it freezes with the
+            // prompt prefix and a change reaches a running chat after its history. A delegated child
+            // and a console run get none, and an unreadable file adds nothing (the notice is above).
+            if run.child.is_none() && self.headless_policy().is_none() {
+                if let Ok(Some(entries)) = self.memory.active_entries() {
+                    let at = prepared_prompt.messages.len() - 1;
+                    prepared_prompt.messages.insert(at, memory::message(&entries));
+                }
+            }
             let prompt_key = PromptKey {
                 rules: prepared_prompt.rules.clone(),
                 skipped: prepared_prompt.skipped.clone(),
@@ -3762,7 +3790,12 @@ impl NativeRuntime {
                         // Hooks can only tighten: a hook's `ask` forces the card below even when a
                         // session grant or a prefix rule would have skipped it.
                         let bypass = run.bypass();
-                        let mut automatic = !context.force_card
+                        // Memory outlives the chat and reaches every new one, so its card is never
+                        // skipped: not by full-access mode, a grant (there is none for it), a prefix
+                        // rule or a console run's `--allowed-tools`.
+                        let always_card = matches!(name, "set_memory" | "delete_memory");
+                        let mut automatic = !always_card
+                            && !context.force_card
                             && policy::may_skip_approval(
                                 session_granted || saved_granted || bypass,
                                 git_metadata,
@@ -3822,6 +3855,7 @@ impl NativeRuntime {
                         // and a command it allows runs without network.
                         let mut allowed_by_command_line = None;
                         if !automatic
+                            && !always_card
                             && !context.force_card
                             && secret_references.is_empty()
                             && policy::may_skip_approval(true, git_metadata, hardlinked)
@@ -3905,11 +3939,15 @@ impl NativeRuntime {
                                 saved: offered_grant.clone(),
                             });
                             if bypass {
-                                preview["askReason"] = json!(policy::bypass_card_reason(
-                                    context.force_card,
-                                    git_metadata,
-                                    hardlinked,
-                                ));
+                                preview["askReason"] = if always_card {
+                                    json!("memory")
+                                } else {
+                                    json!(policy::bypass_card_reason(
+                                        context.force_card,
+                                        git_metadata,
+                                        hardlinked,
+                                    ))
+                                };
                             }
                             // What the card reads of the user's settings travels on the emitted card
                             // only, not in the preview the journal keeps as the action's identity.

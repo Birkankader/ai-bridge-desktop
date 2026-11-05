@@ -915,6 +915,22 @@
     "cacheShare": "Cache-Anteil",
     "notReported": "Nicht gemeldet"
   },
+  "memory": {
+    "title": "Gedächtnis",
+    "description": "Fakten und Vorlieben, die der integrierte Agent über Chats hinweg behält. Der Agent fragt vor jeder Änderung.",
+    "enabled": "Gedächtnis verwenden",
+    "usage": "Einträge: {{entries}} von {{maxEntries}} · Bytes: {{bytes}} von {{maxBytes}}",
+    "empty": "Noch nichts gespeichert. Bitte den Agenten, sich etwas zu merken, oder füge einen Eintrag hinzu.",
+    "add": "Eintrag hinzufügen",
+    "key": "Name",
+    "text": "Text",
+    "delete": "Löschen",
+    "fromChat": "Aus einem Chat gespeichert",
+    "offNote": "Aus: Chats erhalten nichts davon und der Agent kann nichts speichern.",
+    "save": "Hinzufügen",
+    "cancel": "Abbrechen",
+    "changed": "Geändert {{date}}"
+  },
   "teams": {
     "title": "Teamvorlagen",
     "description": "Agenten, gleichzeitige Aufgaben und ein Plangerüst zur Auswahl im Anhangmenü einer Nachricht. Eine Vorlage gewährt nichts.",

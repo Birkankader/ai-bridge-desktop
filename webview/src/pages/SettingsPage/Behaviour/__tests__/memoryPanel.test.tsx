@@ -1,0 +1,91 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MessageType, type NativeMemoryView } from '@/shared';
+
+const bridge = vi.hoisted(() => ({ send: vi.fn(), isConnected: true }));
+vi.mock('@/hooks/useBridge', () => ({ useBridge: () => bridge }));
+
+import { MemoryPanel } from '../MemoryPanel';
+
+const view = (over: Partial<NativeMemoryView> = {}): NativeMemoryView => ({
+  enabled: true,
+  entries: [
+    { key: 'tone', text: 'Answer in Turkish.', createdAt: '2026-11-05T09:00:00.000Z', updatedAt: '2026-11-05T09:00:00.000Z', source: 'settings' },
+    { key: 'style', text: 'Short sentences.', createdAt: '2026-11-05T09:00:00.000Z', updatedAt: '2026-11-05T09:00:00.000Z', source: 'chat', sessionId: 's1' },
+  ],
+  bytes: 50,
+  maxBytes: 6000,
+  maxEntries: 40,
+  ...over,
+});
+
+beforeEach(() => {
+  bridge.send.mockReset();
+  bridge.send.mockImplementation(async (type: string, payload: Record<string, unknown>) => {
+    if (type === MessageType.GET_NATIVE_MEMORY) return view();
+    if (type === MessageType.UPDATE_NATIVE_MEMORY) return view({ enabled: payload.enabled as boolean });
+    if (type === MessageType.UPDATE_NATIVE_MEMORY_ENTRY) return view();
+    if (type === MessageType.CREATE_NATIVE_MEMORY_ENTRY) return view();
+    if (type === MessageType.DELETE_NATIVE_MEMORY_ENTRY) return view({ entries: [] });
+    throw new Error(`unexpected ${type}`);
+  });
+});
+
+const row = (key: string) => document.querySelector(`[data-memory-entry="${key}"]`) as HTMLElement;
+
+describe('MemoryPanel', () => {
+  it('lists the entries with their size, and marks one a chat saved', async () => {
+    render(<MemoryPanel />);
+    expect(await screen.findByDisplayValue('Answer in Turkish.')).toBeInTheDocument();
+    expect(screen.getByText('Entries: 2 of 40 · bytes: 50 of 6000')).toBeInTheDocument();
+    expect(within(row('style')).getByText('Saved from a chat')).toBeInTheDocument();
+    expect(within(row('tone')).queryByText('Saved from a chat')).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Use memory' })).toBeChecked();
+  });
+
+  it('turns memory off with the switch', async () => {
+    render(<MemoryPanel />);
+    fireEvent.click(await screen.findByRole('switch', { name: 'Use memory' }));
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_MEMORY, { enabled: false }));
+    expect(await screen.findByText('Off: nothing is added to chats and the agent cannot save.')).toBeInTheDocument();
+  });
+
+  it('saves a changed text when it is left, and nothing when it is not changed', async () => {
+    render(<MemoryPanel />);
+    const input = await screen.findByDisplayValue('Answer in Turkish.');
+    fireEvent.blur(input);
+    expect(bridge.send).not.toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_MEMORY_ENTRY, expect.anything());
+    fireEvent.change(input, { target: { value: 'Answer briefly.' } });
+    fireEvent.blur(input);
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_MEMORY_ENTRY, { key: 'tone', text: 'Answer briefly.' }));
+  });
+
+  it('adds an entry from a form that stays folded until asked for, and deletes one', async () => {
+    render(<MemoryPanel />);
+    await screen.findByDisplayValue('Answer in Turkish.');
+    expect(screen.queryByLabelText('Name')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add an entry' }));
+    const add = screen.getByRole('button', { name: 'Add' });
+    expect(add).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'editor' } });
+    fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'Uses Neovim.' } });
+    fireEvent.click(add);
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.CREATE_NATIVE_MEMORY_ENTRY, { key: 'editor', text: 'Uses Neovim.' }));
+    await waitFor(() => expect(screen.queryByLabelText('Name')).toBeNull());
+
+    fireEvent.click(within(row('tone')).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.DELETE_NATIVE_MEMORY_ENTRY, { key: 'tone' }));
+    expect(await screen.findByText(/Nothing saved yet/)).toBeInTheDocument();
+  });
+
+  it('shows a refused change and the notice of a file that cannot be used', async () => {
+    bridge.send.mockImplementation(async (type: string) => {
+      if (type === MessageType.GET_NATIVE_MEMORY) return view({ enabled: false, entries: [], bytes: 0, notice: 'The memory is not valid, so it is off.' });
+      throw new Error('Memory keeps at most 40 entries. Delete one first.');
+    });
+    render(<MemoryPanel />);
+    expect(await screen.findByRole('status')).toHaveTextContent('The memory is not valid');
+    fireEvent.click(screen.getByRole('switch', { name: 'Use memory' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('at most 40 entries');
+  });
+});

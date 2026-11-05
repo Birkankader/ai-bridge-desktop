@@ -713,6 +713,19 @@ export enum MessageType {
   UPDATE_NATIVE_TEAM_TEMPLATE = 'UPDATE_NATIVE_TEAM_TEMPLATE',
   /** Inbound webview→core: delete the team template with this `id`; answers `{templates}`. */
   DELETE_NATIVE_TEAM_TEMPLATE = 'DELETE_NATIVE_TEAM_TEMPLATE',
+  /**
+   * Inbound webview→core: the built-in agent's global memory (`~/.ai-bridge/native-memory.json`),
+   * `{enabled, entries, bytes, maxBytes, maxEntries, notice?}`. Never reads a project.
+   */
+  GET_NATIVE_MEMORY = 'GET_NATIVE_MEMORY',
+  /** Inbound webview→core: turn memory on or off, `{enabled}`; answers the same view as GET_NATIVE_MEMORY. */
+  UPDATE_NATIVE_MEMORY = 'UPDATE_NATIVE_MEMORY',
+  /** Inbound webview→core: add an entry the user typed, `{key, text}`; refuses a key in use; answers the view. */
+  CREATE_NATIVE_MEMORY_ENTRY = 'CREATE_NATIVE_MEMORY_ENTRY',
+  /** Inbound webview→core: replace the text of the entry with this `key`, `{key, text}`; answers the view. */
+  UPDATE_NATIVE_MEMORY_ENTRY = 'UPDATE_NATIVE_MEMORY_ENTRY',
+  /** Inbound webview→core: delete the entry with this `key`; answers the view. */
+  DELETE_NATIVE_MEMORY_ENTRY = 'DELETE_NATIVE_MEMORY_ENTRY',
   /** Inbound webview→core: list this chat's supervised background processes without starting anything. */
   GET_NATIVE_PROCESSES = 'GET_NATIVE_PROCESSES',
   /** Inbound webview→core: stop one supervised background process of this chat. */

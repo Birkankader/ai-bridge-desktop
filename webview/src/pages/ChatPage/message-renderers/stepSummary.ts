@@ -653,6 +653,18 @@ export function describeNativeToolStep(options: DescribeNativeStepOptions): Step
       return base({ icon: 'checklist', sentence: 'todo', target: '' });
     case 'write_plan':
       return base({ icon: 'checklist', sentence: 'writePlan', target: '' });
+    case 'set_memory':
+      return base({
+        icon: 'checklist',
+        sentence: status === 'error' || status === 'declined' ? 'saveMemoryFailed' : 'saveMemory',
+        target: str(args.key),
+      });
+    case 'delete_memory':
+      return base({
+        icon: 'checklist',
+        sentence: status === 'error' || status === 'declined' ? 'deleteMemoryFailed' : 'deleteMemory',
+        target: str(args.key),
+      });
     case 'report_progress':
       return base({ icon: 'checklist', sentence: 'reportProgress', target: truncate(str(args.doing), 120) });
     case 'merge_task_results': {

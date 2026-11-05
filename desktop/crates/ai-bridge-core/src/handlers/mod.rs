@@ -253,6 +253,20 @@ pub fn register_all(router: &mut Router) {
             MessageType::DELETE_NATIVE_TEAM_TEMPLATE,
             native::delete_team_template,
         )
+        .register(MessageType::GET_NATIVE_MEMORY, native::get_memory)
+        .register(MessageType::UPDATE_NATIVE_MEMORY, native::update_memory)
+        .register(
+            MessageType::CREATE_NATIVE_MEMORY_ENTRY,
+            native::create_memory_entry,
+        )
+        .register(
+            MessageType::UPDATE_NATIVE_MEMORY_ENTRY,
+            native::update_memory_entry,
+        )
+        .register(
+            MessageType::DELETE_NATIVE_MEMORY_ENTRY,
+            native::delete_memory_entry,
+        )
         .register(MessageType::GET_NATIVE_WEB_SEARCH, native::get_web_search)
         .register(
             MessageType::UPDATE_NATIVE_WEB_SEARCH,

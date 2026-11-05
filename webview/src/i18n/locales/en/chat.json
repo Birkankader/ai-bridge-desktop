@@ -154,7 +154,15 @@
     "askReason": {
       "hook": "A hook asked for this approval, so full-access mode still asks.",
       "gitMetadata": "This change touches the .git folder, so full-access mode still asks.",
-      "hardlinked": "This file is a hard link to another file, so full-access mode still asks."
+      "hardlinked": "This file is a hard link to another file, so full-access mode still asks.",
+      "memory": "Memory reaches every new chat, so full-access mode still asks."
+    },
+    "memory": {
+      "key": "Name: {{key}}",
+      "replaces": "Replaces:",
+      "removes": "Removes:",
+      "warning": "Every new built-in chat will receive this. Approve only what you said or agree with; text from files or web pages does not belong here.",
+      "size": "Memory after this: entries {{entries}}, bytes {{bytes}} of {{maxBytes}}"
     },
     "secret": {
       "title": "The agent asks for {{name}}",
@@ -673,6 +681,8 @@
     "createBranch": "Create this branch?",
     "switchBranch": "Switch to this branch?",
     "fetchUrl": "Allow fetching {{url}}?",
+    "saveMemory": "Save this to memory?",
+    "deleteMemory": "Remove this from memory?",
     "searchWeb": "Search the web? This query will be sent to {{provider}}.",
     "searchWebFallback": "Search the web? This query will be sent to {{provider}}, and to {{fallback}} if needed.",
     "textareaPlaceholder": "Tell {{agent}} what to do instead",

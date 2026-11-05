@@ -105,6 +105,9 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
   const gitTool = ['git_add', 'git_commit', 'git_create_branch', 'git_switch'].includes(String(proposal.tool));
   const webFetch = proposal.tool === 'web_fetch';
   const webSearch = proposal.tool === 'web_search';
+  const memoryTool = proposal.tool === 'set_memory' || proposal.tool === 'delete_memory';
+  const memoryText = typeof proposal.text === 'string' ? proposal.text : '';
+  const memoryBefore = typeof proposal.before === 'string' ? proposal.before : '';
   const sandbox = windowsSandbox(proposal.sandbox);
   // The working directory as the reader knows it: relative to the project, and
   // left out entirely when the command runs at the project's own root.
@@ -182,6 +185,19 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
       <p className="text-state-warning-fg">{t('native.webFetchUntrusted')}</p>
     </>}
     {webSearch && <WebSearchPreview proposal={proposal} />}
+    {memoryTool && <>
+      <p className="break-all font-mono" dir="ltr">{t('native.memory.key', { key: escapeHiddenChars(String(proposal.key ?? '')) })}</p>
+      {proposal.tool === 'set_memory'
+        ? <pre data-memory-text className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded border border-border-subtle bg-surface-hover p-2"><VisibleText text={memoryText} /></pre>
+        : null}
+      {memoryBefore !== '' && <>
+        <p className="text-text-secondary">{t(proposal.tool === 'set_memory' ? 'native.memory.replaces' : 'native.memory.removes')}</p>
+        <pre data-memory-before className="max-h-32 overflow-auto whitespace-pre-wrap break-words rounded border border-border-subtle bg-surface-hover p-2 text-text-secondary"><VisibleText text={memoryBefore} /></pre>
+      </>}
+      {proposal.tool === 'set_memory' && <p className="text-state-warning-fg">{t('native.memory.warning')}</p>}
+      {typeof proposal.entries === 'number' && typeof proposal.bytes === 'number' && typeof proposal.maxBytes === 'number'
+        && <p className="text-text-secondary">{t('native.memory.size', { entries: proposal.entries, bytes: proposal.bytes, maxBytes: proposal.maxBytes })}</p>}
+    </>}
     {gitTool && <>
       {proposal.tool === 'git_add' && <>
         <p>{t('native.gitPaths')}</p>

@@ -122,6 +122,8 @@ enum Action {
     /// A read of a file whose name marks it as secret. It changes nothing, but its bytes go to the
     /// model, so it takes the same exact approval as an action; no session grant covers it.
     SecretRead(files::PreparedSecretRead),
+    /// A change of the user's global memory. Always its own card: no mode, grant or rule covers it.
+    Memory(crate::native::memory::PreparedMemory),
 }
 
 impl PreparedAction {
@@ -178,7 +180,7 @@ impl PreparedAction {
     pub fn allowed_in_plan_mode(&self) -> bool {
         matches!(
             &self.action,
-            Action::Fetch(_) | Action::Search(_) | Action::SecretRead(_)
+            Action::Fetch(_) | Action::Search(_) | Action::SecretRead(_) | Action::Memory(_)
         )
     }
 
@@ -191,7 +193,8 @@ impl PreparedAction {
             | Action::Patch(_)
             | Action::SecretRead(_)
             | Action::Fetch(_)
-            | Action::Search(_) => ChildEffect::Edit,
+            | Action::Search(_)
+            | Action::Memory(_) => ChildEffect::Edit,
             Action::Command(_) | Action::Process(_) => ChildEffect::Command,
             Action::Git(_) | Action::TaskApply(_) => ChildEffect::Git,
         }
@@ -308,6 +311,8 @@ impl ToolExecutor {
             "write_plan" => &["content"],
             "read_plan" => &[],
             "read_skill" => &["name"],
+            "set_memory" => &["key", "text"],
+            "delete_memory" => &["key"],
             "ask_user" => &["questions"],
             "offer_new_chat" => &["title"],
             "request_secret" => &["name", "reason"],
@@ -335,6 +340,17 @@ impl ToolExecutor {
             return crate::native::skills::Skills::at(&context.skills_dir)
                 .read(args["name"].as_str().unwrap_or(""))
                 .map(PreparedTool::ReadOnly);
+        }
+        // The user's memory changes only after an exact card of its own. Plan mode reaches this too:
+        // it touches nothing in the workspace, and a preference the user states may still be saved.
+        if matches!(name, "set_memory" | "delete_memory") {
+            let data_dir = context
+                .data_dir
+                .as_deref()
+                .ok_or("Memory is not available here")?;
+            let prepared =
+                crate::native::memory::prepare(data_dir, name, args, &context.session_id)?;
+            return Self::finish(context, roots, Action::Memory(prepared));
         }
         // These act on the chat's live supervisor and the journal, so the native
         // runtime executes them directly; there is nothing to prepare or approve.
@@ -457,6 +473,7 @@ impl ToolExecutor {
             Action::Search(search) => search.summary(),
             Action::TaskApply(apply) => apply.summary(),
             Action::SecretRead(read) => read.summary(),
+            Action::Memory(memory) => memory.summary(),
         };
         summary["proposalId"] = json!(uuid::Uuid::new_v4().to_string());
         summary["sessionId"] = json!(context.session_id);
@@ -505,6 +522,15 @@ impl ToolExecutor {
             Action::Search(search) => web_search::execute(context, search).await,
             Action::TaskApply(apply) => {
                 crate::native::apply::execute(context, &action.roots, apply).await
+            }
+            Action::Memory(memory) => {
+                let dir = context
+                    .data_dir
+                    .clone()
+                    .ok_or("Memory is not available here")?;
+                tokio::task::spawn_blocking(move || memory.execute(&dir))
+                    .await
+                    .map_err(|e| e.to_string())?
             }
             Action::SecretRead(read) => {
                 let context = context.clone();

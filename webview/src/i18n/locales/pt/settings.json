@@ -915,6 +915,22 @@
     "cacheShare": "Parte do cache",
     "notReported": "Não informado"
   },
+  "memory": {
+    "title": "Memória",
+    "description": "Fatos e preferências que o agente integrado guarda entre conversas. O agente pergunta antes de cada mudança.",
+    "enabled": "Usar a memória",
+    "usage": "Entradas: {{entries}} de {{maxEntries}} · bytes: {{bytes}} de {{maxBytes}}",
+    "empty": "Nada salvo ainda. Peça ao agente para lembrar de algo ou adicione uma entrada.",
+    "add": "Adicionar uma entrada",
+    "key": "Nome",
+    "text": "Texto",
+    "delete": "Excluir",
+    "fromChat": "Salva de uma conversa",
+    "offNote": "Desativada: nada é adicionado às conversas e o agente não pode salvar.",
+    "save": "Adicionar",
+    "cancel": "Cancelar",
+    "changed": "Alterada {{date}}"
+  },
   "teams": {
     "title": "Modelos de equipe",
     "description": "Agentes, tarefas ao mesmo tempo e um esqueleto de plano para escolher no menu de anexos de uma mensagem. Um modelo não concede nada.",
