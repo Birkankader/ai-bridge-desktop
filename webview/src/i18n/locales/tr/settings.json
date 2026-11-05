@@ -106,15 +106,45 @@
   },
   "webSearch": {
     "title": "Web araması",
-    "description": "Yerleşik aracı, burada seçilen sağlayıcı üzerinden web'de arama yapabilir. Her arama önce size sorguyu gösterir.",
+    "description": "Yerleşik aracı, burada seçilen servisler üzerinden web'de arar ve en üstteki sayfaları okur. Her arama önce size sorguyu gösterir.",
     "provider": "Sağlayıcı",
     "providerDescription": "Anahtar yoksa aramalar {{provider}} paylaşımlı ücretsiz katmanını kullanır; bu katmanın sınırları vardır.",
+    "providerSerperDescription": "Serper üzerinden Google sonuçları. Anahtar gerekir.",
+    "providerSearxngDescription": "Aşağıdaki adresteki kendi SearXNG sunucunuz.",
     "providerOffDescription": "Web araması kapalı: yerleşik aracının web_search aracı yok.",
-    "providerExa": "Exa",
-    "providerTavily": "Tavily",
-    "providerOff": "Kapalı",
-    "key": "API anahtarı (isteğe bağlı)",
-    "keyDescription": "Anahtar bir daha gösterilmez.",
+    "providers": {
+      "exa": "Exa",
+      "tavily": "Tavily",
+      "searxng": "SearXNG",
+      "serper": "Serper (Google)",
+      "off": "Kapalı"
+    },
+    "fallback": "Yedek sağlayıcı",
+    "fallbackDescription": "Sağlayıcı başarısız olduğunda ya da sonuç bulamadığında denenir.",
+    "fallbackNone": "Yok",
+    "scraper": "Sayfa okuma",
+    "scraperDescription": "En üstteki sonuç sayfalarının nasıl okunacağı.",
+    "scrapers": {
+      "builtin": "Yerleşik (bu bilgisayar)",
+      "firecrawl": "Firecrawl",
+      "tavily": "Tavily Extract",
+      "serper": "Serper Scrape",
+      "off": "Kapalı (yalnızca özetler)"
+    },
+    "reranker": "Sıralama",
+    "rerankerDescription": "Okunan sayfaların bölümlerinin sorguya göre nasıl sıralanacağı.",
+    "rerankers": {
+      "local": "Yerel (BM25)",
+      "jina": "Jina",
+      "cohere": "Cohere",
+      "off": "Kapalı (ilk bölümler)"
+    },
+    "searxngUrl": "SearXNG adresi",
+    "searxngUrlDescription": "JSON çıktısı açık olan kendi sunucunuz.",
+    "serviceKey": "{{service}} API anahtarı",
+    "keyOptional": "İsteğe bağlı. Anahtar bir daha gösterilmez.",
+    "keyRequired": "Gerekli. Anahtar bir daha gösterilmez.",
+    "keyNeeded": "{{service}} için anahtar gerekir; anahtar eklenene kadar kullanılmaz.",
     "keyStored": "Anahtar tanımlı",
     "keyMissing": "Anahtar tanımlı değil",
     "clearKey": "Anahtarı sil",
@@ -125,10 +155,10 @@
       "unknown": "Kimlik bilgisi deposu okunamadı; yeni bir anahtarın nerede saklanacağı bilinmiyor."
     },
     "test": "Aramayı test et",
-    "testDescription": "Yalnızca tıkladığınızda sabit ve zararsız bir arama (\"ai bridge test\") çalıştırır.",
+    "testDescription": "Yalnızca tıkladığınızda sabit ve zararsız bir aramayı (\"ai bridge test\") tüm adımlarıyla çalıştırır.",
     "testing": "Test ediliyor…",
-    "testResults_one": "{{count}} sonuç döndü.",
-    "testResults_other": "{{count}} sonuç döndü."
+    "testOutcome_one": "{{provider}}: {{count}} sonuç, {{pages}} sayfa okundu.",
+    "testOutcome_other": "{{provider}}: {{count}} sonuç, {{pages}} sayfa okundu."
   },
   "native": {
     "signIn": {

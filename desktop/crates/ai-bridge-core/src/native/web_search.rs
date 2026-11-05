@@ -1,49 +1,205 @@
-//! Where `web_search` sends its query, and the optional key it sends with it.
+//! Where `web_search` sends its query, how it reads the result pages and how it ranks what it read,
+//! with the optional keys each service needs.
 //!
-//! The provider choice is global and lives in `native-web-search.json`; it is never read from a
-//! project. A missing file means Exa, so search works on a clean install without a key. A file that
-//! cannot be read or names anything this version does not know means off and one notice, never a
-//! guess, and it is not rewritten until the user chooses.
+//! The choice is global and lives in `native-web-search.json`; it is never read from a project. A
+//! missing file means Exa with the built-in page reader and the local ranker, so search works on a
+//! clean install without a key. A file that cannot be read or names anything this version does not
+//! know means off and one notice, never a guess, and it is not rewritten until the user chooses.
 //!
-//! A key belongs to one provider. It is written to the host's secret store when there is one, and
-//! otherwise to the `keys` object of the same file (mode 0600 on Unix). Neither the public view
-//! nor the tool approval ever carries the key itself.
+//! The file holds `provider` (`serper`, `exa`, `tavily`, `searxng` or `off`), an optional
+//! `fallback` provider tried when the first one fails or finds nothing, `scraper` (`builtin`,
+//! `firecrawl`, `tavily`, `serper` or `off`; absent means `builtin`), `reranker` (`local`, `jina`,
+//! `cohere` or `off`; absent means `local`) and `searxngUrl`, the user's own SearXNG address. An
+//! older file with only `provider` reads exactly as it did.
+//!
+//! A key belongs to one service. It is written to the host's secret store when there is one, under
+//! `ai-bridge/web-search/<service>`, and otherwise to the `keys` object of the same file (mode 0600
+//! on Unix). Neither the public view nor the tool approval ever carries a key itself.
 
 use crate::credential_store::{check_blob, CredentialStore, CredentialStoreKind};
 use crate::Paths;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-/// A closed list. There is no user-supplied endpoint and no provider the core does not name.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A closed list. The one user-supplied address is SearXNG's, which is the user's own instance.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Provider {
+    Serper,
     Exa,
     Tavily,
+    Searxng,
 }
 
 impl Provider {
+    pub const ALL: [Provider; 4] = [Self::Serper, Self::Exa, Self::Tavily, Self::Searxng];
+
     pub fn id(self) -> &'static str {
         match self {
+            Self::Serper => "serper",
             Self::Exa => "exa",
             Self::Tavily => "tavily",
+            Self::Searxng => "searxng",
         }
     }
 
     /// The name the approval card says; a brand name is not translated.
     pub fn name(self) -> &'static str {
         match self {
+            Self::Serper => "Serper",
             Self::Exa => "Exa",
             Self::Tavily => "Tavily",
+            Self::Searxng => "SearXNG",
         }
     }
 
     pub fn parse(value: &str) -> Option<Self> {
-        match value {
-            "exa" => Some(Self::Exa),
-            "tavily" => Some(Self::Tavily),
-            _ => None,
+        Self::ALL
+            .into_iter()
+            .find(|provider| provider.id() == value)
+    }
+
+    pub fn service(self) -> Service {
+        match self {
+            Self::Serper => Service::Serper,
+            Self::Exa => Service::Exa,
+            Self::Tavily => Service::Tavily,
+            Self::Searxng => Service::Searxng,
         }
+    }
+}
+
+/// How the result pages are read. `Builtin` fetches each page directly from this computer with the
+/// same checks as `web_fetch`; the others send the page address to that service.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scraper {
+    Builtin,
+    Firecrawl,
+    Tavily,
+    Serper,
+    Off,
+}
+
+impl Scraper {
+    pub const ALL: [Scraper; 5] = [
+        Self::Builtin,
+        Self::Firecrawl,
+        Self::Tavily,
+        Self::Serper,
+        Self::Off,
+    ];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Builtin => "builtin",
+            Self::Firecrawl => "firecrawl",
+            Self::Tavily => "tavily",
+            Self::Serper => "serper",
+            Self::Off => "off",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|scraper| scraper.id() == value)
+    }
+
+    /// The service whose key this reader needs; the built-in reader and off need none.
+    pub fn service(self) -> Option<Service> {
+        match self {
+            Self::Firecrawl => Some(Service::Firecrawl),
+            Self::Tavily => Some(Service::Tavily),
+            Self::Serper => Some(Service::Serper),
+            Self::Builtin | Self::Off => None,
+        }
+    }
+}
+
+/// How the read pages are cut down to the passages that answer the query.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reranker {
+    Local,
+    Jina,
+    Cohere,
+    Off,
+}
+
+impl Reranker {
+    pub const ALL: [Reranker; 4] = [Self::Local, Self::Jina, Self::Cohere, Self::Off];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::Jina => "jina",
+            Self::Cohere => "cohere",
+            Self::Off => "off",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|reranker| reranker.id() == value)
+    }
+
+    pub fn service(self) -> Option<Service> {
+        match self {
+            Self::Jina => Some(Service::Jina),
+            Self::Cohere => Some(Service::Cohere),
+            Self::Local | Self::Off => None,
+        }
+    }
+}
+
+/// Everything that can hold a key. One key per service, whichever role uses it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Service {
+    Serper,
+    Exa,
+    Tavily,
+    Searxng,
+    Firecrawl,
+    Jina,
+    Cohere,
+}
+
+impl Service {
+    pub const ALL: [Service; 7] = [
+        Self::Serper,
+        Self::Exa,
+        Self::Tavily,
+        Self::Searxng,
+        Self::Firecrawl,
+        Self::Jina,
+        Self::Cohere,
+    ];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Serper => "serper",
+            Self::Exa => "exa",
+            Self::Tavily => "tavily",
+            Self::Searxng => "searxng",
+            Self::Firecrawl => "firecrawl",
+            Self::Jina => "jina",
+            Self::Cohere => "cohere",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Serper => "Serper",
+            Self::Exa => "Exa",
+            Self::Tavily => "Tavily",
+            Self::Searxng => "SearXNG",
+            Self::Firecrawl => "Firecrawl",
+            Self::Jina => "Jina",
+            Self::Cohere => "Cohere",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|service| service.id() == value)
     }
 }
 
@@ -54,6 +210,13 @@ pub struct Endpoints {
     pub exa_mcp: String,
     pub exa_search: String,
     pub tavily_search: String,
+    pub tavily_extract: String,
+    pub serper_search: String,
+    pub serper_news: String,
+    pub serper_scrape: String,
+    pub firecrawl_scrape: String,
+    pub jina_rerank: String,
+    pub cohere_rerank: String,
 }
 
 impl Default for Endpoints {
@@ -62,34 +225,122 @@ impl Default for Endpoints {
             exa_mcp: "https://mcp.exa.ai/mcp".into(),
             exa_search: "https://api.exa.ai/search".into(),
             tavily_search: "https://api.tavily.com/search".into(),
+            tavily_extract: "https://api.tavily.com/extract".into(),
+            serper_search: "https://google.serper.dev/search".into(),
+            serper_news: "https://google.serper.dev/news".into(),
+            serper_scrape: "https://scrape.serper.dev".into(),
+            firecrawl_scrape: "https://api.firecrawl.dev/v2/scrape".into(),
+            jina_rerank: "https://api.jina.ai/v1/rerank".into(),
+            cohere_rerank: "https://api.cohere.com/v2/rerank".into(),
         }
     }
 }
 
-impl Endpoints {
-    /// The endpoint one provider request goes to. Exa uses its MCP endpoint without a key and its
-    /// REST search endpoint with one.
-    pub fn for_provider(&self, provider: Provider, keyed: bool) -> &str {
-        match provider {
-            Provider::Exa if keyed => &self.exa_search,
-            Provider::Exa => &self.exa_mcp,
-            Provider::Tavily => &self.tavily_search,
-        }
-    }
-}
-
-/// One search the tool may run: the provider, its optional key and where it goes.
+/// Everything one tool call uses: the providers in order, the page reader, the ranker, the keys of
+/// exactly those services and where each request goes.
 #[derive(Clone, Debug)]
 pub struct Search {
     pub provider: Provider,
-    pub key: Option<String>,
+    pub fallback: Option<Provider>,
+    pub scraper: Scraper,
+    pub reranker: Reranker,
+    pub searxng_url: Option<String>,
+    pub keys: BTreeMap<Service, String>,
     pub endpoints: Endpoints,
 }
 
 impl Search {
-    pub fn endpoint(&self) -> &str {
-        self.endpoints
-            .for_provider(self.provider, self.key.is_some())
+    pub fn key(&self, service: Service) -> Option<&str> {
+        self.keys.get(&service).map(String::as_str)
+    }
+
+    /// Why a provider cannot run with the current settings, if it cannot. Serper has no keyless
+    /// mode and SearXNG has no address of its own.
+    pub fn unusable(&self, provider: Provider) -> Option<String> {
+        match provider {
+            Provider::Serper if self.key(Service::Serper).is_none() => {
+                Some("Serper needs an API key in Settings › Agents & models › Web search.".into())
+            }
+            Provider::Searxng if self.searxng_url.is_none() => {
+                Some("SearXNG needs its address in Settings › Agents & models › Web search.".into())
+            }
+            _ => None,
+        }
+    }
+
+    /// The providers this call may use, in order: the chosen one, then the fallback.
+    pub fn providers(&self) -> Vec<Provider> {
+        std::iter::once(self.provider)
+            .chain(self.fallback.filter(|fallback| *fallback != self.provider))
+            .filter(|provider| self.unusable(*provider).is_none())
+            .collect()
+    }
+
+    /// The page reader that actually runs: a service without its key reads nothing remotely, so the
+    /// built-in reader takes its place.
+    pub fn effective_scraper(&self) -> Scraper {
+        match self.scraper.service() {
+            Some(service) if self.key(service).is_none() => Scraper::Builtin,
+            _ => self.scraper,
+        }
+    }
+
+    /// The ranker that actually runs: a service without its key falls back to the local ranker.
+    pub fn effective_reranker(&self) -> Reranker {
+        match self.reranker.service() {
+            Some(service) if self.key(service).is_none() => Reranker::Local,
+            _ => self.reranker,
+        }
+    }
+
+    /// The services this call may contact besides the result pages, in the order they are used,
+    /// each with whether a key goes with it. This is what the approval card names.
+    pub fn services(&self) -> Vec<(Service, bool)> {
+        let mut services: Vec<Service> = self
+            .providers()
+            .into_iter()
+            .map(Provider::service)
+            .collect();
+        services.extend(self.effective_scraper().service());
+        services.extend(self.effective_reranker().service());
+        let mut seen = Vec::new();
+        services.retain(|service| {
+            let fresh = !seen.contains(service);
+            seen.push(*service);
+            fresh
+        });
+        services
+            .into_iter()
+            .map(|service| (service, self.key(service).is_some()))
+            .collect()
+    }
+
+    /// What a "for this chat" approval covers: the providers in order, the reader and the ranker,
+    /// and which of them send a key. Any change is a new approval.
+    pub fn grant_key(&self) -> String {
+        let providers = self
+            .providers()
+            .iter()
+            .map(|provider| provider.id())
+            .collect::<Vec<_>>()
+            .join(">");
+        let keys = self
+            .services()
+            .iter()
+            .filter(|(_, keyed)| *keyed)
+            .map(|(service, _)| service.id())
+            .collect::<Vec<_>>()
+            .join(",");
+        let searxng = if self.providers().contains(&Provider::Searxng) {
+            self.searxng_url.as_deref().unwrap_or("")
+        } else {
+            ""
+        };
+        format!(
+            "{providers}|{}|{}|{keys}|{searxng}",
+            self.effective_scraper().id(),
+            self.effective_reranker().id()
+        )
     }
 }
 
@@ -99,10 +350,41 @@ pub enum Choice {
     On(Provider),
 }
 
+/// The settings as the file states them, after every value was checked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Settings {
+    choice: Choice,
+    fallback: Option<Provider>,
+    scraper: Scraper,
+    reranker: Reranker,
+    searxng_url: Option<String>,
+}
+
 const NOTICE: &str = "native-web-search.json is unreadable or names an unknown provider. Web search is off until you choose a provider.";
 const FILE_NAME: &str = "native-web-search.json";
-/// The secret-store target of one provider's key: app-owned, never a path.
+/// The secret-store target of one service's key: app-owned, never a path.
 const CREDENTIAL_PREFIX: &str = "ai-bridge/web-search/";
+const MAX_URL: usize = 2048;
+
+/// The user's SearXNG address as the file keeps it: http(s), a host, no user name or password, no
+/// query or fragment. A private or local address is allowed; it is the user's own instance.
+pub fn searxng_url(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    if raw.is_empty() || raw.len() > MAX_URL {
+        return None;
+    }
+    let url = url::Url::parse(raw).ok()?;
+    if !matches!(url.scheme(), "http" | "https")
+        || url.host_str().is_none_or(str::is_empty)
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return None;
+    }
+    Some(url.to_string())
+}
 
 pub struct WebSearch {
     path: PathBuf,
@@ -139,8 +421,8 @@ impl WebSearch {
             .is_some_and(|store| store.kind() == CredentialStoreKind::WindowsCredentialManager)
     }
 
-    fn target(provider: Provider) -> String {
-        format!("{CREDENTIAL_PREFIX}{}", provider.id())
+    fn target(service: Service) -> String {
+        format!("{CREDENTIAL_PREFIX}{}", service.id())
     }
 
     /// The file as this version reads it. A missing file is the documented default; anything else
@@ -155,31 +437,25 @@ impl WebSearch {
         }
     }
 
-    fn choose(&self) -> Result<Choice, String> {
-        let value = self.read()?;
-        let provider = value
-            .as_object()
-            .and_then(|object| object.get("provider"))
-            .and_then(Value::as_str)
-            .ok_or_else(|| NOTICE.to_string())?;
-        match provider {
-            "off" => Ok(Choice::Off),
-            other => Provider::parse(other)
-                .map(Choice::On)
-                .ok_or_else(|| NOTICE.to_string()),
-        }
+    /// Every field checked: an unknown value anywhere means off with the notice, never a guess.
+    fn settings(&self) -> Result<Settings, String> {
+        parse_settings(&self.read()?)
     }
 
-    /// The stored key of one provider, when the host's store holds one.
-    fn key(&self, provider: Provider) -> Result<Option<String>, String> {
+    fn choose(&self) -> Result<Choice, String> {
+        self.settings().map(|settings| settings.choice)
+    }
+
+    /// The stored key of one service, when there is one.
+    fn key(&self, service: Service) -> Result<Option<String>, String> {
         if self.store_has_secrets() {
             let store = self.store().ok_or("This host has no secret store")?;
             return store
-                .get(&Self::target(provider))
+                .get(&Self::target(service))
                 .map(|key| key.filter(|key| !key.is_empty()));
         }
         let value = self.read()?;
-        Ok(value["keys"][provider.id()]
+        Ok(value["keys"][service.id()]
             .as_str()
             .filter(|key| !key.is_empty())
             .map(str::to_owned))
@@ -194,55 +470,157 @@ impl WebSearch {
         }
     }
 
-    /// The settings view: the choice, whether a key resolves and where a key lives. Never a key.
+    /// The settings view: the choices, which services hold a key and where keys live. Never a key.
     pub fn view(&self) -> Value {
-        let choice = self.choose();
-        let notice = choice.as_ref().err().cloned();
-        match choice.unwrap_or(Choice::Off) {
-            Choice::Off => json!({
-                "provider":"off",
-                "hasKey":false,
-                "keyLocation":self.location(),
-                "notice":notice,
-            }),
-            Choice::On(provider) => {
-                let key = self.key(provider);
-                let readable = key.is_ok();
-                json!({
-                    "provider":provider.id(),
-                    "hasKey":key.ok().flatten().is_some(),
-                    "keyLocation":if readable { self.location() } else { "unknown" },
-                    "notice":notice,
-                })
+        let settings = self.settings();
+        let notice = settings.as_ref().err().cloned();
+        let settings = settings.unwrap_or(Settings {
+            choice: Choice::Off,
+            fallback: None,
+            scraper: Scraper::Builtin,
+            reranker: Reranker::Local,
+            searxng_url: None,
+        });
+        let mut keys = Map::new();
+        let mut readable = true;
+        for service in Service::ALL {
+            match self.key(service) {
+                Ok(key) => {
+                    keys.insert(service.id().into(), json!(key.is_some()));
+                }
+                Err(_) => {
+                    readable = false;
+                    keys.insert(service.id().into(), json!(false));
+                }
             }
         }
+        let provider = match settings.choice {
+            Choice::Off => "off",
+            Choice::On(provider) => provider.id(),
+        };
+        let has_key = match settings.choice {
+            Choice::Off => false,
+            Choice::On(provider) => keys[provider.service().id()] == true,
+        };
+        json!({
+            "provider":provider,
+            "fallback":settings.fallback.map(Provider::id),
+            "scraper":settings.scraper.id(),
+            "reranker":settings.reranker.id(),
+            "searxngUrl":settings.searxng_url,
+            "keys":keys,
+            "hasKey":has_key,
+            "keyLocation":if readable { self.location() } else { "unknown" },
+            "notice":notice,
+        })
     }
 
-    /// What one tool call uses right now. `None` is off; a store that cannot be read leaves the
-    /// search keyless instead of inventing one.
+    /// What one tool call uses right now. `None` is off; a store that cannot be read leaves that
+    /// service keyless instead of inventing a key.
     pub fn search(&self) -> Option<Search> {
-        let Choice::On(provider) = self.choose().ok()? else {
+        let settings = self.settings().ok()?;
+        let Choice::On(provider) = settings.choice else {
             return None;
         };
+        let fallback = settings.fallback.filter(|fallback| *fallback != provider);
+        // Only the services this call can reach are read from the store.
+        let mut used: Vec<Service> = vec![provider.service()];
+        used.extend(fallback.map(Provider::service));
+        used.extend(settings.scraper.service());
+        used.extend(settings.reranker.service());
+        let keys = used
+            .into_iter()
+            .filter_map(|service| self.key(service).ok().flatten().map(|key| (service, key)))
+            .collect();
         Some(Search {
             provider,
-            key: self.key(provider).ok().flatten(),
+            fallback,
+            scraper: settings.scraper,
+            reranker: settings.reranker,
+            searxng_url: settings.searxng_url,
+            keys,
             endpoints: Endpoints::default(),
         })
     }
 
-    /// Save the user's provider choice. This is the only thing that rewrites a broken file.
-    pub fn update(&self, provider: &str) -> Result<Value, String> {
+    /// Save the user's choices. Any of `provider`, `fallback`, `scraper`, `reranker` and
+    /// `searxngUrl` may be given; the rest stay as they are. This is the only thing that rewrites
+    /// a broken file, which then starts from off.
+    pub fn update(&self, changes: &Value) -> Result<Value, String> {
         let _guard = lock(&self.gate);
-        let chosen = match provider {
-            "off" => Choice::Off,
-            other => Choice::On(Provider::parse(other).ok_or("Unknown web search provider.")?),
-        };
-        // Keys an earlier host kept in the file stay where they are; this action only changes the
-        // provider.
-        let mut body = json!({
-            "provider":match chosen { Choice::Off => "off", Choice::On(provider) => provider.id() }
+        let changes = changes
+            .as_object()
+            .ok_or("The web search settings must be an object.")?;
+        let mut settings = self.settings().unwrap_or(Settings {
+            choice: Choice::Off,
+            fallback: None,
+            scraper: Scraper::Builtin,
+            reranker: Reranker::Local,
+            searxng_url: None,
         });
+        if let Some(value) = changes.get("provider") {
+            settings.choice = match value.as_str() {
+                Some("off") => Choice::Off,
+                Some(other) => {
+                    Choice::On(Provider::parse(other).ok_or("Unknown web search provider.")?)
+                }
+                None => return Err("provider must be a string.".into()),
+            };
+        }
+        if let Some(value) = changes.get("fallback") {
+            settings.fallback = match value {
+                Value::Null => None,
+                Value::String(text) if text == "off" || text.is_empty() => None,
+                Value::String(text) => {
+                    Some(Provider::parse(text).ok_or("Unknown web search fallback provider.")?)
+                }
+                _ => return Err("fallback must be a string or null.".into()),
+            };
+        }
+        if let Some(value) = changes.get("scraper") {
+            settings.scraper = value
+                .as_str()
+                .and_then(Scraper::parse)
+                .ok_or("Unknown web search page reader.")?;
+        }
+        if let Some(value) = changes.get("reranker") {
+            settings.reranker = value
+                .as_str()
+                .and_then(Reranker::parse)
+                .ok_or("Unknown web search ranker.")?;
+        }
+        if let Some(value) = changes.get("searxngUrl") {
+            settings.searxng_url = match value {
+                Value::Null => None,
+                Value::String(text) if text.trim().is_empty() => None,
+                Value::String(text) => Some(searxng_url(text).ok_or(
+                    "The SearXNG address must be an http or https address with no user name, query or fragment.",
+                )?),
+                _ => return Err("searxngUrl must be a string or null.".into()),
+            };
+        }
+        // A fallback equal to the provider would only repeat the same request.
+        if let Choice::On(provider) = settings.choice {
+            if settings.fallback == Some(provider) {
+                settings.fallback = None;
+            }
+        }
+        let mut body = json!({
+            "provider":match settings.choice { Choice::Off => "off", Choice::On(provider) => provider.id() },
+        });
+        if let Some(fallback) = settings.fallback {
+            body["fallback"] = json!(fallback.id());
+        }
+        if settings.scraper != Scraper::Builtin {
+            body["scraper"] = json!(settings.scraper.id());
+        }
+        if settings.reranker != Reranker::Local {
+            body["reranker"] = json!(settings.reranker.id());
+        }
+        if let Some(url) = &settings.searxng_url {
+            body["searxngUrl"] = json!(url);
+        }
+        // Keys an earlier host kept in the file stay where they are; this action changes choices.
         if let Ok(existing) = self.read() {
             if existing["keys"]
                 .as_object()
@@ -255,15 +633,21 @@ impl WebSearch {
         Ok(self.view())
     }
 
-    /// Save or clear the selected provider's key. A store failure is an error and never falls back
-    /// to writing the key to the file.
-    pub fn set_key(&self, secret: Option<&str>) -> Result<Value, String> {
+    /// Save or clear one service's key; with no service named, the chosen provider's. A store
+    /// failure is an error and never falls back to writing the key to the file.
+    pub fn set_key(&self, service: Option<&str>, secret: Option<&str>) -> Result<Value, String> {
         let _guard = lock(&self.gate);
-        let Choice::On(provider) = self
-            .choose()
-            .map_err(|_| "Choose a web search provider before saving a key.".to_string())?
-        else {
-            return Err("Choose a web search provider before saving a key.".into());
+        let service = match service {
+            Some(id) => Service::parse(id).ok_or("Unknown web search service.")?,
+            None => {
+                let Choice::On(provider) = self
+                    .choose()
+                    .map_err(|_| "Choose a web search provider before saving a key.".to_string())?
+                else {
+                    return Err("Choose a web search provider before saving a key.".into());
+                };
+                provider.service()
+            }
         };
         match secret {
             Some(secret) => {
@@ -274,24 +658,24 @@ impl WebSearch {
                 check_blob(secret)?;
                 if self.store_has_secrets() {
                     let store = self.store().ok_or("This host has no secret store")?;
-                    store.set(&Self::target(provider), secret)?;
+                    store.set(&Self::target(service), secret)?;
                 } else {
                     let mut body = self.writable();
                     if !body["keys"].is_object() {
                         body["keys"] = json!({});
                     }
-                    body["keys"][provider.id()] = json!(secret);
+                    body["keys"][service.id()] = json!(secret);
                     self.write(&body)?;
                 }
             }
             None => {
                 if self.store_has_secrets() {
                     let store = self.store().ok_or("This host has no secret store")?;
-                    store.delete(&Self::target(provider))?;
+                    store.delete(&Self::target(service))?;
                 } else {
                     let mut body = self.writable();
                     if let Some(keys) = body["keys"].as_object_mut() {
-                        keys.remove(provider.id());
+                        keys.remove(service.id());
                         if keys.is_empty() {
                             body.as_object_mut().unwrap().remove("keys");
                         }
@@ -307,7 +691,14 @@ impl WebSearch {
     /// this version could not read is discarded (the user's key action is the fresh start).
     fn writable(&self) -> Value {
         match self.read() {
-            Ok(value) if value.is_object() => value,
+            Ok(value) if value.is_object() && parse_settings(&value).is_ok() => value,
+            Ok(value) if value.is_object() => {
+                let mut fresh = json!({"provider":"exa"});
+                if value["keys"].is_object() {
+                    fresh["keys"] = value["keys"].clone();
+                }
+                fresh
+            }
             _ => json!({"provider":"exa"}),
         }
     }
@@ -342,6 +733,49 @@ impl WebSearch {
     }
 }
 
+/// One file's choices. Absent optional fields take their documented defaults; a field that is
+/// present with a value this version does not know is the notice.
+fn parse_settings(value: &Value) -> Result<Settings, String> {
+    let object = value.as_object().ok_or_else(|| NOTICE.to_string())?;
+    let choice = match object.get("provider").and_then(Value::as_str) {
+        Some("off") => Choice::Off,
+        Some(other) => Choice::On(Provider::parse(other).ok_or_else(|| NOTICE.to_string())?),
+        None => return Err(NOTICE.into()),
+    };
+    let fallback = match object.get("fallback") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(text)) if text == "off" => None,
+        Some(Value::String(text)) => Some(Provider::parse(text).ok_or_else(|| NOTICE.to_string())?),
+        Some(_) => return Err(NOTICE.into()),
+    };
+    let scraper = match object.get("scraper") {
+        None | Some(Value::Null) => Scraper::Builtin,
+        Some(value) => value
+            .as_str()
+            .and_then(Scraper::parse)
+            .ok_or_else(|| NOTICE.to_string())?,
+    };
+    let reranker = match object.get("reranker") {
+        None | Some(Value::Null) => Reranker::Local,
+        Some(value) => value
+            .as_str()
+            .and_then(Reranker::parse)
+            .ok_or_else(|| NOTICE.to_string())?,
+    };
+    // An address that is not usable is simply no address: SearXNG then says it needs one.
+    let searxng_url = object
+        .get("searxngUrl")
+        .and_then(Value::as_str)
+        .and_then(searxng_url);
+    Ok(Settings {
+        choice,
+        fallback,
+        scraper,
+        reranker,
+        searxng_url,
+    })
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poison| poison.into_inner())
 }
@@ -351,41 +785,117 @@ mod tests {
     use super::*;
     use crate::credential_store::FakeCredentialStore;
 
+    fn update(search: &WebSearch, provider: &str) -> Value {
+        search.update(&json!({"provider":provider})).unwrap()
+    }
+
     #[test]
     fn a_missing_file_means_exa_and_a_known_choice_round_trips() {
         let dir = tempfile::tempdir().unwrap();
         let search = WebSearch::at(&dir.path().join(FILE_NAME));
         assert_eq!(search.choose().unwrap(), Choice::On(Provider::Exa));
-        assert!(search.search().is_some());
-        let view = search.update("tavily").unwrap();
+        let config = search.search().unwrap();
+        assert_eq!(config.scraper, Scraper::Builtin);
+        assert_eq!(config.reranker, Reranker::Local);
+        assert_eq!(config.fallback, None);
+        let view = update(&search, "tavily");
         assert_eq!(view["provider"], "tavily");
         assert_eq!(view["keyLocation"], "file_private");
+        assert_eq!(view["scraper"], "builtin");
+        assert_eq!(view["reranker"], "local");
         assert_eq!(search.search().unwrap().provider, Provider::Tavily);
-        search.update("off").unwrap();
+        update(&search, "off");
         assert_eq!(search.choose().unwrap(), Choice::Off);
         assert!(search.search().is_none());
+    }
+
+    #[test]
+    fn an_older_file_with_only_a_provider_reads_as_before() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        std::fs::write(&path, r#"{"provider":"tavily","keys":{"tavily":"t"}}"#).unwrap();
+        let config = WebSearch::at(&path).search().unwrap();
+        assert_eq!(config.provider, Provider::Tavily);
+        assert_eq!(config.fallback, None);
+        assert_eq!(config.scraper, Scraper::Builtin);
+        assert_eq!(config.reranker, Reranker::Local);
+        assert_eq!(config.key(Service::Tavily), Some("t"));
     }
 
     #[test]
     fn a_broken_or_unknown_file_is_off_with_a_notice_and_is_not_rewritten() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(FILE_NAME);
-        for body in ["not json", "{\"provider\":\"bing\"}", "{}", "[]"] {
+        for body in [
+            "not json",
+            "{\"provider\":\"bing\"}",
+            "{}",
+            "[]",
+            "{\"provider\":\"exa\",\"fallback\":\"bing\"}",
+            "{\"provider\":\"exa\",\"scraper\":\"curl\"}",
+            "{\"provider\":\"exa\",\"reranker\":\"magic\"}",
+            "{\"provider\":\"exa\",\"fallback\":7}",
+        ] {
             std::fs::write(&path, body).unwrap();
             let search = WebSearch::at(&path);
-            assert_eq!(search.choose().unwrap_err(), NOTICE);
+            assert_eq!(search.choose().unwrap_err(), NOTICE, "{body}");
             let view = search.view();
             assert_eq!(view["provider"], "off");
             assert_eq!(view["notice"], NOTICE);
+            assert!(search.search().is_none());
             // Reading never rewrites: the user's file is exactly as it was.
             assert_eq!(std::fs::read_to_string(&path).unwrap(), body);
         }
         // Only the explicit choice replaces it.
-        WebSearch::at(&path).update("exa").unwrap();
+        update(&WebSearch::at(&path), "exa");
         assert_eq!(
             serde_json::from_str::<Value>(&std::fs::read_to_string(&path).unwrap()).unwrap(),
             json!({"provider":"exa"})
         );
+    }
+
+    #[test]
+    fn every_choice_round_trips_and_defaults_are_not_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        let search = WebSearch::at(&path);
+        let view = search
+            .update(&json!({
+                "provider":"serper",
+                "fallback":"exa",
+                "scraper":"firecrawl",
+                "reranker":"jina",
+                "searxngUrl":"http://127.0.0.1:8888/"
+            }))
+            .unwrap();
+        assert_eq!(view["provider"], "serper");
+        assert_eq!(view["fallback"], "exa");
+        assert_eq!(view["scraper"], "firecrawl");
+        assert_eq!(view["reranker"], "jina");
+        assert_eq!(view["searxngUrl"], "http://127.0.0.1:8888/");
+        // One field at a time leaves the others.
+        search.update(&json!({"scraper":"builtin"})).unwrap();
+        search.update(&json!({"reranker":"local"})).unwrap();
+        search.update(&json!({"searxngUrl":null})).unwrap();
+        let stored: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(stored, json!({"provider":"serper","fallback":"exa"}));
+        // A fallback equal to the provider is dropped.
+        search.update(&json!({"provider":"exa"})).unwrap();
+        assert_eq!(search.view()["fallback"], Value::Null);
+        // Unknown values are refused and change nothing.
+        for bad in [
+            json!({"provider":"bing"}),
+            json!({"fallback":"bing"}),
+            json!({"scraper":"curl"}),
+            json!({"reranker":"magic"}),
+            json!({"searxngUrl":"ftp://example.com"}),
+            json!({"searxngUrl":"https://user:pass@example.com"}),
+            json!({"searxngUrl":"https://example.com/search?q=x"}),
+        ] {
+            let before = std::fs::read_to_string(&path).unwrap();
+            assert!(search.update(&bad).is_err(), "{bad}");
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+        }
     }
 
     #[test]
@@ -396,15 +906,26 @@ mod tests {
         search.set_credential_store(Arc::new(FakeCredentialStore::new(
             CredentialStoreKind::File,
         )));
-        search.update("exa").unwrap();
-        let view = search.set_key(Some("exa-secret")).unwrap();
+        update(&search, "exa");
+        let view = search.set_key(None, Some("exa-secret")).unwrap();
         assert_eq!(view["hasKey"], json!(true));
+        assert_eq!(view["keys"]["exa"], json!(true));
         assert!(!view.to_string().contains("exa-secret"));
         let stored: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(stored["keys"]["exa"], "exa-secret");
-        assert_eq!(search.search().unwrap().key.as_deref(), Some("exa-secret"));
+        assert_eq!(
+            search.search().unwrap().key(Service::Exa),
+            Some("exa-secret")
+        );
+        // A named service gets its own key.
+        let view = search
+            .set_key(Some("firecrawl"), Some("fc-secret"))
+            .unwrap();
+        assert_eq!(view["keys"]["firecrawl"], json!(true));
+        assert!(search.set_key(Some("bing"), Some("x")).is_err());
         // Clearing removes the key and leaves the choice.
-        let view = search.set_key(None).unwrap();
+        search.set_key(Some("firecrawl"), None).unwrap();
+        let view = search.set_key(None, None).unwrap();
         assert_eq!(view["hasKey"], json!(false));
         let stored: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert!(stored.get("keys").is_none());
@@ -420,13 +941,20 @@ mod tests {
             CredentialStoreKind::WindowsCredentialManager,
         ));
         search.set_credential_store(store.clone());
-        search.update("tavily").unwrap();
-        let view = search.set_key(Some("tavily-secret")).unwrap();
+        update(&search, "tavily");
+        let view = search.set_key(None, Some("tavily-secret")).unwrap();
         assert_eq!(view["hasKey"], json!(true));
         assert_eq!(view["keyLocation"], "windows_credential_manager");
         assert_eq!(
             store.stored("ai-bridge/web-search/tavily").as_deref(),
             Some("tavily-secret")
+        );
+        search
+            .set_key(Some("serper"), Some("serper-secret"))
+            .unwrap();
+        assert_eq!(
+            store.stored("ai-bridge/web-search/serper").as_deref(),
+            Some("serper-secret")
         );
         assert!(!std::fs::read_to_string(&path)
             .unwrap()
@@ -435,21 +963,95 @@ mod tests {
         // A refusing store is an error, and the file keeps exactly what it had.
         let before = std::fs::read_to_string(&path).unwrap();
         store.fail("the store is closed");
-        assert!(search.set_key(Some("second-secret")).is_err());
+        assert!(search.set_key(None, Some("second-secret")).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
-        assert!(search.set_key(None).is_err());
+        assert!(search.set_key(None, None).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
     }
 
     #[test]
-    fn one_key_never_reaches_another_provider() {
+    fn one_key_never_reaches_another_service() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(FILE_NAME);
         let search = WebSearch::at(&path);
-        search.update("exa").unwrap();
-        search.set_key(Some("exa-secret")).unwrap();
-        search.update("tavily").unwrap();
+        update(&search, "exa");
+        search.set_key(None, Some("exa-secret")).unwrap();
+        update(&search, "tavily");
         assert_eq!(search.view()["hasKey"], json!(false));
-        assert!(search.search().unwrap().key.is_none());
+        let config = search.search().unwrap();
+        assert!(config.key(Service::Tavily).is_none());
+        // A key of a service this call does not use is not even read.
+        assert!(config.key(Service::Exa).is_none());
+    }
+
+    #[test]
+    fn providers_readers_and_rankers_need_what_they_need() {
+        let base = Search {
+            provider: Provider::Serper,
+            fallback: Some(Provider::Exa),
+            scraper: Scraper::Firecrawl,
+            reranker: Reranker::Cohere,
+            searxng_url: None,
+            keys: BTreeMap::new(),
+            endpoints: Endpoints::default(),
+        };
+        // Serper without a key is skipped; Exa runs keyless; the reader and ranker fall back.
+        assert_eq!(base.providers(), vec![Provider::Exa]);
+        assert_eq!(base.effective_scraper(), Scraper::Builtin);
+        assert_eq!(base.effective_reranker(), Reranker::Local);
+        assert_eq!(base.services(), vec![(Service::Exa, false)]);
+        assert_eq!(base.grant_key(), "exa|builtin|local||");
+
+        let mut keyed = base.clone();
+        keyed.keys.insert(Service::Serper, "s".into());
+        keyed.keys.insert(Service::Firecrawl, "f".into());
+        keyed.keys.insert(Service::Cohere, "c".into());
+        assert_eq!(keyed.providers(), vec![Provider::Serper, Provider::Exa]);
+        assert_eq!(keyed.effective_scraper(), Scraper::Firecrawl);
+        assert_eq!(keyed.effective_reranker(), Reranker::Cohere);
+        assert_eq!(
+            keyed.services(),
+            vec![
+                (Service::Serper, true),
+                (Service::Exa, false),
+                (Service::Firecrawl, true),
+                (Service::Cohere, true)
+            ]
+        );
+        assert_eq!(
+            keyed.grant_key(),
+            "serper>exa|firecrawl|cohere|serper,firecrawl,cohere|"
+        );
+
+        // SearXNG needs its address, and the address is part of the grant.
+        let mut searx = base.clone();
+        searx.provider = Provider::Searxng;
+        searx.fallback = None;
+        assert!(searx.providers().is_empty());
+        searx.searxng_url = Some("http://127.0.0.1:8888/".into());
+        assert_eq!(searx.providers(), vec![Provider::Searxng]);
+        assert!(searx.grant_key().ends_with("|http://127.0.0.1:8888/"));
+    }
+
+    #[test]
+    fn a_searxng_address_is_http_with_a_host_and_nothing_secret() {
+        assert_eq!(
+            searxng_url(" https://search.example.com ").as_deref(),
+            Some("https://search.example.com/")
+        );
+        assert_eq!(
+            searxng_url("http://localhost:8080/searx").as_deref(),
+            Some("http://localhost:8080/searx")
+        );
+        for bad in [
+            "",
+            "search.example.com",
+            "file:///etc/passwd",
+            "https://a:b@example.com",
+            "https://example.com/?format=json",
+            "https://example.com/#x",
+        ] {
+            assert!(searxng_url(bad).is_none(), "{bad}");
+        }
     }
 }

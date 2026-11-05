@@ -106,15 +106,45 @@
   },
   "webSearch": {
     "title": "Búsqueda web",
-    "description": "El agente integrado puede buscar en la web mediante el proveedor elegido aquí. Cada búsqueda te muestra primero la consulta.",
+    "description": "El agente integrado busca en la web y lee las primeras páginas mediante los servicios elegidos aquí. Cada búsqueda te muestra primero la consulta.",
     "provider": "Proveedor",
     "providerDescription": "Sin clave, las búsquedas usan el nivel gratuito compartido de {{provider}}, que tiene límites.",
+    "providerSerperDescription": "Resultados de Google mediante Serper. Necesita una clave.",
+    "providerSearxngDescription": "Tu propia instancia de SearXNG, en la dirección de abajo.",
     "providerOffDescription": "La búsqueda web está desactivada: el agente integrado no tiene la herramienta web_search.",
-    "providerExa": "Exa",
-    "providerTavily": "Tavily",
-    "providerOff": "Desactivada",
-    "key": "Clave de API (opcional)",
-    "keyDescription": "La clave no se vuelve a mostrar.",
+    "providers": {
+      "exa": "Exa",
+      "tavily": "Tavily",
+      "searxng": "SearXNG",
+      "serper": "Serper (Google)",
+      "off": "Desactivada"
+    },
+    "fallback": "Proveedor de respaldo",
+    "fallbackDescription": "Se prueba cuando el proveedor falla o no encuentra nada.",
+    "fallbackNone": "Ninguno",
+    "scraper": "Lectura de páginas",
+    "scraperDescription": "Cómo se leen las primeras páginas de resultados.",
+    "scrapers": {
+      "builtin": "Integrada (este equipo)",
+      "firecrawl": "Firecrawl",
+      "tavily": "Tavily Extract",
+      "serper": "Serper Scrape",
+      "off": "Desactivada (solo fragmentos)"
+    },
+    "reranker": "Clasificación",
+    "rerankerDescription": "Cómo se ordenan los pasajes de las páginas leídas según la consulta.",
+    "rerankers": {
+      "local": "Local (BM25)",
+      "jina": "Jina",
+      "cohere": "Cohere",
+      "off": "Desactivada (primeros pasajes)"
+    },
+    "searxngUrl": "Dirección de SearXNG",
+    "searxngUrlDescription": "Tu propia instancia, con la salida JSON activada.",
+    "serviceKey": "Clave API de {{service}}",
+    "keyOptional": "Opcional. La clave no se vuelve a mostrar.",
+    "keyRequired": "Obligatoria. La clave no se vuelve a mostrar.",
+    "keyNeeded": "{{service}} necesita una clave; hasta tenerla no se usa.",
     "keyStored": "Clave configurada",
     "keyMissing": "Sin clave configurada",
     "clearKey": "Borrar clave",
@@ -125,10 +155,10 @@
       "unknown": "No se pudo leer el almacén de credenciales; se desconoce dónde se guardaría una clave nueva."
     },
     "test": "Probar búsqueda",
-    "testDescription": "Ejecuta una búsqueda fija e inofensiva (\"ai bridge test\") solo al hacer clic.",
+    "testDescription": "Ejecuta una búsqueda fija e inofensiva (\"ai bridge test\") con todos los pasos, solo al hacer clic.",
     "testing": "Probando…",
-    "testResults_one": "Llegó {{count}} resultado.",
-    "testResults_other": "Llegaron {{count}} resultados."
+    "testOutcome_one": "{{provider}}: {{count}} resultado, {{pages}} páginas leídas.",
+    "testOutcome_other": "{{provider}}: {{count}} resultados, {{pages}} páginas leídas."
   },
   "native": {
     "signIn": {

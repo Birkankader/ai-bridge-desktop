@@ -37,6 +37,19 @@ export interface ContextWindowUsage {
   maxOutputTokens: number;
   /** How much of that input the provider served from its cache; absent when it said nothing. */
   cachedPromptTokens?: number;
+  /** What the built-in agent's last request was made of: its token count split by size. */
+  breakdown?: ContextBreakdown;
+  /** How many more turns like the recent ones fit before the chat is summarized; absent when unknown. */
+  turnsLeft?: number;
+}
+
+/** One part of a request, as the core measured it. */
+export type ContextPartId = 'system' | 'rules' | 'tools' | 'summary' | 'dialogue' | 'reasoning' | 'toolOutput';
+
+export interface ContextBreakdown {
+  parts: { id: ContextPartId; tokens: number }[];
+  /** Images in the request: counted, not measured, so their share is spread over the text parts. */
+  images: number;
 }
 
 /** Env API keys found when an auth error happened (AUTH_ERROR_DIAGNOSIS). */

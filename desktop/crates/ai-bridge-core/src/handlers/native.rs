@@ -443,37 +443,44 @@ pub(super) async fn get_web_search(ctx: Ctx, request: Envelope) -> HandlerResult
     answer(&ctx, &request, Ok(ctx.services.native.web_search.view()));
     Ok(())
 }
-/// Save the provider choice (`exa`, `tavily` or `off`). This is the one action that replaces a
+/// Save any of the choices: `provider` (`serper`, `exa`, `tavily`, `searxng` or `off`),
+/// `fallback`, `scraper`, `reranker` and `searxngUrl`. This is the one action that replaces a
 /// settings file this version could not read.
 pub(super) async fn update_web_search(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = async {
-        let provider = request
-            .payload_non_empty_str("provider")
-            .ok_or("provider is required")?;
-        ctx.services.native.web_search.update(provider)
+        let changes = request
+            .payload
+            .as_ref()
+            .filter(|payload| payload.is_object())
+            .ok_or("The web search settings must be an object")?;
+        ctx.services.native.web_search.update(changes)
     }
     .await;
     answer(&ctx, &request, result);
     Ok(())
 }
-/// Save or clear the selected provider's key. A string sets it; null clears it.
+/// Save or clear one service's key (`service`; the chosen provider's when absent). A string sets
+/// it; null clears it.
 pub(super) async fn set_web_search_key(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = (|| {
-        let secret = match request
-            .payload
-            .as_ref()
-            .and_then(|payload| payload.get("apiKey"))
-        {
+        let payload = request.payload.as_ref();
+        let secret = match payload.and_then(|payload| payload.get("apiKey")) {
             Some(Value::String(key)) => Some(key.as_str()),
             Some(Value::Null) | None => None,
             _ => return Err("apiKey must be a string or null".to_owned()),
         };
-        ctx.services.native.web_search.set_key(secret)
+        let service = match payload.and_then(|payload| payload.get("service")) {
+            Some(Value::String(service)) => Some(service.as_str()),
+            Some(Value::Null) | None => None,
+            _ => return Err("service must be a string".to_owned()),
+        };
+        ctx.services.native.web_search.set_key(service, secret)
     })();
     answer(&ctx, &request, result);
     Ok(())
 }
-/// One fixed harmless query, only because the user clicked "Test search".
+/// One fixed harmless query through the whole pipeline, only because the user clicked "Test
+/// search".
 pub(super) async fn test_web_search(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = async {
         let config = ctx
@@ -481,9 +488,10 @@ pub(super) async fn test_web_search(ctx: Ctx, request: Envelope) -> HandlerResul
             .native
             .web_search
             .search()
-            .ok_or("Web search is off in Settings › Model & connection")?;
-        let results = crate::native::tools::web_search::test(&config).await?;
-        Ok(json!({"status":"ok","results":results}))
+            .ok_or("Web search is off in Settings › Agents & models › Web search")?;
+        let mut outcome = crate::native::tools::web_search::test(&config).await?;
+        outcome["status"] = json!("ok");
+        Ok(outcome)
     }
     .await;
     answer(&ctx, &request, result);

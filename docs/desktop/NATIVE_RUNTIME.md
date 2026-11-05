@@ -109,6 +109,7 @@ This differs on purpose from "no made-up catalogue" ([#25](../principle-exceptio
 - **The gateway's image flag changes nothing.** It reaches the webview in `modelCapabilities`, no screen shows it yet, and `imageInput` stays the user's switch.
 - **Request options** are per profile: `reasoningEffort` (`low`, `high`, `max`, or unset; a new profile starts at `high`), `headers` and `extraBody`. Each object is at most 16 KiB. `headers` refuses `authorization`, `x-api-key`, `cookie`, `content-type` and `host`, because the key lives in the credential store and must not end up in this file; header values stay out of journals. `extraBody` refuses `messages`, `tools`, `model` and `stream`; `tool_stream` and `thinking.clear_thinking` go through it. An effort a gateway refuses is cured where it was chosen: Settings or the chat's model picker, choosing Default. Earlier thinking (`reasoning_content`) is always sent back since 2026-11-03 (the `replayReasoning` switch is gone and a stored value is ignored): a 400 or 422 to a request that carries it sends the same request once without it, and `REFUSES_REASONING` keeps that endpoint without it until the app restarts.
 - **Cache share.** The context label shows how much of the last prompt the provider served from its cache (`cachedPromptTokens`), and shows nothing when the provider says nothing about a cache.
+- **Context breakdown and runway.** After each model reply of a turn, `CONTEXT_BUDGET` also carries `breakdown` and `turnsLeft` (`native/context_parts.rs`). `breakdown.parts` lists `system` (the first system message and the late notes), `rules` (the frozen prompt prefix), `tools` (the definitions), `summary` (the compaction summary message), `dialogue`, `reasoning` (`reasoning_content`, absent on `anthropic_messages`) and `toolOutput` (tool calls and results), each with its UTF-8 `bytes` in the request as sent and `tokens`: the provider's `prompt_tokens` split in proportion to bytes, rounded so the rows add up to it exactly. `breakdown.images` counts image blocks, whose bytes are not measured. `turnsLeft` is `(compactAt - (prompt + completion)) / average growth` over the last five finished runs since the last `compaction_committed`, each run sized by its last chat usage, the running run left out; it is absent with fewer than two such runs or no growth. Nothing is stored and no request is made for either; the push at the start of a turn and after a reload carries neither.
 
 ## Validation — 2026-10-28
 
@@ -206,7 +207,7 @@ Plan mode still shrinks the tool list, because MCP servers are not launched in p
 
 The native toolset includes `update_plan`: the model records the complete list of steps (1–20, statuses `pending`, `in_progress`, `done`, at most one in progress), the journal receives a `plan_updated` event and the chat shows the latest plan above the conversation. The plan needs no approval and is not a mutation. In plan mode the card offers **Approve plan and apply**, which switches the conversation to `ask_before_edit`; it never sends a message on the user's behalf.
 
-A native approval can be answered once, denied, or granted for the rest of the running app's conversation. A session grant is exact: one command's shell, working directory, full text, timeout, effective-environment digest and enforced sandbox scope (mode, network policy, canonical read/write roots, read/execute roots and the stable temporary policy); one MCP tool's server id, configuration revision, catalogue revision and original tool name (or one resource's exact server revision, catalogue and URI); one web-search provider (a different provider is a new approval); or all native file edits under the roots that were current when the grant was made, which remain checkpointed and restorable. There are no command prefixes, wildcards or cross-session grants, a newly linked root invalidates the grant, and writes to `.git` are never covered by the edit grant. The generated per-command temporary directory and AppContainer SID are app-owned and are not part of the grant; a changed root, toolchain set, mode or network policy is a new approval. Automatic approvals emit `permission_granted` with the exact preview for audit; deleting the conversation clears its grants. Sampling remains per-request and cannot be granted for a session.
+A native approval can be answered once, denied, or granted for the rest of the running app's conversation. A session grant is exact: one command's shell, working directory, full text, timeout, effective-environment digest and enforced sandbox scope (mode, network policy, canonical read/write roots, read/execute roots and the stable temporary policy); one MCP tool's server id, configuration revision, catalogue revision and original tool name (or one resource's exact server revision, catalogue and URI); one web-search setup (`grantKey`: the providers in order, the page reader, the ranker, the services whose keys are used and the SearXNG address; any change is a new approval); or all native file edits under the roots that were current when the grant was made, which remain checkpointed and restorable. There are no command prefixes, wildcards or cross-session grants, a newly linked root invalidates the grant, and writes to `.git` are never covered by the edit grant. The generated per-command temporary directory and AppContainer SID are app-owned and are not part of the grant; a changed root, toolchain set, mode or network policy is a new approval. Automatic approvals emit `permission_granted` with the exact preview for audit; deleting the conversation clears its grants. Sampling remains per-request and cannot be granted for a session.
 
 ## Context budget and proactive compaction
 
@@ -526,7 +527,7 @@ Source: `94a5a22` plus the W1/W2/W4 change set from [HARNESS_REVIEW_AND_WORK_PLA
 | Kind | State |
 |---|---|
 | Guaranteed | One MCP sampling approval authorizes at most one provider request, including 400, 429, 500 and connection failures; normal chat keeps its bounded retries. Permission, approval and sampling intent are durable before dispatch, and unknown outcomes are never replayed automatically. Journals keep every raw provider/MCP frame and every app-owned envelope. Native chats keep exact file checkpoints, fork, manual/automatic compaction and stop. |
-| Known limits | Windows shell commands are AppContainer-scoped but this is not a virtual machine: Windows' own readable resources, the container's private profile storage and anything granted to all application packages remain reachable, and the user profile toolchain is granted read/execute only as named in the approval. A user may allow network for one exact command, which is reach for that whole process tree, including anything it downloads and runs. User-created command prefix rules only cover one fully resolved simple command bound to their shell, project and environment; anything that chains, redirects or substitutes always asks, a broken rules file disables all rules, and no rule ever starts a background process. Other platforms' shell commands, Windows commands while the user has turned the sandbox off, and all MCP servers are not OS-sandboxed. A worktree is not a security boundary. A commit runs no repository hook, including one the user expected, and is never signed; `git_switch` refuses while uncommitted changes exist; files and branches that need a Git filter are refused (use a terminal); there is no staging of deleted paths outside those listed and no push/reset/rebase/force/config. `web_fetch` reads one text-like public URL, cannot use a proxy, and refuses a host that resolves to any private answer; only IPv6 global unicast (2000::/3, minus Teredo, documentation and 6to4) is eligible. `web_search` sends one query to the chosen provider (Exa or Tavily) with its optional key in a header and no automatic fallback. A fetch or a search from a delegated child is not delivered. A task-result apply and a review revert accept text up to 2 MiB per file and 8 MiB per result; binary changes are neither previewed nor applied. Native search scans journals and does not index attachment contents. The `anthropic_messages` protocol has never been run against the real Anthropic service (only scripted local SSE); model discovery needs a documented list path derived from the endpoint; there is no automatic provider fallback; a chat whose saved profile was deleted refuses to send until a model is picked. Images are opt-in and model-dependent. Background processes are supervised in memory only: at most four per chat, killed on stop chat, delete chat and app quit, never promised to survive a restart, and a Windows AppContainer process cannot be reached over loopback from a normal browser. Nested delegation is not delivered. The live-eval runner needs an external gateway and is observational. The session-list index is a rebuildable cache, not the record. |
+| Known limits | Windows shell commands are AppContainer-scoped but this is not a virtual machine: Windows' own readable resources, the container's private profile storage and anything granted to all application packages remain reachable, and the user profile toolchain is granted read/execute only as named in the approval. A user may allow network for one exact command, which is reach for that whole process tree, including anything it downloads and runs. User-created command prefix rules only cover one fully resolved simple command bound to their shell, project and environment; anything that chains, redirects or substitutes always asks, a broken rules file disables all rules, and no rule ever starts a background process. Other platforms' shell commands, Windows commands while the user has turned the sandbox off, and all MCP servers are not OS-sandboxed. A worktree is not a security boundary. A commit runs no repository hook, including one the user expected, and is never signed; `git_switch` refuses while uncommitted changes exist; files and branches that need a Git filter are refused (use a terminal); there is no staging of deleted paths outside those listed and no push/reset/rebase/force/config. `web_fetch` reads one text-like public URL, cannot use a proxy, and refuses a host that resolves to any private answer; only IPv6 global unicast (2000::/3, minus Teredo, documentation and 6to4) is eligible. `web_search` sends one query to the chosen provider (Serper, Exa, Tavily or the user's SearXNG) and, when the user set one, to a fallback provider; it reads the top five pages from this computer or through the chosen service and ranks their passages locally or through the chosen service, all named on the approval card; keys go in headers only. A fetch or a search from a delegated child is not delivered. A task-result apply and a review revert accept text up to 2 MiB per file and 8 MiB per result; binary changes are neither previewed nor applied. Native search scans journals and does not index attachment contents. The `anthropic_messages` protocol has never been run against the real Anthropic service (only scripted local SSE); model discovery needs a documented list path derived from the endpoint; there is no automatic provider fallback; a chat whose saved profile was deleted refuses to send until a model is picked. Images are opt-in and model-dependent. Background processes are supervised in memory only: at most four per chat, killed on stop chat, delete chat and app quit, never promised to survive a restart, and a Windows AppContainer process cannot be reached over loopback from a normal browser. Nested delegation is not delivered. The live-eval runner needs an external gateway and is observational. The session-list index is a rebuildable cache, not the record. |
 | Proposed, not shipped | The W3 live gateway matrix, W5 project-rule scoping (delivered) and W8 product expansions. W6's long-running processes are delivered as the supervised `start_process` tool; a detached job that survives a restart is not. None of the remaining items is implied by this baseline. |
 
 ### Native and CLI adapters
@@ -732,24 +733,53 @@ and both attributes keep only characters that cannot end the wrapper. The resolv
 injected so the rebinding, redirect-to-127.0.0.1 and hanging-resolver refusals are proven with a fake
 resolver and no network.
 
-**`web_search`.** One query (1–400 characters, trimmed, control characters refused) goes to the
-provider the user chose in Settings › Agents & models, after an approval that shows the query in
-full and the provider by name, and says whether a key is used. Providers are a closed list in the
-core with fixed `https` endpoints; there is no user-supplied URL and no automatic fallback — a rate
-limit asks the user instead of sending the query somewhere else. **Exa without a key** calls its MCP
-endpoint (`POST https://mcp.exa.ai/mcp`, JSON-RPC `tools/call` for `web_search_exa`, `{query,
-numResults: 8}`) and accepts both plain JSON and SSE `data:` lines; the text is split on
-`\n\n---\n\n` and `Title:`, `URL:`, `Published:` and `Highlights:`/`Text:` are read as OpenCode does,
-and a block with no usable `http(s)` URL is skipped. **Exa with a key** calls
-`POST https://api.exa.ai/search` and sends the key in an `x-api-key` header, never in a URL. **Tavily**
-calls `POST https://api.tavily.com/search` with `{query, search_depth:"basic", chunks_per_source:3,
-max_results:8}`, `X-Client-Name: ai-bridge`, and either `X-Tavily-Access-Mode: keyless` or
-`Authorization: Bearer`. The request is bounded to 25 seconds and cancellable through the run; the
-body is bounded to 256 KiB and refused beyond it; redirects are not followed. At most eight results
-come back, each text capped at 1500 characters on a character boundary, and the model reads them
-through the same `<untrusted_web_content>` wrapper `web_fetch` uses. No results is a plain answer, not
-an error. A session grant is the provider id, so switching provider asks again; plan mode allows a
-search after the same approval, and a delegated child never gets the tool.
+**`web_search`.** Since 2026-11-05 the tool follows LibreChat's search pipeline (`@librechat/agents`
+`createSearchTool`: search → scrape → rerank → `formatResultsForLLM`), rewritten in Rust in
+`native/tools/web_search/` (`providers.rs`, `scrape.rs`, `rank.rs`, `format.rs`). The arguments are
+one query (1–400 characters, trimmed, control characters refused) and optional `date` (`h`, `d`, `w`,
+`m`, `y`), `country` (two ASCII letters) and `news`. `prepare` resolves the setup before the card:
+the usable providers in order (primary, then the fallback; Serper without a key and SearXNG without
+an address are left out, and when none is left the call fails with the reason), the effective
+reader and ranker (a service without its key becomes the built-in reader or the local ranker) and
+the services whose keys are used; the card shows all of it and `grantKey` binds a chat grant to it.
+
+*Search.* **Serper** `POST https://google.serper.dev/search` (`x-api-key`, `{q, num:8, tbs:"qdr:<d>",
+gl}`; the answer box, knowledge graph and four related questions are kept as extras). **Exa without a
+key** calls its MCP endpoint (`POST https://mcp.exa.ai/mcp`, JSON-RPC `tools/call` for
+`web_search_exa`, `{query, numResults: 8}`) and accepts both plain JSON and SSE `data:` lines, read as
+OpenCode does; **Exa with a key** calls `POST https://api.exa.ai/search` (`x-api-key`, `type:"auto"`,
+one highlight per URL, `startPublishedDate`, `userLocation`, `category:"news"`). **Tavily** calls
+`POST https://api.tavily.com/search` (`topic`, `time_range`, `X-Client-Name: ai-bridge`, and
+`X-Tavily-Access-Mode: keyless` or `Authorization: Bearer`). **SearXNG** is a `GET <address>/search`
+with `format=json`; its address is the one user-supplied URL (http or https, a host, no user info,
+query or fragment). With `news` a news search (Serper's `/news`, Tavily's and SearXNG's news topic,
+Exa's news category) runs beside it with `tokio::join!`; its failure is a note. A provider that fails
+or finds nothing hands the query to the next with a note naming why; each answer is bounded to 15
+seconds and 512 KiB, redirects refused, and HTTP 401/403, 402 and 429 are named.
+
+*Read.* The top five web results (and news results not among them) are read: by default directly
+through `web_fetch::read_page`, the same resolver, address checks, pinning and limits as `web_fetch`,
+HTML to text; or through Firecrawl (`/v2/scrape`, main content as Markdown), Tavily Extract (one
+batch) or Serper Scrape, each bounded to 4 MiB, with every page the service cannot read read directly
+within 18 seconds. A page nobody can read keeps its snippet.
+
+*Rank.* A page is stripped of link targets and images, cleaned as LibreChat's `cleanText` does, cut
+to 50,000 characters and split recursively into passages of 150 characters with 50 of overlap. The
+local ranker is BM25 (k1 1.2, b 0.75, Turkish dotless/dotted i folded); Jina
+(`jina-reranker-v2-base-multilingual`) and Cohere (`rerank-v3.5`) are called with the key, top five,
+8 seconds and 1 MiB, and fall back to the local ranker with a note. The best five passages per page
+are widened to sentence boundaries (300 characters, 150 at a separator) and overlapping ones merged.
+
+*Format.* `format::model_text` writes LibreChat's layout: `Web Results, Turn T` and `News Results,
+Turn T` sections, `# Search i: "title"` with `Anchor: turnTsearchi` (the six characters, as
+LibreChat sends them), URL, summary, date and source, `### Highlight n [Relevance: 0.xx]` passages in
+a fence that cannot be closed by the page, the extras, and a line counting the passages left out to
+keep the text under 28 KiB. T is the `intent_seq` of the call's `tool_intent` record, unique in the
+chat, and the result object carries `turn`, `results`, `newsResults`, `notes`, `pagesRead` and the
+provider used, so the webview turns an anchor in the reply into a chip from the chat's own search
+results. Notes stand before the `<untrusted_web_content>` wrapper and the provider text inside it.
+No results is a plain answer, not an error; a call whose setup changed after approval is refused.
+Plan mode allows a search after the same approval, and a delegated child never gets the tool.
 
 The web MCP server in `ai-bridge-agent-tools` cannot be shared: that crate depends on
 `ai-bridge-core`, so the core calling it would be a dependency cycle, and it is a headless browser
@@ -789,8 +819,8 @@ a flag-off view use a placeholder. Folders are refused. `engine::native_capabili
 entry is disabled when the profile has image input turned off.
 
 Limits of this delivery: no push/reset/rebase/force/config/amend; hooks are disabled even when the
-user wanted one; `web_fetch` has no proxy and cannot fetch from a delegated child; `web_search` has
-no automatic provider fallback and never searches from a delegated child; apply/revert are text-only
+user wanted one; `web_fetch` has no proxy and cannot fetch from a delegated child; `web_search`
+never searches from a delegated child; apply/revert are text-only
 up to their byte limits; revert covers recorded native edits only (a CLI transcript has no app-owned
 ledger, so the section is not drawn there); native search does not read attachment contents.
 
@@ -938,20 +968,27 @@ their own system prompts.
 
 ### Web search (W8)
 
-The choice lives in `~/.ai-bridge/native-web-search.json` as `{"provider":"exa"|"tavily"|"off"}`; a
-missing file means **Exa**, so search works on a clean install without a key. A file that cannot be
-read, or names anything this version does not know, means **off** plus one notice in Settings and is
-never rewritten until the user chooses. `off` removes `web_search` from the request's tool set and
-from the prompt, and a turn that started with it on cannot run it once the setting changes (each call
-re-reads the setting and refuses). Files are written atomically.
+The choices live in `~/.ai-bridge/native-web-search.json`: `provider` (`serper`, `exa`, `tavily`,
+`searxng` or `off`), and only when they differ from the default `fallback` (another provider),
+`scraper` (`builtin`, `firecrawl`, `tavily`, `serper` or `off`), `reranker` (`local`, `jina`, `cohere`
+or `off`) and `searxngUrl`. A missing file means **Exa** with no fallback, the built-in reader and the
+local ranker, so search works on a clean install without a key, and a file an older release wrote
+(`{"provider":…}` and its keys) reads as before. A file that cannot be read, or names anything this
+version does not know, means **off** plus one notice in Settings and is never rewritten until the
+user chooses; a save from that state starts from off. `off` removes `web_search` from the request's
+tool set and from the prompt, and a turn that started with it on cannot run it once the setting
+changes (each call re-reads the setting and refuses). Files are written atomically.
 
-A key is per provider and optional: `ai-bridge/web-search/<provider>` in the host's credential store,
-or the `keys` object of the same file on a host with no store (mode 0600 on Unix). The public view has
-only `hasKey` and the location, a store failure is an error rather than a silent write to the file,
-`check_blob` applies, and clearing deletes the key. Settings › Agents & models › **Web search**
-offers the provider, the key row with **Clear key** and where it is stored, the free-tier wording, and
-**Test search**, which sends one fixed harmless query (`ai bridge test`) only when clicked and reports
-how many results came back or the error.
+A key is per service and optional where the service has a keyless mode: `ai-bridge/web-search/<service>`
+(`serper`, `exa`, `tavily`, `searxng`, `firecrawl`, `jina`, `cohere`) in the host's credential store,
+or the `keys` object of the same file on a host with no store (mode 0600 on Unix). A search reads only
+the keys of the services it uses, and a key is sent only to its own service. The public view has
+`keys` (a boolean per service), `hasKey` and the location, a store failure is an error rather than a
+silent write to the file, `check_blob` applies, and clearing deletes the key. Settings › Agents &
+models › **Web search** offers the provider, the fallback, page reading, ranking, the SearXNG address
+when it is used, one key row per service in use with **Clear key** and where keys are stored, and
+**Test search**, which runs one fixed harmless query (`ai bridge test`) through the whole pipeline
+only when clicked and reports the provider used, the results, the pages read and the notes.
 
 ### Hooks (W8)
 

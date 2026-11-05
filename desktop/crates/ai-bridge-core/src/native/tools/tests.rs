@@ -2998,11 +2998,20 @@ async fn web_search_needs_a_provider_an_exact_query_and_is_allowed_in_plan_mode(
     };
     assert!(error.contains("off in Settings"), "{error}");
 
-    ctx.web_search = Some(crate::native::web_search::Search {
-        provider: crate::native::web_search::Provider::Exa,
-        key: None,
+    use crate::native::web_search::{Provider, Reranker, Scraper, Search, Service};
+    let search = |provider, fallback, keys: &[(Service, &str)]| Search {
+        provider,
+        fallback,
+        scraper: Scraper::Builtin,
+        reranker: Reranker::Local,
+        searxng_url: None,
+        keys: keys
+            .iter()
+            .map(|(service, key)| (*service, (*key).to_owned()))
+            .collect(),
         endpoints: crate::native::web_search::Endpoints::default(),
-    });
+    };
+    ctx.web_search = Some(search(Provider::Exa, None, &[]));
     for query in ["", "   ", "line\nbreak", "tab\there"] {
         assert!(
             ToolExecutor::new()
@@ -3023,14 +3032,71 @@ async fn web_search_needs_a_provider_an_exact_query_and_is_allowed_in_plan_mode(
     assert_eq!(summary["provider"], "Exa");
     assert_eq!(summary["providerId"], "exa");
     assert_eq!(summary["hasKey"], false);
-    // The approval never carries a key, even when one is configured.
-    ctx.web_search = Some(crate::native::web_search::Search {
-        provider: crate::native::web_search::Provider::Tavily,
-        key: Some("secret-value".into()),
-        endpoints: crate::native::web_search::Endpoints::default(),
-    });
+    assert_eq!(summary["fallback"], Value::Null);
+    assert_eq!(summary["scraper"], "builtin");
+    assert_eq!(summary["reranker"], "local");
+    assert_eq!(summary["readsPages"], true);
+    assert_eq!(summary["grantKey"], "exa|builtin|local||");
+    assert_eq!(summary["date"], Value::Null);
+    assert_eq!(summary["news"], false);
+
+    // date, country and news are checked before any approval.
+    let prepared = action(
+        &ctx,
+        "web_search",
+        json!({"query":"rust","date":"w","country":"DE","news":true}),
+    )
+    .await;
+    let summary = prepared.summary();
+    assert_eq!(summary["date"], "w");
+    assert_eq!(summary["country"], "de");
+    assert_eq!(summary["news"], true);
+    for bad in [
+        json!({"query":"rust","date":"week"}),
+        json!({"query":"rust","country":"deu"}),
+        json!({"query":"rust","country":"d1"}),
+        json!({"query":"rust","news":"yes"}),
+    ] {
+        assert!(
+            ToolExecutor::new()
+                .prepare(&ctx, "web_search", &bad)
+                .await
+                .is_err(),
+            "{bad}"
+        );
+    }
+
+    // The approval never carries a key, even when one is configured, and names the fallback.
+    ctx.web_search = Some(search(
+        Provider::Serper,
+        Some(Provider::Tavily),
+        &[(Service::Serper, "secret-value")],
+    ));
     let prepared = action(&ctx, "web_search", json!({"query":"rust"})).await;
-    assert!(!prepared.summary().to_string().contains("secret-value"));
+    let summary = prepared.summary();
+    assert!(!summary.to_string().contains("secret-value"));
+    assert_eq!(summary["provider"], "Serper");
+    assert_eq!(summary["hasKey"], true);
+    assert_eq!(summary["fallback"], "Tavily");
+    assert_eq!(
+        summary["services"][0],
+        json!({"id":"serper","name":"Serper","hasKey":true})
+    );
+    assert_eq!(
+        summary["services"][1],
+        json!({"id":"tavily","name":"Tavily","hasKey":false})
+    );
+
+    // Serper with no key and no fallback cannot search, and says what is missing.
+    ctx.web_search = Some(search(Provider::Serper, None, &[]));
+    let Err(error) = ToolExecutor::new()
+        .prepare(&ctx, "web_search", &json!({"query":"rust"}))
+        .await
+    else {
+        panic!("Serper without a key must be refused");
+    };
+    assert!(error.contains("Serper needs an API key"), "{error}");
+    ctx.web_search = Some(search(Provider::Exa, None, &[]));
 
     // Research is what plan mode is for: the web readers may run after their approval, while a
     // write is still refused.

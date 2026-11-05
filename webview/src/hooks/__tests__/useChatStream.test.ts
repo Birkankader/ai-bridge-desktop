@@ -176,6 +176,26 @@ describe('useChatStream', () => {
     expect(result.current.contextWindowUsage).not.toHaveProperty('cachedPromptTokens');
   });
 
+  it('carries the breakdown and the runway of a budget, leaving out what it cannot read', () => {
+    const { bridge, emit } = createMockBridge();
+    const { result } = renderHook(() => useChatStream({ bridge }));
+    act(() => emit(MessageType.CONTEXT_BUDGET, {
+      totalTokens: 1000, contextWindow: 100000, maxOutputTokens: 0, compactAt: 75000, turnsLeft: 4,
+      breakdown: { images: 1, parts: [
+        { id: 'system', bytes: 400, tokens: 100 },
+        { id: 'futurePart', bytes: 1, tokens: 1 },
+        { id: 'dialogue', bytes: 3600, tokens: 899 },
+      ] },
+    }));
+    expect(result.current.contextWindowUsage).toMatchObject({
+      turnsLeft: 4,
+      breakdown: { images: 1, parts: [{ id: 'system', tokens: 100 }, { id: 'dialogue', tokens: 899 }] },
+    });
+    act(() => emit(MessageType.CONTEXT_BUDGET, { totalTokens: 1000, contextWindow: 100000, maxOutputTokens: 0, turnsLeft: -1, breakdown: { parts: 'x' } }));
+    expect(result.current.contextWindowUsage).not.toHaveProperty('turnsLeft');
+    expect(result.current.contextWindowUsage).not.toHaveProperty('breakdown');
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     rafCallbacks.length = 0;

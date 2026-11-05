@@ -245,12 +245,35 @@ export interface NativeFormatterFile {
   notice?: string;
 }
 
+export type NativeWebSearchProvider = 'serper' | 'exa' | 'tavily' | 'searxng';
+export type NativeWebSearchScraper = 'builtin' | 'firecrawl' | 'tavily' | 'serper' | 'off';
+export type NativeWebSearchReranker = 'local' | 'jina' | 'cohere' | 'off';
+export type NativeWebSearchService = NativeWebSearchProvider | 'firecrawl' | 'jina' | 'cohere';
+
 export interface NativeWebSearchFile {
-  provider: 'exa' | 'tavily' | 'off';
+  provider: NativeWebSearchProvider | 'off';
+  /** Tried when the provider fails or finds nothing. */
+  fallback?: NativeWebSearchProvider | null;
+  scraper: NativeWebSearchScraper;
+  reranker: NativeWebSearchReranker;
+  /** The user's own SearXNG instance. */
+  searxngUrl?: string | null;
+  /** Which services hold a key; never a key itself. */
+  keys: Record<NativeWebSearchService, boolean>;
+  /** Whether the chosen provider holds a key. */
   hasKey: boolean;
   keyLocation: 'windows_credential_manager' | 'file_private' | 'unknown';
   /** The settings file could not be read or named an unknown provider; search is off. */
   notice?: string | null;
+}
+
+/** What the Settings "Test search" action reports. */
+export interface NativeWebSearchTest {
+  status: string;
+  provider: NativeWebSearchProvider;
+  results: number;
+  pagesRead: number;
+  notes: string[];
 }
 
 /** The profile and model one chat's next request uses, as the loaded session reports it. */export interface NativeChatModel {

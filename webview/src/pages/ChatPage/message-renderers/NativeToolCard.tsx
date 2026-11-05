@@ -14,6 +14,7 @@ import { StepLine, STEP_TARGET_MARKER } from './StepLine';
 import { NativeImageAttachments } from './components/NativeImageAttachments';
 import { NativeOutputPane } from './components/NativeOutputPane';
 import { NativeProcessOutput } from './components/NativeProcessOutput';
+import { hasWebSearchResult, WebSearchResult } from './WebSearchResult';
 
 const STATUS_CLASS: Record<NativeToolProjection['status'], string> = {
   running: 'bg-state-pending-bg text-state-pending-fg',
@@ -85,12 +86,9 @@ export function NativeToolCard({ tool, timestamp, sessionId }: { tool: NativeToo
   const startedProcess = tool.name === 'start_process' && tool.result && typeof tool.result === 'object'
     ? text((tool.result as Record<string, unknown>).processId)
     : undefined;
-  // A search's hits as title + host; each opens through the ordinary external link path, and
-  // nothing opens by itself.
-  const searchHits = tool.name === 'web_search' && tool.result && typeof tool.result === 'object'
-    ? ((tool.result as Record<string, unknown>).results as Array<Record<string, unknown>> | undefined ?? [])
-      .filter((hit) => typeof hit.url === 'string' && hit.url !== '')
-    : [];
+  const searchResult = tool.name === 'web_search' && hasWebSearchResult(tool.result)
+    ? tool.result as Record<string, unknown>
+    : null;
   // The screenshots a computer use call returned; the record names the stored files.
   const screenshots = tool.result && typeof tool.result === 'object'
     ? (tool.result as { images?: NativeImageRecord[] }).images ?? []
@@ -136,28 +134,7 @@ export function NativeToolCard({ tool, timestamp, sessionId }: { tool: NativeToo
         </p>
         {diff.length > 0 && (path ? <CommentableDiffCards cards={diff} filePath={path} numbered /> : <DiffCards cards={diff} numbered />)}
         {screenshots.length > 0 && <NativeImageAttachments images={screenshots} sessionId={sessionId} />}
-        {searchHits.length > 0 && (
-          <ul className="m-0 list-none space-y-1 p-0">
-            {searchHits.map((hit) => {
-              const url = String(hit.url);
-              let host = url;
-              try { host = new URL(url).host || url; } catch { /* the raw URL is the host then */ }
-              return (
-                <li key={url} className="flex min-w-0 items-baseline gap-2">
-                  <a
-                    href={url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-w-0 truncate text-text-primary hover:underline"
-                  >
-                    {typeof hit.title === 'string' && hit.title !== '' ? hit.title : url}
-                  </a>
-                  <span className="shrink-0 text-[0.9615rem] text-text-tertiary" dir="ltr">{host}</span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+        {searchResult && <WebSearchResult result={searchResult} />}
         {command && (
           <pre className="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded border border-border-subtle bg-surface-base p-2 font-mono">
             {command}

@@ -106,15 +106,45 @@
   },
   "webSearch": {
     "title": "Web search",
-    "description": "The built-in agent can search the web through the provider chosen here. Every search shows you the query first.",
+    "description": "The built-in agent searches the web and reads the top pages through the services chosen here. Every search shows you the query first.",
     "provider": "Provider",
     "providerDescription": "Without a key, searches use {{provider}}'s shared free tier, which has limits.",
+    "providerSerperDescription": "Google results through Serper. It needs a key.",
+    "providerSearxngDescription": "Your own SearXNG instance, at the address below.",
     "providerOffDescription": "Web search is off: the built-in agent has no web_search tool.",
-    "providerExa": "Exa",
-    "providerTavily": "Tavily",
-    "providerOff": "Off",
-    "key": "API key (optional)",
-    "keyDescription": "The key is never shown again.",
+    "providers": {
+      "exa": "Exa",
+      "tavily": "Tavily",
+      "searxng": "SearXNG",
+      "serper": "Serper (Google)",
+      "off": "Off"
+    },
+    "fallback": "Fallback provider",
+    "fallbackDescription": "Tried when the provider fails or finds nothing.",
+    "fallbackNone": "None",
+    "scraper": "Page reading",
+    "scraperDescription": "How the top result pages are read.",
+    "scrapers": {
+      "builtin": "Built-in (this computer)",
+      "firecrawl": "Firecrawl",
+      "tavily": "Tavily Extract",
+      "serper": "Serper Scrape",
+      "off": "Off (snippets only)"
+    },
+    "reranker": "Ranking",
+    "rerankerDescription": "How passages of the read pages are ranked against the query.",
+    "rerankers": {
+      "local": "Local (BM25)",
+      "jina": "Jina",
+      "cohere": "Cohere",
+      "off": "Off (first passages)"
+    },
+    "searxngUrl": "SearXNG address",
+    "searxngUrlDescription": "Your own instance, with JSON output turned on.",
+    "serviceKey": "{{service}} API key",
+    "keyOptional": "Optional. The key is never shown again.",
+    "keyRequired": "Required. The key is never shown again.",
+    "keyNeeded": "{{service}} needs a key; until it has one it is not used.",
     "keyStored": "Key configured",
     "keyMissing": "No key configured",
     "clearKey": "Clear key",
@@ -125,10 +155,10 @@
       "unknown": "The credential store could not be read, so where a new key would be stored is unknown."
     },
     "test": "Test search",
-    "testDescription": "Runs one fixed harmless search (\"ai bridge test\") only when you click it.",
+    "testDescription": "Runs one fixed harmless search (\"ai bridge test\") through every step, only when you click it.",
     "testing": "Testing…",
-    "testResults_one": "{{count}} result came back.",
-    "testResults_other": "{{count}} results came back."
+    "testOutcome_one": "{{provider}}: {{count}} result, {{pages}} pages read.",
+    "testOutcome_other": "{{provider}}: {{count}} results, {{pages}} pages read."
   },
   "native": {
     "signIn": {

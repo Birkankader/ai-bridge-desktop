@@ -233,7 +233,7 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     keywords: 'formatter biçimlendirici format biçimlendir prettier rustfmt gofmt black edit_file write_file düzenleme ~/.ai-bridge/native-formatter.json' },
   { id: 'web-search', category: 'model', agent: 'native', kind: 'panel', component: WebSearchPanel,
     label: 'webSearch.title', description: 'webSearch.description',
-    keywords: 'web search arama internet exa tavily provider sağlayıcı key anahtar api ~/.ai-bridge/native-web-search.json web_search' },
+    keywords: 'web search arama internet serper google exa tavily searxng firecrawl jina cohere provider sağlayıcı fallback yedek scrape sayfa okuma page reading rerank ranking sıralama citation alıntı kaynak key anahtar api ~/.ai-bridge/native-web-search.json web_search' },
   { id: 'claude-status', category: 'model', agent: 'claude', kind: 'panel', component: ClaudeStatusPanel,
     label: 'harnesses.title', description: 'harnesses.description',
     keywords: 'agent ajan harness claude code kurulu installed durum status' },

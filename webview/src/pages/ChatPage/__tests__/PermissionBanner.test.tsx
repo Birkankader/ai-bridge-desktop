@@ -147,6 +147,42 @@ describe('native approval review', () => {
     // A search offers no command prefix rule.
     expect(screen.queryByText(/Always allow commands starting/)).toBeNull();
   });
+  it('names every service a search may reach, the keys it uses and the options the model chose', () => {
+    render(<PermissionBanner permission={{ ...mockPermission, runId: 'native-run', toolName: 'web_search',
+      input: { query: 'rust 1.90 release', date: 'w', country: 'tr', news: true },
+      nativePreview: { tool: 'web_search', query: 'rust 1.90 release', date: 'w', country: 'tr', news: true,
+        provider: 'Serper', providerId: 'serper', fallback: 'Exa', fallbackId: 'exa', hasKey: true,
+        scraper: 'firecrawl', reranker: 'cohere', readsPages: true,
+        services: [
+          { id: 'serper', name: 'Serper', hasKey: true },
+          { id: 'exa', name: 'Exa', hasKey: false },
+          { id: 'firecrawl', name: 'Firecrawl', hasKey: true },
+          { id: 'cohere', name: 'Cohere', hasKey: true },
+        ] } }}
+      onApprove={vi.fn()} onApproveForSession={vi.fn()} onDeny={vi.fn()} />);
+    expect(screen.getByRole('heading', {
+      name: 'Search the web? This query will be sent to Serper, and to Exa if needed.',
+    })).toBeInTheDocument();
+    expect(screen.getByText('Past week · Country: TR · News too')).toBeInTheDocument();
+    expect(screen.getByText('Searches with Serper, then Exa if it fails or finds nothing.')).toBeInTheDocument();
+    expect(screen.getByText('Firecrawl then reads the top result pages.')).toBeInTheDocument();
+    expect(screen.getByText('Cohere ranks the passages read.')).toBeInTheDocument();
+    expect(screen.getByText('Keys used: Serper, Firecrawl, Cohere.')).toBeInTheDocument();
+    // The fallback has no key, so its free tier is named too.
+    expect(screen.getByText("No key: this search uses Exa's shared free tier, which has limits.")).toBeInTheDocument();
+  });
+  it('says the pages are read from this computer when the built-in reader is used', () => {
+    render(<PermissionBanner permission={{ ...mockPermission, runId: 'native-run', toolName: 'web_search',
+      input: { query: 'tauri updater' },
+      nativePreview: { tool: 'web_search', query: 'tauri updater', provider: 'Exa', providerId: 'exa', fallback: null,
+        hasKey: true, scraper: 'builtin', reranker: 'local', readsPages: true,
+        services: [{ id: 'exa', name: 'Exa', hasKey: true }] } }}
+      onApprove={vi.fn()} onApproveForSession={vi.fn()} onDeny={vi.fn()} />);
+    expect(screen.getByText('This computer then reads the top result pages directly.')).toBeInTheDocument();
+    expect(screen.getByText('Keys used: Exa.')).toBeInTheDocument();
+    expect(screen.queryByText(/shared free tier/)).toBeNull();
+    expect(screen.queryByText(/ranks the passages/)).toBeNull();
+  });
   it('names a merge of several tasks on the one card that brings it in, and the tasks it came from', () => {
     render(<PermissionBanner permission={{ ...mockPermission, runId: 'native-run', toolName: 'apply_task_result',
       input: { merge_id: 'm1' },

@@ -679,7 +679,7 @@ pub async fn run_with(
     if options.output == OutputFormat::Text {
         if let Ok(summary) = &outcome {
             if summary["status"] == "completed" {
-                let answer = summary["result"].as_str().unwrap_or("").to_owned();
+                let answer = plain_text(summary["result"].as_str().unwrap_or(""));
                 let mut printer = lock(&printer);
                 let _ = writeln!(printer.out, "{answer}");
             }
@@ -692,6 +692,20 @@ pub async fn run_with(
         let _ = printer.err.flush();
     }
     code
+}
+
+/// The answer as text output prints it. A web search citation (`turn7search0`, written out or as
+/// the private-use character, alone or grouped) names a source only the app can show, so the console
+/// drops the anchors and the other markers and keeps the words; JSON output keeps the answer as written.
+fn plain_text(answer: &str) -> String {
+    static MARKERS: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let markers = MARKERS.get_or_init(|| {
+        regex::Regex::new(
+            r"(?:\\u[eE]202|\x{E202})turn\d+(?:search|image|news|video|ref|file)\d+|\\u[eE]20[0-6]|[\x{E200}-\x{E206}]",
+        )
+        .expect("the marker pattern is valid")
+    });
+    markers.replace_all(answer, "").into_owned()
 }
 
 /// A folder of its own for a simulated run, kept afterwards so its journal can be looked at. One that
@@ -797,6 +811,13 @@ pub async fn run(args: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_output_drops_web_search_citation_markers() {
+        let answer = "Rust 1.90 is out\\ue202turn7search0. Both\u{E200}\u{E202}turn7news1\\uE202turn7search2\u{E201} \\ue203agree\\ue204.";
+        assert_eq!(plain_text(answer), "Rust 1.90 is out. Both agree.");
+        assert_eq!(plain_text("C:\\users\\ex"), "C:\\users\\ex");
+    }
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|arg| (*arg).to_owned()).collect()

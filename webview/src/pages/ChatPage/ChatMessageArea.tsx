@@ -30,6 +30,8 @@ import { useRetainedSnapshot } from './performance/useRetainedSnapshot';
 import { useMessageNavigation } from './performance/useMessageNavigation';
 import { CHAT_FIND_REVEAL_EVENT } from './find/findInTranscript';
 import { OpenStateChatContext } from './rememberedOpen';
+import { citationsToMarkdown } from './citations/citations';
+import { findSource, useWebSearchSources, WebSearchSourcesContext } from './citations/WebSearchSourcesContext';
 import './performance/performance.css';
 
 /** Below this a chat has too little off screen for skipping to pay for its observers. */
@@ -104,14 +106,19 @@ export function ChatMessageArea(props: Props) {
     return () => window.removeEventListener(CHAT_FIND_REVEAL_EVENT, onReveal);
   }, [fold]);
 
-  // "Copy message" in the context menu copies what was written, not what the page drew.
+  // The chat's web searches, for the citation chips in its replies.
+  const webSearchSources = useWebSearchSources(mergedMessages);
+  // "Copy message" in the context menu copies what was written, not what the page drew; a cited
+  // source becomes a Markdown link to it, since its anchor means nothing outside this chat.
   useEffect(() => provideMessageText(uuid => {
     const message = mergedMessages.find(item => item.uuid === uuid);
     if (!message) return null;
     const raw = getTextContent(message);
-    const text = message.type === LoadedMessageType.User ? parseUserContent(raw).text : raw;
+    const text = message.type === LoadedMessageType.User
+      ? parseUserContent(raw).text
+      : citationsToMarkdown(raw, citation => findSource(webSearchSources, citation));
     return text.trim() ? text.trim() : null;
-  }), [mergedMessages]);
+  }), [mergedMessages, webSearchSources]);
 
   const isEmpty = mergedMessages.length === 0;
 
@@ -165,6 +172,7 @@ export function ChatMessageArea(props: Props) {
         `SectionFoldContext`.
       */}
       <OpenStateChatContext.Provider value={currentSessionId}>
+      <WebSearchSourcesContext.Provider value={webSearchSources}>
       <SectionFoldContext.Provider value={fold}>
       <SendActionsContext.Provider value={sendActions}>
       {sections.map((section, sectionIndex) => (
@@ -226,6 +234,7 @@ export function ChatMessageArea(props: Props) {
       ))}
       </SendActionsContext.Provider>
       </SectionFoldContext.Provider>
+      </WebSearchSourcesContext.Provider>
       </OpenStateChatContext.Provider>
       {isStreaming
         ? <ApiRetryIndicator retry={apiRetry} lowResource={lowResource}

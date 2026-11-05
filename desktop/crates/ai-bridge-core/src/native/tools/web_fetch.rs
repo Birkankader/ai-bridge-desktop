@@ -1082,6 +1082,31 @@ fn page_value(context: &ToolContext, fetched: Fetched) -> Result<Value, String> 
     Ok(value)
 }
 
+/// One result page's readable text for `web_search`'s built-in reader: the same address checks,
+/// pinning, redirect and size limits as a fetch, HTML turned into text, other text as it is. Only a
+/// page is read: JSON, XML and the like are refused, since they are not a result's prose.
+pub(super) async fn read_page(raw: String) -> Result<String, String> {
+    let start = parse(&raw)?;
+    let fetched = run(start, system_resolve, transport).await?;
+    let mime = fetched
+        .content_type
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    let html = is_html(&fetched.content_type);
+    if !html && !mime.starts_with("text/") {
+        return Err(format!("{mime} is not a page"));
+    }
+    let body = decode_body(fetched.body, fetched.truncated)?;
+    Ok(if html {
+        html_to_text(&body, &fetched.url)
+    } else {
+        body
+    })
+}
+
 pub(super) async fn execute(
     context: &ToolContext,
     prepared: PreparedFetch,

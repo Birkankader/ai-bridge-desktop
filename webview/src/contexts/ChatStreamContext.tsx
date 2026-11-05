@@ -1,6 +1,7 @@
 import { createContext, useContext, ReactNode, useEffect, useCallback, useState, useRef, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useChatStream } from '../hooks/useChatStream';
+import type { ContextWindowUsage } from '../hooks/chatStream/types';
 import { useBridgeContext } from './BridgeContext';
 import { useSessionContext, type SessionHandoff } from './SessionContext';
 import { useCliConfig } from './CliConfigContext';
@@ -163,7 +164,7 @@ interface ChatStreamContextType {
   resetForSessionSwitch: () => void;
 
   // Context window usage
-  contextWindowUsage: { totalTokens: number; contextWindow: number; maxOutputTokens: number; cachedPromptTokens?: number } | null;
+  contextWindowUsage: ContextWindowUsage | null;
   apiRecoveryStatus: import('../hooks/useChatStream').ApiRecoveryStatus | null;
   /** The CLI's own retries of a failed API request, while they last. */
   apiRetry: import('../hooks/useChatStream').ApiRetryStatus | null;

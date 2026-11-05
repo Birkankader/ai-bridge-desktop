@@ -106,15 +106,45 @@
   },
   "webSearch": {
     "title": "Веб-поиск",
-    "description": "Встроенный агент может искать в интернете через выбранного здесь провайдера. Каждый поиск сначала показывает вам запрос.",
+    "description": "Встроенный агент ищет в интернете и читает верхние страницы через выбранные здесь сервисы. Каждый поиск сначала показывает вам запрос.",
     "provider": "Провайдер",
     "providerDescription": "Без ключа поиск использует общий бесплатный уровень {{provider}}, у которого есть ограничения.",
+    "providerSerperDescription": "Результаты Google через Serper. Нужен ключ.",
+    "providerSearxngDescription": "Ваш собственный экземпляр SearXNG по адресу ниже.",
     "providerOffDescription": "Веб-поиск выключен: у встроенного агента нет инструмента web_search.",
-    "providerExa": "Exa",
-    "providerTavily": "Tavily",
-    "providerOff": "Выключен",
-    "key": "Ключ API (необязательно)",
-    "keyDescription": "Ключ больше никогда не показывается.",
+    "providers": {
+      "exa": "Exa",
+      "tavily": "Tavily",
+      "searxng": "SearXNG",
+      "serper": "Serper (Google)",
+      "off": "Выключен"
+    },
+    "fallback": "Резервный провайдер",
+    "fallbackDescription": "Используется, если провайдер выдал ошибку или ничего не нашёл.",
+    "fallbackNone": "Нет",
+    "scraper": "Чтение страниц",
+    "scraperDescription": "Как читаются верхние страницы результатов.",
+    "scrapers": {
+      "builtin": "Встроенное (этот компьютер)",
+      "firecrawl": "Firecrawl",
+      "tavily": "Tavily Extract",
+      "serper": "Serper Scrape",
+      "off": "Выключено (только фрагменты)"
+    },
+    "reranker": "Ранжирование",
+    "rerankerDescription": "Как фрагменты прочитанных страниц упорядочиваются по запросу.",
+    "rerankers": {
+      "local": "Локальное (BM25)",
+      "jina": "Jina",
+      "cohere": "Cohere",
+      "off": "Выключено (первые фрагменты)"
+    },
+    "searxngUrl": "Адрес SearXNG",
+    "searxngUrlDescription": "Ваш собственный экземпляр с включённым выводом JSON.",
+    "serviceKey": "Ключ API {{service}}",
+    "keyOptional": "Необязательно. Ключ больше никогда не показывается.",
+    "keyRequired": "Обязательно. Ключ больше никогда не показывается.",
+    "keyNeeded": "{{service}} нужен ключ; пока его нет, сервис не используется.",
     "keyStored": "Ключ настроен",
     "keyMissing": "Ключ не настроен",
     "clearKey": "Удалить ключ",
@@ -125,12 +155,12 @@
       "unknown": "Хранилище учётных данных не удалось прочитать; где будет храниться новый ключ, неизвестно."
     },
     "test": "Проверить поиск",
-    "testDescription": "Выполняет один фиксированный безвредный поиск (\"ai bridge test\") только по нажатию.",
+    "testDescription": "Выполняет один фиксированный безвредный поиск (\"ai bridge test\") через все шаги, только по нажатию.",
     "testing": "Проверка…",
-    "testResults_one": "Вернулся {{count}} результат.",
-    "testResults_few": "Вернулось {{count}} результата.",
-    "testResults_many": "Вернулось {{count}} результатов.",
-    "testResults_other": "Вернулось {{count}} результата."
+    "testOutcome_one": "{{provider}}: {{count}} результат, прочитано страниц: {{pages}}.",
+    "testOutcome_few": "{{provider}}: {{count}} результата, прочитано страниц: {{pages}}.",
+    "testOutcome_many": "{{provider}}: {{count}} результатов, прочитано страниц: {{pages}}.",
+    "testOutcome_other": "{{provider}}: {{count}} результата, прочитано страниц: {{pages}}."
   },
   "native": {
     "signIn": {

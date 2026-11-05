@@ -106,15 +106,45 @@
   },
   "webSearch": {
     "title": "جستجوی وب",
-    "description": "عامل داخلی می‌تواند از طریق ارائه‌دهنده‌ای که اینجا انتخاب می‌کنید در وب جستجو کند. هر جستجو ابتدا پرس‌وجو را به شما نشان می‌دهد.",
+    "description": "عامل داخلی از طریق سرویس‌هایی که اینجا انتخاب می‌کنید در وب جستجو می‌کند و صفحه‌های اول را می‌خواند. هر جستجو ابتدا پرس‌وجو را به شما نشان می‌دهد.",
     "provider": "ارائه‌دهنده",
     "providerDescription": "بدون کلید، جستجوها از سطح رایگان مشترک {{provider}} استفاده می‌کنند که محدودیت دارد.",
+    "providerSerperDescription": "نتایج Google از طریق Serper. به کلید نیاز دارد.",
+    "providerSearxngDescription": "نمونهٔ SearXNG خودتان، در نشانی زیر.",
     "providerOffDescription": "جستجوی وب خاموش است: عامل داخلی ابزار web_search را ندارد.",
-    "providerExa": "Exa",
-    "providerTavily": "Tavily",
-    "providerOff": "خاموش",
-    "key": "کلید API (اختیاری)",
-    "keyDescription": "کلید دیگر نمایش داده نمی‌شود.",
+    "providers": {
+      "exa": "Exa",
+      "tavily": "Tavily",
+      "searxng": "SearXNG",
+      "serper": "Serper (Google)",
+      "off": "خاموش"
+    },
+    "fallback": "ارائه‌دهندهٔ پشتیبان",
+    "fallbackDescription": "وقتی ارائه‌دهنده خطا دهد یا چیزی پیدا نکند امتحان می‌شود.",
+    "fallbackNone": "هیچ‌کدام",
+    "scraper": "خواندن صفحه‌ها",
+    "scraperDescription": "اینکه صفحه‌های اول نتایج چگونه خوانده شوند.",
+    "scrapers": {
+      "builtin": "داخلی (همین رایانه)",
+      "firecrawl": "Firecrawl",
+      "tavily": "Tavily Extract",
+      "serper": "Serper Scrape",
+      "off": "خاموش (فقط خلاصه‌ها)"
+    },
+    "reranker": "رتبه‌بندی",
+    "rerankerDescription": "اینکه بخش‌های صفحه‌های خوانده‌شده چگونه بر اساس پرس‌وجو مرتب شوند.",
+    "rerankers": {
+      "local": "محلی (BM25)",
+      "jina": "Jina",
+      "cohere": "Cohere",
+      "off": "خاموش (بخش‌های اول)"
+    },
+    "searxngUrl": "نشانی SearXNG",
+    "searxngUrlDescription": "نمونهٔ خودتان، با خروجی JSON روشن.",
+    "serviceKey": "کلید API {{service}}",
+    "keyOptional": "اختیاری. کلید دیگر نشان داده نمی‌شود.",
+    "keyRequired": "الزامی. کلید دیگر نشان داده نمی‌شود.",
+    "keyNeeded": "{{service}} به کلید نیاز دارد؛ تا کلید نداشته باشد استفاده نمی‌شود.",
     "keyStored": "کلید تنظیم شده",
     "keyMissing": "کلیدی تنظیم نشده",
     "clearKey": "پاک کردن کلید",
@@ -125,10 +155,10 @@
       "unknown": "مخزن اعتبارنامه خوانده نشد؛ محل ذخیره کلید جدید نامشخص است."
     },
     "test": "آزمایش جستجو",
-    "testDescription": "فقط با کلیک، یک جستجوی ثابت و بی‌خطر (\"ai bridge test\") اجرا می‌کند.",
+    "testDescription": "فقط با کلیک، یک جستجوی ثابت و بی‌خطر (\"ai bridge test\") را با همهٔ مراحل اجرا می‌کند.",
     "testing": "در حال آزمایش…",
-    "testResults_one": "{{count}} نتیجه برگشت.",
-    "testResults_other": "{{count}} نتیجه برگشت."
+    "testOutcome_one": "{{provider}}: {{count}} نتیجه، {{pages}} صفحه خوانده شد.",
+    "testOutcome_other": "{{provider}}: {{count}} نتیجه، {{pages}} صفحه خوانده شد."
   },
   "native": {
     "signIn": {

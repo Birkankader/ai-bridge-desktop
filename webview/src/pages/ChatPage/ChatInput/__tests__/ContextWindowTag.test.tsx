@@ -1,11 +1,12 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ContextWindowUsage } from '@/hooks/chatStream/types';
 import { ContextWindowTag } from '../ContextWindowTag';
 
 const { sheet } = vi.hoisted(() => ({
   sheet: {
-    usage: null as null | { totalTokens: number; contextWindow: number; maxOutputTokens: number; cachedPromptTokens?: number },
+    usage: null as null | ContextWindowUsage,
   },
 }));
 vi.mock('@/contexts/ChatStreamContext', () => ({
@@ -54,5 +55,33 @@ describe('ContextWindowTag', () => {
     sheet.usage = { ...usage, totalTokens: 0, cachedPromptTokens: 0 };
     render(<ContextWindowTag />);
     expect(screen.queryByText(/cache/i)).toBeNull();
+  });
+
+  it('lists what the last prompt was made of, with each part\'s share', () => {
+    sheet.usage = {
+      ...usage,
+      breakdown: { images: 2, parts: [{ id: 'rules', tokens: 250 }, { id: 'toolOutput', tokens: 750 }] },
+    };
+    render(<ContextWindowTag />);
+    const parts = screen.getByRole('list', { name: 'The last prompt, split by size (estimate):' });
+    expect(parts).toHaveTextContent('Rules, skills and environment250 · 25%');
+    expect(parts).toHaveTextContent('Tool calls and results750 · 75%');
+    expect(screen.getByText('It also holds 2 images; their tokens are spread over the rows above.')).toBeInTheDocument();
+  });
+
+  it('says how many turns are left before the chat is summarized', () => {
+    sheet.usage = { ...usage, turnsLeft: 1 };
+    const { rerender } = render(<ContextWindowTag />);
+    expect(screen.getByText('About 1 more turn like the recent ones, then it is summarized.')).toBeInTheDocument();
+    sheet.usage = { ...usage, turnsLeft: 0 };
+    rerender(<ContextWindowTag />);
+    expect(screen.getByText('It will be summarized when the next turn starts.')).toBeInTheDocument();
+  });
+
+  it('says nothing about parts or turns it was not told', () => {
+    sheet.usage = usage;
+    render(<ContextWindowTag />);
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.queryByText(/more turn/)).toBeNull();
   });
 });

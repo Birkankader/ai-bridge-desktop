@@ -106,15 +106,45 @@
   },
   "webSearch": {
     "title": "Pesquisa na web",
-    "description": "O agente integrado pode pesquisar na web através do fornecedor escolhido aqui. Cada pesquisa mostra-te primeiro a consulta.",
+    "description": "O agente integrado pesquisa na web e lê as primeiras páginas através dos serviços escolhidos aqui. Cada pesquisa mostra-te primeiro a consulta.",
     "provider": "Fornecedor",
     "providerDescription": "Sem chave, as pesquisas usam o nível gratuito partilhado do {{provider}}, que tem limites.",
+    "providerSerperDescription": "Resultados do Google através do Serper. Precisa de uma chave.",
+    "providerSearxngDescription": "A tua própria instância do SearXNG, no endereço abaixo.",
     "providerOffDescription": "A pesquisa na web está desligada: o agente integrado não tem a ferramenta web_search.",
-    "providerExa": "Exa",
-    "providerTavily": "Tavily",
-    "providerOff": "Desligada",
-    "key": "Chave de API (opcional)",
-    "keyDescription": "A chave nunca é mostrada de novo.",
+    "providers": {
+      "exa": "Exa",
+      "tavily": "Tavily",
+      "searxng": "SearXNG",
+      "serper": "Serper (Google)",
+      "off": "Desligada"
+    },
+    "fallback": "Fornecedor de reserva",
+    "fallbackDescription": "Tentado quando o fornecedor falha ou não encontra nada.",
+    "fallbackNone": "Nenhum",
+    "scraper": "Leitura de páginas",
+    "scraperDescription": "Como são lidas as primeiras páginas de resultados.",
+    "scrapers": {
+      "builtin": "Integrada (este computador)",
+      "firecrawl": "Firecrawl",
+      "tavily": "Tavily Extract",
+      "serper": "Serper Scrape",
+      "off": "Desligada (só excertos)"
+    },
+    "reranker": "Ordenação",
+    "rerankerDescription": "Como os excertos das páginas lidas são ordenados pela consulta.",
+    "rerankers": {
+      "local": "Local (BM25)",
+      "jina": "Jina",
+      "cohere": "Cohere",
+      "off": "Desligada (primeiros excertos)"
+    },
+    "searxngUrl": "Endereço do SearXNG",
+    "searxngUrlDescription": "A tua própria instância, com a saída JSON ligada.",
+    "serviceKey": "Chave API do {{service}}",
+    "keyOptional": "Opcional. A chave nunca volta a ser mostrada.",
+    "keyRequired": "Obrigatória. A chave nunca volta a ser mostrada.",
+    "keyNeeded": "O {{service}} precisa de uma chave; até a ter, não é usado.",
     "keyStored": "Chave configurada",
     "keyMissing": "Nenhuma chave configurada",
     "clearKey": "Limpar chave",
@@ -125,10 +155,10 @@
       "unknown": "Não foi possível ler o armazenamento de credenciais; não se sabe onde uma nova chave seria guardada."
     },
     "test": "Testar pesquisa",
-    "testDescription": "Executa uma pesquisa fixa e inofensiva (\"ai bridge test\") apenas quando clicas.",
+    "testDescription": "Executa uma pesquisa fixa e inofensiva (\"ai bridge test\") com todos os passos, apenas quando clicas.",
     "testing": "A testar…",
-    "testResults_one": "Voltou {{count}} resultado.",
-    "testResults_other": "Voltaram {{count}} resultados."
+    "testOutcome_one": "{{provider}}: {{count}} resultado, {{pages}} páginas lidas.",
+    "testOutcome_other": "{{provider}}: {{count}} resultados, {{pages}} páginas lidas."
   },
   "native": {
     "signIn": {

@@ -6,6 +6,7 @@ import { mermaid } from '@/utils/mermaidPlugin';
 import { MermaidFallback } from './MermaidFallback';
 import { MARKDOWN_COMPONENTS } from '../message-renderers/components/MarkdownFileLink';
 import { prepareAssistantMarkdown } from '../message-renderers/utils/markdownFileLink';
+import { linkCitations } from '../citations/citations';
 import { useMessageActivity } from './MessageActivityContext';
 import { usePageActivity } from './usePageActivity';
 
@@ -26,7 +27,11 @@ export const MessageMarkdown = memo(function MessageMarkdown(props: {
   const { content, isStreaming, workingDirectory } = props;
   const messageActive = useMessageActivity();
   const pageActive = usePageActivity();
-  const markdown = useMemo(() => prepareAssistantMarkdown(content, workingDirectory), [content, workingDirectory]);
+  // Web search anchors first, so the file-link pass sees ordinary `#cite-` links.
+  const markdown = useMemo(
+    () => prepareAssistantMarkdown(linkCitations(content, isStreaming), workingDirectory),
+    [content, isStreaming, workingDirectory],
+  );
   return (
     <Streamdown mode={isStreaming ? 'streaming' : 'static'} parseIncompleteMarkdown={isStreaming}
       isAnimating={isStreaming && messageActive && pageActive} components={MARKDOWN_COMPONENTS}

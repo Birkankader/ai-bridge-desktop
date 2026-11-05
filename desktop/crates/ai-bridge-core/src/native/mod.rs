@@ -4,6 +4,7 @@ pub mod checkpoints;
 pub mod commands;
 pub mod compaction;
 pub mod config;
+pub mod context_parts;
 pub mod delegation;
 mod folder_notice;
 mod fork;
@@ -2511,6 +2512,7 @@ impl NativeRuntime {
             if let Some(reminder) = plan_file::reminder(&lock(journal).records, queued) {
                 later.push(reminder);
             }
+            let frozen_count = frozen.len();
             messages.splice(1..1, frozen);
             messages.extend(later);
             if let Some(limit) = trimmed_results {
@@ -2526,6 +2528,12 @@ impl NativeRuntime {
             let view_through_seq = processes::deliver_ended(&lock(journal).records, &mut messages);
             // `usage` counts up to the last reply; what the tools returned since then is an estimate.
             let context_bytes = provider::context_bytes(&messages, &clients.snapshot.definitions);
+            let context_parts = context_parts::ContextParts::measure(
+                &messages,
+                frozen_count,
+                &clients.snapshot.definitions,
+                profile.public["protocol"] != "anthropic_messages",
+            );
             let since_usage = last_context_bytes
                 .map_or(0, |last: usize| context_bytes.saturating_sub(last) / 4);
             if !threshold_attempted
@@ -2718,10 +2726,22 @@ impl NativeRuntime {
                 budget.has_usage = true;
                 budget.cached_prompt_tokens =
                     provider::cached_prompt_tokens(&usage).map(|cached| cached as i64);
+                let view = budget.view();
+                // Measured the way `should_compact` measures, so the runway ends where the summary starts.
+                let turns_left = context_parts::runway(
+                    &lock(journal).records,
+                    Some(run.id.as_str()),
+                    budget.input_tokens + budget.output_tokens,
+                    view.compact_at,
+                );
                 self.sessions.broadcast_to_session(
                     &turn.session_id,
                     MessageType::CONTEXT_BUDGET,
-                    budget.view().to_payload(),
+                    context_parts::budget_payload(
+                        view.to_payload(),
+                        Some(&context_parts),
+                        turns_left,
+                    ),
                     None,
                 );
                 lock(&self.budgets).insert(
@@ -3537,9 +3557,10 @@ impl NativeRuntime {
                         .then(|| tools::git::grant_key(&preview));
                         let web_key = (name == "web_fetch")
                             .then(|| preview["host"].as_str().unwrap_or("").to_owned());
-                        // A search grant belongs to one provider: switching provider asks again.
+                        // A search grant belongs to one set of services (providers in order, page
+                        // reader, ranker, which of them send a key): changing any asks again.
                         let search_key = (name == "web_search")
-                            .then(|| preview["providerId"].as_str().unwrap_or("").to_owned());
+                            .then(|| preview["grantKey"].as_str().unwrap_or("").to_owned());
                         let grant = match name {
                             "edit_file" | "write_file" | "apply_patch" | "apply_task_result" => {
                                 Some(GrantKind::Edits)

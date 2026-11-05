@@ -2,6 +2,7 @@ import Tippy from '@tippyjs/react/headless';
 import { useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { calculateContextWindowPercent } from '@/utils/contextWindow';
 import { useTranslation } from '@/i18n';
+import type { ContextBreakdown } from '@/hooks/chatStream/types';
 
 /**
  * How full the context window is. A reading, not a control: it used to compact
@@ -15,7 +16,7 @@ export function ContextWindowTag() {
 
   if (!contextWindowUsage) return null;
 
-  const { totalTokens, contextWindow, maxOutputTokens, cachedPromptTokens } = contextWindowUsage;
+  const { totalTokens, contextWindow, maxOutputTokens, cachedPromptTokens, breakdown, turnsLeft } = contextWindowUsage;
   // Until the real contextWindow has arrived (right after session load, before the first result),
   // draw no gauge rather than show an inaccurate usage against an arbitrary baseline (same behavior as Cursor).
   if (contextWindow <= 0) return null;
@@ -33,10 +34,17 @@ export function ContextWindowTag() {
       placement="top"
       render={(attrs) => (
         <div
-          className="bg-surface-overlay border border-border-default rounded-md px-3 py-2 text-xs text-text-primary shadow-lg max-w-[240px]"
+          className="bg-surface-overlay border border-border-default rounded-md px-3 py-2 text-xs text-text-primary shadow-lg max-w-[280px]"
           {...attrs}
         >
           <p>{t('chatInput.contextWindow.remaining', { percent: remaining })}</p>
+          {turnsLeft !== undefined && (
+            <p className="mt-1">
+              {turnsLeft === 0
+                ? t('chatInput.contextWindow.turnsLeftNone')
+                : t('chatInput.contextWindow.turnsLeft', { count: turnsLeft })}
+            </p>
+          )}
           <p className="text-text-secondary mt-1 text-[0.7692rem]">
             {t('chatInput.contextWindow.tokensUsed', { tokens: totalTokens.toLocaleString() })}
           </p>
@@ -45,6 +53,7 @@ export function ContextWindowTag() {
               {t('chatInput.contextWindow.cacheShare', { percent: cachePercent })}
             </p>
           )}
+          {breakdown && <ContextParts breakdown={breakdown} />}
           <p className="text-text-secondary mt-1 text-[0.7692rem]">{t('chatInput.contextWindow.compactHint')}</p>
         </div>
       )}
@@ -65,6 +74,43 @@ export function ContextWindowTag() {
         )}
       </div>
     </Tippy>
+  );
+}
+
+/**
+ * What the last prompt was made of: one row per part with its share as a bar of its own, so no
+ * part has to be told apart by colour. The core splits the provider's count by size, so the rows
+ * are estimates that add up to the measured total.
+ */
+function ContextParts({ breakdown }: { breakdown: ContextBreakdown }) {
+  const { t } = useTranslation('chat');
+  const total = breakdown.parts.reduce((sum, part) => sum + part.tokens, 0);
+  if (total <= 0) return null;
+  return (
+    <div className="mt-2 border-t border-border-subtle pt-2 text-[0.7692rem]">
+      <p className="text-text-secondary">{t('chatInput.contextWindow.partsHeading')}</p>
+      <ul className="mt-1 space-y-1" aria-label={t('chatInput.contextWindow.partsHeading')}>
+        {breakdown.parts.map(part => {
+          const share = Math.round((part.tokens / total) * 100);
+          return (
+            <li key={part.id}>
+              <div className="flex items-baseline justify-between gap-3">
+                <span>{t(`chatInput.contextWindow.part.${part.id}`)}</span>
+                <span className="tabular-nums text-text-secondary">
+                  {t('chatInput.contextWindow.partTokens', { tokens: part.tokens.toLocaleString(), percent: share })}
+                </span>
+              </div>
+              <div className="mt-0.5 h-1 rounded-full bg-border-subtle" aria-hidden="true">
+                <div className="h-1 rounded-full bg-accent-primary" style={{ width: `${Math.max(share, part.tokens > 0 ? 1 : 0)}%` }} />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {breakdown.images > 0 && (
+        <p className="mt-1 text-text-secondary">{t('chatInput.contextWindow.images', { count: breakdown.images })}</p>
+      )}
+    </div>
   );
 }
 

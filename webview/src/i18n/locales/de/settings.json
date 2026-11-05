@@ -106,15 +106,45 @@
   },
   "webSearch": {
     "title": "Websuche",
-    "description": "Der eingebaute Agent kann über den hier gewählten Anbieter im Web suchen. Jede Suche zeigt dir zuerst die Anfrage.",
+    "description": "Der eingebaute Agent sucht über die hier gewählten Dienste im Web und liest die obersten Seiten. Jede Suche zeigt dir zuerst die Anfrage.",
     "provider": "Anbieter",
     "providerDescription": "Ohne Schlüssel nutzen Suchen die gemeinsam genutzte kostenlose Stufe von {{provider}}, die Grenzen hat.",
+    "providerSerperDescription": "Google-Ergebnisse über Serper. Braucht einen Schlüssel.",
+    "providerSearxngDescription": "Deine eigene SearXNG-Instanz unter der Adresse unten.",
     "providerOffDescription": "Websuche ist aus: Der eingebaute Agent hat kein web_search-Werkzeug.",
-    "providerExa": "Exa",
-    "providerTavily": "Tavily",
-    "providerOff": "Aus",
-    "key": "API-Schlüssel (optional)",
-    "keyDescription": "Der Schlüssel wird nie erneut angezeigt.",
+    "providers": {
+      "exa": "Exa",
+      "tavily": "Tavily",
+      "searxng": "SearXNG",
+      "serper": "Serper (Google)",
+      "off": "Aus"
+    },
+    "fallback": "Ersatzanbieter",
+    "fallbackDescription": "Wird versucht, wenn der Anbieter scheitert oder nichts findet.",
+    "fallbackNone": "Keiner",
+    "scraper": "Seiten lesen",
+    "scraperDescription": "Wie die obersten Ergebnisseiten gelesen werden.",
+    "scrapers": {
+      "builtin": "Eingebaut (dieser Computer)",
+      "firecrawl": "Firecrawl",
+      "tavily": "Tavily Extract",
+      "serper": "Serper Scrape",
+      "off": "Aus (nur Auszüge)"
+    },
+    "reranker": "Rangfolge",
+    "rerankerDescription": "Wie Abschnitte der gelesenen Seiten nach der Anfrage geordnet werden.",
+    "rerankers": {
+      "local": "Lokal (BM25)",
+      "jina": "Jina",
+      "cohere": "Cohere",
+      "off": "Aus (erste Abschnitte)"
+    },
+    "searxngUrl": "SearXNG-Adresse",
+    "searxngUrlDescription": "Deine eigene Instanz, mit eingeschalteter JSON-Ausgabe.",
+    "serviceKey": "{{service}}-API-Schlüssel",
+    "keyOptional": "Optional. Der Schlüssel wird nie wieder angezeigt.",
+    "keyRequired": "Erforderlich. Der Schlüssel wird nie wieder angezeigt.",
+    "keyNeeded": "{{service}} braucht einen Schlüssel; ohne ihn wird es nicht genutzt.",
     "keyStored": "Schlüssel eingerichtet",
     "keyMissing": "Kein Schlüssel eingerichtet",
     "clearKey": "Schlüssel löschen",
@@ -125,10 +155,10 @@
       "unknown": "Der Anmeldeinformationsspeicher konnte nicht gelesen werden; wo ein neuer Schlüssel gespeichert würde, ist unbekannt."
     },
     "test": "Suche testen",
-    "testDescription": "Führt nur beim Klick eine feste harmlose Suche (\"ai bridge test\") aus.",
+    "testDescription": "Führt nur beim Klick eine feste harmlose Suche (\"ai bridge test\") durch alle Schritte aus.",
     "testing": "Wird getestet…",
-    "testResults_one": "{{count}} Ergebnis kam zurück.",
-    "testResults_other": "{{count}} Ergebnisse kamen zurück."
+    "testOutcome_one": "{{provider}}: {{count}} Ergebnis, {{pages}} Seiten gelesen.",
+    "testOutcome_other": "{{provider}}: {{count}} Ergebnisse, {{pages}} Seiten gelesen."
   },
   "native": {
     "signIn": {

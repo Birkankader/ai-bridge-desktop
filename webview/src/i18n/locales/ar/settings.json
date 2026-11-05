@@ -106,15 +106,45 @@
   },
   "webSearch": {
     "title": "البحث في الويب",
-    "description": "يمكن للوكيل المدمج البحث في الويب عبر المزوّد المختار هنا. كل بحث يعرض لك الاستعلام أولًا.",
+    "description": "يبحث الوكيل المدمج في الويب ويقرأ الصفحات الأولى عبر الخدمات المختارة هنا. كل بحث يعرض لك الاستعلام أولًا.",
     "provider": "المزوّد",
     "providerDescription": "بدون مفتاح، تستخدم عمليات البحث الطبقة المجانية المشتركة من {{provider}}، ولها حدود.",
+    "providerSerperDescription": "نتائج Google عبر Serper. يحتاج إلى مفتاح.",
+    "providerSearxngDescription": "نسختك الخاصة من SearXNG على العنوان أدناه.",
     "providerOffDescription": "البحث في الويب متوقف: لا يملك الوكيل المدمج أداة web_search.",
-    "providerExa": "Exa",
-    "providerTavily": "Tavily",
-    "providerOff": "متوقف",
-    "key": "مفتاح API (اختياري)",
-    "keyDescription": "لا يُعرض المفتاح مرة أخرى.",
+    "providers": {
+      "exa": "Exa",
+      "tavily": "Tavily",
+      "searxng": "SearXNG",
+      "serper": "Serper (Google)",
+      "off": "متوقف"
+    },
+    "fallback": "المزوّد الاحتياطي",
+    "fallbackDescription": "يُجرَّب عندما يفشل المزوّد أو لا يجد شيئًا.",
+    "fallbackNone": "لا شيء",
+    "scraper": "قراءة الصفحات",
+    "scraperDescription": "كيف تُقرأ صفحات النتائج الأولى.",
+    "scrapers": {
+      "builtin": "مدمج (هذا الحاسوب)",
+      "firecrawl": "Firecrawl",
+      "tavily": "Tavily Extract",
+      "serper": "Serper Scrape",
+      "off": "متوقف (المقتطفات فقط)"
+    },
+    "reranker": "الترتيب",
+    "rerankerDescription": "كيف تُرتَّب مقاطع الصفحات المقروءة حسب الاستعلام.",
+    "rerankers": {
+      "local": "محلي (BM25)",
+      "jina": "Jina",
+      "cohere": "Cohere",
+      "off": "متوقف (المقاطع الأولى)"
+    },
+    "searxngUrl": "عنوان SearXNG",
+    "searxngUrlDescription": "نسختك الخاصة، مع تفعيل مخرجات JSON.",
+    "serviceKey": "مفتاح API لـ {{service}}",
+    "keyOptional": "اختياري. لا يُعرض المفتاح مرة أخرى.",
+    "keyRequired": "مطلوب. لا يُعرض المفتاح مرة أخرى.",
+    "keyNeeded": "يحتاج {{service}} إلى مفتاح؛ لا يُستخدم حتى يُضاف.",
     "keyStored": "المفتاح مُعدّ",
     "keyMissing": "لا يوجد مفتاح مُعدّ",
     "clearKey": "مسح المفتاح",
@@ -125,14 +155,14 @@
       "unknown": "تعذّرت قراءة مخزن بيانات الاعتماد؛ مكان تخزين مفتاح جديد غير معروف."
     },
     "test": "اختبار البحث",
-    "testDescription": "يشغّل بحثًا واحدًا ثابتًا غير ضار (\"ai bridge test\") عند النقر فقط.",
+    "testDescription": "يشغّل بحثًا واحدًا ثابتًا غير ضار (\"ai bridge test\") عبر كل الخطوات، عند النقر فقط.",
     "testing": "جارٍ الاختبار…",
-    "testResults_zero": "لم تُعِد البحث أي نتيجة.",
-    "testResults_one": "عادت نتيجة واحدة.",
-    "testResults_two": "عادت نتيجتان.",
-    "testResults_few": "عادت {{count}} نتائج.",
-    "testResults_many": "عادت {{count}} نتيجة.",
-    "testResults_other": "عادت {{count}} نتيجة."
+    "testOutcome_zero": "{{provider}}: لا نتائج، قُرئت {{pages}} صفحة.",
+    "testOutcome_one": "{{provider}}: نتيجة واحدة، قُرئت {{pages}} صفحة.",
+    "testOutcome_two": "{{provider}}: نتيجتان، قُرئت {{pages}} صفحة.",
+    "testOutcome_few": "{{provider}}: {{count}} نتائج، قُرئت {{pages}} صفحة.",
+    "testOutcome_many": "{{provider}}: {{count}} نتيجة، قُرئت {{pages}} صفحة.",
+    "testOutcome_other": "{{provider}}: {{count}} نتيجة، قُرئت {{pages}} صفحة."
   },
   "native": {
     "signIn": {

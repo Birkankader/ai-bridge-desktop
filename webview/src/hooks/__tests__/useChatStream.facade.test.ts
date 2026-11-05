@@ -32,7 +32,17 @@ describe('useChatStream facade', () => {
     >();
     expectTypeOf<UseChatStreamReturn['authDiagnosis']>().toEqualTypeOf<{ envApiKeys: string[]; message: string } | null>();
     expectTypeOf<UseChatStreamReturn['contextWindowUsage']>().toEqualTypeOf<
-      { totalTokens: number; contextWindow: number; maxOutputTokens: number; cachedPromptTokens?: number } | null
+      {
+        totalTokens: number;
+        contextWindow: number;
+        maxOutputTokens: number;
+        cachedPromptTokens?: number;
+        breakdown?: {
+          parts: { id: 'system' | 'rules' | 'tools' | 'summary' | 'dialogue' | 'reasoning' | 'toolOutput'; tokens: number }[];
+          images: number;
+        };
+        turnsLeft?: number;
+      } | null
     >();
     expectTypeOf<ApiRecoveryStatus>().toEqualTypeOf<{
       phase: 'waiting' | 'compacting' | 'continuing' | 'failed';

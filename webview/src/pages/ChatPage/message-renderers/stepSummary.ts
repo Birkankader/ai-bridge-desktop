@@ -633,9 +633,11 @@ export function describeNativeToolStep(options: DescribeNativeStepOptions): Step
       });
     case 'web_search': {
       const hits = field(tool.result, 'results');
+      const news = field(tool.result, 'newsResults');
       let result = outcome();
       if (status === 'success' && Array.isArray(hits)) {
-        result = { kind: 'text', key: 'results', values: { count: hits.length } };
+        const count = hits.length + (Array.isArray(news) ? news.length : 0);
+        result = { kind: 'text', key: 'results', values: { count } };
       }
       return base({
         icon: 'globe',

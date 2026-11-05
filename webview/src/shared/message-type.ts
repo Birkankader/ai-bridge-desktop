@@ -855,13 +855,13 @@ export enum MessageType {
   GET_NATIVE_FORMATTER = 'GET_NATIVE_FORMATTER',
   /** Inbound webview→core: save the optional formatter after an edit (`enabled`, `extensions`, `command`); global only. */
   UPDATE_NATIVE_FORMATTER = 'UPDATE_NATIVE_FORMATTER',
-  /** Inbound webview→core: read the global web search provider choice; never returns a key. */
+  /** Inbound webview→core: read the global web search choices (provider, fallback, page reader, ranker, SearXNG address) and which services hold a key; never returns a key. */
   GET_NATIVE_WEB_SEARCH = 'GET_NATIVE_WEB_SEARCH',
-  /** Inbound webview→core: save the web search provider (`exa`, `tavily` or `off`); global only. */
+  /** Inbound webview→core: save any of the web search choices: `provider` (`serper`, `exa`, `tavily`, `searxng` or `off`), `fallback` (a provider or null), `scraper` (`builtin`, `firecrawl`, `tavily`, `serper` or `off`), `reranker` (`local`, `jina`, `cohere` or `off`) and `searxngUrl`; global only. */
   UPDATE_NATIVE_WEB_SEARCH = 'UPDATE_NATIVE_WEB_SEARCH',
-  /** Inbound webview→core: set one provider's web search key from a typed string, or clear it with null. */
+  /** Inbound webview→core: set one web search service's key (`service`, the chosen provider's when absent) from a typed string, or clear it with null. */
   SET_NATIVE_WEB_SEARCH_KEY = 'SET_NATIVE_WEB_SEARCH_KEY',
-  /** Inbound webview→core: run one fixed harmless query against the selected provider and report how many results came back. */
+  /** Inbound webview→core: run one fixed harmless query through the whole web search pipeline and report the provider used, the results and the pages read. */
   TEST_NATIVE_WEB_SEARCH = 'TEST_NATIVE_WEB_SEARCH',
   /** Inbound webview→core: move one profile's key from the provider file into Windows Credential Manager, after writing and reading it back. */
   MOVE_NATIVE_CREDENTIAL = 'MOVE_NATIVE_CREDENTIAL',

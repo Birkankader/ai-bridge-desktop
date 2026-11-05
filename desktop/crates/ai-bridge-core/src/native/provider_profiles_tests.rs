@@ -371,6 +371,22 @@ async fn a_turn_asks_the_gateway_once_and_the_budget_follows_what_it_says() {
         .await
         .unwrap();
     assert_eq!(budgets(&rig).last().unwrap()["contextWindow"], 70_000);
+    // A push after a reply says what the prompt was made of, adding up to the provider's count.
+    let last = budgets(&rig).last().unwrap().clone();
+    let parts = last["breakdown"]["parts"].as_array().unwrap();
+    assert_eq!(
+        parts
+            .iter()
+            .map(|part| part["tokens"].as_i64().unwrap())
+            .sum::<i64>(),
+        12,
+        "{last}"
+    );
+    for id in ["system", "tools", "dialogue"] {
+        assert!(parts.iter().any(|part| part["id"] == id), "{id}: {last}");
+    }
+    // Three turns of the same size did not grow the context, so no runway is claimed.
+    assert!(last.get("turnsLeft").is_none(), "{last}");
     let cleared = rig
         .services
         .native

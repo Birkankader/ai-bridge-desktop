@@ -44,6 +44,27 @@ describe('native tool card', () => {
     expect(screen.getByText('Raw record')).toBeInTheDocument();
   });
 
+  it('lists a search\'s source, its notes, the web results and then the news', () => {
+    render(<NativeToolCard tool={{
+      toolCallId: 'call', name: 'web_search', status: 'done',
+      arguments: { query: 'rust release', news: true },
+      result: {
+        turn: 4, provider: 'exa', providerName: 'Exa', query: 'rust release', pagesRead: 2,
+        notes: ['Serper failed (HTTP 500). These results are from Exa.'],
+        results: [{ title: 'Rust 1.90', url: 'https://blog.rust-lang.org/1.90' }],
+        newsResults: [{ title: 'Rust ships', url: 'https://news.test/rust' }],
+      },
+    }} />);
+    // Web and news results are counted together on the row.
+    expect(screen.getByRole('button', { expanded: false }).textContent).toContain('2');
+    fireEvent.click(screen.getByRole('button', { expanded: false }));
+    expect(screen.getByText('Results from Exa, pages read: 2.')).toBeVisible();
+    expect(screen.getByText('Serper failed (HTTP 500). These results are from Exa.')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Rust 1.90' })).toHaveAttribute('href', 'https://blog.rust-lang.org/1.90');
+    expect(screen.getByText('News')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Rust ships' })).toHaveAttribute('href', 'https://news.test/rust');
+  });
+
   it('keeps a long command to one summary line and shows it when opened', () => {
     render(<NativeToolCard tool={{
       toolCallId: 'call', name: 'run_command', status: 'error',

@@ -6,6 +6,7 @@ import { DiffCards } from '@/components/ReviewSheet/DiffCards';
 import { displayPath, displayWorkingDir, formatDuration } from '@/utils/displayPath';
 import { escapeHiddenChars } from '@/utils/hiddenChars';
 import { VisibleText } from './HiddenChars';
+import { WebSearchPreview } from './WebSearchPreview';
 
 /**
  * The sandbox policy a command approval states, when the payload is one.
@@ -180,11 +181,7 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
       <p className="break-all font-mono" dir="ltr"><VisibleText text={String(proposal.url)} /></p>
       <p className="text-state-warning-fg">{t('native.webFetchUntrusted')}</p>
     </>}
-    {webSearch && <>
-      <p className="break-all font-mono" dir="ltr"><VisibleText text={String(proposal.query)} /></p>
-      <p>{t(proposal.hasKey === true ? 'native.webSearchUsesKey' : 'native.webSearchKeyless', { provider: String(proposal.provider) })}</p>
-      <p className="text-state-warning-fg">{t('native.webSearchUntrusted')}</p>
-    </>}
+    {webSearch && <WebSearchPreview proposal={proposal} />}
     {gitTool && <>
       {proposal.tool === 'git_add' && <>
         <p>{t('native.gitPaths')}</p>

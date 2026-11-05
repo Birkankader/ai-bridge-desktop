@@ -281,7 +281,9 @@ export function PermissionBanner(props: Props) {
   }) : undefined;
   // The exact query leaves the machine for the provider named here, so the title says both.
   const nativeSearchTitle = !!permission.runId && nativeProposal?.tool === 'web_search'
-    ? t('permissionBanner.searchWeb', { provider: String(nativeProposal.provider ?? '') })
+    ? typeof nativeProposal.fallback === 'string' && nativeProposal.fallback
+      ? t('permissionBanner.searchWebFallback', { provider: String(nativeProposal.provider ?? ''), fallback: nativeProposal.fallback })
+      : t('permissionBanner.searchWeb', { provider: String(nativeProposal.provider ?? '') })
     : undefined;
   const nativeApplyTitle = !!permission.runId && nativeProposal?.tool === 'apply_task_result'
     ? typeof nativeProposal.mergeId === 'string'

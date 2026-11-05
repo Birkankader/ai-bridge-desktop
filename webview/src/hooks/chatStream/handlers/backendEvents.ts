@@ -8,7 +8,7 @@ import { generateMessageId } from '../messageList';
 import { readApiRecoveryStatus, readTaskQueueSnapshot } from '../payloadGuards';
 import { endStreaming, sealStreamingAssistant } from '../resets';
 import type { ChatStreamRuntime } from '../runtime';
-import type { AuthDiagnosis } from '../types';
+import type { AuthDiagnosis, ContextBreakdown, ContextPartId } from '../types';
 
 /** API_RECOVERY_STATUS: the backend recovering from a failed API request. */
 export function handleApiRecoveryStatus(rt: ChatStreamRuntime, message: IPCMessage): void {
@@ -34,7 +34,25 @@ export function handleContextBudget(rt: ChatStreamRuntime, message: IPCMessage):
     contextWindow: budget.contextWindow,
     maxOutputTokens: budget.maxOutputTokens,
     ...(typeof budget.cachedPromptTokens === 'number' ? { cachedPromptTokens: budget.cachedPromptTokens } : {}),
+    ...readBreakdown(budget.breakdown),
+    ...(typeof budget.turnsLeft === 'number' && budget.turnsLeft >= 0 ? { turnsLeft: budget.turnsLeft } : {}),
   });
+}
+
+const CONTEXT_PARTS: readonly ContextPartId[] = ['system', 'rules', 'tools', 'summary', 'dialogue', 'reasoning', 'toolOutput'];
+
+/** The parts of the last request the core measured; parts this version does not know are left out. */
+function readBreakdown(value: unknown): { breakdown?: ContextBreakdown } {
+  if (!value || typeof value !== 'object' || !Array.isArray((value as { parts?: unknown }).parts)) return {};
+  const raw = value as { parts: unknown[]; images?: unknown };
+  const parts = raw.parts.flatMap(part => {
+    const { id, tokens } = (part ?? {}) as { id?: unknown; tokens?: unknown };
+    return CONTEXT_PARTS.includes(id as ContextPartId) && typeof tokens === 'number' && tokens >= 0
+      ? [{ id: id as ContextPartId, tokens }]
+      : [];
+  });
+  if (parts.length === 0) return {};
+  return { breakdown: { parts, images: typeof raw.images === 'number' && raw.images > 0 ? raw.images : 0 } };
 }
 
 /** SERVICE_ERROR — process spawn/close errors (the backend's own event, not a CLI event) */

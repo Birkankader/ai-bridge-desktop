@@ -106,15 +106,45 @@
   },
   "webSearch": {
     "title": "Recherche web",
-    "description": "L'agent intégré peut rechercher sur le web via le fournisseur choisi ici. Chaque recherche vous montre d'abord la requête.",
+    "description": "L'agent intégré recherche sur le web et lit les premières pages via les services choisis ici. Chaque recherche vous montre d'abord la requête.",
     "provider": "Fournisseur",
     "providerDescription": "Sans clé, les recherches utilisent le niveau gratuit partagé de {{provider}}, qui a des limites.",
+    "providerSerperDescription": "Résultats Google via Serper. Une clé est nécessaire.",
+    "providerSearxngDescription": "Votre propre instance SearXNG, à l’adresse ci-dessous.",
     "providerOffDescription": "La recherche web est désactivée : l'agent intégré n'a pas d'outil web_search.",
-    "providerExa": "Exa",
-    "providerTavily": "Tavily",
-    "providerOff": "Désactivée",
-    "key": "Clé d'API (facultative)",
-    "keyDescription": "La clé n'est plus jamais affichée.",
+    "providers": {
+      "exa": "Exa",
+      "tavily": "Tavily",
+      "searxng": "SearXNG",
+      "serper": "Serper (Google)",
+      "off": "Désactivée"
+    },
+    "fallback": "Fournisseur de secours",
+    "fallbackDescription": "Essayé quand le fournisseur échoue ou ne trouve rien.",
+    "fallbackNone": "Aucun",
+    "scraper": "Lecture des pages",
+    "scraperDescription": "Comment les premières pages de résultats sont lues.",
+    "scrapers": {
+      "builtin": "Intégrée (cet ordinateur)",
+      "firecrawl": "Firecrawl",
+      "tavily": "Tavily Extract",
+      "serper": "Serper Scrape",
+      "off": "Désactivée (extraits seulement)"
+    },
+    "reranker": "Classement",
+    "rerankerDescription": "Comment les passages des pages lues sont classés selon la requête.",
+    "rerankers": {
+      "local": "Local (BM25)",
+      "jina": "Jina",
+      "cohere": "Cohere",
+      "off": "Désactivé (premiers passages)"
+    },
+    "searxngUrl": "Adresse SearXNG",
+    "searxngUrlDescription": "Votre propre instance, avec la sortie JSON activée.",
+    "serviceKey": "Clé API {{service}}",
+    "keyOptional": "Facultative. La clé n'est plus jamais affichée.",
+    "keyRequired": "Obligatoire. La clé n'est plus jamais affichée.",
+    "keyNeeded": "{{service}} a besoin d'une clé ; tant qu'il n'en a pas, il n'est pas utilisé.",
     "keyStored": "Clé configurée",
     "keyMissing": "Aucune clé configurée",
     "clearKey": "Effacer la clé",
@@ -125,10 +155,10 @@
       "unknown": "Le stockage des identifiants n'a pas pu être lu ; l'emplacement d'une nouvelle clé est inconnu."
     },
     "test": "Tester la recherche",
-    "testDescription": "Exécute une recherche fixe et inoffensive (\"ai bridge test\") uniquement quand vous cliquez.",
+    "testDescription": "Exécute une recherche fixe et inoffensive (\"ai bridge test\") à travers toutes les étapes, uniquement quand vous cliquez.",
     "testing": "Test en cours…",
-    "testResults_one": "{{count}} résultat est revenu.",
-    "testResults_other": "{{count}} résultats sont revenus."
+    "testOutcome_one": "{{provider}} : {{count}} résultat, {{pages}} pages lues.",
+    "testOutcome_other": "{{provider}} : {{count}} résultats, {{pages}} pages lues."
   },
   "native": {
     "signIn": {

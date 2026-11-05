@@ -4,6 +4,8 @@ import { getAdapter } from '@/adapters';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { i18n } from '@/i18n';
 import { resolveMarkdownFileLink } from '../utils/markdownFileLink';
+import { parseCitationHref } from '../../citations/citations';
+import { CitationChip } from '../../citations/CitationChip';
 
 // Streamdown's default link classes, re-applied because a custom component fully
 // replaces the default renderer (and its styling).
@@ -49,6 +51,9 @@ export const MarkdownFileLink: React.FC<{ href?: string; children?: ReactNode }>
     );
   }
 
+  // A web search citation the reply's anchor was turned into: a chip naming the source.
+  const citation = href ? parseCitationHref(href) : null;
+  if (citation) return <CitationChip citation={citation} />;
   // In-page anchor (footnotes, TOC): keep it same-tab.
   if (href && href.startsWith('#')) {
     return <a href={href} className={MARKDOWN_LINK_CLASS}>{children}</a>;
