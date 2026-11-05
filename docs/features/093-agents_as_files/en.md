@@ -23,7 +23,7 @@ Find real bugs. For each one, say which file and line and why it is wrong.
 ## What changes for you
 
 - **The model sees your agents as named choices** when it starts a task, and the child chat begins with those instructions and that tool set.
-- **Settings › Behaviour & permissions › Agents** lists them, next to Skills, with a switch for each.
+- **Settings › Commands & skills › Agents** lists them, next to Skills, with a switch for each.
 - **A broken file does not break a chat.** That one agent is left out, Settings says why, and the chat shows one notice.
 
 ## What to keep in mind

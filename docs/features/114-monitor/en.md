@@ -1,6 +1,6 @@
 # Monitor
 
-Settings › Agents & models › Monitor (with the built-in agent chosen) shows what the built-in agent is doing, and refreshes every three seconds while it is on screen.
+Settings › Usage › Monitor shows what the built-in agent is doing, and refreshes every three seconds while it is on screen.
 
 - **Chats.** The running ones and the latest eight, with their state, turns, provider retries and waits (until when, for a wait in progress), goal, cache share and the size of the journal. A provider that says nothing about its cache reads "not reported", not 0%.
 - **The queue.** How many chats hold a slot, how many slots there are and how many wait.

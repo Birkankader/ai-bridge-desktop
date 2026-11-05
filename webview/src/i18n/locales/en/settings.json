@@ -21,7 +21,7 @@
   },
   "hooks": {
     "title": "Hooks",
-    "description": "Your own commands, run as you, outside the sandbox, at moments in the agent's work. They can stop or question an action; they can never approve one.",
+    "description": "Your commands, run as you outside the sandbox at moments in the agent's work. They can stop or question an action, never approve one.",
     "empty": "No hooks yet. Add one here or edit the hooks file.",
     "stateEnabled": "Enabled",
     "stateChanged": "This file changed outside Settings. No hook runs until you review the commands and enable it again.",
@@ -289,10 +289,15 @@
   },
   "nav": {
     "model": "Agents & models",
-    "behaviour": "Behaviour & permissions",
+    "chat": "Chat",
+    "permissions": "Permissions",
+    "commands": "Commands & skills",
+    "plugins": "Plugins & hooks",
+    "mcp": "MCP servers",
+    "shortcuts": "Keyboard shortcuts",
     "appearance": "Appearance",
     "editor": "Editor & diff",
-    "mcp": "MCP servers",
+    "usage": "Usage",
     "about": "About & diagnostics"
   },
   "groups": {
@@ -307,13 +312,13 @@
   },
   "commands": {
     "title": "Your commands",
-    "description": "Markdown files you put in your own data folder. They appear in the / panel as your commands and run as the message you would have typed.",
+    "description": "Markdown files in your data folder. Each is a / command that sends its text as your message.",
     "empty": "No commands yet. Add a Markdown file to the commands folder.",
     "openFolder": "Open folder"
   },
   "agents": {
     "title": "Agents",
-    "description": "Markdown files under your own data folder, one agent each, and the agents that come with the app. The built-in agent can start a task as any enabled one, with its instructions and tools.",
+    "description": "One Markdown file per agent in your data folder, plus the app's own. The built-in agent can hand a task to any enabled one.",
     "empty": "No agents yet. Add a .md file with a description in its frontmatter; the rest of the file is the instructions.",
     "bundled": "Comes with the app",
     "readOnly": "Read-only: it runs in plan mode",
@@ -328,7 +333,7 @@
   },
   "skills": {
     "title": "Skills",
-    "description": "Folders under your own data folder, one SKILL.md each. Every enabled skill is a / command on every agent, and the built-in agent and Claude Code also use one by themselves when it fits. A skill can guide the work but never grant an approval or add authority.",
+    "description": "One SKILL.md per folder in your data folder. An enabled skill is a / command and guides an agent when it fits; it never approves anything.",
     "empty": "No skills installed. Add a skill folder with a SKILL.md.",
     "problem": {
       "name": "The folder name must use letters, digits, - and _",
@@ -493,7 +498,7 @@
   },
   "permissionRules": {
     "title": "Command rules",
-    "description": "Commands you allowed by prefix. A rule is global, bound to the shell, the project and the environment it was created in; any other command asks again. Files in .git and hardlinked files always ask.",
+    "description": "Commands you allowed by prefix, each bound to the shell, project and environment it was made in. Any other command asks again.",
     "empty": "No command rules yet. A command's approval card offers to remember one.",
     "shell": "Shell",
     "project": "Project",

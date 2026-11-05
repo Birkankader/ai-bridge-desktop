@@ -32,6 +32,8 @@ export function HooksPanel() {
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [showTools, setShowTools] = useState(false);
+  // The form is folded until asked for: most people read the list and never add a hook here.
+  const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -93,7 +95,10 @@ export function HooksPanel() {
       timeout,
       shell: form.shell.trim() || null,
     });
-    if (added) setForm(emptyForm());
+    if (added) {
+      setForm(emptyForm());
+      setAdding(false);
+    }
   };
 
   const hooks = list?.hooks ?? [];
@@ -161,63 +166,69 @@ export function HooksPanel() {
           </ul>
         </div>
       )}
-      <div className="mt-4 space-y-3 border-t border-border-default pt-4">
-        <p className="m-0 text-sm font-medium text-text-primary">{t('hooks.addTitle')}</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block text-sm text-text-secondary">
-            {t('hooks.event')}
-            <select className={FIELD} aria-label={t('hooks.event')} value={form.event}
-              onChange={event => setForm(current => ({ ...current, event: event.target.value }))}>
-              {EVENTS.map(name => <option key={name} value={name}>{name}</option>)}
-            </select>
-          </label>
-          <label className="block text-sm text-text-secondary">
-            {t('hooks.matcher')}
-            <input type="text" dir="ltr" aria-label={t('hooks.matcher')} className={`${FIELD} font-mono`} value={form.matcher}
-              onChange={event => setForm(current => ({ ...current, matcher: event.target.value }))} />
-            <span className="mt-1 block text-xs text-text-tertiary">{t('hooks.matcherHint')}</span>
-          </label>
-        </div>
-        <label className="block text-sm text-text-secondary">
-          {t('hooks.command')}
-          <textarea dir="ltr" rows={2} aria-label={t('hooks.command')} className={`${FIELD} font-mono`} value={form.command}
-            onChange={event => setForm(current => ({ ...current, command: event.target.value }))} />
-          <span className="mt-1 block text-xs text-text-tertiary">{t('hooks.commandHint')}</span>
-        </label>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block text-sm text-text-secondary">
-            {t('hooks.timeout')}
-            <input type="number" min={1} max={600} dir="ltr" aria-label={t('hooks.timeout')} className={FIELD} value={form.timeout}
-              onChange={event => setForm(current => ({ ...current, timeout: event.target.value }))} />
-            <span className="mt-1 block text-xs text-text-tertiary">{t('hooks.timeoutHint')}</span>
-          </label>
-          <label className="block text-sm text-text-secondary">
-            {t('hooks.shell')}
-            <input type="text" dir="ltr" aria-label={t('hooks.shell')} className={`${FIELD} font-mono`} value={form.shell}
-              placeholder={t('hooks.shellDefault', { shell: list?.defaultShell ?? '' })}
-              onChange={event => setForm(current => ({ ...current, shell: event.target.value }))} />
-          </label>
-        </div>
-        <button type="button" disabled={busy || !isConnected || form.command.trim() === ''}
-          onClick={() => { void add(); }}
-          className={`rounded-md border border-border-default px-3 py-1.5 text-sm text-text-primary hover:bg-surface-overlay disabled:opacity-60 ${FOCUS}`}>
-          {t('hooks.add')}
+      <div className="mt-4 border-t border-border-default py-4">
+        <button type="button" aria-expanded={adding}
+          onClick={() => setAdding(value => !value)}
+          className={`rounded-md border border-border-default px-3 py-1.5 text-sm text-text-primary hover:bg-surface-overlay ${FOCUS}`}>
+          {t('hooks.addTitle')}
         </button>
-        <div>
-          <button type="button" aria-expanded={showTools}
-            onClick={() => setShowTools(value => !value)}
-            className={`rounded text-sm text-text-secondary underline ${FOCUS}`}>
-            {t('hooks.toolNames')}
+        {adding && <div className="mt-3 space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm text-text-secondary">
+              {t('hooks.event')}
+              <select className={FIELD} aria-label={t('hooks.event')} value={form.event}
+                onChange={event => setForm(current => ({ ...current, event: event.target.value }))}>
+                {EVENTS.map(name => <option key={name} value={name}>{name}</option>)}
+              </select>
+            </label>
+            <label className="block text-sm text-text-secondary">
+              {t('hooks.matcher')}
+              <input type="text" dir="ltr" aria-label={t('hooks.matcher')} className={`${FIELD} font-mono`} value={form.matcher}
+                onChange={event => setForm(current => ({ ...current, matcher: event.target.value }))} />
+              <span className="mt-1 block text-xs text-text-tertiary">{t('hooks.matcherHint')}</span>
+            </label>
+          </div>
+          <label className="block text-sm text-text-secondary">
+            {t('hooks.command')}
+            <textarea dir="ltr" rows={2} aria-label={t('hooks.command')} className={`${FIELD} font-mono`} value={form.command}
+              onChange={event => setForm(current => ({ ...current, command: event.target.value }))} />
+            <span className="mt-1 block text-xs text-text-tertiary">{t('hooks.commandHint')}</span>
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm text-text-secondary">
+              {t('hooks.timeout')}
+              <input type="number" min={1} max={600} dir="ltr" aria-label={t('hooks.timeout')} className={FIELD} value={form.timeout}
+                onChange={event => setForm(current => ({ ...current, timeout: event.target.value }))} />
+              <span className="mt-1 block text-xs text-text-tertiary">{t('hooks.timeoutHint')}</span>
+            </label>
+            <label className="block text-sm text-text-secondary">
+              {t('hooks.shell')}
+              <input type="text" dir="ltr" aria-label={t('hooks.shell')} className={`${FIELD} font-mono`} value={form.shell}
+                placeholder={t('hooks.shellDefault', { shell: list?.defaultShell ?? '' })}
+                onChange={event => setForm(current => ({ ...current, shell: event.target.value }))} />
+            </label>
+          </div>
+          <button type="button" disabled={busy || !isConnected || form.command.trim() === ''}
+            onClick={() => { void add(); }}
+            className={`rounded-md border border-border-default px-3 py-1.5 text-sm text-text-primary hover:bg-surface-overlay disabled:opacity-60 ${FOCUS}`}>
+            {t('hooks.add')}
           </button>
-          {showTools && list && (
-            <div className="mt-2">
-              <p dir="ltr" className="m-0 break-all font-mono text-xs text-text-primary">
-                {(list.toolNames ?? []).join(' · ')}
-              </p>
-              <p className="mt-1 text-xs text-text-tertiary">{t('hooks.toolNamesNote')}</p>
-            </div>
-          )}
-        </div>
+          <div>
+            <button type="button" aria-expanded={showTools}
+              onClick={() => setShowTools(value => !value)}
+              className={`rounded text-sm text-text-secondary underline ${FOCUS}`}>
+              {t('hooks.toolNames')}
+            </button>
+            {showTools && list && (
+              <div className="mt-2">
+                <p dir="ltr" className="m-0 break-all font-mono text-xs text-text-primary">
+                  {(list.toolNames ?? []).join(' · ')}
+                </p>
+                <p className="mt-1 text-xs text-text-tertiary">{t('hooks.toolNamesNote')}</p>
+              </div>
+            )}
+          </div>
+        </div>}
       </div>
     </SettingSection>
   );

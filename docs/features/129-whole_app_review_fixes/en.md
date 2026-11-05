@@ -92,7 +92,7 @@ path were not part of the review and did not change.
 - **A project's own `@` index command can be trusted.** A `fileSuggestion` command in a project's
   `.claude/settings.json` or `settings.local.json` still never runs by itself. A line above the input
   names the project and the command and offers **Trust this command**, and the project tab of the
-  `fileSuggestion` row (Settings › Behaviour & permissions) offers **Trust** and **Stop trusting**.
+  `fileSuggestion` row (Settings › Chat) offers **Trust** and **Stop trusting**.
   Trust is kept for that folder and that exact command text, so an edited command asks again; trusted,
   it builds the `@` list in that project ahead of your global command. See
   [@ file mentions](../015-file_mention_submodules_and_filesuggestion/en.md).

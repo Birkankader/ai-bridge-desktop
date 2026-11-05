@@ -66,8 +66,8 @@ import { UiLanguageRow } from '../../Appearance/UiLanguageRow';
 import { CategoryPage } from '../../CategoryPage';
 import { categoryById } from '../../catalog';
 
-/** The Behaviour page as settings renders it, keyed by scope and project. */
-const ChatPage = () => <CategoryPage category={categoryById('behaviour')} />;
+/** The Chat page as settings renders it, keyed by scope and project. */
+const ChatPage = () => <CategoryPage category={categoryById('chat')} />;
 
 beforeEach(() => {
   updateSettingMock.mockReset();

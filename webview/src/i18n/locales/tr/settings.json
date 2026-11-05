@@ -21,7 +21,7 @@
   },
   "hooks": {
     "title": "Kancalar",
-    "description": "Kendi komutlarınız; sizin olarak, korumalı alan dışında, ajanın çalışmasının belirli anlarında çalışır. Bir eylemi durdurabilir veya sorgulayabilirler; hiçbir zaman onaylayamazlar.",
+    "description": "Kendi komutlarınız; ajanın çalışmasının belirli anlarında, sizin olarak, korumalı alan dışında çalışır. Bir eylemi durdurabilir veya sorgulayabilir, asla onaylayamaz.",
     "empty": "Henüz kanca yok. Buradan ekleyin veya kanca dosyasını düzenleyin.",
     "stateEnabled": "Etkin",
     "stateChanged": "Bu dosya Ayarlar dışında değişti. Komutları gözden geçirip yeniden etkinleştirene kadar hiçbir kanca çalışmaz.",
@@ -289,10 +289,15 @@
   },
   "nav": {
     "model": "Ajanlar ve modeller",
-    "behaviour": "Davranış ve izinler",
+    "chat": "Sohbet",
+    "permissions": "İzinler",
+    "commands": "Komutlar ve beceriler",
+    "plugins": "Eklentiler ve kancalar",
+    "mcp": "MCP sunucuları",
+    "shortcuts": "Klavye kısayolları",
     "appearance": "Görünüm",
     "editor": "Düzenleyici ve diff",
-    "mcp": "MCP sunucuları",
+    "usage": "Kullanım",
     "about": "Hakkında ve tanılama"
   },
   "groups": {
@@ -307,13 +312,13 @@
   },
   "commands": {
     "title": "Komutlarınız",
-    "description": "Kendi veri klasörünüze koyduğunuz Markdown dosyaları. / panelinde komutlarınız olarak görünür ve yazacağınız mesaj olarak çalışır.",
+    "description": "Veri klasörünüzdeki Markdown dosyaları. Her biri, metnini mesajınız olarak gönderen bir / komutudur.",
     "empty": "Henüz komut yok. Komutlar klasörüne bir Markdown dosyası ekleyin.",
     "openFolder": "Klasörü aç"
   },
   "agents": {
     "title": "Ajanlar",
-    "description": "Kendi veri klasörünüzdeki Markdown dosyaları, her biri bir ajan, ve uygulamayla gelen ajanlar. Yerleşik ajan, açık olan herhangi biriyle, onun talimatları ve araçlarıyla bir görev başlatabilir.",
+    "description": "Veri klasörünüzde ajan başına bir Markdown dosyası ve uygulamanın kendi ajanları. Yerleşik ajan, açık olan herhangi birine görev verebilir.",
     "empty": "Henüz ajan yok. Ön bilgisinde description bulunan bir .md dosyası ekleyin; dosyanın geri kalanı talimatlardır.",
     "bundled": "Uygulamayla gelir",
     "readOnly": "Salt okunur: plan modunda çalışır",
@@ -328,7 +333,7 @@
   },
   "skills": {
     "title": "Beceriler",
-    "description": "Kendi veri klasörünüzdeki, her birinde SKILL.md bulunan klasörler. Etkin her beceri her ajanda bir / komutudur; yerleşik ajan ve Claude Code uygun olduğunda birini kendiliğinden de kullanır. Beceri işi yönlendirebilir ama asla onay vermez veya yetki eklemez.",
+    "description": "Veri klasörünüzde klasör başına bir SKILL.md. Etkin bir beceri bir / komutudur ve uygun olduğunda ajanı yönlendirir; hiçbir şeyi onaylamaz.",
     "empty": "Kurulu beceri yok. SKILL.md içeren bir beceri klasörü ekleyin.",
     "problem": {
       "name": "Klasör adı harf, rakam, - ve _ kullanmalı",
@@ -493,7 +498,7 @@
   },
   "permissionRules": {
     "title": "Komut kuralları",
-    "description": "Önekle izin verdiğiniz komutlar. Bir kural geneldir; oluşturulduğu kabuğa, projeye ve ortama bağlıdır; başka her komut yeniden sorar. .git içindeki dosyalar ve sabit bağlantılı dosyalar her zaman sorar.",
+    "description": "Önekle izin verdiğiniz komutlar; her biri oluşturulduğu kabuğa, projeye ve ortama bağlıdır. Başka her komut yeniden sorar.",
     "empty": "Henüz komut kuralı yok. Bir komutun onay kartı bir kural hatırlamayı önerir.",
     "shell": "Kabuk",
     "project": "Proje",

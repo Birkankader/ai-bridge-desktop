@@ -226,7 +226,7 @@ pub fn preview(roots: &[PathBuf], home: Option<&Path>, sandboxed: bool) -> Value
             "readExecute": [],
             "temporary": "the user's temporary directory",
             "systemRead": "not isolated",
-            "limits": "The Windows command sandbox is turned off in Settings › Behaviour & permissions. The command runs with the user's own file and network access; the approval is the only check.",
+            "limits": "The Windows command sandbox is turned off in Settings › Permissions. The command runs with the user's own file and network access; the approval is the only check.",
             "gitWorktree": Value::Null
         });
     }

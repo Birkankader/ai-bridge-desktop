@@ -1,6 +1,6 @@
 # Token usage of the built-in agent
 
-Settings › Agents & models, with the built-in agent chosen, has a **Token usage** panel. Choose **This project** or **All projects** to read the numbers from the chat journals on this computer.
+Settings › Usage has a **Token usage** panel (it was on Agents & models, with the built-in agent chosen, until [Settings by subject](../138-settings_by_subject/en.md)). Choose **This project** or **All projects** to read the numbers from the chat journals on this computer.
 
 It shows:
 

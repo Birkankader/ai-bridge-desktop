@@ -54,8 +54,8 @@ a key of this install (in Windows Credential Manager as `ai-bridge/grant-key`, e
   set, and the chat is never failed because of it.
 
 The chat itself tells you when a file you rely on is not running: **Your hooks file changed, so no
-hook runs until you enable it again in Settings › Behaviour & permissions.** or **Your hooks file is
-not enabled, so no hook runs. Enable it in Settings › Behaviour & permissions.** A guard that stops
+hook runs until you enable it again in Settings › Plugins & hooks.** or **Your hooks file is
+not enabled, so no hook runs. Enable it in Settings › Plugins & hooks.** A guard that stops
 silently is worse than no guard. One notice per chat is enough, so reopening the chat does not pile
 them up.
 
@@ -267,7 +267,7 @@ matchers are ignored.
 
 ## Settings
 
-Settings › Behaviour & permissions › **Hooks** shows the state — enabled, not enabled yet, changed
+Settings › Plugins & hooks › **Hooks** shows the state — enabled, not enabled yet, changed
 outside Settings and needing review, or broken with the reason — every hook with its event, matcher,
 full command and timeout, a Delete button, an Add form (event, matcher, command, timeout, shell),
 **Enable these hooks** when there is something to review, **Open folder**, and the entries that are

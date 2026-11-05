@@ -51,7 +51,7 @@ the app cannot read keeps the sandbox on. See
 
 **Computer use** and **Full control of the computer** are on, on the All projects tab: a built-in
 chat can take screenshots and use the mouse and keyboard without a card for each action, and the
-blinking frame shows when it does. Turn either off in Settings › Behaviour & permissions. See
+blinking frame shows when it does. Turn either off in Settings › Permissions. See
 [The built-in agent can use your computer](../078-built_in_agent_computer_use_and_recovery/en.md).
 
 Claude Code, OpenCode and DeepSeek read the same **Computer use** switch, so their chats now get
@@ -84,7 +84,7 @@ its file and ignored.
 
 ## Removed: Disable bypass mode
 
-Settings › Behaviour & permissions no longer has **Disable bypass mode**, and searching for
+Settings › Permissions no longer has **Disable bypass mode**, and searching for
 "bypass" finds **Default mode** instead. AI Bridge never writes Claude's
 `disableBypassPermissionsMode`. If you set it yourself in `~/.claude/settings.json`, Claude Code
 still honours it; the built-in agent does not read it.

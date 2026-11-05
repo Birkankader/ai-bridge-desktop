@@ -96,7 +96,8 @@ import { PrivacySection } from './About/PrivacySection';
  */
 
 export type CategoryId =
-  | 'model' | 'behaviour' | 'appearance' | 'editor' | 'mcp' | 'about';
+  | 'model' | 'chat' | 'permissions' | 'commands' | 'plugins' | 'mcp' | 'shortcuts'
+  | 'appearance' | 'editor' | 'usage' | 'about';
 
 export interface SettingsCategory {
   id: CategoryId;
@@ -152,10 +153,15 @@ export interface SettingEntry {
 
 export const SETTINGS_CATEGORIES: SettingsCategory[] = [
   { id: 'model', route: Route.SETTINGS_MODEL, label: 'nav.model', scoped: true },
-  { id: 'behaviour', route: Route.SETTINGS_BEHAVIOUR, label: 'nav.behaviour', scoped: true },
+  { id: 'chat', route: Route.SETTINGS_CHAT, label: 'nav.chat', scoped: true },
+  { id: 'permissions', route: Route.SETTINGS_PERMISSIONS, label: 'nav.permissions', scoped: true },
+  { id: 'commands', route: Route.SETTINGS_COMMANDS, label: 'nav.commands', scoped: false },
+  { id: 'plugins', route: Route.SETTINGS_PLUGINS, label: 'nav.plugins', scoped: false },
+  { id: 'mcp', route: Route.SETTINGS_MCP, label: 'nav.mcp', scoped: false },
+  { id: 'shortcuts', route: Route.SETTINGS_SHORTCUTS, label: 'nav.shortcuts', scoped: false },
   { id: 'appearance', route: Route.SETTINGS_APPEARANCE, label: 'nav.appearance', scoped: true },
   { id: 'editor', route: Route.SETTINGS_EDITOR, label: 'nav.editor', scoped: true },
-  { id: 'mcp', route: Route.SETTINGS_MCP, label: 'nav.mcp', scoped: false },
+  { id: 'usage', route: Route.SETTINGS_USAGE, label: 'nav.usage', scoped: false },
   { id: 'about', route: Route.SETTINGS_ABOUT, label: 'nav.about', scoped: false },
 ];
 
@@ -228,14 +234,6 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'web-search', category: 'model', agent: 'native', kind: 'panel', component: WebSearchPanel,
     label: 'webSearch.title', description: 'webSearch.description',
     keywords: 'web search arama internet exa tavily provider sağlayıcı key anahtar api ~/.ai-bridge/native-web-search.json web_search' },
-  { id: 'native-usage', category: 'model', agent: 'native', kind: 'panel', component: NativeUsagePanel,
-    label: 'usage.title', description: 'usage.description',
-    keywords: 'kullanım jeton token tokens usage önbellek cache maliyet cost tüketim günlük daily' },
-
-  { id: 'native-monitor', category: 'model', agent: 'native', kind: 'panel', component: NativeMonitorPanel,
-    label: 'monitor.title', description: 'monitor.description',
-    keywords: 'izleme monitör monitor durum status canlı live çalışan running tekrar retry bekleme wait önbellek cache mcp işlem process günlük journal hata error' },
-
   { id: 'claude-status', category: 'model', agent: 'claude', kind: 'panel', component: ClaudeStatusPanel,
     label: 'harnesses.title', description: 'harnesses.description',
     keywords: 'agent ajan harness claude code kurulu installed durum status' },
@@ -270,71 +268,83 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     label: 'harnesses.title', description: 'harnesses.description',
     keywords: 'agent ajan harness deepseek dsh acp kur install güncelle update sürüm version konum path executable' },
 
-  // Behaviour & permissions: what the agent may do, how chats behave, the tools
-  // it may use, and how it tells you it is done.
-  { id: 'default-mode', category: 'behaviour', kind: 'row', component: DefaultModeRow, scoped: true,
-    group: 'groups.permissions', label: 'permissions.defaultMode.label', description: 'permissions.defaultMode.description',
-    keywords: 'izin onay mod mode plan auto accept edits bypass atla defaultMode' },
-  { id: 'command-sandbox', category: 'behaviour', kind: 'row', component: CommandSandboxRow,
-    group: 'groups.permissions', label: 'general.commandSandbox.label', description: 'general.commandSandbox.description',
-    keywords: 'sandbox kum havuzu appcontainer izole isolation ağ network erişim access denied windows komut command commandSandbox' },
-  { id: 'permission-rules', category: 'behaviour', kind: 'panel', component: PermissionRulesPanel,
-    label: 'permissionRules.title', description: 'permissionRules.description',
-    keywords: 'komut kuralı komut kuralları command rule rules prefix önek her zaman izin ver always allow approvals onaylar deny block never engelle yasak yasakla reddet native-permission-rules' },
-  { id: 'commands', category: 'behaviour', kind: 'panel', component: CommandsPanel,
-    label: 'commands.title', description: 'commands.description',
-    keywords: 'komut komutlar slash command commands $ARGUMENTS açık komutlar your commands ~/.ai-bridge/commands' },
-  { id: 'skills', category: 'behaviour', kind: 'panel', component: SkillsPanel,
-    label: 'skills.title', description: 'skills.description',
-    keywords: 'beceri beceriler yetenek skill skills SKILL.md ~/.ai-bridge/skills read_skill' },
-  { id: 'agents', category: 'behaviour', kind: 'panel', component: AgentsPanel,
-    label: 'agents.title', description: 'agents.description',
-    keywords: 'ajan ajanlar alt görev subagent subagents agent agents delegate_task ~/.ai-bridge/agents native-agents' },
-  { id: 'teams', category: 'behaviour', kind: 'panel', component: TeamTemplatesPanel,
-    label: 'teams.title', description: 'teams.description',
-    keywords: 'ekip ekipler takım şablon şablonlar ekip şablonu team teams template templates plan iskelet skeleton propose_task_plan native-team-templates' },
-  { id: 'shortcuts', category: 'behaviour', kind: 'panel', component: ShortcutsPanel,
-    label: 'shortcuts.title', description: 'shortcuts.description',
-    keywords: 'klavye kısayol kısayollar tuş tuşlar keyboard shortcut shortcuts keybinding keybindings hotkey rebind shortcuts' },
-  { id: 'hooks', category: 'behaviour', kind: 'panel', component: HooksPanel,
-    label: 'hooks.title', description: 'hooks.description',
-    keywords: 'kanca kancalar hook hooks native-hooks.json PreToolUse PostToolUse SessionStart UserPromptSubmit Stop matcher komut command zaman aşımı timeout ~/.ai-bridge/native-hooks.json' },
-  { id: 'plugins', category: 'behaviour', kind: 'panel', component: PluginsPanel,
-    label: 'plugins.title', description: 'plugins.description',
-    keywords: 'eklenti eklentiler plugin plugins plugin.json native-plugins.json kur install command komut skill agent ajan hook kanca mcp ~/.ai-bridge/plugins' },
-  { id: 'response-language', category: 'behaviour', kind: 'row', component: ResponseLanguageRow, scoped: true,
+  // Chat: how a conversation behaves, and how it tells you it is done.
+  { id: 'response-language', category: 'chat', kind: 'row', component: ResponseLanguageRow, scoped: true,
     group: 'groups.chat', label: 'general.language.label', description: 'general.language.description',
     keywords: 'dil yanıt cevap response language' },
-  { id: 'send-key', category: 'behaviour', kind: 'row', component: SendKeyRow, scoped: true,
+  { id: 'send-key', category: 'chat', kind: 'row', component: SendKeyRow, scoped: true,
     group: 'groups.chat', label: 'general.useCtrlEnterToSend.label', description: 'general.useCtrlEnterToSend.description',
     keywords: 'enter gönder send ctrl cmd klavye keyboard kısayol shortcut useCtrlEnterToSend' },
-  { id: 'file-checkpointing', category: 'behaviour', kind: 'row', component: FileCheckpointingRow, scoped: true,
+  { id: 'file-checkpointing', category: 'chat', kind: 'row', component: FileCheckpointingRow, scoped: true,
     group: 'groups.chat', label: 'general.fileCheckpointing.label', description: 'general.fileCheckpointing.description',
     keywords: 'checkpoint rewind geri al kontrol noktası fileCheckpointingEnabled' },
-  { id: 'respect-gitignore', category: 'behaviour', kind: 'row', component: RespectGitignoreRow, scoped: true,
+  { id: 'respect-gitignore', category: 'chat', kind: 'row', component: RespectGitignoreRow, scoped: true,
     group: 'groups.chat', label: 'general.respectGitignore.label', description: 'general.respectGitignore.description',
     keywords: 'gitignore git yoksay ignore dosya file respectGitignore' },
-  { id: 'file-suggestion', category: 'behaviour', kind: 'row', component: FileSuggestionRow, scoped: true,
+  { id: 'file-suggestion', category: 'chat', kind: 'row', component: FileSuggestionRow, scoped: true,
     group: 'groups.chat', literalLabel: 'fileSuggestion', description: 'general.fileSuggestion.description',
     keywords: '@ dosya önerisi file suggestion picker seçici komut command' },
-  { id: 'chat-pagination', category: 'behaviour', kind: 'row', component: ChatPaginationRow, scoped: true,
+  { id: 'chat-pagination', category: 'chat', kind: 'row', component: ChatPaginationRow, scoped: true,
     group: 'groups.chat', label: 'general.chatPagination.label', description: 'general.chatPagination.description',
     keywords: 'sayfalama pagination eski mesajlar older messages geçmiş history' },
-  { id: 'generate-chat-titles', category: 'behaviour', kind: 'row', component: GenerateChatTitlesRow,
+  { id: 'generate-chat-titles', category: 'chat', kind: 'row', component: GenerateChatTitlesRow,
     group: 'groups.chat', label: 'general.generateChatTitles.label', description: 'general.generateChatTitles.description',
     keywords: 'başlık sohbet adı title name chat otomatik automatic generateChatTitles' },
-  { id: 'computer-use', category: 'behaviour', kind: 'row', component: ComputerUseRow, scoped: true,
-    group: 'groups.agentTools', label: 'general.computerUse.label', description: 'general.computerUse.description',
-    keywords: 'computer use bilgisayar ekran screen' },
-  { id: 'computer-use-full-control', category: 'behaviour', kind: 'row', component: ComputerUseFullControlRow,
-    group: 'groups.agentTools', label: 'general.computerUseFullControl.label', description: 'general.computerUseFullControl.description',
-    keywords: 'computer use bilgisayar onay approve approval izin permission tam kontrol full control computerUseFullControl' },
-  { id: 'web-tools', category: 'behaviour', kind: 'row', component: WebToolsRow, scoped: true,
-    group: 'groups.agentTools', label: 'general.webTools.label', description: 'general.webTools.description',
-    keywords: 'web search fetch arama internet' },
-  { id: 'notification-sound', category: 'behaviour', kind: 'row', component: NotificationSoundRow,
+  { id: 'notification-sound', category: 'chat', kind: 'row', component: NotificationSoundRow,
     group: 'groups.notifications', label: 'browser.notifications.sound.label', description: 'browser.notifications.sound.description',
     keywords: 'ses bildirim sound notification alarm' },
+
+  // Permissions: what any agent may do without asking, and the tools it may use.
+  { id: 'default-mode', category: 'permissions', kind: 'row', component: DefaultModeRow, scoped: true,
+    group: 'groups.permissions', label: 'permissions.defaultMode.label', description: 'permissions.defaultMode.description',
+    keywords: 'izin onay mod mode plan auto accept edits bypass atla defaultMode' },
+  { id: 'command-sandbox', category: 'permissions', kind: 'row', component: CommandSandboxRow,
+    group: 'groups.permissions', label: 'general.commandSandbox.label', description: 'general.commandSandbox.description',
+    keywords: 'sandbox kum havuzu appcontainer izole isolation ağ network erişim access denied windows komut command commandSandbox' },
+  { id: 'computer-use', category: 'permissions', kind: 'row', component: ComputerUseRow, scoped: true,
+    group: 'groups.agentTools', label: 'general.computerUse.label', description: 'general.computerUse.description',
+    keywords: 'computer use bilgisayar ekran screen' },
+  { id: 'computer-use-full-control', category: 'permissions', kind: 'row', component: ComputerUseFullControlRow,
+    group: 'groups.agentTools', label: 'general.computerUseFullControl.label', description: 'general.computerUseFullControl.description',
+    keywords: 'computer use bilgisayar onay approve approval izin permission tam kontrol full control computerUseFullControl' },
+  { id: 'web-tools', category: 'permissions', kind: 'row', component: WebToolsRow, scoped: true,
+    group: 'groups.agentTools', label: 'general.webTools.label', description: 'general.webTools.description',
+    keywords: 'web search fetch arama internet' },
+  { id: 'permission-rules', category: 'permissions', kind: 'panel', component: PermissionRulesPanel,
+    label: 'permissionRules.title', description: 'permissionRules.description',
+    keywords: 'komut kuralı komut kuralları command rule rules prefix önek her zaman izin ver always allow approvals onaylar deny block never engelle yasak yasakla reddet native-permission-rules' },
+
+  // Commands & skills: what you add to every agent from your own data folder.
+  { id: 'commands', category: 'commands', kind: 'panel', component: CommandsPanel,
+    label: 'commands.title', description: 'commands.description',
+    keywords: 'komut komutlar slash command commands $ARGUMENTS açık komutlar your commands ~/.ai-bridge/commands' },
+  { id: 'skills', category: 'commands', kind: 'panel', component: SkillsPanel,
+    label: 'skills.title', description: 'skills.description',
+    keywords: 'beceri beceriler yetenek skill skills SKILL.md ~/.ai-bridge/skills read_skill' },
+  { id: 'agents', category: 'commands', kind: 'panel', component: AgentsPanel,
+    label: 'agents.title', description: 'agents.description',
+    keywords: 'ajan ajanlar alt görev subagent subagents agent agents delegate_task ~/.ai-bridge/agents native-agents' },
+  { id: 'teams', category: 'commands', kind: 'panel', component: TeamTemplatesPanel,
+    label: 'teams.title', description: 'teams.description',
+    keywords: 'ekip ekipler takım şablon şablonlar ekip şablonu team teams template templates plan iskelet skeleton propose_task_plan native-team-templates' },
+
+  // Plugins & hooks: bundles you install, and your own commands at moments of the work.
+  { id: 'plugins', category: 'plugins', kind: 'panel', component: PluginsPanel,
+    label: 'plugins.title', description: 'plugins.description',
+    keywords: 'eklenti eklentiler plugin plugins plugin.json native-plugins.json kur install command komut skill agent ajan hook kanca mcp ~/.ai-bridge/plugins' },
+  { id: 'hooks', category: 'plugins', kind: 'panel', component: HooksPanel,
+    label: 'hooks.title', description: 'hooks.description',
+    keywords: 'kanca kancalar hook hooks native-hooks.json PreToolUse PostToolUse SessionStart UserPromptSubmit Stop matcher komut command zaman aşımı timeout ~/.ai-bridge/native-hooks.json' },
+
+  // MCP servers
+  { id: 'mcp-servers', category: 'mcp', kind: 'panel', component: McpServersPanel,
+    label: 'common:mcpModal.title',
+    keywords: 'mcp server sunucu araç tool ekle add claude mcp list code mode kod modu mcpCodeMode' },
+
+  // Keyboard shortcuts
+  { id: 'shortcuts', category: 'shortcuts', kind: 'panel', component: ShortcutsPanel,
+    label: 'shortcuts.title', description: 'shortcuts.description',
+    keywords: 'klavye kısayol kısayollar tuş tuşlar keyboard shortcut shortcuts keybinding keybindings hotkey rebind shortcuts' },
 
   // Appearance
   { id: 'ui-language', category: 'appearance', kind: 'row', component: UiLanguageRow, scoped: true,
@@ -385,10 +395,13 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     label: 'diffView.autoOpen.label', description: 'diffView.autoOpen.description',
     keywords: 'diff fark otomatik aç review inceleme autoOpenDiffOnPermission' },
 
-  // MCP servers
-  { id: 'mcp-servers', category: 'mcp', kind: 'panel', component: McpServersPanel,
-    label: 'common:mcpModal.title',
-    keywords: 'mcp server sunucu araç tool ekle add claude mcp list code mode kod modu mcpCodeMode' },
+  // Usage: what the built-in agent spent and is doing now, read from this computer's journals.
+  { id: 'native-usage', category: 'usage', kind: 'panel', component: NativeUsagePanel,
+    label: 'usage.title', description: 'usage.description',
+    keywords: 'kullanım jeton token tokens usage önbellek cache maliyet cost tüketim günlük daily' },
+  { id: 'native-monitor', category: 'usage', kind: 'panel', component: NativeMonitorPanel,
+    label: 'monitor.title', description: 'monitor.description',
+    keywords: 'izleme monitör monitor durum status canlı live çalışan running tekrar retry bekleme wait önbellek cache mcp işlem process günlük journal hata error' },
 
   // About & diagnostics
   { id: 'update-version', category: 'about', group: 'aibridge:updates.title', kind: 'row', component: UpdateVersionRow,

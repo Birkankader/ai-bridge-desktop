@@ -1,6 +1,6 @@
 # Keyboard shortcuts you can change
 
-Settings › Behaviour & permissions › Keyboard shortcuts lists the app's keys.
+Settings › Keyboard shortcuts lists the app's keys.
 
 ## Changing a key
 

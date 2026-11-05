@@ -27,14 +27,14 @@ use config::{Group, Parsed};
 
 /// Shown in the chat when hooks exist but were never enabled.
 const NOT_ENABLED: &str =
-    "Your hooks file is not enabled, so no hook runs. Enable it in Settings › Behaviour & permissions.";
+    "Your hooks file is not enabled, so no hook runs. Enable it in Settings › Plugins & hooks.";
 /// Shown in the chat when the file no longer matches the bytes the user enabled.
 const CHANGED: &str =
-    "Your hooks file changed, so no hook runs until you enable it again in Settings › Behaviour & permissions.";
+    "Your hooks file changed, so no hook runs until you enable it again in Settings › Plugins & hooks.";
 /// Shown in the chat when the grant carries no signature of this install: an older release wrote it,
 /// or something other than Settings did.
 const UNSIGNED: &str =
-    "Your hooks were enabled by an older version of AI Bridge or outside Settings, and this version cannot confirm that, so no hook runs until you enable them again in Settings › Behaviour & permissions.";
+    "Your hooks were enabled by an older version of AI Bridge or outside Settings, and this version cannot confirm that, so no hook runs until you enable them again in Settings › Plugins & hooks.";
 /// What a hooks grant's signature covers, so it can never pass for another kind of grant.
 const PURPOSE: &str = "native-hooks";
 /// Enable refused: the file is not the one the page showed.

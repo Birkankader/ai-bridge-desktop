@@ -21,7 +21,7 @@
   },
   "hooks": {
     "title": "Hooks",
-    "description": "Deine eigenen Befehle, ausgeführt als du, außerhalb der Sandbox, an bestimmten Momenten der Agentenarbeit. Sie können eine Aktion stoppen oder hinterfragen; genehmigen können sie nie.",
+    "description": "Deine Befehle, ausgeführt als du außerhalb der Sandbox, in bestimmten Momenten der Agentenarbeit. Sie können eine Aktion stoppen oder hinterfragen, nie genehmigen.",
     "empty": "Noch keine Hooks. Füge hier einen hinzu oder bearbeite die Hook-Datei.",
     "stateEnabled": "Aktiviert",
     "stateChanged": "Diese Datei wurde außerhalb der Einstellungen geändert. Kein Hook läuft, bis du die Befehle prüfst und sie erneut aktivierst.",
@@ -289,10 +289,15 @@
   },
   "nav": {
     "model": "Agenten & Modelle",
-    "behaviour": "Verhalten & Berechtigungen",
+    "chat": "Chat",
+    "permissions": "Berechtigungen",
+    "commands": "Befehle & Fähigkeiten",
+    "plugins": "Plugins & Hooks",
+    "mcp": "MCP-Server",
+    "shortcuts": "Tastenkürzel",
     "appearance": "Erscheinungsbild",
     "editor": "Editor & Diff",
-    "mcp": "MCP-Server",
+    "usage": "Verbrauch",
     "about": "Info & Diagnose"
   },
   "groups": {
@@ -307,13 +312,13 @@
   },
   "commands": {
     "title": "Deine Befehle",
-    "description": "Markdown-Dateien in deinem eigenen Datenordner. Sie erscheinen im /-Panel als deine Befehle und laufen als die Nachricht, die du getippt hättest.",
+    "description": "Markdown-Dateien in deinem Datenordner. Jede ist ein /-Befehl, der ihren Text als deine Nachricht sendet.",
     "empty": "Noch keine Befehle. Lege eine Markdown-Datei im Befehlsordner ab.",
     "openFolder": "Ordner öffnen"
   },
   "agents": {
     "title": "Agenten",
-    "description": "Markdown-Dateien in Ihrem eigenen Datenordner, je eine pro Agent, und die Agenten, die zur App gehören. Der integrierte Agent kann eine Aufgabe als jeder aktivierte Agent starten, mit dessen Anweisungen und Werkzeugen.",
+    "description": "Eine Markdown-Datei pro Agent in deinem Datenordner, dazu die Agenten der App. Der integrierte Agent kann jedem aktivierten eine Aufgabe geben.",
     "empty": "Noch keine Agenten. Fügen Sie eine .md-Datei mit einer description im Frontmatter hinzu; der Rest der Datei sind die Anweisungen.",
     "bundled": "Gehört zur App",
     "readOnly": "Nur Lesen: läuft im Planmodus",
@@ -328,7 +333,7 @@
   },
   "skills": {
     "title": "Fähigkeiten",
-    "description": "Ordner in deinem eigenen Datenordner, je eine SKILL.md. Jede aktivierte Fähigkeit ist bei jedem Agenten ein /-Befehl, und der integrierte Agent und Claude Code nutzen sie auch von selbst, wenn sie passt. Eine Fähigkeit kann die Arbeit anleiten, aber nie eine Freigabe erteilen oder Befugnisse hinzufügen.",
+    "description": "Eine SKILL.md pro Ordner in deinem Datenordner. Eine aktivierte Fähigkeit ist ein /-Befehl und leitet einen Agenten an, wenn sie passt; sie genehmigt nie etwas.",
     "empty": "Keine Fähigkeiten installiert. Lege einen Fähigkeitsordner mit einer SKILL.md an.",
     "problem": {
       "name": "Der Ordnername darf nur Buchstaben, Ziffern, - und _ enthalten",
@@ -493,7 +498,7 @@
   },
   "permissionRules": {
     "title": "Befehlsregeln",
-    "description": "Befehle, die Sie per Präfix erlaubt haben. Eine Regel ist global und an die Shell, das Projekt und die Umgebung gebunden, in der sie erstellt wurde; jeder andere Befehl fragt erneut. Dateien in .git und hart verknüpfte Dateien fragen immer.",
+    "description": "Per Präfix erlaubte Befehle, jeweils gebunden an Shell, Projekt und Umgebung, in denen sie entstanden. Jeder andere Befehl fragt erneut.",
     "empty": "Noch keine Befehlsregeln. Die Genehmigungskarte eines Befehls bietet an, eine zu merken.",
     "shell": "Shell",
     "project": "Projekt",

@@ -78,7 +78,7 @@ describe('settings search', () => {
     const results = screen.getByRole('region', { name: 'Matching settings' });
     fireEvent.click(within(results).getByRole('button', { name: /Notifications/ }));
 
-    expect(navigate).toHaveBeenCalledWith(Route.SETTINGS_BEHAVIOUR);
+    expect(navigate).toHaveBeenCalledWith(Route.SETTINGS_CHAT);
     // The query is cleared so the result list does not cover the setting it found.
     expect(search()).toHaveValue('');
   });

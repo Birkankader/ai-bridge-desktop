@@ -65,7 +65,7 @@ function AppContent() {
           <Route path="/" element={<ProjectSelectorPage />} />
           <Route path="/sessions/new" element={<ChatPage />} />
           <Route path="/sessions/:current_session_id" element={<ChatPage />} />
-          {/* Settings pages retired in favour of the six current ones: a
+          {/* Settings pages retired in favour of the current ones: a
               restored window or an old link lands on the page that holds the
               rows it asked for, keeping its project and workspace query. */}
           {Object.entries(SETTINGS_REDIRECTS as Record<AppRoute, AppRoute>).map(([from, to]) => (

@@ -11,6 +11,10 @@ import {
   CpuChipIcon,
   ChatBubbleLeftRightIcon,
   ServerStackIcon,
+  SparklesIcon,
+  PuzzlePieceIcon,
+  KeyIcon,
+  ChartBarIcon,
 } from '@heroicons/react/24/outline';
 import type { ComponentType, SVGProps } from 'react';
 // Imported from the parameter module rather than WorkingDirContext: that
@@ -35,6 +39,10 @@ export enum IconName {
   CPU_CHIP = 'CpuChipIcon',
   CHAT_BUBBLE = 'ChatBubbleLeftRightIcon',
   SERVER_STACK = 'ServerStackIcon',
+  SPARKLES = 'SparklesIcon',
+  PUZZLE_PIECE = 'PuzzlePieceIcon',
+  KEY = 'KeyIcon',
+  CHART_BAR = 'ChartBarIcon',
 }
 
 /**
@@ -55,16 +63,20 @@ export enum Route {
   SETTINGS_GENERAL = 'settings/general',
   // One route per settings category, in the order of the settings catalog.
   SETTINGS_MODEL = 'settings/model',
-  SETTINGS_BEHAVIOUR = 'settings/behaviour',
-  SETTINGS_EDITOR = 'settings/editor',
-  SETTINGS_APPEARANCE = 'settings/appearance',
+  SETTINGS_CHAT = 'settings/chat',
+  SETTINGS_PERMISSIONS = 'settings/permissions',
+  SETTINGS_COMMANDS = 'settings/commands',
+  SETTINGS_PLUGINS = 'settings/plugins',
   SETTINGS_MCP = 'settings/mcp',
+  SETTINGS_SHORTCUTS = 'settings/shortcuts',
+  SETTINGS_APPEARANCE = 'settings/appearance',
+  SETTINGS_EDITOR = 'settings/editor',
+  SETTINGS_USAGE = 'settings/usage',
   SETTINGS_ABOUT = 'settings/about',
   // Retired category routes. A window restored from desktop-state.json can
   // still name one, so they stay resolvable and redirect (see
   // SETTINGS_REDIRECTS) rather than falling back to the first page.
-  SETTINGS_CHAT = 'settings/chat',
-  SETTINGS_PERMISSIONS = 'settings/permissions',
+  SETTINGS_BEHAVIOUR = 'settings/behaviour',
   SETTINGS_NOTIFICATIONS = 'settings/notifications',
   SETTINGS_CLAUDE_CODE = 'settings/claude-code',
   SETTINGS_AGENTS = 'settings/agents',
@@ -151,6 +163,26 @@ export const ROUTE_META: Record<Route, RouteMeta> = {
     label: 'Permissions',
     icon: IconName.SHIELD_CHECK,
   },
+  [Route.SETTINGS_COMMANDS]: {
+    path: '/settings/commands',
+    label: 'Commands & skills',
+    icon: IconName.SPARKLES,
+  },
+  [Route.SETTINGS_PLUGINS]: {
+    path: '/settings/plugins',
+    label: 'Plugins & hooks',
+    icon: IconName.PUZZLE_PIECE,
+  },
+  [Route.SETTINGS_SHORTCUTS]: {
+    path: '/settings/shortcuts',
+    label: 'Keyboard shortcuts',
+    icon: IconName.KEY,
+  },
+  [Route.SETTINGS_USAGE]: {
+    path: '/settings/usage',
+    label: 'Usage',
+    icon: IconName.CHART_BAR,
+  },
   [Route.SETTINGS_EDITOR]: {
     path: '/settings/editor',
     label: 'Editor',
@@ -209,6 +241,10 @@ export const ICON_COMPONENTS: Record<IconName, ComponentType<SVGProps<SVGSVGElem
   [IconName.CPU_CHIP]: CpuChipIcon,
   [IconName.CHAT_BUBBLE]: ChatBubbleLeftRightIcon,
   [IconName.SERVER_STACK]: ServerStackIcon,
+  [IconName.SPARKLES]: SparklesIcon,
+  [IconName.PUZZLE_PIECE]: PuzzlePieceIcon,
+  [IconName.KEY]: KeyIcon,
+  [IconName.CHART_BAR]: ChartBarIcon,
 };
 
 /**
@@ -372,9 +408,10 @@ export function isSettingsRoute(route: Route): boolean {
  */
 export const SETTINGS_REDIRECTS: Partial<Record<Route, Route>> = {
   [Route.SETTINGS_GENERAL]: Route.SETTINGS_MODEL,
-  [Route.SETTINGS_CHAT]: Route.SETTINGS_BEHAVIOUR,
-  [Route.SETTINGS_PERMISSIONS]: Route.SETTINGS_BEHAVIOUR,
-  [Route.SETTINGS_NOTIFICATIONS]: Route.SETTINGS_BEHAVIOUR,
+  // Behaviour & permissions was split into Chat, Permissions, Commands & skills,
+  // Plugins & hooks and Keyboard shortcuts; its first box was Permissions.
+  [Route.SETTINGS_BEHAVIOUR]: Route.SETTINGS_PERMISSIONS,
+  [Route.SETTINGS_NOTIFICATIONS]: Route.SETTINGS_CHAT,
   [Route.SETTINGS_CLAUDE_CODE]: Route.SETTINGS_MODEL,
   [Route.SETTINGS_AGENTS]: Route.SETTINGS_MODEL,
   [Route.SETTINGS_ADVANCED]: Route.SETTINGS_ABOUT,

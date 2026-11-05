@@ -7,7 +7,7 @@ Ask an agent to build something and it used to do all of it in one conversation:
 - **On the built-in agent and on Claude Code** the agent can pick the skill up by itself when you ask for a real change. A question or a change of a few lines stays in the main chat.
 - **On every agent** you can start it by hand: type `/develop-with-subagents` in the input, then what you want built. The skill's instructions go out with your request.
 
-It is listed in **Settings › Behaviour & permissions › Skills** with the note that it comes with the app. Turning it off there removes it everywhere, including the command. A folder of your own named `develop-with-subagents` in `~/.ai-bridge/skills/` replaces it.
+It is listed in **Settings › Commands & skills › Skills** with the note that it comes with the app. Turning it off there removes it everywhere, including the command. A folder of your own named `develop-with-subagents` in `~/.ai-bridge/skills/` replaces it.
 
 ## Your own skills, on every agent
 

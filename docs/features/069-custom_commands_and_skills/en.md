@@ -63,7 +63,7 @@ and description, and the agent reads the one it needs with a read-only **`read_s
 tool takes a **name, never a path**, refuses linked folders and files, and reads at most 48 KiB of
 one file, so it cannot be pointed anywhere else.
 
-Settings › Behaviour & permissions › **Skills** turns each skill on or off. The choice is global and
+Settings › Commands & skills › **Skills** turns each skill on or off. The choice is global and
 kept in `~/.ai-bridge/native-skills.json`; if that file cannot be read, no skill is enabled and the
 page says so rather than guessing.
 

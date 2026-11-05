@@ -5,7 +5,7 @@ Press `Ctrl+K` (`⌘K` on a Mac) anywhere in the app shell, type a few letters a
 ## What it finds
 
 - **Actions:** new chat, new window, search chats, show or hide the session rail, export chat.
-- **Settings pages:** Agents & models, Behaviour & permissions, Appearance, Editor & diff, MCP servers, About & diagnostics.
+- **Settings pages:** Agents & models, Chat, Permissions, Commands & skills, Plugins & hooks, MCP servers, Keyboard shortcuts, Appearance, Editor & diff, Usage, About & diagnostics.
 - **Panels:** the terminal, file and Git panels.
 - **Modes:** any mode you can switch this chat to.
 - **Your commands:** the `/commands` from `~/.ai-bridge/commands` and your skills. A command with `$ARGUMENTS` fills the composer with its name so you can type the argument, as it does from the `/` panel.

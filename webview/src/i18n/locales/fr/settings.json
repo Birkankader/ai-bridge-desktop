@@ -21,7 +21,7 @@
   },
   "hooks": {
     "title": "Hooks",
-    "description": "Vos propres commandes, exécutées en votre nom, hors du bac à sable, à des moments précis du travail de l'agent. Elles peuvent arrêter ou questionner une action ; elles ne peuvent jamais l'approuver.",
+    "description": "Vos commandes, exécutées en votre nom hors du bac à sable, à des moments du travail de l’agent. Elles peuvent arrêter ou questionner une action, jamais l’approuver.",
     "empty": "Aucun hook pour l'instant. Ajoutez-en un ici ou modifiez le fichier des hooks.",
     "stateEnabled": "Activés",
     "stateChanged": "Ce fichier a changé hors des Réglages. Aucun hook ne s'exécute avant que vous relisiez les commandes et l'activiez à nouveau.",
@@ -289,10 +289,15 @@
   },
   "nav": {
     "model": "Agents et modèles",
-    "behaviour": "Comportement et autorisations",
+    "chat": "Discussion",
+    "permissions": "Autorisations",
+    "commands": "Commandes et compétences",
+    "plugins": "Plugins et hooks",
+    "mcp": "Serveurs MCP",
+    "shortcuts": "Raccourcis clavier",
     "appearance": "Apparence",
     "editor": "Éditeur et diff",
-    "mcp": "Serveurs MCP",
+    "usage": "Utilisation",
     "about": "À propos et diagnostic"
   },
   "groups": {
@@ -307,13 +312,13 @@
   },
   "commands": {
     "title": "Vos commandes",
-    "description": "Des fichiers Markdown placés dans votre propre dossier de données. Ils apparaissent dans le panneau / comme vos commandes et s’exécutent comme le message que vous auriez écrit.",
+    "description": "Des fichiers Markdown de votre dossier de données. Chacun est une commande / qui envoie son texte comme votre message.",
     "empty": "Aucune commande pour l’instant. Ajoutez un fichier Markdown au dossier des commandes.",
     "openFolder": "Ouvrir le dossier"
   },
   "agents": {
     "title": "Agents",
-    "description": "Fichiers Markdown de votre propre dossier de données, un par agent, et les agents fournis avec l'application. L'agent intégré peut lancer une tâche avec n'importe quel agent activé, ses instructions et ses outils.",
+    "description": "Un fichier Markdown par agent dans votre dossier de données, plus ceux de l’application. L’agent intégré peut confier une tâche à tout agent activé.",
     "empty": "Aucun agent pour l'instant. Ajoutez un fichier .md avec une description dans son frontmatter ; le reste du fichier constitue les instructions.",
     "bundled": "Fourni avec l'application",
     "readOnly": "Lecture seule : il s'exécute en mode plan",
@@ -328,7 +333,7 @@
   },
   "skills": {
     "title": "Compétences",
-    "description": "Des dossiers dans votre propre dossier de données, un SKILL.md chacun. Chaque compétence activée est une commande / sur tous les agents, et l’agent intégré et Claude Code l’utilisent aussi d’eux-mêmes quand elle convient. Une compétence peut guider le travail, mais jamais accorder une approbation ni ajouter d’autorité.",
+    "description": "Un SKILL.md par dossier dans votre dossier de données. Une compétence activée est une commande / et guide un agent quand elle convient ; elle n’approuve jamais rien.",
     "empty": "Aucune compétence installée. Ajoutez un dossier de compétence avec un SKILL.md.",
     "problem": {
       "name": "Le nom du dossier doit utiliser des lettres, des chiffres, - et _",
@@ -493,7 +498,7 @@
   },
   "permissionRules": {
     "title": "Règles de commandes",
-    "description": "Commandes que vous avez autorisées par préfixe. Une règle est globale et liée au shell, au projet et à l'environnement où elle a été créée ; toute autre commande redemande. Les fichiers dans .git et les fichiers liés en dur demandent toujours.",
+    "description": "Commandes autorisées par préfixe, chacune liée au shell, au projet et à l’environnement où elle a été créée. Toute autre commande redemande.",
     "empty": "Aucune règle de commande pour l'instant. La carte d'approbation d'une commande propose d'en mémoriser une.",
     "shell": "Shell",
     "project": "Projet",

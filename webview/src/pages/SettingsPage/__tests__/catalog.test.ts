@@ -23,9 +23,10 @@ const rowModules = import.meta.glob('../*/*Row{,s}.tsx', { eager: true }) as Rec
 const SHARED_BUILDING_BLOCKS = new Set(['SettingRow', 'MessageColorRow', 'PathSettingRow', 'ModelListRow']);
 
 describe('settings catalog', () => {
-  it('has the six categories in order, each on its own route', () => {
+  it('has the categories in order, each on its own route', () => {
     expect(SETTINGS_CATEGORIES.map((c) => c.id)).toEqual([
-      'model', 'behaviour', 'appearance', 'editor', 'mcp', 'about',
+      'model', 'chat', 'permissions', 'commands', 'plugins', 'mcp', 'shortcuts',
+      'appearance', 'editor', 'usage', 'about',
     ]);
     const routes = SETTINGS_CATEGORIES.map((c) => c.route);
     expect(new Set(routes).size).toBe(routes.length);
@@ -45,9 +46,11 @@ describe('settings catalog', () => {
   it('redirects every retired route to the page that now holds its rows', () => {
     // Each page's rows moved to a named page; old windows and links must land there.
     expect(SETTINGS_REDIRECTS[Route.SETTINGS_GENERAL]).toBe(Route.SETTINGS_MODEL);
-    expect(SETTINGS_REDIRECTS[Route.SETTINGS_CHAT]).toBe(Route.SETTINGS_BEHAVIOUR);
-    expect(SETTINGS_REDIRECTS[Route.SETTINGS_PERMISSIONS]).toBe(Route.SETTINGS_BEHAVIOUR);
-    expect(SETTINGS_REDIRECTS[Route.SETTINGS_NOTIFICATIONS]).toBe(Route.SETTINGS_BEHAVIOUR);
+    // Behaviour & permissions opened on its Permissions box; Chat and Permissions are pages again.
+    expect(SETTINGS_REDIRECTS[Route.SETTINGS_BEHAVIOUR]).toBe(Route.SETTINGS_PERMISSIONS);
+    expect(SETTINGS_REDIRECTS[Route.SETTINGS_CHAT]).toBeUndefined();
+    expect(SETTINGS_REDIRECTS[Route.SETTINGS_PERMISSIONS]).toBeUndefined();
+    expect(SETTINGS_REDIRECTS[Route.SETTINGS_NOTIFICATIONS]).toBe(Route.SETTINGS_CHAT);
     expect(SETTINGS_REDIRECTS[Route.SETTINGS_CLAUDE_CODE]).toBe(Route.SETTINGS_MODEL);
     expect(SETTINGS_REDIRECTS[Route.SETTINGS_AGENTS]).toBe(Route.SETTINGS_MODEL);
     expect(SETTINGS_REDIRECTS[Route.SETTINGS_ADVANCED]).toBe(Route.SETTINGS_ABOUT);
@@ -94,7 +97,7 @@ describe('settings catalog', () => {
       'native-context-window', 'native-image-input', 'native-reasoning-effort',
       'native-command-env', 'native-system-prompt', 'native-child-concurrency',
       'native-headers', 'native-extra-body', 'native-prompt-cache-key',
-      'native-formatter', 'web-search', 'native-usage', 'native-monitor',
+      'native-formatter', 'web-search',
     ]);
     expect(ofAgent('claude')).toEqual([
       'claude-status',
@@ -127,19 +130,31 @@ describe('settings catalog', () => {
     expect(connection.filter((entry) => entry.groupTitle)[0].groupTitle).toBe(NativeConnectionTitle);
   });
 
-  it('groups behaviour and permissions without repeating a row', () => {
-    expect(ids(entriesOf('behaviour'))).toEqual([
-      'default-mode', 'command-sandbox', 'permission-rules', 'commands', 'skills', 'agents', 'teams', 'shortcuts', 'hooks', 'plugins',
+  it('splits what was Behaviour & permissions into pages of one subject each', () => {
+    expect(ids(entriesOf('chat'))).toEqual([
       'response-language', 'send-key', 'file-checkpointing', 'respect-gitignore',
       'file-suggestion', 'chat-pagination', 'generate-chat-titles',
-      'computer-use', 'computer-use-full-control', 'web-tools',
       'notification-sound',
     ]);
+    expect(ids(entriesOf('permissions'))).toEqual([
+      'default-mode', 'command-sandbox',
+      'computer-use', 'computer-use-full-control', 'web-tools',
+      'permission-rules',
+    ]);
+    expect(ids(entriesOf('commands'))).toEqual(['commands', 'skills', 'agents', 'teams']);
+    expect(ids(entriesOf('plugins'))).toEqual(['plugins', 'hooks']);
+    expect(ids(entriesOf('shortcuts'))).toEqual(['shortcuts']);
     // A panel brings its own box, so only the rows take a group.
-    const rowGroups = entriesOf('behaviour')
+    const rowGroups = (category: string) => new Set(entriesOf(category)
       .filter((entry) => entry.kind === 'row')
-      .map((entry) => entry.group);
-    expect(new Set(rowGroups).size).toBe(4);
+      .map((entry) => entry.group));
+    expect(rowGroups('chat')).toEqual(new Set(['groups.chat', 'groups.notifications']));
+    expect(rowGroups('permissions')).toEqual(new Set(['groups.permissions', 'groups.agentTools']));
+  });
+
+  it('keeps what the built-in agent spent and is doing on a page of its own, for every agent', () => {
+    expect(ids(entriesOf('usage'))).toEqual(['native-usage', 'native-monitor']);
+    expect(entriesOf('usage').filter((entry) => entry.agent)).toEqual([]);
   });
 
   it('keeps low resource mode on the appearance page, under Theme and text', () => {
@@ -177,8 +192,11 @@ describe('findSettings', () => {
   });
 
   it('finds each row on the page that now holds it', () => {
-    expect(pageOf('default-mode').id).toBe('behaviour');
-    expect(pageOf('notification-sound').id).toBe('behaviour');
+    expect(pageOf('default-mode').id).toBe('permissions');
+    expect(pageOf('notification-sound').id).toBe('chat');
+    expect(pageOf('hooks').id).toBe('plugins');
+    expect(pageOf('skills').id).toBe('commands');
+    expect(pageOf('native-monitor').id).toBe('usage');
     expect(pageOf('open-files-with').id).toBe('editor');
     expect(pageOf('default-model').id).toBe('model');
     expect(pageOf('cli-version').id).toBe('model');

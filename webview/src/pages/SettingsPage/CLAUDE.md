@@ -19,20 +19,30 @@ Exceptions are made **only in special cases or when the user gives separate inst
 A new setting with no counterpart in the reference should be made in the **simplest possible form**.
 
 - Keep the description text as short as possible too. **Short enough to stay a single sentence even on mobile** — simple yet clear.
+  A panel's description is held to two short sentences, and a list inside a panel shows at most two lines of each
+  item's own description (`line-clamp-2`, the whole text in `title`). A form that adds an item stays folded behind its
+  button until asked for (the Hooks panel's **Add a hook**).
 - Example: `CLAUDE_CONFIG_DIR` → label `CLAUDE_CONFIG_DIR`,
   description `Home directory for Claude's config. Same as the CLAUDE_CONFIG_DIR environment variable.`
 - Avoid verbose multi-sentence descriptions (listing the scope of behavior, additional remarks, etc.).
 
 ## 3. Put a new setting where a user would look for it
 
-Settings are split into six pages, listed in [catalog.tsx](./catalog.tsx): Agents & models, Behaviour &
-permissions, Appearance, Editor & diff, MCP servers, About & diagnostics. There is no catch-all page.
+Settings are split into pages of one subject each, listed in [catalog.tsx](./catalog.tsx): Agents & models, Chat,
+Permissions, Commands & skills, Plugins & hooks, MCP servers, Keyboard shortcuts, Appearance, Editor & diff, Usage,
+About & diagnostics. There is no catch-all page, and a page that grows into a wall of boxes is split by subject
+(as Behaviour & permissions was) rather than folded behind sections.
 
 - Pick the page a user would open first when looking for the setting. Ask "what does this change?":
-  what one agent connects to, may spend or runs from → Agents & models, with `agent` on its entry, what any agent may do or how a chat
-  behaves → Behaviour & permissions, how a file or diff opens → Editor & diff, what the screen looks like →
-  Appearance, the app's own version and the rare switches
-  most users never touch → About & diagnostics.
+  what one agent connects to or runs from → Agents & models, with `agent` on its entry; how a conversation behaves
+  or tells you it is done → Chat; what any agent may do without asking and the tools it may use → Permissions;
+  what the user adds to every agent from their data folder (commands, skills, agents, team templates) → Commands &
+  skills; installed bundles and hooks → Plugins & hooks; how a file or diff opens → Editor & diff; what the screen
+  looks like → Appearance; what the built-in agent spent or is doing → Usage; the app's own version and the rare
+  switches most users never touch → About & diagnostics.
+- A new page needs its `Route` (in the order of the catalog), a `nav.<id>` label in every locale and a row in the
+  command palette's list (`ShellPalette.tsx`, kept by hand because Settings loads on demand; a test compares it with
+  the catalog). A retired page's route stays in `SETTINGS_REDIRECTS`, since a restored window can still name it.
 - Mark a row `scoped: true` when it saves per project. The page's `scoped` flag follows from its rows (a test
   keeps them equal), and only those pages show the All projects / This project tabs.
 - Add the row component in a category folder **and** an entry for it in `SETTINGS_ENTRIES` in `catalog.tsx`.
@@ -40,7 +50,7 @@ permissions, Appearance, Editor & diff, MCP servers, About & diagnostics. There 
   `catalog.test.ts` fails when a `*Row.tsx` is missing from the catalog.
 - An entry with `agent` is on the page only while that agent is chosen in the page's agent switch
   ([AgentTabs](./AgentTabs.tsx)); search reaches it whichever agent is on screen, and opening a result switches to it.
-  A setting that applies to every agent has no `agent` and belongs on Behaviour & permissions, not above the switch.
+  A setting that applies to every agent has no `agent` and belongs on Chat or Permissions, not above the switch.
 - Give the entry `keywords` for the words a user might type instead of the label, in English and Turkish, plus the
   setting key (e.g. `'ram cpu bellek memory performance lowResourceMode'`). Label, description, box title and
   category name are already searched in the current language and in English.

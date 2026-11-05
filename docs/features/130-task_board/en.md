@@ -9,7 +9,7 @@ panel as it was.
 
 - The **Task board** button in the top bar, beside **⋮**, with a badge that counts the tasks still at
   work; it is coloured while the board is open.
-- **Ctrl+Alt+B** (Cmd+Alt+B on a Mac), which can be rebound in Settings › Behaviour & permissions › Keyboard
+- **Ctrl+Alt+B** (Cmd+Alt+B on a Mac), which can be rebound in Settings › Keyboard
   shortcuts, and **Task board** in the command palette (Ctrl+K).
 - **Escape** closes it while the focus is inside it and no dialog is open over it.
 

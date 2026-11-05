@@ -55,11 +55,10 @@ export function SkillsPanel() {
               <div className="min-w-0 flex-1 basis-48">
                 <p dir="ltr" className="m-0 break-all font-mono text-sm text-text-primary">{skill.name}</p>
                 {skill.bundled && <p className="m-0 text-xs text-text-tertiary">{t('skills.bundled')}</p>}
-                <p className="m-0 break-words text-xs text-text-secondary">
-                  {skill.problem
-                    ? <span className="text-state-warning-fg">{t(`skills.problem.${skill.problem}`)}</span>
-                    : skill.description}
-                </p>
+                {/* Two lines at most, as on the agents list; the whole text is on hover. */}
+                {skill.problem
+                  ? <p className="m-0 break-words text-xs text-state-warning-fg">{t(`skills.problem.${skill.problem}`)}</p>
+                  : <p title={skill.description} className="m-0 line-clamp-2 break-words text-xs text-text-secondary">{skill.description}</p>}
               </div>
               <ToggleSwitch
                 checked={skill.enabled}

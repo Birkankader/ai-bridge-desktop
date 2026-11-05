@@ -343,12 +343,15 @@ function ChatPageContent() {
   }, [messages, isStreaming, currentSessionId]);
 
   const scrollToBottom = useCallback(() => {
-    const marker = document.getElementById('scroll-bottom-marker');
-    if (!marker) return;
+    const el = scrollContainerRef.current;
+    if (!el) return;
     // The rows on the way down wake and take their real height, and the reply may
     // still grow. Following again is what lands on the bottom they end up with.
     autoFollowRef.current = true;
-    marker.scrollIntoView({ behavior: 'smooth' });
+    // Only the transcript moves. scrollIntoView on a marker at its end also scrolled
+    // every ancestor that could scroll, and once one of them had overflow it lifted
+    // the whole shell: the composer at the top of the window, the rail cut off.
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }, []);
 
   useAwaitingNotifications(currentSession?.title ?? null, soundSelection, {
@@ -487,7 +490,11 @@ function ChatPageContent() {
 
       {/* Messages Area. The wrapper gives the navigator a box that does not scroll. */}
       <div className="relative flex flex-col flex-1 min-h-0 w-full">
-      <div ref={scrollContainerRef} data-chat-scroll onScroll={handleScroll} onClick={handleTranscriptClick} className="workbench-transcript flex flex-col flex-1 min-h-0 overflow-y-auto w-full pb-2 bg-surface-base z-0" style={{ paddingTop: headerHeight }}>
+      {/* Positioned, so an absolutely placed piece of an entry (the screen-reader label of
+          EntryFrame) is clipped by the transcript and scrolls with it. Unpositioned, such a
+          piece took the wrapper outside as its containing block, sat at its place far down the
+          conversation and gave the shell an overflow that scrollIntoView then scrolled. */}
+      <div ref={scrollContainerRef} data-chat-scroll onScroll={handleScroll} onClick={handleTranscriptClick} className="workbench-transcript relative flex flex-col flex-1 min-h-0 overflow-y-auto w-full pb-2 bg-surface-base" style={{ paddingTop: headerHeight }}>
         {/* The conversation column: centred, 736px of content at most (768px with the gutters). */}
         <div className="mx-auto flex w-full max-w-column flex-1 flex-col">
           {/* The open question is drawn as the card below, so its tool call is
@@ -568,7 +575,6 @@ function ChatPageContent() {
             </PromptDock>
           )}
 
-          <div id="scroll-bottom-marker" />
         </div>
       </div>
       <MessageNavigator messages={mergedMessages} scrollContainerRef={scrollContainerRef} />

@@ -12,7 +12,7 @@ other, and every approval, the sandbox and your hooks apply as always.
 - **On a plan card**: **Save as team template** keeps the plan as it is on the card: the agents its steps
   name, its number at once and its steps as a skeleton. Locks are not kept; they belong to one chat. The
   card still waits for your answer.
-- **In Settings › Behaviour & permissions › Team templates**: **Add a team template** adds one named
+- **In Settings › Commands & skills › Team templates**: **Add a team template** adds one named
   "New team", which you then change in place.
 
 ## Changing and deleting

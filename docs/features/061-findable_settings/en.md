@@ -1,5 +1,9 @@
 # Seven settings pages, named for what they change, and a search that finds every row
 
+> The page list below was replaced by [Settings by subject](../138-settings_by_subject/en.md): Behaviour & permissions is now
+> Chat, Permissions, Commands & skills, Plugins & hooks and Keyboard shortcuts, and token usage and the monitor are on
+> Usage. The search, the scope tabs and the rail work as described here.
+
 ## What's new
 
 **Settings has six pages instead of ten.** Pages that only made sense as a filing cabinet were merged: the

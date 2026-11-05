@@ -21,7 +21,7 @@
   },
   "hooks": {
     "title": "Hooks",
-    "description": "Seus próprios comandos, executados como você, fora da sandbox, em momentos do trabalho do agente. Podem parar ou questionar uma ação; nunca podem aprová-la.",
+    "description": "Os seus comandos, executados como você fora da sandbox em momentos do trabalho do agente. Podem parar ou questionar uma ação, nunca aprová-la.",
     "empty": "Ainda não há hooks. Adicione um aqui ou edite o arquivo de hooks.",
     "stateEnabled": "Ativados",
     "stateChanged": "Este arquivo mudou fora das Configurações. Nenhum hook é executado até você rever os comandos e o ativar novamente.",
@@ -289,10 +289,15 @@
   },
   "nav": {
     "model": "Agentes e modelos",
-    "behaviour": "Comportamento e permissões",
+    "chat": "Chat",
+    "permissions": "Permissões",
+    "commands": "Comandos e competências",
+    "plugins": "Plugins e hooks",
+    "mcp": "Servidores MCP",
+    "shortcuts": "Atalhos de teclado",
     "appearance": "Aparência",
     "editor": "Editor e diff",
-    "mcp": "Servidores MCP",
+    "usage": "Uso",
     "about": "Sobre e diagnóstico"
   },
   "groups": {
@@ -307,13 +312,13 @@
   },
   "commands": {
     "title": "Os seus comandos",
-    "description": "Ficheiros Markdown que coloca na sua própria pasta de dados. Aparecem no painel / como os seus comandos e são executados como a mensagem que teria escrito.",
+    "description": "Ficheiros Markdown na sua pasta de dados. Cada um é um comando / que envia o seu texto como a sua mensagem.",
     "empty": "Ainda não há comandos. Adicione um ficheiro Markdown à pasta de comandos.",
     "openFolder": "Abrir pasta"
   },
   "agents": {
     "title": "Agentes",
-    "description": "Arquivos Markdown na sua própria pasta de dados, um por agente, e os agentes que vêm com o app. O agente integrado pode iniciar uma tarefa como qualquer um dos ativados, com as instruções e ferramentas dele.",
+    "description": "Um ficheiro Markdown por agente na sua pasta de dados, mais os da app. O agente integrado pode entregar uma tarefa a qualquer um ativado.",
     "empty": "Ainda não há agentes. Adicione um arquivo .md com uma description no frontmatter; o restante do arquivo são as instruções.",
     "bundled": "Vem com o app",
     "readOnly": "Somente leitura: é executado no modo de plano",
@@ -328,7 +333,7 @@
   },
   "skills": {
     "title": "Competências",
-    "description": "Pastas dentro da sua própria pasta de dados, com um SKILL.md cada. Cada competência ativada é um comando / em todos os agentes, e o agente integrado e o Claude Code também a usam por conta própria quando faz sentido. Uma competência pode orientar o trabalho, mas nunca conceder uma aprovação nem acrescentar autoridade.",
+    "description": "Um SKILL.md por pasta na sua pasta de dados. Uma competência ativada é um comando / e orienta um agente quando faz sentido; nunca aprova nada.",
     "empty": "Não há competências instaladas. Adicione uma pasta de competência com um SKILL.md.",
     "problem": {
       "name": "O nome da pasta deve usar letras, dígitos, - e _",
@@ -493,7 +498,7 @@
   },
   "permissionRules": {
     "title": "Regras de comandos",
-    "description": "Comandos que permitiu por prefixo. Uma regra é global e está ligada ao shell, ao projeto e ao ambiente em que foi criada; qualquer outro comando pergunta de novo. Ficheiros em .git e ficheiros com ligações físicas perguntam sempre.",
+    "description": "Comandos que permitiu por prefixo, cada um ligado ao shell, projeto e ambiente onde foi criado. Qualquer outro comando pergunta de novo.",
     "empty": "Ainda não há regras de comandos. O cartão de aprovação de um comando oferece guardar uma.",
     "shell": "Shell",
     "project": "Projeto",

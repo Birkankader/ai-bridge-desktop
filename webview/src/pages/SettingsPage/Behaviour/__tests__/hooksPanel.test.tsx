@@ -129,7 +129,7 @@ describe('the hooks settings', () => {
     expect(screen.queryByText(/stateEmpty|No hooks file yet/)).not.toBeInTheDocument();
   });
 
-  it('adds one hook with exactly what was typed', async () => {
+  it('adds one hook with exactly what was typed, from a form that opens on request', async () => {
     bridge.send.mockImplementation(async (type: string) => {
       if (type === MessageType.GET_NATIVE_HOOKS) return list('enabled', { hooks: [] });
       if (type === MessageType.ADD_NATIVE_HOOK) return list('enabled');
@@ -137,6 +137,10 @@ describe('the hooks settings', () => {
     });
     render(<HooksPanel />);
     await screen.findByText(/No hooks yet/);
+    // Folded until asked for, so the page is the list and not a form.
+    expect(screen.queryByLabelText('Command')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a hook' }));
+    expect(screen.getByRole('button', { name: 'Add a hook' })).toHaveAttribute('aria-expanded', 'true');
     fireEvent.change(screen.getByLabelText('Event'), { target: { value: 'PostToolUse' } });
     fireEvent.change(screen.getByLabelText('Matcher'), { target: { value: 'edit_file' } });
     fireEvent.change(screen.getByLabelText('Command'), { target: { value: 'prettier --write .' } });
@@ -150,6 +154,8 @@ describe('the hooks settings', () => {
       timeout: 15,
       shell: 'sh',
     }));
+    // Added: the form folds again.
+    await waitFor(() => expect(screen.queryByLabelText('Command')).not.toBeInTheDocument());
   });
 
   it('opens the folder without replacing the list', async () => {
@@ -167,6 +173,7 @@ describe('the hooks settings', () => {
     render(<HooksPanel />);
     expect(await screen.findByText('Not supported here')).toBeInTheDocument();
     expect(screen.getByText('Notification · command')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a hook' }));
     fireEvent.click(screen.getByRole('button', { name: 'Tool names for matchers' }));
     expect(screen.getByText('read_file · run_command · edit_file')).toBeInTheDocument();
   });

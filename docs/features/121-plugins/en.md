@@ -2,7 +2,7 @@
 
 A plugin bundles what the built-in agent already knows how to use: `/commands`, skills, agents, command hooks and MCP server definitions. It is a folder you can copy, read and share. Nothing in it runs inside the app, and no project can install or turn on a plugin.
 
-Settings › Behaviour & permissions › Plugins installs one from a local folder, which copies it to `~/.ai-bridge/plugins/<name>/`, or lists what you put in that folder yourself.
+Settings › Plugins & hooks › Plugins installs one from a local folder, which copies it to `~/.ai-bridge/plugins/<name>/`, or lists what you put in that folder yourself.
 
 ## On, off, and what turning it on means
 

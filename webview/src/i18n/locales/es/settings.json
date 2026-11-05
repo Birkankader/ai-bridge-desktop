@@ -21,7 +21,7 @@
   },
   "hooks": {
     "title": "Hooks",
-    "description": "Tus propios comandos, ejecutados como tú, fuera del entorno aislado, en momentos concretos del trabajo del agente. Pueden detener o cuestionar una acción; nunca pueden aprobarla.",
+    "description": "Tus comandos, ejecutados como tú fuera del entorno aislado en momentos del trabajo del agente. Pueden detener o cuestionar una acción, nunca aprobarla.",
     "empty": "Aún no hay hooks. Añade uno aquí o edita el archivo de hooks.",
     "stateEnabled": "Activados",
     "stateChanged": "Este archivo cambió fuera de Ajustes. Ningún hook se ejecuta hasta que revises los comandos y lo actives de nuevo.",
@@ -289,10 +289,15 @@
   },
   "nav": {
     "model": "Agentes y modelos",
-    "behaviour": "Comportamiento y permisos",
+    "chat": "Chat",
+    "permissions": "Permisos",
+    "commands": "Comandos y habilidades",
+    "plugins": "Plugins y hooks",
+    "mcp": "Servidores MCP",
+    "shortcuts": "Atajos de teclado",
     "appearance": "Apariencia",
     "editor": "Editor y diff",
-    "mcp": "Servidores MCP",
+    "usage": "Uso",
     "about": "Acerca de y diagnóstico"
   },
   "groups": {
@@ -307,13 +312,13 @@
   },
   "commands": {
     "title": "Tus comandos",
-    "description": "Archivos Markdown que pones en tu propia carpeta de datos. Aparecen en el panel / como tus comandos y se ejecutan como el mensaje que habrías escrito.",
+    "description": "Archivos Markdown en tu carpeta de datos. Cada uno es un comando / que envía su texto como tu mensaje.",
     "empty": "Aún no hay comandos. Añade un archivo Markdown a la carpeta de comandos.",
     "openFolder": "Abrir carpeta"
   },
   "agents": {
     "title": "Agentes",
-    "description": "Archivos Markdown en tu propia carpeta de datos, uno por agente, y los agentes que vienen con la app. El agente integrado puede iniciar una tarea como cualquiera de los activados, con sus instrucciones y herramientas.",
+    "description": "Un archivo Markdown por agente en tu carpeta de datos, más los de la app. El agente integrado puede encargar una tarea a cualquiera activado.",
     "empty": "Aún no hay agentes. Añade un archivo .md con una description en su frontmatter; el resto del archivo son las instrucciones.",
     "bundled": "Viene con la app",
     "readOnly": "Solo lectura: se ejecuta en modo plan",
@@ -328,7 +333,7 @@
   },
   "skills": {
     "title": "Habilidades",
-    "description": "Carpetas dentro de tu propia carpeta de datos, con un SKILL.md cada una. Cada habilidad activada es un comando / en todos los agentes, y el agente integrado y Claude Code también la usan por sí mismos cuando encaja. Una habilidad puede guiar el trabajo, pero nunca conceder una aprobación ni añadir autoridad.",
+    "description": "Un SKILL.md por carpeta en tu carpeta de datos. Una habilidad activada es un comando / y guía a un agente cuando encaja; nunca aprueba nada.",
     "empty": "No hay habilidades instaladas. Añade una carpeta de habilidad con un SKILL.md.",
     "problem": {
       "name": "El nombre de la carpeta debe usar letras, dígitos, - y _",
@@ -493,7 +498,7 @@
   },
   "permissionRules": {
     "title": "Reglas de comandos",
-    "description": "Comandos que permitiste por prefijo. Una regla es global y está ligada al shell, al proyecto y al entorno en que se creó; cualquier otro comando vuelve a preguntar. Los archivos en .git y los archivos con enlaces duros siempre preguntan.",
+    "description": "Comandos que permitiste por prefijo, cada uno ligado al shell, proyecto y entorno donde se creó. Cualquier otro comando vuelve a preguntar.",
     "empty": "Aún no hay reglas de comandos. La tarjeta de aprobación de un comando ofrece recordar una.",
     "shell": "Shell",
     "project": "Proyecto",

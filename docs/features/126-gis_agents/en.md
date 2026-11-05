@@ -19,7 +19,7 @@ Each one says what to check first, the conventions and traps of its field, how t
 ## What you see
 
 - **The model sees them as named choices** when it starts a task, after your own agents and your plugins' agents. It picks one when the task fits, or you can ask for one by name ("have the CRS reviewer look at the import code").
-- **Settings › Behaviour & permissions › Agents** lists them with a line saying they come with the app, and a switch for each.
+- **Settings › Commands & skills › Agents** lists them with a line saying they come with the app, and a switch for each.
 
 ## What to keep in mind
 

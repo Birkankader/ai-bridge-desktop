@@ -128,7 +128,7 @@ brought in by itself; the lead agent decides when, and you approve every write t
 
 ## Commands are not sandboxed
 
-The command sandbox has been off by default since 2026-11-03 (Settings › Behaviour & permissions ›
+The command sandbox has been off by default since 2026-11-03 (Settings › Permissions ›
 Command sandbox). A child's command starts in its own worktree: that is the child's only folder, and
 a command's working folder must be inside it. With the sandbox off, though, nothing stops the command
 from writing outside it, into the project, into `.git`, anywhere you can write. Since this change it

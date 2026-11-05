@@ -32,8 +32,8 @@ describe('settings catalog in the desktop app', () => {
     installBrowserNotifications();
   });
 
-  it('keeps the notification sound, on the behaviour page', () => {
-    expect(categoryIds()).toContain('behaviour');
+  it('keeps the notification sound, on the chat page', () => {
+    expect(categoryIds()).toContain('chat');
     expect(entryIds()).toContain('notification-sound');
   });
 

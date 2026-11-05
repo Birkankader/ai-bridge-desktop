@@ -7,7 +7,7 @@ work as well. Git can stop with `fatal: Unable to read current working directory
 denied` before it does anything, a build cannot read its configuration outside the project,
 and a package manager cannot download anything.
 
-Settings › Behaviour & permissions now has **Command sandbox (Windows)**. Since [New defaults](../127-new_defaults/en.md) it
+Settings › Permissions now has **Command sandbox (Windows)**. Since [New defaults](../127-new_defaults/en.md) it
 is off by default, so the built-in agent's commands run the way they always have on Linux and
 macOS: with your own file and network access. Turn it on to put them back in the AppContainer.
 

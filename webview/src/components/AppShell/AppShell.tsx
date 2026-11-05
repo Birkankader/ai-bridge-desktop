@@ -153,7 +153,10 @@ export function AppShell() {
           // The fixed-position pieces of the chat that anchor to the window's
           // start edge (the model picker) read this to stay clear of the rail.
           style={{ '--shell-rail-offset': railVisible && !narrow ? `${RAIL_WIDTH_PX}px` : '0px' } as CSSProperties}
-          className="relative flex h-full w-full overflow-hidden bg-surface-base text-text-primary"
+          // Clipped, not hidden: an `overflow: hidden` box can still be scrolled by script,
+          // and a scrollIntoView or focus() deep inside once lifted the whole shell this way
+          // (the composer at the top of the window, the rail cut off). `clip` never scrolls.
+          className="relative flex h-full w-full overflow-clip bg-surface-base text-text-primary"
         >
           {narrow && drawerOpen && (
             <div

@@ -89,6 +89,15 @@ describe('AppShell', () => {
     expect(screen.getByRole('navigation', { name: 'rail' })).toBeVisible();
   });
 
+  it('clips its content instead of hiding it, so no script can scroll the whole shell', () => {
+    // An `overflow: hidden` shell is still a scroll container: scrollIntoView on the
+    // chat's bottom once lifted everything, leaving the composer at the window's top.
+    const { container } = renderShell();
+    const shell = container.querySelector('[data-app-shell]');
+    expect(shell).toHaveClass('overflow-clip');
+    expect(shell).not.toHaveClass('overflow-hidden');
+  });
+
   it('is a layout route: the rail keeps its place while the routed screen changes', () => {
     const { rerender } = renderShell('/');
     const rail = screen.getByRole('navigation', { name: 'rail' });

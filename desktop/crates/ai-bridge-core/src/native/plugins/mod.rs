@@ -452,10 +452,10 @@ impl Plugins {
                     continue
                 }
                 Ok(plugin) if plugin.sha256 == enabled.sha256 => format!(
-                    "The plugin {name} was turned on by an older version of AI Bridge or outside Settings, and this version cannot confirm that, so it is off until you enable it again in Settings › Behaviour & permissions."
+                    "The plugin {name} was turned on by an older version of AI Bridge or outside Settings, and this version cannot confirm that, so it is off until you enable it again in Settings › Plugins & hooks."
                 ),
                 Ok(_) => format!(
-                    "The plugin {name} changed, so it is off until you enable it again in Settings › Behaviour & permissions."
+                    "The plugin {name} changed, so it is off until you enable it again in Settings › Plugins & hooks."
                 ),
                 Err(reason) => format!("The plugin {name} is off: {reason}"),
             };

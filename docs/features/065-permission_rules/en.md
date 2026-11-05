@@ -93,7 +93,7 @@ sandboxed at all, so a rule there is only a convenience, not a boundary.
 **This chat only** lives with the conversation's other grants: it ends when the
 conversation's process ends or the workspace roots change. **All chats** is
 written to the app-owned file `~/.ai-bridge/native-permission-rules.json`,
-atomically, and is listed under **Settings › Behaviour & permissions › Command
+atomically, and is listed under **Settings › Permissions › Command
 rules**, where each rule can be deleted. Rules are global only; a project or
 repository file is never read, so a repository cannot grant itself authority.
 
@@ -115,7 +115,7 @@ with the rule that allowed it, and the tool row's technical details say
 
 ## Commands the agent may never run
 
-**Settings › Behaviour & permissions › Command rules** also has **Denied commands**.
+**Settings › Permissions › Command rules** also has **Denied commands**.
 Type a command and its first words (`git push`, `rm -rf`) and the built-in agent is
 refused that command with a clear error, before any card, in **Bypass permissions**
 too and in a delegated child too. A background process counts as well.

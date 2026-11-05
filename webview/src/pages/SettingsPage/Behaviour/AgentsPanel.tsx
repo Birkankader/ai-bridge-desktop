@@ -54,13 +54,18 @@ export function AgentsPanel() {
             <li key={agent.name} className="flex flex-wrap items-center justify-between gap-2 py-3">
               <div className="min-w-0 flex-1 basis-48">
                 <p dir="ltr" className="m-0 break-all font-mono text-sm text-text-primary">{agent.name}</p>
-                {agent.bundled && <p className="m-0 text-xs text-text-tertiary">{t('agents.bundled')}</p>}
-                {agent.readOnly && <p className="m-0 text-xs text-text-tertiary">{t('agents.readOnly')}</p>}
-                <p className="m-0 break-words text-xs text-text-secondary">
-                  {agent.problem
-                    ? <span className="text-state-warning-fg">{t(`agents.problem.${agent.problem}`)}</span>
-                    : agent.description}
-                </p>
+                {(agent.bundled || agent.readOnly) && (
+                  <p className="m-0 text-xs text-text-tertiary">
+                    {agent.bundled && <span>{t('agents.bundled')}</span>}
+                    {agent.bundled && agent.readOnly && ' · '}
+                    {agent.readOnly && <span>{t('agents.readOnly')}</span>}
+                  </p>
+                )}
+                {/* Two lines at most: a list of long descriptions read as a wall. The whole text
+                    is on hover and stays in the page for a screen reader. */}
+                {agent.problem
+                  ? <p className="m-0 break-words text-xs text-state-warning-fg">{t(`agents.problem.${agent.problem}`)}</p>
+                  : <p title={agent.description} className="m-0 line-clamp-2 break-words text-xs text-text-secondary">{agent.description}</p>}
                 {agent.tools && (
                   <p dir="ltr" className="m-0 break-words font-mono text-xs text-text-tertiary">
                     {agent.tools.join(', ')}

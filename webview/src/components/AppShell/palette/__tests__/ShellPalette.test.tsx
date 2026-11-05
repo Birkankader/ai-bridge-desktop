@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { Dialog } from '@/components/Dialog';
 import { Route } from '@/router';
+import { i18n } from '@/i18n';
+import { SETTINGS_CATEGORIES } from '@/pages/SettingsPage/catalog';
 import { TOGGLE_COMMAND_PALETTE_EVENT } from '../../railState';
 import { filterPalette, fuzzyScore } from '../fuzzy';
 
@@ -196,6 +198,16 @@ describe('the command palette', () => {
     fireEvent.change(box(), { target: { value: 'a' } });
     fireEvent.change(box(), { target: { value: 'ab' } });
     expect(mocks.loadAllSessions).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers every settings page of the catalog, so its own list cannot fall behind', () => {
+    const en = i18n.getFixedT('en', 'settings');
+    for (const category of SETTINGS_CATEGORIES) {
+      open();
+      pick(en(category.label), en(category.label));
+      expect(mocks.openSettingsAt).toHaveBeenLastCalledWith(category.route);
+      cleanup();
+    }
   });
 
   it('on a settings page offers nothing that needs the chat page', () => {
