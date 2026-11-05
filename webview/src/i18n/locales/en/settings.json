@@ -372,9 +372,16 @@
       "symlink": "Links are not followed",
       "not_utf8": "The skill file is not valid UTF-8",
       "too_large": "The skill file is too large",
-      "frontmatter": "SKILL.md needs a name and a description in its frontmatter, and the name must match the folder."
+      "frontmatter": "SKILL.md needs a name and a description in its frontmatter, the name must match the folder, and its options must be valid: disable-model-invocation and user-invocable are true or false, argument-hint is short, allowed-tools is a short list.",
+      "invocation": "Neither you nor the agent can start this skill: it turns off both."
     },
-    "bundled": "Comes with the app, for every agent"
+    "bundled": "Comes with the app, for every agent",
+    "onlyByCommand": "Starts only with /{{name}}",
+    "agentOnly": "Only the agent uses it; no / command",
+    "argumentHint": "Arguments: {{hint}}",
+    "allowedTools": "Suggests tools: {{tools}} (never approved in advance)",
+    "files_one": "{{count}} bundled file",
+    "files_other": "{{count}} bundled files"
   },
   "scope": {
     "label": "Where changes apply",

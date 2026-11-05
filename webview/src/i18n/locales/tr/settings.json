@@ -372,9 +372,16 @@
       "symlink": "Bağlantılar izlenmez",
       "not_utf8": "Beceri dosyası geçerli UTF-8 değil",
       "too_large": "Beceri dosyası çok büyük",
-      "frontmatter": "SKILL.md'nin ön bilgi bloğunda bir ad ve açıklama olmalı; ad klasörle aynı olmalı."
+      "frontmatter": "SKILL.md'nin ön bilgi bloğunda bir ad ve açıklama olmalı, ad klasörle aynı olmalı ve seçenekleri geçerli olmalı: disable-model-invocation ile user-invocable true ya da false olur, argument-hint kısa olur, allowed-tools kısa bir listedir.",
+      "invocation": "Ne siz ne de ajan bu beceriyi başlatabilir: ikisini de kapatıyor."
     },
-    "bundled": "Uygulamayla gelir, her ajan için"
+    "bundled": "Uygulamayla gelir, her ajan için",
+    "onlyByCommand": "Yalnızca /{{name}} ile başlar",
+    "agentOnly": "Yalnızca ajan kullanır; / komutu yok",
+    "argumentHint": "Argümanlar: {{hint}}",
+    "allowedTools": "Önerdiği araçlar: {{tools}} (önceden hiçbir zaman onaylanmaz)",
+    "files_one": "{{count}} birlikte gelen dosya",
+    "files_other": "{{count}} birlikte gelen dosya"
   },
   "scope": {
     "label": "Değişikliklerin geçerli olduğu yer",

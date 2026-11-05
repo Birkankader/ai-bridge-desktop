@@ -1,9 +1,23 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useBridge } from '@/hooks/useBridge';
-import { MessageType, type NativeSkillList } from '@/shared';
+import { MessageType, type NativeSkill, type NativeSkillList } from '@/shared';
 import { useTranslation } from '@/i18n';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { SettingSection } from '../common';
+
+/**
+ * What a skill's options and bundled files change, one short phrase each. Nothing is listed for a
+ * skill with none of them.
+ */
+function optionNotes(skill: NativeSkill, t: (key: string, options?: Record<string, unknown>) => string): string[] {
+  const notes: string[] = [];
+  if (skill.modelInvocable === false) notes.push(t('skills.onlyByCommand', { name: skill.name }));
+  if (skill.userInvocable === false) notes.push(t('skills.agentOnly'));
+  if (skill.argumentHint) notes.push(t('skills.argumentHint', { hint: skill.argumentHint }));
+  if (skill.allowedTools?.length) notes.push(t('skills.allowedTools', { tools: skill.allowedTools.join(', ') }));
+  if (skill.files) notes.push(t('skills.files', { count: skill.files }));
+  return notes;
+}
 
 /**
  * The user's installed skills. The prompt lists each enabled skill's name and description, and the
@@ -59,6 +73,12 @@ export function SkillsPanel() {
                 {skill.problem
                   ? <p className="m-0 break-words text-xs text-state-warning-fg">{t(`skills.problem.${skill.problem}`)}</p>
                   : <p title={skill.description} className="m-0 line-clamp-2 break-words text-xs text-text-secondary">{skill.description}</p>}
+                {/* An invocation problem keeps the description, so the user sees which skill it is. */}
+                {skill.problem === 'invocation' && skill.description
+                  && <p title={skill.description} className="m-0 line-clamp-2 break-words text-xs text-text-secondary">{skill.description}</p>}
+                {!skill.problem && optionNotes(skill, t).map(note => (
+                  <p key={note} dir="auto" className="m-0 break-words text-xs text-text-tertiary">{note}</p>
+                ))}
               </div>
               <ToggleSwitch
                 checked={skill.enabled}

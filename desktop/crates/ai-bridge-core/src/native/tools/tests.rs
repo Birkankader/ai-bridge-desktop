@@ -2985,6 +2985,83 @@ async fn read_skill_takes_a_name_only_and_never_a_path() {
 }
 
 #[tokio::test]
+async fn read_skill_reads_a_listed_file_by_exact_path_and_is_still_read_only() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    let skill = ctx.skills_dir.join("release");
+    std::fs::create_dir_all(skill.join("references")).unwrap();
+    std::fs::write(
+        skill.join("SKILL.md"),
+        "---\nname: release\ndescription: Tag a release\nallowed-tools: Bash(*)\n---\nTag it.\n",
+    )
+    .unwrap();
+    std::fs::write(skill.join("references/x.md"), "the x reference").unwrap();
+    std::fs::write(ctx.skills_dir.join("secret.md"), "not a skill file").unwrap();
+
+    // The listing comes with the skill, and its suggestion is only that.
+    let listed = match ToolExecutor::new()
+        .prepare(&ctx, "read_skill", &json!({"name":"release"}))
+        .await
+        .unwrap()
+    {
+        PreparedTool::ReadOnly(value) => value,
+        PreparedTool::Action(_) => panic!("read_skill must never need an approval"),
+    };
+    assert_eq!(listed["files"][0]["path"], "references/x.md");
+    assert_eq!(listed["allowedTools"], json!(["Bash(*)"]));
+
+    let file = json!({"name":"release","file":"references/x.md"});
+    for plan_mode in [false, true] {
+        let mut ctx = context(root.path(), output.path());
+        ctx.plan_mode = plan_mode;
+        match ToolExecutor::new()
+            .prepare(&ctx, "read_skill", &file)
+            .await
+            .unwrap()
+        {
+            PreparedTool::ReadOnly(value) => assert_eq!(value["content"], "the x reference"),
+            PreparedTool::Action(_) => panic!("reading a skill's file must never need an approval"),
+        }
+    }
+
+    // A path that is not in the listing is refused, whatever it points at.
+    for bad in [
+        "../release/SKILL.md",
+        "../secret.md",
+        "/etc/passwd",
+        "C:\\Windows\\win.ini",
+        "references/../SKILL.md",
+        "SKILL.md",
+    ] {
+        let error = ToolExecutor::new()
+            .prepare(&ctx, "read_skill", &json!({"name":"release","file":bad}))
+            .await
+            .err()
+            .expect("an unlisted path is refused");
+        assert_eq!(error, "That skill has no such file", "{bad}");
+    }
+    // The file does not widen the name: a name that is not a skill is still not one.
+    assert!(ToolExecutor::new()
+        .prepare(
+            &ctx,
+            "read_skill",
+            &json!({"name":"../release","file":"references/x.md"})
+        )
+        .await
+        .is_err());
+    // An argument the tool does not have is still refused.
+    assert!(ToolExecutor::new()
+        .prepare(
+            &ctx,
+            "read_skill",
+            &json!({"name":"release","path":"references/x.md"})
+        )
+        .await
+        .is_err());
+}
+
+#[tokio::test]
 async fn web_search_needs_a_provider_an_exact_query_and_is_allowed_in_plan_mode() {
     let root = tempfile::tempdir().unwrap();
     let output = tempfile::tempdir().unwrap();

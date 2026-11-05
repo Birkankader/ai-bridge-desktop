@@ -124,6 +124,19 @@ fn expand(value: &mut Value, root: &str) {
     }
 }
 
+/// One skill of a plugin, from the bytes the plugin's digest was checked against: its shown name
+/// (`<plugin>-<name>`), what its frontmatter says, its text, and its `references/` and `scripts/`
+/// files keyed by their path in the skill's folder.
+#[derive(Clone)]
+pub(crate) struct PluginSkill {
+    pub name: String,
+    pub meta: skills::SkillMeta,
+    pub text: String,
+    pub files: BTreeMap<String, Vec<u8>>,
+    /// The skill had more files than are offered.
+    pub files_truncated: bool,
+}
+
 /// What the whole folder says, or why it cannot be used. One broken part breaks the plugin: half a
 /// plugin would run hooks whose commands were never there.
 struct Plugin {
@@ -132,7 +145,7 @@ struct Plugin {
     description: String,
     sha256: String,
     commands: Vec<Value>,
-    skills: Vec<(String, String, String)>,
+    skills: Vec<PluginSkill>,
     agents: Vec<AgentFile>,
     hooks: Option<(Vec<u8>, String)>,
     servers: Vec<(String, Value)>,
@@ -219,16 +232,37 @@ fn read_plugin(
             if bytes.len() > skills::MAX_SKILL_FILE {
                 return Err(format!("{path} is too large."));
             }
-            let (declared, description) = skills::frontmatter(source)
-                .filter(|(declared, description)| {
-                    declared == folder && description.chars().count() <= MAX_DESCRIPTION
+            let meta = skills::metadata(source)
+                .filter(|meta| {
+                    meta.name == folder && meta.description.chars().count() <= MAX_DESCRIPTION
                 })
                 .ok_or_else(|| {
-                    format!("{path} needs a name equal to its folder, and a description.")
+                    format!("{path} needs a name equal to its folder, a description, and valid options (disable-model-invocation and user-invocable are true or false, argument-hint is short, allowed-tools is a short list).")
                 })?;
-            plugin
-                .skills
-                .push((shown(&declared)?, description, source.to_owned()));
+            if !meta.model_invocable && !meta.user_invocable {
+                return Err(format!(
+                    "{path}: Neither you nor the agent can start this skill."
+                ));
+            }
+            // Its own files come from the same verified bytes: only `references/` and `scripts/`,
+            // plain names, so deep, and so many.
+            let prefix = format!("skills/{folder}/");
+            let mut bundled = files
+                .iter()
+                .filter_map(|(file, bytes)| {
+                    let relative = file.strip_prefix(&prefix)?;
+                    skills::bundle_path_ok(relative).then(|| (relative.to_owned(), bytes.clone()))
+                })
+                .collect::<Vec<_>>();
+            let files_truncated = bundled.len() > skills::MAX_BUNDLE_FILES;
+            bundled.truncate(skills::MAX_BUNDLE_FILES);
+            plugin.skills.push(PluginSkill {
+                name: shown(&meta.name)?,
+                meta,
+                text: source.to_owned(),
+                files: bundled.into_iter().collect(),
+                files_truncated,
+            });
         } else if let Some(file) = path
             .strip_prefix("agents/")
             .and_then(|rest| rest.strip_suffix(".md"))
@@ -396,8 +430,8 @@ impl Plugins {
             .flat_map(|(plugin, _)| plugin.commands)
             .collect()
     }
-    /// Name, description and text of each skill.
-    pub fn skills(&self) -> Vec<(String, String, String)> {
+    /// Each skill with its text, options and own files, all from the verified bytes.
+    pub(crate) fn skills(&self) -> Vec<PluginSkill> {
         self.on()
             .into_iter()
             .flat_map(|(plugin, _)| plugin.skills)
@@ -533,7 +567,7 @@ impl Plugins {
                         row["skills"] = json!(plugin
                             .skills
                             .iter()
-                            .map(|(name, ..)| name.as_str())
+                            .map(|skill| skill.name.as_str())
                             .collect::<Vec<_>>());
                         row["agents"] = json!(plugin
                             .agents

@@ -9,6 +9,15 @@ use std::path::Path;
 
 /// The file's text, and whether it was longer than `limit` bytes.
 pub fn read_bounded(path: &Path, limit: usize) -> Result<(String, bool), String> {
+    let (bytes, oversized) = read_bounded_bytes(path, limit)?;
+    match String::from_utf8(bytes) {
+        Ok(text) => Ok((text, oversized)),
+        Err(_) => Err("not_utf8".into()),
+    }
+}
+
+/// The file's first `limit` bytes, and whether it was longer: one regular file, never a link.
+pub fn read_bounded_bytes(path: &Path, limit: usize) -> Result<(Vec<u8>, bool), String> {
     let metadata = std::fs::symlink_metadata(path).map_err(|_| "unreadable".to_owned())?;
     if metadata.file_type().is_symlink() {
         return Err("symlink".into());
@@ -31,10 +40,7 @@ pub fn read_bounded(path: &Path, limit: usize) -> Result<(String, bool), String>
     if oversized {
         bytes.truncate(limit);
     }
-    match String::from_utf8(bytes) {
-        Ok(text) => Ok((text, oversized)),
-        Err(_) => Err("not_utf8".into()),
-    }
+    Ok((bytes, oversized))
 }
 
 #[cfg(test)]

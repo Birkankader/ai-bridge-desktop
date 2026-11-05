@@ -372,9 +372,17 @@
       "symlink": "Les liens ne sont pas suivis",
       "not_utf8": "Le fichier de la compétence n’est pas de l’UTF-8 valide",
       "too_large": "Le fichier de la compétence est trop volumineux",
-      "frontmatter": "SKILL.md a besoin d’un nom et d’une description dans son en-tête, et le nom doit correspondre au dossier."
+      "frontmatter": "SKILL.md a besoin d’un nom et d’une description dans son en-tête, le nom doit correspondre au dossier et ses options doivent être valides : disable-model-invocation et user-invocable valent true ou false, argument-hint est court, allowed-tools est une courte liste.",
+      "invocation": "Ni vous ni l’agent ne pouvez lancer cette compétence : elle désactive les deux."
     },
-    "bundled": "Fourni avec l'application, pour chaque agent"
+    "bundled": "Fourni avec l'application, pour chaque agent",
+    "onlyByCommand": "Se lance uniquement avec /{{name}}",
+    "agentOnly": "Seul l’agent l’utilise ; pas de commande /",
+    "argumentHint": "Arguments : {{hint}}",
+    "allowedTools": "Suggère des outils : {{tools}} (jamais approuvés à l’avance)",
+    "files_one": "{{count}} fichier fourni",
+    "files_many": "{{count}} de fichiers fournis",
+    "files_other": "{{count}} fichiers fournis"
   },
   "scope": {
     "label": "Où s'appliquent les changements",

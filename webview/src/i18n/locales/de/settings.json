@@ -372,9 +372,16 @@
       "symlink": "Verknüpfungen werden nicht verfolgt",
       "not_utf8": "Die Fähigkeitsdatei ist kein gültiges UTF-8",
       "too_large": "Die Fähigkeitsdatei ist zu groß",
-      "frontmatter": "SKILL.md braucht einen Namen und eine Beschreibung im Frontmatter, und der Name muss zum Ordner passen."
+      "frontmatter": "SKILL.md braucht einen Namen und eine Beschreibung im Frontmatter, der Name muss zum Ordner passen, und die Optionen müssen gültig sein: disable-model-invocation und user-invocable sind true oder false, argument-hint ist kurz, allowed-tools ist eine kurze Liste.",
+      "invocation": "Weder du noch der Agent kann diese Fähigkeit starten: Sie schaltet beides ab."
     },
-    "bundled": "Gehört zur App, für jeden Agenten"
+    "bundled": "Gehört zur App, für jeden Agenten",
+    "onlyByCommand": "Startet nur mit /{{name}}",
+    "agentOnly": "Nur der Agent nutzt sie; kein /-Befehl",
+    "argumentHint": "Argumente: {{hint}}",
+    "allowedTools": "Schlägt Werkzeuge vor: {{tools}} (nie im Voraus genehmigt)",
+    "files_one": "{{count}} mitgelieferte Datei",
+    "files_other": "{{count}} mitgelieferte Dateien"
   },
   "scope": {
     "label": "Wo Änderungen gelten",

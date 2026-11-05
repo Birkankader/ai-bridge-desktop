@@ -329,7 +329,7 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     keywords: 'komut komutlar slash command commands $ARGUMENTS açık komutlar your commands ~/.ai-bridge/commands' },
   { id: 'skills', category: 'commands', kind: 'panel', component: SkillsPanel,
     label: 'skills.title', description: 'skills.description',
-    keywords: 'beceri beceriler yetenek skill skills SKILL.md ~/.ai-bridge/skills read_skill' },
+    keywords: 'beceri beceriler yetenek skill skills SKILL.md ~/.ai-bridge/skills read_skill allowed-tools disable-model-invocation user-invocable argument-hint references scripts frontmatter ön bilgi argüman ipucu başvuru betik' },
   { id: 'agents', category: 'commands', kind: 'panel', component: AgentsPanel,
     label: 'agents.title', description: 'agents.description',
     keywords: 'ajan ajanlar alt görev subagent subagents agent agents delegate_task ~/.ai-bridge/agents native-agents' },

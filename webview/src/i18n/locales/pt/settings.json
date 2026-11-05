@@ -372,9 +372,17 @@
       "symlink": "As ligações não são seguidas",
       "not_utf8": "O ficheiro da competência não é UTF-8 válido",
       "too_large": "O ficheiro da competência é demasiado grande",
-      "frontmatter": "O SKILL.md precisa de um nome e de uma descrição nos metadados, e o nome tem de corresponder à pasta."
+      "frontmatter": "O SKILL.md precisa de um nome e de uma descrição nos metadados, o nome tem de corresponder à pasta e as opções têm de ser válidas: disable-model-invocation e user-invocable são true ou false, argument-hint é curto e allowed-tools é uma lista curta.",
+      "invocation": "Nem você nem o agente podem iniciar esta competência: ela desativa ambos."
     },
-    "bundled": "Vem com o app, para cada agente"
+    "bundled": "Vem com o app, para cada agente",
+    "onlyByCommand": "Só inicia com /{{name}}",
+    "agentOnly": "Só o agente a usa; sem comando /",
+    "argumentHint": "Argumentos: {{hint}}",
+    "allowedTools": "Sugere ferramentas: {{tools}} (nunca aprovadas antecipadamente)",
+    "files_one": "{{count}} ficheiro incluído",
+    "files_many": "{{count}} de ficheiros incluídos",
+    "files_other": "{{count}} ficheiros incluídos"
   },
   "scope": {
     "label": "Onde as alterações se aplicam",

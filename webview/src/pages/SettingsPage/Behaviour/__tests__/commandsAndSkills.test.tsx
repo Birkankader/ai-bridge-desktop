@@ -63,9 +63,8 @@ describe('the user content settings', () => {
     expect(await screen.findByText('release')).toBeInTheDocument();
     expect(screen.getByText('Tag and publish a release')).toBeInTheDocument();
     // A skill's own wording: the command wording ("the frontmatter is not closed") would be wrong.
-    expect(screen.getByText(
-      'SKILL.md needs a name and a description in its frontmatter, and the name must match the folder.',
-    )).toBeInTheDocument();
+    expect(screen.getByText(i18n.t('skills.problem.frontmatter', { ns: 'settings' }))).toBeInTheDocument();
+    expect(i18n.t('skills.problem.frontmatter', { ns: 'settings' })).toContain('SKILL.md needs a name and a description');
     const [release, broken] = screen.getAllByRole('switch');
     expect(release).toBeChecked();
     expect(broken).toBeDisabled();
@@ -73,6 +72,43 @@ describe('the user content settings', () => {
     await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(
       MessageType.SET_NATIVE_SKILL_ENABLED, { name: 'release', enabled: false }));
     await waitFor(() => expect(screen.getAllByRole('switch')[0]).not.toBeChecked());
+  });
+
+  it("says what a skill's options and bundled files change, and that allowed-tools approves nothing", async () => {
+    bridge.send.mockImplementation(async (type: string) => {
+      if (type === MessageType.GET_NATIVE_SKILLS) {
+        return {
+          folder: 'C:\\Users\\someone\\.ai-bridge\\skills',
+          skills: [
+            {
+              name: 'release', description: 'Tag and publish a release', enabled: true, problem: null,
+              modelInvocable: false, userInvocable: true, argumentHint: '<version>',
+              allowedTools: ['Read', 'Bash(git tag:*)'], files: 3,
+            },
+            { name: 'helper', description: 'Used by the agent', enabled: true, problem: null, modelInvocable: true, userInvocable: false, files: 1 },
+            { name: 'plain', description: 'Nothing special', enabled: true, problem: null, modelInvocable: true, userInvocable: true, argumentHint: null, allowedTools: [], files: 0 },
+            { name: 'both', description: 'Turns both off', enabled: false, problem: 'invocation', modelInvocable: false, userInvocable: false },
+          ],
+          notice: null,
+        };
+      }
+      throw new Error(`unexpected ${type}`);
+    });
+    render(<SkillsPanel />);
+    expect(await screen.findByText('release')).toBeInTheDocument();
+    expect(screen.getByText('Starts only with /release')).toBeInTheDocument();
+    expect(screen.getByText('Arguments: <version>')).toBeInTheDocument();
+    expect(screen.getByText('Suggests tools: Read, Bash(git tag:*) (never approved in advance)')).toBeInTheDocument();
+    expect(screen.getByText('3 bundled files')).toBeInTheDocument();
+    expect(screen.getByText('Only the agent uses it; no / command')).toBeInTheDocument();
+    expect(screen.getByText('1 bundled file')).toBeInTheDocument();
+    // A skill with none of it shows only its description.
+    expect(screen.getByText('Nothing special')).toBeInTheDocument();
+    expect(screen.getAllByText(/bundled file/)).toHaveLength(2);
+    // Turning both off is a problem: the reason and the description, and no switch to flip.
+    expect(screen.getByText(i18n.t('skills.problem.invocation', { ns: 'settings' }))).toBeInTheDocument();
+    expect(screen.getByText('Turns both off')).toBeInTheDocument();
+    expect(screen.getAllByRole('switch')[3]).toBeDisabled();
   });
 
   it('toggles one agent file off and keeps a broken one disabled with its reason', async () => {
@@ -136,7 +172,7 @@ describe('the user content settings', () => {
   it('has words for every reason a skill can show, not a raw key', async () => {
     render(<SkillsPanel />);
     await screen.findByText('release');
-    for (const code of ['name', 'not_a_folder', 'unreadable', 'symlink', 'not_utf8', 'too_large', 'frontmatter']) {
+    for (const code of ['name', 'not_a_folder', 'unreadable', 'symlink', 'not_utf8', 'too_large', 'frontmatter', 'invocation']) {
       const key = `skills.problem.${code}`;
       // An untranslated key renders as itself.
       expect(i18n.t(`settings:${key}`)).not.toBe(key);

@@ -60,8 +60,11 @@ Run the full test suite, tag the release, then publish it.
 The folder name is the skill's identity and must match `name` in the frontmatter; `description` is
 required and may not exceed 1024 characters. A skill is listed in every native chat's prompt by name
 and description, and the agent reads the one it needs with a read-only **`read_skill`** tool. That
-tool takes a **name, never a path**, refuses linked folders and files, and reads at most 48 KiB of
-one file, so it cannot be pointed anywhere else.
+tool takes a **name**, and for one of the skill's own `references/` or `scripts/` files a path that
+must equal one the tool itself listed, so it cannot be pointed anywhere else; it refuses linked
+folders and files and reads at most 48 KiB of `SKILL.md` and 128 KiB of a bundled file. The skill's
+frontmatter can also keep it out of the prompt or the `/` panel and show an argument hint, see
+[Skill options and bundled files](../148-skill_frontmatter_and_files/en.md).
 
 Settings › Commands & skills › **Skills** turns each skill on or off. The choice is global and
 kept in `~/.ai-bridge/native-skills.json`; if that file cannot be read, no skill is enabled and the
@@ -74,6 +77,7 @@ reached the model.
 
 - No approval, grant or rule comes from a skill or a command. A skill is instructions; the approval
   rules still decide every edit, command and MCP call.
+- A skill's `allowed-tools` is shown and never approves a tool, on any agent.
 - A skill cannot be read from a project, and a project cannot turn one on or off.
 - A command does not become a shell command: it is message text, so it has no side effect beyond the
   tools the agent then asks to use.

@@ -17,6 +17,7 @@ export type NativeUserFileProblem =
   | 'empty'
   | 'frontmatter'
   | 'not_a_folder'
+  | 'invocation'
   | 'budget';
 
 /** One command file. Its body is the message text; `$ARGUMENTS` stands for what follows the name. */
@@ -25,6 +26,8 @@ export interface NativeCommand {
   description: string;
   body: string;
   problem: NativeUserFileProblem | null;
+  /** A skill's `argument-hint`, shown muted after `/name`; null or absent when it has none. */
+  argumentHint?: string | null;
 }
 
 export interface NativeCommandList {
@@ -43,6 +46,15 @@ export interface NativeSkill {
   problem: NativeUserFileProblem | null;
   /** The app ships it, and no folder of the user's replaces it. */
   bundled?: boolean;
+  /** False for `disable-model-invocation: true`: the agent is not offered it; only `/name` starts it. */
+  modelInvocable?: boolean;
+  /** False for `user-invocable: false`: no `/` command; only the agent uses it. */
+  userInvocable?: boolean;
+  argumentHint?: string | null;
+  /** The skill's `allowed-tools`, as written. Shown only: it never approves anything. */
+  allowedTools?: string[];
+  /** How many `references/` and `scripts/` files the agent can read. */
+  files?: number;
 }
 
 export interface NativeSkillList {

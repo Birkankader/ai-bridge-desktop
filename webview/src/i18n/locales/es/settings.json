@@ -372,9 +372,17 @@
       "symlink": "No se siguen los enlaces",
       "not_utf8": "El archivo de la habilidad no es UTF-8 válido",
       "too_large": "El archivo de la habilidad es demasiado grande",
-      "frontmatter": "SKILL.md necesita un nombre y una descripción en su encabezado, y el nombre debe coincidir con la carpeta."
+      "frontmatter": "SKILL.md necesita un nombre y una descripción en su encabezado, el nombre debe coincidir con la carpeta y sus opciones deben ser válidas: disable-model-invocation y user-invocable son true o false, argument-hint es corto y allowed-tools es una lista corta.",
+      "invocation": "Ni tú ni el agente podéis iniciar esta habilidad: desactiva ambas formas."
     },
-    "bundled": "Viene con la app, para cada agente"
+    "bundled": "Viene con la app, para cada agente",
+    "onlyByCommand": "Solo se inicia con /{{name}}",
+    "agentOnly": "Solo la usa el agente; sin comando /",
+    "argumentHint": "Argumentos: {{hint}}",
+    "allowedTools": "Sugiere herramientas: {{tools}} (nunca aprobadas de antemano)",
+    "files_one": "{{count}} archivo incluido",
+    "files_many": "{{count}} de archivos incluidos",
+    "files_other": "{{count}} archivos incluidos"
   },
   "scope": {
     "label": "Dónde se aplican los cambios",

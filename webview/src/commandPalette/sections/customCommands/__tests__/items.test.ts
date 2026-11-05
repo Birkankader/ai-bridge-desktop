@@ -1,4 +1,6 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
+import type { ReactElement } from 'react';
+import { render } from '@testing-library/react';
 import { PanelItemType } from '@/types/commandPalette';
 import { InputModeValues } from '@/types/chatInput';
 import { SessionState } from '@/types';
@@ -150,6 +152,21 @@ describe('the user\'s own commands', () => {
     expect(runnable.disabled).toBe(false);
     expect(runnable).toBeInstanceOf(CustomCommand);
     await broken.execute();
+  });
+
+  it("shows a skill's argument hint muted after its name, and nothing without one", () => {
+    const hinted = new CustomCommand({ ...command, argumentHint: '<version> [notes]' }, 0);
+    expect(hinted.labelSuffix).toBeDefined();
+    const { container } = render(hinted.labelSuffix!() as ReactElement);
+    const hint = container.querySelector('span');
+    expect(hint?.textContent).toBe('<version> [notes]');
+    expect(hint?.getAttribute('dir')).toBe('auto');
+    expect(hint?.className).toContain('text-text-tertiary');
+    for (const argumentHint of [undefined, null, '', '   ']) {
+      expect(new CustomCommand({ ...command, argumentHint }, 0).labelSuffix).toBeUndefined();
+    }
+    // A hint is display only: the panel row and what is sent are the same as without it.
+    expect(hinted.label).toBe('/review');
   });
 
   it('keeps the reason text in the current language', () => {

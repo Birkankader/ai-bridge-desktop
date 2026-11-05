@@ -455,3 +455,112 @@ fn a_choice_this_install_did_not_sign_turns_nothing_on() {
     assert_eq!(rig.row()["state"], "on");
     assert_eq!(rig.command_names(), vec!["sample-hello"]);
 }
+
+#[test]
+fn a_plugin_skill_lists_and_reads_its_own_files_from_the_verified_bytes() {
+    let rig = rig();
+    rig.install();
+    write(&rig.source, "skills/tidy/references/a.md", "the reference");
+    write(&rig.source, "skills/tidy/scripts/b.sh", "echo b\n");
+    write(&rig.source, "skills/tidy/scripts/.hidden", "no");
+    write(&rig.source, "skills/tidy/assets/logo.bin", "no");
+    write(&rig.source, "skills/tidy/notes.md", "no");
+    rig.plugins.install(&rig.source, &rig.servers).unwrap();
+    rig.enable();
+    let skills = Skills::new(&rig.paths);
+    let read = skills.read("sample-tidy").unwrap();
+    let paths = read["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["path"].as_str().unwrap().to_owned())
+        .collect::<Vec<_>>();
+    assert_eq!(paths, ["references/a.md", "scripts/b.sh"]);
+    assert_eq!(
+        skills.read_file("sample-tidy", "references/a.md").unwrap()["content"],
+        "the reference"
+    );
+    assert_eq!(
+        skills.read_file("sample-tidy", "SKILL.md").unwrap_err(),
+        "That skill has no such file"
+    );
+    assert_eq!(
+        skills.list()["skills"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["name"] == "sample-tidy")
+            .unwrap()["files"],
+        2
+    );
+
+    // Claude Code's copy has them too.
+    let copy = skills.claude_plugin_dir().unwrap();
+    assert_eq!(
+        std::fs::read_to_string(copy.join("skills/sample-tidy/scripts/b.sh")).unwrap(),
+        "echo b\n"
+    );
+
+    // Changed on disk after enabling: the plugin is off, and the old bytes are not served.
+    std::fs::write(
+        rig.installed().join("skills/tidy/references/a.md"),
+        "changed",
+    )
+    .unwrap();
+    assert_eq!(rig.row()["state"], "changed");
+    assert!(skills.read("sample-tidy").is_err());
+    assert!(skills.read_file("sample-tidy", "references/a.md").is_err());
+}
+
+#[test]
+fn a_plugin_skill_keeps_its_options_and_a_bad_option_breaks_the_plugin_with_a_reason() {
+    let rig = rig();
+    sample(&rig.source);
+    write(
+        &rig.source,
+        "skills/tidy/SKILL.md",
+        "---\nname: tidy\ndescription: Tidies\ndisable-model-invocation: true\nargument-hint: <what>\nallowed-tools: Read\n---\nTidy the code.",
+    );
+    rig.plugins.install(&rig.source, &rig.servers).unwrap();
+    rig.enable();
+    let skills = Skills::new(&rig.paths);
+    assert!(skills
+        .for_prompt()
+        .0
+        .iter()
+        .all(|row| row["name"] != "sample-tidy"));
+    let command = skills
+        .skill_commands()
+        .into_iter()
+        .find(|command| command["name"] == "sample-tidy")
+        .unwrap();
+    assert_eq!(command["argumentHint"], "<what>");
+    assert_eq!(
+        skills.read("sample-tidy").unwrap()["allowedTools"],
+        json!(["Read"])
+    );
+    let copy = skills.claude_plugin_dir().unwrap();
+    let text = std::fs::read_to_string(copy.join("skills/sample-tidy/SKILL.md")).unwrap();
+    assert!(text.contains("disable-model-invocation: true\n"), "{text}");
+    assert!(!text.contains("allowed-tools"), "{text}");
+
+    for (bad, reason) in [
+        ("user-invocable: maybe\n", "valid options"),
+        (
+            "disable-model-invocation: true\nuser-invocable: false\n",
+            "Neither you nor the agent",
+        ),
+    ] {
+        let source = rig.source.parent().unwrap().join("bad");
+        let _ = std::fs::remove_dir_all(&source);
+        sample(&source);
+        write(
+            &source,
+            "skills/tidy/SKILL.md",
+            &format!("---\nname: tidy\ndescription: Tidies\n{bad}---\nTidy."),
+        );
+        let error = rig.plugins.install(&source, &rig.servers).unwrap_err();
+        assert!(error.contains("skills/tidy/SKILL.md"), "{error}");
+        assert!(error.contains(reason), "{error}");
+    }
+}

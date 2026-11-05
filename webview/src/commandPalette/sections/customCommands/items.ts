@@ -1,8 +1,10 @@
+import { createElement, type ReactNode } from 'react';
 import { PanelItemType } from '@/types/commandPalette';
 import { i18n } from '@/i18n';
 import { setComposerDraft } from '@/pages/ChatPage/ChatInput/composerEvents';
 import type { NativeCommand } from '@/shared';
 import { CommandPaletteCommand, SlashCommand } from '../../types';
+import { ArgumentHintSuffix } from './ArgumentHintSuffix';
 
 /** Where the argument goes in a body. */
 const ARGUMENTS = '$ARGUMENTS';
@@ -19,6 +21,8 @@ export class CustomCommand extends SlashCommand {
   readonly id: string;
   readonly label: string;
   readonly order: number;
+  /** A skill's `argument-hint`, shown muted after the name; absent when it has none. */
+  readonly labelSuffix?: () => ReactNode;
 
   constructor(
     private readonly command: NativeCommand,
@@ -28,6 +32,8 @@ export class CustomCommand extends SlashCommand {
     this.id = `custom-command-${command.name}`;
     this.label = `/${command.name}`;
     this.order = order;
+    const hint = command.argumentHint?.trim();
+    if (hint) this.labelSuffix = () => createElement(ArgumentHintSuffix, { hint });
   }
 
   get description(): string {

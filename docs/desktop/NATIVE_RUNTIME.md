@@ -358,7 +358,7 @@ The same rule that holds the root chat to reading holds the child, and `a_read_o
 
 ## Bundled skills
 
-`native/skills.rs` holds the skills the app ships (`native/bundled/<name>/SKILL.md`, compiled in). They merge into the list, the prompt and `read_skill` with `bundled: true`, follow `native-skills.json` like any other, and a folder of the same name in `~/.ai-bridge/skills/` replaces one. Nothing is written into the user's folder. Every enabled skill, the user's and the app's, reaches every harness: `GET_NATIVE_COMMANDS` lists them under `skills` as `/` commands whose body is the skill's text, which the palette offers on every harness, and a Claude Code launch adds `--plugin-dir ~/.ai-bridge/claude-plugin`, a folder the core writes when its text changes (`claude plugin validate` passes on it). Each copy there keeps only the name, the description and the instructions, because other frontmatter (`allowed-tools`, `hooks`) would add authority on Claude Code that a skill has nowhere else. A chat already running sees a new skill at its next launch. No documented way of giving OpenCode or DeepSeek a skill was verified, so they have the command only.
+`native/skills.rs` holds the skills the app ships (`native/bundled/<name>/SKILL.md`, compiled in). They merge into the list, the prompt and `read_skill` with `bundled: true`, follow `native-skills.json` like any other, and a folder of the same name in `~/.ai-bridge/skills/` replaces one. Nothing is written into the user's folder. Every enabled skill, the user's and the app's, reaches every harness: `GET_NATIVE_COMMANDS` lists them under `skills` as `/` commands whose body is the skill's text, which the palette offers on every harness, and a Claude Code launch adds `--plugin-dir ~/.ai-bridge/claude-plugin`, a folder the core writes when its text changes (`claude plugin validate` passes on it). Each copy there keeps the name, the description, the instructions, the `disable-model-invocation`, `user-invocable` and `argument-hint` keys (they only restrict Claude Code) and the skill's `references/` and `scripts/` files (up to 64, each up to 128 KiB, byte-compared before writing, removed from the copy when gone from the source), and never `allowed-tools` or `hooks`, which would add authority on Claude Code that a skill has nowhere else. A chat already running sees a new skill at its next launch. No documented way of giving OpenCode or DeepSeek a skill was verified, so they have the command only.
 
 ## Bundled agents
 
@@ -957,9 +957,26 @@ frontmatter must carry a matching `name` and a `description` (up to 1024 charact
 lists every enabled skill as `- name: description` under a fixed **8 KiB** budget (a skill that does
 not fit is left out and named in `prompt_context`), together with one line saying that a skill can
 guide the work but cannot grant an approval, skip one or add authority. The model reads one with
-the read-only **`read_skill`** tool: it takes a **name**, never a path, so it cannot point outside
+the read-only **`read_skill`** tool: it takes a **name**, so it cannot point outside
 the skills folder; a symlinked skill folder or `SKILL.md` is refused, and a file over 48 KiB is
 truncated with a reported flag.
+
+Frontmatter keys (`native/skills.rs`, `metadata()`): `disable-model-invocation: true` leaves the
+skill out of the prompt (not a skip; `read_skill` and the `/` command still work),
+`user-invocable: false` removes its `/` command, `argument-hint` rides on the command as
+`argumentHint`, and `allowed-tools` is parsed (inline or block list) and only reported: `read_skill`
+answers with `allowedTools` and a note, Settings shows it, and nothing approves, grants or adds a
+tool from it, here or in Claude Code's copy. A value that is not `true`/`false`, a hint over 200
+characters or a list over 32 entries (128 characters each) is the `frontmatter` problem; both
+switches off is the `invocation` problem (listed, never loaded, not readable).
+
+`read_skill` also answers with `files` (`{path, bytes}` for the regular files under the skill's
+`references/` and `scripts/`: at most 64, 4 deep, plain names, links and junctions skipped and
+counted in `linksSkipped`) and takes an optional `file`. `file` must equal, byte for byte, a path of
+a fresh listing; the listed string is what is joined onto the folder, never the argument; anything
+else answers "That skill has no such file". Text up to 128 KiB with a `truncated` flag, otherwise
+"That file is not text". A plugin skill's files come from the plugin's verified bytes
+(`PluginSkill`). Scripts are read, never run: `run_command` and its approval are the only way.
 
 A skill is trusted only because the user put it there. It is user text: it cannot widen a tool's
 authority, create a permission rule, or skip an approval — the policy in `native/policy.rs` decides

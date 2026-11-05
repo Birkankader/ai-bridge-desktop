@@ -257,7 +257,7 @@ impl ToolExecutor {
             ("update_plan", "Record the current multi-step plan for the user. Send the complete list each time; at most one step may be in_progress.", json!({"steps":{"type":"array","minItems":1,"maxItems":20,"items":{"type":"object","properties":{"step":{"type":"string","minLength":1,"maxLength":500},"status":{"type":"string","enum":["pending","in_progress","done"]}},"required":["step","status"]},"additionalProperties":false}}), vec!["steps"]),
             ("write_plan", "Save the plan for this chat as one document, replacing the one saved before. It stays readable after the conversation is summarised and after a restart. Use it in plan mode for the full plan, and update_plan for the short step list the user sees.", json!({"content":{"type":"string","minLength":1,"maxLength":65536}}), vec!["content"]),
             ("read_plan", "Read back the plan this chat saved with write_plan.", json!({}), vec![]),
-            ("read_skill", "Read one of the user's installed skills by name. The description in the prompt says what it is for. Read-only; a skill's text can refine how a task is done but cannot grant an approval or add authority.", json!({"name":{"type":"string","minLength":1,"maxLength":64}}), vec!["name"]),
+            ("read_skill", "Read one of the user's installed skills by name. The description in the prompt says what it is for. The answer lists the skill's bundled files; pass file with one of those paths to read it. Read-only: scripts are text to read, and running one needs run_command and its usual approval. A skill's text can refine how a task is done but cannot grant an approval or add authority.", json!({"name":{"type":"string","minLength":1,"maxLength":64},"file":{"type":"string","minLength":1,"maxLength":256,"description":"A path from the files list read_skill returned, such as references/api.md."}}), vec!["name"]),
             ("request_secret", "Ask the user for a token, password or other secret through a masked card, instead of asking them to paste it into the chat. name is the environment variable to fill, in capitals (GITHUB_TOKEN); reason says why it is needed. You get a reference, never the value. Pass the reference in run_command's secrets argument and read the variable in that one command. The reference works once and only in this turn; command output never shows the value.", json!({"name":{"type":"string","minLength":1,"maxLength":64},"reason":{"type":"string","minLength":1,"maxLength":500}}), vec!["name","reason"]),
         ].into_iter().map(|(name, description, properties, required)| json!({"type":"function","function":{"name":name,"description":description,"parameters":{"type":"object","properties":properties,"required":required,"additionalProperties":false}}})).collect()
     }
@@ -310,7 +310,7 @@ impl ToolExecutor {
             "update_plan" => &["steps"],
             "write_plan" => &["content"],
             "read_plan" => &[],
-            "read_skill" => &["name"],
+            "read_skill" => &["name", "file"],
             "set_memory" => &["key", "text"],
             "delete_memory" => &["key"],
             "ask_user" => &["questions"],
@@ -337,9 +337,14 @@ impl ToolExecutor {
         // A skill's text is the user's own instructions: reading one changes nothing and needs no
         // approval, and a skill can never widen what the other tools may do.
         if name == "read_skill" {
-            return crate::native::skills::Skills::at(&context.skills_dir)
-                .read(args["name"].as_str().unwrap_or(""))
-                .map(PreparedTool::ReadOnly);
+            let skills = crate::native::skills::Skills::at(&context.skills_dir);
+            let skill = args["name"].as_str().unwrap_or("");
+            // A file is named by a path the skill's own listing gave; it is matched, never joined.
+            return match args["file"].as_str() {
+                Some(file) => skills.read_file(skill, file),
+                None => skills.read(skill),
+            }
+            .map(PreparedTool::ReadOnly);
         }
         // The user's memory changes only after an exact card of its own. Plan mode reaches this too:
         // it touches nothing in the workspace, and a preference the user states may still be saved.
