@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import toast from 'react-hot-toast';
 import { useBridgeContextOrNull } from '@/contexts/BridgeContext';
+import { useTranslation } from '@/i18n';
 import { MessageType } from '@/shared';
 
 /** What the core keeps in projects.json about chats (`SessionMarks`). */
@@ -8,6 +10,8 @@ export interface SessionMarksPayload {
   seenSessions?: Record<string, string>;
   /** Activity before this counts as read for a chat with no seen time. Null: nothing is unread yet. */
   seenSince?: string | null;
+  /** The chats the user archived, and when. Only the session rail leaves them out. */
+  archivedSessions?: Record<string, string>;
 }
 
 /**
@@ -36,10 +40,14 @@ export interface SessionMarks {
   isUnread: (sessionId: string, updatedAt: Date | undefined) => boolean;
   setPinned: (sessionId: string, pinned: boolean) => void;
   markSeen: (sessionId: string) => void;
+  /** The archived chats and when each was archived. */
+  archived: ReadonlyMap<string, string>;
+  setArchived: (sessionId: string, archived: boolean) => void;
 }
 
 /** Which chats are pinned and unread: the core's answer, kept current across windows. */
 export function useSessionMarks(): SessionMarks {
+  const { t } = useTranslation('shell');
   const bridge = useBridgeContextOrNull();
   const send = bridge?.send;
   const subscribe = bridge?.subscribe;
@@ -91,10 +99,34 @@ export function useSessionMarks(): SessionMarks {
     });
   }, [send]);
 
+  const setArchived = useCallback((sessionId: string, next: boolean) => {
+    pushed.current = true;
+    setMarks((current) => {
+      const { [sessionId]: _dropped, ...others } = current.archivedSessions ?? {};
+      return {
+        ...current,
+        archivedSessions: next ? { ...others, [sessionId]: new Date().toISOString() } : others,
+        // Archiving unpins, as the core does in the same write.
+        ...(next ? { pinnedSessions: (current.pinnedSessions ?? []).filter(id => id !== sessionId) } : {}),
+      };
+    });
+    // The push that follows says what was really saved; a failed write puts the list back.
+    void send?.<{ status?: string }>(MessageType.SET_SESSION_ARCHIVED, { sessionId, archived: next })
+      ?.then((answer) => {
+        if (answer?.status === 'error') toast.error(t('rail.archiveFailed'));
+      })
+      .catch((error: unknown) => {
+        console.warn('[useSessionMarks] SET_SESSION_ARCHIVED failed', error);
+        toast.error(t('rail.archiveFailed'));
+      });
+  }, [send, t]);
+
   return useMemo(() => ({
     pinned: new Set(marks.pinnedSessions ?? []),
+    archived: new Map(Object.entries(marks.archivedSessions ?? {})),
+    setArchived,
     isUnread: (sessionId, updatedAt) => isSessionUnread(marks, sessionId, updatedAt),
     setPinned,
     markSeen,
-  }), [marks, setPinned, markSeen]);
+  }), [marks, setPinned, markSeen, setArchived]);
 }

@@ -15,6 +15,8 @@ const bridge = vi.hoisted(() => ({
 vi.mock('@/contexts/BridgeContext', () => ({
   useBridgeContextOrNull: () => bridge.current,
 }));
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock('react-hot-toast', () => ({ default: { error: toastError } }));
 
 const at = (text: string) => new Date(text);
 
@@ -60,16 +62,24 @@ describe('the rail row and list', () => {
     return Object.assign(new SessionMetaDto(), { id, title: `Chat ${id}`, updatedAt, createdAt: updatedAt, sessionDir: '/project' });
   }
 
-  function marks(pinned: string[], unread: string[] = []): SessionMarks {
+  function marks(pinned: string[], unread: string[] = [], archived: string[] = []): SessionMarks {
     return {
       pinned: new Set(pinned),
       isUnread: id => unread.includes(id),
       setPinned: vi.fn(),
       markSeen: vi.fn(),
+      archived: new Map(archived.map(id => [id, '2026-11-05T10:00:00.000Z'])),
+      setArchived: vi.fn(),
     };
   }
 
-  function list(sessions: SessionMetaDto[], given: SessionMarks, currentSessionId: string | null = null, limit = 8) {
+  function list(
+    sessions: SessionMetaDto[],
+    given: SessionMarks,
+    currentSessionId: string | null = null,
+    limit = 8,
+    extra: { searching?: boolean; statusOf?: (id: string) => 'running' | 'waiting' | null } = {},
+  ) {
     bridge.current = { send: vi.fn(async () => ({ sessions: [] })), subscribe: vi.fn(() => () => {}), isConnected: true };
     render(
       <RailChatList
@@ -80,7 +90,7 @@ describe('the rail row and list', () => {
         onLoadMore={vi.fn()}
         currentSessionId={currentSessionId}
         tabStopId={sessions[0]?.id ?? null}
-        statusOf={() => null}
+        statusOf={extra.statusOf ?? (() => null)}
         onFocusRow={vi.fn()}
         onSelect={vi.fn()}
         onOpenInNewWindow={vi.fn()}
@@ -88,6 +98,7 @@ describe('the rail row and list', () => {
         onDelete={vi.fn()}
         empty={null}
         marks={given}
+        searching={extra.searching}
         children={{ workingDirOf: () => '/project', parentOfOpenChat: null, onOpen: vi.fn() }}
       />,
     );
@@ -124,6 +135,44 @@ describe('the rail row and list', () => {
     expect(given.setPinned).toHaveBeenCalledWith('a', false);
   });
 
+  it('leaves an archived chat off the list', () => {
+    list([chat('a'), chat('b'), chat('c')], marks([], [], ['b']));
+    expect(titles()).toEqual(['Chat a', 'Chat c']);
+  });
+
+  it('keeps an archived chat that is open or at work, with the archive icon', () => {
+    list([chat('a'), chat('b'), chat('c')], marks([], [], ['b', 'c']), 'b', 8, { statusOf: id => (id === 'c' ? 'running' : null) });
+    expect(titles()).toEqual(['Chat a', 'Chat b', 'Chat cRunning']);
+    expect(document.querySelectorAll('[data-rail-archived]')).toHaveLength(2);
+  });
+
+  it('lists archived chats while the search has text', () => {
+    list([chat('a'), chat('b')], marks([], [], ['b']), null, 8, { searching: true });
+    expect(titles()).toEqual(['Chat a', 'Chat b']);
+  });
+
+  it('archives and unarchives from the row menu', () => {
+    const given = marks([], [], ['b']);
+    list([chat('a'), chat('b')], given, 'b');
+    fireEvent.click(screen.getByRole('button', { name: 'More actions: Chat a' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Archive' }));
+    expect(given.setArchived).toHaveBeenCalledWith('a', true);
+    fireEvent.click(screen.getByRole('button', { name: 'More actions: Chat b' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Unarchive' }));
+    expect(given.setArchived).toHaveBeenCalledWith('b', false);
+  });
+
+  it('offers no pin on an archived chat', () => {
+    list([chat('a'), chat('b')], marks([], [], ['b']), 'b');
+    fireEvent.click(screen.getByRole('button', { name: 'More actions: Chat a' }));
+    expect(screen.getByRole('menuitem', { name: 'Pin chat' })).toBeInTheDocument();
+    cleanup();
+    list([chat('a'), chat('b')], marks([], [], ['b']), 'b');
+    fireEvent.click(screen.getByRole('button', { name: 'More actions: Chat b' }));
+    expect(screen.queryByRole('menuitem', { name: 'Pin chat' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Unarchive' })).toBeInTheDocument();
+  });
+
   it('draws nothing without marks', () => {
     list([chat('a')], marks([]));
     expect(document.querySelector('[data-rail-unread]')).toBeNull();
@@ -135,6 +184,7 @@ describe('useSessionMarks', () => {
   afterEach(() => {
     cleanup();
     bridge.current = null;
+    toastError.mockClear();
   });
 
   function connect(answer: unknown = {}) {
@@ -193,6 +243,62 @@ describe('useSessionMarks', () => {
       listeners.get(MessageType.SESSION_MARKS_CHANGED)!({ payload: { pinnedSessions: ['z'] } });
     });
     expect(result.current.pinned.has('z')).toBe(true);
+  });
+
+  it('archives at once, unpins, and asks the core to keep it', async () => {
+    connect({ pinnedSessions: ['a', 'b'], archivedSessions: { z: '2026-11-01T00:00:00.000Z' } });
+    const { result } = renderHook(() => useSessionMarks());
+    await waitFor(() => expect(result.current.pinned.has('a')).toBe(true));
+    expect(result.current.archived.has('z')).toBe(true);
+    await act(async () => {
+      result.current.setArchived('a', true);
+    });
+    expect(result.current.archived.has('a')).toBe(true);
+    expect(result.current.pinned.has('a')).toBe(false);
+    expect(result.current.pinned.has('b')).toBe(true);
+    expect(bridge.current!.send).toHaveBeenCalledWith(MessageType.SET_SESSION_ARCHIVED, { sessionId: 'a', archived: true });
+    await act(async () => {
+      result.current.setArchived('a', false);
+    });
+    expect(result.current.archived.has('a')).toBe(false);
+    expect(bridge.current!.send).toHaveBeenCalledWith(MessageType.SET_SESSION_ARCHIVED, { sessionId: 'a', archived: false });
+  });
+
+  it('says so when the core could not keep an archive, and takes the chat back', async () => {
+    const listeners = connect({ archivedSessions: {} });
+    bridge.current!.send.mockImplementation(async (type: string) => {
+      if (type === MessageType.SET_SESSION_ARCHIVED) return { status: 'error' };
+      return {};
+    });
+    const { result } = renderHook(() => useSessionMarks());
+    await act(async () => {
+      result.current.setArchived('a', true);
+    });
+    await waitFor(() => expect(toastError).toHaveBeenCalledTimes(1));
+    // The core answers a failed write with the marks as they are saved: the chat is not archived.
+    await act(async () => {
+      listeners.get(MessageType.SESSION_MARKS_CHANGED)!({ payload: { archivedSessions: {} } });
+    });
+    expect(result.current.archived.has('a')).toBe(false);
+  });
+
+  it('says so when the request itself fails', async () => {
+    connect();
+    bridge.current!.send.mockRejectedValue(new Error('gone'));
+    const { result } = renderHook(() => useSessionMarks());
+    await act(async () => {
+      result.current.setArchived('a', true);
+    });
+    await waitFor(() => expect(toastError).toHaveBeenCalled());
+  });
+
+  it('follows an archive another window made', async () => {
+    const listeners = connect();
+    const { result } = renderHook(() => useSessionMarks());
+    await act(async () => {
+      listeners.get(MessageType.SESSION_MARKS_CHANGED)!({ payload: { archivedSessions: { q: '2026-11-05T00:00:00.000Z' } } });
+    });
+    expect(result.current.archived.get('q')).toBe('2026-11-05T00:00:00.000Z');
   });
 
   it('works without a bridge: nothing pinned, nothing unread', () => {

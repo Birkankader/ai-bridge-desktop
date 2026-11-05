@@ -59,7 +59,25 @@
       "interrupted": "انقطع",
       "budget_exhausted": "نفدت الميزانية",
       "uncertain": "النتيجة غير معروفة"
-    }
+    },
+    "archiveChat": "أرشفة",
+    "unarchiveChat": "إلغاء الأرشفة",
+    "archived": "مؤرشفة",
+    "archiveFailed": "تعذّرت أرشفة المحادثة. لم تتغير قائمتها.",
+    "archivedChats": "المحادثات المؤرشفة…",
+    "archivedTitle": "المحادثات المؤرشفة في {{name}}",
+    "archivedEmpty": "لا توجد محادثات مؤرشفة هنا.",
+    "archivedAt": "أُرشفت في {{when}}",
+    "open": "فتح",
+    "viewMenu": "فرز المحادثات وتصفيتها",
+    "sortCaption": "الترتيب حسب",
+    "sortActivity": "آخر نشاط",
+    "sortCreated": "تاريخ الإنشاء",
+    "sortTitle": "العنوان",
+    "showCaption": "عرض",
+    "viewAllAgents": "كل الوكلاء",
+    "viewNative": "الوكيل المدمج",
+    "viewOther": "وكلاء آخرون"
   },
   "header": {
     "newChat": "محادثة جديدة",

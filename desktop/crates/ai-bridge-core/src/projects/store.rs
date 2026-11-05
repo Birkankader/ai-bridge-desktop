@@ -162,6 +162,9 @@ pub struct SessionMarks {
     /// Since when activity counts as unread for a chat with no entry above. Without it every chat
     /// of the history would be unread the first time.
     pub seen_since: Option<String>,
+    /// The chats the user archived, and when. Only the session rail leaves them out; nothing in the
+    /// chat itself changes.
+    pub archived_sessions: Map<String, Value>,
 }
 
 /// Drop what is not a usable id, and collapse duplicates.
@@ -190,10 +193,16 @@ fn normalize_seen_sessions(value: Option<&Value>) -> Map<String, Value> {
         .collect()
 }
 
+/// The same shape as the seen times: a chat id and the time it was archived.
+fn normalize_archived_sessions(value: Option<&Value>) -> Map<String, Value> {
+    normalize_seen_sessions(value)
+}
+
 fn session_marks_of(file: &Map<String, Value>) -> SessionMarks {
     SessionMarks {
         pinned_sessions: normalize_session_ids(file.get("pinnedSessions")),
         seen_sessions: normalize_seen_sessions(file.get("seenSessions")),
+        archived_sessions: normalize_archived_sessions(file.get("archivedSessions")),
         seen_since: file
             .get("seenSince")
             .and_then(Value::as_str)
@@ -325,19 +334,67 @@ impl<'a> ProjectsStore<'a> {
         .is_ok()
     }
 
+    /// Archive a chat (`Some(time it was archived)`) or bring it back (`None`). Archiving also
+    /// unpins it, in the same write. A chat already in the wanted state is left alone (no write, and
+    /// the time it was archived is kept). False when the file could not be written.
+    pub async fn set_session_archived(&self, session_id: &str, archived_at: Option<&str>) -> bool {
+        update_json_file(self.file, |mut current| {
+            let mut archived = normalize_archived_sessions(current.get("archivedSessions"));
+            let mut ids = normalize_session_ids(current.get("pinnedSessions"));
+            let was_archived = archived.contains_key(session_id);
+            match archived_at {
+                Some(at) => {
+                    let was_pinned = ids.iter().any(|id| id == session_id);
+                    if was_archived && !was_pinned {
+                        return Ok(None);
+                    }
+                    if !was_archived {
+                        archived.insert(session_id.to_owned(), at.into());
+                    }
+                    ids.retain(|id| id != session_id);
+                    current.insert("pinnedSessions".into(), paths_to_value(ids));
+                }
+                None => {
+                    if !was_archived {
+                        return Ok(None);
+                    }
+                    archived.remove(session_id);
+                }
+            }
+            current.insert("archivedSessions".into(), Value::Object(archived));
+            Ok(Some(current))
+        })
+        .await
+        .is_ok()
+    }
+
+    /// The archived chats and when each was archived, read only (this never writes, so it is safe
+    /// for a listing). An unreadable file means nothing is archived.
+    pub async fn read_archived_sessions(&self) -> Map<String, Value> {
+        match self.read_for_display().await {
+            Some(map) => normalize_archived_sessions(map.get("archivedSessions")),
+            None => Map::new(),
+        }
+    }
+
     /// A deleted chat leaves no mark behind. False when the file could not be written.
     pub async fn forget_session(&self, session_id: &str) -> bool {
         update_json_file(self.file, |mut current| {
             let mut ids = normalize_session_ids(current.get("pinnedSessions"));
             let mut seen = normalize_seen_sessions(current.get("seenSessions"));
+            let mut archived = normalize_archived_sessions(current.get("archivedSessions"));
             let was_pinned = ids.iter().any(|id| id == session_id);
-            if !was_pinned && !seen.contains_key(session_id) {
+            if !was_pinned && !seen.contains_key(session_id) && !archived.contains_key(session_id) {
                 return Ok(None);
             }
             ids.retain(|id| id != session_id);
             seen.remove(session_id);
+            archived.remove(session_id);
             current.insert("pinnedSessions".into(), paths_to_value(ids));
             current.insert("seenSessions".into(), Value::Object(seen));
+            if current.contains_key("archivedSessions") || !archived.is_empty() {
+                current.insert("archivedSessions".into(), Value::Object(archived));
+            }
             Ok(Some(current))
         })
         .await
@@ -576,6 +633,66 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn archiving_a_chat_keeps_its_time_unpins_it_and_is_undone_by_unarchiving() {
+        let (_dir, file) = fixture();
+        let store = ProjectsStore::new(&file);
+        assert!(store.set_session_pinned("s1", true).await);
+        assert!(store.set_session_pinned("s2", true).await);
+        assert!(
+            store
+                .set_session_archived("s1", Some("2026-11-05T10:00:00Z"))
+                .await
+        );
+        let marks = store.read_session_marks("2026-11-05T11:00:00Z").await;
+        assert_eq!(marks.pinned_sessions, vec!["s2"]);
+        assert_eq!(marks.archived_sessions["s1"], json!("2026-11-05T10:00:00Z"));
+
+        // Archiving again keeps the first time and writes nothing.
+        let before = std::fs::metadata(&file).unwrap().modified().unwrap();
+        assert!(
+            store
+                .set_session_archived("s1", Some("2026-11-05T12:00:00Z"))
+                .await
+        );
+        assert_eq!(
+            store.read_archived_sessions().await["s1"],
+            json!("2026-11-05T10:00:00Z")
+        );
+        assert_eq!(
+            std::fs::metadata(&file).unwrap().modified().unwrap(),
+            before
+        );
+
+        assert!(store.set_session_archived("s1", None).await);
+        assert!(store.read_archived_sessions().await.is_empty());
+        // Unarchiving a chat that is not archived writes nothing.
+        assert!(store.set_session_archived("nope", None).await);
+        assert_eq!(stored(&file)["pinnedSessions"], json!(["s2"]));
+    }
+
+    #[tokio::test]
+    async fn forgetting_a_chat_drops_its_archive_mark() {
+        let (_dir, file) = fixture();
+        let store = ProjectsStore::new(&file);
+        assert!(store.set_session_archived("s1", Some("t")).await);
+        assert!(store.set_session_archived("s2", Some("t")).await);
+        assert!(store.forget_session("s1").await);
+        assert_eq!(stored(&file)["archivedSessions"], json!({ "s2": "t" }));
+    }
+
+    #[tokio::test]
+    async fn the_archive_of_a_damaged_file_reads_as_nothing_and_is_not_written_over_it() {
+        let (_dir, file) = fixture();
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, "{broken").unwrap();
+        let store = ProjectsStore::new(&file);
+        assert!(store.read_archived_sessions().await.is_empty());
+        assert!(!store.set_session_archived("s1", Some("t")).await);
+        assert!(!store.set_session_archived("s1", None).await);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "{broken");
+    }
+
+    #[tokio::test]
     async fn marks_of_a_damaged_file_read_as_nothing_and_are_not_written_over_it() {
         let (_dir, file) = fixture();
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -596,10 +713,12 @@ mod tests {
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(
             &file,
-            r#"{"pinnedSessions":["a","",5,"a","b"],"seenSessions":{"a":"t","b":7,"":"t"},"seenSince":"t0"}"#,
+            r#"{"pinnedSessions":["a","",5,"a","b"],"seenSessions":{"a":"t","b":7,"":"t"},"seenSince":"t0","archivedSessions":{"a":"t","b":7,"":"t","c":""}}"#,
         )
         .unwrap();
         let marks = ProjectsStore::new(&file).read_session_marks("t1").await;
+        assert_eq!(marks.archived_sessions.len(), 1);
+        assert_eq!(marks.archived_sessions["a"], json!("t"));
         assert_eq!(marks.pinned_sessions, vec!["a", "b"]);
         assert_eq!(marks.seen_sessions.len(), 1);
         assert_eq!(marks.seen_since.as_deref(), Some("t0"));

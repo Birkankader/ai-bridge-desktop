@@ -59,7 +59,25 @@
       "interrupted": "прерван",
       "budget_exhausted": "бюджет исчерпан",
       "uncertain": "итог неясен"
-    }
+    },
+    "archiveChat": "В архив",
+    "unarchiveChat": "Вернуть из архива",
+    "archived": "В архиве",
+    "archiveFailed": "Не удалось архивировать чат. Его список не изменился.",
+    "archivedChats": "Архивные чаты…",
+    "archivedTitle": "Архивные чаты в «{{name}}»",
+    "archivedEmpty": "Здесь нет архивных чатов.",
+    "archivedAt": "Архивирован {{when}}",
+    "open": "Открыть",
+    "viewMenu": "Сортировка и фильтр чатов",
+    "sortCaption": "Сортировать по",
+    "sortActivity": "Последней активности",
+    "sortCreated": "Дате создания",
+    "sortTitle": "Названию",
+    "showCaption": "Показывать",
+    "viewAllAgents": "Все агенты",
+    "viewNative": "Встроенный агент",
+    "viewOther": "Другие агенты"
   },
   "header": {
     "newChat": "Новый чат",

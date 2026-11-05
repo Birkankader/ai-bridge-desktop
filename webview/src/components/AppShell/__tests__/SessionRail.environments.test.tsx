@@ -35,6 +35,7 @@ const hoisted = vi.hoisted(() => ({
   toastError: vi.fn(),
   hasMore: false,
   loadMore: vi.fn(),
+  loadAll: vi.fn(),
 }));
 
 vi.mock('@/contexts/SessionContext', () => ({
@@ -42,7 +43,7 @@ vi.mock('@/contexts/SessionContext', () => ({
     sessions: hoisted.sessions,
     currentSessionId: 's1', isLoading: false, sessionsServiceError: null,
     switchSession: vi.fn(), resetToNewSession: hoisted.resetToNewSession, renameSession: vi.fn(), deleteSession: vi.fn(),
-    loadMoreSessions: hoisted.loadMore, loadAllSessions: vi.fn(), hasMoreSessions: hoisted.hasMore,
+    loadMoreSessions: hoisted.loadMore, loadAllSessions: hoisted.loadAll, hasMoreSessions: hoisted.hasMore,
   }),
 }));
 vi.mock('@/contexts/BridgeContext', () => {
@@ -149,6 +150,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   hoisted.handlers.clear();
   localStorage.removeItem('aibridge:shell:rail-expanded');
+  localStorage.removeItem('aibridge:shell:rail-view');
   hoisted.store = null;
   hoisted.dir = { workingDirectory: AI, rootDir: AI };
   hoisted.sessions = [chat('s1', 'Update the site card')];
@@ -587,6 +589,174 @@ describe('removing from the list', () => {
     expect(hoisted.confirm).toHaveBeenCalledWith(expect.objectContaining({
       message: 'No folder and no chat is deleted. Its chats go back to ai-bridge.',
     }));
+  });
+});
+
+describe('archived chats', () => {
+  const archivedAt = '2026-11-05T10:00:00.000Z';
+  const rowIds = () => Array.from(document.querySelectorAll('[data-rail-session]')).map((element) => element.getAttribute('data-rail-session'));
+  // The core answers every change of a mark with this push to every window.
+  const pushMarks = (payload: unknown) => act(() => {
+    hoisted.handlers.get(MessageType.SESSION_MARKS_CHANGED)?.forEach((handler) => handler({ payload }));
+  });
+
+  it('are left off the list of this window, and listed again while searching', async () => {
+    provide([]);
+    hoisted.sessions = [chat('s1', 'Update the site card'), chat('s2', 'Old idea'), chat('s3', 'Another idea')];
+    renderRail();
+    pushMarks({ archivedSessions: { s2: archivedAt } });
+    await waitFor(() => expect(rowIds()).toEqual(['s1', 's3']));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'idea' } });
+    await waitFor(() => expect(rowIds()).toEqual(['s2', 's3']));
+    expect(document.querySelectorAll('[data-rail-archived]')).toHaveLength(1);
+  });
+
+  it('keep the row of the chat that is open in this window', async () => {
+    provide([]);
+    hoisted.sessions = [chat('s1', 'Update the site card'), chat('s3', 'Another idea')];
+    renderRail();
+    pushMarks({ archivedSessions: { s1: archivedAt } });
+    await waitFor(() => expect(document.querySelectorAll('[data-rail-archived]')).toHaveLength(1));
+    expect(rowIds()).toEqual(['s1', 's3']);
+  });
+
+  it('are archived from the row menu', async () => {
+    provide([]);
+    renderRail();
+    fireEvent.click(within(openMenu('Update the site card')).getByRole('menuitem', { name: 'Archive' }));
+    expect(hoisted.send).toHaveBeenCalledWith(MessageType.SET_SESSION_ARCHIVED, { sessionId: 's1', archived: true });
+  });
+
+  it('are listed per environment in a dialog, which unarchives and opens', async () => {
+    provide([]);
+    hoisted.index.mockImplementation((_dir: string, _nested: boolean, _range: unknown, _workspace: unknown, archived?: string) => Promise.resolve(
+      archived === 'only'
+        ? { sessions: [chat('x2', 'Older archive', SITE), chat('x1', 'Newest archive', SITE)], hasMore: false, nextOffset: 2 }
+        : { sessions: [], hasMore: false, nextOffset: 0 },
+    ));
+    renderRail();
+    pushMarks({ archivedSessions: { x1: archivedAt, x2: '2026-11-04T10:00:00.000Z' } });
+    fireEvent.click(within(openMenu('site')).getByRole('menuitem', { name: 'Archived chats…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Archived chats in site' });
+    await waitFor(() => expect(dialog.querySelectorAll('[data-archived-session]')).toHaveLength(2));
+    expect(hoisted.index).toHaveBeenCalledWith(SITE, false, { limit: 20 }, null, 'only');
+    // The most recently archived chat comes first.
+    expect(Array.from(dialog.querySelectorAll('[data-archived-session]')).map((element) => element.getAttribute('data-archived-session')))
+      .toEqual(['x1', 'x2']);
+
+    fireEvent.click(within(dialog.querySelector('[data-archived-session="x2"]') as HTMLElement).getByRole('button', { name: 'Unarchive' }));
+    expect(hoisted.send).toHaveBeenCalledWith(MessageType.SET_SESSION_ARCHIVED, { sessionId: 'x2', archived: false });
+    expect(dialog.querySelector('[data-archived-session="x2"]')).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Open' }));
+    expect(screen.queryByRole('dialog', { name: 'Archived chats in site' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('place')).toHaveTextContent(`/sessions/x1?workingDir=${SITE}`);
+  });
+
+  it('say so when an environment has none', async () => {
+    provide([]);
+    renderRail();
+    fireEvent.click(within(openMenu('site')).getByRole('menuitem', { name: 'Archived chats…' }));
+    expect(await screen.findByText('No archived chats here.')).toBeInTheDocument();
+  });
+
+  it('can be deleted from the dialog after asking', async () => {
+    provide([]);
+    hoisted.index.mockResolvedValue({ sessions: [chat('x1', 'Newest archive', SITE)], hasMore: false, nextOffset: 1 });
+    renderRail();
+    pushMarks({ archivedSessions: { x1: archivedAt } });
+    fireEvent.click(within(openMenu('site')).getByRole('menuitem', { name: 'Archived chats…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Archived chats in site' });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Delete session' }));
+    await waitFor(() => expect(hoisted.destroy).toHaveBeenCalledWith('x1', SITE));
+    expect(hoisted.confirm).toHaveBeenCalled();
+    // A chat that is not open here leaves this window where it is.
+    expect(hoisted.resetToNewSession).not.toHaveBeenCalled();
+  });
+
+  it('leave the window when the deleted chat is the one open in it', async () => {
+    provide([]);
+    // The mocked session context has s1 open.
+    hoisted.index.mockResolvedValue({ sessions: [chat('s1', 'Update the site card')], hasMore: false, nextOffset: 1 });
+    renderRail();
+    pushMarks({ archivedSessions: { s1: archivedAt } });
+    fireEvent.click(within(openMenu('site')).getByRole('menuitem', { name: 'Archived chats…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Archived chats in site' });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Delete session' }));
+    await waitFor(() => expect(hoisted.destroy).toHaveBeenCalledWith('s1', SITE));
+    await waitFor(() => expect(hoisted.resetToNewSession).toHaveBeenCalledTimes(1));
+  });
+
+  it('show more of the list when asked', async () => {
+    provide([]);
+    hoisted.index.mockImplementation((_dir: string, _nested: boolean, range: { limit: number }) => Promise.resolve({
+      sessions: [chat('x1', 'Newest archive', SITE)], hasMore: range.limit < 40, nextOffset: 1,
+    }));
+    renderRail();
+    pushMarks({ archivedSessions: { x1: archivedAt } });
+    fireEvent.click(within(openMenu('site')).getByRole('menuitem', { name: 'Archived chats…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Archived chats in site' });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Show more' }));
+    await waitFor(() => expect(hoisted.index).toHaveBeenCalledWith(SITE, false, { limit: 40 }, null, 'only'));
+  });
+});
+
+describe('sorting and filtering the rail', () => {
+  const rowIds = () => Array.from(document.querySelectorAll('[data-rail-session]')).map((element) => element.getAttribute('data-rail-session'));
+  const chooseView = (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Sort and filter chats' }));
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name }));
+  };
+
+  it('starts on the last activity with every agent and no dot', () => {
+    provide([]);
+    renderRail();
+    fireEvent.click(screen.getByRole('button', { name: 'Sort and filter chats' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Last activity' })).toBeChecked();
+    expect(screen.getByRole('menuitemcheckbox', { name: 'All agents' })).toBeChecked();
+    expect(document.querySelector('[data-rail-view-dot]')).toBeNull();
+  });
+
+  it('orders by title, shows a dot, remembers the choice, and asks for the whole list', async () => {
+    provide([]);
+    hoisted.hasMore = true;
+    hoisted.sessions = [chat('s1', 'Zeta'), chat('s2', 'alpha'), chat('s3', 'Mid')];
+    renderRail();
+    expect(rowIds()).toEqual(['s1', 's2', 's3']);
+    expect(hoisted.loadAll).not.toHaveBeenCalled();
+    chooseView('Title');
+    await waitFor(() => expect(rowIds()).toEqual(['s2', 's3', 's1']));
+    expect(hoisted.loadAll).toHaveBeenCalled();
+    expect(document.querySelector('[data-rail-view-dot]')).not.toBeNull();
+    expect(JSON.parse(localStorage.getItem('aibridge:shell:rail-view') ?? '{}')).toEqual({ sort: 'title', agent: 'all' });
+  });
+
+  it('filters by agent but keeps the chat that is open', () => {
+    provide([]);
+    hoisted.sessions = [chat('s1', 'Claude chat'), Object.assign(chat('s2', 'Built-in chat'), { harness: 'native' }), chat('s3', 'Other claude')];
+    renderRail();
+    chooseView('Built-in agent');
+    expect(rowIds()).toEqual(['s1', 's2']);
+    chooseView('Other agents');
+    expect(rowIds()).toEqual(['s1', 's3']);
+  });
+
+  it('applies to the chats of other environments and asks them for everything', async () => {
+    provide([]);
+    hoisted.index.mockResolvedValue({ sessions: [chat('x1', 'Zebra', SITE), chat('x2', 'Apple', SITE)], hasMore: true, nextOffset: 2 });
+    renderRail();
+    fireEvent.click(heading('site'));
+    await screen.findByRole('button', { name: /^Zebra/ });
+    chooseView('Title');
+    await waitFor(() => expect(hoisted.index).toHaveBeenCalledWith(SITE, false, { offset: 2 }, null));
+    await waitFor(() => expect(rowIds().filter((id) => id?.startsWith('x'))).toEqual(['x2', 'x1']));
+  });
+
+  it('opens with the stored choice and falls back to the default when it is damaged', () => {
+    provide([]);
+    localStorage.setItem('aibridge:shell:rail-view', 'garbage');
+    renderRail();
+    expect(document.querySelector('[data-rail-view-dot]')).toBeNull();
   });
 });
 

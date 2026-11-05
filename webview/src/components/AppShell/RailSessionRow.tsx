@@ -27,6 +27,10 @@ interface Props {
   pinned?: boolean;
   /** Left out, the row offers no pin (a list that keeps no marks). */
   onTogglePin?: () => void;
+  /** The user archived it. The rail lists such a chat only while it is open, at work, or searched for. */
+  archived?: boolean;
+  /** Left out, the row offers no archive (a list that keeps no marks). */
+  onToggleArchive?: () => void;
   /** Load the session in this window: exactly what picking it in the session dropdown does. */
   onSelect: () => void;
   onOpenInNewWindow: () => void;
@@ -51,7 +55,7 @@ export const RAIL_STATUS_DOT: Record<'waiting' | 'running', string> = {
  * the dot's colour. A chat with news since the user last looked has a steady dot
  * until it is opened; what it is doing right now takes that place first.
  */
-export function RailSessionRow({ session, current, status, originLabel, agentLabel, tabStop = true, onFocusRow, childToggle, unread = false, pinned = false, onTogglePin, onSelect, onOpenInNewWindow, onRename, onDelete }: Props) {
+export function RailSessionRow({ session, current, status, originLabel, agentLabel, tabStop = true, onFocusRow, childToggle, unread = false, pinned = false, onTogglePin, archived = false, onToggleArchive, onSelect, onOpenInNewWindow, onRename, onDelete }: Props) {
   const { t } = useTranslation('shell');
   const { t: tc } = useTranslation('common');
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -117,7 +121,9 @@ export function RailSessionRow({ session, current, status, originLabel, agentLab
 
   const items: RailMenuItem[] = [
     { id: 'window', label: t('rail.openInNewWindow'), onSelect: onOpenInNewWindow },
-    ...(onTogglePin ? [{ id: 'pin', label: t(pinned ? 'rail.unpinChat' : 'rail.pinChat'), onSelect: onTogglePin }] : []),
+    // An archived chat is not pinned: the pin would do nothing while the rail hides it.
+    ...(onTogglePin && !archived ? [{ id: 'pin', label: t(pinned ? 'rail.unpinChat' : 'rail.pinChat'), onSelect: onTogglePin }] : []),
+    ...(onToggleArchive ? [{ id: 'archive', label: t(archived ? 'rail.unarchiveChat' : 'rail.archiveChat'), onSelect: onToggleArchive }] : []),
     { id: 'copy', label: t('rail.copyTitle'), onSelect: () => { void navigator.clipboard?.writeText(session.title); } },
     { id: 'rename', label: tc('sessionList.renameSession'), onSelect: startRename },
     { id: 'delete', label: tc('sessionList.deleteSession'), onSelect: onDelete, danger: true },
@@ -172,6 +178,12 @@ export function RailSessionRow({ session, current, status, originLabel, agentLab
             {pinned && (
               <svg data-rail-pinned role="img" aria-label={t('rail.pinned')} width="12" height="12" viewBox="0 0 16 16" fill="currentColor" className="shrink-0 text-text-tertiary group-hover:hidden group-focus-within:hidden">
                 <path d="M9.8 1.2a.75.75 0 0 0-1.2.2L6.9 4.8 3.6 5.9a.75.75 0 0 0-.3 1.24L5.9 9.7l-3.6 3.6a.5.5 0 0 0 .7.7l3.6-3.6 2.56 2.6a.75.75 0 0 0 1.24-.3l1.1-3.3 3.4-1.7a.75.75 0 0 0 .2-1.2z" />
+              </svg>
+            )}
+            {archived && (
+              <svg data-rail-archived role="img" aria-label={t('rail.archived')} width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-text-tertiary group-hover:hidden group-focus-within:hidden">
+                <rect x="1.75" y="2.5" width="12.5" height="3" rx="0.75" />
+                <path d="M2.75 5.5v6.75a1 1 0 0 0 1 1h8.5a1 1 0 0 0 1-1V5.5M6.5 8.5h3" />
               </svg>
             )}
             {trailing && (

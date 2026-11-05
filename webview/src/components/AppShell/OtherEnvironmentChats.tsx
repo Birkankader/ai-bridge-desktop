@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { getAdapter } from '@/adapters';
@@ -12,6 +12,7 @@ import type { Environment } from './environments';
 import { RailChatList } from './RailChatList';
 import type { RailSessionStatus } from './RailSessionRow';
 import { useEnvironmentSessions } from './useEnvironmentSessions';
+import type { RailView } from './railView';
 import type { SessionMarks } from './useSessionMarks';
 
 interface Props {
@@ -24,18 +25,25 @@ interface Props {
   onFocusRow: (sessionId: string) => void;
   onNavigate: () => void;
   marks?: SessionMarks;
+  /** The rail's sort and filter. */
+  view?: RailView;
 }
 
 /**
  * The chats under an environment this window is not in. A click moves the window
  * there; whatever the current chat is doing goes on, and the rail keeps showing it.
  */
-export function OtherEnvironmentChats({ environment, query, includeNested, statusOf, agentLabelOf, rovingId, onFocusRow, onNavigate, marks }: Props) {
+export function OtherEnvironmentChats({ environment, query, includeNested, statusOf, agentLabelOf, rovingId, onFocusRow, onNavigate, marks, view }: Props) {
   const { t } = useTranslation('shell');
   const { t: tc } = useTranslation('common');
   const navigate = useNavigate();
   const { confirm, confirmDialog } = useConfirmDialog();
-  const { sessions, isLoading, hasMore, loadMore, rename, remove } = useEnvironmentSessions(environment, includeNested);
+  const { sessions, isLoading, hasMore, loadMore, loadAll, rename, remove } = useEnvironmentSessions(environment, includeNested);
+  // An order other than the last activity needs the whole list, as a search does.
+  const needsAll = view !== undefined && view.sort !== 'activity';
+  useEffect(() => {
+    if (needsAll && hasMore) void loadAll();
+  }, [needsAll, hasMore, loadAll]);
   const [limit, setLimit] = useState<number | undefined>(undefined);
   const { mainProject } = environment;
   const workspaceId = environment.workspace?.id ?? null;
@@ -77,7 +85,7 @@ export function OtherEnvironmentChats({ environment, query, includeNested, statu
         sessions={rows}
         limit={limit}
         onLimitChange={setLimit}
-        hasMore={hasMore && !query.trim()}
+        hasMore={hasMore && !query.trim() && !needsAll}
         onLoadMore={() => { void loadMore(); }}
         currentSessionId={null}
         tabStopId={rovingId}
@@ -90,6 +98,8 @@ export function OtherEnvironmentChats({ environment, query, includeNested, statu
         onRename={(session, title) => { rename(session, title).catch(failed); }}
         onDelete={(session) => { void handleDelete(session); }}
         marks={marks}
+        view={view}
+        searching={query.trim() !== ''}
         empty={query.trim() ? null : isLoading ? tc('sessionList.loadingSessions') : t('rail.noChats')}
       />
       {confirmDialog}

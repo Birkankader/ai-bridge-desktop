@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { MagnifyingGlassIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { AdjustmentsHorizontalIcon, MagnifyingGlassIcon, PlusIcon } from '@heroicons/react/24/outline';
 import { GROUP_ORDER, getSessionOriginLabel } from '@/components/SessionList/utils';
 import { useSessionList } from '@/components/SessionList/useSessionList';
 import { OPEN_SESSION_DROPDOWN_EVENT } from '@/commandPalette/sections/context/items';
@@ -20,6 +20,7 @@ import type { SessionMetaDto } from '@/dto';
 import { useAppShell, useSessionActivity } from './AppShellContext';
 import { OtherEnvironmentChats } from './OtherEnvironmentChats';
 import { RailChatList } from './RailChatList';
+import { ArchivedChatsDialog } from './ArchivedChatsDialog';
 import { ChildChatDialog } from './ChildChatDialog';
 import { useSessionParent } from '@/hooks/useSessionParent';
 import type { ChildSessionRow } from '@/shared';
@@ -30,6 +31,14 @@ import { RailToggleButton } from './RailToggleButton';
 import { RailUserMenu } from './RailUserMenu';
 import { WorkbenchMark } from '@/components/WorkbenchMark';
 import { useEnvironmentActions } from './useEnvironmentActions';
+import {
+  isCustomRailView,
+  readRailView,
+  writeRailView,
+  type RailAgentFilter,
+  type RailSort,
+  type RailView,
+} from './railView';
 import { useRailContentSearch } from './useRailContentSearch';
 import { useRunningSessions } from './useRunningSessions';
 import { useSessionMarks } from './useSessionMarks';
@@ -78,6 +87,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
   const { projects, homeDir, userName, projectMeta, favoritePaths, isLoading: projectsLoading, loadFailed } = projectsList;
   const {
     switchSession, resetToNewSession, isLoading, currentSessionId, sessionsServiceError, navigateToSession,
+    hasMoreSessions: moreSessionsExist, loadAllSessions,
   } = useSessionContext();
   const [childDialog, setChildDialog] = useState<ChildSessionRow | null>(null);
   const {
@@ -122,6 +132,21 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
   const [showAllEnvironments, setShowAllEnvironments] = useState(false);
   const [currentLimit, setCurrentLimit] = useState<number | undefined>(undefined);
   const [addMenu, setAddMenu] = useState<{ x: number; y: number } | null>(null);
+  // The rail's order and agent filter: a per-viewer convenience, like the width.
+  const [view, setView] = useState<RailView>(readRailView);
+  const [viewMenu, setViewMenu] = useState<{ x: number; y: number } | null>(null);
+  const viewRef = useRef<HTMLButtonElement>(null);
+  const [archiveFor, setArchiveFor] = useState<Environment | null>(null);
+  const changeView = (change: Partial<RailView>) => {
+    const next = { ...view, ...change };
+    setView(next);
+    writeRailView(next);
+  };
+  // An order other than the last activity needs the whole list of this window's environment, as the
+  // search does; the other environments ask for theirs themselves.
+  useEffect(() => {
+    if (view.sort !== 'activity' && moreSessionsExist) void loadAllSessions();
+  }, [view.sort, moreSessionsExist, loadAllSessions]);
 
   const currentDir = rootDir ?? workingDirectory;
   const environments = useMemo(() => buildEnvironments({
@@ -446,6 +471,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
             meta: includeNested ? '✓' : undefined,
             onSelect: () => { void updateSettingWithScope(SettingKey.INCLUDE_NESTED_SESSIONS, !includeNested, 'global'); },
           }]),
+      { id: 'archived', label: t('rail.archivedChats'), onSelect: () => setArchiveFor(environment) },
       { id: 'separator', separator: true },
       { id: 'remove', label: t('rail.removeFromList'), danger: true, onSelect: () => { void actions.remove(environment); } },
     ];
@@ -455,6 +481,27 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
     const box = addRef.current?.getBoundingClientRect();
     setAddMenu({ x: box?.left ?? 0, y: box?.bottom ?? 0 });
   };
+  const openViewMenu = () => {
+    const box = viewRef.current?.getBoundingClientRect();
+    setViewMenu({ x: box?.right ?? 0, y: box?.bottom ?? 0 });
+  };
+  const sortItem = (sort: RailSort, label: string): RailMenuEntry => ({
+    id: `sort-${sort}`, label, checked: view.sort === sort, onSelect: () => changeView({ sort }),
+  });
+  const agentItem = (agent: RailAgentFilter, label: string): RailMenuEntry => ({
+    id: `agent-${agent}`, label, checked: view.agent === agent, onSelect: () => changeView({ agent }),
+  });
+  const viewMenuItems: RailMenuEntry[] = [
+    { id: 'sort-caption', label: t('rail.sortCaption'), disabled: true, onSelect: () => {} },
+    sortItem('activity', t('rail.sortActivity')),
+    sortItem('created', t('rail.sortCreated')),
+    sortItem('title', t('rail.sortTitle')),
+    { id: 'view-separator', separator: true },
+    { id: 'show-caption', label: t('rail.showCaption'), disabled: true, onSelect: () => {} },
+    agentItem('all', t('rail.viewAllAgents')),
+    agentItem('native', t('rail.viewNative')),
+    agentItem('other', t('rail.viewOther')),
+  ];
   const addMenuItems: RailMenuEntry[] = [
     { id: 'open-folder', label: t('rail.openFolder'), onSelect: () => { void actions.openFolder(); } },
     ...(workspacesReady
@@ -516,6 +563,8 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
       onRename={(session, title) => { void renameSession(session.id, title); }}
       onDelete={(session) => { void handleDeleteSession(session.id); }}
       marks={marks}
+      view={view}
+      searching={searching}
       empty={currentEmptyText}
       children={{
         workingDirOf: (session) => session.sessionDir ?? workingDirectory,
@@ -600,6 +649,21 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
           <kbd aria-hidden="true" className="shrink-0 font-mono text-[0.8462rem] text-text-tertiary opacity-0 group-hover/search:opacity-100 group-focus-within/search:opacity-100">
             {searchHint}
           </kbd>
+          <button
+            ref={viewRef}
+            type="button"
+            onClick={(event) => { event.preventDefault(); openViewMenu(); }}
+            aria-haspopup="menu"
+            aria-label={t('rail.viewMenu')}
+            title={t('rail.viewMenu')}
+            data-rail-view-button
+            className="relative -me-1.5 grid h-[26px] w-[26px] shrink-0 place-items-center rounded-[6px] text-text-tertiary hover:bg-surface-pressed hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+          >
+            <AdjustmentsHorizontalIcon width={16} height={16} aria-hidden="true" />
+            {isCustomRailView(view) && (
+              <span data-rail-view-dot aria-hidden="true" className="absolute end-[3px] top-[3px] h-[6px] w-[6px] rounded-full bg-accent-primary" />
+            )}
+          </button>
         </label>
       </div>
 
@@ -689,6 +753,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
                 onFocusRow={setRovingId}
                 onNavigate={closeIfDrawer}
                 marks={marks}
+                view={view}
               />
             )}
           </RailEnvironment>
@@ -738,6 +803,29 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
           items={addMenuItems}
           trigger={addRef}
           onClose={() => setAddMenu(null)}
+        />
+      )}
+      {viewMenu && (
+        <RailMenu
+          x={viewMenu.x}
+          y={viewMenu.y}
+          label={t('rail.viewMenu')}
+          items={viewMenuItems}
+          trigger={viewRef}
+          align="end"
+          onClose={() => setViewMenu(null)}
+        />
+      )}
+      {archiveFor && (
+        <ArchivedChatsDialog
+          environment={archiveFor}
+          includeNested={includeNested}
+          marks={marks}
+          agentLabelOf={agentLabelOf}
+          openSessionId={currentSessionId}
+          onOpenChatDeleted={resetToNewSession}
+          onNavigate={closeIfDrawer}
+          onClose={() => setArchiveFor(null)}
         />
       )}
       {confirmDialog}

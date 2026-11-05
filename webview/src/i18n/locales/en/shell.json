@@ -59,7 +59,25 @@
       "interrupted": "interrupted",
       "budget_exhausted": "out of budget",
       "uncertain": "outcome unknown"
-    }
+    },
+    "archiveChat": "Archive",
+    "unarchiveChat": "Unarchive",
+    "archived": "Archived",
+    "archiveFailed": "The chat could not be archived. Its list was not changed.",
+    "archivedChats": "Archived chats…",
+    "archivedTitle": "Archived chats in {{name}}",
+    "archivedEmpty": "No archived chats here.",
+    "archivedAt": "Archived {{when}}",
+    "open": "Open",
+    "viewMenu": "Sort and filter chats",
+    "sortCaption": "Sort by",
+    "sortActivity": "Last activity",
+    "sortCreated": "Date created",
+    "sortTitle": "Title",
+    "showCaption": "Show",
+    "viewAllAgents": "All agents",
+    "viewNative": "Built-in agent",
+    "viewOther": "Other agents"
   },
   "header": {
     "newChat": "New chat",

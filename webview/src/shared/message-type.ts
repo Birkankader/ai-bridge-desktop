@@ -84,7 +84,11 @@ export enum MessageType {
   // -- Sessions CRUD --
   /** Create a new session (optionally in a given working directory). */
   CREATE_SESSION = 'CREATE_SESSION',
-  /** List all known sessions (optionally scoped to a working directory). */
+  /**
+   * List all known sessions (optionally scoped to a working directory).
+   * Optional `archived`: 'hide' leaves the chats the user archived out, 'only' lists nothing else
+   * (both before paging); anything else or absent lists every chat. No row is changed.
+   */
   GET_SESSIONS = 'GET_SESSIONS',
   /** Load the full message history (JSONL) of one session. */
   LOAD_SESSION = 'LOAD_SESSION',
@@ -122,7 +126,8 @@ export enum MessageType {
   /** Rename a session's title. */
   RENAME_SESSION = 'RENAME_SESSION',
   /**
-   * Read which chats are pinned and when each was last seen, from projects.json.
+   * Read which chats are pinned, when each was last seen and which are archived
+   * (pinnedSessions, seenSessions, seenSince, archivedSessions), from projects.json.
    * inbound webview→backend; the marks come back on the ACK.
    */
   GET_SESSION_MARKS = 'GET_SESSION_MARKS',
@@ -132,11 +137,17 @@ export enum MessageType {
    */
   SET_SESSION_PINNED = 'SET_SESSION_PINNED',
   /**
+   * Archive or unarchive one chat: { sessionId, archived }. Archiving takes it off the session rail
+   * (and unpins it); nothing in the chat itself changes. inbound webview→backend; every window hears
+   * SESSION_MARKS_CHANGED.
+   */
+  SET_SESSION_ARCHIVED = 'SET_SESSION_ARCHIVED',
+  /**
    * The chat is on screen at this time, so nothing up to it is unread: { sessionId, seenAt }.
    * inbound webview→backend; every window hears SESSION_MARKS_CHANGED.
    */
   SET_SESSION_SEEN = 'SET_SESSION_SEEN',
-  /** The chat marks as they now stand: { pinnedSessions, seenSessions, seenSince }. outbound backend→webview */
+  /** The chat marks as they now stand: { pinnedSessions, seenSessions, seenSince, archivedSessions }. outbound backend→webview */
   SESSION_MARKS_CHANGED = 'SESSION_MARKS_CHANGED',
   /**
    * Tells the webview the uuid the CLI recorded for the send whose turn just

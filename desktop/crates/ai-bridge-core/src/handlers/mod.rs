@@ -398,6 +398,10 @@ pub fn register_all(router: &mut Router) {
             MessageType::SET_SESSION_PINNED,
             sessions::set_session_pinned,
         )
+        .register(
+            MessageType::SET_SESSION_ARCHIVED,
+            sessions::set_session_archived,
+        )
         .register(MessageType::SET_SESSION_SEEN, sessions::set_session_seen)
         // the agent runtimes behind the ACP bridge: where each is, and installing one
         .register(MessageType::GET_HARNESS_STATUS, harness::get_harness_status)

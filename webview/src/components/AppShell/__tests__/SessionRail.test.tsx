@@ -171,7 +171,7 @@ describe('SessionRail — the current project\'s chats', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More actions: Image proxy' }));
     const menu = screen.getByRole('menu', { name: 'Image proxy' });
     expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
-      'Open in new window', 'Pin chat', 'Copy title', 'Rename session', 'Delete session',
+      'Open in new window', 'Pin chat', 'Archive', 'Copy title', 'Rename session', 'Delete session',
     ]);
 
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Open in new window' }));

@@ -1,11 +1,12 @@
 import { useState, type ComponentProps } from 'react';
 import type { SessionMetaDto } from '@/dto';
-import { useTranslation } from '@/i18n';
+import { i18n, useTranslation } from '@/i18n';
 import type { ChildSessionRow } from '@/shared';
 import { RailChildRow } from './RailChildRow';
 import { RailSessionRow, type RailSessionStatus } from './RailSessionRow';
 import { useChildSessions } from './useChildSessions';
-import { pinnedFirst, type SessionMarks } from './useSessionMarks';
+import { applyRailView, DEFAULT_RAIL_VIEW, type RailView } from './railView';
+import type { SessionMarks } from './useSessionMarks';
 
 /** How many chats an opened environment shows before "Show more". */
 export const CHATS_SHOWN = 8;
@@ -35,6 +36,13 @@ interface Props {
   empty: string | null;
   /** Which chats are pinned and unread. Left out, a list shows neither. */
   marks?: SessionMarks;
+  /**
+   * How the list is ordered and filtered (needs `marks`, which hold the archive). Left out, the
+   * order is today's: pinned first, then the order the rows came in.
+   */
+  view?: RailView;
+  /** The rail search has text: archived chats are listed too. */
+  searching?: boolean;
   /** The chats this list's chats started, nested under them. Left out, a list shows none. */
   children?: {
     /** The folder a chat of this list lives in. */
@@ -103,20 +111,24 @@ function RailSessionGroup({ row, children, currentSessionId, tabStopId, statusOf
 export function RailChatList(props: Props) {
   const {
     sessions, limit = CHATS_SHOWN, onLimitChange, hasMore, onLoadMore, currentSessionId, tabStopId, statusOf,
-    originLabelOf, agentLabelOf, onFocusRow, onSelect, onOpenInNewWindow, onRename, onDelete, empty, marks, children,
+    originLabelOf, agentLabelOf, onFocusRow, onSelect, onOpenInNewWindow, onRename, onDelete, empty, marks, view = DEFAULT_RAIL_VIEW, searching = false, children,
   } = props;
   const { t } = useTranslation('shell');
 
-  if (sessions.length === 0) {
+  // The open chat, the parent of an open child and a chat at work stay listed whatever the view:
+  // a window never loses its own chat, an archived one included.
+  const keeps = (sessionId: string) => sessionId === currentSessionId
+    || sessionId === children?.parentOfOpenChat || statusOf(sessionId) !== null;
+  const ordered = marks
+    ? applyRailView(sessions, view, { archived: marks.archived, pinned: marks.pinned, keep: keeps, searching, locale: i18n.language })
+    : sessions;
+  if (ordered.length === 0 && !hasMore) {
     return empty ? <p className="px-2.5 py-1.5 text-[1rem] text-text-tertiary">{empty}</p> : null;
   }
-
-  const ordered = marks ? pinnedFirst(sessions, marks.pinned) : sessions;
   const shown = ordered.filter((session, index) => (
-    index < limit || marks?.pinned.has(session.id) || session.id === currentSessionId
-    || session.id === children?.parentOfOpenChat || statusOf(session.id) !== null
+    index < limit || marks?.pinned.has(session.id) || keeps(session.id)
   ));
-  const canShowMore = sessions.length > shown.length || hasMore;
+  const canShowMore = ordered.length > shown.length || hasMore;
   const showMore = () => {
     onLimitChange(limit + CHATS_MORE);
     if (hasMore && sessions.length < limit + CHATS_MORE) onLoadMore();
@@ -141,6 +153,8 @@ export function RailChatList(props: Props) {
             pinned: marks.pinned.has(session.id),
             unread: marks.isUnread(session.id, session.updatedAt),
             onTogglePin: () => marks.setPinned(session.id, !marks.pinned.has(session.id)),
+            archived: marks.archived.has(session.id),
+            onToggleArchive: () => marks.setArchived(session.id, !marks.archived.has(session.id)),
           } : {}),
         };
         return children

@@ -168,8 +168,25 @@ pub(super) async fn get_sessions(ctx: Ctx, request: Envelope) -> HandlerResult {
     };
     let locations = SessionLocations::for_request(&ctx.services, Some(working_dir)).await;
 
+    // `archived` narrows the listing by the archive marks: "hide" leaves the archived chats out,
+    // "only" lists nothing else. Anything else, or nothing, lists every chat. The filter picks
+    // which sessions are listed, before paging; no row is changed.
+    let archive = match request.payload_str("archived") {
+        Some(mode @ ("hide" | "only")) => {
+            let file = ctx.services.paths.projects_file();
+            let archived = ProjectsStore::new(&file).read_archived_sessions().await;
+            Some((mode == "only", archived))
+        }
+        _ => None,
+    };
+    let archive_lists = |session_id: &str| match &archive {
+        Some((only, archived)) => archived.contains_key(session_id) == *only,
+        None => true,
+    };
+
     // A workspace's chats all live under its main project, so nothing nested is merged for it.
-    let keep = |key: &SessionSortKey| scope.lists(&key.session_id);
+    let keep =
+        |key: &SessionSortKey| scope.lists(&key.session_id) && archive_lists(&key.session_id);
     let native_rows = ctx
         .services
         .native
@@ -177,7 +194,11 @@ pub(super) async fn get_sessions(ctx: Ctx, request: Envelope) -> HandlerResult {
         .list(working_dir)
         .map_err(HandlerError)?
         .into_iter()
-        .filter(|r| r["sessionId"].as_str().is_some_and(|id| scope.lists(id)))
+        .filter(|r| {
+            r["sessionId"]
+                .as_str()
+                .is_some_and(|id| scope.lists(id) && archive_lists(id))
+        })
         .collect::<Vec<_>>();
     let all_options = if native_rows.is_empty() {
         options
@@ -795,6 +816,22 @@ pub(super) async fn set_session_pinned(ctx: Ctx, request: Envelope) -> HandlerRe
     let file = ctx.services.paths.projects_file();
     let ok = ProjectsStore::new(&file)
         .set_session_pinned(session_id, pinned)
+        .await;
+    answer_mark_change(&ctx, &request, ok).await;
+    Ok(())
+}
+
+/// `SET_SESSION_ARCHIVED { sessionId, archived }`: an archived chat is left off the session rail
+/// (and unpinned). The chat itself, its transcript or journal, is not touched.
+pub(super) async fn set_session_archived(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let Some(session_id) = request.payload_non_empty_str("sessionId") else {
+        error_ack(&ctx, &request, "Missing sessionId");
+        return Ok(());
+    };
+    let archived_at = (request.payload_bool("archived") == Some(true)).then(iso_now);
+    let file = ctx.services.paths.projects_file();
+    let ok = ProjectsStore::new(&file)
+        .set_session_archived(session_id, archived_at.as_deref())
         .await;
     answer_mark_change(&ctx, &request, ok).await;
     Ok(())
@@ -2035,6 +2072,139 @@ mod tests {
         let marks = answer(&rig, "after");
         assert_eq!(marks["pinnedSessions"], json!([]));
         assert!(marks["seenSessions"]["abc123"].is_null());
+    }
+
+    #[tokio::test]
+    async fn archiving_is_kept_heard_by_every_window_and_narrows_the_listing_before_paging() {
+        let rig = TestRig::new();
+        let cwd = rig.project_dir("archive-listing");
+        let legacy = transcripts_dir(&rig, &cwd);
+        write_transcript(
+            &legacy,
+            "claude-a",
+            &conversation("Claude A", "2025-01-02T00:00:00Z"),
+        );
+        write_transcript(
+            &legacy,
+            "claude-b",
+            &conversation("Claude B", "2025-01-03T00:00:00Z"),
+        );
+        for id in ["native-a", "native-b"] {
+            let mut journal = rig.services.native.store.open(&cwd, id).unwrap();
+            journal
+                .append(
+                    "run",
+                    json!({"type":"turn_started","messageId":"u","content":id}),
+                    None,
+                )
+                .unwrap();
+        }
+
+        request(
+            &rig,
+            "SET_SESSION_PINNED",
+            "pin",
+            json!({"sessionId":"claude-a","pinned":true}),
+        )
+        .await;
+        for (id, session) in [("one", "claude-a"), ("two", "native-a")] {
+            request(
+                &rig,
+                "SET_SESSION_ARCHIVED",
+                id,
+                json!({"sessionId":session,"archived":true}),
+            )
+            .await;
+            assert_eq!(answer(&rig, id)["status"], "ok");
+        }
+        let heard = rig
+            .sink
+            .broadcasts()
+            .into_iter()
+            .filter(|e| e.kind == "SESSION_MARKS_CHANGED")
+            .count();
+        assert_eq!(heard, 3);
+        let marks = answer(&rig, "two");
+        assert!(marks["archivedSessions"]["claude-a"].is_string());
+        assert!(marks["archivedSessions"]["native-a"].is_string());
+        assert_eq!(marks["pinnedSessions"], json!([]));
+
+        let ids = |id: &str| -> Vec<String> {
+            let mut ids: Vec<String> = answer(&rig, id)["sessions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r["sessionId"].as_str().unwrap().to_owned())
+                .collect();
+            ids.sort();
+            ids
+        };
+        request(&rig, "GET_SESSIONS", "all", json!({"workingDir":cwd})).await;
+        assert_eq!(ids("all").len(), 4);
+        request(
+            &rig,
+            "GET_SESSIONS",
+            "hide",
+            json!({"workingDir":cwd,"archived":"hide","limit":1}),
+        )
+        .await;
+        let hidden = answer(&rig, "hide");
+        assert_eq!(hidden["total"], 2);
+        assert_eq!(hidden["hasMore"], true);
+        request(
+            &rig,
+            "GET_SESSIONS",
+            "hide-all",
+            json!({"workingDir":cwd,"archived":"hide"}),
+        )
+        .await;
+        assert_eq!(ids("hide-all"), vec!["claude-b", "native-b"]);
+        request(
+            &rig,
+            "GET_SESSIONS",
+            "only",
+            json!({"workingDir":cwd,"archived":"only"}),
+        )
+        .await;
+        assert_eq!(ids("only"), vec!["claude-a", "native-a"]);
+        assert_eq!(answer(&rig, "only")["total"], 2);
+        request(
+            &rig,
+            "GET_SESSIONS",
+            "odd",
+            json!({"workingDir":cwd,"archived":"sideways"}),
+        )
+        .await;
+        assert_eq!(ids("odd").len(), 4);
+
+        request(
+            &rig,
+            "SET_SESSION_ARCHIVED",
+            "back",
+            json!({"sessionId":"claude-a","archived":false}),
+        )
+        .await;
+        request(
+            &rig,
+            "DELETE_SESSION",
+            "delete",
+            json!({"sessionId":"native-a","workingDir":cwd}),
+        )
+        .await;
+        request(&rig, "GET_SESSION_MARKS", "after", json!({})).await;
+        assert_eq!(answer(&rig, "after")["archivedSessions"], json!({}));
+    }
+
+    #[tokio::test]
+    async fn archiving_without_a_session_id_is_an_error_ack() {
+        let rig = TestRig::new();
+        request(&rig, "SET_SESSION_ARCHIVED", "a", json!({"archived":true})).await;
+        assert_eq!(answer(&rig, "a")["status"], "error");
+        assert!(rig
+            .sink
+            .broadcasts()
+            .iter()
+            .all(|e| e.kind != "SESSION_MARKS_CHANGED"));
     }
 
     #[tokio::test]

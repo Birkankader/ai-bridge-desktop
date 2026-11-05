@@ -59,7 +59,25 @@
       "interrupted": "kesildi",
       "budget_exhausted": "bütçe bitti",
       "uncertain": "sonuç belirsiz"
-    }
+    },
+    "archiveChat": "Arşivle",
+    "unarchiveChat": "Arşivden çıkar",
+    "archived": "Arşivlendi",
+    "archiveFailed": "Sohbet arşivlenemedi. Listesi değişmedi.",
+    "archivedChats": "Arşivlenmiş sohbetler…",
+    "archivedTitle": "{{name}} içindeki arşivlenmiş sohbetler",
+    "archivedEmpty": "Burada arşivlenmiş sohbet yok.",
+    "archivedAt": "Arşivlenme: {{when}}",
+    "open": "Aç",
+    "viewMenu": "Sohbetleri sırala ve süz",
+    "sortCaption": "Sıralama",
+    "sortActivity": "Son etkinlik",
+    "sortCreated": "Oluşturulma tarihi",
+    "sortTitle": "Başlık",
+    "showCaption": "Göster",
+    "viewAllAgents": "Tüm ajanlar",
+    "viewNative": "Yerleşik ajan",
+    "viewOther": "Diğer ajanlar"
   },
   "header": {
     "newChat": "Yeni sohbet",

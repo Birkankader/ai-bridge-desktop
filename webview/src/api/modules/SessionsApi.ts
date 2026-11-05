@@ -81,6 +81,7 @@ export class SessionsApi {
     includeNested?: boolean,
     range?: SessionListRange,
     workspaceId?: string | null,
+    archived?: 'hide' | 'only',
   ): Promise<SessionListResult> {
     const dir = workingDir ?? this.getConfig().workingDir;
     const response = await this.bridge.request<GetSessionsResponse>(
@@ -88,6 +89,9 @@ export class SessionsApi {
       {
         workingDir: dir,
         includeNested: includeNested ?? false,
+        // Only the Archived chats dialog narrows the list by the archive marks; every other
+        // caller sends the payload it always did.
+        ...(archived ? { archived } : {}),
         // Only a workspace window asks for a workspace's chats (`workingDir` is then
         // its main project). Without it the backend leaves out the chats of every
         // visible workspace, so a project lists only its own.

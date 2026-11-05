@@ -59,7 +59,25 @@
       "interrupted": "unterbrochen",
       "budget_exhausted": "Budget aufgebraucht",
       "uncertain": "Ergebnis unklar"
-    }
+    },
+    "archiveChat": "Archivieren",
+    "unarchiveChat": "Aus dem Archiv holen",
+    "archived": "Archiviert",
+    "archiveFailed": "Der Chat konnte nicht archiviert werden. Die Liste wurde nicht geändert.",
+    "archivedChats": "Archivierte Chats…",
+    "archivedTitle": "Archivierte Chats in {{name}}",
+    "archivedEmpty": "Hier gibt es keine archivierten Chats.",
+    "archivedAt": "Archiviert am {{when}}",
+    "open": "Öffnen",
+    "viewMenu": "Chats sortieren und filtern",
+    "sortCaption": "Sortieren nach",
+    "sortActivity": "Letzte Aktivität",
+    "sortCreated": "Erstellungsdatum",
+    "sortTitle": "Titel",
+    "showCaption": "Anzeigen",
+    "viewAllAgents": "Alle Agenten",
+    "viewNative": "Integrierter Agent",
+    "viewOther": "Andere Agenten"
   },
   "header": {
     "newChat": "Neuer Chat",

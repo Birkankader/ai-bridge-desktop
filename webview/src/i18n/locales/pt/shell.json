@@ -59,7 +59,25 @@
       "interrupted": "interrompido",
       "budget_exhausted": "sem orçamento",
       "uncertain": "resultado incerto"
-    }
+    },
+    "archiveChat": "Arquivar",
+    "unarchiveChat": "Desarquivar",
+    "archived": "Arquivado",
+    "archiveFailed": "Não foi possível arquivar a conversa. A lista dela não foi alterada.",
+    "archivedChats": "Conversas arquivadas…",
+    "archivedTitle": "Conversas arquivadas em {{name}}",
+    "archivedEmpty": "Não há conversas arquivadas aqui.",
+    "archivedAt": "Arquivada em {{when}}",
+    "open": "Abrir",
+    "viewMenu": "Ordenar e filtrar conversas",
+    "sortCaption": "Ordenar por",
+    "sortActivity": "Última atividade",
+    "sortCreated": "Data de criação",
+    "sortTitle": "Título",
+    "showCaption": "Mostrar",
+    "viewAllAgents": "Todos os agentes",
+    "viewNative": "Agente integrado",
+    "viewOther": "Outros agentes"
   },
   "header": {
     "newChat": "Novo chat",

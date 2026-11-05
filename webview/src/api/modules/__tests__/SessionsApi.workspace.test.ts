@@ -38,6 +38,18 @@ describe('GET_SESSIONS in a workspace', () => {
   });
 });
 
+describe('GET_SESSIONS archived', () => {
+  it('sends archived only when it is given', async () => {
+    await api().index('/p', false, { limit: 20 }, null, 'only');
+    await api().index('/p', false, { limit: 20 }, null, 'hide');
+    await api().index('/p', false, { limit: 20 });
+    expect(request.mock.calls[0][1]).toEqual({ workingDir: '/p', includeNested: false, limit: 20, archived: 'only' });
+    expect(request.mock.calls[1][1]).toMatchObject({ archived: 'hide' });
+    expect(request.mock.calls[2][1]).toEqual({ workingDir: '/p', includeNested: false, limit: 20 });
+    expect(request.mock.calls[2][1]).not.toHaveProperty('archived');
+  });
+});
+
 describe('CREATE_SESSION', () => {
   it('sends workspaceId for a chat started in a workspace', async () => {
     await api().create('w1');

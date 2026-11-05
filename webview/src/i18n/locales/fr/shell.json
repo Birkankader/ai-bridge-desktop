@@ -59,7 +59,25 @@
       "interrupted": "interrompu",
       "budget_exhausted": "budget épuisé",
       "uncertain": "résultat incertain"
-    }
+    },
+    "archiveChat": "Archiver",
+    "unarchiveChat": "Désarchiver",
+    "archived": "Archivé",
+    "archiveFailed": "Impossible d'archiver la discussion. Sa liste n'a pas changé.",
+    "archivedChats": "Discussions archivées…",
+    "archivedTitle": "Discussions archivées dans {{name}}",
+    "archivedEmpty": "Aucune discussion archivée ici.",
+    "archivedAt": "Archivée le {{when}}",
+    "open": "Ouvrir",
+    "viewMenu": "Trier et filtrer les discussions",
+    "sortCaption": "Trier par",
+    "sortActivity": "Dernière activité",
+    "sortCreated": "Date de création",
+    "sortTitle": "Titre",
+    "showCaption": "Afficher",
+    "viewAllAgents": "Tous les agents",
+    "viewNative": "Agent intégré",
+    "viewOther": "Autres agents"
   },
   "header": {
     "newChat": "Nouvelle conversation",

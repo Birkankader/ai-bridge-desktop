@@ -59,7 +59,25 @@
       "interrupted": "قطع شد",
       "budget_exhausted": "بودجه تمام شد",
       "uncertain": "نتیجه نامشخص"
-    }
+    },
+    "archiveChat": "بایگانی",
+    "unarchiveChat": "خارج کردن از بایگانی",
+    "archived": "بایگانی‌شده",
+    "archiveFailed": "گفت‌وگو بایگانی نشد. فهرست آن تغییری نکرد.",
+    "archivedChats": "گفت‌وگوهای بایگانی‌شده…",
+    "archivedTitle": "گفت‌وگوهای بایگانی‌شده در {{name}}",
+    "archivedEmpty": "اینجا گفت‌وگوی بایگانی‌شده‌ای نیست.",
+    "archivedAt": "بایگانی در {{when}}",
+    "open": "باز کردن",
+    "viewMenu": "مرتب‌سازی و پالایش گفت‌وگوها",
+    "sortCaption": "مرتب‌سازی بر اساس",
+    "sortActivity": "آخرین فعالیت",
+    "sortCreated": "تاریخ ایجاد",
+    "sortTitle": "عنوان",
+    "showCaption": "نمایش",
+    "viewAllAgents": "همهٔ عامل‌ها",
+    "viewNative": "عامل داخلی",
+    "viewOther": "عامل‌های دیگر"
   },
   "header": {
     "newChat": "گفتگوی جدید",

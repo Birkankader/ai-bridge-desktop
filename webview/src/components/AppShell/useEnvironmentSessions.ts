@@ -68,6 +68,24 @@ export function useEnvironmentSessions(environment: Environment, includeNested: 
     }
   }, [api, mainProject, nested, nextOffset, workspaceId]);
 
+  // Everything that is left, in one request: an order other than the last activity needs the whole
+  // list, as a search does.
+  const loadAll = useCallback(async () => {
+    if (nextOffset === null) return;
+    const ticket = ++request.current;
+    try {
+      const result = await api.sessions.index(mainProject, nested, { offset: nextOffset }, workspaceId);
+      if (ticket !== request.current) return;
+      setSessions((previous) => {
+        const known = new Set(previous.map((session) => session.id));
+        return [...previous, ...result.sessions.filter((session) => !known.has(session.id))];
+      });
+      setNextOffset(null);
+    } catch (error) {
+      console.error('[useEnvironmentSessions] Failed to load all chats of', mainProject, error);
+    }
+  }, [api, mainProject, nested, nextOffset, workspaceId]);
+
   useEffect(() => subscribe(MessageType.SESSIONS_UPDATED, (message) => {
     const { action, session } = message.payload as {
       action: string;
@@ -101,5 +119,5 @@ export function useEnvironmentSessions(environment: Environment, includeNested: 
     setSessions((previous) => previous.filter((row) => row.id !== session.id));
   }, [api, dirOf]);
 
-  return { sessions, isLoading, hasMore: nextOffset !== null, loadMore, rename, remove };
+  return { sessions, isLoading, hasMore: nextOffset !== null, loadMore, loadAll, rename, remove };
 }
