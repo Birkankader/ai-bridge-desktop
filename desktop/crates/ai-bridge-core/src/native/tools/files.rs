@@ -964,13 +964,38 @@ fn page_of_lines(
     Ok(page)
 }
 
-/// `read_file` of a workspace file: a PDF as its text, any other file as it is.
+/// `read_file` of a workspace file: a PDF, DOCX, XLSX, ODT or ODS as its text, any other file as it
+/// is.
 fn read_workspace_file(context: &ToolContext, path: &Path, args: &Value) -> Result<Value, String> {
     if super::pdf::is_pdf(path) {
         read_pdf(context, path, args)
+    } else if super::office::kind_of(path).is_some() {
+        read_office(context, path, args)
     } else {
         read_lines(context, path, args)
     }
+}
+
+/// The text of a DOCX, XLSX, ODT or ODS, paged by line like a text file. It has no `sha256`: the
+/// text is not the file's bytes, and nothing edits a document through this.
+fn read_office(context: &ToolContext, path: &Path, args: &Value) -> Result<Value, String> {
+    let (offset, limit) = page_args(args)?;
+    let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
+    let document = super::office::read(path, || context.check_cancelled().is_err())?;
+    let page = page_of_lines(document.text.as_bytes(), offset, limit, true)?;
+    let mut result = lines_result(context, path, size, page, None, Some(&document.text))?;
+    result["format"] = json!(document.kind.extension());
+    if !document.sheets.is_empty() {
+        result["sheets"] = json!(document.sheets);
+    }
+    if let Some(note) = document.notice() {
+        let notice = match result["notice"].as_str() {
+            Some(before) => format!("{note} {before}"),
+            None => note,
+        };
+        result["notice"] = json!(notice);
+    }
+    Ok(result)
 }
 
 /// A PDF's text, paged by line like a text file. It has no `sha256`: the text is not the file's

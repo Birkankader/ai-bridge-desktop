@@ -520,6 +520,9 @@ fn read_text_file(source: &str) -> Result<(Vec<u8>, files::Encoding), String> {
     if tools::pdf::is_pdf(std::path::Path::new(source)) {
         return read_pdf_text(source);
     }
+    if tools::office::kind_of(std::path::Path::new(source)).is_some() {
+        return read_office_text(source);
+    }
     let mut file = std::fs::OpenOptions::new()
         .read(true)
         .open(source)
@@ -562,6 +565,20 @@ fn read_pdf_text(source: &str) -> Result<(Vec<u8>, files::Encoding), String> {
         ));
     }
     Ok((pdf.text.as_bytes().to_vec(), files::Encoding::Utf8))
+}
+
+/// A DOCX, XLSX, ODT or ODS attached to a message carries its text, as a PDF does. The stored copy,
+/// its hash and its size are of that text.
+fn read_office_text(source: &str) -> Result<(Vec<u8>, files::Encoding), String> {
+    let document = tools::office::read(std::path::Path::new(source), || false)
+        .map_err(|error| format!("{source}: {error}"))?;
+    if document.truncated || document.text.len() > MAX_TEXT_FILE_BYTES {
+        return Err(format!(
+            "The text of {source} is more than the {} KiB an attachment carries. Ask the agent to read it with read_file instead.",
+            MAX_TEXT_FILE_BYTES / 1024
+        ));
+    }
+    Ok((document.text.as_bytes().to_vec(), files::Encoding::Utf8))
 }
 
 /// How old a temporary folder or file must be before it is taken for one a crash left. Each lasts one

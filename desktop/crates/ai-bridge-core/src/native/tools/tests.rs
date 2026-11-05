@@ -3325,3 +3325,44 @@ async fn read_file_reads_a_pdf_as_its_text_by_page_and_by_line() {
         .unwrap()
         .contains("call read_file with offset 3"));
 }
+
+#[tokio::test]
+async fn read_file_reads_a_workbook_and_a_document_as_their_text_by_content() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    let workbook = office::sample_zip(&[
+        (
+            "xl/workbook.xml",
+            b"<workbook><sheets><sheet name=\"Prices\"/></sheets></workbook>",
+        ),
+        (
+            "xl/worksheets/sheet1.xml",
+            b"<worksheet><sheetData><row><c><v>1</v></c><c><v>2</v></c></row><row><c><v>3</v></c></row></sheetData></worksheet>",
+        ),
+    ]);
+    // The name does not matter; the content does.
+    std::fs::write(root.path().join("table.dat"), workbook).unwrap();
+    let sheet = read(&ctx, "read_file", json!({"path":"table.dat"})).await;
+    assert_eq!(
+        sheet["content"].as_str().unwrap(),
+        "1: ## Sheet: Prices\n2: 1\t2\n3: 3"
+    );
+    assert_eq!(sheet["format"], "xlsx");
+    assert_eq!(sheet["sheets"], json!(["Prices"]));
+    assert!(sheet.get("sha256").is_none());
+
+    std::fs::write(
+        root.path().join("spec.docx"),
+        office::sample_docx(&["Scope of work", "Delivery dates"]),
+    )
+    .unwrap();
+    let page = read(
+        &ctx,
+        "read_file",
+        json!({"path":"spec.docx","offset":2,"limit":1}),
+    )
+    .await;
+    assert_eq!(page["content"], "2: Delivery dates");
+    assert_eq!(page["format"], "docx");
+}

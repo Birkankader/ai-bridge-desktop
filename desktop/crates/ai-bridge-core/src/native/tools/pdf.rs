@@ -177,7 +177,7 @@ fn extract(bytes: &[u8]) -> Result<PdfText, String> {
 
 /// The page's text as lines: no control characters but tabs, no trailing spaces, at most one blank
 /// line in a row and none at either end.
-fn tidy(raw: &str) -> String {
+pub(super) fn tidy(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut blank = false;
     for line in raw.split(['\n', '\r']) {

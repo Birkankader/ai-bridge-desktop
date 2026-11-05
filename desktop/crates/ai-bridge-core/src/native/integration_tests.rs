@@ -3601,6 +3601,114 @@ async fn native_text_file_attachment_keeps_only_path_and_hash_and_reaches_the_mo
 }
 
 #[tokio::test]
+async fn a_document_attachment_reaches_the_model_as_its_text_and_the_journal_keeps_only_the_text() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-document-attachment");
+    let session = "native-document-attachment";
+    let gateway = Gateway::new(vec![Reply::final_text("read it")]).await;
+    configure(&rig, &gateway, session, &cwd);
+    let source = tempfile::tempdir().unwrap();
+    let offer = source.path().join("offer.docx");
+    let document =
+        crate::native::tools::office::sample_docx(&["Total price 1200", "Valid 30 days"]);
+    std::fs::write(&offer, &document).unwrap();
+    let mut request = turn(session, &cwd, "Read this");
+    request.attachments = vec![json!({
+        "type":"file","fileName":"offer.docx","absolutePath":offer
+    })];
+    rig.services
+        .native
+        .execute(request, "document")
+        .await
+        .unwrap();
+    {
+        let requests = gateway.requests.lock().unwrap();
+        let user = requests[0]["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .rev()
+            .find(|message| message["role"] == "user")
+            .unwrap();
+        let blocks = user["content"].as_array().unwrap();
+        let file_text = blocks
+            .iter()
+            .filter_map(|block| block["text"].as_str())
+            .find(|text| text.contains("<file path="))
+            .unwrap_or_else(|| panic!("the model did not receive a delimited file: {blocks:?}"));
+        assert!(
+            file_text.contains("Total price 1200\nValid 30 days"),
+            "{file_text}"
+        );
+        assert!(file_text.contains("</file>"), "{file_text}");
+    }
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let attachment = &records
+        .iter()
+        .find(|record| record["event"]["type"] == "turn_started")
+        .unwrap()["event"]["attachments"][0];
+    assert_eq!(attachment["fileName"], "offer.docx");
+    assert_eq!(attachment["sourcePath"], json!(offer.to_string_lossy()));
+    let relative = attachment["path"].as_str().unwrap();
+    assert!(
+        relative.starts_with("files/") && relative.ends_with(".txt"),
+        "{relative}"
+    );
+    let dir = rig.services.native.store.directory(&cwd, session).unwrap();
+    // The chat holds the text and not a copy of the document.
+    assert_eq!(
+        std::fs::read(dir.join(relative)).unwrap(),
+        b"Total price 1200\nValid 30 days"
+    );
+    let stored: Vec<_> = std::fs::read_dir(dir.join("files"))
+        .unwrap()
+        .flatten()
+        .collect();
+    assert_eq!(stored.len(), 1);
+    assert!(stored
+        .iter()
+        .all(|entry| entry.metadata().unwrap().len() < document.len() as u64));
+}
+
+#[tokio::test]
+async fn a_document_that_cannot_be_read_is_refused_without_a_request_and_the_chat_stays_usable() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-document-refused");
+    let session = "native-document-refused";
+    let gateway = Gateway::new(vec![Reply::final_text("after the refusal")]).await;
+    configure(&rig, &gateway, session, &cwd);
+    let source = tempfile::tempdir().unwrap();
+    // A workbook whose sheets hold nothing.
+    let empty = source.path().join("empty.xlsx");
+    std::fs::write(
+        &empty,
+        crate::native::tools::office::sample_zip(&[(
+            "xl/workbook.xml",
+            b"<workbook><sheets><sheet name=\"A\"/></sheets></workbook>",
+        )]),
+    )
+    .unwrap();
+    let mut request = turn(session, &cwd, "Read this");
+    request.attachments = vec![json!({
+        "type":"file","fileName":"empty.xlsx","absolutePath":empty
+    })];
+    let error = rig
+        .services
+        .native
+        .execute(request, "empty-document")
+        .await
+        .unwrap_err();
+    assert!(error.contains("has no text"), "{error}");
+    assert!(gateway.requests.lock().unwrap().is_empty());
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "Next message"), "after-document")
+        .await
+        .unwrap();
+    assert_eq!(gateway.requests.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn a_binary_or_oversized_text_attachment_is_refused_without_a_request() {
     let rig = TestRig::new();
     let cwd = rig.project_dir("native-binary-attachment");

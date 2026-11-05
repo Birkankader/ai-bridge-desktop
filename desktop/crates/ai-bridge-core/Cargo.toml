@@ -41,6 +41,11 @@ globset = "0.4"
 # The text of a PDF for `read_file` and for a PDF attached to a message (src/native/tools/pdf). Its
 # lopdf comes without default features: no rayon, no clock.
 pdf-extract = "0.12"
+# The text of a DOCX, XLSX, ODT or ODS for `read_file` and for such a file attached to a message
+# (src/native/tools/office): a zip read with the 4.6.1 already in Cargo.lock, with only the deflate reader
+# added (the flate2 and zlib-rs already locked), and its XML with the quick-xml 0.42 already locked.
+zip = { version = "4.6.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+quick-xml = "0.42"
 # The symbol tools of the built-in agent (src/native/tools/symbols, outline, grammars): tree-sitter
 # and the grammars of the languages they read, each with its parser in C built by `cc` with the
 # MSVC toolchain alone. 0.26 is the newest tree-sitter that builds on Rust 1.88. The parse tables

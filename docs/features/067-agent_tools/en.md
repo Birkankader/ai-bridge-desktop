@@ -83,7 +83,9 @@ search would simply read the journals again.
 The paperclip attaches text files to a native chat. Each file is bounded to 256 KiB and a message to
 1 MiB, and a binary file is refused with a clear message instead of being mangled. The file travels
 with its path and a clear delimiter, so the model knows where the text came from, and the transcript
-shows a chip for it.
+shows a chip for it. PDFs ([feature 150](../150-pdf_reading/en.md)) and Word, Excel and OpenDocument
+files ([feature 147](../147-document_attachments/en.md)) are attached as their text; any other binary
+file is still refused.
 
 The journal keeps the stored copy's relative path and SHA-256 (like images), plus the path the file
 came from — never the content twice. Images still follow the chat's model setting; text files do
