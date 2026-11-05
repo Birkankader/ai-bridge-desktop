@@ -964,9 +964,37 @@ fn page_of_lines(
     Ok(page)
 }
 
-/// Reads a workspace file by line at any size. Up to `MAX_FILE` the whole file is checked and hashed
-/// as before; above it the file is streamed, so only the page is held and only the page is checked.
-fn read_lines(context: &ToolContext, path: &Path, args: &Value) -> Result<Value, String> {
+/// `read_file` of a workspace file: a PDF as its text, any other file as it is.
+fn read_workspace_file(context: &ToolContext, path: &Path, args: &Value) -> Result<Value, String> {
+    if super::pdf::is_pdf(path) {
+        read_pdf(context, path, args)
+    } else {
+        read_lines(context, path, args)
+    }
+}
+
+/// A PDF's text, paged by line like a text file. It has no `sha256`: the text is not the file's
+/// bytes, and nothing edits a PDF.
+fn read_pdf(context: &ToolContext, path: &Path, args: &Value) -> Result<Value, String> {
+    let (offset, limit) = page_args(args)?;
+    let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
+    let pdf = super::pdf::read(path, || context.check_cancelled().is_err())?;
+    let page = page_of_lines(pdf.text.as_bytes(), offset, limit, true)?;
+    let mut result = lines_result(context, path, size, page, None, Some(&pdf.text))?;
+    result["format"] = json!("pdf");
+    result["pdfPages"] = json!(pdf.pages);
+    if let Some(note) = pdf.notice() {
+        let notice = match result["notice"].as_str() {
+            Some(before) => format!("{note} {before}"),
+            None => note,
+        };
+        result["notice"] = json!(notice);
+    }
+    Ok(result)
+}
+
+/// The `offset` and `limit` of a read by line.
+fn page_args(args: &Value) -> Result<(usize, usize), String> {
     let offset = match args.get("offset") {
         None => 1,
         Some(value) => value
@@ -983,6 +1011,13 @@ fn read_lines(context: &ToolContext, path: &Path, args: &Value) -> Result<Value,
             .and_then(|lines| usize::try_from(lines).ok())
             .ok_or("limit must be a number of lines, 1 or more")?,
     };
+    Ok((offset, limit))
+}
+
+/// Reads a workspace file by line at any size. Up to `MAX_FILE` the whole file is checked and hashed
+/// as before; above it the file is streamed, so only the page is held and only the page is checked.
+fn read_lines(context: &ToolContext, path: &Path, args: &Value) -> Result<Value, String> {
+    let (offset, limit) = page_args(args)?;
     let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
     let (page, sha256, whole) = if size <= MAX_FILE as u64 {
         let bytes = read_bytes(path)?;
@@ -1022,6 +1057,19 @@ fn read_lines(context: &ToolContext, path: &Path, args: &Value) -> Result<Value,
         };
         (page, None, None)
     };
+    lines_result(context, path, size, page, sha256, whole.as_deref())
+}
+
+/// The result of one page of lines, with the notes on how to read on and on cut lines. `whole` is
+/// the complete text when it is held, which a cut line is saved from.
+fn lines_result(
+    context: &ToolContext,
+    path: &Path,
+    size: u64,
+    page: LinePage,
+    sha256: Option<String>,
+    whole: Option<&str>,
+) -> Result<Value, String> {
     let mut notes = Vec::new();
     if let Some(next) = page.next {
         let last = page.first + page.shown.saturating_sub(1);
@@ -1046,7 +1094,7 @@ fn read_lines(context: &ToolContext, path: &Path, args: &Value) -> Result<Value,
             .join(", ");
         // A cut line is the one thing paging by line cannot reach. The saved copy is paged by
         // bytes, which can, and it is written only when a line was cut.
-        if let Some(text) = &whole {
+        if let Some(text) = whole {
             let (mut file, saved) = super::output_file(context, "output.txt")?;
             file.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
             notes.push(format!(
@@ -1167,7 +1215,7 @@ pub(super) fn execute_secret_read(
         return Err("Target is not a regular file".into());
     }
     paths::record_touched(context, roots, &read.path);
-    read_lines(context, &read.path, &read.args)
+    read_workspace_file(context, &read.path, &read.args)
 }
 
 pub(super) fn read_tool(
@@ -1208,7 +1256,7 @@ pub(super) fn read_tool(
         return if saved_output {
             read_saved_output(&path, args)
         } else {
-            read_lines(context, &path, args)
+            read_workspace_file(context, &path, args)
         };
     }
     if name == "search_files" {

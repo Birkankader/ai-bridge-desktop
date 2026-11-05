@@ -515,6 +515,9 @@ fn image_mime(attachment: &Value) -> Option<&str> {
 /// cannot disagree: `decode` refuses NULs and control bytes, so a binary file is named, never
 /// attached.
 fn read_text_file(source: &str) -> Result<(Vec<u8>, files::Encoding), String> {
+    if tools::pdf::is_pdf(std::path::Path::new(source)) {
+        return read_pdf_text(source);
+    }
     let mut file = std::fs::OpenOptions::new()
         .read(true)
         .open(source)
@@ -537,6 +540,26 @@ fn read_text_file(source: &str) -> Result<(Vec<u8>, files::Encoding), String> {
     let (_, encoding) = files::decode(&bytes)
         .map_err(|_| format!("{source} is not a text file; binary files are refused."))?;
     Ok((bytes, encoding))
+}
+
+/// A PDF attached to a message carries its text, as a text file does: the model reads text on any
+/// provider. The stored copy, its hash and its size are of that text.
+fn read_pdf_text(source: &str) -> Result<(Vec<u8>, files::Encoding), String> {
+    let pdf = tools::pdf::read(std::path::Path::new(source), || false)
+        .map_err(|error| format!("{source}: {error}"))?;
+    if pdf.empty.len() + pdf.failed.len() == pdf.pages {
+        return Err(format!(
+            "{source} has no text to attach: its pages are probably scanned images."
+        ));
+    }
+    if pdf.text.len() > MAX_TEXT_FILE_BYTES {
+        return Err(format!(
+            "The text of {source} is {} KiB, more than the {} KiB an attachment carries. Ask the agent to read it with read_file instead.",
+            pdf.text.len().div_ceil(1024),
+            MAX_TEXT_FILE_BYTES / 1024
+        ));
+    }
+    Ok((pdf.text.as_bytes().to_vec(), files::Encoding::Utf8))
 }
 
 /// How old a temporary folder or file must be before it is taken for one a crash left. Each lasts one

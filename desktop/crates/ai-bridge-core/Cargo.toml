@@ -38,6 +38,9 @@ regex = "1"
 # `.gitignore`-aware walking and glob filters for the native file tools (src/native/tools/files).
 ignore = "0.4"
 globset = "0.4"
+# The text of a PDF for `read_file` and for a PDF attached to a message (src/native/tools/pdf). Its
+# lopdf comes without default features: no rayon, no clock.
+pdf-extract = "0.12"
 # The symbol tools of the built-in agent (src/native/tools/symbols, outline, grammars): tree-sitter
 # and the grammars of the languages they read, each with its parser in C built by `cc` with the
 # MSVC toolchain alone. 0.26 is the newest tree-sitter that builds on Rust 1.88. The parse tables

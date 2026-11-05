@@ -3213,3 +3213,38 @@ async fn file_tools_never_write_into_the_apps_data_folder() {
     )
     .await;
 }
+
+#[tokio::test]
+async fn read_file_reads_a_pdf_as_its_text_by_page_and_by_line() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    std::fs::write(
+        root.path().join("spec.pdf"),
+        pdf::sample(&[Some("Scope of work"), None, Some("Delivery dates")]),
+    )
+    .unwrap();
+    let whole = read(&ctx, "read_file", json!({"path":"spec.pdf"})).await;
+    let content = whole["content"].as_str().unwrap();
+    assert!(content.starts_with("1: --- Page 1 of 3 ---\n2: Scope of work"));
+    assert!(content.contains("--- Page 3 of 3 ---") && content.contains("Delivery dates"));
+    assert_eq!(whole["format"], "pdf");
+    assert_eq!(whole["pdfPages"], 3);
+    assert!(whole.get("sha256").is_none());
+    assert!(whole["notice"]
+        .as_str()
+        .unwrap()
+        .contains("Pages with no text"));
+    let page = read(
+        &ctx,
+        "read_file",
+        json!({"path":"spec.pdf","offset":2,"limit":1}),
+    )
+    .await;
+    assert_eq!(page["content"], "2: Scope of work");
+    assert_eq!(page["nextOffset"], 3);
+    assert!(page["notice"]
+        .as_str()
+        .unwrap()
+        .contains("call read_file with offset 3"));
+}
