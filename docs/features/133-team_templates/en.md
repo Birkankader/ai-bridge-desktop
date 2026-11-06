@@ -1,57 +1,72 @@
-# Team templates
+# Teams
 
-A team template keeps a way of splitting work that you use again: which of your agents work on it, how
-many of their tasks run at once, and, if you like, a [plan of tasks](../132-plan_of_tasks/en.md) to start
-from. You pick one for a message in a built-in chat, and the lead agent proposes its plan from it.
+A team keeps a way of splitting work that you use again: which of your agents take on a job, how many of
+their tasks run at once, and, if you like, the steps they usually follow. Pick a team for a message in a
+built-in chat and the lead agent proposes its [plan of tasks](../132-plan_of_tasks/en.md) from it.
 
-A template is a choice, not a permission. The plan it leads to is checked and shown on its card like any
-other, and every approval, the sandbox and your hooks apply as always.
+A team changes who does the work, never what they may do. The plan it leads to is checked and shown on its
+card like any other, and every approval, the sandbox and your hooks apply as always.
 
-## Making a template
+## The Teams page
 
-- **On a plan card**: **Save as team template** keeps the plan as it is on the card: the agents its steps
-  name, its number at once and its steps as a skeleton. Locks are not kept; they belong to one chat. The
-  card still waits for your answer.
-- **In Settings › Commands & skills › Team templates**: **Add a team template** adds one named
-  "New team", which you then change in place.
+Open it from the user menu at the foot of the session rail (**Teams**), from the command palette (Ctrl+K,
+"Teams"), from **Manage teams…** in the composer's team picker, or with **Open Teams** in Settings ›
+Commands & skills. It needs no project, and a window left on it comes back on it at the next start.
 
-## Changing and deleting
+The page lists your teams as cards: the name, the description, the agents (one that was turned off or
+removed since is marked off), the number of steps and the number at once. A card has **Start a chat**,
+**Edit**, and under ⋮ **Duplicate** and **Delete**, which asks first. **New team** adds one named "New team"
+and opens it.
 
-Every change in Settings is saved as you make it: the name and the description when you leave the field,
-the agents, the number at once and **Remove the plan skeleton** at once. **Delete** deletes the template.
+## Editing a team
 
-- **Name**: two templates cannot share a name.
-- **Agents**: your enabled agents. A template names only enabled agents; one that was turned off or removed
-  since stays listed, marked off, so you can take it out.
-- **Tasks at once**: 1 to 8, or **Child agents at once** (Settings › Agents & models), the default. When the
-  template is used it never goes above Child agents at once as it is then.
-- **Plan skeleton**: shown as its number of steps. A step of the skeleton can only use one of the
-  template's agents.
+- **Name** and **Description** are saved when you leave the field. Two teams cannot share a name.
+- **Agents**: your enabled agents, as checkboxes. The general agent is always available; with none
+  checked, it does the work.
+- **Tasks at once**: 1 to 8, or **Same as Settings**, which follows Child agents at once in Settings ›
+  Agents & models. When the team is used it never goes above that setting as it is then.
+- **Steps**: the tasks the lead agent proposes in its plan. Each step has a title, an agent, what it should
+  do, whether it only reads, the steps it starts after, the files it keeps to and what it starts from. Add,
+  remove and reorder them, and write a goal above them; the lead rewrites the goal to fit your message.
+  Steps are saved with **Save steps**. When a step cannot be saved (an agent that is not in the team, a
+  dependency on a step that does not exist), the reason appears under that step and nothing is saved.
 
-## Using a template
+You can also make a team from a plan the lead proposed: **Save as team template** on the plan card keeps
+the plan's agents, its number at once and its steps (locks are not kept; they belong to one chat), and
+**Open in Teams** opens it. The card still waits for your answer.
 
-In a built-in chat, the attach menu (the paperclip) lists your templates under **Team**. Pick one and a
-**Team: name** chip appears beside your other attachments; a message carries one team, so picking another
-replaces it, and × removes it.
+## Using a team
 
-When you send, the app reads the template as it is at that moment and the message keeps that copy, so a
-later change to the template does not change what an earlier message said. The lead agent reads it after
-your message: the agents to use, the ones that are no longer available and should be left out, the number
-at once, and the skeleton to propose its plan from with `propose_task_plan`, changed to fit what you asked.
-Your message shows which team it carried.
+In a built-in chat the composer has a **Team** button beside the model. It lists your teams with their
+agents and steps, previews the steps of the one you point at, and offers **No team** and **Manage teams…**;
+you can type to filter and use the arrow keys. While a team is picked the button shows its name, and a line
+above the composer says what will happen: with steps, the lead proposes a plan from them for you to
+approve; without, the lead uses the team's agents if the work splits.
 
-A template that was deleted before you sent refuses the send with a reason, and nothing is sent.
+**Start a chat** on a card (or "Start a chat with team …" in the palette) opens a new chat in the window's
+project with the team already picked. It needs an open project, and new chats must start on the built-in
+agent (Settings › Agents & models); otherwise the button says which is missing.
 
-## Where templates live
+A team belongs to one message: after you send, the picker is empty again. When you send, the app reads
+the team as it is at that moment and the message keeps that copy, so a later change to the team does not
+change what an earlier message said. The lead agent reads it after your message: the agents to use, the
+ones that are no longer available and should be left out, the number at once, and the steps to propose
+its plan from with `propose_task_plan`, changed to fit what you asked. Your message shows which team it
+carried.
 
-Templates are yours and global: `~/.ai-bridge/native-team-templates.json`. A project is never read, so
-nothing in a repository can become a team you pick. A file that cannot be read offers no templates and says
-so in Settings and in the attach menu; it is left as it is until you save a template, and that save first
-keeps the old file beside it as `native-team-templates.json.bad`.
+A team that was deleted before you sent refuses the send with a reason, and nothing is sent. A message
+that carried a team cannot be sent again from the checkpoint menu; use Fork conversation.
+
+## Where teams live
+
+Teams are yours and global: `~/.ai-bridge/native-team-templates.json`. A project is never read, so nothing
+in a repository can become a team you pick. A file that cannot be read offers no teams and says so on the
+Teams page and in the picker; it is left as it is until you save a team, and that save first keeps the old
+file beside it as `native-team-templates.json.bad`.
 
 ## Not covered
 
-- The skeleton cannot be edited step by step in Settings. Save a changed plan from a plan card instead.
-- Picking a template does not start anything by itself: the lead agent decides from your message whether
-  the work needs a plan.
-- Other agents (Claude Code and the external agents) do not offer team templates.
+- Picking a team does not start anything by itself: the lead agent decides from your message whether the
+  work needs a plan, and whether it follows the steps is up to the model.
+- Other agents (Claude Code and the external agents) do not offer teams.
+- Teams cannot be shared, imported or read from a project.
