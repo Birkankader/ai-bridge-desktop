@@ -1,0 +1,51 @@
+{
+  "title": "Ekipler",
+  "intro": "Bir ekip, hangi ajanlarınızın bir işi üstleneceğini, aynı anda kaçının çalışacağını ve genellikle izleyecekleri adımları belirler. İşi kimin yaptığını değiştirir, neye izinleri olduğunu asla: her onay yine geçerlidir.",
+  "new": "Yeni ekip",
+  "newName": "Yeni ekip",
+  "copyName": "{{name}} kopyası",
+  "loading": "Ekipler yükleniyor...",
+  "empty": {
+    "title": "Henüz ekip yok",
+    "hint": "Ya da yerleşik bir sohbetteki plan kartından bir tane kaydedin."
+  },
+  "card": {
+    "more": "{{name}} için diğer işlemler",
+    "agents": "Ajanlar",
+    "generalOnly": "Yalnızca genel ajan",
+    "agentOff": "kapalı",
+    "steps_one": "{{count}} adım",
+    "steps_other": "{{count}} adım",
+    "noSteps": "Adım yok",
+    "parallel": "aynı anda en fazla {{count}}",
+    "edit": "Düzenle",
+    "start": "Sohbet başlat",
+    "duplicate": "Çoğalt",
+    "delete": "Sil"
+  },
+  "delete": {
+    "title": "{{name}} ekibi silinsin mi?",
+    "message": "Ekip bu bilgisayardan kaldırılır. Onu daha önce kullanmış sohbetler kendi kopyasını korur.",
+    "confirm": "Sil"
+  },
+  "editor": {
+    "back": "Ekiplere dön",
+    "missing": "Bu ekip artık yok.",
+    "name": "Ad",
+    "description": "Açıklama",
+    "agents": "Ajanlar",
+    "agentOff": "kapalı",
+    "noAgents": "Hiçbir ajan açık değil. İşi genel ajan yapar.",
+    "generalAlways": "Genel ajan her zaman kullanılabilir.",
+    "parallel": "Aynı anda görev",
+    "parallelDefault": "Ayarlardaki gibi ({{count}})",
+    "steps": "Adımlar",
+    "noSteps": "Henüz adım yok",
+    "noStepsHint": "Adımlar, ana ajanın onayınız için bir planda önerdiği görevlerdir.",
+    "addSteps": "Adım ekle",
+    "removeSteps": "Tüm adımları kaldır",
+    "saveSteps": "Adımları kaydet",
+    "stepsSaved": "Adımlar kaydedildi.",
+    "goalHint": "Ana ajan hedefi mesajınıza uyacak şekilde yeniden yazar."
+  }
+}

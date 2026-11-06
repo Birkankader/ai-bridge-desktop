@@ -1,8 +1,9 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { useLocation } from 'react-router-dom';
-import { ChevronUpDownIcon, Cog6ToothIcon } from '@heroicons/react/24/outline';
+import { ChevronUpDownIcon, Cog6ToothIcon, UserGroupIcon } from '@heroicons/react/24/outline';
 import { Route, pathToRoute } from '@/router/routes';
 import { openSettingsAt } from '@/utils/openSettingsAt';
+import { openTeams } from '@/utils/openTeams';
 import { useScheduledMessagesOrNull } from '@/contexts/ScheduledMessagesContext';
 import { useWorkflowStateOrNull } from '@/contexts/WorkflowStateContext';
 import { useNativeTasks } from '@/contexts/NativeTasksContext';
@@ -118,6 +119,13 @@ export function RailUserMenu({ userName, homeDir, onNavigate }: Props) {
       label: t('rail.mcpServers'),
       icon: MCP_ICON,
       onSelect: () => { void openSettingsAt(Route.SETTINGS_MCP); onNavigate(); },
+    },
+    {
+      // Teams are global like settings, so the row is always there and always works.
+      id: 'teams',
+      label: t('rail.teams'),
+      icon: <UserGroupIcon width={16} height={16} />,
+      onSelect: () => { openTeams(); onNavigate(); },
     },
   ];
   // These two belong to a conversation, so with no project open (or outside a

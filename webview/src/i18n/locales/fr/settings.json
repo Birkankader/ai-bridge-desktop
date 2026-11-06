@@ -940,21 +940,8 @@
     "changed": "Modifiée {{date}}"
   },
   "teams": {
-    "title": "Modèles d'équipe",
-    "description": "Agents, tâches simultanées et squelette de plan à choisir dans le menu des pièces jointes d'un message. Un modèle n'accorde rien.",
-    "empty": "Aucun modèle d'équipe pour l'instant.",
-    "name": "Nom",
-    "descriptionLabel": "Description",
-    "delete": "Supprimer",
-    "agents": "Agents",
-    "noAgents": "Aucun agent n'est activé. L'agent général fait le travail.",
-    "agentOff": "désactivé",
-    "parallel": "Tâches simultanées",
-    "parallelDefault": "Sous-agents simultanés",
-    "skeleton": "Étapes du squelette de plan : {{count}}",
-    "noSkeleton": "Pas de squelette de plan. Enregistrez-en un depuis une carte de plan.",
-    "removeSkeleton": "Retirer le squelette de plan",
-    "newName": "Nouvelle équipe",
-    "add": "Ajouter un modèle d'équipe"
+    "title": "Équipes",
+    "description": "Les équipes fixent les agents et les étapes d'un travail. Créez-les et modifiez-les sur la page Équipes.",
+    "open": "Ouvrir Équipes"
   }
 }

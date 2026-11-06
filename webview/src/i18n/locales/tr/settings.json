@@ -939,21 +939,8 @@
     "changed": "Değiştirildi {{date}}"
   },
   "teams": {
-    "title": "Ekip şablonları",
-    "description": "Bir mesajın ataç menüsünden seçilen ajanlar, aynı anda görev sayısı ve plan iskeleti. Şablon yetki vermez.",
-    "empty": "Henüz ekip şablonu yok.",
-    "name": "Ad",
-    "descriptionLabel": "Açıklama",
-    "delete": "Sil",
-    "agents": "Ajanlar",
-    "noAgents": "Açık ajan yok. İşi genel ajan yapar.",
-    "agentOff": "kapalı",
-    "parallel": "Aynı anda görev",
-    "parallelDefault": "Aynı anda çalışan alt ajan",
-    "skeleton": "Plan iskeletindeki adımlar: {{count}}",
-    "noSkeleton": "Plan iskeleti yok. Bir plan kartından kaydedin.",
-    "removeSkeleton": "Plan iskeletini kaldır",
-    "newName": "Yeni ekip",
-    "add": "Ekip şablonu ekle"
+    "title": "Ekipler",
+    "description": "Ekipler, bir iş için ajanları ve adımları belirler. Bunları Ekipler sayfasında oluşturup düzenleyin.",
+    "open": "Ekipler'i aç"
   }
 }

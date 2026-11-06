@@ -1,0 +1,52 @@
+{
+  "title": "Equipes",
+  "intro": "Uma equipe diz quais dos seus agentes assumem um trabalho, quantos atuam ao mesmo tempo e as etapas que costumam seguir. Ela muda quem faz o trabalho, nunca o que podem fazer: toda aprovação continua valendo.",
+  "new": "Nova equipe",
+  "newName": "Nova equipe",
+  "copyName": "Cópia de {{name}}",
+  "loading": "Carregando equipes...",
+  "empty": {
+    "title": "Ainda não há equipes",
+    "hint": "Ou salve uma a partir de um cartão de plano em um chat integrado."
+  },
+  "card": {
+    "more": "Mais ações para {{name}}",
+    "agents": "Agentes",
+    "generalOnly": "Somente o agente geral",
+    "agentOff": "desativado",
+    "steps_one": "{{count}} etapa",
+    "steps_many": "{{count}} etapas",
+    "steps_other": "{{count}} etapas",
+    "noSteps": "Sem etapas",
+    "parallel": "até {{count}} ao mesmo tempo",
+    "edit": "Editar",
+    "start": "Iniciar um chat",
+    "duplicate": "Duplicar",
+    "delete": "Excluir"
+  },
+  "delete": {
+    "title": "Excluir a equipe {{name}}?",
+    "message": "A equipe é removida deste computador. Os chats que já a usaram mantêm a própria cópia.",
+    "confirm": "Excluir"
+  },
+  "editor": {
+    "back": "Voltar às equipes",
+    "missing": "Esta equipe não existe mais.",
+    "name": "Nome",
+    "description": "Descrição",
+    "agents": "Agentes",
+    "agentOff": "desativado",
+    "noAgents": "Nenhum agente está ativado. O agente geral faz o trabalho.",
+    "generalAlways": "O agente geral está sempre disponível.",
+    "parallel": "Tarefas ao mesmo tempo",
+    "parallelDefault": "Igual às Configurações ({{count}})",
+    "steps": "Etapas",
+    "noSteps": "Ainda não há etapas",
+    "noStepsHint": "As etapas são as tarefas que o agente principal propõe em um plano para você aprovar.",
+    "addSteps": "Adicionar etapas",
+    "removeSteps": "Remover todas as etapas",
+    "saveSteps": "Salvar etapas",
+    "stepsSaved": "Etapas salvas.",
+    "goalHint": "O agente principal reescreve o objetivo para se ajustar à sua mensagem."
+  }
+}

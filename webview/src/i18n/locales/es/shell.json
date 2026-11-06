@@ -20,6 +20,7 @@
     "scheduled": "Mensajes programados",
     "backgroundTasks": "Tareas en segundo plano",
     "mcpServers": "Servidores MCP",
+    "teams": "Equipos",
     "tasksRunning": "{{count}} en curso",
     "tasksDone": "{{count}} terminadas",
     "resize": "Cambiar el ancho de la lista de chats",
@@ -102,6 +103,7 @@
     "groupPanels": "Panel",
     "groupModes": "Modo",
     "groupCommands": "Comando",
-    "groupChats": "Chat"
+    "groupChats": "Chat",
+    "teams": "Equipos"
   }
 }

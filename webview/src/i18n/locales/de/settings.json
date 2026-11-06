@@ -939,21 +939,8 @@
     "changed": "Geändert {{date}}"
   },
   "teams": {
-    "title": "Teamvorlagen",
-    "description": "Agenten, gleichzeitige Aufgaben und ein Plangerüst zur Auswahl im Anhangmenü einer Nachricht. Eine Vorlage gewährt nichts.",
-    "empty": "Noch keine Teamvorlagen.",
-    "name": "Name",
-    "descriptionLabel": "Beschreibung",
-    "delete": "Löschen",
-    "agents": "Agenten",
-    "noAgents": "Keine Agenten sind aktiviert. Der allgemeine Agent erledigt die Arbeit.",
-    "agentOff": "aus",
-    "parallel": "Aufgaben gleichzeitig",
-    "parallelDefault": "Unteragenten gleichzeitig",
-    "skeleton": "Schritte im Plangerüst: {{count}}",
-    "noSkeleton": "Kein Plangerüst. Speichere eines über eine Plankarte.",
-    "removeSkeleton": "Plangerüst entfernen",
-    "newName": "Neues Team",
-    "add": "Teamvorlage hinzufügen"
+    "title": "Teams",
+    "description": "Teams legen die Agenten und Schritte für eine Aufgabe fest. Du erstellst und bearbeitest sie auf der Teams-Seite.",
+    "open": "Teams öffnen"
   }
 }

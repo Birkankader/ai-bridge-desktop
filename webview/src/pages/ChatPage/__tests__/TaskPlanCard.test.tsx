@@ -141,6 +141,22 @@ describe('TaskPlanCard', () => {
     expect(onReject).not.toHaveBeenCalled();
   });
 
+  it('offers to open the saved team in Teams', async () => {
+    bridge.request.mockResolvedValue({ template: { id: 'team-9' }, templates: [] });
+    const opened = vi.fn();
+    window.addEventListener('open-teams', opened);
+    render(<TaskPlanCard permission={permission()} onApprove={vi.fn()} onReject={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Open in Teams' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save as team template' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Template name' }), { target: { value: 'Map team' } });
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Template name' }), { key: 'Enter' });
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Teams' }));
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect((opened.mock.calls[0][0] as CustomEvent).detail).toEqual({ teamId: 'team-9' });
+    window.removeEventListener('open-teams', opened);
+  });
+
   it('rejects with the reason typed, with the button and with Escape', () => {
     const onReject = vi.fn();
     render(<TaskPlanCard permission={permission({ error: 'This plan is no longer open.' })} onApprove={vi.fn()} onReject={onReject} />);

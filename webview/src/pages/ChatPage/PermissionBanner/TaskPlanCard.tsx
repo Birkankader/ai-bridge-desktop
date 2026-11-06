@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { QueueListIcon, UserGroupIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import { getBridgeClient } from '@/api/bridge/BridgeClient';
-import { MessageType, type NativeTaskPlan, type NativeTaskPlanWarning } from '@/shared';
+import { MessageType, type NativeTaskPlan, type NativeTaskPlanWarning, type NativeTeamTemplateSaved } from '@/shared';
+import { openTeams } from '@/utils/openTeams';
 import { TaskPlanStepsEditor, copyPlan, type PlanAgent } from '@/components/TaskPlanSteps';
 import { ApprovalPanel } from '../ApprovalPanel';
 import type { PendingPermission } from '../../../hooks/usePendingPermissions';
@@ -29,14 +30,17 @@ function SaveAsTemplate({ plan }: { plan: NativeTaskPlan }) {
   const { t } = useTranslation('chat');
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
-  const [result, setResult] = useState<{ saved?: string; error?: string }>({});
+  const [result, setResult] = useState<{ saved?: string; teamId?: string; error?: string }>({});
   const save = async () => {
     const chosen = name.trim();
     if (!chosen) return;
     const agents = [...new Set(plan.steps.map(step => step.agent).filter((agent): agent is string => Boolean(agent)))];
     try {
-      await getBridgeClient().request(MessageType.CREATE_NATIVE_TEAM_TEMPLATE, { name: chosen, agents, maxParallel: plan.max_parallel, plan });
-      setResult({ saved: chosen });
+      const answer = await getBridgeClient().request<NativeTeamTemplateSaved | undefined>(
+        MessageType.CREATE_NATIVE_TEAM_TEMPLATE,
+        { name: chosen, agents, maxParallel: plan.max_parallel, plan },
+      );
+      setResult({ saved: chosen, teamId: answer?.template?.id });
       setNaming(false);
       setName('');
     } catch (error) {
@@ -73,7 +77,14 @@ function SaveAsTemplate({ plan }: { plan: NativeTaskPlan }) {
           {t('native.taskPlan.saveTemplate')}
         </button>
       )}
-      {result.saved && <p role="status" className="m-0 text-xs text-text-secondary">{t('native.taskPlan.templateSaved', { name: result.saved })}</p>}
+      {result.saved && (
+        <p role="status" className="m-0 flex flex-wrap items-center gap-x-2 text-xs text-text-secondary">
+          {t('native.taskPlan.templateSaved', { name: result.saved })}
+          <button type="button" onClick={() => openTeams({ teamId: result.teamId })} className="rounded px-1 text-xs text-text-primary underline hover:bg-surface-hover">
+            {t('native.taskPlan.openInTeams')}
+          </button>
+        </p>
+      )}
       {result.error && <p role="alert" className="m-0 text-xs text-state-error-fg">{result.error}</p>}
     </div>
   );

@@ -1,0 +1,329 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MessageType, type NativeTaskPlan, type NativeTeamTemplate } from '@/shared';
+
+const bridge = vi.hoisted(() => ({ send: vi.fn(), isConnected: true }));
+vi.mock('@/hooks/useBridge', () => ({ useBridge: () => bridge }));
+
+import { TeamsPage } from '../TeamsPage';
+
+const step = (id: string, patch: Partial<NativeTaskPlan['steps'][number]> = {}) => ({
+  id, title: `Step ${id}`, prompt: `Do ${id}`, context: '', scope: [] as string[], read_only: false,
+  depends_on: [] as string[], base: 'source', locked: false, ...patch,
+});
+
+const team = (patch: Partial<NativeTeamTemplate> = {}): NativeTeamTemplate => ({
+  id: 't1', name: 'Index', description: 'Builds the spatial index', agents: ['postgis', 'gone'], maxParallel: 2,
+  plan: { goal: 'Index the layers', steps: [step('a'), step('b')] },
+  createdAt: '2026-11-04T00:00:00Z', updatedAt: '2026-11-04T00:00:00Z', ...patch,
+});
+
+const agents = {
+  folder: '', notice: null, agents: [
+    { name: 'postgis', description: 'Writes SQL', enabled: true, problem: null, readOnly: false, tools: null },
+    { name: 'crs-reviewer', description: 'Reviews', enabled: true, problem: null, readOnly: true, tools: null },
+    { name: 'off', description: '', enabled: false, problem: null, readOnly: false, tools: null },
+  ],
+};
+
+let store: NativeTeamTemplate[] = [];
+let notice: string | undefined;
+let refuse: string | undefined;
+let nextId = 1;
+
+beforeEach(() => {
+  store = [team()];
+  notice = undefined;
+  refuse = undefined;
+  nextId = 1;
+  bridge.send.mockReset();
+  bridge.send.mockImplementation(async (type: string, payload: Record<string, unknown>) => {
+    if (type === MessageType.GET_NATIVE_TEAM_TEMPLATES) return { templates: store, notice };
+    if (type === MessageType.GET_NATIVE_AGENTS) return agents;
+    if (type === MessageType.CREATE_NATIVE_TEAM_TEMPLATE) {
+      const created = { ...team(), ...payload, id: `new-${nextId++}`, updatedAt: 'now' } as NativeTeamTemplate;
+      if (payload.plan === undefined) delete created.plan;
+      store = [...store, created];
+      return { template: created, templates: store };
+    }
+    if (type === MessageType.UPDATE_NATIVE_TEAM_TEMPLATE) {
+      if (refuse) throw new Error(refuse);
+      const saved = { ...(payload as unknown as NativeTeamTemplate), updatedAt: `later-${nextId++}` };
+      store = store.map(item => (item.id === saved.id ? saved : item));
+      return { template: saved, templates: store };
+    }
+    if (type === MessageType.DELETE_NATIVE_TEAM_TEMPLATE) {
+      store = store.filter(item => item.id !== payload.id);
+      return { templates: store };
+    }
+    throw new Error(`unexpected ${type}`);
+  });
+});
+
+afterEach(cleanup);
+
+function Where() {
+  return <p data-testid="where">{useLocation().pathname}</p>;
+}
+
+function renderPage(path = '/teams', onStart?: (template: NativeTeamTemplate) => void) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Where />
+      <Routes>
+        <Route path="/teams/*" element={<TeamsPage onStart={onStart} />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+const where = () => screen.getByTestId('where').textContent;
+const lastUpdate = () => {
+  const calls = bridge.send.mock.calls.filter(call => call[0] === MessageType.UPDATE_NATIVE_TEAM_TEMPLATE);
+  return calls[calls.length - 1]?.[1] as NativeTeamTemplate;
+};
+const editor = () => document.querySelector('[data-team-editor]') as HTMLElement;
+const stepOf = (id: string) => document.querySelector(`[data-plan-step="${id}"]`) as HTMLElement;
+const order = () => Array.from(document.querySelectorAll('[data-plan-step]')).map(node => node.getAttribute('data-plan-step'));
+
+describe('the list', () => {
+  it('shows each team as a card: name, description, agents (one that is off struck through), steps and tasks at once', async () => {
+    renderPage();
+    const card = await screen.findByRole('heading', { level: 2, name: 'Index' }).then(heading => heading.closest('li') as HTMLElement);
+    expect(within(card).getByText('Builds the spatial index')).toBeInTheDocument();
+    const gone = within(card).getByText('gone');
+    expect(gone).toHaveClass('line-through');
+    expect(within(card).getByText('off')).toBeInTheDocument();
+    expect(within(card).getByText('postgis')).not.toHaveClass('line-through');
+    expect(within(card).getByText(/2 steps/)).toBeInTheDocument();
+    expect(within(card).getByText(/up to 2 at once/)).toBeInTheDocument();
+    // Nothing starts a chat until a caller wires it.
+    expect(within(card).queryByRole('button', { name: 'Start a chat' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Teams');
+  });
+
+  it('offers Start a chat only when it is wired, and hands the team over', async () => {
+    const onStart = vi.fn();
+    renderPage('/teams', onStart);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start a chat' }));
+    expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ id: 't1', name: 'Index' }));
+  });
+
+  it('says "No steps" for a team without a plan', async () => {
+    store = [team({ plan: undefined, maxParallel: undefined, agents: [] })];
+    renderPage();
+    expect(await screen.findByText('No steps')).toBeInTheDocument();
+    expect(screen.getByText('General agent only')).toBeInTheDocument();
+    expect(screen.queryByText(/up to \d+ at once/)).not.toBeInTheDocument();
+  });
+
+  it('explains what a team is when there are none, and says where else one comes from', async () => {
+    store = [];
+    renderPage();
+    expect(await screen.findByText('No teams yet')).toBeInTheDocument();
+    expect(screen.getByText(/never what they may do/)).toBeInTheDocument();
+    expect(screen.getByText('Or save one from a plan card in a built-in chat.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New team' })).toBeEnabled();
+  });
+
+  it('shows why a file offers nothing', async () => {
+    store = [];
+    notice = 'The team templates are not valid, so none are offered.';
+    renderPage();
+    expect(await screen.findByText(/not valid, so none are offered/)).toHaveAttribute('role', 'status');
+  });
+
+  it('creates a team under a free name and opens its editor', async () => {
+    store = [team({ name: 'New team' })];
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'New team' }));
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.CREATE_NATIVE_TEAM_TEMPLATE, { name: 'New team 2', agents: [] }));
+    await waitFor(() => expect(where()).toBe('/teams/new-1'));
+    expect(await screen.findByDisplayValue('New team 2')).toBeInTheDocument();
+  });
+
+  it('duplicates a team with its agents, steps and tasks at once', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions for Index' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }));
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.CREATE_NATIVE_TEAM_TEMPLATE, {
+      name: 'Index copy', description: 'Builds the spatial index', agents: ['postgis', 'gone'], maxParallel: 2, plan: team().plan,
+    }));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Index copy' })).toBeInTheDocument();
+    expect(where()).toBe('/teams');
+  });
+
+  it('deletes only after a confirm', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions for Index' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    expect(await screen.findByText('Delete the team Index?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(bridge.send).not.toHaveBeenCalledWith(MessageType.DELETE_NATIVE_TEAM_TEMPLATE, expect.anything());
+    expect(screen.getByRole('heading', { level: 2, name: 'Index' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for Index' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.DELETE_NATIVE_TEAM_TEMPLATE, { id: 't1' }));
+    expect(await screen.findByText('No teams yet')).toBeInTheDocument();
+  });
+
+  it('opens the editor from Edit and comes back with Back', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    expect(where()).toBe('/teams/t1');
+    expect(await screen.findByDisplayValue('Index')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to teams' }));
+    expect(where()).toBe('/teams');
+    expect(await screen.findByRole('heading', { level: 2, name: 'Index' })).toBeInTheDocument();
+  });
+});
+
+describe('the editor', () => {
+  it('opens straight on a team named by the path, as a restored window does, and says when it is gone', async () => {
+    const view = renderPage('/teams/t1');
+    expect(await screen.findByDisplayValue('Index')).toBeInTheDocument();
+    view.unmount();
+    renderPage('/teams/nope');
+    expect(await screen.findByText('This team no longer exists.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to teams' }));
+    expect(where()).toBe('/teams');
+  });
+
+  it('saves the name and the description when the field is left, and only when they changed', async () => {
+    renderPage('/teams/t1');
+    const name = await screen.findByLabelText('Name');
+    fireEvent.blur(name);
+    fireEvent.change(name, { target: { value: 'GIS index' } });
+    expect(bridge.send).not.toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_TEAM_TEMPLATE, expect.anything());
+    fireEvent.blur(name);
+    await waitFor(() => expect(lastUpdate()).toEqual(expect.objectContaining({ id: 't1', name: 'GIS index' })));
+    // The saved steps travel with it, not the draft.
+    expect(lastUpdate().plan).toEqual(team().plan);
+    const description = screen.getByLabelText('Description');
+    fireEvent.change(description, { target: { value: 'Faster maps' } });
+    fireEvent.blur(description);
+    await waitFor(() => expect(lastUpdate()).toEqual(expect.objectContaining({ description: 'Faster maps', name: 'GIS index' })));
+  });
+
+  it('puts a refused name back and shows why', async () => {
+    refuse = 'A team needs a name.';
+    renderPage('/teams/t1');
+    const name = await screen.findByLabelText('Name');
+    fireEvent.change(name, { target: { value: ' ' } });
+    fireEvent.blur(name);
+    expect(await screen.findByText('A team needs a name.')).toHaveAttribute('role', 'status');
+    await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue('Index'));
+  });
+
+  it('lists the agents that are on, keeps one that is off to be taken out, and saves each choice', async () => {
+    renderPage('/teams/t1');
+    const group = (await screen.findByText('Agents', { selector: 'legend' })).closest('fieldset') as HTMLElement;
+    expect(within(group).getByRole('checkbox', { name: /crs-reviewer/ })).not.toBeChecked();
+    expect(within(group).queryByRole('checkbox', { name: /^off/ })).not.toBeInTheDocument();
+    expect(within(group).getByRole('checkbox', { name: /gone/ })).toBeChecked();
+    expect(within(group).getByText('The general agent is always available.')).toBeInTheDocument();
+    fireEvent.click(within(group).getByRole('checkbox', { name: /crs-reviewer/ }));
+    await waitFor(() => expect(lastUpdate().agents).toEqual(['postgis', 'gone', 'crs-reviewer']));
+    fireEvent.click(await within(group).findByRole('checkbox', { name: /gone/ }));
+    await waitFor(() => expect(lastUpdate().agents).toEqual(['postgis', 'crs-reviewer']));
+  });
+
+  it('picks the number of tasks at once, 1 to 8, or the number from Settings', async () => {
+    renderPage('/teams/t1');
+    const select = await screen.findByLabelText('Tasks at once');
+    expect(select).toHaveValue('2');
+    expect(within(select).getAllByRole('option').map(option => option.textContent)).toEqual(
+      ['Same as Settings (3)', '1', '2', '3', '4', '5', '6', '7', '8'],
+    );
+    fireEvent.change(select, { target: { value: '5' } });
+    await waitFor(() => expect(lastUpdate().maxParallel).toBe(5));
+    fireEvent.change(await screen.findByLabelText('Tasks at once'), { target: { value: '' } });
+    await waitFor(() => expect(lastUpdate().maxParallel).toBeUndefined());
+  });
+});
+
+describe('the steps', () => {
+  it('starts a team without steps from "Add steps" and saves them only on Save steps', async () => {
+    store = [team({ plan: undefined })];
+    renderPage('/teams/t1');
+    expect(await screen.findByText('No steps yet')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add steps' }));
+    expect(order()).toEqual(['step-1']);
+    expect(screen.getByLabelText('Goal')).toHaveValue('');
+    expect(screen.queryByRole('button', { name: /^Lock step/ })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Title of step step-1'), { target: { value: 'Scan' } });
+    expect(bridge.send).not.toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_TEAM_TEMPLATE, expect.anything());
+    fireEvent.click(screen.getByRole('button', { name: 'Save steps' }));
+    await waitFor(() => expect(lastUpdate().plan).toEqual({ goal: '', steps: [expect.objectContaining({ id: 'step-1', title: 'Scan' })] }));
+    expect(await screen.findByText('Steps saved.')).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('button', { name: 'Save steps' })).toBeDisabled();
+  });
+
+  it('keeps Save steps off until something changed, and adds, reorders and removes steps', async () => {
+    renderPage('/teams/t1');
+    await screen.findByLabelText('Goal');
+    expect(order()).toEqual(['a', 'b']);
+    const save = screen.getByRole('button', { name: 'Save steps' });
+    expect(save).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a step' }));
+    expect(order()).toEqual(['a', 'b', 'step-3']);
+    expect(save).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Move step a down' }));
+    expect(order()).toEqual(['b', 'a', 'step-3']);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete step step-3' }));
+    expect(order()).toEqual(['b', 'a']);
+    fireEvent.change(screen.getByLabelText('Goal'), { target: { value: 'New goal' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(lastUpdate().plan).toEqual({ goal: 'New goal', steps: [expect.objectContaining({ id: 'b' }), expect.objectContaining({ id: 'a' })] }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save steps' })).toBeDisabled());
+  });
+
+  it('goes back to disabled when an edit is undone', async () => {
+    renderPage('/teams/t1');
+    await screen.findByLabelText('Goal');
+    fireEvent.change(screen.getByLabelText('Goal'), { target: { value: 'x' } });
+    expect(screen.getByRole('button', { name: 'Save steps' })).toBeEnabled();
+    fireEvent.change(screen.getByLabelText('Goal'), { target: { value: 'Index the layers' } });
+    expect(screen.getByRole('button', { name: 'Save steps' })).toBeDisabled();
+  });
+
+  it('removes all steps with Save steps, not at once', async () => {
+    renderPage('/teams/t1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove all steps' }));
+    expect(screen.getByText('No steps yet')).toBeInTheDocument();
+    expect(bridge.send).not.toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_TEAM_TEMPLATE, expect.anything());
+    fireEvent.click(screen.getByRole('button', { name: 'Save steps' }));
+    await waitFor(() => expect(lastUpdate().plan).toBeUndefined());
+  });
+
+  it('shows a refusal that names a step under that step, and keeps the draft', async () => {
+    refuse = '[step b] Step b needs a title.';
+    renderPage('/teams/t1');
+    await screen.findByLabelText('Goal');
+    fireEvent.change(screen.getByLabelText('Title of step b'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save steps' }));
+    const message = await within(stepOf('b')).findByText('Step b needs a title.');
+    expect(message).toHaveAttribute('role', 'status');
+    expect(within(stepOf('a')).queryByText('Step b needs a title.')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-teams-error]')).not.toBeInTheDocument();
+    // What was typed is still there, and a new edit clears the message.
+    expect(screen.getByLabelText('Title of step b')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('Title of step b'), { target: { value: 'B' } });
+    expect(screen.queryByText('Step b needs a title.')).not.toBeInTheDocument();
+  });
+
+  it('shows any other refusal under the list', async () => {
+    refuse = 'The plan has a cycle.';
+    renderPage('/teams/t1');
+    await screen.findByLabelText('Goal');
+    fireEvent.change(screen.getByLabelText('Goal'), { target: { value: 'Other' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save steps' }));
+    const message = await screen.findByText('The plan has a cycle.');
+    expect(message).toHaveAttribute('role', 'status');
+    expect(message).toHaveAttribute('data-team-steps-error');
+    expect(editor()).toContainElement(message);
+  });
+});

@@ -57,6 +57,11 @@ export enum Route {
   // it. Its own route rather than a chat sub-view because it is opened as a
   // window of its own, where the only thing carried across is this URL.
   DIFF = 'diff/:tool_use_id',
+  // The teams of the built-in agent: a page of the app shell, not a settings page
+  // (teams are used, not configured), and one team's editor inside it. Both are
+  // global, so they open with no project.
+  TEAMS = 'teams',
+  TEAM = 'teams/:team_id',
   SETTINGS = 'settings',
   // Where every "open settings" entry point lands (the shortcut, the user menu,
   // the palette): the first category. Not a category of its own.
@@ -96,6 +101,9 @@ export enum Route {
  */
 const DIFF_PATH_PREFIX = '/diff/';
 
+/** Path prefix of one team's editor, shared by its matcher, parser and builder. */
+const TEAM_PATH_PREFIX = '/teams/';
+
 export interface RouteMeta {
   path: string;
   label: string;
@@ -125,6 +133,16 @@ export const ROUTE_META: Record<Route, RouteMeta> = {
   [Route.DIFF]: {
     path: '/diff/:tool_use_id',
     label: 'Review Edit',
+    icon: null,
+  },
+  [Route.TEAMS]: {
+    path: '/teams',
+    label: 'Teams',
+    icon: null,
+  },
+  [Route.TEAM]: {
+    path: '/teams/:team_id',
+    label: 'Team',
     icon: null,
   },
   [Route.SWITCH_ACCOUNT]: {
@@ -263,6 +281,11 @@ export function pathToRoute(pathname: string): Route {
     return Route.DIFF;
   }
 
+  // Dynamic team route: /teams/{id}
+  if (path.startsWith(TEAM_PATH_PREFIX) && path.length > TEAM_PATH_PREFIX.length) {
+    return Route.TEAM;
+  }
+
   for (const [route, meta] of Object.entries(ROUTE_META)) {
     if (meta.path === path) {
       return route as Route;
@@ -304,6 +327,28 @@ export function parseToolUseIdFromPath(pathname: string): string | null {
 /** The diff review path for [toolUseId]. */
 export function diffToPath(toolUseId: string): string {
   return `${DIFF_PATH_PREFIX}${encodeURIComponent(toolUseId)}`;
+}
+
+/** The team an editor path is about, or null when the path is not one. */
+export function parseTeamIdFromPath(pathname: string): string | null {
+  if (!pathname.startsWith(TEAM_PATH_PREFIX)) return null;
+  const id = pathname.slice(TEAM_PATH_PREFIX.length).split('/')[0];
+  if (!id) return null;
+  try {
+    return decodeURIComponent(id);
+  } catch {
+    return id;
+  }
+}
+
+/** The editor path of the team [teamId]. */
+export function teamToPath(teamId: string): string {
+  return `${TEAM_PATH_PREFIX}${encodeURIComponent(teamId)}`;
+}
+
+/** Whether this is the Teams page or one team's editor. */
+export function isTeamsRoute(route: Route): boolean {
+  return route === Route.TEAMS || route === Route.TEAM;
 }
 
 /**

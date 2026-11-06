@@ -1,0 +1,51 @@
+{
+  "title": "Teams",
+  "intro": "A team says which of your agents take on a job, how many work at once, and the steps they usually follow. It changes who does the work, never what they may do: every approval still applies.",
+  "new": "New team",
+  "newName": "New team",
+  "copyName": "{{name}} copy",
+  "loading": "Loading teams...",
+  "empty": {
+    "title": "No teams yet",
+    "hint": "Or save one from a plan card in a built-in chat."
+  },
+  "card": {
+    "more": "More actions for {{name}}",
+    "agents": "Agents",
+    "generalOnly": "General agent only",
+    "agentOff": "off",
+    "steps_one": "{{count}} step",
+    "steps_other": "{{count}} steps",
+    "noSteps": "No steps",
+    "parallel": "up to {{count}} at once",
+    "edit": "Edit",
+    "start": "Start a chat",
+    "duplicate": "Duplicate",
+    "delete": "Delete"
+  },
+  "delete": {
+    "title": "Delete the team {{name}}?",
+    "message": "The team is removed from this computer. Chats that already used it keep their copy.",
+    "confirm": "Delete"
+  },
+  "editor": {
+    "back": "Back to teams",
+    "missing": "This team no longer exists.",
+    "name": "Name",
+    "description": "Description",
+    "agents": "Agents",
+    "agentOff": "off",
+    "noAgents": "No agents are on. The general agent does the work.",
+    "generalAlways": "The general agent is always available.",
+    "parallel": "Tasks at once",
+    "parallelDefault": "Same as Settings ({{count}})",
+    "steps": "Steps",
+    "noSteps": "No steps yet",
+    "noStepsHint": "Steps are the tasks the lead agent proposes in a plan for you to approve.",
+    "addSteps": "Add steps",
+    "removeSteps": "Remove all steps",
+    "saveSteps": "Save steps",
+    "stepsSaved": "Steps saved.",
+    "goalHint": "The lead agent rewrites the goal to fit your message."
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "title": "Equipos",
+  "intro": "Un equipo indica qué agentes tuyos se encargan de un trabajo, cuántos trabajan a la vez y los pasos que suelen seguir. Cambia quién hace el trabajo, nunca lo que pueden hacer: cada aprobación sigue aplicándose.",
+  "new": "Nuevo equipo",
+  "newName": "Equipo nuevo",
+  "copyName": "Copia de {{name}}",
+  "loading": "Cargando equipos...",
+  "empty": {
+    "title": "Aún no hay equipos",
+    "hint": "O guarda uno desde una tarjeta de plan en un chat integrado."
+  },
+  "card": {
+    "more": "Más acciones para {{name}}",
+    "agents": "Agentes",
+    "generalOnly": "Solo el agente general",
+    "agentOff": "desactivado",
+    "steps_one": "{{count}} paso",
+    "steps_many": "{{count}} pasos",
+    "steps_other": "{{count}} pasos",
+    "noSteps": "Sin pasos",
+    "parallel": "hasta {{count}} a la vez",
+    "edit": "Editar",
+    "start": "Iniciar un chat",
+    "duplicate": "Duplicar",
+    "delete": "Eliminar"
+  },
+  "delete": {
+    "title": "¿Eliminar el equipo {{name}}?",
+    "message": "El equipo se elimina de este ordenador. Los chats que ya lo usaron conservan su copia.",
+    "confirm": "Eliminar"
+  },
+  "editor": {
+    "back": "Volver a los equipos",
+    "missing": "Este equipo ya no existe.",
+    "name": "Nombre",
+    "description": "Descripción",
+    "agents": "Agentes",
+    "agentOff": "desactivado",
+    "noAgents": "No hay agentes activados. El agente general hace el trabajo.",
+    "generalAlways": "El agente general siempre está disponible.",
+    "parallel": "Tareas a la vez",
+    "parallelDefault": "Igual que en Ajustes ({{count}})",
+    "steps": "Pasos",
+    "noSteps": "Aún no hay pasos",
+    "noStepsHint": "Los pasos son las tareas que el agente principal propone en un plan para que lo apruebes.",
+    "addSteps": "Añadir pasos",
+    "removeSteps": "Quitar todos los pasos",
+    "saveSteps": "Guardar pasos",
+    "stepsSaved": "Pasos guardados.",
+    "goalHint": "El agente principal reescribe el objetivo para ajustarlo a tu mensaje."
+  }
+}

@@ -20,6 +20,7 @@
     "scheduled": "Planlı mesajlar",
     "backgroundTasks": "Arka plan görevleri",
     "mcpServers": "MCP sunucuları",
+    "teams": "Ekipler",
     "tasksRunning": "{{count}} çalışıyor",
     "tasksDone": "{{count}} bitti",
     "resize": "Sohbet listesini yeniden boyutlandır",
@@ -102,6 +103,7 @@
     "groupPanels": "Panel",
     "groupModes": "Mod",
     "groupCommands": "Komut",
-    "groupChats": "Sohbet"
+    "groupChats": "Sohbet",
+    "teams": "Ekipler"
   }
 }

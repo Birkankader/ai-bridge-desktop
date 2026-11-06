@@ -403,6 +403,7 @@
       "templateSave": "Kaydet",
       "templateCancel": "Vazgeç",
       "templateSaved": "{{name}} ekip şablonu olarak kaydedildi.",
+      "openInTeams": "Ekipler'de aç",
       "overlap": "{{first}} ve {{second}} adımları aynı dosyaları aynı anda değiştirebilir; sonuçları sonra birleştirilir.",
       "invalid": "Bu plan bu haliyle çalışamaz: {{error}}",
       "approve": "Onayla ve çalıştır",

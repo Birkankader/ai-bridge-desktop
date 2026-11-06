@@ -1,0 +1,52 @@
+{
+  "title": "Équipes",
+  "intro": "Une équipe indique lesquels de vos agents prennent en charge un travail, combien travaillent en même temps et les étapes qu'ils suivent d'ordinaire. Elle change qui fait le travail, jamais ce qu'ils ont le droit de faire : chaque approbation s'applique toujours.",
+  "new": "Nouvelle équipe",
+  "newName": "Nouvelle équipe",
+  "copyName": "Copie de {{name}}",
+  "loading": "Chargement des équipes...",
+  "empty": {
+    "title": "Aucune équipe pour l'instant",
+    "hint": "Ou enregistrez-en une depuis une carte de plan dans une conversation intégrée."
+  },
+  "card": {
+    "more": "Plus d'actions pour {{name}}",
+    "agents": "Agents",
+    "generalOnly": "Agent général seul",
+    "agentOff": "désactivé",
+    "steps_one": "{{count}} étape",
+    "steps_many": "{{count}} étapes",
+    "steps_other": "{{count}} étapes",
+    "noSteps": "Aucune étape",
+    "parallel": "jusqu'à {{count}} en même temps",
+    "edit": "Modifier",
+    "start": "Démarrer une conversation",
+    "duplicate": "Dupliquer",
+    "delete": "Supprimer"
+  },
+  "delete": {
+    "title": "Supprimer l'équipe {{name}} ?",
+    "message": "L'équipe est retirée de cet ordinateur. Les conversations qui l'ont déjà utilisée en gardent une copie.",
+    "confirm": "Supprimer"
+  },
+  "editor": {
+    "back": "Retour aux équipes",
+    "missing": "Cette équipe n'existe plus.",
+    "name": "Nom",
+    "description": "Description",
+    "agents": "Agents",
+    "agentOff": "désactivé",
+    "noAgents": "Aucun agent n'est activé. L'agent général fait le travail.",
+    "generalAlways": "L'agent général est toujours disponible.",
+    "parallel": "Tâches simultanées",
+    "parallelDefault": "Comme dans les Paramètres ({{count}})",
+    "steps": "Étapes",
+    "noSteps": "Aucune étape pour l'instant",
+    "noStepsHint": "Les étapes sont les tâches que l'agent principal propose dans un plan que vous approuvez.",
+    "addSteps": "Ajouter des étapes",
+    "removeSteps": "Retirer toutes les étapes",
+    "saveSteps": "Enregistrer les étapes",
+    "stepsSaved": "Étapes enregistrées.",
+    "goalHint": "L'agent principal reformule l'objectif pour l'adapter à votre message."
+  }
+}

@@ -427,6 +427,7 @@
       "templateSave": "حفظ",
       "templateCancel": "إلغاء",
       "templateSaved": "حُفظ كقالب الفريق {{name}}.",
+      "openInTeams": "فتح في الفرق",
       "overlap": "قد تغيّر الخطوتان {{first}} و{{second}} الملفات نفسها في الوقت نفسه؛ تُدمج نتائجهما بعد ذلك.",
       "invalid": "لا يمكن تشغيل هذه الخطة كما هي: {{error}}",
       "approve": "وافق وشغّل",

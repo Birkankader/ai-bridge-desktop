@@ -8,6 +8,9 @@ import { RailUserMenu, nextScheduledLabel, userDisplayName } from '../RailUserMe
 const openSettingsAt = vi.fn().mockResolvedValue(undefined);
 vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt: (route: unknown) => openSettingsAt(route) }));
 
+const openTeams = vi.fn();
+vi.mock('@/utils/openTeams', () => ({ openTeams: (options?: unknown) => openTeams(options) }));
+
 const openSchedulePanel = vi.fn();
 const openTasksPanel = vi.fn();
 let hasScheduled = true;
@@ -136,7 +139,7 @@ describe('RailUserMenu - the menu', () => {
     expect(userButton()).toHaveAttribute('aria-expanded', 'true');
     expect(menu).toHaveAccessibleName('Menu');
     expect(Array.from(menu.children).map((child) => child.getAttribute('role') === 'separator' ? '---' : child.textContent)).toEqual([
-      'Settings', 'MCP servers', '---', 'Scheduled messages', 'Background tasks',
+      'Settings', 'MCP servers', 'Teams', '---', 'Scheduled messages', 'Background tasks',
     ]);
   });
 
@@ -147,7 +150,7 @@ describe('RailUserMenu - the menu', () => {
     renderMenu('/');
     const menu = openMenu();
     expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
-      'Settings', 'MCP servers', 'Scheduled messages', 'Background tasks',
+      'Settings', 'MCP servers', 'Teams', 'Scheduled messages', 'Background tasks',
     ]);
     // A disabled row still says why it cannot be used.
     expect(item(/Scheduled messages/)).toBeDisabled();
@@ -159,7 +162,7 @@ describe('RailUserMenu - the menu', () => {
     renderMenu();
     const menu = openMenu();
     expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
-      'Settings', 'MCP servers', 'Scheduled messages', 'Background tasks',
+      'Settings', 'MCP servers', 'Teams', 'Scheduled messages', 'Background tasks',
     ]);
     expect(within(menu).getByRole('separator')).toBeInTheDocument();
     expect(item(/Scheduled messages/)).toBeDisabled();
@@ -187,6 +190,16 @@ describe('RailUserMenu - the menu', () => {
     openMenu();
     expect(item(/Background tasks/).textContent).toBe('Background tasks');
     expect(item(/Scheduled messages/).textContent).toBe('Scheduled messages');
+  });
+
+  it('has a Teams row that works with no project and in any page, and opens the Teams page', () => {
+    const { onNavigate } = renderMenu('/');
+    openMenu();
+    expect(item('Teams')).toBeEnabled();
+    fireEvent.click(item('Teams'));
+    expect(openTeams).toHaveBeenCalledTimes(1);
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
   it('opens settings and the MCP page, closes, and lets the drawer close', () => {
@@ -289,15 +302,17 @@ describe('RailUserMenu - keyboard and focus', () => {
     expect(item('Settings')).toHaveFocus();
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
     expect(item('MCP servers')).toHaveFocus();
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(item('Teams')).toHaveFocus();
     // The two panels are disabled here: the walk wraps round to the first item.
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
     expect(item('Settings')).toHaveFocus();
     fireEvent.keyDown(menu, { key: 'ArrowUp' });
-    expect(item('MCP servers')).toHaveFocus();
+    expect(item('Teams')).toHaveFocus();
     fireEvent.keyDown(menu, { key: 'Home' });
     expect(item('Settings')).toHaveFocus();
     fireEvent.keyDown(menu, { key: 'End' });
-    expect(item('MCP servers')).toHaveFocus();
+    expect(item('Teams')).toHaveFocus();
   });
 
   it('reaches the panels with the arrows when there is a conversation', () => {

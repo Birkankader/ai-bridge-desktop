@@ -20,6 +20,7 @@
     "scheduled": "الرسائل المجدولة",
     "backgroundTasks": "المهام الخلفية",
     "mcpServers": "خوادم MCP",
+    "teams": "الفرق",
     "tasksRunning": "{{count}} قيد التشغيل",
     "tasksDone": "{{count}} مكتملة",
     "resize": "تغيير عرض قائمة الدردشات",
@@ -102,6 +103,7 @@
     "groupPanels": "لوحة",
     "groupModes": "وضع",
     "groupCommands": "أمر",
-    "groupChats": "محادثة"
+    "groupChats": "محادثة",
+    "teams": "الفرق"
   }
 }

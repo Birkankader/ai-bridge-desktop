@@ -50,6 +50,8 @@ export interface TaskPlanStepsEditorProps {
   base?: boolean;
   /** Placed beside the Add step button. */
   actions?: ReactNode;
+  /** A sentence to show under a step, by step id (a refused save that names the step). */
+  stepErrors?: Record<string, string>;
 }
 
 /**
@@ -58,7 +60,7 @@ export interface TaskPlanStepsEditorProps {
  * it holds no plan of its own, so the plan card and a team template editor each own theirs.
  */
 export function TaskPlanStepsEditor({
-  value: plan, onChange, agents, showGoal = true, parallelLimit, locks = true, scope = true, base = true, actions,
+  value: plan, onChange, agents, showGoal = true, parallelLimit, locks = true, scope = true, base = true, actions, stepErrors,
 }: TaskPlanStepsEditorProps) {
   const { t } = useTranslation('chat');
   const limit = parallelLimit === undefined ? undefined : Math.max(1, parallelLimit);
@@ -173,6 +175,9 @@ export function TaskPlanStepsEditor({
                     {bases.map(other => <option key={other.id} value={other.id}>{t('native.taskPlan.stepResult', { id: other.id })}</option>)}
                   </select>
                 </label>
+              )}
+              {stepErrors?.[step.id] && (
+                <p role="status" data-plan-step-error={step.id} className="m-0 text-[0.9230rem] text-state-error-fg">{stepErrors[step.id]}</p>
               )}
             </li>
           );

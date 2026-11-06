@@ -939,21 +939,8 @@
     "changed": "Changed {{date}}"
   },
   "teams": {
-    "title": "Team templates",
-    "description": "Agents, tasks at once and a plan skeleton to pick from a message's attach menu. A template grants nothing.",
-    "empty": "No team templates yet.",
-    "name": "Name",
-    "descriptionLabel": "Description",
-    "delete": "Delete",
-    "agents": "Agents",
-    "noAgents": "No agents are enabled. The general agent does the work.",
-    "agentOff": "off",
-    "parallel": "Tasks at once",
-    "parallelDefault": "Child agents at once",
-    "skeleton": "Steps in the plan skeleton: {{count}}",
-    "noSkeleton": "No plan skeleton. Save one from a plan card.",
-    "removeSkeleton": "Remove the plan skeleton",
-    "newName": "New team",
-    "add": "Add a team template"
+    "title": "Teams",
+    "description": "Make and edit teams, the agents and steps for a job, on the Teams page.",
+    "open": "Open Teams"
   }
 }

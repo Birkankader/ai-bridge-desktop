@@ -20,6 +20,7 @@
     "scheduled": "پیام‌های زمان‌بندی‌شده",
     "backgroundTasks": "وظایف پس‌زمینه",
     "mcpServers": "سرورهای MCP",
+    "teams": "تیم‌ها",
     "tasksRunning": "{{count}} در حال اجرا",
     "tasksDone": "{{count}} تمام‌شده",
     "resize": "تغییر عرض فهرست گفتگوها",
@@ -102,6 +103,7 @@
     "groupPanels": "پنل",
     "groupModes": "حالت",
     "groupCommands": "فرمان",
-    "groupChats": "گفتگو"
+    "groupChats": "گفتگو",
+    "teams": "تیم‌ها"
   }
 }

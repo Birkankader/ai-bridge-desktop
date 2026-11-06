@@ -940,21 +940,8 @@
     "changed": "Alterada {{date}}"
   },
   "teams": {
-    "title": "Modelos de equipe",
-    "description": "Agentes, tarefas ao mesmo tempo e um esqueleto de plano para escolher no menu de anexos de uma mensagem. Um modelo não concede nada.",
-    "empty": "Ainda não há modelos de equipe.",
-    "name": "Nome",
-    "descriptionLabel": "Descrição",
-    "delete": "Excluir",
-    "agents": "Agentes",
-    "noAgents": "Nenhum agente está ativado. O agente geral faz o trabalho.",
-    "agentOff": "desativado",
-    "parallel": "Tarefas ao mesmo tempo",
-    "parallelDefault": "Subagentes ao mesmo tempo",
-    "skeleton": "Etapas no esqueleto do plano: {{count}}",
-    "noSkeleton": "Sem esqueleto de plano. Salve um a partir de um cartão de plano.",
-    "removeSkeleton": "Remover o esqueleto do plano",
-    "newName": "Nova equipe",
-    "add": "Adicionar um modelo de equipe"
+    "title": "Equipes",
+    "description": "As equipes definem os agentes e as etapas de um trabalho. Crie e edite na página Equipes.",
+    "open": "Abrir Equipes"
   }
 }

@@ -403,6 +403,7 @@
       "templateSave": "Guardar",
       "templateCancel": "Cancelar",
       "templateSaved": "Guardado como la plantilla de equipo {{name}}.",
+      "openInTeams": "Abrir en Equipos",
       "overlap": "Los pasos {{first}} y {{second}} pueden cambiar los mismos archivos a la vez; sus resultados se combinan después.",
       "invalid": "Este plan no puede ejecutarse así: {{error}}",
       "approve": "Aprobar y ejecutar",

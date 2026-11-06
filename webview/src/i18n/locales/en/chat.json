@@ -403,6 +403,7 @@
       "templateSave": "Save",
       "templateCancel": "Cancel",
       "templateSaved": "Saved as the team template {{name}}.",
+      "openInTeams": "Open in Teams",
       "overlap": "Steps {{first}} and {{second}} may change the same files at the same time; their results are merged afterwards.",
       "invalid": "This plan cannot run as it is: {{error}}",
       "approve": "Approve and run",

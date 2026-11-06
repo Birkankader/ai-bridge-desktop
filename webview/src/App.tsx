@@ -16,6 +16,7 @@ import { ZoomIndicator } from './components/ZoomIndicator';
 import { ContextMenuHost } from './components/ContextMenu/ContextMenuHost';
 import { usePanelFocusReporter } from './hooks/usePanelFocusReporter';
 import { useSettingsNavigation } from './hooks/useSettingsNavigation';
+import { useTeamsNavigation } from './hooks/useTeamsNavigation';
 import { isDev } from './config/environment';
 import { SETTINGS_REDIRECTS, ROUTE_META, type Route as AppRoute } from './router/routes';
 import { useWindowChrome } from './hooks/useWindowChrome';
@@ -27,6 +28,7 @@ import 'katex/dist/katex.min.css';
 
 // Chat is the first-use path. Settings and its editors load only when requested.
 const SettingsPage = createDeferredView<Record<string, never>>(() => import('./pages/SettingsPage').then(module => ({ default: module.SettingsPage })));
+const TeamsPage = createDeferredView<Record<string, never>>(() => import('./pages/TeamsPage').then(module => ({ default: module.TeamsPage })));
 const DiffPage = createDeferredView<ComponentProps<typeof DiffPageView>>(() => import('./pages/DiffPage').then(module => ({ default: module.DiffPage })));
 
 function AppContent() {
@@ -40,6 +42,7 @@ function AppContent() {
   // Lets non-React callers (toasts, palette items) open settings, and Ctrl+,
   // leave them again.
   useSettingsNavigation();
+  useTeamsNavigation();
   // One title bar: the window's own buttons and its drag area, when the host
   // says the OS draws no frame (Windows). The palette follows the UI, and the
   // window stays hidden until this page has painted.
@@ -83,6 +86,9 @@ function AppContent() {
           ))}
           {/* Settings are a page of the shell: its main area, with the rail beside it. */}
           <Route path="/settings/*" element={<SettingsPage />} />
+          {/* The Teams page and one team's editor share one element, so the list the page
+              loaded stays while it moves between the two. */}
+          <Route path="/teams/*" element={<TeamsPage />} />
         </Route>
         {/* Its own window, so it sits beside the chat rather than inside it — see DiffPage. */}
         <Route path="/diff/:tool_use_id" element={<DiffPage />} />

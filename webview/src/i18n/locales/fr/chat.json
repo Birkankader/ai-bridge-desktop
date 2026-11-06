@@ -403,6 +403,7 @@
       "templateSave": "Enregistrer",
       "templateCancel": "Annuler",
       "templateSaved": "Enregistré comme modèle d'équipe {{name}}.",
+      "openInTeams": "Ouvrir dans Équipes",
       "overlap": "Les étapes {{first}} et {{second}} peuvent modifier les mêmes fichiers en même temps ; leurs résultats sont fusionnés ensuite.",
       "invalid": "Ce plan ne peut pas s'exécuter tel quel : {{error}}",
       "approve": "Approuver et exécuter",

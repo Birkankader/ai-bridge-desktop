@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { Route, isSettingsRoute, pathToRoute } from '@/router/routes';
+import { Route, isSettingsRoute, isTeamsRoute, pathToRoute } from '@/router/routes';
 import { useDismissableLayer } from '../Dialog';
 import { useInert } from '../useInert';
 import { useProjectsList } from '@/hooks/useProjectsList';
@@ -144,7 +144,8 @@ export function AppShell() {
   // rail is away. Every other screen gets a thin bar for it, except settings,
   // whose own header row carries the toggle (SettingsHeader).
   const here = pathToRoute(location.pathname);
-  const settingsRoute = isSettingsRoute(here);
+  // The Teams page draws its own header row too, like settings.
+  const settingsRoute = isSettingsRoute(here) || isTeamsRoute(here);
   const onChatRoute = here === Route.NEW_SESSION || here === Route.SESSION;
 
   return (

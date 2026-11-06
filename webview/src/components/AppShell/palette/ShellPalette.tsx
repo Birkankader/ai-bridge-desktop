@@ -13,6 +13,7 @@ import { Route, pathToRoute } from '@/router';
 import { shortcutLabel, type ShortcutId } from '@/shortcuts/registry';
 import { PanelSectionId } from '@/types/commandPalette';
 import { openSettingsAt } from '@/utils/openSettingsAt';
+import { openTeams } from '@/utils/openTeams';
 import { TOGGLE_COMMAND_PALETTE_EVENT } from '../railState';
 import { filterPalette, type Searchable } from './fuzzy';
 
@@ -45,6 +46,8 @@ function usePaletteItems(): PaletteItem[] {
       { id: 'new-window', group: actions, label: t('shell:palette.newWindow'), shortcut: 'new-window', run: () => keyboardRegistry.run('new-tab') },
       { id: 'search-chats', group: actions, label: t('shell:palette.searchChats'), shortcut: 'search-chats', run: () => keyboardRegistry.run('search-sessions') },
       { id: 'toggle-rail', group: actions, label: t('shell:palette.toggleRail'), shortcut: 'toggle-rail', run: () => keyboardRegistry.run('toggle-sidebar') },
+      // Teams are global: the page opens with no project, so the entry is always there.
+      { id: 'teams', group: actions, label: t('shell:palette.teams'), keywords: 'team teams ekip takım', run: () => openTeams() },
     ];
 
     const settings = t('shell:palette.groupSettings');

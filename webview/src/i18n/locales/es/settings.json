@@ -940,21 +940,8 @@
     "changed": "Cambiada {{date}}"
   },
   "teams": {
-    "title": "Plantillas de equipo",
-    "description": "Agentes, tareas a la vez y un esqueleto de plan para elegir en el menú de adjuntos de un mensaje. Una plantilla no concede nada.",
-    "empty": "Aún no hay plantillas de equipo.",
-    "name": "Nombre",
-    "descriptionLabel": "Descripción",
-    "delete": "Eliminar",
-    "agents": "Agentes",
-    "noAgents": "No hay agentes activados. El agente general hace el trabajo.",
-    "agentOff": "desactivado",
-    "parallel": "Tareas a la vez",
-    "parallelDefault": "Subagentes a la vez",
-    "skeleton": "Pasos en el esqueleto del plan: {{count}}",
-    "noSkeleton": "Sin esqueleto de plan. Guarda uno desde una tarjeta de plan.",
-    "removeSkeleton": "Quitar el esqueleto del plan",
-    "newName": "Equipo nuevo",
-    "add": "Añadir una plantilla de equipo"
+    "title": "Equipos",
+    "description": "Los equipos fijan los agentes y los pasos de un trabajo. Se crean y editan en la página Equipos.",
+    "open": "Abrir Equipos"
   }
 }

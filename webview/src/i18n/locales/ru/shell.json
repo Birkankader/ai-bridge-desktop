@@ -20,6 +20,7 @@
     "scheduled": "Запланированные сообщения",
     "backgroundTasks": "Фоновые задачи",
     "mcpServers": "MCP-серверы",
+    "teams": "Команды",
     "tasksRunning": "Выполняется: {{count}}",
     "tasksDone": "Завершено: {{count}}",
     "resize": "Изменить ширину списка чатов",
@@ -102,6 +103,7 @@
     "groupPanels": "Панель",
     "groupModes": "Режим",
     "groupCommands": "Команда",
-    "groupChats": "Чат"
+    "groupChats": "Чат",
+    "teams": "Команды"
   }
 }

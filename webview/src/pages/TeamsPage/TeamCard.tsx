@@ -1,0 +1,96 @@
+import { useRef, useState } from 'react';
+import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
+import { RailMenu } from '@/components/AppShell/RailMenu';
+import { useTranslation } from '@/i18n';
+import type { NativeTeamTemplate } from '@/shared';
+import { primaryButton, quietButton } from './styles';
+
+interface Props {
+  template: NativeTeamTemplate;
+  /** The agents that are on now; one the team names that is not here is struck through. */
+  enabled: string[];
+  busy: boolean;
+  onEdit: () => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
+  /** Absent hides the button: a team is started from a chat that can take it. */
+  onStart?: (template: NativeTeamTemplate) => void;
+}
+
+/** One team on the list: what it is made of at a glance, and what can be done with it. */
+export function TeamCard({ template, enabled, busy, onEdit, onDuplicate, onDelete, onStart }: Props) {
+  const { t } = useTranslation('teams');
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const steps = template.plan?.steps.length ?? 0;
+  const toggle = () => {
+    if (menu) { setMenu(null); return; }
+    const box = trigger.current?.getBoundingClientRect();
+    setMenu({ x: box?.right ?? 0, y: box?.bottom ?? 0 });
+  };
+  return (
+    <li data-team={template.id} className="space-y-2 rounded-[10px] border border-border-default bg-surface-raised p-3">
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <h2 title={template.name} className="m-0 truncate text-[1.0769rem] font-semibold text-text-primary">{template.name}</h2>
+          {template.description && (
+            <p title={template.description} className="m-0 mt-0.5 line-clamp-2 text-sm text-text-secondary">{template.description}</p>
+          )}
+        </div>
+        <button
+          ref={trigger}
+          type="button"
+          disabled={busy}
+          onClick={toggle}
+          aria-haspopup="menu"
+          aria-expanded={menu !== null}
+          aria-label={t('card.more', { name: template.name })}
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-text-secondary hover:bg-surface-hover disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus [&>svg]:h-5 [&>svg]:w-5"
+        >
+          <EllipsisVerticalIcon aria-hidden="true" />
+        </button>
+      </div>
+      <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0" aria-label={t('card.agents')}>
+        {template.agents.length === 0
+          ? <li className="text-xs text-text-secondary">{t('card.generalOnly')}</li>
+          : template.agents.map(agent => {
+            const off = !enabled.includes(agent);
+            return (
+              <li
+                key={agent}
+                title={agent}
+                className={`max-w-full truncate rounded-full bg-surface-hover px-2 py-0.5 text-xs ${off ? 'text-text-tertiary' : 'text-text-primary'}`}
+              >
+                <span dir="ltr" className={`font-mono ${off ? 'line-through' : ''}`}>{agent}</span>
+                {off && <span className="ms-1 text-state-warning-fg">{t('card.agentOff')}</span>}
+              </li>
+            );
+          })}
+      </ul>
+      <p className="m-0 text-xs text-text-secondary">
+        {steps > 0 ? t('card.steps', { count: steps }) : t('card.noSteps')}
+        {template.maxParallel !== undefined && <> · {t('card.parallel', { count: template.maxParallel })}</>}
+      </p>
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        {onStart && (
+          <button type="button" disabled={busy} onClick={() => onStart(template)} className={primaryButton}>{t('card.start')}</button>
+        )}
+        <button type="button" disabled={busy} onClick={onEdit} className={quietButton}>{t('card.edit')}</button>
+      </div>
+      {menu && (
+        <RailMenu
+          x={menu.x}
+          y={menu.y}
+          align="end"
+          label={t('card.more', { name: template.name })}
+          trigger={trigger}
+          onClose={() => setMenu(null)}
+          items={[
+            { id: 'duplicate', label: t('card.duplicate'), onSelect: () => { setMenu(null); onDuplicate(); } },
+            { id: 'delete', label: t('card.delete'), danger: true, onSelect: () => { setMenu(null); onDelete(); } },
+          ]}
+        />
+      )}
+    </li>
+  );
+}

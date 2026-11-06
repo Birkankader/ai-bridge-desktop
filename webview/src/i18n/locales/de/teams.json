@@ -1,0 +1,51 @@
+{
+  "title": "Teams",
+  "intro": "Ein Team legt fest, welche deiner Agenten eine Aufgabe übernehmen, wie viele gleichzeitig arbeiten und welchen Schritten sie üblicherweise folgen. Es ändert, wer die Arbeit macht, nie was sie dürfen: Jede Freigabe gilt weiterhin.",
+  "new": "Neues Team",
+  "newName": "Neues Team",
+  "copyName": "{{name}} Kopie",
+  "loading": "Teams werden geladen ...",
+  "empty": {
+    "title": "Noch keine Teams",
+    "hint": "Oder speichere eines über eine Plankarte in einem integrierten Chat."
+  },
+  "card": {
+    "more": "Weitere Aktionen für {{name}}",
+    "agents": "Agenten",
+    "generalOnly": "Nur der allgemeine Agent",
+    "agentOff": "aus",
+    "steps_one": "{{count}} Schritt",
+    "steps_other": "{{count}} Schritte",
+    "noSteps": "Keine Schritte",
+    "parallel": "bis zu {{count}} gleichzeitig",
+    "edit": "Bearbeiten",
+    "start": "Chat starten",
+    "duplicate": "Duplizieren",
+    "delete": "Löschen"
+  },
+  "delete": {
+    "title": "Das Team {{name}} löschen?",
+    "message": "Das Team wird von diesem Computer entfernt. Chats, die es schon genutzt haben, behalten ihre Kopie.",
+    "confirm": "Löschen"
+  },
+  "editor": {
+    "back": "Zurück zu den Teams",
+    "missing": "Dieses Team gibt es nicht mehr.",
+    "name": "Name",
+    "description": "Beschreibung",
+    "agents": "Agenten",
+    "agentOff": "aus",
+    "noAgents": "Keine Agenten sind aktiviert. Der allgemeine Agent erledigt die Arbeit.",
+    "generalAlways": "Der allgemeine Agent steht immer zur Verfügung.",
+    "parallel": "Aufgaben gleichzeitig",
+    "parallelDefault": "Wie in den Einstellungen ({{count}})",
+    "steps": "Schritte",
+    "noSteps": "Noch keine Schritte",
+    "noStepsHint": "Schritte sind die Aufgaben, die der Hauptagent in einem Plan zur Freigabe vorschlägt.",
+    "addSteps": "Schritte hinzufügen",
+    "removeSteps": "Alle Schritte entfernen",
+    "saveSteps": "Schritte speichern",
+    "stepsSaved": "Schritte gespeichert.",
+    "goalHint": "Der Hauptagent formuliert das Ziel passend zu deiner Nachricht um."
+  }
+}

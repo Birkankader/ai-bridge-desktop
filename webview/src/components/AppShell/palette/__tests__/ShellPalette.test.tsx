@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   commandAction: vi.fn(),
   disabledAction: vi.fn(),
   openSettingsAt: vi.fn(),
+  openTeams: vi.fn(),
   togglePanel: vi.fn(),
   requestChatExport: vi.fn(),
   switchSession: vi.fn(),
@@ -53,6 +54,7 @@ vi.mock('@/contexts/SessionContext', () => ({
   }),
 }));
 vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt: mocks.openSettingsAt }));
+vi.mock('@/utils/openTeams', () => ({ openTeams: mocks.openTeams }));
 vi.mock('@/pages/ChatPage/panels/panelState', () => ({ togglePanel: mocks.togglePanel }));
 vi.mock('@/pages/ChatPage/exportChat', () => ({ requestChatExport: mocks.requestChatExport }));
 
@@ -113,6 +115,14 @@ describe('fuzzy matching', () => {
 });
 
 describe('the command palette', () => {
+  it('has a Teams entry that is there with no project, is found by team, and opens the Teams page', () => {
+    open('/');
+    expect(options().some(text => text.startsWith('Teams'))).toBe(true);
+    pick('team', 'Teams');
+    expect(mocks.openTeams).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
   it('opens on its key, closes on it again, and stays shut over another dialog', () => {
     render(<MemoryRouter><ShellPalette /></MemoryRouter>);
     expect(screen.queryByRole('combobox')).toBeNull();

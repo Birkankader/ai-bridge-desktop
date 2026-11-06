@@ -403,6 +403,7 @@
       "templateSave": "Speichern",
       "templateCancel": "Abbrechen",
       "templateSaved": "Als Teamvorlage {{name}} gespeichert.",
+      "openInTeams": "In Teams öffnen",
       "overlap": "Die Schritte {{first}} und {{second}} können dieselben Dateien gleichzeitig ändern; ihre Ergebnisse werden danach zusammengeführt.",
       "invalid": "Dieser Plan kann so nicht laufen: {{error}}",
       "approve": "Freigeben und ausführen",
