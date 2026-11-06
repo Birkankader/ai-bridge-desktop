@@ -69,21 +69,26 @@ export function TaskSummary({ task, now, alerts = true }: { task: NativeTask; no
   </div>;
 }
 
-/** Inline root card and persistent composer action share the same live state; both open the task board. */
+/**
+ * Inline root card and persistent composer action share the same live state; both open the task board.
+ * It is drawn only while a delegated task is still at work and counts only those: the context keeps
+ * the last run's group after it ends so the board can still inspect it, and a card counting that
+ * group stayed under the chat with its finished and failed tasks. Every run, the latest included,
+ * stays reachable on the board (the top bar's button) once nothing runs.
+ */
 export function NativeDelegationCard() {
   const native = useNativeTasks();
   const { currentSessionId } = useSessionContext();
   const openPanel = () => setBoardOpen(true, currentSessionId);
   const { t } = useTranslation('chat');
   const runs = useNativeTaskRuns(native?.group ?? null);
-  if (!native || (!native.group && !runs.length)) return null;
+  const group = native?.group;
+  if (!native || !group || native.runningCount === 0) return null;
   return <section className="mx-4 my-3 rounded-lg border border-border-default p-3 text-sm">
-    {native.group && <>
-      <button type="button" onClick={() => { native.inspectRun(null); openPanel(); }} className="font-semibold text-text-link">{t('delegation.title')} · {native.group.tasks.length}</button>
-      <p className="mt-1 text-xs text-text-secondary">{native.group.status === 'waiting' ? t('delegation.waitingParent') : t(`delegation.groupStatus.${native.group.status}`)}</p>
-      <p className="text-xs text-text-secondary">{t('delegation.groupBudget', { requests: native.group.consumed.childRequests, tools: native.group.consumed.childToolCalls })}</p>
-    </>}
-    {runs.filter(run => run.runId !== native.group?.rootRunId).map(run => <button type="button" key={run.runId} onClick={() => { native.inspectRun(run.runId); openPanel(); }} className="mt-2 block text-start text-xs text-text-link underline">
+    <button type="button" onClick={() => { native.inspectRun(null); openPanel(); }} className="font-semibold text-text-link">{t('delegation.title')} · {native.runningCount}</button>
+    <p className="mt-1 text-xs text-text-secondary">{group.status === 'waiting' ? t('delegation.waitingParent') : t(`delegation.groupStatus.${group.status}`)}</p>
+    <p className="text-xs text-text-secondary">{t('delegation.groupBudget', { requests: group.consumed.childRequests, tools: group.consumed.childToolCalls })}</p>
+    {runs.filter(run => run.runId !== group.rootRunId).map(run => <button type="button" key={run.runId} onClick={() => { native.inspectRun(run.runId); openPanel(); }} className="mt-2 block text-start text-xs text-text-link underline">
       {t('delegation.historicalRun', { id: run.runId.slice(0, 8), count: run.count, date: run.createdAt ? new Date(run.createdAt).toLocaleString() : '' })}
     </button>)}
   </section>;

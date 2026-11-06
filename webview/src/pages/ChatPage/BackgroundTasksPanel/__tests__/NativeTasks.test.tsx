@@ -59,6 +59,27 @@ describe('native Background tasks surfaces', () => {
     expect(screen.getAllByText('Legacy shared workspace').length).toBeGreaterThan(0);
     expect(mocks.send.mock.calls.some(([type]) => type === MessageType.GET_NATIVE_TASK_CHANGES)).toBe(false);
   });
+  it('counts only the tasks still at work on the inline card and removes it once none runs', async () => {
+    const running = (overrides: Partial<NativeTask>) => nativeTask({ status: 'running', pendingPermission: undefined, ...overrides });
+    const first = running({});
+    const second = running({ taskId: 'child-task-2', childSessionId: 'child-session-2', childRunId: 'child-run-2', title: 'Inspect lexer' });
+    group = nativeGroup({ status: 'running', tasks: [first, second] });
+    render(<Harness panel={false} />); await flush();
+    expect(screen.getByRole('button', { name: 'Delegated tasks · 2' })).toBeVisible();
+    const emit = async (seq: number, event: Parameters<typeof nativeEnvelope>[1]) => {
+      await act(async () => { for (const listener of mocks.listeners.get(MessageType.ENGINE_EVENT) ?? []) listener({ payload: nativeEnvelope(seq, event) }); });
+    };
+    // A failed child is no longer at work, though the group still holds it.
+    const failed = { ...first, status: 'failed' as const, error: 'Provider refused the request' };
+    group = nativeGroup({ revision: 6, status: 'running', tasks: [failed, second] });
+    await emit(6, { type: 'delegation_task_updated', task: failed });
+    expect(screen.getByRole('button', { name: 'Delegated tasks · 1' })).toBeVisible();
+    // The run ends: the context keeps its group for the board, and the card goes away.
+    group = nativeGroup({ revision: 7, status: 'completed', tasks: [failed, { ...second, status: 'completed' }] });
+    await emit(7, { type: 'delegation_finished', group });
+    await flush();
+    expect(screen.queryByRole('button', { name: /Delegated tasks/ })).not.toBeInTheDocument();
+  });
   it('reviews paged child changes independently of a missing live worktree and opens only verified saved folder targets', async () => {
     group = nativeGroup({ tasks: [isolatedTask()] });
     const file = { fileId: 'file-1', path: 'src/é.txt', change: 'modified' as const,
