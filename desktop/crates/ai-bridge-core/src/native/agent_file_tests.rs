@@ -176,6 +176,10 @@ async fn a_child_runs_with_the_instructions_and_tools_of_the_agent_its_parent_na
     assert_eq!(accepted["event"]["task"]["agent"], "reviewer");
     // The file's flag makes the task read-only though the launch did not ask for it.
     assert_eq!(accepted["event"]["task"]["readOnly"], true);
+    // The rail's child row names the agent too, so it can draw that agent's mark.
+    let rows = rig.services.native.child_sessions(&cwd, session).unwrap();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0]["agent"], "reviewer");
     let notices = records
         .iter()
         .filter(|record| record["event"]["type"] == "hook_notice")

@@ -17,6 +17,8 @@ export interface ChildSessionRow {
   rootRunId?: string;
   childRunId?: string;
   readOnly?: boolean;
+  /** The user's agent that runs a built-in child; null or absent for the general agent. */
+  agent?: string | null;
   /** Claude Code subagent. */
   agentId?: string;
   agentType?: string;

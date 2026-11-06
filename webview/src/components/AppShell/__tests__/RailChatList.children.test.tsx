@@ -99,6 +99,23 @@ describe('child chats in the rail', () => {
     expect(develop.getAttribute('aria-current')).toBe('page');
   });
 
+  it('draws the mark of the user\'s agent that runs a child, and none for the general agent', async () => {
+    bridge.send.mockImplementation(async (type: string) => (
+      type === MessageType.GET_CHILD_SESSIONS
+        ? { sessions: [{ ...rows[0], agent: 'postgis-specialist' }, rows[1]] }
+        : {}
+    ));
+    renderList();
+    const develop = await screen.findByRole('button', { name: /Develop/ });
+    const mark = develop.querySelector('[data-identity-mark="agent"]');
+    expect(mark).not.toBeNull();
+    expect(mark?.getAttribute('aria-hidden')).toBe('true');
+    expect(develop.getAttribute('title')).toBe('Develop · postgis-specialist');
+    expect(develop.textContent).toBe('Develop');
+    const test = screen.getByRole('button', { name: /^Test/ });
+    expect(test.querySelector('[data-identity-mark]')).toBeNull();
+  });
+
   it('draws no children where the list was not given them', () => {
     renderList({ children: undefined });
     expect(bridge.send).not.toHaveBeenCalled();

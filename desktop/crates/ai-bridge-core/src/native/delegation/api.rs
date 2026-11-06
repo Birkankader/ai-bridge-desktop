@@ -573,6 +573,9 @@ impl NativeRuntime {
                 "rootRunId": task["rootRunId"],
                 "childRunId": task["childRunId"],
                 "readOnly": task["readOnly"],
+                // The user's agent that runs it, so the rail can draw that agent's mark; null for
+                // the general agent.
+                "agent": task["agent"],
             })
         };
         let mut rows: Vec<Value> = Vec::new();
