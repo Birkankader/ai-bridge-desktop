@@ -38,7 +38,7 @@
     "childrenUsage": "Children usage",
     "totalUsage": "Combined usage",
     "waitingParent": "Parent is waiting for children; it holds no execution slot.",
-    "groupBudget": "Children: {{requests}}/32 requests · {{tools}}/128 tool calls",
+    "groupBudget": "Children: {{requests}} requests · {{tools}} tool calls",
     "reviewRequests": "Review child requests ({{count}})",
     "cancelChild": "Cancel this child",
     "stopAll": "Stop response and all children",

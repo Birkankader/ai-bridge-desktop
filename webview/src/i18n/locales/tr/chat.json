@@ -38,7 +38,7 @@
     "childrenUsage": "Alt görevler kullanımı",
     "totalUsage": "Birleşik kullanım",
     "waitingParent": "Üst görev alt görevleri bekliyor; yürütme yuvası kullanmıyor.",
-    "groupBudget": "Alt görevler: {{requests}}/32 istek · {{tools}}/128 araç çağrısı",
+    "groupBudget": "Alt görevler: {{requests}} istek · {{tools}} araç çağrısı",
     "reviewRequests": "Alt görev isteklerini incele ({{count}})",
     "cancelChild": "Bu alt görevi iptal et",
     "stopAll": "Yanıtı ve tüm alt görevleri durdur",
