@@ -141,6 +141,17 @@ describe('TaskPlanCard', () => {
     expect(onReject).not.toHaveBeenCalled();
   });
 
+  it('shows a refused save without the step prefix of the core', async () => {
+    bridge.request.mockRejectedValue(new Error('[step b] Step b needs a title.'));
+    render(<TaskPlanCard permission={permission()} onApprove={vi.fn()} onReject={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save as team template' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Template name' }), { target: { value: 'Map team' } });
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Template name' }), { key: 'Enter' });
+    await act(async () => {});
+    const alert = document.querySelector('[data-plan-template] [role="alert"]') as HTMLElement;
+    expect(alert).toHaveTextContent(/^Step b needs a title\.$/);
+  });
+
   it('offers to open the saved team in Teams', async () => {
     bridge.request.mockResolvedValue({ template: { id: 'team-9' }, templates: [] });
     const opened = vi.fn();

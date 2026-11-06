@@ -254,7 +254,9 @@ export function TeamHint({ team }: { team: TeamAttachment }) {
     void (async () => {
       try {
         const answer = await send<NativeTeamTemplateList>(MessageType.GET_NATIVE_TEAM_TEMPLATES, {});
-        if (current) setSteps(answer.templates.find(template => template.id === id)?.plan?.steps.length ?? 0);
+        // A team that is gone says nothing: the send is refused, and a line about it would promise a plan.
+        const found = answer.templates.find(template => template.id === id);
+        if (current) setSteps(found ? found.plan?.steps.length ?? 0 : null);
       } catch {
         // The line is a courtesy; without the team it says the plainer thing.
         if (current) setSteps(0);

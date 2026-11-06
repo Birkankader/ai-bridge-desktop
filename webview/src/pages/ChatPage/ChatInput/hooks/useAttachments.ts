@@ -115,7 +115,12 @@ export function useAttachments({ enabled = true, imagesEnabled = true }: { enabl
   }, []);
 
   const restoreAttachments = useCallback((restored: Attachment[]) => {
-    setAttachments((prev) => [...restored, ...prev]);
+    // A message carries one team, and the one picked after the draft was saved is the newer choice.
+    setAttachments((prev) => {
+      const teams = restored.filter(isTeamAttachment);
+      const keptTeam = prev.some(isTeamAttachment) ? undefined : teams[teams.length - 1];
+      return [...restored.filter((att) => !isTeamAttachment(att) || att === keptTeam), ...prev];
+    });
   }, []);
 
   const handlePaste = useCallback(async (e: React.ClipboardEvent<HTMLElement>) => {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { QueueListIcon, UserGroupIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import { getBridgeClient } from '@/api/bridge/BridgeClient';
-import { MessageType, type NativeTaskPlan, type NativeTaskPlanWarning, type NativeTeamTemplateSaved } from '@/shared';
+import { MessageType, parseTeamStepError, type NativeTaskPlan, type NativeTaskPlanWarning, type NativeTeamTemplateSaved } from '@/shared';
 import { openTeams } from '@/utils/openTeams';
 import { TaskPlanStepsEditor, copyPlan, type PlanAgent } from '@/components/TaskPlanSteps';
 import { ApprovalPanel } from '../ApprovalPanel';
@@ -85,7 +85,7 @@ function SaveAsTemplate({ plan }: { plan: NativeTaskPlan }) {
           </button>
         </p>
       )}
-      {result.error && <p role="alert" className="m-0 text-xs text-state-error-fg">{result.error}</p>}
+      {result.error && <p role="alert" className="m-0 text-xs text-state-error-fg">{parseTeamStepError(result.error).message}</p>}
     </div>
   );
 }

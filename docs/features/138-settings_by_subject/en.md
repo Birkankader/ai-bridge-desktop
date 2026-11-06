@@ -12,7 +12,7 @@ monitor have a page of their own, so Agents & models is about the agent and its 
 | **Agents & models** | Default agent for new chats, then one agent at a time: profiles, connection, model capabilities, execution, advanced request options, formatter, web search |
 | **Chat** | Response language, send key, file checkpointing, `.gitignore` in the @ list, `fileSuggestion`, history pages, generated chat titles, and the notification sound |
 | **Permissions** | Default mode, command sandbox (Windows), computer use and full control, web page tools, and command rules with denied commands |
-| **Commands & skills** | Your commands, skills, agents and team templates |
+| **Commands & skills** | Your commands, skills and agents, and an **Open Teams** link to the [Teams page](../133-team_templates/en.md), where team templates are made and edited |
 | **Plugins & hooks** | Plugins and hooks |
 | **MCP servers** | The MCP server list |
 | **Keyboard shortcuts** | Every key the app has, to rebind or reset |

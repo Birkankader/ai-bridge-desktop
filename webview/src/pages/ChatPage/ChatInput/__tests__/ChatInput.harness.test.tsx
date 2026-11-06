@@ -5,7 +5,8 @@
  * above the composer when the window is a workspace's.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { useSyncExternalStore } from 'react';
+import { act, cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createTestQueryClient } from '@/hooks/queries/__tests__/testQueryClient';
 import { SettingsProvider } from '@/contexts/SettingsContext';
@@ -17,6 +18,7 @@ import { SessionState } from '@/types';
 import { buildProjects } from '@/workspaces/projectTags';
 import { ChatInput } from '../index';
 import { LARGE_PASTE_CHARACTERS } from '../hooks/useLargePaste';
+import { resetDraftAttachmentsForTests } from '../draftAttachments';
 import { clearPendingTeam, setPendingTeam, takePendingTeam } from '../composerEvents';
 
 const SENTENCE = "Linked projects are used only with Claude Code and the built-in agent; this chat's agent works in the main project alone.";
@@ -29,7 +31,13 @@ const mocks = vi.hoisted(() => ({
   provider: null as null | Record<string, unknown>,
   nativeModel: null as null | { profileId: string; imageInput: boolean },
   nativeModelChoice: null as null | { profileId: string; model: string },
+  /** The chat the composer is on: an id, or null for a new chat. Moving it re-renders the composer, as a route change does. */
+  session: { id: 'session' as string | null, listeners: new Set<() => void>() },
 }));
+const moveToChat = (id: string | null) => act(() => {
+  mocks.session.id = id;
+  mocks.session.listeners.forEach(listener => listener());
+});
 /** The active profile `on` has images as asked; `off` never does. */
 const provider = (imageInput: boolean) => ({
   activeProfileId: 'on',
@@ -38,7 +46,12 @@ const provider = (imageInput: boolean) => ({
 vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ send: mocks.send, subscribe: mocks.subscribe, isConnected: true }) }));
 vi.mock('@/contexts/WorkingDirContext', () => ({ useWorkingDir: () => ({ workingDirectory: '/work/ai-bridge' }) }));
 vi.mock('@/contexts/SessionContext', () => ({ useSessionContext: () => ({
-  workingDirectory: '/work/ai-bridge', currentSessionId: 'session', sessionState: SessionState.Idle,
+  workingDirectory: '/work/ai-bridge',
+  currentSessionId: useSyncExternalStore(
+    (listener) => { mocks.session.listeners.add(listener); return () => { mocks.session.listeners.delete(listener); }; },
+    () => mocks.session.id,
+  ),
+  sessionState: SessionState.Idle,
   inputMode: 'ask_before_edit', availableModes: ['ask_before_edit'], cycleInputMode: mocks.noop, setInputMode: mocks.noop,
 }) }));
 vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => ({
@@ -100,6 +113,7 @@ const lastMention = () => mocks.mentionParams[mocks.mentionParams.length - 1];
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.session.id = 'session';
   mocks.mentionParams.length = 0;
   mocks.mentionActive = false;
   mocks.workspaces = null;
@@ -259,7 +273,9 @@ describe('the team of a message', () => {
   const answerTeams = (template: Record<string, unknown> = GIS) => mocks.send.mockImplementation(async (type: string) =>
     type === MessageType.GET_NATIVE_TEAM_TEMPLATES ? { templates: [template] } : { status: 'ok' });
 
-  beforeEach(() => clearPendingTeam());
+  const PICKED = 'Team: GIS review. Change or remove.';
+  // A pick waits for the composer of a new chat; a chat that exists is not one.
+  beforeEach(() => { clearPendingTeam(); resetDraftAttachmentsForTests(); mocks.session.id = null; });
 
   it('has a picker in a built-in chat and none in a chat on another agent', () => {
     mount('native');
@@ -273,12 +289,46 @@ describe('the team of a message', () => {
     answerTeams();
     setPendingTeam({ id: 't1', name: 'GIS review' });
     mount('native');
-    expect(screen.getByRole('button', { name: 'Team: GIS review. Change or remove.' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: PICKED })).toBeInTheDocument();
     expect(await screen.findByText("The lead agent will propose a plan from GIS review's steps for you to approve.")).toBeInTheDocument();
     expect(takePendingTeam()).toBeNull();
     cleanup();
     mount('native');
+    expect(await screen.findByRole('button', { name: 'Choose a team' })).toBeInTheDocument();
+  });
+
+  it('takes a pick made from inside a chat once the same composer is on a new chat, and not before', async () => {
+    answerTeams();
+    mocks.session.id = 'session';
+    mount('native');
+    await act(async () => {});
+    // The palette stores the pick, then resets the chat; the composer is not remounted.
+    setPendingTeam({ id: 't1', name: 'GIS review' });
+    await act(async () => {});
     expect(screen.getByRole('button', { name: 'Choose a team' })).toBeInTheDocument();
+    moveToChat(null);
+    expect(await screen.findByRole('button', { name: PICKED })).toBeInTheDocument();
+    expect(takePendingTeam()).toBeNull();
+  });
+
+  it('never puts a pick on a chat that already exists', async () => {
+    answerTeams();
+    mocks.session.id = 'session';
+    setPendingTeam({ id: 't1', name: 'GIS review' });
+    mount('native');
+    moveToChat('another');
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: 'Choose a team' })).toBeInTheDocument();
+    expect(takePendingTeam()).toEqual({ id: 't1', name: 'GIS review' });
+  });
+
+  it('takes a pick made while the new chat composer is already on screen', async () => {
+    answerTeams();
+    mount('native');
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: 'Choose a team' })).toBeInTheDocument();
+    setPendingTeam({ id: 't1', name: 'GIS review' });
+    expect(await screen.findByRole('button', { name: PICKED })).toBeInTheDocument();
   });
 
   it('says the plainer thing for a team without steps', async () => {
@@ -288,9 +338,20 @@ describe('the team of a message', () => {
     expect(await screen.findByText("The lead agent will use GIS review's agents if the work splits.")).toBeInTheDocument();
   });
 
-  it('leaves a pick alone in a chat that is not on the built-in agent', () => {
+  it('says nothing for a picked team that no longer exists', async () => {
+    answerTeams();
+    setPendingTeam({ id: 'gone', name: 'Old team' });
+    mount('native');
+    expect(await screen.findByRole('button', { name: 'Team: Old team. Change or remove.' })).toBeInTheDocument();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledWith(MessageType.GET_NATIVE_TEAM_TEMPLATES, {}));
+    await act(async () => {});
+    expect(document.querySelector('[data-team-hint]')).toBeNull();
+  });
+
+  it('leaves a pick alone in a chat that is not on the built-in agent', async () => {
     setPendingTeam({ id: 't1', name: 'GIS review' });
     mount('claude');
+    await act(async () => {});
     expect(screen.queryByRole('button', { name: /GIS review/ })).toBeNull();
     // It was not spent by the chat that cannot use it.
     expect(takePendingTeam()).toEqual({ id: 't1', name: 'GIS review' });

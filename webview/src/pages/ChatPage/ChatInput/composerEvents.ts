@@ -53,12 +53,16 @@ export const PENDING_TEAM_TTL_MS = 15_000;
 
 let pendingTeam: { team: PendingTeam; at: number } | null = null;
 
+/** Fired on the window when a pick is stored, so a new-chat composer that is already mounted takes it at once. */
+export const PENDING_TEAM_EVENT = 'composer:pending-team';
+
 /**
  * Remembers the team the next built-in chat starts with. A window event fired before the new chat
  * mounts its composer would be lost, so the pick waits here until the composer takes it.
  */
 export function setPendingTeam(team: PendingTeam): void {
   pendingTeam = { team, at: Date.now() };
+  window.dispatchEvent(new CustomEvent(PENDING_TEAM_EVENT));
 }
 
 /** Reads and clears the pending pick; once, and only while it is fresh. */

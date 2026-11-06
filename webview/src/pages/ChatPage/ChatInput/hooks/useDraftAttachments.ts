@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Attachment } from '@/types/attachment';
 import { draftKeyOf } from '@/utils/chatDraft';
 import { loadDraftAttachments, saveDraftAttachments } from '../draftAttachments';
@@ -26,12 +26,15 @@ export function useDraftAttachments({
   attachments,
   restoreAttachments,
   clearAttachments,
-}: Params): void {
+}: Params): { loadedKey: string | null } {
   const draftKey = draftKeyOf(sessionId, workingDirectory);
   const previous = useRef<{ key: string; sessionId: string | null } | null>(null);
   // The draft whose chips are on screen. Null while they load: saving then would write
   // an empty list, or the last chat's, over this draft's.
   const shown = useRef<string | null>(null);
+  // The same, as state: the draft whose saved chips are on screen, or null while they load. A caller
+  // that adds a chip of its own waits for its draft's key here, so the load cannot replace it.
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
 
   useEffect(() => {
     const was = previous.current;
@@ -40,15 +43,18 @@ export function useDraftAttachments({
     if (was && was.sessionId === null && sessionId && isNewlyCreatedSession?.(sessionId)) {
       saveDraftAttachments(was.key, []);
       shown.current = draftKey;
+      setLoadedKey(draftKey);
       return;
     }
     shown.current = null;
+    setLoadedKey(null);
     if (was) clearAttachments();
     let live = true;
     void loadDraftAttachments(draftKey).then((loaded) => {
       if (!live) return;
       shown.current = draftKey;
       restoreAttachments(loaded);
+      setLoadedKey(draftKey);
     });
     return () => {
       live = false;
@@ -62,4 +68,6 @@ export function useDraftAttachments({
   useEffect(() => {
     if (shown.current === draftKey) saveDraftAttachments(draftKey, attachments);
   }, [attachments, draftKey]);
+
+  return { loadedKey };
 }

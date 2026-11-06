@@ -8,6 +8,9 @@ import {
   FileAttachment,
   FolderAttachment,
   ImageAttachment,
+  TeamAttachment,
+  isTeamAttachment,
+  type Attachment,
 } from '@/types';
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -369,5 +372,27 @@ describe('useAttachments - language', () => {
 
     await run(() => result.current.addImageAttachment(fileClaiming(ATTACHMENT_LIMITS.MAX_FILE_SIZE * 2)));
     expect(result.current.error).toMatch(/^Dosya çok büyük/);
+  });
+});
+
+describe('useAttachments - restoring a draft', () => {
+  const teamIds = (list: Attachment[]) => list.filter(isTeamAttachment).map(team => team.templateId);
+
+  it('keeps the team picked meanwhile over the one the draft had, so a message never carries two', () => {
+    const { result } = renderHook(() => useAttachments());
+    act(() => result.current.addTeamAttachment('picked', 'Picked'));
+    act(() => result.current.restoreAttachments([
+      new TeamAttachment({ templateId: 'draft', name: 'Draft team' }),
+      new FileAttachment({ fileName: 'a.ts', absolutePath: '/a.ts' }),
+    ]));
+    expect(teamIds(result.current.attachments)).toEqual(['picked']);
+    // The draft's other chips still come back.
+    expect(result.current.attachments.some(att => att instanceof FileAttachment)).toBe(true);
+  });
+
+  it('brings the team of the draft back when nothing else was picked', () => {
+    const { result } = renderHook(() => useAttachments());
+    act(() => result.current.restoreAttachments([new TeamAttachment({ templateId: 'draft', name: 'Draft team' })]));
+    expect(teamIds(result.current.attachments)).toEqual(['draft']);
   });
 });

@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { ArrowLeftIcon } from '@heroicons/react/24/outline';
 import { useSettingsOrNull } from '@/contexts/SettingsContext';
 import { useTranslation } from '@/i18n';
-import { MessageType, type NativeTeamTemplate } from '@/shared';
+import type { NativeTeamTemplate } from '@/shared';
 import { DEFAULT_SETTINGS, SettingKey } from '@/types/settings';
 import { TeamSteps } from './TeamSteps';
 import { MOST_AT_ONCE } from './teamNames';
-import type { TeamTemplates } from './useTeamTemplates';
+import type { TeamPatch, TeamTemplates } from './useTeamTemplates';
 import { field, fieldLabel, quietButton } from './styles';
 
 /** The number of tasks Settings lets work at once, the default the page names when a team sets none. */
@@ -27,12 +27,12 @@ export function TeamEditor({ template, teams, onBack }: {
   onBack: () => void;
 }) {
   const { t } = useTranslation('teams');
-  const { enabled, agents: known, busy } = teams;
+  const { enabled, agents: known } = teams;
   const atOnce = useSettingsAtOnce();
   const [name, setName] = useState(template.name);
   const [description, setDescription] = useState(template.description);
-  const update = async (patch: Partial<NativeTeamTemplate>) => {
-    const result = await teams.run(MessageType.UPDATE_NATIVE_TEAM_TEMPLATE, { ...template, ...patch });
+  const update = async (patch: TeamPatch) => {
+    const result = await teams.update(template.id, patch);
     // Back to what is saved when the core did not take it.
     if (result.error !== undefined) {
       setName(template.name);
@@ -58,7 +58,6 @@ export function TeamEditor({ template, teams, onBack }: {
           {t('editor.name')}
           <input
             value={name}
-            disabled={busy}
             title={name}
             onChange={(event) => setName(event.target.value)}
             onBlur={() => { if (name.trim() !== template.name) void update({ name }); }}
@@ -70,7 +69,6 @@ export function TeamEditor({ template, teams, onBack }: {
           <textarea
             rows={2}
             value={description}
-            disabled={busy}
             onChange={(event) => setDescription(event.target.value)}
             onBlur={() => { if (description.trim() !== template.description) void update({ description }); }}
             className={`${field} mt-1 resize-y`}
@@ -86,13 +84,16 @@ export function TeamEditor({ template, teams, onBack }: {
               <label key={agent} className="flex min-w-0 items-center gap-1.5 text-sm text-text-primary">
                 <input
                   type="checkbox"
-                  disabled={busy}
                   checked={template.agents.includes(agent)}
-                  onChange={(event) => { void update({
-                    agents: event.target.checked
-                      ? [...template.agents, agent]
-                      : template.agents.filter(other => other !== agent),
-                  }); }}
+                  onChange={(event) => {
+                    // Read now: the box goes back to what is saved before the queued save runs.
+                    const checked = event.target.checked;
+                    void update(current => ({
+                      agents: checked
+                        ? [...current.agents.filter(other => other !== agent), agent]
+                        : current.agents.filter(other => other !== agent),
+                    }));
+                  }}
                 />
                 <span dir="ltr" title={agent} className="truncate font-mono text-[0.8846rem]">{agent}</span>
                 {!enabled.includes(agent) && <span className="shrink-0 text-xs text-state-warning-fg">{t('editor.agentOff')}</span>}
@@ -105,7 +106,6 @@ export function TeamEditor({ template, teams, onBack }: {
         {t('editor.parallel')}
         <select
           value={template.maxParallel ?? ''}
-          disabled={busy}
           onChange={(event) => { void update({ maxParallel: event.target.value ? Number(event.target.value) : undefined }); }}
           className={`${field} w-auto`}
         >

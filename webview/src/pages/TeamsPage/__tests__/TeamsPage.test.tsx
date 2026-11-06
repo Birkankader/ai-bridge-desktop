@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { MessageType, type NativeTaskPlan, type NativeTeamTemplate } from '@/shared';
 
@@ -35,6 +35,9 @@ let store: NativeTeamTemplate[] = [];
 let notice: string | undefined;
 let refuse: string | undefined;
 let nextId = 1;
+/** What the core does to a team it saves (it trims, reorders keys, forces read-only), and a gate to hold a save. */
+let normalise: ((saved: NativeTeamTemplate) => NativeTeamTemplate) | undefined;
+let hold: Promise<void> | undefined;
 
 beforeEach(() => {
   starting.block = null;
@@ -44,6 +47,8 @@ beforeEach(() => {
   notice = undefined;
   refuse = undefined;
   nextId = 1;
+  normalise = undefined;
+  hold = undefined;
   bridge.send.mockReset();
   bridge.send.mockImplementation(async (type: string, payload: Record<string, unknown>) => {
     if (type === MessageType.GET_NATIVE_TEAM_TEMPLATES) return { templates: store, notice };
@@ -55,8 +60,12 @@ beforeEach(() => {
       return { template: created, templates: store };
     }
     if (type === MessageType.UPDATE_NATIVE_TEAM_TEMPLATE) {
+      const gate = hold;
+      hold = undefined;
+      if (gate) await gate;
       if (refuse) throw new Error(refuse);
-      const saved = { ...(payload as unknown as NativeTeamTemplate), updatedAt: `later-${nextId++}` };
+      let saved: NativeTeamTemplate = { ...(payload as unknown as NativeTeamTemplate), updatedAt: `later-${nextId++}` };
+      if (normalise) saved = normalise(saved);
       store = store.map(item => (item.id === saved.id ? saved : item));
       return { template: saved, templates: store };
     }
@@ -257,6 +266,39 @@ describe('the editor', () => {
     await waitFor(() => expect(lastUpdate().agents).toEqual(['postgis', 'crs-reviewer']));
   });
 
+  it('shows a refusal that names a step without the step prefix, outside the steps editor', async () => {
+    refuse = '[step b] Step b needs a title.';
+    renderPage('/teams/t1');
+    const name = await screen.findByLabelText('Name');
+    fireEvent.change(name, { target: { value: 'Other' } });
+    fireEvent.blur(name);
+    const message = await screen.findByText('Step b needs a title.');
+    expect(message).toHaveAttribute('role', 'status');
+    expect(screen.queryByText(/\[step b\]/)).not.toBeInTheDocument();
+  });
+
+  it('saves steps clicked right after the name was left, and no save undoes the other', async () => {
+    renderPage('/teams/t1');
+    const name = await screen.findByLabelText('Name');
+    let release!: () => void;
+    hold = new Promise<void>(resolve => { release = resolve; });
+    fireEvent.change(name, { target: { value: 'GIS index' } });
+    fireEvent.change(screen.getByLabelText('Goal'), { target: { value: 'New goal' } });
+    fireEvent.blur(name);
+    // The name is still being saved: Save steps is not turned off for it.
+    const save = screen.getByRole('button', { name: 'Save steps' });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    release();
+    await waitFor(() => expect(lastUpdate().plan?.goal).toBe('New goal'));
+    expect(lastUpdate().name).toBe('GIS index');
+    const updates = bridge.send.mock.calls.filter(call => call[0] === MessageType.UPDATE_NATIVE_TEAM_TEMPLATE);
+    expect(updates).toHaveLength(2);
+    // The name save went out before the steps, and the steps save did not undo it.
+    expect((updates[0][1] as NativeTeamTemplate).name).toBe('GIS index');
+    expect((updates[0][1] as NativeTeamTemplate).plan?.goal).toBe('Index the layers');
+  });
+
   it('picks the number of tasks at once, 1 to 8, or the number from Settings', async () => {
     renderPage('/teams/t1');
     const select = await screen.findByLabelText('Tasks at once');
@@ -305,6 +347,44 @@ describe('the steps', () => {
     fireEvent.click(save);
     await waitFor(() => expect(lastUpdate().plan).toEqual({ goal: 'New goal', steps: [expect.objectContaining({ id: 'b' }), expect.objectContaining({ id: 'a' })] }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save steps' })).toBeDisabled());
+  });
+
+  it('shows what the core kept after a save, and calls the steps saved', async () => {
+    normalise = saved => ({
+      ...saved,
+      plan: saved.plan && { steps: saved.plan.steps.map(item => ({ ...item, title: item.title.trim() })), goal: saved.plan.goal },
+    } as NativeTeamTemplate);
+    renderPage('/teams/t1');
+    await screen.findByLabelText('Goal');
+    fireEvent.change(screen.getByLabelText('Title of step a'), { target: { value: '  Scan  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save steps' }));
+    expect(await screen.findByText('Steps saved.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Title of step a')).toHaveValue('Scan');
+    expect(screen.getByRole('button', { name: 'Save steps' })).toBeDisabled();
+  });
+
+  it('is not dirty when the core hands the same steps back with their keys in another order', async () => {
+    normalise = saved => ({ ...saved, plan: saved.plan && { steps: saved.plan.steps, goal: saved.plan.goal } } as NativeTeamTemplate);
+    renderPage('/teams/t1');
+    const name = await screen.findByLabelText('Name');
+    fireEvent.change(name, { target: { value: 'GIS index' } });
+    fireEvent.blur(name);
+    await waitFor(() => expect(lastUpdate()).toEqual(expect.objectContaining({ name: 'GIS index' })));
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: 'Save steps' })).toBeDisabled();
+  });
+
+  it('takes an agent off the draft steps when it is unchecked from the team', async () => {
+    store = [team({ plan: { goal: 'g', steps: [step('a', { agent: 'postgis' }), step('b')] } })];
+    renderPage('/teams/t1');
+    await screen.findByLabelText('Goal');
+    expect(screen.getByRole('button', { name: 'Save steps' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: /postgis/ }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save steps' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Save steps' }));
+    await waitFor(() => expect(lastUpdate().plan?.steps[0].agent).toBeUndefined());
+    expect(lastUpdate().agents).toEqual(['gone']);
+    expect(await screen.findByText('Steps saved.')).toBeInTheDocument();
   });
 
   it('goes back to disabled when an edit is undone', async () => {

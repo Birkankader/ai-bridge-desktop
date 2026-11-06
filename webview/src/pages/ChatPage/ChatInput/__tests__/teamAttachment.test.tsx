@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MessageType } from '@/shared';
 import { AttachmentType, TeamAttachment, attachmentFromPayload } from '@/types';
 
@@ -8,7 +8,7 @@ vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ send: mo
 vi.mock('@/utils/openTeams', () => ({ openTeams: mocks.openTeams }));
 
 import { AttachMenu } from '../AttachMenu';
-import { TeamPicker } from '../TeamPicker';
+import { TeamHint, TeamPicker } from '../TeamPicker';
 
 const step = (id: string, title: string, agent?: string) => ({
   id, title, agent, prompt: 'p', context: '', scope: [] as string[], read_only: false, depends_on: [] as string[], base: 'source', locked: false,
@@ -170,5 +170,19 @@ describe('a team on a message', () => {
     const back = attachmentFromPayload({ type: 'team', id: 't1', name: 'GIS review' });
     expect(back).toBeInstanceOf(TeamAttachment);
     expect((back as TeamAttachment).templateId).toBe('t1');
+  });
+});
+
+describe('the line under the composer', () => {
+  it('says what a picked team will do', async () => {
+    render(<TeamHint team={new TeamAttachment({ templateId: 't1', name: 'GIS review' })} />);
+    expect(await screen.findByText("The lead agent will propose a plan from GIS review's steps for you to approve.")).toBeInTheDocument();
+  });
+
+  it('is hidden for a team that no longer exists', async () => {
+    render(<TeamHint team={new TeamAttachment({ templateId: 'gone', name: 'Old team' })} />);
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledWith(MessageType.GET_NATIVE_TEAM_TEMPLATES, {}));
+    await act(async () => {});
+    expect(document.querySelector('[data-team-hint]')).toBeNull();
   });
 });

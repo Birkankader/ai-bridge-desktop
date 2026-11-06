@@ -66,7 +66,8 @@ import { agentName, useChatHarness } from '@/hooks/useChatHarness';
 import { useEngineCapabilities } from '@/hooks/useEngineCapabilities';
 import { useCliConfig } from '@/contexts/CliConfigContext';
 import { Tooltip } from '@/components/Tooltip';
-import { INSERT_INTO_COMPOSER_EVENT, SET_COMPOSER_DRAFT_EVENT, appendToDraft, takePendingTeam, type InsertIntoComposerDetail, type SetComposerDraftDetail } from './composerEvents';
+import { draftKeyOf } from '@/utils/chatDraft';
+import { INSERT_INTO_COMPOSER_EVENT, PENDING_TEAM_EVENT, SET_COMPOSER_DRAFT_EVENT, appendToDraft, takePendingTeam, type InsertIntoComposerDetail, type SetComposerDraftDetail } from './composerEvents';
 import { markStartup } from '@/performance/startupDiagnostics';
 import { OPEN_COMPOSER_PANEL_EVENT, takeComposerPanelRequest } from './composerPanelRequest';
 
@@ -140,18 +141,14 @@ export const ChatInput = memo(function ChatInput() {
     setIsDragOver,
   } = useAttachments({ enabled: attachmentsEnabled, imagesEnabled });
   const teamAttachment = useMemo(() => attachments.find(isTeamAttachment), [attachments]);
-  // A team picked on the Teams page or in the palette waits for this composer; a chat that is not on the
-  // built-in agent leaves it, and it lapses.
+  // A pick made while this composer is already on screen (the palette, from a chat) arrives as an event.
+  const [pendingTeamTick, setPendingTeamTick] = useState(0);
   useEffect(() => {
-    if (harness !== 'native') return;
-    const pending = takePendingTeam();
-    if (!pending) return;
-    addTeamAttachment(pending.id, pending.name);
-    focusComposer();
-    // The pick is applied once per mount of a built-in composer.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [harness]);
-  useDraftAttachments({
+    const onPending = () => setPendingTeamTick((tick) => tick + 1);
+    window.addEventListener(PENDING_TEAM_EVENT, onPending);
+    return () => window.removeEventListener(PENDING_TEAM_EVENT, onPending);
+  }, []);
+  const { loadedKey: loadedDraftKey } = useDraftAttachments({
     sessionId: currentSessionId,
     workingDirectory,
     isNewlyCreatedSession,
@@ -159,6 +156,19 @@ export const ChatInput = memo(function ChatInput() {
     restoreAttachments,
     clearAttachments,
   });
+  // A team picked on the Teams page or in the palette waits for the composer of a new chat. It is taken
+  // only there, and only once that chat's saved chips are back, so they cannot replace it; a chat that
+  // already exists, or one not on the built-in agent, leaves it, and it lapses.
+  const newChatDraftKey = draftKeyOf(null, workingDirectory);
+  useEffect(() => {
+    if (harness !== 'native' || currentSessionId !== null || loadedDraftKey !== newChatDraftKey) return;
+    const pending = takePendingTeam();
+    if (!pending) return;
+    addTeamAttachment(pending.id, pending.name);
+    focusComposer();
+    // The callbacks are stable; the pick is applied when the new chat's draft is ready or a pick arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [harness, currentSessionId, loadedDraftKey, newChatDraftKey, pendingTeamTick]);
 
   // Keep the editor mounted when folded, preserving native undo, draft and
   // attachments. New external input (Alt+K, file drop, command) reveals it.

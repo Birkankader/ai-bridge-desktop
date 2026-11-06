@@ -1,13 +1,22 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PlusIcon } from '@heroicons/react/24/outline';
 import { TaskPlanStepsEditor, addStep, copyPlan, type PlanAgent } from '@/components/TaskPlanSteps';
 import { useTranslation } from '@/i18n';
-import { MessageType, parseTeamStepError, type NativeTaskPlan, type NativeTeamTemplate } from '@/shared';
+import { parseTeamStepError, type NativeTaskPlan, type NativeTeamTemplate } from '@/shared';
 import type { TeamTemplates } from './useTeamTemplates';
 import { primaryButton, quietButton } from './styles';
 
 /** The plan with nothing but one empty step, which is what Add steps starts a team from. */
 const firstSteps = (): NativeTaskPlan => addStep({ goal: '', steps: [] });
+
+/** JSON with the keys of every object in order, so two plans with the same content compare equal. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value ?? null, (_key, inner: unknown) => (
+    inner && typeof inner === 'object' && !Array.isArray(inner)
+      ? Object.fromEntries(Object.entries(inner).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : inner
+  ));
+}
 
 /**
  * The steps of one team: edited as a draft in this component and saved with Save steps, never on a
@@ -24,10 +33,24 @@ export function TeamSteps({ template, agents, teams }: {
   const [draft, setDraft] = useState<NativeTaskPlan | null>(template.plan ? copyPlan(template.plan) : null);
   const [refusal, setRefusal] = useState<{ stepId: string | null; message: string } | null>(null);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
   const dirty = useMemo(
-    () => JSON.stringify(draft) !== JSON.stringify(template.plan ?? null),
+    () => canonical(draft) !== canonical(template.plan),
     [draft, template.plan],
   );
+
+  // An agent taken off the team cannot stay on a step of the draft: the step goes back to the general
+  // agent, and the draft differs from the saved steps until it is saved.
+  const agentNames = agents.map(agent => agent.name).join('\n');
+  const seenAgents = useRef(agentNames);
+  useEffect(() => {
+    if (seenAgents.current === agentNames) return;
+    seenAgents.current = agentNames;
+    const names = new Set(agentNames ? agentNames.split('\n') : []);
+    setDraft(current => (current && current.steps.some(step => step.agent && !names.has(step.agent))
+      ? { ...current, steps: current.steps.map(step => (step.agent && !names.has(step.agent) ? { ...step, agent: undefined } : step)) }
+      : current));
+  }, [agentNames]);
 
   const edit = (next: NativeTaskPlan | null) => {
     setDraft(next);
@@ -36,9 +59,19 @@ export function TeamSteps({ template, agents, teams }: {
   };
 
   const save = async () => {
-    const result = await teams.run(MessageType.UPDATE_NATIVE_TEAM_TEMPLATE, { ...template, plan: draft ?? undefined }, { ownError: true });
+    setSaving(true);
+    const sent = draft;
+    const result = await teams.update(template.id, { plan: draft ?? undefined }, { ownError: true });
+    setSaving(false);
     if (result.error !== undefined) setRefusal(parseTeamStepError(result.error));
-    else { setRefusal(null); setSaved(true); }
+    else {
+      // What the core kept (titles trimmed, read-only agents' steps read-only) is what is shown now.
+      // Unless the draft was edited again while the save ran: those edits stay.
+      const kept = result.template?.plan ? copyPlan(result.template.plan) : null;
+      setDraft(current => (current === sent ? kept : current));
+      setRefusal(null);
+      setSaved(true);
+    }
   };
 
   return (
@@ -78,7 +111,7 @@ export function TeamSteps({ template, agents, teams }: {
         <p role="status" data-team-steps-error className="m-0 text-sm text-state-error-fg">{refusal.message}</p>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" disabled={!dirty || teams.busy} onClick={() => { void save(); }} className={primaryButton}>
+        <button type="button" disabled={!dirty || saving} onClick={() => { void save(); }} className={primaryButton}>
           {t('editor.saveSteps')}
         </button>
         {saved && !dirty && <p role="status" className="m-0 text-xs text-text-secondary">{t('editor.stepsSaved')}</p>}
