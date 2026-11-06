@@ -483,6 +483,7 @@
       "draft": "Brouillon enregistré"
     },
     "actionButtons": {
+      "queue": "Mettre en file",
       "attachFile": "Joindre un fichier",
       "stopGenerating": "Arrêter la génération",
       "sendMessage": "Envoyer le message"
@@ -602,6 +603,9 @@
     "expand": "Développer"
   },
   "approvalPanel": {
+    "waiting": "En attente de votre autorisation",
+    "otherOptions": "Autres options d’autorisation",
+    "denyWithReason": "Refuser avec un motif",
     "defaultTextareaPlaceholder": "Dites à {{agent}} quoi faire à la place",
     "escToCancel": "Échap pour annuler"
   },

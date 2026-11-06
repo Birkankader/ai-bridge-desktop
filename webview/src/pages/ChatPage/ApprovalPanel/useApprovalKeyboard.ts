@@ -8,6 +8,9 @@ import { isTypingTarget } from '@/utils/typingTarget';
 interface UseApprovalKeyboardParams {
   panelRef: RefObject<HTMLDivElement>;
   optionCount: number;
+  hasFeedback: boolean;
+  /** Original shortcuts of the visible choices, in navigation order. */
+  optionKeys?: readonly string[];
   focusedIndex: number;
   setFocusedIndex: (updater: (prev: number) => number) => void;
   handleOptionClick: (index: number) => void;
@@ -25,7 +28,8 @@ interface UseApprovalKeyboardParams {
 const INTERACTIVE_SELECTOR = 'button, a[href], input, textarea, select, summary, [role], [tabindex]';
 
 export function useApprovalKeyboard(params: UseApprovalKeyboardParams) {
-  const { panelRef, optionCount, focusedIndex, setFocusedIndex, handleOptionClick, handleTextSubmit, onCancel, selectionDisabled = false } = params;
+  const { panelRef, optionCount, optionKeys, focusedIndex, setFocusedIndex, handleOptionClick, handleTextSubmit, onCancel, selectionDisabled = false } = params;
+  const lastIndex = params.hasFeedback ? optionCount : optionCount - 1;
 
   const handleInputKeyDown = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     // Enter may finish an IME composition, and modified arrows belong to text
@@ -87,14 +91,15 @@ export function useApprovalKeyboard(params: UseApprovalKeyboardParams) {
 
       // Select an option directly with a number key (1-based)
       const numKey = /^[1-9]$/.test(e.key) ? Number(e.key) : 0;
-      if (numKey >= 1 && numKey <= optionCount) {
+      const shortcutIndex = optionKeys ? optionKeys.indexOf(e.key) : numKey - 1;
+      if (numKey && shortcutIndex >= 0 && shortcutIndex < optionCount) {
         e.preventDefault();
-        handleOptionClick(numKey - 1);
+        handleOptionClick(shortcutIndex);
         return;
       }
 
       if (e.key === 'ArrowUp') { e.preventDefault(); setFocusedIndex(prev => Math.max(0, prev - 1)); }
-      else if (e.key === 'ArrowDown') { e.preventDefault(); setFocusedIndex(prev => Math.min(optionCount, prev + 1)); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); setFocusedIndex(prev => Math.min(lastIndex, prev + 1)); }
       else if (e.key === 'Enter' && focusedIndex >= 0 && focusedIndex < optionCount) {
         e.preventDefault();
         handleOptionClick(focusedIndex);
@@ -103,7 +108,7 @@ export function useApprovalKeyboard(params: UseApprovalKeyboardParams) {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [panelRef, optionCount, focusedIndex, handleOptionClick, setFocusedIndex, selectionDisabled]);
+  }, [panelRef, optionCount, optionKeys, lastIndex, focusedIndex, handleOptionClick, setFocusedIndex, selectionDisabled]);
 
   return { handleInputKeyDown };
 }

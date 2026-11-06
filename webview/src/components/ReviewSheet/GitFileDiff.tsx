@@ -3,6 +3,7 @@ import { getBridgeClient } from '@/api/bridge/BridgeClient';
 import { useTranslation } from '@/i18n';
 import { gitDiffSides, MessageType, type GitDiffAnswer, type GitDiffSide, type GitFileStatus } from '@/shared';
 import { CommentableDiffCards } from './DiffCards';
+import { closeReviewSheet } from './reviewSheetStore';
 import { cardsFromStructuredPatch, parseUnifiedDiff } from './diffRows';
 import './reviewSheet.css';
 
@@ -60,7 +61,7 @@ function GitDiffPart({ part, titled, filePath }: { part: Part; titled: boolean; 
       {titled && <h4 className="m-0 text-[0.9615rem] font-semibold text-text-secondary">{t(`tree.${part.side}`)}</h4>}
       {part.error && <pre role="alert" dir="ltr" className="m-0 whitespace-pre-wrap text-[0.9615rem] text-state-error-fg">{part.error}</pre>}
       {part.truncated && <p className="m-0 text-[0.9615rem] text-text-secondary">{t('tree.truncated')}</p>}
-      {cards.length > 0 && <CommentableDiffCards cards={cards} filePath={filePath} />}
+      {cards.length > 0 && <CommentableDiffCards cards={cards} filePath={filePath} onCommentAdded={closeReviewSheet} />}
       {cards.length === 0 && !part.error && (
         part.diff.trim()
           ? <pre dir="ltr" className="m-0 overflow-auto rounded-[10px] border border-border-default bg-surface-raised p-[12px] font-mono text-[0.9615rem] leading-5 text-text-primary">{part.diff}</pre>

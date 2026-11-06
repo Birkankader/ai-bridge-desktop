@@ -39,7 +39,7 @@ export function CommandApprovalExtras({ preview, networkAllowed, onNetworkChange
       {secretVariables.length > 0 && <p data-secret-variables className="m-0 break-all text-xs text-text-secondary">
         {t('native.secretVariables', { names: secretVariables.join(', ') })}
       </p>}
-      {!required && <p className="m-0 text-xs text-state-warning-fg">
+      {!required && <p data-command-warning className="m-0 text-xs text-state-warning-fg">
         {t(unsandboxedWarning(proposal.sandbox))}
       </p>}
       {required && onNetworkChange && <label className="flex items-start gap-2 rounded border border-border-subtle bg-surface-hover px-2 py-1.5 text-xs text-text-primary">

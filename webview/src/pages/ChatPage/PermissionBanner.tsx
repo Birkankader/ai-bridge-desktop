@@ -171,6 +171,7 @@ function titleParts(toolName: string, input: Record<string, unknown>, workingDir
       return { key: 'permissionBanner.deleteMemory', values: {}, file: '', fullPath: '' };
     case 'Bash':
     case 'run_command':
+    case 'PowerShell':
       return { key: 'permissionBanner.runCommand', values: {}, file: '', fullPath: '' };
     case 'start_process':
       return { key: 'processes.startProcessTitle', values: {}, file: '', fullPath: '' };
@@ -190,7 +191,7 @@ function titleParts(toolName: string, input: Record<string, unknown>, workingDir
 
 /** The glyph for what is being asked: a command, a file, an extension tool. */
 function iconFor(toolName: string) {
-  if (toolName === 'Bash' || toolName === 'PowerShell' || toolName === 'start_process') return <CommandLineIcon />;
+  if (['Bash', 'PowerShell', 'run_command', 'start_process'].includes(toolName)) return <CommandLineIcon />;
   if (toolName === 'web_fetch' || toolName === 'web_search') return <GlobeAltIcon />;
   if (toolName.startsWith('mcp__')) return <PuzzlePieceIcon />;
   if (toolName === 'Read') return <DocumentTextIcon />;
@@ -358,8 +359,9 @@ export function PermissionBanner(props: Props) {
 
   const isWorkflow = permission.toolName === 'Workflow';
   const isShell = permission.toolName === 'Bash' || permission.toolName === 'PowerShell';
+  const isCommand = isShell || (!!permission.runId && (permission.toolName === 'run_command' || permission.toolName === 'start_process'));
   // A workflow's description, or the line a shell command was given to say why it runs.
-  const described = (isWorkflow || isShell) && typeof permission.input.description === 'string' ? escapeHiddenChars(permission.input.description) : undefined;
+  const described = (isWorkflow || isCommand) && typeof permission.input.description === 'string' ? escapeHiddenChars(permission.input.description) : undefined;
   // For a file tool: where the file lives, short (the project-relative directory,
   // or the last directories of a path outside it). The whole path is the tooltip.
   const where = parts.fullPath ? directoryHint(parts.fullPath, place?.project?.path ?? workingDirectory) : '';
@@ -486,6 +488,7 @@ export function PermissionBanner(props: Props) {
 
   return (
     <ApprovalPanel
+      command={isCommand}
       busy={permission.status === 'sending'}
       error={ruleOpen ? undefined : (permission.error || (permission.status === 'held' ? t('diffPage.baseChanged.outside') : undefined))}
       title={nativeTitle ?? title}
@@ -505,8 +508,8 @@ export function PermissionBanner(props: Props) {
           showSafetyWarning={false}
         />
       ) : placeRow ?? (preview && (
-        <pre dir="ltr" className="m-0 flex max-h-40 gap-3 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-border-subtle bg-surface-hover px-3 py-2.5 font-mono text-[1.0385rem] text-text-primary">
-          <span className="shrink-0 font-sans text-[0.923rem] font-semibold leading-[1.6] text-text-secondary">{preview.label}</span>
+        <pre data-command-text dir="ltr" className="m-0 flex max-h-40 gap-3 overflow-auto whitespace-pre-wrap break-all rounded-lg px-3 py-2.5 font-mono">
+          <span className="shrink-0 font-sans text-[0.923rem] font-semibold leading-[1.6]">{preview.label}</span>
           <span className="min-w-0"><VisibleText text={preview.text} /></span>
         </pre>
       ))}

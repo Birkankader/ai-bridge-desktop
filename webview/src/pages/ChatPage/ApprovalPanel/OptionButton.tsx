@@ -35,6 +35,7 @@ export function OptionButton(props: Props) {
         <button
             type="button"
             data-approval-option
+            aria-keyshortcuts={option.key}
             disabled={disabled}
             ref={ref}
             onClick={onClick}

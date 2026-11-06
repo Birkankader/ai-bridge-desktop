@@ -91,6 +91,10 @@
     "acceptNone": "Every change is rejected, so there is nothing to accept."
   },
   "comment": {
+    "draftFile": "On {{file}}",
+    "draftLine": "On line {{line}} of {{file}}",
+    "draftRemoved": "On removed line {{line}} of {{file}}",
+    "start": "Comment on a line",
     "add": "Comment on line {{line}}",
     "addNoLine": "Comment on this line",
     "title": "Comment on line {{line}}",
@@ -105,6 +109,8 @@
     "resize": "Resize review"
   },
   "views": {
+    "title": "File changes",
+    "source": "Source",
     "label": "Review views",
     "conversation": "Conversation",
     "turns": "By turn",
@@ -121,6 +127,8 @@
     "ledger": "This turn's checkpoint holds {{count}} files. Edits not in the loaded messages, such as a child agent's, are not drawn here."
   },
   "tree": {
+    "findFile": "Find by filename or path",
+    "noMatch": "No matching files",
     "basis": "What git diff says now, including what commands and you changed.",
     "project": "Project",
     "refresh": "Refresh",

@@ -91,6 +91,10 @@
     "acceptNone": "Alle Änderungen sind abgelehnt, es gibt nichts anzunehmen."
   },
   "comment": {
+    "draftFile": "In {{file}}",
+    "draftLine": "In Zeile {{line}} von {{file}}",
+    "draftRemoved": "In der entfernten Zeile {{line}} von {{file}}",
+    "start": "Zeile kommentieren",
     "add": "Zeile {{line}} kommentieren",
     "addNoLine": "Diese Zeile kommentieren",
     "title": "Kommentar zu Zeile {{line}}",
@@ -105,6 +109,8 @@
     "resize": "Größe der Überprüfung ändern"
   },
   "views": {
+    "title": "Dateiänderungen",
+    "source": "Quelle",
     "label": "Ansichten der Überprüfung",
     "conversation": "Unterhaltung",
     "turns": "Nach Runde",
@@ -121,6 +127,8 @@
     "ledger": "Der Checkpoint dieser Runde enthält {{count}} Dateien. Änderungen, die nicht in den geladenen Nachrichten stehen, etwa die eines Unteragenten, werden hier nicht gezeigt."
   },
   "tree": {
+    "findFile": "Nach Dateiname oder Pfad suchen",
+    "noMatch": "Keine passenden Dateien",
     "basis": "Was git diff jetzt sagt, einschließlich dessen, was Befehle und Sie geändert haben.",
     "project": "Projekt",
     "refresh": "Aktualisieren",

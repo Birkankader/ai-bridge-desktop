@@ -483,6 +483,7 @@
       "draft": "Rascunho salvo"
     },
     "actionButtons": {
+      "queue": "Adicionar à fila",
       "attachFile": "Anexar arquivo",
       "stopGenerating": "Parar geração",
       "sendMessage": "Enviar mensagem"
@@ -602,6 +603,9 @@
     "expand": "Expandir"
   },
   "approvalPanel": {
+    "waiting": "Aguardando sua aprovação",
+    "otherOptions": "Outras opções de permissão",
+    "denyWithReason": "Recusar com motivo",
     "defaultTextareaPlaceholder": "Diga a {{agent}} o que fazer em vez disso",
     "escToCancel": "Esc para cancelar"
   },

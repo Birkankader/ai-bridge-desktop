@@ -91,6 +91,10 @@
     "acceptNone": "Todos los cambios están rechazados, no hay nada que aceptar."
   },
   "comment": {
+    "draftFile": "En {{file}}",
+    "draftLine": "En la línea {{line}} de {{file}}",
+    "draftRemoved": "En la línea {{line}} eliminada de {{file}}",
+    "start": "Comentar una línea",
     "add": "Comentar la línea {{line}}",
     "addNoLine": "Comentar esta línea",
     "title": "Comentario sobre la línea {{line}}",
@@ -105,6 +109,8 @@
     "resize": "Cambiar el tamaño de la revisión"
   },
   "views": {
+    "title": "Cambios en archivos",
+    "source": "Origen",
     "label": "Vistas de la revisión",
     "conversation": "Conversación",
     "turns": "Por turno",
@@ -121,6 +127,8 @@
     "ledger": "El punto de control de este turno contiene {{count}} archivos. Las ediciones que no están en los mensajes cargados, como las de un agente hijo, no se muestran aquí."
   },
   "tree": {
+    "findFile": "Buscar por nombre o ruta",
+    "noMatch": "No hay archivos coincidentes",
     "basis": "Lo que dice git diff ahora, incluido lo que cambiaron los comandos y tú.",
     "project": "Proyecto",
     "refresh": "Actualizar",

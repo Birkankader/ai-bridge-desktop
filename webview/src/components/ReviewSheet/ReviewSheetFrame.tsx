@@ -166,7 +166,7 @@ const VIEWS: readonly ReviewSessionView[] = ['conversation', 'turns', 'tree'];
  * gives them up while a review is open).
  */
 export default function ReviewSheetFrame({ request }: { request: ReviewSheetRequest }) {
-  const { t } = useTranslation('review');
+  const { t } = useTranslation(['review', 'settings']);
   const root = useRef<HTMLElement>(null);
   const titleId = useId();
   const escapeHandlers = useRef(new Set<() => boolean>());
@@ -229,22 +229,21 @@ export default function ReviewSheetFrame({ request }: { request: ReviewSheetRequ
       {(request.mode === 'session' || frameless) && (
         <div data-window-drag className="flex h-[44px] shrink-0 items-center gap-[4px] border-b border-border-subtle bg-surface-sunken ps-[12px]">
           {request.mode === 'session' && (
-            <div role="tablist" aria-label={t('views.label')} data-no-window-drag className="flex items-center gap-[2px]">
-              {VIEWS.map((candidate) => (
-                <button
-                  key={candidate}
-                  type="button"
-                  role="tab"
-                  aria-selected={view === candidate}
-                  onClick={() => setView(candidate)}
-                  className={`h-[28px] rounded-md px-[10px] text-[0.9615rem] focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus ${view === candidate ? 'bg-surface-pressed font-semibold text-text-primary' : 'text-text-secondary hover:bg-surface-hover'}`}
-                >
-                  {t(`views.${candidate}`)}
-                </button>
-              ))}
-            </div>
+            <button type="button" data-no-window-drag className="review-back" onClick={closeReviewSheet}>
+              <span aria-hidden="true" className="rtl:-scale-x-100">←</span> {t('settings:layout.backToChat')}
+            </button>
           )}
           <WindowControls className="ms-auto" />
+        </div>
+      )}
+      {request.mode === 'session' && (
+        <div className="review-source">
+          <h2 id={view === 'tree' ? titleId : undefined}>{t('views.title')}</h2>
+          <label>{t('views.source')}
+            <select value={view} onChange={event => setView(event.target.value as ReviewSessionView)}>
+              {VIEWS.map(candidate => <option key={candidate} value={candidate}>{t(`views.${candidate}`)}</option>)}
+            </select>
+          </label>
         </div>
       )}
       <SheetContext.Provider value={context}>

@@ -91,6 +91,10 @@
     "acceptNone": "Tüm parçalar reddedildi, kabul edilecek bir şey yok."
   },
   "comment": {
+    "draftFile": "{{file}}",
+    "draftLine": "{{file}} dosyasının {{line}}. satırı",
+    "draftRemoved": "{{file}} dosyasından kaldırılan {{line}}. satır",
+    "start": "Satıra yorum yaz",
     "add": "{{line}}. satıra yorum yaz",
     "addNoLine": "Bu satıra yorum yaz",
     "title": "{{line}}. satır için yorum",
@@ -99,12 +103,14 @@
     "placeholder": "Ajan bu satır hakkında ne bilmeli?",
     "hint": "Yukarı ve aşağı oklar satırlar arasında gezer. Enter seçili satıra yorum yazar.",
     "composerHint": "Sohbet kutusuna eklenir; göndermeden önce değiştirebilirsiniz.",
-    "save": "Sohbete ekle"
+    "save": "Sohbet taslağına ekle"
   },
   "panel": {
     "resize": "İncelemeyi yeniden boyutlandır"
   },
   "views": {
+    "title": "Dosya değişiklikleri",
+    "source": "Kaynak",
     "label": "İnceleme görünümleri",
     "conversation": "Konuşma",
     "turns": "Tura göre",
@@ -121,7 +127,9 @@
     "ledger": "Bu turun checkpoint'inde {{count}} dosya var. Yüklü mesajlarda olmayan düzenlemeler (ör. alt ajanınkiler) burada gösterilmez."
   },
   "tree": {
-    "basis": "git diff'in şu an söyledikleri; komutların ve sizin değiştirdikleriniz dahil.",
+    "findFile": "Dosya adı veya yoluyla ara",
+    "noMatch": "Eşleşen dosya yok",
+    "basis": "Git’in diskte gördüğü değişiklikler, sohbet dışında yapılanlar dahil.",
     "project": "Proje",
     "refresh": "Yenile",
     "loading": "git okunuyor…",

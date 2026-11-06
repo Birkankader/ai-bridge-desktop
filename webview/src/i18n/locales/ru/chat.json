@@ -501,6 +501,7 @@
       "draft": "Черновик сохранён"
     },
     "actionButtons": {
+      "queue": "В очередь",
       "attachFile": "Прикрепить файл",
       "stopGenerating": "Остановить генерацию",
       "sendMessage": "Отправить сообщение"
@@ -624,6 +625,9 @@
     "expand": "Развернуть"
   },
   "approvalPanel": {
+    "waiting": "Ожидается ваше разрешение",
+    "otherOptions": "Другие варианты разрешений",
+    "denyWithReason": "Отклонить с пояснением",
     "defaultTextareaPlaceholder": "Скажите {{agent}}, что делать вместо этого",
     "escToCancel": "Esc для отмены"
   },

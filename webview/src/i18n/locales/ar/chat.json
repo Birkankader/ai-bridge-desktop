@@ -519,6 +519,7 @@
       "draft": "تم حفظ المسودة"
     },
     "actionButtons": {
+      "queue": "إضافة إلى قائمة الانتظار",
       "attachFile": "إرفاق ملف",
       "stopGenerating": "إيقاف التوليد",
       "sendMessage": "إرسال الرسالة"
@@ -646,6 +647,9 @@
     "expand": "توسيع"
   },
   "approvalPanel": {
+    "waiting": "بانتظار موافقتك",
+    "otherOptions": "خيارات الأذونات الأخرى",
+    "denyWithReason": "رفض مع ذكر السبب",
     "defaultTextareaPlaceholder": "أخبر {{agent}} بما يجب فعله بدلًا من ذلك",
     "escToCancel": "Esc للإلغاء"
   },

@@ -66,8 +66,8 @@ export function DiffCards({ cards, decisions, notes, disabled = false, numbered 
  * A change already made, each of its lines open to a comment that goes into the chat composer as
  * context. The one way these cards are drawn wherever a diff is read rather than decided.
  */
-export function CommentableDiffCards({ cards, filePath, numbered = true }: { cards: readonly DiffCard[]; filePath: string; numbered?: boolean }) {
-  const notes = useLineComments(filePath);
+export function CommentableDiffCards({ cards, filePath, numbered = true, onCommentAdded }: { cards: readonly DiffCard[]; filePath: string; numbered?: boolean; onCommentAdded?: () => void }) {
+  const notes = useLineComments(filePath, onCommentAdded);
   return <DiffCards cards={cards} notes={notes} numbered={numbered} filePath={filePath} />;
 }
 
@@ -154,6 +154,14 @@ function DiffCardView({ card, number, decision, decisions, notes, disabled, numb
           </span>
         )}
         <span className="flex-1" />
+        {toComposer && rows.length > 0 && <button type="button"
+          className="rounded-md px-2 py-1 text-[0.9615rem] font-medium text-text-link hover:bg-surface-hover focus-visible:outline focus-visible:outline-border-focus"
+          onClick={() => {
+            const firstAdded = rows.findIndex(row => row.kind === 'add');
+            const firstChange = firstAdded >= 0 ? firstAdded : rows.findIndex(row => row.kind === 'del');
+            const position = active ?? Math.max(0, firstChange);
+            openNoteFor(rows[position], position);
+          }}>{t('comment.start')}</button>}
         {decisions && (
           <HunkAnswer
             number={number}
@@ -418,18 +426,18 @@ function NoteComposer({ line, removed, initial, notes }: { line: number; removed
           }
         }}
       />
-      <div className="flex items-center gap-1.5">
-        <span className="me-auto text-[0.9231rem] text-text-secondary">{toComposer ? t('comment.composerHint') : t('note.hint')}</span>
+      <div className="flex flex-wrap items-center justify-end gap-1.5">
+        <span className="me-auto basis-full text-[0.9231rem] text-text-secondary">{toComposer ? t('comment.composerHint') : t('note.hint')}</span>
         <button
           type="button"
-          className="h-[26px] rounded-md px-2.5 text-[0.9615rem] font-semibold text-text-secondary hover:bg-surface-hover"
+          className="min-h-[32px] rounded-md px-2.5 text-[0.9615rem] font-semibold text-text-secondary hover:bg-surface-hover"
           onClick={notes.closeComposer}
         >
           {t('note.cancel')}
         </button>
         <button
           type="button"
-          className="h-[26px] rounded-md border border-border-default bg-surface-raised px-2.5 text-[0.9615rem] font-semibold text-text-primary hover:bg-surface-hover"
+          className="min-h-[32px] rounded-md bg-accent-primary px-3 py-1 text-[0.9615rem] font-semibold text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50"
           disabled={toComposer && !text.trim()}
           onClick={() => notes.saveNote(text)}
         >

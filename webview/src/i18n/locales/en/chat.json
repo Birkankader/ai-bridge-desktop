@@ -480,6 +480,7 @@
       "draft": "Draft saved"
     },
     "actionButtons": {
+      "queue": "Add to queue",
       "attachFile": "Attach file",
       "stopGenerating": "Stop generating",
       "sendMessage": "Send message"
@@ -599,6 +600,9 @@
     "expand": "Expand"
   },
   "approvalPanel": {
+    "waiting": "Waiting for your approval",
+    "otherOptions": "Other permission options",
+    "denyWithReason": "Deny with a reason",
     "defaultTextareaPlaceholder": "Tell {{agent}} what to do instead",
     "escToCancel": "Esc to cancel"
   },

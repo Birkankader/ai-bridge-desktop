@@ -191,11 +191,11 @@ describe('minimal composer', () => {
 
 
 describe('active composer controls', () => {
-  it('keeps Stop visible beside Send while a follow-up is being written', () => {
+  it('keeps Stop visible beside Add to queue while a follow-up is being written', () => {
     mocks.active = true; mount();
     fireEvent.input(screen.getByRole('textbox'), { target: { textContent: 'follow-up' } });
     expect(screen.getByTitle('Stop generating')).toBeVisible();
-    expect(screen.getByTitle('Send message')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Add to queue' })).toBeVisible();
     fireEvent.click(screen.getByTitle('Stop generating'));
     expect(mocks.stop).toHaveBeenCalledOnce();
   });

@@ -91,6 +91,10 @@
     "acceptNone": "Toutes les modifications sont refusées, il n'y a rien à accepter."
   },
   "comment": {
+    "draftFile": "Dans {{file}}",
+    "draftLine": "Ligne {{line}} de {{file}}",
+    "draftRemoved": "Ligne {{line}} supprimée de {{file}}",
+    "start": "Commenter une ligne",
     "add": "Commenter la ligne {{line}}",
     "addNoLine": "Commenter cette ligne",
     "title": "Commentaire sur la ligne {{line}}",
@@ -105,6 +109,8 @@
     "resize": "Redimensionner la revue"
   },
   "views": {
+    "title": "Modifications des fichiers",
+    "source": "Source",
     "label": "Vues de la revue",
     "conversation": "Conversation",
     "turns": "Par tour",
@@ -121,6 +127,8 @@
     "ledger": "Le point de contrôle de ce tour contient {{count}} fichiers. Les modifications absentes des messages chargés, comme celles d'un agent enfant, ne sont pas affichées ici."
   },
   "tree": {
+    "findFile": "Rechercher par nom ou chemin",
+    "noMatch": "Aucun fichier correspondant",
     "basis": "Ce que dit git diff maintenant, y compris ce que les commandes et vous avez modifié.",
     "project": "Projet",
     "refresh": "Actualiser",

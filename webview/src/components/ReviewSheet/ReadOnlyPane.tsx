@@ -8,6 +8,7 @@ import { MessageType, type NativeEditRevertPreview } from '@/shared';
 import type { SessionFileChange } from '@/pages/ChatPage/changes/sessionChanges';
 import { MessageMarkdown } from '@/pages/ChatPage/performance/MessageMarkdown';
 import { CommentableDiffCards } from './DiffCards';
+import { closeReviewSheet } from './reviewSheetStore';
 import { buildDiffCards, diffOfTexts } from './diffRows';
 import { aggregateEditChain, rebuildEdit, type EditChain, type EditRecord, type EditStatus, type RebuiltEdit } from './editRecords';
 import { SheetHeader, SheetSubBar, type SheetNav } from './SheetParts';
@@ -68,7 +69,7 @@ export function ReadOnlyPane({ file, records, nav, revertable = true }: Props) {
         removed={file.removed}
         nav={nav}
       />
-      <SheetSubBar nav={nav} aside={
+      <SheetSubBar nav={nav} searchable aside={
         <span className="flex flex-wrap items-center justify-end gap-[8px] text-text-secondary">
           <button
             type="button"
@@ -226,7 +227,7 @@ function NetChange({ chain, filePath }: { chain: Extract<EditChain, { kind: 'net
         <span className="text-[0.9615rem] text-text-secondary">{t('session.netBasis')}</span>
       </div>
       {cards.length > 0
-        ? <CommentableDiffCards cards={cards} filePath={filePath} numbered />
+        ? <CommentableDiffCards cards={cards} filePath={filePath} numbered onCommentAdded={closeReviewSheet} />
         : <Notice>{t('session.noNetChange')}</Notice>}
       {markdown && (
         <div>
@@ -316,7 +317,7 @@ function EditBody({ rebuilt, filePath }: { rebuilt: RebuiltEdit; filePath: strin
     <>
       {rebuilt.newFile && <Notice>{t('session.newFile')}</Notice>}
       {!rebuilt.numbered && <Notice>{t('session.noLineNumbers')}</Notice>}
-      <CommentableDiffCards cards={rebuilt.cards} filePath={filePath} numbered={rebuilt.numbered} />
+      <CommentableDiffCards cards={rebuilt.cards} filePath={filePath} numbered={rebuilt.numbered} onCommentAdded={closeReviewSheet} />
     </>
   );
 }

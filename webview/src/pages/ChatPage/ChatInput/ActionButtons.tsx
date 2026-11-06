@@ -19,6 +19,7 @@ interface Props {
 export function ActionButtons(props: Props) {
   const { isActive, disabled, hasValue, onSubmit, onStop } = props;
   const { t } = useTranslation('chat');
+  const sendLabel = t(isActive ? 'chatInput.actionButtons.queue' : 'chatInput.actionButtons.sendMessage');
 
   return (
     <div className="flex items-center gap-1.5">
@@ -41,20 +42,20 @@ export function ActionButtons(props: Props) {
           onClick={onSubmit}
           disabled={disabled || !hasValue}
           className={`
-            workbench-send flex h-8 w-8 items-center justify-center rounded-[10px] transition-colors
-            bg-accent-primary text-accent-primary-fg hover:bg-accent-primary-hover
+            flex items-center justify-center rounded-[10px] transition-colors
+            ${isActive ? 'workbench-queue' : 'workbench-send h-8 w-8 bg-accent-primary text-accent-primary-fg hover:bg-accent-primary-hover'}
             ${disabled || !hasValue
               ? 'opacity-40 cursor-not-allowed'
               : 'opacity-100'
             }
           `}
-          title={t('chatInput.actionButtons.sendMessage')}
-          aria-label={t('chatInput.actionButtons.sendMessage')}
+          title={sendLabel}
+          aria-label={sendLabel}
         >
-          <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          {isActive ? sendLabel : <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M12 19V5" />
             <path d="M5 12l7-7 7 7" />
-          </svg>
+          </svg>}
         </button>
       )}
     </div>
