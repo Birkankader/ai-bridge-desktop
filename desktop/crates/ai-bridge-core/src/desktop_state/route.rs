@@ -1,11 +1,12 @@
 //! Which pages come back: the allowlist of `desktop-state.json` routes.
 //!
-//! A saved route is the page's path and query as the window had it. Only three kinds of page are
+//! A saved route is the page's path and query as the window had it. Only these kinds of page are
 //! restored, and only in the shape the page itself produces:
 //!
 //! * `sessions/new` and `sessions/<id>` (one segment after `sessions/`);
 //! * `settings`, and `settings/<category>` (up to three segments);
-//! * `teams` and `teams/<id>`, the Teams page, which belongs to no project.
+//! * `teams`, `agents` and `skills`, each with one segment after it or none: the tabs of the Teams,
+//!   Agents and Skills area and one team, agent or skill in its editor. They belong to no project.
 //!
 //! **The chat and settings pages need a `workingDir`.** Such a page is the project's: without one
 //! it sends the window to the project selector (`WorkingDirContext`), which is not a page that comes back, so such a window
@@ -33,6 +34,8 @@ const WORKING_DIR_KEY: &str = "workingDir";
 const MAX_ROUTE_LEN: usize = 4096;
 const MAX_VALUE_LEN: usize = 2048;
 const MAX_SETTINGS_SEGMENTS: usize = 3;
+/// The pages that need no project: the tabs of the Teams, Agents and Skills area.
+const GLOBAL_AREAS: [&str; 3] = ["teams", "agents", "skills"];
 
 /// The route normalized (no leading slash, no empty query), or `None` when the page does not come
 /// back.
@@ -53,14 +56,15 @@ pub fn restorable_route(route: &str) -> Option<String> {
     let page_ok = match segments.as_slice() {
         ["sessions", _] => true,
         ["settings", rest @ ..] => rest.len() < MAX_SETTINGS_SEGMENTS,
-        ["teams"] | ["teams", _] => true,
+        [area] | [area, _] if GLOBAL_AREAS.contains(area) => true,
         _ => false,
     };
     if !page_ok {
         return None;
     }
-    // The Teams page belongs to no project: it comes back with the project its window had, or none.
-    let needs_working_dir = segments[0] != "teams";
+    // The Teams, Agents and Skills tabs belong to no project: they come back with the project their
+    // window had, or none.
+    let needs_working_dir = !GLOBAL_AREAS.contains(&segments[0]);
 
     match query {
         None | Some("") if needs_working_dir => None,
@@ -297,6 +301,38 @@ mod tests {
             "teams?workingDir=%2Fp&workingDir=%2Fq",
             "teams#top",
             "teamsx",
+        ] {
+            assert_eq!(restorable_route(route), None, "{route:?}");
+        }
+    }
+
+    // The Agents and Skills tabs are the same kind of page as Teams.
+    #[test]
+    fn the_agents_and_skills_tabs_come_back_with_or_without_a_project() {
+        for (saved, expected) in [
+            ("agents", "agents"),
+            ("/agents/gis-crs-reviewer", "agents/gis-crs-reviewer"),
+            ("agents?workingDir=%2Fp", "agents?workingDir=%2Fp"),
+            ("skills", "skills"),
+            ("skills/release_notes", "skills/release_notes"),
+            (
+                "skills/release?workspace=ws-1&workingDir=%2Fp",
+                "skills/release?workspace=ws-1&workingDir=%2Fp",
+            ),
+        ] {
+            assert_eq!(
+                restorable_route(saved).as_deref(),
+                Some(expected),
+                "{saved:?}"
+            );
+        }
+        for route in [
+            "agents/a/b",
+            "agents/..",
+            "skills/%2E%2e",
+            "skills?row=1",
+            "agentsx",
+            "skills/",
         ] {
             assert_eq!(restorable_route(route), None, "{route:?}");
         }
