@@ -86,9 +86,11 @@ function AppContent() {
           ))}
           {/* Settings are a page of the shell: its main area, with the rail beside it. */}
           <Route path="/settings/*" element={<SettingsPage />} />
-          {/* The Teams page and one team's editor share one element, so the list the page
-              loaded stays while it moves between the two. */}
+          {/* The Teams area: its three tabs (Teams, Agents, Skills) and their editors are one
+              page with one header, so moving between them keeps the tab row in place. */}
           <Route path="/teams/*" element={<TeamsPage />} />
+          <Route path="/agents/*" element={<TeamsPage />} />
+          <Route path="/skills/*" element={<TeamsPage />} />
         </Route>
         {/* Its own window, so it sits beside the chat rather than inside it — see DiffPage. */}
         <Route path="/diff/:tool_use_id" element={<DiffPage />} />

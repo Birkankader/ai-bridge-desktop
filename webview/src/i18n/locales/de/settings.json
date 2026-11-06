@@ -348,40 +348,13 @@
   },
   "agents": {
     "title": "Agenten",
-    "description": "Eine Markdown-Datei pro Agent in deinem Datenordner, dazu die Agenten der App. Der integrierte Agent kann jedem aktivierten eine Aufgabe geben.",
-    "empty": "Noch keine Agenten. Fügen Sie eine .md-Datei mit einer description im Frontmatter hinzu; der Rest der Datei sind die Anweisungen.",
-    "bundled": "Gehört zur App",
-    "readOnly": "Nur Lesen: läuft im Planmodus",
-    "problem": {
-      "name": "Der Dateiname darf nur Buchstaben, Ziffern, - und _ enthalten",
-      "unreadable": "Die Datei kann nicht gelesen werden",
-      "symlink": "Links werden nicht verfolgt",
-      "not_utf8": "Die Datei ist kein gültiges UTF-8",
-      "too_large": "Die Datei ist größer als 32 KiB",
-      "frontmatter": "Die Datei braucht ein geschlossenes Frontmatter mit description, lesbare Werte für tools und read_only und darunter Anweisungen"
-    }
+    "description": "Deine Agenten und die der App, erstellt und bearbeitet im Tab Agenten.",
+    "open": "Agenten öffnen"
   },
   "skills": {
     "title": "Fähigkeiten",
-    "description": "Eine SKILL.md pro Ordner in deinem Datenordner. Eine aktivierte Fähigkeit ist ein /-Befehl und leitet einen Agenten an, wenn sie passt, sofern ihre Optionen nichts anderes sagen; sie genehmigt nie etwas.",
-    "empty": "Keine Fähigkeiten installiert. Lege einen Fähigkeitsordner mit einer SKILL.md an.",
-    "problem": {
-      "name": "Der Ordnername darf nur Buchstaben, Ziffern, - und _ enthalten",
-      "not_a_folder": "Eine Fähigkeit muss ein Ordner mit einer SKILL.md sein",
-      "unreadable": "Die Fähigkeitsdatei kann nicht gelesen werden",
-      "symlink": "Verknüpfungen werden nicht verfolgt",
-      "not_utf8": "Die Fähigkeitsdatei ist kein gültiges UTF-8",
-      "too_large": "Die Fähigkeitsdatei ist zu groß",
-      "frontmatter": "SKILL.md braucht einen Namen und eine Beschreibung, der Name muss zum Ordner passen, und die Optionen müssen gültig sein.",
-      "invocation": "Weder du noch der Agent kann diese Fähigkeit starten: Sie schaltet beides ab."
-    },
-    "bundled": "Gehört zur App, für jeden Agenten",
-    "onlyByCommand": "Startet nur mit /{{name}}",
-    "agentOnly": "Nur der Agent nutzt sie; kein /-Befehl",
-    "argumentHint": "Argumente: {{hint}}",
-    "allowedTools": "Schlägt Werkzeuge vor: {{tools}} (nie im Voraus genehmigt)",
-    "files_one": "{{count}} Datei in ihrem Ordner",
-    "files_other": "{{count}} Dateien in ihrem Ordner"
+    "description": "Deine Fähigkeiten und die der App, ein- und ausgeschaltet im Tab Fähigkeiten.",
+    "open": "Fähigkeiten öffnen"
   },
   "scope": {
     "label": "Wo Änderungen gelten",

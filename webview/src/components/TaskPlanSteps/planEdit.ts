@@ -1,10 +1,16 @@
-import type { NativeTaskPlan, NativeTaskPlanStep } from '@/shared';
+import type { IdentityColor, IdentityIcon, NativeTaskPlan, NativeTaskPlanStep } from '@/shared';
 
 /** A plan editor's agents: the names a step may be given, besides the general agent. */
 export interface PlanAgent {
   name: string;
   description?: string;
   readOnly?: boolean;
+  /**
+   * The agent's look when the caller has its list at hand (null for none). Both left out, the mark
+   * reads the window's agent list.
+   */
+  color?: IdentityColor | null;
+  icon?: IdentityIcon | null;
 }
 
 export const copyPlan = (plan: NativeTaskPlan): NativeTaskPlan => JSON.parse(JSON.stringify(plan)) as NativeTaskPlan;

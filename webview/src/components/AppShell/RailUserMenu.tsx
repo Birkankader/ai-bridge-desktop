@@ -1,6 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { useLocation } from 'react-router-dom';
-import { ChevronUpDownIcon, Cog6ToothIcon, UserGroupIcon } from '@heroicons/react/24/outline';
+import { ChevronUpDownIcon, Cog6ToothIcon, SparklesIcon, UserGroupIcon } from '@heroicons/react/24/outline';
 import { Route, pathToRoute } from '@/router/routes';
 import { openSettingsAt } from '@/utils/openSettingsAt';
 import { openTeams } from '@/utils/openTeams';
@@ -126,6 +126,13 @@ export function RailUserMenu({ userName, homeDir, onNavigate }: Props) {
       label: t('rail.teams'),
       icon: <UserGroupIcon width={16} height={16} />,
       onSelect: () => { openTeams(); onNavigate(); },
+    },
+    {
+      // The other two tabs of the same area: agents first, the skills a tab away.
+      id: 'agents',
+      label: t('rail.agentsAndSkills'),
+      icon: <SparklesIcon width={16} height={16} />,
+      onSelect: () => { openTeams({ tab: 'agents' }); onNavigate(); },
     },
   ];
   // These two belong to a conversation, so with no project open (or outside a

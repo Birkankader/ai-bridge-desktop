@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { Route, isTeamsRoute, parseTeamIdFromPath, pathToRoute, routeToPath, teamToPath } from '../routes';
+import {
+  Route,
+  agentToPath,
+  isTeamsRoute,
+  parseAgentNameFromPath,
+  parseSkillNameFromPath,
+  parseTeamIdFromPath,
+  pathToRoute,
+  routeToPath,
+  skillToPath,
+  teamToPath,
+  teamsAreaTab,
+} from '../routes';
 
 describe('the Teams routes', () => {
   it('resolves the page and one team, and leaves the other routes alone', () => {
@@ -20,5 +32,33 @@ describe('the Teams routes', () => {
     expect(parseTeamIdFromPath('/teams')).toBeNull();
     expect(parseTeamIdFromPath('/teams/')).toBeNull();
     expect(parseTeamIdFromPath('/sessions/x')).toBeNull();
+  });
+});
+
+describe('the Agents and Skills tabs of the same area', () => {
+  it('resolves both lists and one agent or skill, and tells which tab a route is on', () => {
+    expect(pathToRoute('/agents')).toBe(Route.AGENTS);
+    expect(pathToRoute('/agents/postgis')).toBe(Route.AGENT);
+    expect(pathToRoute('/agents/')).not.toBe(Route.AGENT);
+    expect(pathToRoute('/skills')).toBe(Route.SKILLS);
+    expect(pathToRoute('/skills/release')).toBe(Route.SKILL);
+    expect(routeToPath(Route.AGENTS)).toBe('/agents');
+    expect(routeToPath(Route.SKILLS)).toBe('/skills');
+    expect(teamsAreaTab(Route.TEAM)).toBe('teams');
+    expect(teamsAreaTab(Route.AGENT)).toBe('agents');
+    expect(teamsAreaTab(Route.SKILLS)).toBe('skills');
+    expect(teamsAreaTab(Route.SETTINGS_MODEL)).toBeNull();
+    // The whole area is global, as the Teams page is.
+    for (const route of [Route.AGENTS, Route.AGENT, Route.SKILLS, Route.SKILL]) expect(isTeamsRoute(route)).toBe(true);
+  });
+
+  it('round-trips a name, escaped, and reads nothing from another path', () => {
+    expect(agentToPath('postgis')).toBe('/agents/postgis');
+    expect(parseAgentNameFromPath(agentToPath('a b'))).toBe('a b');
+    expect(parseAgentNameFromPath('/agents')).toBeNull();
+    expect(parseAgentNameFromPath('/skills/x')).toBeNull();
+    expect(skillToPath('release')).toBe('/skills/release');
+    expect(parseSkillNameFromPath(skillToPath('a%b'))).toBe('a%b');
+    expect(parseSkillNameFromPath('/skills/')).toBeNull();
   });
 });

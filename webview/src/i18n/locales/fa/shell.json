@@ -21,6 +21,7 @@
     "backgroundTasks": "وظایف پس‌زمینه",
     "mcpServers": "سرورهای MCP",
     "teams": "تیم‌ها",
+    "agentsAndSkills": "عامل‌ها و مهارت‌ها",
     "tasksRunning": "{{count}} در حال اجرا",
     "tasksDone": "{{count}} تمام‌شده",
     "resize": "تغییر عرض فهرست گفتگوها",
@@ -105,6 +106,9 @@
     "groupCommands": "فرمان",
     "groupChats": "گفتگو",
     "teams": "تیم‌ها",
+    "agents": "عامل‌ها",
+    "newAgent": "عامل جدید",
+    "skills": "مهارت‌ها",
     "startWithTeam": "شروع گفتگو با تیم {{name}}"
   }
 }

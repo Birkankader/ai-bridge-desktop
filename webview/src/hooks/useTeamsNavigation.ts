@@ -1,7 +1,24 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Route, routeToPath, teamToPath, withWorkingDir } from '@/router/routes';
+import { Route, agentToPath, routeToPath, skillToPath, teamToPath, withWorkingDir } from '@/router/routes';
 import { OPEN_TEAMS_EVENT, type OpenTeamsDetail } from '@/utils/openTeams';
+
+/** What the Agents tab reads from the location's state: open the editor of a new agent. */
+export interface AgentsLocationState {
+  newAgent?: boolean;
+}
+
+/** The path a request to open the Teams area names. */
+export function teamsAreaPath(detail: OpenTeamsDetail): string {
+  switch (detail.tab) {
+    case 'agents':
+      return detail.agent ? agentToPath(detail.agent) : routeToPath(Route.AGENTS);
+    case 'skills':
+      return detail.skill ? skillToPath(detail.skill) : routeToPath(Route.SKILLS);
+    default:
+      return detail.teamId ? teamToPath(detail.teamId) : routeToPath(Route.TEAMS);
+  }
+}
 
 /**
  * Turns the open-teams event into a route change. Mounted once at the app shell, the other half
@@ -12,8 +29,9 @@ export function useTeamsNavigation(): void {
   const navigate = useNavigate();
   useEffect(() => {
     const open = (event: Event) => {
-      const { teamId } = (event as CustomEvent<OpenTeamsDetail>).detail ?? {};
-      navigate(withWorkingDir(teamId ? teamToPath(teamId) : routeToPath(Route.TEAMS)));
+      const detail = (event as CustomEvent<OpenTeamsDetail>).detail ?? {};
+      const state: AgentsLocationState | undefined = detail.tab === 'agents' && detail.newAgent && !detail.agent ? { newAgent: true } : undefined;
+      navigate(withWorkingDir(teamsAreaPath(detail)), state ? { state } : undefined);
     };
     window.addEventListener(OPEN_TEAMS_EVENT, open);
     return () => window.removeEventListener(OPEN_TEAMS_EVENT, open);

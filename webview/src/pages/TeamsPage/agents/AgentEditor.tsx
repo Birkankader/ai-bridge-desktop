@@ -1,0 +1,584 @@
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ArrowLeftIcon } from '@heroicons/react/24/outline';
+import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
+import { AgentMark, AppearancePicker } from '@/components/Identity';
+import { useTranslation } from '@/i18n';
+import {
+  MessageType,
+  parseFieldError,
+  type NativeAgentDeleted,
+  type NativeAgentDetail,
+  type NativeAgentSaved,
+  type NativeToolCatalogue,
+} from '@/shared';
+import { mayLeave, setLeaveGuard } from '../leaveGuard';
+import { dangerButton, field, fieldError, fieldHint, fieldLabel, primaryButton, quietButton } from '../styles';
+import { sourceOf } from './AgentCard';
+import {
+  MAX_DESCRIPTION,
+  MAX_FILE_BYTES,
+  NEW_AGENT_NAME,
+  badNameChars,
+  copyBase,
+  copyContent,
+  emptyForm,
+  fieldsOf,
+  formOf,
+  freeAgentName,
+  sameForm,
+  utf8Bytes,
+  type AgentForm,
+} from './agentRules';
+import { NEW_AGENT_KEY, dropDraft, dropHandover, handOver, keepDraft, peekHandover, takeDraft } from './editorMemory';
+import { deleteQuestion, leaveQuestion, renameQuestion } from './questions';
+import { ToolsField } from './ToolsField';
+import type { Agents } from './useAgents';
+
+const messageOf = (caught: unknown) => (caught instanceof Error ? caught.message : String(caught));
+const kib = (bytes: number) => (Math.round((bytes / 1024) * 10) / 10).toString();
+
+/** The field a refusal names, as the editor shows it: the look's two keys share one row. */
+function shownField(field: string, textMode: boolean): string {
+  if (textMode) return 'raw';
+  return field === 'color' || field === 'icon' ? 'appearance' : field;
+}
+
+interface Props {
+  /** The agent to open; null for a new one. */
+  name: string | null;
+  agents: Agents;
+  /** To the list. The editor asks about unsaved changes before it calls this. */
+  onBack: () => void;
+  /** To another agent's editor (a saved new agent, a rename, a copy). */
+  onOpen: (name: string, options?: { replace?: boolean }) => void;
+}
+
+/**
+ * One agent: its name (the file name), when to use it, its instructions, its tools, read only and its
+ * look, with the file it is written to. The user's own file is edited; the app's opens read-only with
+ * Customize, a plugin's with Duplicate as your own. A file that does not load opens as text, so it can
+ * be fixed here. A save sends the digest of the bytes it opened, and a file changed since is refused
+ * and offered again.
+ */
+export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
+  const { t } = useTranslation('teams');
+  const { send } = agents;
+  const ids = useId();
+  const { confirm, confirmDialog } = useConfirmDialog();
+  const listed = useMemo(() => agents.list?.agents ?? [], [agents.list]);
+  const names = useMemo(() => listed.map(agent => agent.name), [listed]);
+
+  const [handover] = useState(() => peekHandover(name));
+  const [newForm] = useState(() => emptyForm(freeAgentName(names, NEW_AGENT_NAME)));
+  const [detail, setDetail] = useState<NativeAgentDetail | null>(handover?.detail ?? null);
+  const [initial, setInitial] = useState<AgentForm>(handover ? formOf(handover.detail) : newForm);
+  const [form, setForm] = useState<AgentForm>(initial);
+  /** The text mode's text; null in the form. */
+  const [raw, setRaw] = useState<string | null>(handover?.detail.problem && handover.detail.editable ? handover.detail.text : null);
+  const [loadError, setLoadError] = useState('');
+  const [catalogue, setCatalogue] = useState<NativeToolCatalogue | null>(null);
+  const [catalogueFailed, setCatalogueFailed] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState('');
+  const [stale, setStale] = useState(false);
+  const [note, setNote] = useState(handover?.note ?? '');
+  const [restored, setRestored] = useState(false);
+  const [saving, setSaving] = useState(false);
+  // Set when what is on screen must not be kept as a draft (saved, deleted, or the user chose to leave).
+  const keepNothing = useRef(false);
+
+  const editable = detail === null || detail.editable;
+  const textMode = raw !== null;
+  const dirty = detail === null
+    ? !sameForm(form, initial)
+    : textMode ? raw !== (detail.text ?? '') : !sameForm(form, initial);
+
+  /** Shows a saved agent: its form, and its text when it does not load. */
+  const show = useCallback((next: NativeAgentDetail, draft?: { form: AgentForm; raw: string | null } | null) => {
+    const fresh = formOf(next);
+    setDetail(next);
+    setInitial(fresh);
+    setForm(draft ? draft.form : fresh);
+    setRaw(draft ? draft.raw : next.problem && next.editable ? next.text : null);
+    setFieldErrors({});
+    setStale(false);
+  }, []);
+
+  useEffect(() => {
+    dropHandover(name);
+    if (name === null) {
+      const kept = takeDraft(NEW_AGENT_KEY, null);
+      if (kept) {
+        setForm(kept.form);
+        setRestored(true);
+      }
+      return;
+    }
+    if (handover) return;
+    let current = true;
+    void (async () => {
+      try {
+        const next = await send<NativeAgentDetail>(MessageType.GET_NATIVE_AGENT, { name });
+        if (!current) return;
+        const kept = takeDraft(next.name, next.sha256);
+        show(next, kept);
+        setRestored(Boolean(kept));
+      } catch (caught) {
+        if (current) setLoadError(messageOf(caught));
+      }
+    })();
+    return () => { current = false; };
+    // The editor is keyed by its agent: this runs once per agent.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    let current = true;
+    send<NativeToolCatalogue>(MessageType.GET_NATIVE_TOOLS, {})
+      .then(next => { if (current) setCatalogue(next); })
+      .catch(() => { if (current) setCatalogueFailed(true); });
+    return () => { current = false; };
+  }, [send]);
+
+  const askLeave = useCallback(async () => {
+    const sure = await confirm(leaveQuestion(t));
+    if (sure) keepNothing.current = true;
+    return sure;
+  }, [confirm, t]);
+  useEffect(() => (dirty ? setLeaveGuard(askLeave) : undefined), [dirty, askLeave]);
+
+  // Left by a way that does not ask (the rail, the palette): the changes wait for the next editor.
+  const latest = useRef({ dirty, form, raw, base: detail?.sha256 ?? null, key: detail?.name ?? (name === null ? NEW_AGENT_KEY : null) });
+  latest.current = { dirty, form, raw, base: detail?.sha256 ?? null, key: detail?.name ?? (name === null ? NEW_AGENT_KEY : null) };
+  useEffect(() => () => {
+    const last = latest.current;
+    if (last.dirty && last.key !== null && !keepNothing.current) keepDraft(last.key, { base: last.base, form: last.form, raw: last.raw });
+  }, []);
+
+  const update = (patch: Partial<AgentForm>) => {
+    setForm(current => ({ ...current, ...patch }));
+    setNote('');
+  };
+
+  /** A refusal: under its field when it names one; a file changed since it was opened is offered again. */
+  const refused = async (message: string, base: string | null) => {
+    const { field: named, message: sentence } = parseFieldError(message);
+    if (named) {
+      setFieldErrors({ [shownField(named, textMode)]: sentence });
+      return;
+    }
+    if (base !== null && detail) {
+      try {
+        const now = await send<NativeAgentDetail>(MessageType.GET_NATIVE_AGENT, { name: detail.name });
+        if (now.sha256 !== base) {
+          setStale(true);
+          return;
+        }
+      } catch {
+        // Gone or unreadable: the core's sentence says what happened.
+      }
+    }
+    setError(sentence);
+  };
+
+  const run = async (task: () => Promise<void>, base: string | null = null) => {
+    setSaving(true);
+    setError('');
+    setFieldErrors({});
+    setStale(false);
+    setNote('');
+    try {
+      await task();
+    } catch (caught) {
+      await refused(messageOf(caught), base);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  /**
+   * A save that stays in this editor, or opens the saved agent's when its name is new here: in place
+   * of this path for a first save or a rename, after it for a copy.
+   */
+  const saved = (answer: NativeAgentSaved, message: string, from: string | null, replace = true) => {
+    agents.apply(answer.agents);
+    dropDraft(from ?? NEW_AGENT_KEY);
+    setRestored(false);
+    if (from === answer.agent.name) {
+      show(answer.agent);
+      setNote(message);
+      return;
+    }
+    keepNothing.current = true;
+    handOver(answer.agent, message);
+    onOpen(answer.agent.name, { replace });
+  };
+
+  const save = async () => {
+    if (detail === null) {
+      await run(async () => {
+        const answer = await send<NativeAgentSaved>(MessageType.CREATE_NATIVE_AGENT, { name: form.name.trim(), ...fieldsOf(form) });
+        saved(answer, t('agents.editor.created'), null);
+      });
+      return;
+    }
+    const base = detail.sha256;
+    if (!base) return;
+    const to = form.name.trim();
+    const renaming = !textMode && to !== detail.name;
+    if (renaming && detail.teams.length > 0 && !(await confirm(renameQuestion(t, detail, to)))) return;
+    await run(async () => {
+      const answer = await send<NativeAgentSaved>(MessageType.UPDATE_NATIVE_AGENT, {
+        name: detail.name,
+        baseDigest: base,
+        ...(renaming ? { newName: to } : {}),
+        ...(textMode ? { raw } : fieldsOf(form)),
+      });
+      const followed = answer.teams ?? [];
+      const message = followed.length > 0
+        ? `${t('agents.editor.saved')} ${t('agents.editor.teamsFollowed', { count: followed.length, teams: followed.map(team => team.name).join(', '), name: answer.agent.name })}`
+        : t('agents.editor.saved');
+      saved(answer, message, detail.name);
+    }, base);
+  };
+
+  const reload = async () => {
+    if (!detail) return;
+    await run(async () => {
+      show(await send<NativeAgentDetail>(MessageType.GET_NATIVE_AGENT, { name: detail.name }));
+      setRestored(false);
+    });
+  };
+
+  const discard = () => {
+    // The saved state, in the mode the user is in: the text stays the text.
+    if (detail) show(detail, textMode && detail.text !== null ? { form: formOf(detail), raw: detail.text } : null);
+    else setForm(initial);
+    setRestored(false);
+    setError('');
+  };
+
+  /** The app's agent becomes the user's own file under the same name, which then replaces it. */
+  const customize = async () => {
+    if (!detail) return;
+    const content = detail.text !== null ? { raw: detail.text } : fieldsOf(formOf(detail));
+    await run(async () => {
+      const answer = await send<NativeAgentSaved>(MessageType.CREATE_NATIVE_AGENT, { name: detail.name, ...content });
+      saved(answer, t('agents.editor.customized'), detail.name);
+    });
+  };
+
+  /** A copy under a free name, saved at once, then its editor. Unsaved changes here are asked about first. */
+  const duplicate = async () => {
+    if (!detail) return;
+    const content = copyContent(detail);
+    if (!content) return;
+    if (dirty && !(await askLeave())) return;
+    await run(async () => {
+      const answer = await send<NativeAgentSaved>(MessageType.CREATE_NATIVE_AGENT, { name: freeAgentName(names, copyBase(detail.name)), ...content });
+      saved(answer, t('agents.editor.copied', { name: detail.name }), detail.name, false);
+    });
+  };
+
+  const remove = async () => {
+    if (!detail) return;
+    if (!(await confirm(deleteQuestion(t, detail)))) return;
+    const base = detail.sha256;
+    await run(async () => {
+      const answer = await send<NativeAgentDeleted>(MessageType.DELETE_NATIVE_AGENT, { name: detail.name, ...(base ? { baseDigest: base } : {}) });
+      agents.apply(answer.agents);
+      dropDraft(detail.name);
+      if (answer.restored) {
+        // The app's or the plugin's agent is back under this name.
+        try {
+          show(await send<NativeAgentDetail>(MessageType.GET_NATIVE_AGENT, { name: detail.name }));
+          setRestored(false);
+          setNote(t('agents.editor.restored'));
+          return;
+        } catch {
+          // It cannot be shown after all: the list says what there is.
+        }
+      }
+      keepNothing.current = true;
+      onBack();
+    }, base);
+  };
+
+  const back = async () => {
+    if (await mayLeave()) onBack();
+  };
+
+  const openFile = (type: MessageType, payload: Record<string, unknown>) => {
+    send(type, payload).catch((caught: unknown) => setError(messageOf(caught)));
+  };
+
+  const backButton = (
+    <button type="button" onClick={() => { void back(); }} className={`${quietButton} inline-flex items-center gap-1.5`}>
+      <ArrowLeftIcon aria-hidden="true" className="h-4 w-4 rtl:-scale-x-100" />
+      {t('agents.editor.back')}
+    </button>
+  );
+
+  if (name !== null && !detail) {
+    return (
+      <div data-agent-editor={name} className="space-y-3">
+        {backButton}
+        {loadError
+          ? <p role="status" data-agent-load-error className="m-0 text-sm text-state-error-fg">{loadError}</p>
+          : <p role="status" className="m-0 text-sm text-text-secondary">{t('agents.editor.loading')}</p>}
+      </div>
+    );
+  }
+
+  const source = detail ? detail.source : 'user';
+  const sourceLine = detail === null
+    ? t('agents.editor.notSaved')
+    : source === 'plugin' ? t('agents.source.plugin', { plugin: detail.plugin ?? '' }) : t(`agents.source.${source}`);
+  const broken = Boolean(detail?.problem);
+  const unreadable = broken && detail?.text === null;
+  const bad = badNameChars(form.name);
+  const sameName = (other: string) => other.toLowerCase() === form.name.trim().toLowerCase();
+  const nameOwner = form.name.trim() && form.name.trim() !== detail?.name ? listed.find(agent => sameName(agent.name)) : undefined;
+  const takenByYours = nameOwner && sourceOf(nameOwner) === 'user';
+  const replacing = nameOwner && !takenByYours ? nameOwner : undefined;
+  const descriptionLength = [...form.description].length;
+  const bytes = utf8Bytes(textMode ? raw ?? '' : form.instructions);
+  const describe = (...parts: Array<string | false | undefined>) => parts.filter(Boolean).join(' ') || undefined;
+
+  return (
+    <div data-agent-editor={detail?.name ?? ''} className="space-y-5">
+      {backButton}
+      <div className="flex items-start gap-3">
+        <AgentMark name={form.name.trim() || detail?.name || NEW_AGENT_NAME} color={form.color} icon={form.icon} size="md" className="mt-0.5" />
+        <div className="min-w-0 flex-1">
+          <h2 title={detail?.name} className="m-0 truncate text-start text-[1.0769rem] font-semibold text-text-primary">
+            {detail ? <span dir="ltr" className="font-mono">{detail.name}</span> : t('agents.editor.newTitle')}
+          </h2>
+          <p className="m-0 mt-0.5 text-xs text-text-tertiary">
+            {sourceLine}
+            {detail && !detail.enabled && !broken && ` · ${t('agents.editor.off')}`}
+          </p>
+        </div>
+      </div>
+
+      {restored && (
+        <div data-agent-restored-draft role="status" className="flex flex-wrap items-center gap-2 rounded-[10px] border border-border-subtle bg-surface-raised p-3">
+          <p className="m-0 min-w-0 flex-1 basis-48 text-sm text-text-primary">{t('agents.editor.draftBack')}</p>
+          <button type="button" onClick={discard} className={quietButton}>{t('agents.editor.discard')}</button>
+        </div>
+      )}
+
+      {detail && source === 'app' && (
+        <div data-agent-source="app" className="space-y-2 rounded-[10px] border border-border-subtle bg-surface-raised p-3">
+          <p className="m-0 text-sm text-text-primary">{t('agents.editor.appNote')}</p>
+          <button type="button" disabled={saving} onClick={() => { void customize(); }} className={primaryButton}>{t('agents.editor.customize')}</button>
+        </div>
+      )}
+      {detail && source === 'plugin' && (
+        <div data-agent-source="plugin" className="space-y-2 rounded-[10px] border border-border-subtle bg-surface-raised p-3">
+          <p className="m-0 text-sm text-text-primary">{t('agents.editor.pluginNote', { plugin: detail.plugin ?? '' })}</p>
+          <button type="button" disabled={saving} onClick={() => { void duplicate(); }} className={primaryButton}>{t('agents.editor.duplicateOwn')}</button>
+        </div>
+      )}
+      {detail && source === 'user' && detail.replaces && (
+        <div data-agent-replaces={detail.replaces.source} className="flex flex-wrap items-center gap-2 rounded-[10px] border border-border-subtle bg-surface-raised p-3">
+          <p className="m-0 min-w-0 flex-1 basis-48 text-sm text-text-primary">
+            {detail.replaces.source === 'app'
+              ? t('agents.editor.replacesApp')
+              : t('agents.editor.replacesPlugin', { plugin: detail.replaces.plugin })}
+          </p>
+          {detail.replaces.source === 'app' && (
+            <button type="button" disabled={saving} onClick={() => { void remove(); }} className={quietButton}>{t('agents.editor.restore')}</button>
+          )}
+        </div>
+      )}
+      {detail?.problem && (
+        <p data-agent-problem role="status" className="m-0 text-sm text-state-warning-fg">
+          {t('agents.editor.problem', { problem: t(`agents.problem.${detail.problem}`) })}
+        </p>
+      )}
+
+      {unreadable ? null : textMode ? (
+        <div className="space-y-1">
+          <label className={fieldLabel} htmlFor={`${ids}-raw`}>{t('agents.editor.raw')}</label>
+          <textarea
+            id={`${ids}-raw`}
+            dir="ltr"
+            rows={18}
+            value={raw ?? ''}
+            spellCheck={false}
+            aria-describedby={describe(`${ids}-raw-hint`, fieldErrors.raw && `${ids}-raw-error`)}
+            onChange={(event) => { setRaw(event.target.value); setNote(''); }}
+            className={`${field} resize-y font-mono text-[0.8846rem]`}
+          />
+          <div className="flex flex-wrap justify-between gap-2">
+            <p id={`${ids}-raw-hint`} className={fieldHint}>{t('agents.editor.rawHint')}</p>
+            <p className={`${fieldHint} ${bytes > MAX_FILE_BYTES ? 'text-state-warning-fg' : ''}`}>{t('agents.editor.size', { used: kib(bytes), max: kib(MAX_FILE_BYTES) })}</p>
+          </div>
+          {fieldErrors.raw && <p id={`${ids}-raw-error`} role="status" data-field-error="raw" className={fieldError}>{fieldErrors.raw}</p>}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div>
+            <label className={fieldLabel} htmlFor={`${ids}-name`}>{t('agents.editor.name')}</label>
+            <input
+              id={`${ids}-name`}
+              dir="ltr"
+              value={form.name}
+              readOnly={!editable}
+              spellCheck={false}
+              autoComplete="off"
+              aria-invalid={bad.length > 0 || Boolean(fieldErrors.name) || Boolean(takenByYours)}
+              aria-describedby={describe(`${ids}-name-hint`, fieldErrors.name && `${ids}-name-error`)}
+              onChange={(event) => update({ name: event.target.value })}
+              className={`${field} mt-1 font-mono`}
+            />
+            <p id={`${ids}-name-hint`} className={`${fieldHint} ${bad.length > 0 || takenByYours ? 'text-state-warning-fg' : ''}`}>
+              {bad.length > 0
+                // A space would be invisible in the list, so it is drawn as the open box.
+                ? t('agents.editor.nameBad', { chars: bad.map(char => (char.trim() ? char : '␣')).join(' ') })
+                : takenByYours
+                  ? t('agents.editor.nameTaken')
+                  : replacing
+                    ? sourceOf(replacing) === 'app'
+                      ? t('agents.editor.nameReplacesApp')
+                      : t('agents.editor.nameReplacesPlugin', { plugin: replacing.plugin ?? '' })
+                    : t('agents.editor.nameHint')}
+            </p>
+            {fieldErrors.name && <p id={`${ids}-name-error`} role="status" data-field-error="name" className={fieldError}>{fieldErrors.name}</p>}
+          </div>
+
+          <div>
+            <label className={fieldLabel} htmlFor={`${ids}-description`}>{t('agents.editor.description')}</label>
+            <textarea
+              id={`${ids}-description`}
+              rows={2}
+              value={form.description}
+              readOnly={!editable}
+              aria-describedby={describe(`${ids}-description-hint`, fieldErrors.description && `${ids}-description-error`)}
+              // One line: the file keeps it on one line, so a new line becomes a space.
+              onChange={(event) => update({ description: event.target.value.replace(/\r?\n/g, ' ') })}
+              className={`${field} mt-1 resize-y`}
+            />
+            <div className="flex flex-wrap justify-between gap-2">
+              <p id={`${ids}-description-hint`} className={fieldHint}>{t('agents.editor.descriptionHint')}</p>
+              <p className={`${fieldHint} ${descriptionLength > MAX_DESCRIPTION ? 'text-state-warning-fg' : ''}`}>
+                {t('agents.editor.counter', { used: descriptionLength, max: MAX_DESCRIPTION })}
+              </p>
+            </div>
+            {fieldErrors.description && <p id={`${ids}-description-error`} role="status" data-field-error="description" className={fieldError}>{fieldErrors.description}</p>}
+          </div>
+
+          <div>
+            <label className={fieldLabel} htmlFor={`${ids}-instructions`}>{t('agents.editor.instructions')}</label>
+            <textarea
+              id={`${ids}-instructions`}
+              rows={12}
+              value={form.instructions}
+              readOnly={!editable}
+              aria-describedby={describe(`${ids}-instructions-hint`, fieldErrors.instructions && `${ids}-instructions-error`)}
+              onChange={(event) => update({ instructions: event.target.value })}
+              className={`${field} mt-1 resize-y font-mono text-[0.8846rem]`}
+            />
+            <div className="flex flex-wrap justify-between gap-2">
+              <p id={`${ids}-instructions-hint`} className={fieldHint}>{t('agents.editor.instructionsHint')}</p>
+              <p className={`${fieldHint} ${bytes > MAX_FILE_BYTES ? 'text-state-warning-fg' : ''}`}>{t('agents.editor.size', { used: kib(bytes), max: kib(MAX_FILE_BYTES) })}</p>
+            </div>
+            {fieldErrors.instructions && <p id={`${ids}-instructions-error`} role="status" data-field-error="instructions" className={fieldError}>{fieldErrors.instructions}</p>}
+          </div>
+
+          <ToolsField
+            value={form.tools}
+            onChange={(tools) => update({ tools })}
+            catalogue={catalogue}
+            failed={catalogueFailed}
+            disabled={!editable}
+            error={fieldErrors.tools}
+          />
+
+          <div>
+            <label className="flex items-start gap-2 text-sm text-text-primary">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={form.readOnly}
+                disabled={!editable}
+                aria-describedby={`${ids}-read-only-hint`}
+                onChange={(event) => update({ readOnly: event.target.checked })}
+              />
+              <span>{t('agents.editor.readOnly')}</span>
+            </label>
+            <p id={`${ids}-read-only-hint`} className={`${fieldHint} ps-6`}>{t('agents.editor.readOnlyHint')}</p>
+            {fieldErrors.readOnly && <p role="status" data-field-error="readOnly" className={fieldError}>{fieldErrors.readOnly}</p>}
+          </div>
+
+          <AppearancePicker
+            kind="agent"
+            defaultKey={form.name.trim() || detail?.name || NEW_AGENT_NAME}
+            value={{ color: form.color, icon: form.icon }}
+            onChange={(look) => update({ color: look.color, icon: look.icon })}
+            disabled={!editable}
+            error={fieldErrors.appearance}
+          />
+        </div>
+      )}
+
+      <details data-agent-file className="rounded-[10px] border border-border-subtle p-2.5">
+        <summary className="cursor-pointer text-sm font-medium text-text-primary">{t('agents.editor.file')}</summary>
+        <div className="mt-2 space-y-2">
+          {detail?.path && (
+            <div className="space-y-1.5">
+              <p dir="ltr" className="m-0 break-all text-start font-mono text-xs text-text-secondary">{detail.path}</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => openFile(MessageType.OPEN_FILE, { filePath: detail.path })} className={quietButton}>{t('agents.editor.openFile')}</button>
+                <button type="button" onClick={() => openFile(MessageType.REVEAL_PATH, { path: detail.path })} className={quietButton}>{t('agents.editor.reveal')}</button>
+              </div>
+            </div>
+          )}
+          {detail === null
+            ? <p className="m-0 text-xs text-text-secondary">{t('agents.editor.fileNew')}</p>
+            : (
+              <>
+                {dirty && <p className="m-0 text-xs text-text-secondary">{t('agents.editor.fileUnsaved')}</p>}
+                {detail.text !== null
+                  ? <pre data-agent-file-text dir="ltr" className="m-0 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-sunken p-2 text-start font-mono text-xs text-text-primary">{detail.text}</pre>
+                  : <p className="m-0 text-xs text-text-secondary">{t('agents.editor.fileUnavailable')}</p>}
+              </>
+            )}
+        </div>
+      </details>
+
+      {stale && (
+        <div data-agent-stale role="status" className="flex flex-wrap items-center gap-2 rounded-[10px] border border-state-warning-border bg-state-warning-bg p-3">
+          <p className="m-0 min-w-0 flex-1 basis-48 text-sm text-text-primary">{t('agents.editor.stale')}</p>
+          <button type="button" disabled={saving} onClick={() => { void reload(); }} className={quietButton}>{t('agents.editor.reload')}</button>
+        </div>
+      )}
+      {error && <p role="status" data-agent-error className="m-0 text-sm text-state-error-fg">{error}</p>}
+      {note && <p role="status" data-agent-note className="m-0 text-sm text-state-success-fg">{note}</p>}
+
+      <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle pt-3">
+        {editable && !unreadable && (
+          <button type="button" disabled={saving || (detail !== null && !dirty)} onClick={() => { void save(); }} className={primaryButton}>
+            {saving ? t('agents.editor.saving') : detail === null ? t('agents.editor.create') : t('agents.editor.save')}
+          </button>
+        )}
+        {editable && dirty && (
+          <button type="button" disabled={saving} onClick={discard} className={quietButton}>{t('agents.editor.discard')}</button>
+        )}
+        {detail && editable && !broken && detail.text !== null && (
+          textMode
+            ? <button type="button" disabled={saving || dirty} title={dirty ? t('agents.editor.toFormBlocked') : undefined} onClick={() => setRaw(null)} className={quietButton}>{t('agents.editor.toForm')}</button>
+            : <button type="button" disabled={saving || dirty} title={dirty ? t('agents.editor.toTextBlocked') : undefined} onClick={() => setRaw(detail.text)} className={quietButton}>{t('agents.editor.toText')}</button>
+        )}
+        {detail && editable && !broken && (
+          <button type="button" disabled={saving} onClick={() => { void duplicate(); }} className={quietButton}>{t('agents.editor.duplicate')}</button>
+        )}
+        {detail && editable && detail.replaces?.source !== 'app' && (
+          <button type="button" disabled={saving} onClick={() => { void remove(); }} className={dangerButton}>{t('agents.editor.delete')}</button>
+        )}
+      </div>
+      {confirmDialog}
+    </div>
+  );
+}

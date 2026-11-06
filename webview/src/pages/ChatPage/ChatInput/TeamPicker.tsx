@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { UserGroupIcon } from '@heroicons/react/24/outline';
 import { useEscapeLayer } from '@/components/escapeLayer';
+import { AgentMark, TeamMark } from '@/components/Identity';
 import { Tooltip } from '@/components/Tooltip';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useTranslation } from '@/i18n';
@@ -145,7 +146,9 @@ export function TeamPicker({ team, onPick, onClear }: Props) {
           aria-label={team ? t('teamPicker.chosen', { name: team.name }) : t('teamPicker.button')}
           onClick={toggle}
         >
-          <UserGroupIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {team
+            ? <TeamMark id={team.templateId} />
+            : <UserGroupIcon className="h-4 w-4 shrink-0" aria-hidden="true" />}
           <span className="max-w-[10rem] truncate">{label}</span>
         </Tag>
       </Tooltip>
@@ -190,10 +193,13 @@ export function TeamPicker({ team, onPick, onClear }: Props) {
                 onMouseMove={() => setActive(index + 1)}
                 onMouseDown={event => event.preventDefault()}
                 onClick={() => choose(template.id)}
-                className={`cursor-pointer rounded-md px-2 py-1.5 ${current === index + 1 ? 'bg-surface-hover' : ''}`}
+                className={`flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 ${current === index + 1 ? 'bg-surface-hover' : ''}`}
               >
-                <span title={template.name} className="block truncate text-sm text-text-primary">{template.name}</span>
-                <span className="block truncate text-xs text-text-secondary">{describe(template)}</span>
+                <TeamMark id={template.id} color={template.color ?? null} icon={template.icon ?? null} className="mt-px" />
+                <span className="min-w-0 flex-1">
+                  <span title={template.name} className="block truncate text-sm text-text-primary">{template.name}</span>
+                  <span className="block truncate text-xs text-text-secondary">{describe(template)}</span>
+                </span>
               </div>
             ))}
           </div>
@@ -217,6 +223,7 @@ export function TeamPicker({ team, onPick, onClear }: Props) {
                         <li key={step.id}>
                           <span className="text-text-primary">{step.title}</span>
                           {' · '}
+                          <AgentMark name={step.agent} className="me-1 align-[-3px]" />
                           {step.agent
                             ? <span dir="ltr" className="font-mono">{step.agent}</span>
                             : <span>{t('teamPicker.generalAgent')}</span>}

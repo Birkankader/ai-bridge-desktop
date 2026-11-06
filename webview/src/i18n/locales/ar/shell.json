@@ -21,6 +21,7 @@
     "backgroundTasks": "المهام الخلفية",
     "mcpServers": "خوادم MCP",
     "teams": "الفرق",
+    "agentsAndSkills": "الوكلاء والمهارات",
     "tasksRunning": "{{count}} قيد التشغيل",
     "tasksDone": "{{count}} مكتملة",
     "resize": "تغيير عرض قائمة الدردشات",
@@ -105,6 +106,9 @@
     "groupCommands": "أمر",
     "groupChats": "محادثة",
     "teams": "الفرق",
+    "agents": "الوكلاء",
+    "newAgent": "وكيل جديد",
+    "skills": "المهارات",
     "startWithTeam": "بدء محادثة مع الفريق {{name}}"
   }
 }

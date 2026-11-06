@@ -68,6 +68,8 @@ describe('the team picker', () => {
     renderPicker(new TeamAttachment({ templateId: 't1', name: 'GIS review' }));
     expect(button()).toHaveTextContent('GIS review');
     expect(button()).toHaveAttribute('aria-label', 'Team: GIS review. Change or remove.');
+    // The picked team's round mark is on the button, decoration beside its name.
+    expect(button().querySelector('[data-identity-mark="team"]')).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('clears the team with No team, and marks the picked one as selected', async () => {
@@ -132,6 +134,9 @@ describe('the team picker', () => {
     expect(preview.querySelectorAll('li')[1]).toHaveTextContent('Index it · general agent');
     expect(preview.querySelectorAll('li')[0].querySelector('.font-mono')).toHaveTextContent('crs-reviewer');
     expect(preview.querySelectorAll('li')[1].querySelector('.font-mono')).toBeNull();
+    // Each step shows its agent's mark, the general agent its own.
+    expect(preview.querySelectorAll('li')[0].querySelector('[data-identity-mark="agent"]')).not.toBeNull();
+    expect(preview.querySelectorAll('li')[1].querySelector('[data-identity-mark="general"]')).not.toBeNull();
     fireEvent.keyDown(box(), { key: 'ArrowDown' });
     expect(preview).toHaveTextContent('This team has no steps.');
   });

@@ -1,12 +1,14 @@
 import type { TeamStartBlock } from '@/hooks/useStartTeamChat';
 import { useTranslation } from '@/i18n';
-import type { NativeTeamTemplate } from '@/shared';
+import type { NativeAgent, NativeTeamTemplate } from '@/shared';
 import { TeamCard } from './TeamCard';
 import { primaryButton } from './styles';
 
 interface Props {
   templates: NativeTeamTemplate[];
   enabled: string[];
+  /** Every agent the core lists, for the look of each chip. */
+  agents?: NativeAgent[];
   busy: boolean;
   onCreate: () => void;
   onEdit: (template: NativeTeamTemplate) => void;
@@ -17,7 +19,7 @@ interface Props {
 }
 
 /** The intro, New team, and the cards (or what a team is, when there are none). */
-export function TeamsList({ templates, enabled, busy, onCreate, onEdit, onDuplicate, onDelete, onStart, startBlock }: Props) {
+export function TeamsList({ templates, enabled, agents, busy, onCreate, onEdit, onDuplicate, onDelete, onStart, startBlock }: Props) {
   const { t } = useTranslation('teams');
   const create = (
     <button type="button" disabled={busy} onClick={onCreate} className={primaryButton}>{t('new')}</button>
@@ -44,6 +46,7 @@ export function TeamsList({ templates, enabled, busy, onCreate, onEdit, onDuplic
             key={`${template.id}:${template.updatedAt ?? ''}`}
             template={template}
             enabled={enabled}
+            agents={agents}
             busy={busy}
             onEdit={() => onEdit(template)}
             onDuplicate={() => onDuplicate(template)}

@@ -348,40 +348,13 @@
   },
   "agents": {
     "title": "Ajanlar",
-    "description": "Veri klasörünüzde ajan başına bir Markdown dosyası ve uygulamanın kendi ajanları. Yerleşik ajan, açık olan herhangi birine görev verebilir.",
-    "empty": "Henüz ajan yok. Ön bilgisinde description bulunan bir .md dosyası ekleyin; dosyanın geri kalanı talimatlardır.",
-    "bundled": "Uygulamayla gelir",
-    "readOnly": "Salt okunur: plan modunda çalışır",
-    "problem": {
-      "name": "Dosya adında yalnızca harf, rakam, - ve _ kullanılabilir",
-      "unreadable": "Dosya okunamıyor",
-      "symlink": "Bağlantılar izlenmez",
-      "not_utf8": "Dosya geçerli UTF-8 değil",
-      "too_large": "Dosya 32 KiB'den büyük",
-      "frontmatter": "Dosyada description içeren kapalı bir ön bilgi, okunabilir tools ve read_only değerleri ve altında talimatlar olmalı"
-    }
+    "description": "Senin ve uygulamanın ajanları; Ajanlar sekmesinde oluşturulur ve düzenlenir.",
+    "open": "Ajanlar'ı aç"
   },
   "skills": {
     "title": "Beceriler",
-    "description": "Veri klasörünüzde klasör başına bir SKILL.md. Etkin bir beceri bir / komutudur ve uygun olduğunda ajanı yönlendirir, seçenekleri aksini söylemedikçe; hiçbir şeyi onaylamaz.",
-    "empty": "Kurulu beceri yok. SKILL.md içeren bir beceri klasörü ekleyin.",
-    "problem": {
-      "name": "Klasör adı harf, rakam, - ve _ kullanmalı",
-      "not_a_folder": "Bir beceri, SKILL.md içeren bir klasör olmalı",
-      "unreadable": "Beceri dosyası okunamıyor",
-      "symlink": "Bağlantılar izlenmez",
-      "not_utf8": "Beceri dosyası geçerli UTF-8 değil",
-      "too_large": "Beceri dosyası çok büyük",
-      "frontmatter": "SKILL.md'nin bir adı ve açıklaması olmalı, ad klasörle aynı olmalı ve seçenekleri geçerli olmalı.",
-      "invocation": "Ne siz ne de ajan bu beceriyi başlatabilir: ikisini de kapatıyor."
-    },
-    "bundled": "Uygulamayla gelir, her ajan için",
-    "onlyByCommand": "Yalnızca /{{name}} ile başlar",
-    "agentOnly": "Yalnızca ajan kullanır; / komutu yok",
-    "argumentHint": "Argümanlar: {{hint}}",
-    "allowedTools": "Önerdiği araçlar: {{tools}} (önceden hiçbir zaman onaylanmaz)",
-    "files_one": "{{count}} dosya klasöründe",
-    "files_other": "{{count}} dosya klasöründe"
+    "description": "Senin ve uygulamanın becerileri; Beceriler sekmesinde açılıp kapatılır.",
+    "open": "Beceriler'i aç"
   },
   "scope": {
     "label": "Değişikliklerin geçerli olduğu yer",

@@ -320,6 +320,30 @@ a {
   --toggle-off: #84909F;
   --toggle-knob: #FFFFFF;
 
+  /* Identity: the colour of an agent's or a team's mark (shared/identity.ts names
+     them, Claude Code's eight). A tile in -bg with its icon in -fg; -fg alone is
+     the swatch. The pair clears 4.5:1, and -fg does on the card too
+     (theme/__tests__/identityContrast.css.test.ts). General is the general agent's
+     fixed neutral mark, never a palette colour. */
+  --identity-red-bg: #FBE3E1;
+  --identity-red-fg: #A3271D;
+  --identity-orange-bg: #FCE9D9;
+  --identity-orange-fg: #9A4A0E;
+  --identity-yellow-bg: #F8EFC8;
+  --identity-yellow-fg: #6E5600;
+  --identity-green-bg: #DFF1E4;
+  --identity-green-fg: #1E6B3A;
+  --identity-cyan-bg: #D9F0F2;
+  --identity-cyan-fg: #0B6470;
+  --identity-blue-bg: #DFE9FA;
+  --identity-blue-fg: #1F4FA3;
+  --identity-purple-bg: #ECE3F8;
+  --identity-purple-fg: #5E35A0;
+  --identity-pink-bg: #F9E1EE;
+  --identity-pink-fg: #9C2560;
+  --identity-general-bg: #E8ECF0;
+  --identity-general-fg: #4A5565;
+
   /* Legacy aliases (being phased out gradually) */
   --ide-bg:     var(--surface-base);
   --ide-fg:     var(--text-primary);
@@ -457,6 +481,26 @@ a {
 
   --toggle-off: #6B778A;
   --toggle-knob: #E8ECF1;
+
+  /* Identity: dark tiles with light icons, the same eight names and the neutral one. */
+  --identity-red-bg: #4A2422;
+  --identity-red-fg: #F4A39A;
+  --identity-orange-bg: #4A3020;
+  --identity-orange-fg: #F5B98A;
+  --identity-yellow-bg: #463D1C;
+  --identity-yellow-fg: #EBD27A;
+  --identity-green-bg: #1F3D2A;
+  --identity-green-fg: #8FD6A5;
+  --identity-cyan-bg: #183E44;
+  --identity-cyan-fg: #82D3DC;
+  --identity-blue-bg: #1F3050;
+  --identity-blue-fg: #9DBCF3;
+  --identity-purple-bg: #33264A;
+  --identity-purple-fg: #C4A8EF;
+  --identity-pink-bg: #482238;
+  --identity-pink-fg: #F1A3C8;
+  --identity-general-bg: #2A323D;
+  --identity-general-fg: #C3CBD6;
 
   /* Markdown */
   --md-inline-code-bg: rgba(232, 236, 241, 0.10);

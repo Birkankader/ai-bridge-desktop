@@ -1,17 +1,20 @@
 import { useId, useRef, useState } from 'react';
 import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
 import { RailMenu } from '@/components/AppShell/RailMenu';
+import { AgentMark, TeamMark } from '@/components/Identity';
 import type { TeamStartBlock } from '@/hooks/useStartTeamChat';
 import { useTranslation } from '@/i18n';
 import { Route } from '@/router/routes';
 import { openSettingsAt } from '@/utils/openSettingsAt';
-import type { NativeTeamTemplate } from '@/shared';
+import type { NativeAgent, NativeTeamTemplate } from '@/shared';
 import { primaryButton, quietButton } from './styles';
 
 interface Props {
   template: NativeTeamTemplate;
   /** The agents that are on now; one the team names that is not here is struck through. */
   enabled: string[];
+  /** Every agent the core lists, for each chip's look; absent reads the window's list. */
+  agents?: NativeAgent[];
   busy: boolean;
   onEdit: () => void;
   onDuplicate: () => void;
@@ -23,7 +26,7 @@ interface Props {
 }
 
 /** One team on the list: what it is made of at a glance, and what can be done with it. */
-export function TeamCard({ template, enabled, busy, onEdit, onDuplicate, onDelete, onStart, startBlock = null }: Props) {
+export function TeamCard({ template, enabled, agents, busy, onEdit, onDuplicate, onDelete, onStart, startBlock = null }: Props) {
   const { t } = useTranslation('teams');
   const trigger = useRef<HTMLButtonElement>(null);
   const reasonId = useId();
@@ -38,6 +41,7 @@ export function TeamCard({ template, enabled, busy, onEdit, onDuplicate, onDelet
   return (
     <li data-team={template.id} className="space-y-2 rounded-[10px] border border-border-default bg-surface-raised p-3">
       <div className="flex items-start gap-2">
+        <TeamMark id={template.id} color={template.color ?? null} icon={template.icon ?? null} size="md" className="mt-0.5" />
         <div className="min-w-0 flex-1">
           <h2 title={template.name} className="m-0 truncate text-[1.0769rem] font-semibold text-text-primary">{template.name}</h2>
           {template.description && (
@@ -62,14 +66,18 @@ export function TeamCard({ template, enabled, busy, onEdit, onDuplicate, onDelet
           ? <li className="text-xs text-text-secondary">{t('card.generalOnly')}</li>
           : template.agents.map(agent => {
             const off = !enabled.includes(agent);
+            const known = agents?.find(candidate => candidate.name === agent);
             return (
               <li
                 key={agent}
                 title={agent}
-                className={`max-w-full truncate rounded-full bg-surface-hover px-2 py-0.5 text-xs ${off ? 'text-text-tertiary' : 'text-text-primary'}`}
+                className={`flex max-w-full items-center gap-1 overflow-hidden rounded-full bg-surface-hover py-0.5 pe-2 ps-0.5 text-xs ${off ? 'text-text-tertiary' : 'text-text-primary'}`}
               >
-                <span dir="ltr" className={`font-mono ${off ? 'line-through' : ''}`}>{agent}</span>
-                {off && <span className="ms-1 text-state-warning-fg">{t('card.agentOff')}</span>}
+                {agents
+                  ? <AgentMark name={agent} color={known?.color ?? null} icon={known?.icon ?? null} className={off ? 'opacity-60' : ''} />
+                  : <AgentMark name={agent} className={off ? 'opacity-60' : ''} />}
+                <span dir="ltr" className={`min-w-0 truncate font-mono ${off ? 'line-through' : ''}`}>{agent}</span>
+                {off && <span className="shrink-0 text-state-warning-fg">{t('card.agentOff')}</span>}
               </li>
             );
           })}

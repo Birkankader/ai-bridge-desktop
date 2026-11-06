@@ -348,40 +348,13 @@
   },
   "agents": {
     "title": "Agents",
-    "description": "One Markdown file per agent in your data folder, plus the app's own. The built-in agent can hand a task to any enabled one.",
-    "empty": "No agents yet. Add a .md file with a description in its frontmatter; the rest of the file is the instructions.",
-    "bundled": "Comes with the app",
-    "readOnly": "Read-only: it runs in plan mode",
-    "problem": {
-      "name": "The file name must use letters, digits, - and _",
-      "unreadable": "The file cannot be read",
-      "symlink": "Links are not followed",
-      "not_utf8": "The file is not valid UTF-8",
-      "too_large": "The file is larger than 32 KiB",
-      "frontmatter": "The file needs a closed frontmatter with a description, readable tools and read_only values, and instructions below it"
-    }
+    "description": "Your agents and the app's, made and edited on the Agents tab.",
+    "open": "Open Agents"
   },
   "skills": {
     "title": "Skills",
-    "description": "One SKILL.md per folder in your data folder. An enabled skill is a / command and guides an agent when it fits, unless its options say otherwise; it never approves anything.",
-    "empty": "No skills installed. Add a skill folder with a SKILL.md.",
-    "problem": {
-      "name": "The folder name must use letters, digits, - and _",
-      "not_a_folder": "A skill must be a folder that contains a SKILL.md",
-      "unreadable": "The skill file cannot be read",
-      "symlink": "Links are not followed",
-      "not_utf8": "The skill file is not valid UTF-8",
-      "too_large": "The skill file is too large",
-      "frontmatter": "SKILL.md needs a name and a description, the name must match the folder, and its options must be valid.",
-      "invocation": "Neither you nor the agent can start this skill: it turns off both."
-    },
-    "bundled": "Comes with the app, for every agent",
-    "onlyByCommand": "Starts only with /{{name}}",
-    "agentOnly": "Only the agent uses it; no / command",
-    "argumentHint": "Arguments: {{hint}}",
-    "allowedTools": "Suggests tools: {{tools}} (never approved in advance)",
-    "files_one": "{{count}} file in its folder",
-    "files_other": "{{count}} files in its folder"
+    "description": "Your skills and the app's, turned on or off on the Skills tab.",
+    "open": "Open Skills"
   },
   "scope": {
     "label": "Where changes apply",

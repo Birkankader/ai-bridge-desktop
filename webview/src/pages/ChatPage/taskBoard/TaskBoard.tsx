@@ -8,6 +8,7 @@ import { isNativeTaskTerminal, MessageType, type NativeTask, type NativeTaskChan
 import type { NativeGoal } from '@/types';
 import { useNow } from '@/hooks/useNow';
 import { topLayerDepth } from '@/components/Dialog';
+import { AgentMark } from '@/components/Identity';
 import { readableSize } from '@/utils/displayPath';
 import { limitText, NativeTaskDetailDialog, NativeUsage, TaskPermission, TaskSummary } from '../BackgroundTasksPanel/NativeTasks';
 import { useHistoricalNativeTaskGroup, useNativeTaskRuns } from '../BackgroundTasksPanel/useNativeTaskRuns';
@@ -117,7 +118,10 @@ function TaskCard({ task, now, live, onDetails }: { task: NativeTask; now: numbe
   ].filter(Boolean).join(' · ');
   return <article data-task-card={task.taskId} aria-label={task.title} className="space-y-2 rounded-lg border border-border-default bg-surface-base p-3">
     <div className="flex flex-wrap items-center gap-1.5">
-      <span className="max-w-full truncate rounded bg-surface-raised px-1.5 py-0.5 text-[0.7692rem] text-text-secondary" dir="auto">{task.agent ?? t('taskBoard.generalAgent')}</span>
+      <span className="flex max-w-full items-center gap-1 rounded bg-surface-raised py-0.5 pe-1.5 ps-0.5 text-[0.7692rem] text-text-secondary">
+        <AgentMark name={task.agent} />
+        <span className="min-w-0 truncate" dir="auto">{task.agent ?? t('taskBoard.generalAgent')}</span>
+      </span>
       <span className={`rounded border px-1.5 py-0.5 text-[0.7692rem] ${STATUS_CLASS[status]}`}>{t(`taskBoard.status.${status}`)}</span>
     </div>
     <button type="button" className="block min-w-0 max-w-full break-words text-start text-sm font-semibold text-text-link" onClick={onDetails}>{task.title}</button>

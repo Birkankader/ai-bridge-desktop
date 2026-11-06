@@ -137,6 +137,19 @@ describe('the command palette', () => {
     expect(screen.queryByRole('combobox')).toBeNull();
   });
 
+  it('has Agents, New agent and Skills with no project, each opening its tab of the same area', () => {
+    open('/');
+    pick('agents', 'Agents');
+    expect(mocks.openTeams).toHaveBeenLastCalledWith({ tab: 'agents' });
+    toggle();
+    pick('new agent', 'New agent');
+    expect(mocks.openTeams).toHaveBeenLastCalledWith({ tab: 'agents', newAgent: true });
+    toggle();
+    pick('skills', 'Skills');
+    expect(mocks.openTeams).toHaveBeenLastCalledWith({ tab: 'skills' });
+    expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
   it('lists a team as "Start a chat with team <name>" and starts a chat with it', async () => {
     open('/');
     const row = await screen.findByRole('option', { name: /Start a chat with team GIS review/ });

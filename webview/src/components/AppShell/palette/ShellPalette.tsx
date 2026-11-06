@@ -64,6 +64,9 @@ function usePaletteItems(): PaletteItem[] {
       { id: 'toggle-rail', group: actions, label: t('shell:palette.toggleRail'), shortcut: 'toggle-rail', run: () => keyboardRegistry.run('toggle-sidebar') },
       // Teams are global: the page opens with no project, so the entry is always there.
       { id: 'teams', group: actions, label: t('shell:palette.teams'), keywords: 'team teams ekip takım', run: () => openTeams() },
+      { id: 'agents', group: actions, label: t('shell:palette.agents'), keywords: 'agent agents ajan ajanlar subagent alt ajan', run: () => openTeams({ tab: 'agents' }) },
+      { id: 'new-agent', group: actions, label: t('shell:palette.newAgent'), keywords: 'agent new create make ajan yeni oluştur yap', run: () => openTeams({ tab: 'agents', newAgent: true }) },
+      { id: 'skills', group: actions, label: t('shell:palette.skills'), keywords: 'skill skills beceri beceriler yetenek SKILL.md', run: () => openTeams({ tab: 'skills' }) },
     ];
     for (const team of teams) {
       list.push({

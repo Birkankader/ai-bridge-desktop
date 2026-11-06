@@ -62,6 +62,13 @@ export enum Route {
   // global, so they open with no project.
   TEAMS = 'teams',
   TEAM = 'teams/:team_id',
+  // The other two tabs of the same area: the agents (the list and one agent's
+  // editor, by its name) and the skills (the list and one skill, by its name).
+  // Global like the teams.
+  AGENTS = 'agents',
+  AGENT = 'agents/:agent_name',
+  SKILLS = 'skills',
+  SKILL = 'skills/:skill_name',
   SETTINGS = 'settings',
   // Where every "open settings" entry point lands (the shortcut, the user menu,
   // the palette): the first category. Not a category of its own.
@@ -103,6 +110,10 @@ const DIFF_PATH_PREFIX = '/diff/';
 
 /** Path prefix of one team's editor, shared by its matcher, parser and builder. */
 const TEAM_PATH_PREFIX = '/teams/';
+/** Path prefix of one agent's editor. */
+const AGENT_PATH_PREFIX = '/agents/';
+/** Path prefix of one skill. */
+const SKILL_PATH_PREFIX = '/skills/';
 
 export interface RouteMeta {
   path: string;
@@ -143,6 +154,26 @@ export const ROUTE_META: Record<Route, RouteMeta> = {
   [Route.TEAM]: {
     path: '/teams/:team_id',
     label: 'Team',
+    icon: null,
+  },
+  [Route.AGENTS]: {
+    path: '/agents',
+    label: 'Agents',
+    icon: null,
+  },
+  [Route.AGENT]: {
+    path: '/agents/:agent_name',
+    label: 'Agent',
+    icon: null,
+  },
+  [Route.SKILLS]: {
+    path: '/skills',
+    label: 'Skills',
+    icon: null,
+  },
+  [Route.SKILL]: {
+    path: '/skills/:skill_name',
+    label: 'Skill',
     icon: null,
   },
   [Route.SWITCH_ACCOUNT]: {
@@ -285,6 +316,12 @@ export function pathToRoute(pathname: string): Route {
   if (path.startsWith(TEAM_PATH_PREFIX) && path.length > TEAM_PATH_PREFIX.length) {
     return Route.TEAM;
   }
+  if (path.startsWith(AGENT_PATH_PREFIX) && path.length > AGENT_PATH_PREFIX.length) {
+    return Route.AGENT;
+  }
+  if (path.startsWith(SKILL_PATH_PREFIX) && path.length > SKILL_PATH_PREFIX.length) {
+    return Route.SKILL;
+  }
 
   for (const [route, meta] of Object.entries(ROUTE_META)) {
     if (meta.path === path) {
@@ -329,16 +366,21 @@ export function diffToPath(toolUseId: string): string {
   return `${DIFF_PATH_PREFIX}${encodeURIComponent(toolUseId)}`;
 }
 
+/** The one path segment after [prefix], decoded, or null when the path is not under it. */
+function segmentAfter(pathname: string, prefix: string): string | null {
+  if (!pathname.startsWith(prefix)) return null;
+  const segment = pathname.slice(prefix.length).split('/')[0];
+  if (!segment) return null;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 /** The team an editor path is about, or null when the path is not one. */
 export function parseTeamIdFromPath(pathname: string): string | null {
-  if (!pathname.startsWith(TEAM_PATH_PREFIX)) return null;
-  const id = pathname.slice(TEAM_PATH_PREFIX.length).split('/')[0];
-  if (!id) return null;
-  try {
-    return decodeURIComponent(id);
-  } catch {
-    return id;
-  }
+  return segmentAfter(pathname, TEAM_PATH_PREFIX);
 }
 
 /** The editor path of the team [teamId]. */
@@ -346,9 +388,51 @@ export function teamToPath(teamId: string): string {
   return `${TEAM_PATH_PREFIX}${encodeURIComponent(teamId)}`;
 }
 
-/** Whether this is the Teams page or one team's editor. */
+/** The agent an editor path is about, or null when the path is not one. */
+export function parseAgentNameFromPath(pathname: string): string | null {
+  return segmentAfter(pathname, AGENT_PATH_PREFIX);
+}
+
+/** The editor path of the agent [name]. */
+export function agentToPath(name: string): string {
+  return `${AGENT_PATH_PREFIX}${encodeURIComponent(name)}`;
+}
+
+/** The skill a path is about, or null when the path is not one. */
+export function parseSkillNameFromPath(pathname: string): string | null {
+  return segmentAfter(pathname, SKILL_PATH_PREFIX);
+}
+
+/** The path of the skill [name]. */
+export function skillToPath(name: string): string {
+  return `${SKILL_PATH_PREFIX}${encodeURIComponent(name)}`;
+}
+
+/** The tab of the Teams area a route belongs to, or null outside it. */
+export type TeamsAreaTab = 'teams' | 'agents' | 'skills';
+
+export function teamsAreaTab(route: Route): TeamsAreaTab | null {
+  switch (route) {
+    case Route.TEAMS:
+    case Route.TEAM:
+      return 'teams';
+    case Route.AGENTS:
+    case Route.AGENT:
+      return 'agents';
+    case Route.SKILLS:
+    case Route.SKILL:
+      return 'skills';
+    default:
+      return null;
+  }
+}
+
+/**
+ * Whether this is the Teams area: its Teams, Agents or Skills tab, or one editor in it. The whole
+ * area is global (it opens with no project) and draws its own header, like settings.
+ */
 export function isTeamsRoute(route: Route): boolean {
-  return route === Route.TEAMS || route === Route.TEAM;
+  return teamsAreaTab(route) !== null;
 }
 
 /**

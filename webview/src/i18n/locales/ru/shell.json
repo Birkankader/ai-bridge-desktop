@@ -21,6 +21,7 @@
     "backgroundTasks": "Фоновые задачи",
     "mcpServers": "MCP-серверы",
     "teams": "Команды",
+    "agentsAndSkills": "Агенты и навыки",
     "tasksRunning": "Выполняется: {{count}}",
     "tasksDone": "Завершено: {{count}}",
     "resize": "Изменить ширину списка чатов",
@@ -105,6 +106,9 @@
     "groupCommands": "Команда",
     "groupChats": "Чат",
     "teams": "Команды",
+    "agents": "Агенты",
+    "newAgent": "Новый агент",
+    "skills": "Навыки",
     "startWithTeam": "Начать чат с командой «{{name}}»"
   }
 }

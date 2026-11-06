@@ -88,6 +88,8 @@ describe('task board', () => {
 
     const finished = screen.getByRole('article', { name: 'Write the migration' });
     expect(within(finished).getByText('postgis-specialist')).toBeVisible();
+    // The agent's mark beside its name, decoration only; the general agent has its own.
+    expect(finished.querySelector('[data-identity-mark="agent"]')).toHaveAttribute('aria-hidden', 'true');
     expect(within(finished).getByText('Done')).toBeVisible();
     expect(within(finished).getByText(/Time: 4:05 · Requests: 2 · Tokens: 130 · Worktree: 3 MB/)).toBeVisible();
     expect(within(finished).queryByRole('button', { name: /^Stop/ })).not.toBeInTheDocument();
@@ -95,6 +97,7 @@ describe('task board', () => {
 
     const running = screen.getByRole('article', { name: 'Check the indexes' });
     expect(within(running).getByText('General agent')).toBeVisible();
+    expect(running.querySelector('[data-identity-mark="general"]')).not.toBeNull();
     expect(within(running).getByText('Running')).toBeVisible();
     expect(within(running).getByText('Now: Reading the schema')).toBeVisible();
     expect(within(running).getByText('Why: The index names come from it')).toBeVisible();

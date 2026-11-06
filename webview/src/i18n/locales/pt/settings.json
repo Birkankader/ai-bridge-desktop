@@ -348,41 +348,13 @@
   },
   "agents": {
     "title": "Agentes",
-    "description": "Um ficheiro Markdown por agente na sua pasta de dados, mais os da app. O agente integrado pode entregar uma tarefa a qualquer um ativado.",
-    "empty": "Ainda não há agentes. Adicione um arquivo .md com uma description no frontmatter; o restante do arquivo são as instruções.",
-    "bundled": "Vem com o app",
-    "readOnly": "Somente leitura: é executado no modo de plano",
-    "problem": {
-      "name": "O nome do arquivo deve usar letras, dígitos, - e _",
-      "unreadable": "O arquivo não pode ser lido",
-      "symlink": "Links não são seguidos",
-      "not_utf8": "O arquivo não é UTF-8 válido",
-      "too_large": "O arquivo tem mais de 32 KiB",
-      "frontmatter": "O arquivo precisa de um frontmatter fechado com description, valores legíveis de tools e read_only e instruções abaixo"
-    }
+    "description": "Seus agentes e os do app, criados e editados na aba Agentes.",
+    "open": "Abrir Agentes"
   },
   "skills": {
     "title": "Competências",
-    "description": "Um SKILL.md por pasta na sua pasta de dados. Uma competência ativada é um comando / e orienta um agente quando faz sentido, a menos que as suas opções digam o contrário; nunca aprova nada.",
-    "empty": "Não há competências instaladas. Adicione uma pasta de competência com um SKILL.md.",
-    "problem": {
-      "name": "O nome da pasta deve usar letras, dígitos, - e _",
-      "not_a_folder": "Uma competência tem de ser uma pasta com um SKILL.md",
-      "unreadable": "Não é possível ler o ficheiro da competência",
-      "symlink": "As ligações não são seguidas",
-      "not_utf8": "O ficheiro da competência não é UTF-8 válido",
-      "too_large": "O ficheiro da competência é demasiado grande",
-      "frontmatter": "O SKILL.md precisa de um nome e de uma descrição, o nome tem de corresponder à pasta e as opções têm de ser válidas.",
-      "invocation": "Nem você nem o agente podem iniciar esta competência: ela desativa ambos."
-    },
-    "bundled": "Vem com o app, para cada agente",
-    "onlyByCommand": "Só inicia com /{{name}}",
-    "agentOnly": "Só o agente a usa; sem comando /",
-    "argumentHint": "Argumentos: {{hint}}",
-    "allowedTools": "Sugere ferramentas: {{tools}} (nunca aprovadas antecipadamente)",
-    "files_one": "{{count}} ficheiro na sua pasta",
-    "files_many": "{{count}} de ficheiros na sua pasta",
-    "files_other": "{{count}} ficheiros na sua pasta"
+    "description": "Suas competências e as do app, ativadas ou desativadas na aba Competências.",
+    "open": "Abrir Competências"
   },
   "scope": {
     "label": "Onde as alterações se aplicam",

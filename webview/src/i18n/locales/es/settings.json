@@ -348,41 +348,13 @@
   },
   "agents": {
     "title": "Agentes",
-    "description": "Un archivo Markdown por agente en tu carpeta de datos, más los de la app. El agente integrado puede encargar una tarea a cualquiera activado.",
-    "empty": "Aún no hay agentes. Añade un archivo .md con una description en su frontmatter; el resto del archivo son las instrucciones.",
-    "bundled": "Viene con la app",
-    "readOnly": "Solo lectura: se ejecuta en modo plan",
-    "problem": {
-      "name": "El nombre del archivo debe usar letras, dígitos, - y _",
-      "unreadable": "No se puede leer el archivo",
-      "symlink": "No se siguen los enlaces",
-      "not_utf8": "El archivo no es UTF-8 válido",
-      "too_large": "El archivo supera los 32 KiB",
-      "frontmatter": "El archivo necesita un frontmatter cerrado con description, valores legibles de tools y read_only e instrucciones debajo"
-    }
+    "description": "Tus agentes y los de la app, creados y editados en la pestaña Agentes.",
+    "open": "Abrir Agentes"
   },
   "skills": {
     "title": "Habilidades",
-    "description": "Un SKILL.md por carpeta en tu carpeta de datos. Una habilidad activada es un comando / y guía a un agente cuando encaja, salvo que sus opciones digan otra cosa; nunca aprueba nada.",
-    "empty": "No hay habilidades instaladas. Añade una carpeta de habilidad con un SKILL.md.",
-    "problem": {
-      "name": "El nombre de la carpeta debe usar letras, dígitos, - y _",
-      "not_a_folder": "Una habilidad debe ser una carpeta con un SKILL.md",
-      "unreadable": "No se puede leer el archivo de la habilidad",
-      "symlink": "No se siguen los enlaces",
-      "not_utf8": "El archivo de la habilidad no es UTF-8 válido",
-      "too_large": "El archivo de la habilidad es demasiado grande",
-      "frontmatter": "SKILL.md necesita un nombre y una descripción, el nombre debe coincidir con la carpeta y sus opciones deben ser válidas.",
-      "invocation": "Ni tú ni el agente podéis iniciar esta habilidad: desactiva ambas formas."
-    },
-    "bundled": "Viene con la app, para cada agente",
-    "onlyByCommand": "Solo se inicia con /{{name}}",
-    "agentOnly": "Solo la usa el agente; sin comando /",
-    "argumentHint": "Argumentos: {{hint}}",
-    "allowedTools": "Sugiere herramientas: {{tools}} (nunca aprobadas de antemano)",
-    "files_one": "{{count}} archivo en su carpeta",
-    "files_many": "{{count}} de archivos en su carpeta",
-    "files_other": "{{count}} archivos en su carpeta"
+    "description": "Tus habilidades y las de la app, activadas o desactivadas en la pestaña Habilidades.",
+    "open": "Abrir Habilidades"
   },
   "scope": {
     "label": "Dónde se aplican los cambios",

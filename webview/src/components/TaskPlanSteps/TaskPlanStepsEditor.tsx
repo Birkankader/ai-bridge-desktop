@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowDownIcon, ArrowUpIcon, LockClosedIcon, LockOpenIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { AgentMark } from '@/components/Identity';
 import { useTranslation } from '@/i18n';
 import type { NativeTaskPlan, NativeTaskPlanStep } from '@/shared';
 import { addStep, moveStep, removeStep, toggleDependency, updateStep, type PlanAgent } from './planEdit';
@@ -151,14 +152,20 @@ export function TaskPlanStepsEditor({
               <div className="flex flex-wrap items-end gap-3">
                 <label className={label}>
                   {t('native.taskPlan.agent')}
-                  <select
-                    value={step.agent ?? ''}
-                    onChange={(event) => update({ agent: event.target.value || undefined })}
-                    className={`${field} mt-1 w-auto`}
-                  >
-                    <option value="">{t('native.taskPlan.generalAgent')}</option>
-                    {agents.map(candidate => <option key={candidate.name} value={candidate.name} title={candidate.description}>{candidate.name}</option>)}
-                  </select>
+                  {/* A select draws no marks in its options: the chosen agent's mark sits beside it. */}
+                  <span className="mt-1 flex items-center gap-1.5">
+                    {agent && (agent.color !== undefined || agent.icon !== undefined)
+                      ? <AgentMark name={agent.name} color={agent.color ?? null} icon={agent.icon ?? null} />
+                      : <AgentMark name={step.agent} />}
+                    <select
+                      value={step.agent ?? ''}
+                      onChange={(event) => update({ agent: event.target.value || undefined })}
+                      className={`${field} w-auto`}
+                    >
+                      <option value="">{t('native.taskPlan.generalAgent')}</option>
+                      {agents.map(candidate => <option key={candidate.name} value={candidate.name} title={candidate.description}>{candidate.name}</option>)}
+                    </select>
+                  </span>
                 </label>
                 <label className={`${label} flex items-center gap-1.5 pb-1.5`}>
                   <input

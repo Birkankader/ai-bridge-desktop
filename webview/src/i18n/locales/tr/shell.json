@@ -21,6 +21,7 @@
     "backgroundTasks": "Arka plan görevleri",
     "mcpServers": "MCP sunucuları",
     "teams": "Ekipler",
+    "agentsAndSkills": "Ajanlar ve beceriler",
     "tasksRunning": "{{count}} çalışıyor",
     "tasksDone": "{{count}} bitti",
     "resize": "Sohbet listesini yeniden boyutlandır",
@@ -105,6 +106,9 @@
     "groupCommands": "Komut",
     "groupChats": "Sohbet",
     "teams": "Ekipler",
+    "agents": "Ajanlar",
+    "newAgent": "Yeni ajan",
+    "skills": "Beceriler",
     "startWithTeam": "{{name}} ekibiyle sohbet başlat"
   }
 }

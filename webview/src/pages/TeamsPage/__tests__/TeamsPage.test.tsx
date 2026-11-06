@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { MessageType, type NativeTaskPlan, type NativeTeamTemplate } from '@/shared';
 
-const bridge = vi.hoisted(() => ({ send: vi.fn(), isConnected: true }));
+const bridge = vi.hoisted(() => ({ send: vi.fn(), subscribe: vi.fn(() => () => {}), isConnected: true }));
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => bridge }));
 const starting = vi.hoisted(() => ({ block: null as null | 'noProject' | 'notBuiltIn', start: vi.fn() }));
 vi.mock('@/hooks/useStartTeamChat', () => ({ useStartTeamChat: () => starting }));
@@ -49,6 +49,7 @@ beforeEach(() => {
   nextId = 1;
   normalise = undefined;
   hold = undefined;
+  bridge.subscribe.mockImplementation(() => () => {});
   bridge.send.mockReset();
   bridge.send.mockImplementation(async (type: string, payload: Record<string, unknown>) => {
     if (type === MessageType.GET_NATIVE_TEAM_TEMPLATES) return { templates: store, notice };
@@ -431,5 +432,36 @@ describe('the steps', () => {
     expect(message).toHaveAttribute('role', 'status');
     expect(message).toHaveAttribute('data-team-steps-error');
     expect(editor()).toContainElement(message);
+  });
+});
+
+describe('the look and the pushes', () => {
+  it('saves a picked colour and icon once the picking stops, and Default takes it off again', async () => {
+    renderPage('/teams/t1');
+    await screen.findByDisplayValue('Index');
+    fireEvent.click(screen.getByRole('radio', { name: 'Green' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Purple' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Rocket' }));
+    await waitFor(() => expect(lastUpdate()).toMatchObject({ id: 't1', color: 'purple', icon: 'rocket' }));
+    // Arrowing through the row saves once, not once per pick.
+    expect(bridge.send.mock.calls.filter(call => call[0] === MessageType.UPDATE_NATIVE_TEAM_TEMPLATE)).toHaveLength(1);
+    expect(document.querySelector('[data-team-editor] [data-appearance] [data-identity-mark]')).toHaveAttribute('data-identity-color', 'purple');
+
+    fireEvent.click(screen.getByRole('radio', { name: /^Default color/ }));
+    await waitFor(() => expect(lastUpdate().color).toBeUndefined());
+    expect(lastUpdate().icon).toBe('rocket');
+  });
+
+  it('reads the teams again when the core says another window changed them', async () => {
+    const pushes = new Map<string, () => void>();
+    bridge.subscribe.mockImplementation(((type: string, handler: () => void) => {
+      pushes.set(type, handler);
+      return () => {};
+    }) as never);
+    renderPage();
+    await screen.findByRole('heading', { level: 2, name: 'Index' });
+    store = [...store, team({ id: 't2', name: 'Tiles' })];
+    await act(async () => { pushes.get(MessageType.NATIVE_TEAM_TEMPLATES_UPDATED)?.(); });
+    expect(await screen.findByRole('heading', { level: 2, name: 'Tiles' })).toBeInTheDocument();
   });
 });

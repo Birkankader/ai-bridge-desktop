@@ -21,6 +21,7 @@
     "backgroundTasks": "Tareas en segundo plano",
     "mcpServers": "Servidores MCP",
     "teams": "Equipos",
+    "agentsAndSkills": "Agentes y habilidades",
     "tasksRunning": "{{count}} en curso",
     "tasksDone": "{{count}} terminadas",
     "resize": "Cambiar el ancho de la lista de chats",
@@ -105,6 +106,9 @@
     "groupCommands": "Comando",
     "groupChats": "Chat",
     "teams": "Equipos",
+    "agents": "Agentes",
+    "newAgent": "Agente nuevo",
+    "skills": "Habilidades",
     "startWithTeam": "Iniciar un chat con el equipo {{name}}"
   }
 }
