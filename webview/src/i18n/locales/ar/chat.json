@@ -207,6 +207,7 @@
     "signInNeeded": "في انتظار تسجيل دخولك مجددًا إلى هذا المزوّد من الإعدادات. يتابع الدور من هنا بعد تسجيل الدخول.",
     "contextTrimmed": "نافذة السياق ممتلئة وتعذّر تلخيصها، لذا تُرسل هذه الجولة نتائج الأدوات الطويلة مختصرة. تحتفظ المحادثة بها كاملة.",
     "journalRepaired": "تم إصلاح سجل هذه المحادثة: كان إصدار أقدم من AI Bridge قد حفظ سجلات بأرقام مستخدمة من قبل، مما منع فتح المحادثة. عدد السجلات المستبعدة: {{count}}. السجل كما كان محفوظ في مجلد المحادثة باسم {{file}}.",
+    "heldRecordsKept": "تم الاحتفاظ جانبًا بسجلات لم يتمكن تشغيل سابق لهذه المحادثة من حفظها، وتعذّرت قراءة جزء من ذلك الملف أو لم يكن تتمة للمحادثة. عدد السجلات المستعادة: {{count}}. الملف كما كان محفوظ في مجلد المحادثة باسم {{file}}.",
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
@@ -496,6 +497,7 @@
     "hint": "يستخدم التطبيق الإعدادات الافتراضية ولن يستبدل هذا الملف. أصلحه أو احذفه ثم أعد التحميل."
   },
   "journalHeld": "يرفض القرص سجل هذه المحادثة ({{message}}). تنتظر {{records}} من السجلات في الذاكرة وتستمر المحادثة؛ وستُحفظ عندما يعمل القرص من جديد.",
+  "journalHeldStopped": "توقفت هذه المحادثة بينما كان القرص يرفض سجلها ({{message}}). لم تُحفظ {{records}} من السجلات بعد؛ فهي محفوظة في ملف خاص بها وستعود عند فتح المحادثة مرة أخرى.",
   "inputBanner": {
     "close": "إغلاق"
   },
@@ -761,7 +763,7 @@
       "sent": "أُرسلت",
       "notSent": "لم تُرسل",
       "missed": "فاتت (كان التطبيق مغلقًا أو الجهاز في وضع السكون)",
-      "noWindow": "لم تكن هناك نافذة مفتوحة"
+      "noWindow": "لم يكن مجلد المحادثة معروفًا"
     },
     "runNowFailed": "تعذّر الإرسال الآن: {{error}}",
     "pauseFailed": "تعذّر الإيقاف المؤقت أو الاستئناف: {{error}}",

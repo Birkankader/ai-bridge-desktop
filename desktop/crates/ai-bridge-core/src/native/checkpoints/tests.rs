@@ -317,6 +317,82 @@ async fn a_recorded_edit_is_revertible_and_refused_after_a_later_change() {
     }));
 }
 
+/// The review sheet's revert took the first edit's before and the last edit's after without checking
+/// that the edits in between followed one another, so a line a person added between two of the
+/// agent's edits was deleted with them. The checkpoint preview's continuity check now applies to the
+/// whole-file and the selected-hunk revert alike; with nobody writing in between, both still work.
+#[tokio::test]
+async fn a_revert_keeps_a_line_written_between_the_agents_edits() {
+    let f = Fixture::new();
+    let path = f.project.path().join("file");
+    std::fs::write(&path, "base\n").unwrap();
+    f.write("run", "file", "base\nagent one\n").await;
+    // A preview the review sheet opened before the worker's write.
+    let early = f
+        .native()
+        .preview_revert(&f.cwd, "session", &f.roots, "file")
+        .unwrap();
+    assert_eq!(early["canRevert"], true, "{early}");
+    // The worker's own line, written outside the agent between its edits.
+    std::fs::write(&path, "base\nagent one\nworker\n").unwrap();
+    f.write("later", "file", "base\nagent one\nworker\nagent three\n")
+        .await;
+    let error = f
+        .native()
+        .apply_revert(
+            &f.cwd,
+            "session",
+            &f.roots,
+            early["previewId"].as_str().unwrap(),
+            vec![0],
+        )
+        .await
+        .unwrap_err();
+    assert!(error.contains("Nothing was reverted"), "{error}");
+    let preview = f
+        .native()
+        .preview_revert(&f.cwd, "session", &f.roots, "file")
+        .unwrap();
+    assert_eq!(preview["canRevert"], false, "{preview}");
+    assert!(
+        preview["reason"]
+            .as_str()
+            .unwrap()
+            .contains("changed outside the agent between its edits"),
+        "{preview}"
+    );
+    assert!(preview["previewId"].is_null(), "{preview}");
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "base\nagent one\nworker\nagent three\n"
+    );
+
+    // Without anybody writing in between, the same three steps revert, whole or by hunk.
+    for hunks in [Vec::new(), vec![0]] {
+        let g = Fixture::new();
+        let path = g.project.path().join("file");
+        std::fs::write(&path, "base\n").unwrap();
+        g.write("run", "file", "base\nagent one\n").await;
+        g.write("later", "file", "base\nagent one\nagent two\n")
+            .await;
+        g.write("again", "file", "base\nagent one\nagent two\nagent three\n")
+            .await;
+        let preview = g
+            .native()
+            .preview_revert(&g.cwd, "session", &g.roots, "file")
+            .unwrap();
+        assert_eq!(preview["canRevert"], true, "{preview}");
+        let id = preview["previewId"].as_str().unwrap().to_owned();
+        let result = g
+            .native()
+            .apply_revert(&g.cwd, "session", &g.roots, &id, hunks)
+            .await
+            .unwrap();
+        assert_eq!(result["status"], "reverted", "{result}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "base\n");
+    }
+}
+
 /// D3: the file was compared before its lock was taken and not again, so a write in between was
 /// overwritten by the revert.
 #[tokio::test]
@@ -478,6 +554,59 @@ async fn a_stray_file_stops_no_turn_and_a_chat_that_holds_the_folder_is_named() 
         error.contains("\u{201c}Fix the login form\u{201d}"),
         "{error}"
     );
+}
+
+/// One checkpoint record that could not be read stopped every turn and every delete of every
+/// project. It now holds up the folders of its own chat only, and says which chat and which file:
+/// B, a project of its own, sends and deletes; A, and C that shares a folder with A, start nothing
+/// that could write over the restore the record may describe. A chat whose folders cannot be told
+/// still holds up everything.
+#[tokio::test]
+async fn a_corrupt_checkpoint_record_holds_up_only_the_folders_of_its_chat() {
+    let f = Fixture::new();
+    let b = tempfile::tempdir().unwrap();
+    let c = tempfile::tempdir().unwrap();
+    let b_roots = paths::canonical_roots(&[b.path().into()]).unwrap();
+    let c_roots = paths::canonical_roots(&[c.path().into(), f.project.path().into()]).unwrap();
+    let b_cwd = b.path().to_string_lossy().into_owned();
+    drop(f.native().store.open(&b_cwd, "other").unwrap());
+    std::fs::write(f.dir().join("title.txt"), "Fix the login form").unwrap();
+    let restores = f.dir().join("checkpoints/restores");
+    std::fs::create_dir_all(&restores).unwrap();
+    let broken = restores.join(format!("{}.json", uuid::Uuid::new_v4()));
+    std::fs::write(&broken, b"{\"schemaVersion\":1,\"restoreId\":").unwrap();
+    let checkpoints = &f.native().checkpoints;
+
+    checkpoints.check_admission(&b_roots).unwrap();
+    checkpoints
+        .enqueue_native("other", &b_roots, || Ok(()))
+        .unwrap();
+    drop(checkpoints.reserve_run("other", &b_roots).unwrap());
+    drop(checkpoints.reserve_delete("other", &b_roots).unwrap());
+
+    let file = broken.file_name().unwrap().to_string_lossy().into_owned();
+    for roots in [&f.roots, &c_roots] {
+        let error = checkpoints.check_admission(roots).unwrap_err();
+        assert!(
+            error.contains("\u{201c}Fix the login form\u{201d}") && error.contains(&file),
+            "{error}"
+        );
+        assert!(checkpoints.reserve_run("another", roots).is_err());
+        assert!(checkpoints.reserve_apply("another", roots).is_err());
+        assert!(checkpoints.reserve_delete("another", roots).is_err());
+        assert!(checkpoints
+            .enqueue_native("another", roots, || Ok(()))
+            .is_err());
+    }
+    assert_eq!(
+        std::fs::read(&broken).unwrap(),
+        b"{\"schemaVersion\":1,\"restoreId\":",
+        "the record is left as it is"
+    );
+
+    std::fs::remove_file(f.dir().join("metadata.json")).unwrap();
+    let error = checkpoints.check_admission(&b_roots).unwrap_err();
+    assert!(error.contains(&file), "{error}");
 }
 
 #[tokio::test]

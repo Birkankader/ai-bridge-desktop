@@ -31,7 +31,14 @@
   "editFailed": "Could not update the project",
   "deleteConfirm": {
     "title": "Delete project",
-    "message": "This deletes the session records for \"{{name}}\" under ~/.claude/projects. This cannot be undone.",
+    "message": "This deletes the chat records of \"{{name}}\" that name this folder. The folder itself is not touched. This cannot be undone.",
+    "chatsHeading": "Chats that will be deleted:",
+    "agentChats_one": "• {{agent}}: {{count}} chat",
+    "agentChats_other": "• {{agent}}: {{count}} chats",
+    "noChats": "No chats of this folder were found.",
+    "countUnknown": "The chats could not be counted. Only chats that name this folder are deleted.",
+    "kept_one": "{{count}} record in the same storage folder belongs to another folder or names none, and is kept.",
+    "kept_other": "{{count}} records in the same storage folder belong to another folder or name none, and are kept.",
     "confirmLabel": "Delete"
   },
   "deleteDone": "Project deleted",

@@ -389,7 +389,11 @@ mod tests {
         let ack = ack_of(&rig, "INSTALL_UPDATE").await;
         assert_eq!(ack["status"], "busy");
         assert_eq!(ack["reason"], "reply");
-        assert_eq!(rig.host.calls(), vec![HostCall::CheckUpdate]);
+        // The queued turn keeps the computer awake; nothing is installed.
+        assert_eq!(
+            rig.host.calls(),
+            vec![HostCall::CheckUpdate, HostCall::SetKeepAwake(true)]
+        );
     }
 
     #[tokio::test]

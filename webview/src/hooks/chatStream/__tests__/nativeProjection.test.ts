@@ -273,6 +273,18 @@ describe('native resilience projection', () => {
     expect(text).toContain('journal.before-repair-0123456789abcdef.jsonl');
   });
 
+  // Item 3: part of the records an earlier run set aside could not be taken back; the file is kept.
+  it('says how many set-aside records came back and which file keeps the rest', () => {
+    const messages = projectNativeEvent([], frame(8, {
+      type: 'held_records_kept', takenBack: 1, keptAs: 'journal.held.kept-0123456789abcdef.jsonl',
+    }));
+    const note = messages.find(message => message.uuid === 'native-held-records-kept:8');
+    expect(note?.type).toBe(LoadedMessageType.System);
+    const text = String(note?.message?.content);
+    expect(text).toContain(': 1.');
+    expect(text).toContain('journal.held.kept-0123456789abcdef.jsonl');
+  });
+
   const command = (toolCallId: string, content: Record<string, unknown>, extra: Partial<Extract<EngineEvent, { type: 'tool_result' }>> = {}) => {
     let messages = projectNativeEvent([], frame(1, {
       type: 'tool_call', toolCallId, name: 'run_command', arguments: { command: 'cargo test' },

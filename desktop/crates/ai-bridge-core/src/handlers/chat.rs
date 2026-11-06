@@ -713,13 +713,22 @@ async fn admit_native(
                 )
                 .map_err(|e| e.0)
         })?;
-    let _ = tx.send(task.id.clone());
     // The queue file follows this chat's waiting list from here on. This comes after the enqueue,
     // not before it: a writer pass that ran in between would find nothing waiting and let go of
     // the chat, and this message would then not be written until the next send.
     services
         .native_queue
         .track(cwd, id, message_id, tracked_goal.as_deref());
+    // The send is acknowledged only once a copy of the message is on disk: here in the queue file,
+    // while the turn still waits for its task id below, so it cannot have written `turn_started`
+    // yet. The copy stays until that record is on disk. A disk that refuses it refuses the send;
+    // the turn never starts.
+    if let Err(error) = services.native_queue.save_admitted(id) {
+        // A waiting message is cancelled; a starting one ends when its work hears no task id.
+        services.tasks.limiter().cancel_queued(&task.id);
+        return Err(error);
+    }
+    let _ = tx.send(task.id.clone());
     // A message held from before a restart that this send brings back leaves the held list only
     // now that the queue took it; a refused send keeps it held.
     if let Some(held) = request.payload_non_empty_str("heldMessageId") {

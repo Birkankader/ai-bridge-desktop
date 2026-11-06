@@ -38,6 +38,15 @@ describe('JournalStatusLine', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
+  it('says so when the chat stopped with records still waiting, until the core says otherwise', () => {
+    render(<JournalStatusLine />);
+    push({ sessionId: 'this-chat', holding: true, records: 4, message: 'disk full', stopped: true });
+    expect(screen.getByRole('status')).toHaveTextContent('stopped while the disk was refusing');
+    expect(screen.getByRole('status')).toHaveTextContent('4 records were not saved yet');
+    push({ sessionId: 'this-chat', holding: false });
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('does not show another chat\'s journal', () => {
     render(<JournalStatusLine />);
     push({ sessionId: 'another-chat', holding: true, records: 3, message: 'disk full' });

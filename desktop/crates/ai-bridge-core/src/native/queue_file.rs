@@ -28,6 +28,16 @@
 //! [`QueueKeeper::hold_all`] moves the waiting messages to `held` before a restart of the core
 //! cancels them.
 //!
+//! # Kept until the journal has it
+//!
+//! A turn's message leaves the file once its `turn_started` record is on disk. While the disk refuses
+//! that record it waits in the journal's memory, and the keeper keeps its own copy in `waiting`
+//! ([`QueueKeeper::keep_until_saved`]) until the journal says where the record went
+//! ([`QueueKeeper::saved`]), whatever happens to the turn meanwhile: Stop does not take the copy away,
+//! and a restart of the core does not hold the message, because the conversation already has it.
+//! A crash before then leaves the copy in the file, and the next start holds it unless the journal
+//! or the records it set aside have it.
+//!
 //! A file that cannot be read is kept as `queue.json.bad` and the chat has no held messages. A
 //! message of more than [`MAX_ENTRY_BYTES`] (large images) is not kept, and the file stops growing at
 //! [`MAX_DOCUMENT_BYTES`]; both are logged by chat id, never by content.
@@ -93,6 +103,9 @@ struct Chat {
     seen: HashMap<String, Seen>,
     /// Held messages in the shape they have in the file.
     held: Vec<Value>,
+    /// Messages whose `turn_started` record waits in the journal's memory for the disk, in the shape of
+    /// a waiting entry. Written with the waiting ones until the record is on disk.
+    unsaved: Vec<Value>,
     /// Digest of the bytes last written (or of the absence of the file).
     digest: Option<[u8; 32]>,
 }
@@ -112,6 +125,7 @@ impl Chat {
             generation: 0,
             seen: HashMap::new(),
             held: Vec::new(),
+            unsaved: Vec::new(),
             digest: None,
         }
     }
@@ -223,6 +237,44 @@ fn write_bytes(dir: &Path, bytes: Option<Vec<u8>>) -> std::io::Result<[u8; 32]> 
     }
 }
 
+/// The ids of these entries that a `turn_started` record of the chat already holds, in the journal or
+/// in the records a closing journal set aside (`journal.held.jsonl`, which the next open takes
+/// back). Read only, and only for a chat that had a queue file; a line that does not parse is
+/// passed over. A message whose turn is not on disk stays held: it is never sent by itself.
+fn journaled_messages(dir: &Path, entries: &[Value]) -> std::collections::HashSet<String> {
+    let mut wanted: std::collections::HashSet<&str> = entries
+        .iter()
+        .filter_map(|entry| entry["userMessageId"].as_str())
+        .collect();
+    let mut found = std::collections::HashSet::new();
+    for name in ["journal.jsonl", "journal.held.jsonl"] {
+        if wanted.is_empty() {
+            break;
+        }
+        let Ok(bytes) = std::fs::read(dir.join(name)) else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(&bytes);
+        for line in text.lines() {
+            if !line.contains("\"turn_started\"") || !wanted.iter().any(|id| line.contains(id)) {
+                continue;
+            }
+            let Ok(record) = serde_json::from_str::<Value>(line) else {
+                continue;
+            };
+            if record["event"]["type"] != "turn_started" {
+                continue;
+            }
+            if let Some(id) = record["event"]["messageId"].as_str() {
+                if wanted.remove(id) {
+                    found.insert(id.to_owned());
+                }
+            }
+        }
+    }
+    found
+}
+
 /// Sets the time a message was held on an entry that has none.
 fn held_now(mut entry: Value) -> Value {
     if let Some(object) = entry.as_object_mut() {
@@ -315,6 +367,16 @@ impl QueueKeeper {
         };
         let mut held = document.held;
         held.extend(document.waiting.into_iter().map(held_now));
+        // The app stopped after a turn's `turn_started` reached the disk and before the queue let go
+        // of the same message: the chat's history has it, so it is not held a second time.
+        let journaled = journaled_messages(&dir, &held);
+        if !journaled.is_empty() {
+            held.retain(|entry| {
+                !entry["userMessageId"]
+                    .as_str()
+                    .is_some_and(|id| journaled.contains(id))
+            });
+        }
         // `writing` before `chats`, as everywhere else.
         let _writing = lock(&self.writing);
         let mut chats = lock(&self.chats);
@@ -423,8 +485,10 @@ impl QueueKeeper {
                 let Some(chat) = chats.get_mut(&session) else {
                     continue;
                 };
+                // A message the conversation already has is not held: its turn started.
                 let entries: Vec<Value> = waiting
                     .iter()
+                    .filter(|(id, _)| !is_listed(&chat.unsaved, id))
                     .map(|(id, prompt)| held_now(entry_of(chat, id, prompt)))
                     .collect();
                 chat.held.extend(entries);
@@ -433,6 +497,72 @@ impl QueueKeeper {
             }
             self.flush_session(&session);
             self.push_held(&session);
+        }
+    }
+
+    /// The turn of a message that waited wrote its `turn_started` record, and the disk refuses it: the
+    /// record waits in the journal's memory. The keeper keeps the message's copy from here on, until
+    /// [`Self::saved`] says where the record went, so that a Stop or a restart of the core that ends the
+    /// turn neither removes the copy nor holds the message. Call while the limiter still lists the
+    /// message as waiting, then let the limiter go of it. `false` when the limiter does not list it or
+    /// the keeper is closed; the limiter then keeps it.
+    pub fn keep_until_saved(&self, cwd: &str, session: &str, user_message_id: &str) -> bool {
+        if self.closed.load(Ordering::SeqCst) {
+            return false;
+        }
+        let Ok(dir) = self.store.directory(cwd, session) else {
+            return false;
+        };
+        // The limiter is asked with no keeper lock held.
+        let Some((_, prompt)) = self
+            .limiter
+            .waiting_messages(session)
+            .into_iter()
+            .find(|(id, _)| id == user_message_id)
+        else {
+            return false;
+        };
+        let mut chats = lock(&self.chats);
+        let chat = chats
+            .entry(session.to_owned())
+            .or_insert_with(|| Chat::new(dir));
+        if !is_listed(&chat.unsaved, user_message_id) {
+            let entry = entry_of(chat, user_message_id, &prompt);
+            chat.unsaved.push(entry);
+        }
+        true
+    }
+
+    /// Where the record of a message [`Self::keep_until_saved`] kept went. On disk: the copy goes. Lost
+    /// with the journal handle that held it: the conversation does not have the message, so it is held
+    /// like one a restart cut off, to be sent again only when the user chooses. Called with a journal
+    /// locked, so it takes no lock a journal is ever held under; the writer writes the file.
+    pub fn saved(&self, session: &str, user_message_id: &str, on_disk: bool) {
+        let lost = {
+            let mut chats = lock(&self.chats);
+            let Some(chat) = chats.get_mut(session) else {
+                return;
+            };
+            let Some(at) = chat
+                .unsaved
+                .iter()
+                .position(|entry| entry["userMessageId"] == json!(user_message_id))
+            else {
+                return;
+            };
+            let entry = chat.unsaved.remove(at);
+            if !on_disk {
+                tracing::warn!(
+                    session,
+                    "a message's turn could not be saved; it is held to be sent again"
+                );
+                chat.held.push(held_now(entry));
+            }
+            !on_disk
+        };
+        self.signal.changed();
+        if lost {
+            self.push_held(session);
         }
     }
 
@@ -461,31 +591,43 @@ impl QueueKeeper {
 
     fn flush_session(&self, session: &str) {
         let _writing = lock(&self.writing);
-        self.write_chat(session);
+        let _ = self.write_chat(session);
+    }
+
+    /// A send was admitted and tracked: its chat's file is written now, so the send is not
+    /// acknowledged before a copy of the message is on disk. The limiter still lists the message
+    /// (it waits, or its turn has not written `turn_started` to disk yet). An error means the file
+    /// could not be written and the send must be refused.
+    pub fn save_admitted(&self, session: &str) -> Result<(), String> {
+        let _writing = lock(&self.writing);
+        self.write_chat(session)
+            .map_err(|error| format!("The message could not be saved: {error}"))
     }
 
     fn flush_locked(&self) {
         let sessions: Vec<String> = lock(&self.chats).keys().cloned().collect();
         for session in sessions {
-            self.write_chat(&session);
+            let _ = self.write_chat(&session);
         }
     }
 
-    /// One snapshot and write of one chat. The caller holds `writing`.
-    fn write_chat(&self, session: &str) {
+    /// One snapshot and write of one chat. The caller holds `writing`. An error when the file could
+    /// not be written (or the keeper is closed); the digest then stays, so the next change retries.
+    fn write_chat(&self, session: &str) -> Result<(), String> {
         if self.closed.load(Ordering::SeqCst) {
-            return;
+            return Err("the app is closing".into());
         }
-        let (dir, tracking, generation, held, digest) = {
+        let (dir, tracking, generation, held, unsaved, digest) = {
             let chats = lock(&self.chats);
             let Some(chat) = chats.get(session) else {
-                return;
+                return Ok(());
             };
             (
                 chat.dir.clone(),
                 chat.tracking,
                 chat.generation,
                 chat.held.clone(),
+                chat.unsaved.clone(),
                 chat.digest,
             )
         };
@@ -498,7 +640,7 @@ impl QueueKeeper {
         let waiting: Vec<Value> = {
             let mut chats = lock(&self.chats);
             let Some(chat) = chats.get_mut(session) else {
-                return;
+                return Ok(());
             };
             let now = Instant::now();
             let ids: Vec<&String> = waiting_now.iter().map(|(id, _)| id).collect();
@@ -506,9 +648,13 @@ impl QueueKeeper {
                 .retain(|id, seen| ids.contains(&id) || now.duration_since(seen.at) < SEEN_KEPT);
             waiting_now
                 .iter()
+                .filter(|(id, _)| !is_listed(&unsaved, id))
                 .map(|(id, prompt)| entry_of(chat, id, prompt))
                 .collect()
         };
+        // What the journal does not have on disk yet came first.
+        let from_limiter = waiting.len();
+        let waiting = [unsaved, waiting].concat();
         let bytes = serialize(session, &waiting, &held);
         let wanted = bytes.as_deref().map_or_else(absent_digest, digest_of);
         if digest != Some(wanted) {
@@ -521,21 +667,29 @@ impl QueueKeeper {
                 Err(error) => {
                     // The digest stays as it was, so the next change tries again.
                     tracing::warn!(session, %error, "the message queue could not be saved");
-                    return;
+                    return Err(error.to_string());
                 }
             }
         }
         let mut chats = lock(&self.chats);
         let Some(chat) = chats.get_mut(session) else {
-            return;
+            return Ok(());
         };
-        if waiting.is_empty() && chat.generation == generation {
+        if from_limiter == 0 && chat.generation == generation {
             chat.tracking = false;
-            if chat.held.is_empty() {
+            if chat.held.is_empty() && chat.unsaved.is_empty() {
                 chats.remove(session);
             }
         }
+        Ok(())
     }
+}
+
+/// Whether one of these entries is this message.
+fn is_listed(entries: &[Value], user_message_id: &str) -> bool {
+    entries
+        .iter()
+        .any(|entry| entry["userMessageId"] == json!(user_message_id))
 }
 
 /// A waiting message as it is written.

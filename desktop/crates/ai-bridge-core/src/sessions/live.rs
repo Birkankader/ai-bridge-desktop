@@ -26,9 +26,9 @@
 //!
 //! What stays in Node-only land: idle shutdown, keep-alive, the send-pressure bookkeeping and the
 //! editor-context buffers belong to the WebSocket server and the IDE and have no counterpart in a
-//! one-process app; the focus stack and the user agent are already in [`Connections`]; picking a tab
-//! to deliver a scheduled message (`pickScheduledDeliveryTarget`) is the scheduler's (R3) and is
-//! built on [`LiveSessions::subscribers`] and [`Connections::last_focused`].
+//! one-process app; the focus stack and the user agent are already in [`Connections`]; a scheduled
+//! message is sent by the core itself ([`crate::scheduled`]), so no tab is picked to deliver it
+//! (`pickScheduledDeliveryTarget` has no counterpart).
 
 use crate::connections::{ConnectionId, Connections};
 use crate::projects::working_dir::is_same_working_dir;

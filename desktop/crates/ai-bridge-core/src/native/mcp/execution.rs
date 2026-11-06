@@ -875,6 +875,11 @@ impl NativeRuntime {
             json!({"type":"tool_intent","toolCallId":id,"name":"read_mcp_resource","arguments":args,"preview":preview}),
         )?;
         emit(json!({"type":"tool_started","toolCallId":id,"name":"read_mcp_resource"}))?;
+        // As for a tool call: the server hears of the read only once its intent is on disk.
+        if !crate::native::journal_saved(run, journal).await {
+            rejected("The turn was stopped while the journal waited for the disk; this read was not sent.")?;
+            return Err("Cancelled".into());
+        }
         let dispatched = self
             .dispatch(
                 clients,

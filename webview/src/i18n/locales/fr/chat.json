@@ -207,6 +207,7 @@
     "signInNeeded": "En attente d'une nouvelle connexion à ce fournisseur dans les Paramètres. Le tour reprend ici après la connexion.",
     "contextTrimmed": "La fenêtre de contexte est pleine et n'a pas pu être résumée : ce tour envoie donc les longs résultats d'outils raccourcis. La conversation les conserve en entier.",
     "journalRepaired": "L'historique de cette conversation a été réparé : une ancienne version d'AI Bridge avait enregistré des entrées sous des numéros déjà utilisés, ce qui empêchait d'ouvrir la conversation. Entrées écartées : {{count}}. L'historique tel qu'il était est conservé dans le dossier de la conversation sous le nom {{file}}.",
+    "heldRecordsKept": "Des entrées qu'une exécution précédente de cette conversation n'avait pas pu enregistrer avaient été mises de côté, et une partie de ce fichier n'a pas pu être lue ou ne prolongeait pas la conversation. Entrées récupérées : {{count}}. Le fichier tel qu'il était est conservé dans le dossier de la conversation sous le nom {{file}}.",
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
@@ -460,6 +461,7 @@
     "hint": "L’application utilise les paramètres par défaut et ne remplacera pas ce fichier. Corrigez-le ou supprimez-le, puis rechargez."
   },
   "journalHeld": "Le disque refuse le journal de cette conversation ({{message}}). {{records}} enregistrements attendent en mémoire et la conversation continue ; ils seront enregistrés quand le disque fonctionnera de nouveau.",
+  "journalHeldStopped": "Cette conversation s'est arrêtée pendant que le disque refusait son journal ({{message}}). {{records}} enregistrements ne sont pas encore enregistrés ; ils sont conservés dans un fichier à part et reviendront à la prochaine ouverture de la conversation.",
   "inputBanner": {
     "close": "Fermer"
   },
@@ -692,7 +694,7 @@
       "sent": "envoyé",
       "notSent": "non envoyé",
       "missed": "manqué (l'application était fermée ou l'ordinateur en veille)",
-      "noWindow": "aucune fenêtre n'était ouverte"
+      "noWindow": "le dossier de la conversation n'était pas connu"
     },
     "runNowFailed": "Envoi impossible maintenant : {{error}}",
     "pauseFailed": "Impossible de mettre en pause ou de reprendre : {{error}}",

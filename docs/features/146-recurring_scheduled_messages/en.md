@@ -4,7 +4,7 @@ A scheduled message can repeat: every hour, every day, every weekday or every we
 you pick. It works on every agent, built-in and Claude Code, and it is the same
 [scheduled message](../018-scheduled_messages/en.md) you already know, with a **Repeat** choice.
 
-Last updated 2026-11-05.
+Last updated 2026-11-06.
 
 ## Creating one
 
@@ -42,24 +42,24 @@ A message that is waiting for its single time has **Run now** too.
 | Status | Meaning |
 |--------|---------|
 | **sent** | The chat took the message |
-| **not sent** | The chat refused the send (for example, a window could not start a turn) |
+| **not sent** | The chat refused the send (for example, while an update was being installed) |
 | **missed** | The app was closed or the computer asleep for longer than the run's grace (below); nothing was sent |
-| **no window was open** | The run was due and no window was open to send it |
+| **the chat's folder was not known** | The run was due and the app did not know the chat's folder yet (a message an older release scheduled, whose chat was not opened since) |
 
 Only the **admission of the send** is tracked. Whether the turn that follows succeeds is not.
 
 ## Run now, Pause, Resume
 
-- **Run now** sends the message at once, through the same window and the same send path as a
-  run that came due. A repeating message **keeps its next run**; a message that was waiting for
+- **Run now** sends the message at once, the same way the app sends a run that came due. A repeating message **keeps its next run**; a message that was waiting for
   its single time is done once it is sent, as when it comes due. If a run comes due while a
   Run now is still being sent, that run is skipped (it moves on) instead of going out twice.
-  The button shows the reason when it cannot send, for example when no window can.
+  The button shows the reason when it cannot send, for example when the chat's folder is not
+  known yet.
 - **Pause** stops the runs until you **Resume**. Resume sets the next run to the next matching time
   after now and clears the count of failed sends.
 - After **3 sends in a row that the chat refused**, the message is paused by itself, and its row says
-  *Paused after 3 sends failed in a row*. Resume clears it. A missed run or a run with no window
-  does not count as a failed send.
+  *Paused after 3 sends failed in a row*. Resume clears it. A missed run, or a run whose chat's
+  folder was not known, does not count as a failed send.
 
 ## A run that was missed
 
@@ -76,10 +76,10 @@ run is late, the app decides by how late:
 - Late by **more**: it is **not sent**. It is recorded as *missed* and the message moves to the next
   matching time after now.
 - Several missed runs never turn into several sends. At most one run goes out per wake-up.
-- A run that comes due while no window is open (for example just after the app starts, before its
-  window is up) is tried again every few seconds, so it goes out as soon as a window is there, as long
-  as it is within its grace. Only when the grace runs out with no window is it recorded as *no window
-  was open*, and the message moves on.
+- No window has to be open: the app sends the run itself. Only a message an older release scheduled,
+  which does not name its chat's folder, can wait for one: it is tried again every few seconds while
+  it is within its grace, and goes out as soon as the folder is known. When the grace runs out first
+  it is recorded as *the chat's folder was not known*, and the message moves on.
 
 A message that is waiting for its single time keeps its old behavior: it is sent when the app is back,
 however late.
@@ -96,9 +96,9 @@ however late.
 
 ## Good to know
 
-- Each run switches the window that sends it to the chat, as a one-off scheduled message does. An
-  hourly message to a chat you are not looking at will pull that window over each hour. Sending
-  without switching, for an idle built-in chat, is not done yet.
+- A run never switches a window to its chat: the app sends it to the chat directly, and the chat's
+  views show it arrive. Each run goes out once (see
+  [Scheduled messages](../018-scheduled_messages/en.md#when-the-message-is-sent)).
 - A run that arrives while a turn is still running is queued like any message you send then; it
   counts as *sent*. There is no "skip if the last run is still going".
 - The message list is per chat; there is no list of every chat's schedules.
@@ -115,11 +115,15 @@ however late.
   the timers, the run bookkeeping and Run now are in `scheduled/mod.rs`. The time zone arithmetic
   is the `jiff` crate (the version already in `Cargo.lock`), with the time zone database bundled on
   Windows.
-- Each delivery of a repeating message, or of a Run now, to a window carries an **`occurrence`** (the
-  run's `sendAt`, or `now:<id>` for Run now), which the window echoes in
-  `SCHEDULED_MESSAGE_DELIVERED`. A repeating message keeps its id, so the occurrence is how the
-  window tells the second run from a repeat of the first, and how the core ignores the answer of an
-  earlier run. A one-off message's delivery is as it was, without one.
-- `RUN_SCHEDULED_MESSAGE { sessionId, id }` sends now; `UPDATE_SCHEDULED_MESSAGE` takes `paused` and
+- The core sends a due run itself (`ChatSender` in `scheduled/mod.rs`, implemented in
+  `handlers/scheduled.rs` by running the `SEND_MESSAGE` handler with no window). Before the send the
+  reservation records the run as **`delivery { occurrence, userMessageId }`** (the run's `sendAt`, or
+  `now:<id>` for Run now, and the id the message is sent with), and tells the chat's views; the record
+  goes when the run is settled. A record found at a later wake-up is looked up in the chat (the task
+  queue, the built-in agent's held messages and its journal's `turn_started`): found, the run is
+  settled as sent; held, the same id is sent with `heldMessageId`; otherwise it is sent again under
+  the same id. `SCHEDULE_MESSAGE` takes `workingDir` and `inputMode`, `UPDATE_SCHEDULED_MESSAGE`
+  takes `inputMode`.
+- `RUN_SCHEDULED_MESSAGE { sessionId, id }` sends now and answers once the chat took it; `UPDATE_SCHEDULED_MESSAGE` takes `paused` and
   `repeat` (`null` makes the message a one-off one, with `sendAt`); `SCHEDULE_MESSAGE` takes `repeat`
   and then needs no `sendAt`.

@@ -429,6 +429,14 @@
       "description": "Nomme une nouvelle discussion intégrée par une courte requête à son fournisseur, après la première réponse.",
       "globalOnly": "Enregistré pour tous les projets ; modifiez-le sous Tous les projets."
     },
+    "keepAwake": {
+      "label": "Garder l’ordinateur éveillé",
+      "description": "Empêche l’ordinateur de se mettre en veille de lui-même ; l’écran peut quand même s’éteindre.",
+      "globalOnly": "Enregistré pour tous les projets ; modifiez-le sous Tous les projets.",
+      "whileWorking": "Pendant qu’un agent travaille",
+      "whileOpen": "Tant qu’AI Bridge est ouvert",
+      "off": "Jamais"
+    },
     "computerUseFullControl": {
       "label": "Contrôle total de l'ordinateur",
       "description": "L'utilisation de l'ordinateur s'exécute sans demander avant chaque action ; elle agit en votre nom et une restauration ne peut pas l'annuler.",

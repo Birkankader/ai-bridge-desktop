@@ -199,6 +199,12 @@ describe('native chat over IPC', () => {
     expect(engineCapabilitiesFor('native', { delegation: false }).delegation).toBe(false);
     expect(NATIVE_CAPABILITIES.attachments).toBe(false);
     expect(engineCapabilitiesFor('native', { read: false, attachments: true })).toMatchObject({ read: false, attachments: true, modelSwitch: true });
+    // REWIND_CODE and FORK_SESSION refuse an ACP conversation, so neither is offered there, whatever is advertised.
+    for (const runtime of ['opencode', 'deepseek']) {
+      expect(engineCapabilitiesFor(runtime)).toMatchObject({ rewind: false, fork: false, read: true });
+      expect(engineCapabilitiesFor(runtime, { rewind: true, fork: true })).toMatchObject({ rewind: false, fork: false });
+    }
+    expect(engineCapabilitiesFor('claude')).toMatchObject({ rewind: true, fork: true });
   });
   it('keeps history and original records while showing a durable restore notice after reload', () => {
     const events = [envelope(1, { type: 'turn_started', messageId: 'u', content: 'Change files' }),

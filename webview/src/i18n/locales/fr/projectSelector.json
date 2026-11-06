@@ -31,7 +31,14 @@
   "editFailed": "Impossible de mettre à jour le projet",
   "deleteConfirm": {
     "title": "Supprimer le projet",
-    "message": "Ceci supprime les enregistrements de session de « {{name}} » sous ~/.claude/projects. Action irréversible.",
+    "message": "Ceci supprime les enregistrements de discussion de « {{name}} » qui nomment ce dossier. Le dossier lui-même n’est pas touché. Action irréversible.",
+    "chatsHeading": "Discussions qui seront supprimées :",
+    "agentChats_one": "• {{agent}} : {{count}} discussion",
+    "agentChats_other": "• {{agent}} : {{count}} discussions",
+    "noChats": "Aucune discussion de ce dossier n’a été trouvée.",
+    "countUnknown": "Les discussions n’ont pas pu être comptées. Seules les discussions qui nomment ce dossier sont supprimées.",
+    "kept_one": "{{count}} enregistrement du même dossier de stockage appartient à un autre dossier ou n’en nomme aucun, et il est conservé.",
+    "kept_other": "{{count}} enregistrements du même dossier de stockage appartiennent à un autre dossier ou n’en nomment aucun, et ils sont conservés.",
     "confirmLabel": "Supprimer"
   },
   "deleteDone": "Projet supprimé",

@@ -66,12 +66,21 @@ fn task(value: &Value, root: &str, run: &str) -> Result<NativeTask, String> {
     Ok(t)
 }
 pub fn validate(records: &[Value]) -> Result<(), String> {
-    let mut accepted = HashMap::<(String, String), Value>::new();
-    let mut terminal_ids = HashSet::new();
-    let mut delivery_ids = HashSet::new();
-    let mut receipt_ids = HashSet::new();
-    let mut counts = HashMap::<String, usize>::new();
-    for r in records {
+    let mut check = Check::default();
+    records.iter().try_for_each(|r| check.feed(r))
+}
+/// What [`validate`] has read of a journal so far, so that its records can be checked as they come
+/// rather than all of them again each time.
+#[derive(Default)]
+pub struct Check {
+    accepted: HashMap<(String, String), Value>,
+    terminal_ids: HashSet<(String, String)>,
+    delivery_ids: HashSet<String>,
+    receipt_ids: HashSet<String>,
+    counts: HashMap<String, usize>,
+}
+impl Check {
+    pub fn feed(&mut self, r: &Value) -> Result<(), String> {
         let e = &r["event"];
         let root = r["sessionId"].as_str().ok_or_else(invalid)?;
         let run = r["runId"].as_str().ok_or_else(invalid)?;
@@ -149,13 +158,14 @@ pub fn validate(records: &[Value]) -> Result<(), String> {
                 } else if t.workspace.is_some() {
                     return Err(invalid());
                 }
-                if accepted
+                if self
+                    .accepted
                     .insert((run.into(), t.task_id.clone()), e["task"].clone())
                     .is_some()
                 {
                     return Err(invalid());
                 }
-                let count = counts.entry(run.into()).or_default();
+                let count = self.counts.entry(run.into()).or_default();
                 *count += 1;
                 if *count > MAX_CHILDREN {
                     return Err(invalid());
@@ -163,7 +173,8 @@ pub fn validate(records: &[Value]) -> Result<(), String> {
             }
             Some("delegation_task_updated") => {
                 let t = task(&e["task"], root, run)?;
-                let original = accepted
+                let original = self
+                    .accepted
                     .get(&(run.into(), t.task_id.clone()))
                     .ok_or_else(invalid)?;
                 for key in [
@@ -196,10 +207,11 @@ pub fn validate(records: &[Value]) -> Result<(), String> {
                     return Err(invalid());
                 }
                 if terminal(e["task"]["status"].as_str().unwrap_or("")) {
-                    if !terminal_ids.insert((run.to_owned(), t.task_id)) || t.result.is_none() {
+                    if !self.terminal_ids.insert((run.to_owned(), t.task_id)) || t.result.is_none()
+                    {
                         return Err(invalid());
                     }
-                    receipt_ids.insert(t.result.unwrap().receipt_id);
+                    self.receipt_ids.insert(t.result.unwrap().receipt_id);
                 }
             }
             Some("delegation_worktree_prepared" | "delegation_worktree_result") => {
@@ -221,7 +233,8 @@ pub fn validate(records: &[Value]) -> Result<(), String> {
                     return Err(invalid());
                 }
                 if let Some(task_id) = e["taskId"].as_str() {
-                    let original = accepted
+                    let original = self
+                        .accepted
                         .get(&(run.into(), task_id.into()))
                         .ok_or_else(invalid)?;
                     if original["workspace"]["worktreeId"] != worktree
@@ -244,7 +257,7 @@ pub fn validate(records: &[Value]) -> Result<(), String> {
                     let result = t.result.ok_or_else(invalid)?;
                     if result.inspection_required
                         || !ids.iter().any(|id| id == &result.receipt_id)
-                        || !receipt_ids.contains(&result.receipt_id)
+                        || !self.receipt_ids.contains(&result.receipt_id)
                     {
                         return Err(invalid());
                     }
@@ -252,7 +265,7 @@ pub fn validate(records: &[Value]) -> Result<(), String> {
             }
             Some("delegation_results") => {
                 let delivery = e["deliveryId"].as_str().ok_or_else(invalid)?;
-                if !delivery_ids.insert(delivery)
+                if !self.delivery_ids.insert(delivery.to_owned())
                     || !matches!(e["mode"].as_str(), Some("tool" | "automatic"))
                 {
                     return Err(invalid());
@@ -263,7 +276,10 @@ pub fn validate(records: &[Value]) -> Result<(), String> {
                 }
                 for result in results {
                     let t = task(result, root, run)?;
-                    if !receipt_ids.contains(&t.result.ok_or_else(invalid)?.receipt_id) {
+                    if !self
+                        .receipt_ids
+                        .contains(&t.result.ok_or_else(invalid)?.receipt_id)
+                    {
                         return Err(invalid());
                     }
                 }
@@ -277,6 +293,6 @@ pub fn validate(records: &[Value]) -> Result<(), String> {
             }
             _ => {}
         }
+        Ok(())
     }
-    Ok(())
 }

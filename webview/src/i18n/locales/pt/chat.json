@@ -207,6 +207,7 @@
     "signInNeeded": "À espera de que volte a iniciar sessão neste fornecedor nas Definições. O turno continua daqui depois do início de sessão.",
     "contextTrimmed": "A janela de contexto está cheia e não pôde ser resumida, por isso este turno envia os resultados longos das ferramentas encurtados. O chat guarda-os completos.",
     "journalRepaired": "O histórico desta conversa foi reparado: uma versão anterior do AI Bridge tinha gravado registros com números já usados, o que impedia a conversa de abrir. Registros deixados de fora: {{count}}. O histórico como estava fica guardado na pasta da conversa como {{file}}.",
+    "heldRecordsKept": "Registros que uma execução anterior desta conversa não conseguiu gravar foram postos de lado, e parte desse arquivo não pôde ser lida ou não continuava a conversa. Registros recuperados: {{count}}. O arquivo como estava fica guardado na pasta da conversa como {{file}}.",
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
@@ -460,6 +461,7 @@
     "hint": "O aplicativo está usando as configurações padrão e não substituirá este arquivo. Corrija ou remova-o e recarregue."
   },
   "journalHeld": "O disco está recusando o diário deste chat ({{message}}). {{records}} registros aguardam na memória e o chat continua; serão salvos quando o disco voltar a funcionar.",
+  "journalHeldStopped": "Este chat parou enquanto o disco recusava o diário ({{message}}). {{records}} registros ainda não foram salvos; ficam guardados em um arquivo próprio e voltam quando o chat for aberto de novo.",
   "inputBanner": {
     "close": "Fechar"
   },
@@ -692,7 +694,7 @@
       "sent": "enviado",
       "notSent": "não enviado",
       "missed": "perdido (o app estava fechado ou o computador em suspensão)",
-      "noWindow": "nenhuma janela estava aberta"
+      "noWindow": "a pasta da conversa não era conhecida"
     },
     "runNowFailed": "Não foi possível enviar agora: {{error}}",
     "pauseFailed": "Não foi possível pausar ou retomar: {{error}}",

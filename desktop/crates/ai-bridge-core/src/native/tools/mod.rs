@@ -2,6 +2,7 @@
 //! The engine journals the intent and obtains approval for this exact action before execution.
 
 pub(crate) mod command;
+pub(crate) mod edit_lock;
 pub(crate) mod files;
 pub(crate) mod git;
 mod grammars;

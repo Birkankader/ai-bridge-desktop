@@ -405,11 +405,23 @@ impl Compactions {
             if cancelled() {
                 work_op.cancel.store(true, Ordering::SeqCst);
             }
+            // The chat's windows are told while its journal waits for the disk, as during a turn.
+            let watch = super::JournalWatch::start(
+                worker.sessions.clone(),
+                work_op.session.clone(),
+                Arc::downgrade(&work_op.journal),
+            );
             let result = worker
                 .compaction
                 .run(&worker, &work_op, &profile, &plan)
                 .await;
+            if result.is_err() {
+                // A failure is not reported while what came before it is only in memory.
+                let mut grace = super::JOURNAL_GRACE;
+                super::journal_settled(&work_op.cancel, &work_op.journal, &mut grace).await;
+            }
             worker.compaction.finish(&worker, &work_op, result);
+            watch.finish(&work_op.journal);
             Ok(true)
         });
         match runtime.tasks.limiter().enqueue(TurnRequest::new(
@@ -623,6 +635,11 @@ impl Compactions {
             return Err("Cancelled".into());
         }
         lock(&op.state)["status"] = json!("running");
+        // The summary request goes out only once `compaction_started` is on disk, as every request
+        // of a turn does.
+        if !super::journal_saved_until(&op.cancel, &op.journal).await {
+            return Err("Cancelled".into());
+        }
         let (summary, after) = self
             .summarize(
                 runtime,
@@ -633,21 +650,37 @@ impl Compactions {
                 plan,
             )
             .await?;
-        // Cancel and the durable append share this operation's state lock. Before append cancel
-        // wins; after a successful append subsequent cancellation observes completed.
+        // Cancel and the append share this operation's state lock. Before the append cancel wins;
+        // after it the summary is the chat's context and a cancel only shortens the wait below.
+        {
+            let mut state = lock(&op.state);
+            if op.cancel.load(Ordering::SeqCst) {
+                return Err("Cancelled".into());
+            }
+            if runtime.mcp.generation()? != op.generation {
+                return Err(
+                    "Native MCP toolset changed during compaction; prior context retained".into(),
+                );
+            }
+            runtime.emit(&op.journal,&op.id,json!({"type":"compaction_committed","compactionId":op.id,"sourceHeadSeq":plan.head,"coveredThroughSeq":plan.cut,"previousCompactionId":plan.previous.id,"sourceContextSha256":context::hash(&plan.source),"summary":summary.clone(),"beforeContextJsonBytes":plan.before,"afterContextJsonBytes":after,"compactedTurnCount":plan.compacted,"retainedTurnCount":plan.retained,"trigger":"manual"}),None)?;
+            state["summary"] = json!(summary);
+            state["afterContextJsonBytes"] = json!(after);
+        }
+        // `completed` is said only once the commit is on disk, as a turn says its end. A cancel
+        // meanwhile leaves the disk Stop's grace; what is still held then is said in `error` (and
+        // on the chat's journal line), and goes to a file of its own when the journal closes.
+        let mut grace = super::JOURNAL_GRACE;
+        let saved = super::journal_settled(&op.cancel, &op.journal, &mut grace).await;
+        let held = (!saved).then(|| lock(&op.journal).held_status()).flatten();
         let mut state = lock(&op.state);
-        if op.cancel.load(Ordering::SeqCst) {
-            return Err("Cancelled".into());
-        }
-        if runtime.mcp.generation()? != op.generation {
-            return Err(
-                "Native MCP toolset changed during compaction; prior context retained".into(),
-            );
-        }
-        runtime.emit(&op.journal,&op.id,json!({"type":"compaction_committed","compactionId":op.id,"sourceHeadSeq":plan.head,"coveredThroughSeq":plan.cut,"previousCompactionId":plan.previous.id,"sourceContextSha256":context::hash(&plan.source),"summary":summary.clone(),"beforeContextJsonBytes":plan.before,"afterContextJsonBytes":after,"compactedTurnCount":plan.compacted,"retainedTurnCount":plan.retained,"trigger":"manual"}),None)?;
         state["status"] = json!("completed");
-        state["summary"] = json!(summary);
-        state["afterContextJsonBytes"] = json!(after);
+        if let Some(held) = held {
+            state["error"] = json!(format!(
+                "The summary is in the chat's context, but {} records still wait for the disk ({}). They are kept in a file of their own when the chat closes, and its next open takes them back.",
+                held.records,
+                held.error.as_deref().unwrap_or("no error was given")
+            ));
+        }
         Ok(())
     }
     /// One provider-triggered compaction inside an active root run. No extra limiter task or gate.

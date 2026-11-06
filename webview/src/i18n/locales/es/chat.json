@@ -207,6 +207,7 @@
     "signInNeeded": "Esperando a que vuelvas a iniciar sesión en este proveedor en Ajustes. El turno sigue desde aquí tras iniciar sesión.",
     "contextTrimmed": "La ventana de contexto está llena y no se pudo resumir, así que este turno envía acortados los resultados largos de las herramientas. El chat los conserva completos.",
     "journalRepaired": "Se reparó el historial de este chat: una versión anterior de AI Bridge había guardado registros con números ya usados, lo que impedía abrir el chat. Registros omitidos: {{count}}. El historial tal como estaba se conserva en la carpeta del chat como {{file}}.",
+    "heldRecordsKept": "Algunos registros que una ejecución anterior de este chat no pudo guardar se apartaron, y parte de ese archivo no se pudo leer o no continuaba el chat. Registros recuperados: {{count}}. El archivo tal como estaba se conserva en la carpeta del chat como {{file}}.",
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
@@ -460,6 +461,7 @@
     "hint": "La aplicación usa los ajustes predeterminados y no sobrescribirá este archivo. Corrígelo o elimínalo y vuelve a cargar."
   },
   "journalHeld": "El disco rechaza el diario de este chat ({{message}}). {{records}} registros esperan en memoria y el chat continúa; se guardarán cuando el disco vuelva a funcionar.",
+  "journalHeldStopped": "Este chat se detuvo mientras el disco rechazaba su diario ({{message}}). {{records}} registros aún no se han guardado; se conservan en un archivo propio y volverán cuando se abra de nuevo el chat.",
   "inputBanner": {
     "close": "Cerrar"
   },
@@ -692,7 +694,7 @@
       "sent": "enviado",
       "notSent": "no enviado",
       "missed": "perdido (la app estaba cerrada o el equipo suspendido)",
-      "noWindow": "no había ninguna ventana abierta"
+      "noWindow": "no se conocía la carpeta del chat"
     },
     "runNowFailed": "No se pudo enviar ahora: {{error}}",
     "pauseFailed": "No se pudo pausar ni reanudar: {{error}}",

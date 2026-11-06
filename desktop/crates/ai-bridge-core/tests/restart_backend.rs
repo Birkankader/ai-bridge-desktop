@@ -93,11 +93,9 @@ async fn answers_first_then_ends_every_cli_and_forgets_what_was_waiting() {
 
     // The timer is gone, though its reservation is still in the file ...
     tokio::time::sleep(Duration::from_millis(1100)).await;
-    assert_eq!(
-        rig.recorder
-            .count("w1", MessageType::DELIVER_SCHEDULED_MESSAGE),
-        0
-    );
+    let is_later =
+        |e: &Entry| e.kind() == "USER_MESSAGE_BROADCAST" && e.payload()["content"] == "later";
+    assert!(!rig.recorder.entries().iter().any(is_later));
     assert_eq!(rig.services.scheduled.armed_count(), 0);
 
     // ... and the core still works: the next message starts a new CLI that resumes the session,
@@ -108,14 +106,12 @@ async fn answers_first_then_ends_every_cli_and_forgets_what_was_waiting() {
     let argv = idle.argv(1);
     let resumed = argv.iter().position(|a| a == "--resume").unwrap();
     assert_eq!(argv[resumed + 1], "sess-idle");
-    let delivery = rig
+    let sent = rig
         .recorder
-        .wait_for("the reservation, armed again", |e| {
-            e.kind() == "DELIVER_SCHEDULED_MESSAGE"
-        })
+        .wait_for("the reservation, armed again and sent", is_later)
         .await
         .payload();
-    assert_eq!(delivery["message"], "later");
+    assert_eq!(sent["sessionId"], "sess-idle");
 }
 
 #[tokio::test]

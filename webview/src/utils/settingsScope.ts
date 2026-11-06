@@ -15,6 +15,7 @@ import { SettingKey } from '@/types/settings';
  *   project is open, and is about the app and not a chat.
  * - `updateChannel`: a cloned repository must not move the app onto another release track.
  * - `nativeSetupClosed`: about this computer; a project cannot bring the first-run setup back or hide it.
+ * - `keepAwake`: whether this computer may sleep is the app's choice, not a project's.
  *
  * The backend ignores them in a project file; the settings UI offers them in
  * the global scope only.
@@ -29,6 +30,7 @@ export const GLOBAL_ONLY_SETTING_KEYS: readonly string[] = [
   SettingKey.UPDATE_CHANNEL,
   SettingKey.SHORTCUTS,
   SettingKey.NATIVE_SETUP_CLOSED,
+  SettingKey.KEEP_AWAKE,
 ];
 
 /** Whether [key] can only be set globally (see {@link GLOBAL_ONLY_SETTING_KEYS}). */

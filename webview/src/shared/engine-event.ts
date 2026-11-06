@@ -1,4 +1,5 @@
 import type { NativeTeamRecord } from './native-teams';
+import { isAcpHarness } from './harness';
 
 /** AI Bridge owns this protocol. Provider frames remain separate, unmodified data. */
 export type EngineEvent =
@@ -81,6 +82,12 @@ export type EngineEvent =
    * were left out, and the file as it was is kept in the chat's folder as `keptAs`.
    */
   | { type: 'journal_repaired'; leftOut: number; keptAs: string }
+  /**
+   * Records an earlier run could not save were set aside, and part of that file could not be read or
+   * did not continue the chat: `takenBack` of them came back, and the file as it was is kept in the
+   * chat's folder as `keptAs`.
+   */
+  | { type: 'held_records_kept'; takenBack: number; keptAs: string }
   /** A card was declined at once because nobody could answer it (a goal with no window, a headless run). */
   | { type: 'unattended_decline'; toolCallId: string; name: string; target: string }
   /** The first built-in turn in this folder: its rule files, which are part of the prompt. */
@@ -300,10 +307,18 @@ export const NATIVE_CAPABILITIES = {
 
 export type EngineCapabilities = { [Key in keyof typeof NATIVE_CAPABILITIES]: boolean };
 
+/**
+ * What an OpenCode or DeepSeek chat cannot do, whatever is advertised: REWIND_CODE and FORK_SESSION
+ * refuse a harness conversation (the core's table says the same).
+ */
+const ACP_UNSUPPORTED: ReadonlySet<keyof EngineCapabilities> = new Set(['rewind', 'fork']);
+
 /** Never enable a native control before its UI is implemented, even with a newer core. */
 export function engineCapabilitiesFor(runtimeId: string, advertised?: unknown): EngineCapabilities {
   const record = advertised && typeof advertised === 'object' ? advertised as Record<string, unknown> : {};
+  const acp = isAcpHarness(runtimeId);
   return Object.fromEntries(Object.entries(NATIVE_CAPABILITIES).map(([key, nativeDefault]) => {
+    if (acp && ACP_UNSUPPORTED.has(key as keyof EngineCapabilities)) return [key, false];
     const value = typeof record[key] === 'boolean'
       ? record[key]
       : runtimeId === 'native' ? nativeDefault : true;

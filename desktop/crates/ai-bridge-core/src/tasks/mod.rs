@@ -108,6 +108,7 @@
 //!
 //! [`LiveProcess::interrupt`]: crate::sessions::LiveProcess::interrupt
 
+pub mod keep_awake;
 pub mod limiter;
 pub mod process_samples;
 pub mod resources;

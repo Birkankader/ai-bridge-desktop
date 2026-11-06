@@ -2,8 +2,9 @@
  * ScheduledMessage — a "send later" reservation bound to ONE chat session.
  *
  * This is the data contract for the generic scheduled-message engine (the
- * Slack-style "schedule send"): at `sendAt` the backend delivers `message` to
- * the session's Claude CLI process. Reservations are bound to a SESSION (not an
+ * Slack-style "schedule send"): at `sendAt` the core itself sends `message` to
+ * the chat (its queue, then its CLI or the built-in agent), with no window
+ * taking part. Reservations are bound to a SESSION (not an
  * account) — a session may hold several independent reservations.
  *
  * A message the user schedules can also repeat (`repeat`): `sendAt` is then
@@ -94,7 +95,10 @@ export enum ScheduledRunStatus {
   NOT_SENT = 'notSent',
   /** The app was closed or the computer asleep for longer than the run's grace: not sent. */
   MISSED = 'missed',
-  /** The run was due and no window was open to send it. */
+  /**
+   * The run was due and the chat's folder was not known (a reservation of an
+   * older release that names none). The value is from when a window sent it.
+   */
   NO_WINDOW = 'noWindow',
 }
 
@@ -103,6 +107,12 @@ export const SCHEDULED_PAUSED_AFTER_FAILURES = 'failures';
 
 /** `pausedReason` of a message paused because its next run could not be worked out. */
 export const SCHEDULED_PAUSED_NO_NEXT_RUN = 'no-next-run';
+
+/** A run of a scheduled message on its way to the chat. */
+export interface ScheduledDelivery {
+  occurrence: string;
+  userMessageId: string;
+}
 
 export interface ScheduledMessage {
   /** Reservation id (unique per reservation). */
@@ -118,14 +128,23 @@ export interface ScheduledMessage {
   /** ISO 8601 timestamp at which the reservation was created. */
   createdAt: string;
   /**
-   * The webview tab (panelId) that created this reservation, when known. At send
-   * time the engine prefers delivering through this exact tab (it's the tab the
-   * user set the reservation from, so it best matches "a person sending from that
-   * window"); if that tab is gone, delivery falls back to another tab on the
-   * session, then the most-recently-focused tab. Optional: standalone/browser
-   * tabs may not carry a panelId, and older reservations predate this field.
+   * The window (panelId) that created this reservation, when known. A record of
+   * where it was made: the core sends the message itself, through no window.
    */
   panelId?: string;
+  /** The chat's folder, so the core can send it with no window on the chat. */
+  workingDir?: string;
+  /**
+   * The permission mode of the window when it was scheduled or last edited; a
+   * chat whose CLI is running is sent in that CLI's mode instead.
+   */
+  inputMode?: string;
+  /**
+   * The run being handed to the chat, until it is settled: which run
+   * (`occurrence`, its `sendAt` or `now:<id>` for Run now) and the id the
+   * message is sent with (`userMessageId`, the id of its row in the chat).
+   */
+  delivery?: ScheduledDelivery;
   /** How it repeats. Absent: a one-off message, removed once sent. */
   repeat?: ScheduledRepeat;
   /** A repeating message that does not run until it is resumed. */

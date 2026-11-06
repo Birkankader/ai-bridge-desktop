@@ -105,6 +105,14 @@ pub(super) async fn save_settings(ctx: Ctx, request: Envelope) -> HandlerResult 
     if result.is_ok() && key == crate::app_update::UPDATE_CHANNEL_KEY {
         ctx.services.app_updates.channel_changed();
     }
+    // Whether the computer may sleep takes effect at once, and only from the global file.
+    if result.is_ok() && key == crate::tasks::keep_awake::KEY && !project_scope {
+        let saved = Value::Object(ctx.services.settings.read_file().await);
+        ctx.services
+            .tasks
+            .keep_awake()
+            .set_mode(crate::tasks::keep_awake::Mode::from_settings(Some(&saved)));
+    }
     if result.is_ok() {
         let merged = ctx.services.settings.read_merged(working_dir).await;
         let mut payload = fields([
@@ -547,6 +555,38 @@ mod tests {
         assert!(std::fs::read_to_string(rig.paths.settings_file())
             .unwrap()
             .contains("theme: \"dark\","));
+    }
+
+    #[tokio::test]
+    async fn keeping_the_computer_awake_while_the_app_is_open_takes_effect_when_saved() {
+        use crate::testing::HostCall;
+        let rig = TestRig::new();
+        let router = rig.router();
+        let awake = |rig: &TestRig| {
+            rig.host
+                .calls()
+                .into_iter()
+                .filter_map(|call| match call {
+                    HostCall::SetKeepAwake(on) => Some(on),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let save = |id: &'static str, value: &'static str| {
+            envelope(
+                "SAVE_SETTINGS",
+                Some(id),
+                json!({ "key": "keepAwake", "value": value }),
+            )
+        };
+        router.handle("main", save("a", "whileOpen")).await;
+        assert_eq!(ack_payload(&rig, "a")["status"], "ok");
+        assert_eq!(awake(&rig), vec![true], "held with nothing running");
+        router.handle("main", save("b", "off")).await;
+        assert_eq!(awake(&rig), vec![true, false]);
+        router.handle("main", save("c", "always")).await;
+        assert_ne!(ack_payload(&rig, "c")["status"], "ok", "not a choice");
+        assert_eq!(awake(&rig), vec![true, false]);
     }
 
     #[tokio::test]

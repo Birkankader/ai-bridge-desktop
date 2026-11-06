@@ -562,3 +562,339 @@ async fn the_interrupt_message_ends_the_running_turn_starts_first_and_spares_the
     assert_eq!(running_processes(&native), 1);
     assert!(native.stop(session));
 }
+
+/// The next run over the same home, the way a start after the process was killed builds it.
+fn after_a_kill(rig: &TestRig) -> Arc<Services> {
+    Services::with_user_env(
+        rig.paths.clone(),
+        rig.host.clone(),
+        rig.sink.clone(),
+        AppInfo {
+            version: "0.0.0-test".into(),
+            client_info: "AI Bridge Desktop (test)".into(),
+        },
+        crate::chat::ChatConfig::default(),
+        Arc::new(crate::user_env::UserEnv::unsupported()),
+    )
+}
+
+fn started_with(records: &[Value], id: &str) -> usize {
+    records
+        .iter()
+        .filter(|r| r["event"]["type"] == "turn_started" && r["event"]["messageId"] == id)
+        .count()
+}
+
+#[tokio::test]
+async fn an_accepted_message_is_on_disk_from_the_answer_until_its_turn_started_record_is() {
+    let gateway = Gateway::new(vec![
+        Reply::final_text("done"),
+        Reply::final_text("A title"),
+        Reply::final_text("A title"),
+    ])
+    .await;
+    let (rig, cwd) = native_rig("queue-handover", &gateway).await;
+    let session = "queue-handover";
+    let router = rig.router();
+    let attached = std::path::Path::new(&cwd).join("notes.txt");
+    std::fs::write(&attached, "attached text").unwrap();
+    // The disk refuses the journal from the start.
+    rig.services
+        .native
+        .store
+        .ensure_root(&cwd, session)
+        .unwrap();
+    let dir = rig.services.native.store.directory(&cwd, session).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    let marker = dir.join(".fail-journal-write");
+    std::fs::write(&marker, "").unwrap();
+    let mut payload = send_payload(&cwd, session, "u1", "keep me");
+    payload["attachments"] = json!([{
+        "type": "file",
+        "fileName": "notes.txt",
+        "absolutePath": attached.to_string_lossy(),
+    }]);
+    let sent = ask(&router, &rig, "native-window", "SEND_MESSAGE", payload).await;
+    assert!(sent.get("error").is_none(), "{sent}");
+    // Killed right after the answer: the queue file already holds the message, nobody flushed it.
+    let file = queue_file(&rig, &cwd, session);
+    let document: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(ids(&document["waiting"]), ["u1"]);
+
+    // The turn runs and its `turn_started` waits in memory: the queue keeps its copy.
+    wait_event(&rig, "turn_started").await;
+    let task_id = sent["taskId"].as_str().unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while rig
+            .services
+            .tasks
+            .limiter()
+            .get(task_id)
+            .is_some_and(|task| task.state == crate::tasks::RuntimeTaskState::Starting)
+        {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+    rig.services.native_queue.flush();
+    let document: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(ids(&document["waiting"]), ["u1"]);
+    assert_eq!(
+        document["waiting"][0]["prompt"]["attachments"][0]["fileName"],
+        "notes.txt"
+    );
+    // Killed now: the next start holds it once, with its attachment, and the history has none.
+    let next = after_a_kill(&rig);
+    next.native_queue.ready().await;
+    let held = next.native_queue.held_messages(session);
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0]["userMessageId"], "u1");
+    assert_eq!(held[0]["attachments"][0]["fileName"], "notes.txt");
+    assert_eq!(
+        started_with(
+            &rig.services
+                .native
+                .store
+                .read(&cwd, session)
+                .unwrap_or_default(),
+            "u1"
+        ),
+        0
+    );
+    drop(next);
+
+    // The disk works again: the record is saved, and only then the queue lets go.
+    std::fs::remove_file(&marker).unwrap();
+    tokio::time::timeout(Duration::from_secs(30), async {
+        while file.exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the queue let go of the message once the journal held it");
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert_eq!(started_with(&records, "u1"), 1);
+    let started = records
+        .iter()
+        .find(|r| r["event"]["type"] == "turn_started")
+        .unwrap();
+    assert_eq!(started["event"]["attachments"][0]["fileName"], "notes.txt");
+}
+
+/// A reply that streams one delta and keeps the request open until the turn is stopped.
+fn open_stream() -> Reply {
+    let partial =
+        json!({"choices":[{"index":0,"delta":{"content":"partial"},"finish_reason":null}]});
+    Reply {
+        body: format!("data: {partial}\n\n"),
+        hold: true,
+        status: 200,
+        content_type: "text/event-stream",
+    }
+}
+
+/// From now on the chat's journal refuses every write; the marker file that does it.
+fn refuse_journal_writes(rig: &TestRig, cwd: &str, session: &str) -> std::path::PathBuf {
+    let store = &rig.services.native.store;
+    store.ensure_root(cwd, session).unwrap();
+    let dir = store.directory(cwd, session).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    let marker = dir.join(".fail-journal-write");
+    std::fs::write(&marker, "").unwrap();
+    marker
+}
+
+/// The messages of one list of the queue file, none when the list is absent.
+fn listed(file: &std::path::Path, list: &str) -> Vec<String> {
+    let document: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    if document[list].is_array() {
+        ids(&document[list])
+    } else {
+        Vec::new()
+    }
+}
+
+/// Sends `u1` to a chat whose journal refuses writes and waits until its turn streams: the
+/// `turn_started` record waits in memory. Returns the handle the run writes through, kept here so that
+/// the end of the turn does not close it.
+async fn start_unsaved_turn(
+    router: &Arc<Router>,
+    rig: &TestRig,
+    cwd: &str,
+    session: &str,
+) -> Arc<std::sync::Mutex<crate::native::store::Journal>> {
+    let sent = ask(
+        router,
+        rig,
+        "native-window",
+        "SEND_MESSAGE",
+        send_payload(cwd, session, "u1", "keep me"),
+    )
+    .await;
+    assert!(sent.get("error").is_none(), "{sent}");
+    wait_event(rig, "text_delta").await;
+    let journal = rig.services.native.store.shared(cwd, session).unwrap();
+    assert!(journal.lock().unwrap().holding());
+    journal
+}
+
+async fn stop_and_wait(router: &Arc<Router>, rig: &TestRig, session: &str) {
+    let stopped = ask(
+        router,
+        rig,
+        "native-window",
+        "STOP_SESSION",
+        json!({ "sessionId": session }),
+    )
+    .await;
+    assert!(stopped.get("error").is_none(), "{stopped}");
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while rig.services.native.active(session) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the stopped turn ended");
+}
+
+async fn wait_gone(file: &std::path::Path) {
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while file.exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the queue let go of the message");
+}
+
+/// Stop while the disk refuses the journal: the turn ends with its `turn_started` record in memory, and
+/// the queue file keeps the message until that record is on disk. A crash meanwhile leaves it held once
+/// for the next start. The file a closing journal sets refused records aside in counts as on disk.
+#[tokio::test]
+async fn stop_while_the_disk_refuses_keeps_the_message_in_the_queue_file_until_its_turn_is_saved() {
+    let gateway = Gateway::new(vec![
+        open_stream(),
+        Reply::final_text("A title"),
+        Reply::final_text("A title"),
+    ])
+    .await;
+    let (rig, cwd) = native_rig("queue-stop-refused", &gateway).await;
+    let session = "queue-stop-refused";
+    let router = rig.router();
+    let marker = refuse_journal_writes(&rig, &cwd, session);
+    let journal = start_unsaved_turn(&router, &rig, &cwd, session).await;
+
+    // Stop, as the button sends it: the limiter lets go of the task and the turn ends.
+    stop_and_wait(&router, &rig, session).await;
+    rig.services.native_queue.flush();
+    let file = queue_file(&rig, &cwd, session);
+    assert_eq!(listed(&file, "waiting"), ["u1"]);
+    assert!(listed(&file, "held").is_empty());
+    assert!(rig.services.native_queue.held_messages(session).is_empty());
+
+    // Killed now: the next start holds it once, and the history has none.
+    let next = after_a_kill(&rig);
+    next.native_queue.ready().await;
+    let held = next.native_queue.held_messages(session);
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0]["userMessageId"], "u1");
+    assert_eq!(
+        started_with(
+            &rig.services
+                .native
+                .store
+                .read(&cwd, session)
+                .unwrap_or_default(),
+            "u1"
+        ),
+        0
+    );
+    drop(next);
+
+    // The journal closes while the disk still refuses: its records go to the file set aside for the
+    // next open, and the queue lets go.
+    drop(journal);
+    wait_gone(&file).await;
+    std::fs::remove_file(&marker).unwrap();
+    let reopened = rig.services.native.store.shared(&cwd, session).unwrap();
+    assert_eq!(started_with(&reopened.lock().unwrap().records, "u1"), 1);
+}
+
+/// A restart of the core while the disk refuses the journal: the message whose turn already started is
+/// in the conversation, so it is not held to be sent again (it went twice), and the queue file keeps it
+/// until the record is on disk.
+#[tokio::test]
+async fn a_restart_while_the_disk_refuses_does_not_hold_a_message_whose_turn_started() {
+    let gateway = Gateway::new(vec![
+        open_stream(),
+        Reply::final_text("A title"),
+        Reply::final_text("A title"),
+    ])
+    .await;
+    let (rig, cwd) = native_rig("queue-restart-refused", &gateway).await;
+    let session = "queue-restart-refused";
+    let router = rig.router();
+    let marker = refuse_journal_writes(&rig, &cwd, session);
+    let journal = start_unsaved_turn(&router, &rig, &cwd, session).await;
+
+    rig.services.restart_core().await;
+    assert!(rig.services.native_queue.held_messages(session).is_empty());
+    rig.services.native_queue.flush();
+    let file = queue_file(&rig, &cwd, session);
+    assert_eq!(listed(&file, "waiting"), ["u1"]);
+    assert!(listed(&file, "held").is_empty());
+
+    // The disk works again and the journal closes: the record is saved, and the queue lets go with
+    // nothing held.
+    std::fs::remove_file(&marker).unwrap();
+    drop(journal);
+    wait_gone(&file).await;
+    assert!(rig.services.native_queue.held_messages(session).is_empty());
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert_eq!(started_with(&records, "u1"), 1);
+}
+
+/// When neither the journal nor the file set aside takes the record, the conversation does not have
+/// the message: it is held, to be sent again only when the user chooses, and the chat's windows are
+/// told.
+#[tokio::test]
+async fn a_message_whose_turn_record_is_lost_is_held_to_be_sent_again() {
+    let gateway = Gateway::new(vec![
+        open_stream(),
+        Reply::final_text("A title"),
+        Reply::final_text("A title"),
+    ])
+    .await;
+    let (rig, cwd) = native_rig("queue-record-lost", &gateway).await;
+    let session = "queue-record-lost";
+    let router = rig.router();
+    let marker = refuse_journal_writes(&rig, &cwd, session);
+    std::fs::write(marker.with_file_name(".fail-held-save"), "").unwrap();
+    let journal = start_unsaved_turn(&router, &rig, &cwd, session).await;
+    stop_and_wait(&router, &rig, session).await;
+
+    drop(journal);
+    let held = rig.services.native_queue.held_messages(session);
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0]["userMessageId"], "u1");
+    assert_eq!(held[0]["content"], "keep me");
+    rig.services.native_queue.flush();
+    let file = queue_file(&rig, &cwd, session);
+    assert!(listed(&file, "waiting").is_empty());
+    assert_eq!(listed(&file, "held"), ["u1"]);
+    let pushed: Vec<_> = rig
+        .sink
+        .sent_to("native-window")
+        .into_iter()
+        .filter(|sent| sent.kind == "NATIVE_HELD_MESSAGES")
+        .filter_map(|sent| sent.payload)
+        .collect();
+    assert!(
+        pushed
+            .iter()
+            .any(|payload| payload["sessionId"] == session
+                && ids(&payload["heldMessages"]) == ["u1"]),
+        "{pushed:?}"
+    );
+}

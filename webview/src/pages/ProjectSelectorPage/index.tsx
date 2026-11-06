@@ -1,6 +1,7 @@
 import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ProjectRow } from './ProjectRow';
 import { ProjectSortToggle } from './ProjectSortToggle';
+import { readDeletionPreview, type ProjectDeletionPreview } from './projectDeletion';
 import { type ProjectSortOrder, persistSortOrder, readSortOrder } from './sortOrderStorage';
 import { useBridgeContext } from '../../contexts/BridgeContext';
 import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
@@ -189,6 +190,15 @@ export function ProjectSelectorPage() {
    * backend and, on success, drops the row so a second visit to the folder
    * (there is nothing left to open) does not remain possible from this list.
    */
+  /** What deleting a project would remove, for its confirmation; null when it cannot be counted. */
+  const previewDeleteProject = async (path: string): Promise<ProjectDeletionPreview | null> => {
+    try {
+      return readDeletionPreview(await send(MessageType.PREVIEW_DELETE_PROJECT, { path }));
+    } catch {
+      return null;
+    }
+  };
+
   const deleteProject = async (path: string): Promise<boolean> => {
     try {
       const ack = await send<{ status?: string }>(MessageType.DELETE_PROJECT, { path });
@@ -388,6 +398,7 @@ export function ProjectSelectorPage() {
                   isFavorite={isFavorite(project.path)}
                   onSelect={() => setWorkingDirectory(project.path, { replace: false })}
                   onToggleFavorite={() => void toggleFavorite(project.path)}
+                  onPreviewDelete={() => previewDeleteProject(project.path)}
                   onDelete={() => deleteProject(project.path)}
                   onSaveMeta={(fields) => saveProjectMeta(project.path, fields)}
                 />

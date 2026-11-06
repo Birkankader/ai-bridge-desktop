@@ -31,7 +31,14 @@
   "editFailed": "No se pudo actualizar el proyecto",
   "deleteConfirm": {
     "title": "Eliminar proyecto",
-    "message": "Esto elimina los registros de sesión de \"{{name}}\" en ~/.claude/projects. No se puede deshacer.",
+    "message": "Esto elimina los registros de chat de \"{{name}}\" que nombran esta carpeta. La carpeta en sí no se toca. No se puede deshacer.",
+    "chatsHeading": "Chats que se eliminarán:",
+    "agentChats_one": "• {{agent}}: {{count}} chat",
+    "agentChats_other": "• {{agent}}: {{count}} chats",
+    "noChats": "No se encontraron chats de esta carpeta.",
+    "countUnknown": "No se pudieron contar los chats. Solo se eliminan los chats que nombran esta carpeta.",
+    "kept_one": "{{count}} registro en la misma carpeta de almacenamiento pertenece a otra carpeta o no nombra ninguna, y se conserva.",
+    "kept_other": "{{count}} registros en la misma carpeta de almacenamiento pertenecen a otra carpeta o no nombran ninguna, y se conservan.",
     "confirmLabel": "Eliminar"
   },
   "deleteDone": "Proyecto eliminado",

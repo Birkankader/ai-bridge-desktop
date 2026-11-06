@@ -85,6 +85,17 @@ async fn a_goal_keeps_starting_turns_until_its_check_says_met() {
 
 /// The goal's chat as the crashed app left it: a run that started and never ended, and the goal active.
 fn a_goal_the_last_run_left(rig: &TestRig, session: &str, cwd: &str, age_hours: i64) {
+    a_goal_the_last_run_left_as(rig, session, cwd, age_hours, "active");
+}
+
+/// [`a_goal_the_last_run_left`] with the goal in `status` (`active` or `waiting`).
+fn a_goal_the_last_run_left_as(
+    rig: &TestRig,
+    session: &str,
+    cwd: &str,
+    age_hours: i64,
+    status: &str,
+) {
     let store = &rig.services.native.store;
     let mut journal = store.open(cwd, session).unwrap();
     journal
@@ -97,14 +108,19 @@ fn a_goal_the_last_run_left(rig: &TestRig, session: &str, cwd: &str, age_hours: 
             None,
         )
         .unwrap();
-    journal
-        .append(
-            "old-run",
-            super::super::goal::set_event("All tests pass"),
-            None,
-        )
-        .unwrap();
-    journal.mark_goal_working("bypass");
+    let set = super::super::goal::set_event("All tests pass");
+    let goal_id = set["goalId"].clone();
+    journal.append("old-run", set, None).unwrap();
+    if status != "active" {
+        journal
+            .append(
+                "old-run",
+                json!({"type":"goal_updated","goalId":goal_id,"status":status,"turnsUsed":0,"reason":"The provider could not be reached"}),
+                None,
+            )
+            .unwrap();
+    }
+    journal.mark_goal_working("bypass").unwrap();
     if age_hours > 0 {
         let path = journal.dir.join("journal.jsonl");
         let old =
@@ -161,6 +177,173 @@ async fn a_goal_left_for_more_than_a_day_waits_for_the_user() {
     assert_eq!(goal.unwrap().status, "paused");
     assert!(gateway.requests.lock().unwrap().is_empty());
     assert!(rig.services.native.goals_to_resume().is_empty());
+}
+
+#[tokio::test]
+async fn a_goal_waiting_for_its_provider_for_more_than_a_day_is_paused_too() {
+    let gateway = Gateway::new(vec![]).await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-goal-old-waiting");
+    let session = "native-goal-old-waiting";
+    configure(&rig, &gateway, session, &cwd);
+    a_goal_the_last_run_left_as(&rig, session, &cwd, 30, "waiting");
+    let goal = super::super::goal::current(&rig.services.native.store.read(&cwd, session).unwrap());
+    assert_eq!(goal.unwrap().status, "waiting");
+
+    rig.services.resume_goals().await;
+
+    let goal = super::super::goal::current(&rig.services.native.store.read(&cwd, session).unwrap())
+        .unwrap();
+    assert_eq!(goal.status, "paused");
+    assert!(goal.reason.unwrap().contains("more than a day"));
+    assert!(gateway.requests.lock().unwrap().is_empty());
+    assert!(rig.services.native.goals_to_resume().is_empty());
+}
+
+#[tokio::test]
+async fn a_goal_whose_saved_mode_cannot_be_read_waits_for_the_user() {
+    let gateway = Gateway::new(vec![]).await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-goal-no-mode");
+    let session = "native-goal-no-mode";
+    configure(&rig, &gateway, session, &cwd);
+    a_goal_the_last_run_left(&rig, session, &cwd, 0);
+    let dir = rig.services.native.store.directory(&cwd, session).unwrap();
+    std::fs::write(dir.join("goal-working.json"), "{\"mo").unwrap();
+
+    rig.services.resume_goals().await;
+
+    let goal = super::super::goal::current(&rig.services.native.store.read(&cwd, session).unwrap());
+    assert_eq!(goal.unwrap().status, "paused");
+    assert!(gateway.requests.lock().unwrap().is_empty());
+}
+
+/// `bypass` -> `plan` while a goal's turn runs, and the disk refuses the file that names the mode: the
+/// goal pauses and says why, so a start after a crash cannot go on in `bypass`, even when the old
+/// marker could not be removed either.
+#[tokio::test]
+async fn a_mode_change_that_cannot_be_saved_stops_the_goal_going_on_in_the_old_mode() {
+    let partial =
+        json!({"choices":[{"index":0,"delta":{"content":"partial"},"finish_reason":null}]});
+    let gateway = Gateway::new(vec![Reply {
+        body: format!("data: {partial}\n\n"),
+        hold: true,
+        status: 200,
+        content_type: "text/event-stream",
+    }])
+    .await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-goal-mode-unsaved");
+    let session = "native-goal-mode-unsaved";
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let mut request = goal_turn(session, &cwd, "All tests pass");
+    request.mode = Some("bypass".into());
+    let running = tokio::spawn(async move { native.execute(request, "goal-mode").await });
+    wait_event(&rig, "text_delta").await;
+    let dir = rig.services.native.store.directory(&cwd, session).unwrap();
+    let marker = dir.join("goal-working.json");
+    assert!(std::fs::read_to_string(&marker).unwrap().contains("bypass"));
+    std::fs::write(dir.join(".fail-goal-working"), "").unwrap();
+
+    assert!(rig.services.native.set_mode(session, "plan"));
+
+    let paused = wait_goal(&rig, "paused").await;
+    assert!(
+        paused["reason"]
+            .as_str()
+            .unwrap()
+            .contains("permission mode could not be saved"),
+        "{paused}"
+    );
+    // The worst case: the marker of the old mode is still there. The app goes away as in a crash.
+    std::fs::write(&marker, r#"{"mode":"bypass"}"#).unwrap();
+    rig.services.native.stop_all();
+    let _ = tokio::time::timeout(Duration::from_secs(10), running)
+        .await
+        .unwrap();
+
+    let restarted = reload(&rig);
+    for (cwd, session, mode) in restarted.goals_to_resume() {
+        restarted.resume_goal(&cwd, &session, vec![cwd.clone().into()], mode);
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(!restarted.active(session));
+    assert_eq!(gateway.requests.lock().unwrap().len(), 1);
+    let goal = super::super::goal::current(&rig.services.native.store.read(&cwd, session).unwrap());
+    assert_eq!(goal.unwrap().status, "paused");
+}
+
+#[tokio::test]
+async fn a_goal_set_after_a_restart_of_the_core_is_checked_and_goes_on() {
+    let gateway = Gateway::new(vec![
+        Reply::final_text("First pass"),
+        Reply::final_text(NOT_MET),
+        Reply::final_text("Second pass"),
+        Reply::final_text(MET),
+    ])
+    .await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-goal-after-restart");
+    let session = "native-goal-after-restart";
+    configure(&rig, &gateway, session, &cwd);
+    rig.services.restart_core().await;
+
+    rig.services
+        .native
+        .clone()
+        .execute(
+            goal_turn(session, &cwd, "All tests pass"),
+            "goal-after-restart",
+        )
+        .await
+        .unwrap();
+    wait_goal(&rig, "achieved").await;
+    wait_idle(&rig, session).await;
+    let starts = events(&rig)
+        .into_iter()
+        .filter(|record| record["event"]["type"] == "turn_started")
+        .count();
+    assert_eq!(starts, 2);
+    assert_eq!(gateway.requests.lock().unwrap().len(), 4);
+}
+
+#[tokio::test]
+async fn a_goal_working_when_the_core_restarts_goes_on_after_it() {
+    let partial =
+        json!({"choices":[{"index":0,"delta":{"content":"partial"},"finish_reason":null}]});
+    let gateway = Gateway::new(vec![
+        Reply {
+            body: format!("data: {partial}\n\n"),
+            hold: true,
+            status: 200,
+            content_type: "text/event-stream",
+        },
+        Reply::final_text("Went on"),
+        Reply::final_text(MET),
+    ])
+    .await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-goal-during-restart");
+    let session = "native-goal-during-restart";
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let request = goal_turn(session, &cwd, "All tests pass");
+    let running = tokio::spawn(async move { native.execute(request, "goal-during-restart").await });
+    wait_event(&rig, "text_delta").await;
+
+    rig.services.restart_core().await;
+    let _ = tokio::time::timeout(Duration::from_secs(10), running)
+        .await
+        .unwrap();
+
+    // The restart is not the user pressing Stop: the goal went on, and nothing paused it.
+    wait_goal(&rig, "achieved").await;
+    wait_idle(&rig, session).await;
+    assert!(!events(&rig).iter().any(|record| {
+        record["event"]["type"] == "goal_updated" && record["event"]["status"] == "paused"
+    }));
+    assert_eq!(gateway.requests.lock().unwrap().len(), 3);
 }
 
 #[tokio::test]
@@ -1237,4 +1420,30 @@ async fn a_check_that_keeps_coming_back_broken_waits_and_never_pauses_the_goal()
             .any(|r| r["event"]["type"] == "goal_updated" && r["event"]["status"] == "paused"),
         "a broken check paused the goal"
     );
+}
+
+#[tokio::test]
+async fn a_second_turn_with_the_same_tools_writes_no_second_toolset_snapshot() {
+    let gateway = Gateway::new(vec![Reply::final_text("one"), Reply::final_text("two")]).await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-one-snapshot");
+    let session = "native-one-snapshot";
+    configure(&rig, &gateway, session, &cwd);
+    for (text, task) in [("first", "snapshot-1"), ("second", "snapshot-2")] {
+        rig.services
+            .native
+            .clone()
+            .execute(turn(session, &cwd, text), task)
+            .await
+            .unwrap();
+    }
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let snapshots = records
+        .iter()
+        .filter(|r| r["event"]["type"] == "toolset_snapshot")
+        .count();
+    assert_eq!(snapshots, 1, "the unchanged toolset is on record once");
+    let requests = gateway.requests.lock().unwrap().clone();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[1]["tools"], requests[0]["tools"]);
 }

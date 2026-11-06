@@ -29,6 +29,7 @@ interface Reservation {
   message: string;
   kind: string;
   createdAt: string;
+  delivery?: { occurrence: string; userMessageId: string };
 }
 interface Ctx {
   sessionId: string | null;
@@ -75,6 +76,7 @@ vi.mock('@/contexts/SessionContext', () => ({
     currentSessionId: ctx.sessionId,
     inputMode: ctx.inputMode,
     workingDirectory: '/work',
+    requestedInputMode: ctx.inputMode,
   }),
 }));
 vi.mock('@/contexts/ChatStreamContext', () => ({
@@ -108,12 +110,18 @@ vi.mock('@/contexts/ScheduledMessagesContext', () => ({
 
 // Imported AFTER the mocks.
 import { useAutoResume } from '../useAutoResume';
-import { SCHEDULED_DELIVERY_USER_EVENT } from '@/hooks/useScheduledDelivery/scheduledDeliveryEvent';
 
+/**
+ * The core records the run it sends in its reservation (`delivery`) and tells the list before the
+ * chat shows the run's row, whose uuid is the run's `userMessageId`.
+ */
 function recordScheduledUser(userUuid: string, scheduleId = 'r1', sessionId = 'sess-a') {
-  window.dispatchEvent(new CustomEvent(SCHEDULED_DELIVERY_USER_EVENT, {
-    detail: { userUuid, scheduleId, sessionId },
-  }));
+  const same = (r: { id: string; sessionId: string }) => r.id === scheduleId && r.sessionId === sessionId;
+  const existing = ctx.reservations.find(same) ?? { ...makeReservation(FUTURE), id: scheduleId, sessionId };
+  ctx.reservations = [
+    ...ctx.reservations.filter((r) => !same(r)),
+    { ...existing, delivery: { occurrence: existing.sendAt, userMessageId: userUuid } },
+  ];
 }
 
 const FUTURE = new Date(Date.now() + 5 * 60_000).toISOString();
@@ -183,7 +191,7 @@ describe('useAutoResume', () => {
     expect(result.current.action).toBeNull();
   });
 
-  it('schedule() sends SCHEDULE_MESSAGE with sendAt = resetsAt + 30s, kind AUTO_RESUME, message "continue"', () => {
+  it('schedule() sends SCHEDULE_MESSAGE with sendAt = resetsAt + 30s, kind AUTO_RESUME, message "continue", and the chat\'s folder and mode', () => {
     ctx.messages = [limitMsg('lim1', FUTURE)];
     const { result } = renderHook(() => useAutoResume());
     act(() => result.current.schedule());
@@ -194,6 +202,9 @@ describe('useAutoResume', () => {
       sendAt: new Date(Date.parse(FUTURE) + 30_000).toISOString(),
       message: 'continue',
       kind: ScheduledMessageKind.AUTO_RESUME,
+      // The core sends it with no window: the chat's folder and mode go with it.
+      workingDir: '/work',
+      inputMode: 'ask_before_edit',
     });
   });
 

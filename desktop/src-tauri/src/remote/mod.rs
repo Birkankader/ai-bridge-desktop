@@ -175,9 +175,50 @@ struct Client {
 pub struct RemoteHub {
     clients: Mutex<HashMap<String, Client>>,
     generations: AtomicU64,
+    /// Tests hold the next socket here, after its key was checked and before its connection is
+    /// active: `(reached, resume)`.
+    #[cfg(test)]
+    activation_gate: Mutex<Option<ActivationGate>>,
 }
 
+#[cfg(test)]
+type ActivationGate = (
+    tokio::sync::oneshot::Sender<()>,
+    tokio::sync::oneshot::Receiver<()>,
+);
+
 impl RemoteHub {
+    /// Hold the next socket before its connection becomes active. The first receiver says it got
+    /// there; sending on the second lets it go on.
+    #[cfg(test)]
+    fn pause_next_activation(
+        &self,
+    ) -> (
+        tokio::sync::oneshot::Receiver<()>,
+        tokio::sync::oneshot::Sender<()>,
+    ) {
+        let (reached, at_gate) = tokio::sync::oneshot::channel();
+        let (resume, resumed) = tokio::sync::oneshot::channel();
+        *self
+            .activation_gate
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()) = Some((reached, resumed));
+        (at_gate, resume)
+    }
+
+    #[cfg(test)]
+    async fn before_activation(&self) {
+        let gate = self
+            .activation_gate
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .take();
+        if let Some((reached, resumed)) = gate {
+            let _ = reached.send(());
+            let _ = resumed.await;
+        }
+    }
+
     fn clients(&self) -> MutexGuard<'_, HashMap<String, Client>> {
         self.clients.lock().unwrap_or_else(|p| p.into_inner())
     }
@@ -681,6 +722,9 @@ fn client_id(query: Option<&str>) -> Option<&str> {
 
 fn open_socket(mut request: Request<Incoming>, shared: Arc<Shared>) -> Answer {
     let services = shared.router.services();
+    // Watched from before the key is checked: a device removed at any moment after the check, while
+    // the socket upgrades, is seen when the connection would become active.
+    let revoked = services.remote.watch_revoked();
     let token = header_text(&request, header::SEC_WEBSOCKET_PROTOCOL).and_then(subprotocol_token);
     let Some(device) = token.and_then(|token| services.remote.authenticate(token)) else {
         return refused(StatusCode::UNAUTHORIZED, "token");
@@ -712,7 +756,7 @@ fn open_socket(mut request: Request<Incoming>, shared: Arc<Shared>) -> Answer {
                     Some(config),
                 )
                 .await;
-                run_socket(socket, shared, connection, device).await;
+                run_socket(socket, shared, connection, device, revoked).await;
             }
             Err(error) => tracing::debug!(%error, "a socket did not open"),
         }
@@ -766,16 +810,43 @@ fn deliver(shared: &Shared, connection: &str, text: &str) {
 
 /// Read until the socket has to go, then leave the connection parked: never a disconnect from here.
 async fn run_socket(
-    socket: WebSocketStream<Upgraded>,
+    mut socket: WebSocketStream<Upgraded>,
     shared: Arc<Shared>,
     connection: String,
     device: String,
+    mut revoked: watch::Receiver<u64>,
 ) {
+    let services = shared.router.services();
+    #[cfg(test)]
+    shared.hub.before_activation().await;
+    // The key was good when the socket opened; the device may have been removed since. Looked at
+    // again before the connection becomes active, so not even its first message reaches the core.
+    // A removal from here on moves `revoked`, which every message below looks at first.
+    revoked.mark_unchanged();
+    if !services.remote.device_exists(&device) {
+        services.terminals.close_connection(&connection);
+        let frame = CloseFrame {
+            code: CloseCode::from(CLOSE_REVOKED),
+            reason: Utf8Bytes::default(),
+        };
+        let _ = tokio::time::timeout(CLOSE_TIMEOUT, async {
+            if socket.close(Some(frame)).await.is_ok() {
+                // What the page already sent is read and dropped, never delivered, until it answers
+                // the close: a socket shut with unread bytes is reset, and the reset loses the close.
+                while let Some(Ok(message)) = socket.next().await {
+                    if message.is_close() {
+                        break;
+                    }
+                }
+            }
+        })
+        .await;
+        return;
+    }
     let (write, mut read): (
         SplitSink<WebSocketStream<Upgraded>, Message>,
         SplitStream<WebSocketStream<Upgraded>>,
     ) = socket.split();
-    let services = shared.router.services();
     // A socket opens only when the page loads: one that drops makes the page load again. The shells an
     // earlier page of this connection opened have no view any more, so they end here, as a window's
     // do at `WINDOW_READY`, which a device does not send.
@@ -798,13 +869,20 @@ async fn run_socket(
         queued,
         shared.timings.ping_every,
     ));
-    let mut revoked = services.remote.watch_revoked();
     let mut stop = shared.stop.clone();
     let mut writer_ended = false;
     let code = loop {
         tokio::select! {
             frame = tokio::time::timeout(shared.timings.silence_limit, read.next()) => match frame {
-                Ok(Some(Ok(Message::Text(text)))) => deliver(&shared, &connection, text.as_str()),
+                Ok(Some(Ok(Message::Text(text)))) => {
+                    // Both can be ready at once, and `select!` picks either: a removal goes first.
+                    if revoked.has_changed().unwrap_or(false)
+                        && !services.remote.device_exists(&device)
+                    {
+                        break CLOSE_REVOKED;
+                    }
+                    deliver(&shared, &connection, text.as_str());
+                }
                 Ok(Some(Ok(Message::Close(_)))) | Ok(None) | Ok(Some(Err(_))) | Err(_) => break CLOSE_NORMAL,
                 Ok(Some(Ok(_))) => {}
             },

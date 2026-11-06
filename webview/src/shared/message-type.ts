@@ -69,7 +69,9 @@ export enum MessageType {
    * Create a scheduled message reservation for a session. An optional
    * `repeat { frequency, minute?, time?, weekday?, timeZone }` makes it repeat
    * (only for USER_SCHEDULED); the core then sets `sendAt` to the first run
-   * and the request needs no `sendAt`. inbound webview→backend
+   * and the request needs no `sendAt`. `workingDir` and `inputMode` are the
+   * chat's folder and the window's permission mode: at its time the core sends
+   * the message to the chat itself, with no window. inbound webview→backend
    */
   SCHEDULE_MESSAGE = 'SCHEDULE_MESSAGE',
   /** Cancel a scheduled message reservation by id. inbound webview→backend */
@@ -77,28 +79,19 @@ export enum MessageType {
   /**
    * Edit a scheduled message reservation in place (message and/or sendAt,
    * and/or `paused` to pause or resume a repeating one, `repeat` to change how
-   * it repeats; `repeat: null` makes it one-off, with `sendAt` as its time) by
-   * id. inbound webview→backend
+   * it repeats; `repeat: null` makes it one-off, with `sendAt` as its time;
+   * `inputMode`, the mode it is sent in from now on) by id. inbound webview→backend
    */
   UPDATE_SCHEDULED_MESSAGE = 'UPDATE_SCHEDULED_MESSAGE',
   /** List the scheduled message reservations for a session. inbound webview→backend */
   GET_SCHEDULED_MESSAGES = 'GET_SCHEDULED_MESSAGES',
   /**
-   * Send a scheduled message now, through the same one-window delivery as a due
-   * run, `{ sessionId, id }`. A repeating one keeps its next run; a one-off one
-   * is removed once sent. inbound webview→backend
+   * Send a scheduled message now, the way the core sends a due run,
+   * `{ sessionId, id }`; the ACK comes once the chat took it, an ERROR says why
+   * it did not. A repeating one keeps its next run; a one-off one is removed
+   * once sent. inbound webview→backend
    */
   RUN_SCHEDULED_MESSAGE = 'RUN_SCHEDULED_MESSAGE',
-  /**
-   * One-way notification after a scheduled SEND_MESSAGE admission,
-   * `{ id, sessionId, occurrence?, delivered? }` (`occurrence` echoes the one
-   * DELIVER_SCHEDULED_MESSAGE carried). Success removes a one-off reservation;
-   * a repeating one is moved to its next run instead. `{ delivered: false }`
-   * releases its recipient claim while retaining the reservation for a later
-   * attach/edit (a repeating one records the failed send and moves on). A lost
-   * notification leaves it available for redelivery. inbound webview→backend
-   */
-  SCHEDULED_MESSAGE_DELIVERED = 'SCHEDULED_MESSAGE_DELIVERED',
 
   // -- Sessions CRUD --
   /** Create a new session (optionally in a given working directory). */
@@ -513,8 +506,18 @@ export enum MessageType {
    */
   SET_PROJECT_FAVORITE = 'SET_PROJECT_FAVORITE',
   /**
-   * Delete a project's session records under ~/.claude/projects, including one
-   * whose working directory no longer exists on disk. inbound webview→backend.
+   * What DELETE_PROJECT would remove for `{ path }`, for its confirmation. inbound
+   * webview→backend, read only; ACK `{ status, chats: [{ agent, count }], kept, error? }`,
+   * where `agent` is `claude`, `opencode` or `deepseek` and `kept` counts the records in
+   * the same storage folders that stay because they do not name this folder.
+   */
+  PREVIEW_DELETE_PROJECT = 'PREVIEW_DELETE_PROJECT',
+  /**
+   * Delete a project's chat records (Claude's under ~/.claude/projects, the external
+   * agents' under ~/.ai-bridge/harness-sessions) that name its folder, including a
+   * project whose working directory no longer exists on disk. A record of another
+   * folder with the same storage name, or of no known folder, is kept.
+   * inbound webview→backend.
    */
   DELETE_PROJECT = 'DELETE_PROJECT',
   /**
@@ -1050,7 +1053,7 @@ export enum MessageType {
   UPDATE_NATIVE_SYSTEM_PROMPT = 'UPDATE_NATIVE_SYSTEM_PROMPT',
   /** Inbound webview→core: delete the edited system prompt so the built-in agent returns to its default. */
   DELETE_NATIVE_SYSTEM_PROMPT = 'DELETE_NATIVE_SYSTEM_PROMPT',
-  /** Outbound host→webview: this chat's journal waits for the disk, or has stopped waiting. Payload: `sessionId`, `holding`, and while holding `records`, `bytes` and `message`. */
+  /** Outbound host→webview: this chat's journal waits for the disk, or has stopped waiting. Payload: `sessionId`, `holding`, and while holding `records`, `bytes`, `message` and, when the turn or summary ended (Stop) with records still waiting, `stopped: true`. */
   NATIVE_JOURNAL_STATUS = 'NATIVE_JOURNAL_STATUS',
   /** Inbound webview→core: read the optional formatter after an edit from the global settings. */
   GET_NATIVE_FORMATTER = 'GET_NATIVE_FORMATTER',
@@ -1080,18 +1083,6 @@ export enum MessageType {
   SCHEDULED_MESSAGE_UPDATED = 'SCHEDULED_MESSAGE_UPDATED',
   /** Live progress of an AUTO_RESUME reservation's pre-send quota poll; carries { sessionId, scheduleId, phase, attempt, nextCheckInMs?, error? } (phase = AutoResumeStatusPhase) so the webview can show "waiting for quota reset" / "gave up" status. outbound backend→webview */
   AUTO_RESUME_STATUS = 'AUTO_RESUME_STATUS',
-  /**
-   * A due reservation should be delivered NOW by this ONE tab (the engine sends
-   * this to a single chosen connection, never a broadcast, so the message isn't
-   * sent multiple times). The tab runs the same send path a person does. Carries
-   * { id, sessionId, message, needsSessionSwitch, occurrence? } — when
-   * needsSessionSwitch, the tab first loads sessionId before sending. A
-   * repeating or manually run reservation carries an `occurrence` naming this
-   * run, so the tab does not take the next run for a repeat of this one; it
-   * echoes it in its ACK. The tab ACKs with
-   * SCHEDULED_MESSAGE_DELIVERED once sent. outbound backend→webview (one connection)
-   */
-  DELIVER_SCHEDULED_MESSAGE = 'DELIVER_SCHEDULED_MESSAGE',
 
   // -- Error / diagnosis push --
   /** A backend service-level error occurred. */

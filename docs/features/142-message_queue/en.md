@@ -47,8 +47,19 @@ What is not kept:
 - A waiting message larger than **32 MiB** (a few very large images). The file as a whole stops
   taking messages at **64 MiB**. These are left out and noted in the log by chat id, never by
   content.
-- If the app stops in the very instant a waiting message starts, it can be offered once more as a
-  held message. It is never sent by itself, so you will see it and can remove it.
+
+A message you send is in this file **before** the chat says it was accepted, and it stays there
+until the start of its turn, with its text and attachments, is saved in the chat's own history.
+So whenever the app stops after a send was accepted, the message comes back exactly once: either
+in the chat's history (its turn had started; a tool that turn had begun is not run again) or as a
+held message. If the disk refuses the file, the send itself is refused with the reason and nothing
+starts; your text stays in the composer.
+
+The same holds while the disk refuses the chat's history and its records wait in memory: the message
+stays in the file until the start of its turn is saved, even if you press **Stop** or the app
+restarts its core meanwhile. A restart does not hold a message whose turn has already started, so
+it is never sent twice. If the app then closes and neither the history nor the file it sets
+unsaved records aside in can be written, the message comes back as a held message.
 
 `queue.json` is the app's own file. A copy that cannot be read is kept as `queue.json.bad` and the
 chat simply has no held messages. It is not exported with a chat and not copied by a fork.

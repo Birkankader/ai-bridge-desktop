@@ -12,10 +12,6 @@ import { useChatStreamContext, useChatStreamMessages } from '@/contexts/ChatStre
 import { useSettings } from '@/contexts/SettingsContext';
 import { AUTO_RESUME_DEFAULT, useAutoResumeOverride } from '@/contexts/AutoResumeOverrideContext';
 import { useScheduledMessages } from '@/contexts/ScheduledMessagesContext';
-import {
-  SCHEDULED_DELIVERY_USER_EVENT,
-  type ScheduledDeliveryUserDetail,
-} from '@/hooks/useScheduledDelivery/scheduledDeliveryEvent';
 import { notify } from '@/notifications';
 import { NotificationKind, SOUND_OFF } from '@/notifications/types';
 import toast from 'react-hot-toast';
@@ -109,7 +105,7 @@ function deriveLimit(messages: LoadedMessageDto[]): LimitState | null {
  */
 export function useAutoResume(): UseAutoResumeResult {
   const { send, subscribe } = useBridgeContext();
-  const { currentSessionId, inputMode } = useSessionContext();
+  const { currentSessionId, inputMode, workingDirectory, requestedInputMode } = useSessionContext();
   const { sendMessage } = useChatStreamContext();
   const messages = useChatStreamMessages();
   const { isLoading: settingsLoading } = useSettings();
@@ -140,13 +136,20 @@ export function useAutoResume(): UseAutoResumeResult {
     }
     return null;
   }, [messages]);
-  const deliveryUserRef = useRef<ScheduledDeliveryUserDetail | null>(null);
+  // The core records the run it sends (`delivery`) and tells the list before the chat shows the
+  // message, whose row carries the run's id. Remembered past the record, which goes when the run is
+  // settled, so a failed send still finds its row.
+  const deliveryUserRef = useRef<{ sessionId: string; scheduleId: string; userUuid: string } | null>(null);
+  const runUserUuid = scheduled?.delivery?.userMessageId;
+  if (scheduled && currentSessionId && runUserUuid) {
+    deliveryUserRef.current = { sessionId: currentSessionId, scheduleId: scheduled.id, userUuid: runUserUuid };
+  }
   const deliveryUser = deliveryUserRef.current;
   const lastLimitRef = useRef<{ sessionId: string | null; limit: LimitState } | null>(null);
   if (rawLimit) lastLimitRef.current = { sessionId: currentSessionId, limit: rawLimit };
-  // PROCEEDING is emitted before delivery, not after admission. Keep the notice
-  // through an optimistic user entry and a failed send until the scheduler ACK
-  // removes the reservation; otherwise a failed send silently cancels itself.
+  // PROCEEDING is emitted before the send, not after admission. Keep the notice
+  // through the run's user entry and a failed send until the core removes the
+  // reservation; otherwise a failed send silently cancels itself.
   const deliveryLimit = scheduled &&
     (status?.phase === AutoResumeStatusPhase.PROCEEDING || status?.phase === AutoResumeStatusPhase.FAILED) &&
     deliveryUser?.sessionId === currentSessionId && deliveryUser.scheduleId === scheduled.id &&
@@ -162,20 +165,6 @@ export function useAutoResume(): UseAutoResumeResult {
   }, [currentSessionId]);
 
   // ── Subscriptions (filtered to the current session) ─────────────────────────
-  useEffect(() => {
-    const onDeliveryUser = (event: Event) => {
-      const detail = (event as CustomEvent<ScheduledDeliveryUserDetail>).detail;
-      if (detail?.sessionId === currentSessionId && detail.scheduleId && detail.userUuid) {
-        // The producer sends this synchronously after adding the optimistic row
-        // and before IPC admission. A FAILED event in the same React batch is
-        // therefore still tied to the exact scheduled row, never a manual send.
-        deliveryUserRef.current = detail;
-      }
-    };
-    window.addEventListener(SCHEDULED_DELIVERY_USER_EVENT, onDeliveryUser);
-    return () => window.removeEventListener(SCHEDULED_DELIVERY_USER_EVENT, onDeliveryUser);
-  }, [currentSessionId]);
-
   useEffect(() => {
     if (!currentSessionId) return;
 
@@ -212,6 +201,9 @@ export function useAutoResume(): UseAutoResumeResult {
       sendAt,
       message: AUTO_RESUME_MESSAGE,
       kind: ScheduledMessageKind.AUTO_RESUME,
+      // The core sends it at its time with no window: the chat's folder and mode go with it.
+      ...(workingDirectory ? { workingDir: workingDirectory } : {}),
+      ...(requestedInputMode ? { inputMode: requestedInputMode } : {}),
     })
       .then(() => {
         toast.success(i18n.t('chat:autoResume.scheduledToast'));
@@ -219,7 +211,7 @@ export function useAutoResume(): UseAutoResumeResult {
       .catch(() => {
         /* Backend failures are handled by the IPC interceptor. */
       });
-  }, [currentSessionId, limit?.resetsAt, send]);
+  }, [currentSessionId, limit?.resetsAt, send, workingDirectory, requestedInputMode]);
 
   const cancelReservation = useCallback(
     (notify: boolean) => {

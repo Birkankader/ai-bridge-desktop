@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
 import toast from 'react-hot-toast';
 import { ProjectMetaDialog } from './ProjectMetaDialog';
+import { deletionMessage, type ProjectDeletionPreview } from './projectDeletion';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { useTranslation } from '@/i18n';
 import { useCopyToClipboard } from '@/pages/ChatPage/message-renderers/hooks/useCopyToClipboard';
@@ -16,6 +17,8 @@ interface Props {
   /** Current description, or '' when none is set. */
   currentDescription: string;
   path: string;
+  /** What a delete would remove, for the confirmation; null when it could not be counted. */
+  onPreviewDelete: () => Promise<ProjectDeletionPreview | null>;
   onDelete: () => Promise<boolean>;
   onSaveMeta: (fields: { name: string; description: string }) => Promise<boolean>;
 }
@@ -26,7 +29,7 @@ interface Props {
  * confirm dialog) rather than a single inline toggle like the favorite star.
  */
 export function ProjectRowMenu(props: Props) {
-  const { displayName, realName, currentName, currentDescription, path, onDelete, onSaveMeta } =
+  const { displayName, realName, currentName, currentDescription, path, onPreviewDelete, onDelete, onSaveMeta } =
     props;
   const { t } = useTranslation('projectSelector');
   const { confirmDialog, confirm } = useConfirmDialog();
@@ -61,9 +64,11 @@ export function ProjectRowMenu(props: Props) {
 
   const handleDelete = async () => {
     setOpen(false);
+    // The confirmation says which agents' chats go and how many, and what stays.
+    const preview = await onPreviewDelete();
     const ok = await confirm({
       title: t('deleteConfirm.title'),
-      message: t('deleteConfirm.message', { name: displayName }),
+      message: deletionMessage(t, displayName, preview),
       confirmLabel: t('deleteConfirm.confirmLabel'),
       variant: 'danger',
     });

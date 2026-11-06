@@ -66,7 +66,11 @@ export function useSendActions(
   messages: LoadedMessageDto[],
   openNativeCheckpoint?: (messageId: string, onUndone?: (restored?: boolean) => void, mode?: 'undo' | 'regenerate') => void,
   regenerateSource?: RegenerateSource,
+  /** The chat runtime's `fork` and `rewind` capabilities: what it cannot do is never offered. */
+  supported?: { fork: boolean; rewind: boolean },
 ): SendActionsValue {
+  const supportsFork = supported?.fork ?? true;
+  const supportsRewind = supported?.rewind ?? true;
   const { t } = useTranslation('chat');
   const bridge = useBridgeContext();
   const { currentSessionId, workingDirectory, addNewSession, sessions } = useSessionContext();
@@ -80,15 +84,15 @@ export function useSendActions(
   );
 
   const canFork = useCallback(
-    (sendUuid: string) => isRecordedSend(sendByKey(sendUuid)),
-    [sendByKey],
+    (sendUuid: string) => supportsFork && isRecordedSend(sendByKey(sendUuid)),
+    [sendByKey, supportsFork],
   );
 
   const canRewind = useCallback(
-    (sendUuid: string) => sendByKey(sendUuid)?.runtimeId === 'native'
+    (sendUuid: string) => supportsRewind && (sendByKey(sendUuid)?.runtimeId === 'native'
       ? !!openNativeCheckpoint && messages.some(message => message.nativeEvents?.some(frame => frame.event.type === 'turn_started' && frame.event.messageId === sendUuid))
-      : canRewindTo(messages, sendByKey(sendUuid)),
-    [messages, sendByKey, openNativeCheckpoint],
+      : canRewindTo(messages, sendByKey(sendUuid))),
+    [messages, sendByKey, openNativeCheckpoint, supportsRewind],
   );
 
   const [editing, setEditing] = useState<string | null>(null);

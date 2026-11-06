@@ -4,6 +4,7 @@
 //! a restart. The reminder is rebuilt for each request and is never journaled; it goes in the tail,
 //! so it never touches the frozen prefix or the history the provider has cached.
 use serde_json::{json, Value};
+use std::borrow::Borrow;
 use std::path::Path;
 
 const FILE: &str = "plan.md";
@@ -80,9 +81,13 @@ pub(super) fn copy_for_fork(source: &Path, target: &Path, prefix: &str) {
     }
 }
 
-fn open_items(records: &[Value]) -> Vec<(bool, String)> {
+/// The kinds of record [`reminder`] reads: a journal hands over only these, however long the chat.
+pub(super) const KINDS: &[&str] = &["plan_updated", "plan_saved", "compaction_committed"];
+
+fn open_items<V: Borrow<Value>>(records: &[V]) -> Vec<(bool, String)> {
     let Some(plan) = records
         .iter()
+        .map(Borrow::borrow)
         .rev()
         .find(|record| record["event"]["type"] == "plan_updated")
     else {
@@ -104,11 +109,11 @@ fn open_items(records: &[Value]) -> Vec<(bool, String)> {
 }
 
 /// A saved plan the history sent to the model no longer shows, because a summary replaced it.
-fn plan_behind_summary(records: &[Value]) -> bool {
+fn plan_behind_summary<V: Borrow<Value>>(records: &[V]) -> bool {
     let event = |kind: &str| {
         records
             .iter()
-            .rposition(|record| record["event"]["type"] == kind)
+            .rposition(|record| record.borrow()["event"]["type"] == kind)
     };
     match (event("plan_saved"), event("compaction_committed")) {
         (Some(saved), Some(summary)) => saved < summary,
@@ -118,7 +123,7 @@ fn plan_behind_summary(records: &[Value]) -> bool {
 
 /// The line behind the history for a chat with queued messages, open plan items or a plan a summary
 /// has hidden; `None` for any other chat, so an ordinary request carries nothing extra.
-pub(super) fn reminder(records: &[Value], queued: usize) -> Option<Value> {
+pub(super) fn reminder<V: Borrow<Value>>(records: &[V], queued: usize) -> Option<Value> {
     let items = open_items(records);
     let hidden = plan_behind_summary(records);
     if queued == 0 && items.is_empty() && !hidden {
@@ -205,7 +210,7 @@ mod tests {
 
     #[test]
     fn a_chat_with_nothing_open_gets_no_reminder() {
-        assert!(reminder(&[], 0).is_none());
+        assert!(reminder::<Value>(&[], 0).is_none());
         let done = plan(json!([{"step":"Ship","status":"done"}]));
         assert!(reminder(&[done], 0).is_none());
         // The newest plan decides: an item a later plan closed is not open any more.

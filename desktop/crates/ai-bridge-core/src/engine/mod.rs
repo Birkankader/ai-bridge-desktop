@@ -153,8 +153,12 @@ impl Engine {
         self.native.stop_all();
     }
 }
+/// What a runtime's chats can do. `rewind` and `fork` say whether the menu's Rewind and Branch would
+/// run: `REWIND_CODE` and `FORK_SESSION` refuse an OpenCode or DeepSeek conversation, whose history
+/// and edits live in the agent's own session, so those runtimes answer false.
 pub fn capabilities(runtime: &str) -> Value {
-    json!({"streaming":true,"read":true,"search":true,"edit":true,"command":true,"history":true,"stop":true,"modelSwitch":true,"rewind":true,"fork":true,"compaction":true,"mcp":true,"delegation":true,"attachments":runtime!="native"})
+    let branches = !crate::harness::is_acp_harness(runtime);
+    json!({"streaming":true,"read":true,"search":true,"edit":true,"command":true,"history":true,"stop":true,"modelSwitch":true,"rewind":branches,"fork":branches,"compaction":true,"mcp":true,"delegation":true,"attachments":runtime!="native"})
 }
 /// The one native capability table: the chat catalogue and `GET_ENGINE_CAPABILITIES` share it.
 pub fn native_capabilities(image_input: bool) -> Value {
@@ -181,4 +185,25 @@ pub async fn resolve_session(services: &Services, cwd: &str, id: &str) -> String
             .unwrap_or(&serde_json::Value::Null),
     )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The answers match what the handlers run: `REWIND_CODE` and `FORK_SESSION` refuse a harness
+    /// conversation; the built-in agent and Claude Code do both.
+    #[test]
+    fn rewind_and_fork_are_offered_only_where_they_run() {
+        for runtime in ["native", "claude"] {
+            assert_eq!(capabilities(runtime)["rewind"], true, "{runtime}");
+            assert_eq!(capabilities(runtime)["fork"], true, "{runtime}");
+        }
+        for runtime in ["opencode", "deepseek"] {
+            assert_eq!(capabilities(runtime)["rewind"], false, "{runtime}");
+            assert_eq!(capabilities(runtime)["fork"], false, "{runtime}");
+        }
+        assert_eq!(native_capabilities(false)["rewind"], true);
+        assert_eq!(native_capabilities(false)["fork"], true);
+    }
 }

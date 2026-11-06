@@ -90,16 +90,25 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 const JOURNAL_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
 /// How long a stopped turn still gives a refusing disk to take its last records.
 const JOURNAL_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
+/// How long a restart of the core waits for the turns it interrupted to end before turns may start
+/// again. Stop ends a turn at its next boundary; its journal gets [`JOURNAL_GRACE`] on top.
+const RESTART_RUNS_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Wait until every record is on disk, or until the turn is stopped (`false`). An action changes
 /// nothing before the journal holds its intent on disk, and what reads the journal file back (a
 /// summary, a child's seed) reads all of it.
 async fn journal_saved(run: &Run, journal: &Mutex<store::Journal>) -> bool {
+    journal_saved_until(&run.cancel, journal).await
+}
+
+/// [`journal_saved`] for work with a stop of its own rather than a turn's (a summary the user asked
+/// for).
+async fn journal_saved_until(cancel: &AtomicBool, journal: &Mutex<store::Journal>) -> bool {
     loop {
         if lock(journal).retry() {
             return true;
         }
-        if run.cancel.load(Ordering::SeqCst) {
+        if cancel.load(Ordering::SeqCst) {
             return false;
         }
         tokio::time::sleep(JOURNAL_WAIT).await;
@@ -108,17 +117,97 @@ async fn journal_saved(run: &Run, journal: &Mutex<store::Journal>) -> bool {
 
 /// The end of a turn waits for the disk too, so that nothing it said stays only in memory. A stopped
 /// turn does not wait long: what is still held goes to a file of its own when the journal closes.
-async fn journal_settled(run: &Run, journal: &Mutex<store::Journal>) {
-    let mut grace = JOURNAL_GRACE;
+/// `grace` is what is left of that wait, shared by the waits of one ending; `true` when nothing is
+/// held any more.
+async fn journal_settled(
+    cancel: &AtomicBool,
+    journal: &Mutex<store::Journal>,
+    grace: &mut std::time::Duration,
+) -> bool {
     while !lock(journal).retry() {
-        if run.cancel.load(Ordering::SeqCst) {
+        if cancel.load(Ordering::SeqCst) {
             if grace.is_zero() {
-                return;
+                return false;
             }
-            grace = grace.saturating_sub(JOURNAL_WAIT);
+            *grace = grace.saturating_sub(JOURNAL_WAIT);
         }
         tokio::time::sleep(JOURNAL_WAIT).await;
     }
+    true
+}
+
+/// Whether this chat was already told this notice: each is said once per chat.
+fn noticed(journal: &Mutex<store::Journal>, message: &str) -> bool {
+    lock(journal)
+        .of_kind("hook_notice")
+        .any(|record| record["event"]["message"] == message)
+}
+
+/// The queue file keeps its copy of a message until the `turn_started` record that holds the
+/// message's text and attachments is on disk; then the limiter is told, and the queue lets go. While
+/// the journal waits for a refusing disk, the queue's keeper takes the copy over and keeps it until the
+/// journal says where the record went (on disk, set aside for the next open, or lost), so a Stop or a
+/// restart of the core that ends the turn meanwhile neither takes it out of the file nor holds a
+/// message the conversation already has. Without a keeper, this looks again until the record is saved
+/// or the journal is closed.
+fn hand_over_message(
+    keeper: Option<Arc<queue_file::QueueKeeper>>,
+    turn: &Turn,
+    run: &Run,
+    journal: &Arc<Mutex<store::Journal>>,
+) {
+    if run.child.is_some() {
+        return;
+    }
+    let session = turn.session_id.as_str();
+    let started = {
+        let journal = lock(journal);
+        let started = journal
+            .of_kind("turn_started")
+            .rev()
+            .find(|record| record["runId"] == run.id.as_str())
+            .and_then(|record| record["seq"].as_u64())
+            .filter(|_| journal.holding());
+        started
+    };
+    let Some(started) = started else {
+        run.limiter.message_journaled(session, &run.task_id);
+        return;
+    };
+    if let Some(keeper) = keeper
+        .filter(|keeper| keeper.keep_until_saved(&turn.working_dir, session, &turn.message_id))
+    {
+        run.limiter.message_journaled(session, &run.task_id);
+        let (keeper, session, id) = (
+            Arc::downgrade(&keeper),
+            session.to_owned(),
+            turn.message_id.clone(),
+        );
+        lock(journal).when_saved(
+            started,
+            Box::new(move |on_disk| {
+                if let Some(keeper) = keeper.upgrade() {
+                    keeper.saved(&session, &id, on_disk);
+                }
+            }),
+        );
+        return;
+    }
+    let (limiter, task, session) = (run.limiter.clone(), run.task_id.clone(), session.to_owned());
+    let journal = Arc::downgrade(journal);
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(JOURNAL_WAIT).await;
+            let Some(journal) = journal.upgrade() else {
+                return;
+            };
+            // The turn's journal watch retries; this only looks.
+            if !lock(&journal).holding() {
+                limiter.message_journaled(&session, &task);
+                return;
+            }
+        }
+    });
 }
 
 /// Why an approved action must not run any more, for the model to read. Its card was answered for a
@@ -152,10 +241,13 @@ struct JournalWatch {
     sessions: Arc<LiveSessions>,
     session: String,
 }
+/// `stopped`: the work that was writing ended while records still wait (Stop's grace ran out); they
+/// go to a file of their own when the journal closes, and the next open takes them back.
 fn publish_journal_status(
     sessions: &LiveSessions,
     session: &str,
     status: Option<&store::HeldStatus>,
+    stopped: bool,
 ) {
     let mut payload = serde_json::Map::new();
     payload.insert("sessionId".into(), json!(session));
@@ -164,6 +256,9 @@ fn publish_journal_status(
         payload.insert("records".into(), json!(status.records));
         payload.insert("bytes".into(), json!(status.bytes));
         payload.insert("message".into(), json!(status.error));
+        if stopped {
+            payload.insert("stopped".into(), json!(true));
+        }
     }
     sessions.broadcast_to_session(session, MessageType::NATIVE_JOURNAL_STATUS, payload, None);
 }
@@ -183,6 +278,9 @@ impl JournalWatch {
             let (sessions, session, shown) = (sessions.clone(), session.clone(), shown.clone());
             async move {
                 let mut said = None;
+                // The first look always says what is true: an earlier work of the chat that was
+                // stopped may have left its held records on the line.
+                let mut first = true;
                 let mut since = std::time::Instant::now();
                 loop {
                     tokio::time::sleep(Self::LOOK).await;
@@ -195,8 +293,12 @@ impl JournalWatch {
                         journal.held_status()
                     };
                     let error = status.as_ref().map(|status| status.error.clone());
-                    if error != said || (status.is_some() && since.elapsed() >= Self::REPEAT) {
-                        publish_journal_status(&sessions, &session, status.as_ref());
+                    if first
+                        || error != said
+                        || (status.is_some() && since.elapsed() >= Self::REPEAT)
+                    {
+                        first = false;
+                        publish_journal_status(&sessions, &session, status.as_ref(), false);
                         shown.store(status.is_some(), Ordering::SeqCst);
                         said = error;
                         since = std::time::Instant::now();
@@ -211,12 +313,22 @@ impl JournalWatch {
             session,
         }
     }
+    /// The work is over. What the disk still refuses (Stop's grace ran out) stays on the line with
+    /// `stopped`, instead of the line going away as if everything were saved; the next watch of the
+    /// chat says what is true then.
+    fn finish(self, journal: &Mutex<store::Journal>) {
+        self.task.abort();
+        if let Some(status) = lock(journal).held_status() {
+            self.shown.store(false, Ordering::SeqCst);
+            publish_journal_status(&self.sessions, &self.session, Some(&status), true);
+        }
+    }
 }
 impl Drop for JournalWatch {
     fn drop(&mut self) {
         self.task.abort();
         if self.shown.load(Ordering::SeqCst) {
-            publish_journal_status(&self.sessions, &self.session, None);
+            publish_journal_status(&self.sessions, &self.session, None, false);
         }
     }
 }
@@ -995,7 +1107,11 @@ pub struct NativeRuntime {
     unattended: std::sync::OnceLock<String>,
     /// What a console run's command line asks of this process's turns (`--allowed-tools` and the rest).
     headless: std::sync::OnceLock<headless::HeadlessPolicy>,
-    awake: Arc<KeepAwake>,
+    /// Whether the machine is kept awake: the queue's own, which counts this runtime's turns too.
+    awake: Arc<crate::tasks::keep_awake::KeepAwake>,
+    /// The keeper of the chats' queue files, which keeps a message's copy while its turn's
+    /// `turn_started` record waits for the disk. None in a runtime built without the app's services.
+    queue_keeper: std::sync::OnceLock<std::sync::Weak<queue_file::QueueKeeper>>,
     grants: Mutex<HashMap<String, SessionGrants>>,
     rules: permission_rules::RuleStore,
     pub(crate) task_applies: apply::Applies,
@@ -1037,41 +1153,14 @@ pub struct Turn {
     /// Who started this turn, when it was not the user: journaled so the UI can say so.
     pub origin: Option<&'static str>,
 }
-/// Counts the turns that want the machine awake. The host hears only when the count leaves or reaches
-/// zero.
-#[derive(Default)]
-struct KeepAwake {
-    host: std::sync::OnceLock<Arc<dyn crate::host::Host>>,
-    turns: Mutex<usize>,
-}
-struct AwakeHold(Arc<KeepAwake>);
-impl KeepAwake {
-    fn hold(self: &Arc<Self>) -> AwakeHold {
-        let mut turns = lock(&self.turns);
-        *turns += 1;
-        if *turns == 1 {
-            if let Some(host) = self.host.get() {
-                host.set_keep_awake(true);
-            }
-        }
-        AwakeHold(Arc::clone(self))
-    }
-}
-impl Drop for AwakeHold {
-    fn drop(&mut self) {
-        let mut turns = lock(&self.0.turns);
-        *turns -= 1;
-        if *turns == 0 {
-            if let Some(host) = self.0.host.get() {
-                host.set_keep_awake(false);
-            }
-        }
-    }
-}
 impl NativeRuntime {
     /// The machine this app runs on, for what only the host can ask of it.
     pub fn set_host(&self, host: Arc<dyn crate::host::Host>) {
-        let _ = self.awake.host.set(host);
+        self.awake.set_host(host);
+    }
+    /// The keeper of the chats' queue files, told when a turn's message waits in memory for the disk.
+    pub fn set_queue_keeper(&self, keeper: &Arc<queue_file::QueueKeeper>) {
+        let _ = self.queue_keeper.set(Arc::downgrade(keeper));
     }
     /// This process has no window, so every card is declined the moment it is raised and the model
     /// reads `reason`. It says which turns ran that way (`origin: headless`) and what was declined.
@@ -1096,6 +1185,7 @@ impl NativeRuntime {
         self.store.relax_sync();
     }
     pub fn new(paths: &Paths, sessions: Arc<LiveSessions>, tasks: Arc<RuntimeTasks>) -> Arc<Self> {
+        let awake = Arc::clone(tasks.keep_awake());
         Arc::new(Self {
             config: config::ProviderConfig::new(paths),
             commands: commands::Commands::new(paths),
@@ -1128,7 +1218,7 @@ impl NativeRuntime {
             stopping: AtomicBool::new(false),
             unattended: std::sync::OnceLock::new(),
             headless: std::sync::OnceLock::new(),
-            awake: Arc::default(),
+            awake,
             grants: Mutex::default(),
             rules: permission_rules::RuleStore::new(paths),
             task_applies: Default::default(),
@@ -1137,6 +1227,7 @@ impl NativeRuntime {
             hook_sessions: Mutex::default(),
             data_dir: paths.data_dir().to_path_buf(),
             toolchain_home: Some(paths.home().to_path_buf()),
+            queue_keeper: std::sync::OnceLock::new(),
             #[cfg(test)]
             panic_after_delegation: AtomicBool::new(false),
             #[cfg(test)]
@@ -1365,6 +1456,18 @@ impl NativeRuntime {
             r.interrupt();
         }
     }
+    /// The end of `RESTART_BACKEND`, after [`Self::stop_all`]: once the turns it interrupted have
+    /// ended, as at a closing app (their goals stay working), turns and goals run again. Without this
+    /// the closing flag outlived the restart, and every goal set afterwards stopped after its first
+    /// turn without being checked. A run that is still ending after the wait sees no closing app, and
+    /// its goal pauses as at Stop.
+    pub async fn finish_restart(&self) {
+        let waited = std::time::Instant::now();
+        while !lock(&self.runs).is_empty() && waited.elapsed() < RESTART_RUNS_WAIT {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        self.stopping.store(false, Ordering::SeqCst);
+    }
     /// Tell a chat's windows its background process list changed.
     pub fn push_processes(&self, session: &str) {
         let payload = self.processes.payload(session);
@@ -1433,7 +1536,7 @@ impl NativeRuntime {
             let owner = lock(journal);
             let mut started = Vec::new();
             let mut ended = HashSet::new();
-            for record in &owner.records {
+            for record in owner.of_kinds(&["process_started", "process_ended"]) {
                 let event = &record["event"];
                 let Some(id) = event["processId"].as_str() else {
                     continue;
@@ -1478,11 +1581,8 @@ impl NativeRuntime {
                 return false;
             }
             *lock(&r.mode) = mode.into();
-            if let Ok(journal) = r.journal.lock() {
-                if goal::current(&journal.records).is_some_and(|g| g.working()) {
-                    journal.mark_goal_working(mode);
-                }
-            }
+            // A goal goes on in this mode after a crash too; one that cannot be saved pauses it.
+            self.record_goal_mode(&r.journal, &r.id, mode);
             if mode == "plan" {
                 if let Some(group) = lock(&r.group).clone() {
                     for id in group.ids() {
@@ -2067,8 +2167,10 @@ impl NativeRuntime {
             .catch_unwind()
             .await
             .unwrap_or_else(|_| Err("Native model loop panicked; execution stopped".into()));
-            // A parent reads what its children left from their journal files.
-            journal_settled(&run, &journal).await;
+            // A parent reads what its children left from their journal files. A stopped turn gives a
+            // refusing disk one grace for all the waits of its ending, not one each.
+            let mut grace = JOURNAL_GRACE;
+            journal_settled(&run.cancel, &journal, &mut grace).await;
             if let Some(group) = run.group() {
                 if result.is_err() || run.cancel.load(Ordering::SeqCst) {
                     group.drain().await;
@@ -2114,9 +2216,10 @@ impl NativeRuntime {
             };
             // A run that failed before its `turn_started` has no turn to end: a `turn_ended` there
             // would belong to nothing, and the journal would never open again.
-            let started = lock(&journal).records.iter().rev().any(|record| {
-                record["runId"] == run.id.as_str() && record["event"]["type"] == "turn_started"
-            });
+            let started = lock(&journal)
+                .of_kind("turn_started")
+                .rev()
+                .any(|record| record["runId"] == run.id.as_str());
             if let (Err(error), false) = (&result, cancelled) {
                 if started {
                     let _ = self.emit(
@@ -2138,6 +2241,10 @@ impl NativeRuntime {
                 .group()
                 .map(|group| group.finish(status))
                 .unwrap_or(Ok(()));
+            // The windows read `turn_ended` as the end of the turn, so it is said only once what came
+            // before it is on disk; and the turn lets go of the chat only once it is on disk itself.
+            // After Stop, what the grace leaves held stays on the journal line.
+            journal_settled(&run.cancel, &journal, &mut grace).await;
             let ended = if started {
                 self.emit(
                     &journal,
@@ -2148,8 +2255,8 @@ impl NativeRuntime {
             } else {
                 Ok(())
             };
-            journal_settled(&run, &journal).await;
-            drop(journal_watch);
+            journal_settled(&run.cancel, &journal, &mut grace).await;
+            journal_watch.finish(&journal);
             lock(&run.pending).take();
             self.clear_run(&turn.session_id, &run);
             if child.is_none() {
@@ -2202,16 +2309,15 @@ impl NativeRuntime {
         let emit = |event, raw| self.emit(journal, &run.id, event, raw);
         let interrupted = {
             let j = lock(journal);
-            j.records
-                .iter()
-                .rev()
-                .find(|r| r["event"]["type"] == "turn_started")
-                .filter(|started| {
-                    !j.records.iter().any(|r| {
-                        r["runId"] == started["runId"] && r["event"]["type"] == "turn_ended"
-                    })
+            j.last_of("turn_started")
+                .filter(|(at, started)| {
+                    // Its end, if it has one, comes after it.
+                    !j.of_kind("turn_ended")
+                        .rev()
+                        .take_while(|ended| ended["seq"].as_u64() > j.records[*at]["seq"].as_u64())
+                        .any(|ended| ended["runId"] == started["runId"])
                 })
-                .and_then(|r| r["runId"].as_str())
+                .and_then(|(_, r)| r["runId"].as_str())
                 .map(str::to_owned)
         };
         if let Some(old_run) = interrupted {
@@ -2231,20 +2337,14 @@ impl NativeRuntime {
         let notices = self.plugins.reconcile(&self.mcp.config);
         self.mcp.retire_removed();
         for notice in notices {
-            let known = lock(journal).records.iter().any(|record| {
-                record["event"]["type"] == "hook_notice"
-                    && record["event"]["message"] == json!(notice)
-            });
+            let known = noticed(journal, &notice);
             if !known {
                 emit(json!({"type":"hook_notice","message":notice}), None)?;
             }
         }
         // Parsed once per turn start, from one read of the bytes the grant digest was computed on.
         let hookset = self.hooks.for_turn();
-        let new_chat = lock(journal)
-            .records
-            .iter()
-            .all(|record| record["event"]["type"] != "turn_started");
+        let new_chat = lock(journal).of_kind("turn_started").next().is_none();
         let mut started = json!({"type":"turn_started","messageId":turn.message_id,"content":turn.content,"attachments":stored});
         let headless = self.unattended.get().map(|_| "headless");
         if let Some(origin) = turn.origin.or(headless) {
@@ -2254,6 +2354,12 @@ impl NativeRuntime {
             started["commandLine"] = policy.journaled();
         }
         emit(started, None)?;
+        hand_over_message(
+            self.queue_keeper.get().and_then(std::sync::Weak::upgrade),
+            turn,
+            run,
+            journal,
+        );
         if run.child.is_none() && !run.plan_mode() && self.config.simulation().is_none() {
             let (dir, seq) = {
                 let j = lock(journal);
@@ -2272,17 +2378,14 @@ impl NativeRuntime {
         if let Some(objective) = &turn.goal {
             emit(goal::set_event(objective), None)?;
         }
-        if run.child.is_none() && goal::current(&lock(journal).records).is_some_and(|g| g.working())
-        {
-            lock(journal).mark_goal_working(&lock(&run.mode));
+        if run.child.is_none() {
+            let mode = lock(&run.mode).clone();
+            self.record_goal_mode(journal, &run.id, &mode);
         }
         // One notice per distinct text per chat: a broken or disabled file never fails a chat, and
         // the second chat of the same file is told too.
         if let Some(notice) = &hookset.notice {
-            let already = lock(journal).records.iter().any(|record| {
-                record["event"]["type"] == "hook_notice"
-                    && record["event"]["message"] == json!(notice)
-            });
+            let already = noticed(journal, notice);
             if !already {
                 emit(json!({"type":"hook_notice","message":notice}), None)?;
             }
@@ -2304,10 +2407,7 @@ impl NativeRuntime {
                 let message = format!(
                     "Results of an earlier delegated task were not brought into this chat: {error}"
                 );
-                let said = lock(journal).records.iter().any(|record| {
-                    record["event"]["type"] == "hook_notice"
-                        && record["event"]["message"] == json!(message)
-                });
+                let said = noticed(journal, &message);
                 if !said {
                     emit(json!({"type":"hook_notice","message":message}), None)?;
                 }
@@ -2426,9 +2526,7 @@ impl NativeRuntime {
             // A broken agent file leaves that agent out and is said once per chat; it never fails one.
             let (agents, agent_notice) = self.agents.for_delegation();
             if let Some(notice) = agent_notice {
-                let already = lock(journal).records.iter().any(|record| {
-                    record["event"]["type"] == "hook_notice" && record["event"]["message"] == json!(notice)
-                });
+                let already = noticed(journal, &notice);
                 if !already {
                     emit(json!({"type":"hook_notice","message":notice}), None)?;
                 }
@@ -2440,9 +2538,7 @@ impl NativeRuntime {
                     Ok(true) => clients.snapshot.definitions.extend(memory::definitions()),
                     Ok(false) => {}
                     Err(notice) => {
-                        let already = lock(journal).records.iter().any(|record| {
-                            record["event"]["type"] == "hook_notice" && record["event"]["message"] == json!(notice)
-                        });
+                        let already = noticed(journal, &notice);
                         if !already {
                             emit(json!({"type":"hook_notice","message":notice}), None)?;
                         }
@@ -2471,12 +2567,16 @@ impl NativeRuntime {
             }
             policy.narrow(&mut clients.snapshot);
         }
-        emit(clients.snapshot.event(),None)?;
+        // The toolset the next requests carry is the newest one on record: an unchanged one is not
+        // written again every turn (`mcp::SNAPSHOT_REPEAT_RECORDS`).
+        let snapshot = clients.snapshot.event();
+        let on_record = mcp::snapshot_on_record(&lock(journal).records, &snapshot);
+        if !on_record {
+            emit(snapshot, None)?;
+        }
         let executor = ToolExecutor::new();
         let mut seen: HashSet<String> = lock(journal)
-            .records
-            .iter()
-            .filter(|r| r["event"]["type"] == "tool_call")
+            .of_kind("tool_call")
             .filter_map(|r| r["event"]["toolCallId"].as_str().map(str::to_owned))
             .collect();
         let mut compacted = false;
@@ -2511,18 +2611,15 @@ impl NativeRuntime {
             }
         };
         let last_usage = {
-            let records = &lock(journal).records;
-            let start = records
-                .iter()
-                .rposition(|record| record["event"]["type"] == "compaction_committed")
-                .map_or(0, |index| index + 1);
-            records[start..]
-                .iter()
+            let journal = lock(journal);
+            let summarized = journal
+                .last_of("compaction_committed")
+                .and_then(|(_, record)| record["seq"].as_u64());
+            let last = journal
+                .of_kind("usage")
                 .rev()
-                .find(|record| {
-                    record["event"]["type"] == "usage"
-                        && record["event"]["purpose"] == "chat"
-                })
+                .take_while(|record| record["seq"].as_u64() > summarized)
+                .find(|record| record["event"]["purpose"] == "chat")
                 .and_then(|record| {
                     let usage = &record["event"]["usage"];
                     let prompt = usage["prompt_tokens"].as_i64()?;
@@ -2531,7 +2628,8 @@ impl NativeRuntime {
                         usage["completion_tokens"].as_i64().unwrap_or(0).max(0),
                         provider::cached_prompt_tokens(usage),
                     ))
-                })
+                });
+            last
         };
         budget.input_tokens = 0;
         budget.output_tokens = 0;
@@ -2712,7 +2810,16 @@ impl NativeRuntime {
                 .skip(1)
                 .cloned()
                 .collect::<Vec<_>>();
-            let frozen = prompt::frozen(&lock(journal).records);
+            let frozen = {
+                // The prefix set when the context last started over: none since the last summary
+                // means the next request sets it.
+                let journal = lock(journal);
+                let summarized = journal.last_of("compaction_committed").map(|(at, _)| at);
+                journal
+                    .last_of("prompt_prefix")
+                    .filter(|(at, _)| summarized.is_none_or(|summarized| *at > summarized))
+                    .and_then(|(_, record)| record["event"]["messages"].as_array().cloned())
+            };
             let frozen = match frozen {
                 Some(frozen) => frozen,
                 None => {
@@ -2748,7 +2855,7 @@ impl NativeRuntime {
                 "ask_before_edit"
             }));
             if run.child.is_none() {
-                let active = goal::current(&lock(journal).records)
+                let active = goal::current(lock(journal).of_kinds(goal::KINDS))
                     .filter(goal::Goal::working);
                 if let Some(goal) = active {
                     later.push(goal::system_message(&goal));
@@ -2758,7 +2865,9 @@ impl NativeRuntime {
                 }
             }
             let queued = self.tasks.limiter().queued_messages(&turn.session_id).len();
-            if let Some(reminder) = plan_file::reminder(&lock(journal).records, queued) {
+            if let Some(reminder) =
+                plan_file::reminder(&lock(journal).of_kinds(plan_file::KINDS), queued)
+            {
                 later.push(reminder);
             }
             let frozen_count = frozen.len();
@@ -2977,12 +3086,23 @@ impl NativeRuntime {
                     provider::cached_prompt_tokens(&usage).map(|cached| cached as i64);
                 let view = budget.view();
                 // Measured the way `should_compact` measures, so the runway ends where the summary starts.
-                let turns_left = context_parts::runway(
-                    &lock(journal).records,
-                    Some(run.id.as_str()),
-                    budget.input_tokens + budget.output_tokens,
-                    view.compact_at,
-                );
+                // Only what came after the last summary counts, read from the newest back.
+                let turns_left = {
+                    let journal = lock(journal);
+                    let summarized = journal
+                        .last_of("compaction_committed")
+                        .and_then(|(_, record)| record["seq"].as_u64());
+                    let left = context_parts::runway(
+                        journal
+                            .of_kind("usage")
+                            .rev()
+                            .take_while(|record| record["seq"].as_u64() > summarized),
+                        Some(run.id.as_str()),
+                        budget.input_tokens + budget.output_tokens,
+                        view.compact_at,
+                    );
+                    left
+                };
                 self.sessions.broadcast_to_session(
                     &turn.session_id,
                     MessageType::CONTEXT_BUDGET,

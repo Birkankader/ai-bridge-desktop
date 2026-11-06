@@ -14,7 +14,7 @@ Milestones: see [ARCHITECTURE.md §9](./ARCHITECTURE.md#9-milestones).
 |---|---|---|---|
 | Connection | CLIENT_INFO, CLIENT_ERROR, LOG_BATCH (was the `/logs` socket) | R0 | [x] |
 | Settings | GET_SETTINGS (+ SETTINGS_FILE_STATUS push), SAVE_SETTINGS, GET_CLAUDE_CONFIG_DIR, SAVE_CLAUDE_CONFIG_DIR, GET_CLAUDE_SETTINGS, SAVE_CLAUDE_SETTINGS | R0 | [x] |
-| Projects | GET_PROJECTS (+ PROJECTS_LIST push), SET_PROJECT_FAVORITE, SET_PROJECT_META, DELETE_PROJECT, OPEN_FOLDER_DIALOG | R0 (dialog: R2) | [x] |
+| Projects | GET_PROJECTS (+ PROJECTS_LIST push), SET_PROJECT_FAVORITE, SET_PROJECT_META, PREVIEW_DELETE_PROJECT, DELETE_PROJECT, OPEN_FOLDER_DIALOG | R0 (dialog: R2) | [x] |
 | Host stubs | PANEL_FOCUSED | R0 | [x] |
 | Chat | SEND_MESSAGE, STOP_SESSION, PREWARM_SESSION, SET_MODEL, SET_PERMISSION_MODE, SEND_CONTROL_REQUEST, CREATE_SESSION, RECLAIM_SESSION | R1 | [x] |
 | Permissions | TOOL_RESPONSE | R1 | [x] (`status:'held'` with R2b) |
@@ -27,7 +27,7 @@ Milestones: see [ARCHITECTURE.md §9](./ARCHITECTURE.md#9-milestones).
 | Notifications, sounds | SHOW_NOTIFICATION, LIST_SYSTEM_SOUNDS, PLAY_SYSTEM_SOUND | R2 | [x] |
 | Search, notes | SEARCH_CONVERSATIONS, CANCEL_CONVERSATION_SEARCH, GET_CONVERSATION_ANNOTATIONS, SAVE_CONVERSATION_ANNOTATION | R3 | [x] |
 | Rewind, fork | REWIND_CODE, FORK_SESSION | R3 | [x]; the built-in native runtime has its own non-destructive `FORK_NATIVE_SESSION` (branch before a send) and per-send file restore through the native checkpoint operations |
-| Scheduled | SCHEDULE_MESSAGE, CANCEL_SCHEDULED_MESSAGE, UPDATE_SCHEDULED_MESSAGE, GET_SCHEDULED_MESSAGES, SCHEDULED_MESSAGE_DELIVERED | R3 | [x] |
+| Scheduled | SCHEDULE_MESSAGE, CANCEL_SCHEDULED_MESSAGE, UPDATE_SCHEDULED_MESSAGE, GET_SCHEDULED_MESSAGES, RUN_SCHEDULED_MESSAGE | R3 | [x] |
 | Background tasks | GET_AGENT_TRANSCRIPT, WATCH_BACKGROUND_TASK_OUTPUT, UNWATCH_BACKGROUND_TASK_OUTPUT, FIND_BG_TASK_OUTPUT_PATH | R3 | [x] |
 | MCP | GET_MCP_SERVERS, RECONNECT_MCP_SERVER, AUTHENTICATE_MCP_SERVER, CANCEL_MCP_SERVER_AUTHENTICATION, SUBMIT_MCP_OAUTH_CALLBACK_URL, CLEAR_MCP_SERVER_AUTH, SET_MCP_SERVER_ENABLED, ADD_MCP_SERVER, REMOVE_MCP_SERVER, SEARCH_MCP_REGISTRY, GET_MCP_SERVER_TOOLS | R3 | [x] |
 | CLI update | GET_CLI_UPDATE_INFO, UPDATE_CLI, PROBE_FABLE_AVAILABILITY | R3 | [x] |
@@ -60,7 +60,7 @@ single-instance rule (a second launch focuses the main window), and "New tab" an
 | SETTINGS_CHANGED, CLAUDE_SETTINGS_CHANGED, SETTINGS_FILE_STATUS, PROJECTS_LIST | all / conn | R0 | [x] |
 | CLI_EVENT (raw, unedited), STREAM_START, STREAM_END, SERVICE_ERROR, USER_MESSAGE_BROADCAST, SEND_RECORDED, PERMISSION_RESOLVED, SESSION_LOADED, SESSIONS_UPDATED, CONTEXT_BUDGET, AUTH_ERROR_DIAGNOSIS, TASK_QUEUE_CHANGED, WORKFLOW_PROGRESS | sess / all / conn | R1 | [x] |
 | REVIEW_BASE_CHANGED, NATIVE_DROP_ENTRIES (from the Tauri drop event) | all / conn | R2 | [x] |
-| API_RECOVERY_STATUS, AUTO_RESUME_STATUS, SCHEDULED_MESSAGE_UPDATED, DELIVER_SCHEDULED_MESSAGE, BACKGROUND_TASK_OUTPUT_CHANGED, MCP_SERVER_AUTHENTICATION_STATUS, HARNESS_INSTALL_STATUS, CLI_ACCOUNT_CHANGED | sess / conn / all | R3 | [x] |
+| API_RECOVERY_STATUS, AUTO_RESUME_STATUS, SCHEDULED_MESSAGE_UPDATED, BACKGROUND_TASK_OUTPUT_CHANGED, MCP_SERVER_AUTHENTICATION_STATUS, HARNESS_INSTALL_STATUS, CLI_ACCOUNT_CHANGED | sess / conn / all | R3 | [x] |
 | WORKSPACES_UPDATED | all | R5 | [x] |
 | UPDATE_AVAILABLE, UPDATE_PROGRESS (a download figure, then `{ phase: 'installing' }`, `{ phase: 'busy', reason, count? }` or `'failed'`) | all | R6c, R7c, R7d | [x] |
 
@@ -79,7 +79,7 @@ close a diff window. R4's review sheet decides whether separate diff windows sur
   subscriptions) is dropped when the window closes.
 - After a window reloads, LOAD_SESSION re-subscribes and SESSION_LOADED carries `pendingControlRequests` so open
   permission prompts come back.
-- Scheduled deliveries are held until SCHEDULED_MESSAGE_DELIVERED and re-armed on the next CLI spawn.
+- A due scheduled message is sent by the core itself (the `SEND_MESSAGE` handler with no window), once per run: the run's id is recorded before the send, and a run the chat already has is settled, not sent again. Reservations are re-armed at start, on the next CLI spawn and when a window lists them.
 - Process lifetime, idle budget (2 warm, 5/15 min), CLI registry and orphan sweep, kill-tree on quit.
 - Settings files keep unknown keys; atomic writes refuse to overwrite a file that could not be parsed.
 

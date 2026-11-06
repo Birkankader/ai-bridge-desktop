@@ -4,7 +4,8 @@
 use super::fields;
 use crate::projects::working_dir::{plain_working_dir, working_dir_name};
 use crate::projects::{
-    get_projects_list, merge_projects, project_sessions_path, ProjectEntry, ProjectsStore,
+    get_projects_list, merge_projects, project_sessions_path, ProjectDeletion, ProjectEntry,
+    ProjectsStore,
 };
 use crate::protocol::{Envelope, MessageType};
 use crate::router::{Ctx, HandlerResult};
@@ -189,17 +190,12 @@ pub(super) async fn set_project_meta(ctx: Ctx, request: Envelope) -> HandlerResu
     Ok(())
 }
 
-/// `DELETE_PROJECT`: remove the folder under `<claude config dir>/projects` that holds the
-/// project's session transcripts, and its harness conversations. This never touches the working
-/// directory itself - only Claude Code's own records of having worked there - which is why a
-/// project whose directory is already gone from disk can still be deleted (#392 item 6).
-pub(super) async fn delete_project(ctx: Ctx, request: Envelope) -> HandlerResult {
-    let error = |message: &str| fields([("status", "error".into()), ("error", message.into())]);
-    let Some(path) = request.payload_non_empty_str("path") else {
-        ctx.ack(&request, error("Missing path"));
-        return Ok(());
-    };
-
+/// The chat records `DELETE_PROJECT` would remove for the `path` a request names, or the error it
+/// is answered with. Read only.
+async fn project_deletion(ctx: &Ctx, request: &Envelope) -> Result<ProjectDeletion, &'static str> {
+    let path = request
+        .payload_non_empty_str("path")
+        .ok_or("Missing path")?;
     let config_dir = ctx.services.settings.claude_config_dir(None).await;
     let sessions_dir = project_sessions_path(&config_dir, path);
 
@@ -217,29 +213,56 @@ pub(super) async fn delete_project(ctx: Ctx, request: Envelope) -> HandlerResult
         Err(_) => true,
     };
     if escapes {
-        ctx.ack(&request, error("Invalid path"));
-        return Ok(());
+        return Err("Invalid path");
     }
+    let harness_root = crate::harness::sessions::harness_sessions_root(&ctx.services.paths);
+    Ok(ProjectDeletion::plan(&config_dir, &harness_root, path).await)
+}
 
-    // force: a project already gone (or never written) is not an error - nothing left to do.
-    let harness_dir = ctx
-        .services
-        .paths
-        .data_dir()
-        .join("harness-sessions")
-        .join(crate::projects::normalize_project_path(path));
-    // The conversations that go with the folders, so their places in workspaces can go too.
-    let mut sessions = session_ids_in(&sessions_dir).await;
-    sessions.extend(session_ids_in(&harness_dir).await);
-    let outcome = async {
-        remove_dir_if_present(&sessions_dir).await?;
-        remove_dir_if_present(&harness_dir).await
+/// `PREVIEW_DELETE_PROJECT`: what `DELETE_PROJECT` would remove for `{ path }`, so the confirmation
+/// can say it: ACK `{ status: 'ok', chats: [{ agent, count }], kept }`. `kept` counts the records in
+/// the same folders that stay because they do not name this project. Changes nothing.
+pub(super) async fn preview_delete_project(ctx: Ctx, request: Envelope) -> HandlerResult {
+    match project_deletion(&ctx, &request).await {
+        Ok(deletion) => ctx.ack(
+            &request,
+            fields([
+                ("status", "ok".into()),
+                (
+                    "chats",
+                    serde_json::to_value(deletion.chats()).unwrap_or_default(),
+                ),
+                ("kept", deletion.kept().into()),
+            ]),
+        ),
+        Err(message) => ctx.ack(
+            &request,
+            fields([("status", "error".into()), ("error", message.into())]),
+        ),
     }
-    .await;
-    match outcome {
+    Ok(())
+}
+
+/// `DELETE_PROJECT`: remove the project's chat records - Claude Code's transcripts under
+/// `<claude config dir>/projects` and the external agents' under `~/.ai-bridge/harness-sessions` -
+/// that name its folder ([`ProjectDeletion`]). A record that names another folder whose storage name
+/// is the same, or names none, is kept. This never touches the working directory itself, which is
+/// why a project whose directory is already gone from disk can still be deleted (#392 item 6).
+pub(super) async fn delete_project(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let error = |message: &str| fields([("status", "error".into()), ("error", message.into())]);
+    let deletion = match project_deletion(&ctx, &request).await {
+        Ok(deletion) => deletion,
+        Err(message) => {
+            ctx.ack(&request, error(message));
+            return Ok(());
+        }
+    };
+    // force: a project already gone (or never written) is not an error - nothing left to do.
+    match deletion.apply().await {
         Ok(()) => {
             // A workspace itself stays: it names projects, and the project is only forgotten by
             // Claude. A file that cannot be written is only logged; the conversations are gone.
+            let sessions = deletion.session_ids();
             if let Err(error) = ctx.services.workspaces.forget_sessions(&sessions).await {
                 tracing::warn!(%error, "could not drop the deleted project's chats from their workspaces");
             }
@@ -248,29 +271,6 @@ pub(super) async fn delete_project(ctx: Ctx, request: Envelope) -> HandlerResult
         Err(e) => ctx.ack(&request, error(&e.to_string())),
     }
     Ok(())
-}
-
-/// The ids of the conversations stored in `dir` (the stems of its `.jsonl` files); none when the
-/// folder is not there.
-async fn session_ids_in(dir: &Path) -> Vec<String> {
-    let Ok(mut entries) = tokio::fs::read_dir(dir).await else {
-        return Vec::new();
-    };
-    let mut ids = Vec::new();
-    while let Ok(Some(entry)) = entries.next_entry().await {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if let Some(id) = name.strip_suffix(".jsonl") {
-            ids.push(id.to_owned());
-        }
-    }
-    ids
-}
-
-async fn remove_dir_if_present(dir: &Path) -> std::io::Result<()> {
-    match tokio::fs::remove_dir_all(dir).await {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        other => other,
-    }
 }
 
 #[cfg(test)]
@@ -477,14 +477,23 @@ mod tests {
             .join(".claude/projects")
             .join(crate::projects::normalize_project_path(&working_dir));
         std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("a.jsonl"), "{}").unwrap();
+        std::fs::write(
+            folder.join("a.jsonl"),
+            json!({ "type": "user", "cwd": working_dir }).to_string(),
+        )
+        .unwrap();
         let harness = rig
             .paths
             .data_dir()
             .join("harness-sessions")
             .join(crate::projects::normalize_project_path(&working_dir));
         std::fs::create_dir_all(&harness).unwrap();
-        std::fs::write(harness.join("h.jsonl"), "{}").unwrap();
+        std::fs::write(
+            harness.join("h.jsonl"),
+            json!({ "type": "harness-session", "harness": "opencode", "sessionId": "h", "cwd": working_dir })
+                .to_string(),
+        )
+        .unwrap();
         let other = rig.paths.home().join(".claude/projects/-other");
         std::fs::create_dir_all(&other).unwrap();
 
@@ -505,6 +514,70 @@ mod tests {
         assert!(
             std::path::Path::new(&working_dir).exists(),
             "the working directory is untouched"
+        );
+    }
+
+    // Two folders whose names flatten to one storage name share Claude's folder and the harness
+    // folder. Deleting one project removes its own chats only; the other project's chats and a record
+    // that names no folder stay. The confirmation is told the same thing first.
+    #[tokio::test]
+    async fn delete_project_removes_only_the_chats_that_name_the_project() {
+        let rig = TestRig::new();
+        let (first, second) = (r"D:\p\a-b", r"D:\p\a_b");
+        let storage = crate::projects::normalize_project_path(first);
+        assert_eq!(storage, crate::projects::normalize_project_path(second));
+        let claude = rig.paths.home().join(".claude/projects").join(&storage);
+        let harness = rig.paths.data_dir().join("harness-sessions").join(&storage);
+        std::fs::create_dir_all(&claude).unwrap();
+        std::fs::create_dir_all(&harness).unwrap();
+        let write = |file: std::path::PathBuf, line: Value| {
+            std::fs::write(file, format!("{line}\n")).unwrap();
+        };
+        write(
+            claude.join("first.jsonl"),
+            json!({ "type": "user", "cwd": first }),
+        );
+        write(
+            harness.join("second.jsonl"),
+            json!({ "type": "harness-session", "harness": "opencode", "sessionId": "second", "cwd": second }),
+        );
+        write(claude.join("unknown.jsonl"), json!({ "type": "summary" }));
+
+        let router = rig.router();
+        router
+            .handle(
+                "main",
+                envelope(
+                    "PREVIEW_DELETE_PROJECT",
+                    Some("p1"),
+                    json!({ "path": first }),
+                ),
+            )
+            .await;
+        assert_eq!(
+            ack(&rig, "p1"),
+            json!({ "requestId": "p1", "status": "ok", "chats": [{ "agent": "claude", "count": 1 }], "kept": 2 })
+        );
+        assert!(
+            claude.join("first.jsonl").exists(),
+            "a preview deletes nothing"
+        );
+
+        router
+            .handle(
+                "main",
+                envelope("DELETE_PROJECT", Some("d1"), json!({ "path": first })),
+            )
+            .await;
+        assert_eq!(ack(&rig, "d1")["status"], "ok");
+        assert!(!claude.join("first.jsonl").exists());
+        assert!(
+            harness.join("second.jsonl").exists(),
+            "the other project's chat"
+        );
+        assert!(
+            claude.join("unknown.jsonl").exists(),
+            "a record of no known folder"
         );
     }
 

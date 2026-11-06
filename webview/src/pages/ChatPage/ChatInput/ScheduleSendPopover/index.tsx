@@ -70,7 +70,7 @@ export function ScheduleSendPopover(props: Props) {
   const isEdit = editReservation !== undefined;
   const { t, i18n } = useTranslation('commandPalette');
   const { send } = useBridgeContext();
-  const { currentSessionId } = useSessionContext();
+  const { currentSessionId, workingDirectory, requestedInputMode } = useSessionContext();
   const { input: composerDraft } = useChatInputState();
 
   const panelRef = useRef<HTMLDivElement>(null);
@@ -241,6 +241,8 @@ export function ScheduleSendPopover(props: Props) {
           ...(sendAtDate ? { sendAt: sendAtDate.toISOString() } : {}),
           // A repeating message made one-off says so; a one-off one that repeats now says how.
           ...(repeat ? { repeat } : editReservation.repeat ? { repeat: null } : {}),
+          // From now on it is sent in the mode the chat has now.
+          ...(requestedInputMode ? { inputMode: requestedInputMode } : {}),
         });
         toast.success(t('scheduleSend.updatedToast'));
       } else {
@@ -250,6 +252,9 @@ export function ScheduleSendPopover(props: Props) {
           message: message.trim(),
           kind: ScheduledMessageKind.USER_SCHEDULED,
           ...(repeat ? { repeat } : {}),
+          // The core sends it at its time with no window: the chat's folder and mode go with it.
+          ...(workingDirectory ? { workingDir: workingDirectory } : {}),
+          ...(requestedInputMode ? { inputMode: requestedInputMode } : {}),
         });
         toast.success(t('scheduleSend.scheduledToast'));
       }

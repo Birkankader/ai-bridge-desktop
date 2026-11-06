@@ -143,18 +143,22 @@ fn leave_out_reused(
 ) -> std::io::Result<(Vec<u8>, String)> {
     let digest = format!("{:x}", Sha256::digest(bytes));
     let kept_as = format!("journal.before-repair-{}.jsonl", &digest[..16]);
-    match std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(dir.join(&kept_as))
-    {
-        Ok(mut copy) => {
-            copy.write_all(bytes)?;
-            copy.sync_all()?;
-        }
-        // The same name holds the same bytes: an earlier repair kept them and then could not finish.
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+    let copy = dir.join(&kept_as);
+    // The journal changes only once a complete copy of it is on disk. The copy is written under a
+    // temporary name, synced and only then given its name. A copy already under that name is compared
+    // with the journal first: an earlier repair that stopped half way (a full disk, a crash, a release
+    // that wrote the copy in place) may have left part of one there, and it is written again.
+    let complete = match std::fs::read(&copy) {
+        Ok(existing) => existing == bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
         Err(error) => return Err(error),
+    };
+    if !complete {
+        #[cfg(test)]
+        if dir.join(".fail-repair-copy").exists() {
+            return Err(std::io::Error::other("Injected repair copy failure"));
+        }
+        crate::settings::atomic_json::atomic_write_bytes(&copy, bytes, false)?;
     }
     let mut repaired = Vec::with_capacity(bytes.len());
     let mut at = 0;
@@ -194,7 +198,7 @@ fn write_metadata(path: &Path, meta: &Value) -> std::io::Result<()> {
 /// them shrinks to the newest one, which still says how far the journal has come, and no frame is kept.
 /// A chat that runs for days would otherwise hold every frame it ever received. The file stays complete,
 /// and `Store::read` serves it.
-fn keep_in_memory(records: &mut Vec<Value>, mut record: Value) {
+fn keep_in_memory(records: &mut Vec<Value>, kinds: &mut Kinds, mut record: Value) {
     if streamed(&record["event"]) && record["event"]["type"] != "usage" {
         if let Some(object) = record.as_object_mut() {
             object.remove("provider");
@@ -206,7 +210,29 @@ fn keep_in_memory(records: &mut Vec<Value>, mut record: Value) {
             }
         }
     }
+    kinds.note(records.len(), &record);
     records.push(record);
+}
+
+/// Where the records of each kind are in a journal's records, by event type, so that what a turn asks
+/// of a long chat ("its last `turn_started`", "a notice said before", "the goal") reads those records
+/// and not all of them. A streaming record that the next one replaces in memory has no place here;
+/// every other record keeps its place for good.
+#[derive(Clone, Default)]
+struct Kinds(HashMap<String, Vec<usize>>);
+impl Kinds {
+    fn note(&mut self, at: usize, record: &Value) {
+        let event = &record["event"];
+        if streamed(event) && event["type"] != "usage" {
+            return;
+        }
+        if let Some(kind) = event["type"].as_str() {
+            self.0.entry(kind.to_owned()).or_default().push(at);
+        }
+    }
+    fn at(&self, kind: &str) -> &[usize] {
+        self.0.get(kind).map_or(&[], Vec::as_slice)
+    }
 }
 
 /// Next to the journal of a chat whose goal is being worked on, holding the mode of its last turn. What
@@ -225,6 +251,9 @@ const LAST_RETRY: Duration = Duration::from_secs(30);
 
 /// How many closed chats keep their records in memory for their next turn.
 const KEPT_CHATS: usize = 4;
+/// Hears where a record went: see [`Journal::when_saved`].
+pub(crate) type SavedWaiter = Box<dyn FnOnce(bool) + Send>;
+
 /// What a closed handle had in memory, for the next `Store::open` of the same chat in this process. A
 /// chat that ran for days has a journal far too long to read and parse again for every turn. It is
 /// taken only while the file is still the one the handle left, by its length and times, with nothing
@@ -237,6 +266,7 @@ struct Kept {
     tail: Vec<u8>,
     seq: u64,
     records: Vec<Value>,
+    kinds: Kinds,
     digested: Digested,
     index: Index,
 }
@@ -292,25 +322,116 @@ pub struct HeldStatus {
     pub bytes: usize,
     pub error: Option<String>,
 }
-/// The records of a set-aside file that carry on from `head`, in order, as (line, record).
-fn set_aside_lines(dir: &Path, head: u64) -> Vec<(Vec<u8>, Value)> {
-    let Ok(bytes) = std::fs::read(dir.join(SET_ASIDE)) else {
-        return Vec::new();
-    };
-    let mut next = head + 1;
-    let mut lines = Vec::new();
-    for line in bytes[..complete_lines(&bytes)].split_inclusive(|b| *b == b'\n') {
-        let Ok(record) = serde_json::from_slice::<Value>(line) else {
-            break;
-        };
-        match record["seq"].as_u64() {
-            Some(seq) if seq < next => continue,
-            Some(seq) if seq == next => next += 1,
-            _ => break,
+/// What a set-aside file holds for a journal whose records are `records`.
+struct SetAside {
+    /// The records that carry on from the journal's head, in order, as (line, record).
+    lines: Vec<(Vec<u8>, Value)>,
+    /// The file's bytes, `None` when they could not be read.
+    bytes: Option<Vec<u8>>,
+    /// Every line of the file is one of `lines` or a record the journal already has, byte for byte
+    /// the same record. Only then may the file go once `lines` are on disk.
+    accounted: bool,
+}
+/// The set-aside file next to the journal, `None` when there is none. A read the disk refuses is tried
+/// again a few times, since a scanner or a backup may hold the file for a moment. A line that cannot be
+/// read, a record that does not follow on and everything after it are not taken; they make the file
+/// one that is kept rather than removed.
+fn set_aside(dir: &Path, records: &[Value]) -> Option<SetAside> {
+    let path = dir.join(SET_ASIDE);
+    let read = |path: &Path| {
+        #[cfg(test)]
+        if path.with_file_name(".fail-held-read").exists() {
+            return Err(std::io::Error::other("Injected set-aside read failure"));
         }
-        lines.push((line.to_vec(), record));
+        std::fs::read(path)
+    };
+    let mut tries = 0;
+    let bytes = loop {
+        match read(&path) {
+            Ok(bytes) => break bytes,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+            Err(_) if tries < 3 => {
+                tries += 1;
+                std::thread::sleep(Duration::from_millis(50 * tries));
+            }
+            Err(error) => {
+                tracing::warn!(%error, "records set aside by an earlier run could not be read");
+                return Some(SetAside {
+                    lines: Vec::new(),
+                    bytes: None,
+                    accounted: false,
+                });
+            }
+        }
+    };
+    let head = records.last().and_then(|r| r["seq"].as_u64()).unwrap_or(0);
+    // The journal's records are in `seq` order.
+    let in_journal = |record: &Value| {
+        records
+            .binary_search_by_key(&record["seq"].as_u64(), |r| r["seq"].as_u64())
+            .is_ok_and(|at| records[at] == *record)
+    };
+    let (mut next, mut going_on, mut accounted) = (head + 1, true, true);
+    let mut lines = Vec::new();
+    for line in bytes.split_inclusive(|b| *b == b'\n') {
+        if line.iter().all(u8::is_ascii_whitespace) {
+            continue;
+        }
+        // A line without its end was cut off; what it holds cannot be trusted to be whole.
+        let record = line
+            .ends_with(b"\n")
+            .then(|| serde_json::from_slice::<Value>(line).ok())
+            .flatten();
+        match record {
+            Some(record) if going_on && record["seq"].as_u64() == Some(next) => {
+                next += 1;
+                lines.push((line.to_vec(), record));
+            }
+            Some(record) if record["seq"].as_u64().is_some_and(|seq| seq <= head) => {
+                if !in_journal(&record) {
+                    (going_on, accounted) = (false, false);
+                }
+            }
+            _ => (going_on, accounted) = (false, false),
+        }
     }
-    lines
+    Some(SetAside {
+        lines,
+        bytes: Some(bytes),
+        accounted,
+    })
+}
+/// A set-aside file this open could not take back whole is moved to a name of its own, which nothing
+/// reads, replaces or removes, so every byte of it stays for the user. The records taken from it are
+/// set aside again under the usual name until they are in the journal, so a crash before that loses
+/// none of them either. Returns the name the file is kept under.
+fn keep_set_aside(
+    dir: &Path,
+    bytes: Option<&[u8]>,
+    taken: &[(Vec<u8>, Value)],
+) -> std::io::Result<String> {
+    let kept_as = match bytes {
+        Some(bytes) => {
+            let digest = format!("{:x}", Sha256::digest(bytes));
+            format!("journal.held.kept-{}.jsonl", &digest[..16])
+        }
+        None => format!("journal.held.kept-unread-{}.jsonl", time::now_millis()),
+    };
+    // A rename: it needs no room on a disk that may be full, and the bytes are never copied.
+    std::fs::rename(dir.join(SET_ASIDE), dir.join(&kept_as))?;
+    if !taken.is_empty() {
+        let lines = taken
+            .iter()
+            .flat_map(|(line, _)| line.iter().copied())
+            .collect::<Vec<u8>>();
+        if let Err(error) =
+            crate::settings::atomic_json::atomic_write_bytes(&dir.join(SET_ASIDE), &lines, false)
+        {
+            // They are still in the kept file, and in memory until the journal takes them.
+            tracing::warn!(%error, "records taken back could not be set aside again");
+        }
+    }
+    Ok(kept_as)
 }
 
 /// Cache of the session-list fields. The append-only journal stays authoritative; this is accepted only when
@@ -610,12 +731,14 @@ impl Store {
                 seq: kept.seq,
                 session_id: id.into(),
                 records: kept.records,
+                kinds: kept.kinds,
                 digested: std::sync::Mutex::new(kept.digested),
                 dir,
                 index: kept.index,
                 tail: kept.tail,
                 forbidden: Vec::new(),
                 held: Held::default(),
+                saved: Vec::new(),
                 kept: self.kept.clone(),
                 _writer: writer,
             });
@@ -663,27 +786,46 @@ impl Store {
             .map_err(|_| "Could not repair the native journal; it was preserved.")?;
         }
         let bytes = &bytes[..complete];
-        // What a closed handle could not save continues this journal, or it stays out.
-        let head = records.last().and_then(|r| r["seq"].as_u64()).unwrap_or(0);
+        // What a closed handle could not save continues this journal, or it stays out. The file goes
+        // only when every record in it is in the journal: now, when the journal already has them all,
+        // or once the records taken from it are written (`Journal::flush`). Anything else in it is kept
+        // under a name of its own, and the chat says so.
         let mut held = Held::default();
-        let mut set_aside = set_aside_lines(&dir, head);
-        if !set_aside.is_empty() {
-            let mut all = records.clone();
-            all.extend(set_aside.iter().map(|(_, record)| record.clone()));
-            if super::compaction::context::validate(&all, Some(id)).is_ok() {
-                records = all;
-                for (line, _) in std::mem::take(&mut set_aside) {
-                    held.push(line);
+        let mut kept_held = None;
+        if let Some(found) = set_aside(&dir, &records) {
+            let mut accounted = found.accounted;
+            let mut taken = Vec::new();
+            if !found.lines.is_empty() {
+                let mut all = records.clone();
+                all.extend(found.lines.iter().map(|(_, record)| record.clone()));
+                if super::compaction::context::validate(&all, Some(id)).is_ok() {
+                    records = all;
+                    taken = found.lines;
+                } else {
+                    tracing::warn!(
+                        session = id,
+                        "records set aside by an earlier run do not fit"
+                    );
+                    accounted = false;
                 }
-            } else {
+            }
+            if !accounted {
+                let kept_as = keep_set_aside(&dir, found.bytes.as_deref(), &taken).map_err(|_| {
+                    "Records an earlier run set aside could not be kept; they were left as they are."
+                })?;
                 tracing::warn!(
                     session = id,
-                    "records set aside by an earlier run do not fit"
+                    taken_back = taken.len(),
+                    %kept_as,
+                    "records set aside by an earlier run were kept beside the journal"
                 );
+                kept_held = Some((taken.len(), kept_as));
+            } else if taken.is_empty() {
+                let _ = std::fs::remove_file(dir.join(SET_ASIDE));
             }
-        }
-        if held.lines.is_empty() {
-            let _ = std::fs::remove_file(dir.join(SET_ASIDE));
+            for (line, _) in taken {
+                held.push(line);
+            }
         }
         let seq = records.last().and_then(|r| r["seq"].as_u64()).unwrap_or(0);
         let meta = dir.join("metadata.json");
@@ -693,8 +835,9 @@ impl Store {
         }
         let metadata = self.metadata(cwd, id).ok().flatten().unwrap_or(Value::Null);
         let index = Index::from_bytes(id, &records, bytes, metadata["createdAt"].clone());
+        let mut kinds = Kinds::default();
         let records = records.into_iter().fold(Vec::new(), |mut kept, record| {
-            keep_in_memory(&mut kept, record);
+            keep_in_memory(&mut kept, &mut kinds, record);
             kept
         });
         let tail = bytes[bytes.len().saturating_sub(INDEX_TAIL)..].to_vec();
@@ -709,12 +852,14 @@ impl Store {
             seq,
             session_id: id.into(),
             records,
+            kinds,
             digested: Default::default(),
             dir,
             index,
             tail,
             forbidden: Vec::new(),
             held,
+            saved: Vec::new(),
             kept: self.kept.clone(),
             _writer: writer,
         };
@@ -724,6 +869,15 @@ impl Store {
             let event = json!({"type":"journal_repaired","leftOut":left_out,"keptAs":kept_as});
             if let Err(error) = journal.append(&run, event, None) {
                 tracing::warn!(session = id, %error, "the journal repair could not be noted");
+            }
+        }
+        if let Some((taken_back, kept_as)) = kept_held {
+            // Said in the chat, after what was taken back, so the user knows a record may be missing
+            // and which file in the chat's folder still holds it.
+            let run = format!("held-{}", uuid::Uuid::new_v4());
+            let event = json!({"type":"held_records_kept","takenBack":taken_back,"keptAs":kept_as});
+            if let Err(error) = journal.append(&run, event, None) {
+                tracing::warn!(session = id, %error, "the kept records could not be noted");
             }
         }
         if journal.holding() {
@@ -753,17 +907,15 @@ impl Store {
         if dir.join(SET_ASIDE).exists() || FileState::of(&dir.join("journal.jsonl"))? != kept.file {
             return None;
         }
-        Some(
-            kept.records
-                .iter()
-                .filter(|r| {
-                    r["event"]["type"]
-                        .as_str()
-                        .is_some_and(|kind| kind.starts_with("delegation_"))
-                })
-                .cloned()
-                .collect(),
-        )
+        let mut at: Vec<usize> = kept
+            .kinds
+            .0
+            .iter()
+            .filter(|(kind, _)| kind.starts_with("delegation_"))
+            .flat_map(|(_, at)| at.iter().copied())
+            .collect();
+        at.sort_unstable();
+        Some(at.into_iter().map(|at| kept.records[at].clone()).collect())
     }
     /// Keep this chat from being run by any other process while the result lives. `open` takes the same
     /// lock for as long as its journal lives, so this is for a caller that must hold the chat across
@@ -1100,6 +1252,8 @@ pub struct Journal {
     seq: u64,
     pub session_id: String,
     pub records: Vec<Value>,
+    /// Where each kind of record is in `records`.
+    kinds: Kinds,
     /// What validating `records` has read so far, so the next request's check reads only what is new.
     digested: std::sync::Mutex<Digested>,
     pub dir: PathBuf,
@@ -1109,6 +1263,8 @@ pub struct Journal {
     /// answers. Memory only; the handle ends with the run.
     forbidden: Vec<String>,
     held: Held,
+    /// Who waits to hear that a record is on disk, by its sequence number ([`Journal::when_saved`]).
+    saved: Vec<(u64, SavedWaiter)>,
     relaxed: bool,
     kept: KeptChats,
     /// No other process writes this journal while this handle exists.
@@ -1132,17 +1288,31 @@ impl Drop for Journal {
             .flatten()
             .copied()
             .collect::<Vec<u8>>();
-        let temp = self.dir.join(".journal.held.jsonl.tmp");
-        let saved = std::fs::write(&temp, bytes)
-            .and_then(|()| std::fs::rename(&temp, self.dir.join(SET_ASIDE)));
+        // Whole or not at all, and synced before it takes the name: the file it replaces may hold
+        // records of an earlier run that are among these.
+        let save = || {
+            #[cfg(test)]
+            if self.dir.join(".fail-held-save").exists() {
+                return Err(std::io::Error::other("Injected set-aside save failure"));
+            }
+            crate::settings::atomic_json::atomic_write_bytes(
+                &self.dir.join(SET_ASIDE),
+                &bytes,
+                false,
+            )
+        };
+        let saved = save();
+        let on_disk = saved.is_ok();
         if let Err(error) = saved {
-            let _ = std::fs::remove_file(&temp);
             tracing::error!(
                 session = %self.session_id,
                 records = self.held.lines.len(),
                 %error,
                 "native journal records could not be saved and are lost"
             );
+        }
+        for (_, waiter) in std::mem::take(&mut self.saved) {
+            waiter(on_disk);
         }
     }
 }
@@ -1162,6 +1332,7 @@ impl Journal {
             tail: std::mem::take(&mut self.tail),
             seq: self.seq,
             records: std::mem::take(&mut self.records),
+            kinds: std::mem::take(&mut self.kinds),
             digested: std::mem::take(
                 self.digested
                     .get_mut()
@@ -1279,10 +1450,13 @@ impl Journal {
                 if index_behind {
                     self.index.write(&self.dir);
                 }
+                // Every record of a set-aside file this handle found is in the journal now: `open`
+                // took the file back whole or kept it under a name of its own.
                 let _ = std::fs::remove_file(self.dir.join(SET_ASIDE));
             }
             Err(error) => self.held.failed(error),
         }
+        self.tell_saved();
     }
     /// Whether records wait for the disk.
     pub fn holding(&self) -> bool {
@@ -1306,6 +1480,54 @@ impl Journal {
             error: self.held.error.clone(),
         })
     }
+    /// The sequence number of the last record on disk: what the disk refused is always the newest
+    /// records, in order.
+    fn saved_through(&self) -> u64 {
+        self.seq.saturating_sub(self.held.lines.len() as u64)
+    }
+    /// Calls `waiter` once record `seq` is on disk: with `true` when it is in the journal, or in the file
+    /// a closing handle sets what the disk refused aside in, which the next open takes back; with
+    /// `false` when neither took it and it is gone. At once when it is on disk already. The call comes
+    /// with this journal locked, so a waiter must not lock a journal.
+    pub(crate) fn when_saved(&mut self, seq: u64, waiter: SavedWaiter) {
+        if seq <= self.saved_through() {
+            waiter(true);
+        } else {
+            self.saved.push((seq, waiter));
+        }
+    }
+    /// Tells the waiters whose records reached the disk.
+    fn tell_saved(&mut self) {
+        let through = self.saved_through();
+        let (now, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.saved)
+            .into_iter()
+            .partition(|(seq, _)| *seq <= through);
+        self.saved = later;
+        for (_, waiter) in now {
+            waiter(true);
+        }
+    }
+    /// The records of one kind, oldest first. Every kind is there but the streaming frames and deltas
+    /// that replace each other in memory (`usage` is there).
+    pub fn of_kind<'a>(&'a self, kind: &str) -> impl DoubleEndedIterator<Item = &'a Value> + 'a {
+        self.kinds.at(kind).iter().map(|at| &self.records[*at])
+    }
+    /// The records of these kinds, in the journal's order.
+    pub fn of_kinds(&self, kinds: &[&str]) -> Vec<&Value> {
+        let mut at: Vec<usize> = kinds
+            .iter()
+            .flat_map(|kind| self.kinds.at(kind).iter().copied())
+            .collect();
+        at.sort_unstable();
+        at.into_iter().map(|at| &self.records[at]).collect()
+    }
+    /// The last record of a kind and where it is in `records`.
+    pub fn last_of(&self, kind: &str) -> Option<(usize, &Value)> {
+        self.kinds
+            .at(kind)
+            .last()
+            .map(|at| (*at, &self.records[*at]))
+    }
     /// Save a line now, or hold it behind the ones that already wait.
     fn save(&mut self, line: Vec<u8>, durable: bool) {
         if self.holding() {
@@ -1321,12 +1543,26 @@ impl Journal {
             }
         }
     }
-    /// Best effort: the worst a lost marker costs is a goal that waits for the user after a restart.
-    pub fn mark_goal_working(&self, mode: &str) {
-        let _ = std::fs::write(
-            self.dir.join(GOAL_WORKING),
-            json!({"mode":mode}).to_string(),
-        );
+    /// Record the mode the goal now works in, whole or not at all, because the next start goes on in
+    /// the mode this file names. When the write fails, a marker left from before is removed (it may
+    /// name an earlier mode) and the error is returned: the caller then stops the goal from going on
+    /// by itself, since a crash would otherwise start a turn with permissions the user took back.
+    pub fn mark_goal_working(&self, mode: &str) -> Result<(), String> {
+        let path = self.dir.join(GOAL_WORKING);
+        // A disk that refuses both the write and the removal of the old marker.
+        #[cfg(test)]
+        if self.dir.join(".fail-goal-working").exists() {
+            return Err("The goal's permission mode could not be saved: injected failure".into());
+        }
+        crate::settings::atomic_json::atomic_write_bytes(
+            &path,
+            json!({"mode":mode}).to_string().as_bytes(),
+            false,
+        )
+        .map_err(|error| {
+            let _ = std::fs::remove_file(&path);
+            format!("The goal's permission mode could not be saved: {error}")
+        })
     }
     pub fn append(
         &mut self,
@@ -1362,7 +1598,7 @@ impl Journal {
         // A write the disk refuses does not fail the record: it waits in order and the chat goes on.
         self.save(line.into_bytes(), !streamed(&record["event"]));
         let first = self.records.is_empty();
-        keep_in_memory(&mut self.records, record.clone());
+        keep_in_memory(&mut self.records, &mut self.kinds, record.clone());
         // The sidecar is best-effort cache data; the journal above is the durable record.
         self.index.last_timestamp = record["timestamp"].clone();
         if first {
@@ -1370,9 +1606,7 @@ impl Journal {
         }
         match record["event"]["type"].as_str() {
             Some("turn_started") => {
-                let earlier = self.records[..self.records.len() - 1]
-                    .iter()
-                    .any(|r| r["event"]["type"] == "turn_started");
+                let earlier = self.kinds.at("turn_started").len() > 1;
                 if !earlier {
                     if let Some(content) = record["event"]["content"].as_str() {
                         self.index.title = content.chars().take(100).collect();
@@ -1425,8 +1659,10 @@ pub fn messages_for_turn(
     image_input: bool,
     style: super::compaction::context::TurnStyle,
 ) -> Result<Vec<Value>, String> {
-    super::compaction::context::messages_for_turn(
+    use super::compaction::context;
+    context::messages_for_turn(
         &journal.records,
+        &context::ViewKinds::of(journal.of_kinds(context::VIEW_KINDS)),
         &mut journal
             .digested
             .lock()
@@ -2145,6 +2381,227 @@ mod tests {
         assert_eq!(contents, ["one", "two", "three", "four", "five"]);
     }
 
+    /// Item 12, closing on a full disk: when the set-aside file cannot be written either, what was held
+    /// is lost and only the log says so. The journal itself stays as it was on disk and opens again.
+    #[test]
+    fn records_held_when_neither_the_journal_nor_the_set_aside_file_takes_them_are_lost() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_str().unwrap();
+        let store = Store::new(&Paths::new(home.path()));
+        let mut journal = store.open(cwd, "full").unwrap();
+        turn(&mut journal, "one");
+        let dir = journal.dir.clone();
+        std::fs::write(dir.join(".fail-journal-write"), "").unwrap();
+        std::fs::write(dir.join(".fail-held-save"), "").unwrap();
+        turn(&mut journal, "two");
+        drop(journal);
+        assert!(!dir.join(SET_ASIDE).exists());
+        std::fs::remove_file(dir.join(".fail-journal-write")).unwrap();
+        let mut journal = store.open(cwd, "full").unwrap();
+        assert_eq!(turn(&mut journal, "three")["seq"], 2);
+        drop(journal);
+        assert_eq!(turn_ids(&store, cwd, "full"), ["one", "three"]);
+    }
+
+    /// What waits for a record to reach the disk hears where it went: at once when it is there, when a
+    /// retry catches up, when a closing handle sets it aside (`true`), and when nothing took it
+    /// (`false`). A retry that fails tells nobody.
+    #[test]
+    fn a_waiter_hears_where_a_held_record_went() {
+        type Heard = std::sync::Arc<std::sync::Mutex<Vec<(&'static str, bool)>>>;
+        fn tell(heard: &Heard, name: &'static str) -> SavedWaiter {
+            let heard = std::sync::Arc::clone(heard);
+            Box::new(move |on_disk| heard.lock().unwrap().push((name, on_disk)))
+        }
+        fn seq(record: Value) -> u64 {
+            record["seq"].as_u64().unwrap()
+        }
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_str().unwrap();
+        let store = Store::new(&Paths::new(home.path()));
+        let heard = Heard::default();
+
+        let mut journal = store.open(cwd, "caught-up").unwrap();
+        let first = seq(turn(&mut journal, "one"));
+        journal.when_saved(first, tell(&heard, "on disk"));
+        assert_eq!(*heard.lock().unwrap(), [("on disk", true)]);
+        let marker = journal.dir.join(".fail-journal-write");
+        std::fs::write(&marker, "").unwrap();
+        let second = seq(turn(&mut journal, "two"));
+        let third = seq(turn(&mut journal, "three"));
+        journal.when_saved(third, tell(&heard, "third"));
+        journal.when_saved(second, tell(&heard, "second"));
+        journal.held.next_try = None;
+        assert!(!journal.retry());
+        assert_eq!(heard.lock().unwrap().len(), 1);
+        std::fs::remove_file(&marker).unwrap();
+        journal.held.next_try = None;
+        assert!(journal.retry());
+        assert_eq!(
+            *heard.lock().unwrap(),
+            [("on disk", true), ("third", true), ("second", true)]
+        );
+        drop(journal);
+
+        heard.lock().unwrap().clear();
+        let mut journal = store.open(cwd, "set-aside").unwrap();
+        turn(&mut journal, "one");
+        let dir = journal.dir.clone();
+        std::fs::write(dir.join(".fail-journal-write"), "").unwrap();
+        let held = seq(turn(&mut journal, "two"));
+        journal.when_saved(held, tell(&heard, "set aside"));
+        drop(journal);
+        assert!(dir.join(SET_ASIDE).exists());
+        assert_eq!(*heard.lock().unwrap(), [("set aside", true)]);
+
+        heard.lock().unwrap().clear();
+        let mut journal = store.open(cwd, "lost").unwrap();
+        turn(&mut journal, "one");
+        let dir = journal.dir.clone();
+        std::fs::write(dir.join(".fail-journal-write"), "").unwrap();
+        std::fs::write(dir.join(".fail-held-save"), "").unwrap();
+        let held = seq(turn(&mut journal, "two"));
+        journal.when_saved(held, tell(&heard, "lost"));
+        drop(journal);
+        assert_eq!(*heard.lock().unwrap(), [("lost", false)]);
+    }
+
+    /// The records of a kind are found by kind, in order, the same in the handle that wrote them, in the
+    /// next handle that takes them over and in one that reads the journal from disk. A streaming record
+    /// that the next one replaces in memory has no place; `usage` keeps its own.
+    #[test]
+    fn records_are_found_by_kind_after_a_reopen_as_when_written() {
+        fn found(journal: &Journal) -> (Vec<Value>, Vec<Value>, Option<Value>, usize) {
+            (
+                journal
+                    .of_kind("turn_started")
+                    .map(|record| record["seq"].clone())
+                    .collect(),
+                journal
+                    .of_kinds(&["hook_notice", "usage"])
+                    .into_iter()
+                    .map(|record| record["seq"].clone())
+                    .collect(),
+                journal
+                    .last_of("turn_started")
+                    .map(|(at, record)| json!([at, record["event"]["messageId"]])),
+                journal.of_kind("text_delta").count(),
+            )
+        }
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_str().unwrap();
+        let store = Store::new(&Paths::new(home.path()));
+        let mut journal = store.open(cwd, "kinds").unwrap();
+        turn(&mut journal, "one");
+        for index in 0..3 {
+            journal
+                .append("one", json!({"type":"text_delta","text":index}), None)
+                .unwrap();
+        }
+        journal
+            .append(
+                "one",
+                json!({"type":"usage","usage":{"prompt_tokens":1}}),
+                None,
+            )
+            .unwrap();
+        journal
+            .append("one", json!({"type":"hook_notice","message":"said"}), None)
+            .unwrap();
+        turn(&mut journal, "two");
+        let written = found(&journal);
+        // The three deltas are one record in memory: `two` is the fifth.
+        assert_eq!(
+            written,
+            (
+                vec![json!(1), json!(7)],
+                vec![json!(5), json!(6)],
+                Some(json!([4, "two"])),
+                0
+            )
+        );
+        drop(journal);
+        let journal = store.open(cwd, "kinds").unwrap();
+        assert_eq!(found(&journal), written);
+        drop(journal);
+        let journal = Store::new(&Paths::new(home.path()))
+            .open(cwd, "kinds")
+            .unwrap();
+        assert_eq!(found(&journal), written);
+    }
+
+    /// A turn's view read through the journal's index by kind is the view read from every record:
+    /// the plan, a blocked prompt, a withdrawn turn and a safety notice included.
+    #[test]
+    fn a_turn_view_from_the_index_by_kind_is_the_view_from_every_record() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_str().unwrap();
+        let store = Store::new(&Paths::new(home.path()));
+        let mut journal = store.open(cwd, "view").unwrap();
+        for (run, event) in [
+            (
+                "one",
+                json!({"type":"turn_started","messageId":"one","content":"FIRST-PROMPT"}),
+            ),
+            (
+                "one",
+                json!({"type":"plan_updated","steps":[{"step":"look","status":"done"}]}),
+            ),
+            (
+                "one",
+                json!({"type":"provider_message","message":{"role":"assistant","content":"FIRST-ANSWER"}}),
+            ),
+            ("one", json!({"type":"turn_ended","status":"completed"})),
+            (
+                "two",
+                json!({"type":"turn_started","messageId":"two","content":"BLOCKED-PROMPT"}),
+            ),
+            ("two", json!({"type":"prompt_blocked","reason":"a hook"})),
+            ("two", json!({"type":"turn_ended","status":"cancelled"})),
+            (
+                "three",
+                json!({"type":"turn_started","messageId":"three","content":"TAKEN-BACK"}),
+            ),
+            (
+                "three",
+                json!({"type":"provider_message","message":{"role":"assistant","content":"TAKEN-BACK-ANSWER"}}),
+            ),
+            ("three", json!({"type":"turn_ended","status":"completed"})),
+            (
+                "withdraw",
+                json!({"type":"turn_withdrawn","withdrawnRunId":"three"}),
+            ),
+            (
+                "four",
+                json!({"type":"turn_started","messageId":"four","content":"LAST-PROMPT"}),
+            ),
+            (
+                "four",
+                json!({"type":"checkpoint_restore_finished","restoreId":"r","message":"INSPECT-NOTICE"}),
+            ),
+        ] {
+            journal.append(run, event, None).unwrap();
+        }
+        let from_index = messages_for_turn(&journal, true, Default::default()).unwrap();
+        assert_eq!(from_index, messages_in(&journal).unwrap());
+        let text = Value::from(from_index).to_string();
+        for kept in [
+            "FIRST-PROMPT",
+            "FIRST-ANSWER",
+            "LAST-PROMPT",
+            "INSPECT-NOTICE",
+        ] {
+            assert!(text.contains(kept), "{kept}");
+        }
+        for left_out in ["BLOCKED-PROMPT", "TAKEN-BACK"] {
+            assert!(!text.contains(left_out), "{left_out}");
+        }
+    }
+
     /// The next turn of a chat takes what the last handle had in memory instead of reading the whole
     /// journal again, and only while the file is still the one that handle left.
     #[test]
@@ -2202,7 +2659,8 @@ mod tests {
     }
 
     /// A set-aside file that does not continue the journal is not taken: it never reorders or doubles
-    /// what is already there.
+    /// what is already there. One the journal already has whole goes; one with a record the journal
+    /// does not have is kept under a name of its own, and the chat says so.
     #[test]
     fn a_set_aside_file_that_does_not_continue_the_journal_is_left_out() {
         let home = tempfile::tempdir().unwrap();
@@ -2222,9 +2680,204 @@ mod tests {
         assert!(!dir.join(SET_ASIDE).exists());
         drop(journal);
         let gap = json!({"schemaVersion":1,"runtimeId":"native","sessionId":"gap","runId":"run","seq":9,"timestamp":time::iso_now(),"event":{"type":"text_delta","text":"late"}});
-        std::fs::write(dir.join(SET_ASIDE), format!("{gap}\n")).unwrap();
-        assert_eq!(store.open(cwd, "gap").unwrap().records.len(), 2);
-        assert_eq!(store.read(cwd, "gap").unwrap().len(), 2);
+        let late = format!("{gap}\n");
+        std::fs::write(dir.join(SET_ASIDE), &late).unwrap();
+        let records = store.open(cwd, "gap").unwrap().records.clone();
+        assert_eq!(records.len(), 3);
+        let kept_as = format!(
+            "journal.held.kept-{}.jsonl",
+            &format!("{:x}", Sha256::digest(late.as_bytes()))[..16]
+        );
+        assert_eq!(
+            records[2]["event"],
+            json!({"type":"held_records_kept","takenBack":0,"keptAs":kept_as})
+        );
+        assert_eq!(std::fs::read(dir.join(&kept_as)).unwrap(), late.as_bytes());
+        assert!(!dir.join(SET_ASIDE).exists());
+        assert_eq!(store.read(cwd, "gap").unwrap().len(), 3);
+        // A record under a `seq` the journal has, but not the same record, is not the journal's.
+        let mut other = store.read(cwd, "gap").unwrap()[0].clone();
+        other["event"]["content"] = json!("changed");
+        std::fs::write(dir.join(SET_ASIDE), format!("{other}\n")).unwrap();
+        let records = store.open(cwd, "gap").unwrap().records.clone();
+        assert_eq!(records.len(), 4);
+        assert_eq!(records[3]["event"]["type"], "held_records_kept");
+    }
+
+    /// The turn ids of a chat's `turn_started` records, in order.
+    fn turn_ids(store: &Store, cwd: &str, id: &str) -> Vec<String> {
+        store
+            .read(cwd, id)
+            .unwrap()
+            .iter()
+            .filter(|r| r["event"]["type"] == "turn_started")
+            .map(|r| r["event"]["messageId"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    /// Item 3: a set-aside file with a line that cannot be read in the middle. The record before it is
+    /// taken back, the file is never removed with the record after it inside, a second open doubles
+    /// nothing, and the chat says which file holds what was not taken.
+    #[test]
+    fn a_partly_readable_set_aside_file_is_kept_and_nothing_is_taken_twice() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_str().unwrap();
+        let store = Store::new(&Paths::new(home.path()));
+        let mut journal = store.open(cwd, "partly").unwrap();
+        turn(&mut journal, "one");
+        let dir = journal.dir.clone();
+        let marker = dir.join(".fail-journal-write");
+        std::fs::write(&marker, "").unwrap();
+        turn(&mut journal, "two");
+        turn(&mut journal, "three");
+        turn(&mut journal, "four");
+        drop(journal);
+        let set_aside = std::fs::read_to_string(dir.join(SET_ASIDE)).unwrap();
+        let lines = set_aside.lines().collect::<Vec<_>>();
+        assert_eq!(lines.len(), 3);
+        // Good, then a line a bad sector broke, then good.
+        let original = format!("{}\n{{\"seq\":3,\"ev\u{0}\u{0}\n{}\n", lines[0], lines[2]);
+        std::fs::write(dir.join(SET_ASIDE), &original).unwrap();
+        let kept_as = format!(
+            "journal.held.kept-{}.jsonl",
+            &format!("{:x}", Sha256::digest(original.as_bytes()))[..16]
+        );
+
+        // The disk still refuses: what was taken waits in memory and set aside again, the file as it
+        // was is kept under its own name, and the notice waits behind them.
+        let journal = store.open(cwd, "partly").unwrap();
+        assert_eq!(journal.records.len(), 3);
+        assert!(journal.holding());
+        assert_eq!(
+            journal.records[2]["event"],
+            json!({"type":"held_records_kept","takenBack":1,"keptAs":kept_as})
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join(&kept_as)).unwrap(),
+            original
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join(SET_ASIDE)).unwrap(),
+            format!("{}\n", lines[0])
+        );
+        drop(journal);
+
+        // The disk works again: what was taken goes in once, the kept file stays as it was.
+        std::fs::remove_file(&marker).unwrap();
+        let journal = store.open(cwd, "partly").unwrap();
+        assert!(!journal.holding());
+        drop(journal);
+        assert!(!dir.join(SET_ASIDE).exists());
+        assert_eq!(
+            std::fs::read_to_string(dir.join(&kept_as)).unwrap(),
+            original
+        );
+        assert!(std::fs::read_to_string(dir.join(&kept_as))
+            .unwrap()
+            .contains(lines[2]));
+        let journal = store.open(cwd, "partly").unwrap();
+        assert_eq!(journal.records.len(), 3);
+        drop(journal);
+        assert_eq!(turn_ids(&store, cwd, "partly"), ["one", "two"]);
+        let records = store.read(cwd, "partly").unwrap();
+        assert_eq!(
+            records
+                .iter()
+                .map(|r| r["seq"].as_u64().unwrap())
+                .collect::<Vec<_>>(),
+            [1, 2, 3]
+        );
+        assert_eq!(
+            records
+                .iter()
+                .filter(|r| r["event"]["type"] == "held_records_kept")
+                .count(),
+            1
+        );
+    }
+
+    /// Item 3: a set-aside file the disk will not let us read is never removed. It is kept under a
+    /// name of its own, byte for byte, and a second open takes nothing twice.
+    #[test]
+    fn a_set_aside_file_that_cannot_be_read_is_kept_and_never_removed() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_str().unwrap();
+        let store = Store::new(&Paths::new(home.path()));
+        let mut journal = store.open(cwd, "unread").unwrap();
+        turn(&mut journal, "one");
+        let dir = journal.dir.clone();
+        std::fs::write(dir.join(".fail-journal-write"), "").unwrap();
+        turn(&mut journal, "two");
+        turn(&mut journal, "three");
+        drop(journal);
+        std::fs::remove_file(dir.join(".fail-journal-write")).unwrap();
+        let original = std::fs::read(dir.join(SET_ASIDE)).unwrap();
+        std::fs::write(dir.join(".fail-held-read"), "").unwrap();
+        let journal = store.open(cwd, "unread").unwrap();
+        std::fs::remove_file(dir.join(".fail-held-read")).unwrap();
+        assert_eq!(journal.records.len(), 2);
+        let notice = journal.records[1]["event"].clone();
+        drop(journal);
+        assert_eq!(notice["type"], "held_records_kept");
+        assert_eq!(notice["takenBack"], 0);
+        let kept_as = notice["keptAs"].as_str().unwrap();
+        assert!(kept_as.starts_with("journal.held.kept-unread-"));
+        assert_eq!(std::fs::read(dir.join(kept_as)).unwrap(), original);
+        assert!(!dir.join(SET_ASIDE).exists());
+        let journal = store.open(cwd, "unread").unwrap();
+        assert_eq!(journal.records.len(), 2);
+        drop(journal);
+        assert_eq!(turn_ids(&store, cwd, "unread"), ["one"]);
+    }
+
+    /// Item 4: the repair rewrites the journal only after a complete copy of it is on disk. A copy cut
+    /// off half way, whether by this release or one that wrote it in place, is never taken for one.
+    #[test]
+    fn a_repair_starts_only_from_a_complete_copy_of_the_journal() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_str().unwrap();
+        let paths = Paths::new(home.path());
+        let journal = Store::new(&paths).shared(cwd, "copy").unwrap();
+        shared_turn(&journal, "one");
+        shared_turn(&journal, "two");
+        let dir = journal.lock().unwrap().dir.clone();
+        drop(journal);
+        let file = dir.join("journal.jsonl");
+        let stray = json!({"schemaVersion":1,"runtimeId":"native","sessionId":"copy","runId":"one","seq":3,"timestamp":time::iso_now(),"event":{"type":"hook_notice","message":"stray"}});
+        let mut broken = std::fs::read(&file).unwrap();
+        broken.extend_from_slice(format!("{stray}\n").as_bytes());
+        std::fs::write(&file, &broken).unwrap();
+        let digest = format!("{:x}", Sha256::digest(&broken));
+        let kept = dir.join(format!("journal.before-repair-{}.jsonl", &digest[..16]));
+        // What a copy cut off by a full disk leaves under the name, and the disk still refuses.
+        let partial = broken[..broken.len() / 2].to_vec();
+        std::fs::write(&kept, &partial).unwrap();
+        std::fs::write(dir.join(".fail-repair-copy"), "").unwrap();
+        let journal = Store::new(&paths).open(cwd, "copy").unwrap();
+        assert_eq!(journal.records.len(), 4);
+        drop(journal);
+        assert_eq!(std::fs::read(&file).unwrap(), broken);
+        assert_eq!(std::fs::read(&kept).unwrap(), partial);
+        // Room again: the copy is completed first, then the journal changes.
+        std::fs::remove_file(dir.join(".fail-repair-copy")).unwrap();
+        let journal = Store::new(&paths).open(cwd, "copy").unwrap();
+        assert_eq!(
+            journal.records.last().unwrap()["event"]["type"],
+            "journal_repaired"
+        );
+        drop(journal);
+        assert_eq!(std::fs::read(&kept).unwrap(), broken);
+        assert!(!std::fs::read_to_string(&file).unwrap().contains("stray"));
+        // No temporary copy is left behind.
+        let leftovers = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().contains(".tmp-"))
+            .count();
+        assert_eq!(leftovers, 0);
     }
 
     #[test]

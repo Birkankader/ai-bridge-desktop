@@ -86,6 +86,7 @@ import { EnvironmentRow } from './About/EnvironmentRow';
 import { UpdateVersionRow } from './About/UpdateVersionRow';
 import { CheckForUpdatesOnStartRow } from './About/CheckForUpdatesOnStartRow';
 import { UpdateChannelRow } from './About/UpdateChannelRow';
+import { KeepAwakeRow } from './About/KeepAwakeRow';
 import { CheckForUpdatesRow } from './About/CheckForUpdatesRow';
 import { AboutAppSection } from './About/AboutAppSection';
 import { PrivacySection } from './About/PrivacySection';
@@ -434,6 +435,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'retained-tasks', category: 'about', group: 'groups.diagnostics', kind: 'row', component: RetainedTasksRow,
     label: 'retention.title', description: 'retention.description',
     keywords: 'retention saklama worktree retained disk temizlik cleanup sil delete görev task dosya files blobs depolama storage' },
+  { id: 'keep-awake', category: 'about', group: 'groups.diagnostics', kind: 'row', component: KeepAwakeRow,
+    label: 'general.keepAwake.label', description: 'general.keepAwake.description',
+    keywords: 'uyku uyut uyanık sleep awake bekleme standby güç power enerji energy keepAwake' },
   { id: 'remote-access', category: 'about', group: 'groups.diagnostics', kind: 'row', component: RemoteAccessRow,
     label: 'remote.title', description: 'remote.description',
     keywords: 'remote access uzaktan erişim telefon phone device cihaz pairing eşleştirme tailscale network ağ port server sunucu' },

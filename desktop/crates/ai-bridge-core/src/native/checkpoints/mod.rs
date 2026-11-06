@@ -54,6 +54,26 @@ fn chat_name(dir: &Path) -> String {
         .unwrap_or_default();
     format!("\u{201c}{}\u{201d}", title.unwrap_or(id))
 }
+/// Every folder a chat is known to work in: its project folder, and each folder its readable
+/// checkpoint records and workspace snapshots name. Empty when none can be told.
+fn chat_roots(dir: &Path, mutations: &[Mutation], restores: &[Restore]) -> Vec<PathBuf> {
+    let project = std::fs::read(dir.join("metadata.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .and_then(|metadata| metadata["cwd"].as_str().map(PathBuf::from))
+        .filter(|cwd| !cwd.as_os_str().is_empty())
+        // The same spelling as the canonical roots a turn has.
+        .map(crate::native::sandbox::plain_canonical);
+    let mut roots: Vec<PathBuf> = project
+        .into_iter()
+        .chain(mutations.iter().map(|m| m.canonical_root.clone()))
+        .chain(restores.iter().flat_map(|r| r.roots.iter().cloned()))
+        .chain(workspace::recorded_roots(dir))
+        .collect();
+    roots.sort();
+    roots.dedup();
+    roots
+}
 /// The same folders, in whatever order the chat lists them.
 fn same_roots(a: &[PathBuf], b: &[PathBuf]) -> bool {
     a.len() == b.len() && a.iter().all(|root| b.contains(root))
@@ -297,6 +317,9 @@ pub(crate) struct RecordedChain {
     pub before: Option<Vec<u8>>,
     pub after: Option<Vec<u8>>,
     pub current: Option<Vec<u8>>,
+    /// A recorded change did not start where the one before it ended: something outside the ledger
+    /// wrote the file in between, and going back to `before` would also undo that write.
+    pub broken: bool,
 }
 type Inspection = (PathBuf, Vec<Value>, Vec<Mutation>, Vec<Restore>);
 impl Checkpoints {
@@ -422,13 +445,25 @@ impl Checkpoints {
                 if except == Some(dir.as_path()) {
                     continue;
                 }
-                let restores = read_manifests::<Restore>(&dir, "restores")?;
+                let (restores, unread_restores) =
+                    read_manifest_entries::<Restore>(&dir, "restores");
+                let (mutations, unread_mutations) =
+                    read_manifest_entries::<Mutation>(&dir, "mutations");
+                // A record that cannot be read may be an unfinished restore or an uncertain change.
+                // It holds up the folders its chat works in, and only those: one broken file must not
+                // stop every project. A chat whose folders cannot be told holds up everything.
+                if let Some(unread) = unread_restores.iter().chain(&unread_mutations).next() {
+                    let scope = chat_roots(&dir, &mutations, &restores);
+                    if scope.is_empty() || overlaps(roots, &scope) {
+                        return Err(format!("A checkpoint record of the chat {} cannot be read: {unread}. Native work in that chat's folders waits until the file is repaired or moved out of that folder.", chat_name(&dir)));
+                    }
+                }
                 for restore in &restores {
                     if !restore.terminal() && overlaps(roots, &restore.roots) {
                         return Err(format!("An unfinished file restore in the chat {} needs recovery before native work can continue. Open that chat to resolve it.", chat_name(&dir)));
                     }
                 }
-                for mutation in read_manifests::<Mutation>(&dir, "mutations")? {
+                for mutation in mutations {
                     if mutation.state == "prepared"
                         && overlaps(roots, std::slice::from_ref(&mutation.canonical_root))
                         && !restores
@@ -607,7 +642,9 @@ impl Checkpoints {
     }
     /// The exact bytes a run of recorded mutations left for one file: the first before, the last
     /// after, and what is on disk now. Only an unbroken, applied chain of native edits answers;
-    /// a file the agent never edited has no mutations and is not offered.
+    /// a file the agent never edited has no mutations and is not offered. A chain that something
+    /// outside the ledger broke is reported as `broken`, by the same continuity check a checkpoint
+    /// preview makes.
     pub(crate) fn recorded_chain(
         &self,
         runtime: &NativeRuntime,
@@ -616,7 +653,7 @@ impl Checkpoints {
         roots: &[PathBuf],
         path: &Path,
     ) -> Result<RecordedChain, String> {
-        let (dir, mutations, _) = self.ledger(runtime, cwd, session, roots)?;
+        let (dir, mutations, restores) = self.ledger(runtime, cwd, session, roots)?;
         let selected = mutations
             .iter()
             .filter(|m| m.state == "applied")
@@ -627,6 +664,20 @@ impl Checkpoints {
             return Err("The oldest edits of this file were pruned to bound the chat's size, so the bytes before the agent's edits are not kept.".into());
         }
         let last = selected.last().unwrap();
+        // Every write the ledger knows of, in order: the edits and what a restore left. Each must
+        // start where the one before it ended, as in `preview_with`.
+        let mut steps = selected
+            .iter()
+            .map(|m| (m.intent_seq, m.before.clone(), m.after.clone()))
+            .collect::<Vec<_>>();
+        steps.extend(
+            restore_steps(&restores, first.intent_seq)
+                .into_iter()
+                .filter(|step| step.1 == path)
+                .map(|(seq, _, before, after)| (seq, before, after)),
+        );
+        steps.sort_by_key(|step| step.0);
+        let broken = steps.windows(2).any(|pair| !pair[0].2.chain_eq(&pair[1].1));
         let before = first.before.bytes(&dir)?;
         let after = last.after.bytes(&dir)?;
         let current = match std::fs::symlink_metadata(path) {
@@ -642,6 +693,7 @@ impl Checkpoints {
             before,
             after,
             current,
+            broken,
         })
     }
     pub fn get(
@@ -772,27 +824,7 @@ impl Checkpoints {
             .filter(|m| m.state == "applied" && m.intent_seq >= turn)
             .map(|m| Ok((m.intent_seq, m.path()?, m.before.clone(), m.after.clone())))
             .collect::<Result<Vec<_>, String>>()?;
-        for restore in &restores {
-            if restore.journal_seq >= turn {
-                for f in restore.files.iter().filter(|f| !f.snapshot) {
-                    let endpoint = if restore.state == "completed" {
-                        f.applied_state.clone()
-                    } else if matches!(restore.state.as_str(), "cancelled" | "failed") {
-                        f.rollback_state.clone()
-                    } else {
-                        None
-                    };
-                    if let Some(endpoint) = endpoint {
-                        operations.push((
-                            restore.journal_seq + 1,
-                            f.path.clone(),
-                            f.original.clone(),
-                            endpoint,
-                        ));
-                    }
-                }
-            }
-        }
+        operations.extend(restore_steps(&restores, turn));
         operations.sort_by_key(|o| o.0);
         let mut folded: BTreeMap<PathBuf, (FileState, FileState)> = BTreeMap::new();
         let mut broken = std::collections::BTreeSet::new();
@@ -1331,6 +1363,30 @@ impl Checkpoints {
         }
         Ok(result)
     }
+}
+/// What each settled restore at or after `from` wrote to the files of the ledger, as (order, path,
+/// before, after): the links between edits a continuity check needs. A file a snapshot restored is
+/// left out, since the snapshots account for it.
+fn restore_steps(restores: &[Restore], from: u64) -> Vec<(u64, PathBuf, FileState, FileState)> {
+    let mut steps = vec![];
+    for restore in restores.iter().filter(|r| r.journal_seq >= from) {
+        for f in restore.files.iter().filter(|f| !f.snapshot) {
+            let endpoint = match restore.state.as_str() {
+                "completed" => f.applied_state.clone(),
+                "cancelled" | "failed" => f.rollback_state.clone(),
+                _ => None,
+            };
+            if let Some(endpoint) = endpoint {
+                steps.push((
+                    restore.journal_seq + 1,
+                    f.path.clone(),
+                    f.original.clone(),
+                    endpoint,
+                ));
+            }
+        }
+    }
+    steps
 }
 fn journal_seq(records: &[Value]) -> u64 {
     records.last().and_then(|r| r["seq"].as_u64()).unwrap_or(0)

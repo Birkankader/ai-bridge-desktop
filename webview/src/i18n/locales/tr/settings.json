@@ -429,6 +429,14 @@
       "description": "Yeni bir yerleşik sohbeti, ilk yanıttan sonra sağlayıcısına gönderilen kısa bir istekle adlandırır.",
       "globalOnly": "Tüm projeler için kaydedilir; Tüm projeler sekmesinden değiştirin."
     },
+    "keepAwake": {
+      "label": "Bilgisayarı uyanık tut",
+      "description": "Bilgisayarın kendiliğinden uykuya geçmesini engeller; ekran yine kapanabilir.",
+      "globalOnly": "Tüm projeler için kaydedilir; Tüm projeler sekmesinden değiştirin.",
+      "whileWorking": "Bir ajan çalışırken",
+      "whileOpen": "AI Bridge açıkken",
+      "off": "Hiçbir zaman"
+    },
     "computerUseFullControl": {
       "label": "Bilgisayarın tam kontrolü",
       "description": "Bilgisayar kullanımı her adımda onay istemeden çalışır; işlemleri senin adına yapar ve geri yükleme bunları geri alamaz.",

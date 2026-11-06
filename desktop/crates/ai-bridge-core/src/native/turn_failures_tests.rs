@@ -126,6 +126,59 @@ async fn a_disk_that_refuses_the_journal_holds_the_action_and_the_turn_goes_on_w
 }
 
 #[tokio::test]
+async fn a_turn_does_not_say_it_ended_while_what_it_said_waits_for_the_disk() {
+    let gateway = Gateway::new(vec![Reply::final_text("done")]).await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("journal-end");
+    let session = "journal-end";
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .store
+        .ensure_root(&cwd, session)
+        .unwrap();
+    let dir = rig.services.native.store.directory(&cwd, session).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    let marker = dir.join(".fail-journal-write");
+    std::fs::write(&marker, "").unwrap();
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "say done");
+    let running = tokio::spawn(async move { native.execute(request, "task").await });
+    tokio::time::timeout(Duration::from_secs(30), async {
+        while gateway.requests.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    wait_holding(&rig).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(
+        !events(&rig)
+            .iter()
+            .any(|event| event["event"]["type"] == "turn_ended"),
+        "the end is not said while the reply is only in memory"
+    );
+    assert!(rig.services.native.active(session));
+    std::fs::remove_file(&marker).unwrap();
+    tokio::time::timeout(Duration::from_secs(30), running)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    event_seqs_run_without_a_gap(&records);
+    assert_eq!(
+        records
+            .iter()
+            .filter(|record| record["event"]["type"] == "turn_ended")
+            .count(),
+        1
+    );
+    assert_eq!(journal_pushes(&rig).last().unwrap()["holding"], false);
+}
+
+#[tokio::test]
 async fn stop_while_the_disk_refuses_runs_nothing_and_the_records_come_back_at_the_next_open() {
     let gateway = Gateway::new(vec![Reply::tools(vec![(
         "write",
@@ -153,6 +206,11 @@ async fn stop_while_the_disk_refuses_runs_nothing_and_the_records_come_back_at_t
         .unwrap();
     assert!(result.is_err());
     assert!(!std::path::Path::new(&cwd).join("made.txt").exists());
+    // The line does not go away as if everything were saved: it says what the stop left held.
+    let last = journal_pushes(&rig).last().cloned().unwrap();
+    assert_eq!(last["holding"], true, "{last}");
+    assert_eq!(last["stopped"], true, "{last}");
+    assert!(last["records"].as_u64().unwrap() >= 1);
 
     tokio::time::timeout(Duration::from_secs(10), async {
         while !dir.join("journal.held.jsonl").exists() {

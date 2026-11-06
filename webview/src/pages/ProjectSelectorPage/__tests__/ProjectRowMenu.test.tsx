@@ -4,7 +4,11 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 vi.mock('@/i18n', () => ({
   useTranslation: () => ({
     t: (key: string, opts?: Record<string, unknown>) =>
-      opts && 'name' in opts ? `${key}:${String(opts.name)}` : key,
+      opts && 'name' in opts
+        ? `${key}:${String(opts.name)}`
+        : opts && 'count' in opts
+          ? `${key}:${opts.agent === undefined ? '' : String(opts.agent)}:${String(opts.count)}`
+          : key,
   }),
 }));
 
@@ -42,6 +46,7 @@ function renderMenu(overrides: Partial<React.ComponentProps<typeof ProjectRowMen
     currentDescription: '',
     path: '/Users/me/app',
     onDelete: vi.fn(),
+    onPreviewDelete: vi.fn().mockResolvedValue({ chats: [{ agent: 'claude', count: 2 }], kept: 0 }),
     onSaveMeta: vi.fn().mockResolvedValue(true),
     ...overrides,
   };
@@ -85,6 +90,7 @@ describe('ProjectRowMenu', () => {
           currentDescription=""
           path="/Users/me/app"
           onDelete={vi.fn()}
+          onPreviewDelete={vi.fn().mockResolvedValue(null)}
           onSaveMeta={vi.fn().mockResolvedValue(true)}
         />
         <button>elsewhere</button>
@@ -109,27 +115,62 @@ describe('ProjectRowMenu', () => {
   });
 
   describe('delete', () => {
-    it('asks for confirmation naming the project before deleting anything', () => {
+    it('asks for confirmation naming the project before deleting anything', async () => {
       const onDelete = vi.fn();
       renderMenu({ displayName: 'my-app', onDelete });
 
       openMenu();
       fireEvent.click(screen.getByRole('menuitem', { name: 'menu.delete' }));
 
-      expect(screen.getByRole('dialog')).toBeInTheDocument();
-      expect(screen.getByText('deleteConfirm.message:my-app')).toBeInTheDocument();
+      expect(await screen.findByRole('dialog')).toBeInTheDocument();
+      expect(screen.getByText(/deleteConfirm\.message:my-app/)).toBeInTheDocument();
       expect(onDelete).not.toHaveBeenCalled();
+    });
+
+    // The confirmation says which agents' chats go, and how many, before anything is deleted; and
+    // what stays in the same storage folders (another folder's chats, or ones of no known folder).
+    it('says which agents\' chats are deleted, how many, and how many stay', async () => {
+      const onPreviewDelete = vi.fn().mockResolvedValue({
+        chats: [{ agent: 'claude', count: 1 }, { agent: 'opencode', count: 3 }],
+        kept: 2,
+      });
+      renderMenu({ displayName: 'my-app', onPreviewDelete });
+
+      openMenu();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'menu.delete' }));
+
+      const text = (await screen.findByRole('dialog')).textContent ?? '';
+      expect(onPreviewDelete).toHaveBeenCalledOnce();
+      expect(text).toContain('deleteConfirm.chatsHeading');
+      expect(text).toContain('deleteConfirm.agentChats:Claude Code:1');
+      expect(text).toContain('deleteConfirm.agentChats:OpenCode:3');
+      expect(text).toContain('deleteConfirm.kept::2');
+    });
+
+    it('says when there are no chats, and when the count could not be read', async () => {
+      const { unmount } = renderMenu({ onPreviewDelete: vi.fn().mockResolvedValue({ chats: [], kept: 0 }) });
+      openMenu();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'menu.delete' }));
+      expect((await screen.findByRole('dialog')).textContent).toContain('deleteConfirm.noChats');
+      unmount();
+
+      renderMenu({ onPreviewDelete: vi.fn().mockResolvedValue(null) });
+      openMenu();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'menu.delete' }));
+      const text = (await screen.findByRole('dialog')).textContent ?? '';
+      expect(text).toContain('deleteConfirm.countUnknown');
+      expect(text).not.toContain('deleteConfirm.kept');
     });
 
     // The confirmation names what the user is actually looking at, which is
     // the alias once one is set — not the real folder name underneath it.
-    it('names the alias in the confirmation, not the real folder name', () => {
+    it('names the alias in the confirmation, not the real folder name', async () => {
       renderMenu({ displayName: 'My Cool App', realName: 'internal-tool-7' });
 
       openMenu();
       fireEvent.click(screen.getByRole('menuitem', { name: 'menu.delete' }));
 
-      expect(screen.getByText('deleteConfirm.message:My Cool App')).toBeInTheDocument();
+      expect(await screen.findByText(/deleteConfirm\.message:My Cool App/)).toBeInTheDocument();
     });
 
     it('closes the menu the moment delete is clicked, before the answer', () => {
@@ -147,7 +188,7 @@ describe('ProjectRowMenu', () => {
 
       openMenu();
       fireEvent.click(screen.getByRole('menuitem', { name: 'menu.delete' }));
-      fireEvent.click(screen.getByRole('button', { name: 'confirmDialog.cancel' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'confirmDialog.cancel' }));
 
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       expect(onDelete).not.toHaveBeenCalled();
@@ -159,7 +200,7 @@ describe('ProjectRowMenu', () => {
 
       openMenu();
       fireEvent.click(screen.getByRole('menuitem', { name: 'menu.delete' }));
-      fireEvent.click(screen.getByRole('button', { name: 'deleteConfirm.confirmLabel' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'deleteConfirm.confirmLabel' }));
 
       await waitFor(() => expect(onDelete).toHaveBeenCalled());
       await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('deleteDone'));
@@ -175,7 +216,7 @@ describe('ProjectRowMenu', () => {
 
       openMenu();
       fireEvent.click(screen.getByRole('menuitem', { name: 'menu.delete' }));
-      fireEvent.click(screen.getByRole('button', { name: 'deleteConfirm.confirmLabel' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'deleteConfirm.confirmLabel' }));
 
       await waitFor(() => expect(toastError).toHaveBeenCalledWith('deleteFailed'));
       expect(toastSuccess).not.toHaveBeenCalled();

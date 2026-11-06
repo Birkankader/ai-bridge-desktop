@@ -8,7 +8,7 @@ import { SendActionsContext, type SendActionsValue } from '../SendActionsContext
 import { SectionFoldContext, SectionKeyContext, type SectionFoldValue } from '../SectionFoldContext';
 import { useSendActions } from '../useSendActions';
 import { i18n } from '@/i18n';
-import { MessageType } from '@/shared';
+import { MessageType, engineCapabilitiesFor } from '@/shared';
 import { LoadedMessageType, MessageRole } from '@/dto/common';
 import type { LoadedMessageDto } from '@/types';
 
@@ -40,8 +40,8 @@ function menus(count = 1, key = 'send', fold: SectionFoldValue = { isCollapsed: 
   </SectionFoldContext.Provider>;
 }
 
-function LiveActions({ messages, children, openNative }: { messages: LoadedMessageDto[]; children: ReactNode; openNative?: (messageId: string, onUndone?: () => void) => void }) {
-  const value = useSendActions(messages, openNative);
+function LiveActions({ messages, children, openNative, supported }: { messages: LoadedMessageDto[]; children: ReactNode; openNative?: (messageId: string, onUndone?: () => void) => void; supported?: { fork: boolean; rewind: boolean } }) {
+  const value = useSendActions(messages, openNative, undefined, supported);
   return <SendActionsContext.Provider value={value}>{children}</SendActionsContext.Provider>;
 }
 
@@ -236,6 +236,18 @@ describe('SendActionMenu with real transcript actions', () => {
     await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.FORK_SESSION,
       { sessionId: 'session-a', sendUuid: 'recorded-send', workingDir: '/fixture' }));
     expect(session.addNewSession).toHaveBeenCalledWith('forked-session', 'Original session', { promptText: 'Original prompt' });
+  });
+
+  it('offers neither fork nor rewind for a runtime that can do neither (OpenCode, DeepSeek)', async () => {
+    const user = userEvent.setup();
+    const recorded = prompt({ cliUuid: 'recorded-send', canRewind: true });
+    const supported = engineCapabilitiesFor('opencode', { fork: true, rewind: true });
+    render(<LiveActions messages={[recorded, snapshot('recorded-send')]} supported={{ fork: supported.fork, rewind: supported.rewind }}>{menus(1, 'msg-local')}</LiveActions>);
+    await user.click(screen.getByRole('button', { name: menuLabel }));
+    expect(screen.getByRole('menuitem', { name: label('collapseReply') })).toBeVisible();
+    expect(screen.queryByRole('menuitem', { name: forkLabel })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: rewindLabel })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: combinedLabel })).not.toBeInTheDocument();
   });
 
   it('offers rewind for an empty-backup checkpoint and removes it when history changes', async () => {

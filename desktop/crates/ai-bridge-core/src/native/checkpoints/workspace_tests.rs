@@ -462,6 +462,90 @@ async fn pruning_keeps_the_newest_turns_restores_them_and_says_so() {
     assert_eq!(chat.read("counter.txt"), b"turn 1");
 }
 
+/// Pruning read the records it could and took a tree only an unread record named for unused, so a
+/// kept turn lost the objects of a file only its snapshot held. A pass with an unread record now
+/// removes nothing, and once the record reads again that file is restored.
+#[tokio::test]
+async fn pruning_removes_nothing_while_a_kept_snapshots_record_cannot_be_read() {
+    let mut chat = Fixture::repository();
+    for turn in 0..2 {
+        chat.turn("run_command", move |root| {
+            std::fs::write(root.join("counter.txt"), format!("turn {turn}")).unwrap();
+        })
+        .await;
+    }
+    chat.turn("run_command", |root| {
+        std::fs::write(root.join("only.txt"), "bytes only the snapshots hold").unwrap();
+    })
+    .await;
+    let removing = chat
+        .turn("run_command", |root| {
+            std::fs::remove_file(root.join("only.txt")).unwrap();
+        })
+        .await;
+    let dir = chat.dir();
+    // The opening snapshot of the newest turn, the one its restore reads `only.txt` from.
+    let opening = read_snapshots(&dir)
+        .iter()
+        .map(|snapshot| serde_json::to_value(snapshot).unwrap())
+        .find(|snapshot| snapshot["runId"] == removing && snapshot["phase"] == "before")
+        .unwrap();
+    let record = dir
+        .join("checkpoints/snapshots")
+        .join(format!("{}.json", opening["snapshotId"].as_str().unwrap()));
+    let away = dir.join("checkpoints/opening.away");
+    std::fs::rename(&record, &away).unwrap();
+    // Something that is there and cannot be read as a file, for one pass.
+    std::fs::create_dir(&record).unwrap();
+    let unread_pass = prune_for_test(&dir, &chat.roots, 3, 1).await;
+    std::fs::remove_dir(&record).unwrap();
+    std::fs::rename(&away, &record).unwrap();
+
+    // Read again, the next pass prunes as usual and keeps what the newest turn needs.
+    let read_pass = prune_for_test(&dir, &chat.roots, 3, 1).await;
+    let preview = chat.preview(&removing).await;
+    assert_eq!(preview["canRestore"], true, "{preview}");
+    assert_eq!(listed(&preview), ["only.txt"]);
+    assert_eq!(chat.restore(&preview).await["status"], "completed");
+    assert_eq!(chat.read("only.txt"), b"bytes only the snapshots hold");
+    assert!(
+        unread_pass.is_none(),
+        "nothing is pruned while a record cannot be read: {unread_pass:?}"
+    );
+    let event = read_pass.unwrap();
+    assert_eq!(event["runs"].as_array().unwrap().len(), 3, "{event}");
+
+    // Bytes that are no record never read again: they are set aside, kept, and the pass after
+    // that prunes without them.
+    let mut chat = Fixture::repository();
+    let first = chat
+        .turn("run_command", |root| {
+            std::fs::write(root.join("counter.txt"), "first").unwrap();
+        })
+        .await;
+    chat.turn("run_command", |root| {
+        std::fs::write(root.join("counter.txt"), "second").unwrap();
+    })
+    .await;
+    let dir = chat.dir();
+    let closing = read_snapshots(&dir)
+        .iter()
+        .map(|snapshot| serde_json::to_value(snapshot).unwrap())
+        .find(|snapshot| snapshot["runId"] == first && snapshot["phase"] == "after")
+        .unwrap();
+    let record = dir
+        .join("checkpoints/snapshots")
+        .join(format!("{}.json", closing["snapshotId"].as_str().unwrap()));
+    std::fs::write(&record, b"{\"schemaVersion\":1,").unwrap();
+    assert!(prune_for_test(&dir, &chat.roots, 1, 1).await.is_none());
+    let mut aside = record.clone().into_os_string();
+    aside.push(".bad");
+    assert_eq!(std::fs::read(&aside).unwrap(), b"{\"schemaVersion\":1,");
+    assert!(!record.exists());
+    let event = prune_for_test(&dir, &chat.roots, 1, 1).await.unwrap();
+    assert_eq!(event["runs"], json!([first]));
+}
+
 #[tokio::test]
 async fn deleting_the_chat_folder_removes_the_read_only_objects_too() {
     let mut chat = Fixture::repository();

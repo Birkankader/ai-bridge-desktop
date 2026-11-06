@@ -4,8 +4,12 @@ use crate::native::{provider, store};
 use crate::tasks::{Outcome, TurnRequest, Work};
 
 fn seed(rig: &TestRig, cwd: &str, session: &str, count: usize) {
+    seed_from(rig, cwd, session, 0, count);
+}
+/// More turns after earlier ones, each with a run id of its own.
+fn seed_from(rig: &TestRig, cwd: &str, session: &str, first: usize, count: usize) {
     let mut j = rig.services.native.store.open(cwd, session).unwrap();
-    for n in 0..count {
+    for n in first..first + count {
         let run = format!("historical-{n}");
         j.append(&run,json!({"type":"turn_started","content":format!("user-{n}: {}", "details ".repeat(250))}),None).unwrap();
         j.append(&run,json!({"type":"provider_message","message":{"role":"assistant","content":format!("answer-{n}"),"unknown_message_field":{"keep":true}}}),Some(json!({"raw":{"unknown_original":{"list":[1,2,3]}}}))).unwrap();
@@ -918,4 +922,260 @@ async fn native_compaction_active_identity_cannot_be_read_retried_or_cancelled_f
         .limiter()
         .release("blocker", Outcome::Completed, Some(&blocker.id));
     assert!(gateway.requests.lock().unwrap().is_empty());
+}
+
+fn journal_pushes(rig: &TestRig) -> Vec<Value> {
+    rig.sink
+        .sent_to("native-window")
+        .into_iter()
+        .filter(|sent| sent.kind == crate::protocol::MessageType::NATIVE_JOURNAL_STATUS.as_str())
+        .filter_map(|sent| sent.payload)
+        .collect()
+}
+fn operation_status(rig: &TestRig, cwd: &str, session: &str) -> Value {
+    rig.services
+        .native
+        .compaction
+        .state(&rig.services.native, cwd, session, &roots(cwd))
+        .unwrap()["operation"]["status"]
+        .clone()
+}
+
+#[tokio::test]
+async fn native_compaction_sends_its_request_only_once_the_journal_is_on_disk_and_only_once() {
+    let gateway = Gateway::new(vec![Reply::final_text("Goal: the summary.")]).await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("compact-disk-first");
+    let session = "compact-disk-first";
+    configure(&rig, &gateway, session, &cwd);
+    seed(&rig, &cwd, session, 5);
+    let marker = rig
+        .services
+        .native
+        .store
+        .directory(&cwd, session)
+        .unwrap()
+        .join(".fail-journal-write");
+    let p = preview(&rig, &cwd, session);
+    let id = p["previewId"].as_str().unwrap();
+    std::fs::write(&marker, "").unwrap();
+    start(&rig, &cwd, session, id);
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert!(
+        gateway.requests.lock().unwrap().is_empty(),
+        "no summary request while `compaction_started` is only in memory"
+    );
+    assert_eq!(operation_status(&rig, &cwd, session), "running");
+    assert!(journal_pushes(&rig)
+        .iter()
+        .any(|push| push["holding"] == true));
+    std::fs::remove_file(&marker).unwrap();
+    assert_eq!(
+        terminal(&rig, &cwd, session).await["operation"]["status"],
+        "completed"
+    );
+    assert_eq!(gateway.requests.lock().unwrap().len(), 1);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert_eq!(
+        records
+            .iter()
+            .filter(|r| r["event"]["type"] == "compaction_committed")
+            .count(),
+        1
+    );
+    assert_eq!(journal_pushes(&rig).last().unwrap()["holding"], false);
+}
+
+#[tokio::test]
+async fn native_compaction_is_not_completed_while_its_commit_waits_for_the_disk() {
+    let gateway = Gateway::new(vec![
+        Reply::final_text("Goal: first summary."),
+        Reply::final_text("Goal: second summary."),
+    ])
+    .await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("compact-disk-commit");
+    let session = "compact-disk-commit";
+    configure(&rig, &gateway, session, &cwd);
+    seed(&rig, &cwd, session, 5);
+    let dir = rig.services.native.store.directory(&cwd, session).unwrap();
+    let marker = dir.join(".fail-journal-write");
+
+    // The disk refuses the commit and comes back: completed once, after it is saved.
+    let (ready, seen) = tokio::sync::oneshot::channel();
+    let (resume, paused) = tokio::sync::oneshot::channel();
+    *rig.services.native.compaction.before_commit.lock().unwrap() = Some((ready, paused));
+    let p = preview(&rig, &cwd, session);
+    let id = p["previewId"].as_str().unwrap().to_owned();
+    start(&rig, &cwd, session, &id);
+    tokio::time::timeout(Duration::from_secs(10), seen)
+        .await
+        .unwrap()
+        .unwrap();
+    std::fs::write(&marker, "").unwrap();
+    let _ = resume.send(());
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!(operation_status(&rig, &cwd, session), "running");
+    std::fs::remove_file(&marker).unwrap();
+    assert_eq!(
+        terminal(&rig, &cwd, session).await["operation"]["status"],
+        "completed"
+    );
+
+    // Stopped while the commit waits: the summary stays, and what is held is said.
+    seed_from(&rig, &cwd, session, 5, 3);
+    let (ready, seen) = tokio::sync::oneshot::channel();
+    let (resume, paused) = tokio::sync::oneshot::channel();
+    *rig.services.native.compaction.before_commit.lock().unwrap() = Some((ready, paused));
+    let p = preview(&rig, &cwd, session);
+    let id = p["previewId"].as_str().unwrap().to_owned();
+    start(&rig, &cwd, session, &id);
+    tokio::time::timeout(Duration::from_secs(10), seen)
+        .await
+        .unwrap()
+        .unwrap();
+    std::fs::write(&marker, "").unwrap();
+    let _ = resume.send(());
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!(operation_status(&rig, &cwd, session), "running");
+    let cancelled = rig
+        .services
+        .native
+        .compaction
+        .cancel(&rig.services.native, &cwd, session, &id)
+        .unwrap();
+    assert_eq!(cancelled["status"], "running");
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while !journal_pushes(&rig)
+            .last()
+            .is_some_and(|push| push["stopped"] == true)
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the held records stay on the journal line after the stop");
+    let last = journal_pushes(&rig).last().cloned().unwrap();
+    assert_eq!(last["holding"], true);
+    assert!(last["records"].as_u64().unwrap() >= 1);
+    tokio::time::timeout(Duration::from_secs(20), async {
+        while matches!(
+            operation_status(&rig, &cwd, session).as_str(),
+            Some("queued" | "running")
+        ) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !dir.join("journal.held.jsonl").exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the held commit went to its own file when the journal closed");
+    // The disk works again: the next open takes the held commit back, once.
+    std::fs::remove_file(&marker).unwrap();
+    drop(rig.services.native.store.open(&cwd, session).unwrap());
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert_eq!(
+        records
+            .iter()
+            .filter(|r| r["event"]["type"] == "compaction_committed")
+            .count(),
+        2
+    );
+    assert_eq!(operation_status(&rig, &cwd, session), "completed");
+    assert_eq!(gateway.requests.lock().unwrap().len(), 2);
+}
+
+/// The check a turn makes of a long chat goes on from where the last one stopped. Fed a chat's records
+/// one at a time the way a journal keeps them in memory (a streaming record replaced by the next), with
+/// two compactions on the way, it gives the answer a check of all of them gives; a broken record fails
+/// it as it fails the whole check, and the check after that reads everything again.
+#[tokio::test]
+async fn native_validation_going_on_from_the_last_check_agrees_with_a_check_of_everything() {
+    use crate::native::compaction::context;
+    let gateway = Gateway::new(vec![
+        Reply::final_text("Goal: first summary"),
+        Reply::final_text("Goal: successor summary"),
+    ])
+    .await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("compact-going-on");
+    let session = "compact-going-on";
+    configure(&rig, &gateway, session, &cwd);
+    seed(&rig, &cwd, session, 5);
+    let first = preview(&rig, &cwd, session);
+    start(&rig, &cwd, session, first["previewId"].as_str().unwrap());
+    assert_eq!(
+        terminal(&rig, &cwd, session).await["operation"]["status"],
+        "completed"
+    );
+    seed_from(&rig, &cwd, session, 5, 2);
+    let second = preview(&rig, &cwd, session);
+    start(&rig, &cwd, session, second["previewId"].as_str().unwrap());
+    assert_eq!(
+        terminal(&rig, &cwd, session).await["operation"]["status"],
+        "completed"
+    );
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let replaces = |record: &Value| {
+        matches!(
+            record["event"]["type"].as_str(),
+            Some(
+                "provider_frame"
+                    | "text_delta"
+                    | "reasoning_delta"
+                    | "tool_output_delta"
+                    | "provider_retry"
+                    | "provider_anomaly"
+            )
+        )
+    };
+    assert!(records
+        .windows(2)
+        .any(|pair| replaces(&pair[0]) && replaces(&pair[1])));
+    assert_eq!(
+        records
+            .iter()
+            .filter(|record| record["event"]["type"] == "compaction_committed")
+            .count(),
+        2
+    );
+
+    let mut memory: Vec<Value> = Vec::new();
+    let mut digested = context::Digested::default();
+    let mut whole = None;
+    for record in records {
+        if replaces(&record) && memory.last().is_some_and(replaces) {
+            *memory.last_mut().unwrap() = record;
+        } else {
+            memory.push(record);
+        }
+        let all = context::validate(&memory, Some(session)).unwrap();
+        let going_on = context::validate_digested(&memory, Some(session), &mut digested).unwrap();
+        assert_eq!(
+            (&going_on.id, going_on.cut, &going_on.text),
+            (&all.id, all.cut, &all.text)
+        );
+        whole = Some(all);
+    }
+    let whole = whole.unwrap();
+    assert!(whole.text.contains("successor summary"));
+
+    let mut broken = memory.clone();
+    let mut bad = broken.last().unwrap().clone();
+    bad["seq"] = json!(bad["seq"].as_u64().unwrap() + 1);
+    bad["runId"] = json!("never-started");
+    bad["event"] = json!({"type":"turn_ended","status":"completed"});
+    broken.push(bad);
+    assert!(context::validate(&broken, Some(session)).is_err());
+    assert!(context::validate_digested(&broken, Some(session), &mut digested).is_err());
+    let again = context::validate_digested(&memory, Some(session), &mut digested).unwrap();
+    assert_eq!(
+        (&again.id, again.cut, &again.text),
+        (&whole.id, whole.cut, &whole.text)
+    );
 }

@@ -2,6 +2,7 @@ import { KeyboardEvent, MouseEvent, useEffect, useRef } from 'react';
 import { ChatBubbleLeftIcon } from '@heroicons/react/24/outline';
 import { MarqueeText } from './MarqueeText';
 import { ProjectRowMenu } from './ProjectRowMenu';
+import type { ProjectDeletionPreview } from './projectDeletion';
 import { projectBadgeStyle, projectInitials } from './projectBadge';
 import { Tooltip } from '@/components/Tooltip';
 import { abbreviateHomeDir } from '@/shared';
@@ -24,6 +25,8 @@ interface Props {
   onToggleFavorite: () => void;
   /** Deletes the project's session records; resolves to whether it succeeded. */
   onDelete: () => Promise<boolean>;
+  /** What a delete would remove; null when it could not be counted. */
+  onPreviewDelete: () => Promise<ProjectDeletionPreview | null>;
   /** Sets (or clears) the alias/description; resolves to whether it saved. */
   onSaveMeta: (fields: { name: string; description: string }) => Promise<boolean>;
 }
@@ -41,6 +44,7 @@ export function ProjectRow(props: Props) {
     onSelect,
     onToggleFavorite,
     onDelete,
+    onPreviewDelete,
     onSaveMeta,
   } = props;
   const { t } = useTranslation('projectSelector');
@@ -171,6 +175,7 @@ export function ProjectRow(props: Props) {
         currentName={alias ?? ''}
         currentDescription={description ?? ''}
         path={path}
+        onPreviewDelete={onPreviewDelete}
         onDelete={onDelete}
         onSaveMeta={onSaveMeta}
       />

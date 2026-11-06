@@ -207,6 +207,7 @@
     "signInNeeded": "در انتظار ورود دوبارهٔ شما به این ارائه‌دهنده از تنظیمات. پس از ورود، نوبت از همین‌جا ادامه می‌یابد.",
     "contextTrimmed": "پنجرهٔ زمینه پر است و خلاصه نشد، پس این نوبت نتیجه‌های طولانی ابزارها را کوتاه‌شده می‌فرستد. گفتگو آن‌ها را کامل نگه می‌دارد.",
     "journalRepaired": "تاریخچهٔ این گفتگو تعمیر شد: نسخه‌ای قدیمی‌تر از AI Bridge رکوردهایی را با شماره‌هایی که از قبل استفاده شده بود ذخیره کرده بود و گفتگو باز نمی‌شد. رکوردهای کنار گذاشته‌شده: {{count}}. تاریخچه به همان شکل قبلی در پوشهٔ گفتگو با نام {{file}} نگه داشته شده است.",
+    "heldRecordsKept": "رکوردهایی که اجرای قبلی این گفتگو نتوانسته بود ذخیره کند کنار گذاشته شده بودند و بخشی از آن فایل خوانده نشد یا ادامهٔ گفتگو نبود. رکوردهای بازگردانده‌شده: {{count}}. فایل به همان شکل قبلی در پوشهٔ گفتگو با نام {{file}} نگه داشته شده است.",
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
@@ -460,6 +461,7 @@
     "hint": "برنامه از تنظیمات پیش‌فرض استفاده می‌کند و این فایل را بازنویسی نخواهد کرد. آن را اصلاح یا حذف کنید و سپس بارگذاری مجدد کنید."
   },
   "journalHeld": "دیسک دفتر این گفتگو را نمی‌پذیرد ({{message}}). {{records}} رکورد در حافظه منتظر است و گفتگو ادامه دارد؛ وقتی دیسک دوباره کار کند ذخیره می‌شوند.",
+  "journalHeldStopped": "این گفتگو در حالی متوقف شد که دیسک دفتر آن را نمی‌پذیرفت ({{message}}). {{records}} رکورد هنوز ذخیره نشده است؛ در فایلی جداگانه نگه داشته می‌شوند و با باز شدن دوبارهٔ گفتگو برمی‌گردند.",
   "inputBanner": {
     "close": "بستن"
   },
@@ -692,7 +694,7 @@
       "sent": "ارسال شد",
       "notSent": "ارسال نشد",
       "missed": "از دست رفت (برنامه بسته بود یا رایانه در حالت خواب بود)",
-      "noWindow": "هیچ پنجره‌ای باز نبود"
+      "noWindow": "پوشهٔ گفتگو مشخص نبود"
     },
     "runNowFailed": "ارسال فوری ممکن نشد: {{error}}",
     "pauseFailed": "توقف یا ازسرگیری ممکن نشد: {{error}}",

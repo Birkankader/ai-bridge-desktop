@@ -368,6 +368,10 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       upsert(`native-journal-repaired:${envelope.seq}`, LoadedMessageType.System,
         i18n.t('native.journalRepaired', { ns: 'chat', count: event.leftOut, file: event.keptAs }));
       break;
+    case 'held_records_kept':
+      upsert(`native-held-records-kept:${envelope.seq}`, LoadedMessageType.System,
+        i18n.t('native.heldRecordsKept', { ns: 'chat', count: event.takenBack, file: event.keptAs }));
+      break;
     case 'tool_intent': {
       const preview = event.preview && typeof event.preview === 'object' ? event.preview as Record<string, unknown> : undefined;
       upsertTool(event.toolCallId, tool => ({

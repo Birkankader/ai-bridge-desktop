@@ -327,6 +327,14 @@ impl Handler {
             guard.done = true;
             return Err(Failure::refused(message));
         }
+        // The provider is asked only once the approval is on disk, like any other request this
+        // turn sends.
+        if !super::super::journal_saved(&self.run, &self.journal).await {
+            let message = "The turn was stopped while the journal waited for the disk; the sampling request was not sent.";
+            let _ = self.record(request, "cancelled", "", &Value::Null, None, Some(message));
+            guard.done = true;
+            return Err(Failure::refused(message));
+        }
         let provider_request_id = Arc::new(Mutex::new(String::new()));
         let usage = Arc::new(Mutex::new(Value::Null));
         let seen_id = Arc::clone(&provider_request_id);
@@ -393,6 +401,20 @@ impl Handler {
             .map_err(Failure::refused);
         guard.done = true;
         recorded?;
+        // The server is given the text only once the record of it is on disk. Stopped before that,
+        // the server gets an error and a second record says the text was not delivered.
+        if !super::super::journal_saved(&self.run, &self.journal).await {
+            let message = "The turn was stopped while the journal waited for the disk; the sampling text was not delivered to the server.";
+            let _ = self.record(
+                request,
+                "cancelled",
+                &request_id,
+                &usage,
+                None,
+                Some(message),
+            );
+            return Err(Failure::refused(message));
+        }
         Ok(text)
     }
 }

@@ -56,11 +56,16 @@ pub struct Patch {
     /// it a one-off message (then `send_at` is its time). `None` leaves it as it is. Read by the
     /// scheduler, like `paused`.
     pub repeat: Option<Option<Value>>,
+    /// The permission mode the message is sent in from now on (the window's, when it was edited).
+    pub input_mode: Option<String>,
 }
 
 impl Patch {
-    /// Put `message` and `sendAt` into an entry.
+    /// Put `message`, `sendAt` and `inputMode` into an entry.
     pub(super) fn apply_fields(&self, object: &mut Map<String, Value>) {
+        if let Some(mode) = &self.input_mode {
+            object.insert("inputMode".into(), mode.clone().into());
+        }
         if let Some(message) = &self.message {
             object.insert("message".into(), message.clone().into());
         }

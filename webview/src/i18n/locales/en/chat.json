@@ -207,6 +207,7 @@
     "signInNeeded": "Waiting for you to sign in to this provider again in Settings. The turn goes on from here after the sign-in.",
     "contextTrimmed": "The context window is full and could not be summarized, so this turn sends long tool results shortened. The chat keeps them whole.",
     "journalRepaired": "This chat's history was repaired: an older version of AI Bridge had saved records under numbers already in use, which kept the chat from opening. Records left out: {{count}}. The history as it was is kept in the chat's folder as {{file}}.",
+    "heldRecordsKept": "Some records an earlier run of this chat could not save were set aside, and part of that file could not be read or did not continue the chat. Records taken back: {{count}}. The file as it was is kept in the chat's folder as {{file}}.",
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
@@ -457,6 +458,7 @@
     "hint": "The app is using default settings and will not overwrite this file. Fix or remove it, then reload."
   },
   "journalHeld": "The disk is refusing this chat's journal ({{message}}). {{records}} records wait in memory and the chat goes on; they are saved when the disk works again.",
+  "journalHeldStopped": "This chat stopped while the disk was refusing its journal ({{message}}). {{records}} records were not saved yet; they are kept in a file of their own and come back when the chat is opened again.",
   "inputBanner": {
     "close": "Close"
   },
@@ -685,7 +687,7 @@
       "sent": "sent",
       "notSent": "not sent",
       "missed": "missed (the app was closed or asleep)",
-      "noWindow": "no window was open"
+      "noWindow": "the chat's folder was not known"
     },
     "runNowFailed": "Could not send it now: {{error}}",
     "pauseFailed": "Could not pause or resume it: {{error}}",

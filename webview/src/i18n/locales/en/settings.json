@@ -429,6 +429,14 @@
       "description": "Names a new built-in chat with one short request to its provider, after the first reply.",
       "globalOnly": "Saved for all projects; change it under All projects."
     },
+    "keepAwake": {
+      "label": "Keep the computer awake",
+      "description": "Stops the computer from going to sleep on its own; the display may still turn off.",
+      "globalOnly": "Saved for all projects; change it under All projects.",
+      "whileWorking": "While an agent works",
+      "whileOpen": "While AI Bridge is open",
+      "off": "Never"
+    },
     "computerUseFullControl": {
       "label": "Full control of the computer",
       "description": "Computer use runs without asking before each action; it acts as you and a restore cannot undo it.",

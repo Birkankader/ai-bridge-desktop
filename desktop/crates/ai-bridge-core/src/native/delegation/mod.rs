@@ -21,7 +21,7 @@ use std::{
     },
     time::{Duration, Instant},
 };
-pub use validation::validate;
+pub use validation::{validate, Check};
 
 pub const CHILD_CONTEXT: usize = 2 * 1024 * 1024;
 pub const GROUP_CONTEXT: usize = MAX_SAFE_USAGE as usize;
@@ -273,10 +273,12 @@ fn deadline(seconds: u64) -> String {
     crate::time::iso_from_millis(crate::time::now_millis() + seconds as i64 * 1000)
 }
 pub const MAX_SAFE_USAGE: u64 = 9_007_199_254_740_991;
-fn usage(records: &[Value], run: &str) -> Value {
+/// The records this reads, for a journal's index by kind.
+const USAGE_KINDS: &[&str] = &["provider_request", "usage"];
+fn usage<'a>(records: impl IntoIterator<Item = &'a Value>, run: &str) -> Value {
     let mut requests: std::collections::BTreeMap<String, (Option<u64>, Option<u64>)> =
         std::collections::BTreeMap::new();
-    for record in records.iter().filter(|r| r["runId"] == run) {
+    for record in records.into_iter().filter(|r| r["runId"] == run) {
         let event = &record["event"];
         if let Some(id) = event["requestId"].as_str() {
             if event["type"] == "provider_request" {
@@ -484,7 +486,7 @@ impl Group {
     fn emit_locked(&self, state: &mut State, mut event: Value) -> Result<(), String> {
         let runtime = self.runtime()?;
         let mut journal = lock(&self.journal);
-        state.group["parentUsage"] = usage(&journal.records, &self.root_run);
+        state.group["parentUsage"] = usage(journal.of_kinds(USAGE_KINDS), &self.root_run);
         let mut totals = empty_usage();
         for task in state.group["tasks"].as_array().unwrap() {
             merge_usage(&mut totals, &task["usage"]);
@@ -1391,7 +1393,8 @@ impl Group {
         let mut state = lock(&self.state);
         state.closed = true;
         state.group["status"] = json!(status);
-        state.group["parentUsage"] = usage(&lock(&self.journal).records, &self.root_run);
+        state.group["parentUsage"] =
+            usage(lock(&self.journal).of_kinds(USAGE_KINDS), &self.root_run);
         self.emit_locked(&mut state, json!({"type":"delegation_finished","group":{}}))
     }
     fn finish_child(&self, child: &Child, result: Result<(), String>) {

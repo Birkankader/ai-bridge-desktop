@@ -2009,6 +2009,169 @@ async fn a_denied_mcp_resource_read_never_reaches_the_server() {
         .iter()
         .all(|r| r["event"]["type"] != "mcp_uncertain"));
 }
+
+fn refuse_the_journal(rig: &TestRig, cwd: &str, session: &str) -> std::path::PathBuf {
+    let marker = rig
+        .services
+        .native
+        .store
+        .directory(cwd, session)
+        .unwrap()
+        .join(".fail-journal-write");
+    std::fs::write(&marker, "").unwrap();
+    marker
+}
+
+#[tokio::test]
+async fn an_mcp_resource_read_waits_for_the_disk_and_is_sent_once_when_it_works() {
+    use super::mcp::tests::{create, enable, Mock};
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-mcp-resource-disk");
+    let session = "native-mcp-resource-disk".to_string();
+    let mcp = Mock::new("resources").await;
+    let s = create(&rig.services.native.mcp, &mcp.url);
+    enable(&rig.services.native.mcp, &s);
+    let server_id = s["id"].as_str().unwrap().to_owned();
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "read-resource",
+            "read_mcp_resource",
+            json!({"serverId": server_id, "uri": "fixture://a"}),
+        )]),
+        Reply::final_text("Read it"),
+    ])
+    .await;
+    configure(&rig, &gateway, &session, &cwd);
+    let native = rig.services.native.clone();
+    let request = turn(&session, &cwd, "Read the resource");
+    let running = tokio::spawn(async move { native.execute(request, "resource-disk").await });
+    let permission = wait_event(&rig, "permission_requested").await;
+    let marker = refuse_the_journal(&rig, &cwd, &session);
+    answer(&rig.services.native, &permission, true).unwrap();
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!(
+        mcp.resource_calls(),
+        0,
+        "the server hears of the read only once its intent is on disk"
+    );
+    assert!(rig.services.native.active(&session));
+    std::fs::remove_file(&marker).unwrap();
+    tokio::time::timeout(Duration::from_secs(30), running)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    assert_eq!(mcp.resource_calls(), 1);
+    let records = rig.services.native.store.read(&cwd, &session).unwrap();
+    let reads: Vec<_> = records
+        .iter()
+        .filter(|r| {
+            r["event"]["type"] == "tool_result" && r["event"]["name"] == "read_mcp_resource"
+        })
+        .collect();
+    assert_eq!(reads.len(), 1);
+    assert_eq!(reads[0]["event"]["outcome"], "completed");
+}
+
+#[tokio::test]
+async fn an_mcp_resource_read_stopped_while_the_disk_refuses_never_reaches_the_server() {
+    use super::mcp::tests::{create, enable, Mock};
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-mcp-resource-disk-stop");
+    let session = "native-mcp-resource-disk-stop".to_string();
+    let mcp = Mock::new("resources").await;
+    let s = create(&rig.services.native.mcp, &mcp.url);
+    enable(&rig.services.native.mcp, &s);
+    let server_id = s["id"].as_str().unwrap().to_owned();
+    let gateway = Gateway::new(vec![Reply::tools(vec![(
+        "read-resource",
+        "read_mcp_resource",
+        json!({"serverId": server_id, "uri": "fixture://a"}),
+    )])])
+    .await;
+    configure(&rig, &gateway, &session, &cwd);
+    let native = rig.services.native.clone();
+    let request = turn(&session, &cwd, "Read the resource");
+    let running = tokio::spawn(async move { native.execute(request, "resource-disk-stop").await });
+    let permission = wait_event(&rig, "permission_requested").await;
+    let marker = refuse_the_journal(&rig, &cwd, &session);
+    answer(&rig.services.native, &permission, true).unwrap();
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(rig.services.native.stop(&session));
+    assert!(tokio::time::timeout(Duration::from_secs(30), running)
+        .await
+        .unwrap()
+        .unwrap()
+        .is_err());
+    assert_eq!(mcp.resource_calls(), 0);
+    let dir = rig.services.native.store.directory(&cwd, &session).unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !dir.join("journal.held.jsonl").exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("what was held went to its own file");
+    std::fs::remove_file(&marker).unwrap();
+    drop(rig.services.native.store.open(&cwd, &session).unwrap());
+    let records = rig.services.native.store.read(&cwd, &session).unwrap();
+    let read = records
+        .iter()
+        .find(|r| r["event"]["type"] == "tool_result" && r["event"]["name"] == "read_mcp_resource")
+        .unwrap();
+    assert_eq!(read["event"]["outcome"], "not_started");
+    assert_eq!(mcp.resource_calls(), 0);
+}
+
+#[tokio::test]
+async fn mcp_sampling_waits_for_the_disk_before_the_provider_and_answers_the_server_once() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-mcp-sampling-disk");
+    let session = "native-mcp-sampling-disk";
+    let (installed, _, name) = install_sampling_server(&rig, "normal").await;
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("sample-1", &name, json!({}))]),
+        Reply::final_text("sampled-ok"),
+        Reply::final_text("done"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "Use the sampling tool");
+    let running = tokio::spawn(async move { native.execute(request, "mcp-sampling-disk").await });
+    let tool = wait_named_permission(&rig, &name).await;
+    answer(&rig.services.native, &tool, true).unwrap();
+    let sampling = wait_named_permission(&rig, "mcp_sampling").await;
+    let marker = refuse_the_journal(&rig, &cwd, session);
+    answer(&rig.services.native, &sampling, true).unwrap();
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!(
+        gateway.requests.lock().unwrap().len(),
+        1,
+        "no sampling request while its approval is only in memory"
+    );
+    assert!(!installed.path().join("sampling-result").exists());
+    std::fs::remove_file(&marker).unwrap();
+    assert_eq!(
+        wait_text(&installed.path().join("sampling-result")).await,
+        "sampled-ok"
+    );
+    tokio::time::timeout(Duration::from_secs(30), running)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    let requests = gateway.requests.lock().unwrap();
+    assert_eq!(requests.len(), 3);
+    drop(requests);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let sampled: Vec<_> = records
+        .iter()
+        .filter(|record| record["event"]["type"] == "mcp_sampling")
+        .collect();
+    assert_eq!(sampled.len(), 1);
+    assert_eq!(sampled[0]["event"]["outcome"], "completed");
+}
 async fn wait_named_permission(rig: &TestRig, name: &str) -> Value {
     tokio::time::timeout(Duration::from_secs(20), async {
         loop {

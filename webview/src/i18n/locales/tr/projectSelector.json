@@ -31,7 +31,14 @@
   "editFailed": "Proje güncellenemedi",
   "deleteConfirm": {
     "title": "Projeyi sil",
-    "message": "\"{{name}}\" projesinin ~/.claude/projects altındaki oturum kayıtları silinecek. Bu işlem geri alınamaz.",
+    "message": "\"{{name}}\" klasörünü adıyla anan sohbet kayıtları silinecek. Klasörün kendisine dokunulmaz. Bu işlem geri alınamaz.",
+    "chatsHeading": "Silinecek sohbetler:",
+    "agentChats_one": "• {{agent}}: {{count}} sohbet",
+    "agentChats_other": "• {{agent}}: {{count}} sohbet",
+    "noChats": "Bu klasöre ait sohbet bulunamadı.",
+    "countUnknown": "Sohbetler sayılamadı. Yalnızca bu klasörü adıyla anan sohbetler silinir.",
+    "kept_one": "Aynı depolama klasöründeki {{count}} kayıt başka bir klasöre ait ya da bir klasör adı taşımıyor; korunacak.",
+    "kept_other": "Aynı depolama klasöründeki {{count}} kayıt başka bir klasöre ait ya da bir klasör adı taşımıyor; korunacak.",
     "confirmLabel": "Sil"
   },
   "deleteDone": "Proje silindi",

@@ -429,6 +429,14 @@
       "description": "Benennt einen neuen integrierten Chat nach der ersten Antwort mit einer kurzen Anfrage an seinen Anbieter.",
       "globalOnly": "Gilt für alle Projekte; ändere es unter „Alle Projekte“."
     },
+    "keepAwake": {
+      "label": "Computer wach halten",
+      "description": "Verhindert, dass der Computer von selbst in den Ruhezustand geht; der Bildschirm kann sich trotzdem ausschalten.",
+      "globalOnly": "Gilt für alle Projekte; ändere es unter „Alle Projekte“.",
+      "whileWorking": "Während ein Agent arbeitet",
+      "whileOpen": "Solange AI Bridge geöffnet ist",
+      "off": "Nie"
+    },
     "computerUseFullControl": {
       "label": "Volle Kontrolle über den Computer",
       "description": "Die Computernutzung läuft ohne Rückfrage vor jeder Aktion; sie handelt in Ihrem Namen und eine Wiederherstellung macht nichts rückgängig.",

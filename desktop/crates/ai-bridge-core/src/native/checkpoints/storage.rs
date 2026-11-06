@@ -373,28 +373,76 @@ pub(super) fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), Str
     let _ = std::fs::remove_file(temp);
     result
 }
+/// Every record of one kind, or the first that cannot be read, named by its file.
 pub(super) fn read_manifests<T: serde::de::DeserializeOwned>(
     dir: &Path,
     kind: &str,
 ) -> Result<Vec<T>, String> {
-    let entries = match std::fs::read_dir(dir.join("checkpoints").join(kind)) {
+    let (values, unreadable) = read_manifest_entries(dir, kind);
+    match unreadable.into_iter().next() {
+        Some(unread) => Err(unread.to_string()),
+        None => Ok(values),
+    }
+}
+/// A checkpoint record that could not be read: its file, or the folder that could not be listed.
+pub(super) struct UnreadManifest {
+    pub path: PathBuf,
+    pub reason: String,
+}
+impl std::fmt::Display for UnreadManifest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} ({})", self.reason, self.path.display())
+    }
+}
+/// Every readable record of one kind, and each one that could not be read, so a caller can bound
+/// what an unread record holds up instead of failing for all of them.
+pub(super) fn read_manifest_entries<T: serde::de::DeserializeOwned>(
+    dir: &Path,
+    kind: &str,
+) -> (Vec<T>, Vec<UnreadManifest>) {
+    let folder = dir.join("checkpoints").join(kind);
+    let entries = match std::fs::read_dir(&folder) {
         Ok(e) => e,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
-        Err(e) => return Err(e.to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (vec![], vec![]),
+        Err(e) => {
+            let unread = UnreadManifest {
+                path: folder,
+                reason: e.to_string(),
+            };
+            return (vec![], vec![unread]);
+        }
     };
     let mut values = vec![];
+    let mut unreadable = vec![];
     for entry in entries {
-        let entry = entry.map_err(|e| e.to_string())?;
-        if entry.path().extension().is_some_and(|e| e == "json") {
-            paths::reject_link(&entry.path())?;
-            let bytes = files::read_limited(&entry.path(), 16 * 1024 * 1024)?;
-            if bytes.len() > 16 * 1024 * 1024 {
-                return Err("Oversized checkpoint manifest".into());
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(e) => {
+                unreadable.push(UnreadManifest {
+                    path: folder.clone(),
+                    reason: e.to_string(),
+                });
+                continue;
             }
-            values.push(serde_json::from_slice(&bytes).map_err(|_| "Corrupt checkpoint manifest")?);
+        };
+        let path = entry.path();
+        if path.extension().is_none_or(|e| e != "json") {
+            continue;
+        }
+        let read = (|| {
+            paths::reject_link(&path)?;
+            let bytes = files::read_limited(&path, 16 * 1024 * 1024)?;
+            if bytes.len() > 16 * 1024 * 1024 {
+                return Err("Oversized checkpoint manifest".to_owned());
+            }
+            serde_json::from_slice(&bytes).map_err(|_| "Corrupt checkpoint manifest".to_owned())
+        })();
+        match read {
+            Ok(value) => values.push(value),
+            Err(reason) => unreadable.push(UnreadManifest { path, reason }),
         }
     }
-    Ok(values)
+    (values, unreadable)
 }
 #[derive(Clone)]
 pub struct MutationContext {

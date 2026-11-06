@@ -93,7 +93,7 @@ pub fn project_sessions_path(claude_config_dir: &Path, working_dir: &str) -> Pat
 /// sits at a median byte offset of ~3.28 MB, because the third line of a transcript is routinely a
 /// single JSON object several megabytes long. Capping the scan only makes it likelier to come back
 /// empty; the cost is dominated by reading and parsing that one huge line either way.
-async fn read_cwd_from_jsonl(file: &Path) -> std::io::Result<Option<String>> {
+pub(crate) async fn read_cwd_from_jsonl(file: &Path) -> std::io::Result<Option<String>> {
     let reader = BufReader::new(tokio::fs::File::open(file).await?);
     let mut lines = reader.split(b'\n');
     while let Some(line) = lines.next_segment().await? {

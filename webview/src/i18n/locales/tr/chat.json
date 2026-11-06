@@ -207,6 +207,7 @@
     "signInNeeded": "Bu sağlayıcıda Ayarlar'dan yeniden oturum açmanız bekleniyor. Oturum açıldıktan sonra tur kaldığı yerden sürer.",
     "contextTrimmed": "Bağlam penceresi doldu ve özetlenemedi, bu yüzden bu tur uzun araç sonuçları kısaltılarak gönderiliyor. Sohbet onları tam olarak saklıyor.",
     "journalRepaired": "Bu sohbetin geçmişi onarıldı: AI Bridge'in eski bir sürümü bazı kayıtları zaten kullanılan numaralarla kaydetmişti ve sohbet bu yüzden açılmıyordu. Dışarıda bırakılan kayıt: {{count}}. Geçmişin önceki hâli sohbetin klasöründe {{file}} adıyla saklanıyor.",
+    "heldRecordsKept": "Bu sohbetin önceki bir çalışmada kaydedemediği kayıtlar bir kenara ayrılmıştı; bu dosyanın bir kısmı okunamadı ya da sohbetin devamı değildi. Geri alınan kayıt: {{count}}. Dosyanın önceki hâli sohbetin klasöründe {{file}} adıyla saklanıyor.",
     "recoveryNotice": "Sağlayıcı isteği başarısız oldu; yarım kalan yanıt atıldı · {{seconds}} sn içinde otomatik olarak devam edilecek (deneme {{attempt}}).",
     "responseTruncated": "Yanıt çıktı sınırında kesildi. Devam etmek için bir mesaj yazın; yukarıdaki kısmi metin tamamlanmış bir yanıt değildir.",
     "budgetExhausted": "Tur, model isteği bütçesine ulaştı. Devam etmek için bir mesaj yazın; hiçbir işlem yeniden oynatılmadı.",
@@ -460,6 +461,7 @@
     "hint": "Uygulama varsayılan ayarlarla çalışıyor ve bu dosyanın üzerine yazmayacak. Dosyayı düzeltin veya silin, ardından yeniden yükleyin."
   },
   "journalHeld": "Disk bu sohbetin günlüğünü kabul etmiyor ({{message}}). {{records}} kayıt bellekte bekliyor ve sohbet sürüyor; disk yeniden çalışınca kaydedilecekler.",
+  "journalHeldStopped": "Bu sohbet, disk günlüğünü kabul etmezken durdu ({{message}}). {{records}} kayıt henüz kaydedilmedi; ayrı bir dosyada tutuluyorlar ve sohbet yeniden açılınca geri gelecekler.",
   "inputBanner": {
     "close": "Kapat"
   },
@@ -688,7 +690,7 @@
       "sent": "gönderildi",
       "notSent": "gönderilemedi",
       "missed": "kaçırıldı (uygulama kapalıydı veya bilgisayar uykudaydı)",
-      "noWindow": "açık pencere yoktu"
+      "noWindow": "sohbetin klasörü bilinmiyordu"
     },
     "runNowFailed": "Şimdi gönderilemedi: {{error}}",
     "pauseFailed": "Duraklatılamadı veya sürdürülemedi: {{error}}",

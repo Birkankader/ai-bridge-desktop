@@ -344,30 +344,37 @@ impl NativeRuntime {
         new_run: &str,
         journal: &Mutex<store::Journal>,
     ) -> Result<Vec<String>, String> {
-        let records = lock(journal).records.clone();
-        let mut delivered = HashSet::<String>::new();
-        for record in &records {
-            if matches!(
-                record["event"]["type"].as_str(),
-                Some("delegation_results" | "delegation_recovered_results")
-            ) {
-                if let Some(ids) = record["event"]["receiptIds"].as_array() {
-                    for id in ids {
-                        if let Some(id) = id.as_str() {
-                            delivered.insert(id.into());
-                        }
-                    }
-                }
-            }
-        }
+        // Only the records this reads are taken from the journal: a copy of every record at every
+        // turn made each message of a long chat slower than the one before.
+        let (mut delivered, updates) = {
+            let journal = lock(journal);
+            let delivered = journal
+                .of_kinds(&["delegation_results", "delegation_recovered_results"])
+                .into_iter()
+                .filter_map(|record| record["event"]["receiptIds"].as_array())
+                .flatten()
+                .filter_map(|id| id.as_str().map(str::to_owned))
+                .collect::<HashSet<String>>();
+            // Newest first, and only what could still be brought in.
+            let updates = journal
+                .of_kind("delegation_task_updated")
+                .rev()
+                .filter(|record| {
+                    let task = &record["event"]["task"];
+                    task["result"]["receiptId"]
+                        .as_str()
+                        .is_some_and(|receipt| !delivered.contains(receipt))
+                        && task["result"]["inspectionRequired"] == false
+                        && terminal(task["status"].as_str().unwrap_or(""))
+                })
+                .cloned()
+                .collect::<Vec<Value>>();
+            (delivered, updates)
+        };
         let mut selected_run = None;
         let mut results = vec![];
         let mut refused = vec![];
-        for record in records
-            .iter()
-            .rev()
-            .filter(|r| r["event"]["type"] == "delegation_task_updated")
-        {
+        for record in &updates {
             let task = &record["event"]["task"];
             let Some(receipt) = task["result"]["receiptId"].as_str() else {
                 continue;
@@ -535,11 +542,10 @@ impl NativeRuntime {
             })
             .and_then(|r| r["event"]["task"]["childRunId"].as_str().map(str::to_owned))
             .ok_or("Native notice child run missing")?;
-        if lock(&journal).records.iter().any(|r| {
-            r["event"]["type"] == "delegation_child_notice"
-                && r["event"]["taskId"] == task
-                && r["event"]["sourceSeq"] == record["seq"]
-        }) {
+        if lock(&journal)
+            .of_kind("delegation_child_notice")
+            .any(|r| r["event"]["taskId"] == task && r["event"]["sourceSeq"] == record["seq"])
+        {
             return Ok(());
         }
         self.emit(&journal,run,json!({"type":"delegation_child_notice","taskId":task,"childSessionId":child,"childRunId":child_run,"sourceSeq":record["seq"],"sourceEventSha256":super::super::mcp::hash(&record["event"]),"message":record["event"]["message"]}),None)

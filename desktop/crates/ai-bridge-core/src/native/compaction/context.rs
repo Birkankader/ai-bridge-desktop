@@ -90,6 +90,52 @@ fn withdrawn_runs(records: &[Value]) -> HashSet<&str> {
         .filter_map(|r| r["event"]["withdrawnRunId"].as_str())
         .collect()
 }
+
+/// The kinds of record a view looks up across the whole chat, wherever they are: the withdrawals, the
+/// blocked prompts, the plans and the safety notices.
+pub const VIEW_KINDS: &[&str] = &[
+    "turn_withdrawn",
+    "prompt_blocked",
+    "plan_updated",
+    "checkpoint_restore_finished",
+    "mcp_uncertain",
+    "delegation_uncertain",
+    "delegation_effect_uncertain",
+    "delegation_child_notice",
+];
+/// The records of [`VIEW_KINDS`], in the journal's order. A journal hands them over from its index by
+/// kind (`Journal::of_kinds`), so that a request of a long chat does not read every record for them;
+/// [`ViewKinds::read`] finds the same records by reading them all.
+pub struct ViewKinds<'a>(Vec<&'a Value>);
+impl<'a> ViewKinds<'a> {
+    pub fn read(records: &'a [Value]) -> Self {
+        Self(
+            records
+                .iter()
+                .filter(|r| {
+                    r["event"]["type"]
+                        .as_str()
+                        .is_some_and(|kind| VIEW_KINDS.contains(&kind))
+                })
+                .collect(),
+        )
+    }
+    /// Records of [`VIEW_KINDS`] only, in the journal's order.
+    pub fn of(records: Vec<&'a Value>) -> Self {
+        Self(records)
+    }
+    fn kind<'k>(&'k self, kind: &'k str) -> impl DoubleEndedIterator<Item = &'a Value> + 'k {
+        self.0
+            .iter()
+            .copied()
+            .filter(move |r| r["event"]["type"] == kind)
+    }
+    fn withdrawn(&self) -> HashSet<&'a str> {
+        self.kind("turn_withdrawn")
+            .filter_map(|r| r["event"]["withdrawnRunId"].as_str())
+            .collect()
+    }
+}
 fn turns(records: &[Value]) -> Result<Vec<Turn>, String> {
     let mut out: Vec<Turn> = vec![];
     let mut runs = HashMap::new();
@@ -241,8 +287,8 @@ fn turns(records: &[Value]) -> Result<Vec<Turn>, String> {
 }
 
 /// Keep each authority-bearing restore notice once, outside any lossy summary.
-fn notices(records: &[Value], end: u64) -> Vec<Value> {
-    records.iter().filter(|r| seq(r)<=end).filter_map(|r|{
+fn notices<'a>(records: impl IntoIterator<Item = &'a Value>, end: u64) -> Vec<Value> {
+    records.into_iter().filter(|r| seq(r)<=end).filter_map(|r|{
         let e=&r["event"];
         if e["type"]=="checkpoint_restore_finished" {Some(json!({"seq":r["seq"],"runId":r["runId"],"restoreId":e["restoreId"],"message":e["message"]}))}
         else if matches!(e["type"].as_str(),Some("mcp_uncertain"|"delegation_uncertain"|"delegation_effect_uncertain"|"delegation_child_notice")) {Some(json!({"seq":r["seq"],"runId":r["runId"],"toolCallId":e["toolCallId"],"serverId":e["serverId"],"message":e["message"]}))}else{None}
@@ -435,11 +481,10 @@ fn text_file(dir: Option<&Path>, attachment: &Value) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-fn latest_plan(records: &[Value], end: u64, label: &str) -> Option<String> {
-    let withdrawn = withdrawn_runs(records);
-    let steps = records.iter().rev().find(|record| {
+fn latest_plan(kinds: &ViewKinds, end: u64, label: &str) -> Option<String> {
+    let withdrawn = kinds.withdrawn();
+    let steps = kinds.kind("plan_updated").rev().find(|record| {
         seq(record) <= end
-            && record["event"]["type"] == "plan_updated"
             && record["runId"]
                 .as_str()
                 .is_none_or(|run| !withdrawn.contains(run))
@@ -501,14 +546,21 @@ pub fn project(
     end: u64,
     images: Option<&Path>,
 ) -> Vec<Value> {
-    let plan = latest_plan(records, end, CURRENT_PLAN);
-    view(records, summary, end, end, images, plan, None)
+    let kinds = ViewKinds::read(records);
+    let plan = latest_plan(&kinds, end, CURRENT_PLAN);
+    view(records, &kinds, summary, end, end, images, plan, None)
 }
 
 /// `end` is the end of the view a request is built from, and what is sent stops at `shown`: a screenshot
 /// is sent or not by how many the whole view holds, so a shorter view would not repeat the same bytes.
+///
+/// The records are in `seq` order (validation refuses anything else), so what lies after the summary's
+/// cut is a slice, and only that slice and the records of [`VIEW_KINDS`] are read: a request of a chat
+/// that ran for days reads what its summary did not cover, not the whole chat.
+#[allow(clippy::too_many_arguments)]
 fn view(
     records: &[Value],
+    kinds: &ViewKinds,
     summary: &Summary,
     end: u64,
     shown: u64,
@@ -522,14 +574,18 @@ fn view(
             .as_array()
             .map_or(0, Vec::len)
     };
-    let withdrawn = withdrawn_runs(records);
-    let first_sent = screenshots_not_sent(
+    let withdrawn = kinds.withdrawn();
+    let after_cut = records.partition_point(|r| seq(r) <= summary.cut);
+    let after = |last: u64| {
         records
+            .get(after_cut..records.partition_point(|r| seq(r) <= last))
+            .unwrap_or_default()
+    };
+    let first_sent = screenshots_not_sent(
+        after(end)
             .iter()
             .filter(|r| {
-                seq(r) > summary.cut
-                    && seq(r) <= end
-                    && r["event"]["type"] == "tool_result"
+                r["event"]["type"] == "tool_result"
                     && r["runId"]
                         .as_str()
                         .is_none_or(|run| !withdrawn.contains(run))
@@ -542,7 +598,7 @@ fn view(
         out.push(json!({"role":"assistant","content":format!("{}{}",super::super::context_parts::SUMMARY_PREFIX,summary.text)}));
     }
     // Prefix safety notices are pinned; suffix notices stay at their original position.
-    for notice in notices(records, summary.cut.min(end)) {
+    for notice in notices(kinds.0.iter().copied(), summary.cut.min(end)) {
         out.push(json!({"role":"system","content":notice["message"]}));
     }
     if let Some(plan) = plan {
@@ -553,31 +609,31 @@ fn view(
     let mut shots: Vec<(Value, bool)> = vec![];
     let mut ids = HashSet::new();
     let mut unsafe_group = false;
+    // A run's `turn_ended` comes after its `turn_started` (validation refuses anything else).
     let cut_turn = summary
         .id
         .as_ref()
         .and_then(|_| {
-            records
+            records[..after_cut]
                 .iter()
-                .rev()
-                .find(|r| seq(r) <= summary.cut && r["event"]["type"] == "turn_started")
+                .rposition(|r| r["event"]["type"] == "turn_started")
         })
-        .filter(|start| {
-            !records.iter().any(|r| {
-                seq(r) <= summary.cut
-                    && r["event"]["type"] == "turn_ended"
-                    && r["runId"] == start["runId"]
-            })
-        });
+        .filter(|at| {
+            let start = &records[*at];
+            !records[*at..after_cut]
+                .iter()
+                .any(|r| r["event"]["type"] == "turn_ended" && r["runId"] == start["runId"])
+        })
+        .map(|at| &records[at]);
     // Hook context written while a tool group is still open waits for the group to close, so a
     // tool result never loses its place directly after the assistant's calls.
     let mut hook_context: Vec<String> = vec![];
     // A prompt a `UserPromptSubmit` hook blocked never reached the model. Its text (and anything a
     // hook of that same run added) must not arrive one message later through history, so the whole
     // run is left out of the provider view. The transcript keeps the user's own bubble.
-    let blocked: HashSet<&str> = records
-        .iter()
-        .filter(|r| seq(r) <= end && r["event"]["type"] == "prompt_blocked")
+    let blocked: HashSet<&str> = kinds
+        .kind("prompt_blocked")
+        .filter(|r| seq(r) <= end)
         .filter_map(|r| r["runId"].as_str())
         .collect();
     // A turn the user took back (`turn_withdrawn`, to send its message again) is left out whole, every
@@ -592,12 +648,10 @@ fn view(
     }) {
         out.push(json!({"role":"user","content":user_content(&start["event"], images)}));
     }
-    for r in records.iter().filter(|r| {
-        seq(r) > summary.cut
-            && seq(r) <= shown
-            && r["runId"]
-                .as_str()
-                .is_none_or(|run| !withdrawn.contains(run))
+    for r in after(shown).iter().filter(|r| {
+        r["runId"]
+            .as_str()
+            .is_none_or(|run| !withdrawn.contains(run))
     }) {
         let e = &r["event"];
         let run_blocked = |record: &Value| {
@@ -810,28 +864,154 @@ fn verified() -> std::sync::MutexGuard<'static, HashSet<[u8; 32]>> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// What validating a journal's records has digested so far, kept by its handle. A chat's records only
-/// grow, so validating them again reads only what came since, not the whole chat. Only records before a
-/// compaction's start are read, and those never change: a running chat replaces at most its newest
-/// streaming record.
+/// What validating a journal's records has found so far, kept by its handle, so that the next check
+/// reads only the records that came since and the cost of a request does not grow with the chat.
+///
+/// A chat's records only grow, and only the newest may be replaced, by a newer streaming record
+/// (`store::keep_in_memory`); every check such a record can fail is about its own fields, so a
+/// replaced newest record is read again and nothing else. The digest of the records before a
+/// compaction's start reads only records that already have a record after them, which never change.
+/// A check that fails forgets everything, so the next one reads the whole chat again and fails the
+/// same way.
 #[derive(Default)]
 pub struct Digested {
     hasher: Sha256,
-    /// How many records the hasher has read, and the sequence number of the last of them.
+    /// How many records the hasher has read.
+    hashed: usize,
+    /// How many records were checked, the sequence number of the last of them and of the one before.
     read: usize,
     last_seq: u64,
-    /// The digest of every record before each start, by the start's sequence number.
-    starts: HashMap<u64, [u8; 32]>,
+    previous_seq: u64,
+    /// The last record checked is a streaming record that the next one may replace.
+    last_replaceable: bool,
+    identity: Option<String>,
+    summary: Summary,
+    /// Each compaction's start by its id: the event, where it is, and the digest of every record before.
+    starts: HashMap<String, (Value, usize, [u8; 32])>,
+    terminal: HashSet<String>,
+    turns: TurnCheck,
+    delegation: super::super::delegation::Check,
+}
+/// A streaming record that the next streaming record takes the place of in memory.
+fn replaceable(record: &Value) -> bool {
+    matches!(
+        record["event"]["type"].as_str(),
+        Some(
+            "provider_frame"
+                | "text_delta"
+                | "reasoning_delta"
+                | "tool_output_delta"
+                | "provider_retry"
+                | "provider_anomaly"
+        )
+    )
 }
 impl Digested {
-    /// Whether these are still the records it read.
-    fn fits(&self, records: &[Value]) -> bool {
-        self.read <= records.len()
-            && (self.read == 0 || seq(&records[self.read - 1]) == self.last_seq)
-            && records[..self.read]
-                .iter()
-                .filter(|r| r["event"]["type"] == "compaction_started")
-                .all(|r| self.starts.contains_key(&seq(r)))
+    /// Lines the check up with these records: it goes on where it stopped, takes the newest record
+    /// again when a newer streaming record replaced it, and starts over for records it did not read.
+    fn line_up(&mut self, records: &[Value], session: Option<&str>) {
+        let same_identity = match (session, self.identity.as_deref()) {
+            (Some(session), Some(identity)) => session == identity,
+            _ => true,
+        };
+        let lined_up = same_identity
+            && self.read <= records.len()
+            && (self.read == 0 || {
+                let newest = &records[self.read - 1];
+                seq(newest) == self.last_seq
+                    || (self.last_replaceable
+                        && replaceable(newest)
+                        && seq(newest) > self.last_seq
+                        && self.hashed < self.read)
+            });
+        if !lined_up {
+            *self = Self::default();
+        } else if self.read > 0 && seq(&records[self.read - 1]) != self.last_seq {
+            // Its replacement is read in its place. A streaming record touches no other check.
+            self.read -= 1;
+            self.last_seq = self.previous_seq;
+        }
+        if self.identity.is_none() {
+            self.identity = session.map(str::to_owned);
+        }
+    }
+}
+/// The checks [`turns`] makes, one record at a time.
+#[derive(Default)]
+struct TurnCheck {
+    /// Each run that started a turn, and whether that turn ended.
+    ended: HashMap<String, bool>,
+}
+impl TurnCheck {
+    fn feed(&mut self, r: &Value) -> Result<(), String> {
+        let e = &r["event"];
+        let run = r["runId"].as_str().ok_or_else(invalid)?;
+        let kind = e["type"].as_str();
+        let after_end = matches!(
+            kind,
+            Some(
+                "provider_message"
+                    | "tool_result"
+                    | "permission_requested"
+                    | "permission_resolved"
+                    | "tool_intent"
+            )
+        );
+        if kind == Some("turn_started") {
+            if !e["content"].is_string() || self.ended.contains_key(run) {
+                return Err(invalid());
+            }
+            self.ended.insert(run.to_owned(), false);
+            return Ok(());
+        }
+        let Some(ended) = self.ended.get_mut(run) else {
+            return if after_end || kind == Some("turn_ended") {
+                Err(invalid())
+            } else {
+                Ok(())
+            };
+        };
+        if *ended && after_end {
+            return Err(invalid());
+        }
+        match kind {
+            Some("turn_ended") => {
+                if *ended
+                    || !matches!(
+                        e["status"].as_str(),
+                        Some("completed" | "failed" | "cancelled" | "budget_exhausted")
+                    )
+                {
+                    return Err(invalid());
+                }
+                *ended = true;
+            }
+            Some("provider_message") => {
+                let m = &e["message"];
+                if m["role"] != "assistant" {
+                    return Err(invalid());
+                }
+                if let Some(calls) = m.get("tool_calls") {
+                    for c in calls.as_array().ok_or_else(invalid)? {
+                        if c["id"].as_str().is_none_or(str::is_empty)
+                            || c["type"] != "function"
+                            || c["function"]["name"].as_str().is_none_or(str::is_empty)
+                            || c["function"]["arguments"].as_str().is_none()
+                        {
+                            return Err(invalid());
+                        }
+                    }
+                }
+            }
+            Some("tool_result" | "mcp_uncertain" | "tool_intent") => {
+                e["toolCallId"].as_str().ok_or_else(invalid)?;
+            }
+            Some("permission_requested" | "permission_resolved") => {
+                e["requestId"].as_str().ok_or_else(invalid)?;
+            }
+            _ => {}
+        }
+        Ok(())
     }
 }
 
@@ -843,42 +1023,27 @@ pub fn validate_digested(
     session: Option<&str>,
     digested: &mut Digested,
 ) -> Result<Summary, String> {
-    if !digested.fits(records) {
+    digested.line_up(records, session);
+    let checked = check_new(records, digested);
+    if checked.is_err() {
         *digested = Digested::default();
     }
-    let mut previous_seq = 0;
-    let mut identity = session;
-    let mut summary = Summary::default();
-    // A start, where it is, and the digest of every record before it.
-    let mut starts: HashMap<&str, (&Value, usize, [u8; 32])> = HashMap::new();
-    let mut terminal = HashSet::new();
-    let last_start = records
-        .iter()
-        .rposition(|r| r["event"]["type"] == "compaction_started");
-    for (i, r) in records.iter().enumerate() {
-        let before: [u8; 32] = if r["event"]["type"] != "compaction_started" {
-            [0; 32]
-        } else if i < digested.read {
-            digested.starts[&seq(r)]
-        } else {
-            let before = digested.hasher.clone().finalize().into();
-            digested.starts.insert(seq(r), before);
-            before
-        };
-        if i >= digested.read && last_start.is_some_and(|last| i < last) {
-            feed(&mut digested.hasher, r);
-            digested.read = i + 1;
-            digested.last_seq = seq(r);
-        }
+    checked.map(|()| digested.summary.clone())
+}
+/// The records from where the last check stopped, in the order the whole chat was always checked: each
+/// record's own fields and the compactions, then delegation, then the turns.
+fn check_new(records: &[Value], d: &mut Digested) -> Result<(), String> {
+    let from = d.read;
+    for (i, r) in records.iter().enumerate().skip(from) {
         let sid = r["sessionId"].as_str().ok_or_else(invalid)?;
-        if identity.is_none() {
-            identity = Some(sid);
+        if d.identity.is_none() {
+            d.identity = Some(sid.to_owned());
         }
         let n = seq(r);
         if r["schemaVersion"] != 1
             || r["runtimeId"] != "native"
-            || Some(sid) != identity
-            || n <= previous_seq
+            || d.identity.as_deref() != Some(sid)
+            || n <= d.last_seq
             || n > 9_007_199_254_740_991
             || r["runId"].as_str().is_none_or(str::is_empty)
             || r["timestamp"].as_str().is_none()
@@ -886,7 +1051,8 @@ pub fn validate_digested(
         {
             return Err(invalid());
         }
-        previous_seq = n;
+        d.previous_seq = d.last_seq;
+        d.last_seq = n;
         let e = &r["event"];
         match e["type"].as_str() {
             Some("checkpoint_restore_finished" | "mcp_uncertain") if !e["message"].is_string() => {
@@ -895,20 +1061,29 @@ pub fn validate_digested(
             Some("compaction_started") => {
                 let id = e["compactionId"].as_str().ok_or_else(invalid)?;
                 if r["runId"] != id
-                    || starts.insert(id, (e, i, before)).is_some()
+                    || d.starts.contains_key(id)
                     || e["sourceHeadSeq"].as_u64() != Some(n - 1)
                     || e["coveredThroughSeq"].as_u64().is_none()
                     || e["beforeContextJsonBytes"].as_u64().is_none()
                 {
                     return Err(invalid());
                 }
+                // Every record before the start has one after it: none of them changes any more.
+                for before in &records[d.hashed..i] {
+                    feed(&mut d.hasher, before);
+                }
+                d.hashed = i;
+                let before: [u8; 32] = d.hasher.clone().finalize().into();
+                d.starts.insert(id.to_owned(), (e.clone(), i, before));
             }
             Some("compaction_committed" | "compaction_finished") => {
                 let id = e["compactionId"].as_str().ok_or_else(invalid)?;
-                let &(start, at, prefix_digest) = starts.get(id).ok_or_else(invalid)?;
-                if r["runId"] != id || !terminal.insert(id) {
+                let (_, at, prefix_digest) = d.starts.get(id).ok_or_else(invalid)?;
+                let (at, prefix_digest) = (*at, *prefix_digest);
+                if r["runId"] != id || d.terminal.contains(id) {
                     return Err(invalid());
                 }
+                d.terminal.insert(id.to_owned());
                 if e["type"] == "compaction_finished" {
                     if !matches!(e["status"].as_str(), Some("failed" | "cancelled")) {
                         return Err(invalid());
@@ -920,6 +1095,7 @@ pub fn validate_digested(
                     .filter(|s| !s.trim().is_empty() && s.len() <= MAX_SUMMARY)
                     .ok_or_else(invalid)?;
                 let cut = e["coveredThroughSeq"].as_u64().ok_or_else(invalid)?;
+                let start = &d.starts[id].0;
                 // The start's head is the record before it, so the summary's source is everything
                 // before the start.
                 if e["sourceHeadSeq"].as_u64().is_none()
@@ -927,6 +1103,7 @@ pub fn validate_digested(
                 {
                     return Err(invalid());
                 }
+                let summary = &d.summary;
                 let mut key = Sha256::new();
                 key.update(prefix_digest);
                 feed(&mut key, &records[at]);
@@ -945,7 +1122,7 @@ pub fn validate_digested(
                     if cut != plan.cut
                         || cut <= summary.cut
                         || e["previousCompactionId"] != json!(summary.id)
-                        || e["sourceContextSha256"] != hash(&source(prefix, &summary, cut))
+                        || e["sourceContextSha256"] != hash(&source(prefix, summary, cut))
                         || e["coveredThroughSeq"] != start["coveredThroughSeq"]
                         || e["beforeContextJsonBytes"] != start["beforeContextJsonBytes"]
                         || after >= before
@@ -960,7 +1137,7 @@ pub fn validate_digested(
                     }
                     known.insert(key);
                 }
-                summary = Summary {
+                d.summary = Summary {
                     id: Some(id.into()),
                     cut,
                     text: text.into(),
@@ -969,9 +1146,15 @@ pub fn validate_digested(
             _ => {}
         }
     }
-    super::super::delegation::validate(records)?;
-    turns(records)?;
-    Ok(summary)
+    for r in &records[from..] {
+        d.delegation.feed(r)?;
+    }
+    for r in &records[from..] {
+        d.turns.feed(r)?;
+    }
+    d.read = records.len();
+    d.last_replaceable = records.last().is_some_and(replaceable);
+    Ok(())
 }
 pub fn messages(records: &[Value]) -> Result<Vec<Value>, String> {
     Ok(project(records, &validate(records, None)?, u64::MAX, None))
@@ -996,9 +1179,19 @@ pub(super) fn turn_view(
     images: &Path,
     style: TurnStyle,
 ) -> Vec<Value> {
-    let plan = latest_plan(records, summary.cut, PLAN_IN_SUMMARY);
+    turn_view_of(records, &ViewKinds::read(records), summary, images, style)
+}
+fn turn_view_of(
+    records: &[Value],
+    kinds: &ViewKinds,
+    summary: &Summary,
+    images: &Path,
+    style: TurnStyle,
+) -> Vec<Value> {
+    let plan = latest_plan(kinds, summary.cut, PLAN_IN_SUMMARY);
     view(
         records,
+        kinds,
         summary,
         u64::MAX,
         u64::MAX,
@@ -1018,9 +1211,11 @@ pub(super) fn messages_through(
     image_input: bool,
     style: TurnStyle,
 ) -> Vec<Value> {
-    let plan = latest_plan(records, summary.cut, PLAN_IN_SUMMARY);
+    let kinds = ViewKinds::read(records);
+    let plan = latest_plan(&kinds, summary.cut, PLAN_IN_SUMMARY);
     let mut messages = view(
         records,
+        &kinds,
         summary,
         u64::MAX,
         cut,
@@ -1038,13 +1233,15 @@ pub(super) fn messages_through(
 /// attachments are unaffected, because they do not depend on the model's image capability.
 pub fn messages_for_turn(
     records: &[Value],
+    kinds: &ViewKinds,
     digested: &mut Digested,
     dir: &Path,
     image_input: bool,
     style: TurnStyle,
 ) -> Result<Vec<Value>, String> {
-    let mut messages = turn_view(
+    let mut messages = turn_view_of(
         records,
+        kinds,
         &validate_digested(records, None, digested)?,
         dir,
         style,

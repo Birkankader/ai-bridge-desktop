@@ -74,7 +74,8 @@ function CompactionContent({ sessionId, workingDir }: { sessionId: string; worki
           && (event.type !== 'compaction_started' || event.sourceHeadSeq < currentOperation.current.sourceHeadSeq)) return;
         setPreview(null);
         if (event.type === 'compaction_started') applyOperation({ ...event, status: 'queued' });
-        if (event.type === 'compaction_committed') applyOperation({ ...event, status: 'completed' });
+        // The commit may still wait for the disk: the core says `completed` once it is saved.
+        if (event.type === 'compaction_committed') applyOperation({ ...event, status: 'running' });
         if (event.type === 'compaction_finished' && currentOperation.current?.compactionId === event.compactionId) {
           applyOperation({ ...currentOperation.current, status: event.status, error: event.error });
         }

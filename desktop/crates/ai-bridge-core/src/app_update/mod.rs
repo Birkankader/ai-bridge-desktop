@@ -381,8 +381,10 @@ impl AppUpdates {
         }
         let installed = self.host.install_update().await;
         if installed.is_err() {
-            // The install does not go ahead: the app carries on, and so must its work.
+            // The install does not go ahead: the app carries on, and so must its work, the goals
+            // the restart above left working included.
             services.install_gate.lower();
+            services.resume_goals().await;
         }
         installed.map_err(|error| Stop::Failed(error.to_string()))
     }

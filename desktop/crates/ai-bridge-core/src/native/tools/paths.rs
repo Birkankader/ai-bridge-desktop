@@ -69,9 +69,11 @@ pub(crate) fn is_git_metadata(path: &Path) -> bool {
 }
 
 /// Refuses a write into the app's own data folder reached through a workspace that holds it, such
-/// as a home folder opened as a project: the folder holds the user's grants (hooks, MCP servers,
-/// plugins, rules), and a grant the agent could write would be no grant. A root the app made inside
-/// it, a child task's worktree, is that child's own and stays writable. Asked of a resolved path.
+/// as a home folder opened as a project, or the data folder itself opened as one: the folder holds
+/// the user's grants (hooks, MCP servers, plugins, rules), and a grant the agent could write would be
+/// no grant. A root the app made inside it, a child task's or a merge's worktree
+/// (`native-worktrees/<id>/tree`), is that task's own and stays writable; nothing else in the folder
+/// is, whatever root holds it. Asked of a resolved path.
 pub(crate) fn reject_app_data(
     data_dir: Option<&Path>,
     roots: &[PathBuf],
@@ -87,7 +89,7 @@ pub(crate) fn reject_app_data(
     if !path.starts_with(&data_dir)
         || roots
             .iter()
-            .any(|root| root.starts_with(&data_dir) && path.starts_with(root))
+            .any(|root| is_task_tree(&data_dir, root) && path.starts_with(root))
     {
         return Ok(());
     }
@@ -95,6 +97,69 @@ pub(crate) fn reject_app_data(
         "The path is inside AI Bridge's data folder ({}), which holds the user's own grants for hooks, MCP servers and plugins. File tools never write there; the user changes these in Settings.",
         data_dir.display()
     ))
+}
+
+/// Whether a root is a worktree the app made for a task inside its data folder, or a folder in one:
+/// `native-worktrees/<id>/tree`, as `Worktrees` lays them out. The data folder itself, the packages
+/// folder and a package (with its owner and baseline records) are not.
+fn is_task_tree(data_dir: &Path, root: &Path) -> bool {
+    let Ok(inside) = root.strip_prefix(data_dir) else {
+        return false;
+    };
+    let parts = inside
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+    parts.len() >= 3 && parts[0] == "native-worktrees" && parts[2] == "tree"
+}
+
+/// The app's own files that hold a credential, a sign-in or the key that signs the user's grants,
+/// by the name before the first dot, so a `.bad` copy or a temporary file of a save counts too:
+/// provider keys and sign-ins, MCP sign-ins, web search keys, the grant key, the paired devices and
+/// the Claude accounts and launcher secret older releases left. See `is_app_secret_file`.
+const APP_SECRET_FILES: [&str; 8] = [
+    "native-provider",
+    "native-provider-oauth",
+    "native-mcp-oauth",
+    "native-web-search",
+    "grant-key",
+    "remote-access",
+    "accounts",
+    "auth-secret",
+];
+/// The app's data folder, and the one releases up to 0.39 used, which the legacy import copies from.
+const APP_DATA_FOLDERS: [&str; 2] = [".ai-bridge", ".claude-code-for-acme"];
+
+/// Whether this is one of AI Bridge's own credential files in its data folder, reached through a
+/// workspace that holds the folder (a home folder opened as a project). No file tool returns its
+/// bytes: not `read_file`, with or without an approval, and not a search or a diff. The user manages
+/// these in Settings. Told by the folder's name and the file's, so it holds in a test or a console
+/// run whatever the data folder of the process is; compared without case, as Windows compares.
+pub(crate) fn is_app_secret_file(path: &Path) -> bool {
+    let is_data_folder = |folder: Option<&Path>| {
+        folder.and_then(Path::file_name).is_some_and(|name| {
+            let name = name.to_string_lossy();
+            APP_DATA_FOLDERS
+                .iter()
+                .any(|folder| name.eq_ignore_ascii_case(folder))
+        })
+    };
+    let Some(name) = path.file_name() else {
+        return false;
+    };
+    let name = name.to_string_lossy().to_ascii_lowercase();
+    let parent = path.parent();
+    if is_data_folder(parent) {
+        let stem = name.split('.').next().unwrap_or("");
+        return APP_SECRET_FILES.contains(&stem);
+    }
+    // `accounts/<id>.json`: a saved Claude login of a plugin-era release.
+    parent.is_some_and(|folder| {
+        folder
+            .file_name()
+            .is_some_and(|name| name.eq_ignore_ascii_case("accounts"))
+            && is_data_folder(folder.parent())
+    })
 }
 
 pub(crate) fn reject_git_metadata(input: &str) -> Result<(), String> {
@@ -130,7 +195,12 @@ pub(super) fn roots(context: &ToolContext) -> Result<Vec<PathBuf>, String> {
 /// Whether this file's name says it holds secrets: `read_file` asks before returning its bytes and
 /// `search_files` does not open it. A fixed list on the final name, compared without case because
 /// Windows compares that way, and read from the resolved path so a short name cannot slip past.
+/// AI Bridge's own credential files count too (`is_app_secret_file`); `read_file` refuses those
+/// outright instead of asking.
 pub(crate) fn is_secret_file(path: &Path) -> bool {
+    if is_app_secret_file(path) {
+        return true;
+    }
     let Some(name) = path.file_name() else {
         return false;
     };
@@ -141,7 +211,12 @@ pub(crate) fn is_secret_file(path: &Path) -> bool {
     name.ends_with(".pem")
         || name.ends_with(".key")
         || matches!(name.as_str(), "id_rsa" | "id_ed25519" | ".npmrc" | ".netrc")
-        || (name.starts_with("credentials") && !is_source_file(&name))
+        || credentials_file(name.strip_prefix('.').unwrap_or(&name))
+}
+/// `credentials.json`, `credentials` and Claude Code's `.credentials.json` (the caller strips one
+/// leading dot), but not source code that only handles credentials.
+fn credentials_file(name: &str) -> bool {
+    name.starts_with("credentials") && !is_source_file(name)
 }
 /// `credentials.rs` is code that handles credentials, not one: asking for it on every read would stop
 /// an unattended chat over a file it may freely change.

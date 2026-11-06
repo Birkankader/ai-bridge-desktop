@@ -429,6 +429,14 @@
       "description": "Dá nome a um novo chat integrado com um pedido curto ao fornecedor, após a primeira resposta.",
       "globalOnly": "Guardado para todos os projetos; altere em Todos os projetos."
     },
+    "keepAwake": {
+      "label": "Manter o computador acordado",
+      "description": "Impede que o computador entre em suspensão sozinho; o ecrã ainda pode desligar-se.",
+      "globalOnly": "Guardado para todos os projetos; altere em Todos os projetos.",
+      "whileWorking": "Enquanto um agente trabalha",
+      "whileOpen": "Enquanto o AI Bridge está aberto",
+      "off": "Nunca"
+    },
     "computerUseFullControl": {
       "label": "Controle total do computador",
       "description": "O uso do computador funciona sem perguntar antes de cada ação; age em seu nome e uma restauração não pode desfazê-lo.",

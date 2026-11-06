@@ -154,7 +154,7 @@ async fn the_waiting_list_is_written_as_the_queue_changes_and_removed_when_it_is
         .release(SESSION, crate::tasks::Outcome::Completed, None);
     rig.services.native_queue.flush();
     assert_eq!(ids(&read(&path)["waiting"]), ["b", "c"]);
-    // It leaves once its turn is named, which comes after the journal has it.
+    // Its turn being named is not enough: the journal does not hold it yet.
     rig.services
         .tasks
         .limiter()
@@ -171,6 +171,13 @@ async fn the_waiting_list_is_written_as_the_queue_changes_and_removed_when_it_is
             None,
         )
         .unwrap();
+    rig.services.native_queue.flush();
+    assert_eq!(ids(&read(&path)["waiting"]), ["b", "c"]);
+    // It leaves once its `turn_started` record is on disk.
+    rig.services
+        .tasks
+        .limiter()
+        .message_journaled(SESSION, &task.id);
     rig.services.native_queue.flush();
     assert_eq!(ids(&read(&path)["waiting"]), ["c"]);
 
@@ -430,4 +437,104 @@ async fn a_forgotten_chat_is_not_written_back_after_its_folder_is_gone() {
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     next.native_queue.flush();
     assert!(!path.parent().unwrap().exists());
+}
+
+fn started_line(seq: u64, id: &str) -> String {
+    format!(
+        "{}\n",
+        json!({"schemaVersion":1,"runtimeId":"native","sessionId":SESSION,"runId":"r","seq":seq,
+               "timestamp":"2026-11-06T10:00:00.000Z",
+               "event":{"type":"turn_started","messageId":id,"content":"x","attachments":[]}})
+    )
+}
+
+#[tokio::test]
+async fn a_message_the_journal_already_holds_is_not_held_again_after_a_crash() {
+    let rig = TestRig::new();
+    let cwd = chat(&rig, "p");
+    let path = queue_path(&rig, &cwd, SESSION);
+    queue_three(&rig, &cwd).await;
+    rig.services.native_queue.flush();
+    assert_eq!(ids(&read(&path)["waiting"]), ["b", "c"]);
+    // The process died after `b`'s turn wrote `turn_started` and before the queue let go of it;
+    // `c`'s record is among those a closing journal set aside. A line that does not parse is
+    // passed over.
+    std::fs::write(
+        path.with_file_name("journal.jsonl"),
+        format!("{}not a record {{\n", started_line(1, "b")),
+    )
+    .unwrap();
+    std::fs::write(
+        path.with_file_name("journal.held.jsonl"),
+        started_line(2, "c"),
+    )
+    .unwrap();
+    let next = next_run(&rig);
+    next.native_queue.ready().await;
+    assert!(next.native_queue.held_messages(SESSION).is_empty());
+    assert!(!path.exists());
+}
+
+#[tokio::test]
+async fn a_message_whose_turn_never_reached_the_disk_is_held_exactly_once() {
+    let rig = TestRig::new();
+    let cwd = chat(&rig, "p");
+    let path = queue_path(&rig, &cwd, SESSION);
+    queue_three(&rig, &cwd).await;
+    rig.services.native_queue.flush();
+    std::fs::write(path.with_file_name("journal.jsonl"), started_line(1, "b")).unwrap();
+    let next = next_run(&rig);
+    next.native_queue.ready().await;
+    let held = next.native_queue.held_messages(SESSION);
+    assert_eq!(
+        held.iter()
+            .map(|m| m["userMessageId"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["c"]
+    );
+    assert_eq!(ids(&read(&path)["held"]), ["c"]);
+    // A second start holds it once still.
+    let again = next_run(&rig);
+    again.native_queue.ready().await;
+    assert_eq!(again.native_queue.held_messages(SESSION).len(), 1);
+}
+
+#[tokio::test]
+async fn a_queue_file_the_disk_refuses_refuses_the_send() {
+    let rig = TestRig::new();
+    let cwd = chat(&rig, "p");
+    let path = queue_path(&rig, &cwd, SESSION);
+    rig.services.native_queue.ready().await;
+    // A folder where the file goes: the write cannot replace it.
+    std::fs::create_dir_all(&path).unwrap();
+    rig.services.native_queue.track(&cwd, SESSION, "a", None);
+    rig.services
+        .tasks
+        .limiter()
+        .enqueue_user(
+            TurnRequest::new(
+                SESSION,
+                &cwd,
+                Work::new(|_| std::future::pending::<Result<bool, crate::tasks::WorkError>>()),
+                |_| {},
+            ),
+            UserTurn {
+                user_message_id: "a".into(),
+                steering: None,
+                message: Some(PendingMessage::new(text("A"), || {})),
+            },
+        )
+        .unwrap();
+    let error = rig
+        .services
+        .native_queue
+        .save_admitted(SESSION)
+        .unwrap_err();
+    assert!(
+        error.starts_with("The message could not be saved"),
+        "{error}"
+    );
+    std::fs::remove_dir(&path).unwrap();
+    rig.services.native_queue.save_admitted(SESSION).unwrap();
+    assert_eq!(ids(&read(&path)["waiting"]), ["a"]);
 }

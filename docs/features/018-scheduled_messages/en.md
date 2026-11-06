@@ -62,13 +62,11 @@ At the chosen time, the message is sent **exactly as if you had typed it and pre
 - The message shows up in the conversation as **your own** message.
 - Everything downstream — streaming, permissions, tools — behaves identically to a normal send.
 
-Delivery is routed to **one live tab** for that session, picked in this order:
+The app sends it **itself**, not through a window: the message goes to the chat's queue (and from there to its Claude Code process or the built-in agent) whatever the windows show. It goes out while the only window is on Settings, on another chat, or minimized, and no window is switched to the chat. The chat's folder and your permission mode are saved with the reservation when you make it (an edit saves the mode again); a chat whose Claude Code process is running is sent in that process's mode.
 
-1. The **tab you set the reservation from**, if it's still open.
-2. Otherwise, a **tab currently showing that session**.
-3. Otherwise, the **most-recently-focused** tab.
+**Each run goes out once.** Before the message is handed to the chat, the reservation records the run and the id the message is sent with. If the app stops in between, the next start looks for that id in the chat: a message already waiting in its queue, or already started by the built-in agent, is not sent again; one the built-in agent was holding from before the restart is sent as that same message. A Claude Code chat keeps no queue across a restart, so a run whose message reached Claude Code just before the app stopped can go out twice.
 
-If no tab is open when the time arrives, the message is delivered **the next time you attach** to that session — nothing is lost.
+A reservation an older release made names no folder. It is sent once the app knows the chat's folder (when you open the chat, or for a built-in chat at once); until then it waits.
 
 ## Managing your scheduled messages
 

@@ -279,6 +279,9 @@ struct Entry {
     result_pending: bool,
     native_group: Option<NativeGroup>,
     resume: Option<tokio::sync::oneshot::Sender<bool>>,
+    /// A built-in turn's `turn_started` record, which holds this message, is on disk
+    /// ([`TaskLimiter::message_journaled`]). Until then the message is still listed as waiting.
+    journaled: bool,
 }
 
 impl Entry {
@@ -753,6 +756,7 @@ impl TaskLimiter {
             result_pending: false,
             native_group,
             resume: None,
+            journaled: false,
         });
         self.inner.emit(&state, Some(&task));
         self.inner.pump(&mut state);
@@ -800,6 +804,20 @@ impl TaskLimiter {
         let task = entry.task.clone();
         self.inner.emit(&state, Some(&task));
         Ok(())
+    }
+    /// The built-in turn of this task wrote its `turn_started` record, with the message's text and
+    /// attachments, and the record is on disk: the message leaves [`Self::waiting_messages`], so the
+    /// queue file lets go of its copy. Reported like any change. A stale task is left.
+    pub fn message_journaled(&self, session: &str, expected: &str) {
+        let mut state = self.inner.lock();
+        let Some(entry) = state
+            .get_mut(expected)
+            .filter(|e| e.task.session_id == session && !e.journaled)
+        else {
+            return;
+        };
+        entry.journaled = true;
+        self.inner.emit(&state, None);
     }
     /// How many cards a native turn waits on. The rail reads it to show a chat that waits for the
     /// user, also when no window is on that chat. A stale task or one that is not native is left.
@@ -905,9 +923,10 @@ impl TaskLimiter {
 
     /// The prompts of one session's messages that still wait, with their message ids, in queue
     /// order: what a built-in chat keeps on disk so a restart does not lose them. A message that is
-    /// starting is kept too: admission still has to journal it, and a stop in that window must not
-    /// lose it. It leaves the list when the turn is named (`set_native`), which is reported like any
-    /// change. A message written into the running turn is left out, and internal work has no prompt.
+    /// starting is kept too, and so is a built-in turn's message until the runtime reports that its
+    /// `turn_started` record is on disk ([`Self::message_journaled`]): the queue's copy is the only
+    /// one on disk before that, also while the journal waits for a refusing disk. A message written
+    /// into the running turn is left out, and internal work has no prompt.
     pub fn waiting_messages(&self, session_id: &str) -> Vec<(String, QueuedPrompt)> {
         let state = self.inner.lock();
         state
@@ -915,10 +934,10 @@ impl TaskLimiter {
             .iter()
             .filter(|entry| {
                 entry.task.session_id == session_id
-                    && matches!(
+                    && (matches!(
                         entry.task.state,
                         RuntimeTaskState::Queued | RuntimeTaskState::Starting
-                    )
+                    ) || (entry.task.native.is_some() && !entry.journaled))
                     && !written_into_turn(entry)
             })
             .filter_map(|entry| {

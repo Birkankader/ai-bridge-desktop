@@ -1477,3 +1477,26 @@ async fn native_mcp_grants_hold_only_with_this_installs_signature() {
     );
     assert!(lock(&mock.requests).is_empty());
 }
+
+#[test]
+fn an_unchanged_toolset_is_written_again_only_after_many_records() {
+    let snapshot = json!({"type":"toolset_snapshot","toolsetId":"a","definitions":[{"name":"read_file"}],"mcp":[],"resources":[],"configGeneration":""});
+    let record = |event: &Value| json!({ "event": event });
+    let filler = || record(&json!({"type":"assistant_delta","text":"x"}));
+    // Nothing on record yet.
+    assert!(!snapshot_on_record(&[], &snapshot));
+    let mut records = vec![record(&snapshot), filler()];
+    assert!(snapshot_on_record(&records, &snapshot));
+    // A changed toolset, or a newer different one on record, is written.
+    let mut other = snapshot.clone();
+    other["toolsetId"] = json!("b");
+    assert!(!snapshot_on_record(&records, &other));
+    records.push(record(&other));
+    assert!(!snapshot_on_record(&records, &snapshot));
+    // The same one far behind is written again, so a page of a long chat still has it.
+    records.push(record(&snapshot));
+    records.extend((0..SNAPSHOT_REPEAT_RECORDS - 1).map(|_| filler()));
+    assert!(snapshot_on_record(&records, &snapshot));
+    records.push(filler());
+    assert!(!snapshot_on_record(&records, &snapshot));
+}

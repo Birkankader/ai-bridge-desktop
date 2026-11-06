@@ -1,4 +1,4 @@
-use super::{bounded, paths, result_text, string, ToolContext};
+use super::{bounded, edit_lock, paths, result_text, string, ToolContext};
 use crate::search::fs::{stamp_file, FileStamp};
 use globset::GlobMatcher;
 use serde_json::{json, Value};
@@ -499,12 +499,17 @@ pub(super) async fn execute(
             .transpose()?;
         context.check_cancelled()?;
         // This final identity + byte/hash-equivalent check is immediately before installation.
-        // The per-path mutex excludes native writers. Filesystem rename has no portable atomic
-        // compare-and-swap with unrelated external writers: one can still modify the destination
-        // after this check and before rename. The guarantee is atomic whole-file replacement,
-        // with stale-base detection through the final check, not a filesystem transaction.
-        check_base(roots, &file)?;
-        install(&stage, &file.path, file.before.is_none())?;
+        // The per-path mutex excludes native writers of this process, and the edit lock those of
+        // another AI Bridge process (the app and a console run), held only for the check and the
+        // rename. Filesystem rename has no portable atomic compare-and-swap with unrelated
+        // external writers: one can still modify the destination after this check and before
+        // rename. The guarantee is atomic whole-file replacement, with stale-base detection
+        // through the final check, not a filesystem transaction.
+        {
+            let _edit_lock = edit_lock::EditLock::acquire(context.data_dir.as_deref(), &file.path)?;
+            check_base(roots, &file)?;
+            install(&stage, &file.path, file.before.is_none())?;
+        }
         if let Some(receipt) = &mut receipt {
             crate::native::checkpoints::finish_mutation(
                 context.checkpoint.as_ref().unwrap(),
@@ -1201,6 +1206,9 @@ fn read_saved_output(path: &Path, args: &Value) -> Result<Value, String> {
     Ok(result)
 }
 
+/// What a file tool says of one of AI Bridge's own credential files (`paths::is_app_secret_file`).
+const APP_SECRET: &str = "This file holds AI Bridge's own credentials (provider keys, sign-ins or the key that signs the user's grants). File tools never read it, with or without an approval; the user manages it in Settings.";
+
 /// A read of a secret file, waiting for its approval. It carries the arguments it will read with,
 /// and the path the approval named, so what runs is what was shown.
 pub(super) struct PreparedSecretRead {
@@ -1218,6 +1226,10 @@ impl PreparedSecretRead {
 /// for `read_tool` to report as it always does.
 pub(super) fn prepare_secret_read(roots: &[PathBuf], args: &Value) -> Option<PreparedSecretRead> {
     let path = paths::resolve(roots, args.get("path")?.as_str()?, false).ok()?;
+    // AI Bridge's own credentials are never read, so they get no card: `read_tool` refuses them.
+    if paths::is_app_secret_file(&path) {
+        return None;
+    }
     (path.is_file() && paths::is_secret_file(&path)).then(|| PreparedSecretRead {
         path,
         args: args.clone(),
@@ -1273,6 +1285,9 @@ pub(super) fn read_tool(
     }
     if context.isolated_worktree {
         paths::reject_git_metadata(&path.to_string_lossy())?;
+    }
+    if !saved_output && paths::is_app_secret_file(&path) {
+        return Err(APP_SECRET.into());
     }
     if name == "read_file" {
         if !path.is_file() {

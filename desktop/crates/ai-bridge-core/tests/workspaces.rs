@@ -110,11 +110,14 @@ fn write_session(rig: &Rig, project: &Project, id: &str, title: &str, last: &str
         .join("projects")
         .join(normalize_project_path(&project.path()));
     std::fs::create_dir_all(&dir).unwrap();
+    // Every line names the folder it was made in, as Claude's do: deleting a project removes only
+    // the chats made in it.
+    let cwd = project.path();
     let lines = [
         json!({ "uuid": "u1", "parentUuid": null, "type": "user", "timestamp": "2025-01-01T00:00:00Z",
-            "message": { "content": [{ "type": "text", "text": title }] } }),
+            "cwd": cwd, "message": { "content": [{ "type": "text", "text": title }] } }),
         json!({ "uuid": "a1", "parentUuid": "u1", "type": "assistant", "timestamp": last,
-            "message": { "content": [{ "type": "text", "text": "reply" }] } }),
+            "cwd": cwd, "message": { "content": [{ "type": "text", "text": "reply" }] } }),
     ];
     std::fs::write(
         dir.join(format!("{id}.jsonl")),

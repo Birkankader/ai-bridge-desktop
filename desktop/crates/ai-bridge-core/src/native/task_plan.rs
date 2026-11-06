@@ -368,9 +368,11 @@ fn ancestors(steps: &[Step]) -> Result<HashMap<String, HashSet<String>>, String>
 }
 
 /// The steps the user locked in this chat's last approved plan.
-pub fn locked(records: &[Value]) -> Vec<Step> {
+pub fn locked<'a>(
+    records: impl IntoIterator<Item = &'a Value, IntoIter: DoubleEndedIterator>,
+) -> Vec<Step> {
     records
-        .iter()
+        .into_iter()
         .rev()
         .find(|record| record["event"]["type"] == "task_plan_approved")
         .and_then(|record| serde_json::from_value::<Plan>(record["event"]["plan"].clone()).ok())
@@ -449,8 +451,8 @@ impl NativeRuntime {
         let (steps, goal_run) = {
             let journal = lock(journal);
             (
-                locked(&journal.records),
-                goal::current(&journal.records).is_some_and(|goal| goal.working()),
+                locked(journal.of_kind("task_plan_approved")),
+                goal::current(journal.of_kinds(goal::KINDS)).is_some_and(|goal| goal.working()),
             )
         };
         let (rules, agents) = self.plan_rules(steps, plan_mode);

@@ -31,7 +31,14 @@
   "editFailed": "Projekt konnte nicht aktualisiert werden",
   "deleteConfirm": {
     "title": "Projekt löschen",
-    "message": "Dadurch werden die Sitzungsaufzeichnungen von „{{name}}“ unter ~/.claude/projects gelöscht. Dies kann nicht rückgängig gemacht werden.",
+    "message": "Dadurch werden die Chat-Aufzeichnungen von „{{name}}“ gelöscht, die diesen Ordner nennen. Der Ordner selbst bleibt unberührt. Dies kann nicht rückgängig gemacht werden.",
+    "chatsHeading": "Diese Chats werden gelöscht:",
+    "agentChats_one": "• {{agent}}: {{count}} Chat",
+    "agentChats_other": "• {{agent}}: {{count}} Chats",
+    "noChats": "Es wurden keine Chats dieses Ordners gefunden.",
+    "countUnknown": "Die Chats konnten nicht gezählt werden. Gelöscht werden nur Chats, die diesen Ordner nennen.",
+    "kept_one": "{{count}} Aufzeichnung im selben Speicherordner gehört zu einem anderen Ordner oder nennt keinen und bleibt erhalten.",
+    "kept_other": "{{count}} Aufzeichnungen im selben Speicherordner gehören zu einem anderen Ordner oder nennen keinen und bleiben erhalten.",
     "confirmLabel": "Löschen"
   },
   "deleteDone": "Projekt gelöscht",

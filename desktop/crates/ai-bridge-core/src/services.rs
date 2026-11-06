@@ -20,6 +20,7 @@ use crate::sessions::{LiveSessions, SessionHistory};
 use crate::settings::watcher::Publisher;
 use crate::settings::{AppSettings, SettingsWatcher};
 use crate::sysinfo::{OsProbes, SystemProbes};
+use crate::tasks::keep_awake::{KeepAwake, Mode as KeepAwakeMode};
 use crate::tasks::runtime_tasks::{self, RuntimeTasks};
 use crate::tasks::{RuntimeResourceSampler, WorkflowProgressTracker};
 use crate::user_env::UserEnv;
@@ -155,10 +156,20 @@ impl Services {
         user_env: Arc<UserEnv>,
     ) -> Arc<Self> {
         let settings = Arc::new(AppSettings::new(paths.clone()));
+        // The queue's keeper of the machine's sleep, known once the queue exists below.
+        let keep_awake: Arc<std::sync::OnceLock<Arc<KeepAwake>>> = Arc::default();
         let publish: Publisher = {
             let sink = Arc::clone(&sink);
+            let keep_awake = Arc::clone(&keep_awake);
             Arc::new(move |kind, payload| {
                 let sink = Arc::clone(&sink);
+                // The global file changed (a save in Settings or an edit by hand): `keepAwake` takes
+                // effect at once. A project's copy has `workingDir` and never decides it.
+                if kind == MessageType::SETTINGS_CHANGED && !payload.contains_key("workingDir") {
+                    if let Some(keep_awake) = keep_awake.get() {
+                        keep_awake.set_mode(KeepAwakeMode::from_settings(payload.get("settings")));
+                    }
+                }
                 Box::pin(async move {
                     if let Err(error) = sink.broadcast(Envelope::broadcast(kind, payload)) {
                         tracing::warn!(%error, "could not broadcast a settings change");
@@ -185,6 +196,7 @@ impl Services {
                 queue_signal.changed();
             })
         });
+        let _ = keep_awake.set(Arc::clone(tasks.keep_awake()));
         let native_queue = crate::native::queue_file::QueueKeeper::new(
             &paths,
             tasks.limiter().clone(),
@@ -203,12 +215,7 @@ impl Services {
             let limiter = tasks.limiter().clone();
             sessions.keep_while(move |session_id| limiter.has_task(session_id));
         }
-        let scheduled = Scheduler::new(
-            &paths.data_dir(),
-            Arc::clone(&sink),
-            Arc::clone(&sessions),
-            Arc::clone(&connections),
-        );
+        let scheduled = Scheduler::new(&paths.data_dir(), Arc::clone(&sessions));
         // The local timed retry after a usage limit (`registerAutoResumeHook`).
         crate::recovery::register_auto_resume_hook(&scheduled, &sessions);
         let workflows = Arc::new(WorkflowProgressTracker::for_sessions(Arc::clone(&sessions)));
@@ -303,6 +310,8 @@ impl Services {
             crate::native::NativeRuntime::new(&paths, Arc::clone(&sessions), Arc::clone(&tasks));
         // Where a provider key can live is the host's answer, never a guess in the core.
         native.set_host(Arc::clone(&host));
+        // A message whose turn's record waits for the disk stays in its queue file until it is saved.
+        native.set_queue_keeper(&native_queue);
         native.config.set_credential_store(host.credential_store());
         // The key that signs the user's grants lives where the host keeps secrets.
         crate::native::grant_key::set_credential_store(&paths.data_dir(), host.credential_store());
@@ -397,6 +406,12 @@ impl Services {
     pub async fn start(self: &Arc<Self>) {
         // Nothing listens unless the user left access from another device on.
         self.remote.restore(self.host.as_ref()).await;
+        // The user's choice about sleep, before the first turn can start; later changes come with
+        // `SETTINGS_CHANGED`.
+        let settings = Value::Object(self.settings.read_file().await);
+        self.tasks
+            .keep_awake()
+            .set_mode(KeepAwakeMode::from_settings(Some(&settings)));
         self.watcher.start_global_watchers().await;
         // CLIs a crashed run left behind (the registry), before any chat can start.
         self.cli.start().await;
@@ -567,6 +582,13 @@ impl Services {
         // would stay "running" in the window or a message held for a turn that will not end.
         for id in &sessions {
             self.chat.forget_turn_state(id);
+        }
+        // Built-in chats run again once the turns this ended are over, and a goal that was working
+        // goes on as after a start of the app. Not while an update installs: the app is about to go,
+        // and the next start goes on with them.
+        self.native.finish_restart().await;
+        if !self.install_gate.is_up() {
+            self.resume_goals().await;
         }
     }
 

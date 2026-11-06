@@ -244,6 +244,24 @@ impl ToolsetSnapshot {
         self.id = toolset_id(&definitions, &e["mcp"], &e["resources"]);
     }
 }
+/// How many records may follow a `toolset_snapshot` before a turn with the same toolset writes it
+/// again. Up to that, a turn whose toolset is the one on record writes none: the snapshot is about
+/// 32 KiB, and one per turn was most of a long chat's journal and of its memory. Past it the same
+/// snapshot is written again, so a page of a long chat still carries one.
+pub const SNAPSHOT_REPEAT_RECORDS: usize = 1000;
+
+/// Whether `event` is exactly the newest `toolset_snapshot` among the last
+/// [`SNAPSHOT_REPEAT_RECORDS`] records, so a turn need not write it again.
+pub fn snapshot_on_record(records: &[Value], event: &Value) -> bool {
+    let from = records.len().saturating_sub(SNAPSHOT_REPEAT_RECORDS);
+    records[from..]
+        .iter()
+        .rev()
+        .map(|record| &record["event"])
+        .find(|recorded| recorded["type"] == "toolset_snapshot")
+        .is_some_and(|recorded| recorded == event)
+}
+
 /// Reads only recorded definitions. Old journals keep built-in accounting; no network here.
 pub type RecordedToolset = (Vec<Value>, String, &'static str, Option<String>);
 pub fn recorded(records: &[Value]) -> Result<RecordedToolset, String> {

@@ -99,9 +99,28 @@ pub type HandlerResult = Result<(), HandlerError>;
 pub struct Ctx {
     pub connection: ConnectionId,
     pub services: Arc<Services>,
+    /// Where what is sent to `connection` goes when no window asked (see [`Ctx::detached`]).
+    replies: Option<Replies>,
 }
 
+/// The answers of a request the core made itself, in the order they were sent.
+pub type Replies = Arc<Mutex<Vec<Envelope>>>;
+
 impl Ctx {
+    /// A request the core makes itself, under a name no window has: what a handler sends to the
+    /// connection (its ACK, its ERROR) is kept in the returned list instead of going to a window.
+    /// The scheduled-message engine sends a due message to its chat this way, through the same
+    /// handler a window's send goes through.
+    pub(crate) fn detached(services: Arc<Services>, connection: &str) -> (Self, Replies) {
+        let replies = Replies::default();
+        let ctx = Self {
+            connection: connection.to_owned(),
+            services,
+            replies: Some(Arc::clone(&replies)),
+        };
+        (ctx, replies)
+    }
+
     /// `connections.sendTo(connectionId, type, payload)`
     pub fn send(&self, kind: MessageType, payload: Map<String, Value>) {
         self.deliver(Envelope::to_connection(kind, payload, None));
@@ -128,6 +147,10 @@ impl Ctx {
     }
 
     fn deliver(&self, envelope: Envelope) {
+        if let Some(replies) = &self.replies {
+            lock(replies).push(envelope);
+            return;
+        }
         if let Err(error) = self.services.sink.send_to(&self.connection, envelope) {
             tracing::warn!(connection = %self.connection, %error, "could not deliver a message");
         }
@@ -342,6 +365,7 @@ impl Router {
         let ctx = Ctx {
             connection: connection.to_owned(),
             services: Arc::clone(&self.services),
+            replies: None,
         };
 
         let handler = envelope
@@ -675,6 +699,7 @@ mod tests {
         let ctx = Ctx {
             connection: "main".into(),
             services: rig.services.clone(),
+            replies: None,
         };
         let with_id = Envelope::from_value(json!({ "type": "X", "requestId": "abc" })).unwrap();
         let without = Envelope::from_value(json!({ "type": "X" })).unwrap();

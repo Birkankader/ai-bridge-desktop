@@ -19,7 +19,6 @@ import type { HeldMessage, QueuedMessage, RuntimeTask } from '@/shared/runtime-r
 import type { SendDelivery } from '@/pages/ChatPage/ChatInput/sendDelivery';
 import { readKeptPendingSession } from './workspaceParam';
 import { draftKeyOf, readDraft } from '@/utils/chatDraft';
-import { SCHEDULED_DELIVERY_USER_EVENT, type ScheduledDeliveryUserDetail } from '@/hooks/useScheduledDelivery/scheduledDeliveryEvent';
 
 /**
  * Whether a reservation made at one place in the history still holds at the place [key] / [state]
@@ -43,8 +42,6 @@ export interface SendMessageOptions {
   withdrawMessageId?: string;
   /** Called with the reason when the core or the bridge refuses this send. */
   onRefused?: (error: Error) => void;
-  /** Identifies a scheduled delivery locally, without changing provider data. */
-  scheduledMessageId?: string;
   /** The condition this send sets as the chat's goal (`/goal <condition>`). */
   goal?: string;
   /** The built-in model this new chat starts with, in place of the composer's choice. */
@@ -516,14 +513,6 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
 
       // Keep an optimistic copy; pending sends appear in the queue banner.
       const userUuid = addUserMessage(content, context, attachments, runtimeTaskRef.current !== null);
-      if (userUuid && options?.scheduledMessageId) {
-        // Emit synchronously before SEND admission. Its optimistic row and a
-        // fast rejection may render together; consumers must identify this
-        // exact row rather than mistaking a later manual message for it.
-        window.dispatchEvent(new CustomEvent<ScheduledDeliveryUserDetail>(SCHEDULED_DELIVERY_USER_EVENT, {
-          detail: { sessionId, scheduleId: options.scheduledMessageId, userUuid },
-        }));
-      }
 
       // Record the mode requested this time to detect a downgrade (compared when systemInit arrives).
       lastSentModeRef.current = inputMode;

@@ -34,7 +34,6 @@ import { MCP_SERVERS_QUERY_KEY } from '@/hooks/useMcpServers';
 import { useQueryClient } from '@tanstack/react-query';
 import { useChatInputFocus } from '../../contexts/ChatInputFocusContext';
 import { useChatStreamContext, useChatStreamMessages, type MovedMessage } from '../../contexts/ChatStreamContext';
-import { useScheduledDelivery } from '../../hooks/useScheduledDelivery/useScheduledDelivery';
 import { useSessionContext } from '../../contexts/SessionContext';
 import { useSessionParent } from '@/hooks/useSessionParent';
 import { ChildChatBar } from './ChildChatBar';
@@ -105,9 +104,6 @@ function ChatPageContent() {
   const childChat = useSessionParent(currentSessionId, workingDirectory);
   const { isStreaming, hasMoreOlder, oldestLoadedUuid, moveToNewChat } = useChatStreamContext();
   const messages = useChatStreamMessages();
-  // Always on: receive due scheduled-message deliveries pushed to this tab and
-  // send them through the normal composer path (independent of any limit banner).
-  useScheduledDelivery();
   const { pending: pendingCliAnswer, dismiss, restore } = usePendingAskUserQuestion(messages, isStreaming);
   const { pending: pendingNativeQuestion, answer: answerNativeQuestion, decline: declineNativeQuestion } = usePendingNativeQuestion();
   const pendingUserAnswer = pendingCliAnswer ?? pendingNativeQuestion;

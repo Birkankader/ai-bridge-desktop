@@ -15,6 +15,7 @@
 //! plugin's files are only ever read: they are the user's data, and a plugin still installed beside
 //! the app keeps using them.
 
+use super::keep_awake::KeepAwake;
 use super::limiter::{limit_from_json, OnChanged, TaskError, TaskLimiter, DEFAULT_LIMIT};
 use crate::settings::atomic_json::{read_text_lossy, update_json_file, JsonUpdate};
 use serde_json::{json, Value};
@@ -75,6 +76,7 @@ async fn latest_plugin_limit(dir: &Path) -> Option<(u32, PathBuf)> {
 
 pub struct RuntimeTasks {
     limiter: TaskLimiter,
+    keep_awake: Arc<KeepAwake>,
     settings_file: PathBuf,
     ready: OnceCell<()>,
 }
@@ -82,12 +84,22 @@ pub struct RuntimeTasks {
 impl RuntimeTasks {
     /// Must be called inside a Tokio runtime: it starts reading the persisted limit at once, like
     /// `runtimeTasks()` did. `changed` is told about every change of the queue (the app turns it
-    /// into the `TASK_QUEUE_CHANGED` broadcast, see [`Self::broadcasting`]).
+    /// into the `TASK_QUEUE_CHANGED` broadcast, see [`Self::broadcasting`]), after
+    /// [`Self::keep_awake`] has been.
     pub fn new(settings_file: PathBuf, changed: OnChanged) -> Arc<Self> {
+        let keep_awake = Arc::new(KeepAwake::default());
+        let changed: OnChanged = {
+            let keep_awake = Arc::clone(&keep_awake);
+            Arc::new(move |snapshot| {
+                keep_awake.tasks_changed(snapshot);
+                changed(snapshot);
+            })
+        };
         let limiter =
             TaskLimiter::new(DEFAULT_LIMIT, changed).expect("the default limit is within 1 to 16");
         let tasks = Arc::new(Self {
             limiter,
+            keep_awake,
             settings_file,
             ready: OnceCell::new(),
         });
@@ -113,6 +125,11 @@ impl RuntimeTasks {
 
     pub fn limiter(&self) -> &TaskLimiter {
         &self.limiter
+    }
+
+    /// Whether the machine is kept awake: it hears every change of this queue.
+    pub fn keep_awake(&self) -> &Arc<KeepAwake> {
+        &self.keep_awake
     }
 
     pub fn settings_file(&self) -> &Path {

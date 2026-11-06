@@ -441,6 +441,12 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
         "userMessageColor" | "messageNavigatorColor" if !is_color_or_null(value) => {
             format!("{key} must be a \"#RRGGBB\" color or null")
         }
+        "keepAwake" if !one_of(value, &crate::tasks::keep_awake::VALUES) => {
+            format!(
+                "keepAwake must be one of {}",
+                list(&crate::tasks::keep_awake::VALUES)
+            )
+        }
         "updateChannel" if !one_of(value, &["stable", "beta"]) => {
             "updateChannel must be one of \"stable\", \"beta\"".to_owned()
         }
@@ -1778,6 +1784,15 @@ mod tests {
             "updateChannel must be one of \"stable\", \"beta\""
         );
         assert!(validate_setting("updateChannel", &json!("beta")).is_none());
+        for value in crate::tasks::keep_awake::VALUES {
+            assert!(
+                validate_setting("keepAwake", &json!(value)).is_none(),
+                "{value}"
+            );
+        }
+        assert!(validate_setting("keepAwake", &json!("always")).is_some());
+        assert!(validate_setting("keepAwake", &json!(true)).is_some());
+        assert!(crate::settings::is_global_only_key("keepAwake"));
         assert_eq!(
             validate_setting("checkForUpdatesOnStart", &json!("no")).unwrap(),
             "checkForUpdatesOnStart must be a boolean"

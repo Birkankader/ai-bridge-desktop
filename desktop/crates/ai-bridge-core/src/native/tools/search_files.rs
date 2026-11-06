@@ -781,7 +781,7 @@ pub(super) fn run(
     }
     if secret > 0 {
         lead.push(format!(
-            "{secret} files whose names mark them as secret were skipped; read_file can read one after an approval."
+            "{secret} files whose names mark them as secret were skipped; read_file can read one after an approval, except AI Bridge's own credential files, which it never reads."
         ));
     }
     if unreadable > 0 {

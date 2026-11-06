@@ -21,6 +21,7 @@ import { SectionFoldContext } from './SectionFoldContext';
 import { SendActionsContext } from './SendActionsContext';
 import { useSendActions } from './useSendActions';
 import { useCliConfigOrNull } from '@/contexts/CliConfigContext';
+import { engineCapabilitiesFor } from '@/shared';
 import { NativeCheckpointsDialog } from '@/components/ConversationTools/NativeCheckpointsDialog';
 import { useSectionFold } from './useSectionFold';
 import { CollapsedReplyNotice } from './CollapsedReplyNotice';
@@ -92,7 +93,9 @@ export function ChatMessageArea(props: Props) {
   // until it is known whether this chat is one).
   const owner = useSessionParentState(currentSessionId, workingDirectory);
   const isDelegatedChild = !owner.settled || owner.parent !== null;
-  const sendActions = useSendActions(mergedMessages, canNativeRewind ? openNativeCheckpoint : undefined, { isStreaming, inputMode, sendMessage, isDelegatedChild });
+  // An OpenCode or DeepSeek chat can neither be rewound nor branched: the menu offers neither.
+  const runtimeCapabilities = engineCapabilitiesFor(currentSessionHarness ?? 'claude', catalog?.controlResponse?.response.response.capabilities);
+  const sendActions = useSendActions(mergedMessages, canNativeRewind ? openNativeCheckpoint : undefined, { isStreaming, inputMode, sendMessage, isDelegatedChild }, { fork: runtimeCapabilities.fork, rewind: runtimeCapabilities.rewind });
   useEffect(() => setCheckpointTarget(null), [currentSessionId, workingDirectory]);
   useMessageNavigation({
     sessionId: currentSessionId, messages: mergedMessages, hasMore, oldestLoadedUuid, isLoadingMore, onLoadMore,

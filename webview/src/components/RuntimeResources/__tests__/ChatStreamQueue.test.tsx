@@ -4,8 +4,6 @@ import type { ReactNode } from 'react';
 import { ChatStreamProvider, useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { MessageType, type RuntimeTask } from '@/shared';
 import { InputModeValues } from '@/types/chatInput';
-import { useScheduledDelivery } from '@/hooks/useScheduledDelivery/useScheduledDelivery';
-import { SCHEDULED_DELIVERY_USER_EVENT, type ScheduledDeliveryUserDetail } from '@/hooks/useScheduledDelivery/scheduledDeliveryEvent';
 import { StreamErrorBanner } from '@/pages/ChatPage/StreamErrorBanner';
 
 const mocks = vi.hoisted(() => ({
@@ -169,25 +167,6 @@ describe('chat admission queue integration', () => {
     expect(sends.map(([, payload]) => payload.content)).toEqual(['first', 'second', 'third']);
   });
 
-  it('scheduled delivery waits for real ChatStreamContext task admission and retains a rejected reservation', async () => {
-    mocks.session.currentSessionId = 'scheduled-session';
-    let resolveAdmission!: (value: Record<string, unknown>) => void;
-    renderHook(() => useScheduledDelivery(), { wrapper: Wrapper });
-    await act(async () => { await Promise.resolve(); });
-    mocks.send.mockImplementationOnce(() => new Promise((resolve) => { resolveAdmission = resolve; }));
-    act(() => { emit(MessageType.DELIVER_SCHEDULED_MESSAGE, { id: 'reservation', sessionId: 'scheduled-session', message: 'continue' }); });
-    expect(mocks.sendRaw).not.toHaveBeenCalled();
-    await act(async () => { resolveAdmission({ status: 'error', error: 'Queue is full' }); });
-    expect(mocks.sendRaw).toHaveBeenCalledExactlyOnceWith(MessageType.SCHEDULED_MESSAGE_DELIVERED, {
-      id: 'reservation', sessionId: 'scheduled-session', delivered: false,
-    });
-    await act(async () => { emit(MessageType.DELIVER_SCHEDULED_MESSAGE, { id: 'reservation', sessionId: 'scheduled-session', message: 'continue' }); });
-    expect(mocks.sendRaw).toHaveBeenLastCalledWith(MessageType.SCHEDULED_MESSAGE_DELIVERED, {
-      id: 'reservation', sessionId: 'scheduled-session',
-    });
-    expect(mocks.send.mock.calls.filter(([type]) => type === MessageType.SEND_MESSAGE)).toHaveLength(2);
-  });
-
   it('a delayed admission failure does not stop a different session', async () => {
     mocks.session.currentSessionId = 'first-session';
     const { result, rerender } = renderHook(() => useChatStreamContext(), { wrapper: Wrapper });
@@ -211,41 +190,6 @@ describe('chat admission queue integration', () => {
     expect(result.current.error).toBeNull();
   });
 
-  it('identifies the exact automatic optimistic row before admission without labeling later manual sends', async () => {
-    mocks.session.currentSessionId = 'scheduled-session';
-    const origins: ScheduledDeliveryUserDetail[] = [];
-    const onOrigin = (event: Event) => { origins.push((event as CustomEvent<ScheduledDeliveryUserDetail>).detail); };
-    window.addEventListener(SCHEDULED_DELIVERY_USER_EVENT, onOrigin);
-    try {
-      const { result } = renderHook(() => {
-        useScheduledDelivery();
-        return useChatStreamContext();
-      }, { wrapper: Wrapper });
-      await act(async () => { await Promise.resolve(); });
-      mocks.send.mockImplementationOnce((type) => {
-        expect(type).toBe(MessageType.SEND_MESSAGE);
-        // This signal must precede even an immediately rejected admission.
-        expect(origins).toEqual([{ sessionId: 'scheduled-session', scheduleId: 'reservation', userUuid: expect.any(String) }]);
-        return Promise.resolve({ status: 'error', error: 'Queue is full' });
-      });
-      await act(async () => { emit(MessageType.DELIVER_SCHEDULED_MESSAGE, { id: 'reservation', sessionId: 'scheduled-session', message: 'continue' }); });
-      const automaticUser = result.current.getMessages().find((message) => message.type === 'user')!;
-      expect(origins[0].userUuid).toBe(automaticUser.uuid);
-      expect(automaticUser).not.toHaveProperty('scheduledMessageId');
-      expect(automaticUser).not.toHaveProperty('scheduleId');
-      await act(async () => { await result.current.sendMessage('manual follow-up', InputModeValues.ASK_BEFORE_EDIT); });
-      expect(origins).toHaveLength(1);
-      const userMessages = result.current.getMessages().filter((message) => message.type === 'user');
-      const manualUser = userMessages[userMessages.length - 1];
-      expect(manualUser.uuid).not.toBe(origins[0].userUuid);
-      for (const [, payload] of mocks.send.mock.calls.filter(([type]) => type === MessageType.SEND_MESSAGE)) {
-        expect(payload).not.toHaveProperty('scheduledMessageId');
-        expect(payload).not.toHaveProperty('scheduleId');
-      }
-    } finally {
-      window.removeEventListener(SCHEDULED_DELIVERY_USER_EVENT, onOrigin);
-    }
-  });
   it('retains a rejected follow-up draft and clears it only after successful retry', async () => {
     const { result } = renderHook(() => useChatStreamContext(), { wrapper: Wrapper });
     await act(async () => { await result.current.sendMessage('active task', InputModeValues.ASK_BEFORE_EDIT); });

@@ -10,12 +10,15 @@ interface JournalStatus {
   holding?: boolean;
   records?: number;
   message?: string;
+  /** The turn or summary stopped while these records still waited; they go to a file of their own. */
+  stopped?: boolean;
 }
 
 /**
  * The line above the composer while this chat's journal waits for the disk: the turn goes on and
  * nothing is lost, and the user is the one who can free the disk. It has no close button, since the
- * core takes it away when the disk works again.
+ * core takes it away when the disk works again. After a Stop that left records waiting it says so,
+ * until the chat's next turn says what is true then.
  */
 export function JournalStatusLine() {
   const { t } = useTranslation('chat');
@@ -35,7 +38,7 @@ export function JournalStatusLine() {
   if (!status) return null;
   return (
     <div role="status">
-      <InputBanner message={t('journalHeld', { message: status.message ?? '', records: status.records ?? 0 })} />
+      <InputBanner message={t(status.stopped ? 'journalHeldStopped' : 'journalHeld', { message: status.message ?? '', records: status.records ?? 0 })} />
     </div>
   );
 }

@@ -160,6 +160,7 @@ impl PageFiles for TwoFiles {
 struct Rig {
     services: Arc<Services>,
     host: Arc<FakeHost>,
+    hub: Arc<RemoteHub>,
     windows: Arc<Windows>,
     _home: tempfile::TempDir,
 }
@@ -178,7 +179,10 @@ fn rig_with(timings: Timings) -> Rig {
         calls: Mutex::new(Vec::new()),
     });
     let windows = Arc::new(Windows::default());
-    let sink = Arc::new(RemoteSink::new(WindowSink(Arc::clone(&windows)), hub));
+    let sink = Arc::new(RemoteSink::new(
+        WindowSink(Arc::clone(&windows)),
+        Arc::clone(&hub),
+    ));
     let services = Services::new(
         Paths::new(home.path()),
         host.clone(),
@@ -194,6 +198,7 @@ fn rig_with(timings: Timings) -> Rig {
     Rig {
         services,
         host,
+        hub,
         windows,
         _home: home,
     }
@@ -720,6 +725,49 @@ async fn a_removed_device_is_cut_off() {
     // Nothing else is reachable with it either, and the other devices stay.
     let other = rig.token();
     let mut other = open(address, "client-other", &other).await;
+    say(
+        &mut other,
+        json!({ "type": "GET_VERSION", "requestId": "r2", "payload": {} }),
+    )
+    .await;
+    assert_eq!(answer_to(&mut other, "r2").await["type"], "ACK");
+}
+
+/// A device removed after its key was checked, while its socket was opening, never reaches the core:
+/// not even with the message it sent first. Another paired device works on.
+#[tokio::test]
+async fn a_device_removed_while_its_socket_opens_never_reaches_the_core() {
+    let rig = rig();
+    let address = rig.turn_on().await;
+    let token = rig.token();
+    let id = rig.services.remote.authenticate(&token).unwrap();
+    let other = rig.token();
+    let (at_gate, resume) = rig.hub.pause_next_activation();
+    let mut client = open(address, "client-gone", &token).await;
+    say(
+        &mut client,
+        json!({ "type": "GET_VERSION", "requestId": "r1", "payload": {} }),
+    )
+    .await;
+    tokio::time::timeout(Duration::from_secs(10), at_gate)
+        .await
+        .expect("the socket reaches the gate")
+        .unwrap();
+
+    assert!(rig.services.remote.delete_device(&id).unwrap());
+    resume.send(()).unwrap();
+    // The close is the first thing it hears: no answer to its request came before it.
+    let first = tokio::time::timeout(Duration::from_secs(5), client.next())
+        .await
+        .expect("the socket closes");
+    match first {
+        Some(Ok(Message::Close(Some(frame)))) => assert_eq!(u16::from(frame.code), CLOSE_REVOKED),
+        other => panic!("not the close: {other:?}"),
+    }
+    assert!(!rig.services.connections.contains("remote-client-gone"));
+    assert!(!rig.hub.clients().contains_key("remote-client-gone"));
+
+    let mut other = open(address, "client-stays", &other).await;
     say(
         &mut other,
         json!({ "type": "GET_VERSION", "requestId": "r2", "payload": {} }),

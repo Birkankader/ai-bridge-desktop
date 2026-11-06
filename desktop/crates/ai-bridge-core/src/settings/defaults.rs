@@ -48,11 +48,13 @@ pub fn is_launch_key(key: &str) -> bool {
 ///   project that happens to be open, or be rebound by a cloned repository.
 /// * `nativeSetupClosed`: the first-run setup was finished or skipped on this computer; a project
 ///   cannot bring it back or hide it.
-pub const APP_WIDE_KEYS: [&str; 4] = [
+/// * `keepAwake`: whether this computer may sleep, which is the app's to decide and not a project's.
+pub const APP_WIDE_KEYS: [&str; 5] = [
     "checkForUpdatesOnStart",
     "updateChannel",
     "shortcuts",
     "nativeSetupClosed",
+    "keepAwake",
 ];
 
 /// Whether `key` can only be set in the global settings: a program to launch ([`LAUNCH_KEYS`]) or
@@ -98,6 +100,7 @@ pub(crate) const KNOWN_SETTINGS: &[(&str, &str, &str)] = &[
     ("harness", r#""native""#, r#"Agent runtime for new chats: native (AI Bridge's built-in runtime), claude (Claude Code CLI), opencode (OpenCode, run as "opencode acp") or deepseek (DeepSeek Harness, run as "dsh --profile acp"). Existing chats keep the runtime they started on."#),
     ("shortcuts", "{}", r#"Keyboard shortcuts you rebound in Settings, e.g. { "new-chat": "Mod+Alt+N" }. Mod is Ctrl, or Cmd on a Mac. A shortcut not named here keeps its default. Read from this file only, never from a project."#),
     ("harnessPaths", "{}", r#"Where to run each harness from, e.g. { deepseek: "C:/src/deepseek-harness" }: an executable, an npm install folder, or a deepseek-harness source checkout (run like "pnpm dsh"). Unset = the copy AI Bridge installed, then PATH."#),
+    ("keepAwake", r#""whileWorking""#, r#"When AI Bridge keeps this computer from going to sleep on its own: "whileWorking" while any agent's turn runs, "whileOpen" while the app is open (for scheduled messages and a paired phone), "off" never. The display may still turn off. Read from this file only, never from a project."#),
     ("nativeSetupClosed", "false", "true once the first-run setup of the built-in agent was finished or skipped, so it is not offered again. Read from this file only, never from a project."),
     ("computerUse", "true", "Experimental. true lets the agent take screenshots and control the mouse and keyboard through a local MCP server. On by default."),
     ("mcpCodeMode", "false", "true gives a new built-in chat three tools to search and run MCP tools instead of every tool's schema in every request. A chat keeps what it started with. Read from this file only, never from a project. Off by default."),

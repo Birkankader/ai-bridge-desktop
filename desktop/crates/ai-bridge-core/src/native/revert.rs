@@ -1,7 +1,9 @@
 //! Reverting one recorded native edit from the review sheet.
 //!
-//! Only a file the agent itself edited is offered, and only while its current bytes still equal the
-//! edit's recorded result. Anything else says the file changed and offers nothing. A revert writes
+//! Only a file the agent itself edited is offered, only while its current bytes still equal the
+//! edit's recorded result, and only while each recorded edit started where the one before it ended
+//! (the continuity a checkpoint preview checks): a write outside the agent between two of its edits
+//! would otherwise be undone with them. Anything else says why and offers nothing. A revert writes
 //! through the same checkpoint ledger as `edit_file`, records a `native_apply` event in the
 //! conversation journal, and can therefore be restored like any other native edit.
 use super::{
@@ -20,6 +22,9 @@ use std::{
 const PREVIEW_TTL: Duration = Duration::from_secs(300);
 const MAX_HUNKS: usize = 2000;
 const MAX_LCS_CELLS: usize = 4_000_000;
+/// Why a file whose recorded edits something else wrote between is not offered: going back to the
+/// bytes before the first edit would also undo that write.
+const BROKEN_CHAIN: &str = "The file was changed outside the agent between its edits, so reverting them would also undo that change. It is not reverted here.";
 
 #[derive(Clone)]
 pub(crate) struct Hunk {
@@ -220,6 +225,9 @@ pub(crate) fn preview(
             "hunks":[],
         }))
     };
+    if chain.broken {
+        return unchanged(BROKEN_CHAIN);
+    }
     if current != after {
         return unchanged(
             "The file changed since the agent edited it, so it is not reverted here.",
@@ -300,6 +308,9 @@ pub(crate) async fn apply(
     let chain = runtime
         .checkpoints
         .recorded_chain(runtime, cwd, session, roots, &preview.path)?;
+    if chain.broken {
+        return Err(format!("{BROKEN_CHAIN} Nothing was reverted."));
+    }
     let current = chain.current;
     let current_matches = if preview.deleted {
         current.is_none()

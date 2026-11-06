@@ -89,7 +89,10 @@ pub fn set_event(objective: &str) -> Value {
 }
 
 /// The chat's goal as the journal left it. A cleared goal is no goal.
-pub fn current(records: &[Value]) -> Option<Goal> {
+/// The kinds of record [`current`] reads: a journal hands over only these
+/// ([`store::Journal::of_kinds`]), however long the chat.
+pub const KINDS: &[&str] = &["goal_set", "goal_updated"];
+pub fn current<'a>(records: impl IntoIterator<Item = &'a Value>) -> Option<Goal> {
     let mut goal: Option<Goal> = None;
     for record in records {
         let event = &record["event"];
@@ -227,7 +230,7 @@ impl NativeRuntime {
         profile: &super::config::Profile,
         result: &Result<(), String>,
     ) -> Option<GoalNext> {
-        let mut goal = current(&lock(journal).records).filter(Goal::working)?;
+        let mut goal = current(lock(journal).of_kinds(KINDS)).filter(Goal::working)?;
         let save = |goal: &mut Goal, status: &str, reason: Option<String>| {
             goal.status = status.to_owned();
             goal.reason = reason;
@@ -265,9 +268,9 @@ impl NativeRuntime {
             );
             return None;
         }
-        let run_blocked = lock(journal).records.iter().any(|record| {
-            record["runId"] == run.id.as_str() && record["event"]["type"] == "prompt_blocked"
-        });
+        let run_blocked = lock(journal)
+            .of_kind("prompt_blocked")
+            .any(|record| record["runId"] == run.id.as_str());
         if run_blocked {
             save(&mut goal, PAUSED, Some("A hook blocked the prompt.".into()));
             return None;
@@ -351,6 +354,37 @@ impl NativeRuntime {
                 save(&mut goal, ACTIVE, Some(reason));
                 Some(GoalNext::Turn(next))
             }
+        }
+    }
+
+    /// Record the mode a working goal now runs in, for the next start to go on in. A mode that cannot
+    /// be saved pauses the goal with the reason: the run in hand keeps the user's choice, and neither
+    /// it nor a start after a crash goes on by itself in a mode the user has left.
+    pub(super) fn record_goal_mode(
+        &self,
+        journal: &Arc<Mutex<store::Journal>>,
+        run: &str,
+        mode: &str,
+    ) {
+        let saved = {
+            let journal = lock(journal);
+            let Some(goal) = current(journal.of_kinds(KINDS)).filter(Goal::working) else {
+                return;
+            };
+            journal
+                .mark_goal_working(mode)
+                .map_err(|error| (goal, error))
+        };
+        let Err((mut goal, error)) = saved else {
+            return;
+        };
+        tracing::warn!(%error, "a goal's permission mode could not be saved; the goal is paused");
+        goal.status = PAUSED.into();
+        goal.reason = Some(format!(
+            "{error}. The goal waits for you, so that it does not go on by itself in the earlier mode."
+        ));
+        if let Err(error) = self.emit(journal, run, goal.event(), None) {
+            tracing::warn!(%error, "the goal's pause could not be saved");
         }
     }
 
@@ -581,13 +615,23 @@ impl NativeRuntime {
             );
             return;
         }
+        // A marker that names no mode cannot say which permissions the user left the goal with.
+        if mode.is_none() {
+            self.pause_goal(
+                cwd,
+                session,
+                "The permission mode of the goal's last turn could not be read, so the goal waits for you.",
+            );
+            return;
+        }
         if let Err(error) = self.set_goal_status(cwd, session, ACTIVE, &roots, mode.clone()) {
             tracing::warn!(session, %error, "a goal could not go on after the app started");
             self.wait_for_provider(cwd, session, roots, mode, &error);
         }
     }
 
-    /// Between turns only: pause the goal with a reason, if it is still active and the chat exists.
+    /// Between turns only: pause the goal with a reason, if it is still working (active, or waiting
+    /// for its provider) and the chat exists.
     fn pause_goal(&self, cwd: &str, session: &str, reason: &str) {
         if !self.store.exists(cwd, session) {
             return;
@@ -599,8 +643,7 @@ impl NativeRuntime {
         let Ok(journal) = self.store.shared(cwd, session) else {
             return;
         };
-        let Some(mut goal) = current(&lock(&journal).records).filter(|goal| goal.status == ACTIVE)
-        else {
+        let Some(mut goal) = current(lock(&journal).of_kinds(KINDS)).filter(Goal::working) else {
             return;
         };
         goal.status = PAUSED.into();
@@ -643,8 +686,8 @@ impl NativeRuntime {
             let _admission = lock(&self.admission);
             let running = lock(&self.runs).get(session).cloned();
             let mut goal = match &running {
-                Some(run) => current(&lock(&run.journal).records),
-                None => current(&lock(&*self.store.shared(cwd, session)?).records),
+                Some(run) => current(lock(&run.journal).of_kinds(KINDS)),
+                None => current(lock(&*self.store.shared(cwd, session)?).of_kinds(KINDS)),
             }
             .ok_or("This conversation has no goal.")?;
             if goal.status == ACHIEVED && status != CLEARED {

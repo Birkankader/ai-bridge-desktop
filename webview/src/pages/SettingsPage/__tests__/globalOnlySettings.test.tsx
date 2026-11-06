@@ -108,9 +108,14 @@ const CASES: Case[] = [
 
 /**
  * Global-only settings whose row sits on a page without the scope tabs (About), so there is no
- * project tab to make it read-only on. Its test is in About/__tests__/UpdatesSection.test.tsx.
+ * project tab to make it read-only on. Their tests are in About/__tests__ (UpdatesRows,
+ * UpdateChannelRow, KeepAwakeRow).
  */
-const ON_A_PAGE_WITHOUT_SCOPE_TABS: string[] = [SettingKey.CHECK_FOR_UPDATES_ON_START, SettingKey.UPDATE_CHANNEL];
+const ON_A_PAGE_WITHOUT_SCOPE_TABS: string[] = [
+  SettingKey.CHECK_FOR_UPDATES_ON_START,
+  SettingKey.UPDATE_CHANNEL,
+  SettingKey.KEEP_AWAKE,
+];
 
 /**
  * A panel like its neighbours on the page (commands, hooks) that always writes the global value, on

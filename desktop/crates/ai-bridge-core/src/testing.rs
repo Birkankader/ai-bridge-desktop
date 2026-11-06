@@ -449,7 +449,7 @@ impl Host for RecordingHost {
 
 /// Services over a temporary home directory, with a recording sink and host.
 pub(crate) struct TestRig {
-    _dir: tempfile::TempDir,
+    _dir: Option<tempfile::TempDir>,
     root: PathBuf,
     pub(crate) paths: Paths,
     pub(crate) sink: Arc<RecordingSink>,
@@ -462,6 +462,14 @@ impl TestRig {
     pub(crate) fn new() -> Self {
         let dir = tempfile::tempdir().expect("temp dir");
         let root = dir.path().to_path_buf();
+        Self {
+            _dir: Some(dir),
+            ..Self::at(root)
+        }
+    }
+
+    /// The same over a folder the caller keeps, so that one process can go on where another stopped.
+    pub(crate) fn at(root: PathBuf) -> Self {
         let home = root.join("home");
         std::fs::create_dir_all(&home).unwrap();
         let paths = Paths::new(&home);
@@ -480,7 +488,7 @@ impl TestRig {
             Arc::new(crate::user_env::UserEnv::unsupported()),
         );
         Self {
-            _dir: dir,
+            _dir: None,
             root,
             paths,
             sink,

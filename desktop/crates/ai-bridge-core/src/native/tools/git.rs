@@ -276,18 +276,18 @@ fn withhold_secret_diffs(diff: &str) -> (String, Vec<String>) {
                 Some(at) => [&header[..at], &header[at + 1..]],
                 None => [header, header],
             };
-            skipping = sides.iter().any(|side| {
-                let side = side.trim_matches('"');
-                let name = side.rsplit('/').next().unwrap_or(side);
-                paths::is_secret_file(Path::new(name))
-            });
+            // The whole side, not only its name: AI Bridge's own credential files are known by
+            // their folder too.
+            skipping = sides
+                .iter()
+                .any(|side| paths::is_secret_file(Path::new(side.trim_matches('"'))));
             out.push_str(line);
             if skipping {
                 let shown = sides[1].trim_matches('"');
                 let shown = shown.strip_prefix("b/").unwrap_or(shown);
                 withheld.push(shown.to_owned());
                 out.push_str(
-                    "# AI Bridge: the changes of this file are not shown, because its name says it holds secrets. read_file shows it after the user approves.\n",
+                    "# AI Bridge: the changes of this file are not shown, because its name says it holds secrets. read_file shows it after the user approves, unless it is one of AI Bridge's own credential files.\n",
                 );
             }
             continue;

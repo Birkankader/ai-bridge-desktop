@@ -96,6 +96,149 @@ async fn prepares_without_writing_and_rejects_changed_review_base() {
     assert_eq!(std::fs::read_to_string(path).unwrap(), "user change");
 }
 
+/// The other AI Bridge process of `two_processes_editing_one_file_from_one_version_write_it_once`:
+/// prepares its own edit of the file, says so, waits for the word, applies it and writes down how
+/// that went.
+async fn other_process_edits(dir: &Path) {
+    let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap();
+    let (root, output, data) = (
+        PathBuf::from(read("root")),
+        PathBuf::from(read("output")),
+        PathBuf::from(read("data")),
+    );
+    let (old, new) = (read("old"), read("new"));
+    let mut ctx = context(&root, &output);
+    ctx.data_dir = Some(data);
+    let edit = action(
+        &ctx,
+        "edit_file",
+        json!({"path":"file.txt","old_string":old,"new_string":new}),
+    )
+    .await;
+    std::fs::write(dir.join("prepared"), "").unwrap();
+    while !dir.join("go").exists() {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    let outcome = match ToolExecutor::new().execute(&ctx, edit).await {
+        Ok(_) => "ok".to_owned(),
+        Err(error) => format!("error: {error}"),
+    };
+    std::fs::write(dir.join("result.tmp"), outcome).unwrap();
+    std::fs::rename(dir.join("result.tmp"), dir.join("result")).unwrap();
+}
+
+fn wait_for(path: &Path) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while !path.exists() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{} never came",
+            path.display()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+}
+
+/// The app and a console run (`aib`) are two processes. Each prepares an edit of one file from the
+/// same version; only one may replace it, and the other must be told its edit was prepared from an
+/// old version. The test binary runs itself again as the other process.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn two_processes_editing_one_file_from_one_version_write_it_once() {
+    const OTHER: &str = "AI_BRIDGE_TEST_OTHER_EDITOR_DIR";
+    if let Some(dir) = std::env::var_os(OTHER) {
+        other_process_edits(Path::new(&dir)).await;
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let file = root.path().join("file.txt");
+    let mut ctx = context(root.path(), output.path());
+    ctx.data_dir = Some(data.path().to_path_buf());
+    let start = |old: &str, new: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, value) in [
+            ("root", root.path().to_string_lossy().into_owned()),
+            ("output", output.path().to_string_lossy().into_owned()),
+            ("data", data.path().to_string_lossy().into_owned()),
+            ("old", old.to_owned()),
+            ("new", new.to_owned()),
+        ] {
+            std::fs::write(dir.path().join(name), value).unwrap();
+        }
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "native::tools::tests::two_processes_editing_one_file_from_one_version_write_it_once",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(OTHER, dir.path())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        wait_for(&dir.path().join("prepared"));
+        (dir, child)
+    };
+    let finish = |dir: &tempfile::TempDir, mut child: std::process::Child| {
+        wait_for(&dir.path().join("result"));
+        assert!(child.wait().unwrap().success());
+        std::fs::read_to_string(dir.path().join("result")).unwrap()
+    };
+
+    // While this process holds the lock of the file, as it does between its own last check and its
+    // rename, the other one waits; what it then finds is this process's version.
+    std::fs::write(&file, "base\n").unwrap();
+    let mine = action(
+        &ctx,
+        "edit_file",
+        json!({"path":"file.txt","old_string":"base","new_string":"mine"}),
+    )
+    .await;
+    let resolved = PathBuf::from(mine.summary()["path"].as_str().unwrap());
+    let (dir, child) = start("base", "theirs");
+    let held = super::edit_lock::EditLock::acquire(ctx.data_dir.as_deref(), &resolved).unwrap();
+    std::fs::write(dir.path().join("go"), "").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert!(
+        !dir.path().join("result").exists(),
+        "the other process did not wait"
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "base\n");
+    std::fs::write(&file, "mine\n").unwrap();
+    drop(held);
+    drop(mine);
+    let theirs = finish(&dir, child);
+    assert!(theirs.contains("changed during review"), "{theirs}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "mine\n");
+
+    // Both apply at the same moment: one writes, the other is refused, and nothing is lost unseen.
+    std::fs::write(&file, "again\n").unwrap();
+    let mine = action(
+        &ctx,
+        "edit_file",
+        json!({"path":"file.txt","old_string":"again","new_string":"mine"}),
+    )
+    .await;
+    let (dir, child) = start("again", "theirs");
+    std::fs::write(dir.path().join("go"), "").unwrap();
+    let my_outcome = ToolExecutor::new().execute(&ctx, mine).await;
+    let theirs = finish(&dir, child);
+    let written = std::fs::read_to_string(&file).unwrap();
+    match my_outcome {
+        Ok(_) => {
+            assert!(theirs.contains("changed during review"), "{theirs}");
+            assert_eq!(written, "mine\n");
+        }
+        Err(error) => {
+            assert!(error.contains("changed during review"), "{error}");
+            assert_eq!(theirs, "ok");
+            assert_eq!(written, "theirs\n");
+        }
+    }
+}
+
 #[tokio::test]
 async fn approval_is_bound_to_session_run_tool_and_workspace() {
     let root = tempfile::tempdir().unwrap();
@@ -1338,6 +1481,8 @@ fn secret_file_names_follow_the_fixed_list() {
         "credentials.json",
         "credentials.yaml",
         "Credentials.yml",
+        // Claude Code's own login, under ~/.claude.
+        ".credentials.json",
     ] {
         assert!(paths::is_secret_file(Path::new(name)), "{name}");
         assert!(
@@ -1356,6 +1501,7 @@ fn secret_file_names_follow_the_fixed_list() {
         "my.key.txt",
         "id_rsa.pub",
         "my_credentials.txt",
+        ".credentials.rs",
     ] {
         assert!(!paths::is_secret_file(Path::new(name)), "{name}");
     }
@@ -1884,6 +2030,29 @@ async fn read_only_git_tools_report_status_log_and_diff() {
     assert!(!content.contains("TOKEN=old"), "{content}");
     assert!(content.contains("+second"), "{content}");
     assert_eq!(diff["withheld"], json!([".env.production"]));
+    // AI Bridge's own credential file in a home folder kept in Git is known by its folder too.
+    std::fs::create_dir_all(root.path().join(".ai-bridge")).unwrap();
+    let provider = root.path().join(".ai-bridge").join("native-provider.json");
+    std::fs::write(&provider, "{}\n").unwrap();
+    git(&["add", ".ai-bridge/native-provider.json"]);
+    git(&[
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit",
+        "-q",
+        "-m",
+        "provider",
+    ]);
+    std::fs::write(&provider, "{\"apiKey\":\"sk-fake-in-git\"}\n").unwrap();
+    let diff = read(&ctx, "git_diff", json!({})).await;
+    let content = diff["content"].as_str().unwrap();
+    assert!(!content.contains("sk-fake-in-git"), "{content}");
+    assert_eq!(
+        diff["withheld"],
+        json!([".ai-bridge/native-provider.json", ".env.production"])
+    );
 }
 fn test_git(cwd: &Path, args: &[&str]) -> bool {
     std::process::Command::new("git")
@@ -3292,16 +3461,191 @@ async fn file_tools_never_write_into_the_apps_data_folder() {
     )
     .await;
     // A root the app made inside its data folder, a child task's worktree, is that child's own.
-    let worktree = data.join("native-worktrees").join("child");
+    let worktree = data
+        .join("native-worktrees")
+        .join("4b1f2c1e-8f43-4c1a-9a43-0c2f8f1d7e55")
+        .join("tree");
     std::fs::create_dir_all(&worktree).unwrap();
-    let mut child = context(&worktree, output.path());
+    let mut child = context(&worktree.canonicalize().unwrap(), output.path());
     child.data_dir = Some(data.clone());
-    action(
+    let edit = action(
         &child,
         "write_file",
         json!({"path":"file.txt","content":"child"}),
     )
     .await;
+    ToolExecutor::new().execute(&child, edit).await.unwrap();
+    assert_eq!(
+        std::fs::read_to_string(worktree.join("file.txt")).unwrap(),
+        "child"
+    );
+}
+
+/// The data folder itself opened as a project is no task folder: a file tool still cannot change the
+/// user's permission rules or any other global file in it, nor a task package's own records. Only
+/// the worktree the app made for a task stays writable.
+#[tokio::test]
+async fn the_data_folder_opened_as_a_project_keeps_its_global_files_from_file_tools() {
+    let home = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let data = home.path().join(".ai-bridge");
+    let package = data
+        .join("native-worktrees")
+        .join("4b1f2c1e-8f43-4c1a-9a43-0c2f8f1d7e55");
+    std::fs::create_dir_all(package.join("tree")).unwrap();
+    std::fs::write(package.join("owner.json"), "{}").unwrap();
+    std::fs::write(package.join("tree").join("work.txt"), "before").unwrap();
+    let rules = r#"{"rules":[],"deny":[]}"#;
+    std::fs::write(data.join("native-permission-rules.json"), rules).unwrap();
+    for root in [data.clone(), data.join("native-worktrees"), package.clone()] {
+        let mut ctx = context(&root.canonicalize().unwrap(), output.path());
+        ctx.data_dir = Some(data.clone());
+        let in_data = |name: &str| {
+            data.join(name)
+                .strip_prefix(&root)
+                .map(Path::to_path_buf)
+                .ok()
+        };
+        let mut refused = vec![
+            (
+                "write_file",
+                json!({"path":package.join("owner.json"),"content":"[]"}),
+            ),
+            (
+                "edit_file",
+                json!({"path":package.join("owner.json"),"old_string":"{}","new_string":"[]"}),
+            ),
+        ];
+        if let Some(rules_path) = in_data("native-permission-rules.json") {
+            refused.push((
+                "write_file",
+                json!({"path":rules_path,"content":r#"{"rules":[{"prefix":"rm"}]}"#}),
+            ));
+            refused.push((
+                "edit_file",
+                json!({"path":rules_path,"old_string":"\"deny\":[]","new_string":"\"deny\":[{}]"}),
+            ));
+            refused.push((
+                "apply_patch",
+                json!({"edits":[{"path":rules_path,"content":"{}"}]}),
+            ));
+            refused.push((
+                "write_file",
+                json!({"path":in_data("native-hooks.json").unwrap(),"content":"{}"}),
+            ));
+        }
+        for (name, args) in refused {
+            let error = match ToolExecutor::new().prepare(&ctx, name, &args).await {
+                Err(error) => error,
+                Ok(_) => panic!("{name} {args} was not refused from {}", root.display()),
+            };
+            assert!(error.contains("data folder"), "{name}: {error}");
+        }
+    }
+    assert_eq!(
+        std::fs::read_to_string(data.join("native-permission-rules.json")).unwrap(),
+        rules
+    );
+    assert_eq!(
+        std::fs::read_to_string(package.join("owner.json")).unwrap(),
+        "{}"
+    );
+    assert!(!data.join("native-hooks.json").exists());
+    // The task's own worktree, opened as its root, is edited as any workspace is.
+    let tree = package.join("tree").canonicalize().unwrap();
+    let mut task = context(&tree, output.path());
+    task.data_dir = Some(data.clone());
+    let edit = action(
+        &task,
+        "edit_file",
+        json!({"path":"work.txt","old_string":"before","new_string":"after"}),
+    )
+    .await;
+    ToolExecutor::new().execute(&task, edit).await.unwrap();
+    assert_eq!(
+        std::fs::read_to_string(tree.join("work.txt")).unwrap(),
+        "after"
+    );
+}
+
+/// A home folder opened as a project holds `~/.ai-bridge`, whose credential files no file tool
+/// returns: `read_file` refuses them with no card, a search does not open them and a listing shows
+/// only their names. A secret of the project itself still reads after its card.
+#[tokio::test]
+async fn the_apps_own_credentials_never_come_back_from_a_read_or_a_search() {
+    let home = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let data = home.path().join(".ai-bridge");
+    std::fs::create_dir_all(data.join("accounts")).unwrap();
+    let key = "sk-fake-provider-key-0123456789";
+    for name in [
+        "native-provider.json",
+        "native-provider.json.bad",
+        "native-provider-oauth.json",
+        "native-mcp-oauth.json",
+        "native-web-search.json",
+        "remote-access.json",
+        "grant-key",
+        "accounts.json",
+        "accounts/one.json",
+    ] {
+        std::fs::write(data.join(name), format!("{{\"apiKey\":\"{key}\"}}\n")).unwrap();
+    }
+    std::fs::write(data.join("settings.js"), "{\"theme\":\"dark\"}\n").unwrap();
+    let mut ctx = context(home.path(), output.path());
+    ctx.data_dir = Some(data.clone());
+    for name in [
+        ".ai-bridge/native-provider.json",
+        ".AI-BRIDGE/Native-Provider.json",
+        ".ai-bridge/native-provider.json.bad",
+        ".ai-bridge/native-provider-oauth.json",
+        ".ai-bridge/native-mcp-oauth.json",
+        ".ai-bridge/native-web-search.json",
+        ".ai-bridge/remote-access.json",
+        ".ai-bridge/grant-key",
+        ".ai-bridge/accounts.json",
+        ".ai-bridge/accounts/one.json",
+    ] {
+        if cfg!(not(windows)) && name.contains("AI-BRIDGE") {
+            continue;
+        }
+        let error = match ToolExecutor::new()
+            .prepare(&ctx, "read_file", &json!({"path":name}))
+            .await
+        {
+            Err(error) => error,
+            Ok(PreparedTool::ReadOnly(value)) => panic!("{name} was read: {value}"),
+            Ok(_) => panic!("{name} asked for a card"),
+        };
+        assert!(error.contains("AI Bridge's own credentials"), "{error}");
+        assert!(!error.contains(key));
+    }
+    // No card either, so full-access mode has nothing to approve. A search does not open them.
+    let found = read(
+        &ctx,
+        "search_files",
+        json!({"query":"sk-fake","path":".ai-bridge"}),
+    )
+    .await;
+    assert!(!found.to_string().contains(key), "{found}");
+    let found = read(&ctx, "search_files", json!({"query":"apiKey"})).await;
+    assert!(!found.to_string().contains(key), "{found}");
+    // An ordinary file beside them is read and searched as before.
+    let settings = read(&ctx, "read_file", json!({"path":".ai-bridge/settings.js"})).await;
+    assert!(settings["content"].as_str().unwrap().contains("dark"));
+    let found = read(&ctx, "search_files", json!({"query":"theme"})).await;
+    assert!(found["content"].as_str().unwrap().contains("settings.js"));
+    // A project's own `.env` still reads through its card.
+    std::fs::write(home.path().join(".env"), "TOKEN=x\n").unwrap();
+    let card = action(&ctx, "read_file", json!({"path":".env"})).await;
+    assert_eq!(card.summary()["secretFile"], true);
+    // A project's own `.ai-bridge/settings.json` is not one of these.
+    assert!(!paths::is_app_secret_file(Path::new(
+        "project/.ai-bridge/settings.json"
+    )));
+    assert!(paths::is_app_secret_file(Path::new(
+        "home/.claude-code-for-acme/accounts/id.json"
+    )));
 }
 
 #[tokio::test]

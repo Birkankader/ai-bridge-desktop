@@ -22,13 +22,13 @@ A line above the input shows the condition, how many turns it has used, and **Pa
 ## When it stops
 
 - **Goal achieved:** the check says the condition holds. Its reason is in the conversation.
-- **Goal paused:** the agent is blocked and needs you, its turns keep repeating with nothing new so another would change nothing (the check decides this, there is no count behind it), you stopped the turn, the turn failed, the provider refused the request (a revoked key or a missing model, say), the chat is in plan mode, or a hook stopped the turn. The line says why.
+- **Goal paused:** the agent is blocked and needs you, its turns keep repeating with nothing new so another would change nothing (the check decides this, there is no count behind it), you stopped the turn, the turn failed, the provider refused the request (a revoked key or a missing model, say), the chat is in plan mode, a hook stopped the turn, or the permission mode you picked while it worked could not be saved (it then waits for you rather than going on after a crash with the permissions you took back). The line says why.
 
 ## When the provider is down
 
 A goal does not stop for an outage. If the provider cannot be reached, answers that it is overloaded or rate limited, or breaks off in the middle of an answer, the line says **Goal waiting for the provider** with the error, and the goal tries again by itself: after 30 seconds, then a minute, doubling up to every 10 minutes, or later if the provider asked for that. **Resume** tries right away and **Pause** stops the waiting. Tries do not count as turns, and each one is a short failed turn in the conversation, so a long outage leaves a row of them.
 
-The wait lives in the running app. After a restart the line still says waiting and nothing tries again until you press **Resume**.
+The wait lives in the running app. After the app starts again, or after **Restart backend** in the menu, a goal that was waiting or working goes on by itself in the mode of its last turn, unless it was left for more than a day: then it is paused and waits for you, whether it was waiting or working.
 
 A usage quota that has run out looks like a rate limit from here, so the goal keeps waiting for it rather than pausing.
 

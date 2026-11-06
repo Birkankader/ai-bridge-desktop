@@ -432,14 +432,38 @@ describe('ProjectSelectorPage', () => {
   });
 
   describe('delete', () => {
+    // The core counts what would go before the confirmation is shown.
+    it('asks the core what the delete would remove, before confirming', async () => {
+      send.mockImplementation((type: string) =>
+        Promise.resolve(
+          type === MessageType.PREVIEW_DELETE_PROJECT
+            ? { status: 'ok', chats: [{ agent: 'claude', count: 1 }], kept: 2 }
+            : { status: 'ok' },
+        ),
+      );
+      await renderWithProjects();
+
+      fireEvent.click(menuButtonFor(0));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'menu.delete' }));
+
+      const dialog = await screen.findByRole('dialog');
+      expect(send).toHaveBeenCalledWith(MessageType.PREVIEW_DELETE_PROJECT, {
+        path: '/Users/me/work/a/proj2',
+      });
+      expect(dialog.textContent).toContain('deleteConfirm.agentChats');
+      expect(dialog.textContent).toContain('deleteConfirm.kept');
+      expect(send).not.toHaveBeenCalledWith(MessageType.DELETE_PROJECT, expect.anything());
+    });
+
     it('sends the project path once the confirmation is accepted', async () => {
       send.mockResolvedValue({ status: 'ok' });
       await renderWithProjects();
 
       fireEvent.click(menuButtonFor(0));
       fireEvent.click(screen.getByRole('menuitem', { name: 'menu.delete' }));
+      const confirmButton = await screen.findByRole('button', { name: 'deleteConfirm.confirmLabel' });
       await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: 'deleteConfirm.confirmLabel' }));
+        fireEvent.click(confirmButton);
       });
 
       await waitFor(() =>
@@ -456,8 +480,9 @@ describe('ProjectSelectorPage', () => {
 
       fireEvent.click(menuButtonFor(0));
       fireEvent.click(screen.getByRole('menuitem', { name: 'menu.delete' }));
+      const confirmButton = await screen.findByRole('button', { name: 'deleteConfirm.confirmLabel' });
       await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: 'deleteConfirm.confirmLabel' }));
+        fireEvent.click(confirmButton);
       });
 
       await waitFor(() => expect(rowTexts()).toHaveLength(2));
@@ -471,8 +496,9 @@ describe('ProjectSelectorPage', () => {
 
       fireEvent.click(menuButtonFor(0));
       fireEvent.click(screen.getByRole('menuitem', { name: 'menu.delete' }));
+      const confirmButton = await screen.findByRole('button', { name: 'deleteConfirm.confirmLabel' });
       await act(async () => {
-        fireEvent.click(screen.getByRole('button', { name: 'deleteConfirm.confirmLabel' }));
+        fireEvent.click(confirmButton);
       });
 
       await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.DELETE_PROJECT, expect.anything()));
@@ -484,7 +510,7 @@ describe('ProjectSelectorPage', () => {
 
       fireEvent.click(menuButtonFor(0));
       fireEvent.click(screen.getByRole('menuitem', { name: 'menu.delete' }));
-      fireEvent.click(screen.getByRole('button', { name: 'confirmDialog.cancel' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'confirmDialog.cancel' }));
 
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       expect(send).not.toHaveBeenCalledWith(MessageType.DELETE_PROJECT, expect.anything());

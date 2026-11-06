@@ -122,18 +122,78 @@ impl Snapshot {
 /// Every readable record, oldest first. A record that cannot be read is no record: it costs that
 /// turn its coverage and never the conversation's checkpoints.
 pub(crate) fn read_snapshots(dir: &Path) -> Vec<Snapshot> {
-    let Ok(entries) = std::fs::read_dir(dir.join("checkpoints/snapshots")) else {
-        return vec![];
+    read_snapshot_records(dir).0
+}
+
+/// A record [`read_snapshots`] left out. `corrupt` when its bytes were read and are not a record,
+/// which no later read changes; otherwise it could not be read this time.
+struct Unreadable {
+    path: PathBuf,
+    corrupt: bool,
+}
+
+/// Every readable record, oldest first, and the ones that could not be read. Pruning needs the
+/// second list: a tree only an unread record names is still a kept snapshot's.
+fn read_snapshot_records(dir: &Path) -> (Vec<Snapshot>, Vec<Unreadable>) {
+    let folder = dir.join("checkpoints/snapshots");
+    let entries = match std::fs::read_dir(&folder) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return (vec![], vec![]),
+        Err(_) => {
+            let unread = Unreadable {
+                path: folder,
+                corrupt: false,
+            };
+            return (vec![], vec![unread]);
+        }
     };
-    let mut snapshots: Vec<Snapshot> = entries
-        .flatten()
-        .filter(|entry| entry.path().extension().is_some_and(|e| e == "json"))
-        .filter(|entry| paths::reject_link(&entry.path()).is_ok())
-        .filter_map(|entry| std::fs::read(entry.path()).ok())
-        .filter_map(|bytes| serde_json::from_slice(&bytes).ok())
+    let mut snapshots = vec![];
+    let mut unreadable = vec![];
+    for entry in entries {
+        let Ok(entry) = entry else {
+            unreadable.push(Unreadable {
+                path: folder.clone(),
+                corrupt: false,
+            });
+            continue;
+        };
+        let path = entry.path();
+        if path.extension().is_none_or(|e| e != "json") {
+            continue;
+        }
+        // A link is not a record this app wrote; a file whose kind cannot be told is unread.
+        if std::fs::symlink_metadata(&path).is_ok() && paths::reject_link(&path).is_err() {
+            continue;
+        }
+        match std::fs::read(&path) {
+            Ok(bytes) => match serde_json::from_slice(&bytes) {
+                Ok(snapshot) => snapshots.push(snapshot),
+                Err(_) => unreadable.push(Unreadable {
+                    path,
+                    corrupt: true,
+                }),
+            },
+            // Removed since the folder was listed: no record, not an unread one.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => unreadable.push(Unreadable {
+                path,
+                corrupt: false,
+            }),
+        }
+    }
+    snapshots.sort_by_key(|snapshot: &Snapshot| (snapshot.seq, snapshot.phase));
+    (snapshots, unreadable)
+}
+
+/// The folders this chat's snapshots were taken of, newest turns included.
+pub(super) fn recorded_roots(dir: &Path) -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = read_snapshots(dir)
+        .into_iter()
+        .flat_map(|snapshot| snapshot.roots.into_iter().map(|entry| entry.root))
         .collect();
-    snapshots.sort_by_key(|snapshot| (snapshot.seq, snapshot.phase));
-    snapshots
+    roots.sort();
+    roots.dedup();
+    roots
 }
 
 fn store_folder(dir: &Path, root: &Path) -> PathBuf {
@@ -993,7 +1053,24 @@ async fn prune(
     keep: usize,
     max_bytes: u64,
 ) -> Option<Value> {
-    let snapshots = read_snapshots(dir);
+    let (snapshots, unreadable) = read_snapshot_records(dir);
+    if !unreadable.is_empty() {
+        // A record that was not read may be a kept turn's, and the objects only its tree reaches
+        // would look unused: this pass removes nothing. One that can be read again counts at the
+        // next pass. One whose bytes are no record never will, so it is set aside with its bytes
+        // kept, and the next pass goes on without it instead of letting the store grow for days.
+        for unread in &unreadable {
+            tracing::warn!(path = %unread.path.display(), corrupt = unread.corrupt, "workspace snapshot: a record could not be read, so nothing is pruned this time");
+            if unread.corrupt {
+                let mut aside = unread.path.clone().into_os_string();
+                aside.push(".bad");
+                if let Err(error) = std::fs::rename(&unread.path, &aside) {
+                    tracing::warn!(%error, "workspace snapshot: a corrupt record was not set aside");
+                }
+            }
+        }
+        return None;
+    }
     let mut runs: Vec<&str> = vec![];
     for snapshot in &snapshots {
         if !runs.contains(&snapshot.run_id.as_str()) {

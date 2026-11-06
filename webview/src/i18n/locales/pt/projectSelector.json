@@ -31,7 +31,14 @@
   "editFailed": "Não foi possível atualizar o projeto",
   "deleteConfirm": {
     "title": "Excluir projeto",
-    "message": "Isso exclui os registros de sessão de \"{{name}}\" em ~/.claude/projects. Não pode ser desfeito.",
+    "message": "Isso exclui os registros de chat de \"{{name}}\" que nomeiam esta pasta. A pasta em si não é alterada. Não pode ser desfeito.",
+    "chatsHeading": "Chats que serão excluídos:",
+    "agentChats_one": "• {{agent}}: {{count}} chat",
+    "agentChats_other": "• {{agent}}: {{count}} chats",
+    "noChats": "Nenhum chat desta pasta foi encontrado.",
+    "countUnknown": "Não foi possível contar os chats. Só são excluídos os chats que nomeiam esta pasta.",
+    "kept_one": "{{count}} registro na mesma pasta de armazenamento pertence a outra pasta ou não nomeia nenhuma, e é mantido.",
+    "kept_other": "{{count}} registros na mesma pasta de armazenamento pertencem a outra pasta ou não nomeiam nenhuma, e são mantidos.",
     "confirmLabel": "Excluir"
   },
   "deleteDone": "Projeto excluído",

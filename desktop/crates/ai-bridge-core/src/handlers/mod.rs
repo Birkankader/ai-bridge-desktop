@@ -42,8 +42,17 @@ use crate::protocol::MessageType;
 use crate::router::{Ctx, Router};
 use serde_json::{Map, Value};
 
+pub(crate) use scheduled::scheduled_sender;
+
 /// Register every handler this build has. Mirrors the `switch` of `handlers/index.ts`.
 pub fn register_all(router: &mut Router) {
+    // A due scheduled message is sent by the core, through the send a window makes. Wired here and
+    // not when the services are built: the sender holds them (weakly), and a test may still swap a
+    // part of the services before any router exists.
+    {
+        let services = std::sync::Arc::clone(router.services());
+        services.scheduled.set_sender(scheduled_sender(&services));
+    }
     router
         .register(MessageType::GET_NATIVE_TASKS, native::get_native_tasks)
         .register(MessageType::CHECK_NATIVE_TASK_PLAN, native::check_task_plan)
@@ -401,6 +410,10 @@ pub fn register_all(router: &mut Router) {
             projects::set_project_favorite,
         )
         .register(MessageType::SET_PROJECT_META, projects::set_project_meta)
+        .register(
+            MessageType::PREVIEW_DELETE_PROJECT,
+            projects::preview_delete_project,
+        )
         .register(MessageType::DELETE_PROJECT, projects::delete_project)
         .register(MessageType::ADD_PROJECT, projects::add_project)
         .register(MessageType::HIDE_PROJECT, projects::hide_project)
@@ -520,10 +533,6 @@ pub fn register_all(router: &mut Router) {
         .register(
             MessageType::GET_SCHEDULED_MESSAGES,
             scheduled::get_scheduled_messages,
-        )
-        .register(
-            MessageType::SCHEDULED_MESSAGE_DELIVERED,
-            scheduled::scheduled_message_delivered,
         )
         .register(
             MessageType::RUN_SCHEDULED_MESSAGE,
