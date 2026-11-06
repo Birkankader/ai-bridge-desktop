@@ -59,6 +59,11 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 #[cfg(windows)]
 const POWERSHELL_ANALYSIS_CACHE: &str = "PSModuleAnalysisCachePath";
 
+/// Git's switch for the locks it takes only to save work. With it off a `git status` the agent
+/// runs does not refresh and rewrite `.git/index`, which an IDE watching the repository would
+/// answer with a scan of its own after every status (`GIT_OPTIONAL_LOCKS` in `git help git`).
+const GIT_OPTIONAL_LOCKS: &str = "GIT_OPTIONAL_LOCKS";
+
 pub(super) struct PreparedCommand {
     shell: PathBuf,
     shell_name: String,
@@ -338,9 +343,13 @@ pub(super) fn prepare(
         })
         .map(|(key, _)| key.to_owned())
         .collect();
-    // The digest is taken before the app-owned switch below, so an unchanged command keeps its
-    // exact grant and prefix-rule identity; the switch is constant and carries no authority.
+    // The digest is taken before the app-owned switches below, so an unchanged command keeps its
+    // exact grant and prefix-rule identity; the switches are constant and carry no authority.
     let environment_sha256 = env_digest(&env);
+    // A `git status` from the agent leaves `.git/index` alone, so an IDE open on the same
+    // repository does not rescan it after every status. The agent's command environment only, and
+    // a value the user selected is kept.
+    let env = with_git_optional_locks_off(env);
     // A sandboxed PowerShell keeps a module-analysis cache a while after it starts. Inside the
     // AppContainer its local-app-data folder does not resolve, so the cache lands in the working
     // directory as `Microsoft/Windows/PowerShell/ModuleAnalysisCache`. `NUL` is PowerShell's
@@ -459,6 +468,14 @@ fn command_env(credential_env: Option<&str>, selected: &[String]) -> Env {
 fn with_powershell_cache(mut env: Env) -> Env {
     if !env.contains(POWERSHELL_ANALYSIS_CACHE) {
         env.set(POWERSHELL_ANALYSIS_CACHE, "NUL");
+    }
+    env
+}
+
+/// Turn Git's optional locks off for the agent's command. A value the user selected is kept.
+fn with_git_optional_locks_off(mut env: Env) -> Env {
+    if !env.contains(GIT_OPTIONAL_LOCKS) {
+        env.set(GIT_OPTIONAL_LOCKS, "0");
     }
     env
 }
@@ -2716,6 +2733,43 @@ mod tests {
             .any(|name| name.eq_ignore_ascii_case(POWERSHELL_ANALYSIS_CACHE)));
         // An unchanged command keeps its exact grant and rule identity.
         let mut without = prepared.env.clone();
+        without.remove(POWERSHELL_ANALYSIS_CACHE);
+        without.remove(GIT_OPTIONAL_LOCKS);
+        assert_eq!(env_digest(&without), prepared.environment_sha256);
+    }
+
+    #[test]
+    fn git_optional_locks_are_off_app_owned_and_outside_the_environment_digest() {
+        assert_eq!(
+            with_git_optional_locks_off(Env::new()).get(GIT_OPTIONAL_LOCKS),
+            Some("0")
+        );
+        // A value the user selected wins.
+        let chosen = Env::new().with(GIT_OPTIONAL_LOCKS, "1");
+        assert_eq!(
+            with_git_optional_locks_off(chosen).get(GIT_OPTIONAL_LOCKS),
+            Some("1")
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_prepared_command_has_git_optional_locks_off_outside_the_environment_digest() {
+        let fixture = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        let root =
+            crate::native::sandbox::plain_canonical(std::fs::canonicalize(fixture.path()).unwrap());
+        let context = sandbox_context(&root, output.path());
+        let prepared = prepare(&context, &[root], &json!({"command": "git status"})).unwrap();
+        assert_eq!(prepared.env.get(GIT_OPTIONAL_LOCKS), Some("0"));
+        // The card names only the user's variables, never the app-owned switch.
+        assert!(!prepared
+            .environment_names
+            .iter()
+            .any(|name| name.eq_ignore_ascii_case(GIT_OPTIONAL_LOCKS)));
+        // An unchanged command keeps its exact grant and rule identity.
+        let mut without = prepared.env.clone();
+        without.remove(GIT_OPTIONAL_LOCKS);
         without.remove(POWERSHELL_ANALYSIS_CACHE);
         assert_eq!(env_digest(&without), prepared.environment_sha256);
     }
