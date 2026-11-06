@@ -1,12 +1,10 @@
-use super::{
-    check, read_limited, reject_link, sha, write_new, Limits, SafeGit, MAX_FILES, MAX_FILE_BYTES,
-    MAX_TOTAL_BYTES,
-};
+use super::{check, read_limited, reject_link, Limits, SafeGit};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
-    io::Read,
+    io::{Read, Write},
     path::{Component, Path, PathBuf},
     sync::{atomic::AtomicBool, Arc},
     time::Instant,
@@ -268,9 +266,6 @@ fn insert_path(
             ));
         }
     }
-    if paths.len() >= MAX_FILES && !paths.contains(&path) {
-        return Err("Worktree snapshot has more than 20,000 paths".into());
-    }
     paths.insert(path);
     Ok(())
 }
@@ -283,7 +278,8 @@ impl Snapshot {
         deadline: Instant,
     ) -> Result<Evidence, String> {
         let root = repo.top.clone();
-        tokio::task::spawn_blocking(move || scan_nested_git(&root, &cancel, deadline))
+        let scan_cancel = cancel.clone();
+        tokio::task::spawn_blocking(move || scan_nested_git(&root, &scan_cancel, deadline))
             .await
             .map_err(|e| format!("Nested repository scan worker did not join: {e}"))??;
         let cwd = repo.top.to_str().ok_or("Repository path is not UTF-8")?;
@@ -383,10 +379,17 @@ impl Snapshot {
         {
             return Err("Split Git index is unsupported".into());
         }
-        let index = if repo.index.exists() {
-            read_limited(&repo.index, 32 * 1024 * 1024)?
+        let index_sha256 = if repo.index.exists() {
+            let meta = fs::symlink_metadata(&repo.index).map_err(|e| e.to_string())?;
+            if !meta.is_file() || meta.file_type().is_symlink() {
+                return Err(format!(
+                    "Unsupported Git index file: {}",
+                    repo.index.display()
+                ));
+            }
+            hash_file(&repo.index, &cancel, deadline)?.sha256
         } else {
-            Vec::new()
+            format!("{:x}", Sha256::digest([]))
         };
         let mut dirty = BTreeSet::new();
         for record in nul_records(&status, "status")? {
@@ -399,7 +402,7 @@ impl Snapshot {
         Ok(Evidence {
             dirty_path_count: dirty.len(),
             paths,
-            index_sha256: sha(&index),
+            index_sha256,
         })
     }
 }
@@ -448,13 +451,8 @@ fn supported_file(path: &Path) -> Result<Option<fs::Metadata>, String> {
 }
 fn scan_nested_git(root: &Path, cancel: &AtomicBool, deadline: Instant) -> Result<(), String> {
     let mut pending = vec![root.to_path_buf()];
-    let mut visited = 0usize;
     while let Some(dir) = pending.pop() {
         check(cancel, deadline)?;
-        visited += 1;
-        if visited > MAX_FILES {
-            return Err("Repository has too many directories for nested Git validation".into());
-        }
         for entry in
             fs::read_dir(&dir).map_err(|e| format!("Cannot scan repository directories: {e}"))?
         {
@@ -518,45 +516,302 @@ fn same_stamp(a: &fs::Metadata, b: &fs::Metadata) -> bool {
     }
     true
 }
-fn encoding(bytes: &[u8]) -> String {
-    if bytes.starts_with(&[0xef, 0xbb, 0xbf]) && std::str::from_utf8(&bytes[3..]).is_ok() {
-        "utf8_bom".into()
-    } else if bytes.starts_with(&[0xff, 0xfe]) && utf16_valid(&bytes[2..], true) {
-        "utf16_le".into()
-    } else if bytes.starts_with(&[0xfe, 0xff]) && utf16_valid(&bytes[2..], false) {
-        "utf16_be".into()
-    } else if std::str::from_utf8(bytes).is_ok() && !bytes.contains(&0) {
-        "utf8".into()
-    } else {
-        "binary".into()
+/// Bytes read from a file at a time. A file of any size is streamed through this much memory.
+const CHUNK: usize = 256 * 1024;
+
+/// How a file's bytes read as text, told while they stream past: the same answer looking at the
+/// whole file gives, without holding the file.
+struct Encoding {
+    head: Vec<u8>,
+    seen: u64,
+    /// UTF-8 from the first byte with no NUL in it.
+    utf8: Utf8Run,
+    /// UTF-8 after a three-byte BOM.
+    utf8_after_bom: Utf8Run,
+    utf16_le: Utf16Run,
+    utf16_be: Utf16Run,
+}
+struct Utf8Run {
+    carry: Vec<u8>,
+    ok: bool,
+}
+impl Utf8Run {
+    fn new() -> Self {
+        Self {
+            carry: Vec::new(),
+            ok: true,
+        }
+    }
+    fn feed(&mut self, data: &[u8]) {
+        if !self.ok || data.is_empty() {
+            return;
+        }
+        // A character cut by the end of a chunk is completed by the next one.
+        let joined;
+        let bytes = if self.carry.is_empty() {
+            data
+        } else {
+            let mut carried = std::mem::take(&mut self.carry);
+            carried.extend_from_slice(data);
+            joined = carried;
+            &joined[..]
+        };
+        match std::str::from_utf8(bytes) {
+            Ok(_) => {}
+            Err(e) if e.error_len().is_none() => self.carry = bytes[e.valid_up_to()..].to_vec(),
+            Err(_) => self.ok = false,
+        }
+    }
+    fn valid(&self) -> bool {
+        self.ok && self.carry.is_empty()
     }
 }
-fn utf16_valid(bytes: &[u8], little: bool) -> bool {
-    if bytes.len() % 2 != 0 {
-        return false;
+struct Utf16Run {
+    little: bool,
+    odd: Option<u8>,
+    high: bool,
+    ok: bool,
+}
+impl Utf16Run {
+    fn new(little: bool) -> Self {
+        Self {
+            little,
+            odd: None,
+            high: false,
+            ok: true,
+        }
     }
-    let units: Vec<u16> = bytes
-        .chunks_exact(2)
-        .map(|chunk| {
-            if little {
-                u16::from_le_bytes([chunk[0], chunk[1]])
-            } else {
-                u16::from_be_bytes([chunk[0], chunk[1]])
+    fn feed(&mut self, data: &[u8]) {
+        for &byte in data {
+            if !self.ok {
+                return;
             }
-        })
-        .collect();
-    String::from_utf16(&units).is_ok()
+            let Some(first) = self.odd.take() else {
+                self.odd = Some(byte);
+                continue;
+            };
+            let unit = if self.little {
+                u16::from_le_bytes([first, byte])
+            } else {
+                u16::from_be_bytes([first, byte])
+            };
+            match unit {
+                0xD800..=0xDBFF => {
+                    self.ok = !self.high;
+                    self.high = true;
+                }
+                0xDC00..=0xDFFF => {
+                    self.ok = self.high;
+                    self.high = false;
+                }
+                _ => self.ok = !self.high,
+            }
+        }
+    }
+    fn valid(&self) -> bool {
+        self.ok && self.odd.is_none() && !self.high
+    }
 }
-fn save_blob(blob_dir: &Path, hash: &str, bytes: &[u8]) -> Result<(), String> {
-    let target = blob_dir.join(format!("{hash}.bin"));
-    // The name says what it holds, so other bytes are a write a crash cut short: written again whole.
-    if target.exists()
-        && read_limited(&target, MAX_FILE_BYTES as usize)
-            .is_ok_and(|prior| sha(&prior) == hash && prior == bytes)
+const UTF8_BOM: [u8; 3] = [0xef, 0xbb, 0xbf];
+const UTF16_LE_BOM: [u8; 2] = [0xff, 0xfe];
+const UTF16_BE_BOM: [u8; 2] = [0xfe, 0xff];
+impl Encoding {
+    fn new() -> Self {
+        Self {
+            head: Vec::with_capacity(3),
+            seen: 0,
+            utf8: Utf8Run::new(),
+            utf8_after_bom: Utf8Run::new(),
+            utf16_le: Utf16Run::new(true),
+            utf16_be: Utf16Run::new(false),
+        }
+    }
+    fn feed(&mut self, data: &[u8]) {
+        let start = self.seen;
+        self.seen = self.seen.saturating_add(data.len() as u64);
+        if self.head.len() < 3 {
+            let need = (3 - self.head.len()).min(data.len());
+            self.head.extend_from_slice(&data[..need]);
+        }
+        // Once the first bytes are known, a reading their BOM rules out is not followed.
+        if self.head.len() >= 2 {
+            self.utf16_le.ok &= self.head.starts_with(&UTF16_LE_BOM);
+            self.utf16_be.ok &= self.head.starts_with(&UTF16_BE_BOM);
+        }
+        if self.head.len() >= 3 {
+            self.utf8_after_bom.ok &= self.head.starts_with(&UTF8_BOM);
+        }
+        let after = |offset: u64| &data[(offset.saturating_sub(start) as usize).min(data.len())..];
+        if self.utf8.ok && data.contains(&0) {
+            self.utf8.ok = false;
+        }
+        self.utf8.feed(data);
+        self.utf8_after_bom.feed(after(3));
+        self.utf16_le.feed(after(2));
+        self.utf16_be.feed(after(2));
+    }
+    fn finish(self) -> String {
+        if self.head.starts_with(&UTF8_BOM) && self.utf8_after_bom.valid() {
+            "utf8_bom"
+        } else if self.head.starts_with(&UTF16_LE_BOM) && self.utf16_le.valid() {
+            "utf16_le"
+        } else if self.head.starts_with(&UTF16_BE_BOM) && self.utf16_be.valid() {
+            "utf16_be"
+        } else if self.utf8.valid() {
+            "utf8"
+        } else {
+            "binary"
+        }
+        .into()
+    }
+}
+struct Streamed {
+    sha256: String,
+    bytes: u64,
+}
+/// Reads `reader` to its end a chunk at a time, hashing the bytes, telling their encoding when
+/// asked and handing each chunk to `sink`. Stop and the deadline are checked between chunks.
+fn stream(
+    reader: &mut impl Read,
+    cancel: &AtomicBool,
+    deadline: Instant,
+    what: &str,
+    mut encoding: Option<&mut Encoding>,
+    mut sink: impl FnMut(&[u8]) -> Result<(), String>,
+) -> Result<Streamed, String> {
+    let mut digest = Sha256::new();
+    let mut bytes = 0u64;
+    let mut chunk = vec![0u8; CHUNK];
+    loop {
+        check(cancel, deadline)?;
+        let n = match reader.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(format!("Cannot read {what}: {e}")),
+        };
+        let data = &chunk[..n];
+        digest.update(data);
+        if let Some(encoding) = encoding.as_deref_mut() {
+            encoding.feed(data);
+        }
+        sink(data)?;
+        bytes = bytes
+            .checked_add(n as u64)
+            .ok_or_else(|| format!("Size overflow reading {what}"))?;
+    }
+    Ok(Streamed {
+        sha256: format!("{:x}", digest.finalize()),
+        bytes,
+    })
+}
+fn hash_file(path: &Path, cancel: &AtomicBool, deadline: Instant) -> Result<Streamed, String> {
+    let mut file =
+        fs::File::open(path).map_err(|e| format!("Cannot open {}: {e}", path.display()))?;
+    stream(
+        &mut file,
+        cancel,
+        deadline,
+        &path.display().to_string(),
+        None,
+        |_| Ok(()),
+    )
+}
+fn blob_path(blob_dir: &Path, hash: &str) -> PathBuf {
+    blob_dir.join(format!("{hash}.bin"))
+}
+/// Whether the saved blob holds exactly these bytes. Its name says what it holds, so other bytes
+/// are a write a crash cut short.
+fn blob_holds(
+    path: &Path,
+    hash: &str,
+    bytes: u64,
+    cancel: &AtomicBool,
+    deadline: Instant,
+) -> Result<bool, String> {
+    let meta = match fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(format!("{}: {e}", path.display())),
+    };
+    if !meta.is_file() || meta.file_type().is_symlink() || meta.len() != bytes {
+        return Ok(false);
+    }
+    let held = hash_file(path, cancel, deadline)?;
+    Ok(held.sha256 == hash && held.bytes == bytes)
+}
+fn create_new(path: &Path) -> Result<fs::File, String> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
     {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options
+        .open(path)
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+/// Streams `source` into a new file at `target`, which must not exist. A copy whose bytes do not
+/// hash to `hash` is removed and refused with `changed`.
+#[allow(clippy::too_many_arguments)]
+fn copy_exact(
+    source: &mut impl Read,
+    target: &Path,
+    hash: &str,
+    bytes: u64,
+    what: &str,
+    changed: &str,
+    cancel: &AtomicBool,
+    deadline: Instant,
+) -> Result<(), String> {
+    let copied = (|| {
+        let mut out = create_new(target)?;
+        let copied = stream(source, cancel, deadline, what, None, |data| {
+            out.write_all(data)
+                .map_err(|e| format!("Could not write {}: {e}", target.display()))
+        })?;
+        if copied.sha256 != hash || copied.bytes != bytes {
+            return Err(changed.to_owned());
+        }
+        out.sync_all()
+            .map_err(|e| format!("Could not flush {}: {e}", target.display()))
+    })();
+    if copied.is_err() {
+        let _ = fs::remove_file(target);
+    }
+    copied
+}
+/// Saves the source file in the blob store under its hash, unless the store holds those bytes.
+fn save_blob(
+    blob_dir: &Path,
+    source: &Path,
+    rel: &str,
+    read: &Streamed,
+    cancel: &AtomicBool,
+    deadline: Instant,
+) -> Result<(), String> {
+    let target = blob_path(blob_dir, &read.sha256);
+    if blob_holds(&target, &read.sha256, read.bytes, cancel, deadline)? {
         return Ok(());
     }
-    super::write_atomic(&target, bytes)
+    let temp = target.with_extension(format!("tmp-{}", uuid::Uuid::new_v4()));
+    let mut file = fs::File::open(source).map_err(|e| format!("Cannot open {rel}: {e}"))?;
+    copy_exact(
+        &mut file,
+        &temp,
+        &read.sha256,
+        read.bytes,
+        rel,
+        &format!("Source changed while reading {rel}"),
+        cancel,
+        deadline,
+    )?;
+    drop(file);
+    fs::rename(&temp, &target).map_err(|e| {
+        let _ = fs::remove_file(&temp);
+        e.to_string()
+    })
 }
 impl Snapshot {
     pub fn capture(
@@ -582,15 +837,9 @@ impl Snapshot {
                 });
                 continue;
             };
-            if before.len() > MAX_FILE_BYTES {
-                return Err(format!("Snapshot file exceeds 32 MiB: {rel}"));
-            }
             total = total
                 .checked_add(before.len())
                 .ok_or("Snapshot size overflow")?;
-            if total > MAX_TOTAL_BYTES {
-                return Err("Snapshot exceeds 256 MiB".into());
-            }
             let mut f = fs::File::open(&path).map_err(|e| format!("Cannot open {rel}: {e}"))?;
             let handle_before = f
                 .metadata()
@@ -598,15 +847,15 @@ impl Snapshot {
             if !same_stamp(&before, &handle_before) {
                 return Err(format!("Source changed while opening {rel}"));
             }
-            let mut bytes = Vec::with_capacity(before.len() as usize);
-            f.by_ref()
-                .take(MAX_FILE_BYTES + 1)
-                .read_to_end(&mut bytes)
-                .map_err(|e| format!("Cannot read {rel}: {e}"))?;
-            if bytes.len() as u64 != before.len() || bytes.len() as u64 > MAX_FILE_BYTES {
+            let mut encoding = Encoding::new();
+            let read = stream(&mut f, cancel, deadline, rel, Some(&mut encoding), |_| {
+                Ok(())
+            })?;
+            if read.bytes != before.len() {
                 return Err(format!("Source changed while reading {rel}"));
             }
             let handle_after = f.metadata().map_err(|e| e.to_string())?;
+            drop(f);
             let after = fs::metadata(&path).map_err(|e| e.to_string())?;
             if !same_stamp(&before, &handle_after)
                 || !same_stamp(&before, &after)
@@ -614,18 +863,14 @@ impl Snapshot {
             {
                 return Err(format!("Source changed while reading {rel}"));
             }
-            let hash = sha(&bytes);
-            save_blob(blob_dir, &hash, &bytes)?;
+            save_blob(blob_dir, &path, rel, &read, cancel, deadline)?;
             files.push(FileRecord {
                 path: rel.clone(),
-                sha256: Some(hash),
-                bytes: bytes.len() as u64,
+                sha256: Some(read.sha256),
+                bytes: read.bytes,
                 mode: mode(&before)?,
-                encoding: encoding(&bytes),
+                encoding: encoding.finish(),
             });
-        }
-        if files.len() > MAX_FILES {
-            return Err("Too many snapshot files".into());
         }
         Ok(Self {
             root: repo.top.clone(),
@@ -658,15 +903,11 @@ impl Snapshot {
                     if meta.len() != f.bytes || mode(&meta)? != f.mode {
                         return Err(format!("File changed during snapshot: {}", f.path));
                     }
-                    let bytes = read_limited(&path, MAX_FILE_BYTES as usize)?;
-                    if sha(&bytes) != *hash {
+                    let live = hash_file(&path, cancel, deadline)?;
+                    if live.sha256 != *hash || live.bytes != f.bytes {
                         return Err(format!("File changed during snapshot: {}", f.path));
                     }
-                    let saved = read_limited(
-                        &blob_dir.join(format!("{hash}.bin")),
-                        MAX_FILE_BYTES as usize,
-                    )?;
-                    if saved != bytes {
+                    if !blob_holds(&blob_path(blob_dir, hash), hash, f.bytes, cancel, deadline)? {
                         return Err(format!("Snapshot blob differs from file: {}", f.path));
                     }
                 }
@@ -688,14 +929,22 @@ impl Snapshot {
             let target = tree.join(&f.path);
             let parent = target.parent().ok_or("Missing file parent")?;
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-            let bytes = read_limited(
-                &blob_dir.join(format!("{hash}.bin")),
-                MAX_FILE_BYTES as usize,
-            )?;
-            if sha(&bytes) != *hash {
+            let source = blob_path(blob_dir, hash);
+            let meta = fs::symlink_metadata(&source).map_err(|e| e.to_string())?;
+            if !meta.is_file() || meta.file_type().is_symlink() || meta.len() != f.bytes {
                 return Err("Snapshot blob corrupt".into());
             }
-            write_new(&target, &bytes)?;
+            let mut blob = fs::File::open(&source).map_err(|e| e.to_string())?;
+            copy_exact(
+                &mut blob,
+                &target,
+                hash,
+                f.bytes,
+                &f.path,
+                "Snapshot blob corrupt",
+                cancel,
+                deadline,
+            )?;
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
@@ -707,5 +956,179 @@ impl Snapshot {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod streaming_tests {
+    use super::*;
+
+    /// The whole-file reading the streamed one must agree with.
+    fn whole(bytes: &[u8]) -> &'static str {
+        let utf16 = |rest: &[u8], little: bool| {
+            rest.len() % 2 == 0
+                && String::from_utf16(
+                    &rest
+                        .chunks_exact(2)
+                        .map(|c| {
+                            if little {
+                                u16::from_le_bytes([c[0], c[1]])
+                            } else {
+                                u16::from_be_bytes([c[0], c[1]])
+                            }
+                        })
+                        .collect::<Vec<_>>(),
+                )
+                .is_ok()
+        };
+        if bytes.starts_with(&UTF8_BOM) && std::str::from_utf8(&bytes[3..]).is_ok() {
+            "utf8_bom"
+        } else if bytes.starts_with(&UTF16_LE_BOM) && utf16(&bytes[2..], true) {
+            "utf16_le"
+        } else if bytes.starts_with(&UTF16_BE_BOM) && utf16(&bytes[2..], false) {
+            "utf16_be"
+        } else if std::str::from_utf8(bytes).is_ok() && !bytes.contains(&0) {
+            "utf8"
+        } else {
+            "binary"
+        }
+    }
+    fn streamed(bytes: &[u8], chunk: usize) -> String {
+        let mut encoding = Encoding::new();
+        for piece in bytes.chunks(chunk.max(1)) {
+            encoding.feed(piece);
+        }
+        encoding.finish()
+    }
+
+    #[test]
+    fn streamed_encoding_matches_the_whole_file_at_every_chunk_size() {
+        let le = |s: &str| {
+            let mut v = UTF16_LE_BOM.to_vec();
+            v.extend(s.encode_utf16().flat_map(u16::to_le_bytes));
+            v
+        };
+        let be = |s: &str| {
+            let mut v = UTF16_BE_BOM.to_vec();
+            v.extend(s.encode_utf16().flat_map(u16::to_be_bytes));
+            v
+        };
+        let mut bom = UTF8_BOM.to_vec();
+        bom.extend("çğı 😀 text".as_bytes());
+        let cases: Vec<Vec<u8>> = vec![
+            Vec::new(),
+            b"plain".to_vec(),
+            "çok güzel 😀 ünicode".as_bytes().to_vec(),
+            b"nul\0inside".to_vec(),
+            vec![0xff, 0x00, 0xc3],
+            vec![0xe2, 0x82],
+            UTF8_BOM.to_vec(),
+            bom.clone(),
+            [&bom[..], &[0x00]].concat(),
+            [&bom[..], &[0xff]].concat(),
+            le("a 😀 b"),
+            be("a 😀 b"),
+            [&le("x")[..], &[0x00]].concat(),
+            [&UTF16_LE_BOM[..], &[0x3d, 0xd8, 0x41, 0x00]].concat(),
+            [&UTF16_BE_BOM[..], &[0xdc, 0x00]].concat(),
+            vec![0xff, 0xfe],
+            vec![0xfe],
+            b"PK\x03\x04\x14\x00binary jar".to_vec(),
+        ];
+        for case in &cases {
+            for chunk in [1, 2, 3, 4, 5, 7, 64] {
+                assert_eq!(
+                    streamed(case, chunk),
+                    whole(case),
+                    "{case:?} in chunks of {chunk}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_file_larger_than_the_old_limits_is_saved_and_written_back_exactly() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("rt.jar");
+        // Over 32 MiB, and not a whole number of chunks.
+        let size = 33 * 1024 * 1024 + 123;
+        let bytes: Vec<u8> = (0..size).map(|i| (i * 31 % 251) as u8).collect();
+        fs::write(&source, &bytes).unwrap();
+        let blobs = dir.path().join("blobs");
+        fs::create_dir(&blobs).unwrap();
+        let cancel = AtomicBool::new(false);
+        let deadline = Instant::now() + std::time::Duration::from_secs(120);
+        let read = hash_file(&source, &cancel, deadline).unwrap();
+        assert_eq!(read.bytes, size as u64);
+        save_blob(&blobs, &source, "rt.jar", &read, &cancel, deadline).unwrap();
+        // A second save finds the blob and keeps it.
+        save_blob(&blobs, &source, "rt.jar", &read, &cancel, deadline).unwrap();
+        let blob = blob_path(&blobs, &read.sha256);
+        assert!(blob_holds(&blob, &read.sha256, read.bytes, &cancel, deadline).unwrap());
+        assert_eq!(fs::read_dir(&blobs).unwrap().count(), 1);
+        let snapshot = Snapshot {
+            root: dir.path().to_path_buf(),
+            files: vec![FileRecord {
+                path: "rt.jar".into(),
+                sha256: Some(read.sha256.clone()),
+                bytes: read.bytes,
+                mode: "100644".into(),
+                encoding: "binary".into(),
+            }],
+            total_bytes: read.bytes,
+        };
+        snapshot
+            .verify_source(&blobs, &cancel, deadline)
+            .expect("the source matches its blob");
+        let tree = dir.path().join("tree");
+        snapshot
+            .materialize(&blobs, &tree, &cancel, deadline)
+            .unwrap();
+        assert!(fs::read(tree.join("rt.jar")).unwrap() == bytes);
+    }
+
+    #[test]
+    fn a_blob_whose_bytes_differ_from_its_name_is_written_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("a.txt");
+        fs::write(&source, b"hello").unwrap();
+        let blobs = dir.path().join("blobs");
+        fs::create_dir(&blobs).unwrap();
+        let cancel = AtomicBool::new(false);
+        let deadline = Instant::now() + std::time::Duration::from_secs(30);
+        let read = hash_file(&source, &cancel, deadline).unwrap();
+        let blob = blob_path(&blobs, &read.sha256);
+        fs::write(&blob, b"hellx").unwrap();
+        save_blob(&blobs, &source, "a.txt", &read, &cancel, deadline).unwrap();
+        assert_eq!(fs::read(&blob).unwrap(), b"hello");
+        assert_eq!(fs::read_dir(&blobs).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_corrupt_blob_is_not_written_into_the_tree() {
+        let dir = tempfile::tempdir().unwrap();
+        let blobs = dir.path().join("blobs");
+        fs::create_dir(&blobs).unwrap();
+        let hash = format!("{:x}", Sha256::digest(b"hello"));
+        fs::write(blob_path(&blobs, &hash), b"hellx").unwrap();
+        let snapshot = Snapshot {
+            root: dir.path().to_path_buf(),
+            files: vec![FileRecord {
+                path: "a.txt".into(),
+                sha256: Some(hash),
+                bytes: 5,
+                mode: "100644".into(),
+                encoding: "utf8".into(),
+            }],
+            total_bytes: 5,
+        };
+        let tree = dir.path().join("tree");
+        let cancel = AtomicBool::new(false);
+        let deadline = Instant::now() + std::time::Duration::from_secs(30);
+        let error = snapshot
+            .materialize(&blobs, &tree, &cancel, deadline)
+            .unwrap_err();
+        assert_eq!(error, "Snapshot blob corrupt");
+        assert!(!tree.join("a.txt").exists());
     }
 }

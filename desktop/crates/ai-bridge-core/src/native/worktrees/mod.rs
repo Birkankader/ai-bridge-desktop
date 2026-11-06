@@ -26,13 +26,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub const MAX_FILES: usize = 20_000;
-pub const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
-pub const MAX_TOTAL_BYTES: u64 = 256 * 1024 * 1024;
-const MAX_MANIFEST_BYTES: usize = 8 * 1024 * 1024;
+// A child's worktree is a copy of the whole project, however large: there is no cap on the
+// number of paths, the size of one file or the bytes in all. Files are streamed, never held in
+// memory whole, and the task's own deadline and Stop are what end a copy that takes too long.
+/// Git's listing of a large project (every path, its status) may be long and slow; its output is
+/// kept whole, and only a command that hangs for this long is stopped.
 const GIT_LIMIT: Limits = Limits {
-    timeout: Duration::from_secs(10),
-    max_buffer: 8 * 1024 * 1024,
+    timeout: Duration::from_secs(10 * 60),
+    max_buffer: usize::MAX,
 };
 
 #[derive(Clone)]
@@ -201,7 +202,7 @@ fn read_limited(path: &Path, max: usize) -> Result<Vec<u8>, String> {
     let mut f = fs::File::open(path).map_err(|e| e.to_string())?;
     let mut buf = Vec::with_capacity(meta.len() as usize);
     std::io::Read::by_ref(&mut f)
-        .take(max as u64 + 1)
+        .take((max as u64).saturating_add(1))
         .read_to_end(&mut buf)
         .map_err(|e| e.to_string())?;
     if buf.len() > max {
@@ -209,12 +210,13 @@ fn read_limited(path: &Path, max: usize) -> Result<Vec<u8>, String> {
     }
     Ok(buf)
 }
+/// A manifest of the package (owner, baseline, result, receipt). The baseline and the result list
+/// every path of the project, so they grow with it and are read whole.
+fn read_manifest(path: &Path) -> Result<Vec<u8>, String> {
+    read_limited(path, usize::MAX)
+}
 fn json_bytes<T: Serialize>(value: &T) -> Result<Vec<u8>, String> {
-    let bytes = serde_json::to_vec(value).map_err(|e| e.to_string())?;
-    if bytes.len() > MAX_MANIFEST_BYTES {
-        return Err("Worktree manifest exceeds 8 MiB".into());
-    }
-    Ok(bytes)
+    serde_json::to_vec(value).map_err(|e| e.to_string())
 }
 fn write_new(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let mut options = fs::OpenOptions::new();
@@ -452,10 +454,7 @@ impl Worktrees {
         Ok(package)
     }
     fn owner(&self, intent: &WorktreeIntent) -> Result<Owner, String> {
-        let bytes = read_limited(
-            &self.package(intent)?.join("owner.json"),
-            MAX_MANIFEST_BYTES,
-        )?;
+        let bytes = read_manifest(&self.package(intent)?.join("owner.json"))?;
         let owner: Owner = serde_json::from_slice(&bytes).map_err(|_| "Invalid worktree owner")?;
         if owner.schema_version != 1
             || owner.worktree_id != intent.worktree_id
@@ -532,7 +531,7 @@ impl Worktrees {
     }
     fn baseline(&self, intent: &WorktreeIntent) -> Result<(Baseline, String), String> {
         let p = self.package(intent)?.join("baseline.json");
-        let bytes = read_limited(&p, MAX_MANIFEST_BYTES)?;
+        let bytes = read_manifest(&p)?;
         let hash = sha(&bytes);
         let baseline: Baseline =
             serde_json::from_slice(&bytes).map_err(|_| "Invalid baseline manifest")?;
@@ -547,10 +546,7 @@ impl Worktrees {
         if json_bytes(&owner)? != json_bytes(&baseline.owner)? {
             return Err("Baseline owner differs from package owner".into());
         }
-        if baseline.files.len() > MAX_FILES
-            || baseline.file_count != baseline.files.iter().filter(|f| f.sha256.is_some()).count()
-            || baseline.total_bytes > MAX_TOTAL_BYTES
-        {
+        if baseline.file_count != baseline.files.iter().filter(|f| f.sha256.is_some()).count() {
             return Err("Baseline counts are invalid".into());
         }
         let mut names = BTreeSet::new();
@@ -559,9 +555,6 @@ impl Worktrees {
             snapshot::validate_path(&f.path)?;
             if !names.insert(&f.path) {
                 return Err("Duplicate baseline path".into());
-            }
-            if f.bytes > MAX_FILE_BYTES {
-                return Err("Oversized baseline version".into());
             }
             match &f.sha256 {
                 Some(hash) => {
@@ -579,9 +572,6 @@ impl Worktrees {
                 }
             }
             total = total.checked_add(f.bytes).ok_or("Baseline size overflow")?;
-            if total > MAX_TOTAL_BYTES {
-                return Err("Baseline exceeds 256 MiB".into());
-            }
         }
         if total != baseline.total_bytes {
             return Err("Baseline byte count mismatch".into());
@@ -1217,9 +1207,6 @@ impl Worktrees {
                 after: a,
             });
         }
-        if files.len() > MAX_FILES {
-            return Err("Too many changed files".into());
-        }
         let manifest = ResultManifest {
             schema_version: 1,
             worktree_id: intent.worktree_id.clone(),
@@ -1239,17 +1226,13 @@ impl Worktrees {
         intent: &WorktreeIntent,
     ) -> Result<(ResultManifest, String), String> {
         let (baseline, baseline_hash) = self.baseline(intent)?;
-        let bytes = read_limited(
-            &self.package(intent)?.join("result.json"),
-            MAX_MANIFEST_BYTES,
-        )?;
+        let bytes = read_manifest(&self.package(intent)?.join("result.json"))?;
         let hash = sha(&bytes);
         let result: ResultManifest =
             serde_json::from_slice(&bytes).map_err(|_| "Invalid saved result")?;
         if result.schema_version != 1
             || result.worktree_id != intent.worktree_id
             || result.baseline_sha256 != baseline_hash
-            || result.files.len() > MAX_FILES
         {
             return Err("Saved result identity mismatch".into());
         }
@@ -1259,8 +1242,6 @@ impl Worktrees {
             .map(|f| (f.path.clone(), f.clone()))
             .collect();
         let mut names = BTreeSet::new();
-        let mut before_total = 0u64;
-        let mut after_total = 0u64;
         for f in &result.files {
             snapshot::validate_path(&f.path)?;
             if !names.insert(&f.path)
@@ -1275,7 +1256,6 @@ impl Worktrees {
                 if version.path != f.path
                     || !matches!(version.mode.as_str(), "100644" | "100755")
                     || !valid_encoding(&version.encoding)
-                    || version.bytes > MAX_FILE_BYTES
                 {
                     return Err("Invalid saved file version".into());
                 }
@@ -1284,19 +1264,6 @@ impl Worktrees {
                     .as_ref()
                     .ok_or("Saved file hash is missing")?;
                 validate_hash(hash)?;
-            }
-            if let Some(b) = &f.before {
-                before_total = before_total
-                    .checked_add(b.bytes)
-                    .ok_or("Saved before size overflow")?;
-            }
-            if let Some(a) = &f.after {
-                after_total = after_total
-                    .checked_add(a.bytes)
-                    .ok_or("Saved after size overflow")?;
-            }
-            if before_total > MAX_TOTAL_BYTES || after_total > MAX_TOTAL_BYTES {
-                return Err("Saved changes exceed 256 MiB".into());
             }
             let expected = match (&f.before, &f.after) {
                 (None, Some(_)) => "added",
@@ -1368,7 +1335,7 @@ impl Worktrees {
         end: u64,
     ) -> Result<Vec<u8>, String> {
         validate_hash(hash)?;
-        if expected_bytes > MAX_FILE_BYTES || start > end || end > expected_bytes {
+        if start > end || end > expected_bytes {
             return Err("Saved blob range is invalid".into());
         }
         let path = self
@@ -1532,10 +1499,7 @@ impl Worktrees {
         )
     }
     fn workspace_saved(&self, intent: &WorktreeIntent) -> Result<Value, String> {
-        let bytes = read_limited(
-            &self.package(intent)?.join("preparation.json"),
-            MAX_MANIFEST_BYTES,
-        )?;
+        let bytes = read_manifest(&self.package(intent)?.join("preparation.json"))?;
         let workspace: Value =
             serde_json::from_slice(&bytes).map_err(|_| "Invalid preparation receipt")?;
         let (baseline, baseline_hash) = self.baseline(intent)?;

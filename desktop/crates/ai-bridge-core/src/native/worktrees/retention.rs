@@ -59,10 +59,10 @@ impl Worktrees {
             if !metadata.is_dir() {
                 continue;
             }
-            let owner = read_limited(&path.join("owner.json"), MAX_MANIFEST_BYTES)
+            let owner = read_manifest(&path.join("owner.json"))
                 .ok()
                 .and_then(|bytes| serde_json::from_slice::<Owner>(&bytes).ok());
-            let prepared = read_limited(&path.join("baseline.json"), MAX_MANIFEST_BYTES)
+            let prepared = read_manifest(&path.join("baseline.json"))
                 .ok()
                 .and_then(|bytes| serde_json::from_slice::<Baseline>(&bytes).ok());
             let expected = path.join("tree");
@@ -136,10 +136,8 @@ impl Worktrees {
     /// The child session that owns this package, when the ownership record is readable.
     pub fn owner_child_session(&self, id: &str) -> Option<String> {
         let path = package_path(&self.root, id).ok()?;
-        let owner: Owner = serde_json::from_slice(
-            &read_limited(&path.join("owner.json"), MAX_MANIFEST_BYTES).ok()?,
-        )
-        .ok()?;
+        let owner: Owner =
+            serde_json::from_slice(&read_manifest(&path.join("owner.json")).ok()?).ok()?;
         (owner.schema_version == 1 && owner.worktree_id == id && owner.task_id == id)
             .then_some(owner.child_session_id)
     }

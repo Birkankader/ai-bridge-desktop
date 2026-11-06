@@ -32,7 +32,8 @@ pub const MAX_CHILD_TOOL_CALLS: u64 = MAX_SAFE_USAGE;
 /// Only for a parent that asks for a time limit. By default a child has none: time does not measure
 /// its work, because queue and approval waits count.
 pub const MAX_CHILD_SECONDS: u64 = 24 * 3600;
-/// A child with no time limit still gets its worktree ready within this long.
+/// A child with no time limit still gets its worktree ready within this long, and its changes
+/// saved: both copy the whole project, of any size, so only a copy that hangs reaches it.
 const PREPARE_SECONDS: u64 = 1800;
 /// One root turn's children, kept in every snapshot of its group. A refused launch goes back to the
 /// model, which goes on by itself.
@@ -929,7 +930,7 @@ impl Group {
                     // its own. The budget is for the capture: counted from before the wait, a sibling's
                     // long command failed a sound capture and the whole group went down with it.
                     let _lease=runtime.effects.acquire(&capture_roots,&shared_roots,&capture_cancel).await?;
-                    let capture_deadline=Instant::now()+Duration::from_secs(60);
+                    let capture_deadline=Instant::now()+Duration::from_secs(PREPARE_SECONDS);
                     let baseline=lock(&child.baseline_sha256).clone().ok_or("Child prepared baseline is missing")?;
                     runtime.worktrees.verify_live_prepared(worktree,&baseline)?;
                     let mut checkpoint_paths=runtime.checkpoints.owned_file_paths(&lock(&child.journal).dir,&child.session_id,&child.run_id,&worktree.tree())?;

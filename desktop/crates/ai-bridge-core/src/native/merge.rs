@@ -34,7 +34,8 @@ pub const MAX_TASKS: usize = 16;
 const RECORD: &str = "merge.json";
 const MAX_RECORD_BYTES: u64 = 8 * 1024 * 1024;
 const PREPARE_SECONDS: u64 = 1800;
-const CAPTURE_SECONDS: u64 = 60;
+/// Saving the merge worktree's result copies the whole project, of any size, like preparing it.
+const CAPTURE_SECONDS: u64 = PREPARE_SECONDS;
 const GIT_LIMIT: Limits = Limits {
     timeout: Duration::from_secs(30),
     max_buffer: 1024 * 1024,
