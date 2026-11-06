@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
+import { i18n } from '@/i18n';
 import { INSERT_INTO_COMPOSER_EVENT } from '@/pages/ChatPage/ChatInput/composerEvents';
 import { CommentableDiffCards } from '../DiffCards';
 import { cardsFromSnippets, cardsFromStructuredPatch } from '../diffRows';
@@ -17,18 +18,19 @@ function captureInserts() {
 }
 
 describe('composeLineComment', () => {
+  const t = i18n.getFixedT('en', 'review');
   const anchor = { side: 'new' as const, line: 12, excerpt: '  const a = 1;  ' };
 
   it('names the file, the line and what the line said', () => {
-    expect(composeLineComment('src/a.ts', anchor, ' use b ')).toBe('On line 12 of src/a.ts ("const a = 1;"): use b');
+    expect(composeLineComment(t, 'src/a.ts', anchor, ' use b ')).toBe('On line 12 of src/a.ts ("const a = 1;"): use b');
   });
 
   it('says when the line was removed', () => {
-    expect(composeLineComment('src/a.ts', { ...anchor, side: 'old' }, 'why?')).toBe('On removed line 12 of src/a.ts ("const a = 1;"): why?');
+    expect(composeLineComment(t, 'src/a.ts', { ...anchor, side: 'old' }, 'why?')).toBe('On removed line 12 of src/a.ts ("const a = 1;"): why?');
   });
 
   it('names a line with no number by its text alone', () => {
-    expect(composeLineComment('src/a.ts', { ...anchor, line: -7 }, 'x')).toBe('On src/a.ts ("const a = 1;"): x');
+    expect(composeLineComment(t, 'src/a.ts', { ...anchor, line: -7 }, 'x')).toBe('On src/a.ts ("const a = 1;"): x');
   });
 });
 
@@ -39,8 +41,8 @@ describe('a comment on a line of a diff already made', () => {
     const capture = captureInserts();
     render(<CommentableDiffCards cards={cards} filePath="src/a.ts" />);
 
-    // The removed line comes first: this is the one that was added.
-    fireEvent.click(screen.getAllByRole('button', { name: 'Comment on line 5' })[1]);
+    // The card action starts a comment on the added line, even when a deletion precedes it.
+    fireEvent.click(screen.getByRole('button', { name: 'Comment on a line' }));
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'not like this' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add to chat' }));
 

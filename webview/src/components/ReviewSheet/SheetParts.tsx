@@ -8,6 +8,7 @@ import { ProjectTag } from '@/components/Workspaces/ProjectTag';
 import type { GitState, WorkspaceProject } from '@/workspaces/types';
 import { directoryHint } from '@/pages/ChatPage/message-renderers/stepSummary';
 import { reviewShortcutLabel } from './reviewShortcuts';
+import { ReviewFilePicker } from './ReviewFilePicker';
 
 /**
  * What the frame gives the panes it holds: the id that names the dialog, a place
@@ -169,34 +170,40 @@ export function SheetHeader({ kicker, filePath, added, removed, nav, titled = tr
         <span style={{ color: 'var(--diff-delete-text)' }}>−{removed}</span>
       </span>
 
-      {nav && count > 1 && (
-        <div className="inline-flex shrink-0 items-center gap-[2px] text-[1rem] tabular-nums" role="group" aria-label={t('stepper.label')}>
-          <button
-            type="button"
-            disabled={nav.index <= 0}
-            onClick={() => nav.onSelect(nav.index - 1)}
-            aria-label={t('stepper.previous')}
-            title={`${t('stepper.previous')} (${reviewShortcutLabel('previous-file')})`}
-            className="grid h-[32px] w-[32px] place-items-center rounded-lg text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:text-text-disabled disabled:hover:bg-transparent"
-          >
-            <ChevronLeftIcon className="h-[16px] w-[16px] rtl:-scale-x-100" aria-hidden />
-          </button>
-          <span className="px-[4px]" dir="ltr" aria-live="polite">
-            {t('stepper.position', { current: nav.index + 1, total: count })}
-          </span>
-          <button
-            type="button"
-            disabled={nav.index >= count - 1}
-            onClick={() => nav.onSelect(nav.index + 1)}
-            aria-label={t('stepper.next')}
-            title={`${t('stepper.next')} (${reviewShortcutLabel('next-file')})`}
-            className="grid h-[32px] w-[32px] place-items-center rounded-lg text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:text-text-disabled disabled:hover:bg-transparent"
-          >
-            <ChevronRightIcon className="h-[16px] w-[16px] rtl:-scale-x-100" aria-hidden />
-          </button>
-        </div>
-      )}
+      {nav && <FileStepper index={nav.index} count={count} onSelect={nav.onSelect} />}
     </header>
+  );
+}
+
+export function FileStepper({ index, count, onSelect }: { index: number; count: number; onSelect(index: number): void }) {
+  const { t } = useTranslation('review');
+  if (count < 2) return null;
+  return (
+    <div className="inline-flex shrink-0 items-center gap-[2px] text-[1rem] tabular-nums" role="group" aria-label={t('stepper.label')}>
+      <button
+        type="button"
+        disabled={index <= 0}
+        onClick={() => onSelect(index - 1)}
+        aria-label={t('stepper.previous')}
+        title={`${t('stepper.previous')} (${reviewShortcutLabel('previous-file')})`}
+        className="grid h-[32px] w-[32px] place-items-center rounded-lg text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:text-text-disabled disabled:hover:bg-transparent"
+      >
+        <ChevronLeftIcon className="h-[16px] w-[16px] rtl:-scale-x-100" aria-hidden />
+      </button>
+      <span className="px-[4px]" dir="ltr" aria-live="polite">
+        {t('stepper.position', { current: index + 1, total: count })}
+      </span>
+      <button
+        type="button"
+        disabled={index >= count - 1}
+        onClick={() => onSelect(index + 1)}
+        aria-label={t('stepper.next')}
+        title={`${t('stepper.next')} (${reviewShortcutLabel('next-file')})`}
+        className="grid h-[32px] w-[32px] place-items-center rounded-lg text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:text-text-disabled disabled:hover:bg-transparent"
+      >
+        <ChevronRightIcon className="h-[16px] w-[16px] rtl:-scale-x-100" aria-hidden />
+      </button>
+    </div>
   );
 }
 
@@ -205,7 +212,8 @@ export function SheetHeader({ kicker, filePath, added, removed, nav, titled = tr
  * side [aside] (how far the reviewer has got). Absent when there is nothing to
  * put in either end.
  */
-export function SheetSubBar({ nav, aside }: { nav?: SheetNav; aside?: ReactNode }) {
+export function SheetSubBar({ nav, aside, searchable = false }: { nav?: SheetNav; aside?: ReactNode; searchable?: boolean }) {
+  const sheet = useContext(SheetContext);
   const { t } = useTranslation('review');
   const { t: tw } = useTranslation('workspaces');
   const many = nav !== undefined && nav.pills.length > 1;
@@ -236,7 +244,7 @@ export function SheetSubBar({ nav, aside }: { nav?: SheetNav; aside?: ReactNode 
   );
 
   return (
-    <div className="flex flex-wrap items-center gap-[8px] border-b border-border-subtle px-[20px] py-[8px] text-[1rem]">
+    <div className="relative flex flex-wrap items-center gap-[8px] border-b border-border-subtle px-[20px] py-[8px] text-[1rem]">
       {grouped && (
         <nav className="flex min-w-0 flex-1 flex-col gap-[8px]" aria-label={t('files.label')}>
           {nav.groups?.map((group) => (
@@ -252,7 +260,12 @@ export function SheetSubBar({ nav, aside }: { nav?: SheetNav; aside?: ReactNode 
           ))}
         </nav>
       )}
-      {many && !grouped && (
+      {many && searchable && !grouped && <ReviewFilePicker
+        registerEscape={sheet?.registerEscape}
+        files={nav.pills.map(pill => ({ path: pill.title, detail: `+${pill.added} −${pill.removed}` }))}
+        selected={nav.pills[nav.index].title} onSelect={path => nav.onSelect(nav.pills.findIndex(pill => pill.title === path))}
+      />}
+      {many && !searchable && !grouped && (
         <nav className="flex min-w-0 flex-wrap items-center gap-[8px]" aria-label={t('files.label')}>
           {nav.pills.map((pill, position) => pillButton(pill, position))}
         </nav>

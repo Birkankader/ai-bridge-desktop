@@ -91,6 +91,10 @@ describe('hidden characters on the approval card', () => {
   });
 });
 
+function openCommandOptions() {
+  fireEvent.click(screen.getByRole('button', { name: 'Other permission options' }));
+}
+
 describe('the memory card', () => {
   const card = (extra: Record<string, unknown> = {}): PendingPermission => ({ ...mockPermission, runId: 'native-run', toolName: 'set_memory',
     input: { key: 'tone', text: 'Be brief.' }, nativePreview: { tool: 'set_memory', key: 'tone', text: 'Be brief.', before: 'Be verbose.',
@@ -257,6 +261,8 @@ describe('native approval review', () => {
     expect(screen.getByText(/2 min/)).toBeInTheDocument();
     // The long-path prefix is gone from what the reader sees.
     expect(screen.queryByText(/\\\\\?\\/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Allow this exact command for this chat/ })).toBeNull();
+    openCommandOptions();
     // The session grant is exactly this command, for this chat — not "always".
     expect(screen.getByRole('button', { name: /Allow this exact command for this chat/ })).toBeInTheDocument();
     expect(screen.queryByText(/Always allow/)).toBeNull();
@@ -404,6 +410,7 @@ describe('PermissionBanner', () => {
   it('calls onApproveForSession when option 2 (session approve) is clicked', () => {
     render(banner());
 
+    openCommandOptions();
     fireEvent.click(screen.getByText('Yes, allow all commands this session'));
     expect(onApproveForSession).toHaveBeenCalledTimes(1);
     expect(onDeny).not.toHaveBeenCalled();
@@ -421,6 +428,7 @@ describe('PermissionBanner', () => {
   it('calls onDeny with reason text when textarea is submitted via Enter', () => {
     render(banner());
 
+    openCommandOptions();
     const textarea = screen.getByPlaceholderText('Tell Claude what to do instead');
     const reason = 'Please use a safer approach';
 
@@ -437,6 +445,7 @@ describe('PermissionBanner', () => {
   it('does not call onDeny when textarea is empty and Enter is pressed', () => {
     render(banner());
 
+    openCommandOptions();
     const textarea = screen.getByPlaceholderText('Tell Claude what to do instead');
     fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: false });
 
@@ -446,6 +455,7 @@ describe('PermissionBanner', () => {
   it('does not submit on Shift+Enter (allows multiline input)', () => {
     render(banner());
 
+    openCommandOptions();
     const textarea = screen.getByPlaceholderText('Tell Claude what to do instead');
     fireEvent.change(textarea, { target: { value: 'line 1' } });
     fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: true });
@@ -456,6 +466,7 @@ describe('PermissionBanner', () => {
   it('trims whitespace from reason before passing to onDeny', () => {
     render(banner());
 
+    openCommandOptions();
     const textarea = screen.getByPlaceholderText('Tell Claude what to do instead');
     fireEvent.change(textarea, { target: { value: '  use echo instead  ' } });
     fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: false });
@@ -495,6 +506,7 @@ describe('PermissionBanner', () => {
     fireEvent.click(screen.getByText('No'));
     expect(mockStop).not.toHaveBeenCalled();
 
+    openCommandOptions();
     const textarea = screen.getByPlaceholderText('Tell Claude what to do instead');
     fireEvent.change(textarea, { target: { value: 'use echo instead' } });
     fireEvent.keyDown(textarea, { key: 'Enter' });
@@ -505,6 +517,7 @@ describe('PermissionBanner', () => {
   it('calls onDeny (cancel) at least once when Escape is pressed', () => {
     render(banner());
 
+    openCommandOptions();
     const textarea = screen.getByPlaceholderText('Tell Claude what to do instead');
     fireEvent.keyDown(textarea, { key: 'Escape' });
 
@@ -521,6 +534,7 @@ describe('PermissionBanner', () => {
   // one: both names are pinned, so the wording cannot silently fall back to one.
   it('names a Claude Code chat in the deny placeholder', () => {
     render(banner());
+    openCommandOptions();
     expect(screen.getByPlaceholderText('Tell Claude what to do instead')).toBeInTheDocument();
   });
 
@@ -535,6 +549,7 @@ describe('PermissionBanner', () => {
         />
       </ChatHarnessContext.Provider>,
     );
+    openCommandOptions();
     expect(screen.getByPlaceholderText('Tell AI Bridge what to do instead')).toBeInTheDocument();
   });
 });
@@ -719,6 +734,11 @@ describe('PermissionBanner — command prefix rules and per-command network', ()
     const withRule = vi.fn();
     render(<PermissionBanner permission={nativeCommand()} onApprove={approve}
       onApproveForSession={session} onDeny={deny} onApproveWithRule={withRule} />);
+    fireEvent.keyDown(window, { key: '2' });
+    expect(screen.queryByRole('textbox', { name: 'Command prefix' })).toBeNull();
+    expect(withRule).not.toHaveBeenCalled();
+    expect(session).not.toHaveBeenCalled();
+    openCommandOptions();
     const option = screen.getByRole('button', { name: /Always allow commands starting with/ });
     expect(option.textContent).toContain('cargo test');
     fireEvent.click(option);
@@ -739,6 +759,7 @@ describe('PermissionBanner — command prefix rules and per-command network', ()
   it('hides the answers while the editor is open and Cancel brings them back', () => {
     render(<PermissionBanner permission={nativeCommand()} onApprove={vi.fn()}
       onApproveForSession={vi.fn()} onDeny={vi.fn()} onApproveWithRule={vi.fn()} />);
+    openCommandOptions();
     fireEvent.click(screen.getByRole('button', { name: /Always allow commands starting with/ }));
     expect(screen.queryByRole('button', { name: /Allow once/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -750,6 +771,7 @@ describe('PermissionBanner — command prefix rules and per-command network', ()
     const withRule = vi.fn();
     render(<PermissionBanner permission={nativeCommand()} onApprove={vi.fn()}
       onApproveForSession={vi.fn()} onDeny={vi.fn()} onApproveWithRule={withRule} />);
+    openCommandOptions();
     fireEvent.click(screen.getByRole('button', { name: /Always allow commands starting with/ }));
     const input = screen.getByRole('textbox', { name: 'Command prefix' });
     fireEvent.change(input, { target: { value: 'cargo test; rm -rf /' } });
@@ -766,6 +788,7 @@ describe('PermissionBanner — command prefix rules and per-command network', ()
     expect(checkbox).not.toBeChecked();
     // The switch is in the card's fixed area, not in the scrolling preview.
     expect(document.querySelector('[data-approval-body]')?.contains(checkbox)).toBe(false);
+    openCommandOptions();
     fireEvent.click(checkbox);
     // The sandbox line says network is on for this command.
     expect(screen.getByText(/network allowed for this command/i)).toBeInTheDocument();
@@ -781,6 +804,7 @@ describe('PermissionBanner — command prefix rules and per-command network', ()
       readExecute: [], systemRead: 'not isolated', temporary: 'the system temporary directory',
     })} onApprove={vi.fn()} onApproveForSession={vi.fn()} onDeny={vi.fn()} />);
     expect(screen.queryByRole('checkbox', { name: /Allow network for this command/ })).toBeNull();
+    openCommandOptions();
     expect(screen.getByRole('button', { name: /Always allow commands starting with/ })).toBeInTheDocument();
   });
 
@@ -788,6 +812,7 @@ describe('PermissionBanner — command prefix rules and per-command network', ()
     const permission = nativeCommand();
     const props = { onApprove: vi.fn(), onApproveForSession: vi.fn(), onDeny: vi.fn(), onApproveWithRule: vi.fn() };
     const { rerender } = render(<PermissionBanner permission={permission} {...props} />);
+    openCommandOptions();
     fireEvent.click(screen.getByRole('button', { name: /Always allow commands starting with/ }));
     rerender(<PermissionBanner permission={{ ...permission, error: '`python` is a shell, interpreter or launcher.' }} {...props} />);
     const editor = screen.getByRole('alert');

@@ -485,6 +485,7 @@
       "draft": "Entwurf gesichert"
     },
     "actionButtons": {
+      "queue": "Zur Warteschlange",
       "attachFile": "Datei anhängen",
       "stopGenerating": "Generierung stoppen",
       "sendMessage": "Nachricht senden"
@@ -604,6 +605,9 @@
     "expand": "Ausklappen"
   },
   "approvalPanel": {
+    "waiting": "Wartet auf deine Freigabe",
+    "otherOptions": "Weitere Berechtigungsoptionen",
+    "denyWithReason": "Mit Begründung ablehnen",
     "defaultTextareaPlaceholder": "Sag {{agent}}, was stattdessen getan werden soll",
     "escToCancel": "Esc zum Abbrechen"
   },

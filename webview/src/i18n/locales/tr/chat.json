@@ -180,7 +180,7 @@
     },
     "secretVariables": "Gizli değerleri şu değişkenlerle alır: {{names}}",
     "commandUnsandboxed": "Bu komut dosya sistemi veya ağ sandbox'ı içinde değildir; aşağıda gösterilen tam ortamla çalışır.",
-    "commandSandboxOff": "Komut sandbox'ı Ayarlar'da kapalı: bu komut senin dosya ve ağ erişiminle çalışır.",
+    "commandSandboxOff": "Komut yalıtımı kapalı. Bu komut dosyalara ve ağa senin yetkilerinle erişebilir.",
     "commandSandboxRequired": "Windows sandbox'ı gerekli. Yalıtım kurulamazsa komut başlatılmaz.",
     "commandSandboxNetworkDenied": "Ağ erişimi: reddedildi.",
     "commandSandboxIncomplete": "Bu komutun Windows sandbox ilkesi eksik veya okunamıyor. Dosya, ağ ve geçici dizin yalıtımı bu onaydan doğrulanamaz.",
@@ -485,6 +485,7 @@
       "draft": "Taslak kaydedildi"
     },
     "actionButtons": {
+      "queue": "Sıraya ekle",
       "attachFile": "Dosya ekle",
       "stopGenerating": "Yanıtı durdur",
       "sendMessage": "Mesaj gönder"
@@ -604,6 +605,9 @@
     "expand": "Genişlet"
   },
   "approvalPanel": {
+    "waiting": "Onayın bekleniyor",
+    "otherOptions": "Diğer izin seçenekleri",
+    "denyWithReason": "Gerekçeyle reddet",
     "defaultTextareaPlaceholder": "{{agent}} yerine ne yapması gerektiğini yazın",
     "escToCancel": "İptal etmek için Esc"
   },

@@ -1,4 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
+import type { TFunction } from 'i18next';
+import { useTranslation } from '@/i18n';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { insertIntoComposer } from '@/pages/ChatPage/ChatInput/composerEvents';
 import { projectRelativePath } from '@/pages/ChatPage/message-renderers/stepSummary';
@@ -119,15 +121,13 @@ function quote(text: string): string {
 /**
  * A comment on one line, as the chat composer receives it.
  *
- * In English, like {@link composeRejection}: the model reads it. It stands on its own in the draft:
- * which file, which line, what the line said, what the user thinks. A row with no line number (a
- * snippet whose place in the file was not recorded) has `line <= 0` and is named by its text alone.
+ * A snippet whose position was not recorded has no line number and is named by its text alone.
  */
-export function composeLineComment(filePath: string, anchor: NoteAnchor, text: string): string {
-  const where = anchor.line <= 0
-    ? filePath
-    : `${anchor.side === 'old' ? 'removed line' : 'line'} ${anchor.line} of ${filePath}`;
-  return `On ${where} (${quote(anchor.excerpt)}): ${text.trim()}`;
+export function composeLineComment(t: TFunction<'review'>, filePath: string, anchor: NoteAnchor, text: string): string {
+  const values = { file: filePath, line: anchor.line };
+  const where = anchor.line <= 0 ? t('comment.draftFile', values)
+    : anchor.side === 'old' ? t('comment.draftRemoved', values) : t('comment.draftLine', values);
+  return `${where} (${quote(anchor.excerpt)}): ${text.trim()}`;
 }
 
 /**
@@ -135,7 +135,8 @@ export function composeLineComment(filePath: string, anchor: NoteAnchor, text: s
  * composer as context. They add to the draft like a quoted selection does and are not kept here, so
  * the draft is the one place they can be changed or dropped before sending.
  */
-export function useLineComments(filePath: string): LineNotes {
+export function useLineComments(filePath: string, onCommentAdded?: () => void): LineNotes {
+  const { t } = useTranslation('review');
   const [composer, setComposer] = useState<NoteAnchor | null>(null);
   const workingDirectory = useWorkingDirOrNull()?.workingDirectory ?? null;
 
@@ -149,14 +150,15 @@ export function useLineComments(filePath: string): LineNotes {
       closeComposer: () => setComposer(null),
       saveNote: (text: string) => {
         if (composer && text.trim()) {
-          insertIntoComposer(composeLineComment(projectRelativePath(filePath, workingDirectory), composer, text));
+          insertIntoComposer(composeLineComment(t, projectRelativePath(filePath, workingDirectory), composer, text));
+          onCommentAdded?.();
         }
         setComposer(null);
       },
       removeNote: () => undefined,
       clear: () => setComposer(null),
     }),
-    [composer, filePath, workingDirectory],
+    [composer, filePath, workingDirectory, onCommentAdded, t],
   );
 }
 

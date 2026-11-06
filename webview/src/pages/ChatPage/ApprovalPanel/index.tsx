@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { OptionButton, OptionItem } from './OptionButton';
 import { useApprovalKeyboard } from './useApprovalKeyboard';
 import {
@@ -50,6 +50,8 @@ interface Props {
    */
   hideAnswers?: boolean;
   options: OptionItem[];
+  /** Commands show the current grant and denial first. Broader grants require disclosure. */
+  command?: boolean;
   onOptionSelect: (index: number) => void;
   textareaPlaceholder?: string;
   onTextSubmit?: (text: string) => Promise<boolean | void> | boolean | void;
@@ -66,6 +68,12 @@ export function ApprovalPanel(props: Props) {
 
   const [focusedIndex, setFocusedIndex] = useState(0);
   const [feedbackText, setFeedbackText] = useState('');
+  const [more, setMore] = useState(false);
+  const command = props.command === true;
+  const visible = useMemo(() => command
+    ? [options[0], options[options.length - 1], ...(more ? options.slice(1, -1) : [])]
+    : options, [command, more, options]);
+  const hasFeedback = !!onTextSubmit && (!command || more);
   const panelRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const { collapsed, toggle: toggleCollapsed, expand } = useCollapsiblePanel();
@@ -82,10 +90,10 @@ export function ApprovalPanel(props: Props) {
   }, [feedbackText, autoResize]);
 
   const handleOptionClick = useCallback((index: number) => {
-    if (busy) return;
+    if (busy || !visible[index]) return;
     setFocusedIndex(index);
-    onOptionSelect(index);
-  }, [onOptionSelect, busy]);
+    onOptionSelect(options.indexOf(visible[index]));
+  }, [onOptionSelect, busy, options, visible]);
 
   const handleTextSubmit = useCallback(async () => {
     const text = feedbackText.trim();
@@ -97,7 +105,9 @@ export function ApprovalPanel(props: Props) {
 
   const { handleInputKeyDown } = useApprovalKeyboard({
     panelRef,
-    optionCount: options.length,
+    optionCount: visible.length,
+    hasFeedback,
+    optionKeys: command ? visible.map(option => option.key) : undefined,
     focusedIndex,
     setFocusedIndex,
     handleOptionClick,
@@ -108,8 +118,8 @@ export function ApprovalPanel(props: Props) {
 
   useEffect(() => {
     if (collapsed || hideAnswers) return;
-    if (focusedIndex === options.length) textareaRef.current?.focus();
-  }, [collapsed, hideAnswers, focusedIndex, options.length]);
+    if (hasFeedback && focusedIndex === visible.length) textareaRef.current?.focus();
+  }, [collapsed, hideAnswers, focusedIndex, visible.length, hasFeedback]);
 
   if (collapsed) {
     return (
@@ -119,11 +129,18 @@ export function ApprovalPanel(props: Props) {
     );
   }
 
+  const renderOption = (option: OptionItem, index: number) => (
+    <OptionButton key={option.key} option={option} disabled={busy} primary={index === 0}
+      isFocused={focusedIndex === index} onClick={() => handleOptionClick(index)}
+      onFocus={() => setFocusedIndex(index)} />
+  );
+
   return (
     <div ref={panelRef}>
       {/* The card of board 2A: amber edge (it is waiting on you), a serif heading,
           the thing being asked about, and large answers. */}
       <section
+        data-command-approval={command || undefined}
         aria-labelledby={titleId}
         className="flex max-h-[calc(70vh-2rem)] flex-col gap-3.5 overflow-hidden rounded-[14px] border border-state-pending-border bg-surface-raised p-[18px] pb-4 shadow-token-md"
       >
@@ -135,6 +152,7 @@ export function ApprovalPanel(props: Props) {
             </span>
           )}
           <div className="min-w-0 flex-1">
+            {command && <p className="command-waiting">{t('approvalPanel.waiting')}</p>}
             <h2 id={titleId} className="m-0 font-prose text-[1.2308rem] font-semibold leading-[1.3] text-text-primary">{title}</h2>
             {subtitle && (
               <p
@@ -168,34 +186,28 @@ export function ApprovalPanel(props: Props) {
         {beforeOptions && <div data-approval-fixed className="shrink-0">{beforeOptions}</div>}
 
         {/* Option list; hidden while the command card's rule editor is open. */}
-        {!hideAnswers && <div className="flex shrink-0 flex-col gap-1.5">
-          {options.map((opt, idx) => (
-            <OptionButton
-              key={opt.key}
-              option={opt}
-              disabled={busy}
-              primary={idx === 0}
-              isFocused={focusedIndex === idx}
-              onClick={() => handleOptionClick(idx)}
-              onFocus={() => setFocusedIndex(idx)}
-            />
-          ))}
+        {!hideAnswers && <div className={command ? 'command-answers' : 'flex shrink-0 flex-col gap-1.5'}>
+          {(command ? visible.slice(0, 2) : visible).map(renderOption)}
 
-          {/* Free-text input */}
-          {onTextSubmit && (
+          {command && <button type="button" className="command-more" aria-expanded={more} disabled={busy}
+            onClick={() => setMore(value => !value)}>{t('approvalPanel.otherOptions')}</button>}
+          {command && more && visible.slice(2).map((option, i) => renderOption(option, i + 2))}
+          {hasFeedback && (
             <textarea
               ref={textareaRef}
               disabled={busy}
               value={feedbackText}
               rows={1}
               tabIndex={0}
-              onFocus={() => setFocusedIndex(options.length)}
+              onFocus={() => setFocusedIndex(visible.length)}
               onChange={e => setFeedbackText(e.target.value)}
               onKeyDown={handleInputKeyDown}
               placeholder={textareaPlaceholder}
               className="w-full resize-none overflow-hidden rounded-[9px] border border-border-default bg-transparent px-3.5 py-2 text-start text-[1.0769rem] font-normal text-text-primary placeholder-text-tertiary transition-colors duration-100 focus:border-border-focus focus:outline-none"
             />
           )}
+          {command && hasFeedback && feedbackText.trim() && <button type="button" className="command-more" disabled={busy}
+            onClick={() => void handleTextSubmit()}>{t('approvalPanel.denyWithReason')}</button>}
         </div>}
 
         {/* Footer */}

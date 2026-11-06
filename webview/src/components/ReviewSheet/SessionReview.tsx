@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useChatStreamMessages } from '@/contexts/ChatStreamContext';
 import { useSessionContextOrNull } from '@/contexts/SessionContext';
 import { useChatWorkspace } from '@/contexts/WorkspacesContext';
@@ -15,7 +15,8 @@ import { GitFileDiff } from './GitFileDiff';
 import { ProposalPane } from './ProposalPane';
 import { ReadOnlyPane } from './ReadOnlyPane';
 import { REVIEW_SHEET_COMMAND_EVENT, type ReviewSheetCommand } from './reviewShortcuts';
-import { splitPath, type SheetNav, type SheetPillGroup } from './SheetParts';
+import { FileStepper, SheetContext, splitPath, type SheetNav, type SheetPillGroup } from './SheetParts';
+import { ReviewFilePicker } from './ReviewFilePicker';
 import { useGitStatus } from './useGitStatus';
 
 /** Step through the files with the keyboard: the shortcut arrives as an event (see reviewShortcuts). */
@@ -221,6 +222,7 @@ export function TurnReview() {
  * records. Read when the view opens and when asked, with lines open to comments like any other diff.
  */
 export function WorkingTreeReview({ focusPath }: { focusPath?: string }) {
+  const sheet = useContext(SheetContext);
   const { t } = useTranslation('review');
   const workingDir = useWorkingDirOrNull()?.workingDirectory ?? null;
   const projects = useChatWorkspace()?.projects ?? [];
@@ -233,6 +235,10 @@ export function WorkingTreeReview({ focusPath }: { focusPath?: string }) {
   const root = answer?.status === 'ok' && answer.repository ? answer.root ?? null : null;
   const files = useMemo<readonly GitFileStatus[]>(() => (root ? answer?.files ?? [] : []), [answer, root]);
   const file = files.find((candidate) => candidate.path === selectedPath) ?? files[0];
+  const choices = useMemo(() => files.map(candidate => ({
+    path: candidate.path,
+    detail: candidate.kind === 'untracked' ? 'U' : candidate.worktree !== '.' ? candidate.worktree : candidate.index,
+  })), [files]);
   const index = file ? files.indexOf(file) : 0;
   const select = useCallback((next: number) => setSelectedPath(files[next]?.path ?? null), [files]);
   useFileShortcuts(files.length, index, select);
@@ -272,23 +278,16 @@ export function WorkingTreeReview({ focusPath }: { focusPath?: string }) {
       {root && files.length === 0 && <p className={noteClass}>{t('tree.empty')}</p>}
       {root && file && (
         <>
-          <ul aria-label={t('tree.files')} className="m-0 max-h-[30%] shrink-0 list-none overflow-y-auto border-b border-border-subtle p-[6px]">
-            {files.map((candidate) => (
-              <li key={candidate.path}>
-                <button
-                  type="button"
-                  aria-current={candidate === file ? 'true' : undefined}
-                  onClick={() => setSelectedPath(candidate.path)}
-                  className={`flex h-[28px] w-full items-center gap-[8px] rounded-md px-[8px] text-start font-mono text-[0.9231rem] hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus ${candidate === file ? 'bg-accent-primary-subtle text-text-primary' : 'text-text-secondary'}`}
-                >
-                  <span aria-hidden className="w-[14px] shrink-0 text-center">{candidate.kind === 'untracked' ? 'U' : candidate.worktree !== '.' ? candidate.worktree : candidate.index}</span>
-                  <span dir="ltr" className="truncate" title={candidate.path}>{candidate.path}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="review-tree-identity">
+            <div className="review-tree-path" dir="ltr">
+              <span>{file.path.slice(0, file.path.lastIndexOf('/') + 1)}</span>
+              <strong>{file.path.slice(file.path.lastIndexOf('/') + 1)}</strong>
+            </div>
+            <ReviewFilePicker key={root} files={choices} selected={file.path} onSelect={setSelectedPath} registerEscape={sheet?.registerEscape} />
+            <FileStepper index={index} count={files.length} onSelect={select} />
+          </div>
           <div className="min-h-0 flex-1 overflow-auto bg-surface-base px-[20px] py-[14px]">
-            <GitFileDiff root={root} file={file} version={version} />
+            <GitFileDiff key={file.path} root={root} file={file} version={version} />
           </div>
         </>
       )}

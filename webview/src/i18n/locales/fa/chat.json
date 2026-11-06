@@ -485,6 +485,7 @@
       "draft": "پیش‌نویس ذخیره شد"
     },
     "actionButtons": {
+      "queue": "افزودن به صف",
       "attachFile": "پیوست فایل",
       "stopGenerating": "توقف تولید",
       "sendMessage": "ارسال پیام"
@@ -604,6 +605,9 @@
     "expand": "باز کردن"
   },
   "approvalPanel": {
+    "waiting": "در انتظار تأیید شما",
+    "otherOptions": "گزینه‌های دیگر مجوز",
+    "denyWithReason": "رد کردن با ذکر دلیل",
     "defaultTextareaPlaceholder": "به {{agent}} بگویید به‌جای آن چه کاری انجام دهد",
     "escToCancel": "Esc برای لغو"
   },

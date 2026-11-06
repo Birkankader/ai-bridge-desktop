@@ -485,6 +485,7 @@
       "draft": "Borrador guardado"
     },
     "actionButtons": {
+      "queue": "Añadir a la cola",
       "attachFile": "Adjuntar archivo",
       "stopGenerating": "Detener generación",
       "sendMessage": "Enviar mensaje"
@@ -604,6 +605,9 @@
     "expand": "Expandir"
   },
   "approvalPanel": {
+    "waiting": "Se necesita tu aprobación",
+    "otherOptions": "Otras opciones de permiso",
+    "denyWithReason": "Rechazar con un motivo",
     "defaultTextareaPlaceholder": "Dile a {{agent}} qué hacer en su lugar",
     "escToCancel": "Esc para cancelar"
   },

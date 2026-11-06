@@ -93,14 +93,14 @@ describe('native MCP resource permission preview', () => {
     expect(meta.textContent).not.toContain('120000');
   });
 
-  it('leaves the project root out of the line, and shortens a directory outside it', () => {
+  it('shows the working directory even at the project root, and shortens a directory outside it', () => {
     const { rerender } = render(
       <NativePermissionPreview
         workingDirectory="C:/work"
         preview={{ tool: 'run_command', shell: 'powershell', cwd: 'C:/work', command: 'cargo test', timeoutMs: 120000, sandbox: 'unavailable' }}
       />,
     );
-    expect(screen.getByText('PowerShell · 2 min')).toBeVisible();
+    expect(screen.getByText('PowerShell · C:/work · 2 min')).toBeVisible();
 
     rerender(
       <NativePermissionPreview

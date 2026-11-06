@@ -150,6 +150,30 @@
 .workbench-composer-collapsed > button:first-child { min-height: 32px; }
 .workbench-composer-collapsed > button:first-child:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
 .workbench-composer .workbench-send { width: 32px; height: 32px; border-radius: 10px; }
+.workbench-queue {
+  min-height: 32px; padding: 4px 10px; font-size: 1rem; font-weight: 600;
+  background: var(--accent-primary-subtle); color: var(--text-primary); border: 1px solid var(--border-default);
+}
+.workbench-queue:hover { border-color: var(--border-focus); }
+[data-command-approval] { gap: 10px; }
+[data-prompt-dock]:has([data-command-approval]) [data-entry] > span:first-child { display: none; }
+.command-waiting { margin: 0 0 3px; color: var(--state-pending-fg); font-size: .95rem; font-weight: 600; }
+[data-command-text] { margin: 0; background: var(--text-primary); color: var(--surface-base); font-size: 1.04rem; }
+[data-command-approval] [data-approval-body] { flex: 0 1 auto; }
+[data-command-approval] [data-command-warning] {
+  padding: 8px 11px; border-radius: 7px; background: var(--state-warning-bg); color: var(--state-warning-fg); font-size: 1rem;
+}
+.command-answers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.command-answers [data-approval-option] { width: auto; min-height: 36px; }
+.command-answers [data-approval-option]:nth-child(n+3), .command-answers textarea { width: 100%; }
+.command-answers [data-approval-option]:nth-child(-n+2) > :first-child, .command-answers kbd { display: none; }
+.command-more {
+  width: 100%; min-height: 30px; text-align: start; font-size: 1rem; font-weight: 500;
+  color: var(--text-secondary); text-decoration: underline; text-underline-offset: 3px;
+}
+.command-more:hover { color: var(--text-primary); }
+/* Let the outer prompt dock scroll even on a short window with the rule editor open. */
+[data-command-approval]:has(.command-more[aria-expanded="true"], [data-rule-editor]) { max-height: none; overflow: visible; }
 .workbench-empty { padding: 36px 20px 20px; }
 .workbench-welcome-brand { display: flex; flex-direction: row; align-items: center; gap: 12px; }
 .workbench-welcome-brand .workbench-mark { width: 36px; height: 36px; }

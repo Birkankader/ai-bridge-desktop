@@ -48,7 +48,13 @@ describe('the working tree view', () => {
   it('shows a file with both sides as both, under their names', async () => {
     render(<WorkingTreeReview />);
 
-    fireEvent.click(await screen.findByRole('button', { name: /b\.ts/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Changed files' }));
+    const search = screen.getByRole('searchbox');
+    fireEvent.change(search, { target: { value: 'missing' } });
+    expect(screen.getByText('No matching files')).toBeVisible();
+    fireEvent.change(search, { target: { value: 'b.ts' } });
+    fireEvent.click(screen.getByRole('button', { name: /b\.ts/ }));
+    expect(screen.queryByRole('searchbox')).toBeNull();
 
     expect(await screen.findByText('b.ts staged')).toBeInTheDocument();
     expect(screen.getByText('b.ts unstaged')).toBeInTheDocument();

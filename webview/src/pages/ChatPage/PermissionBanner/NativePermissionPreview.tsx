@@ -68,7 +68,7 @@ function shellName(shell: string, t: TFunction): string {
 /** The exact approved proposal, including the command's shell and working directory. */
 export function NativePermissionPreview({ preview, workingDirectory, homeDirectory, networkAllowed = false, showSafetyWarning = true }: {
   preview: unknown;
-  /** Where the command runs, written relative to it; `.` at its root is left out. */
+  /** Project directory used to shorten command paths. */
   workingDirectory?: string | null;
   /** For `~`-style display of a directory outside the project. */
   homeDirectory?: string | null;
@@ -109,10 +109,8 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
   const memoryText = typeof proposal.text === 'string' ? proposal.text : '';
   const memoryBefore = typeof proposal.before === 'string' ? proposal.before : '';
   const sandbox = windowsSandbox(proposal.sandbox);
-  // The working directory as the reader knows it: relative to the project, and
-  // left out entirely when the command runs at the project's own root.
   const cwd = typeof proposal.cwd === 'string' ? proposal.cwd : '';
-  const where = cwd ? escapeHiddenChars(displayWorkingDir(cwd, workingDirectory, homeDirectory)) : '';
+  const where = escapeHiddenChars(displayWorkingDir(cwd, workingDirectory, homeDirectory) || cwd);
   const timeout = proposal.timeoutMs ? formatDuration(Number(proposal.timeoutMs), {
     minute: minutes => t('native.timeoutMinutes', { value: String(minutes) }),
     second: seconds => t('native.timeoutSeconds', { value: String(seconds) }),
@@ -231,11 +229,11 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
       {/* One quiet line: which shell, where, and how long. The exact executable,
           the whole directory and the timeout in milliseconds stay under
           "Technical details". */}
-      <p className="m-0 break-words text-text-secondary">
+      <pre data-command-text dir="ltr" className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg p-3 font-mono"><VisibleText text={command} /></pre>
+      <p className="m-0 break-words text-[0.9615rem] leading-normal text-text-secondary" dir="auto">
         {[shellName(String(proposal.shell ?? ''), t), where, timeout].filter(Boolean).join(' · ')}
       </p>
       {proposal.keepsRunning === true && <p className="text-state-warning-fg">{t('processes.keepsRunning')}</p>}
-      <pre dir="ltr" className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded border border-border-subtle bg-surface-hover p-2 font-mono"><VisibleText text={command} /></pre>
       {environment.length > 0 && <p className="break-all">{t('native.commandEnvironment', { names: escapeHiddenChars(environment.join(', ')) })}</p>}
       {/* The sandbox policy in one line, because it is one decision; the exact
           policy stays one click away instead of pushing the answers off screen. */}
