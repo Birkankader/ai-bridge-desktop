@@ -94,6 +94,7 @@ export function TeamSteps({ template, agents, teams }: {
             onChange={edit}
             agents={agents}
             locks={false}
+            stepsLabel={false}
             stepErrors={refusal?.stepId ? { [refusal.stepId]: refusal.message } : undefined}
             actions={(
               <button

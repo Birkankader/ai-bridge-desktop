@@ -8,6 +8,22 @@ const field = 'w-full rounded-[7px] border border-border-default bg-transparent 
 const label = 'block text-xs font-medium text-text-secondary';
 const iconButton = 'grid h-7 w-7 shrink-0 place-items-center rounded-md text-text-secondary hover:bg-surface-hover disabled:opacity-40 [&>svg]:h-4 [&>svg]:w-4';
 
+/** The ids of the steps that wait for `id`, directly or through other steps. */
+function stepsWaitingFor(plan: NativeTaskPlan, id: string): Set<string> {
+  const found = new Set<string>();
+  const queue = [id];
+  while (queue.length > 0) {
+    const current = queue.pop()!;
+    for (const other of plan.steps) {
+      if (other.depends_on.includes(current) && !found.has(other.id)) {
+        found.add(other.id);
+        queue.push(other.id);
+      }
+    }
+  }
+  return found;
+}
+
 /** One glob per line. The text is kept as typed, so a line being written does not vanish. */
 function ScopeField({ id, scope, onChange }: { id: string; scope: string[]; onChange: (scope: string[]) => void }) {
   const { t } = useTranslation('chat');
@@ -48,6 +64,8 @@ export interface TaskPlanStepsEditorProps {
   scope?: boolean;
   /** Show "starts from" for steps that wait for a writing step. Default true. */
   base?: boolean;
+  /** Show the "Steps" label above the list. Default true; a page with its own heading turns it off. */
+  stepsLabel?: boolean;
   /** Placed beside the Add step button. */
   actions?: ReactNode;
   /** A sentence to show under a step, by step id (a refused save that names the step). */
@@ -60,7 +78,7 @@ export interface TaskPlanStepsEditorProps {
  * it holds no plan of its own, so the plan card and a team template editor each own theirs.
  */
 export function TaskPlanStepsEditor({
-  value: plan, onChange, agents, showGoal = true, parallelLimit, locks = true, scope = true, base = true, actions, stepErrors,
+  value: plan, onChange, agents, showGoal = true, parallelLimit, locks = true, scope = true, base = true, stepsLabel = true, actions, stepErrors,
 }: TaskPlanStepsEditorProps) {
   const { t } = useTranslation('chat');
   const limit = parallelLimit === undefined ? undefined : Math.max(1, parallelLimit);
@@ -89,11 +107,14 @@ export function TaskPlanStepsEditor({
           <span className="font-normal">{t('native.taskPlan.parallelHint', { limit })}</span>
         </label>
       )}
-      <h3 className="m-0 text-sm font-semibold text-text-primary">{t('native.taskPlan.steps')}</h3>
+      {stepsLabel && <h3 className="m-0 text-sm font-semibold text-text-primary">{t('native.taskPlan.steps')}</h3>}
       <ol className="m-0 list-none space-y-2.5 p-0">
         {plan.steps.map((step, index) => {
           const agent = agents.find(candidate => candidate.name === step.agent);
-          const others = plan.steps.filter(other => other.id !== step.id);
+          // Not the step itself, nor one that already waits for this step, directly or through others:
+          // waiting for it would make a loop. A dependency already set stays, so it can be unticked.
+          const downstream = stepsWaitingFor(plan, step.id);
+          const others = plan.steps.filter(other => other.id !== step.id && (step.depends_on.includes(other.id) || !downstream.has(other.id)));
           const bases = plan.steps.filter(other => step.depends_on.includes(other.id) && !other.read_only);
           const update = (patch: Partial<NativeTaskPlanStep>) => onChange(updateStep(plan, index, patch));
           return (

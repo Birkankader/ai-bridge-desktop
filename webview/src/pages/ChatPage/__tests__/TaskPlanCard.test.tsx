@@ -99,12 +99,12 @@ describe('TaskPlanCard', () => {
 
   it('shows why the core would refuse the plan, and a deleted step is no longer waited for', async () => {
     vi.useFakeTimers();
-    bridge.request.mockRejectedValue(new Error('The steps depend on each other in a circle: a -> c -> a'));
+    bridge.request.mockRejectedValue(new Error('Step b has no instructions'));
     const onApprove = vi.fn();
     render(<TaskPlanCard permission={permission()} onApprove={onApprove} onReject={vi.fn()} />);
-    fireEvent.click(within(stepOf('a')).getByRole('checkbox', { name: 'c' }));
+    fireEvent.change(screen.getByLabelText('Title of step b'), { target: { value: 'B again' } });
     await act(async () => { await vi.advanceTimersByTimeAsync(300); });
-    expect(screen.getByRole('status')).toHaveTextContent('This plan cannot run as it is: The steps depend on each other in a circle');
+    expect(screen.getByRole('status')).toHaveTextContent('This plan cannot run as it is: Step b has no instructions');
     fireEvent.click(screen.getByRole('button', { name: 'Delete step a' }));
     expect(order()).toEqual(['b', 'c']);
     // C waited for A and started from it; now it waits for nothing and starts from the project.

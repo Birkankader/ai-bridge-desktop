@@ -204,24 +204,29 @@ export function TeamPicker({ team, onPick, onClear }: Props) {
             <p role="status" className="m-0 px-1 py-1 text-xs text-text-secondary">{t('teamPicker.noMatch')}</p>
           )}
           {!list && !error && <p role="status" className="m-0 px-1 py-1 text-xs text-text-secondary">{t('teamPicker.loading')}</p>}
-          {focused && (
-            <div data-team-preview className="border-t border-border-subtle px-1 pt-1.5">
-              <p className="m-0 text-xs font-medium text-text-secondary">{t('teamPicker.previewTitle', { name: focused.name })}</p>
-              {(focused.plan?.steps.length ?? 0) === 0
-                ? <p className="m-0 mt-0.5 text-xs text-text-tertiary">{t('teamPicker.previewEmpty')}</p>
-                : (
-                  <ol className="m-0 mt-0.5 max-h-24 list-decimal space-y-0.5 overflow-y-auto ps-5 text-xs text-text-secondary">
-                    {focused.plan!.steps.map(step => (
-                      <li key={step.id}>
-                        <span className="text-text-primary">{step.title}</span>
-                        {' · '}
-                        <span dir="ltr" className="font-mono">{step.agent || t('teamPicker.generalAgent')}</span>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-            </div>
-          )}
+          {/* Always drawn at one height, so focusing a row never moves the rows under the pointer. */}
+          <div data-team-preview className="h-28 shrink-0 overflow-y-auto border-t border-border-subtle px-1 pt-1.5">
+            {focused && (
+              <>
+                <p className="m-0 text-xs font-medium text-text-secondary">{t('teamPicker.previewTitle', { name: focused.name })}</p>
+                {(focused.plan?.steps.length ?? 0) === 0
+                  ? <p className="m-0 mt-0.5 text-xs text-text-tertiary">{t('teamPicker.previewEmpty')}</p>
+                  : (
+                    <ol className="m-0 mt-0.5 list-decimal space-y-0.5 ps-5 text-xs text-text-secondary">
+                      {focused.plan!.steps.map(step => (
+                        <li key={step.id}>
+                          <span className="text-text-primary">{step.title}</span>
+                          {' · '}
+                          {step.agent
+                            ? <span dir="ltr" className="font-mono">{step.agent}</span>
+                            : <span>{t('teamPicker.generalAgent')}</span>}
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+              </>
+            )}
+          </div>
           <div className="border-t border-border-subtle pt-1">
             <button
               type="button"

@@ -120,13 +120,18 @@ describe('the team picker', () => {
   it('previews the steps of the focused team, titles and agents', async () => {
     renderPicker();
     await open();
-    expect(document.querySelector('[data-team-preview]')).toBeNull();
-    fireEvent.keyDown(box(), { key: 'ArrowDown' });
+    // The region is there before any team is focused, so the rows never move when one is.
     const preview = document.querySelector('[data-team-preview]') as HTMLElement;
+    expect(preview).not.toBeNull();
+    expect(preview.textContent).toBe('');
+    fireEvent.keyDown(box(), { key: 'ArrowDown' });
+    expect(document.querySelector('[data-team-preview]')).toBe(preview);
     expect(preview).toHaveTextContent('Steps of GIS review');
     expect(preview.querySelectorAll('li')).toHaveLength(2);
     expect(preview.querySelectorAll('li')[0]).toHaveTextContent('Check the CRS · crs-reviewer');
     expect(preview.querySelectorAll('li')[1]).toHaveTextContent('Index it · general agent');
+    expect(preview.querySelectorAll('li')[0].querySelector('.font-mono')).toHaveTextContent('crs-reviewer');
+    expect(preview.querySelectorAll('li')[1].querySelector('.font-mono')).toBeNull();
     fireEvent.keyDown(box(), { key: 'ArrowDown' });
     expect(preview).toHaveTextContent('This team has no steps.');
   });

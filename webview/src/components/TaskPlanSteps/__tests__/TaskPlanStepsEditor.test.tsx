@@ -29,6 +29,22 @@ describe('TaskPlanStepsEditor', () => {
     expect(latest.steps[0]).toMatchObject({ id: 'b', depends_on: [], base: 'source' });
   });
 
+  it('offers no dependency that would make a loop, and keeps one already set', () => {
+    render(<Harness initial={{ goal: '', steps: [step('a'), step('b', { depends_on: ['a'] }), step('c', { depends_on: ['b'] })] }} />);
+    const waits = (id: string) => Array.from(document.querySelectorAll(`[data-plan-step="${id}"] fieldset input[type="checkbox"]`))
+      .map(box => box.closest('label')!.textContent);
+    expect(waits('a')).toEqual([]);
+    expect(waits('b')).toEqual(['a']);
+    expect(waits('c')).toEqual(['a', 'b']);
+  });
+
+  it('hides the Steps label when asked', () => {
+    const { rerender } = render(<Harness initial={{ goal: '', steps: [step('a')] }} />);
+    expect(screen.getByRole('heading', { name: 'Steps' })).toBeInTheDocument();
+    rerender(<Harness initial={{ goal: '', steps: [step('a')] }} stepsLabel={false} />);
+    expect(screen.queryByRole('heading', { name: 'Steps' })).toBeNull();
+  });
+
   it('hides locks, scope and the goal when switched off', () => {
     render(<Harness initial={{ goal: 'g', steps: [step('a')] }} locks={false} scope={false} showGoal={false} />);
     expect(document.querySelector('[data-plan-scope]')).toBeNull();
