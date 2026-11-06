@@ -1,0 +1,190 @@
+import { useState, type ReactNode } from 'react';
+import { ArrowDownIcon, ArrowUpIcon, LockClosedIcon, LockOpenIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { useTranslation } from '@/i18n';
+import type { NativeTaskPlan, NativeTaskPlanStep } from '@/shared';
+import { addStep, moveStep, removeStep, toggleDependency, updateStep, type PlanAgent } from './planEdit';
+
+const field = 'w-full rounded-[7px] border border-border-default bg-transparent px-2.5 py-1.5 text-[0.9615rem] text-text-primary focus:border-border-focus focus:outline-none';
+const label = 'block text-xs font-medium text-text-secondary';
+const iconButton = 'grid h-7 w-7 shrink-0 place-items-center rounded-md text-text-secondary hover:bg-surface-hover disabled:opacity-40 [&>svg]:h-4 [&>svg]:w-4';
+
+/** One glob per line. The text is kept as typed, so a line being written does not vanish. */
+function ScopeField({ id, scope, onChange }: { id: string; scope: string[]; onChange: (scope: string[]) => void }) {
+  const { t } = useTranslation('chat');
+  const [text, setText] = useState(scope.join('\n'));
+  return (
+    <label className={label}>
+      {t('native.taskPlan.scope')}
+      <textarea
+        data-plan-scope={id}
+        dir="ltr"
+        rows={Math.min(4, Math.max(1, text.split('\n').length))}
+        value={text}
+        placeholder={t('native.taskPlan.scopeAll')}
+        onChange={(event) => {
+          setText(event.target.value);
+          onChange(event.target.value.split('\n').map(line => line.trim()).filter(Boolean));
+        }}
+        className={`${field} mt-1 resize-none font-mono text-[0.8846rem]`}
+      />
+    </label>
+  );
+}
+
+export interface TaskPlanStepsEditorProps {
+  /** The plan being edited; the editor keeps no copy of it. */
+  value: NativeTaskPlan;
+  /** Called with the whole next plan after every edit. */
+  onChange: (next: NativeTaskPlan) => void;
+  /** The agents a step may be given, besides the general agent. */
+  agents: PlanAgent[];
+  /** Show the goal field. Default true. */
+  showGoal?: boolean;
+  /** Show the "at once" field, bounded by this limit. Absent: not shown. */
+  parallelLimit?: number;
+  /** Show the lock toggle of each step. Default true. */
+  locks?: boolean;
+  /** Show the files-to-keep-to field of each step. Default true. */
+  scope?: boolean;
+  /** Show "starts from" for steps that wait for a writing step. Default true. */
+  base?: boolean;
+  /** Placed beside the Add step button. */
+  actions?: ReactNode;
+}
+
+/**
+ * The fields of a task plan's steps: goal, number at once, and per step the title, agent, instructions,
+ * read-only, files, what it waits for and what it starts from, with add, delete and reorder. Controlled:
+ * it holds no plan of its own, so the plan card and a team template editor each own theirs.
+ */
+export function TaskPlanStepsEditor({
+  value: plan, onChange, agents, showGoal = true, parallelLimit, locks = true, scope = true, base = true, actions,
+}: TaskPlanStepsEditorProps) {
+  const { t } = useTranslation('chat');
+  const limit = parallelLimit === undefined ? undefined : Math.max(1, parallelLimit);
+  return (
+    <div data-task-plan className="space-y-3">
+      {showGoal && (
+        <label className={label}>
+          {t('native.taskPlan.goal')}
+          <input value={plan.goal} onChange={(event) => onChange({ ...plan, goal: event.target.value })} className={`${field} mt-1`} />
+        </label>
+      )}
+      {limit !== undefined && (
+        <label className={`${label} flex items-center gap-2`}>
+          {t('native.taskPlan.parallel')}
+          <input
+            type="number"
+            min={1}
+            max={limit}
+            value={plan.max_parallel ?? limit}
+            onChange={(event) => {
+              const next = Number(event.target.value);
+              onChange({ ...plan, max_parallel: Number.isFinite(next) ? next : undefined });
+            }}
+            className={`${field} w-16`}
+          />
+          <span className="font-normal">{t('native.taskPlan.parallelHint', { limit })}</span>
+        </label>
+      )}
+      <h3 className="m-0 text-sm font-semibold text-text-primary">{t('native.taskPlan.steps')}</h3>
+      <ol className="m-0 list-none space-y-2.5 p-0">
+        {plan.steps.map((step, index) => {
+          const agent = agents.find(candidate => candidate.name === step.agent);
+          const others = plan.steps.filter(other => other.id !== step.id);
+          const bases = plan.steps.filter(other => step.depends_on.includes(other.id) && !other.read_only);
+          const update = (patch: Partial<NativeTaskPlanStep>) => onChange(updateStep(plan, index, patch));
+          return (
+            <li key={step.id} data-plan-step={step.id} className="space-y-2 rounded-[10px] border border-border-subtle p-2.5">
+              <div className="flex items-center gap-1.5">
+                <span dir="ltr" className="shrink-0 rounded bg-surface-hover px-1.5 py-0.5 font-mono text-xs text-text-secondary">{step.id}</span>
+                <input
+                  aria-label={t('native.taskPlan.stepTitle', { id: step.id })}
+                  value={step.title}
+                  onChange={(event) => update({ title: event.target.value })}
+                  className={`${field} min-w-0 flex-1`}
+                />
+                <button type="button" className={iconButton} disabled={index === 0} onClick={() => onChange(moveStep(plan, index, -1))} aria-label={t('native.taskPlan.moveUp', { id: step.id })}>
+                  <ArrowUpIcon />
+                </button>
+                <button type="button" className={iconButton} disabled={index === plan.steps.length - 1} onClick={() => onChange(moveStep(plan, index, 1))} aria-label={t('native.taskPlan.moveDown', { id: step.id })}>
+                  <ArrowDownIcon />
+                </button>
+                {locks && (
+                  <button
+                    type="button"
+                    className={`${iconButton} ${step.locked ? 'text-state-pending-fg' : ''}`}
+                    aria-pressed={step.locked}
+                    onClick={() => update({ locked: !step.locked })}
+                    aria-label={t(step.locked ? 'native.taskPlan.unlock' : 'native.taskPlan.lock', { id: step.id })}
+                  >
+                    {step.locked ? <LockClosedIcon /> : <LockOpenIcon />}
+                  </button>
+                )}
+                <button type="button" className={iconButton} onClick={() => onChange(removeStep(plan, index))} aria-label={t('native.taskPlan.remove', { id: step.id })}>
+                  <TrashIcon />
+                </button>
+              </div>
+              <div className="flex flex-wrap items-end gap-3">
+                <label className={label}>
+                  {t('native.taskPlan.agent')}
+                  <select
+                    value={step.agent ?? ''}
+                    onChange={(event) => update({ agent: event.target.value || undefined })}
+                    className={`${field} mt-1 w-auto`}
+                  >
+                    <option value="">{t('native.taskPlan.generalAgent')}</option>
+                    {agents.map(candidate => <option key={candidate.name} value={candidate.name} title={candidate.description}>{candidate.name}</option>)}
+                  </select>
+                </label>
+                <label className={`${label} flex items-center gap-1.5 pb-1.5`}>
+                  <input
+                    type="checkbox"
+                    checked={step.read_only || !!agent?.readOnly}
+                    disabled={!!agent?.readOnly}
+                    onChange={(event) => update({ read_only: event.target.checked })}
+                  />
+                  {t('native.taskPlan.readOnly')}
+                </label>
+              </div>
+              <label className={label}>
+                {t('native.taskPlan.instructions')}
+                <textarea rows={3} value={step.prompt} onChange={(event) => update({ prompt: event.target.value })} className={`${field} mt-1 resize-y`} />
+              </label>
+              {scope && <ScopeField id={step.id} scope={step.scope} onChange={(next) => update({ scope: next })} />}
+              {others.length > 0 && (
+                <fieldset className="m-0 border-0 p-0">
+                  <legend className={label}>{t('native.taskPlan.waitsFor')}</legend>
+                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                    {others.map(other => (
+                      <label key={other.id} className="flex items-center gap-1 text-[0.9230rem] text-text-primary">
+                        <input type="checkbox" checked={step.depends_on.includes(other.id)} onChange={() => onChange(toggleDependency(plan, index, other.id))} />
+                        <span dir="ltr" className="font-mono text-xs">{other.id}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+              {base && bases.length > 0 && (
+                <label className={label}>
+                  {t('native.taskPlan.startsFrom')}
+                  <select value={step.base} onChange={(event) => update({ base: event.target.value })} className={`${field} mt-1 w-auto`}>
+                    <option value="source">{t('native.taskPlan.source')}</option>
+                    {bases.map(other => <option key={other.id} value={other.id}>{t('native.taskPlan.stepResult', { id: other.id })}</option>)}
+                  </select>
+                </label>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      <div className="flex flex-wrap items-start gap-2">
+        <button type="button" onClick={() => onChange(addStep(plan))} className="flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-text-secondary hover:bg-surface-hover [&>svg]:h-4 [&>svg]:w-4">
+          <PlusIcon aria-hidden="true" />
+          {t('native.taskPlan.add')}
+        </button>
+        {actions}
+      </div>
+    </div>
+  );
+}
