@@ -109,6 +109,7 @@
     "agents": "عامل‌ها",
     "newAgent": "عامل جدید",
     "skills": "مهارت‌ها",
-    "startWithTeam": "شروع گفتگو با تیم {{name}}"
+    "startWithTeam": "شروع گفتگو با تیم {{name}}",
+    "newSkill": "مهارت جدید"
   }
 }

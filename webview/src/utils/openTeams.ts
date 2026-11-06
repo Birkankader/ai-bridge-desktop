@@ -1,6 +1,6 @@
 /**
  * Opens the Teams area in this window: the Teams tab or one team's editor, the Agents tab, one
- * agent's editor or a new agent, or the Skills tab or one skill.
+ * agent's editor or a new agent, or the Skills tab, one skill's editor or a new skill.
  *
  * Hook-free like {@link openSettingsAt}: its callers (a palette entry, a button on a card in a
  * chat, the settings panel) either run outside React rendering or sit where no router is
@@ -22,6 +22,8 @@ export interface OpenTeamsDetail {
   newAgent?: boolean;
   /** With `tab: 'skills'`: the skill to open. */
   skill?: string;
+  /** With `tab: 'skills'`: open the editor of a new, unsaved skill. */
+  newSkill?: boolean;
 }
 
 export function openTeams(options?: OpenTeamsDetail): void {

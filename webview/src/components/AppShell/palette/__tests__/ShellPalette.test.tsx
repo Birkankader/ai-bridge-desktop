@@ -147,7 +147,19 @@ describe('the command palette', () => {
     toggle();
     pick('skills', 'Skills');
     expect(mocks.openTeams).toHaveBeenLastCalledWith({ tab: 'skills' });
+    toggle();
+    pick('new skill', 'New skill');
+    expect(mocks.openTeams).toHaveBeenLastCalledWith({ tab: 'skills', newSkill: true });
     expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
+  it('finds New skill by SKILL.md and by the Turkish word', () => {
+    open('/');
+    pick('SKILL.md', 'New skill');
+    expect(mocks.openTeams).toHaveBeenLastCalledWith({ tab: 'skills', newSkill: true });
+    toggle();
+    pick('beceri', 'New skill');
+    expect(mocks.openTeams).toHaveBeenLastCalledWith({ tab: 'skills', newSkill: true });
   });
 
   it('lists a team as "Start a chat with team <name>" and starts a chat with it', async () => {

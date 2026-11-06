@@ -67,7 +67,7 @@ import { useEngineCapabilities } from '@/hooks/useEngineCapabilities';
 import { useCliConfig } from '@/contexts/CliConfigContext';
 import { Tooltip } from '@/components/Tooltip';
 import { draftKeyOf } from '@/utils/chatDraft';
-import { INSERT_INTO_COMPOSER_EVENT, PENDING_TEAM_EVENT, SET_COMPOSER_DRAFT_EVENT, appendToDraft, takePendingTeam, type InsertIntoComposerDetail, type SetComposerDraftDetail } from './composerEvents';
+import { INSERT_INTO_COMPOSER_EVENT, PENDING_COMPOSER_TEXT_EVENT, PENDING_TEAM_EVENT, SET_COMPOSER_DRAFT_EVENT, appendToDraft, prependToDraft, takePendingComposerText, takePendingTeam, type InsertIntoComposerDetail, type SetComposerDraftDetail } from './composerEvents';
 import { markStartup } from '@/performance/startupDiagnostics';
 import { OPEN_COMPOSER_PANEL_EVENT, takeComposerPanelRequest } from './composerPanelRequest';
 
@@ -141,12 +141,17 @@ export const ChatInput = memo(function ChatInput() {
     setIsDragOver,
   } = useAttachments({ enabled: attachmentsEnabled, imagesEnabled });
   const teamAttachment = useMemo(() => attachments.find(isTeamAttachment), [attachments]);
-  // A pick made while this composer is already on screen (the palette, from a chat) arrives as an event.
+  // A pick made while this composer is already on screen (the palette, from a chat) arrives as an
+  // event; so does text another page left for a new chat.
   const [pendingTeamTick, setPendingTeamTick] = useState(0);
   useEffect(() => {
     const onPending = () => setPendingTeamTick((tick) => tick + 1);
     window.addEventListener(PENDING_TEAM_EVENT, onPending);
-    return () => window.removeEventListener(PENDING_TEAM_EVENT, onPending);
+    window.addEventListener(PENDING_COMPOSER_TEXT_EVENT, onPending);
+    return () => {
+      window.removeEventListener(PENDING_TEAM_EVENT, onPending);
+      window.removeEventListener(PENDING_COMPOSER_TEXT_EVENT, onPending);
+    };
   }, []);
   const { loadedKey: loadedDraftKey } = useDraftAttachments({
     sessionId: currentSessionId,
@@ -458,26 +463,39 @@ export const ChatInput = memo(function ChatInput() {
   // typed. This replaces the draft (the palette clears the typed "/query" after its item ran), puts
   // the caret at the end, and re-runs the `/` detection so the next Enter still goes through the
   // command's expansion instead of sending the literal text to the model.
+  const putDraft = useCallback((text: string, caret: number) => {
+    setTimeout(() => {
+      onChange(text);
+      resetHistory();
+      setCollapsed(false);
+      requestAnimationFrame(() => {
+        const el = textareaRef.current;
+        if (!el) return;
+        el.focus();
+        setCaretOffset(el, caret);
+        paletteRef.current?.detectSlashCommand(text, caret);
+      });
+    }, 0);
+  }, [onChange, resetHistory, setCollapsed, textareaRef, paletteRef]);
   useEffect(() => {
     const handleSetDraft = (event: Event) => {
       const text = (event as CustomEvent<SetComposerDraftDetail>).detail?.text;
       if (typeof text !== 'string') return;
-      setTimeout(() => {
-        onChange(text);
-        resetHistory();
-        setCollapsed(false);
-        requestAnimationFrame(() => {
-          const el = textareaRef.current;
-          if (!el) return;
-          el.focus();
-          setCaretOffset(el, text.length);
-          paletteRef.current?.detectSlashCommand(text, text.length);
-        });
-      }, 0);
+      putDraft(text, text.length);
     };
     window.addEventListener(SET_COMPOSER_DRAFT_EVENT, handleSetDraft);
     return () => window.removeEventListener(SET_COMPOSER_DRAFT_EVENT, handleSetDraft);
-  }, [onChange, resetHistory, setCollapsed, textareaRef, paletteRef]);
+  }, [putDraft]);
+
+  // Text picked outside the chat (Try it on a skill: `/<name> `) waits for the composer of a new
+  // built-in chat, like a picked team, and is put first in its draft with the caret after it, so
+  // the next Enter goes through the command. Nothing is sent.
+  useEffect(() => {
+    if (harness !== 'native' || currentSessionId !== null || loadedDraftKey !== newChatDraftKey) return;
+    const text = takePendingComposerText();
+    if (text === null) return;
+    putDraft(prependToDraft(valueRef.current, text), text.length);
+  }, [harness, currentSessionId, loadedDraftKey, newChatDraftKey, pendingTeamTick, putDraft]);
 
   // Hook up the command palette "Mention file..." item, and the Ctrl+P binding:
   // both put the caret in the composer behind an `@`.

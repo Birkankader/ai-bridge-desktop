@@ -8,6 +8,18 @@ export interface AgentsLocationState {
   newAgent?: boolean;
 }
 
+/** What the Skills tab reads from the location's state: open the editor of a new skill. */
+export interface SkillsLocationState {
+  newSkill?: boolean;
+}
+
+/** The location state a request to open the Teams area carries: a new agent's or a new skill's editor. */
+function stateOf(detail: OpenTeamsDetail): AgentsLocationState | SkillsLocationState | undefined {
+  if (detail.tab === 'agents' && detail.newAgent && !detail.agent) return { newAgent: true };
+  if (detail.tab === 'skills' && detail.newSkill && !detail.skill) return { newSkill: true };
+  return undefined;
+}
+
 /** The path a request to open the Teams area names. */
 export function teamsAreaPath(detail: OpenTeamsDetail): string {
   switch (detail.tab) {
@@ -30,7 +42,7 @@ export function useTeamsNavigation(): void {
   useEffect(() => {
     const open = (event: Event) => {
       const detail = (event as CustomEvent<OpenTeamsDetail>).detail ?? {};
-      const state: AgentsLocationState | undefined = detail.tab === 'agents' && detail.newAgent && !detail.agent ? { newAgent: true } : undefined;
+      const state = stateOf(detail);
       navigate(withWorkingDir(teamsAreaPath(detail)), state ? { state } : undefined);
     };
     window.addEventListener(OPEN_TEAMS_EVENT, open);

@@ -109,6 +109,7 @@
     "agents": "Agentes",
     "newAgent": "Novo agente",
     "skills": "Competências",
-    "startWithTeam": "Iniciar um chat com a equipe {{name}}"
+    "startWithTeam": "Iniciar um chat com a equipe {{name}}",
+    "newSkill": "Nova competência"
   }
 }

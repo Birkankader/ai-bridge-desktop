@@ -109,6 +109,7 @@
     "agents": "الوكلاء",
     "newAgent": "وكيل جديد",
     "skills": "المهارات",
-    "startWithTeam": "بدء محادثة مع الفريق {{name}}"
+    "startWithTeam": "بدء محادثة مع الفريق {{name}}",
+    "newSkill": "مهارة جديدة"
   }
 }

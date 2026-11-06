@@ -8,9 +8,12 @@ import {
   parseFieldError,
   type NativeAgentDeleted,
   type NativeAgentDetail,
+  type NativeAgentDraft,
   type NativeAgentSaved,
   type NativeToolCatalogue,
 } from '@/shared';
+import { DraftBox } from '../DraftBox';
+import { draftReplaceQuestion, fillFromDraft } from '../draftFill';
 import { mayLeave, setLeaveGuard } from '../leaveGuard';
 import { dangerButton, field, fieldError, fieldHint, fieldLabel, primaryButton, quietButton } from '../styles';
 import { sourceOf } from './AgentCard';
@@ -157,6 +160,33 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
 
   const update = (patch: Partial<AgentForm>) => {
     setForm(current => ({ ...current, ...patch }));
+    setNote('');
+  };
+
+  /**
+   * A model's draft of a new agent: the fields still as they were take it at once; fields the user
+   * already wrote are replaced only if they say so. The name is taken only while it is still the
+   * one the editor offered. Nothing is saved.
+   */
+  const fillDraft = async (draft: NativeAgentDraft) => {
+    const proposal: Partial<AgentForm> = {
+      ...(draft.description ? { description: draft.description } : {}),
+      ...(draft.instructions.trim() ? { instructions: draft.instructions } : {}),
+      tools: draft.tools,
+      readOnly: draft.readOnly,
+    };
+    // Read when the answer arrives: the user may have typed while the model wrote.
+    const now = latest.current.form;
+    const fill = fillFromDraft(now, newForm, proposal);
+    let next = fill.all;
+    if (fill.conflicts.length > 0) {
+      const labels = fill.conflicts.map(key => t(`agents.editor.${String(key)}`));
+      if (!(await confirm(draftReplaceQuestion(t, labels)))) next = fill.onlyUntouched;
+    }
+    const nameAsOffered = !now.name.trim() || now.name === newForm.name;
+    if (nameAsOffered && draft.name) next = { ...next, name: freeAgentName(names, draft.name) };
+    setForm(next);
+    setFieldErrors({});
     setNote('');
   };
 
@@ -396,6 +426,10 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
         <p data-agent-problem role="status" className="m-0 text-sm text-state-warning-fg">
           {t('agents.editor.problem', { problem: t(`agents.problem.${detail.problem}`) })}
         </p>
+      )}
+
+      {detail === null && (
+        <DraftBox<NativeAgentDraft> type={MessageType.WRITE_NATIVE_AGENT_DRAFT} send={send} onDrafted={fillDraft} disabled={saving} />
       )}
 
       {unreadable ? null : textMode ? (

@@ -1,3 +1,6 @@
+import { useRef, useState } from 'react';
+import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
+import { RailMenu, type RailMenuItem } from '@/components/AppShell/RailMenu';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { useTranslation } from '@/i18n';
 import type { NativeItemSource, NativeSkill } from '@/shared';
@@ -24,16 +27,31 @@ export function skillNotes(skill: NativeSkill, t: Translate): string[] {
 interface Props {
   skill: NativeSkill;
   toggling: boolean;
+  busy: boolean;
   onToggle: (enabled: boolean) => void;
-  onOpen: () => void;
+  onEdit: () => void;
+  onDuplicate: () => void;
+  /** Absent for a skill that is not the user's own. */
+  onDelete?: () => void;
 }
 
-/** One skill on the list: its `/` name, where it comes from, how it starts, and its switch. */
-export function SkillCard({ skill, toggling, onToggle, onOpen }: Props) {
+/** One skill on the list: its `/` name, where it comes from, how it starts, its switch, and what can be done with it. */
+export function SkillCard({ skill, toggling, busy, onToggle, onEdit, onDuplicate, onDelete }: Props) {
   const { t } = useTranslation('teams');
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const source = skillSource(skill);
   const notes = skill.problem ? [] : skillNotes(skill, t);
   const shownName = skill.userInvocable === false ? skill.name : `/${skill.name}`;
+  const toggle = () => {
+    if (menu) { setMenu(null); return; }
+    const box = trigger.current?.getBoundingClientRect();
+    setMenu({ x: box?.right ?? 0, y: box?.bottom ?? 0 });
+  };
+  const items: RailMenuItem[] = [
+    { id: 'duplicate', label: t('skills.card.duplicate'), onSelect: () => { setMenu(null); onDuplicate(); } },
+    ...(onDelete ? [{ id: 'delete', label: t('skills.card.delete'), danger: true, onSelect: () => { setMenu(null); onDelete(); } }] : []),
+  ];
   return (
     <li data-skill={skill.name} className="space-y-2 rounded-[10px] border border-border-default bg-surface-raised p-3">
       <div className="flex items-start gap-2">
@@ -51,6 +69,18 @@ export function SkillCard({ skill, toggling, onToggle, onOpen }: Props) {
           ariaLabel={t('skills.card.switch', { name: skill.name })}
           onChange={onToggle}
         />
+        <button
+          ref={trigger}
+          type="button"
+          disabled={busy}
+          onClick={toggle}
+          aria-haspopup="menu"
+          aria-expanded={menu !== null}
+          aria-label={t('skills.card.more', { name: skill.name })}
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-text-secondary hover:bg-surface-hover disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus [&>svg]:h-5 [&>svg]:w-5"
+        >
+          <EllipsisVerticalIcon aria-hidden="true" />
+        </button>
       </div>
       {/* Two lines at most, as on the agents list; the whole text is on hover. */}
       {skill.problem
@@ -69,8 +99,21 @@ export function SkillCard({ skill, toggling, onToggle, onOpen }: Props) {
       )}
       {skill.overBudget && <p className="m-0 text-xs text-state-warning-fg">{t('skills.card.overBudget')}</p>}
       <div className="flex flex-wrap items-center gap-2 pt-1">
-        <button type="button" onClick={onOpen} className={quietButton}>{t('skills.card.open')}</button>
+        <button type="button" disabled={busy} onClick={onEdit} className={quietButton}>
+          {skill.problem && source === 'user' ? t('skills.card.fix') : source === 'user' ? t('skills.card.edit') : t('skills.card.open')}
+        </button>
       </div>
+      {menu && (
+        <RailMenu
+          x={menu.x}
+          y={menu.y}
+          align="end"
+          label={t('skills.card.more', { name: skill.name })}
+          trigger={trigger}
+          onClose={() => setMenu(null)}
+          items={items}
+        />
+      )}
     </li>
   );
 }

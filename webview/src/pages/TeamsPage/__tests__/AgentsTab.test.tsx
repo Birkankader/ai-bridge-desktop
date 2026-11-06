@@ -5,6 +5,7 @@ import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
 import {
   MessageType,
   type NativeAgentDetail,
+  type NativeAgentDraft,
   type NativeAgentList,
   type NativeTeamTemplate,
   type NativeToolCatalogue,
@@ -17,6 +18,7 @@ vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt: vi.fn() }));
 
 import { TeamsPage } from '../TeamsPage';
 import { resetEditorMemory } from '../agents/editorMemory';
+import { DRAFT_TIMEOUT_MS } from '../DraftBox';
 
 const STALE = "This agent's file changed outside the app since it was opened. Open it again and repeat the change.";
 
@@ -41,6 +43,8 @@ let hidden: Record<string, NativeAgentDetail> = {};
 let templates: NativeTeamTemplate[] = [];
 let refuse: string | undefined;
 let importAnswer: 'cancelled' | NativeAgentDetail = 'cancelled';
+/** The model's draft of a new agent, or a promise the test settles when it likes. */
+let agentDraft: NativeAgentDraft | Error | Promise<NativeAgentDraft> = { name: null, description: null, instructions: '', tools: null, readOnly: false };
 
 const catalogue: NativeToolCatalogue = {
   groups: ['read', 'search', 'edit'],
@@ -101,6 +105,7 @@ beforeEach(() => {
   templates = [{ id: 't1', name: 'Index', description: '', agents: ['postgis'], createdAt: null, updatedAt: null } as unknown as NativeTeamTemplate];
   refuse = undefined;
   importAnswer = 'cancelled';
+  agentDraft = { name: null, description: null, instructions: '', tools: null, readOnly: false };
   bridge.isConnected = true;
   bridge.send.mockReset();
   bridge.send.mockImplementation(async (type: string, payload: Record<string, unknown> = {}) => {
@@ -146,6 +151,11 @@ beforeEach(() => {
         if (importAnswer === 'cancelled') return { status: 'cancelled' };
         store = [...store, importAnswer];
         return { status: 'ok', agent: importAnswer, agents: list(), replaces: null };
+      }
+      case MessageType.WRITE_NATIVE_AGENT_DRAFT: {
+        const answer = await agentDraft;
+        if (answer instanceof Error) throw answer;
+        return answer;
       }
       case MessageType.OPEN_FILE:
       case MessageType.REVEAL_PATH:
@@ -564,5 +574,87 @@ describe('unsaved changes', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Come back to postgis' })); });
     await waitFor(() => expect(screen.getByLabelText('When to use it')).toHaveValue('Theirs'));
     expect(document.querySelector('[data-agent-restored-draft]')).toBeNull();
+  });
+});
+
+describe('a draft with the model, on a new agent', () => {
+  const DRAFT: NativeAgentDraft = {
+    name: 'tile-checker', description: 'Checks map tiles', instructions: 'Look at every tile.', tools: ['read_file'], readOnly: true,
+  };
+  const describeIt = () => {
+    fireEvent.change(screen.getByLabelText('Describe it in a sentence or two'), { target: { value: 'Checks tiles for gaps' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Draft' }));
+  };
+
+  it('fills the empty fields, the offered name and the tools, saving nothing', async () => {
+    agentDraft = DRAFT;
+    renderPage('/agents', { newAgent: true });
+    await screen.findByLabelText('Name');
+    describeIt();
+    expect(await screen.findByText('The fields are filled from the draft. Read them, change what you like, then save.')).toBeInTheDocument();
+    expect(bridge.send).toHaveBeenCalledWith(MessageType.WRITE_NATIVE_AGENT_DRAFT, { text: 'Checks tiles for gaps' }, { timeout: DRAFT_TIMEOUT_MS });
+    expect(screen.getByLabelText('Name')).toHaveValue('tile-checker');
+    expect(screen.getByLabelText('When to use it')).toHaveValue('Checks map tiles');
+    expect(screen.getByLabelText('Instructions')).toHaveValue('Look at every tile.');
+    expect(screen.getByRole('radio', { name: 'Only these' })).toBeChecked();
+    expect(screen.getByText('read_file')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Read only' })).toBeChecked();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(sent(MessageType.CREATE_NATIVE_AGENT)).toEqual([]);
+  });
+
+  it('keeps every tool when the draft names none', async () => {
+    agentDraft = { ...DRAFT, tools: null };
+    renderPage('/agents', { newAgent: true });
+    await screen.findByLabelText('Name');
+    describeIt();
+    await screen.findByText('The fields are filled from the draft. Read them, change what you like, then save.');
+    expect(screen.getByRole('radio', { name: 'Every tool the task has' })).toBeChecked();
+  });
+
+  it('asks before replacing fields the user wrote; Keep mine still fills the empty ones and keeps the name typed', async () => {
+    agentDraft = DRAFT;
+    renderPage('/agents', { newAgent: true });
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'mine' } });
+    fireEvent.change(screen.getByLabelText('When to use it'), { target: { value: 'My words' } });
+    describeIt();
+    expect(await screen.findByText('Replace what you wrote?')).toBeInTheDocument();
+    expect(dialog()).toHaveTextContent('The draft has its own When to use it.');
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Keep mine' }));
+    await waitFor(() => expect(screen.getByLabelText('Instructions')).toHaveValue('Look at every tile.'));
+    expect(screen.getByLabelText('When to use it')).toHaveValue('My words');
+    expect(screen.getByLabelText('Name')).toHaveValue('mine');
+
+    describeIt();
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Replace' }));
+    await waitFor(() => expect(screen.getByLabelText('When to use it')).toHaveValue('Checks map tiles'));
+  });
+
+  it("shows the core's refusal under the box and fills nothing", async () => {
+    agentDraft = new Error('The model did not answer in time.');
+    renderPage('/agents', { newAgent: true });
+    await screen.findByLabelText('Name');
+    describeIt();
+    expect(await screen.findByText('The model did not answer in time.')).toHaveAttribute('data-draft-error');
+    expect(screen.getByLabelText('When to use it')).toHaveValue('');
+  });
+
+  it('shows that it is working, and Cancel ignores the answer that comes late', async () => {
+    let answer: (draft: NativeAgentDraft) => void = () => {};
+    agentDraft = new Promise<NativeAgentDraft>((resolve) => { answer = resolve; });
+    renderPage('/agents', { newAgent: true });
+    await screen.findByLabelText('Name');
+    describeIt();
+    expect(await screen.findByText('The model is writing a draft...')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await act(async () => { answer(DRAFT); });
+    expect(screen.getByLabelText('When to use it')).toHaveValue('');
+    expect(screen.getByLabelText('Name')).toHaveValue('new-agent');
+  });
+
+  it('is offered only on a new agent', async () => {
+    renderPage('/agents/postgis');
+    await screen.findByLabelText('Name');
+    expect(document.querySelector('[data-draft-box]')).toBeNull();
   });
 });

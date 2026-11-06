@@ -19,7 +19,15 @@ import { buildProjects } from '@/workspaces/projectTags';
 import { ChatInput } from '../index';
 import { LARGE_PASTE_CHARACTERS } from '../hooks/useLargePaste';
 import { resetDraftAttachmentsForTests } from '../draftAttachments';
-import { clearPendingTeam, setPendingTeam, takePendingTeam } from '../composerEvents';
+import {
+  clearPendingComposerText,
+  clearPendingTeam,
+  prependToDraft,
+  setPendingComposerText,
+  setPendingTeam,
+  takePendingComposerText,
+  takePendingTeam,
+} from '../composerEvents';
 
 const SENTENCE = "Linked projects are used only with Claude Code and the built-in agent; this chat's agent works in the main project alone.";
 const IMAGES_OFF = 'Image input is off for this provider. Turn on "The model accepts images" in Settings.';
@@ -366,5 +374,50 @@ describe('the team of a message', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('text a page left for a new chat (Try it on a skill)', () => {
+  beforeEach(() => { clearPendingComposerText(); resetDraftAttachmentsForTests(); mocks.session.id = null; });
+
+  it('puts /name in the composer of a new built-in chat once, sends nothing, and reads it as a command', async () => {
+    setPendingComposerText('/release ');
+    mount('native');
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveTextContent('/release'));
+    // The `/` detection ran on it, with the caret after the command, so Enter goes through the command.
+    await waitFor(() => expect(mocks.noop).toHaveBeenCalledWith('/release ', '/release '.length));
+    expect(takePendingComposerText()).toBeNull();
+    expect(mocks.send.mock.calls.map(call => call[0])).not.toContain(MessageType.SEND_MESSAGE);
+    cleanup();
+    mount('native');
+    await act(async () => {});
+    expect(screen.getByRole('textbox')).not.toHaveTextContent('/release');
+  });
+
+  it('takes text left while the new chat composer is already on screen', async () => {
+    mount('native');
+    await act(async () => {});
+    setPendingComposerText('/release ');
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveTextContent('/release'));
+  });
+
+  it('leaves it for later in a chat that exists or a chat on another agent', async () => {
+    mocks.session.id = 'session';
+    setPendingComposerText('/release ');
+    mount('native');
+    await act(async () => {});
+    expect(screen.getByRole('textbox')).not.toHaveTextContent('/release');
+    cleanup();
+    mocks.session.id = null;
+    mount('claude');
+    await act(async () => {});
+    expect(screen.getByRole('textbox')).not.toHaveTextContent('/release');
+    expect(takePendingComposerText()).toBe('/release ');
+  });
+
+  it('puts the command before words already in the draft, which become its words', () => {
+    expect(prependToDraft('', '/release ')).toBe('/release ');
+    expect(prependToDraft('  ', '/release ')).toBe('/release ');
+    expect(prependToDraft('  v1.2', '/release ')).toBe('/release v1.2');
   });
 });

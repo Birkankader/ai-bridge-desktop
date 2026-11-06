@@ -109,6 +109,7 @@
     "agents": "Ajanlar",
     "newAgent": "Yeni ajan",
     "skills": "Beceriler",
-    "startWithTeam": "{{name}} ekibiyle sohbet başlat"
+    "startWithTeam": "{{name}} ekibiyle sohbet başlat",
+    "newSkill": "Yeni beceri"
   }
 }

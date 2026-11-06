@@ -109,6 +109,7 @@
     "agents": "Агенты",
     "newAgent": "Новый агент",
     "skills": "Навыки",
-    "startWithTeam": "Начать чат с командой «{{name}}»"
+    "startWithTeam": "Начать чат с командой «{{name}}»",
+    "newSkill": "Новый навык"
   }
 }

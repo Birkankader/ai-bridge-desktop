@@ -36,5 +36,9 @@ describe('useTeamsNavigation', () => {
     expect(screen.getByTestId('where').textContent).toBe('/skills');
     act(() => openTeams({ tab: 'skills', skill: 'release' }));
     expect(screen.getByTestId('where').textContent).toBe('/skills/release');
+    // A new skill the same way: "new" can be a skill's name too.
+    act(() => openTeams({ tab: 'skills', newSkill: true }));
+    expect(screen.getByTestId('where').textContent).toBe('/skills');
+    expect(screen.getByTestId('state').textContent).toBe('{"newSkill":true}');
   });
 });

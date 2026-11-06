@@ -76,3 +76,38 @@ export function takePendingTeam(): PendingTeam | null {
 export function clearPendingTeam(): void {
   pendingTeam = null;
 }
+
+/**
+ * Text picked outside the chat for the composer of the new built-in chat about to open: Try it on a
+ * skill puts `/<name> ` there. It waits like a pending team, and is taken the same way, once and
+ * only while fresh; nothing is sent.
+ */
+let pendingText: { text: string; at: number } | null = null;
+
+/** Fired on the window when text is stored, so a new-chat composer that is already mounted takes it at once. */
+export const PENDING_COMPOSER_TEXT_EVENT = 'composer:pending-text';
+
+export function setPendingComposerText(text: string): void {
+  pendingText = { text, at: Date.now() };
+  window.dispatchEvent(new CustomEvent(PENDING_COMPOSER_TEXT_EVENT));
+}
+
+/** Reads and clears the pending text; once, and only while it is fresh. */
+export function takePendingComposerText(): string | null {
+  const held = pendingText;
+  pendingText = null;
+  return held && Date.now() - held.at <= PENDING_TEAM_TTL_MS ? held.text : null;
+}
+
+/** Forgets pending text without applying it. */
+export function clearPendingComposerText(): void {
+  pendingText = null;
+}
+
+/**
+ * The draft with [text] (a `/command `) put first, so the command is what the composer reads; what
+ * the draft held stays after it, as the command's words.
+ */
+export function prependToDraft(draft: string, text: string): string {
+  return draft.trim() ? text + draft.replace(/^\s+/, '') : text;
+}

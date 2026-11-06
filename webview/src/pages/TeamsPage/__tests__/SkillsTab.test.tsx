@@ -12,9 +12,13 @@ const bridge = vi.hoisted(() => ({
 }));
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => bridge }));
 vi.mock('@/hooks/useStartTeamChat', () => ({ useStartTeamChat: () => ({ block: null, start: vi.fn() }) }));
+vi.mock('@/hooks/useStartSkillChat', () => ({ useStartSkillChat: () => ({ block: null, start: vi.fn() }) }));
 vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt: vi.fn() }));
 
+import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
 import { TeamsPage } from '../TeamsPage';
+import { resetEditorMemories } from '../editorMemory';
+import { createSkillsCore, renderSkills, sentOf, skill, textFile, where, type SkillsCore } from './skillsCore';
 
 let skills: NativeSkill[] = [];
 let budget: NativeSkillList['budget'];
@@ -162,19 +166,114 @@ describe('the Skills tab', () => {
     expect(await screen.findByRole('heading', { level: 2, name: '/lint' })).toBeInTheDocument();
   });
 
-  it('opens one skill as it is: its source, how it starts, its files and its SKILL.md, and goes back', async () => {
-    skills = [{ ...skills[0], modelInvocable: false, argumentHint: '<version>' }];
+  it('opens a skill of yours with Edit, a broken one with Fix, and goes back', async () => {
     renderPage();
-    fireEvent.click(within(await screen.findByRole('listitem')).getByRole('button', { name: 'Open' }));
+    await screen.findByRole('heading', { level: 2, name: '/release' });
+    expect(within(card('broken')).getByRole('button', { name: 'Fix' })).toBeInTheDocument();
+    fireEvent.click(within(card('release')).getByRole('button', { name: 'Edit' }));
     expect(screen.getByTestId('where')).toHaveTextContent('/skills/release');
-    expect(await screen.findByRole('heading', { level: 2, name: '/release' })).toBeInTheDocument();
+    expect(await screen.findByLabelText('Name')).toHaveValue('release');
     expect(bridge.send).toHaveBeenCalledWith(MessageType.GET_NATIVE_SKILL, { name: 'release' });
-    expect(screen.getByText('Starts only with /release')).toBeInTheDocument();
-    expect(screen.getByText('references/steps.md')).toBeInTheDocument();
-    expect(document.querySelector('[data-skill-file] pre')).toHaveTextContent('Tag it.');
-    // Nothing here changes it.
-    expect(screen.queryByRole('textbox')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Back to skills' }));
-    expect(screen.getByTestId('where')).toHaveTextContent(/^\/skills$/);
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/skills$/));
+  });
+});
+
+describe('the actions of the Skills list', () => {
+  let core: SkillsCore;
+  const sent = sentOf(bridge);
+  const more = (name: string) => fireEvent.click(screen.getByRole('button', { name: `More actions for ${name}` }));
+
+  beforeEach(() => {
+    resetEditorMemories();
+    core = createSkillsCore(bridge);
+    core.skills = [
+      skill('release', { files: [textFile('references/steps.md', '1. Tag')] }),
+      skill('gis-review', { source: 'app', editable: false, path: null }),
+    ];
+    core.contents = { release: { 'references/steps.md': '1. Tag' } };
+  });
+
+  afterEach(() => resetEditorMemories());
+
+  it('opens a new skill from New skill, also when there are none', async () => {
+    renderSkills();
+    fireEvent.click(await screen.findByRole('button', { name: 'New skill' }));
+    expect(where()).toBe('/skills');
+    expect(await screen.findByRole('heading', { level: 2, name: 'New skill' })).toBeInTheDocument();
+    cleanup();
+    core.skills = [];
+    renderSkills();
+    const empty = await screen.findByText('No skills yet');
+    fireEvent.click(within(empty.closest('[data-skills-empty]') as HTMLElement).getByRole('button', { name: 'New skill' }));
+    expect(await screen.findByLabelText('Name')).toHaveValue('new-skill');
+  });
+
+  it('imports a skill folder through the dialog on the computer, opens it, and says what it left out', async () => {
+    const imported = skill('tiles');
+    core.importAnswer = {
+      skill: imported,
+      skipped: [{ path: '.git/config', reason: 'not_copied' }, { path: 'a/b/c/d/e/f.md', reason: 'depth' }],
+    };
+    renderSkills();
+    fireEvent.click(await screen.findByRole('button', { name: 'Import skill folder…' }));
+    await waitFor(() => expect(where()).toBe('/skills/tiles'));
+    expect(bridge.send).toHaveBeenCalledWith(MessageType.IMPORT_NATIVE_SKILL, {}, { timeout: DIALOG_REQUEST_TIMEOUT_MS });
+    expect(await screen.findByText(
+      'Skill imported. 2 items were left out: .git/config (not part of a skill), a/b/c/d/e/f.md (too many folders deep).',
+    )).toBeInTheDocument();
+    expect(screen.getByLabelText('Name')).toHaveValue('tiles');
+  });
+
+  it('stays on the list when the import dialog is closed', async () => {
+    renderSkills();
+    fireEvent.click(await screen.findByRole('button', { name: 'Import skill folder…' }));
+    await waitFor(() => expect(sent(MessageType.IMPORT_NATIVE_SKILL)).toHaveLength(1));
+    expect(where()).toBe('/skills');
+    expect(document.querySelector('[data-skills-error]')).toBeNull();
+  });
+
+  it('saves a copy at once under a free name with its text files, and stays on the list', async () => {
+    renderSkills();
+    await screen.findByRole('heading', { level: 2, name: '/release' });
+    more('release');
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Duplicate' }));
+    expect(await screen.findByRole('heading', { level: 2, name: '/release-copy' })).toBeInTheDocument();
+    expect(where()).toBe('/skills');
+    expect(sent(MessageType.UPDATE_NATIVE_SKILL_FILE)).toEqual([{ name: 'release-copy', path: 'references/steps.md', content: '1. Tag' }]);
+  });
+
+  it('offers Delete only for a skill of your own, and asks first, listing its files', async () => {
+    renderSkills();
+    await screen.findByRole('heading', { level: 2, name: '/release' });
+    const base = core.skills[0].sha256;
+    more('gis-review');
+    expect(await screen.findByRole('menuitem', { name: 'Duplicate' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
+    // The same button closes its menu.
+    more('gis-review');
+    await waitFor(() => expect(screen.queryByRole('menuitem', { name: 'Duplicate' })).toBeNull());
+
+    more('release');
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    expect(await screen.findByText('Delete the skill release?')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveTextContent('• ⁨references/steps.md⁩');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: '/release' })).toBeNull());
+    expect(sent(MessageType.DELETE_NATIVE_SKILL)).toEqual([{ name: 'release', baseDigest: base }]);
+  });
+
+  it('says which files a copy left out, above the list', async () => {
+    core.skills[0] = {
+      ...core.skills[0],
+      files: [...core.skills[0].files, { path: 'scripts/tool.bin', bytes: 2048, text: false, tooLarge: false, sha256: 'bin' }],
+    };
+    renderSkills();
+    await screen.findByRole('heading', { level: 2, name: '/release' });
+    more('release');
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Duplicate' }));
+    expect(await screen.findByText(
+      'release-copy is saved, but 1 file was not copied because the app does not open it: scripts/tool.bin.',
+    )).toHaveAttribute('data-skills-notice');
   });
 });
