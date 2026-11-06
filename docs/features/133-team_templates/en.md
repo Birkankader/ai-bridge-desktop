@@ -11,7 +11,9 @@ card like any other, and every approval, the sandbox and your hooks apply as alw
 
 Open it from the user menu at the foot of the session rail (**Teams**), from the command palette (Ctrl+K,
 "Teams"), from **Manage teams…** in the composer's team picker, or with **Open Teams** in Settings ›
-Commands & skills. It needs no project, and a window left on it comes back on it at the next start.
+Commands & skills. It needs no project, and a window left on it comes back on it at the next start. Since
+0.30.0 it is the first of three tabs, beside **Agents** and **Skills**, where the agents a team names are
+made and edited ([Make agents and skills in the app](../152-make_agents_and_skills/en.md)).
 
 The page lists your teams as cards: the name, the description, the agents (one that was turned off or
 removed since is marked off), the number of steps and the number at once. A card has **Start a chat**,
@@ -21,8 +23,11 @@ and opens it.
 ## Editing a team
 
 - **Name** and **Description** are saved when you leave the field. Two teams cannot share a name.
-- **Agents**: your enabled agents, as checkboxes. The general agent is always available; with none
-  checked, it does the work.
+- **Agents**: your enabled agents, as checkboxes, each with its mark. The general agent is always
+  available; with none checked, it does the work. Renaming an agent on the Agents tab changes the name in
+  every team that uses it.
+- **Appearance**: a colour and an icon for the team, shown on its card and in the team picker. With none
+  chosen the default comes from the team's id, so a rename keeps it.
 - **Tasks at once**: 1 to 8, or **Same as Settings**, which follows Child agents at once in Settings ›
   Agents & models. When the team is used it never goes above that setting as it is then.
 - **Steps**: the tasks the lead agent proposes in its plan. Each step has a title, an agent, what it should

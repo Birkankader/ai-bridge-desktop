@@ -42,7 +42,10 @@ not put in your own folder can never run under your name.
 
 ## Skills
 
-A skill is a folder with one `SKILL.md`:
+Since 0.30.0 a skill can be made, edited, imported and tried on the **Skills** tab next to Teams (user menu ›
+**Agents & skills**), which writes the folder for you; see
+[Make agents and skills in the app](../152-make_agents_and_skills/en.md). A skill is a folder with one
+`SKILL.md`:
 
 ```
 ~/.ai-bridge/skills/release/SKILL.md
@@ -66,7 +69,8 @@ folders and files and reads at most 48 KiB of `SKILL.md` and 128 KiB of a bundle
 frontmatter can also keep it out of the prompt or the `/` panel and show an argument hint, see
 [Skill options and bundled files](../148-skill_frontmatter_and_files/en.md).
 
-Settings › Commands & skills › **Skills** turns each skill on or off. The choice is global and
+The **Skills** tab turns each skill on or off (Settings › Commands & skills › **Skills** now only opens
+it). The choice is global and
 kept in `~/.ai-bridge/native-skills.json`; if that file cannot be read, no skill is enabled and the
 page says so rather than guessing.
 

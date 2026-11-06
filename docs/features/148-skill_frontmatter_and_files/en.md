@@ -95,7 +95,9 @@ skill disappears from it at the next chat start.
   `agent`, ...): still ignored and not copied.
 - OpenCode and DeepSeek keep the `/` command only, as before.
 - `argument-hint` for your own `commands/*.md`.
-- Browsing a skill's file tree in Settings; only the count is shown.
+- Browsing a skill's file tree in Settings; only the count is shown. Since 0.30.0 the Skills tab's editor
+  shows the tree and edits the four keys and the files: see
+  [Make agents and skills in the app](../152-make_agents_and_skills/en.md).
 
 The `read_skill` tool's description grew by a sentence, so a chat's cached prompt prefix is rebuilt
 once after the update.
