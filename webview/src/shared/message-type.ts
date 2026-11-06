@@ -945,6 +945,19 @@ export enum MessageType {
    * sends the model: `{groups, tools: [{name, group, summary}]}`.
    */
   GET_NATIVE_TOOLS = 'GET_NATIVE_TOOLS',
+  /**
+   * Inbound webview→core: one model request (the side model when the active profile has one) that
+   * drafts an agent from the user's words, `{text}` → `NativeAgentDraft`
+   * (`{name, description, instructions, tools, readOnly}`, each null when the model gave none that
+   * fits). Nothing is saved; the editor fills its fields. Refused with a reason when there is no
+   * connection.
+   */
+  WRITE_NATIVE_AGENT_DRAFT = 'WRITE_NATIVE_AGENT_DRAFT',
+  /**
+   * Inbound webview→core: the same for a skill, `{text}` → `NativeSkillDraft`
+   * (`{name, description, instructions, argumentHint}`). Nothing is saved.
+   */
+  WRITE_NATIVE_SKILL_DRAFT = 'WRITE_NATIVE_SKILL_DRAFT',
   /** Outbound core→webview: an agent file or the agents' on/off choice changed; reload the agents (`{name?}`). */
   NATIVE_AGENTS_UPDATED = 'NATIVE_AGENTS_UPDATED',
   /**

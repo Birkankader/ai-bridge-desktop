@@ -212,6 +212,26 @@ export interface NativeToolCatalogue {
   tools: Array<{ name: string; group: NativeToolGroup; summary: string }>;
 }
 
+/**
+ * WRITE_NATIVE_AGENT_DRAFT. What the model proposed, cut to fit the editor; a field is null when the
+ * model gave nothing usable. `tools` null keeps every tool. Nothing is saved.
+ */
+export interface NativeAgentDraft {
+  name: string | null;
+  description: string | null;
+  instructions: string;
+  tools: string[] | null;
+  readOnly: boolean;
+}
+
+/** WRITE_NATIVE_SKILL_DRAFT. The same for a skill. Nothing is saved. */
+export interface NativeSkillDraft {
+  name: string | null;
+  description: string | null;
+  instructions: string;
+  argumentHint: string | null;
+}
+
 /** One of a skill's own files. Only UTF-8 text within `limits.fileBytes` is opened or replaced. */
 export interface NativeSkillFile {
   /** `references/…` or `scripts/…`. */

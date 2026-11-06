@@ -177,6 +177,14 @@ pub fn register_all(router: &mut Router) {
         .register(MessageType::DELETE_NATIVE_AGENT, native::delete_agent)
         .register(MessageType::IMPORT_NATIVE_AGENT, native::import_agent)
         .register(MessageType::GET_NATIVE_TOOLS, native::get_tools)
+        .register(
+            MessageType::WRITE_NATIVE_AGENT_DRAFT,
+            native::write_agent_draft,
+        )
+        .register(
+            MessageType::WRITE_NATIVE_SKILL_DRAFT,
+            native::write_skill_draft,
+        )
         .register(MessageType::GET_NATIVE_SKILLS, native::get_skills)
         .register(
             MessageType::SET_NATIVE_SKILL_ENABLED,

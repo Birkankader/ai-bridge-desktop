@@ -490,6 +490,27 @@ pub(super) async fn get_tools(ctx: Ctx, request: Envelope) -> HandlerResult {
     answer(&ctx, &request, Ok(crate::native::agents::tool_catalogue()));
     Ok(())
 }
+/// Explicit user action: one model request drafts an agent or a skill from the user's words. Nothing
+/// is saved; the editor fills its fields and the user saves them through the usual checks.
+async fn write_draft(
+    ctx: Ctx,
+    request: Envelope,
+    kind: crate::native::draft::Kind,
+) -> HandlerResult {
+    let text = request.payload_str("text").unwrap_or("").to_owned();
+    let result = match ctx.services.native.config.load() {
+        Ok(profile) => crate::native::draft::write(&profile, kind, &text).await,
+        Err(error) => Err(error),
+    };
+    answer(&ctx, &request, result);
+    Ok(())
+}
+pub(super) async fn write_agent_draft(ctx: Ctx, request: Envelope) -> HandlerResult {
+    write_draft(ctx, request, crate::native::draft::Kind::Agent).await
+}
+pub(super) async fn write_skill_draft(ctx: Ctx, request: Envelope) -> HandlerResult {
+    write_draft(ctx, request, crate::native::draft::Kind::Skill).await
+}
 /// One skill for the editor: its fields, exact `SKILL.md` and digest, source, and its own files.
 pub(super) async fn get_skill(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = match request.payload_non_empty_str("name") {

@@ -6,6 +6,7 @@ pub mod compaction;
 pub mod config;
 pub mod context_parts;
 pub mod delegation;
+pub mod draft;
 mod folder_notice;
 mod fork;
 pub mod formatter;
