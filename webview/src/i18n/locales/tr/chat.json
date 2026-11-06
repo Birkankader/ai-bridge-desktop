@@ -411,10 +411,7 @@
       "rejectPlaceholder": "Ajana neyi değiştirmesi gerektiğini söyleyin"
     },
     "team": {
-      "heading": "Ekip",
-      "empty": "Henüz ekip şablonu yok. Bir plan kartından ya da Ayarlar'dan kaydedin.",
-      "chip": "Ekip: {{name}}",
-      "remove": "{{name}} ekibini kaldır"
+      "chip": "Ekip: {{name}}"
     }
   },
   "starters": {
@@ -1480,5 +1477,26 @@
       "seconds": "{{value}} sn",
       "minutes": "{{minutes}} dk {{seconds}} sn"
     }
+  },
+  "teamPicker": {
+    "label": "Ekip",
+    "button": "Ekip seç",
+    "chosen": "Ekip: {{name}}. Değiştir veya kaldır.",
+    "title": "Ekip",
+    "filter": "Ekip bul",
+    "none": "Ekip yok",
+    "loading": "Ekipler yükleniyor...",
+    "empty": "Henüz ekip yok. Ekipler sayfasında bir tane oluştur.",
+    "noMatch": "Eşleşen ekip yok.",
+    "generalOnly": "Yalnızca genel ajan",
+    "line_one": "{{agents}} · {{count}} adım",
+    "line_other": "{{agents}} · {{count}} adım",
+    "lineNoSteps": "{{agents}} · Adım yok",
+    "previewTitle": "{{name}} ekibinin adımları",
+    "previewEmpty": "Bu ekibin adımı yok.",
+    "generalAgent": "genel ajan",
+    "manage": "Ekipleri yönet…",
+    "hintSteps": "Yönetici ajan, onaylaman için {{name}} ekibinin adımlarından bir plan önerecek.",
+    "hintNoSteps": "İş bölünürse yönetici ajan {{name}} ekibinin ajanlarını kullanacak."
   }
 }

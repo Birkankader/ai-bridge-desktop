@@ -5,6 +5,10 @@ import { MessageType, type NativeTaskPlan, type NativeTeamTemplate } from '@/sha
 
 const bridge = vi.hoisted(() => ({ send: vi.fn(), isConnected: true }));
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => bridge }));
+const starting = vi.hoisted(() => ({ block: null as null | 'noProject' | 'notBuiltIn', start: vi.fn() }));
+vi.mock('@/hooks/useStartTeamChat', () => ({ useStartTeamChat: () => starting }));
+const settingsLink = vi.hoisted(() => vi.fn());
+vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt: settingsLink }));
 
 import { TeamsPage } from '../TeamsPage';
 
@@ -33,6 +37,9 @@ let refuse: string | undefined;
 let nextId = 1;
 
 beforeEach(() => {
+  starting.block = null;
+  starting.start.mockReset();
+  settingsLink.mockReset();
   store = [team()];
   notice = undefined;
   refuse = undefined;
@@ -67,12 +74,12 @@ function Where() {
   return <p data-testid="where">{useLocation().pathname}</p>;
 }
 
-function renderPage(path = '/teams', onStart?: (template: NativeTeamTemplate) => void) {
+function renderPage(path = '/teams') {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Where />
       <Routes>
-        <Route path="/teams/*" element={<TeamsPage onStart={onStart} />} />
+        <Route path="/teams/*" element={<TeamsPage />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -98,16 +105,35 @@ describe('the list', () => {
     expect(within(card).getByText('postgis')).not.toHaveClass('line-through');
     expect(within(card).getByText(/2 steps/)).toBeInTheDocument();
     expect(within(card).getByText(/up to 2 at once/)).toBeInTheDocument();
-    // Nothing starts a chat until a caller wires it.
-    expect(within(card).queryByRole('button', { name: 'Start a chat' })).not.toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Start a chat' })).toBeEnabled();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Teams');
   });
 
-  it('offers Start a chat only when it is wired, and hands the team over', async () => {
-    const onStart = vi.fn();
-    renderPage('/teams', onStart);
+  it('hands the team over when Start a chat is pressed', async () => {
+    renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Start a chat' }));
-    expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ id: 't1', name: 'Index' }));
+    expect(starting.start).toHaveBeenCalledWith(expect.objectContaining({ id: 't1', name: 'Index' }));
+  });
+
+  it('turns Start a chat off with the reason beside it when no project is open', async () => {
+    starting.block = 'noProject';
+    renderPage();
+    const button = await screen.findByRole('button', { name: 'Start a chat' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('title', 'Open a project first.');
+    expect(document.querySelector('[data-start-reason]')).toHaveTextContent('Open a project first.');
+    fireEvent.click(button);
+    expect(starting.start).not.toHaveBeenCalled();
+  });
+
+  it('says built-in chats are needed, and links to the model settings', async () => {
+    starting.block = 'notBuiltIn';
+    renderPage();
+    const button = await screen.findByRole('button', { name: 'Start a chat' });
+    expect(button).toBeDisabled();
+    expect(document.querySelector('[data-start-reason]')).toHaveTextContent('Teams work in built-in chats. Choose the built-in agent in Settings › Agents & models.');
+    fireEvent.click(screen.getByRole('button', { name: 'Open Agents & models' }));
+    expect(settingsLink).toHaveBeenCalledWith('settings/model');
   });
 
   it('says "No steps" for a team without a plan', async () => {

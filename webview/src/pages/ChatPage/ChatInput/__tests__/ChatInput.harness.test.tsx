@@ -5,7 +5,7 @@
  * above the composer when the window is a workspace's.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createTestQueryClient } from '@/hooks/queries/__tests__/testQueryClient';
 import { SettingsProvider } from '@/contexts/SettingsContext';
@@ -17,6 +17,7 @@ import { SessionState } from '@/types';
 import { buildProjects } from '@/workspaces/projectTags';
 import { ChatInput } from '../index';
 import { LARGE_PASTE_CHARACTERS } from '../hooks/useLargePaste';
+import { clearPendingTeam, setPendingTeam, takePendingTeam } from '../composerEvents';
 
 const SENTENCE = "Linked projects are used only with Claude Code and the built-in agent; this chat's agent works in the main project alone.";
 const IMAGES_OFF = 'Image input is off for this provider. Turn on "The model accepts images" in Settings.';
@@ -250,5 +251,59 @@ describe('where the backend knows no workspaces', () => {
     mocks.mentionActive = true;
     mount('opencode');
     expect(document.querySelector('[data-mention-note]')).toBeNull();
+  });
+});
+
+describe('the team of a message', () => {
+  const GIS = { id: 't1', name: 'GIS review', description: '', agents: ['postgis'], createdAt: null, updatedAt: null, plan: { goal: 'g', steps: [{ id: 'a', title: 'Index', prompt: 'p', context: '', scope: [], read_only: false, depends_on: [], base: 'source', locked: false }] } };
+  const answerTeams = (template: Record<string, unknown> = GIS) => mocks.send.mockImplementation(async (type: string) =>
+    type === MessageType.GET_NATIVE_TEAM_TEMPLATES ? { templates: [template] } : { status: 'ok' });
+
+  beforeEach(() => clearPendingTeam());
+
+  it('has a picker in a built-in chat and none in a chat on another agent', () => {
+    mount('native');
+    expect(screen.getByRole('button', { name: 'Choose a team' })).toBeInTheDocument();
+    cleanup();
+    mount('claude');
+    expect(screen.queryByRole('button', { name: 'Choose a team' })).toBeNull();
+  });
+
+  it('takes the team a page picked before the chat mounted, once, and says what it will do', async () => {
+    answerTeams();
+    setPendingTeam({ id: 't1', name: 'GIS review' });
+    mount('native');
+    expect(screen.getByRole('button', { name: 'Team: GIS review. Change or remove.' })).toBeInTheDocument();
+    expect(await screen.findByText("The lead agent will propose a plan from GIS review's steps for you to approve.")).toBeInTheDocument();
+    expect(takePendingTeam()).toBeNull();
+    cleanup();
+    mount('native');
+    expect(screen.getByRole('button', { name: 'Choose a team' })).toBeInTheDocument();
+  });
+
+  it('says the plainer thing for a team without steps', async () => {
+    answerTeams({ ...GIS, plan: undefined });
+    setPendingTeam({ id: 't1', name: 'GIS review' });
+    mount('native');
+    expect(await screen.findByText("The lead agent will use GIS review's agents if the work splits.")).toBeInTheDocument();
+  });
+
+  it('leaves a pick alone in a chat that is not on the built-in agent', () => {
+    setPendingTeam({ id: 't1', name: 'GIS review' });
+    mount('claude');
+    expect(screen.queryByRole('button', { name: /GIS review/ })).toBeNull();
+    // It was not spent by the chat that cannot use it.
+    expect(takePendingTeam()).toEqual({ id: 't1', name: 'GIS review' });
+  });
+
+  it('forgets a pick that nobody took in time', () => {
+    vi.useFakeTimers();
+    try {
+      setPendingTeam({ id: 't1', name: 'GIS review' });
+      vi.advanceTimersByTime(60_000);
+      expect(takePendingTeam()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

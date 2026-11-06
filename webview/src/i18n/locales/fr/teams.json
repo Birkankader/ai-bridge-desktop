@@ -22,7 +22,10 @@
     "edit": "Modifier",
     "start": "Démarrer une conversation",
     "duplicate": "Dupliquer",
-    "delete": "Supprimer"
+    "delete": "Supprimer",
+    "startNoProject": "Ouvrez d'abord un projet.",
+    "startNotBuiltIn": "Les équipes fonctionnent dans les discussions de l'agent intégré. Choisissez-le dans Réglages › Agents et modèles.",
+    "openModelSettings": "Ouvrir Agents et modèles"
   },
   "delete": {
     "title": "Supprimer l'équipe {{name}} ?",

@@ -2,6 +2,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { UpdateBanner } from '@/components/AppUpdate/UpdateBanner';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { useStaticDocumentTitle } from '@/hooks';
+import { useStartTeamChat } from '@/hooks/useStartTeamChat';
 import { useTranslation } from '@/i18n';
 import { MessageType, type NativeTeamTemplate } from '@/shared';
 import { Route, ROUTE_META, parseTeamIdFromPath, routeToPath, teamToPath, withWorkingDir } from '@/router/routes';
@@ -17,15 +18,13 @@ import { quietButton } from './styles';
  * list of teams (with New team) and, at `teams/<id>`, one team's editor. Both read one list from the
  * core, so moving between them asks for nothing again. Global: it opens with no project.
  */
-export function TeamsPage({ onStart }: {
-  /** Starts a chat with a team. Absent: the cards offer no Start a chat. */
-  onStart?: (template: NativeTeamTemplate) => void;
-}) {
+export function TeamsPage() {
   const { t } = useTranslation('teams');
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const teamId = parseTeamIdFromPath(pathname);
   const teams = useTeamTemplates();
+  const { block: startBlock, start } = useStartTeamChat();
   const { confirm, confirmDialog } = useConfirmDialog();
   const { list, enabled, error, busy, isConnected } = teams;
   const templates = list?.templates ?? [];
@@ -80,7 +79,8 @@ export function TeamsPage({ onStart }: {
         onEdit={(template) => toEditor(template.id)}
         onDuplicate={duplicate}
         onDelete={(template) => { void remove(template); }}
-        onStart={onStart}
+        onStart={start}
+        startBlock={startBlock}
       />
     );
   }

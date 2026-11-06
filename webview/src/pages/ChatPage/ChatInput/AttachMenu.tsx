@@ -5,7 +5,6 @@ import { MessageType } from '@/shared';
 import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
 import { useTranslation } from '@/i18n';
 import { isRemotePage } from '@/config/environment';
-import { AttachTeamList } from './AttachTeamList';
 
 interface Props {
   addImageAttachment: (file: File) => Promise<void>;
@@ -18,8 +17,6 @@ interface Props {
    * native chat is not offered the item at all rather than being offered a refusal.
    */
   foldersEnabled?: boolean;
-  /** A built-in chat also lists its team templates; picking one attaches it to this message. */
-  addTeamAttachment?: (templateId: string, name: string) => void;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -31,7 +28,6 @@ export function AttachMenu(props: Props) {
     addFolderAttachment,
     imagesEnabled = true,
     foldersEnabled = true,
-    addTeamAttachment,
     isOpen,
     onClose,
   } = props;
@@ -112,9 +108,6 @@ export function AttachMenu(props: Props) {
               </svg>
               {t('chatInput.attachMenu.folder')}
             </button>
-          )}
-          {addTeamAttachment && (
-            <AttachTeamList onPick={(template) => { onClose(); addTeamAttachment(template.id, template.name); }} />
           )}
         </div>
       )}

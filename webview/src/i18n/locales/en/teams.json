@@ -21,7 +21,10 @@
     "edit": "Edit",
     "start": "Start a chat",
     "duplicate": "Duplicate",
-    "delete": "Delete"
+    "delete": "Delete",
+    "startNoProject": "Open a project first.",
+    "startNotBuiltIn": "Teams work in built-in chats. Choose the built-in agent in Settings › Agents & models.",
+    "openModelSettings": "Open Agents & models"
   },
   "delete": {
     "title": "Delete the team {{name}}?",

@@ -411,10 +411,7 @@
       "rejectPlaceholder": "Dites à l'agent ce qu'il faut changer"
     },
     "team": {
-      "heading": "Équipe",
-      "empty": "Aucun modèle d'équipe pour l'instant. Enregistrez-en un depuis une carte de plan ou dans les Paramètres.",
-      "chip": "Équipe : {{name}}",
-      "remove": "Retirer l'équipe {{name}}"
+      "chip": "Équipe : {{name}}"
     }
   },
   "starters": {
@@ -1484,5 +1481,27 @@
       "seconds": "{{value}} s",
       "minutes": "{{minutes}} min {{seconds}} s"
     }
+  },
+  "teamPicker": {
+    "label": "Équipe",
+    "button": "Choisir une équipe",
+    "chosen": "Équipe : {{name}}. Changer ou retirer.",
+    "title": "Équipe",
+    "filter": "Trouver une équipe",
+    "none": "Aucune équipe",
+    "loading": "Chargement des équipes...",
+    "empty": "Aucune équipe pour l'instant. Créez-en une sur la page Équipes.",
+    "noMatch": "Aucune équipe ne correspond.",
+    "generalOnly": "Agent général seul",
+    "line_one": "{{agents}} · {{count}} étape",
+    "line_many": "{{agents}} · {{count}} étapes",
+    "line_other": "{{agents}} · {{count}} étapes",
+    "lineNoSteps": "{{agents}} · Aucune étape",
+    "previewTitle": "Étapes de {{name}}",
+    "previewEmpty": "Cette équipe n'a pas d'étapes.",
+    "generalAgent": "agent général",
+    "manage": "Gérer les équipes…",
+    "hintSteps": "L'agent principal proposera un plan à partir des étapes de {{name}}, que vous approuverez.",
+    "hintNoSteps": "L'agent principal utilisera les agents de {{name}} si le travail se divise."
   }
 }

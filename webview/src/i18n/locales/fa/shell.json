@@ -104,6 +104,7 @@
     "groupModes": "حالت",
     "groupCommands": "فرمان",
     "groupChats": "گفتگو",
-    "teams": "تیم‌ها"
+    "teams": "تیم‌ها",
+    "startWithTeam": "شروع گفتگو با تیم {{name}}"
   }
 }

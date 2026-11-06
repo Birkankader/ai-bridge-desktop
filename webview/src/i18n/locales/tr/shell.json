@@ -104,6 +104,7 @@
     "groupModes": "Mod",
     "groupCommands": "Komut",
     "groupChats": "Sohbet",
-    "teams": "Ekipler"
+    "teams": "Ekipler",
+    "startWithTeam": "{{name}} ekibiyle sohbet başlat"
   }
 }

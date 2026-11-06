@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useId, KeyboardEvent, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useId, KeyboardEvent, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent } from 'react';
 import { AdjustmentsHorizontalIcon, ChevronUpIcon, MinusIcon, PencilSquareIcon } from '@heroicons/react/20/solid';
 import { useComposerLabels } from './composerLabels';
 import { CommandPalettePanel } from '@/commandPalette/ui/CommandPalettePanel';
@@ -29,6 +29,7 @@ import { DragOverlay } from './DragOverlay';
 import { AttachMenu } from './AttachMenu';
 import { ModelSwitchOverlay, SWITCH_MODEL_EVENT } from '@/pages/ChatPage/ModelSwitchOverlay';
 import { NativeModelPicker } from './NativeModelPicker';
+import { TeamHint, TeamPicker } from './TeamPicker';
 import { ChatAgentNotice } from './ChatAgentNotice';
 import { FileSuggestionTrustNotice } from './FileSuggestionTrustNotice';
 import { ModelTag } from './ModelTag';
@@ -44,6 +45,7 @@ import { useMention, type LinkOutcome } from './hooks/useMention';
 import { useWorkspacesOrNull } from '@/contexts/WorkspacesContext';
 import { buildLinkProjectInput } from '@/workspaces/linkRequest';
 import type { WorkspaceProject } from '@/workspaces/types';
+import { isTeamAttachment } from '@/types';
 import { MentionDropdown } from './MentionDropdown';
 import { isMobile } from '@/config/environment';
 import { shouldSubmitOnEnter } from './shouldSubmitOnEnter';
@@ -64,7 +66,7 @@ import { agentName, useChatHarness } from '@/hooks/useChatHarness';
 import { useEngineCapabilities } from '@/hooks/useEngineCapabilities';
 import { useCliConfig } from '@/contexts/CliConfigContext';
 import { Tooltip } from '@/components/Tooltip';
-import { INSERT_INTO_COMPOSER_EVENT, SET_COMPOSER_DRAFT_EVENT, appendToDraft, type InsertIntoComposerDetail, type SetComposerDraftDetail } from './composerEvents';
+import { INSERT_INTO_COMPOSER_EVENT, SET_COMPOSER_DRAFT_EVENT, appendToDraft, takePendingTeam, type InsertIntoComposerDetail, type SetComposerDraftDetail } from './composerEvents';
 import { markStartup } from '@/performance/startupDiagnostics';
 import { OPEN_COMPOSER_PANEL_EVENT, takeComposerPanelRequest } from './composerPanelRequest';
 
@@ -127,6 +129,7 @@ export const ChatInput = memo(function ChatInput() {
     addFileAttachment,
     addFolderAttachment,
     addTeamAttachment,
+    removeTeamAttachment,
     removeAttachment,
     clearAttachments,
     restoreAttachments,
@@ -136,6 +139,18 @@ export const ChatInput = memo(function ChatInput() {
     handleDrop,
     setIsDragOver,
   } = useAttachments({ enabled: attachmentsEnabled, imagesEnabled });
+  const teamAttachment = useMemo(() => attachments.find(isTeamAttachment), [attachments]);
+  // A team picked on the Teams page or in the palette waits for this composer; a chat that is not on the
+  // built-in agent leaves it, and it lapses.
+  useEffect(() => {
+    if (harness !== 'native') return;
+    const pending = takePendingTeam();
+    if (!pending) return;
+    addTeamAttachment(pending.id, pending.name);
+    focusComposer();
+    // The pick is applied once per mount of a built-in composer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [harness]);
   useDraftAttachments({
     sessionId: currentSessionId,
     workingDirectory,
@@ -981,6 +996,7 @@ export const ChatInput = memo(function ChatInput() {
           attachments={attachments}
           onRemove={removeAttachment}
         />
+        {harness === 'native' && teamAttachment && <TeamHint team={teamAttachment} />}
 
         {/* Error message */}
         {attachmentError && (
@@ -1006,7 +1022,6 @@ export const ChatInput = memo(function ChatInput() {
                 addFolderAttachment={addFolderAttachment}
                 imagesEnabled={imagesEnabled}
                 foldersEnabled={harness !== 'native'}
-                addTeamAttachment={harness === 'native' ? addTeamAttachment : undefined}
                 isOpen={showAttachMenu}
                 onClose={() => setShowAttachMenu(false)}
               />
@@ -1026,6 +1041,7 @@ export const ChatInput = memo(function ChatInput() {
               </button>
             </div>
             <ModelTag />
+            {harness === 'native' && <TeamPicker team={teamAttachment} onPick={addTeamAttachment} onClear={removeTeamAttachment} />}
             {harness === 'native' && <PromptMenu />}
           </div>
 

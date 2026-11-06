@@ -104,6 +104,7 @@
     "groupModes": "Режим",
     "groupCommands": "Команда",
     "groupChats": "Чат",
-    "teams": "Команды"
+    "teams": "Команды",
+    "startWithTeam": "Начать чат с командой «{{name}}»"
   }
 }

@@ -411,10 +411,7 @@
       "rejectPlaceholder": "Dile al agente qué cambiar"
     },
     "team": {
-      "heading": "Equipo",
-      "empty": "Aún no hay plantillas de equipo. Guarda una desde una tarjeta de plan o en Ajustes.",
-      "chip": "Equipo: {{name}}",
-      "remove": "Quitar el equipo {{name}}"
+      "chip": "Equipo: {{name}}"
     }
   },
   "starters": {
@@ -1484,5 +1481,27 @@
       "seconds": "{{value}} s",
       "minutes": "{{minutes}} min {{seconds}} s"
     }
+  },
+  "teamPicker": {
+    "label": "Equipo",
+    "button": "Elegir un equipo",
+    "chosen": "Equipo: {{name}}. Cambiar o quitar.",
+    "title": "Equipo",
+    "filter": "Buscar un equipo",
+    "none": "Sin equipo",
+    "loading": "Cargando equipos...",
+    "empty": "Aún no hay equipos. Crea uno en la página Equipos.",
+    "noMatch": "Ningún equipo coincide.",
+    "generalOnly": "Solo el agente general",
+    "line_one": "{{agents}} · {{count}} paso",
+    "line_many": "{{agents}} · {{count}} pasos",
+    "line_other": "{{agents}} · {{count}} pasos",
+    "lineNoSteps": "{{agents}} · Sin pasos",
+    "previewTitle": "Pasos de {{name}}",
+    "previewEmpty": "Este equipo no tiene pasos.",
+    "generalAgent": "agente general",
+    "manage": "Gestionar equipos…",
+    "hintSteps": "El agente principal propondrá un plan a partir de los pasos de {{name}} para que lo apruebes.",
+    "hintNoSteps": "El agente principal usará los agentes de {{name}} si el trabajo se divide."
   }
 }

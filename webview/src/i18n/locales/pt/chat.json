@@ -411,10 +411,7 @@
       "rejectPlaceholder": "Diga ao agente o que mudar"
     },
     "team": {
-      "heading": "Equipe",
-      "empty": "Ainda não há modelos de equipe. Salve um a partir de um cartão de plano ou nas Configurações.",
-      "chip": "Equipe: {{name}}",
-      "remove": "Remover a equipe {{name}}"
+      "chip": "Equipe: {{name}}"
     }
   },
   "starters": {
@@ -1484,5 +1481,27 @@
       "seconds": "{{value}} s",
       "minutes": "{{minutes}} min {{seconds}} s"
     }
+  },
+  "teamPicker": {
+    "label": "Equipe",
+    "button": "Escolher uma equipe",
+    "chosen": "Equipe: {{name}}. Alterar ou remover.",
+    "title": "Equipe",
+    "filter": "Procurar uma equipe",
+    "none": "Sem equipe",
+    "loading": "Carregando equipes...",
+    "empty": "Ainda não há equipes. Crie uma na página Equipes.",
+    "noMatch": "Nenhuma equipe corresponde.",
+    "generalOnly": "Somente o agente geral",
+    "line_one": "{{agents}} · {{count}} etapa",
+    "line_many": "{{agents}} · {{count}} etapas",
+    "line_other": "{{agents}} · {{count}} etapas",
+    "lineNoSteps": "{{agents}} · Sem etapas",
+    "previewTitle": "Etapas de {{name}}",
+    "previewEmpty": "Esta equipe não tem etapas.",
+    "generalAgent": "agente geral",
+    "manage": "Gerenciar equipes…",
+    "hintSteps": "O agente principal proporá um plano a partir das etapas de {{name}} para você aprovar.",
+    "hintNoSteps": "O agente principal usará os agentes de {{name}} se o trabalho se dividir."
   }
 }

@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useLocation } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import { useCommandPaletteRegistry } from '@/commandPalette/CommandPaletteProvider';
 import { Dialog, topLayerDepth } from '@/components/Dialog';
+import { useBridgeContextOrNull } from '@/contexts/BridgeContext';
 import { useSessionContext } from '@/contexts/SessionContext';
+import { useStartTeamChat } from '@/hooks/useStartTeamChat';
 import { useTranslation } from '@/i18n';
+import { MessageType, type NativeTeamTemplate, type NativeTeamTemplateList } from '@/shared';
 import { requestChatExport } from '@/pages/ChatPage/exportChat';
 import { togglePanel } from '@/pages/ChatPage/panels/panelState';
 import { toggleBoard } from '@/pages/ChatPage/taskBoard/boardState';
@@ -31,13 +35,25 @@ interface PaletteItem extends Searchable {
 
 /** The items, built from what the app can already do. Nothing here is an action of its own. */
 function usePaletteItems(): PaletteItem[] {
-  const { t } = useTranslation(['shell', 'settings', 'chat', 'aibridge']);
+  const { t } = useTranslation(['shell', 'settings', 'chat', 'aibridge', 'teams']);
   const { keyboardRegistry, sections } = useCommandPaletteRegistry();
   const { sessions, switchSession, currentSessionId, availableModes, inputMode, setInputMode } = useSessionContext();
   // Only a chat on the built-in agent has a task board.
   const hasBoard = useNativeTasks()?.isNative ?? false;
   const route = pathToRoute(useLocation().pathname);
   const onChat = route === Route.NEW_SESSION || route === Route.SESSION;
+  // The teams are read when the palette opens (its body exists only while open); a team is one entry each.
+  const send = useBridgeContextOrNull()?.send;
+  const [teams, setTeams] = useState<NativeTeamTemplate[]>([]);
+  const { block: startBlock, start: startTeamChat } = useStartTeamChat();
+  useEffect(() => {
+    if (!send) return;
+    let current = true;
+    send<NativeTeamTemplateList>(MessageType.GET_NATIVE_TEAM_TEMPLATES, {})
+      .then(answer => { if (current) setTeams(answer.templates); })
+      .catch(() => { /* The entries are a shortcut to the Teams page, which shows the error. */ });
+    return () => { current = false; };
+  }, [send]);
 
   return useMemo(() => {
     const actions = t('shell:palette.groupActions');
@@ -49,6 +65,18 @@ function usePaletteItems(): PaletteItem[] {
       // Teams are global: the page opens with no project, so the entry is always there.
       { id: 'teams', group: actions, label: t('shell:palette.teams'), keywords: 'team teams ekip takım', run: () => openTeams() },
     ];
+    for (const team of teams) {
+      list.push({
+        id: `team-${team.id}`,
+        group: actions,
+        label: t('shell:palette.startWithTeam', { name: team.name }),
+        keywords: 'team teams ekip takım',
+        // A refusal says why instead of leaving a silent entry; the card on the Teams page says the same.
+        run: () => (startBlock
+          ? toast.error(t(startBlock === 'noProject' ? 'teams:card.startNoProject' : 'teams:card.startNotBuiltIn'))
+          : startTeamChat(team)),
+      });
+    }
 
     const settings = t('shell:palette.groupSettings');
     for (const [id, page, key] of [
@@ -113,7 +141,7 @@ function usePaletteItems(): PaletteItem[] {
       });
     });
     return list;
-  }, [t, keyboardRegistry, sections, sessions, switchSession, currentSessionId, availableModes, inputMode, setInputMode, onChat, hasBoard]);
+  }, [t, keyboardRegistry, sections, sessions, switchSession, currentSessionId, availableModes, inputMode, setInputMode, onChat, hasBoard, teams, startBlock, startTeamChat]);
 }
 
 function PaletteBody({ onClose }: { onClose: () => void }) {

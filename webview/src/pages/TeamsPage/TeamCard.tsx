@@ -1,7 +1,10 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
 import { RailMenu } from '@/components/AppShell/RailMenu';
+import type { TeamStartBlock } from '@/hooks/useStartTeamChat';
 import { useTranslation } from '@/i18n';
+import { Route } from '@/router/routes';
+import { openSettingsAt } from '@/utils/openSettingsAt';
 import type { NativeTeamTemplate } from '@/shared';
 import { primaryButton, quietButton } from './styles';
 
@@ -13,14 +16,18 @@ interface Props {
   onEdit: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
-  /** Absent hides the button: a team is started from a chat that can take it. */
+  /** Absent hides the button. */
   onStart?: (template: NativeTeamTemplate) => void;
+  /** Why Start a chat is off, shown beside it; null when it can start. */
+  startBlock?: TeamStartBlock;
 }
 
 /** One team on the list: what it is made of at a glance, and what can be done with it. */
-export function TeamCard({ template, enabled, busy, onEdit, onDuplicate, onDelete, onStart }: Props) {
+export function TeamCard({ template, enabled, busy, onEdit, onDuplicate, onDelete, onStart, startBlock = null }: Props) {
   const { t } = useTranslation('teams');
   const trigger = useRef<HTMLButtonElement>(null);
+  const reasonId = useId();
+  const reason = startBlock === 'noProject' ? t('card.startNoProject') : startBlock === 'notBuiltIn' ? t('card.startNotBuiltIn') : undefined;
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const steps = template.plan?.steps.length ?? 0;
   const toggle = () => {
@@ -73,10 +80,36 @@ export function TeamCard({ template, enabled, busy, onEdit, onDuplicate, onDelet
       </p>
       <div className="flex flex-wrap items-center gap-2 pt-1">
         {onStart && (
-          <button type="button" disabled={busy} onClick={() => onStart(template)} className={primaryButton}>{t('card.start')}</button>
+          <button
+            type="button"
+            disabled={busy || startBlock !== null}
+            title={reason}
+            aria-describedby={startBlock ? reasonId : undefined}
+            onClick={() => onStart(template)}
+            className={primaryButton}
+          >
+            {t('card.start')}
+          </button>
         )}
         <button type="button" disabled={busy} onClick={onEdit} className={quietButton}>{t('card.edit')}</button>
       </div>
+      {onStart && startBlock && (
+        <p id={reasonId} data-start-reason className="m-0 text-xs text-text-secondary">
+          {reason}
+          {startBlock === 'notBuiltIn' && (
+            <>
+              {' '}
+              <button
+                type="button"
+                onClick={() => { void openSettingsAt(Route.SETTINGS_MODEL); }}
+                className="text-text-link underline hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+              >
+                {t('card.openModelSettings')}
+              </button>
+            </>
+          )}
+        </p>
+      )}
       {menu && (
         <RailMenu
           x={menu.x}

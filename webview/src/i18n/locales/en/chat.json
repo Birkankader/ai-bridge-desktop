@@ -411,10 +411,7 @@
       "rejectPlaceholder": "Tell the agent what to change"
     },
     "team": {
-      "heading": "Team",
-      "empty": "No team templates yet. Save one from a plan card or in Settings.",
-      "chip": "Team: {{name}}",
-      "remove": "Remove the team {{name}}"
+      "chip": "Team: {{name}}"
     }
   },
   "starters": {
@@ -1477,5 +1474,26 @@
       "seconds": "{{value}} s",
       "minutes": "{{minutes}} min {{seconds}} s"
     }
+  },
+  "teamPicker": {
+    "label": "Team",
+    "button": "Choose a team",
+    "chosen": "Team: {{name}}. Change or remove.",
+    "title": "Team",
+    "filter": "Find a team",
+    "none": "No team",
+    "loading": "Loading teams...",
+    "empty": "No teams yet. Make one on the Teams page.",
+    "noMatch": "No team matches.",
+    "generalOnly": "General agent only",
+    "line_one": "{{agents}} · {{count}} step",
+    "line_other": "{{agents}} · {{count}} steps",
+    "lineNoSteps": "{{agents}} · No steps",
+    "previewTitle": "Steps of {{name}}",
+    "previewEmpty": "This team has no steps.",
+    "generalAgent": "general agent",
+    "manage": "Manage teams…",
+    "hintSteps": "The lead agent will propose a plan from {{name}}'s steps for you to approve.",
+    "hintNoSteps": "The lead agent will use {{name}}'s agents if the work splits."
   }
 }

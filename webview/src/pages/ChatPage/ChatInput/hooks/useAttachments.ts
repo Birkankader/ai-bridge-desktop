@@ -9,6 +9,8 @@ export interface UseAttachmentsReturn {
   addFolderAttachment: (absolutePath: string, folderName: string) => void;
   /** A message carries one team template: a new pick replaces the one before. */
   addTeamAttachment: (templateId: string, name: string) => void;
+  /** Takes the picked team off the message (the picker's "No team"). */
+  removeTeamAttachment: () => void;
   removeAttachment: (id: string) => void;
   clearAttachments: () => void;
   /** Puts a saved draft's attachments back, ahead of anything added while they loaded. */
@@ -99,6 +101,10 @@ export function useAttachments({ enabled = true, imagesEnabled = true }: { enabl
     setAttachments((prev) => [...prev.filter((att) => !isTeamAttachment(att)), attachment]);
   }, [enabled, t]);
 
+  const removeTeamAttachment = useCallback(() => {
+    setAttachments((prev) => prev.filter((att) => !isTeamAttachment(att)));
+  }, []);
+
   const removeAttachment = useCallback((id: string) => {
     setAttachments((prev) => prev.filter((a) => a.id !== id));
   }, []);
@@ -154,6 +160,7 @@ export function useAttachments({ enabled = true, imagesEnabled = true }: { enabl
     addFileAttachment,
     addFolderAttachment,
     addTeamAttachment,
+    removeTeamAttachment,
     removeAttachment,
     clearAttachments,
     restoreAttachments,
@@ -162,5 +169,5 @@ export function useAttachments({ enabled = true, imagesEnabled = true }: { enabl
     setIsDragOver,
     handlePaste,
     handleDrop,
-  }), [attachments, addImageAttachment, addFileAttachment, addFolderAttachment, addTeamAttachment, removeAttachment, clearAttachments, restoreAttachments, error, isDragOver, setIsDragOver, handlePaste, handleDrop]);
+  }), [attachments, addImageAttachment, addFileAttachment, addFolderAttachment, addTeamAttachment, removeTeamAttachment, removeAttachment, clearAttachments, restoreAttachments, error, isDragOver, setIsDragOver, handlePaste, handleDrop]);
 }

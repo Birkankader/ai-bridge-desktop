@@ -21,7 +21,10 @@
     "edit": "Bearbeiten",
     "start": "Chat starten",
     "duplicate": "Duplizieren",
-    "delete": "Löschen"
+    "delete": "Löschen",
+    "startNoProject": "Öffne zuerst ein Projekt.",
+    "startNotBuiltIn": "Teams funktionieren in Chats mit dem integrierten Agenten. Wähle ihn unter Einstellungen › Agenten & Modelle.",
+    "openModelSettings": "Agenten & Modelle öffnen"
   },
   "delete": {
     "title": "Das Team {{name}} löschen?",

@@ -53,6 +53,15 @@ vi.mock('@/contexts/SessionContext', () => ({
     loadAllSessions: mocks.loadAllSessions,
   }),
 }));
+const teams = vi.hoisted(() => ({
+  send: vi.fn(),
+  block: null as null | 'noProject' | 'notBuiltIn',
+  start: vi.fn(),
+  error: vi.fn(),
+}));
+vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContextOrNull: () => ({ send: teams.send }) }));
+vi.mock('@/hooks/useStartTeamChat', () => ({ useStartTeamChat: () => ({ block: teams.block, start: teams.start }) }));
+vi.mock('react-hot-toast', () => ({ default: { error: teams.error } }));
 vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt: mocks.openSettingsAt }));
 vi.mock('@/utils/openTeams', () => ({ openTeams: mocks.openTeams }));
 vi.mock('@/pages/ChatPage/panels/panelState', () => ({ togglePanel: mocks.togglePanel }));
@@ -82,6 +91,11 @@ beforeEach(() => {
   });
   mocks.hasMoreSessions = false;
   mocks.currentSessionId = 'open-chat';
+  teams.block = null;
+  teams.start.mockReset();
+  teams.error.mockReset();
+  teams.send.mockReset();
+  teams.send.mockResolvedValue({ templates: [{ id: 't1', name: 'GIS review', description: '', agents: [], createdAt: null, updatedAt: null }] });
 });
 
 describe('fuzzy matching', () => {
@@ -121,6 +135,29 @@ describe('the command palette', () => {
     pick('team', 'Teams');
     expect(mocks.openTeams).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
+  it('lists a team as "Start a chat with team <name>" and starts a chat with it', async () => {
+    open('/');
+    const row = await screen.findByRole('option', { name: /Start a chat with team GIS review/ });
+    expect(teams.send).toHaveBeenCalledWith('GET_NATIVE_TEAM_TEMPLATES', {});
+    fireEvent.click(row);
+    expect(teams.start).toHaveBeenCalledWith(expect.objectContaining({ id: 't1', name: 'GIS review' }));
+    expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
+  it('says why a team cannot start a chat instead of starting one', async () => {
+    teams.block = 'noProject';
+    open('/');
+    fireEvent.click(await screen.findByRole('option', { name: /Start a chat with team GIS review/ }));
+    expect(teams.start).not.toHaveBeenCalled();
+    expect(teams.error).toHaveBeenCalledWith('Open a project first.');
+    cleanup();
+    teams.error.mockReset();
+    teams.block = 'notBuiltIn';
+    open('/');
+    fireEvent.click(await screen.findByRole('option', { name: /Start a chat with team GIS review/ }));
+    expect(teams.error).toHaveBeenCalledWith(expect.stringContaining('Teams work in built-in chats'));
   });
 
   it('opens on its key, closes on it again, and stays shut over another dialog', () => {

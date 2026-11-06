@@ -435,10 +435,7 @@
       "rejectPlaceholder": "أخبر الوكيل بما يجب تغييره"
     },
     "team": {
-      "heading": "الفريق",
-      "empty": "لا توجد قوالب فرق بعد. احفظ قالبًا من بطاقة خطة أو من الإعدادات.",
-      "chip": "الفريق: {{name}}",
-      "remove": "إزالة الفريق {{name}}"
+      "chip": "الفريق: {{name}}"
     }
   },
   "starters": {
@@ -1645,5 +1642,30 @@
       "seconds": "{{value}} ث",
       "minutes": "{{minutes}} د {{seconds}} ث"
     }
+  },
+  "teamPicker": {
+    "label": "الفريق",
+    "button": "اختيار فريق",
+    "chosen": "الفريق: {{name}}. غيّره أو أزله.",
+    "title": "الفريق",
+    "filter": "ابحث عن فريق",
+    "none": "بلا فريق",
+    "loading": "جارٍ تحميل الفرق...",
+    "empty": "لا توجد فرق بعد. أنشئ فريقًا في صفحة الفرق.",
+    "noMatch": "لا يوجد فريق مطابق.",
+    "generalOnly": "الوكيل العام فقط",
+    "line_zero": "{{agents}} · بلا خطوات",
+    "line_one": "{{agents}} · خطوة واحدة",
+    "line_two": "{{agents}} · خطوتان",
+    "line_few": "{{agents}} · {{count}} خطوات",
+    "line_many": "{{agents}} · {{count}} خطوة",
+    "line_other": "{{agents}} · {{count}} خطوة",
+    "lineNoSteps": "{{agents}} · بلا خطوات",
+    "previewTitle": "خطوات {{name}}",
+    "previewEmpty": "لا توجد خطوات لهذا الفريق.",
+    "generalAgent": "الوكيل العام",
+    "manage": "إدارة الفرق…",
+    "hintSteps": "سيقترح الوكيل الرئيسي خطة من خطوات {{name}} لتوافق عليها.",
+    "hintNoSteps": "سيستخدم الوكيل الرئيسي وكلاء {{name}} إذا انقسم العمل."
   }
 }

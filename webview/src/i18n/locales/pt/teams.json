@@ -22,7 +22,10 @@
     "edit": "Editar",
     "start": "Iniciar um chat",
     "duplicate": "Duplicar",
-    "delete": "Excluir"
+    "delete": "Excluir",
+    "startNoProject": "Abra um projeto primeiro.",
+    "startNotBuiltIn": "As equipes funcionam em chats com o agente integrado. Escolha-o em Configurações › Agentes e modelos.",
+    "openModelSettings": "Abrir Agentes e modelos"
   },
   "delete": {
     "title": "Excluir a equipe {{name}}?",

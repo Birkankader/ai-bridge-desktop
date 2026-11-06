@@ -104,6 +104,7 @@
     "groupModes": "Mode",
     "groupCommands": "Command",
     "groupChats": "Chat",
-    "teams": "Teams"
+    "teams": "Teams",
+    "startWithTeam": "Start a chat with team {{name}}"
   }
 }

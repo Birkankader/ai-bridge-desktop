@@ -41,3 +41,34 @@ export function quoteForReply(text: string): string {
   const lines = text.replace(/\s+$/, '').split('\n');
   return lines.map(line => (line ? '> ' + line : '>')).join('\n') + '\n\n';
 }
+
+/** A team picked outside the chat (the Teams page, the palette) for the composer of the chat about to open. */
+export interface PendingTeam {
+  id: string;
+  name: string;
+}
+
+/** Long enough for a new chat to mount, short enough that a pick never lands on a later chat. */
+export const PENDING_TEAM_TTL_MS = 15_000;
+
+let pendingTeam: { team: PendingTeam; at: number } | null = null;
+
+/**
+ * Remembers the team the next built-in chat starts with. A window event fired before the new chat
+ * mounts its composer would be lost, so the pick waits here until the composer takes it.
+ */
+export function setPendingTeam(team: PendingTeam): void {
+  pendingTeam = { team, at: Date.now() };
+}
+
+/** Reads and clears the pending pick; once, and only while it is fresh. */
+export function takePendingTeam(): PendingTeam | null {
+  const held = pendingTeam;
+  pendingTeam = null;
+  return held && Date.now() - held.at <= PENDING_TEAM_TTL_MS ? held.team : null;
+}
+
+/** Forgets a pending pick without applying it. */
+export function clearPendingTeam(): void {
+  pendingTeam = null;
+}

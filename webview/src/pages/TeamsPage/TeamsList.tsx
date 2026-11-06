@@ -1,3 +1,4 @@
+import type { TeamStartBlock } from '@/hooks/useStartTeamChat';
 import { useTranslation } from '@/i18n';
 import type { NativeTeamTemplate } from '@/shared';
 import { TeamCard } from './TeamCard';
@@ -12,10 +13,11 @@ interface Props {
   onDuplicate: (template: NativeTeamTemplate) => void;
   onDelete: (template: NativeTeamTemplate) => void;
   onStart?: (template: NativeTeamTemplate) => void;
+  startBlock?: TeamStartBlock;
 }
 
 /** The intro, New team, and the cards (or what a team is, when there are none). */
-export function TeamsList({ templates, enabled, busy, onCreate, onEdit, onDuplicate, onDelete, onStart }: Props) {
+export function TeamsList({ templates, enabled, busy, onCreate, onEdit, onDuplicate, onDelete, onStart, startBlock }: Props) {
   const { t } = useTranslation('teams');
   const create = (
     <button type="button" disabled={busy} onClick={onCreate} className={primaryButton}>{t('new')}</button>
@@ -47,6 +49,7 @@ export function TeamsList({ templates, enabled, busy, onCreate, onEdit, onDuplic
             onDuplicate={() => onDuplicate(template)}
             onDelete={() => onDelete(template)}
             onStart={onStart}
+            startBlock={startBlock}
           />
         ))}
       </ul>

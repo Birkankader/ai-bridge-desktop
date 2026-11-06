@@ -104,6 +104,7 @@
     "groupModes": "وضع",
     "groupCommands": "أمر",
     "groupChats": "محادثة",
-    "teams": "الفرق"
+    "teams": "الفرق",
+    "startWithTeam": "بدء محادثة مع الفريق {{name}}"
   }
 }

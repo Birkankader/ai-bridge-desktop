@@ -21,7 +21,10 @@
     "edit": "Düzenle",
     "start": "Sohbet başlat",
     "duplicate": "Çoğalt",
-    "delete": "Sil"
+    "delete": "Sil",
+    "startNoProject": "Önce bir proje aç.",
+    "startNotBuiltIn": "Ekipler yerleşik sohbetlerde çalışır. Ayarlar › Ajanlar ve modeller bölümünde yerleşik ajanı seç.",
+    "openModelSettings": "Ajanlar ve modelleri aç"
   },
   "delete": {
     "title": "{{name}} ekibi silinsin mi?",

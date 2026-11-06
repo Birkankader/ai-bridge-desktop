@@ -411,10 +411,7 @@
       "rejectPlaceholder": "Sag dem Agenten, was er ändern soll"
     },
     "team": {
-      "heading": "Team",
-      "empty": "Noch keine Teamvorlagen. Speichere eine über eine Plankarte oder in den Einstellungen.",
-      "chip": "Team: {{name}}",
-      "remove": "Team {{name}} entfernen"
+      "chip": "Team: {{name}}"
     }
   },
   "starters": {
@@ -1484,5 +1481,26 @@
       "seconds": "{{value}} s",
       "minutes": "{{minutes}} Min. {{seconds}} s"
     }
+  },
+  "teamPicker": {
+    "label": "Team",
+    "button": "Team wählen",
+    "chosen": "Team: {{name}}. Ändern oder entfernen.",
+    "title": "Team",
+    "filter": "Team suchen",
+    "none": "Kein Team",
+    "loading": "Teams werden geladen ...",
+    "empty": "Noch keine Teams. Lege eines auf der Seite „Teams“ an.",
+    "noMatch": "Kein Team passt.",
+    "generalOnly": "Nur der allgemeine Agent",
+    "line_one": "{{agents}} · {{count}} Schritt",
+    "line_other": "{{agents}} · {{count}} Schritte",
+    "lineNoSteps": "{{agents}} · Keine Schritte",
+    "previewTitle": "Schritte von {{name}}",
+    "previewEmpty": "Dieses Team hat keine Schritte.",
+    "generalAgent": "allgemeiner Agent",
+    "manage": "Teams verwalten …",
+    "hintSteps": "Der leitende Agent schlägt aus den Schritten von {{name}} einen Plan vor, den du freigibst.",
+    "hintNoSteps": "Der leitende Agent nutzt die Agenten von {{name}}, wenn sich die Arbeit aufteilt."
   }
 }
