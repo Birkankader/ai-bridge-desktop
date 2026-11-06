@@ -8,6 +8,8 @@
  * never loaded (skills).
  */
 
+import type { IdentityColor, IdentityIcon } from './identity';
+
 export type NativeUserFileProblem =
   | 'name'
   | 'symlink'
@@ -55,6 +57,11 @@ export interface NativeSkill {
   allowedTools?: string[];
   /** How many `references/` and `scripts/` files the agent can read. */
   files?: number;
+  source?: NativeItemSource;
+  /** The plugin it comes from, when `source` is `plugin`. */
+  plugin?: string | null;
+  /** Enabled, but left out of the agent's list because the budget is spent (the order is the list's). */
+  overBudget?: boolean;
 }
 
 export interface NativeSkillList {
@@ -62,6 +69,8 @@ export interface NativeSkillList {
   skills: NativeSkill[];
   /** Set when the stored on/off choice could not be read: nothing is enabled then. */
   notice: string | null;
+  /** What the skills the agent is offered use of the prompt's skill budget, in bytes. */
+  budget?: NativeBudget;
 }
 
 /** One file under `~/.ai-bridge/agents`, a plugin's agent or one the app ships, as Settings lists it. */
@@ -75,6 +84,14 @@ export interface NativeAgent {
   tools: string[] | null;
   /** The app ships it, and no file or plugin of the user's has that name. */
   bundled?: boolean;
+  source?: NativeItemSource;
+  /** The plugin it comes from, when `source` is `plugin`. */
+  plugin?: string | null;
+  /** Null when the file names none, or a value the app does not know. */
+  color?: IdentityColor | null;
+  icon?: IdentityIcon | null;
+  /** Enabled, but not offered to the model because the budget is spent (the order is the list's). */
+  overBudget?: boolean;
 }
 
 export interface NativeAgentList {
@@ -82,6 +99,253 @@ export interface NativeAgentList {
   agents: NativeAgent[];
   /** Set when the stored on/off choice could not be read: nothing is enabled then. */
   notice: string | null;
+  /** What the agents the model is offered use of the per-request budget (name and description). */
+  budget?: NativeBudget;
+}
+
+/** Where an agent or a skill comes from: the user's own folder, an enabled plugin, or the app. */
+export type NativeItemSource = 'user' | 'plugin' | 'app';
+
+/** The app's or a plugin's agent or skill that a file of the user's under the same name hides. */
+export type NativeReplaced = { source: 'app' } | { source: 'plugin'; plugin: string } | null;
+
+export interface NativeBudget {
+  used: number;
+  max: number;
+}
+
+/** A team template that names an agent. */
+export interface NativeTeamRef {
+  id: string;
+  name: string;
+}
+
+/** The answer to a request that opens a dialog on the computer, when the user closed it. */
+export interface NativeDialogCancelled {
+  status: 'cancelled';
+}
+
+/** GET_NATIVE_AGENT: one agent for the editor. */
+export interface NativeAgentDetail {
+  name: string;
+  source: NativeItemSource;
+  plugin: string | null;
+  /** Only the user's own files are changed; the app's and a plugin's are customized (a create under
+   * the same name) or duplicated. */
+  editable: boolean;
+  /** The user's file; null for the app's and a plugin's. */
+  path: string | null;
+  description: string;
+  /** As the loader reads it: a file with CRLF line ends keeps them here. A save compares with LF. */
+  instructions: string;
+  tools: string[] | null;
+  readOnly: boolean;
+  color: IdentityColor | null;
+  icon: IdentityIcon | null;
+  problem: NativeUserFileProblem | null;
+  enabled: boolean;
+  /** The exact text, for the text mode and Customize; null when it is not UTF-8 or is too long to show. */
+  text: string | null;
+  /** SHA-256 of the exact bytes: an update or a delete sends it back as `baseDigest`. */
+  sha256: string | null;
+  replaces: NativeReplaced;
+  teams: NativeTeamRef[];
+}
+
+/** The agent editor's form. `tools: null` keeps every tool a task already has. */
+export interface NativeAgentFields {
+  description: string;
+  instructions: string;
+  tools: string[] | null;
+  readOnly: boolean;
+  /** Null or absent for none. */
+  color?: IdentityColor | null;
+  icon?: IdentityIcon | null;
+}
+
+/** The text mode: these exact bytes are written, after the loader read them. */
+export interface NativeRawText {
+  raw: string;
+}
+
+export type NativeAgentCreateRequest = { name: string } & (NativeAgentFields | NativeRawText);
+
+export type NativeAgentUpdateRequest = { name: string; newName?: string; baseDigest: string } & (
+  | NativeAgentFields
+  | NativeRawText
+);
+
+/** CREATE_NATIVE_AGENT and UPDATE_NATIVE_AGENT. */
+export interface NativeAgentSaved {
+  agent: NativeAgentDetail;
+  agents: NativeAgentList;
+  replaces: NativeReplaced;
+  /** UPDATE only: the team templates a rename changed (empty otherwise). */
+  teams?: NativeTeamRef[];
+  renamed?: { from: string; to: string };
+}
+
+/** DELETE_NATIVE_AGENT: the templates that still name the deleted agent stay, and show it as off. */
+export interface NativeAgentDeleted {
+  agents: NativeAgentList;
+  teams: NativeTeamRef[];
+  restored: NativeReplaced;
+}
+
+export type NativeAgentImported = NativeDialogCancelled | ({ status: 'ok' } & NativeAgentSaved);
+
+export type NativeToolGroup =
+  | 'read'
+  | 'search'
+  | 'edit'
+  | 'commands'
+  | 'git'
+  | 'web'
+  | 'mcp'
+  | 'delegation'
+  | 'memory'
+  | 'chat';
+
+/** GET_NATIVE_TOOLS. An MCP tool is named `mcp__<server>__<tool>` or `mcp__<server>`, which no list holds. */
+export interface NativeToolCatalogue {
+  groups: NativeToolGroup[];
+  tools: Array<{ name: string; group: NativeToolGroup; summary: string }>;
+}
+
+/** One of a skill's own files. Only UTF-8 text within `limits.fileBytes` is opened or replaced. */
+export interface NativeSkillFile {
+  /** `references/…` or `scripts/…`. */
+  path: string;
+  bytes: number;
+  text: boolean;
+  tooLarge: boolean;
+  /** SHA-256 of the bytes, sent back as `baseDigest`; null for a file over the limit. */
+  sha256: string | null;
+}
+
+/** GET_NATIVE_SKILL: one skill for the editor. */
+export interface NativeSkillDetail {
+  name: string;
+  source: NativeItemSource;
+  plugin: string | null;
+  editable: boolean;
+  /** The user's skill folder; null for the app's and a plugin's. */
+  path: string | null;
+  description: string;
+  /** As the loader reads it: a file with CRLF line ends keeps them here. A save compares with LF. */
+  instructions: string;
+  modelInvocable: boolean;
+  userInvocable: boolean;
+  argumentHint: string | null;
+  allowedTools: string[];
+  problem: NativeUserFileProblem | null;
+  enabled: boolean;
+  text: string | null;
+  /** SHA-256 of the exact `SKILL.md`: an update or a delete sends it back as `baseDigest`. */
+  sha256: string | null;
+  replaces: NativeReplaced;
+  files: NativeSkillFile[];
+  /** More files exist than a skill may have; the rest are not listed. */
+  filesTruncated?: boolean;
+  /** Links in the folder that were skipped, never followed. */
+  linksSkipped?: number;
+  limits: { files: number; depth: number; fileBytes: number; skillBytes: number };
+}
+
+/** The skill editor's form. Both invocations off is refused. */
+export interface NativeSkillFields {
+  description: string;
+  instructions: string;
+  /** Absent means true. */
+  modelInvocable?: boolean;
+  /** Absent means true. */
+  userInvocable?: boolean;
+  argumentHint?: string | null;
+  /** Shown only: it never approves anything. */
+  allowedTools?: string[];
+}
+
+export type NativeSkillCreateRequest = { name: string } & (NativeSkillFields | NativeRawText);
+
+export type NativeSkillUpdateRequest = { name: string; newName?: string; baseDigest: string } & (
+  | NativeSkillFields
+  | NativeRawText
+);
+
+/** CREATE_NATIVE_SKILL and UPDATE_NATIVE_SKILL. */
+export interface NativeSkillSaved {
+  skill: NativeSkillDetail;
+  skills: NativeSkillList;
+  replaces: NativeReplaced;
+  renamed?: { from: string; to: string };
+}
+
+export interface NativeSkillDeleted {
+  skills: NativeSkillList;
+  restored: NativeReplaced;
+}
+
+/** Why an import left a path out: a name outside the plain set, too deep, too large, or not part of a skill. */
+export type NativeSkillImportSkip = 'name' | 'depth' | 'too_large' | 'not_copied';
+
+export type NativeSkillImported =
+  | NativeDialogCancelled
+  | ({ status: 'ok'; skipped: Array<{ path: string; reason: NativeSkillImportSkip }> } & NativeSkillSaved);
+
+/** GET_NATIVE_SKILL_FILE. */
+export interface NativeSkillFileContent {
+  name: string;
+  path: string;
+  content: string;
+  sha256: string;
+  bytes: number;
+}
+
+/**
+ * UPDATE_NATIVE_SKILL_FILE: `content` writes text, `newPath` moves the file, both do both. Replacing
+ * text needs `baseDigest`; a move without new text checks it only when sent; a new file takes none.
+ */
+export interface NativeSkillFileUpdateRequest {
+  name: string;
+  path: string;
+  content?: string;
+  newPath?: string;
+  baseDigest?: string;
+}
+
+export interface NativeSkillFileSaved {
+  skill: NativeSkillDetail;
+  file: { path: string; sha256: string | null };
+}
+
+export type NativeSkillAddSkip = 'name' | 'limit' | 'too_large' | 'link' | 'unreadable' | 'exists';
+
+export type NativeSkillFilesAdded =
+  | NativeDialogCancelled
+  | {
+      status: 'ok';
+      added: string[];
+      skipped: Array<{ name: string; reason: NativeSkillAddSkip }>;
+      skill: NativeSkillDetail;
+    };
+
+/** NATIVE_AGENTS_UPDATED and NATIVE_SKILLS_UPDATED: reload; `name` when one item changed. */
+export interface NativeUserContentUpdated {
+  name?: string;
+}
+
+/**
+ * An agent or skill editor's refusal that one field caused starts with `[field <name>] ` (the core's
+ * `frontmatter::field_error`): `name`, `description`, `instructions`, `tools`, `readOnly`, `color`,
+ * `icon`, `invocation`, `modelInvocable`, `userInvocable`, `argumentHint`, `allowedTools`, `path` or
+ * `content`. Any other refusal has no prefix.
+ */
+export const FIELD_ERROR_PREFIX = /^\[field ([A-Za-z]+)\] /;
+
+/** Splits an editor's refusal into the field it concerns (null when none) and the sentence to show. */
+export function parseFieldError(error: string): { field: string | null; message: string } {
+  const match = FIELD_ERROR_PREFIX.exec(error);
+  return match ? { field: match[1], message: error.slice(match[0].length) } : { field: null, message: error };
 }
 
 /** One of the user's own command hooks, exactly as the file spells it. */

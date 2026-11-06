@@ -1,6 +1,8 @@
 ---
 description: Reviews GIS code and data for coordinate reference system mistakes (EPSG codes, datums and PROJ pipelines, axis order, units, geodesic vs planar maths, UTM/MGRS, antimeridian) and reports each with file, line and a fix. Changes nothing.
 read_only: true
+color: red
+icon: shield
 ---
 # CRS reviewer
 

@@ -135,6 +135,16 @@ pub(crate) struct PluginSkill {
     pub files: BTreeMap<String, Vec<u8>>,
     /// The skill had more files than are offered.
     pub files_truncated: bool,
+    /// The plugin it comes from.
+    pub plugin: String,
+}
+
+/// One agent of a plugin, with the plugin's name and the exact text its digest was checked against.
+#[derive(Clone)]
+pub(crate) struct PluginAgent {
+    pub plugin: String,
+    pub agent: AgentFile,
+    pub text: String,
 }
 
 /// What the whole folder says, or why it cannot be used. One broken part breaks the plugin: half a
@@ -146,7 +156,7 @@ struct Plugin {
     sha256: String,
     commands: Vec<Value>,
     skills: Vec<PluginSkill>,
-    agents: Vec<AgentFile>,
+    agents: Vec<PluginAgent>,
     hooks: Option<(Vec<u8>, String)>,
     servers: Vec<(String, Value)>,
 }
@@ -262,6 +272,7 @@ fn read_plugin(
                 text: source.to_owned(),
                 files: bundled.into_iter().collect(),
                 files_truncated,
+                plugin: name.clone(),
             });
         } else if let Some(file) = path
             .strip_prefix("agents/")
@@ -271,7 +282,11 @@ fn read_plugin(
             let source = text(path, bytes)?;
             let agent = agents::parse(&shown(file)?, source)
                 .ok_or_else(|| format!("{path} needs a description and instructions."))?;
-            plugin.agents.push(agent);
+            plugin.agents.push(PluginAgent {
+                plugin: name.clone(),
+                agent,
+                text: source.to_owned(),
+            });
         }
     }
     if let Some(bytes) = files.get(HOOKS) {
@@ -438,6 +453,13 @@ impl Plugins {
             .collect()
     }
     pub fn agents(&self) -> Vec<AgentFile> {
+        self.plugin_agents()
+            .into_iter()
+            .map(|agent| agent.agent)
+            .collect()
+    }
+    /// Each agent with the plugin it comes from and its text, for the agent editor's read-only view.
+    pub(crate) fn plugin_agents(&self) -> Vec<PluginAgent> {
         self.on()
             .into_iter()
             .flat_map(|(plugin, _)| plugin.agents)
@@ -572,7 +594,7 @@ impl Plugins {
                         row["agents"] = json!(plugin
                             .agents
                             .iter()
-                            .map(|agent| agent.name.as_str())
+                            .map(|agent| agent.agent.name.as_str())
                             .collect::<Vec<_>>());
                         let root = self.dir.join(&plugin.name).display().to_string();
                         row["hooks"] = json!(plugin

@@ -125,6 +125,11 @@ fn answer_plugin_change(
             serde_json::Map::new(),
         );
     }
+    // A plugin brings agents and skills of its own, so the lists of both change with it.
+    if result.is_ok() {
+        updated(ctx, crate::MessageType::NATIVE_AGENTS_UPDATED, None);
+        updated(ctx, crate::MessageType::NATIVE_SKILLS_UPDATED, None);
+    }
     answer(ctx, request, result);
 }
 /// Explicit user action: copy a local folder they pick in as a plugin, off until they turn it on.
@@ -328,6 +333,13 @@ pub(super) async fn set_skill_enabled(ctx: Ctx, request: Envelope) -> HandlerRes
         ctx.services.native.skills.set_enabled(name, enabled)
     }
     .await;
+    if result.is_ok() {
+        updated(
+            &ctx,
+            crate::MessageType::NATIVE_SKILLS_UPDATED,
+            request.payload_str("name"),
+        );
+    }
     answer(&ctx, &request, result);
     Ok(())
 }
@@ -348,6 +360,328 @@ pub(super) async fn set_agent_enabled(ctx: Ctx, request: Envelope) -> HandlerRes
         ctx.services.native.agents.set_enabled(name, enabled)
     }
     .await;
+    if result.is_ok() {
+        updated(
+            &ctx,
+            crate::MessageType::NATIVE_AGENTS_UPDATED,
+            request.payload_str("name"),
+        );
+    }
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Tell every window and paired device that agents, skills or team templates changed, so each
+/// reloads what it shows. The push carries no content: a reload reads it.
+fn updated(ctx: &Ctx, kind: crate::MessageType, name: Option<&str>) {
+    let mut payload = serde_json::Map::new();
+    if let Some(name) = name {
+        payload.insert("name".into(), json!(name));
+    }
+    ctx.broadcast(kind, payload);
+}
+/// One agent for the editor: its fields, exact text and digest, source, and the teams that name it.
+pub(super) async fn get_agent(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let native = &ctx.services.native;
+    let result = match request.payload_non_empty_str("name") {
+        Some(name) => native.agents.detail(name, &native.teams),
+        None => Err("name is required".to_owned()),
+    };
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Explicit user action: a new agent file of the user's, from the editor's fields or its text.
+pub(super) async fn create_agent(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let native = &ctx.services.native;
+    let name = request.payload_str("name").unwrap_or("").trim();
+    let result = request
+        .payload
+        .as_ref()
+        .ok_or_else(|| "A payload is required.".to_owned())
+        .and_then(crate::native::agents::edit_content)
+        .and_then(|content| native.agents.create(name, content, &native.teams));
+    if result.is_ok() {
+        updated(&ctx, crate::MessageType::NATIVE_AGENTS_UPDATED, Some(name));
+    }
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Explicit user action: save an agent file of the user's over the exact bytes the editor loaded,
+/// and rename it (in every team template too) when `newName` differs.
+pub(super) async fn update_agent(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let native = &ctx.services.native;
+    let result = (|| {
+        let name = request
+            .payload_non_empty_str("name")
+            .ok_or("name is required")?;
+        let base = request
+            .payload_non_empty_str("baseDigest")
+            .ok_or("baseDigest is required")?;
+        let new_name = request.payload_str("newName").map(str::trim);
+        let content = crate::native::agents::edit_content(request.payload.as_ref().unwrap())?;
+        native
+            .agents
+            .update(name, new_name, base, content, &native.teams)
+    })();
+    if let Ok(saved) = &result {
+        updated(
+            &ctx,
+            crate::MessageType::NATIVE_AGENTS_UPDATED,
+            request.payload_str("name"),
+        );
+        if saved["teams"]
+            .as_array()
+            .is_some_and(|teams| !teams.is_empty())
+        {
+            updated(
+                &ctx,
+                crate::MessageType::NATIVE_TEAM_TEMPLATES_UPDATED,
+                None,
+            );
+        }
+    }
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Explicit user action: delete an agent file of the user's. Team templates that name it stay.
+pub(super) async fn delete_agent(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let native = &ctx.services.native;
+    let result = match request.payload_non_empty_str("name") {
+        Some(name) => native.agents.delete(
+            name,
+            request.payload_non_empty_str("baseDigest"),
+            &native.teams,
+        ),
+        None => Err("name is required".to_owned()),
+    };
+    if result.is_ok() {
+        updated(
+            &ctx,
+            crate::MessageType::NATIVE_AGENTS_UPDATED,
+            request.payload_str("name"),
+        );
+    }
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Explicit user action: the host's file dialog, then the picked agent file copied in after the
+/// same checks as a create.
+pub(super) async fn import_agent(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let picked = ctx
+        .services
+        .host
+        .pick_files(crate::host::PickMode::Files, false)
+        .await
+        .map_err(|error| format!("Could not choose a file: {error}"));
+    let native = &ctx.services.native;
+    let result = picked.and_then(|paths| match paths.first() {
+        Some(path) => native
+            .agents
+            .import(std::path::Path::new(path), &native.teams),
+        None => Ok(json!({"status":"cancelled"})),
+    });
+    if result.as_ref().is_ok_and(|answer| answer["status"] == "ok") {
+        updated(&ctx, crate::MessageType::NATIVE_AGENTS_UPDATED, None);
+    }
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// The built-in tools an agent's allow-list can name, with a group and one line each.
+pub(super) async fn get_tools(ctx: Ctx, request: Envelope) -> HandlerResult {
+    answer(&ctx, &request, Ok(crate::native::agents::tool_catalogue()));
+    Ok(())
+}
+/// One skill for the editor: its fields, exact `SKILL.md` and digest, source, and its own files.
+pub(super) async fn get_skill(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = match request.payload_non_empty_str("name") {
+        Some(name) => ctx.services.native.skills.detail(name),
+        None => Err("name is required".to_owned()),
+    };
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Explicit user action: a new skill folder of the user's, from the editor's fields or its text.
+pub(super) async fn create_skill(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let name = request.payload_str("name").unwrap_or("").trim();
+    let result = request
+        .payload
+        .as_ref()
+        .ok_or_else(|| "A payload is required.".to_owned())
+        .and_then(crate::native::skills::edit_content)
+        .and_then(|content| ctx.services.native.skills.create(name, content));
+    if result.is_ok() {
+        updated(&ctx, crate::MessageType::NATIVE_SKILLS_UPDATED, Some(name));
+    }
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Explicit user action: save a `SKILL.md` of the user's over the exact bytes the editor loaded, and
+/// rename the folder when `newName` differs.
+pub(super) async fn update_skill(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = (|| {
+        let name = request
+            .payload_non_empty_str("name")
+            .ok_or("name is required")?;
+        let base = request
+            .payload_non_empty_str("baseDigest")
+            .ok_or("baseDigest is required")?;
+        let new_name = request.payload_str("newName").map(str::trim);
+        let content = crate::native::skills::edit_content(request.payload.as_ref().unwrap())?;
+        ctx.services
+            .native
+            .skills
+            .update(name, new_name, base, content)
+    })();
+    if result.is_ok() {
+        updated(
+            &ctx,
+            crate::MessageType::NATIVE_SKILLS_UPDATED,
+            request.payload_str("name"),
+        );
+    }
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Explicit user action: delete a skill folder of the user's with all its files.
+pub(super) async fn delete_skill(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = match request.payload_non_empty_str("name") {
+        Some(name) => ctx
+            .services
+            .native
+            .skills
+            .delete(name, request.payload_non_empty_str("baseDigest")),
+        None => Err("name is required".to_owned()),
+    };
+    if result.is_ok() {
+        updated(
+            &ctx,
+            crate::MessageType::NATIVE_SKILLS_UPDATED,
+            request.payload_str("name"),
+        );
+    }
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Explicit user action: the host's folder dialog, then the picked skill folder copied in within the
+/// loader's limits.
+pub(super) async fn import_skill(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let picked = ctx
+        .services
+        .host
+        .pick_files(crate::host::PickMode::Folders, false)
+        .await
+        .map_err(|error| format!("Could not choose a folder: {error}"));
+    let result = picked.and_then(|paths| match paths.first() {
+        Some(path) => ctx
+            .services
+            .native
+            .skills
+            .import(std::path::Path::new(path)),
+        None => Ok(json!({"status":"cancelled"})),
+    });
+    if result.as_ref().is_ok_and(|answer| answer["status"] == "ok") {
+        updated(&ctx, crate::MessageType::NATIVE_SKILLS_UPDATED, None);
+    }
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// One text file of a skill (the user's or a plugin's) for the editor.
+pub(super) async fn get_skill_file(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = match (
+        request.payload_non_empty_str("name"),
+        request.payload_non_empty_str("path"),
+    ) {
+        (Some(name), Some(path)) => ctx.services.native.skills.get_file(name, path),
+        _ => Err("name and path are required".to_owned()),
+    };
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Explicit user action: create, replace or move one file of a skill of the user's.
+pub(super) async fn update_skill_file(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = (|| {
+        let name = request
+            .payload_non_empty_str("name")
+            .ok_or("name is required")?;
+        let path = request
+            .payload_non_empty_str("path")
+            .ok_or("path is required")?;
+        let content = crate::native::skills::edit_file_content(request.payload.as_ref().unwrap())?;
+        ctx.services.native.skills.update_file(
+            name,
+            path,
+            request.payload_non_empty_str("newPath"),
+            content,
+            request.payload_non_empty_str("baseDigest"),
+        )
+    })();
+    if result.is_ok() {
+        updated(
+            &ctx,
+            crate::MessageType::NATIVE_SKILLS_UPDATED,
+            request.payload_str("name"),
+        );
+    }
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Explicit user action: delete one file of a skill of the user's.
+pub(super) async fn delete_skill_file(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = match (
+        request.payload_non_empty_str("name"),
+        request.payload_non_empty_str("path"),
+    ) {
+        (Some(name), Some(path)) => ctx.services.native.skills.delete_file(
+            name,
+            path,
+            request.payload_non_empty_str("baseDigest"),
+        ),
+        _ => Err("name and path are required".to_owned()),
+    };
+    if result.is_ok() {
+        updated(
+            &ctx,
+            crate::MessageType::NATIVE_SKILLS_UPDATED,
+            request.payload_str("name"),
+        );
+    }
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Explicit user action: the host's file dialog, then the picked files copied into one folder of a
+/// skill of the user's. The skill and the folder are checked before the dialog opens.
+pub(super) async fn add_skill_files(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let skills = &ctx.services.native.skills;
+    let result = async {
+        let name = request
+            .payload_non_empty_str("name")
+            .ok_or("name is required")?;
+        let folder = request
+            .payload_non_empty_str("folder")
+            .ok_or("folder is required")?;
+        skills.add_files(name, folder, &[])?;
+        let picked = ctx
+            .services
+            .host
+            .pick_files(crate::host::PickMode::Files, true)
+            .await
+            .map_err(|error| format!("Could not choose files: {error}"))?;
+        if picked.is_empty() {
+            return Ok(json!({"status":"cancelled"}));
+        }
+        let sources = picked
+            .iter()
+            .map(std::path::PathBuf::from)
+            .collect::<Vec<_>>();
+        skills.add_files(name, folder, &sources)
+    }
+    .await;
+    if result.as_ref().is_ok_and(|answer| answer["status"] == "ok") {
+        updated(
+            &ctx,
+            crate::MessageType::NATIVE_SKILLS_UPDATED,
+            request.payload_str("name"),
+        );
+    }
     answer(&ctx, &request, result);
     Ok(())
 }
@@ -479,6 +813,13 @@ pub(super) async fn create_team_template(ctx: Ctx, request: Envelope) -> Handler
         object.remove("id");
     }
     let result = ctx.services.native.save_team_template(&payload);
+    if result.is_ok() {
+        updated(
+            &ctx,
+            crate::MessageType::NATIVE_TEAM_TEMPLATES_UPDATED,
+            None,
+        );
+    }
     answer(&ctx, &request, result);
     Ok(())
 }
@@ -488,6 +829,13 @@ pub(super) async fn update_team_template(ctx: Ctx, request: Envelope) -> Handler
         Some(_) => ctx.services.native.save_team_template(&payload),
         None => Err("id is required".into()),
     };
+    if result.is_ok() {
+        updated(
+            &ctx,
+            crate::MessageType::NATIVE_TEAM_TEMPLATES_UPDATED,
+            None,
+        );
+    }
     answer(&ctx, &request, result);
     Ok(())
 }
@@ -496,6 +844,13 @@ pub(super) async fn delete_team_template(ctx: Ctx, request: Envelope) -> Handler
         Some(id) => ctx.services.native.teams.delete(id),
         None => Err("id is required".into()),
     };
+    if result.is_ok() {
+        updated(
+            &ctx,
+            crate::MessageType::NATIVE_TEAM_TEMPLATES_UPDATED,
+            None,
+        );
+    }
     answer(&ctx, &request, result);
     Ok(())
 }
@@ -2669,5 +3024,279 @@ mod tests {
         )
         .await;
         assert_eq!(refusal(&gone), "This task is no longer running.");
+    }
+
+    fn acked(answers: &[Envelope]) -> Value {
+        let answer = answers
+            .iter()
+            .find(|e| e.kind == "ACK")
+            .unwrap_or_else(|| panic!("no ACK in {answers:?}"));
+        answer.payload.clone().unwrap()
+    }
+
+    fn pushed(rig: &TestRig, kind: MessageType) -> Vec<Value> {
+        rig.sink
+            .broadcasts()
+            .into_iter()
+            .filter(|e| e.kind == kind.as_str())
+            .map(|e| e.payload.unwrap_or(Value::Null))
+            .collect()
+    }
+
+    /// The editors' messages are routed; every write tells each window and paired device, and a
+    /// refusal or a cancelled dialog tells nobody.
+    #[tokio::test]
+    async fn the_agent_and_skill_editors_write_through_the_router_and_push_each_change() {
+        use crate::host::PickMode;
+        use crate::testing::HostCall;
+        let rig = TestRig::new();
+        let router = rig.router();
+        for kind in [
+            MessageType::GET_NATIVE_AGENT,
+            MessageType::CREATE_NATIVE_AGENT,
+            MessageType::UPDATE_NATIVE_AGENT,
+            MessageType::DELETE_NATIVE_AGENT,
+            MessageType::IMPORT_NATIVE_AGENT,
+            MessageType::GET_NATIVE_TOOLS,
+            MessageType::GET_NATIVE_SKILL,
+            MessageType::CREATE_NATIVE_SKILL,
+            MessageType::UPDATE_NATIVE_SKILL,
+            MessageType::DELETE_NATIVE_SKILL,
+            MessageType::IMPORT_NATIVE_SKILL,
+            MessageType::GET_NATIVE_SKILL_FILE,
+            MessageType::UPDATE_NATIVE_SKILL_FILE,
+            MessageType::DELETE_NATIVE_SKILL_FILE,
+            MessageType::ADD_NATIVE_SKILL_FILES,
+        ] {
+            assert!(router.is_registered(kind), "{kind}");
+        }
+        for push in [
+            MessageType::NATIVE_AGENTS_UPDATED,
+            MessageType::NATIVE_SKILLS_UPDATED,
+            MessageType::NATIVE_TEAM_TEMPLATES_UPDATED,
+        ] {
+            assert!(!router.is_registered(push), "{push} is only pushed");
+        }
+
+        // An agent: a refusal pushes nothing, a create does.
+        let refused = request(
+            &rig,
+            MessageType::CREATE_NATIVE_AGENT,
+            json!({"name":"postgis","description":"","instructions":"Index it."}),
+        )
+        .await;
+        assert!(refusal(&refused).starts_with("[field description] "));
+        assert!(pushed(&rig, MessageType::NATIVE_AGENTS_UPDATED).is_empty());
+        let created = acked(
+            &request(
+                &rig,
+                MessageType::CREATE_NATIVE_AGENT,
+                json!({"name":"postgis","description":"Writes SQL","instructions":"Index it.","color":"blue","icon":"database"}),
+            )
+            .await,
+        );
+        assert_eq!(created["agent"]["color"], "blue");
+        assert_eq!(
+            pushed(&rig, MessageType::NATIVE_AGENTS_UPDATED),
+            [json!({"name":"postgis"})]
+        );
+        let detail = acked(
+            &request(
+                &rig,
+                MessageType::GET_NATIVE_AGENT,
+                json!({"name":"postgis"}),
+            )
+            .await,
+        );
+        assert_eq!(detail["sha256"], created["agent"]["sha256"]);
+
+        // A team that names it, then a rename that renames it there: both lists are pushed.
+        let team = acked(
+            &request(
+                &rig,
+                MessageType::CREATE_NATIVE_TEAM_TEMPLATE,
+                json!({"name":"GIS","agents":["postgis"],"color":"green","icon":"globe"}),
+            )
+            .await,
+        );
+        assert_eq!(team["template"]["icon"], "globe");
+        assert_eq!(
+            pushed(&rig, MessageType::NATIVE_TEAM_TEMPLATES_UPDATED).len(),
+            1
+        );
+        let renamed = acked(
+            &request(
+                &rig,
+                MessageType::UPDATE_NATIVE_AGENT,
+                json!({"name":"postgis","newName":"spatial-sql","baseDigest":detail["sha256"],"description":"Writes SQL","instructions":"Index it."}),
+            )
+            .await,
+        );
+        assert_eq!(
+            renamed["renamed"],
+            json!({"from":"postgis","to":"spatial-sql"})
+        );
+        assert_eq!(renamed["teams"][0]["name"], "GIS");
+        assert_eq!(pushed(&rig, MessageType::NATIVE_AGENTS_UPDATED).len(), 2);
+        assert_eq!(
+            pushed(&rig, MessageType::NATIVE_TEAM_TEMPLATES_UPDATED).len(),
+            2
+        );
+        let stale = request(
+            &rig,
+            MessageType::UPDATE_NATIVE_AGENT,
+            json!({"name":"spatial-sql","baseDigest":detail["sha256"],"description":"d","instructions":"x"}),
+        )
+        .await;
+        assert!(refusal(&stale).contains("changed outside the app"));
+        acked(
+            &request(
+                &rig,
+                MessageType::SET_NATIVE_AGENT_ENABLED,
+                json!({"name":"spatial-sql","enabled":false}),
+            )
+            .await,
+        );
+        assert_eq!(pushed(&rig, MessageType::NATIVE_AGENTS_UPDATED).len(), 3);
+
+        // Import through the Host's file dialog: cancelled, then picked.
+        rig.host.set_picked(vec![]);
+        let cancelled = acked(&request(&rig, MessageType::IMPORT_NATIVE_AGENT, json!({})).await);
+        assert_eq!(cancelled["status"], "cancelled");
+        assert!(rig
+            .host
+            .calls()
+            .contains(&HostCall::PickFiles(PickMode::Files, false)));
+        let downloads = tempfile::tempdir().unwrap();
+        let file = downloads.path().join("reviewer.md");
+        std::fs::write(&file, "---\ndescription: Reviews\n---\nReview it.\n").unwrap();
+        rig.host.set_picked(vec![file.display().to_string()]);
+        let imported = acked(&request(&rig, MessageType::IMPORT_NATIVE_AGENT, json!({})).await);
+        assert_eq!(imported["status"], "ok");
+        assert_eq!(imported["agent"]["name"], "reviewer");
+        assert_eq!(pushed(&rig, MessageType::NATIVE_AGENTS_UPDATED).len(), 4);
+        let deleted = acked(
+            &request(
+                &rig,
+                MessageType::DELETE_NATIVE_AGENT,
+                json!({"name":"spatial-sql"}),
+            )
+            .await,
+        );
+        assert_eq!(deleted["teams"][0]["name"], "GIS");
+        assert_eq!(pushed(&rig, MessageType::NATIVE_AGENTS_UPDATED).len(), 5);
+        let tools = acked(&request(&rig, MessageType::GET_NATIVE_TOOLS, json!({})).await);
+        assert!(tools["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tool| tool["name"] == "read_file"));
+
+        // A skill and its files.
+        let skill = acked(
+            &request(
+                &rig,
+                MessageType::CREATE_NATIVE_SKILL,
+                json!({"name":"tidy","description":"Tidies","instructions":"Tidy it."}),
+            )
+            .await,
+        );
+        assert_eq!(skill["skill"]["source"], "user");
+        let file = acked(
+            &request(
+                &rig,
+                MessageType::UPDATE_NATIVE_SKILL_FILE,
+                json!({"name":"tidy","path":"references/api.md","content":"API"}),
+            )
+            .await,
+        );
+        assert_eq!(file["file"]["path"], "references/api.md");
+        let read = acked(
+            &request(
+                &rig,
+                MessageType::GET_NATIVE_SKILL_FILE,
+                json!({"name":"tidy","path":"references/api.md"}),
+            )
+            .await,
+        );
+        assert_eq!(read["content"], "API");
+        let outside = request(
+            &rig,
+            MessageType::UPDATE_NATIVE_SKILL_FILE,
+            json!({"name":"tidy","path":"../escape.md","content":"x"}),
+        )
+        .await;
+        assert!(refusal(&outside).starts_with("[field path] "));
+        // A folder outside the bundle is refused before the dialog opens.
+        let calls = rig.host.calls().len();
+        let refused = request(
+            &rig,
+            MessageType::ADD_NATIVE_SKILL_FILES,
+            json!({"name":"tidy","folder":"elsewhere"}),
+        )
+        .await;
+        assert!(refusal(&refused).starts_with("[field path] "));
+        assert_eq!(rig.host.calls().len(), calls);
+        let notes = downloads.path().join("notes.md");
+        std::fs::write(&notes, "notes").unwrap();
+        rig.host.set_picked(vec![notes.display().to_string()]);
+        let added = acked(
+            &request(
+                &rig,
+                MessageType::ADD_NATIVE_SKILL_FILES,
+                json!({"name":"tidy","folder":"references"}),
+            )
+            .await,
+        );
+        assert_eq!(added["added"], json!(["references/notes.md"]));
+        assert!(rig
+            .host
+            .calls()
+            .contains(&HostCall::PickFiles(PickMode::Files, true)));
+        acked(
+            &request(
+                &rig,
+                MessageType::DELETE_NATIVE_SKILL_FILE,
+                json!({"name":"tidy","path":"references/notes.md"}),
+            )
+            .await,
+        );
+        let base =
+            acked(&request(&rig, MessageType::GET_NATIVE_SKILL, json!({"name":"tidy"})).await)
+                ["sha256"]
+                .clone();
+        let renamed = acked(
+            &request(
+                &rig,
+                MessageType::UPDATE_NATIVE_SKILL,
+                json!({"name":"tidy","newName":"neat","baseDigest":base,"description":"Tidies","instructions":"Tidy it."}),
+            )
+            .await,
+        );
+        assert_eq!(renamed["renamed"], json!({"from":"tidy","to":"neat"}));
+        let folder = downloads.path().join("release");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("SKILL.md"),
+            "---\nname: release\ndescription: Releases\n---\nShip it.\n",
+        )
+        .unwrap();
+        rig.host.set_picked(vec![folder.display().to_string()]);
+        let imported = acked(&request(&rig, MessageType::IMPORT_NATIVE_SKILL, json!({})).await);
+        assert_eq!(imported["skill"]["name"], "release");
+        assert!(rig
+            .host
+            .calls()
+            .contains(&HostCall::PickFiles(PickMode::Folders, false)));
+        acked(
+            &request(
+                &rig,
+                MessageType::DELETE_NATIVE_SKILL,
+                json!({"name":"neat"}),
+            )
+            .await,
+        );
+        // Create, file, add, delete file, rename, import and delete: seven writes, seven pushes.
+        assert_eq!(pushed(&rig, MessageType::NATIVE_SKILLS_UPDATED).len(), 7);
     }
 }

@@ -1,3 +1,4 @@
+import type { IdentityColor, IdentityIcon } from './identity';
 import type { NativeTaskPlan } from './native-delegation';
 
 /**
@@ -13,6 +14,12 @@ export interface NativeTeamTemplate {
   maxParallel?: number;
   /** In the shape of `propose_task_plan`, with no step locked. */
   plan?: NativeTaskPlan;
+  /**
+   * One of `IDENTITY_COLORS` / `IDENTITY_ICONS`, or absent. A save names only those (send `null` for
+   * none); a value the app does not know in the file is dropped when it is read.
+   */
+  color?: IdentityColor;
+  icon?: IdentityIcon;
   createdAt: string | null;
   updatedAt: string | null;
 }
@@ -39,6 +46,9 @@ export interface NativeTeamRecord {
   unavailable: string[];
   maxParallel?: number;
   plan?: NativeTaskPlan;
+  /** The look the template had then, so the chip on a sent message keeps it. */
+  color?: IdentityColor;
+  icon?: IdentityIcon;
 }
 
 /**

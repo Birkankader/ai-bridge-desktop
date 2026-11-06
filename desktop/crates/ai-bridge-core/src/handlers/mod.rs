@@ -171,11 +171,32 @@ pub fn register_all(router: &mut Router) {
             MessageType::SET_NATIVE_AGENT_ENABLED,
             native::set_agent_enabled,
         )
+        .register(MessageType::GET_NATIVE_AGENT, native::get_agent)
+        .register(MessageType::CREATE_NATIVE_AGENT, native::create_agent)
+        .register(MessageType::UPDATE_NATIVE_AGENT, native::update_agent)
+        .register(MessageType::DELETE_NATIVE_AGENT, native::delete_agent)
+        .register(MessageType::IMPORT_NATIVE_AGENT, native::import_agent)
+        .register(MessageType::GET_NATIVE_TOOLS, native::get_tools)
         .register(MessageType::GET_NATIVE_SKILLS, native::get_skills)
         .register(
             MessageType::SET_NATIVE_SKILL_ENABLED,
             native::set_skill_enabled,
         )
+        .register(MessageType::GET_NATIVE_SKILL, native::get_skill)
+        .register(MessageType::CREATE_NATIVE_SKILL, native::create_skill)
+        .register(MessageType::UPDATE_NATIVE_SKILL, native::update_skill)
+        .register(MessageType::DELETE_NATIVE_SKILL, native::delete_skill)
+        .register(MessageType::IMPORT_NATIVE_SKILL, native::import_skill)
+        .register(MessageType::GET_NATIVE_SKILL_FILE, native::get_skill_file)
+        .register(
+            MessageType::UPDATE_NATIVE_SKILL_FILE,
+            native::update_skill_file,
+        )
+        .register(
+            MessageType::DELETE_NATIVE_SKILL_FILE,
+            native::delete_skill_file,
+        )
+        .register(MessageType::ADD_NATIVE_SKILL_FILES, native::add_skill_files)
         .register(MessageType::GET_NATIVE_HOOKS, native::get_hooks)
         .register(MessageType::ADD_NATIVE_HOOK, native::add_hook)
         .register(MessageType::DELETE_NATIVE_HOOK, native::delete_hook)

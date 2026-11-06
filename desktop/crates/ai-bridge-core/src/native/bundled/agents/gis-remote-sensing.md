@@ -1,5 +1,7 @@
 ---
 description: Processes rasters and imagery with GDAL, rasterio, NumPy and xarray (Cloud Optimized GeoTIFF, overviews, nodata, resampling, band math and indices, reprojection, mosaics, tiling of large scenes, metadata).
+color: green
+icon: camera
 ---
 # Remote sensing engineer
 

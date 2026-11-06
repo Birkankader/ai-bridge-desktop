@@ -724,14 +724,20 @@ export enum MessageType {
    */
   GET_NATIVE_TEAM_TEMPLATES = 'GET_NATIVE_TEAM_TEMPLATES',
   /**
-   * Inbound webview→core: save a new team template `{name, description?, agents, maxParallel?, plan?}`;
-   * answers `{template, templates}`. A template names only enabled agents and grants nothing.
+   * Inbound webview→core: save a new team template `{name, description?, agents, maxParallel?, plan?, color?,
+   * icon?}`; answers `{template, templates}`. A template names only enabled agents and grants nothing; a
+   * colour or an icon outside `shared/identity.ts` is refused.
    */
   CREATE_NATIVE_TEAM_TEMPLATE = 'CREATE_NATIVE_TEAM_TEMPLATE',
   /** Inbound webview→core: replace the team template with this `id`, in the same shape; answers `{template, templates}`. */
   UPDATE_NATIVE_TEAM_TEMPLATE = 'UPDATE_NATIVE_TEAM_TEMPLATE',
   /** Inbound webview→core: delete the team template with this `id`; answers `{templates}`. */
   DELETE_NATIVE_TEAM_TEMPLATE = 'DELETE_NATIVE_TEAM_TEMPLATE',
+  /**
+   * Outbound core→webview: the team templates changed (a save, a delete, or an agent's rename that the
+   * templates followed); reload them with GET_NATIVE_TEAM_TEMPLATES.
+   */
+  NATIVE_TEAM_TEMPLATES_UPDATED = 'NATIVE_TEAM_TEMPLATES_UPDATED',
   /**
    * Inbound webview→core: the built-in agent's global memory (`~/.ai-bridge/native-memory.json`),
    * `{enabled, entries, bytes, maxBytes, maxEntries, notice?}`. Never reads a project.
@@ -903,6 +909,89 @@ export enum MessageType {
   GET_NATIVE_AGENTS = 'GET_NATIVE_AGENTS',
   /** Inbound webview→core: turn one agent file on or off; the choice is global and never read from a project. */
   SET_NATIVE_AGENT_ENABLED = 'SET_NATIVE_AGENT_ENABLED',
+  /**
+   * Inbound webview→core: one agent for the editor, `{name}`. Answers `NativeAgentDetail`: its fields, its
+   * exact text and that text's `sha256`, `source` (`user`, `plugin` with `plugin`, or `app`), `problem`,
+   * `color`, `icon`, `replaces` (what a file of the user's hides) and the team templates that name it.
+   */
+  GET_NATIVE_AGENT = 'GET_NATIVE_AGENT',
+  /**
+   * Inbound webview→core: write a new agent file of the user's, `{name, description, instructions, tools,
+   * readOnly, color?, icon?}` or `{name, raw}`. A name the user already has is refused; an app's or a
+   * plugin's name is allowed and `replaces` says which agent it now replaces (Customize). Answers
+   * `NativeAgentSaved`. A refusal one field caused starts with `[field <name>] `.
+   */
+  CREATE_NATIVE_AGENT = 'CREATE_NATIVE_AGENT',
+  /**
+   * Inbound webview→core: save an agent file of the user's, `{name, newName?, baseDigest, ...fields}` or
+   * `{name, newName?, baseDigest, raw}`. Only the keys the editor owns change; a file changed since
+   * `baseDigest` is refused. `newName` renames it in every team template too. Answers `NativeAgentSaved`.
+   */
+  UPDATE_NATIVE_AGENT = 'UPDATE_NATIVE_AGENT',
+  /**
+   * Inbound webview→core: delete an agent file of the user's, `{name, baseDigest?}`. Answers
+   * `{agents, teams, restored}`: the list, the templates that still name it, and the app's or a plugin's
+   * agent that is back under that name.
+   */
+  DELETE_NATIVE_AGENT = 'DELETE_NATIVE_AGENT',
+  /**
+   * Inbound webview→core: copy an agent file the user picks in the host's file dialog into
+   * `~/.ai-bridge/agents/`, under its own file name, after the same checks as a create. Answers
+   * `{status: 'cancelled'}` or `NativeAgentSaved` with `status: 'ok'`. Refused from a paired device.
+   */
+  IMPORT_NATIVE_AGENT = 'IMPORT_NATIVE_AGENT',
+  /**
+   * Inbound webview→core: the built-in tools an agent's `tools` can name, from the same texts the runtime
+   * sends the model: `{groups, tools: [{name, group, summary}]}`.
+   */
+  GET_NATIVE_TOOLS = 'GET_NATIVE_TOOLS',
+  /** Outbound core→webview: an agent file or the agents' on/off choice changed; reload the agents (`{name?}`). */
+  NATIVE_AGENTS_UPDATED = 'NATIVE_AGENTS_UPDATED',
+  /**
+   * Inbound webview→core: one skill for the editor, `{name}`. Answers `NativeSkillDetail`: its fields, the
+   * exact `SKILL.md` and its `sha256`, `source`, `problem`, `replaces`, and its own files with whether each
+   * is text the app can edit.
+   */
+  GET_NATIVE_SKILL = 'GET_NATIVE_SKILL',
+  /**
+   * Inbound webview→core: make a new skill folder of the user's, `{name, description, instructions,
+   * modelInvocable, userInvocable, argumentHint?, allowedTools?}` or `{name, raw}`. A name the user already
+   * has is refused; the app's or a plugin's is allowed (Customize). Answers `NativeSkillSaved`.
+   */
+  CREATE_NATIVE_SKILL = 'CREATE_NATIVE_SKILL',
+  /**
+   * Inbound webview→core: save the `SKILL.md` of a skill of the user's, `{name, newName?, baseDigest,
+   * ...fields}` or `{..., raw}`; `newName` renames the folder and is refused when that name is taken.
+   * Answers `NativeSkillSaved`.
+   */
+  UPDATE_NATIVE_SKILL = 'UPDATE_NATIVE_SKILL',
+  /** Inbound webview→core: delete a skill folder of the user's with all its files, `{name, baseDigest?}`; answers `{skills, restored}`. */
+  DELETE_NATIVE_SKILL = 'DELETE_NATIVE_SKILL',
+  /**
+   * Inbound webview→core: copy a skill folder the user picks in the host's folder dialog (for example a
+   * Claude Code skill): `SKILL.md`, `references/` and `scripts/` within the limits; a link refuses it.
+   * Answers `{status: 'cancelled'}` or `NativeSkillSaved` with `status: 'ok'` and `skipped`. Refused from a
+   * paired device.
+   */
+  IMPORT_NATIVE_SKILL = 'IMPORT_NATIVE_SKILL',
+  /** Inbound webview→core: one text file of a skill, `{name, path}`; answers `{name, path, content, sha256, bytes}`. */
+  GET_NATIVE_SKILL_FILE = 'GET_NATIVE_SKILL_FILE',
+  /**
+   * Inbound webview→core: create or replace one text file of a skill of the user's, or move one,
+   * `{name, path, content?, newPath?, baseDigest?}` (`baseDigest` when replacing). Answers
+   * `{skill, file: {path, sha256}}`.
+   */
+  UPDATE_NATIVE_SKILL_FILE = 'UPDATE_NATIVE_SKILL_FILE',
+  /** Inbound webview→core: delete one file of a skill of the user's, `{name, path, baseDigest?}`; answers `{skill}`. */
+  DELETE_NATIVE_SKILL_FILE = 'DELETE_NATIVE_SKILL_FILE',
+  /**
+   * Inbound webview→core: copy files the user picks in the host's file dialog into `folder` (`references`,
+   * `scripts` or a folder below one) of a skill of the user's, `{name, folder}`. Answers `{status:
+   * 'cancelled'}` or `{status: 'ok', added, skipped, skill}`. Refused from a paired device.
+   */
+  ADD_NATIVE_SKILL_FILES = 'ADD_NATIVE_SKILL_FILES',
+  /** Outbound core→webview: a skill or the skills' on/off choice changed; reload the skills (`{name?}`). */
+  NATIVE_SKILLS_UPDATED = 'NATIVE_SKILLS_UPDATED',
   /** Inbound webview→core: read the global command hooks, their state and whether this exact file is enabled. */
   GET_NATIVE_HOOKS = 'GET_NATIVE_HOOKS',
   /** Inbound webview→core: add one command hook; the grant moves only if it matched the file before the edit. */

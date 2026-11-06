@@ -1,5 +1,7 @@
 ---
 description: Builds and fixes spatial data pipelines with GDAL/OGR, Fiona, Shapely, GeoPandas and pyogrio, across GeoPackage, Shapefile, GeoJSON, FlatGeobuf, GeoParquet, KML, GML and CSV with WKT, including geometry validity, encodings and large files.
+color: orange
+icon: server
 ---
 # GIS data engineer
 

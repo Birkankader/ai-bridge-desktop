@@ -745,6 +745,9 @@ const REFUSED: &[(&[MessageType], &str, &str)] = &[
             MessageType::EXPORT_NATIVE_CHAT,
             MessageType::IMPORT_NATIVE_CHAT,
             MessageType::INSTALL_NATIVE_PLUGIN,
+            MessageType::IMPORT_NATIVE_AGENT,
+            MessageType::IMPORT_NATIVE_SKILL,
+            MessageType::ADD_NATIVE_SKILL_FILES,
         ],
         "dialog",
         "This opens a dialog on the computer running AI Bridge, so it is refused from a paired device.",
@@ -1097,6 +1100,39 @@ mod tests {
         assert_eq!(refusal("OPEN_SESSION").unwrap().0, "desktop");
         assert_eq!(refusal("UPDATE_REMOTE_ACCESS").unwrap().0, "manage");
         assert!(refusal("NOT_A_TYPE").is_none());
+    }
+
+    /// The agent and skill editors write without a dialog, so a paired device may use them; the
+    /// three that open the computer's file dialog are refused.
+    #[test]
+    fn the_editors_work_from_a_device_except_their_file_dialogs() {
+        for kind in [
+            MessageType::IMPORT_NATIVE_AGENT,
+            MessageType::IMPORT_NATIVE_SKILL,
+            MessageType::ADD_NATIVE_SKILL_FILES,
+        ] {
+            assert_eq!(
+                refusal(kind.as_str()).map(|(code, _)| code),
+                Some("dialog"),
+                "{kind}"
+            );
+        }
+        for kind in [
+            MessageType::GET_NATIVE_AGENT,
+            MessageType::CREATE_NATIVE_AGENT,
+            MessageType::UPDATE_NATIVE_AGENT,
+            MessageType::DELETE_NATIVE_AGENT,
+            MessageType::GET_NATIVE_TOOLS,
+            MessageType::GET_NATIVE_SKILL,
+            MessageType::CREATE_NATIVE_SKILL,
+            MessageType::UPDATE_NATIVE_SKILL,
+            MessageType::DELETE_NATIVE_SKILL,
+            MessageType::GET_NATIVE_SKILL_FILE,
+            MessageType::UPDATE_NATIVE_SKILL_FILE,
+            MessageType::DELETE_NATIVE_SKILL_FILE,
+        ] {
+            assert!(refusal(kind.as_str()).is_none(), "{kind}");
+        }
     }
 
     /// A handler that reaches the host from a message would open something on the desktop unseen

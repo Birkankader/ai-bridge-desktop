@@ -1,5 +1,7 @@
 ---
 description: Writes and fixes QGIS plugins and Processing algorithms in PyQGIS (metadata.txt, resources, QgsTask threading, Processing providers, layer and CRS handling) for the QGIS version the project targets.
+color: yellow
+icon: puzzle
 ---
 # QGIS plugin developer
 

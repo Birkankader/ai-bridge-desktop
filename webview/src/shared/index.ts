@@ -27,6 +27,7 @@ export * from './native-turn-trace';
 export * from './native-mcp';
 export * from './native-delegation';
 export * from './native-teams';
+export * from './identity';
 export * from './native-memory';
 export * from './native-user-content';
 export * from './child-sessions';

@@ -8,9 +8,14 @@
 //! A file that cannot be read means no templates and a notice, and it is never rewritten until the
 //! user saves a template; that save keeps the unreadable bytes beside it as
 //! `native-team-templates.json.bad`.
+//!
+//! `color` and `icon` give a team its look, from the lists in `identity`. A save refuses a value the
+//! app does not know; one already in the file is dropped on read, never a reason the file is broken.
+use super::identity;
 use super::task_plan::{self, Plan, Rules};
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 const FILE: &str = "native-team-templates.json";
 const SCHEMA_VERSION: u64 = 1;
@@ -27,6 +32,15 @@ const NOT_VALID: &str = "The team templates are not valid, so none are offered. 
 
 pub struct Teams {
     file: PathBuf,
+    /// Every write of the file: a save, a delete and an agent's rename.
+    gate: Mutex<()>,
+}
+
+/// What renaming an agent did to the templates: the file's bytes before, for [`Teams::put_back`],
+/// and the templates that changed (`id`, `name`).
+pub struct Renamed {
+    pub before: Vec<u8>,
+    pub templates: Vec<Value>,
 }
 
 /// Why the file gave no templates: it is not there, or it is there and this version cannot use it.
@@ -148,14 +162,112 @@ fn stored(value: &Value) -> Result<Value, String> {
     if let Some(plan) = plan {
         template["plan"] = json!(plan);
     }
+    // A look the app does not know is dropped, never a reason the file cannot be used.
+    if let Some(color) = object
+        .get("color")
+        .and_then(Value::as_str)
+        .and_then(identity::color)
+    {
+        template["color"] = json!(color);
+    }
+    if let Some(icon) = object
+        .get("icon")
+        .and_then(Value::as_str)
+        .and_then(identity::icon)
+    {
+        template["icon"] = json!(icon);
+    }
     Ok(template)
+}
+
+/// Whether a template names this agent, in its list or on a step of its plan.
+fn names_agent(template: &Value, agent: &str) -> bool {
+    template["agents"]
+        .as_array()
+        .is_some_and(|agents| agents.iter().any(|known| known == agent))
+        || template["plan"]["steps"]
+            .as_array()
+            .is_some_and(|steps| steps.iter().any(|step| step["agent"] == agent))
 }
 
 impl Teams {
     pub fn new(paths: &crate::Paths) -> Self {
         Self {
             file: paths.data_dir().join(FILE),
+            gate: Mutex::new(()),
         }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, ()> {
+        self.gate
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// The templates that name this agent (`id`, `name`). None when the file cannot be read.
+    pub fn naming(&self, agent: &str) -> Vec<Value> {
+        match self.load() {
+            Loaded::Templates(templates) => templates
+                .iter()
+                .filter(|template| names_agent(template, agent))
+                .map(|template| json!({"id":template["id"],"name":template["name"]}))
+                .collect(),
+            Loaded::Broken(_) => vec![],
+        }
+    }
+
+    /// The agent `old` is now called `new`: every template that names it, in its list or on a step,
+    /// names the new name. `None` when no template named it, or when the file cannot be read, which
+    /// is never rewritten here.
+    pub fn rename_agent(&self, old: &str, new: &str) -> Result<Option<Renamed>, String> {
+        let _guard = self.lock();
+        let Loaded::Templates(mut templates) = self.load() else {
+            return Ok(None);
+        };
+        let now = crate::time::iso_now();
+        let mut changed = Vec::new();
+        for template in &mut templates {
+            if !names_agent(template, old) {
+                continue;
+            }
+            let mut agents = Vec::<Value>::new();
+            for agent in template["agents"].as_array().cloned().unwrap_or_default() {
+                let agent = if agent == old { json!(new) } else { agent };
+                if !agents.contains(&agent) {
+                    agents.push(agent);
+                }
+            }
+            template["agents"] = json!(agents);
+            // `get_mut`, not `[]`: indexing to write would add a `plan` to a template that has none.
+            if let Some(steps) = template
+                .get_mut("plan")
+                .and_then(|plan| plan.get_mut("steps"))
+                .and_then(Value::as_array_mut)
+            {
+                for step in steps.iter_mut().filter(|step| step["agent"] == old) {
+                    step["agent"] = json!(new);
+                }
+            }
+            template["updatedAt"] = json!(now);
+            changed.push(json!({"id":template["id"],"name":template["name"]}));
+        }
+        if changed.is_empty() {
+            return Ok(None);
+        }
+        let before = std::fs::read(&self.file)
+            .map_err(|_| "The team templates could not be read again.".to_owned())?;
+        self.write(&templates)?;
+        Ok(Some(Renamed {
+            before,
+            templates: changed,
+        }))
+    }
+
+    /// Writes back the bytes [`Teams::rename_agent`] replaced, when a rename has to be undone.
+    pub fn put_back(&self, before: &[u8]) -> Result<(), String> {
+        let _guard = self.lock();
+        crate::settings::atomic_json::atomic_write_bytes(&self.file, before, false)
+            .map_err(|_| "Team templates could not be saved.".to_owned())
     }
 
     fn load(&self) -> Loaded {
@@ -228,11 +340,14 @@ impl Teams {
     /// The user's save of one template, new when `id` is absent. `rules` holds the agents that are
     /// enabled now: a template names only those, and its skeleton passes the plan's own checks.
     pub fn save(&self, payload: &Value, rules: &Rules) -> Result<Value, String> {
+        let _guard = self.lock();
         let object = payload
             .as_object()
             .ok_or("A team template must be an object.")?;
         let name = text(object, "name", MAX_NAME, true)?;
         let description = text(object, "description", MAX_DESCRIPTION, false)?;
+        let color = identity::requested(object.get("color"), "color")?;
+        let icon = identity::requested(object.get("icon"), "icon")?;
         let agents = agent_names(object)?;
         for agent in &agents {
             if !rules.agents.iter().any(|(known, _)| known == agent) {
@@ -298,6 +413,12 @@ impl Teams {
         if let Some(plan) = plan {
             template["plan"] = json!(plan);
         }
+        if let Some(color) = color {
+            template["color"] = json!(color);
+        }
+        if let Some(icon) = icon {
+            template["icon"] = json!(icon);
+        }
         match at {
             Some(at) => templates[at] = template.clone(),
             None => templates.push(template.clone()),
@@ -307,6 +428,7 @@ impl Teams {
     }
 
     pub fn delete(&self, id: &str) -> Result<Value, String> {
+        let _guard = self.lock();
         let mut templates = match self.load() {
             Loaded::Templates(templates) => templates,
             Loaded::Broken(notice) => return Err(notice),
@@ -350,6 +472,12 @@ impl Teams {
         }
         if !template["plan"].is_null() {
             team["plan"] = template["plan"].clone();
+        }
+        // The look it had, so the chip on a sent message keeps it after the template changes.
+        for key in ["color", "icon"] {
+            if template[key].is_string() {
+                team[key] = template[key].clone();
+            }
         }
         Ok(team)
     }
@@ -620,5 +748,134 @@ mod tests {
             .resolve("gone", &now)
             .unwrap_err()
             .contains("no longer exists"));
+    }
+
+    #[test]
+    fn a_template_keeps_a_known_look_refuses_an_unknown_one_and_drops_one_it_reads() {
+        let home = tempfile::tempdir().unwrap();
+        let teams = teams(home.path());
+        let saved = teams
+            .save(
+                &json!({"name":"Look","agents":["postgis"],"color":"green","icon":"globe"}),
+                &rules(),
+            )
+            .unwrap();
+        assert_eq!(saved["template"]["color"], "green");
+        assert_eq!(saved["template"]["icon"], "globe");
+        let id = saved["template"]["id"].as_str().unwrap().to_owned();
+        let team = teams.resolve(&id, &rules()).unwrap();
+        assert_eq!(
+            (team["color"].as_str(), team["icon"].as_str()),
+            (Some("green"), Some("globe"))
+        );
+
+        // A save names only what the app knows.
+        let wrong = teams
+            .save(&json!({"name":"Other","color":"teal"}), &rules())
+            .unwrap_err();
+        assert!(wrong.contains("teal"), "{wrong}");
+        assert!(teams
+            .save(&json!({"name":"Other","icon":"unicorn"}), &rules())
+            .is_err());
+        // null means none.
+        let plain = teams
+            .save(
+                &json!({"id":id,"name":"Look","agents":["postgis"],"color":null}),
+                &rules(),
+            )
+            .unwrap();
+        assert!(plain["template"].get("color").is_none());
+        assert!(plain["template"].get("icon").is_none());
+
+        // A look written by something else that the app does not know is dropped, and the template
+        // is still offered.
+        let file = crate::Paths::new(home.path()).data_dir().join(FILE);
+        let mut document: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        document["templates"][0]["color"] = json!("teal");
+        document["templates"][0]["icon"] = json!("map");
+        std::fs::write(&file, serde_json::to_vec(&document).unwrap()).unwrap();
+        let view = teams.view();
+        assert_eq!(view["templates"].as_array().unwrap().len(), 1);
+        assert!(view["templates"][0].get("color").is_none());
+        assert_eq!(view["templates"][0]["icon"], "map");
+        let team = teams.resolve(&id, &rules()).unwrap();
+        assert!(team.get("color").is_none());
+        assert_eq!(team["icon"], "map");
+    }
+
+    #[test]
+    fn renaming_an_agent_renames_it_in_every_template_and_can_be_put_back() {
+        let home = tempfile::tempdir().unwrap();
+        let teams = teams(home.path());
+        assert!(teams
+            .rename_agent("postgis", "spatial-sql")
+            .unwrap()
+            .is_none());
+        let both = teams
+            .save(
+                &json!({"name":"GIS review","agents":["postgis","crs-reviewer"],"plan":plan_skeleton()}),
+                &rules(),
+            )
+            .unwrap();
+        let rules_with_new = Rules {
+            agents: vec![("crs-reviewer".into(), true), ("spatial-sql".into(), false)],
+            ..rules()
+        };
+        teams
+            .save(&json!({"name":"Other","agents":["crs-reviewer"]}), &rules())
+            .unwrap();
+        let planless = teams
+            .save(&json!({"name":"No plan","agents":["postgis"]}), &rules())
+            .unwrap();
+        let file = crate::Paths::new(home.path()).data_dir().join(FILE);
+        let naming = vec![
+            json!({"id":both["template"]["id"],"name":"GIS review"}),
+            json!({"id":planless["template"]["id"],"name":"No plan"}),
+        ];
+        assert_eq!(teams.naming("postgis"), naming);
+        let before = std::fs::read(&file).unwrap();
+
+        let renamed = teams
+            .rename_agent("postgis", "spatial-sql")
+            .unwrap()
+            .unwrap();
+        assert_eq!(renamed.before, before);
+        assert_eq!(renamed.templates, naming);
+        let view = teams.view();
+        assert!(view.get("notice").is_none(), "{view}");
+        let template = &view["templates"][0];
+        assert_eq!(template["agents"], json!(["spatial-sql", "crs-reviewer"]));
+        assert_eq!(template["plan"]["steps"][1]["agent"], "spatial-sql");
+        assert_eq!(view["templates"][1]["agents"], json!(["crs-reviewer"]));
+        // A template without a plan gets none.
+        assert_eq!(view["templates"][2]["agents"], json!(["spatial-sql"]));
+        assert!(view["templates"][2].get("plan").is_none());
+        assert!(teams.naming("postgis").is_empty());
+        // The renamed template still resolves with the new name enabled.
+        let id = template["id"].as_str().unwrap();
+        assert_eq!(
+            teams.resolve(id, &rules_with_new).unwrap()["unavailable"],
+            json!([])
+        );
+
+        teams.put_back(&renamed.before).unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+
+        // Renaming onto a name the template already has keeps one.
+        let merged = teams
+            .rename_agent("postgis", "crs-reviewer")
+            .unwrap()
+            .unwrap();
+        assert_eq!(merged.templates.len(), 2);
+        assert_eq!(
+            teams.view()["templates"][0]["agents"],
+            json!(["crs-reviewer"])
+        );
+
+        // A file that cannot be read is never rewritten.
+        std::fs::write(&file, b"{broken").unwrap();
+        assert!(teams.rename_agent("crs-reviewer", "x").unwrap().is_none());
+        assert!(teams.naming("crs-reviewer").is_empty());
+        assert_eq!(std::fs::read(&file).unwrap(), b"{broken");
     }
 }

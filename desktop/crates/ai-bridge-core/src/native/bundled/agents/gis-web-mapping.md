@@ -1,5 +1,7 @@
 ---
 description: Builds and debugs web map clients (OpenLayers, MapLibre GL JS, Leaflet, CesiumJS) and the services behind them (WMS, WMTS, WFS, OGC API Features, GeoServer, MapServer, MVT and PMTiles vector tiles), including tile matrix sets and large-layer performance.
+color: cyan
+icon: globe
 ---
 # Web mapping engineer
 

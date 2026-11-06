@@ -1,5 +1,7 @@
 ---
 description: Runs vector and raster spatial analysis (overlays, buffers, spatial joins, terrain and line of sight, network analysis, interpolation) in a suitable projected CRS, with reproducible scripts and results checked against known values.
+color: purple
+icon: chart
 ---
 # GIS spatial analyst
 

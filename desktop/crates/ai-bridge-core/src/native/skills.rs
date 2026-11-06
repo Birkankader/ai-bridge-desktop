@@ -17,6 +17,12 @@
 //!
 //! Every enabled skill reaches every harness: any of them can start one with a `/` command, whose
 //! text is the skill, and Claude Code also gets them through its documented `--plugin-dir`.
+//!
+//! The skill editor (`edit`) is the app's only writer of this folder, and only on the user's action.
+
+mod edit;
+
+pub use edit::{content as edit_content, file_content as edit_file_content};
 
 use super::user_files;
 use crate::Paths;
@@ -95,7 +101,24 @@ impl Default for SkillMeta {
 enum Source {
     User(PathBuf),
     App,
-    Plugin { files: usize },
+    Plugin { files: usize, plugin: String },
+}
+
+impl Source {
+    fn id(&self) -> &'static str {
+        match self {
+            Source::User(_) => "user",
+            Source::App => "app",
+            Source::Plugin { .. } => "plugin",
+        }
+    }
+
+    fn plugin(&self) -> Option<&str> {
+        match self {
+            Source::Plugin { plugin, .. } => Some(plugin),
+            _ => None,
+        }
+    }
 }
 
 /// One installed skill, as the prompt and Settings see it.
@@ -552,9 +575,16 @@ impl Skills {
                     skill.problem = Some("not_a_folder".into());
                     return skill;
                 }
-                match user_files::read_bounded(&path.join(FILE_NAME), MAX_SKILL_HEADER) {
+                // The header is cut at a byte count, which may fall inside a character: that is not
+                // a reason the file is not text.
+                let header =
+                    user_files::read_bounded_bytes(&path.join(FILE_NAME), MAX_SKILL_HEADER)
+                        .and_then(|(bytes, cut)| {
+                            text_of(bytes, cut).ok_or_else(|| "not_utf8".to_owned())
+                        });
+                match header {
                     Err(reason) => skill.problem = Some(reason),
-                    Ok((text, _)) => match metadata(&text) {
+                    Ok(text) => match metadata(&text) {
                         None => skill.problem = Some("frontmatter".into()),
                         Some(meta) => {
                             if meta.name != name
@@ -599,6 +629,7 @@ impl Skills {
                     meta: skill.meta,
                     source: Source::Plugin {
                         files: skill.files.len(),
+                        plugin: skill.plugin,
                     },
                 });
             }
@@ -623,30 +654,51 @@ impl Skills {
         };
         // A choice file that cannot be read enables nothing, so the list must not claim otherwise.
         let readable = notice.is_null();
+        let mut used = 0usize;
         let skills = self
             .installed()
             .into_iter()
             .map(|skill| {
                 let files = match (&skill.source, &skill.problem) {
                     (Source::User(dir), None) => user_bundle(dir).files.len(),
-                    (Source::Plugin { files }, None) => *files,
+                    (Source::Plugin { files, .. }, None) => *files,
                     _ => 0,
                 };
+                let enabled =
+                    readable && skill.problem.is_none() && !disabled.contains(&skill.name);
+                // The same order and rule as `for_prompt`: what does not fit is left out.
+                let mut over_budget = false;
+                if enabled && skill.meta.model_invocable {
+                    let line = format!("- {}: {}\n", skill.name, skill.description);
+                    if used + line.len() > MAX_SKILL_PROMPT {
+                        over_budget = true;
+                    } else {
+                        used += line.len();
+                    }
+                }
                 json!({
                     "name": skill.name,
                     "description": skill.description,
-                    "enabled": readable && skill.problem.is_none() && !disabled.contains(&skill.name),
+                    "enabled": enabled,
                     "problem": skill.problem,
                     "bundled": skill.bundled,
+                    "source": skill.source.id(),
+                    "plugin": skill.source.plugin(),
                     "modelInvocable": skill.meta.model_invocable,
                     "userInvocable": skill.meta.user_invocable,
                     "argumentHint": skill.meta.argument_hint,
                     "allowedTools": skill.meta.allowed_tools,
                     "files": files,
+                    "overBudget": over_budget,
                 })
             })
             .collect::<Vec<_>>();
-        json!({"folder": self.dir, "skills": skills, "notice": notice})
+        json!({
+            "folder": self.dir,
+            "skills": skills,
+            "notice": notice,
+            "budget": {"used": used, "max": MAX_SKILL_PROMPT},
+        })
     }
 
     /// What the prompt gets: the enabled skills that fit the budget, and the ones it had to leave
@@ -702,6 +754,13 @@ impl Skills {
         }
         let mut names = disabled.into_iter().collect::<Vec<_>>();
         names.sort();
+        self.write_disabled(state, &names)?;
+        Ok(self.list())
+    }
+
+    /// The choice file with exactly these names turned off, written atomically. The caller holds the
+    /// gate and read the names from a choice file that could be read.
+    fn write_disabled(&self, state: &Path, names: &[String]) -> Result<(), String> {
         let body = json!({"disabled": names}).to_string();
         std::fs::create_dir_all(state.parent().unwrap_or(&self.dir))
             .map_err(|_| "Could not save the skill settings.".to_owned())?;
@@ -724,7 +783,7 @@ impl Skills {
             let _ = std::fs::remove_file(&temp);
             return Err("Could not save the skill settings.".into());
         }
-        Ok(self.list())
+        Ok(())
     }
 
     /// One skill by name only: the path is built here, never taken from the model.

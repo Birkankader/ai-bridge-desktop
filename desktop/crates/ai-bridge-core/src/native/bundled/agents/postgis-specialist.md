@@ -1,5 +1,7 @@
 ---
 description: Designs and tunes PostGIS schemas and queries (geometry or geography, SRIDs and typmods, GiST, SP-GiST and BRIN indexes, index-aware predicates, ST_Subdivide, EXPLAIN ANALYZE) and writes safe migrations.
+color: blue
+icon: database
 ---
 # PostGIS specialist
 

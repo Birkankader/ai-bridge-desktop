@@ -11,8 +11,14 @@
 //! The app ships a few agents of its own, for GIS development work. They are listed after the user's
 //! files and the plugins' agents, only under a name neither of them uses, and turned off the same
 //! way; nothing is written into the user's folder, and a file of the same name there replaces one.
+//!
+//! `color` (Claude Code's key and colour names) and `icon` give an agent its look. A value the app
+//! does not know is read as none and never makes a file a problem: a cosmetic key must not turn an
+//! agent off. The agent editor (`edit`) is the app's only writer of this folder.
 
-use super::user_files;
+mod edit;
+
+use super::{identity, user_files};
 use crate::Paths;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -74,6 +80,10 @@ pub struct AgentFile {
     pub tools: Option<Vec<String>>,
     pub read_only: bool,
     pub instructions: String,
+    /// One of [`identity::COLORS`], or none.
+    pub color: Option<String>,
+    /// One of [`identity::ICONS`], or none.
+    pub icon: Option<String>,
 }
 
 pub struct Agents {
@@ -83,24 +93,60 @@ pub struct Agents {
     gate: Mutex<()>,
 }
 
+/// Where an agent comes from. The user's own file wins a name over a plugin's, which wins over the
+/// app's.
+#[derive(Clone, Debug, PartialEq)]
+enum Source {
+    User,
+    /// The plugin's name.
+    Plugin(String),
+    App,
+}
+
+impl Source {
+    fn id(&self) -> &'static str {
+        match self {
+            Source::User => "user",
+            Source::Plugin(_) => "plugin",
+            Source::App => "app",
+        }
+    }
+
+    fn plugin(&self) -> Option<&str> {
+        match self {
+            Source::Plugin(name) => Some(name),
+            _ => None,
+        }
+    }
+}
+
 /// One agent, as Settings sees it.
 struct Listed {
     name: String,
     /// Why it cannot be used.
     problem: Option<String>,
     agent: Option<AgentFile>,
-    /// The app ships it, and no file or plugin of the user's has that name.
-    bundled: bool,
+    source: Source,
 }
 
 impl Listed {
+    /// The app ships it, and no file or plugin of the user's has that name.
+    fn bundled(&self) -> bool {
+        self.source == Source::App
+    }
+
     /// How a notice names it: the user's own file by its file name, the app's own by its name.
     fn label(&self) -> String {
-        if self.bundled {
+        if self.bundled() {
             self.name.clone()
         } else {
             format!("{}.md", self.name)
         }
+    }
+
+    /// What the model's choice of this agent costs in [`MAX_CHOICES`].
+    fn cost(agent: &AgentFile) -> usize {
+        agent.name.len() + agent.description.len() + 4
     }
 }
 
@@ -151,6 +197,8 @@ pub(super) fn parse(name: &str, text: &str) -> Option<AgentFile> {
     let mut description = None;
     let mut read_only = false;
     let mut tools: Option<Vec<String>> = None;
+    let mut color = None;
+    let mut icon = None;
     let mut listing = false;
     for line in lines {
         offset += line.len();
@@ -191,6 +239,8 @@ pub(super) fn parse(name: &str, text: &str) -> Option<AgentFile> {
                 listing = true;
             }
             "tools" => tools = Some(tool_names(value)?),
+            "color" => color = identity::color(value),
+            "icon" => icon = identity::icon(value),
             _ => {}
         }
     }
@@ -209,6 +259,8 @@ pub(super) fn parse(name: &str, text: &str) -> Option<AgentFile> {
         tools,
         read_only,
         instructions: instructions.to_owned(),
+        color: color.map(str::to_owned),
+        icon: icon.map(str::to_owned),
     })
 }
 
@@ -288,26 +340,29 @@ impl Agents {
                         name,
                         problem: None,
                         agent: Some(agent),
-                        bundled: false,
+                        source: Source::User,
                     },
                     Err(problem) => Listed {
                         name,
                         problem: Some(problem),
                         agent: None,
-                        bundled: false,
+                        source: Source::User,
                     },
                 }
             })
             .collect::<Vec<_>>();
         // The user's own file wins a name.
         if let Some(data_dir) = self.dir.parent() {
-            for agent in super::plugins::Plugins::at(data_dir).agents() {
-                if !listed.iter().any(|file: &Listed| file.name == agent.name) {
+            for found in super::plugins::Plugins::at(data_dir).plugin_agents() {
+                if !listed
+                    .iter()
+                    .any(|file: &Listed| file.name == found.agent.name)
+                {
                     listed.push(Listed {
-                        name: agent.name.clone(),
+                        name: found.agent.name.clone(),
                         problem: None,
-                        agent: Some(agent),
-                        bundled: false,
+                        agent: Some(found.agent),
+                        source: Source::Plugin(found.plugin),
                     });
                 }
             }
@@ -322,14 +377,15 @@ impl Agents {
                     name: (*name).to_owned(),
                     problem: None,
                     agent: Some(agent),
-                    bundled: true,
+                    source: Source::App,
                 });
             }
         }
         listed
     }
 
-    /// The settings list: every file with whether it is enabled, and the notice when the choice file
+    /// The settings list: every file with whether it is enabled, its look and where it comes from,
+    /// how much of the description budget the enabled ones use, and the notice when the choice file
     /// cannot be read.
     pub fn list(&self) -> Value {
         let (disabled, notice) = match self.disabled() {
@@ -337,23 +393,44 @@ impl Agents {
             Err(notice) => (HashSet::new(), json!(notice)),
         };
         let readable = notice.is_null();
+        let mut used = 0usize;
         let agents = self
             .listed()
             .into_iter()
             .map(|file| {
                 let agent = file.agent.as_ref();
+                let enabled = readable && file.problem.is_none() && !disabled.contains(&file.name);
+                // The same order and rule as `for_delegation`: what does not fit is left out.
+                let over_budget = match agent.filter(|_| enabled) {
+                    Some(agent) if used + Listed::cost(agent) > MAX_CHOICES => true,
+                    Some(agent) => {
+                        used += Listed::cost(agent);
+                        false
+                    }
+                    None => false,
+                };
                 json!({
                     "name": file.name,
                     "description": agent.map_or("", |agent| agent.description.as_str()),
-                    "enabled": readable && file.problem.is_none() && !disabled.contains(&file.name),
+                    "enabled": enabled,
                     "problem": file.problem,
                     "readOnly": agent.is_some_and(|agent| agent.read_only),
                     "tools": agent.and_then(|agent| agent.tools.clone()),
-                    "bundled": file.bundled,
+                    "bundled": file.bundled(),
+                    "source": file.source.id(),
+                    "plugin": file.source.plugin(),
+                    "color": agent.and_then(|agent| agent.color.clone()),
+                    "icon": agent.and_then(|agent| agent.icon.clone()),
+                    "overBudget": over_budget,
                 })
             })
             .collect::<Vec<_>>();
-        json!({"folder": self.dir, "agents": agents, "notice": notice})
+        json!({
+            "folder": self.dir,
+            "agents": agents,
+            "notice": notice,
+            "budget": {"used": used, "max": MAX_CHOICES},
+        })
     }
 
     /// What a root turn offers its model, and the one notice about what it could not offer. Nothing
@@ -380,7 +457,7 @@ impl Agents {
                     file.problem.as_deref().unwrap_or("unreadable")
                 )),
                 Some(agent) => {
-                    let size = agent.name.len() + agent.description.len() + 4;
+                    let size = Listed::cost(&agent);
                     if used + size > MAX_CHOICES {
                         left_out.push(format!("{label} (budget)"));
                     } else {
@@ -430,6 +507,13 @@ impl Agents {
         } else {
             disabled.insert(name.to_owned());
         }
+        self.write_disabled(disabled)?;
+        Ok(self.list())
+    }
+
+    /// The choice file with exactly these names turned off, written atomically. The caller holds the
+    /// gate and read the names from a choice file that could be read.
+    fn write_disabled(&self, disabled: HashSet<String>) -> Result<(), String> {
         let mut names = disabled.into_iter().collect::<Vec<_>>();
         names.sort();
         let body = json!({"disabled": names}).to_string();
@@ -456,9 +540,12 @@ impl Agents {
             let _ = std::fs::remove_file(&temp);
             return Err(failed());
         }
-        Ok(self.list())
+        Ok(())
     }
 }
+
+pub(crate) use edit::content as edit_content;
+pub use edit::tools as tool_catalogue;
 
 #[cfg(test)]
 mod tests {
