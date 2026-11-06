@@ -1,13 +1,14 @@
 //! Which pages come back: the allowlist of `desktop-state.json` routes.
 //!
-//! A saved route is the page's path and query as the window had it. Only two kinds of page are
+//! A saved route is the page's path and query as the window had it. Only three kinds of page are
 //! restored, and only in the shape the page itself produces:
 //!
 //! * `sessions/new` and `sessions/<id>` (one segment after `sessions/`);
-//! * `settings`, and `settings/<category>` (up to three segments).
+//! * `settings`, and `settings/<category>` (up to three segments);
+//! * `teams` and `teams/<id>`, the Teams page, which belongs to no project.
 //!
-//! **Both need a `workingDir`.** The page is the project's: without one it sends the window to the
-//! project selector (`WorkingDirContext`), which is not a page that comes back, so such a window
+//! **The chat and settings pages need a `workingDir`.** Such a page is the project's: without one
+//! it sends the window to the project selector (`WorkingDirContext`), which is not a page that comes back, so such a window
 //! would be restored, moved away and dropped from the file a moment later. The pages the app
 //! writes always carry it; only a file edited by hand does not.
 //!
@@ -52,15 +53,19 @@ pub fn restorable_route(route: &str) -> Option<String> {
     let page_ok = match segments.as_slice() {
         ["sessions", _] => true,
         ["settings", rest @ ..] => rest.len() < MAX_SETTINGS_SEGMENTS,
+        ["teams"] | ["teams", _] => true,
         _ => false,
     };
     if !page_ok {
         return None;
     }
+    // The Teams page belongs to no project: it comes back with the project its window had, or none.
+    let needs_working_dir = segments[0] != "teams";
 
     match query {
-        None | Some("") => None,
-        Some(query) => query_ok(query).then(|| format!("{path}?{query}")),
+        None | Some("") if needs_working_dir => None,
+        None | Some("") => Some(path.to_owned()),
+        Some(query) => query_ok(query, needs_working_dir).then(|| format!("{path}?{query}")),
     }
 }
 
@@ -81,8 +86,8 @@ fn is_dot_segment(segment: &str) -> bool {
     decoded == "." || decoded == ".."
 }
 
-/// The query is valid, and has the `workingDir` the page needs.
-fn query_ok(query: &str) -> bool {
+/// The query is valid, and has the `workingDir` when the page needs one.
+fn query_ok(query: &str, needs_working_dir: bool) -> bool {
     let mut seen: Vec<&str> = Vec::new();
     for pair in query.split('&') {
         let Some((key, value)) = pair.split_once('=') else {
@@ -124,7 +129,7 @@ fn query_ok(query: &str) -> bool {
             return false;
         }
     }
-    seen.contains(&WORKING_DIR_KEY)
+    !needs_working_dir || seen.contains(&WORKING_DIR_KEY)
 }
 
 /// Every character is `plain`, or a `%` followed by two hex digits. Non-ASCII text is never plain:
@@ -256,6 +261,44 @@ mod tests {
             "sessions/%252e?workingDir=%2Fp",
         ] {
             assert!(restorable_route(route).is_some(), "{route:?}");
+        }
+    }
+
+    // The Teams page belongs to no project, so it comes back with its window's project or none.
+    #[test]
+    fn the_teams_page_comes_back_with_or_without_a_project() {
+        for (saved, expected) in [
+            ("teams", "teams"),
+            ("/teams", "teams"),
+            ("teams?", "teams"),
+            (
+                "teams/0b1c2d3e-0000-4000-8000-123456789abc",
+                "teams/0b1c2d3e-0000-4000-8000-123456789abc",
+            ),
+            ("teams?workingDir=%2Fp", "teams?workingDir=%2Fp"),
+            (
+                "teams/t1?workspace=ws-1&workingDir=%2Fp",
+                "teams/t1?workspace=ws-1&workingDir=%2Fp",
+            ),
+            ("teams?workspace=ws-1", "teams?workspace=ws-1"),
+        ] {
+            assert_eq!(
+                restorable_route(saved).as_deref(),
+                Some(expected),
+                "{saved:?}"
+            );
+        }
+        for route in [
+            "teams/a/b",
+            "teams/",
+            "teams/..",
+            "teams/%2e%2e",
+            "teams?row=1",
+            "teams?workingDir=%2Fp&workingDir=%2Fq",
+            "teams#top",
+            "teamsx",
+        ] {
+            assert_eq!(restorable_route(route), None, "{route:?}");
         }
     }
 
