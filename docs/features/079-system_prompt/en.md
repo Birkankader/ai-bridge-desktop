@@ -3,6 +3,27 @@
 The built-in agent's instructions are now yours to change, in Settings › Agents & models ›
 **System prompt**.
 
+## Looking things up and delegating without being told (0.30.0)
+
+The default text now asks the agent to act on two things without you saying so:
+
+- **It looks things up instead of saying it does not know.** When an answer depends on something outside
+  your project that it does not know or that may have changed, such as a library's latest version, an error
+  message, documentation or a standard, it searches the web with `web_search` if you have web search on.
+  Otherwise it reads the official documentation, the package registry or the project's repository with
+  `web_fetch`, and it says where the answer came from. It still reads your project first when the project
+  can answer.
+- **It starts subagents by itself.** It hands independent parts of a job to child tasks without being
+  asked: broad research across many files or sources goes to a read-only child, and development, tests and
+  review that can run apart go to separate children, several at once. When one of your agents fits a part,
+  it gives that part to that agent. Work with steps that depend on each other, or a message that carries a
+  team, still goes through the plan card first.
+
+Every request it makes still follows your approval mode. With approvals on, a web page or a child's edit
+still shows its card. In bypass mode the mode line now also says that looking things up and delegating
+need no permission. If you kept an edited system prompt, it does not get this text: **Restore default**
+brings it in.
+
 ## Editing it
 
 The box shows the text in use. Change it and click elsewhere: it is saved, and the agent uses it from
