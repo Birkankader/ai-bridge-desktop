@@ -109,6 +109,17 @@ fn skeleton(object: &Map<String, Value>) -> Result<Option<Plan>, String> {
     Ok(Some(plan))
 }
 
+/// The error of a save that one step of the skeleton caused starts with `[step <id>] ` (a step id is
+/// letters, digits, - and _), then the sentence; an error about anything else is the sentence alone.
+/// The webview reads the prefix with `parseTeamStepError` (`webview/src/shared/native-teams.ts`) to
+/// show the message under that step. The answer's shape is unchanged: it is still one error string.
+fn step_error(step: Option<&str>, message: &str) -> String {
+    match step {
+        Some(id) => format!("[step {id}] {message}"),
+        None => message.to_owned(),
+    }
+}
+
 /// One stored template as the file holds it. The file's own templates are read without the agents
 /// that exist now, which change outside it; a turn names the ones that are not there.
 fn stored(value: &Value) -> Result<Value, String> {
@@ -233,17 +244,25 @@ impl Teams {
         let parallel = max_parallel(object)?;
         let mut plan = skeleton(object)?;
         if let Some(plan) = plan.as_mut() {
-            task_plan::check(plan, rules, true)
-                .map_err(|error| format!("The plan skeleton cannot be used: {error}"))?;
+            let mut located = None;
+            task_plan::check_located(plan, rules, true, &mut located).map_err(|error| {
+                step_error(
+                    located.as_deref(),
+                    &format!("The plan skeleton cannot be used: {error}"),
+                )
+            })?;
             if let Some(step) = plan.steps.iter().find(|step| {
                 step.agent
                     .as_ref()
                     .is_some_and(|agent| !agents.contains(agent))
             }) {
-                return Err(format!(
-                    "Step {} uses the agent \"{}\", which is not one of this team's agents.",
-                    step.id,
-                    step.agent.as_deref().unwrap_or_default()
+                return Err(step_error(
+                    Some(&step.id),
+                    &format!(
+                        "Step {} uses the agent \"{}\", which is not one of this team's agents.",
+                        step.id,
+                        step.agent.as_deref().unwrap_or_default()
+                    ),
                 ));
             }
         }
@@ -478,6 +497,33 @@ mod tests {
             .contains("already exists"));
         assert_eq!(teams.delete(&id).unwrap(), json!({"templates":[]}));
         assert!(teams.delete(&id).unwrap_err().contains("no longer exists"));
+    }
+
+    #[test]
+    fn a_save_error_names_the_step_it_concerns() {
+        let home = tempfile::tempdir().unwrap();
+        let teams = teams(home.path());
+        let error = |plan: Value, agents: Value| {
+            teams
+                .save(&json!({"name":"x","agents":agents,"plan":plan}), &rules())
+                .unwrap_err()
+        };
+        let mut unknown = plan_skeleton();
+        unknown["steps"][1]["agent"] = json!("ghost");
+        let message = error(unknown, json!(["postgis", "crs-reviewer"]));
+        assert!(message.starts_with("[step sql] "), "{message}");
+        let mut missing = plan_skeleton();
+        missing["steps"][1]["depends_on"] = json!(["nope"]);
+        let message = error(missing, json!(["postgis", "crs-reviewer"]));
+        assert!(message.starts_with("[step sql] "), "{message}");
+        let message = error(plan_skeleton(), json!(["postgis"]));
+        assert!(message.starts_with("[step crs] "), "{message}");
+        let mut empty = plan_skeleton();
+        empty["steps"] = json!([]);
+        let message = error(empty, json!(["postgis"]));
+        assert!(!message.starts_with("[step"), "{message}");
+        let message = teams.save(&json!({"name":"  "}), &rules()).unwrap_err();
+        assert!(!message.starts_with("[step"), "{message}");
     }
 
     #[test]

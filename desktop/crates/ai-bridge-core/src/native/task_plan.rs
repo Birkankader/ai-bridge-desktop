@@ -155,6 +155,17 @@ fn overlaps(a: &[String], b: &[String]) -> bool {
 /// or unlock anything; a model's plan must keep the steps the user locked, and only the user locks.
 /// Returns the pairs of writing steps that may change the same files at the same time.
 pub fn check(plan: &mut Plan, rules: &Rules, from_user: bool) -> Result<Vec<Value>, String> {
+    check_located(plan, rules, from_user, &mut None)
+}
+
+/// `check`, and when it fails because of one step, `located` holds that step's id (it stays `None`
+/// for an error about the plan as a whole, or about a step id that is not a valid id).
+pub fn check_located(
+    plan: &mut Plan,
+    rules: &Rules,
+    from_user: bool,
+    located: &mut Option<String>,
+) -> Result<Vec<Value>, String> {
     bounded("goal", &mut plan.goal, 1, MAX_GOAL)?;
     if plan.steps.is_empty() || plan.steps.len() > MAX_STEPS {
         return Err(format!("A plan has 1 to {MAX_STEPS} steps"));
@@ -181,6 +192,7 @@ pub fn check(plan: &mut Plan, rules: &Rules, from_user: bool) -> Result<Vec<Valu
             ));
         }
         if !ids.insert(step.id.clone()) {
+            *located = Some(step.id.clone());
             return Err(format!("The step id \"{}\" appears twice", step.id));
         }
     }
@@ -190,6 +202,7 @@ pub fn check(plan: &mut Plan, rules: &Rules, from_user: bool) -> Result<Vec<Valu
         .map(|(name, _)| name.as_str())
         .collect::<Vec<_>>();
     for step in &mut plan.steps {
+        *located = Some(step.id.clone());
         let at = format!("step {}", step.id);
         bounded(&format!("The title of {at}"), &mut step.title, 1, MAX_TITLE)?;
         bounded(
@@ -260,6 +273,7 @@ pub fn check(plan: &mut Plan, rules: &Rules, from_user: bool) -> Result<Vec<Valu
             ));
         }
     }
+    *located = None;
     for step in &plan.steps {
         if step.base != SOURCE
             && plan
@@ -267,6 +281,7 @@ pub fn check(plan: &mut Plan, rules: &Rules, from_user: bool) -> Result<Vec<Valu
                 .iter()
                 .any(|base| base.id == step.base && base.read_only)
         {
+            *located = Some(step.id.clone());
             return Err(format!(
                 "Step {} starts from read-only step {}, which saves no changes",
                 step.id, step.base
@@ -286,6 +301,7 @@ pub fn check(plan: &mut Plan, rules: &Rules, from_user: bool) -> Result<Vec<Valu
                 } == *locked
             });
             if !same {
+                *located = Some(locked.id.clone());
                 return Err(format!(
                     "The user locked step {} in the last plan; propose it again exactly as it was",
                     locked.id

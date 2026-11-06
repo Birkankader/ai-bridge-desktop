@@ -40,3 +40,15 @@ export interface NativeTeamRecord {
   maxParallel?: number;
   plan?: NativeTaskPlan;
 }
+
+/**
+ * A team template save that failed because of one step of its plan skeleton answers with an error
+ * that starts with `[step <id>] ` (the core's `teams::step_error`); any other error has no prefix.
+ */
+export const TEAM_STEP_ERROR_PREFIX = /^\[step ([A-Za-z0-9_-]+)\] /;
+
+/** Splits a save error into the step id it concerns (null when none) and the sentence to show. */
+export function parseTeamStepError(error: string): { stepId: string | null; message: string } {
+  const match = TEAM_STEP_ERROR_PREFIX.exec(error);
+  return match ? { stepId: match[1], message: error.slice(match[0].length) } : { stepId: null, message: error };
+}
