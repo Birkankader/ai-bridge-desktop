@@ -87,7 +87,7 @@ fn next_run(rig: &TestRig) -> Arc<Services> {
 
 async fn queue_three(rig: &TestRig, cwd: &str) {
     let attachment = json!({ "type": "file", "fileName": "B.ts", "extra": { "kept": [1, 2] } });
-    send(rig, cwd, "a", text("A"), None);
+    let first = send(rig, cwd, "a", text("A"), None);
     send(
         rig,
         cwd,
@@ -102,6 +102,20 @@ async fn queue_three(rig: &TestRig, cwd: &str) {
     );
     send(rig, cwd, "c", text("C"), Some("tests pass"));
     rig.services.native_queue.ready().await;
+    // A starting message still belongs in the queue file until its work actually runs.
+    let limiter = rig.services.tasks.limiter();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if limiter.snapshot().tasks.iter().any(|task| {
+                task.id == first.id && task.state == crate::tasks::RuntimeTaskState::Running
+            }) {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the first turn started");
 }
 
 #[tokio::test]

@@ -48,24 +48,6 @@ fn choose(rig: &TestRig, card: &Value, move_it: bool) -> Option<Result<Option<Va
     )
 }
 
-fn offered(rig: &TestRig, cwd: &str, session: &str) -> Vec<bool> {
-    rig.services
-        .native
-        .store
-        .read(cwd, session)
-        .unwrap()
-        .iter()
-        .filter(|record| record["event"]["type"] == "toolset_snapshot")
-        .map(|record| {
-            record["event"]["definitions"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|tool| tool["function"]["name"] == "offer_new_chat")
-        })
-        .collect()
-}
-
 #[tokio::test]
 async fn moving_the_message_ends_the_turn_and_hands_back_what_was_sent() {
     let gateway = Gateway::new(vec![
@@ -225,7 +207,16 @@ async fn the_tool_is_always_offered_and_a_child_never_has_it() {
         .execute(turn(session, &cwd, "Plan me a trip"), "offer-second")
         .await
         .unwrap();
-    assert_eq!(offered(&rig, &cwd, session), vec![true, true]);
+    // Identical toolsets share a journal snapshot; check what each request offered.
+    let requests = gateway.requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    for request in requests.iter() {
+        assert!(request["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tool| tool["function"]["name"] == "offer_new_chat"));
+    }
 
     use crate::native::mcp::{ToolsetScope, ToolsetSnapshot};
     let has = |delegated| {
