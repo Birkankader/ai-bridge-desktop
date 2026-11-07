@@ -289,11 +289,14 @@ fn the_first_command_of_a_real_shell_keeps_its_first_character() {
         "the real shell printed nothing; it never started"
     );
 
-    // The first input this shell ever receives. A lost first character would make this `cho`,
-    // which fails and leaves no file. The spaces are PowerShell's syntax: without them the word
-    // before `>` becomes the whole argument and no redirection happens.
+    // Rename the result after redirection closes it. Closing the PTY as soon as the
+    // output file appears can kill PowerShell before it writes the echoed word.
     terminals
-        .write("w1", &id, "echo first-word-ok > first.txt\r")
+        .write(
+            "w1",
+            &id,
+            "echo first-word-ok > first.tmp; Move-Item first.tmp first.txt\r",
+        )
         .unwrap();
     let file = dir.path().join("first.txt");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
