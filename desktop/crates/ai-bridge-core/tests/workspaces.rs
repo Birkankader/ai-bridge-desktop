@@ -28,6 +28,16 @@ async fn opening_chat_without_a_folder_reuses_a_separate_working_directory() {
     assert!(path.is_dir());
     let context = ask(&rig, MessageType::GET_SETTINGS, json!({"workingDir": path})).await;
     assert_eq!(context["chatWithoutFolder"], true);
+    assert_eq!(context["chatDir"], first["path"]);
+    let elsewhere = folder(&rig, "proj");
+    let project = ask(
+        &rig,
+        MessageType::GET_SETTINGS,
+        json!({"workingDir": elsewhere}),
+    )
+    .await;
+    assert_eq!(project["chatDir"], first["path"]);
+    assert_eq!(project.get("chatWithoutFolder"), None);
     let note = path.join("note");
     std::fs::write(&note, "keep").unwrap();
     assert_eq!(open().await["path"], first["path"]);

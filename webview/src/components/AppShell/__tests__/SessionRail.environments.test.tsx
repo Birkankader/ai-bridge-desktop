@@ -30,6 +30,7 @@ const hoisted = vi.hoisted(() => ({
   confirm: vi.fn().mockResolvedValue(true),
   sessions: [] as unknown[],
   settings: {} as Record<string, unknown>,
+  mode: {} as { chatWithoutFolder?: boolean; chatDir?: string | null },
   updateSetting: vi.fn(),
   resetToNewSession: vi.fn(),
   toastError: vi.fn(),
@@ -64,7 +65,7 @@ vi.mock('@/contexts/ApiContext', () => {
 });
 vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => ({ isStreaming: false }) }));
 vi.mock('@/contexts/SettingsContext', () => ({
-  useSettings: () => ({ settings: hoisted.settings, updateSettingWithScope: hoisted.updateSetting }),
+  useSettings: () => ({ settings: hoisted.settings, updateSettingWithScope: hoisted.updateSetting, ...hoisted.mode }),
 }));
 vi.mock('@/contexts/WorkingDirContext', () => ({ useWorkingDirOrNull: () => hoisted.dir, useWorkingDir: () => hoisted.dir }));
 vi.mock('@/contexts/WorkspacesContext', () => ({ useWorkspacesOrNull: () => hoisted.store }));
@@ -155,6 +156,7 @@ beforeEach(() => {
   hoisted.dir = { workingDirectory: AI, rootDir: AI };
   hoisted.sessions = [chat('s1', 'Update the site card')];
   hoisted.settings = {};
+  hoisted.mode = {};
   hoisted.hasMore = false;
   hoisted.index.mockResolvedValue({ sessions: [], hasMore: false, nextOffset: 0 });
   answerSend({});
@@ -847,5 +849,44 @@ describe('search', () => {
     search('landing');
     expect(screen.getByRole('button', { name: /^Landing page/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Footer/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('Chat and Code', () => {
+  const CHATS = '/home/me/AI Bridge Chats';
+  const chatsProject = { name: 'AI Bridge Chats', path: CHATS, sessionCount: 1, lastModified: '2026-10-28T10:00:00Z', createdAt: '' };
+  const pinnedTitles = () => Array.from(document.querySelectorAll('[data-rail-pinned-chat]')).map((element) => element.getAttribute('data-rail-pinned-chat'));
+  const pushMarks = (payload: unknown) => act(() => {
+    hoisted.handlers.get(MessageType.SESSION_MARKS_CHANGED)?.forEach((handler) => handler({ payload }));
+  });
+  const pins = {
+    pinnedSessions: ['code-1', 'chat-1', 'code-2'],
+    pinnedSessionPlaces: {
+      'code-1': { workingDir: AI, title: 'Fix the build' },
+      'chat-1': { workingDir: CHATS, title: 'Holiday plan' },
+      'code-2': { workingDir: SITE, title: 'Landing page', workspace: 'w1' },
+    },
+  };
+  beforeEach(() => localStorage.removeItem('aibridge:rail:chatDir'));
+
+  it('Code lists neither the chat folder nor a chat pinned on the Chat side, though this profile never opened Chat', async () => {
+    provide([]);
+    hoisted.mode = { chatWithoutFolder: false, chatDir: CHATS };
+    renderRail(shellWith({ projects: [...baseProjects.projects, chatsProject] }));
+    pushMarks(pins);
+    await waitFor(() => expect(pinnedTitles()).toEqual(['code-1', 'code-2']));
+    expect(headings()).not.toContain('AI Bridge Chats');
+    expect(document.querySelector('[data-rail-mode]')?.getAttribute('data-rail-mode')).toBe('code');
+  });
+
+  it('Chat lists only its own chats and its own pins', async () => {
+    provide([]);
+    hoisted.dir = { workingDirectory: CHATS, rootDir: CHATS };
+    hoisted.mode = { chatWithoutFolder: true, chatDir: CHATS };
+    renderRail(shellWith({ projects: [...baseProjects.projects, chatsProject] }));
+    pushMarks(pins);
+    await waitFor(() => expect(pinnedTitles()).toEqual(['chat-1']));
+    expect(headings()).toEqual(['AI Bridge Chats']);
+    expect(document.querySelector('[data-rail-mode]')?.getAttribute('data-rail-mode')).toBe('chat');
   });
 });

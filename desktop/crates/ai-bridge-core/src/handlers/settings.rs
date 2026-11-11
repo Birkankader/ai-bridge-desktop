@@ -53,19 +53,20 @@ pub(super) async fn get_settings(ctx: Ctx, request: Envelope) -> HandlerResult {
         }
     };
 
+    let chat_dir = ctx.services.paths.chat_dir().to_string_lossy().into_owned();
     let mut answer = fields([
         ("status", "ok".into()),
         ("settings", Value::Object(values)),
         ("overrides", overrides_value(overrides)),
         ("ideAttached", false.into()),
         ("ideProduct", "".into()),
+        // The folder of the chats without a project, so a window in a project can tell its chats
+        // and pins apart from the Chat side's.
+        ("chatDir", chat_dir.clone().into()),
     ]);
-    if working_dir.is_some_and(|dir| {
-        crate::projects::working_dir::is_same_working_dir(
-            dir,
-            &ctx.services.paths.chat_dir().to_string_lossy(),
-        )
-    }) {
+    if working_dir
+        .is_some_and(|dir| crate::projects::working_dir::is_same_working_dir(dir, &chat_dir))
+    {
         answer.insert("chatWithoutFolder".into(), true.into());
     }
     ctx.ack(&request, answer);
@@ -412,6 +413,10 @@ mod tests {
         assert_eq!(ack["overrides"], json!([]));
         assert_eq!(ack["ideAttached"], false);
         assert_eq!(ack["ideProduct"], "");
+        assert_eq!(
+            ack["chatDir"],
+            rig.paths.chat_dir().to_string_lossy().as_ref()
+        );
         assert_eq!(ack["settings"]["theme"], "system");
         assert_eq!(ack["settings"]["fontSize"], 13);
         let keys: Vec<_> = ack.as_object().unwrap().keys().cloned().collect();
@@ -423,7 +428,8 @@ mod tests {
                 "settings",
                 "overrides",
                 "ideAttached",
-                "ideProduct"
+                "ideProduct",
+                "chatDir"
             ]
         );
 

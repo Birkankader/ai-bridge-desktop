@@ -11,13 +11,21 @@ function folderName(path: string): string {
   return path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path;
 }
 
-/** The pinned chats whose place is known, in pinning order, narrowed by the rail's search. */
-export function pinnedRows(marks: SessionMarks, query: string): Array<{ id: string; place: PinPlace }> {
+/**
+ * The pinned chats whose place is known, in pinning order, narrowed by the rail's search and by
+ * [shows]: the rail's mode, so a chat pinned on the Chat side is not listed on the Code side and
+ * the other way round.
+ */
+export function pinnedRows(
+  marks: SessionMarks,
+  query: string,
+  shows: (place: PinPlace) => boolean = () => true,
+): Array<{ id: string; place: PinPlace }> {
   const wanted = query.trim().toLocaleLowerCase();
   const rows: Array<{ id: string; place: PinPlace }> = [];
   for (const id of marks.pinned) {
     const place = marks.places?.get(id);
-    if (!place) continue;
+    if (!place || !shows(place)) continue;
     if (wanted && !(place.title ?? '').toLocaleLowerCase().includes(wanted)) continue;
     rows.push({ id, place });
   }
@@ -25,21 +33,23 @@ export function pinnedRows(marks: SessionMarks, query: string): Array<{ id: stri
 }
 
 /**
- * The pinned chats of every environment, together at the top of the rail, above the
- * environments. A click opens the chat where it lives: the window moves to that folder, as it
+ * The pinned chats of every environment of the rail's mode, together at the top of the rail,
+ * above the environments. A click opens the chat where it lives: the window moves to that folder, as it
  * does for a chat of another environment. A chat pinned by an older release appears here once its
  * environment has been opened, which is when the rail learns where it is.
  */
-export function RailPinnedChats({ marks, query, currentSessionId, statusOf, onNavigate }: {
+export function RailPinnedChats({ marks, query, shows, currentSessionId, statusOf, onNavigate }: {
   marks: SessionMarks;
   query: string;
+  /** Whether a pinned chat belongs to the rail's mode (Chat or Code). */
+  shows?: (place: PinPlace) => boolean;
   currentSessionId: string | null;
   statusOf: (sessionId: string) => RailSessionStatus;
   onNavigate: () => void;
 }) {
   const { t } = useTranslation('shell');
   const navigate = useNavigate();
-  const rows = pinnedRows(marks, query);
+  const rows = pinnedRows(marks, query, shows);
   if (rows.length === 0) return null;
 
   const open = (id: string, place: PinPlace) => {

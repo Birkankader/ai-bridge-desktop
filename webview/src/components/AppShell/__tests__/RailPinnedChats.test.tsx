@@ -47,6 +47,12 @@ describe('the pinned chats at the top of the rail', () => {
     expect(pinnedRows(marks(['s1']), '')).toEqual([]);
   });
 
+  it('leaves out the pinned chats that belong to the other side of the rail', () => {
+    const given = marks(['s2', 's1'], places);
+    expect(pinnedRows(given, '', place => place.workingDir === 'D:/code/app').map(row => row.id)).toEqual(['s1']);
+    expect(pinnedRows(given, '', () => false)).toEqual([]);
+  });
+
   it('draws nothing with no pinned chat, and opens a chat where it lives', () => {
     const onNavigate = vi.fn();
     const { rerender } = render(

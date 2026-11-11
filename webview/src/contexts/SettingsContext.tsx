@@ -15,6 +15,8 @@ import { applyDensity } from '@/utils/density';
 
 interface SettingsContextValue {
   chatWithoutFolder: boolean;
+  /** The folder of the chats without a project (the Chat side of the rail), once the core has said. */
+  chatDir: string | null;
   settings: SettingsState;
   /** One scope's own values; loaded only while {@link useLoadScopeSettings} is mounted. */
   scopeSettings: Partial<SettingsState>;
@@ -45,6 +47,7 @@ export interface SettingsFileProblem {
 
 interface SettingsResponse {
   chatWithoutFolder?: boolean;
+  chatDir?: string;
   status?: string;
   settings?: SettingsState;
   overrides?: string[];
@@ -365,6 +368,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
   return (
     <SettingsContext.Provider value={{
       chatWithoutFolder: mergedQuery.data?.chatWithoutFolder === true,
+      chatDir: mergedQuery.data?.chatDir || null,
       settings,
       scopeSettings,
       loadScopeSettings,

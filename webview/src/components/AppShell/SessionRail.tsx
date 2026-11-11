@@ -99,7 +99,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
   } = useSessionList();
   const { isStreaming } = useChatStreamContext();
   const { waiting } = useSessionActivity();
-  const { settings, updateSettingWithScope, chatWithoutFolder } = useSettings();
+  const { settings, updateSettingWithScope, chatWithoutFolder, chatDir: coreChatDir } = useSettings();
   const includeNested = settings[SettingKey.INCLUDE_NESTED_SESSIONS] ?? false;
   const workingDir = useWorkingDirOrNull();
   const workingDirectory = workingDir?.workingDirectory ?? null;
@@ -295,9 +295,12 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
     if (chatMode) rememberChatDir(workingDirectory);
     else rememberCodePlace(resolvePanelId(), pathname + search);
   }, [chatMode, workingDirectory, onChatRoute, pathname, search]);
-  const chatDir = chatMode ? workingDirectory : knownChatDir();
-  const isChatPlace = (environment: Environment) => chatDir !== null && !environment.workspace
-    && isSameWorkingDir(environment.mainProject, chatDir);
+  // The core names the folder; the one this profile remembers covers the moment before it answers.
+  const chatDir = chatMode ? workingDirectory : (coreChatDir ?? knownChatDir());
+  const isChatFolder = (dir: string, workspace: unknown) => chatDir !== null && !workspace && isSameWorkingDir(dir, chatDir);
+  const isChatPlace = (environment: Environment) => isChatFolder(environment.mainProject, environment.workspace);
+  // The two sides share nothing on screen: a chat pinned on one is not listed on the other.
+  const pinShows = (place: PinPlace) => isChatFolder(place.workingDir, place.workspace) === chatMode;
   const goChat = () => {
     if (!chatMode) void actions.openChat();
   };
@@ -726,7 +729,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
         onKeyDown={handleListKeyDown}
         className="shell-rail-list -mx-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1"
       >
-        <RailPinnedChats marks={marks} query={searchQuery} currentSessionId={currentSessionId} statusOf={statusOf} onNavigate={closeIfDrawer} />
+        <RailPinnedChats marks={marks} query={searchQuery} shows={pinShows} currentSessionId={currentSessionId} statusOf={statusOf} onNavigate={closeIfDrawer} />
         <div className="mt-2 flex h-[32px] shrink-0 items-center justify-between ps-2.5 pe-1">
           <h2 className="text-[0.923rem] font-medium text-text-tertiary">{chatMode ? t('rail.chats') : t('rail.environments')}</h2>
           <button
