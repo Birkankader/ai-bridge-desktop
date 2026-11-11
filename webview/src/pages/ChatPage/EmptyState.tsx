@@ -26,6 +26,7 @@ export const EmptyState = () => {
   const harness = useChatHarness();
   const agent = agentName(harness);
   const appSettings = useSettingsOrNull();
+  const folderless = appSettings?.chatWithoutFolder;
   // Not before the settings have answered: until then the harness is only the default, and a
   // Claude Code user or someone who already skipped must not see this for a moment.
   const offered = appSettings !== null && !appSettings.isLoading && offersNativeSetup(
@@ -59,9 +60,9 @@ export const EmptyState = () => {
         <h1>{APP_NAME}</h1>
       </div>
       <p className="workbench-welcome-hint">
-        {capabilities.attachments ? t('emptyState.hint') : t('emptyState.hintNoAttachments')}
+        {folderless ? t('emptyState.chatHint') : capabilities.attachments ? t('emptyState.hint') : t('emptyState.hintNoAttachments')}
       </p>
-      <p className="text-xs text-text-secondary mt-1">{t('emptyState.builtIn', { agent })}</p>
+      {!folderless && <p className="text-xs text-text-secondary mt-1">{t('emptyState.builtIn', { agent })}</p>}
       {/* Nothing works before the agent has a connection, so that is the one
           action this screen asks for. */}
       {needsSetup && (
@@ -70,18 +71,22 @@ export const EmptyState = () => {
           {t('emptyState.setupAgent')}
         </button>
       )}
-      <div className="workbench-starters" aria-label={t('starters.label')}>
-        {(['explain', 'review', 'plan'] as const).map(id => <button key={id} type="button"
-          onClick={() => insertIntoComposer(t(`starters.${id}.prompt`))}>
-          {t(`starters.${id}.label`)}
-        </button>)}
-      </div>
-      <p className="text-xs text-text-secondary mt-2">{t('starters.editFirst')}</p>
-      <p className="workbench-start-context" title={workingDirectory ?? ''}>
-        <span>{workingDirectory?.split(/[\\/]/).filter(Boolean).pop()}</span>
-        <span aria-hidden="true"> · </span>
-        <span>{t(`aibridge:modes.${inputMode}.description`, { defaultValue: mode.description, agent })}</span>
-      </p>
+      {!folderless && (
+        <>
+          <div className="workbench-starters" aria-label={t('starters.label')}>
+            {(['explain', 'review', 'plan'] as const).map(id => <button key={id} type="button"
+              onClick={() => insertIntoComposer(t(`starters.${id}.prompt`))}>
+              {t(`starters.${id}.label`)}
+            </button>)}
+          </div>
+          <p className="text-xs text-text-secondary mt-2">{t('starters.editFirst')}</p>
+          <p className="workbench-start-context" title={workingDirectory ?? ''}>
+            <span>{workingDirectory?.split(/[\\/]/).filter(Boolean).pop()}</span>
+            <span aria-hidden="true"> · </span>
+            <span>{t(`aibridge:modes.${inputMode}.description`, { defaultValue: mode.description, agent })}</span>
+          </p>
+        </>
+      )}
     </div>
   );
 };

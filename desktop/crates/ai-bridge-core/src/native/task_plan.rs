@@ -404,8 +404,13 @@ fn scope_note(step: &Step) -> String {
 }
 
 impl NativeRuntime {
-    pub(super) fn plan_rules(&self, locked: Vec<Step>, plan_mode: bool) -> (Rules, Vec<Value>) {
-        let (agents, _) = self.agents.for_delegation();
+    pub(super) fn plan_rules(
+        &self,
+        locked: Vec<Step>,
+        plan_mode: bool,
+        project: Option<&std::path::Path>,
+    ) -> (Rules, Vec<Value>) {
+        let (agents, _) = self.agents.for_delegation(project);
         let shown = agents
             .iter()
             .map(|agent| json!({"name":agent.name,"description":agent.description,"readOnly":agent.read_only}))
@@ -455,7 +460,7 @@ impl NativeRuntime {
                 goal::current(journal.of_kinds(goal::KINDS)).is_some_and(|goal| goal.working()),
             )
         };
-        let (rules, agents) = self.plan_rules(steps, plan_mode);
+        let (rules, agents) = self.plan_rules(steps, plan_mode, Some(hook_context.workspace));
         let checked = parse(args).and_then(|mut plan| {
             let warnings = check(&mut plan, &rules, false)?;
             Ok((plan, warnings))

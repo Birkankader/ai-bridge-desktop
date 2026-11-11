@@ -18,7 +18,7 @@ describe('useChatStream facade', () => {
     expectTypeOf(facade.useChatStream).parameters.toEqualTypeOf<[UseChatStreamOptions]>();
     expectTypeOf(facade.useChatStream).returns.toEqualTypeOf<UseChatStreamReturn>();
     expectTypeOf<keyof UseChatStreamOptions>().toEqualTypeOf<
-      'bridge' | 'sessionId' | 'onStreamStart' | 'onStreamEnd' | 'onError' | 'onSystemMessage' | 'onToolUseStart' | 'onControlRequestResult'
+      'bridge' | 'sessionId' | 'startingSessionId' | 'onStreamStart' | 'onStreamEnd' | 'onError' | 'onSystemMessage' | 'onToolUseStart' | 'onControlRequestResult'
     >();
     expectTypeOf<keyof UseChatStreamOptions['bridge']>().toEqualTypeOf<'isConnected' | 'send' | 'subscribe'>();
     expectTypeOf<keyof UseChatStreamReturn>().toEqualTypeOf<

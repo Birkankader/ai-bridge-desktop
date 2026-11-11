@@ -204,11 +204,21 @@
     },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
+    "connectionCause": {
+      "dns": "The host name could not be resolved.",
+      "refused": "The address refused the connection.",
+      "timeout": "No answer came in time.",
+      "certificate": "The server's certificate was not accepted.",
+      "tls": "A secure connection could not be set up.",
+      "closed": "The connection was closed.",
+      "unreachable": "The network or the host is unreachable."
+    },
     "signInNeeded": "À espera de que volte a iniciar sessão neste fornecedor nas Definições. O turno continua daqui depois do início de sessão.",
     "contextTrimmed": "A janela de contexto está cheia e não pôde ser resumida, por isso este turno envia os resultados longos das ferramentas encurtados. O chat guarda-os completos.",
     "journalRepaired": "O histórico desta conversa foi reparado: uma versão anterior do AI Bridge tinha gravado registros com números já usados, o que impedia a conversa de abrir. Registros deixados de fora: {{count}}. O histórico como estava fica guardado na pasta da conversa como {{file}}.",
     "heldRecordsKept": "Registros que uma execução anterior desta conversa não conseguiu gravar foram postos de lado, e parte desse arquivo não pôde ser lida ou não continuava a conversa. Registros recuperados: {{count}}. O arquivo como estava fica guardado na pasta da conversa como {{file}}.",
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
+    "recoveryBrokenCall": "The reply broke off in a call to {{tool}}.",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
     "replyWithdrawn": "Uma resposta anterior a esta mensagem foi substituída. Ela fica no registro do chat.",
@@ -953,6 +963,7 @@
     "reviewLabel": "Revisar as alterações desta conversa"
   },
   "emptyState": {
+    "chatHint": "Sobre o que você gostaria de conversar?",
     "hint": "Descreva sua tarefa, anexe um arquivo com o clipe ou digite / para ver os comandos.",
     "hintNoAttachments": "Descreva sua tarefa ou digite / para ver os comandos.",
     "builtIn": "AI Bridge is the built-in agent; Claude Code, OpenCode and DeepSeek are optional adapters.",
@@ -1467,6 +1478,7 @@
     },
     "eventLabel": {
       "auto_continue": {
+        "cut": "the reply kept breaking off",
         "filter": "resposta filtrada",
         "output": "resposta cortada",
         "report": "faltava o relatório de um auxiliar"

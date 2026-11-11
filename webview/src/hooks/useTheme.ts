@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ThemeMode } from '../types';
 import { SettingKey } from '@/types/settings';
+import { themeBase } from '@/theme/customTheme';
 import { useSettings } from '@/contexts/SettingsContext';
 
 interface UseThemeReturn {
@@ -25,20 +26,21 @@ interface UseThemeReturn {
 export function useTheme(): UseThemeReturn {
   const { settings, updateSetting } = useSettings();
   const theme = settings[SettingKey.THEME];
+  const base = themeBase(theme, settings[SettingKey.CUSTOM_THEME]);
 
   const [isDark, setIsDark] = useState<boolean>(() => {
-    if (theme === ThemeMode.DARK || theme === ThemeMode.MODERN_TECHNICAL) return true;
-    if (theme === ThemeMode.LIGHT) return false;
+    if (base === ThemeMode.DARK) return true;
+    if (base === ThemeMode.LIGHT) return false;
     if (typeof window === 'undefined') return false;
     return window.matchMedia('(prefers-color-scheme: dark)').matches;
   });
 
   useEffect(() => {
-    if (theme === ThemeMode.DARK || theme === ThemeMode.MODERN_TECHNICAL) {
+    if (base === ThemeMode.DARK) {
       setIsDark(true);
       return;
     }
-    if (theme === ThemeMode.LIGHT) {
+    if (base === ThemeMode.LIGHT) {
       setIsDark(false);
       return;
     }
@@ -49,7 +51,7 @@ export function useTheme(): UseThemeReturn {
     const handler = (e: MediaQueryListEvent) => setIsDark(e.matches);
     mq.addEventListener('change', handler);
     return () => mq.removeEventListener('change', handler);
-  }, [theme]);
+  }, [base]);
 
   const setTheme = useCallback((next: ThemeMode) => {
     void updateSetting(SettingKey.THEME, next);

@@ -67,6 +67,12 @@ export interface ChatStreamBridge {
 
 export interface UseChatStreamOptions {
   sessionId?: string | null;
+  /**
+   * The id reserved for the chat an empty window is starting (its first send, a prewarm), or null
+   * when none is. Read when a push arrives: an empty chat takes the pushes of that chat and of no
+   * other. Left out, an empty chat takes anything but the chat the window just left.
+   */
+  startingSessionId?: () => string | null;
   /** Bridge taken from BridgeContext. Includes subscribe/send/isConnected. */
   bridge: ChatStreamBridge;
   /** Callback when a stream starts (for updating SessionContext state) */

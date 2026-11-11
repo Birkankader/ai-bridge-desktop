@@ -33,6 +33,7 @@ export function useChatStream(options: UseChatStreamOptions): UseChatStreamRetur
   if (options.sessionId) rt.latest.leftSessionIdRef.current = null;
   else if (rt.latest.sessionIdRef.current) rt.latest.leftSessionIdRef.current = rt.latest.sessionIdRef.current;
   rt.latest.sessionIdRef.current = options.sessionId;
+  rt.latest.startingSessionIdRef.current = options.startingSessionId;
   rt.latest.onStreamEndRef.current = onStreamEnd;
   rt.latest.onErrorRef.current = onError;
   rt.latest.onSystemMessageRef.current = onSystemMessage;

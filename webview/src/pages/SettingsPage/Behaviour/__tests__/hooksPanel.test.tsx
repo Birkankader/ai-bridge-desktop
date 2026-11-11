@@ -158,6 +158,21 @@ describe('the hooks settings', () => {
     await waitFor(() => expect(screen.queryByLabelText('Command')).not.toBeInTheDocument());
   });
 
+  it('lets the user review a preset before adding it through the normal grant flow', async () => {
+    render(<HooksPanel />);
+    await screen.findByText('node ~/check.mjs');
+    fireEvent.click(screen.getByRole('button', { name: 'Add a hook' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ask before file edits' }));
+    expect(screen.getByLabelText('Matcher')).toHaveValue('edit_file|write_file|apply_patch');
+    const command = (screen.getByLabelText('Command') as HTMLTextAreaElement).value;
+    expect(command).toContain('"permissionDecision":"ask"');
+    expect(bridge.send).not.toHaveBeenCalledWith(MessageType.ADD_NATIVE_HOOK, expect.anything());
+    fireEvent.click(screen.getByRole('button', { name: 'Add hook' }));
+    expect(bridge.send).toHaveBeenCalledWith(MessageType.ADD_NATIVE_HOOK, {
+      event: 'PreToolUse', matcher: 'edit_file|write_file|apply_patch', command, timeout: null, shell: null,
+    });
+  });
+
   it('opens the folder without replacing the list', async () => {
     render(<HooksPanel />);
     await screen.findByText('node ~/check.mjs');

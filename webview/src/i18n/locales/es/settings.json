@@ -20,6 +20,10 @@
     "choicesBroken": "El archivo de elecciones de plugins no se puede usar, así que todos están desactivados: {{reason}}"
   },
   "hooks": {
+    "presets": "Hooks predefinidos",
+    "datePreset": "Añadir la fecha al iniciar la sesión",
+    "commandPreset": "Preguntar antes de ejecutar comandos",
+    "editPreset": "Preguntar antes de editar archivos",
     "title": "Hooks",
     "description": "Tus comandos, ejecutados como tú fuera del entorno aislado en momentos del trabajo del agente. Pueden detener o cuestionar una acción, nunca aprobarla.",
     "empty": "Aún no hay hooks. Añade uno aquí o edita el archivo de hooks.",
@@ -473,6 +477,9 @@
   "appearance": {
     "theme": {
       "colorTheme": {
+        "custom": "Personalizado",
+        "background": "Fondo",
+        "accent": "Color de acento",
         "label": "Tema de color",
         "description": "Elige el tema de color para la interfaz",
         "notSet": "Sin definir (usar global)",

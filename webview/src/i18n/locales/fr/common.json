@@ -1,4 +1,6 @@
 {
+  "chatWithoutFolder": "Discuter sans dossier",
+  "openChatFailed": "Impossible de démarrer la discussion",
   "loading": "Chargement…",
   "confirmDialog": {
     "confirm": "Confirmer",

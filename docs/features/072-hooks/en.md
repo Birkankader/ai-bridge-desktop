@@ -4,6 +4,12 @@ The built-in agent can now run one of your own commands at a moment in its work:
 starts, before a message is sent to the model, before or after it uses a tool, and when its turn is
 about to end. A hook can stop an action or ask you about it. It can never approve one.
 
+## Starting from a preset
+
+Settings → Plugins & hooks offers three presets. One adds the local date when a session
+starts. The other two request confirmation before shell commands or file edits. Select a
+preset to review its event, matcher and command, then choose **Add hook**. The status above the list shows whether the saved hooks are enabled.
+
 ## The file
 
 `~/.ai-bridge/native-hooks.json`, in Claude Code's shape, so a block you already have can be pasted

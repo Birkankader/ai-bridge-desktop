@@ -534,20 +534,24 @@ pub(crate) fn message_text(team: &Value) -> String {
 impl super::NativeRuntime {
     /// A save from Settings or a plan card, checked against the agents that are enabled now.
     pub fn save_team_template(&self, payload: &Value) -> Result<Value, String> {
-        let (rules, _) = self.plan_rules(vec![], false);
+        let (rules, _) = self.plan_rules(vec![], false, None);
         self.teams.save(payload, &rules)
     }
 
     /// A message's attachments with its team template read as it is now. A send names the template
     /// by id; the journal keeps what it was, so a later edit does not change an earlier message.
-    pub fn resolve_team_attachments(&self, attachments: &[Value]) -> Result<Vec<Value>, String> {
+    pub fn resolve_team_attachments(
+        &self,
+        cwd: &str,
+        attachments: &[Value],
+    ) -> Result<Vec<Value>, String> {
         if !attachments
             .iter()
             .any(|attachment| attachment["type"] == "team")
         {
             return Ok(attachments.to_vec());
         }
-        let (rules, _) = self.plan_rules(vec![], false);
+        let (rules, _) = self.plan_rules(vec![], false, Some(std::path::Path::new(cwd)));
         attachments
             .iter()
             .map(|attachment| {

@@ -103,6 +103,8 @@ export interface LatestRefs {
   sessionIdRef: Box<string | null | undefined>;
   /** The chat shown before this window opened an empty one. It may still run, and its records are not the new chat's. */
   leftSessionIdRef: Box<string | null>;
+  /** Reads the id reserved for the chat an empty window is starting; see `ownsPush`. */
+  startingSessionIdRef: Box<UseChatStreamOptions['startingSessionId']>;
   onStreamStartRef: Box<UseChatStreamOptions['onStreamStart']>;
   onStreamEndRef: Box<UseChatStreamOptions['onStreamEnd']>;
   onErrorRef: Box<UseChatStreamOptions['onError']>;
@@ -117,6 +119,7 @@ export function createLatestRefs(send: ChatStreamBridge['send']): LatestRefs {
   return {
     sessionIdRef: { current: undefined },
     leftSessionIdRef: { current: null },
+    startingSessionIdRef: { current: undefined },
     onStreamStartRef: { current: undefined },
     onStreamEndRef: { current: undefined },
     onErrorRef: { current: undefined },

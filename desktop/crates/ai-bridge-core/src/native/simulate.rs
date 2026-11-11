@@ -299,7 +299,6 @@ impl Simulation {
             "endpoint": ENDPOINT,
             "model": "simulated",
             "credentialSource": "stored",
-            "requestBudget": 100,
             "imageInput": true,
             "commandEnv": [],
         });

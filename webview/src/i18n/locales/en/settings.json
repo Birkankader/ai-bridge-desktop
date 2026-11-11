@@ -20,6 +20,10 @@
     "choicesBroken": "The plugin choices file cannot be used, so every plugin is off: {{reason}}"
   },
   "hooks": {
+    "presets": "Hook presets",
+    "datePreset": "Add the date at session start",
+    "commandPreset": "Ask before commands",
+    "editPreset": "Ask before file edits",
     "title": "Hooks",
     "description": "Your commands, run as you outside the sandbox at moments in the agent's work. They can stop or question an action, never approve one.",
     "empty": "No hooks yet. Add one here or edit the hooks file.",
@@ -473,6 +477,9 @@
   "appearance": {
     "theme": {
       "colorTheme": {
+        "custom": "Custom",
+        "background": "Background",
+        "accent": "Accent color",
         "label": "Color theme",
         "description": "Choose the color theme for the interface",
         "notSet": "Not set (use global)",

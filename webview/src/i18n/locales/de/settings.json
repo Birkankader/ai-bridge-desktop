@@ -20,6 +20,10 @@
     "choicesBroken": "Die Datei mit den Plugin-Auswahlen ist nicht nutzbar, daher sind alle Plugins aus: {{reason}}"
   },
   "hooks": {
+    "presets": "Hook-Vorlagen",
+    "datePreset": "Datum beim Sitzungsstart einfügen",
+    "commandPreset": "Vor Befehlen nachfragen",
+    "editPreset": "Vor Dateiänderungen nachfragen",
     "title": "Hooks",
     "description": "Deine Befehle, ausgeführt als du außerhalb der Sandbox, in bestimmten Momenten der Agentenarbeit. Sie können eine Aktion stoppen oder hinterfragen, nie genehmigen.",
     "empty": "Noch keine Hooks. Füge hier einen hinzu oder bearbeite die Hook-Datei.",
@@ -473,6 +477,9 @@
   "appearance": {
     "theme": {
       "colorTheme": {
+        "custom": "Eigene",
+        "background": "Hintergrund",
+        "accent": "Akzentfarbe",
         "label": "Farbdesign",
         "description": "Wähle das Farbdesign für die Oberfläche",
         "notSet": "Nicht festgelegt (global verwenden)",

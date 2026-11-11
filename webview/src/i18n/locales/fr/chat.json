@@ -204,11 +204,21 @@
     },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
+    "connectionCause": {
+      "dns": "The host name could not be resolved.",
+      "refused": "The address refused the connection.",
+      "timeout": "No answer came in time.",
+      "certificate": "The server's certificate was not accepted.",
+      "tls": "A secure connection could not be set up.",
+      "closed": "The connection was closed.",
+      "unreachable": "The network or the host is unreachable."
+    },
     "signInNeeded": "En attente d'une nouvelle connexion à ce fournisseur dans les Paramètres. Le tour reprend ici après la connexion.",
     "contextTrimmed": "La fenêtre de contexte est pleine et n'a pas pu être résumée : ce tour envoie donc les longs résultats d'outils raccourcis. La conversation les conserve en entier.",
     "journalRepaired": "L'historique de cette conversation a été réparé : une ancienne version d'AI Bridge avait enregistré des entrées sous des numéros déjà utilisés, ce qui empêchait d'ouvrir la conversation. Entrées écartées : {{count}}. L'historique tel qu'il était est conservé dans le dossier de la conversation sous le nom {{file}}.",
     "heldRecordsKept": "Des entrées qu'une exécution précédente de cette conversation n'avait pas pu enregistrer avaient été mises de côté, et une partie de ce fichier n'a pas pu être lue ou ne prolongeait pas la conversation. Entrées récupérées : {{count}}. Le fichier tel qu'il était est conservé dans le dossier de la conversation sous le nom {{file}}.",
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
+    "recoveryBrokenCall": "The reply broke off in a call to {{tool}}.",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
     "replyWithdrawn": "Une réponse précédente à ce message a été remplacée. Elle reste dans le journal de la discussion.",
@@ -953,6 +963,7 @@
     "reviewLabel": "Examiner les modifications de cette conversation"
   },
   "emptyState": {
+    "chatHint": "De quoi souhaitez-vous discuter ?",
     "hint": "Décrivez votre tâche, joignez un fichier avec le trombone ou tapez / pour les commandes.",
     "hintNoAttachments": "Décrivez votre tâche ou tapez / pour les commandes.",
     "builtIn": "AI Bridge is the built-in agent; Claude Code, OpenCode and DeepSeek are optional adapters.",
@@ -1467,6 +1478,7 @@
     },
     "eventLabel": {
       "auto_continue": {
+        "cut": "the reply kept breaking off",
         "filter": "réponse filtrée",
         "output": "réponse coupée",
         "report": "rapport d'un assistant manquant"

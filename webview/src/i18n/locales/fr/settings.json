@@ -20,6 +20,10 @@
     "choicesBroken": "Le fichier des choix de plugins est inutilisable, tous les plugins sont donc désactivés : {{reason}}"
   },
   "hooks": {
+    "presets": "Modèles de hooks",
+    "datePreset": "Ajouter la date au début de la session",
+    "commandPreset": "Demander avant une commande",
+    "editPreset": "Demander avant de modifier un fichier",
     "title": "Hooks",
     "description": "Vos commandes, exécutées en votre nom hors du bac à sable, à des moments du travail de l’agent. Elles peuvent arrêter ou questionner une action, jamais l’approuver.",
     "empty": "Aucun hook pour l'instant. Ajoutez-en un ici ou modifiez le fichier des hooks.",
@@ -473,6 +477,9 @@
   "appearance": {
     "theme": {
       "colorTheme": {
+        "custom": "Personnalisé",
+        "background": "Arrière-plan",
+        "accent": "Couleur d’accentuation",
         "label": "Thème de couleur",
         "description": "Choisissez le thème de couleur de l'interface",
         "notSet": "Non défini (utiliser le paramètre global)",

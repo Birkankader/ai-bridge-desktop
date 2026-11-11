@@ -375,9 +375,13 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
         "uiDensity" if !one_of(value, &["compact", "comfortable"]) => {
             "uiDensity must be compact or comfortable".to_owned()
         }
-        "theme" if !one_of(value, &["system", "light", "dark", "modern-technical"]) => {
-            "theme must be one of \"system\", \"light\", \"dark\", \"modern-technical\"".to_owned()
+        "theme" if !one_of(value, &["system", "light", "dark", "modern-technical", "custom"]) => {
+            "theme must be system, light, dark, modern-technical or custom".to_owned()
         }
+        "customTheme" if !value.as_object().is_some_and(|palette| {
+            palette.len() == 2 && ["background", "accent"].iter().all(|key|
+                palette.get(*key).is_some_and(|color| color.is_string() && is_color_or_null(color)))
+        }) => "customTheme must contain background and accent as #RRGGBB colors".to_owned(),
         "fontSize" if !as_number(value).is_some_and(|n| is_integer(n) && (8.0..=32.0).contains(&n)) => {
             "fontSize must be an integer between 8 and 32".to_owned()
         }
@@ -1048,7 +1052,7 @@ mod tests {
 
     #[test]
     fn theme_font_zoom_and_line_height_are_range_checked() {
-        for ok in ["system", "light", "dark", "modern-technical"] {
+        for ok in ["system", "light", "dark", "modern-technical", "custom"] {
             assert!(accepts("theme", json!(ok)));
         }
         assert!(!accepts("theme", json!("neon")));
@@ -1131,6 +1135,22 @@ mod tests {
         assert!(!accepts("reasoningEffort", json!("ultra")));
         assert!(accepts("harness", json!("opencode")));
         assert!(!accepts("harness", json!("gpt")));
+    }
+
+    #[test]
+    fn custom_theme_validates_both_colors() {
+        assert!(accepts(
+            "customTheme",
+            json!({"background":"#202534","accent":"#ffeedd"})
+        ));
+        for bad in [
+            json!(null),
+            json!({"background":"#000000"}),
+            json!({"background":"url(a)","accent":"#ffffff"}),
+            json!({"background":"#000000","accent":null}),
+        ] {
+            assert!(!accepts("customTheme", bad));
+        }
     }
 
     #[test]

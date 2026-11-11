@@ -238,12 +238,17 @@ fn a_colour_the_app_does_not_know_is_ignored_and_its_line_kept_until_the_user_pi
     assert_eq!(agent.color, None);
     assert_eq!(agent.icon.as_deref(), Some("globe"));
     let mut colours = HashSet::new();
+    let mut marks = HashSet::new();
     for (name, text) in super::super::BUNDLED {
         let agent = parse(name, text).unwrap();
         assert!(agent.color.is_some() && agent.icon.is_some(), "{name}");
         assert!(
-            colours.insert(agent.color.clone()),
-            "{name} shares a colour"
+            colours.insert((name.starts_with("acme-j-"), agent.color.clone())),
+            "{name} shares a colour with another agent in its set"
+        );
+        assert!(
+            marks.insert((agent.color, agent.icon)),
+            "{name} shares a mark"
         );
     }
 
@@ -881,7 +886,7 @@ fn the_list_says_where_each_agent_comes_from_and_what_the_budget_leaves_out() {
     assert_eq!(row(&list, "long-8")["overBudget"], true);
     let offered = rig
         .agents
-        .for_delegation()
+        .for_delegation(None)
         .0
         .into_iter()
         .map(|agent| agent.name)

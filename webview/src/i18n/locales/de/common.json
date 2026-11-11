@@ -1,4 +1,6 @@
 {
+  "chatWithoutFolder": "Ohne Ordner chatten",
+  "openChatFailed": "Der Chat konnte nicht gestartet werden",
   "loading": "Wird geladen…",
   "confirmDialog": {
     "confirm": "Bestätigen",

@@ -56,6 +56,18 @@ impl Wire for OpenAi {
     fn moves_late_system(&self) -> bool {
         true
     }
+    /// A chat completion that was not streamed holds under `message` what a frame holds under `delta`.
+    fn whole_reply(&self, raw: &Value) -> Option<Value> {
+        let mut frame = raw.clone();
+        let choice = frame["choices"]
+            .as_array_mut()?
+            .iter_mut()
+            .find(|choice| choice["index"].as_u64().unwrap_or(0) == 0)?
+            .as_object_mut()?;
+        let message = choice.remove("message").filter(Value::is_object)?;
+        choice.insert("delta".into(), message);
+        Some(frame)
+    }
 }
 
 /// The places a gateway that takes `cache_control` reads best: the last tool, the first and the last

@@ -2,12 +2,13 @@
 
 A desktop coding app with a built-in agent and optional adapters for [Claude Code](https://www.anthropic.com/claude-code), OpenCode and DeepSeek. It gives you Cursor's coding UX: chat with your codebase, plan changes, review proposed edits before they are applied, and keep sessions, projects and tasks in one place.
 
-Developer and publisher: **Birkan Kader**. Version: **0.31.0**.
+Developer and publisher: **Birkan Kader**. Version: **0.33.0**.
 
 AI Bridge is a [Tauri](https://tauri.app) app: a Rust backend and a React interface in one process, drawn by the operating system's web view. It started as a JetBrains plugin and became a standalone desktop app in 0.13; the plugin and browser sources are maintained separately in [Birkankader/ai-bridge](https://github.com/Birkankader/ai-bridge) (the shared plugin baseline is commit `e74c71a`). This private repository contains the complete desktop app and its build tools.
 
 ## Features
 
+- **Settings → Appearance** previews each theme. Choose **Custom** to set the background and accent colors.
 - A session rail with the current project's chats, a project switcher and several windows.
 - Workspaces: a main project plus linked projects in one chat, with review grouped by project.
 - A review sheet for proposed edits: step through the files, approve or decline hunks, add line comments.
@@ -34,7 +35,7 @@ macOS and Linux: there is no installer yet. The code builds and its tests run on
 ## First run
 
 1. Open **Settings → Agents & connections → AI Bridge connection**, enter your gateway's exact endpoint, model and API key, and use **Test connection**. The provider profile is global and its key is stored privately in `~/.ai-bridge/native-provider.json`.
-2. Open a project folder and send a message. New chats use the agent selected in **Settings → Agents & connections → Default agent for new chats**; the built-in AI Bridge agent is the recommended choice for a new installation. Existing installations keep their stored agent.
+2. Choose **Chat without a folder** or open a project folder, then send a message. Folderless chats share a working folder named `AI Bridge Chats` in your home directory. New chats use the agent selected in **Settings → Agents & connections → Default agent for new chats**; the built-in AI Bridge agent is the recommended choice for a new installation. Existing installations keep their stored agent.
 3. Claude Code, OpenCode and DeepSeek are optional. To use Claude Code, install the `claude` CLI and sign in to it in a terminal, then choose **Claude Code** as the agent. AI Bridge has no account of its own and does not log you in; the CLI keeps its own credentials, and the terms of that provider apply.
 - Settings are kept in `~/.ai-bridge` (and per project in `<project>/.ai-bridge`). On the first start the app copies, once, what an installation of 0.39 or older left in `~/.claude-code-for-acme`: settings, harness conversations, project settings and chat titles. The old files are neither moved nor deleted.
 - Diagnostic logs are in `~/.ai-bridge/logs/`; see [logging.md](logging.md).

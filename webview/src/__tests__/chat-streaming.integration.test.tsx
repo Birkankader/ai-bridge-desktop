@@ -572,6 +572,80 @@ describe('chat streaming integration', () => {
     mockBridge.send.mockResolvedValue({ taskId: 'admitted-task', queued: false });
   });
 
+  // The window is still subscribed to the chat it showed before, and that chat runs on. Its pushes
+  // used to start a reply in the empty chat, and Stop there, naming no chat, ended the other one.
+  it('an empty chat takes no other chat\'s pushes, and its Stop asks the core for nothing', async () => {
+    render(
+      <TestWrapper>
+        <TestChatComponent />
+      </TestWrapper>
+    );
+    const fromOtherChat = (type: string, payload: Record<string, unknown>) => {
+      const msg: IPCMessage = { type, sessionId: 'other-chat', payload, timestamp: Date.now() };
+      bridgeHandlers.get(type)?.forEach((h) => h(msg));
+    };
+    const record = (seq: number, event: Record<string, unknown>) => ({
+      schemaVersion: 1, runtimeId: 'native', sessionId: 'other-chat', runId: 'run-1', seq,
+      timestamp: '2026-11-10T12:00:00Z', event,
+    });
+
+    await act(async () => {
+      fromOtherChat(MessageType.ENGINE_EVENT, record(1, { type: 'turn_started', messageId: 'u', content: 'Elsewhere' }));
+      fromOtherChat(MessageType.ENGINE_EVENT, record(2, { type: 'assistant_message', messageId: 'a', text: 'A reply for the other chat' }));
+      fromOtherChat(MessageType.USER_MESSAGE_BROADCAST, { sessionId: 'other-chat', content: 'Queued elsewhere', userMessageId: 'q' });
+      fromOtherChat(MessageType.SERVICE_ERROR, { error: 'The other chat failed' });
+      fromOtherChat(MessageType.CLI_EVENT, { type: 'assistant', message: { id: 'm', role: 'assistant', content: [{ type: 'text', text: 'CLI reply elsewhere' }] } });
+    });
+
+    expect(screen.getByTestId('messages-count')).toHaveTextContent('0');
+    expect(screen.getByTestId('is-streaming')).toHaveTextContent('false');
+    expect(screen.getByTestId('error')).toHaveTextContent('none');
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('stop'));
+    });
+    expect(mockBridge.send.mock.calls.filter(([type]) => type === MessageType.STOP_SESSION)).toEqual([]);
+  });
+
+  it('a chat on screen takes its own pushes and not those of the chat the window is still subscribed to', async () => {
+    mockSession.currentSessionId = 'test-session';
+    render(
+      <TestWrapper>
+        <TestChatComponent />
+      </TestWrapper>
+    );
+    const from = (sessionId: string, type: string, payload: Record<string, unknown>) => {
+      const msg: IPCMessage = { type, sessionId, payload, timestamp: Date.now() };
+      bridgeHandlers.get(type)?.forEach((h) => h(msg));
+    };
+
+    await act(async () => {
+      fireEvent.change(screen.getByTestId('input'), { target: { value: 'Hello' } });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('submit'));
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('is-streaming')).toHaveTextContent('true');
+    });
+
+    // The other chat's turn ends and fails: neither is this chat's.
+    await act(async () => {
+      from('other-chat', MessageType.STREAM_END, {});
+      from('other-chat', MessageType.SERVICE_ERROR, { error: 'The other chat failed' });
+      from('other-chat', MessageType.USER_MESSAGE_BROADCAST, { sessionId: 'other-chat', content: 'Queued elsewhere', userMessageId: 'q' });
+    });
+    expect(screen.getByTestId('is-streaming')).toHaveTextContent('true');
+    expect(screen.getByTestId('error')).toHaveTextContent('none');
+    expect(screen.getByTestId('messages-count')).toHaveTextContent('2');
+
+    // Its own end does end it.
+    await act(async () => {
+      from('test-session', MessageType.STREAM_END, {});
+    });
+    expect(screen.getByTestId('is-streaming')).toHaveTextContent('false');
+  });
+
   it('full flow: input → sendMessage → CLI_EVENT(stream) → CLI_EVENT(result) → done', async () => {
     mockSession.currentSessionId = 'test-session';
 

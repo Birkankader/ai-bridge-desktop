@@ -289,9 +289,19 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
   // The last inputMode sent. Compared with the mode the CLI reports as in effect to detect an auto downgrade.
   const lastSentModeRef = useRef<InputMode | null>(null);
 
+  // Navigation commits asynchronously. Reserve the first id immediately so
+  // back-to-back sends from a new composer share the same backend queue. A
+  // prewarm reserves it earlier still, before anything was sent, so it is not
+  // announced as a session until the first send.
+  const pendingNewSessionRef = useRef<{ id: string; locationKey: string; workingDir: string | null; announced: boolean } | null>(null);
+  // An empty chat takes the pushes of the chat it is starting and of no other: the window may still
+  // be subscribed to the chat it showed before, and that chat may be running.
+  const startingSessionId = useCallback(() => pendingNewSessionRef.current?.id ?? null, []);
+
   // Initialize useChatStream with bridge and callbacks
   const chatStream = useChatStream({
     sessionId: session.currentSessionId,
+    startingSessionId,
     bridge: {
       isConnected: bridge.isConnected,
       send: bridge.send,
@@ -441,11 +451,8 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
   const sessionRef = useRef(session);
   sessionRef.current = session;
 
-  // Navigation commits asynchronously. Reserve the first id immediately so
-  // back-to-back sends from a new composer share the same backend queue. A
-  // prewarm reserves it earlier still, before anything was sent, so it is not
-  // announced as a session until the first send.
-  const pendingNewSessionRef = useRef<{ id: string; locationKey: string; workingDir: string | null; announced: boolean } | null>(null);
+  // The reservation of a new chat's first id (`pendingNewSessionRef`, declared above) follows the
+  // place in the history it was made at.
   const locationKeyRef = useRef(location.key);
   locationKeyRef.current = location.key;
   const locationStateRef = useRef(location.state);
@@ -493,10 +500,14 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
     if (forkHandoff?.promptText) setInput(forkHandoff.promptText);
   }, [forkHandoff?.promptText, setInput]);
 
-  // Stop names its chat: a chat's first send may not have subscribed this
-  // connection to it yet.
+  // Stop names its chat, and with no chat to name it asks for nothing: the chat
+  // this connection is subscribed to is not always the one on screen (an empty
+  // new chat is still subscribed to the chat open before it, and a chat's first
+  // send may not have subscribed the connection yet), and a Stop that named none
+  // used to end a turn in that other chat.
   const requestStop = useCallback((sessionId: string | undefined) => {
-    bridge.send(MessageType.STOP_SESSION, sessionId ? { sessionId } : {}).catch((error) => {
+    if (!sessionId) return;
+    bridge.send(MessageType.STOP_SESSION, { sessionId }).catch((error) => {
       console.error('[ChatStreamContext] Failed to send interrupt:', error);
     });
   }, [bridge]);

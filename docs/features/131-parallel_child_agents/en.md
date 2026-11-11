@@ -135,8 +135,14 @@ from writing outside it, into the project, into `.git`, anywhere you can write. 
 can also run while a sibling's command runs.
 
 Before, only the AppContainer on Windows stopped such a write, and a single lock kept two commands
-from running at once. Every command still needs its approval card, which shows its shell, folder and
-text. Turn the sandbox on to confine commands to their worktree again.
+from running at once. A child's commands follow the approval mode of the chat that started it, as it
+is at that moment: in **Ask before edit** every command still needs its approval card, which shows
+its shell, folder and text; in **Bypass permissions**, the mode a new chat starts in, the child's
+commands and edits run without a card too, up to **Child agents at once** of them together. A child
+never uses an approval or an allow rule you saved, and your refuse rules apply to it. Since
+2026-11-10 the `delegate_task` description and the child's own instructions say this in the same
+words; before, they told the model that every action needs approval. Turn the sandbox on to confine
+commands to their worktree again.
 
 ## Not covered
 

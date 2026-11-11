@@ -47,7 +47,9 @@ export enum MessageType {
   DELETE_NATIVE_HELD_MESSAGE = 'DELETE_NATIVE_HELD_MESSAGE',
   /** Outbound core→webview: the messages a built-in chat holds from before a restart changed (`sessionId`, `heldMessages`). */
   NATIVE_HELD_MESSAGES = 'NATIVE_HELD_MESSAGES',
-  /** Stop and tear down the CLI process backing a session. */
+  /** Inbound webview→core: stop the running turn and the waiting messages of the chat named by
+   *  `sessionId` (a built-in turn is interrupted, a CLI is interrupted or ended). A request that
+   *  names no chat stops nothing: the chat a window is subscribed to is not always the one it shows. */
   STOP_SESSION = 'STOP_SESSION',
   /**
    * Best-effort start of a session's CLI while the composer holds a draft, so the
@@ -217,7 +219,9 @@ export enum MessageType {
    *  while Claude is already working takes effect for the rest of that turn
    *  instead of only on the next spawn (#393). Best-effort: a CLI that is not
    *  running, or that refuses, leaves the spawn-time `--permission-mode` path
-   *  to carry the change on the next message. inbound webview→backend */
+   *  to carry the change on the next message. `sessionId` names the chat the
+   *  mode was picked in; without it the chat the window is subscribed to is
+   *  taken. inbound webview→backend */
   SET_PERMISSION_MODE = 'SET_PERMISSION_MODE',
   /** Probe whether the current account can select Fable via a real (cached)
    *  `--model fable` call. Surfaces Fable in the picker when the per-account
@@ -498,6 +502,8 @@ export enum MessageType {
    * timeout. ACK `{ status: 'saved', path }`, `{ status: 'cancelled' }` or `{ status: 'error', error }`.
    */
   EXPORT_CHAT = 'EXPORT_CHAT',
+  /** Inbound webview→core. Prepare the working folder for chats started without a project and ACK its path. */
+  OPEN_CHAT_WITHOUT_FOLDER = 'OPEN_CHAT_WITHOUT_FOLDER',
   /** List recent/known projects. */
   GET_PROJECTS = 'GET_PROJECTS',
   /**

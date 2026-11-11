@@ -1,4 +1,6 @@
 {
+  "chatWithoutFolder": "Klasör seçmeden sohbet et",
+  "openChatFailed": "Sohbet başlatılamadı",
   "loading": "Yükleniyor…",
   "confirmDialog": {
     "confirm": "Onayla",

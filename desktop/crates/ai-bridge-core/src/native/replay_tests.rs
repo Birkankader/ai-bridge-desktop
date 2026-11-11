@@ -97,9 +97,11 @@ async fn write_pieces(socket: &mut TcpStream, body: &[u8], split: Split) {
 /// as a piece whatever TCP makes of it.
 async fn replay(replies: Vec<Replay>) -> Gateway {
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    // A reused TCP port must not inherit another fixture's cached summary refusal.
     let endpoint = format!(
-        "http://{}/exact/chat/completions",
-        listener.local_addr().unwrap()
+        "http://{}/{}/chat/completions",
+        listener.local_addr().unwrap(),
+        uuid::Uuid::new_v4()
     );
     let requests = Arc::new(Mutex::new(Vec::new()));
     let seen = requests.clone();

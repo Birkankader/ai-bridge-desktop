@@ -1,4 +1,6 @@
 {
+  "chatWithoutFolder": "Чат без папки",
+  "openChatFailed": "Не удалось начать чат",
   "loading": "Загрузка…",
   "confirmDialog": {
     "confirm": "Подтвердить",

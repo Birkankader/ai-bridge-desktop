@@ -9,6 +9,14 @@ const FIELD = `w-full rounded-md border border-border-default bg-surface-base px
 
 const EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop'] as const;
 
+// Both default shells (PowerShell and sh) emit the quoted JSON unchanged.
+const ASK_COMMAND = `echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask"}}'`;
+const PRESETS = [
+  { label: 'hooks.datePreset', event: 'SessionStart', matcher: '', command: 'date' },
+  { label: 'hooks.commandPreset', event: 'PreToolUse', matcher: 'run_command', command: ASK_COMMAND },
+  { label: 'hooks.editPreset', event: 'PreToolUse', matcher: 'edit_file|write_file|apply_patch', command: ASK_COMMAND },
+] as const;
+
 const STATE_KEY = {
   enabled: 'hooks.stateEnabled', changed: 'hooks.stateChanged',
   notEnabled: 'hooks.stateNotEnabled', broken: 'hooks.stateBroken',
@@ -167,6 +175,16 @@ export function HooksPanel() {
         </div>
       )}
       <div className="mt-4 border-t border-border-default py-4">
+        <fieldset className="flex flex-wrap gap-2 pb-3">
+          <legend className="mb-1 text-sm text-text-secondary">{t('hooks.presets')}</legend>
+          {PRESETS.map(({ label, ...preset }) => (
+            <button key={label} type="button" disabled={busy}
+              className={`rounded-md border border-border-default px-2.5 py-1 text-sm text-text-primary hover:bg-surface-hover ${FOCUS}`}
+              onClick={() => { setForm({ ...emptyForm(), ...preset }); setAdding(true); }}>
+              {t(label)}
+            </button>
+          ))}
+        </fieldset>
         <button type="button" aria-expanded={adding}
           onClick={() => setAdding(value => !value)}
           className={`rounded-md border border-border-default px-3 py-1.5 text-sm text-text-primary hover:bg-surface-overlay ${FOCUS}`}>

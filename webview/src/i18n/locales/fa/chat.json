@@ -204,11 +204,21 @@
     },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
+    "connectionCause": {
+      "dns": "The host name could not be resolved.",
+      "refused": "The address refused the connection.",
+      "timeout": "No answer came in time.",
+      "certificate": "The server's certificate was not accepted.",
+      "tls": "A secure connection could not be set up.",
+      "closed": "The connection was closed.",
+      "unreachable": "The network or the host is unreachable."
+    },
     "signInNeeded": "در انتظار ورود دوبارهٔ شما به این ارائه‌دهنده از تنظیمات. پس از ورود، نوبت از همین‌جا ادامه می‌یابد.",
     "contextTrimmed": "پنجرهٔ زمینه پر است و خلاصه نشد، پس این نوبت نتیجه‌های طولانی ابزارها را کوتاه‌شده می‌فرستد. گفتگو آن‌ها را کامل نگه می‌دارد.",
     "journalRepaired": "تاریخچهٔ این گفتگو تعمیر شد: نسخه‌ای قدیمی‌تر از AI Bridge رکوردهایی را با شماره‌هایی که از قبل استفاده شده بود ذخیره کرده بود و گفتگو باز نمی‌شد. رکوردهای کنار گذاشته‌شده: {{count}}. تاریخچه به همان شکل قبلی در پوشهٔ گفتگو با نام {{file}} نگه داشته شده است.",
     "heldRecordsKept": "رکوردهایی که اجرای قبلی این گفتگو نتوانسته بود ذخیره کند کنار گذاشته شده بودند و بخشی از آن فایل خوانده نشد یا ادامهٔ گفتگو نبود. رکوردهای بازگردانده‌شده: {{count}}. فایل به همان شکل قبلی در پوشهٔ گفتگو با نام {{file}} نگه داشته شده است.",
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
+    "recoveryBrokenCall": "The reply broke off in a call to {{tool}}.",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
     "replyWithdrawn": "پاسخ قبلی به این پیام جایگزین شد. در دفتر ثبت گفتگو می‌ماند.",
@@ -953,6 +963,7 @@
     "reviewLabel": "بررسی تغییرات این گفتگو"
   },
   "emptyState": {
+    "chatHint": "دوست دارید دربارهٔ چه چیزی صحبت کنید؟",
     "hint": "کارتان را شرح دهید، با گیره فایل پیوست کنید یا برای دستورها / بنویسید.",
     "hintNoAttachments": "کارتان را شرح دهید یا برای دستورها / بنویسید.",
     "builtIn": "AI Bridge is the built-in agent; Claude Code, OpenCode and DeepSeek are optional adapters.",
@@ -1467,6 +1478,7 @@
     },
     "eventLabel": {
       "auto_continue": {
+        "cut": "the reply kept breaking off",
         "filter": "پاسخ فیلتر شد",
         "output": "پاسخ نیمه‌کاره ماند",
         "report": "گزارش یک دستیار نبود"

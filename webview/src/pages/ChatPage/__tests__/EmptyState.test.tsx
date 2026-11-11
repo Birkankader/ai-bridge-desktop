@@ -3,6 +3,9 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { ChatHarnessContext } from '@/hooks/useChatHarness';
 
 const provider = vi.hoisted(() => ({ value: { hasApiKey: true, endpoint: 'http://x', model: 'm' } as Record<string, unknown> | undefined }));
+const settings = vi.hoisted(() => ({ chatWithoutFolder: false, isLoading: true, settings: {} }));
+vi.mock('@/contexts/SettingsContext', () => ({ useSettingsOrNull: () => settings }));
+
 const capabilities = vi.hoisted(() => ({ attachments: false }));
 
 vi.mock('@/pages/SettingsPage/Model/useNativeProvider', () => ({ useNativeProvider: () => ({ data: provider.value }) }));
@@ -14,13 +17,24 @@ vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt: vi.fn() }));
 
 import { EmptyState } from '../EmptyState';
 
-afterEach(cleanup);
+afterEach(() => {
+  settings.chatWithoutFolder = false;
+  cleanup();
+});
 
 function mount(harness: 'native' | 'claude' = 'native') {
   return render(<ChatHarnessContext.Provider value={harness}><EmptyState /></ChatHarnessContext.Provider>);
 }
 
 describe('the welcome screen', () => {
+  it('opens a conversation without project starters or the working directory', () => {
+    settings.chatWithoutFolder = true;
+    mount();
+    expect(screen.getByText('What would you like to talk about?')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Explain this project' })).toBeNull();
+    expect(screen.queryByTitle('/work/app')).toBeNull();
+  });
+
   it('does not promise a paperclip the agent does not have', () => {
     capabilities.attachments = false;
     mount();

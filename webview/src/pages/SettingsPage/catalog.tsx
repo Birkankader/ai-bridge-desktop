@@ -368,7 +368,7 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     keywords: 'yön sağdan sola rtl ltr direction arapça farsça uiDirection' },
   { id: 'theme', category: 'appearance', kind: 'row', component: ThemeRow, scoped: true,
     group: 'groups.theme', label: 'appearance.theme.colorTheme.label', description: 'appearance.theme.colorTheme.description',
-    keywords: 'tema renk koyu açık dark light color theme' },
+    keywords: 'tema renk koyu açık önizleme özel custom preview accent palette dark light color theme' },
   { id: 'density', category: 'appearance', kind: 'row', component: DensityRow, scoped: true,
     group: 'groups.theme', label: 'density.label', description: 'density.description',
     keywords: 'yoğunluk kompakt rahat compact comfortable boşluk spacing' },

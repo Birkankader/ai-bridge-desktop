@@ -3,6 +3,7 @@ import { MoreMenu } from './MoreMenu';
 import { TaskBoardButton } from './TaskBoardButton';
 import { RailToggleButton } from '@/components/AppShell/RailToggleButton';
 import { useAppShell } from '@/components/AppShell/AppShellContext';
+import { useSettingsOrNull } from '@/contexts/SettingsContext';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { useChatWorkspace } from '@/contexts/WorkspacesContext';
@@ -40,6 +41,7 @@ export function ShellHeader() {
   const { railVisible, narrow, projects: { projects, projectMeta } } = useAppShell();
 
   const workingDirectory = workingDir?.workingDirectory ?? null;
+  const folderless = useSettingsOrNull()?.chatWithoutFolder;
   // No list holds a child chat, so its title comes from the task it runs.
   const childChat = useSessionParent(currentSessionId, workingDirectory);
   const title = currentSession?.title || childChat?.title || t('header.newChat');
@@ -70,7 +72,7 @@ export function ShellHeader() {
             <span className="truncate">{listedWorkspace.workspace.name}</span>
           </span>
         )}
-        {projectName && !listedWorkspace && (
+        {projectName && !listedWorkspace && !folderless && (
           <span
             data-no-window-drag
             className="max-w-[40%] shrink-0 truncate rounded-full border border-border-default bg-surface-raised px-2 py-px text-[0.923rem] text-text-secondary max-[900px]:hidden"

@@ -1,4 +1,6 @@
 {
+  "chatWithoutFolder": "گفت‌وگو بدون پوشه",
+  "openChatFailed": "شروع گفت‌وگو ممکن نشد",
   "loading": "در حال بارگذاری…",
   "confirmDialog": {
     "confirm": "تأیید",

@@ -65,6 +65,11 @@ impl Paths {
         self.home.join(DATA_DIR_NAME)
     }
 
+    /// The shared working directory for chats opened without selecting a project.
+    pub fn chat_dir(&self) -> PathBuf {
+        self.home.join("AI Bridge Chats")
+    }
+
     /// `~/.ai-bridge/settings.js`
     pub fn settings_file(&self) -> PathBuf {
         self.data_dir().join("settings.js")

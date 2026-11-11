@@ -186,6 +186,347 @@ async fn a_refusal_is_never_retried() {
     assert!(recovery_phases(&rig).is_empty());
 }
 
+/// The notes the turn wrote to the model about replies that broke off.
+fn cut_notes(records: &[Value]) -> Vec<&Value> {
+    records
+        .iter()
+        .filter(|record| {
+            record["event"]["type"] == "auto_continue" && record["event"]["reason"] == "cut"
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_reply_that_keeps_breaking_off_is_not_sent_again_as_it_is_for_ever() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-recovery-cut-note");
+    let session = "native-recovery-cut-note";
+    let gateway = Gateway::new(vec![
+        broken_stream("half a tool call"),
+        broken_stream("half a tool call"),
+        broken_stream("half a tool call"),
+        Reply::final_text("in smaller steps"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "hello"), "cut-note")
+        .await
+        .unwrap();
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let notes = cut_notes(&records);
+    assert_eq!(notes.len(), 1);
+    let note = notes[0]["event"]["content"].as_str().unwrap();
+    assert!(note.contains("broke off") && note.contains("smaller steps"));
+    {
+        let requests = gateway.requests.lock().unwrap();
+        assert_eq!(requests.len(), 4);
+        // Three times the same request, then one that says what happened to its reply.
+        let sent =
+            |index: usize| conversation(requests[index]["messages"].as_array().unwrap()).to_vec();
+        assert_eq!(sent(0), sent(1));
+        assert_eq!(sent(1), sent(2));
+        let last = sent(3);
+        assert_eq!(last.len(), sent(2).len() + 1);
+        assert_eq!(last[..last.len() - 1], sent(2)[..]);
+        assert_eq!(
+            last.last().unwrap(),
+            &json!({"role": "user", "content": note})
+        );
+        assert!(!requests[3].to_string().contains("half a tool call"));
+    }
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+    assert_eq!(
+        records
+            .iter()
+            .filter(|record| record["event"]["type"] == "provider_recovery")
+            .count(),
+        3
+    );
+}
+
+#[tokio::test]
+async fn a_tool_call_that_keeps_breaking_off_is_named_to_the_model() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-recovery-cut-call");
+    let session = "native-recovery-cut-call";
+    // A gateway that sends the call as far as its list argument and then closes the stream.
+    let cut_call = || {
+        let mut reply = Reply::frames(vec![]);
+        reply.body = [
+            json!({"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call-1","type":"function","function":{"name":"propose_task_plan","arguments":"{\"goal\": \"x\", "}}]}}]}),
+            json!({"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"steps\": "}}]}}]}),
+        ]
+        .iter()
+        .map(|frame| format!("data: {frame}\r\n\r\n"))
+        .collect();
+        reply
+    };
+    let gateway = Gateway::new(vec![
+        cut_call(),
+        cut_call(),
+        cut_call(),
+        Reply::final_text("a shorter plan"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "hello"), "cut-call")
+        .await
+        .unwrap();
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let waits: Vec<&Value> = records
+        .iter()
+        .filter(|record| record["event"]["type"] == "provider_recovery")
+        .collect();
+    assert_eq!(waits.len(), 3);
+    for wait in waits {
+        assert_eq!(
+            wait["event"]["message"],
+            "Provider stream ended before a completed message. It broke off in a call to propose_task_plan."
+        );
+        assert_eq!(wait["event"]["kind"], "network");
+    }
+    let notes = cut_notes(&records);
+    assert_eq!(notes.len(), 1);
+    let note = notes[0]["event"]["content"].as_str().unwrap();
+    assert!(note.contains("a call to `propose_task_plan`"), "{note}");
+    // The call that never came whole ran nothing.
+    assert!(records
+        .iter()
+        .all(|record| record["event"]["type"] != "tool_call"));
+    assert_eq!(gateway.requests.lock().unwrap().len(), 4);
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+}
+
+#[tokio::test]
+async fn a_long_run_of_breaks_adds_one_note_and_a_reply_starts_the_count_again() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-recovery-cut-once");
+    let session = "native-recovery-cut-once";
+    let mut replies: Vec<Reply> = (0..9).map(|_| broken_stream("partial")).collect();
+    replies.push(Reply::tools(vec![("first", "list_files", json!({}))]));
+    // Two breaks after a reply are below the count, so nothing is added for them.
+    replies.extend((0..2).map(|_| broken_stream("partial")));
+    replies.push(Reply::tools(vec![("second", "list_files", json!({}))]));
+    replies.extend((0..3).map(|_| broken_stream("partial")));
+    replies.push(Reply::final_text("done"));
+    let gateway = Gateway::new(replies).await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "hello"), "cut-once")
+        .await
+        .unwrap();
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert_eq!(cut_notes(&records).len(), 2);
+    assert_eq!(gateway.requests.lock().unwrap().len(), 17);
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+}
+
+#[tokio::test]
+async fn an_outage_that_is_not_a_broken_reply_adds_no_note() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-recovery-no-cut-note");
+    let session = "native-recovery-no-cut-note";
+    // An error the gateway reports inside its stream: an outage, and no reply that broke off.
+    let reported = || Reply::frames(vec![json!({"error":{"message":"busy","code":500}})]);
+    let mut replies: Vec<Reply> = (0..6).map(|_| reported()).collect();
+    // A break, another kind of failure and a break again are not three breaks in a row.
+    replies.extend([
+        broken_stream("partial"),
+        broken_stream("partial"),
+        reported(),
+        broken_stream("partial"),
+        Reply::final_text("the answer"),
+    ]);
+    let gateway = Gateway::new(replies).await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "hello"), "no-cut-note")
+        .await
+        .unwrap();
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert!(cut_notes(&records).is_empty());
+    assert_eq!(gateway.requests.lock().unwrap().len(), 11);
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+}
+
+/// A 200 answer whose body is not an event stream.
+fn plain(content_type: &'static str, body: &str) -> Reply {
+    Reply {
+        body: body.into(),
+        hold: false,
+        status: 200,
+        content_type,
+    }
+}
+
+#[tokio::test]
+async fn an_error_body_under_200_is_the_refusal_it_says_and_is_not_asked_again() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-recovery-plain-refusal");
+    let session = "native-recovery-plain-refusal";
+    let body = r#"{"error":{"message":"Invalid API key","type":"authentication_error"}}"#;
+    let gateway = Gateway::new(vec![
+        plain("application/json", body),
+        plain("application/json", body),
+        Reply::final_text("never asked for"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let error = rig
+        .services
+        .native
+        .execute(turn(session, &cwd, "hello"), "plain-refusal")
+        .await
+        .unwrap_err();
+    assert_eq!(error, "Provider refused the request: Invalid API key");
+    assert_eq!(gateway.requests.lock().unwrap().len(), 1);
+    assert!(recovery_phases(&rig).is_empty());
+}
+
+#[tokio::test]
+async fn an_error_body_under_200_that_time_can_fix_is_waited_out_in_its_own_words() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-recovery-plain-outage");
+    let session = "native-recovery-plain-outage";
+    let gateway = Gateway::new(vec![
+        plain(
+            "application/json",
+            r#"{"code":500,"message":"Upstream model is restarting"}"#,
+        ),
+        Reply::final_text("the answer"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "hello"), "plain-outage")
+        .await
+        .unwrap();
+    assert_eq!(gateway.requests.lock().unwrap().len(), 2);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let recovery = records
+        .iter()
+        .find(|record| record["event"]["type"] == "provider_recovery")
+        .unwrap();
+    assert_eq!(recovery["event"]["kind"], "server");
+    assert_eq!(
+        recovery["event"]["message"],
+        "Provider reported an error: Upstream model is restarting"
+    );
+}
+
+#[tokio::test]
+async fn a_web_page_under_200_ends_the_turn_after_a_few_tries_and_says_what_came() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-recovery-page");
+    let session = "native-recovery-page";
+    let gateway = Gateway::new(
+        (0..40)
+            .map(|_| plain("text/html", "<html><body>Sign in</body></html>"))
+            .collect(),
+    )
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let error = rig
+        .services
+        .native
+        .execute(turn(session, &cwd, "hello"), "page")
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error,
+        "Provider answered with a web page instead of a model reply. Check the endpoint address in the AI Bridge provider settings."
+    );
+    // The first try and the ten after it.
+    assert_eq!(gateway.requests.lock().unwrap().len(), 11);
+}
+
+#[tokio::test]
+async fn a_whole_reply_sent_without_a_stream_is_the_reply() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-recovery-unstreamed");
+    let session = "native-recovery-unstreamed";
+    let whole = json!({
+        "id": "whole-1",
+        "choices": [{"index": 0, "message": {"role": "assistant", "content": "the whole answer"}, "finish_reason": "stop"}],
+        "usage": {"prompt_tokens": 12, "completion_tokens": 5},
+    });
+    let gateway = Gateway::new(vec![plain("application/json", &whole.to_string())]).await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "hello"), "unstreamed")
+        .await
+        .unwrap();
+    assert_eq!(gateway.requests.lock().unwrap().len(), 1);
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let answer = records
+        .iter()
+        .find(|record| record["event"]["type"] == "assistant_message")
+        .unwrap();
+    assert_eq!(answer["event"]["text"], "the whole answer");
+    // What the gateway sent stays whole beside the note about it.
+    let anomaly = records
+        .iter()
+        .find(|record| record["event"]["kind"] == "unstreamed_reply")
+        .unwrap();
+    assert_eq!(anomaly["provider"]["raw"], whole);
+    assert!(recovery_phases(&rig).is_empty());
+}
+
+#[tokio::test]
+async fn a_gateway_that_cannot_be_reached_says_why_in_each_wait() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-recovery-refused");
+    let session = "native-recovery-refused";
+    // One reply, so the listener is gone for every request after the first.
+    let gateway = Gateway::new(vec![broken_stream("partial")]).await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "hello");
+    let running = tokio::spawn(async move { native.execute(request, "refused").await });
+    let mut waits = vec![];
+    // Four refused connections and the waits between them come before the second wait.
+    for _ in 0..4500 {
+        waits = rig
+            .services
+            .native
+            .store
+            .read(&cwd, session)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|record| record["event"]["type"] == "provider_recovery")
+            .collect();
+        if waits.len() >= 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(rig.services.native.stop(session));
+    running.await.unwrap().unwrap_err();
+    assert!(waits.len() >= 2, "{waits:?}");
+    // The stream that broke off has no cause of its own; the refused connection has.
+    assert_eq!(waits[0]["event"]["cause"], Value::Null);
+    assert_eq!(waits[1]["event"]["cause"], "refused");
+    assert_eq!(
+        waits[1]["event"]["message"],
+        "Provider connection failed (URL and credentials redacted): the address refused the connection."
+    );
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let retry = records
+        .iter()
+        .find(|record| record["event"]["type"] == "provider_retry")
+        .unwrap();
+    assert_eq!(retry["event"]["reason"], "connection");
+    assert_eq!(retry["event"]["cause"], "refused");
+}
+
 #[tokio::test]
 async fn a_summary_that_breaks_off_is_tried_again_and_the_turn_goes_on() {
     let rig = TestRig::new();

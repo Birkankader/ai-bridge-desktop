@@ -204,11 +204,21 @@
     },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
+    "connectionCause": {
+      "dns": "The host name could not be resolved.",
+      "refused": "The address refused the connection.",
+      "timeout": "No answer came in time.",
+      "certificate": "The server's certificate was not accepted.",
+      "tls": "A secure connection could not be set up.",
+      "closed": "The connection was closed.",
+      "unreachable": "The network or the host is unreachable."
+    },
     "signInNeeded": "Ожидается повторный вход к этому провайдеру в настройках. После входа ход продолжится с этого места.",
     "contextTrimmed": "Окно контекста заполнено, и его не удалось сжать, поэтому в этом ходе длинные результаты инструментов отправляются сокращёнными. В чате они сохраняются полностью.",
     "journalRepaired": "История этого чата восстановлена: старая версия AI Bridge сохранила записи под уже занятыми номерами, и чат не открывался. Пропущено записей: {{count}}. Прежняя история сохранена в папке чата как {{file}}.",
     "heldRecordsKept": "Записи, которые прошлый запуск этого чата не смог сохранить, были отложены, и часть этого файла не удалось прочитать или она не продолжала чат. Возвращено записей: {{count}}. Файл в прежнем виде сохранён в папке чата как {{file}}.",
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
+    "recoveryBrokenCall": "The reply broke off in a call to {{tool}}.",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
     "replyWithdrawn": "Прежний ответ на это сообщение заменён. Он остаётся в журнале чата.",
@@ -1006,6 +1016,7 @@
     "reviewLabel": "Проверить изменения в этом разговоре"
   },
   "emptyState": {
+    "chatHint": "О чём хотите поговорить?",
     "hint": "Опишите задачу, прикрепите файл скрепкой или введите /, чтобы увидеть команды.",
     "hintNoAttachments": "Опишите задачу или введите /, чтобы увидеть команды.",
     "builtIn": "AI Bridge is the built-in agent; Claude Code, OpenCode and DeepSeek are optional adapters.",
@@ -1546,6 +1557,7 @@
     },
     "eventLabel": {
       "auto_continue": {
+        "cut": "the reply kept breaking off",
         "filter": "ответ отфильтрован",
         "output": "ответ оборван",
         "report": "не хватало отчёта помощника"

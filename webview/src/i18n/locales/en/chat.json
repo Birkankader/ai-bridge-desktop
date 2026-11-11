@@ -204,11 +204,21 @@
     },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
+    "connectionCause": {
+      "dns": "The host name could not be resolved.",
+      "refused": "The address refused the connection.",
+      "timeout": "No answer came in time.",
+      "certificate": "The server's certificate was not accepted.",
+      "tls": "A secure connection could not be set up.",
+      "closed": "The connection was closed.",
+      "unreachable": "The network or the host is unreachable."
+    },
     "signInNeeded": "Waiting for you to sign in to this provider again in Settings. The turn goes on from here after the sign-in.",
     "contextTrimmed": "The context window is full and could not be summarized, so this turn sends long tool results shortened. The chat keeps them whole.",
     "journalRepaired": "This chat's history was repaired: an older version of AI Bridge had saved records under numbers already in use, which kept the chat from opening. Records left out: {{count}}. The history as it was is kept in the chat's folder as {{file}}.",
     "heldRecordsKept": "Some records an earlier run of this chat could not save were set aside, and part of that file could not be read or did not continue the chat. Records taken back: {{count}}. The file as it was is kept in the chat's folder as {{file}}.",
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
+    "recoveryBrokenCall": "The reply broke off in a call to {{tool}}.",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
     "replyWithdrawn": "An earlier reply to this message was replaced. It stays in the chat's journal.",
@@ -946,6 +956,7 @@
     "reviewLabel": "Review the changes in this conversation"
   },
   "emptyState": {
+    "chatHint": "What would you like to talk about?",
     "hint": "Describe your task, attach a file with the paperclip, or type / for commands.",
     "hintNoAttachments": "Describe your task or type / for commands.",
     "builtIn": "AI Bridge is the built-in agent; Claude Code, OpenCode and DeepSeek are optional adapters.",
@@ -1460,6 +1471,7 @@
     },
     "eventLabel": {
       "auto_continue": {
+        "cut": "the reply kept breaking off",
         "filter": "the reply was filtered",
         "output": "the reply was cut off",
         "report": "a helper's report was missing"

@@ -217,8 +217,11 @@ impl Profile {
     }
 }
 
+/// A new profile has no `requestBudget`: a turn has had no request limit since 2026-11-02, and a
+/// number in the user's provider file read as one. A value an older release stored stays where it
+/// is, is still checked when it is changed, and limits nothing.
 fn empty_profile(id: &str, name: &str) -> Value {
-    json!({"id":id,"name":name,"protocol":"openai_chat_completions","endpoint":"","model":DEFAULT_MODEL,"sideModel":DEFAULT_SIDE_MODEL,"reasoningEffort":DEFAULT_REASONING_EFFORT,"credentialSource":"stored","requestBudget":100,"imageInput":true,"commandEnv":[]})
+    json!({"id":id,"name":name,"protocol":"openai_chat_completions","endpoint":"","model":DEFAULT_MODEL,"sideModel":DEFAULT_SIDE_MODEL,"reasoningEffort":DEFAULT_REASONING_EFFORT,"credentialSource":"stored","imageInput":true,"commandEnv":[]})
 }
 
 /// A positive token count from a number or a numeric string, in the range a limit can be.
@@ -786,7 +789,8 @@ impl ProviderConfig {
                 && self.store_is_windows()
                 && stored.is_none()
                 && profile["apiKey"].as_str().is_some_and(|key| !key.is_empty()),
-            "requestBudget": profile.get("requestBudget").and_then(Value::as_u64).unwrap_or(100),
+            // What the file holds, or null: no number is made up for a limit that does not exist.
+            "requestBudget": profile.get("requestBudget").and_then(Value::as_u64),
             "imageInput": image_input(profile),
             "commandEnv": profile.get("commandEnv").and_then(Value::as_array).cloned().unwrap_or_default(),
         });
@@ -1678,7 +1682,8 @@ mod tests {
         let public = c.get().unwrap();
         assert_eq!(public["protocol"], "openai_chat_completions");
         assert_eq!(public["credentialSource"], "stored");
-        assert_eq!(public["requestBudget"], 100);
+        // No request limit exists, so a new profile names none.
+        assert_eq!(public["requestBudget"], Value::Null);
         assert_eq!(public["profiles"].as_array().unwrap().len(), 1);
         assert_eq!(public["activeProfileId"], LEGACY_ID);
         assert_eq!(public["hasApiKey"], false);

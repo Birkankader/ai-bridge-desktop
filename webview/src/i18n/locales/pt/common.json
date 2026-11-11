@@ -1,4 +1,6 @@
 {
+  "chatWithoutFolder": "Conversar sem pasta",
+  "openChatFailed": "Não foi possível iniciar a conversa",
   "loading": "Carregando…",
   "confirmDialog": {
     "confirm": "Confirmar",

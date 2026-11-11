@@ -218,6 +218,22 @@ describe('SettingsContext uiDirection — <html dir> mirroring', () => {
 
 // Changing away from the new palette must clear its override class as well as
 // restore the host subscription; a stale class would recolor every old theme.
+describe('custom theme', () => {
+  it.each([
+    ['#102030', '16 32 48', true],
+    ['#f0f1f2', '240 241 242', false],
+  ])('restores %s from the cache and clears its tokens on exit', async (background, rgb, dark) => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ theme: 'custom', customTheme: { background, accent: '#c080ea' } }));
+    const view = render(<QueryClientProvider client={createTestQueryClient()}><SettingsProvider><div /></SettingsProvider></QueryClientProvider>);
+    const root = document.documentElement;
+    await waitFor(() => expect(root.style.getPropertyValue('--surface-base-rgb')).toBe(rgb));
+    expect(root.style.getPropertyValue('--accent-primary-rgb')).toBe('192 128 234');
+    expect(root.classList.contains('dark')).toBe(dark);
+    view.unmount();
+    expect(root.style.getPropertyValue('--accent-primary-rgb')).toBe('');
+  });
+});
+
 describe('Modern Technical theme transitions', () => {
   it('uses dark rendering regardless of the OS and returns to the original palettes', async () => {
     installMatchMediaMock(false);

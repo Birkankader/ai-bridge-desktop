@@ -27,18 +27,19 @@ export type EngineEvent =
   | { type: 'usage'; usage: unknown; requestId?: string; purpose?: 'chat' | 'compaction' | 'sampling' }
   | { type: 'provider_frame'; requestId?: string; purpose?: 'chat' | 'compaction' | 'sampling' }
   | { type: 'provider_request'; requestId: string; purpose: 'chat' | 'compaction' | 'sampling'; protocol?: NativeProviderProtocol; model: string; messageCount: number; contextJsonBytes: number; toolsetId?: string }
-  | { type: 'provider_retry'; requestId: string; purpose: string; attempt: number; delaySeconds: number; status: number | null; reason: 'http' | 'connection' }
+  /** `cause` says why a connection failed, when the core could tell: `dns`, `refused`, `timeout`, `certificate`, `tls`, `closed` or `unreachable`. */
+  | { type: 'provider_retry'; requestId: string; purpose: string; attempt: number; delaySeconds: number; status: number | null; reason: 'http' | 'connection'; cause?: string | null }
   /** Something a gateway did that the reply survived. On record only; `provider.raw` holds a frame that could not be read. */
   | { type: 'provider_anomaly'; requestId: string; purpose: string; kind: string }
   /** Automatic recovery from a failure the provider's own retries gave up on, or a stream that broke off. `messageId` is the reply whose partial text was discarded. */
-  | { type: 'provider_recovery'; phase: 'waiting'; purpose: 'chat' | 'compaction'; messageId: string | null; kind: string; attempt: number; maxAttempts?: number; delaySeconds: number; retryAt: number; message: string }
+  | { type: 'provider_recovery'; phase: 'waiting'; purpose: 'chat' | 'compaction'; messageId: string | null; kind: string; attempt: number; maxAttempts?: number; delaySeconds: number; retryAt: number; message: string; cause?: string | null }
   | { type: 'provider_recovery'; phase: 'stopped'; kind: string; attempts: number; message: string }
   /** The sign-in of this profile is over and only the user can renew it. The turn waits, and goes on after the sign-in. */
   | { type: 'provider_sign_in_needed'; profileId: string; purpose: string; message: string }
   | { type: 'provider_sign_in_finished'; profileId: string }
   /** The app's own request to go on after a reply was cut off by the output limit or stopped by the provider's content filter. */
   /** The app asked the model to go on: after a cut-off or filtered reply, or for the missing sections of a child's report. */
-  | { type: 'auto_continue'; messageId: string; content: string; reason: 'output' | 'filter' | 'report'; attempt: number; maxAttempts?: number }
+  | { type: 'auto_continue'; messageId: string; content: string; reason: 'output' | 'filter' | 'report' | 'cut'; attempt: number; maxAttempts?: number }
   // A message the user wrote to a running child, read at its next step.
   | { type: 'steer_message'; messageId: string; content: string }
   /** The prompt this chat set when its context last started over. It stays in front of the history until the next summary. */
@@ -180,7 +181,8 @@ export interface NativeProviderProfile {
   credentialLocation?: NativeCredentialLocation;
   /** The key is in the provider file on a host that has Windows Credential Manager. */
   canMoveKeyToStore?: boolean;
-  requestBudget: number;
+  /** A number an older release stored in the profile, or none. It limits nothing: a turn has no request limit. */
+  requestBudget?: number | null;
   /** The user's own number. The window in use is `effectiveContextWindow`. */
   contextWindow?: number | null;
   imageInput: boolean;

@@ -70,7 +70,8 @@ pub fn is_global_only_key(key: &str) -> bool {
 pub(crate) const KNOWN_SETTINGS: &[(&str, &str, &str)] = &[
     ("cliPath", "null", "Claude CLI executable path (null = auto-detect)"),
     ("nodePath", "null", "Node.js executable path. Not used by AI Bridge Desktop (it starts the CLI itself); kept so a settings file shared with an older version still reads"),
-    ("theme", r#""system""#, r#"Theme: "system" | "light" | "dark" | "modern-technical" (in JetBrains mode "system" also follows the IDE theme colors)"#),
+    ("theme", r#""system""#, "Color theme: system, light, dark, modern-technical or custom."),
+    ("customTheme", r##"{"background":"#202534","accent":"#a7a4ff"}"##, "Background and accent colors for the custom theme."),
     ("fontSize", "13", "Font size (8~32)"),
     ("uiDensity", r#""compact""#, "Interface density: compact or comfortable (larger control targets)"),
     ("zoomLevel", "1", "UI zoom (0.5~3). Adjust with Ctrl/Cmd +/- and Ctrl/Cmd + wheel. Unlike font size, it also scales icons and spacing"),

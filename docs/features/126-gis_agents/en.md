@@ -16,6 +16,20 @@ The built-in agent can start a task as a named agent with its own instructions (
 
 Each one says what to check first, the conventions and traps of its field, how to verify the result, and what to report back. Their instructions are in English; the agent still answers in your language.
 
+## Acme-J
+
+A chat opened in a `acme-j` or `Acme-J` checkout, or a Maven checkout containing both
+`desk-core/pom.xml` and `desk-app/pom.xml`, also offers three specialists. This works
+from a subdirectory of the checkout. Their instructions are in Turkish.
+
+| Agent | Focus |
+|------|------|
+| `acme-j-rendering` | Map2D and Map3D, JOGL precision, projection changes and zoom regressions |
+| `acme-j-symbology` | Symbol catalogs, tactical graphics, mode-specific palettes and rendering |
+| `acme-j-build` | Maven module builds, native dependencies, executed tests and desktop packaging |
+
+The global Agents page lists these specialists so you can manage them before opening the project.
+
 ## What you see
 
 - **The model sees them as named choices** when it starts a task, after your own agents and your plugins' agents. It picks one when the task fits, or you can ask for one by name ("have the CRS reviewer look at the import code").

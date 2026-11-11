@@ -10,9 +10,11 @@ import { MessageType } from '@/shared';
 import { isGlobalOnlySetting, isShadowedByProject } from '@/utils/settingsScope';
 import toast from 'react-hot-toast';
 import { i18n } from '@/i18n';
+import { paletteTokens, readPalette, themeBase } from '@/theme/customTheme';
 import { applyDensity } from '@/utils/density';
 
 interface SettingsContextValue {
+  chatWithoutFolder: boolean;
   settings: SettingsState;
   /** One scope's own values; loaded only while {@link useLoadScopeSettings} is mounted. */
   scopeSettings: Partial<SettingsState>;
@@ -42,6 +44,7 @@ export interface SettingsFileProblem {
 }
 
 interface SettingsResponse {
+  chatWithoutFolder?: boolean;
   status?: string;
   settings?: SettingsState;
   overrides?: string[];
@@ -182,22 +185,32 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
     apply('--message-nav-rgb', settings[SettingKey.MESSAGE_NAVIGATOR_COLOR]);
   }, [settings]);
 
+  const theme = settings[SettingKey.THEME];
+  const palette = settings[SettingKey.CUSTOM_THEME];
+  const base = themeBase(theme, palette);
+  useLayoutEffect(() => {
+    if (theme !== ThemeMode.CUSTOM) return;
+    const { style } = document.documentElement;
+    const tokens = paletteTokens(readPalette(palette));
+    for (const [name, color] of Object.entries(tokens)) style.setProperty(name, color);
+    return () => { for (const name of Object.keys(tokens)) style.removeProperty(name); };
+  }, [theme, palette]);
+
   // Apply theme to <html> element. Toggles `.dark` class based on theme setting.
   // - LIGHT: explicit light, no `.dark` class
   // - DARK: explicit dark, `.dark` class on
   // - SYSTEM: follow the operating system (prefers-color-scheme).
   useEffect(() => {
-    const theme = settings[SettingKey.THEME];
     document.documentElement.classList.toggle('modern-technical', theme === ThemeMode.MODERN_TECHNICAL);
     document.documentElement.style.backgroundColor = 'var(--surface-base)';
     const applyDark = () => document.documentElement.classList.add('dark');
     const applyLight = () => document.documentElement.classList.remove('dark');
 
-    if (theme === ThemeMode.DARK || theme === ThemeMode.MODERN_TECHNICAL) {
+    if (base === ThemeMode.DARK) {
       applyDark();
       return;
     }
-    if (theme === ThemeMode.LIGHT) {
+    if (base === ThemeMode.LIGHT) {
       applyLight();
       return;
     }
@@ -208,7 +221,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
     const handler = (e: MediaQueryListEvent) => (e.matches ? applyDark() : applyLight());
     mq.addEventListener('change', handler);
     return () => mq.removeEventListener('change', handler);
-  }, [settings]);
+  }, [theme, base]);
 
   // Apply UI mirroring to <html> element. Toggles the `dir` attribute based on
   // the uiDirection setting: 'ltr' (default) or 'rtl'.
@@ -351,6 +364,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
 
   return (
     <SettingsContext.Provider value={{
+      chatWithoutFolder: mergedQuery.data?.chatWithoutFolder === true,
       settings,
       scopeSettings,
       loadScopeSettings,

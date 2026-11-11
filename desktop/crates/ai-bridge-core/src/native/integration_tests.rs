@@ -3992,6 +3992,105 @@ async fn tool_arguments_that_are_not_an_object_are_an_error_for_the_model_not_th
         .any(|r| r["event"]["type"] == "turn_ended" && r["event"]["status"] == "completed"));
 }
 
+/// A run of read-only calls in one reply is read together (`read_batch`). Nothing the model or the
+/// journal sees changes: every call has its record and its result in the order it was sent, a read
+/// that fails is that call's own error, and a read that follows an edit sees the edit.
+#[tokio::test]
+async fn reads_sent_together_keep_their_order_and_a_read_after_an_edit_sees_it() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-read-batch");
+    let session = "native-read-batch";
+    let file = |name: &str| std::path::Path::new(&cwd).join(name);
+    std::fs::write(file("a.txt"), "ALPHA-BEFORE").unwrap();
+    std::fs::write(file("b.txt"), "BETA").unwrap();
+    let calls = vec![
+        ("r1", "read_file", json!({"path":"a.txt"})),
+        ("r2", "read_file", json!({"path":"b.txt"})),
+        ("r3", "read_file", json!({"path":"missing.txt"})),
+        ("r4", "search_files", json!({"query":"BETA"})),
+        (
+            "w",
+            "write_file",
+            json!({"path":"a.txt","content":"ALPHA-AFTER"}),
+        ),
+        ("r5", "read_file", json!({"path":"a.txt"})),
+        ("r6", "read_file", json!({"path":"b.txt"})),
+    ];
+    let order: Vec<&str> = calls.iter().map(|(id, _, _)| *id).collect();
+    let gateway = Gateway::new(vec![Reply::tools(calls), Reply::final_text("read")]).await;
+    configure(&rig, &gateway, session, &cwd);
+    let mut turn = turn(session, &cwd, "read them");
+    // Full access, so the edit in the middle shows no card.
+    turn.mode = Some("bypass".into());
+    rig.services
+        .native
+        .execute(turn, "read-batch")
+        .await
+        .unwrap();
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let of = |kind: &str| -> Vec<&Value> {
+        records
+            .iter()
+            .filter(|r| r["event"]["type"] == kind)
+            .collect()
+    };
+    // One record and one result per call, in the model's order, each result right after its call.
+    let sequence: Vec<(String, String)> = records
+        .iter()
+        .filter(|r| {
+            matches!(
+                r["event"]["type"].as_str(),
+                Some("tool_call" | "tool_result")
+            )
+        })
+        .map(|r| {
+            (
+                r["event"]["type"].as_str().unwrap().to_owned(),
+                r["event"]["toolCallId"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    let expected: Vec<(String, String)> = order
+        .iter()
+        .flat_map(|id| {
+            [
+                ("tool_call".to_owned(), (*id).to_owned()),
+                ("tool_result".to_owned(), (*id).to_owned()),
+            ]
+        })
+        .collect();
+    assert_eq!(sequence, expected);
+    let result = |id: &str| -> &Value {
+        of("tool_result")
+            .into_iter()
+            .find(|r| r["event"]["toolCallId"] == id)
+            .unwrap_or_else(|| panic!("{id} has a result"))
+    };
+    let text = |id: &str| result(id)["event"]["content"].to_string();
+    assert!(text("r1").contains("ALPHA-BEFORE"), "{}", text("r1"));
+    assert!(text("r2").contains("BETA"), "{}", text("r2"));
+    assert_eq!(result("r3")["event"]["isError"], true, "{}", text("r3"));
+    assert!(text("r4").contains("b.txt"), "{}", text("r4"));
+    assert_eq!(result("w")["event"]["isError"], false, "{}", text("w"));
+    // Read after the edit, not with the reads before it.
+    assert!(text("r5").contains("ALPHA-AFTER"), "{}", text("r5"));
+    assert!(!text("r5").contains("ALPHA-BEFORE"), "{}", text("r5"));
+    assert!(text("r6").contains("BETA"), "{}", text("r6"));
+    // The model gets every result under its own call id on the next request.
+    let requests = gateway.requests.lock().unwrap();
+    let answered: Vec<&str> = requests[1]["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["role"] == "tool")
+        .filter_map(|m| m["tool_call_id"].as_str())
+        .collect();
+    assert_eq!(answered, order);
+    assert!(records
+        .iter()
+        .any(|r| r["event"]["type"] == "turn_ended" && r["event"]["status"] == "completed"));
+}
+
 /// A3: a run that fails before its `turn_started` writes no `turn_ended`, and the user still hears why.
 #[tokio::test]
 async fn a_turn_that_fails_before_it_starts_writes_no_end_and_reports_the_error() {

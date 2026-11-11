@@ -53,16 +53,22 @@ pub(super) async fn get_settings(ctx: Ctx, request: Envelope) -> HandlerResult {
         }
     };
 
-    ctx.ack(
-        &request,
-        fields([
-            ("status", "ok".into()),
-            ("settings", Value::Object(values)),
-            ("overrides", overrides_value(overrides)),
-            ("ideAttached", false.into()),
-            ("ideProduct", "".into()),
-        ]),
-    );
+    let mut answer = fields([
+        ("status", "ok".into()),
+        ("settings", Value::Object(values)),
+        ("overrides", overrides_value(overrides)),
+        ("ideAttached", false.into()),
+        ("ideProduct", "".into()),
+    ]);
+    if working_dir.is_some_and(|dir| {
+        crate::projects::working_dir::is_same_working_dir(
+            dir,
+            &ctx.services.paths.chat_dir().to_string_lossy(),
+        )
+    }) {
+        answer.insert("chatWithoutFolder".into(), true.into());
+    }
+    ctx.ack(&request, answer);
 
     // After the ACK, so a client that just mounted has its subscription in place. Every settings
     // read refreshes the problem first, so this both raises the warning on load and clears it once

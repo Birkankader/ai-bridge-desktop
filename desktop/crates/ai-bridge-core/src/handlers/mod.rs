@@ -404,6 +404,10 @@ pub fn register_all(router: &mut Router) {
             settings::save_claude_config_dir,
         )
         // projects
+        .register(
+            MessageType::OPEN_CHAT_WITHOUT_FOLDER,
+            projects::open_chat_without_folder,
+        )
         .register(MessageType::GET_PROJECTS, projects::get_projects)
         .register(
             MessageType::SET_PROJECT_FAVORITE,

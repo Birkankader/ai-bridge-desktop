@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MessageType } from '@/shared';
 
+const setWorkingDirectory = vi.fn();
 const send = vi.fn().mockResolvedValue({ hasApiKey: false, endpoint: '', model: '' });
 
 vi.mock('@/i18n', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
-vi.mock('@/contexts', () => ({ useWorkingDir: () => ({ setWorkingDirectory: vi.fn() }) }));
+vi.mock('@/contexts', () => ({ useWorkingDir: () => ({ setWorkingDirectory }) }));
 vi.mock('@/contexts/WorkspacesContext', () => ({ useWorkspacesOrNull: () => null }));
 vi.mock('@/contexts/BridgeContext', () => ({
   useBridgeContext: () => ({ send, isConnected: true, subscribe: () => () => {} }),
@@ -33,6 +34,15 @@ describe('the first run screen', () => {
     // Asked the host whether the built-in agent is connected.
     expect(send).toHaveBeenCalledWith(MessageType.GET_NATIVE_PROVIDER, {});
     expect(await screen.findByRole('button', { name: 'firstRun.connect.action' })).toBeInTheDocument();
+  });
+
+  it('opens a chat in the returned directory without asking for a folder', async () => {
+    render(<ProjectSelectorPage />);
+    send.mockResolvedValueOnce({ path: '/home/me/AI Bridge Chats' });
+    fireEvent.click(screen.getByRole('button', { name: 'common:chatWithoutFolder' }));
+    await waitFor(() => expect(setWorkingDirectory).toHaveBeenCalledWith('/home/me/AI Bridge Chats', { replace: false }));
+    expect(send).toHaveBeenCalledWith(MessageType.OPEN_CHAT_WITHOUT_FOLDER, {});
+    expect(send).not.toHaveBeenCalledWith(MessageType.OPEN_FOLDER_DIALOG, expect.anything(), expect.anything());
   });
 
   it('leaves the second step out once the agent has a connection', async () => {

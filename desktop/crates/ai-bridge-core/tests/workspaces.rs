@@ -18,6 +18,22 @@ use std::time::{Duration, Instant};
 
 // --- helpers -------------------------------------------------------------------------------------
 
+#[tokio::test]
+async fn opening_chat_without_a_folder_reuses_a_separate_working_directory() {
+    let rig = Rig::new();
+    let open = || ask(&rig, MessageType::OPEN_CHAT_WITHOUT_FOLDER, json!({}));
+    let first = open().await;
+    let path = Path::new(first["path"].as_str().unwrap());
+    assert_eq!(path, rig.dir.path().join("home").join("AI Bridge Chats"));
+    assert!(path.is_dir());
+    let context = ask(&rig, MessageType::GET_SETTINGS, json!({"workingDir": path})).await;
+    assert_eq!(context["chatWithoutFolder"], true);
+    let note = path.join("note");
+    std::fs::write(&note, "keep").unwrap();
+    assert_eq!(open().await["path"], first["path"]);
+    assert_eq!(std::fs::read_to_string(note).unwrap(), "keep");
+}
+
 /// An existing folder under the rig's temp directory, as the path a window would send.
 fn folder(rig: &Rig, name: &str) -> String {
     let dir = rig.dir.path().join(name);

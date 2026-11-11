@@ -9,13 +9,11 @@ import { useNewBuiltInChat, type NewChatBlock } from './useNewBuiltInChat';
  * text the new chat's composer takes when it mounts.
  */
 export function useStartSkillChat(): { block: NewChatBlock; start: (skill: string) => void } {
-  const { block, resetToNewSession } = useNewBuiltInChat();
+  const { block, startWith } = useNewBuiltInChat();
 
   const start = useCallback((skill: string) => {
-    if (!resetToNewSession) return;
-    setPendingComposerText(`/${skill} `);
-    resetToNewSession();
-  }, [resetToNewSession]);
+    startWith(() => setPendingComposerText(`/${skill} `));
+  }, [startWith]);
 
   return { block, start };
 }

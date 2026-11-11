@@ -58,6 +58,7 @@ export enum SettingKey {
   // Appearance. THEME=SYSTEM ("System (OS)") follows prefers-color-scheme;
   // LIGHT/DARK keep our own palette.
   THEME = 'theme',
+  CUSTOM_THEME = 'customTheme',
   FONT_SIZE = 'fontSize',
   UI_DENSITY = 'uiDensity',
   // Whole-interface scale driven by CmdOrCtrl +/- and CmdOrCtrl + wheel.
@@ -158,6 +159,7 @@ export enum ThemeMode {
   LIGHT = 'light',
   DARK = 'dark',
   MODERN_TECHNICAL = 'modern-technical',
+  CUSTOM = 'custom',
 }
 
 /**
@@ -207,6 +209,7 @@ export interface SettingsState {
   [SettingKey.CLI_PATH]: string | null;
   [SettingKey.NODE_PATH]: string | null;
   [SettingKey.THEME]: ThemeMode;
+  [SettingKey.CUSTOM_THEME]: { background: string; accent: string };
   [SettingKey.FONT_SIZE]: number;
   [SettingKey.UI_DENSITY]: 'compact' | 'comfortable';
   [SettingKey.ZOOM_LEVEL]: number;
@@ -257,6 +260,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.CLI_PATH]: null,
   [SettingKey.NODE_PATH]: null,
   [SettingKey.THEME]: ThemeMode.SYSTEM,
+  [SettingKey.CUSTOM_THEME]: { background: '#202534', accent: '#a7a4ff' },
   [SettingKey.FONT_SIZE]: 13,
   [SettingKey.UI_DENSITY]: 'compact',
   [SettingKey.ZOOM_LEVEL]: ZOOM_DEFAULT,

@@ -58,6 +58,19 @@ async fn answer_with_projects(ctx: &Ctx, request: &Envelope, ok: bool) {
     );
 }
 
+/// A stable, separate working folder lets all runtimes resume these chats across app restarts.
+pub(super) async fn open_chat_without_folder(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let path = ctx.services.paths.chat_dir();
+    match tokio::fs::create_dir_all(&path).await {
+        Ok(()) => ctx.ack(
+            &request,
+            fields([("path", path.to_string_lossy().into_owned().into())]),
+        ),
+        Err(error) => ctx.ack(&request, fields([("error", error.to_string().into())])),
+    }
+    Ok(())
+}
+
 /// `ADD_PROJECT`: put an existing folder on the list, chats or not, and off the hidden list.
 pub(super) async fn add_project(ctx: Ctx, request: Envelope) -> HandlerResult {
     let error = |message: &str| fields([("status", "error".into()), ("error", message.into())]);

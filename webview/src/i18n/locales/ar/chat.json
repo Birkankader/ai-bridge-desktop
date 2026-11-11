@@ -204,11 +204,21 @@
     },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
+    "connectionCause": {
+      "dns": "The host name could not be resolved.",
+      "refused": "The address refused the connection.",
+      "timeout": "No answer came in time.",
+      "certificate": "The server's certificate was not accepted.",
+      "tls": "A secure connection could not be set up.",
+      "closed": "The connection was closed.",
+      "unreachable": "The network or the host is unreachable."
+    },
     "signInNeeded": "في انتظار تسجيل دخولك مجددًا إلى هذا المزوّد من الإعدادات. يتابع الدور من هنا بعد تسجيل الدخول.",
     "contextTrimmed": "نافذة السياق ممتلئة وتعذّر تلخيصها، لذا تُرسل هذه الجولة نتائج الأدوات الطويلة مختصرة. تحتفظ المحادثة بها كاملة.",
     "journalRepaired": "تم إصلاح سجل هذه المحادثة: كان إصدار أقدم من AI Bridge قد حفظ سجلات بأرقام مستخدمة من قبل، مما منع فتح المحادثة. عدد السجلات المستبعدة: {{count}}. السجل كما كان محفوظ في مجلد المحادثة باسم {{file}}.",
     "heldRecordsKept": "تم الاحتفاظ جانبًا بسجلات لم يتمكن تشغيل سابق لهذه المحادثة من حفظها، وتعذّرت قراءة جزء من ذلك الملف أو لم يكن تتمة للمحادثة. عدد السجلات المستعادة: {{count}}. الملف كما كان محفوظ في مجلد المحادثة باسم {{file}}.",
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
+    "recoveryBrokenCall": "The reply broke off in a call to {{tool}}.",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
     "replyWithdrawn": "استُبدل رد سابق على هذه الرسالة. يبقى في سجل المحادثة.",
@@ -1058,6 +1068,7 @@
     "reviewLabel": "مراجعة تغييرات هذه المحادثة"
   },
   "emptyState": {
+    "chatHint": "ما الذي تود التحدث عنه؟",
     "hint": "صِف مهمتك، أو أرفق ملفًا بالمشبك، أو اكتب / لعرض الأوامر.",
     "hintNoAttachments": "صِف مهمتك أو اكتب / لعرض الأوامر.",
     "builtIn": "AI Bridge is the built-in agent; Claude Code, OpenCode and DeepSeek are optional adapters.",
@@ -1624,6 +1635,7 @@
     },
     "eventLabel": {
       "auto_continue": {
+        "cut": "the reply kept breaking off",
         "filter": "تمت تصفية الرد",
         "output": "تم قطع الرد",
         "report": "كان تقرير المساعد مفقودًا"

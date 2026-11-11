@@ -30,11 +30,24 @@
         var explicitThemes = ['light', 'dark', 'modern-technical'];
         var resolved = explicitThemes.indexOf(savedTheme) !== -1 ? savedTheme
           : prefersDark ? 'dark' : 'light';
+        var customBackground;
+        if (savedTheme === 'custom') {
+          var palette = stored.customTheme;
+          var hex = /^#[0-9a-f]{6}$/i;
+          customBackground = palette && typeof palette.background === 'string' && typeof palette.accent === 'string'
+            && hex.test(palette.background) && hex.test(palette.accent)
+            ? palette.background : '#202534';
+          var rgb = customBackground.slice(1).match(/../g).map(function (pair) {
+            var s = parseInt(pair, 16) / 255;
+            return s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+          });
+          resolved = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2] < 0.179 ? 'dark' : 'light';
+        }
         document.documentElement.classList.toggle('dark', resolved !== 'light');
         document.documentElement.classList.toggle('modern-technical', resolved === 'modern-technical');
         // Direct colors: CSS tokens are not available before the bundle loads.
-        document.documentElement.style.backgroundColor = resolved === 'modern-technical'
-          ? '#111416' : resolved === 'dark' ? '#161B21' : '#F5F7F9';
+        document.documentElement.style.backgroundColor = customBackground || (resolved === 'modern-technical'
+          ? '#111416' : resolved === 'dark' ? '#161B21' : '#F5F7F9');
 
         // UI mirroring: the only source of truth is the persisted `uiDirection`
         // setting in the SettingsContext localStorage cache (key 'ai-bridge-settings').

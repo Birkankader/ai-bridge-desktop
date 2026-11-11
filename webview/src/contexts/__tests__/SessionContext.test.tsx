@@ -1181,7 +1181,8 @@ describe('SessionContext', () => {
       });
 
       expect(modeMessages()).toEqual([
-        [MessageType.SET_PERMISSION_MODE, { inputMode: 'auto_edit' }],
+        // The chat is named: the window's subscription in the core can still be another chat's.
+        [MessageType.SET_PERMISSION_MODE, { inputMode: 'auto_edit', sessionId: 'session-1' }],
       ]);
     });
 

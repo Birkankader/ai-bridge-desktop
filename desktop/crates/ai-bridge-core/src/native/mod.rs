@@ -38,6 +38,7 @@ pub mod provider;
 pub mod provider_oauth;
 mod question;
 pub mod queue_file;
+mod read_batch;
 mod revert;
 pub(crate) mod sandbox;
 pub(crate) mod search;
@@ -394,6 +395,18 @@ struct PromptKey {
 const MAX_DECLINE_REASON: usize = 4000;
 /// How many replies in a row the provider's own filter may stop before the turn ends.
 const MAX_FILTERED_RETRIES: u32 = 3;
+/// What the model is told when its reply broke off several times in a row while it arrived. The partial
+/// replies were never in the provider view, so this is all it knows of them. `call` is the tool it was
+/// calling when the last one broke off.
+fn cut_continue_prompt(call: Option<&str>) -> String {
+    let during = match call {
+        Some(call) => {
+            format!(" The last time it broke off while you were writing a call to `{call}`.")
+        }
+        None => String::new(),
+    };
+    format!("Notice from the AI Bridge harness, not written by the user: your previous reply broke off before it was complete, several times in a row, and nothing of it was kept or run.{during} A provider may close a reply when no data arrives for a few seconds, which happens while a long list or object argument of a tool call is being written, and it may cut a long reply. Continue the task in smaller steps: keep the reply short, keep tool arguments short, with fewer and shorter list items, and split a large call into smaller ones.")
+}
 const FILTER_CONTINUE_PROMPT: &str = "The provider's content filter stopped your previous reply before it finished. Continue the task, wording your reply differently and leaving out the passage that may have triggered it.";
 /// The user's answer to one pending permission request.
 pub(crate) struct PermissionAnswer<'a> {
@@ -1121,6 +1134,7 @@ pub struct NativeRuntime {
     hook_sessions: Mutex<HashSet<String>>,
     data_dir: PathBuf,
     toolchain_home: Option<PathBuf>,
+    chat_dir: PathBuf,
     #[cfg(test)]
     panic_after_delegation: AtomicBool,
     #[cfg(test)]
@@ -1227,6 +1241,7 @@ impl NativeRuntime {
             hook_sessions: Mutex::default(),
             data_dir: paths.data_dir().to_path_buf(),
             toolchain_home: Some(paths.home().to_path_buf()),
+            chat_dir: paths.chat_dir(),
             queue_keeper: std::sync::OnceLock::new(),
             #[cfg(test)]
             panic_after_delegation: AtomicBool::new(false),
@@ -2066,7 +2081,8 @@ impl NativeRuntime {
             // while a failure is still a refused send: a turn that never started leaves no record.
             // The journal gets what was stored; the turn keeps what was sent, which is what an
             // offer of a new chat hands back.
-            let attachments = self.resolve_team_attachments(&turn.attachments)?;
+            let attachments =
+                self.resolve_team_attachments(&turn.working_dir, &turn.attachments)?;
             let stored = save_attachments(
                 &self.store.directory(&turn.working_dir, &turn.session_id)?,
                 &attachments,
@@ -2461,6 +2477,12 @@ impl NativeRuntime {
         // Read once for the tool texts and the prompt; each command reads it again when it is
         // prepared, and its card says which one it is.
         let command_sandbox = crate::native::sandbox::enabled(&self.data_dir);
+        let folderless = run.child.is_none()
+            && turn.roots.len() == 1
+            && crate::projects::working_dir::is_same_working_dir(
+                &turn.working_dir,
+                &self.chat_dir.to_string_lossy(),
+            );
         let sampling = mcp::sampling::Context {
             runtime: Arc::clone(self),
             run: Arc::clone(run),
@@ -2524,7 +2546,7 @@ impl NativeRuntime {
         let result=async {
         if run.child.is_none() {
             // A broken agent file leaves that agent out and is said once per chat; it never fails one.
-            let (agents, agent_notice) = self.agents.for_delegation();
+            let (agents, agent_notice) = self.agents.for_delegation(Some(std::path::Path::new(&turn.working_dir)));
             if let Some(notice) = agent_notice {
                 let already = noticed(journal, &notice);
                 if !already {
@@ -2659,6 +2681,8 @@ impl NativeRuntime {
         let mut report_reminders = 0u32;
         let mut title_pending = new_chat && run.child.is_none();
         let mut recovery = turn_recovery::TurnRecovery::new(self, &turn.session_id);
+        // Set when a reply broke off again and the next request is to say so: the tool it was calling.
+        let mut cut_note: Option<Option<String>> = None;
         let mut last_context_bytes: Option<usize> = None;
         // How far the turn's view cuts long tool results, once a summary cannot make the context fit.
         let mut trimmed_results: Option<usize> = None;
@@ -2750,6 +2774,13 @@ impl NativeRuntime {
                 &skills,
                 command_sandbox,
             );
+            if folderless {
+                let at = prepared_prompt.messages.len() - 1;
+                prepared_prompt.messages.insert(at, json!({
+                    "role": "system",
+                    "content": "The user opened a general conversation without selecting a project. Respond conversationally. The working directory is shared scratch space for these chats. Inspect files or run commands only when the user asks for work that needs them."
+                }));
+            }
             // The user's memory goes in front of the environment message, so it freezes with the
             // prompt prefix and a change reaches a running chat after its history. A delegated child
             // and a console run get none, and an unreadable file adds nothing (the notice is above).
@@ -2975,6 +3006,12 @@ impl NativeRuntime {
                             .wait(&retry, error, Some(&message_id), "chat", run)
                             .await?;
                         if let Some(group)=run.group(){group.safe()?;}
+                        // The same request would get the same reply, cut at the same place: the next
+                        // one is built again, with a note that asks for smaller steps.
+                        if recovery.cut_again() {
+                            cut_note = Some(provider::broken_call(error).map(str::to_owned));
+                            break attempted;
+                        }
                         if let Some((group,child))=&run.child {
                             group.safe()?;
                             group.reserve_request(child,provider::context_bytes(&messages,&clients.snapshot.definitions))?;
@@ -2982,6 +3019,13 @@ impl NativeRuntime {
                     }
                 }
             };
+            if let Some(call) = cut_note.take() {
+                emit(
+                    json!({"type":"auto_continue","messageId":uuid::Uuid::new_v4().to_string(),"content":cut_continue_prompt(call.as_deref()),"reason":"cut","attempt":1}),
+                    None,
+                )?;
+                continue;
+            }
             let message = match attempted {
                 Ok(message) => message,
                 Err(error) => {
@@ -3246,7 +3290,10 @@ impl NativeRuntime {
                 }
                 return Ok(());
             };
-            for call in calls {
+            // The calls run one after another, in the order the model sent them. Only a run of
+            // read-only calls is read together, when the loop reaches its first one (`read_batch`).
+            let mut read_ahead = read_batch::ReadBatch::default();
+            for (call_index, call) in calls.iter().enumerate() {
                 let id = call["id"].as_str().unwrap();
                 let name = call["function"]["name"].as_str().unwrap();
                 seen.insert(id.to_owned());
@@ -3812,8 +3859,32 @@ impl NativeRuntime {
                             })
                         }
                     }
+                } else if let Some(value) = read_ahead.take(id, &args) {
+                    // Read together with the read call before it.
+                    Ok(PreparedTool::ReadOnly(value))
                 } else {
-                    executor.prepare(&context, name, &args).await
+                    // A read no hook of the user watches is read together with the reads that
+                    // follow it directly. A hook's `ask` on this call reads it alone.
+                    let following = if context.force_card {
+                        Vec::new()
+                    } else {
+                        read_batch::following(calls, call_index, |tool| {
+                            clients
+                                .snapshot
+                                .definitions
+                                .iter()
+                                .any(|d| d["function"]["name"] == tool)
+                                && hookset.groups("PreToolUse", Some(tool)).is_empty()
+                                && hookset.groups("PostToolUse", Some(tool)).is_empty()
+                        })
+                    };
+                    if following.is_empty() {
+                        executor.prepare(&context, name, &args).await
+                    } else {
+                        read_ahead
+                            .read(&executor, &context, name, &args, following)
+                            .await
+                    }
                 };
                 let result = match prepared {
                     Ok(PreparedTool::ReadOnly(value)) => {

@@ -62,6 +62,18 @@ const BUNDLED: &[(&str, &str)] = &[
         include_str!("bundled/agents/gis-web-mapping.md"),
     ),
     (
+        "acme-j-build",
+        include_str!("bundled/agents/acme-j-build.md"),
+    ),
+    (
+        "acme-j-rendering",
+        include_str!("bundled/agents/acme-j-rendering.md"),
+    ),
+    (
+        "acme-j-symbology",
+        include_str!("bundled/agents/acme-j-symbology.md"),
+    ),
+    (
         "postgis-specialist",
         include_str!("bundled/agents/postgis-specialist.md"),
     ),
@@ -435,7 +447,7 @@ impl Agents {
 
     /// What a root turn offers its model, and the one notice about what it could not offer. Nothing
     /// here can fail a chat: a broken file only leaves that one agent out.
-    pub fn for_delegation(&self) -> (Vec<AgentFile>, Option<String>) {
+    pub fn for_delegation(&self, project: Option<&Path>) -> (Vec<AgentFile>, Option<String>) {
         let disabled = match self.disabled() {
             Ok(disabled) => disabled,
             Err(notice) => {
@@ -446,7 +458,26 @@ impl Agents {
         let mut agents = Vec::new();
         let mut left_out = Vec::new();
         let mut used = 0usize;
+        // Settings can build a team for any project. A chat offers the Acme-J specialists
+        // only inside the named checkout or a checkout with its Maven module layout.
+        let acme = project.is_none_or(|path| {
+            path.ancestors().any(|dir| {
+                dir.file_name()
+                    .and_then(|s| s.to_str())
+                    .is_some_and(|name| {
+                        matches!(
+                            name.replace('İ', "i").to_lowercase().as_str(),
+                            "acme-j" | "acme-j"
+                        )
+                    })
+                    || (dir.join("desk-core/pom.xml").is_file()
+                        && dir.join("desk-app/pom.xml").is_file())
+            })
+        });
         for file in self.listed() {
+            if !acme && file.bundled() && file.name.starts_with("acme-j-") {
+                continue;
+            }
             if disabled.contains(&file.name) {
                 continue;
             }
@@ -474,8 +505,8 @@ impl Agents {
 
     /// One enabled agent by name, read again for the launch that names it. The model is never told
     /// that a disabled agent exists: the answer is the same as for a name that was never installed.
-    pub fn enabled(&self, name: &str) -> Result<AgentFile, String> {
-        let (agents, _) = self.for_delegation();
+    pub fn enabled(&self, name: &str, project: Option<&Path>) -> Result<AgentFile, String> {
+        let (agents, _) = self.for_delegation(project);
         let names = agents
             .iter()
             .map(|agent| agent.name.as_str())
@@ -595,7 +626,7 @@ mod tests {
     fn a_clean_install_offers_the_bundled_agents_without_a_file_in_the_users_folder() {
         let home = tempfile::tempdir().unwrap();
         let agents = Agents::at(home.path());
-        let (offered, notice) = agents.for_delegation();
+        let (offered, notice) = agents.for_delegation(None);
         assert_eq!(names(&offered), bundled_names());
         assert_eq!(notice, None);
         let listed = agents.list();
@@ -605,10 +636,27 @@ mod tests {
             .iter()
             .all(|row| row["bundled"] == json!(true) && row["enabled"] == json!(true)));
         assert_eq!(rows[0]["readOnly"], json!(true));
-        let reviewer = agents.enabled("gis-crs-reviewer").unwrap();
+        let reviewer = agents.enabled("gis-crs-reviewer", None).unwrap();
         assert!(reviewer.read_only);
         assert!(reviewer.instructions.starts_with("# CRS reviewer"));
         assert!(!home.path().join("agents").exists());
+    }
+
+    #[test]
+    fn acme_agents_are_available_only_in_the_project_and_its_modules() {
+        let home = tempfile::tempdir().unwrap();
+        let agents = Agents::at(home.path());
+        let name = "acme-j-rendering";
+        assert!(agents.enabled(name, Some(home.path())).is_err());
+        assert!(agents
+            .enabled(name, Some(&home.path().join("Acme-J/src")))
+            .is_ok());
+        for module in ["desk-core", "desk-app"] {
+            let dir = home.path().join(module);
+            std::fs::create_dir(&dir).unwrap();
+            std::fs::write(dir.join("pom.xml"), "").unwrap();
+        }
+        assert!(agents.enabled(name, Some(home.path())).is_ok());
     }
 
     #[test]
@@ -632,10 +680,10 @@ mod tests {
         assert_eq!(mine["description"], json!("Mine"));
         assert_eq!(mine["readOnly"], json!(false));
         // The user's file is offered first, and the app's own follow without it.
-        let (offered, _) = agents.for_delegation();
+        let (offered, _) = agents.for_delegation(None);
         assert_eq!(offered[0].name, "gis-crs-reviewer");
         assert_eq!(offered.len(), BUNDLED.len());
-        let reviewer = agents.enabled("gis-crs-reviewer").unwrap();
+        let reviewer = agents.enabled("gis-crs-reviewer", None).unwrap();
         assert_eq!(reviewer.instructions, "my own reviewer");
         assert!(!reviewer.read_only);
     }
@@ -658,17 +706,17 @@ mod tests {
                 .unwrap();
         assert_eq!(state, json!({"disabled": ["gis-web-mapping"]}));
         assert!(!home.path().join("agents").exists());
-        let (offered, notice) = agents.for_delegation();
+        let (offered, notice) = agents.for_delegation(None);
         assert!(!names(&offered).contains(&"gis-web-mapping"));
         assert_eq!(offered.len(), BUNDLED.len() - 1);
         assert_eq!(notice, None);
         // The model is not told it exists: the same answer as a name that was never there.
         assert_eq!(
-            agents.enabled("gis-web-mapping").unwrap_err(),
-            agents.enabled("never").unwrap_err()
+            agents.enabled("gis-web-mapping", None).unwrap_err(),
+            agents.enabled("never", None).unwrap_err()
         );
         agents.set_enabled("gis-web-mapping", true).unwrap();
-        assert!(agents.enabled("gis-web-mapping").is_ok());
+        assert!(agents.enabled("gis-web-mapping", None).is_ok());
     }
 
     #[test]
@@ -679,10 +727,10 @@ mod tests {
             write(
                 home.path(),
                 &format!("agent{index}.md"),
-                &format!("---\ndescription: {}\n---\nbody", "d".repeat(1000)),
+                &format!("---\ndescription: {}\n---\nbody", "d".repeat(1014)),
             );
         }
-        let (offered, notice) = Agents::at(home.path()).for_delegation();
+        let (offered, notice) = Agents::at(home.path()).for_delegation(None);
         assert!(offered.iter().all(|agent| agent.name.starts_with("agent")));
         let notice = notice.unwrap();
         // The app's own are named as agents, not as files the user could look for.
@@ -752,7 +800,7 @@ mod tests {
         write(home.path(), "broken.md", "no frontmatter");
         write(home.path(), "bad name.md", "---\ndescription: d\n---\nbody");
         write(home.path(), "notes.txt", "not an agent");
-        let (offered, notice) = agents.for_delegation();
+        let (offered, notice) = agents.for_delegation(None);
         assert_eq!(offered.len(), 1);
         assert_eq!(offered[0].name, "good");
         let notice = notice.unwrap();
@@ -775,7 +823,7 @@ mod tests {
         let (home, agents) = folder();
         let long = format!("---\ndescription: d\n---\n{}", "x".repeat(MAX_AGENT_FILE));
         write(home.path(), "long.md", &long);
-        let (offered, notice) = agents.for_delegation();
+        let (offered, notice) = agents.for_delegation(None);
         assert!(offered.is_empty());
         assert!(notice.unwrap().contains("long.md (too_large)"));
     }
@@ -791,7 +839,7 @@ mod tests {
                 &format!("---\ndescription: {description}\n---\nbody"),
             );
         }
-        let (offered, notice) = agents.for_delegation();
+        let (offered, notice) = agents.for_delegation(None);
         assert!(offered.len() < 20 && !offered.is_empty());
         assert!(notice.unwrap().contains("(budget)"));
     }
@@ -804,13 +852,13 @@ mod tests {
         let listed = agents.set_enabled("a", false).unwrap();
         assert_eq!(listed["agents"][0]["enabled"], false);
         assert_eq!(listed["agents"][1]["enabled"], true);
-        assert_eq!(agents.for_delegation().0.len(), 1);
-        let off = agents.enabled("a").unwrap_err();
-        let never = agents.enabled("never").unwrap_err();
+        assert_eq!(agents.for_delegation(None).0.len(), 1);
+        let off = agents.enabled("a", None).unwrap_err();
+        let never = agents.enabled("never", None).unwrap_err();
         assert_eq!(off, never);
         assert!(off.contains(": b"), "{off}");
         agents.set_enabled("a", true).unwrap();
-        assert_eq!(agents.enabled("a").unwrap().instructions, "body");
+        assert_eq!(agents.enabled("a", None).unwrap().instructions, "body");
         assert!(agents.set_enabled("never", true).is_err());
     }
 
@@ -820,7 +868,7 @@ mod tests {
         write(home.path(), "a.md", "---\ndescription: d\n---\nbody");
         let state = home.path().join("native-agents.json");
         std::fs::write(&state, "{broken").unwrap();
-        let (offered, notice) = agents.for_delegation();
+        let (offered, notice) = agents.for_delegation(None);
         assert!(offered.is_empty());
         assert!(notice.unwrap().contains("no agent is enabled"));
         let listed = agents.list();
@@ -834,7 +882,7 @@ mod tests {
     fn nothing_is_said_when_no_agent_is_installed() {
         let home = tempfile::tempdir().unwrap();
         let agents = Agents::at(home.path()).without_bundled();
-        assert_eq!(agents.for_delegation(), (Vec::new(), None));
+        assert_eq!(agents.for_delegation(None), (Vec::new(), None));
         assert_eq!(agents.list()["agents"], json!([]));
     }
 }

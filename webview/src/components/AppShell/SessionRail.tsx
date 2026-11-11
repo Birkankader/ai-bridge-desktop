@@ -284,6 +284,10 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
     });
   };
   const handleNewChat = () => {
+    if (!workingDirectory) {
+      void actions.openChat();
+      return;
+    }
     resetToNewSession();
     closeIfDrawer();
   };
@@ -296,13 +300,10 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
     closeIfDrawer();
   };
 
-  // Ctrl/Cmd+N: the same as the row. Answered only when a project is open, so
-  // the binding can fall back to a window of its own when this rail cannot.
+  // Ctrl/Cmd+N takes the same path as the row.
   const newChatRef = useRef(handleNewChat);
   newChatRef.current = handleNewChat;
-  const canStartChat = workingDirectory !== null;
   useEffect(() => {
-    if (!canStartChat) return;
     const onNewChat = (event: Event) => {
       const detail = (event as CustomEvent<NewChatEventDetail>).detail;
       if (detail) detail.handled = true;
@@ -310,7 +311,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
     };
     window.addEventListener(NEW_CHAT_EVENT, onNewChat);
     return () => window.removeEventListener(NEW_CHAT_EVENT, onNewChat);
-  }, [canStartChat]);
+  }, []);
 
   // Up and Down walk the headings and the chats; Tab still leaves the list. Only one
   // is in the tab order at a time (roving tabindex), so the rail costs one stop for
@@ -506,6 +507,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
     agentItem('other', t('rail.viewOther')),
   ];
   const addMenuItems: RailMenuEntry[] = [
+    { id: 'folderless-chat', label: tc('chatWithoutFolder'), onSelect: () => { void actions.openChat(); } },
     { id: 'open-folder', label: t('rail.openFolder'), onSelect: () => { void actions.openFolder(); } },
     ...(workspacesReady
       ? [{ id: 'several-folders', label: t('rail.newMultiFolder'), onSelect: () => workspaces.openCreateDialog(null) }]
@@ -618,7 +620,6 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
         <button
           type="button"
           onClick={handleNewChat}
-          disabled={!workingDirectory}
           aria-current={onNewChatRoute ? 'page' : undefined}
           className={`group/new ${newChatClass} disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent ${onNewChatRoute ? 'bg-surface-pressed hover:bg-surface-pressed' : ''}`}
         >

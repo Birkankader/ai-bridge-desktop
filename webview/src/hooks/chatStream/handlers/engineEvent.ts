@@ -1,5 +1,6 @@
 import { isEngineEventEnvelope } from '@/shared';
 import { projectLiveEvent } from '../nativeFrames';
+import { ownsPush } from '../ownership';
 import { endStreaming, startStreaming } from '../resets';
 import type { ChatStreamRuntime } from '../runtime';
 
@@ -8,9 +9,9 @@ const sequenceByRuntime = new WeakMap<ChatStreamRuntime, Map<string, number>>();
 export function handleEngineEvent(rt: ChatStreamRuntime, message: IPCMessage): void {
   if (!isEngineEventEnvelope(message.payload)) return;
   const envelope = message.payload;
-  const shown = rt.latest.sessionIdRef.current;
-  // An empty chat takes the records of the chat it starts, never those of the chat the window just left.
-  if (shown ? shown !== envelope.sessionId : envelope.sessionId === rt.latest.leftSessionIdRef.current) return;
+  // A record names its chat. An empty chat takes the records of the chat it starts, never those of
+  // a chat the window left.
+  if (!ownsPush(rt, envelope.sessionId)) return;
   let sequences = sequenceByRuntime.get(rt);
   if (!sequences) { sequences = new Map(); sequenceByRuntime.set(rt, sequences); }
   if (envelope.seq <= (sequences.get(envelope.sessionId) ?? -1)) return;

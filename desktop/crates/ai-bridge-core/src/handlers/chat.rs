@@ -195,6 +195,15 @@ async fn admit(
     } = target;
     let services = &ctx.services;
     let chat: Arc<ChatDriver> = Arc::clone(&services.chat);
+    // Subscribe first, before anything here waits. The directory goes with it: the session is what
+    // later answers "which project is this?", and per-project settings depend on it. A window has
+    // one subscription, and each request that moves it does so before its first wait, so the
+    // subscription ends at the chat of the newest request: were this done after the workspace is
+    // mapped, a user who sent and then opened another chat at once would be left subscribed to
+    // the chat of the send, and the chat on screen would get no records while it ran.
+    services
+        .sessions
+        .subscribe(&ctx.connection, session_id, Some(working_dir));
     // A chat in a workspace is mapped to it at its first send, before its CLI is started, so the
     // CLI is launched with the linked projects (and so is every later start, from the mapping). A
     // session that is already mapped keeps its workspace. A file that cannot be read is an error
@@ -214,12 +223,7 @@ async fn admit(
             Err(error) => return Err(error.0),
         }
     }
-    // Subscribe and ensure the process is running (waits for the spawn). The directory goes with
-    // it: the session is what later answers "which project is this?", and per-project settings
-    // depend on it.
-    services
-        .sessions
-        .subscribe(&ctx.connection, session_id, Some(working_dir));
+    // Ensure the process is running (waits for the spawn).
     services.tasks.ready().await;
 
     if crate::engine::resolve_session(services, working_dir, session_id).await == "native" {
@@ -484,7 +488,7 @@ async fn admit_native(
         crate::native::validate_attachments_within(attachments, crate::native::ADMISSION_BUDGET)
             .await?;
         // A team template that is gone refuses the send now, not the turn after it.
-        services.native.resolve_team_attachments(attachments)?;
+        services.native.resolve_team_attachments(cwd, attachments)?;
     }
     // Validate the storage/workspace identity before acknowledging a queued send.
     services.native.store.directory(cwd, id)?;
@@ -767,17 +771,15 @@ async fn admit_native(
 /// left hanging on "running" by not settling the workflows here: when the CLI actually dies its
 /// close handler settles and drops the entries.
 pub(super) async fn stop_session(ctx: Ctx, request: Envelope) -> HandlerResult {
-    // The chat names its session. A Stop pressed right after a chat's first send can arrive
-    // before that send has subscribed this connection, which may still be subscribed to the chat
-    // open before it.
-    let session_id = request
-        .payload_non_empty_str("sessionId")
-        .map(str::to_owned)
-        .or_else(|| subscribed_session(&ctx));
-    if let Some(session_id) = session_id {
+    // The chat names its session, and a Stop that names none stops nothing. The session this
+    // connection is subscribed to is not always the chat its window shows: an empty new chat is
+    // still subscribed to the chat open before it, and a Stop pressed right after a chat's first
+    // send can arrive before that send has subscribed the connection. Taking the subscription for
+    // the chat stopped a turn in a chat the user was not looking at.
+    if let Some(session_id) = request.payload_non_empty_str("sessionId") {
         let services = &ctx.services;
-        services.tasks.limiter().cancel_session(&session_id);
-        services.engine.stop_session(&session_id).await;
+        services.tasks.limiter().cancel_session(session_id);
+        services.engine.stop_session(session_id).await;
     }
     ctx.ack(&request, Map::new());
     Ok(())
@@ -890,7 +892,13 @@ pub(super) async fn set_permission_mode(ctx: Ctx, request: Envelope) -> HandlerR
         error_ack(&ctx, &request, format!("Unknown inputMode \"{shown}\""));
         return Ok(());
     };
-    let Some(session_id) = subscribed_session(&ctx) else {
+    // The chat the user picked the mode in, when the window names it: the session this connection
+    // is subscribed to can be another chat for a moment (see `stop_session`), and that chat's
+    // approvals are not what the user changed.
+    let named = request
+        .payload_non_empty_str("sessionId")
+        .map(str::to_owned);
+    let Some(session_id) = named.or_else(|| subscribed_session(&ctx)) else {
         error_ack(&ctx, &request, "No active session");
         return Ok(());
     };
@@ -975,14 +983,28 @@ fn changes_only_state(control: &Value) -> bool {
 /// a request that passed just before the gate went up is idle and is stopped by the installer.
 pub(super) async fn send_control_request(ctx: Ctx, request: Envelope) -> HandlerResult {
     let not_sent = |ctx: &Ctx| ctx.ack(&request, fields([("sent", false.into())]));
+    // The chat the command was typed in, when the window names it. The session this connection is
+    // subscribed to counts only when it is that chat (or none is named): an empty new chat is
+    // still subscribed to the chat open before it, and its command is not for that chat's CLI.
+    let named = request
+        .payload_non_empty_str("sessionId")
+        .map(str::to_owned);
+    let subscribed =
+        subscribed_session(&ctx).filter(|id| named.as_deref().is_none_or(|named| named == id));
     if let Some(cwd) = request.payload_non_empty_str("workingDir") {
-        let id = subscribed_session(&ctx).unwrap_or_default();
+        let id = named
+            .clone()
+            .or_else(|| subscribed.clone())
+            .unwrap_or_default();
         if crate::engine::resolve_session(&ctx.services, cwd, &id).await == "native" {
             not_sent(&ctx);
             return Ok(());
         }
     }
-    if subscribed_session(&ctx).is_some_and(|id| ctx.services.native.active(&id)) {
+    if subscribed
+        .as_deref()
+        .is_some_and(|id| ctx.services.native.active(id))
+    {
         not_sent(&ctx);
         return Ok(());
     }
@@ -1014,7 +1036,7 @@ pub(super) async fn send_control_request(ctx: Ctx, request: Envelope) -> Handler
     // yet there is no CLI process, so spawn one the same way SEND_MESSAGE does - otherwise running
     // a command as the very first action would find no stdin and fall back to text, which is
     // exactly what the CLI refuses (#270).
-    let session_id = match subscribed_session(&ctx) {
+    let session_id = match subscribed {
         Some(session_id) => session_id,
         None => {
             let Some(working_dir) = request.payload_non_empty_str("workingDir") else {
@@ -1542,6 +1564,101 @@ mod tests {
             .sent_to("main")
             .iter()
             .all(|e| e.kind != "CLI_EVENT"));
+        server.abort();
+        rig.services.shutdown_all().await;
+    }
+
+    /// Two built-in chats run at once from one window, which watches only the second. A Stop that
+    /// names one chat ends that chat alone, and a Stop that names none ends nothing: the chat the
+    /// window is subscribed to is not always the chat it shows.
+    #[tokio::test]
+    async fn stop_ends_only_the_native_chat_it_names() {
+        let rig = TestRig::new();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_string_lossy().into_owned();
+        rig.services
+            .settings
+            .save_setting_to_file("harness", &json!("native"))
+            .await;
+        rig.services.tasks.ready().await;
+        rig.services.tasks.limiter().set_limit(2).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!(
+            "http://{}/v1/chat/completions",
+            listener.local_addr().unwrap()
+        );
+        rig.services
+            .native
+            .config
+            .update(&json!({"endpoint":endpoint,"model":"fixture","apiKey":"mock-only"}))
+            .unwrap();
+        // Both requests are held before their headers, so both turns stay running.
+        let server = tokio::spawn(async move {
+            let mut sockets = Vec::new();
+            loop {
+                let (socket, _) = listener.accept().await.unwrap();
+                sockets.push(socket);
+            }
+        });
+        rig.services.connections.add("main");
+        for id in ["native-one", "native-two"] {
+            rig.router().handle("main",envelope("SEND_MESSAGE",Some(id),json!({"sessionId":id,"workingDir":cwd,"content":"hello","userMessageId":id}))).await;
+        }
+        let both = async {
+            while !(rig.services.native.active("native-one")
+                && rig.services.native.active("native-two"))
+            {
+                tokio::task::yield_now().await;
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(5), both)
+            .await
+            .unwrap();
+        assert_eq!(
+            rig.services.sessions.subscribed_session("main").as_deref(),
+            Some("native-two")
+        );
+
+        // No chat named: the window's subscription is not taken for one.
+        rig.router()
+            .handle("main", envelope("STOP_SESSION", Some("stop-0"), json!({})))
+            .await;
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        assert!(rig.services.native.active("native-one"));
+        assert!(rig.services.native.active("native-two"));
+
+        // The chat the window does not watch is stopped by name; the watched one runs on.
+        rig.router()
+            .handle(
+                "main",
+                envelope(
+                    "STOP_SESSION",
+                    Some("stop-1"),
+                    json!({"sessionId":"native-one"}),
+                ),
+            )
+            .await;
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            while rig.services.native.active("native-one") {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        assert!(rig.services.native.active("native-two"));
+        let running: Vec<String> = rig
+            .services
+            .tasks
+            .limiter()
+            .snapshot()
+            .tasks
+            .iter()
+            .map(|task| task.session_id.clone())
+            .collect();
+        assert_eq!(running, ["native-two"]);
+
+        rig.services.native.stop("native-two");
         server.abort();
         rig.services.shutdown_all().await;
     }

@@ -30,7 +30,7 @@ fn rig() -> Rig {
 
 /// The agents a turn offers, without the ones the app ships: no plugin adds those.
 fn offered_agents(paths: &Paths) -> Vec<AgentFile> {
-    Agents::new(paths).without_bundled().for_delegation().0
+    Agents::new(paths).without_bundled().for_delegation(None).0
 }
 
 fn write(root: &Path, relative: &str, text: &str) {

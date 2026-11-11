@@ -1,4 +1,6 @@
 {
+  "chatWithoutFolder": "بدء محادثة دون مجلد",
+  "openChatFailed": "تعذّر بدء المحادثة",
   "loading": "جارٍ التحميل…",
   "confirmDialog": {
     "confirm": "تأكيد",

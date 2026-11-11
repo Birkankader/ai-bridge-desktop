@@ -15,6 +15,7 @@ import { useStaticDocumentTitle } from '@/hooks/useStaticDocumentTitle';
 import { APP_NAME } from '@/config/app';
 import { WorkbenchMark } from '@/components/WorkbenchMark';
 import { Route } from '@/router/routes';
+import { openChatWithoutFolder } from '@/utils/openChatWithoutFolder';
 import { openSettingsAt } from '@/utils/openSettingsAt';
 
 /**
@@ -265,6 +266,14 @@ export function ProjectSelectorPage() {
     }
   };
 
+  const chatButton = (
+    <button type="button"
+      onClick={() => void openChatWithoutFolder(send, path => setWorkingDirectory(path, { replace: false }))}
+      className="rounded-lg border border-border-default bg-surface-raised px-4 py-2 text-sm font-medium text-text-primary hover:bg-surface-hover focus-visible:outline-border-focus">
+      {t('common:chatWithoutFolder')}
+    </button>
+  );
+
   if (isLoading) {
     return (
       <div className="absolute inset-0 flex items-center justify-center bg-surface-base">
@@ -287,6 +296,7 @@ export function ProjectSelectorPage() {
           >
             {t('retry')}
           </button>
+          <div className="mt-3">{chatButton}</div>
         </div>
       </div>
     );
@@ -306,6 +316,7 @@ export function ProjectSelectorPage() {
           >
             {t('firstRun.openFolder')}
           </button>
+          <div className="mt-2">{chatButton}</div>
           {needsAgentSetup && (
             <div className="mt-6 rounded-lg border border-border-default bg-surface-raised p-4 text-start">
               <p className="m-0 text-sm font-semibold text-text-primary">{t('firstRun.connect.title')}</p>
@@ -327,9 +338,8 @@ export function ProjectSelectorPage() {
   return (
     <div className="absolute inset-0 flex flex-col bg-surface-base">
       <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-6 pt-6 min-h-0">
-        {/* Search on the left, the one action we have on the right */}
-        <div className="flex items-center gap-3">
-          <div className="relative flex-1">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative min-w-40 flex-1">
             <svg
               aria-hidden="true"
               className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-tertiary"
@@ -350,6 +360,7 @@ export function ProjectSelectorPage() {
               className="w-full rounded bg-transparent py-2 ps-9 pe-3 text-sm text-text-primary outline-none placeholder:text-text-tertiary"
             />
           </div>
+          {chatButton}
           <ProjectSortToggle order={sortOrder} onChange={handleSortOrderChange} />
           <button
             onClick={() => void handleOpenFolderDialog()}

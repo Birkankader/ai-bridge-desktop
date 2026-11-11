@@ -124,7 +124,11 @@ async fn a_child_runs_with_the_instructions_and_tools_of_the_agent_its_parent_na
     let choice = &delegate["function"]["parameters"]["properties"]["agent"];
     // The user's file first, then the agents the app ships.
     let mut offered = vec!["reviewer"];
-    offered.extend(crate::native::agents::bundled_names());
+    offered.extend(
+        crate::native::agents::bundled_names()
+            .into_iter()
+            .filter(|name| !name.starts_with("acme-j-")),
+    );
     assert_eq!(choice["enum"], json!(offered));
     assert!(choice["description"]
         .as_str()

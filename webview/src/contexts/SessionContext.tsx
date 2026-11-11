@@ -286,7 +286,9 @@ export function SessionProvider({ children }: SessionProviderProps) {
   const applyUserPickedMode = useCallback((newMode: InputMode) => {
     setSessionInputMode(newMode);
     if (!currentSessionId) return;
-    void send(MessageType.SET_PERMISSION_MODE, { inputMode: newMode }).catch(() => {
+    // The chat is named: the connection's own subscription can still be another chat's for a
+    // moment after a navigation, and that chat's approvals are not the ones the user changed.
+    void send(MessageType.SET_PERMISSION_MODE, { inputMode: newMode, sessionId: currentSessionId }).catch(() => {
       // Nothing to recover: the next message respawns under the new flag.
     });
   }, [currentSessionId, send]);

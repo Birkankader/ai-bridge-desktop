@@ -377,10 +377,10 @@ describe('SessionRail — new chat, settings', () => {
     expect(drawer.hideRail).toHaveBeenCalledTimes(1);
   });
 
-  it('has nowhere to start a chat until a project is chosen', () => {
+  it('offers both a new chat and a folder before a project is chosen', () => {
     dirCtx = { workingDirectory: null, rootDir: null };
     renderRail();
-    expect(screen.getByRole('button', { name: 'New chat' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'New chat' })).toBeEnabled();
     expect(screen.getByText('Open a folder to start working in it.')).toBeInTheDocument();
   });
 
@@ -544,13 +544,14 @@ describe('SessionRail — search, shortcuts and the foot of the rail (board 2A)'
     expect(detail.handled).toBe(true);
   });
 
-  it('leaves the new-chat event unanswered when there is no project to start a chat in', () => {
+  it('opens a folderless chat on the new-chat shortcut with no project', () => {
     dirCtx = { workingDirectory: null, rootDir: null };
     renderRail();
     const detail = { handled: false };
     act(() => { window.dispatchEvent(new CustomEvent('app-shell:new-chat', { detail })); });
     expect(resetToNewSession).not.toHaveBeenCalled();
-    expect(detail.handled).toBe(false);
+    expect(detail.handled).toBe(true);
+    expect(railSearchSend).toHaveBeenCalledWith(MessageType.OPEN_CHAT_WITHOUT_FOLDER, {});
   });
 
   it('has one user menu at the foot instead of a row each (the scheduled-messages and background-task items need their contexts; see RailUserMenu)', () => {

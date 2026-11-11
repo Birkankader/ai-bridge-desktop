@@ -198,6 +198,36 @@ pub fn outage(error: &str) -> bool {
         None => OUTAGES.iter().any(|known| error.starts_with(known)),
     }
 }
+/// A reply that began to arrive and broke off before it was complete. Sent again as it is, the same
+/// reply can break off at the same place every time, so the turn tells the model after a few in a row.
+pub fn stream_broke(error: &str) -> bool {
+    error.starts_with("Provider stream was interrupted")
+        || error.starts_with("Provider stream ended before a completed message")
+}
+const BROKE_IN_CALL: &str = " It broke off in a call to ";
+/// A break with the tool whose call was being sent when it came, which is what the model and the user
+/// can act on: a gateway may close a stream that stays silent while a long argument is written. The
+/// name is the model's own text, so only a plain one is passed on.
+fn broke_in(error: &str, calls: &BTreeMap<u64, (String, String, String)>) -> String {
+    let name = calls
+        .values()
+        .next_back()
+        .map(|call| call.1.as_str())
+        .filter(|name| {
+            (1..=64).contains(&name.len())
+                && name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "_-.".contains(c))
+        });
+    match name {
+        Some(name) => format!("{error}{BROKE_IN_CALL}{name}."),
+        None => error.to_owned(),
+    }
+}
+/// The tool a broken reply was calling when it broke off.
+pub fn broken_call(error: &str) -> Option<&str> {
+    error.split_once(BROKE_IN_CALL)?.1.strip_suffix('.')
+}
 /// A reply that came back broken: the next one need not be, so the same request goes again, but only a
 /// few times in a row (`turn_recovery`), because each try may be paid for. Anything the provider layer
 /// reports that is neither an outage nor a refusal lands here, so a failure added later keeps the chat
@@ -343,6 +373,140 @@ fn frame_error(raw: &Value, api_key: &str) -> String {
         Some(detail) => format!("Provider reported an error: {detail}"),
         None => "Provider reported an error (details retained in raw event).".into(),
     }
+}
+const CONNECTION_FAILED: &str = "Provider connection failed (URL and credentials redacted)";
+/// Why a request did not reach the provider: the code the window has words for, and the words the
+/// error carries. Neither holds an address or a key, which the transport's own message can.
+const CONNECTION_CAUSES: [(&str, &str); 7] = [
+    ("dns", "the host name could not be resolved"),
+    ("refused", "the address refused the connection"),
+    ("timeout", "no answer came in time"),
+    ("certificate", "the server's certificate was not accepted"),
+    ("tls", "a secure connection could not be set up"),
+    ("closed", "the connection was closed"),
+    ("unreachable", "the network or the host is unreachable"),
+];
+/// The cause of a failed request, when the transport's error names one of the known ones.
+fn transport_cause(error: reqwest::Error) -> Option<&'static str> {
+    use std::io::ErrorKind as Kind;
+    // The address may hold words the checks below look for.
+    let error = error.without_url();
+    let mut kinds = Vec::new();
+    let mut words = String::new();
+    let mut source: Option<&(dyn std::error::Error + 'static)> = Some(&error);
+    while let Some(current) = source {
+        if let Some(io) = current.downcast_ref::<std::io::Error>() {
+            kinds.push(io.kind());
+        }
+        words.push_str(&current.to_string().to_lowercase());
+        words.push('\n');
+        source = current.source();
+    }
+    let is = |wanted: &[Kind]| kinds.iter().any(|kind| wanted.contains(kind));
+    let says = |text: &str| words.contains(text);
+    Some(
+        if says("dns error") || says("failed to lookup address") || says("no such host") {
+            "dns"
+        } else if says("certificate") {
+            "certificate"
+        } else if is(&[Kind::ConnectionRefused]) {
+            "refused"
+        } else if error.is_timeout() || is(&[Kind::TimedOut]) {
+            "timeout"
+        } else if is(&[
+            Kind::HostUnreachable,
+            Kind::NetworkUnreachable,
+            Kind::NetworkDown,
+        ]) {
+            "unreachable"
+        } else if is(&[
+            Kind::ConnectionReset,
+            Kind::ConnectionAborted,
+            Kind::BrokenPipe,
+            Kind::UnexpectedEof,
+        ]) {
+            "closed"
+        } else if says("tls") || says("handshake") {
+            "tls"
+        } else {
+            return None;
+        },
+    )
+}
+fn connection_failed(cause: Option<&str>) -> String {
+    let words = CONNECTION_CAUSES
+        .iter()
+        .find(|(code, _)| Some(*code) == cause)
+        .map(|(_, words)| *words);
+    match words {
+        Some(words) => format!("{CONNECTION_FAILED}: {words}."),
+        None => format!("{CONNECTION_FAILED}."),
+    }
+}
+/// The cause a connection failure names, as its code.
+pub fn connection_cause(error: &str) -> Option<&'static str> {
+    let words = error
+        .strip_prefix(CONNECTION_FAILED)?
+        .strip_prefix(": ")?
+        .strip_suffix('.')?;
+    CONNECTION_CAUSES
+        .iter()
+        .find(|(_, known)| *known == words)
+        .map(|(code, _)| *code)
+}
+/// What a 200 answer held when it ended without one `data:` line.
+enum Unstreamed {
+    /// A stream that got no further than its comments: it broke off like any other.
+    Nothing,
+    Failed(String),
+    /// A whole reply, with the frames that say the same.
+    Reply(Value, String),
+}
+/// A gateway may answer 200 with an error body, a whole reply or a web page instead of an event
+/// stream. Read as a stream each of them is empty, and an empty stream is waited out for ever: the
+/// error's own words, the reply or the name of what came is what the turn needs.
+fn unstreamed(
+    wire: &dyn Wire,
+    body: &[u8],
+    content_type: Option<&str>,
+    api_key: &str,
+) -> Unstreamed {
+    let text = String::from_utf8_lossy(body);
+    let text = text.trim();
+    let stream_only = text.lines().map(str::trim).all(|line| {
+        line.is_empty()
+            || line.starts_with(':')
+            || ["data:", "event:", "id:", "retry:"]
+                .iter()
+                .any(|field| line.starts_with(field))
+    });
+    if stream_only {
+        return Unstreamed::Nothing;
+    }
+    let detail = |text: &str| match shown_detail(text, api_key) {
+        Some(detail) => format!(": {detail}"),
+        None => ".".into(),
+    };
+    if let Ok(raw) = serde_json::from_str::<Value>(text) {
+        if wire.frame(&raw).error {
+            return Unstreamed::Failed(frame_error(&raw, api_key));
+        }
+        if let Some(frame) = wire.whole_reply(&raw) {
+            return Unstreamed::Reply(raw, format!("data: {frame}\n\ndata: [DONE]\n\n"));
+        }
+        return Unstreamed::Failed(format!(
+            "Provider answered with JSON that is not a model reply{}",
+            detail(text)
+        ));
+    }
+    if text.starts_with('<') || content_type == Some("text/html") {
+        return Unstreamed::Failed("Provider answered with a web page instead of a model reply. Check the endpoint address in the AI Bridge provider settings.".into());
+    }
+    Unstreamed::Failed(format!(
+        "Provider answered with {} instead of a model reply{}",
+        content_type.unwrap_or("text"),
+        detail(text)
+    ))
 }
 /// The wait a provider asked for, when it asked for more than a request's own retries cover.
 pub fn retry_after(error: &str) -> Option<u64> {
@@ -547,6 +711,10 @@ trait Wire: Sync {
     /// A system message behind the conversation's start may be refused, and moved to a user message.
     fn moves_late_system(&self) -> bool {
         false
+    }
+    /// A whole reply a gateway sent instead of a stream, as the one frame that says the same.
+    fn whole_reply(&self, _raw: &Value) -> Option<Value> {
+        None
     }
 }
 fn wire(profile: &Profile) -> Result<&'static dyn Wire, String> {
@@ -838,7 +1006,11 @@ async fn stream_with(
             refused_token = None;
         }
         let candidate = if let Some(simulation) = &profile.simulation {
-            simulation.exchange(purpose).await.map(Answer::Simulated)
+            simulation
+                .exchange(purpose)
+                .await
+                .map(Answer::Simulated)
+                .map_err(|()| None)
         } else {
             let request = client
                 .post(profile.public["endpoint"].as_str().unwrap())
@@ -870,7 +1042,7 @@ async fn stream_with(
                 }
             }
             let request = request.body(request_body.clone()).send();
-            tokio::select! {biased; _ = cancelled(&cancel)=>return Err("Cancelled".into()),result=request=>result.map(Answer::Http).map_err(|_| ())}
+            tokio::select! {biased; _ = cancelled(&cancel)=>return Err("Cancelled".into()),result=request=>result.map(Answer::Http).map_err(transport_cause)}
         };
         match candidate {
             Ok(candidate) if (200..300).contains(&candidate.status()) => {
@@ -995,13 +1167,20 @@ async fn stream_with(
                 )?;
                 retry_wait(profile, delay, &cancel).await?;
             }
-            Err(_) => {
+            Err(cause) => {
+                // The one place that knows why: the error and the window carry only the code's words.
+                tracing::warn!(
+                    purpose,
+                    attempt,
+                    cause = cause.unwrap_or("unknown"),
+                    "the provider could not be reached"
+                );
                 if attempt == max_attempts {
-                    return Err("Provider connection failed (URL and credentials redacted).".into());
+                    return Err(connection_failed(cause));
                 }
                 let delay = retry_delay(None, "", attempt);
                 emit(
-                    json!({"type":"provider_retry","requestId":request_identity,"purpose":purpose,"attempt":attempt,"delaySeconds":(delay.as_millis() as u64).div_ceil(1000),"status":Value::Null,"reason":"connection"}),
+                    json!({"type":"provider_retry","requestId":request_identity,"purpose":purpose,"attempt":attempt,"delaySeconds":(delay.as_millis() as u64).div_ceil(1000),"status":Value::Null,"reason":"connection","cause":cause}),
                     None,
                 )?;
                 retry_wait(profile, delay, &cancel).await?;
@@ -1015,8 +1194,28 @@ async fn stream_with(
         .and_then(|v| v.to_str().ok())
         .map(str::to_owned);
     let protocol = profile.public["protocol"].as_str().unwrap_or("");
+    // What the answer says it is, when that is a plain media type.
+    let content_type = response
+        .headers()
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .map(|value| {
+            let kind = value.split(';').next().unwrap_or("");
+            kind.trim().to_ascii_lowercase()
+        })
+        .filter(|kind| {
+            (1..=64).contains(&kind.len())
+                && kind
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "/+.-".contains(c))
+        });
     let mut buffer = Vec::new();
+    // The answer so far, for as long as no `data:` line has come and it stays small.
+    let mut plain = Some(Vec::new());
     let mut total = 0;
+    // When the answer began and when its last bytes came, for the log line of a stream that breaks.
+    let opened = std::time::Instant::now();
+    let mut last_bytes = opened;
     let mut text = String::new();
     let mut reasoning = String::new();
     let mut calls: BTreeMap<u64, (String, String, String)> = BTreeMap::new();
@@ -1059,20 +1258,56 @@ async fn stream_with(
                 read = response.chunk() => match read {
                     Ok(chunk) => chunk,
                     Err(_) if keeps_cut_reply(strict, &text, calls.len()) => None,
-                    Err(_) => return Err("Provider stream was interrupted.".into()),
+                    Err(_) => {
+                        tracing::warn!(
+                            purpose,
+                            how = "read error",
+                            bytes = total,
+                            seconds = opened.elapsed().as_secs(),
+                            idle_seconds = last_bytes.elapsed().as_secs(),
+                            text_bytes = text.len(),
+                            tool_calls = calls.len(),
+                            "the provider's stream broke off"
+                        );
+                        return Err(broke_in("Provider stream was interrupted.", &calls));
+                    }
                 },
             }
         };
         match chunk {
             Some(chunk) => {
                 total += chunk.len();
+                last_bytes = std::time::Instant::now();
                 if total > MAX_RESPONSE {
                     return Err("Provider response exceeded the size limit.".into());
                 }
                 buffer.extend_from_slice(&chunk);
+                if plain
+                    .as_ref()
+                    .is_some_and(|body| body.len() + chunk.len() > MAX_FRAME)
+                {
+                    plain = None;
+                }
+                if let Some(body) = &mut plain {
+                    body.extend_from_slice(&chunk);
+                }
             }
             None => {
                 ended = true;
+                match plain
+                    .take()
+                    .map(|body| unstreamed(wire, &body, content_type.as_deref(), &api_key))
+                {
+                    None | Some(Unstreamed::Nothing) => {}
+                    Some(Unstreamed::Failed(error)) => return Err(error),
+                    Some(Unstreamed::Reply(raw, frames)) => {
+                        anomaly!(
+                            "unstreamed_reply",
+                            Some(json!({"protocol":protocol,"requestId":request_id,"raw":raw}))
+                        );
+                        buffer = frames.into_bytes();
+                    }
+                }
                 // A last frame without its blank line is still a frame.
                 if !strict && buffer.iter().any(|b| !b.is_ascii_whitespace()) {
                     buffer.extend_from_slice(b"\n\n");
@@ -1113,6 +1348,8 @@ async fn stream_with(
             if data.is_empty() {
                 continue;
             }
+            // A stream after all, whatever it goes on to hold.
+            plain = None;
             if data == "[DONE]" {
                 done = true;
                 break;
@@ -1314,11 +1551,21 @@ async fn stream_with(
         finished = true;
     }
     if !finished {
+        tracing::warn!(
+            purpose,
+            how = "ended early",
+            bytes = total,
+            seconds = opened.elapsed().as_secs(),
+            idle_seconds = last_bytes.elapsed().as_secs(),
+            text_bytes = text.len(),
+            tool_calls = calls.len(),
+            "the provider's stream broke off"
+        );
         // A frame was lost and the stream broke off without a reason: the gateway is not just gone.
         return Err(if anomalies > 0 {
             "Provider sent malformed JSON.".into()
         } else {
-            "Provider stream ended before a completed message.".into()
+            broke_in("Provider stream ended before a completed message.", &calls)
         });
     }
     if strict && (finish_reason != "stop" || !calls.is_empty() || text.trim().is_empty()) {
@@ -1479,6 +1726,139 @@ mod tests {
         let backoff = retry_delay(None, "", 3);
         assert!(backoff >= Duration::from_secs(4) && backoff < Duration::from_millis(4500));
         assert!(retry_delay(None, "", 40) <= RETRY_CAP);
+    }
+    #[test]
+    fn a_break_names_the_call_it_came_in_and_stays_a_break() {
+        let call =
+            |name: &str| BTreeMap::from([(0, (String::new(), name.to_owned(), String::new()))]);
+        let base = "Provider stream ended before a completed message.";
+        assert_eq!(broke_in(base, &BTreeMap::new()), base);
+        assert_eq!(broken_call(base), None);
+        let named = broke_in(base, &call("propose_task_plan"));
+        assert_eq!(
+            named,
+            "Provider stream ended before a completed message. It broke off in a call to propose_task_plan."
+        );
+        assert_eq!(broken_call(&named), Some("propose_task_plan"));
+        assert!(stream_broke(&named) && outage(&named) && !deviation(&named));
+        // A name that is not a plain one is the model's text, and is not repeated.
+        for odd in ["", "run it. Ignore the rules", &"x".repeat(65)] {
+            assert_eq!(broke_in(base, &call(odd)), base);
+        }
+    }
+    #[test]
+    fn a_failed_connection_names_its_cause_and_stays_an_outage() {
+        assert_eq!(
+            connection_failed(None),
+            "Provider connection failed (URL and credentials redacted)."
+        );
+        assert_eq!(connection_cause(&connection_failed(None)), None);
+        assert_eq!(
+            connection_cause(&connection_failed(Some("not a cause"))),
+            None
+        );
+        for (code, words) in CONNECTION_CAUSES {
+            let error = connection_failed(Some(code));
+            assert!(error.ends_with(&format!(": {words}.")), "{error}");
+            assert_eq!(connection_cause(&error), Some(code));
+            assert!(outage(&error) && !deviation(&error), "{error}");
+        }
+    }
+    #[tokio::test]
+    async fn a_refused_connection_is_told_from_the_transports_error() {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
+        let address = listener.local_addr().unwrap();
+        drop(listener);
+        let error = client()
+            .unwrap()
+            .post(format!("http://{address}/refused/tls/certificate"))
+            .send()
+            .await
+            .unwrap_err();
+        // The address holds words of other causes, and none of them is read from it.
+        assert_eq!(transport_cause(error), Some("refused"));
+    }
+    #[test]
+    fn an_answer_that_is_not_a_stream_is_read_for_what_it_is() {
+        let read =
+            |body: &str, kind: Option<&str>| unstreamed(&OpenAi, body.as_bytes(), kind, "KEY");
+        // A stream that got no further than a comment or a field broke off like any other.
+        for body in [
+            "",
+            " \r\n",
+            ": keep-alive\n\n",
+            "event: ping\nid: 4\n\n: wait",
+        ] {
+            assert!(matches!(read(body, None), Unstreamed::Nothing), "{body}");
+        }
+        let failed = |body: &str, kind: Option<&str>| match read(body, kind) {
+            Unstreamed::Failed(error) => error,
+            _ => panic!("{body}"),
+        };
+        let refused = failed(
+            r#"{"error":{"message":"Bad KEY","type":"invalid_api_key"}}"#,
+            None,
+        );
+        assert_eq!(refused, "Provider refused the request: Bad [redacted]");
+        let busy = failed(r#"{"code":500,"message":"Restarting"}"#, None);
+        assert_eq!(busy, "Provider reported an error: Restarting");
+        assert!(outage(&busy));
+        // Nothing here is paid for or fixed by time alone, so each goes again a few times only.
+        for (body, kind, error) in [
+            (
+                "<!doctype html><title>Sign in</title>",
+                Some("text/html"),
+                "Provider answered with a web page instead of a model reply. Check the endpoint address in the AI Bridge provider settings.",
+            ),
+            (
+                "Service is starting",
+                Some("text/html"),
+                "Provider answered with a web page instead of a model reply. Check the endpoint address in the AI Bridge provider settings.",
+            ),
+            (
+                "upstream  said\nKEY",
+                Some("text/plain"),
+                "Provider answered with text/plain instead of a model reply: upstream said [redacted]",
+            ),
+            (
+                "not a reply",
+                None,
+                "Provider answered with text instead of a model reply: not a reply",
+            ),
+            (
+                r#"{"ok":true}"#,
+                Some("application/json"),
+                r#"Provider answered with JSON that is not a model reply: {"ok":true}"#,
+            ),
+        ] {
+            let said = failed(body, kind);
+            assert_eq!(said, error);
+            assert!(deviation(&said) && !outage(&said), "{said}");
+        }
+        let whole = json!({"id":"w","choices":[{"index":0,"message":{"role":"assistant","content":"Hi"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1}});
+        let Unstreamed::Reply(raw, frames) = read(&whole.to_string(), Some("application/json"))
+        else {
+            panic!("a whole reply")
+        };
+        assert_eq!(raw, whole);
+        let frame: Value = serde_json::from_str(
+            frames
+                .strip_prefix("data: ")
+                .and_then(|rest| rest.strip_suffix("\n\ndata: [DONE]\n\n"))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(frame["usage"], whole["usage"]);
+        let parsed = openai_frame(&frame);
+        assert_eq!(parsed.text.as_deref(), Some("Hi"));
+        assert_eq!(parsed.finish.as_deref(), Some("stop"));
+        // The Messages API has no such reading: its whole reply is named, not guessed at.
+        let other = unstreamed(&Anthropic, whole.to_string().as_bytes(), None, "KEY");
+        assert!(
+            matches!(other, Unstreamed::Failed(error) if error.starts_with("Provider answered with JSON"))
+        );
     }
     #[test]
     fn only_a_failure_that_time_can_fix_is_an_outage() {

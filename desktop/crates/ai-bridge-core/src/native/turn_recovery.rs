@@ -24,6 +24,9 @@ use std::time::Duration;
 
 /// Broken replies in a row before the turn gives up on them.
 const MAX_DEVIATIONS: u32 = 10;
+/// Replies in a row that broke off while they arrived before the model is told so. A gateway may cut
+/// every long reply or long tool call at the same place, and the same request then never gets through.
+const CUTS_BEFORE_NOTE: u32 = 3;
 
 /// What a provider error is, when asking again can help. A refusal is not: the same request would be
 /// refused however long it waited.
@@ -68,6 +71,7 @@ pub(super) struct TurnRecovery<'a> {
     session: &'a str,
     attempts: HashMap<ApiFailureKind, u32>,
     deviations: u32,
+    cuts: u32,
     output: u32,
     filtered: u32,
     shown: bool,
@@ -79,6 +83,7 @@ impl<'a> TurnRecovery<'a> {
             session,
             attempts: HashMap::new(),
             deviations: 0,
+            cuts: 0,
             output: 0,
             filtered: 0,
             shown: false,
@@ -87,6 +92,11 @@ impl<'a> TurnRecovery<'a> {
     pub(super) fn next(&mut self, error: &str) -> Next {
         let Some(failure) = classify(error) else {
             return Next::Refused;
+        };
+        self.cuts = if provider::stream_broke(error) {
+            self.cuts.saturating_add(1)
+        } else {
+            0
         };
         if provider::deviation(error) {
             self.deviations = self.deviations.saturating_add(1);
@@ -112,7 +122,13 @@ impl<'a> TurnRecovery<'a> {
     pub(super) fn completed(&mut self) {
         self.attempts.clear();
         self.deviations = 0;
+        self.cuts = 0;
         self.clear_status();
+    }
+    /// The reply has just broken off for the third time in a row: once in a run of breaks, so a
+    /// gateway that stays down for days adds one note to the chat and not one for every wait.
+    pub(super) fn cut_again(&self) -> bool {
+        self.cuts == CUTS_BEFORE_NOTE
     }
     /// A reply that was not cut off: the output-limit attempts start over.
     pub(super) fn output_completed(&mut self) {
@@ -175,10 +191,23 @@ impl<'a> TurnRecovery<'a> {
         run: &Run,
     ) -> Result<(), String> {
         let retry_at = crate::time::now_millis() + retry.delay.as_millis() as i64;
+        // A wait may repeat for days: the log names the first tries and then every doubling. The
+        // error holds no address and no key, only the provider's own words with the key taken out.
+        if retry.attempt <= 3 || retry.attempt.is_power_of_two() {
+            tracing::warn!(
+                session = self.session,
+                purpose,
+                kind = retry.kind.as_str(),
+                attempt = retry.attempt,
+                delay_ms = retry.delay.as_millis() as u64,
+                error,
+                "a provider request failed; the turn waits and asks again"
+            );
+        }
         self.runtime.emit(
             &run.journal,
             &run.id,
-            json!({"type":"provider_recovery","phase":"waiting","purpose":purpose,"messageId":message_id,"kind":retry.kind.as_str(),"attempt":retry.attempt,"delaySeconds":(retry.delay.as_millis() as u64).div_ceil(1000),"retryAt":retry_at,"message":error}),
+            json!({"type":"provider_recovery","phase":"waiting","purpose":purpose,"messageId":message_id,"kind":retry.kind.as_str(),"attempt":retry.attempt,"delaySeconds":(retry.delay.as_millis() as u64).div_ceil(1000),"retryAt":retry_at,"message":error,"cause":provider::connection_cause(error)}),
             None,
         )?;
         self.status(RecoveryPhase::Waiting, retry, Some(retry_at));

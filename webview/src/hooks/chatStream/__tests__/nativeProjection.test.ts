@@ -75,6 +75,33 @@ describe('native resilience projection', () => {
     expect(messages.find(message => message.uuid === 'answer')?.message?.content).toBe('whole');
   });
 
+  it('says why a connection failed, and what came instead of a model reply', () => {
+    const notice = (messages: LoadedMessageDto[]) => messages.find(message => message.uuid === 'native-wait-notice')?.message?.content;
+    const retry = i18n.t('native.retryConnection', { ns: 'chat', seconds: '2', attempt: '2' });
+    const retried = (cause?: string | null) => notice(projectNativeEvent([], frame(1, {
+      type: 'provider_retry', requestId: 'request', purpose: 'chat', attempt: 2, delaySeconds: 2, status: null, reason: 'connection', cause,
+    })));
+    expect(retried('dns')).toBe(`${retry} ${i18n.t('native.connectionCause.dns', { ns: 'chat' })}`);
+    // A journal of an older release, a failure the core could not name, and a cause this window does not know.
+    expect(retried()).toBe(retry);
+    expect(retried(null)).toBe(retry);
+    expect(retried('toString')).toBe(retry);
+
+    const waiting = i18n.t('native.recoveryNotice', { ns: 'chat', seconds: '4', attempt: '3' });
+    const waited = (message: string, cause?: string | null) => notice(projectNativeEvent([], frame(1, {
+      type: 'provider_recovery', phase: 'waiting', purpose: 'chat', messageId: null, kind: 'network',
+      attempt: 3, delaySeconds: 4, retryAt: 1, message, cause,
+    })));
+    expect(waited('Provider connection failed (URL and credentials redacted): the address refused the connection.', 'refused'))
+      .toBe(`${waiting} ${i18n.t('native.connectionCause.refused', { ns: 'chat' })}`);
+    const page = 'Provider answered with a web page instead of a model reply. Check the endpoint address in the AI Bridge provider settings.';
+    expect(waited(page)).toBe(`${waiting} ${page}`);
+    expect(waited('Provider reported an error: Upstream model is restarting')).toBe(`${waiting} Upstream model is restarting`);
+    expect(waited('Provider stream ended before a completed message. It broke off in a call to propose_task_plan.'))
+      .toBe(`${waiting} ${i18n.t('native.recoveryBrokenCall', { ns: 'chat', tool: 'propose_task_plan' })}`);
+    expect(waited('Provider stream ended before a completed message.')).toBe(waiting);
+  });
+
   it('shows a long wait as one line at the end, which the next reply takes away', () => {
     let messages = projectNativeEvent([], frame(1, { type: 'assistant_message', messageId: 'first', text: 'Working.' }));
     let seq = 2;

@@ -27,6 +27,20 @@ type Projection = {
 
 const journalIdFor = (sessionId: string) => `native-journal:${sessionId}`;
 
+/** The causes of a failed connection the core names (`provider::CONNECTION_CAUSES`). */
+const CONNECTION_CAUSES = ['dns', 'refused', 'timeout', 'certificate', 'tls', 'closed', 'unreachable'];
+
+/** The tool a reply was calling when it broke off, as the core's error names it (`provider::broke_in`). */
+function brokenCall(message: string | undefined): string | undefined {
+  const tool = message?.match(/ It broke off in a call to ([\w.-]+)\.$/)?.[1];
+  return tool ? i18n.t('native.recoveryBrokenCall', { ns: 'chat', tool }) : undefined;
+}
+
+/** Why a connection to the provider failed, as a sentence, or nothing for a cause this window does not know. */
+function connectionCause(cause: string | null | undefined): string | undefined {
+  return cause && CONNECTION_CAUSES.includes(cause) ? i18n.t(`native.connectionCause.${cause}`, { ns: 'chat' }) : undefined;
+}
+
 /** A provider's frames: nothing in the window reads them back but the technical details. */
 const isFrame = (event: EngineEventEnvelope['event']) => event.type === 'provider_frame' || event.type === 'provider_anomaly';
 
@@ -405,7 +419,8 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
     case 'error': upsert(`native-error:${envelope.seq}`, LoadedMessageType.Assistant, event.message); break;
     case 'provider_retry': {
       const text = event.reason === 'connection'
-        ? i18n.t('native.retryConnection', { ns: 'chat', seconds: String(event.delaySeconds), attempt: String(event.attempt) })
+        ? [i18n.t('native.retryConnection', { ns: 'chat', seconds: String(event.delaySeconds), attempt: String(event.attempt) }), connectionCause(event.cause)]
+          .filter(Boolean).join(' ')
         : i18n.t('native.retryNotice', { ns: 'chat', status: String(event.status), seconds: String(event.delaySeconds), attempt: String(event.attempt) });
       clearWaitNotice();
       upsert(WAIT_NOTICE, LoadedMessageType.System, text);
@@ -421,8 +436,12 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
         rebuildPositions(projection);
       }
       clearWaitNotice();
-      // The provider's own words say why it is waiting, such as a used-up balance.
-      const said = event.message?.match(/^Provider (?:returned HTTP \d+\.|reported an error:|is overloaded:) (.+)$/)?.[1];
+      // The provider's own words say why it is waiting, such as a used-up balance. An answer that was
+      // not a model reply is named whole, and a connection that failed says what stopped it.
+      const said = event.message?.match(/^Provider (?:returned HTTP \d+\.|reported an error:|is overloaded:) (.+)$/)?.[1]
+        ?? event.message?.match(/^Provider answered with .+$/)?.[0]
+        ?? brokenCall(event.message)
+        ?? connectionCause(event.cause);
       upsert(WAIT_NOTICE, LoadedMessageType.System,
         [i18n.t('native.recoveryNotice', { ns: 'chat', seconds: String(event.delaySeconds), attempt: String(event.attempt) }), said]
           .filter(Boolean).join(' '));

@@ -249,6 +249,32 @@ describe('native chat over IPC', () => {
     expect(result.current.messages.find(message => message.uuid === 'n')?.message?.content).toBe('New work');
   });
 
+  // The window keeps one subscription, and it can be a chat left two navigations ago: an empty chat
+  // that reserves the id of the chat it starts takes that chat's records and no other's.
+  it('gives an empty chat only the records of the chat it is starting', () => {
+    const { bridge, emit } = createMockBridge();
+    let starting: string | null = null;
+    const startingSessionId = () => starting;
+    const { result, rerender } = renderHook(({ sessionId }) => useChatStream({ bridge, sessionId, startingSessionId }), {
+      initialProps: { sessionId: 'native-session' as string | null },
+    });
+    act(() => { result.current.clearMessages(); });
+    rerender({ sessionId: 'second-session' });
+    rerender({ sessionId: null });
+    // The chat the window left before the last one still runs and starts a turn.
+    act(() => emit(MessageType.ENGINE_EVENT, { ...envelope(1, { type: 'turn_started', messageId: 'u', content: 'Old work' }) }));
+    act(() => emit(MessageType.ENGINE_EVENT, { ...envelope(2, { type: 'assistant_message', messageId: 'late', text: 'Old reply' }) }));
+    expect(result.current.messages).toEqual([]);
+    expect(result.current.isStreaming).toBe(false);
+    // The first send reserves an id; that chat's records are this chat's.
+    starting = 'new-session';
+    act(() => emit(MessageType.ENGINE_EVENT, { ...envelope(1, { type: 'turn_started', messageId: 'n', content: 'New work' }), sessionId: 'new-session' }));
+    expect(result.current.messages.find(message => message.uuid === 'n')?.message?.content).toBe('New work');
+    expect(result.current.isStreaming).toBe(true);
+    act(() => emit(MessageType.ENGINE_EVENT, { ...envelope(3, { type: 'assistant_message', messageId: 'later', text: 'Old reply again' }) }));
+    expect(result.current.messages.some(message => message.uuid === 'later')).toBe(false);
+  });
+
   it('moves a queued native prompt into the transcript when its turn starts', () => {
     const { bridge, emit } = createMockBridge();
     const { result } = renderHook(() => useChatStream({ bridge }));

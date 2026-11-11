@@ -7,8 +7,9 @@ import { useBridgeContextOrNull } from '@/contexts/BridgeContext';
 import { useWorkspacesOrNull } from '@/contexts/WorkspacesContext';
 import { metaFor, type Project, type ProjectsList } from '@/hooks/useProjectsList';
 import { useTranslation } from '@/i18n';
-import { Route, routeToPath } from '@/router/routes';
+import { Route, routeToPath, withWorkingDir } from '@/router/routes';
 import { MessageType, isSameWorkingDir, workingDirName } from '@/shared';
+import { openChatWithoutFolder } from '@/utils/openChatWithoutFolder';
 import { environmentHref, type Environment } from './environments';
 
 interface ProjectsAck {
@@ -178,5 +179,10 @@ export function useEnvironmentActions({ projectsList, isCurrent, setExpanded, on
     }
   }, [confirm, isCurrent, navigate, send, setProjects, t, tc, workspaces]);
 
-  return { addProject, openFolder, addFolder, rename, remove, confirmDialog };
+  const openChat = () => send && openChatWithoutFolder(send, path => {
+    navigate(withWorkingDir(routeToPath(Route.NEW_SESSION), path));
+    onNavigate();
+  });
+
+  return { openChat, addProject, openFolder, addFolder, rename, remove, confirmDialog };
 }

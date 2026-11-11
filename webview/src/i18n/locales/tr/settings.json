@@ -20,6 +20,10 @@
     "choicesBroken": "Eklenti seçimleri dosyası kullanılamıyor, bu yüzden tüm eklentiler kapalı: {{reason}}"
   },
   "hooks": {
+    "presets": "Hazır hook’lar",
+    "datePreset": "Oturum başında tarihi ekle",
+    "commandPreset": "Komutlardan önce onay iste",
+    "editPreset": "Dosya düzenlemeden önce onay iste",
     "title": "Kancalar",
     "description": "Kendi komutlarınız; ajanın çalışmasının belirli anlarında, sizin olarak, korumalı alan dışında çalışır. Bir eylemi durdurabilir veya sorgulayabilir, asla onaylayamaz.",
     "empty": "Henüz kanca yok. Buradan ekleyin veya kanca dosyasını düzenleyin.",
@@ -473,6 +477,9 @@
   "appearance": {
     "theme": {
       "colorTheme": {
+        "custom": "Özel",
+        "background": "Arka plan",
+        "accent": "Vurgu rengi",
         "label": "Renk teması",
         "description": "Arayüzün renk temasını seçin",
         "notSet": "Belirtilmedi (genel ayarı kullan)",
