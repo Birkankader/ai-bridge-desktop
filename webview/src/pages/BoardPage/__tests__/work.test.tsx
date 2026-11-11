@@ -1,0 +1,218 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MessageType, type BitbucketDiff, type BitbucketPullRequest } from '@/shared';
+import { createTestQueryClient, makeQueryWrapper } from '@/hooks/queries/__tests__/testQueryClient';
+
+const { send } = vi.hoisted(() => ({ send: vi.fn() }));
+vi.mock('@/hooks/useBridge', () => ({ useBridge: () => ({ isConnected: true, send, subscribe: () => () => {} }) }));
+vi.mock('@/hooks/useProjectsList', () => ({
+  useProjectsList: () => ({
+    projects: [{ name: 'app', path: 'D:/code/app', sessionCount: 1, lastModified: '', createdAt: '' }],
+    projectMeta: [],
+    isLoading: false,
+  }),
+  displayNameOf: (project: { name: string }) => project.name,
+}));
+const toasts = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+vi.mock('react-hot-toast', () => ({ default: toasts }));
+const pending = vi.hoisted(() => ({ set: vi.fn() }));
+vi.mock('@/pages/ChatPage/ChatInput/composerEvents', () => ({ setPendingComposerText: pending.set }));
+
+import { StartWorkDialog } from '../StartWorkDialog';
+import { PullRequestDialog } from '../PullRequestDialog';
+import { PullRequestsTab } from '../PullRequestsTab';
+import { resetReviews } from '../reviewDrafts';
+
+function Where() {
+  const location = useLocation();
+  return <p data-testid="where">{location.pathname + location.search}</p>;
+}
+
+function renderWith(node: JSX.Element) {
+  const Query = makeQueryWrapper(createTestQueryClient());
+  return render(<MemoryRouter initialEntries={['/board']}><Query><Where />{node}</Query></MemoryRouter>);
+}
+
+const pullRequest: BitbucketPullRequest = {
+  id: 7, title: 'PRJ-1: Reset a password', state: 'OPEN', description: 'Why',
+  fromRef: { id: 'refs/heads/feature/PRJ-1-x', displayId: 'feature/PRJ-1-x' },
+  toRef: { id: 'refs/heads/main', displayId: 'main', repository: { slug: 'app', project: { key: 'PRJ' } } },
+  author: { user: { name: 'jdoe', displayName: 'Jane Doe' } },
+  reviewers: [{ user: { name: 'me', displayName: 'Me' }, status: 'UNAPPROVED' }],
+  links: { self: [{ href: 'https://bitbucket.example.com/pr/7' }] },
+};
+const diff: BitbucketDiff = { diffs: [{
+  source: { toString: 'src/a.rs' }, destination: { toString: 'src/a.rs' },
+  hunks: [{ sourceLine: 1, sourceSpan: 2, destinationLine: 1, destinationSpan: 2, segments: [
+    { type: 'REMOVED', lines: [{ source: 2, destination: 2, line: '    old();' }] },
+    { type: 'ADDED', lines: [{ source: 3, destination: 2, line: '    new();' }] },
+  ] }],
+}] };
+
+beforeEach(() => {
+  send.mockReset();
+  pending.set.mockReset();
+  toasts.error.mockReset();
+  toasts.success.mockReset();
+  resetReviews();
+});
+afterEach(cleanup);
+
+describe('starting a chat from an issue', () => {
+  it('puts the folder on the suggested branch and hands the new chat its first message', async () => {
+    send.mockImplementation(async (type: string) => {
+      if (type === MessageType.GET_JIRA_ISSUE) return { issue: { id: '1', key: 'PRJ-1', fields: { summary: 'Reset a password' } }, branch: 'feature/PRJ-1-reset-a-password', work: null };
+      if (type === MessageType.START_JIRA_ISSUE_WORK) return { status: 'ok', key: 'PRJ-1', prompt: 'Work on Jira issue PRJ-1: Reset a password', work: { workingDir: 'D:/code/app', startedAt: 'now' }, branch: 'created' };
+      throw new Error(`unexpected ${type}`);
+    });
+    const onClose = vi.fn();
+    renderWith(<StartWorkDialog issueKey="PRJ-1" onClose={onClose} />);
+    const branch = await screen.findByLabelText('Branch name');
+    await waitFor(() => expect(branch).toHaveValue('feature/PRJ-1-reset-a-password'));
+    fireEvent.click(screen.getByRole('button', { name: 'Start chat' }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(
+      MessageType.START_JIRA_ISSUE_WORK,
+      { key: 'PRJ-1', workingDir: 'D:/code/app', branch: 'feature/PRJ-1-reset-a-password' },
+      expect.anything(),
+    ));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(pending.set).toHaveBeenCalledWith('Work on Jira issue PRJ-1: Reset a password', true);
+    expect(screen.getByTestId('where').textContent).toBe(`/sessions/new?workingDir=${encodeURIComponent('D:/code/app')}`);
+  });
+
+  it('starts without a branch when the box is unticked, and keeps the dialog on a refusal', async () => {
+    send.mockImplementation(async (type: string) => {
+      if (type === MessageType.GET_JIRA_ISSUE) return { issue: { id: '1', key: 'PRJ-1', fields: {} }, branch: 'feature/PRJ-1', work: null };
+      if (type === MessageType.START_JIRA_ISSUE_WORK) throw new Error("fatal: a branch named 'feature/PRJ-1' already exists");
+      throw new Error(`unexpected ${type}`);
+    });
+    const onClose = vi.fn();
+    renderWith(<StartWorkDialog issueKey="PRJ-1" onClose={onClose} />);
+    await waitFor(() => expect(screen.getByLabelText('Branch name')).toHaveValue('feature/PRJ-1'));
+    fireEvent.click(screen.getByLabelText('Put the folder on this branch'));
+    fireEvent.click(screen.getByRole('button', { name: 'Start chat' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('already exists');
+    expect(send).toHaveBeenCalledWith(MessageType.START_JIRA_ISSUE_WORK, { key: 'PRJ-1', workingDir: 'D:/code/app', branch: null }, expect.anything());
+    expect(onClose).not.toHaveBeenCalled();
+    expect(pending.set).not.toHaveBeenCalled();
+  });
+});
+
+describe('opening a pull request', () => {
+  it('asks for a push first, drafts the description on request and opens it with its reviewers', async () => {
+    let pushed = false;
+    send.mockImplementation(async (type: string, payload?: Record<string, unknown>) => {
+      switch (type) {
+        case MessageType.GET_BITBUCKET_PULL_REQUEST_DRAFT:
+          return {
+            repository: { projectKey: 'PRJ', slug: 'app', remote: 'origin' }, branch: 'feature/PRJ-1-x',
+            upstream: pushed ? 'origin/feature/PRJ-1-x' : null, ahead: 0, target: { displayId: 'main' },
+            title: 'PRJ-1: Reset a password', pullRequests: { values: [] },
+          };
+        case MessageType.PUSH_GIT_BRANCH: pushed = true; return { status: 'ok', output: '' };
+        case MessageType.WRITE_BITBUCKET_PULL_REQUEST_DESCRIPTION: return { description: 'Adds the reset flow.' };
+        case MessageType.GET_BITBUCKET_USERS: return { users: { values: [{ name: 'asmith', displayName: 'Ann Smith' }] } };
+        case MessageType.CREATE_BITBUCKET_PULL_REQUEST: expect(payload).toEqual({
+          workingDir: 'D:/code/app', title: 'PRJ-1: Reset a password', description: 'Adds the reset flow.',
+          target: 'main', reviewers: ['asmith'], key: 'PRJ-1',
+        }); return { pullRequest };
+        default: throw new Error(`unexpected ${type}`);
+      }
+    });
+    renderWith(<PullRequestDialog workingDir="D:/code/app" issueKey="PRJ-1" onClose={() => {}} />);
+    const create = await screen.findByRole('button', { name: 'Open pull request' });
+    await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('PRJ-1: Reset a password'));
+    expect(create).toBeDisabled();
+    expect(screen.getByText(/never pushed/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Push' }));
+    await waitFor(() => expect(create).toBeEnabled());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Draft with the model' }));
+    await waitFor(() => expect(screen.getByLabelText('Description')).toHaveValue('Adds the reset flow.'));
+    fireEvent.change(screen.getByLabelText('Reviewers'), { target: { value: 'ann' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Ann Smith/ }));
+    fireEvent.click(create);
+    expect(await screen.findByText('Pull request #7 is open.')).toBeTruthy();
+  });
+});
+
+describe('reviewing a pull request', () => {
+  function answers(extra: (type: string, payload?: Record<string, unknown>) => unknown) {
+    send.mockImplementation(async (type: string, payload?: Record<string, unknown>) => {
+      switch (type) {
+        case MessageType.GET_BITBUCKET_PULL_REQUESTS:
+          return { pullRequests: { values: payload?.role === 'REVIEWER' ? [pullRequest] : [] } };
+        case MessageType.GET_BITBUCKET_PULL_REQUEST: return { pullRequest, diff, activities: { values: [] } };
+        case MessageType.GET_BITBUCKET_REPOSITORY: return { repository: { projectKey: 'PRJ', slug: 'app', remote: 'origin' } };
+        default: {
+          const answer = extra(type, payload);
+          if (answer === undefined) throw new Error(`unexpected ${type}`);
+          return answer;
+        }
+      }
+    });
+  }
+
+  it('lists what waits for my review and posts a comment on the line it was written on', async () => {
+    answers(type => (type === MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT ? { status: 'ok', comment: { id: 1 } } : undefined));
+    renderWith(<PullRequestsTab connected url="https://bitbucket.example.com" />);
+    const waiting = await screen.findByRole('region', { name: 'Waiting for my review' });
+    fireEvent.click(await within(waiting).findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    await screen.findByText('new();', { exact: false });
+    // Two lines share the number 2 (removed, then added): the second button is the added line's.
+    fireEvent.click(screen.getAllByRole('button', { name: 'Comment on src/a.rs:2' })[1]);
+    fireEvent.change(screen.getByLabelText('Comment'), { target: { value: ' Why not keep old()? ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT, {
+      projectKey: 'PRJ', slug: 'app', id: 7, text: 'Why not keep old()?',
+      anchor: { path: 'src/a.rs', line: 2, lineType: 'ADDED', fileType: 'TO' },
+    }));
+  }, 10_000);
+
+  it('keeps a review as drafts and posts only the ones the user ticks', async () => {
+    answers((type, payload) => {
+      if (type === MessageType.REVIEW_BITBUCKET_PULL_REQUEST) {
+        expect(payload).toMatchObject({ projectKey: 'PRJ', slug: 'app', id: 7, workingDir: null });
+        return { status: 'ok', source: 'model', summary: 'One real problem.', drafts: [
+          { text: 'new() can fail', severity: 'bug', anchor: { path: 'src/a.rs', line: 2, lineType: 'ADDED', fileType: 'TO' } },
+          { text: 'rename this', severity: 'nit' },
+        ] };
+      }
+      if (type === MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT) return { status: 'ok', comment: { id: 1 } };
+      return undefined;
+    });
+    renderWith(<PullRequestsTab connected url="https://bitbucket.example.com" />);
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Review drafts/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Review with the agent' }));
+    expect(await screen.findByText('One real problem.')).toBeTruthy();
+    const post = screen.getByRole('button', { name: 'Post chosen (0)' });
+    expect(post).toBeDisabled();
+    // Nothing was posted by the review itself.
+    expect(send.mock.calls.some(call => call[0] === MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT)).toBe(false);
+
+    const drafts = screen.getAllByLabelText('Draft comment');
+    fireEvent.change(drafts[0], { target: { value: 'new() can fail: handle the error' } });
+    fireEvent.click(screen.getAllByLabelText('Post this draft')[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Post chosen (1)' }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT, {
+      projectKey: 'PRJ', slug: 'app', id: 7, text: 'new() can fail: handle the error',
+      anchor: { path: 'src/a.rs', line: 2, lineType: 'ADDED', fileType: 'TO' },
+    }));
+    await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('Comments posted: 1'));
+    const posted = send.mock.calls.filter(call => call[0] === MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT);
+    expect(posted).toHaveLength(1);
+    expect(screen.getByText('Posted')).toBeTruthy();
+  }, 10_000);
+
+  it('sends a verdict only on its button', async () => {
+    answers(type => (type === MessageType.SET_BITBUCKET_PULL_REQUEST_STATUS ? { status: 'ok', participant: {} } : undefined));
+    renderWith(<PullRequestsTab connected url="https://bitbucket.example.com" />);
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    await screen.findByText('new();', { exact: false });
+    expect(send.mock.calls.some(call => call[0] === MessageType.SET_BITBUCKET_PULL_REQUEST_STATUS)).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Needs work' }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.SET_BITBUCKET_PULL_REQUEST_STATUS, { projectKey: 'PRJ', slug: 'app', id: 7, status: 'NEEDS_WORK' }));
+  }, 10_000);
+});

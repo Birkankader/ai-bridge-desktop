@@ -18,6 +18,7 @@ import { shortcutLabel, type ShortcutId } from '@/shortcuts/registry';
 import { PanelSectionId } from '@/types/commandPalette';
 import { openSettingsAt } from '@/utils/openSettingsAt';
 import { openTeams } from '@/utils/openTeams';
+import { openBoard } from '@/utils/openBoard';
 import { TOGGLE_COMMAND_PALETTE_EVENT } from '../railState';
 import { filterPalette, type Searchable } from './fuzzy';
 
@@ -68,6 +69,7 @@ function usePaletteItems(): PaletteItem[] {
       { id: 'new-agent', group: actions, label: t('shell:palette.newAgent'), keywords: 'agent new create make ajan yeni oluştur yap', run: () => openTeams({ tab: 'agents', newAgent: true }) },
       { id: 'skills', group: actions, label: t('shell:palette.skills'), keywords: 'skill skills beceri beceriler yetenek SKILL.md', run: () => openTeams({ tab: 'skills' }) },
       { id: 'new-skill', group: actions, label: t('shell:palette.newSkill'), keywords: 'skill new create make beceri yetenek yeni oluştur yap SKILL.md', run: () => openTeams({ tab: 'skills', newSkill: true }) },
+      { id: 'board', group: actions, label: t('shell:palette.board'), keywords: 'jira board issues kanban pano iş işlerim', run: () => openBoard() },
     ];
     for (const team of teams) {
       list.push({
@@ -95,6 +97,7 @@ function usePaletteItems(): PaletteItem[] {
       ['shortcuts', Route.SETTINGS_SHORTCUTS, 'nav.shortcuts'],
       ['appearance', Route.SETTINGS_APPEARANCE, 'nav.appearance'],
       ['editor', Route.SETTINGS_EDITOR, 'nav.editor'],
+      ['integrations', Route.SETTINGS_INTEGRATIONS, 'nav.integrations'],
       ['usage', Route.SETTINGS_USAGE, 'nav.usage'],
       ['about', Route.SETTINGS_ABOUT, 'nav.about'],
     ] as const) {

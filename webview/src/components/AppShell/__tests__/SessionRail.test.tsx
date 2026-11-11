@@ -563,7 +563,7 @@ describe('SessionRail — search, shortcuts and the foot of the rail (board 2A)'
     // The two conversation panels are always there; without their contexts
     // (this rail is drawn on its own) they are disabled, with the reason.
     expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
-      'Settings', 'MCP servers', 'Teams', 'Agents & skills', 'Scheduled messages', 'Background tasks',
+      'Settings', 'MCP servers', 'Teams', 'Agents & skills', 'Board', 'Scheduled messages', 'Background tasks',
     ]);
     expect(within(menu).getByRole('menuitem', { name: 'Scheduled messages' })).toBeDisabled();
     expect(within(menu).getByRole('menuitem', { name: 'Background tasks' })).toBeDisabled();

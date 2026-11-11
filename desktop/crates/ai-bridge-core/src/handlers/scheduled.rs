@@ -26,6 +26,9 @@ use crate::time::{iso_from_millis, iso_now, now_millis};
 use serde_json::{Map, Value};
 use std::sync::{Arc, Weak};
 
+/// The longest name a scheduled task may have.
+const TITLE_LIMIT: usize = 200;
+
 /// `SCHEDULE_MESSAGE`: persist + arm a reservation, then ACK with the created reservation.
 ///
 /// With a `repeat` (`{ frequency, minute?, time?, weekday?, timeZone? }`) the message repeats and
@@ -106,7 +109,7 @@ pub(super) async fn schedule_message(ctx: Ctx, request: Envelope) -> HandlerResu
         .payload_non_empty_str("inputMode")
         .map(str::to_owned);
 
-    let reservation = ScheduledMessage {
+    let mut reservation = ScheduledMessage {
         id: uuid::Uuid::new_v4().to_string(),
         session_id: session_id.to_owned(),
         send_at: first_run,
@@ -119,6 +122,15 @@ pub(super) async fn schedule_message(ctx: Ctx, request: Envelope) -> HandlerResu
         repeat,
         ..ScheduledMessage::default()
     };
+    // A scheduled task has a name of its own, shown on the Scheduled tasks page in place of the
+    // start of its message. It is a key of the entry like any other this build does not model.
+    if let Some(title) = request
+        .payload_non_empty_str("title")
+        .map(str::trim)
+        .filter(|title| !title.is_empty() && title.len() <= TITLE_LIMIT)
+    {
+        reservation.extra.insert("title".into(), title.into());
+    }
     ctx.services
         .scheduled
         .schedule_message(reservation.clone())
@@ -206,6 +218,38 @@ pub(super) async fn update_scheduled_message(ctx: Ctx, request: Envelope) -> Han
             return Ok(());
         }
     };
+    // A task's name is a key of the entry the scheduler does not model, so it is changed as the
+    // JSON it is: a text sets it, null or an empty text takes it away. Checked before anything is
+    // written, and written before the edit below, whose broadcast then carries it.
+    let title = match request.payload_value("title") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(Value::String(title)) => {
+            let title = title.trim();
+            if title.len() > TITLE_LIMIT {
+                ctx.error(&request, "The name is too long.");
+                return Ok(());
+            }
+            Some((!title.is_empty()).then(|| title.to_owned()))
+        }
+        Some(_) => {
+            ctx.error(&request, "title must be a text or null.");
+            return Ok(());
+        }
+    };
+    if let Some(title) = title {
+        ctx.services
+            .scheduled
+            .store()
+            .modify(session_id, id, |object| {
+                match title {
+                    Some(title) => object.insert("title".into(), title.into()),
+                    None => object.remove("title"),
+                };
+                Ok(())
+            })
+            .await?;
+    }
     let patch = Patch {
         message: request.payload_str("message").map(str::to_owned),
         send_at: request.payload_str("sendAt").map(str::to_owned),
@@ -239,6 +283,14 @@ pub(super) async fn run_scheduled_message(ctx: Ctx, request: Envelope) -> Handle
         Ok(()) => ctx.ack(&request, Map::new()),
         Err(error) => ctx.error(&request, &error.0),
     }
+    Ok(())
+}
+
+/// `GET_ALL_SCHEDULED_MESSAGES`: every chat's reservations, as stored, keyed by session id. For the
+/// Scheduled tasks page, which lists what is scheduled across chats; nothing is armed or changed.
+pub(super) async fn get_all_scheduled_messages(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let schedules = ctx.services.scheduled.store().read_all().await;
+    ctx.ack(&request, fields([("schedules", Value::Object(schedules))]));
     Ok(())
 }
 

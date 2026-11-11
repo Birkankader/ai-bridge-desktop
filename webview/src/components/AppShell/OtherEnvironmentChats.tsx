@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { getAdapter } from '@/adapters';
@@ -13,7 +13,7 @@ import { RailChatList } from './RailChatList';
 import type { RailSessionStatus } from './RailSessionRow';
 import { useEnvironmentSessions } from './useEnvironmentSessions';
 import type { RailView } from './railView';
-import type { SessionMarks } from './useSessionMarks';
+import { pinPlace, type PinPlace, type SessionMarks } from './useSessionMarks';
 
 interface Props {
   environment: Environment;
@@ -52,6 +52,11 @@ export function OtherEnvironmentChats({ environment, query, includeNested, statu
   const isMerged = useMemo(
     () => includeNested && !workspaceId && rows.some((session) => session.sessionDir && session.sessionDir !== mainProject),
     [includeNested, workspaceId, rows, mainProject],
+  );
+
+  const placeOf = useCallback(
+    (session: SessionMetaDto): PinPlace | null => pinPlace(session.sessionDir ?? mainProject, session.title, workspaceId),
+    [mainProject, workspaceId],
   );
 
   const open = (session: SessionMetaDto) => {
@@ -101,6 +106,7 @@ export function OtherEnvironmentChats({ environment, query, includeNested, statu
         onDelete={(session) => { void handleDelete(session); }}
         marks={marks}
         view={view}
+        placeOf={placeOf}
         searching={query.trim() !== ''}
         empty={query.trim() ? null : isLoading ? tc('sessionList.loadingSessions') : t('rail.noChats')}
       />

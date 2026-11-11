@@ -21,7 +21,7 @@ vi.mock('@/contexts/SessionContext', () => ({
 
 import { INSERT_INTO_COMPOSER_EVENT, type InsertIntoComposerDetail } from '../../ChatInput/composerEvents';
 import { PreviewPanel } from '../PreviewPanel';
-import { setPanelOpen } from '../panelState';
+import { setPanelDock, setPanelOpen } from '../panelState';
 import { formatPreviewPick } from '../previewPick';
 
 const push = (type: string, payload: unknown) => {
@@ -42,6 +42,9 @@ beforeEach(() => {
     }
     return { status: 'ok' };
   });
+  // The panel's own frame (its close button, its title row) is the bottom dock's; on the side the
+  // dock has them, which sideDock.test.tsx covers.
+  setPanelDock('bottom');
   setPanelOpen('preview', true);
 });
 

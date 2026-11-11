@@ -331,6 +331,7 @@
     "shortcuts": "Keyboard shortcuts",
     "appearance": "Appearance",
     "editor": "Editor & diff",
+    "integrations": "Integrations",
     "usage": "Usage",
     "about": "About & diagnostics"
   },
@@ -930,5 +931,31 @@
     "title": "Teams",
     "description": "Make and edit teams, the agents and steps for a job, on the Teams page.",
     "open": "Open Teams"
+  },
+  "integrations": {
+    "jiraDescription": "Your Jira Data Center server, for the board of your open issues.",
+    "bitbucketDescription": "Your Bitbucket Data Center server, for opening and reviewing pull requests.",
+    "address": "Address",
+    "addressDescription": "The server's address, with its context path if it has one.",
+    "addressOf": "{{product}} address",
+    "token": "Personal access token",
+    "tokenOf": "{{product}} personal access token",
+    "jiraTokenDescription": "Made in Jira under Profile › Personal Access Tokens.",
+    "bitbucketTokenDescription": "Made in Bitbucket under Manage account › HTTP access tokens.",
+    "tokenStored": "Token saved. Type to replace it",
+    "tokenMissing": "Paste a token",
+    "clearToken": "Clear",
+    "test": "Test connection",
+    "testing": "Testing…",
+    "testDescription": "Asks {{product}} who the token belongs to.",
+    "connected": "Connected",
+    "connectedAs": "Connected as {{user}}",
+    "serverVersion": "{{product}} {{version}}",
+    "repositories": "Repositories",
+    "repositoriesDescription": "Your project folders that are clones of a Bitbucket repository, read from their git remotes.",
+    "repositoriesNeedServer": "Add the Bitbucket address first.",
+    "repositoriesNoProjects": "No project folders yet.",
+    "repositoryLooking": "Looking…",
+    "repositoryNone": "Not a clone from this server"
   }
 }

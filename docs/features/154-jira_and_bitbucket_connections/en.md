@@ -1,0 +1,77 @@
+# Jira and Bitbucket connections
+
+The first part of the Jira and Bitbucket board: the app connects to your **Jira Data Center** and
+**Bitbucket Data Center** servers and knows which of your project folders are clones of a
+Bitbucket repository. The board itself (your open issues, starting a chat from an issue, opening
+and reviewing pull requests) comes in the next parts and uses these connections.
+
+## Where
+
+**Settings › Integrations**, also from the command palette (Ctrl+K). The page has three boxes:
+
+- **Jira**: the server's address and a personal access token.
+- **Bitbucket**: the same for Bitbucket.
+- **Repositories**: each project folder in the list, with the Bitbucket repository its git remotes
+  point at (`PROJECT/repo`), or that it is not a clone from this server.
+
+## Connecting
+
+1. Type the server's address, with its context path if it has one (`https://example.com/jira`).
+   It is saved when you leave the field.
+2. Make a personal access token and paste it:
+   - Jira: your profile › **Personal Access Tokens**.
+   - Bitbucket: **Manage account › HTTP access tokens**. Read access to the repositories is enough
+     for the test; opening pull requests and reviewing later needs write access.
+3. Click **Test connection**. It asks the server about itself and about the user the token belongs
+   to, and shows `Connected as <your name> · Jira <version>`. A failure says why in words: the
+   token was refused (401), it lacks a permission (403), there is no REST API at the address
+   (404), the address leads to a sign-in page or a proxy, the certificate is not trusted, the host
+   cannot be found, or the server does not answer.
+
+**Clear** removes the token. Emptying the address forgets the server.
+
+## Where things are kept
+
+- The addresses are in `~/.ai-bridge/atlassian.json`. A project is never read.
+- On Windows each token is in Windows Credential Manager under `ai-bridge/atlassian/jira` and
+  `ai-bridge/atlassian/bitbucket`, and the file holds no token. Elsewhere the token is in the file
+  (mode 0600 on Unix). The app never shows a stored token again.
+- A token goes only to the server it was saved for, as `Authorization: Bearer`, and is dropped on a
+  redirect to another host. No error message carries it.
+- If `atlassian.json` cannot be read, nothing is connected and a notice says so; the file is left
+  as it is until you save an address.
+
+## A company certificate authority
+
+The app trusts the certificates Windows trusts. If your servers use the company's own
+certificate authority, it must be in the Windows certificate store (it usually already is on a
+company computer).
+
+## How it talks to the servers
+
+There is no official command-line tool for Bitbucket Data Center, and Atlassian's `acli` serves
+Jira Cloud only. The app therefore uses each product's **documented REST API**: Jira
+`/rest/api/2/serverInfo` and `/rest/api/2/myself`; Bitbucket `/rest/api/1.0/application-properties`,
+`/rest/api/1.0/dashboard/pull-requests` (which needs a valid token) and `/rest/api/1.0/users`. The
+user name Bitbucket puts in its `X-AUSERNAME` answer header is used to find the token's user; when a
+server does not send it, the test still succeeds without a name. What the servers answer reaches
+the page as they sent it.
+
+A folder's repository is read from `git remote -v` (`origin` first), never from the network. A
+remote belongs to the server when it is `https://<server>/scm/<PROJECT>/<repo>.git` (same host, port
+and context path) or `ssh://git@<server host>[:port]/<PROJECT>/<repo>.git`. The remote's address is
+not sent to the page, since it may carry a user name. With a token, the server's own description of
+that repository rides along.
+
+## Messages
+
+`GET_ATLASSIAN_CONNECTIONS`, `UPDATE_ATLASSIAN_CONNECTION`, `SET_ATLASSIAN_TOKEN`,
+`TEST_ATLASSIAN_CONNECTION`, `GET_BITBUCKET_REPOSITORY` (`webview/src/shared/message-type.ts`);
+core in `desktop/crates/ai-bridge-core/src/atlassian/`, handlers in `handlers/atlassian.rs`.
+
+## Not yet
+
+- Jira Cloud and Bitbucket Cloud (another address shape and e-mail plus API token sign-in).
+- Choosing a folder by hand for a repository the remotes do not show (an SSH remote on a different
+  host name than the web address, for example).
+- Checked only against a local fake server; not yet against a real Data Center server.

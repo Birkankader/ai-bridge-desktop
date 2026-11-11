@@ -8,6 +8,8 @@
 
 mod aib_command;
 mod app_update;
+mod atlassian;
+mod atlassian_work;
 mod background;
 mod chat;
 mod cli_config;
@@ -315,6 +317,99 @@ pub fn register_all(router: &mut Router) {
             native::set_web_search_key,
         )
         .register(MessageType::TEST_NATIVE_WEB_SEARCH, native::test_web_search)
+        .register(
+            MessageType::GET_ATLASSIAN_CONNECTIONS,
+            atlassian::get_connections,
+        )
+        .register(
+            MessageType::UPDATE_ATLASSIAN_CONNECTION,
+            atlassian::update_connection,
+        )
+        .register(MessageType::SET_ATLASSIAN_TOKEN, atlassian::set_token)
+        .register(
+            MessageType::TEST_ATLASSIAN_CONNECTION,
+            atlassian::test_connection,
+        )
+        .register(
+            MessageType::GET_BITBUCKET_REPOSITORY,
+            atlassian::get_repository,
+        )
+        .register(
+            MessageType::START_JIRA_ISSUE_WORK,
+            atlassian_work::start_issue_work,
+        )
+        .register(
+            MessageType::FORGET_JIRA_ISSUE_WORK,
+            atlassian_work::forget_issue_work,
+        )
+        .register(
+            MessageType::GET_JIRA_WORKLOG_DRAFTS,
+            atlassian_work::get_worklog_drafts,
+        )
+        .register(
+            MessageType::CREATE_JIRA_WORKLOG,
+            atlassian_work::create_worklog,
+        )
+        .register(
+            MessageType::DELETE_JIRA_WORKLOG_DRAFT,
+            atlassian_work::delete_worklog_draft,
+        )
+        .register(
+            MessageType::GET_BITBUCKET_PULL_REQUEST_DRAFT,
+            atlassian_work::get_pull_request_draft,
+        )
+        .register(
+            MessageType::WRITE_BITBUCKET_PULL_REQUEST_DESCRIPTION,
+            atlassian_work::write_pull_request_description,
+        )
+        .register(
+            MessageType::CREATE_BITBUCKET_PULL_REQUEST,
+            atlassian_work::create_pull_request,
+        )
+        .register(MessageType::GET_BITBUCKET_USERS, atlassian_work::get_users)
+        .register(
+            MessageType::GET_BITBUCKET_BRANCH_PULL_REQUESTS,
+            atlassian_work::get_branch_pull_requests,
+        )
+        .register(
+            MessageType::GET_BITBUCKET_PULL_REQUESTS,
+            atlassian_work::get_pull_requests,
+        )
+        .register(
+            MessageType::GET_BITBUCKET_PULL_REQUEST,
+            atlassian_work::get_pull_request,
+        )
+        .register(
+            MessageType::CREATE_BITBUCKET_PULL_REQUEST_COMMENT,
+            atlassian_work::create_pull_request_comment,
+        )
+        .register(
+            MessageType::SET_BITBUCKET_PULL_REQUEST_STATUS,
+            atlassian_work::set_pull_request_status,
+        )
+        .register(
+            MessageType::REVIEW_BITBUCKET_PULL_REQUEST,
+            atlassian_work::review_pull_request,
+        )
+        .register(
+            MessageType::UPDATE_JIRA_BOARD_VIEW,
+            atlassian::update_board_view,
+        )
+        .register(MessageType::GET_JIRA_ISSUES, atlassian::get_issues)
+        .register(MessageType::GET_JIRA_ISSUE, atlassian::get_issue)
+        .register(
+            MessageType::GET_JIRA_TRANSITIONS,
+            atlassian::get_transitions,
+        )
+        .register(
+            MessageType::TRANSITION_JIRA_ISSUE,
+            atlassian::transition_issue,
+        )
+        .register(MessageType::GET_JIRA_BOARDS, atlassian::get_boards)
+        .register(
+            MessageType::GET_JIRA_BOARD_CONFIGURATION,
+            atlassian::get_board_configuration,
+        )
         .register(MessageType::MOVE_NATIVE_CREDENTIAL, native::move_credential)
         .register(MessageType::GET_NATIVE_CHECKPOINTS, native::get_checkpoints)
         .register(
@@ -537,6 +632,10 @@ pub fn register_all(router: &mut Router) {
         .register(
             MessageType::GET_SCHEDULED_MESSAGES,
             scheduled::get_scheduled_messages,
+        )
+        .register(
+            MessageType::GET_ALL_SCHEDULED_MESSAGES,
+            scheduled::get_all_scheduled_messages,
         )
         .register(
             MessageType::RUN_SCHEDULED_MESSAGE,

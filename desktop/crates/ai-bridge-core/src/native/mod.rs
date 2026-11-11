@@ -1125,6 +1125,12 @@ pub struct NativeRuntime {
     /// The keeper of the chats' queue files, which keeps a message's copy while its turn's
     /// `turn_started` record waits for the disk. None in a runtime built without the app's services.
     queue_keeper: std::sync::OnceLock<std::sync::Weak<queue_file::QueueKeeper>>,
+    /// The user's Jira and Bitbucket connections and what waits for them, for the board's tools
+    /// (`atlassian::agent_tools`). Unset where no host provides them (a unit test).
+    atlassian: std::sync::OnceLock<(
+        Arc<crate::atlassian::Atlassian>,
+        Arc<crate::atlassian::work::Work>,
+    )>,
     grants: Mutex<HashMap<String, SessionGrants>>,
     rules: permission_rules::RuleStore,
     pub(crate) task_applies: apply::Applies,
@@ -1173,6 +1179,15 @@ impl NativeRuntime {
         self.awake.set_host(host);
     }
     /// The keeper of the chats' queue files, told when a turn's message waits in memory for the disk.
+    /// The connections the Jira and Bitbucket tools use. Set once, when the services are built.
+    pub fn set_atlassian(
+        &self,
+        atlassian: Arc<crate::atlassian::Atlassian>,
+        work: Arc<crate::atlassian::work::Work>,
+    ) {
+        let _ = self.atlassian.set((atlassian, work));
+    }
+
     pub fn set_queue_keeper(&self, keeper: &Arc<queue_file::QueueKeeper>) {
         let _ = self.queue_keeper.set(Arc::downgrade(keeper));
     }
@@ -1243,6 +1258,7 @@ impl NativeRuntime {
             toolchain_home: Some(paths.home().to_path_buf()),
             chat_dir: paths.chat_dir(),
             queue_keeper: std::sync::OnceLock::new(),
+            atlassian: std::sync::OnceLock::new(),
             #[cfg(test)]
             panic_after_delegation: AtomicBool::new(false),
             #[cfg(test)]
@@ -2567,6 +2583,11 @@ impl NativeRuntime {
                     }
                 }
             }
+            // The Jira and Bitbucket tools, for the products that are connected now. They read with
+            // the user's own token, which stays here, and the one that writes only leaves a draft.
+            if let Some((atlassian, _)) = self.atlassian.get() {
+                clients.snapshot.definitions.extend(crate::atlassian::agent_tools::definitions(atlassian));
+            }
             clients.snapshot.definitions.extend(delegation::definitions_with_agents(&agents));
             if clients.snapshot.definitions.len()>mcp::MAX_TOOLS || json!(clients.snapshot.definitions).to_string().len()>mcp::MAX_CATALOGUE {return Err("Native toolset exceeds catalogue bounds".into());}
             clients.snapshot.seal();
@@ -3453,6 +3474,44 @@ impl NativeRuntime {
                             )?;
                         }
                     }
+                    continue;
+                }
+                if crate::atlassian::agent_tools::is_tool(name) {
+                    let verdict = self
+                        .hook_pre_tool(&hook_context, name, &args, id)
+                        .await;
+                    cancelled(run)?;
+                    if let Some(reason) = hooks::apply::refusal(verdict, false) {
+                        emit(
+                            json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":reason},"isError":true,"outcome":"not_started"}),
+                            None,
+                        )?;
+                        continue;
+                    }
+                    emit(
+                        json!({"type":"tool_call","toolCallId":id,"name":name,"arguments":args}),
+                        None,
+                    )?;
+                    let session = lock(journal).session_id.clone();
+                    let outcome = match self.atlassian.get() {
+                        // Offered to a root chat only; this holds if a child's model calls it anyway.
+                        Some((atlassian, work)) if run.child.is_none() => {
+                            crate::atlassian::agent_tools::run(atlassian, work, name, &args, &session).await
+                        }
+                        _ => Err("Jira and Bitbucket are not available to this chat.".to_owned()),
+                    };
+                    cancelled(run)?;
+                    let (content, is_error) = match outcome {
+                        Ok(value) => (value, false),
+                        Err(error) => (json!({"error":error}), true),
+                    };
+                    emit(
+                        json!({"type":"tool_result","toolCallId":id,"name":name,"content":content.clone(),"isError":is_error}),
+                        None,
+                    )?;
+                    self.hook_post_tool(&hook_context, name, &args, id, &content)
+                        .await;
+                    cancelled(run)?;
                     continue;
                 }
                 if matches!(name, "write_plan" | "read_plan") {

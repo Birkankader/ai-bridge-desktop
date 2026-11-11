@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { AdjustmentsHorizontalIcon, MagnifyingGlassIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { AdjustmentsHorizontalIcon, ClockIcon, MagnifyingGlassIcon, PlusIcon } from '@heroicons/react/24/outline';
 import { GROUP_ORDER, getSessionOriginLabel } from '@/components/SessionList/utils';
 import { useSessionList } from '@/components/SessionList/useSessionList';
 import { OPEN_SESSION_DROPDOWN_EVENT } from '@/commandPalette/sections/context/items';
@@ -9,7 +9,7 @@ import { useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { useWorkspacesOrNull } from '@/contexts/WorkspacesContext';
-import { Route, isSettingsRoute, pathToRoute } from '@/router/routes';
+import { Route, isSettingsRoute, pathToRoute, routeToPath, withWorkingDir } from '@/router/routes';
 import { getAdapter } from '@/adapters';
 import { APP_NAME } from '@/config/app';
 import { SettingKey } from '@/types/settings';
@@ -41,7 +41,10 @@ import {
 } from './railView';
 import { useRailContentSearch } from './useRailContentSearch';
 import { useRunningSessions } from './useRunningSessions';
-import { useSessionMarks } from './useSessionMarks';
+import { pinPlace, useSessionMarks, type PinPlace } from './useSessionMarks';
+import { RailPinnedChats } from './RailPinnedChats';
+import { RailModeSwitch, knownChatDir, lastCodePlace, rememberChatDir, rememberCodePlace } from './RailModeSwitch';
+import { resolvePanelId } from '@/api/bridge/resolvePanelId';
 import {
   buildEnvironments,
   environmentHref,
@@ -96,7 +99,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
   } = useSessionList();
   const { isStreaming } = useChatStreamContext();
   const { waiting } = useSessionActivity();
-  const { settings, updateSettingWithScope } = useSettings();
+  const { settings, updateSettingWithScope, chatWithoutFolder } = useSettings();
   const includeNested = settings[SettingKey.INCLUDE_NESTED_SESSIONS] ?? false;
   const workingDir = useWorkingDirOrNull();
   const workingDirectory = workingDir?.workingDirectory ?? null;
@@ -116,7 +119,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
   // Settings pages use this same rail as their navigation (SettingsPage portals
   // its Back to chat, search and page list into the host below), so the chat
   // content is kept mounted but hidden: coming back restores its list and scroll.
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const here = pathToRoute(pathname);
   const settingsMode = isSettingsRoute(here);
   // The rail is resizable between 240 and 400px; the width is this webview's
@@ -283,6 +286,28 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
       console.error('[SessionRail] Failed to open session in a new window:', error);
     });
   };
+  // Chat or Code: where the window is. A window in the folder of the chats without a project is in
+  // Chat mode; anywhere else it is in Code mode. Each side remembers where it was.
+  const chatMode = chatWithoutFolder === true;
+  const onChatRoute = here === Route.NEW_SESSION || here === Route.SESSION;
+  useEffect(() => {
+    if (!workingDirectory || !onChatRoute) return;
+    if (chatMode) rememberChatDir(workingDirectory);
+    else rememberCodePlace(resolvePanelId(), pathname + search);
+  }, [chatMode, workingDirectory, onChatRoute, pathname, search]);
+  const chatDir = chatMode ? workingDirectory : knownChatDir();
+  const isChatPlace = (environment: Environment) => chatDir !== null && !environment.workspace
+    && isSameWorkingDir(environment.mainProject, chatDir);
+  const goChat = () => {
+    if (!chatMode) void actions.openChat();
+  };
+  const goCode = () => {
+    if (!chatMode) return;
+    const first = environments.find((environment) => !isChatPlace(environment));
+    navigate(lastCodePlace(resolvePanelId()) ?? (first ? environmentHref(first) : routeToPath(Route.PROJECT_SELECTOR)));
+    closeIfDrawer();
+  };
+
   const handleNewChat = () => {
     if (!workingDirectory) {
       void actions.openChat();
@@ -369,9 +394,11 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
         isCurrent(environment) || expanded.has(environment.key) || environmentMatches(environment, searchQuery)
       ))
     : environments;
-  const listed = searching || showAllEnvironments || matching.length <= ENVIRONMENTS_SHOWN
-    ? matching
-    : matching.filter((environment, index) => index < ENVIRONMENTS_SHOWN || isCurrent(environment));
+  // Chat mode lists the chats without a project and nothing else; Code mode leaves that place out.
+  const ofMode = matching.filter((environment) => (chatMode ? isCurrent(environment) : !isChatPlace(environment)));
+  const listed = searching || showAllEnvironments || ofMode.length <= ENVIRONMENTS_SHOWN
+    ? ofMode
+    : ofMode.filter((environment, index) => index < ENVIRONMENTS_SHOWN || isCurrent(environment));
   const isOpen = (environment: Environment) => expanded.has(environment.key) || (searching && isCurrent(environment));
 
   const toggle = (key: string) => setExpanded((previous) => {
@@ -550,6 +577,10 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
 
   // The chats of this window's environment: the whole list while it is open, the open
   // chat alone while it is closed.
+  const currentWorkspaceId = workingDir?.workspaceId ?? null;
+  const currentPlaceOf = useCallback((session: SessionMetaDto): PinPlace | null => {
+    return pinPlace(session.sessionDir ?? workingDirectory, session.title, currentWorkspaceId);
+  }, [workingDirectory, currentWorkspaceId]);
   const currentChatList = (sessions: readonly SessionMetaDto[], limit: number | undefined, hasMore: boolean) => (
     <RailChatList
       sessions={sessions}
@@ -570,6 +601,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
       marks={marks}
       view={view}
       searching={searching}
+      placeOf={currentPlaceOf}
       empty={currentEmptyText}
       children={{
         workingDirOf: (session) => session.sessionDir ?? workingDirectory,
@@ -617,6 +649,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
       <div data-testid="rail-chat" className={settingsMode ? 'hidden' : 'contents'}>
 
       <div className="flex shrink-0 flex-col gap-0.5">
+        <RailModeSwitch chatMode={chatMode} onChat={goChat} onCode={goCode} />
         <button
           type="button"
           onClick={handleNewChat}
@@ -632,6 +665,19 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
               {newChatHint}
             </kbd>
           )}
+        </button>
+
+        <button
+          type="button"
+          data-rail-scheduled-tasks
+          onClick={() => { navigate(withWorkingDir(routeToPath(Route.SCHEDULED_TASKS))); closeIfDrawer(); }}
+          aria-current={here === Route.SCHEDULED_TASKS ? 'page' : undefined}
+          className={`flex h-[32px] w-full items-center gap-2.5 rounded-[8px] px-2.5 text-start text-[1rem] text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus ${here === Route.SCHEDULED_TASKS ? 'bg-surface-pressed text-text-primary' : ''}`}
+        >
+          <span aria-hidden="true" className="grid w-[24px] shrink-0 place-items-center">
+            <ClockIcon width={16} height={16} />
+          </span>
+          <span className="min-w-0 flex-1 truncate">{t('rail.scheduledTasks')}</span>
         </button>
 
         <div className="group/search flex h-[32px] items-center gap-2.5 rounded-[8px] px-2.5 text-text-secondary hover:bg-surface-hover focus-within:bg-surface-raised focus-within:shadow-token-sm">
@@ -680,8 +726,9 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
         onKeyDown={handleListKeyDown}
         className="shell-rail-list -mx-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1"
       >
+        <RailPinnedChats marks={marks} query={searchQuery} currentSessionId={currentSessionId} statusOf={statusOf} onNavigate={closeIfDrawer} />
         <div className="mt-2 flex h-[32px] shrink-0 items-center justify-between ps-2.5 pe-1">
-          <h2 className="text-[0.923rem] font-medium text-text-tertiary">{t('rail.environments')}</h2>
+          <h2 className="text-[0.923rem] font-medium text-text-tertiary">{chatMode ? t('rail.chats') : t('rail.environments')}</h2>
           <button
             ref={addRef}
             type="button"

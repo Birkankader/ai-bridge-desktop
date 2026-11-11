@@ -11,6 +11,9 @@ vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt: (route: unknown) => o
 const openTeams = vi.fn();
 vi.mock('@/utils/openTeams', () => ({ openTeams: (options?: unknown) => openTeams(options) }));
 
+const openBoard = vi.fn();
+vi.mock('@/utils/openBoard', () => ({ openBoard: () => openBoard() }));
+
 const openSchedulePanel = vi.fn();
 const openTasksPanel = vi.fn();
 let hasScheduled = true;
@@ -139,7 +142,7 @@ describe('RailUserMenu - the menu', () => {
     expect(userButton()).toHaveAttribute('aria-expanded', 'true');
     expect(menu).toHaveAccessibleName('Menu');
     expect(Array.from(menu.children).map((child) => child.getAttribute('role') === 'separator' ? '---' : child.textContent)).toEqual([
-      'Settings', 'MCP servers', 'Teams', 'Agents & skills', '---', 'Scheduled messages', 'Background tasks',
+      'Settings', 'MCP servers', 'Teams', 'Agents & skills', 'Board', '---', 'Scheduled messages', 'Background tasks',
     ]);
   });
 
@@ -150,7 +153,7 @@ describe('RailUserMenu - the menu', () => {
     renderMenu('/');
     const menu = openMenu();
     expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
-      'Settings', 'MCP servers', 'Teams', 'Agents & skills', 'Scheduled messages', 'Background tasks',
+      'Settings', 'MCP servers', 'Teams', 'Agents & skills', 'Board', 'Scheduled messages', 'Background tasks',
     ]);
     // A disabled row still says why it cannot be used.
     expect(item(/Scheduled messages/)).toBeDisabled();
@@ -162,7 +165,7 @@ describe('RailUserMenu - the menu', () => {
     renderMenu();
     const menu = openMenu();
     expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
-      'Settings', 'MCP servers', 'Teams', 'Agents & skills', 'Scheduled messages', 'Background tasks',
+      'Settings', 'MCP servers', 'Teams', 'Agents & skills', 'Board', 'Scheduled messages', 'Background tasks',
     ]);
     expect(within(menu).getByRole('separator')).toBeInTheDocument();
     expect(item(/Scheduled messages/)).toBeDisabled();
@@ -208,6 +211,16 @@ describe('RailUserMenu - the menu', () => {
     expect(item('Agents & skills')).toBeEnabled();
     fireEvent.click(item('Agents & skills'));
     expect(openTeams).toHaveBeenCalledWith({ tab: 'agents' });
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('has a Board row that opens the Jira board, with no project', () => {
+    const { onNavigate } = renderMenu('/');
+    openMenu();
+    expect(item('Board')).toBeEnabled();
+    fireEvent.click(item('Board'));
+    expect(openBoard).toHaveBeenCalledTimes(1);
     expect(onNavigate).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
@@ -316,15 +329,17 @@ describe('RailUserMenu - keyboard and focus', () => {
     expect(item('Teams')).toHaveFocus();
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
     expect(item('Agents & skills')).toHaveFocus();
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(item('Board')).toHaveFocus();
     // The two panels are disabled here: the walk wraps round to the first item.
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
     expect(item('Settings')).toHaveFocus();
     fireEvent.keyDown(menu, { key: 'ArrowUp' });
-    expect(item('Agents & skills')).toHaveFocus();
+    expect(item('Board')).toHaveFocus();
     fireEvent.keyDown(menu, { key: 'Home' });
     expect(item('Settings')).toHaveFocus();
     fireEvent.keyDown(menu, { key: 'End' });
-    expect(item('Agents & skills')).toHaveFocus();
+    expect(item('Board')).toHaveFocus();
   });
 
   it('reaches the panels with the arrows when there is a conversation', () => {

@@ -1,0 +1,58 @@
+{
+  "title": "Zamanlanmış görevler",
+  "intro": "Bir görev, uygulama çalışırken seçtiğin zamanlarda istemini kendine ait bir sohbete gönderir. O sohbet senden bir şey beklediğinde (bir onay, bir soru), sen açana kadar orada bekler.",
+  "new": "Yeni görev",
+  "none": "Henüz zamanlanmış görev yok.",
+  "examples": {
+    "title": "Bir örnekle başla:",
+    "prComments": {
+      "name": "Pull request yorumları",
+      "prompt": "Bitbucket'ta açtığım pull request'lere bak. Yanıtlamadığım yorum olanlar için kimin hangi dosyada ne yazdığını söyle ve nasıl yanıt verebileceğimi öner. Yeni bir şey yoksa tek satırla söyle."
+    },
+    "worklogs": {
+      "name": "Eksik worklog'lar",
+      "prompt": "Bugün ayın son üç iş gününden biriyse bu ayki Jira worklog'larımı oku ve 8 saatten az kayıt olan iş günlerini listele. O günlerde ne üzerinde çalıştığımı bana sor, sonra onaylamam için worklog'ları öner. Başka bir gündeysek tek satırla yapılacak bir şey olmadığını söyle."
+    }
+  },
+  "form": {
+    "name": "Ad",
+    "prompt": "Ne yapılacak",
+    "repeat": "Tekrar",
+    "weekday": "Gün",
+    "time": "Saat",
+    "minute": "Dakika",
+    "folder": "Çalışacağı yer",
+    "noFolder": "Proje yok (klasörsüz sohbet)",
+    "noChatFolder": "Projesiz sohbetlerin klasörü oluşturulamadı.",
+    "mode": "Bir şeyleri değiştirebilir mi?",
+    "modes": {
+      "plan": "Salt okunur",
+      "ask_before_edit": "Değişiklikten önce sor",
+      "bypass": "Tam erişim"
+    },
+    "create": "Görevi oluştur",
+    "cancel": "Vazgeç",
+    "save": "Kaydet",
+    "editLabel": "{{name}} görevini düzenle",
+    "folderFixed": "Görev, sohbetinin bulunduğu klasörde kalır. Başka bir klasör için yeni görev oluştur."
+  },
+  "row": {
+    "paused": "Duraklatıldı",
+    "once": "Bir kez",
+    "next": "Sonraki çalışma: {{when}}",
+    "in": "{{folder}} içinde",
+    "last": "Son çalışma: {{when}} ({{status}})",
+    "status": {
+      "sent": "gönderildi",
+      "notSent": "gönderilemedi",
+      "missed": "kaçırıldı",
+      "noWindow": "klasör yok"
+    },
+    "runNow": "Şimdi çalıştır",
+    "pause": "Duraklat",
+    "resume": "Sürdür",
+    "open": "Sohbetini aç",
+    "delete": "Sil",
+    "edit": "Düzenle"
+  }
+}

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { MoreMenu } from './MoreMenu';
+import { PanelsButton } from './PanelsButton';
 import { TaskBoardButton } from './TaskBoardButton';
 import { RailToggleButton } from '@/components/AppShell/RailToggleButton';
 import { useAppShell } from '@/components/AppShell/AppShellContext';
@@ -84,6 +85,7 @@ export function ShellHeader() {
         )}
       </div>
       <div className="flex shrink-0 items-center justify-end gap-1">
+        <PanelsButton />
         <TaskBoardButton />
         <MoreMenu />
       </div>

@@ -58,6 +58,8 @@ import { PluginsPanel } from './Behaviour/PluginsPanel';
 import { ShortcutsPanel } from './Behaviour/ShortcutsPanel';
 import { NativeMonitorPanel } from './Model/NativeMonitorPanel';
 import { NativeUsagePanel } from './Model/NativeUsagePanel';
+import { BitbucketConnectionPanel, JiraConnectionPanel } from './Integrations/AtlassianConnectionPanel';
+import { BitbucketRepositoriesPanel } from './Integrations/BitbucketRepositoriesPanel';
 import { OpenFilesWithRow } from './Editor/OpenFilesWithRow';
 import { TerminalAppRow } from './Editor/TerminalAppRow';
 import { DiffAutoOpenRow } from './Editor/DiffAutoOpenRow';
@@ -101,7 +103,7 @@ import { PrivacySection } from './About/PrivacySection';
 
 export type CategoryId =
   | 'model' | 'chat' | 'permissions' | 'commands' | 'plugins' | 'mcp' | 'shortcuts'
-  | 'appearance' | 'editor' | 'usage' | 'about';
+  | 'appearance' | 'editor' | 'integrations' | 'usage' | 'about';
 
 export interface SettingsCategory {
   id: CategoryId;
@@ -165,6 +167,7 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
   { id: 'shortcuts', route: Route.SETTINGS_SHORTCUTS, label: 'nav.shortcuts', scoped: false },
   { id: 'appearance', route: Route.SETTINGS_APPEARANCE, label: 'nav.appearance', scoped: true },
   { id: 'editor', route: Route.SETTINGS_EDITOR, label: 'nav.editor', scoped: true },
+  { id: 'integrations', route: Route.SETTINGS_INTEGRATIONS, label: 'nav.integrations', scoped: false },
   { id: 'usage', route: Route.SETTINGS_USAGE, label: 'nav.usage', scoped: false },
   { id: 'about', route: Route.SETTINGS_ABOUT, label: 'nav.about', scoped: false },
 ];
@@ -407,6 +410,17 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'diff-auto-open', category: 'editor', group: 'diffView.sectionTitle', kind: 'row', component: DiffAutoOpenRow, scoped: true,
     label: 'diffView.autoOpen.label', description: 'diffView.autoOpen.description',
     keywords: 'diff fark otomatik aç review inceleme autoOpenDiffOnPermission' },
+
+  // Integrations: the Jira and Bitbucket Data Center servers the board talks to.
+  { id: 'jira-connection', category: 'integrations', kind: 'panel', component: JiraConnectionPanel,
+    literalLabel: 'Jira', description: 'integrations.jiraDescription',
+    keywords: 'jira atlassian data center server sunucu issue iş board pano personal access token pat anahtar adres address url bağlantı connection atlassian.json' },
+  { id: 'bitbucket-connection', category: 'integrations', kind: 'panel', component: BitbucketConnectionPanel,
+    literalLabel: 'Bitbucket', description: 'integrations.bitbucketDescription',
+    keywords: 'bitbucket atlassian data center server sunucu pull request pr çekme isteği review inceleme http access token pat anahtar adres address url bağlantı connection' },
+  { id: 'bitbucket-repositories', category: 'integrations', kind: 'panel', component: BitbucketRepositoriesPanel,
+    label: 'integrations.repositories', description: 'integrations.repositoriesDescription',
+    keywords: 'bitbucket repository depo repo klasör folder project proje remote origin clone klon git' },
 
   // Usage: what the built-in agent spent and is doing now, read from this computer's journals.
   { id: 'native-usage', category: 'usage', kind: 'panel', component: NativeUsagePanel,

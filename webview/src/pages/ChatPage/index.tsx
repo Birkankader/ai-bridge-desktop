@@ -66,8 +66,8 @@ import { isPlainTranscriptClick, pressedBottomPanel, pressedControl, pressedTran
 import { markHistoryCommitted } from '@/performance/startupDiagnostics';
 import { usePublishSessionWaiting } from '@/components/AppShell/AppShellContext';
 import { useTaskbarState } from '@/hooks/useTaskbarState';
-import { BottomPanelHost } from './panels/BottomPanelHost';
-import { togglePanel } from './panels/panelState';
+import { BottomPanelHost, CHAT_MIN_PX } from './panels/BottomPanelHost';
+import { togglePanel, useSideDockWidth } from './panels/panelState';
 import { shortcutMatches } from '@/shortcuts/registry';
 import { JournalStatusLine } from './JournalStatusLine';
 import { NativeProcessesBar } from './NativeProcessesBar';
@@ -466,10 +466,17 @@ function ChatPageContent() {
     return () => window.removeEventListener('keydown', handler, true);
   }, [harness, currentSessionId]);
 
+  // What stands at the chat's inline end: a docked task board, and beside it the side dock of the
+  // panels. The chat column gives both their room.
+  const boardEnd = boardShown && board.docked ? board.width : 0;
+  const sideDockWidth = useSideDockWidth();
+
   return (
     <ChatHarnessContext.Provider value={harness}>
     <div ref={pageRef} className="flex flex-col absolute inset-0 bg-surface-base text-text-primary" onMouseDown={handleContainerMouseDown}
-      style={boardShown && board.docked ? { paddingInlineEnd: board.width } : undefined}>
+      style={boardEnd > 0 || sideDockWidth > 0
+        ? { paddingInlineEnd: sideDockWidth > 0 ? `calc(${boardEnd}px + min(${sideDockWidth}px, calc(100% - ${boardEnd + CHAT_MIN_PX}px)))` : boardEnd }
+        : undefined}>
       {/* This root fills the box it is given: the app shell's main area, or the window when there
           is no shell. (It used to be fixed to the viewport, which put it under the session rail.) */}
       {/* The transcript starts below the toolbar. */}
@@ -579,7 +586,7 @@ function ChatPageContent() {
       <QuoteSelectionButton transcript={scrollContainerRef} />
       </div>
 
-      <BottomPanelHost />
+      <BottomPanelHost top={headerHeight} end={boardEnd} />
 
         {/* Input Area */}
         {/* Named so a collapsed review can sit clear of it: the review is drawn

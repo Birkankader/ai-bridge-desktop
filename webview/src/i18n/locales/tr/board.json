@@ -1,0 +1,181 @@
+{
+  "title": "Pano",
+  "refresh": "Yenile",
+  "loading": "İşler yükleniyor...",
+  "count": "{{total}} işten {{shown}} tanesi",
+  "loadMore": "Daha fazla yükle",
+  "empty": "Bu sorguya uyan iş yok.",
+  "setup": {
+    "title": "İşlerini görmek için Jira'yı bağla",
+    "noAddress": "Ayarlar'da Jira Data Center adresini ve bir kişisel erişim belirtecini ekle.",
+    "noToken": "Ayarlar'da {{url}} için bir kişisel erişim belirteci ekle.",
+    "open": "Entegrasyon ayarlarını aç"
+  },
+  "query": {
+    "label": "JQL",
+    "placeholder": "Varsayılan: çözülmemiş işlerim",
+    "reset": "Varsayılanı kullan"
+  },
+  "boardPicker": {
+    "label": "Sütunlar",
+    "none": "Durum kategorisine göre",
+    "search": "Pano ara",
+    "noMatch": "Uyan pano yok"
+  },
+  "columns": {
+    "new": "Yapılacak",
+    "indeterminate": "Sürüyor",
+    "done": "Bitti",
+    "other": "Bu panoda değil",
+    "otherHint": "Durumları panonun hiçbir sütununda yok."
+  },
+  "card": {
+    "move": "{{key}} işini taşı",
+    "unassigned": "Atanmamış",
+    "moving": "Taşınıyor...",
+    "pullRequest": "PR #{{id}} · {{state}}"
+  },
+  "move": {
+    "menu": "{{key}} işini taşı:",
+    "loading": "Geçişler yükleniyor...",
+    "noTransitions": "Jira şu an {{key}} için bir geçiş sunmuyor.",
+    "none": "Jira'da {{key}} işini {{column}} sütununa götüren bir geçiş yok.",
+    "needsFields": "{{fields}} ister",
+    "done": "{{key}} → {{status}}"
+  },
+  "detail": {
+    "label": "{{key}} işi",
+    "close": "Kapat",
+    "openInJira": "Jira'da aç",
+    "status": "Durum",
+    "type": "Tür",
+    "priority": "Öncelik",
+    "assignee": "Atanan",
+    "reporter": "Bildiren",
+    "labels": "Etiketler",
+    "updated": "Güncellendi",
+    "description": "Açıklama",
+    "noDescription": "Açıklama yok.",
+    "comments": "Yorumlar",
+    "noComments": "Yorum yok.",
+    "transitions": "Taşı",
+    "loading": "İş yükleniyor..."
+  },
+  "cancel": "Vazgeç",
+  "tabs": {
+    "issues": "İşler",
+    "pullRequests": "Pull request'ler"
+  },
+  "start": {
+    "label": "{{key}} işinden chat başlat",
+    "title": "{{key}} işinden chat başlat",
+    "hint": "Klasörde yeni bir chat açılır; mesaj kutusunda işin başlığı, açıklaması ve kabul kriterleri olur. Sen göndermeden hiçbir şey gönderilmez.",
+    "folder": "Proje klasörü",
+    "noFolders": "Henüz proje klasörü yok. Önce uygulamada bir klasör aç.",
+    "searchFolders": "Klasör ara",
+    "useBranch": "Klasörü bu dala geçir",
+    "branch": "Dal adı",
+    "branchHint": "Dal yoksa klasörün şu anki yerinden oluşturulur. Commit etmediğin değişiklikler seninle gelir.",
+    "starting": "Başlatılıyor...",
+    "start": "Chat başlat"
+  },
+  "work": {
+    "title": "Çalışma",
+    "pullRequest": "PR #{{id}}",
+    "start": "Chat başlat",
+    "startAgain": "Yeni bir chat başlat",
+    "openPullRequest": "Pull request aç",
+    "forget": "Unut",
+    "forgetHint": "Bu klasörü ve dalı panodan kaldırır. Klasör ve dal yerinde kalır."
+  },
+  "pr": {
+    "label": "Pull request aç",
+    "title": "Pull request aç",
+    "loading": "Dal okunuyor...",
+    "made": "Pull request #{{id}} açıldı.",
+    "openInBitbucket": "Bitbucket'ta aç",
+    "alreadyOpen": "Bu dalın zaten açık bir pull request'i var:",
+    "neverPushed": "Bu dal hiç push edilmemiş. Pull request açmadan önce push et.",
+    "ahead": "Henüz push edilmemiş commit sayısı: {{ahead}}",
+    "push": "Push et",
+    "pushing": "Push ediliyor...",
+    "titleField": "Başlık",
+    "target": "Hedef dal",
+    "description": "Açıklama",
+    "write": "Modele yazdır",
+    "writing": "Yazılıyor...",
+    "reviewers": "İnceleyenler",
+    "searchReviewers": "İnceleyen eklemek için bir ad yaz",
+    "removeReviewer": "{{name}} kişisini çıkar",
+    "create": "Pull request aç",
+    "creating": "Açılıyor...",
+    "state": {
+      "OPEN": "açık",
+      "MERGED": "birleştirildi",
+      "DECLINED": "reddedildi"
+    }
+  },
+  "prs": {
+    "toReview": "İncelememi bekleyenler",
+    "mine": "Benim açtıklarım",
+    "loading": "Pull request'ler yükleniyor...",
+    "none": "Yok.",
+    "verdicts": "{{total}} kişiden {{approved}} onay, {{needsWork}} düzeltme isteği",
+    "comments": "Yorum: {{comments}}",
+    "setupTitle": "Pull request'lerini görmek için Bitbucket'ı bağla",
+    "noAddress": "Ayarlar'da Bitbucket Data Center adresini ve bir kişisel erişim belirtecini ekle."
+  },
+  "review": {
+    "label": "Pull request #{{id}}",
+    "loading": "Pull request yükleniyor...",
+    "tabs": "Pull request bölümleri",
+    "changes": "Değişiklikler",
+    "activity": "Etkinlik",
+    "drafts": "İnceleme taslakları",
+    "approve": "Onayla",
+    "needsWork": "Düzeltme iste",
+    "clearVerdict": "Kararımı geri al",
+    "status": {
+      "APPROVED": "onayladı",
+      "NEEDS_WORK": "düzeltme istedi",
+      "UNAPPROVED": "karar yok"
+    },
+    "noDiff": "Bu pull request'te değişiklik yok.",
+    "truncated": "Bitbucket bu diff'i kesti: tamamı gösterilemeyecek kadar büyük.",
+    "fileTruncated": "Bitbucket bu dosyanın diff'inin kalanını kesti.",
+    "binary": "İkili dosya.",
+    "commentOn": "{{place}} için yorum yaz",
+    "commentBox": "Yorum",
+    "generalPlaceholder": "Pull request'e yorum yaz",
+    "post": "Gönder",
+    "hint": "İnceleme Bitbucket'a hiçbir şey yazmaz. Yorumlar burada taslaktır: düzenle, istediklerini işaretle ve onları gönder.",
+    "folder": "İnceleme yeri",
+    "diffOnly": "Yalnızca diff (klasör yok)",
+    "start": "Ajana incelet",
+    "again": "Yeniden incelet",
+    "reviewing": "İnceleniyor...",
+    "clear": "Tüm taslakları at",
+    "agentWorking": "Ajan dalı kendi kopyasında okuyor. Bu birkaç dakika sürebilir.",
+    "modelWorking": "Model diff'i okuyor.",
+    "source": {
+      "agent": "Yerleşik ajan, dalın salt okunur bir kopyasında inceledi.",
+      "model": "Yalnızca diff'ten incelendi, kodun geri kalanı okunmadı."
+    },
+    "noDrafts": "İncelemede yorum yok.",
+    "select": "Bu taslağı gönder",
+    "general": "Pull request geneli",
+    "posted": "Gönderildi",
+    "discard": "At",
+    "draftText": "Taslak yorum",
+    "postChosen": "Seçilenleri gönder ({{chosen}})",
+    "posting": "Gönderiliyor...",
+    "postedCount": "Gönderilen yorum: {{posted}}"
+  },
+  "worklogs": {
+    "title": "Onayını bekleyen worklog'lar",
+    "hint": "Bunları bir sohbet önerdi. Sen ekleyene kadar Jira'da hiçbir şey yok.",
+    "add": "Jira'ya ekle",
+    "discard": "At",
+    "added": "{{key}} işine {{timeSpent}} girildi"
+  }
+}

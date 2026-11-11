@@ -750,3 +750,87 @@ async fn run_now_that_cannot_be_handed_over_is_an_error_naming_why() {
     assert_eq!(refused.kind(), "ERROR");
     assert_eq!(refused.payload()["error"], "Auto-resume runs on its own.");
 }
+
+// --- scheduled tasks ------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn a_task_is_listed_across_chats_with_its_name_and_edited_in_place() {
+    let rig = Rig::new();
+    let folder = rig.project("task", &[]);
+    let made = rig
+        .request(
+            "w1",
+            MessageType::SCHEDULE_MESSAGE,
+            json!({ "sessionId": "task-chat", "message": "Look at my pull requests",
+                "title": "  PR comments  ", "kind": "USER_SCHEDULED",
+                "repeat": daily("09:00", "Europe/Istanbul"),
+                "workingDir": folder.path(), "inputMode": "plan" }),
+        )
+        .await;
+    assert_eq!(made.kind(), "ACK", "{:?}", made.payload());
+    let task = made.payload()["scheduledMessage"].clone();
+    assert_eq!(task["title"], "PR comments");
+
+    // The page asks for every chat's reservations at once.
+    let all = rig
+        .request("w1", MessageType::GET_ALL_SCHEDULED_MESSAGES, json!({}))
+        .await;
+    assert_eq!(
+        all.payload()["schedules"]["task-chat"][0]["title"],
+        "PR comments"
+    );
+
+    // An edit changes what it names and keeps the rest: the same reservation, in the same chat.
+    let edited = rig
+        .request(
+            "w1",
+            MessageType::UPDATE_SCHEDULED_MESSAGE,
+            json!({ "sessionId": "task-chat", "id": task["id"], "title": "Morning review",
+                "message": "Look at my pull requests and my review queue",
+                "repeat": daily("10:30", "Europe/Istanbul"), "inputMode": "ask_before_edit" }),
+        )
+        .await;
+    assert_eq!(edited.kind(), "ACK", "{:?}", edited.payload());
+    let saved = stored(&rig)["task-chat"][0].clone();
+    assert_eq!(saved["id"], task["id"]);
+    assert_eq!(saved["sessionId"], "task-chat");
+    assert_eq!(saved["title"], "Morning review");
+    assert_eq!(
+        saved["message"],
+        "Look at my pull requests and my review queue"
+    );
+    assert_eq!(saved["repeat"], daily("10:30", "Europe/Istanbul"));
+    assert_eq!(saved["inputMode"], "ask_before_edit");
+    assert_eq!(saved["workingDir"], task["workingDir"]);
+    // The next run follows the new time: 10:30 in Istanbul is 07:30 UTC.
+    assert!(
+        saved["sendAt"].as_str().unwrap().contains("T07:30:00"),
+        "{saved}"
+    );
+
+    // An edit that names no title leaves it; null takes it away; one that is too long is refused.
+    rig.request(
+        "w1",
+        MessageType::UPDATE_SCHEDULED_MESSAGE,
+        json!({ "sessionId": "task-chat", "id": task["id"], "message": "Shorter" }),
+    )
+    .await;
+    assert_eq!(stored(&rig)["task-chat"][0]["title"], "Morning review");
+    let refused = rig
+        .request(
+            "w1",
+            MessageType::UPDATE_SCHEDULED_MESSAGE,
+            json!({ "sessionId": "task-chat", "id": task["id"], "title": "x".repeat(201),
+                "message": "never written" }),
+        )
+        .await;
+    assert_eq!(refused.kind(), "ERROR");
+    assert_eq!(stored(&rig)["task-chat"][0]["message"], "Shorter");
+    rig.request(
+        "w1",
+        MessageType::UPDATE_SCHEDULED_MESSAGE,
+        json!({ "sessionId": "task-chat", "id": task["id"], "title": null }),
+    )
+    .await;
+    assert!(stored(&rig)["task-chat"][0].get("title").is_none());
+}

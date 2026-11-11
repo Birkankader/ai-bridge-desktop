@@ -331,6 +331,7 @@
     "shortcuts": "Klavye kısayolları",
     "appearance": "Görünüm",
     "editor": "Düzenleyici ve diff",
+    "integrations": "Entegrasyonlar",
     "usage": "Kullanım",
     "about": "Hakkında ve tanılama"
   },
@@ -930,5 +931,31 @@
     "title": "Ekipler",
     "description": "Ekipler, bir iş için ajanları ve adımları belirler. Bunları Ekipler sayfasında oluşturup düzenleyin.",
     "open": "Ekipler'i aç"
+  },
+  "integrations": {
+    "jiraDescription": "Açık işlerinizin board'u için Jira Data Center sunucunuz.",
+    "bitbucketDescription": "Pull request açmak ve incelemek için Bitbucket Data Center sunucunuz.",
+    "address": "Adres",
+    "addressDescription": "Sunucunun adresi; varsa context path'iyle birlikte.",
+    "addressOf": "{{product}} adresi",
+    "token": "Personal access token",
+    "tokenOf": "{{product}} personal access token",
+    "jiraTokenDescription": "Jira'da Profil › Personal Access Tokens altında oluşturulur.",
+    "bitbucketTokenDescription": "Bitbucket'ta Manage account › HTTP access tokens altında oluşturulur.",
+    "tokenStored": "Token kayıtlı. Değiştirmek için yazın",
+    "tokenMissing": "Token yapıştırın",
+    "clearToken": "Temizle",
+    "test": "Bağlantıyı test et",
+    "testing": "Test ediliyor…",
+    "testDescription": "Token'ın kime ait olduğunu {{product}} sunucusuna sorar.",
+    "connected": "Bağlandı",
+    "connectedAs": "{{user}} olarak bağlandı",
+    "serverVersion": "{{product}} {{version}}",
+    "repositories": "Depolar",
+    "repositoriesDescription": "Proje klasörlerinizden bir Bitbucket deposunun klonu olanlar; git remote'larından okunur.",
+    "repositoriesNeedServer": "Önce Bitbucket adresini ekleyin.",
+    "repositoriesNoProjects": "Henüz proje klasörü yok.",
+    "repositoryLooking": "Bakılıyor…",
+    "repositoryNone": "Bu sunucudan bir klon değil"
   }
 }

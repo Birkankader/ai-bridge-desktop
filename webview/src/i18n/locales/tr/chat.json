@@ -1205,6 +1205,11 @@
     "hint": "Ctrl/Cmd+Enter gönderir, Esc iptal eder. Aşağıdaki yanıt değiştirilir."
   },
   "panels": {
+    "tabs": "Paneller",
+    "toggle": "Panelleri göster veya gizle",
+    "dockBottom": "Panelleri alta yerleştir",
+    "dockRight": "Panelleri yana yerleştir",
+    "resizeSide": "Yan paneli yeniden boyutlandır",
     "close": "Paneli kapat",
     "resize": "Paneli yeniden boyutlandır"
   },

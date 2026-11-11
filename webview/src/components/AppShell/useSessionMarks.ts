@@ -4,9 +4,33 @@ import { useBridgeContextOrNull } from '@/contexts/BridgeContext';
 import { useTranslation } from '@/i18n';
 import { MessageType } from '@/shared';
 
+/** Where a pinned chat is, so the rail can list it without loading its environment. */
+export interface PinPlace {
+  workingDir: string;
+  /** The chat's title when it was pinned, or when the rail last saw it. */
+  title?: string;
+  /** The workspace the chat belongs to, when it is in one. */
+  workspace?: string;
+}
+
+/**
+ * A place as the core keeps one: trimmed, and without a title or a workspace that is empty. The
+ * rail compares what it would send with what the core answered, so both must read the same.
+ */
+export function pinPlace(workingDir: string | null | undefined, title?: string | null, workspace?: string | null): PinPlace | null {
+  const dir = workingDir?.trim();
+  if (!dir) return null;
+  const place: PinPlace = { workingDir: dir };
+  if (title?.trim()) place.title = title.trim();
+  if (workspace?.trim()) place.workspace = workspace.trim();
+  return place;
+}
+
 /** What the core keeps in projects.json about chats (`SessionMarks`). */
 export interface SessionMarksPayload {
   pinnedSessions?: string[];
+  /** The place of each pinned chat the rail has told the core about. */
+  pinnedSessionPlaces?: Record<string, PinPlace>;
   seenSessions?: Record<string, string>;
   /** Activity before this counts as read for a chat with no seen time. Null: nothing is unread yet. */
   seenSince?: string | null;
@@ -37,8 +61,14 @@ export function pinnedFirst<T extends { id: string }>(sessions: readonly T[], pi
 
 export interface SessionMarks {
   pinned: ReadonlySet<string>;
+  /**
+   * Where each pinned chat is. A chat with a place is listed in the rail's Pinned group, above the
+   * environments, and left out of its environment's own list.
+   */
+  places?: ReadonlyMap<string, PinPlace>;
   isUnread: (sessionId: string, updatedAt: Date | undefined) => boolean;
-  setPinned: (sessionId: string, pinned: boolean) => void;
+  /** [place] says where the chat is; pinning a chat that is already pinned only updates it. */
+  setPinned: (sessionId: string, pinned: boolean, place?: PinPlace) => void;
   markSeen: (sessionId: string) => void;
   /** The archived chats and when each was archived. */
   archived: ReadonlyMap<string, string>;
@@ -77,15 +107,23 @@ export function useSessionMarks(): SessionMarks {
     };
   }, [send, isConnected]);
 
-  const setPinned = useCallback((sessionId: string, next: boolean) => {
+  const setPinned = useCallback((sessionId: string, next: boolean, place?: PinPlace) => {
     // The first read may still be on its way and predates this; the push is newer.
     pushed.current = true;
     setMarks((current) => {
-      const others = (current.pinnedSessions ?? []).filter(id => id !== sessionId);
-      return { ...current, pinnedSessions: next ? [...others, sessionId] : others };
+      const ids = current.pinnedSessions ?? [];
+      const others = ids.filter(id => id !== sessionId);
+      const { [sessionId]: known, ...places } = current.pinnedSessionPlaces ?? {};
+      const kept = next ? place ?? known : undefined;
+      return {
+        ...current,
+        // A chat that is already pinned keeps its turn in the pinning order.
+        pinnedSessions: next ? (ids.includes(sessionId) ? ids : [...others, sessionId]) : others,
+        pinnedSessionPlaces: kept ? { ...places, [sessionId]: kept } : places,
+      };
     });
     // The push that follows says what was really saved, a failed write included.
-    void send?.(MessageType.SET_SESSION_PINNED, { sessionId, pinned: next })?.catch((error: unknown) => {
+    void send?.(MessageType.SET_SESSION_PINNED, { sessionId, pinned: next, ...(next && place ? { place } : {}) })?.catch((error: unknown) => {
       console.warn('[useSessionMarks] SET_SESSION_PINNED failed', error);
     });
   }, [send]);
@@ -123,6 +161,7 @@ export function useSessionMarks(): SessionMarks {
 
   return useMemo(() => ({
     pinned: new Set(marks.pinnedSessions ?? []),
+    places: new Map(Object.entries(marks.pinnedSessionPlaces ?? {})),
     archived: new Map(Object.entries(marks.archivedSessions ?? {})),
     setArchived,
     isUnread: (sessionId, updatedAt) => isSessionUnread(marks, sessionId, updatedAt),

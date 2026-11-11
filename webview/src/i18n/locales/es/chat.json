@@ -1209,6 +1209,11 @@
     "hint": "Ctrl/Cmd+Intro envía, Esc cancela. La respuesta de abajo se sustituye."
   },
   "panels": {
+    "tabs": "Paneles",
+    "toggle": "Mostrar u ocultar los paneles",
+    "dockBottom": "Acoplar los paneles abajo",
+    "dockRight": "Acoplar los paneles al lado",
+    "resizeSide": "Cambiar el tamaño del panel lateral",
     "close": "Cerrar panel",
     "resize": "Cambiar el tamaño del panel"
   },

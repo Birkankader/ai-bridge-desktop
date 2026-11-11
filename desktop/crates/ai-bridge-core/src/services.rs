@@ -95,6 +95,11 @@ pub struct Services {
     /// Workspaces (`~/.ai-bridge/workspaces.json`): a main project plus linked projects, and which
     /// sessions belong to which. Every change is pushed to all windows as `WORKSPACES_UPDATED`.
     pub workspaces: Arc<WorkspaceService>,
+    /// The Jira and Bitbucket Data Center connections (`~/.ai-bridge/atlassian.json`, tokens in the
+    /// host's secret store).
+    pub atlassian: Arc<crate::atlassian::Atlassian>,
+    /// What the user started from a Jira issue (`~/.ai-bridge/atlassian-work.json`).
+    pub atlassian_work: Arc<crate::atlassian::work::Work>,
     /// Updating AI Bridge itself: the check, the announcement to the windows and the install.
     pub app_updates: Arc<AppUpdates>,
     /// Up from the last look for running work of an app update until the installer takes over (or
@@ -318,6 +323,10 @@ impl Services {
         native
             .web_search
             .set_credential_store(host.credential_store());
+        let atlassian = Arc::new(crate::atlassian::Atlassian::new(&paths));
+        atlassian.set_credential_store(host.credential_store());
+        let atlassian_work = Arc::new(crate::atlassian::work::Work::new(&paths));
+        native.set_atlassian(Arc::clone(&atlassian), Arc::clone(&atlassian_work));
         native
             .mcp
             .oauth
@@ -361,6 +370,8 @@ impl Services {
             terminals,
             previews,
             workspaces,
+            atlassian,
+            atlassian_work,
             app_updates,
             install_gate,
             rewinds,

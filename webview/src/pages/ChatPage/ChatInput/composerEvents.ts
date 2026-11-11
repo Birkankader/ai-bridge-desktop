@@ -82,13 +82,17 @@ export function clearPendingTeam(): void {
  * skill puts `/<name> ` there. It waits like a pending team, and is taken the same way, once and
  * only while fresh; nothing is sent.
  */
-let pendingText: { text: string; at: number } | null = null;
+let pendingText: { text: string; at: number; anyAgent: boolean } | null = null;
 
 /** Fired on the window when text is stored, so a new-chat composer that is already mounted takes it at once. */
 export const PENDING_COMPOSER_TEXT_EVENT = 'composer:pending-text';
 
-export function setPendingComposerText(text: string): void {
-  pendingText = { text, at: Date.now() };
+/**
+ * [anyAgent]: the text is plain words (the first message of a chat started from a Jira issue), so
+ * the new chat takes it whichever agent runs it. Without it the text is a built-in `/command`.
+ */
+export function setPendingComposerText(text: string, anyAgent = false): void {
+  pendingText = { text, at: Date.now(), anyAgent };
   window.dispatchEvent(new CustomEvent(PENDING_COMPOSER_TEXT_EVENT));
 }
 
@@ -97,6 +101,11 @@ export function takePendingComposerText(): string | null {
   const held = pendingText;
   pendingText = null;
   return held && Date.now() - held.at <= PENDING_TEAM_TTL_MS ? held.text : null;
+}
+
+/** Whether the waiting text is for a new chat of any agent, not only the built-in one. */
+export function pendingComposerTextIsForAnyAgent(): boolean {
+  return pendingText?.anyAgent === true;
 }
 
 /** Forgets pending text without applying it. */

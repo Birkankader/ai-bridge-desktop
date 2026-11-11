@@ -1,0 +1,542 @@
+//! The Bitbucket Data Center requests of the board, each through the documented REST API
+//! (`/rest/api/1.0`), each answer the server's own JSON as it came.
+//!
+//! * my pull requests: `GET /dashboard/pull-requests?role=REVIEWER|AUTHOR&state=OPEN`
+//! * a branch's pull requests: `GET /projects/{p}/repos/{r}/pull-requests?at=refs/heads/{b}&direction=OUTGOING&state=ALL`
+//! * open one: `POST /projects/{p}/repos/{r}/pull-requests`
+//! * one pull request, its diff, changes and activities: `GET .../pull-requests/{id}[/diff|/changes|/activities]`
+//! * a comment: `POST .../pull-requests/{id}/comments`
+//! * a verdict: `PUT .../pull-requests/{id}/participants/{userSlug}` (`APPROVED`, `NEEDS_WORK`, `UNAPPROVED`)
+//! * the default branch, branches and users: `GET .../default-branch` (`.../branches/default` on a
+//!   server before 7.5), `GET .../branches`, `GET /users`
+
+use super::client::{self, query_value};
+use super::Server;
+use serde_json::{json, Value};
+
+/// One page of a list. Bitbucket's own default is 25.
+pub const PAGE: u64 = 50;
+/// Context lines around a change in a diff the page draws. Bitbucket's own default.
+const CONTEXT_LINES: u64 = 10;
+const MAX_TEXT: usize = 32 * 1024;
+
+/// A repository on the server: its project key (`PRJ`, or `~user` for a personal project) and slug.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Repo {
+    pub project_key: String,
+    pub slug: String,
+}
+
+impl Repo {
+    /// Checked before either part goes into a path: a key or slug is letters, digits, `.`, `-`,
+    /// `_`, and a leading `~` on a personal project's key.
+    pub fn new(project_key: &str, slug: &str) -> Result<Self, String> {
+        let key = project_key.trim();
+        let slug = slug.trim();
+        let part_ok = |text: &str| {
+            !text.is_empty()
+                && text.len() <= 128
+                && text != "."
+                && text != ".."
+                && text
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+        };
+        if !part_ok(key.strip_prefix('~').unwrap_or(key)) || !part_ok(slug) {
+            return Err("Not a Bitbucket repository.".into());
+        }
+        Ok(Self {
+            project_key: key.to_owned(),
+            slug: slug.to_owned(),
+        })
+    }
+
+    fn base(&self) -> String {
+        format!(
+            "/rest/api/1.0/projects/{}/repos/{}",
+            segment(&self.project_key),
+            segment(&self.slug)
+        )
+    }
+}
+
+/// One percent-encoded path segment (a personal project is `~user`).
+pub fn segment(text: &str) -> String {
+    let mut out = String::new();
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// A branch name as git allows one, loosely: no control character, space, `..`, or the characters
+/// git itself refuses. It goes into a query value or a JSON body, never into a path.
+pub fn branch_name(text: &str) -> Option<&str> {
+    let name = text.trim();
+    let name = name.strip_prefix("refs/heads/").unwrap_or(name);
+    let ok = !name.is_empty()
+        && name.len() <= 255
+        && !name.starts_with('-')
+        && !name.starts_with('/')
+        && !name.ends_with('/')
+        && !name.ends_with('.')
+        && !name.contains("..")
+        && !name.contains("@{")
+        && name.chars().all(|c| {
+            !c.is_control() && !matches!(c, ' ' | '~' | '^' | ':' | '?' | '*' | '[' | '\\')
+        });
+    ok.then_some(name)
+}
+
+fn role(text: &str) -> Result<&'static str, String> {
+    match text {
+        "REVIEWER" => Ok("REVIEWER"),
+        "AUTHOR" => Ok("AUTHOR"),
+        "PARTICIPANT" => Ok("PARTICIPANT"),
+        _ => Err("role must be REVIEWER, AUTHOR or PARTICIPANT".into()),
+    }
+}
+
+/// The token user's open pull requests in one role, across every repository.
+pub async fn dashboard(server: &Server, role_name: &str, start: u64) -> Result<Value, String> {
+    let role = role(role_name)?;
+    let path = format!(
+        "/rest/api/1.0/dashboard/pull-requests?role={role}&state=OPEN&order=NEWEST&start={start}&limit={PAGE}"
+    );
+    Ok(client::get(server, &path).await?.body)
+}
+
+/// Every pull request out of a branch, open or not, the newest first.
+pub async fn branch_pull_requests(
+    server: &Server,
+    repo: &Repo,
+    branch: &str,
+) -> Result<Value, String> {
+    let branch = branch_name(branch).ok_or("Not a branch name.")?;
+    let path = format!(
+        "{}/pull-requests?at={}&direction=OUTGOING&state=ALL&order=NEWEST&limit={PAGE}",
+        repo.base(),
+        query_value(&format!("refs/heads/{branch}"))
+    );
+    Ok(client::get(server, &path).await?.body)
+}
+
+/// The repository's default branch (`{"id":"refs/heads/main","displayId":"main",...}`).
+pub async fn default_branch(server: &Server, repo: &Repo) -> Result<Value, String> {
+    match client::get(server, &format!("{}/default-branch", repo.base())).await {
+        Ok(reply) => Ok(reply.body),
+        // A server before 7.5 has only the older address.
+        Err(_) => Ok(
+            client::get(server, &format!("{}/branches/default", repo.base()))
+                .await?
+                .body,
+        ),
+    }
+}
+
+/// The repository's branches, narrowed by a typed text.
+pub async fn branches(server: &Server, repo: &Repo, filter: Option<&str>) -> Result<Value, String> {
+    let mut path = format!("{}/branches?orderBy=MODIFICATION&limit={PAGE}", repo.base());
+    if let Some(filter) = filter.map(str::trim).filter(|text| !text.is_empty()) {
+        path.push_str(&format!("&filterText={}", query_value(filter)));
+    }
+    Ok(client::get(server, &path).await?.body)
+}
+
+/// Users by a typed text, for the reviewers of a new pull request.
+pub async fn users(server: &Server, filter: &str) -> Result<Value, String> {
+    let path = format!(
+        "/rest/api/1.0/users?filter={}&limit=25",
+        query_value(filter.trim())
+    );
+    Ok(client::get(server, &path).await?.body)
+}
+
+/// The user the token belongs to, as the server lists them (`name`, `slug`, `displayName`).
+/// Bitbucket names the user in its `X-AUSERNAME` answer header; a server that does not send it
+/// leaves the user unknown, which is an error for what needs one (a verdict).
+pub async fn whoami(server: &Server) -> Result<Value, String> {
+    let dashboard = client::get(server, "/rest/api/1.0/dashboard/pull-requests?limit=1").await?;
+    let name = dashboard
+        .user_name
+        .ok_or("Bitbucket did not say which user the token belongs to.")?;
+    let found = users(server, &name).await?;
+    found["values"]
+        .as_array()
+        .and_then(|values| {
+            values.iter().find(|entry| {
+                entry["name"]
+                    .as_str()
+                    .is_some_and(|candidate| candidate.eq_ignore_ascii_case(&name))
+            })
+        })
+        .cloned()
+        .ok_or_else(|| "Bitbucket does not list the token's user.".to_owned())
+}
+
+/// What a new pull request is made of.
+#[derive(Debug, Clone)]
+pub struct NewPullRequest {
+    pub title: String,
+    pub description: String,
+    pub from_branch: String,
+    pub to_branch: String,
+    /// User names (`name`, not the display name).
+    pub reviewers: Vec<String>,
+}
+
+/// Open a pull request inside one repository, from a branch into another.
+pub async fn create_pull_request(
+    server: &Server,
+    repo: &Repo,
+    new: &NewPullRequest,
+) -> Result<Value, String> {
+    let title = new.title.trim();
+    if title.is_empty() || title.len() > 255 {
+        return Err("A pull request needs a title of at most 255 characters.".into());
+    }
+    if new.description.len() > MAX_TEXT {
+        return Err("The description is too long.".into());
+    }
+    let from = branch_name(&new.from_branch).ok_or("Not a branch name.")?;
+    let to = branch_name(&new.to_branch).ok_or("Not a branch name.")?;
+    if from == to {
+        return Err("The pull request's branch and its target are the same.".into());
+    }
+    let repository = json!({"slug":repo.slug,"project":{"key":repo.project_key}});
+    let reviewers: Vec<Value> = new
+        .reviewers
+        .iter()
+        .map(|name| name.trim())
+        .filter(|name| !name.is_empty())
+        .map(|name| json!({"user":{"name":name}}))
+        .collect();
+    let body = json!({
+        "title": title,
+        "description": new.description,
+        "fromRef": {"id": format!("refs/heads/{from}"), "repository": repository},
+        "toRef": {"id": format!("refs/heads/{to}"), "repository": repository},
+        "reviewers": reviewers,
+    });
+    Ok(
+        client::post(server, &format!("{}/pull-requests", repo.base()), &body)
+            .await?
+            .body,
+    )
+}
+
+fn pull_request_base(repo: &Repo, id: u64) -> Result<String, String> {
+    if id == 0 {
+        return Err("Not a pull request id.".into());
+    }
+    Ok(format!("{}/pull-requests/{id}", repo.base()))
+}
+
+pub async fn pull_request(server: &Server, repo: &Repo, id: u64) -> Result<Value, String> {
+    Ok(client::get(server, &pull_request_base(repo, id)?)
+        .await?
+        .body)
+}
+
+/// The pull request's diff as Bitbucket structures it (`diffs[].hunks[].segments[].lines[]`).
+pub async fn diff(server: &Server, repo: &Repo, id: u64) -> Result<Value, String> {
+    let path = format!(
+        "{}/diff?contextLines={CONTEXT_LINES}&withComments=false",
+        pull_request_base(repo, id)?
+    );
+    Ok(client::get(server, &path).await?.body)
+}
+
+/// One page of the pull request's activities: comments, approvals, updates.
+pub async fn activities(
+    server: &Server,
+    repo: &Repo,
+    id: u64,
+    start: u64,
+) -> Result<Value, String> {
+    let path = format!(
+        "{}/activities?start={start}&limit={PAGE}",
+        pull_request_base(repo, id)?
+    );
+    Ok(client::get(server, &path).await?.body)
+}
+
+/// Where a comment sits in the diff. Without one the comment is on the pull request as a whole.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Anchor {
+    pub path: String,
+    /// The line in the file after the change (`TO`) or before it (`FROM`); none is a comment on
+    /// the file.
+    pub line: Option<u64>,
+    /// `ADDED`, `REMOVED` or `CONTEXT`.
+    pub line_type: Option<String>,
+    /// `FROM` or `TO`.
+    pub file_type: Option<String>,
+}
+
+impl Anchor {
+    /// Read from a payload's `anchor` object, refusing what Bitbucket would not understand.
+    pub fn parse(value: &Value) -> Result<Self, String> {
+        let path = value["path"]
+            .as_str()
+            .map(str::trim)
+            .filter(|path| !path.is_empty() && path.len() <= 4096 && !path.contains('\0'))
+            .ok_or("A comment's anchor needs a path.")?
+            .to_owned();
+        let line = match &value["line"] {
+            Value::Null => None,
+            other => Some(
+                other
+                    .as_u64()
+                    .filter(|line| *line > 0)
+                    .ok_or("A comment's line must be a positive number.")?,
+            ),
+        };
+        let pick = |key: &str, allowed: &[&str]| -> Result<Option<String>, String> {
+            match value[key].as_str() {
+                None => Ok(None),
+                Some(text) if allowed.contains(&text) => Ok(Some(text.to_owned())),
+                Some(_) => Err(format!("{key} is not one of {}.", allowed.join(", "))),
+            }
+        };
+        Ok(Self {
+            path,
+            line,
+            line_type: pick("lineType", &["ADDED", "REMOVED", "CONTEXT"])?,
+            file_type: pick("fileType", &["FROM", "TO"])?,
+        })
+    }
+
+    fn json(&self) -> Value {
+        let mut anchor = json!({"path": self.path, "diffType": "EFFECTIVE"});
+        if let Some(line) = self.line {
+            anchor["line"] = json!(line);
+            anchor["lineType"] = json!(self.line_type.as_deref().unwrap_or("ADDED"));
+            anchor["fileType"] = json!(self.file_type.as_deref().unwrap_or("TO"));
+        }
+        anchor
+    }
+}
+
+/// Post one comment: on the pull request, on a file or a line of its diff, or as a reply.
+pub async fn comment(
+    server: &Server,
+    repo: &Repo,
+    id: u64,
+    text: &str,
+    anchor: Option<&Anchor>,
+    parent: Option<u64>,
+) -> Result<Value, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err("A comment needs text.".into());
+    }
+    if text.len() > MAX_TEXT {
+        return Err("The comment is too long.".into());
+    }
+    let mut body = json!({"text": text});
+    if let Some(parent) = parent {
+        body["parent"] = json!({"id": parent});
+    } else if let Some(anchor) = anchor {
+        body["anchor"] = anchor.json();
+    }
+    Ok(client::post(
+        server,
+        &format!("{}/comments", pull_request_base(repo, id)?),
+        &body,
+    )
+    .await?
+    .body)
+}
+
+/// The token user's verdict on a pull request: `APPROVED`, `NEEDS_WORK`, or `UNAPPROVED` to take
+/// either back.
+pub async fn set_status(
+    server: &Server,
+    repo: &Repo,
+    id: u64,
+    status: &str,
+) -> Result<Value, String> {
+    let status = match status {
+        "APPROVED" => "APPROVED",
+        "NEEDS_WORK" => "NEEDS_WORK",
+        "UNAPPROVED" => "UNAPPROVED",
+        _ => return Err("status must be APPROVED, NEEDS_WORK or UNAPPROVED".into()),
+    };
+    let me = whoami(server).await?;
+    let slug = me["slug"]
+        .as_str()
+        .or_else(|| me["name"].as_str())
+        .ok_or("Bitbucket does not list the token's user.")?;
+    let path = format!(
+        "{}/participants/{}",
+        pull_request_base(repo, id)?,
+        segment(slug)
+    );
+    Ok(client::put(server, &path, &json!({"status": status}))
+        .await?
+        .body)
+}
+
+// --- a review's drafts ---------------------------------------------------------------------------
+
+/// The path a diff entry is about: the file after the change, or before it for a deleted file.
+fn diff_path(entry: &Value) -> Option<&str> {
+    entry["destination"]["toString"]
+        .as_str()
+        .or_else(|| entry["source"]["toString"].as_str())
+}
+
+/// The number a comment on this line is anchored at, and on which side: an added or unchanged
+/// line by its number after the change (`TO`), a removed line by its number before it (`FROM`).
+fn anchor_of(kind: &str, line: &Value) -> Option<(u64, &'static str)> {
+    match kind {
+        "REMOVED" => line["source"].as_u64().map(|n| (n, "FROM")),
+        "ADDED" | "CONTEXT" => line["destination"].as_u64().map(|n| (n, "TO")),
+        _ => None,
+    }
+}
+
+/// Bitbucket's diff JSON as text a model can read and cite: one block per file, every line with
+/// the number a comment on it is anchored at (`+` added, `-` removed, a space unchanged).
+pub fn diff_text(diff: &Value) -> String {
+    let mut out = String::new();
+    for entry in diff["diffs"].as_array().into_iter().flatten() {
+        let Some(path) = diff_path(entry) else {
+            continue;
+        };
+        out.push_str(&format!("=== {path}\n"));
+        if entry["binary"] == true {
+            out.push_str("(binary file)\n");
+        }
+        for hunk in entry["hunks"].as_array().into_iter().flatten() {
+            out.push_str(&format!(
+                "@@ -{},{} +{},{} @@\n",
+                hunk["sourceLine"].as_u64().unwrap_or(0),
+                hunk["sourceSpan"].as_u64().unwrap_or(0),
+                hunk["destinationLine"].as_u64().unwrap_or(0),
+                hunk["destinationSpan"].as_u64().unwrap_or(0),
+            ));
+            for segment in hunk["segments"].as_array().into_iter().flatten() {
+                let kind = segment["type"].as_str().unwrap_or("CONTEXT");
+                let mark = match kind {
+                    "ADDED" => '+',
+                    "REMOVED" => '-',
+                    _ => ' ',
+                };
+                for line in segment["lines"].as_array().into_iter().flatten() {
+                    let number = anchor_of(kind, line).map_or(0, |(number, _)| number);
+                    out.push_str(&format!(
+                        "{mark}{number:>6} | {}\n",
+                        line["line"].as_str().unwrap_or("")
+                    ));
+                }
+            }
+        }
+        if entry["truncated"] == true {
+            out.push_str("(the rest of this file's diff was cut by the server)\n");
+        }
+    }
+    out
+}
+
+/// A draft's place as the reviewer named it, when the diff has that line: the anchor Bitbucket
+/// accepts. A line the diff does not show becomes a comment on the file; a path the diff does not
+/// have becomes a comment on the pull request.
+fn draft_anchor(
+    diff: &Value,
+    path: &str,
+    line: Option<u64>,
+    line_type: Option<&str>,
+) -> Option<Value> {
+    let entry = diff["diffs"]
+        .as_array()?
+        .iter()
+        .find(|entry| diff_path(entry) == Some(path))?;
+    let mut anchor = json!({"path": path});
+    let Some(wanted) = line else {
+        return Some(anchor);
+    };
+    for hunk in entry["hunks"].as_array().into_iter().flatten() {
+        for segment in hunk["segments"].as_array().into_iter().flatten() {
+            let kind = segment["type"].as_str().unwrap_or("CONTEXT");
+            if line_type.is_some_and(|asked| asked != kind) {
+                continue;
+            }
+            for each in segment["lines"].as_array().into_iter().flatten() {
+                if let Some((number, side)) = anchor_of(kind, each) {
+                    if number == wanted {
+                        anchor["line"] = json!(number);
+                        anchor["lineType"] = json!(kind);
+                        anchor["fileType"] = json!(side);
+                        return Some(anchor);
+                    }
+                }
+            }
+        }
+    }
+    // The line is not in the diff under that type: under any type, before giving the line up.
+    if line_type.is_some() {
+        return draft_anchor(diff, path, line, None);
+    }
+    Some(anchor)
+}
+
+/// The reviewer's reply as drafts: `{ summary, drafts: [{ text, severity?, anchor? }] }`. The reply
+/// is the JSON object the reviewer was asked for, possibly inside prose or a code fence. Every
+/// anchor is checked against the diff, so a draft the user posts lands where Bitbucket accepts it.
+pub fn review_drafts(reply: &str, diff: &Value) -> Result<Value, String> {
+    let start = reply
+        .find('{')
+        .ok_or("The reviewer answered with no JSON.")?;
+    let end = reply
+        .rfind('}')
+        .ok_or("The reviewer answered with no JSON.")?;
+    if end < start {
+        return Err("The reviewer answered with no JSON.".into());
+    }
+    let body: Value = serde_json::from_str(&reply[start..=end])
+        .map_err(|_| "The reviewer's answer is not valid JSON.".to_owned())?;
+    let mut drafts = Vec::new();
+    for comment in body["comments"].as_array().into_iter().flatten() {
+        let Some(text) = comment["text"]
+            .as_str()
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+        else {
+            continue;
+        };
+        let mut draft = json!({"text": text});
+        if let Some(severity) = comment["severity"].as_str() {
+            draft["severity"] = json!(severity);
+        }
+        if let Some(path) = comment["path"]
+            .as_str()
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+        {
+            match draft_anchor(
+                diff,
+                path,
+                comment["line"].as_u64(),
+                comment["lineType"].as_str(),
+            ) {
+                Some(anchor) => draft["anchor"] = anchor,
+                // Not a file of this diff: said in the text, so the place is not lost.
+                None => draft["text"] = json!(format!("{path}: {text}")),
+            }
+        }
+        drafts.push(draft);
+        if drafts.len() == 50 {
+            break;
+        }
+    }
+    Ok(json!({
+        "summary": body["summary"].as_str().unwrap_or("").trim(),
+        "drafts": drafts,
+    }))
+}

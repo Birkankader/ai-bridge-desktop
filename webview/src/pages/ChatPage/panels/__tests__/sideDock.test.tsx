@@ -1,0 +1,121 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+
+const panel = vi.hoisted(() => ({ id: 'window-a' }));
+vi.mock('@/api/bridge/resolvePanelId', () => ({ resolvePanelId: () => panel.id }));
+// The panels themselves are not this test's subject: each is a marker that says it is mounted.
+vi.mock('../TerminalPanel', () => ({ TerminalPanel: () => <div data-testid="terminal" /> }));
+vi.mock('../FilesPanel', () => ({ FilesPanel: () => <div data-testid="files" /> }));
+vi.mock('../GitPanel', () => ({ GitPanel: () => <div data-testid="git" /> }));
+vi.mock('../PreviewPanel', () => ({ PreviewPanel: () => <div data-testid="preview" /> }));
+
+import { BottomPanelHost } from '../BottomPanelHost';
+import { PanelChrome } from '../PanelChrome';
+import {
+  SIDE_DEFAULT_PX,
+  SIDE_MAX_PX,
+  SIDE_MIN_PX,
+  clampSideWidth,
+  isPanelOpen,
+  openPanel,
+  panelDock,
+  resetPanelLayout,
+  setPanelDock,
+  setPanelOpen,
+  setSidePanelWidth,
+  sidePanelWidth,
+  toggleLastPanel,
+} from '../panelState';
+
+beforeEach(() => {
+  panel.id = 'window-a';
+  window.localStorage.clear();
+  resetPanelLayout();
+});
+afterEach(cleanup);
+
+const host = () => document.querySelector('[data-panel-host]') as HTMLElement | null;
+
+describe('the side dock of the panels', () => {
+  it('mounts nothing until a panel is opened, then shows a tab for each panel beside the chat', () => {
+    render(<BottomPanelHost top={44} end={0} />);
+    expect(host()).toBeNull();
+    act(() => setPanelOpen('terminal', true));
+    expect(host()!.getAttribute('data-panel-host')).toBe('right');
+    expect(host()!.style.top).toBe('44px');
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map(tab => tab.getAttribute('data-panel-tab'))).toEqual(['terminal', 'files', 'git', 'preview']);
+    expect(screen.getByRole('tab', { name: 'Terminal' }).getAttribute('aria-selected')).toBe('true');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Git' }));
+    expect(openPanel()).toBe('git');
+    expect(isPanelOpen('terminal')).toBe(false);
+    expect(screen.getByRole('tab', { name: 'Git' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('keeps the panels mounted when it is closed, and when it moves to the bottom and back', () => {
+    render(<BottomPanelHost />);
+    act(() => setPanelOpen('files', true));
+    const terminal = screen.getByTestId('terminal');
+    fireEvent.click(screen.getByRole('button', { name: 'Close panel' }));
+    expect(openPanel()).toBeNull();
+    expect(host()!.className).toBe('hidden');
+    expect(screen.getByTestId('terminal')).toBe(terminal);
+    expect(screen.queryByRole('tablist')).toBeNull();
+
+    act(() => toggleLastPanel());
+    expect(openPanel()).toBe('files');
+    fireEvent.click(screen.getByRole('button', { name: 'Dock the panels at the bottom' }));
+    expect(panelDock()).toBe('bottom');
+    expect(host()!.className).toBe('contents');
+    expect(screen.queryByRole('tablist')).toBeNull();
+    // The same elements: moving the dock starts no panel again (a terminal keeps its shells).
+    expect(screen.getByTestId('terminal')).toBe(terminal);
+    expect(window.localStorage.getItem('aibridge:panel:dock:window-a')).toBe('bottom');
+
+    act(() => setPanelDock('right'));
+    expect(screen.getByRole('tablist')).toBeTruthy();
+    expect(screen.getByTestId('terminal')).toBe(terminal);
+  });
+
+  it('a window that chose the bottom keeps it, and another window keeps its own choice', () => {
+    setPanelDock('bottom');
+    resetPanelLayout();
+    expect(panelDock()).toBe('bottom');
+    panel.id = 'window-b';
+    resetPanelLayout();
+    expect(panelDock()).toBe('right');
+  });
+
+  it('is resized from its edge with the keyboard, within its limits, and remembers the width', () => {
+    expect(clampSideWidth(10)).toBe(SIDE_MIN_PX);
+    expect(clampSideWidth(99_999)).toBe(SIDE_MAX_PX);
+    expect(clampSideWidth(Number.NaN)).toBe(SIDE_DEFAULT_PX);
+    render(<BottomPanelHost />);
+    act(() => setPanelOpen('terminal', true));
+    const grip = screen.getByRole('separator', { name: 'Resize the side panel' });
+    fireEvent.keyDown(grip, { key: 'ArrowLeft' });
+    expect(sidePanelWidth()).toBe(SIDE_DEFAULT_PX + 16);
+    expect(host()!.style.width).toContain(`${SIDE_DEFAULT_PX + 16}px`);
+    expect(window.localStorage.getItem('aibridge:panel:sideWidth:window-a')).toBe(String(SIDE_DEFAULT_PX + 16));
+    fireEvent.doubleClick(grip);
+    expect(sidePanelWidth()).toBe(SIDE_DEFAULT_PX);
+    act(() => setSidePanelWidth(5, false));
+    expect(sidePanelWidth()).toBe(SIDE_MIN_PX);
+  });
+
+  it('gives a panel its own grip and close only at the bottom', () => {
+    const { rerender } = render(<PanelChrome id="git" title="Git" height={260} onHeight={() => {}} onClose={() => {}} footer={<span>branch</span>}>content</PanelChrome>);
+    // On the side the dock has the grip and the close button.
+    expect(screen.queryByRole('separator')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Close panel' })).toBeNull();
+    expect(screen.getByText('branch')).toBeTruthy();
+
+    act(() => setPanelDock('bottom'));
+    rerender(<PanelChrome id="git" title="Git" height={260} onHeight={() => {}} onClose={() => {}} footer={<span>branch</span>}>content</PanelChrome>);
+    expect(screen.getByRole('separator', { name: 'Resize panel' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Close panel' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Dock the panels on the side' }));
+    expect(panelDock()).toBe('right');
+  });
+});

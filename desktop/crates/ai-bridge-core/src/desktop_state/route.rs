@@ -7,6 +7,8 @@
 //! * `settings`, and `settings/<category>` (up to three segments);
 //! * `teams`, `agents` and `skills`, each with one segment after it or none: the tabs of the Teams,
 //!   Agents and Skills area and one team, agent or skill in its editor. They belong to no project.
+//! * `board`, the Jira board, and `scheduled`, the scheduled tasks, each with no segment after it.
+//!   They belong to no project either.
 //!
 //! **The chat and settings pages need a `workingDir`.** Such a page is the project's: without one
 //! it sends the window to the project selector (`WorkingDirContext`), which is not a page that comes back, so such a window
@@ -36,6 +38,8 @@ const MAX_VALUE_LEN: usize = 2048;
 const MAX_SETTINGS_SEGMENTS: usize = 3;
 /// The pages that need no project: the tabs of the Teams, Agents and Skills area.
 const GLOBAL_AREAS: [&str; 3] = ["teams", "agents", "skills"];
+/// The pages that are one page with no project: the Jira board and the scheduled tasks.
+const GLOBAL_PAGES: [&str; 2] = ["board", "scheduled"];
 
 /// The route normalized (no leading slash, no empty query), or `None` when the page does not come
 /// back.
@@ -57,6 +61,7 @@ pub fn restorable_route(route: &str) -> Option<String> {
         ["sessions", _] => true,
         ["settings", rest @ ..] => rest.len() < MAX_SETTINGS_SEGMENTS,
         [area] | [area, _] if GLOBAL_AREAS.contains(area) => true,
+        [page] => GLOBAL_PAGES.contains(page),
         _ => false,
     };
     if !page_ok {
@@ -64,7 +69,8 @@ pub fn restorable_route(route: &str) -> Option<String> {
     }
     // The Teams, Agents and Skills tabs belong to no project: they come back with the project their
     // window had, or none.
-    let needs_working_dir = !GLOBAL_AREAS.contains(&segments[0]);
+    let needs_working_dir =
+        !GLOBAL_AREAS.contains(&segments[0]) && !GLOBAL_PAGES.contains(&segments[0]);
 
     match query {
         None | Some("") if needs_working_dir => None,
@@ -307,6 +313,37 @@ mod tests {
     }
 
     // The Agents and Skills tabs are the same kind of page as Teams.
+    #[test]
+    fn the_board_comes_back_with_or_without_a_project() {
+        for (saved, restored) in [
+            ("board", "board"),
+            ("/board", "board"),
+            ("scheduled", "scheduled"),
+            ("/scheduled?workingDir=%2Fp", "scheduled?workingDir=%2Fp"),
+            (
+                "board?workingDir=%2Fp&workspace=ws-1",
+                "board?workingDir=%2Fp&workspace=ws-1",
+            ),
+        ] {
+            assert_eq!(
+                restorable_route(saved).as_deref(),
+                Some(restored),
+                "{saved}"
+            );
+        }
+        for saved in [
+            "board/1",
+            "board/",
+            "board?jql=x",
+            "boards",
+            "board#top",
+            "scheduled/1",
+            "schedule",
+        ] {
+            assert_eq!(restorable_route(saved), None, "{saved}");
+        }
+    }
+
     #[test]
     fn the_agents_and_skills_tabs_come_back_with_or_without_a_project() {
         for (saved, expected) in [

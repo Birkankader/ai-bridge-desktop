@@ -1209,6 +1209,11 @@
     "hint": "Strg/Cmd+Enter sendet, Esc bricht ab. Die Antwort darunter wird ersetzt."
   },
   "panels": {
+    "tabs": "Panels",
+    "toggle": "Panels ein- oder ausblenden",
+    "dockBottom": "Panels unten andocken",
+    "dockRight": "Panels seitlich andocken",
+    "resizeSide": "Seitenpanel in der Größe ändern",
     "close": "Panel schließen",
     "resize": "Panel-Größe ändern"
   },

@@ -1,0 +1,181 @@
+{
+  "title": "Board",
+  "refresh": "Refresh",
+  "loading": "Loading issues...",
+  "count": "{{shown}} of {{total}} issues",
+  "loadMore": "Load more",
+  "empty": "No issues match this query.",
+  "setup": {
+    "title": "Connect Jira to see your issues",
+    "noAddress": "Add your Jira Data Center address and a personal access token in Settings.",
+    "noToken": "Add a personal access token for {{url}} in Settings.",
+    "open": "Open Integrations settings"
+  },
+  "query": {
+    "label": "JQL",
+    "placeholder": "Default: my unresolved issues",
+    "reset": "Use the default"
+  },
+  "boardPicker": {
+    "label": "Columns",
+    "none": "By status category",
+    "search": "Search boards",
+    "noMatch": "No board matches"
+  },
+  "columns": {
+    "new": "To Do",
+    "indeterminate": "In Progress",
+    "done": "Done",
+    "other": "Not on this board",
+    "otherHint": "Their status is in none of the board's columns."
+  },
+  "card": {
+    "move": "Move {{key}}",
+    "unassigned": "Unassigned",
+    "moving": "Moving...",
+    "pullRequest": "PR #{{id}} · {{state}}"
+  },
+  "move": {
+    "menu": "Move {{key}} to",
+    "loading": "Loading transitions...",
+    "noTransitions": "Jira offers no transition for {{key}} now.",
+    "none": "Jira has no transition that takes {{key}} into {{column}}.",
+    "needsFields": "asks for {{fields}}",
+    "done": "{{key}} moved to {{status}}"
+  },
+  "detail": {
+    "label": "Issue {{key}}",
+    "close": "Close",
+    "openInJira": "Open in Jira",
+    "status": "Status",
+    "type": "Type",
+    "priority": "Priority",
+    "assignee": "Assignee",
+    "reporter": "Reporter",
+    "labels": "Labels",
+    "updated": "Updated",
+    "description": "Description",
+    "noDescription": "No description.",
+    "comments": "Comments",
+    "noComments": "No comments.",
+    "transitions": "Move to",
+    "loading": "Loading the issue..."
+  },
+  "cancel": "Cancel",
+  "tabs": {
+    "issues": "Issues",
+    "pullRequests": "Pull requests"
+  },
+  "start": {
+    "label": "Start a chat from {{key}}",
+    "title": "Start a chat from {{key}}",
+    "hint": "A new chat opens in the folder with the issue's title, description and acceptance criteria in the message box. Nothing is sent until you send it.",
+    "folder": "Project folder",
+    "noFolders": "No project folder yet. Open a folder in the app first.",
+    "searchFolders": "Search folders",
+    "useBranch": "Put the folder on this branch",
+    "branch": "Branch name",
+    "branchHint": "Made from where the folder is now when it does not exist. Changes you have not committed come along.",
+    "starting": "Starting...",
+    "start": "Start chat"
+  },
+  "work": {
+    "title": "Work",
+    "pullRequest": "PR #{{id}}",
+    "start": "Start a chat",
+    "startAgain": "Start another chat",
+    "openPullRequest": "Open a pull request",
+    "forget": "Forget",
+    "forgetHint": "Take this folder and branch off the board. The folder and the branch stay."
+  },
+  "pr": {
+    "label": "Open a pull request",
+    "title": "Open a pull request",
+    "loading": "Reading the branch...",
+    "made": "Pull request #{{id}} is open.",
+    "openInBitbucket": "Open in Bitbucket",
+    "alreadyOpen": "This branch already has an open pull request:",
+    "neverPushed": "This branch was never pushed. Push it before opening a pull request.",
+    "ahead": "Commits not pushed yet: {{ahead}}",
+    "push": "Push",
+    "pushing": "Pushing...",
+    "titleField": "Title",
+    "target": "Into branch",
+    "description": "Description",
+    "write": "Draft with the model",
+    "writing": "Drafting...",
+    "reviewers": "Reviewers",
+    "searchReviewers": "Type a name to add a reviewer",
+    "removeReviewer": "Remove {{name}}",
+    "create": "Open pull request",
+    "creating": "Opening...",
+    "state": {
+      "OPEN": "open",
+      "MERGED": "merged",
+      "DECLINED": "declined"
+    }
+  },
+  "prs": {
+    "toReview": "Waiting for my review",
+    "mine": "Opened by me",
+    "loading": "Loading pull requests...",
+    "none": "None.",
+    "verdicts": "{{approved}} approved, {{needsWork}} need work, of {{total}}",
+    "comments": "Comments: {{comments}}",
+    "setupTitle": "Connect Bitbucket to see your pull requests",
+    "noAddress": "Add your Bitbucket Data Center address and a personal access token in Settings."
+  },
+  "review": {
+    "label": "Pull request #{{id}}",
+    "loading": "Loading the pull request...",
+    "tabs": "Pull request sections",
+    "changes": "Changes",
+    "activity": "Activity",
+    "drafts": "Review drafts",
+    "approve": "Approve",
+    "needsWork": "Needs work",
+    "clearVerdict": "Clear my verdict",
+    "status": {
+      "APPROVED": "approved",
+      "NEEDS_WORK": "needs work",
+      "UNAPPROVED": "no verdict"
+    },
+    "noDiff": "This pull request has no changes.",
+    "truncated": "Bitbucket cut this diff: it is too large to show in full.",
+    "fileTruncated": "Bitbucket cut the rest of this file's diff.",
+    "binary": "Binary file.",
+    "commentOn": "Comment on {{place}}",
+    "commentBox": "Comment",
+    "generalPlaceholder": "Comment on the pull request",
+    "post": "Post",
+    "hint": "A review writes nothing to Bitbucket. Its comments are drafts here: edit them, tick the ones you want, and post those.",
+    "folder": "Review in",
+    "diffOnly": "The diff only (no folder)",
+    "start": "Review with the agent",
+    "again": "Review again",
+    "reviewing": "Reviewing...",
+    "clear": "Discard all drafts",
+    "agentWorking": "The agent is reading the branch in a checkout of its own. This can take several minutes.",
+    "modelWorking": "The model is reading the diff.",
+    "source": {
+      "agent": "Reviewed by the built-in agent, in a read-only checkout of the branch.",
+      "model": "Reviewed from the diff alone, without the rest of the code."
+    },
+    "noDrafts": "The review has no comments.",
+    "select": "Post this draft",
+    "general": "On the pull request",
+    "posted": "Posted",
+    "discard": "Discard",
+    "draftText": "Draft comment",
+    "postChosen": "Post chosen ({{chosen}})",
+    "posting": "Posting...",
+    "postedCount": "Comments posted: {{posted}}"
+  },
+  "worklogs": {
+    "title": "Worklogs waiting for you",
+    "hint": "A chat proposed these. Nothing is in Jira until you add it.",
+    "add": "Add to Jira",
+    "discard": "Discard",
+    "added": "{{timeSpent}} logged on {{key}}"
+  }
+}

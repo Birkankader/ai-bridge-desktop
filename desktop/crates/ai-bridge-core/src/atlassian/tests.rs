@@ -1,0 +1,1261 @@
+//! The connection file, the tokens, the clone addresses and the connection test over a loopback
+//! server.
+use super::client;
+use super::remote::{parse_remotes, repository_of, Repository};
+use super::*;
+use crate::credential_store::{CredentialStoreKind, FakeCredentialStore};
+use std::collections::HashMap;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+
+fn store_at(dir: &Path, kind: CredentialStoreKind) -> (Atlassian, Arc<FakeCredentialStore>) {
+    let atlassian = Atlassian::at(&dir.join(FILE_NAME));
+    let store = Arc::new(FakeCredentialStore::new(kind));
+    atlassian.set_credential_store(store.clone());
+    (atlassian, store)
+}
+
+#[test]
+fn an_address_keeps_its_context_path_and_loses_the_trailing_slash() {
+    assert_eq!(
+        server_url(" https://Jira.Example.com/jira/ ").as_deref(),
+        Some("https://jira.example.com/jira")
+    );
+    assert_eq!(
+        server_url("http://bitbucket.local:7990").as_deref(),
+        Some("http://bitbucket.local:7990")
+    );
+    for refused in [
+        "",
+        "jira.example.com",
+        "ftp://jira.example.com",
+        "https://user:secret@jira.example.com",
+        "https://jira.example.com/?a=1",
+        "https://jira.example.com/#top",
+    ] {
+        assert_eq!(server_url(refused), None, "{refused}");
+    }
+}
+
+#[test]
+fn nothing_saved_means_nothing_connected_and_no_notice() {
+    let dir = tempfile::tempdir().unwrap();
+    let (atlassian, _) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
+    let view = atlassian.view();
+    assert_eq!(
+        view["jira"],
+        json!({"url":null,"hasToken":false,"jql":null,"boardId":null})
+    );
+    assert_eq!(view["bitbucket"], json!({"url":null,"hasToken":false}));
+    assert_eq!(view["tokenLocation"], "windows_credential_manager");
+    assert_eq!(view["notice"], Value::Null);
+    let error = atlassian.server(Product::Jira).unwrap_err();
+    assert!(error.contains("Settings › Integrations"), "{error}");
+}
+
+#[test]
+fn a_token_goes_to_the_secret_store_and_never_to_the_file_or_the_view() {
+    let dir = tempfile::tempdir().unwrap();
+    let (atlassian, store) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
+    atlassian
+        .update(Product::Jira, Some("https://jira.example.com/"))
+        .unwrap();
+    let view = atlassian
+        .set_token(Product::Jira, Some("  pat-123  "))
+        .unwrap();
+    assert_eq!(
+        view["jira"],
+        json!({"url":"https://jira.example.com","hasToken":true,"jql":null,"boardId":null})
+    );
+    assert_eq!(view["bitbucket"]["hasToken"], false);
+    assert_eq!(
+        store.stored("ai-bridge/atlassian/jira").as_deref(),
+        Some("pat-123")
+    );
+    let file = std::fs::read_to_string(dir.path().join(FILE_NAME)).unwrap();
+    assert!(!file.contains("pat-123"), "{file}");
+    assert!(!view.to_string().contains("pat-123"));
+    let server = atlassian.server(Product::Jira).unwrap();
+    assert_eq!(server.base, "https://jira.example.com");
+    assert_eq!(server.token.as_deref(), Some("pat-123"));
+
+    let view = atlassian.set_token(Product::Jira, None).unwrap();
+    assert_eq!(view["jira"]["hasToken"], false);
+    assert_eq!(store.stored("ai-bridge/atlassian/jira"), None);
+}
+
+#[test]
+fn a_host_without_a_secret_store_keeps_the_token_in_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (atlassian, _) = store_at(dir.path(), CredentialStoreKind::File);
+    atlassian
+        .update(Product::Bitbucket, Some("https://bitbucket.example.com"))
+        .unwrap();
+    let view = atlassian
+        .set_token(Product::Bitbucket, Some("bb-token"))
+        .unwrap();
+    assert_eq!(view["tokenLocation"], "file_private");
+    assert_eq!(view["bitbucket"]["hasToken"], true);
+    let file: Value =
+        serde_json::from_slice(&std::fs::read(dir.path().join(FILE_NAME)).unwrap()).unwrap();
+    assert_eq!(file["tokens"]["bitbucket"], "bb-token");
+    // Changing the address keeps the token.
+    atlassian
+        .update(Product::Bitbucket, Some("https://bitbucket.example.com/bb"))
+        .unwrap();
+    assert_eq!(
+        atlassian
+            .server(Product::Bitbucket)
+            .unwrap()
+            .token
+            .as_deref(),
+        Some("bb-token")
+    );
+    atlassian.set_token(Product::Bitbucket, None).unwrap();
+    let file: Value =
+        serde_json::from_slice(&std::fs::read(dir.path().join(FILE_NAME)).unwrap()).unwrap();
+    assert!(file.get("tokens").is_none(), "{file}");
+}
+
+#[test]
+fn a_store_failure_is_an_error_and_never_writes_the_token_to_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let (atlassian, store) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
+    store.fail("the store is closed");
+    assert!(atlassian.set_token(Product::Jira, Some("pat")).is_err());
+    assert!(!dir.path().join(FILE_NAME).exists());
+    assert_eq!(atlassian.view()["tokenLocation"], "unknown");
+}
+
+#[test]
+fn an_unreadable_file_is_a_notice_and_only_a_saved_address_replaces_it() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(FILE_NAME), "{ not json").unwrap();
+    let (atlassian, _) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
+    let view = atlassian.view();
+    assert_eq!(view["notice"], NOTICE);
+    assert_eq!(view["jira"]["url"], Value::Null);
+    assert!(atlassian.server(Product::Jira).is_err());
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join(FILE_NAME)).unwrap(),
+        "{ not json"
+    );
+    let view = atlassian
+        .update(Product::Jira, Some("https://jira.example.com"))
+        .unwrap();
+    assert_eq!(view["notice"], Value::Null);
+    assert_eq!(view["jira"]["url"], "https://jira.example.com");
+}
+
+#[test]
+fn a_wrong_address_is_refused_and_an_empty_one_forgets_the_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let (atlassian, _) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
+    assert!(atlassian
+        .update(Product::Jira, Some("jira.example.com"))
+        .is_err());
+    atlassian
+        .update(Product::Jira, Some("https://jira.example.com"))
+        .unwrap();
+    let view = atlassian.update(Product::Jira, Some("  ")).unwrap();
+    assert_eq!(view["jira"]["url"], Value::Null);
+}
+
+#[test]
+fn fields_this_version_does_not_know_survive_a_save() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join(FILE_NAME),
+        r#"{"jira":{"url":"https://jira.example.com"},"boards":{"kept":true}}"#,
+    )
+    .unwrap();
+    let (atlassian, _) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
+    atlassian
+        .update(Product::Bitbucket, Some("https://bitbucket.example.com"))
+        .unwrap();
+    let file: Value =
+        serde_json::from_slice(&std::fs::read(dir.path().join(FILE_NAME)).unwrap()).unwrap();
+    assert_eq!(file["boards"], json!({"kept":true}));
+    assert_eq!(file["jira"]["url"], "https://jira.example.com");
+}
+
+fn repo(project: &str, slug: &str) -> Option<Repository> {
+    Some(Repository {
+        project_key: project.into(),
+        slug: slug.into(),
+    })
+}
+
+#[test]
+fn a_clone_address_on_the_server_names_its_project_and_repository() {
+    let base = "https://bitbucket.example.com";
+    assert_eq!(
+        repository_of(
+            base,
+            "https://jdoe@bitbucket.example.com/scm/PRJ/my-repo.git"
+        ),
+        repo("PRJ", "my-repo")
+    );
+    assert_eq!(
+        repository_of(base, "ssh://git@bitbucket.example.com:7999/PRJ/my-repo.git"),
+        repo("PRJ", "my-repo")
+    );
+    assert_eq!(
+        repository_of(
+            base,
+            "ssh://git@Bitbucket.Example.com:7999/%7Ejdoe/tools.git"
+        ),
+        repo("~jdoe", "tools")
+    );
+    assert_eq!(
+        repository_of(base, "git@bitbucket.example.com:PRJ/my-repo.git"),
+        repo("PRJ", "my-repo")
+    );
+    assert_eq!(
+        repository_of(base, "https://bitbucket.example.com/scm/PRJ/no-suffix"),
+        repo("PRJ", "no-suffix")
+    );
+}
+
+#[test]
+fn a_context_path_and_port_must_match_for_an_http_remote() {
+    let base = "https://example.com/bitbucket";
+    assert_eq!(
+        repository_of(base, "https://example.com/bitbucket/scm/PRJ/r.git"),
+        repo("PRJ", "r")
+    );
+    assert_eq!(
+        repository_of(base, "https://example.com/scm/PRJ/r.git"),
+        None
+    );
+    assert_eq!(
+        repository_of("http://bb.local:7990", "http://bb.local:8080/scm/PRJ/r.git"),
+        None
+    );
+}
+
+#[test]
+fn a_remote_elsewhere_or_of_another_shape_is_no_repository() {
+    let base = "https://bitbucket.example.com";
+    for remote in [
+        "https://github.com/owner/repo.git",
+        "https://bitbucket.example.com/projects/PRJ/repos/r/browse",
+        "https://bitbucket.example.com/scm/PRJ/r/extra.git",
+        r"C:\work\repo",
+        "../other",
+    ] {
+        assert_eq!(repository_of(base, remote), None, "{remote}");
+    }
+}
+
+#[test]
+fn git_remote_v_gives_each_remote_once_with_its_fetch_address() {
+    let output = "origin\thttps://a/scm/P/r.git (fetch)\norigin\thttps://push/scm/P/r.git (push)\nupstream\tssh://git@b/P/r.git (fetch)\nupstream\tssh://git@b/P/r.git (push)\n";
+    assert_eq!(
+        parse_remotes(output),
+        vec![
+            ("origin".to_owned(), "https://a/scm/P/r.git".to_owned()),
+            ("upstream".to_owned(), "ssh://git@b/P/r.git".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn the_server_words_of_jira_and_bitbucket_error_bodies_are_read() {
+    assert_eq!(
+        client::server_words(&json!({"errorMessages":["Issue does not exist"],"errors":{}}))
+            .as_deref(),
+        Some("Issue does not exist")
+    );
+    assert_eq!(
+        client::server_words(&json!({"errorMessages":[],"errors":{"summary":"required"}}))
+            .as_deref(),
+        Some("summary: required")
+    );
+    assert_eq!(
+        client::server_words(&json!({"errors":[{"context":null,"message":"Authentication failed.","exceptionName":"x"}]})).as_deref(),
+        Some("Authentication failed.")
+    );
+    assert_eq!(client::server_words(&json!({"ok":true})), None);
+}
+
+/// One canned answer per path: status, content type, extra header lines, body. Records the
+/// `Authorization` header of every request.
+type Answer = (u16, &'static str, String, String);
+/// Every request as (path, `Authorization` header).
+type Seen = Arc<std::sync::Mutex<Vec<(String, String)>>>;
+
+/// Every request in full: method, path, head, body.
+type Requests = Arc<std::sync::Mutex<Vec<(String, String, String, String)>>>;
+
+struct Canned {
+    /// Keyed by path, or by `METHOD path` for an answer to one method only.
+    answers: HashMap<String, Answer>,
+    seen: Seen,
+    requests: Requests,
+}
+
+async fn serve(canned: Canned) -> String {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let canned = Arc::new(canned);
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let canned = canned.clone();
+            tokio::spawn(async move {
+                let mut bytes = Vec::new();
+                let mut buffer = [0; 4096];
+                loop {
+                    let n = socket.read(&mut buffer).await.unwrap_or(0);
+                    if n == 0 {
+                        return;
+                    }
+                    bytes.extend_from_slice(&buffer[..n]);
+                    if bytes.windows(4).any(|w| w == b"\r\n\r\n") {
+                        break;
+                    }
+                }
+                let end = bytes.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+                let head = String::from_utf8_lossy(&bytes[..end]).into_owned();
+                let length = head
+                    .lines()
+                    .find_map(|line| {
+                        line.split_once(':')
+                            .filter(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+                            .and_then(|(_, v)| v.trim().parse::<usize>().ok())
+                    })
+                    .unwrap_or(0);
+                while bytes.len() < end + length {
+                    let n = socket.read(&mut buffer).await.unwrap_or(0);
+                    if n == 0 {
+                        return;
+                    }
+                    bytes.extend_from_slice(&buffer[..n]);
+                }
+                let body_in = String::from_utf8_lossy(&bytes[end..end + length]).into_owned();
+                let method = head.split_whitespace().next().unwrap_or("").to_owned();
+                let path = head.split_whitespace().nth(1).unwrap_or("").to_owned();
+                canned.requests.lock().unwrap().push((
+                    method.clone(),
+                    path.clone(),
+                    head.clone(),
+                    body_in,
+                ));
+                let auth = head
+                    .lines()
+                    .find_map(|line| {
+                        line.split_once(':')
+                            .filter(|(k, _)| k.eq_ignore_ascii_case("authorization"))
+                            .map(|(_, v)| v.trim().to_owned())
+                    })
+                    .unwrap_or_default();
+                canned.seen.lock().unwrap().push((path.clone(), auth));
+                let (status, kind, extra, body) = canned
+                    .answers
+                    .get(&format!("{method} {path}"))
+                    .or_else(|| canned.answers.get(&path))
+                    .cloned()
+                    .unwrap_or((404, "application/json", String::new(), "{}".into()));
+                let _ = socket
+                    .write_all(
+                        format!(
+                            "HTTP/1.1 {status} X\r\nContent-Type: {kind}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                            body.len()
+                        )
+                        .as_bytes(),
+                    )
+                    .await;
+            });
+        }
+    });
+    base
+}
+
+fn canned(answers: Vec<(&str, u16, &'static str, &str, String)>) -> (Canned, Seen) {
+    let (canned, seen, _) = canned_with_requests(answers);
+    (canned, seen)
+}
+
+fn canned_with_requests(
+    answers: Vec<(&str, u16, &'static str, &str, String)>,
+) -> (Canned, Seen, Requests) {
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let requests: Requests = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let answers = answers
+        .into_iter()
+        .map(|(path, status, kind, extra, body)| {
+            (path.to_owned(), (status, kind, extra.to_owned(), body))
+        })
+        .collect();
+    (
+        Canned {
+            answers,
+            seen: seen.clone(),
+            requests: requests.clone(),
+        },
+        seen,
+        requests,
+    )
+}
+
+#[tokio::test]
+async fn the_jira_test_sends_the_token_and_answers_the_servers_own_json() {
+    let info = json!({"baseUrl":"https://jira.example.com","version":"9.12.4","deploymentType":"Server","futureField":[1]});
+    let me = json!({"name":"jdoe","displayName":"Jane Doe","emailAddress":"jane@example.com"});
+    let (canned, seen) = canned(vec![
+        (
+            "/jira/rest/api/2/serverInfo",
+            200,
+            "application/json",
+            "",
+            info.to_string(),
+        ),
+        (
+            "/jira/rest/api/2/myself",
+            200,
+            "application/json",
+            "",
+            me.to_string(),
+        ),
+    ]);
+    let base = serve(canned).await;
+    let server = Server {
+        product: Product::Jira,
+        base: format!("{base}/jira"),
+        token: Some("pat-1".into()),
+    };
+    let answer = client::test(&server).await.unwrap();
+    assert_eq!(answer["status"], "ok");
+    assert_eq!(answer["server"], info);
+    assert_eq!(answer["user"], me);
+    let seen = seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 2);
+    assert!(
+        seen.iter().all(|(_, auth)| auth == "Bearer pat-1"),
+        "{seen:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_refused_token_a_sign_in_page_and_a_wrong_path_are_said_in_words() {
+    let (canned, _) = canned(vec![
+        (
+            "/a/rest/api/2/serverInfo",
+            200,
+            "application/json",
+            "",
+            "{}".into(),
+        ),
+        (
+            "/a/rest/api/2/myself",
+            401,
+            "application/json",
+            "",
+            json!({"errorMessages":["You are not authenticated."]}).to_string(),
+        ),
+        (
+            "/b/rest/api/2/serverInfo",
+            200,
+            "text/html",
+            "",
+            "<html><body>Log in</body></html>".into(),
+        ),
+    ]);
+    let base = serve(canned).await;
+    let server = |path: &str| Server {
+        product: Product::Jira,
+        base: format!("{base}{path}"),
+        token: Some("secret-token-xyz".into()),
+    };
+    let refused = client::test(&server("/a")).await.unwrap_err();
+    assert!(refused.contains("refused the token (401)"), "{refused}");
+    assert!(refused.contains("You are not authenticated."), "{refused}");
+    let page = client::test(&server("/b")).await.unwrap_err();
+    assert!(page.contains("web page"), "{page}");
+    let missing = client::test(&server("/c")).await.unwrap_err();
+    assert!(missing.contains("404"), "{missing}");
+    assert!(!format!("{refused}{page}{missing}").contains("secret-token-xyz"));
+}
+
+#[tokio::test]
+async fn no_token_means_no_request() {
+    let server = Server {
+        product: Product::Bitbucket,
+        base: "http://127.0.0.1:9".into(),
+        token: None,
+    };
+    let error = client::test(&server).await.unwrap_err();
+    assert!(error.contains("personal access token"), "{error}");
+}
+
+#[tokio::test]
+async fn the_bitbucket_test_finds_the_tokens_user_by_the_name_the_server_gives() {
+    let props = json!({"version":"8.19.1","buildNumber":"8019001","displayName":"Bitbucket"});
+    let users = json!({"values":[
+        {"name":"jdoe2","slug":"jdoe2","id":2},
+        {"name":"JDoe","slug":"jdoe","id":1,"displayName":"Jane Doe","type":"NORMAL"}
+    ],"isLastPage":true});
+    let (canned, seen) = canned(vec![
+        (
+            "/rest/api/1.0/application-properties",
+            200,
+            "application/json",
+            "",
+            props.to_string(),
+        ),
+        (
+            "/rest/api/1.0/dashboard/pull-requests?limit=1",
+            200,
+            "application/json",
+            "X-AUSERNAME: jdoe\r\n",
+            json!({"values":[]}).to_string(),
+        ),
+        (
+            "/rest/api/1.0/users?filter=jdoe&limit=25",
+            200,
+            "application/json",
+            "",
+            users.to_string(),
+        ),
+    ]);
+    let base = serve(canned).await;
+    let server = Server {
+        product: Product::Bitbucket,
+        base,
+        token: Some("bb".into()),
+    };
+    let answer = client::test(&server).await.unwrap();
+    assert_eq!(answer["server"], props);
+    assert_eq!(answer["userName"], "jdoe");
+    assert_eq!(answer["user"], users["values"][1]);
+    assert!(seen
+        .lock()
+        .unwrap()
+        .iter()
+        .all(|(_, auth)| auth == "Bearer bb"));
+}
+
+#[tokio::test]
+async fn an_unreachable_server_is_said_in_words() {
+    // Nothing listens on a port the test just let go of.
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    let server = Server {
+        product: Product::Jira,
+        base: format!("http://127.0.0.1:{port}"),
+        token: Some("pat".into()),
+    };
+    let error = client::test(&server).await.unwrap_err();
+    assert!(
+        error.contains("refused the connection") || error.contains("Could not connect"),
+        "{error}"
+    );
+}
+
+#[test]
+fn an_issue_key_is_a_project_key_a_dash_and_a_number() {
+    for key in ["PRJ-1", "abc-42", "A_B2-1234567"] {
+        assert_eq!(super::jira::issue_key(key), Some(key), "{key}");
+    }
+    for key in [
+        "",
+        "PRJ",
+        "PRJ-",
+        "-1",
+        "1PRJ-1",
+        "PRJ-1a",
+        "PRJ-1/../x",
+        "PRJ 1-2",
+        "P-R-1/x",
+    ] {
+        assert_eq!(super::jira::issue_key(key), None, "{key}");
+    }
+}
+
+#[test]
+fn the_board_keeps_its_question_and_board_across_a_new_address() {
+    let dir = tempfile::tempdir().unwrap();
+    let (atlassian, _) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
+    assert!(atlassian
+        .update_board(&json!({"jql":"project = X"}))
+        .is_err());
+    atlassian
+        .update(Product::Jira, Some("https://jira.example.com"))
+        .unwrap();
+    let view = atlassian
+        .update_board(&json!({"jql":"  project = X  ","boardId":12}))
+        .unwrap();
+    assert_eq!(view["jira"]["jql"], "project = X");
+    assert_eq!(view["jira"]["boardId"], 12);
+    atlassian
+        .update(Product::Jira, Some("https://jira2.example.com"))
+        .unwrap();
+    let board = atlassian.board().unwrap();
+    assert_eq!(board.jql.as_deref(), Some("project = X"));
+    assert_eq!(board.board_id, Some(12));
+    // Leaving one out keeps it; null forgets it.
+    let view = atlassian.update_board(&json!({"boardId":null})).unwrap();
+    assert_eq!(view["jira"]["jql"], "project = X");
+    assert_eq!(view["jira"]["boardId"], Value::Null);
+    let view = atlassian.update_board(&json!({"jql":""})).unwrap();
+    assert_eq!(view["jira"]["jql"], Value::Null);
+    assert!(atlassian.update_board(&json!({"boardId":-1})).is_err());
+    assert!(atlassian.update_board(&json!({"boardId":"x"})).is_err());
+}
+
+#[tokio::test]
+async fn the_search_sends_the_question_as_a_query_value_and_answers_jiras_json() {
+    let page = json!({"startAt":50,"maxResults":50,"total":51,"issues":[{"key":"PRJ-1","fields":{"summary":"S","customfield_10010":"kept"}}]});
+    let (canned, _, requests) = canned_with_requests(vec![(
+        "/rest/api/2/search?jql=project+%3D+%22A+%26+B%22&startAt=50&maxResults=50",
+        200,
+        "application/json",
+        "",
+        page.to_string(),
+    )]);
+    let base = serve(canned).await;
+    let server = Server {
+        product: Product::Jira,
+        base,
+        token: Some("t".into()),
+    };
+    let answer = super::jira::search(&server, "project = \"A & B\"", 50)
+        .await
+        .unwrap();
+    assert_eq!(answer, page);
+    assert_eq!(requests.lock().unwrap()[0].0, "GET");
+}
+
+#[tokio::test]
+async fn a_transition_posts_its_id_and_jiras_refusal_is_said_in_its_words() {
+    let refusal = json!({"errorMessages":[],"errors":{"resolution":"Resolution is required."}});
+    let (canned, _, requests) = canned_with_requests(vec![
+        (
+            "POST /rest/api/2/issue/PRJ-1/transitions",
+            204,
+            "application/json",
+            "",
+            String::new(),
+        ),
+        (
+            "POST /rest/api/2/issue/PRJ-2/transitions",
+            400,
+            "application/json",
+            "",
+            refusal.to_string(),
+        ),
+    ]);
+    let base = serve(canned).await;
+    let server = Server {
+        product: Product::Jira,
+        base,
+        token: Some("t".into()),
+    };
+    super::jira::transition(&server, "PRJ-1", "31")
+        .await
+        .unwrap();
+    let error = super::jira::transition(&server, "PRJ-2", "41")
+        .await
+        .unwrap_err();
+    assert!(error.contains("answered 400"), "{error}");
+    assert!(
+        error.contains("resolution: Resolution is required."),
+        "{error}"
+    );
+    assert!(super::jira::transition(&server, "PRJ-1", "3 1")
+        .await
+        .is_err());
+    assert!(super::jira::transition(&server, "../x", "1").await.is_err());
+    let requests = requests.lock().unwrap().clone();
+    assert_eq!(requests.len(), 2, "a bad key or id sends nothing");
+    let (method, _, head, body) = &requests[0];
+    assert_eq!(method, "POST");
+    assert_eq!(
+        serde_json::from_str::<Value>(body).unwrap(),
+        json!({"transition":{"id":"31"}})
+    );
+    let head = head.to_ascii_lowercase();
+    assert!(head.contains("x-atlassian-token: no-check"), "{head}");
+    assert!(head.contains("content-type: application/json"), "{head}");
+}
+
+#[tokio::test]
+async fn boards_are_narrowed_by_name_and_a_boards_columns_come_as_they_are() {
+    let boards = json!({"values":[{"id":7,"name":"Team board","type":"scrum"}],"isLast":true});
+    let config =
+        json!({"id":7,"columnConfig":{"columns":[{"name":"To Do","statuses":[{"id":"1"}]}]}});
+    let (canned, _) = canned(vec![
+        (
+            "/rest/agile/1.0/board?startAt=0&maxResults=50&name=Team+board",
+            200,
+            "application/json",
+            "",
+            boards.to_string(),
+        ),
+        (
+            "/rest/agile/1.0/board/7/configuration",
+            200,
+            "application/json",
+            "",
+            config.to_string(),
+        ),
+    ]);
+    let base = serve(canned).await;
+    let server = Server {
+        product: Product::Jira,
+        base,
+        token: Some("t".into()),
+    };
+    assert_eq!(
+        super::jira::boards(&server, Some(" Team board "), 0)
+            .await
+            .unwrap(),
+        boards
+    );
+    assert_eq!(
+        super::jira::board_configuration(&server, 7).await.unwrap(),
+        config
+    );
+}
+
+fn bitbucket(base: String) -> Server {
+    Server {
+        product: Product::Bitbucket,
+        base,
+        token: Some("t".into()),
+    }
+}
+
+#[test]
+fn a_repository_and_a_branch_are_checked_before_they_are_sent() {
+    use super::bitbucket::{branch_name, Repo};
+    assert!(Repo::new("PRJ", "my-app.web").is_ok());
+    assert_eq!(Repo::new(" ~jdoe ", "notes").unwrap().project_key, "~jdoe");
+    for (key, slug) in [
+        ("", "a"),
+        ("P/x", "a"),
+        ("PRJ", ".."),
+        ("PRJ", "a b"),
+        ("~", "a"),
+        ("PRJ", "a?b"),
+    ] {
+        assert!(Repo::new(key, slug).is_err(), "{key} {slug}");
+    }
+    assert_eq!(
+        branch_name("refs/heads/feature/PRJ-1-x"),
+        Some("feature/PRJ-1-x")
+    );
+    assert_eq!(branch_name(" main "), Some("main"));
+    for name in [
+        "", "-x", "a..b", "a b", "a~1", "x:y", "a/", "/a", "a@{1}", "a\\b", "a.",
+    ] {
+        assert_eq!(branch_name(name), None, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn a_pull_request_is_opened_with_both_refs_in_the_same_repository() {
+    use super::bitbucket::{self, NewPullRequest, Repo};
+    let made = json!({"id":12,"title":"PRJ-1: T","state":"OPEN","links":{"self":[{"href":"https://b/pr/12"}]}});
+    let (canned, _, requests) = canned_with_requests(vec![(
+        "POST /rest/api/1.0/projects/PRJ/repos/app/pull-requests",
+        201,
+        "application/json",
+        "",
+        made.to_string(),
+    )]);
+    let server = bitbucket(serve(canned).await);
+    let repo = Repo::new("PRJ", "app").unwrap();
+    let new = NewPullRequest {
+        title: " PRJ-1: T ".into(),
+        description: "Why".into(),
+        from_branch: "feature/PRJ-1-t".into(),
+        to_branch: "refs/heads/main".into(),
+        reviewers: vec!["jdoe".into(), " ".into()],
+    };
+    assert_eq!(
+        bitbucket::create_pull_request(&server, &repo, &new)
+            .await
+            .unwrap(),
+        made
+    );
+    let same = NewPullRequest {
+        to_branch: "feature/PRJ-1-t".into(),
+        ..new.clone()
+    };
+    assert!(bitbucket::create_pull_request(&server, &repo, &same)
+        .await
+        .is_err());
+    let requests = requests.lock().unwrap().clone();
+    assert_eq!(requests.len(), 1);
+    let repository = json!({"slug":"app","project":{"key":"PRJ"}});
+    assert_eq!(
+        serde_json::from_str::<Value>(&requests[0].3).unwrap(),
+        json!({
+            "title":"PRJ-1: T",
+            "description":"Why",
+            "fromRef":{"id":"refs/heads/feature/PRJ-1-t","repository":repository},
+            "toRef":{"id":"refs/heads/main","repository":repository},
+            "reviewers":[{"user":{"name":"jdoe"}}],
+        })
+    );
+}
+
+#[tokio::test]
+async fn a_line_comment_carries_its_anchor_and_a_reply_only_its_parent() {
+    use super::bitbucket::{self, Anchor, Repo};
+    let (canned, _, requests) = canned_with_requests(vec![(
+        "POST /rest/api/1.0/projects/PRJ/repos/app/pull-requests/7/comments",
+        201,
+        "application/json",
+        "",
+        json!({"id":1}).to_string(),
+    )]);
+    let server = bitbucket(serve(canned).await);
+    let repo = Repo::new("PRJ", "app").unwrap();
+    let anchor =
+        Anchor::parse(&json!({"path":"src/a.rs","line":4,"lineType":"ADDED","fileType":"TO"}))
+            .unwrap();
+    bitbucket::comment(&server, &repo, 7, " Check this ", Some(&anchor), None)
+        .await
+        .unwrap();
+    bitbucket::comment(&server, &repo, 7, "Agreed", Some(&anchor), Some(1))
+        .await
+        .unwrap();
+    assert!(bitbucket::comment(&server, &repo, 7, "  ", None, None)
+        .await
+        .is_err());
+    assert!(bitbucket::comment(&server, &repo, 0, "x", None, None)
+        .await
+        .is_err());
+    assert!(Anchor::parse(&json!({"path":"a","line":0})).is_err());
+    assert!(Anchor::parse(&json!({"path":"a","line":1,"lineType":"NEW"})).is_err());
+    assert!(Anchor::parse(&json!({"line":1})).is_err());
+    let requests = requests.lock().unwrap().clone();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(
+        serde_json::from_str::<Value>(&requests[0].3).unwrap(),
+        json!({"text":"Check this","anchor":{"path":"src/a.rs","diffType":"EFFECTIVE","line":4,"lineType":"ADDED","fileType":"TO"}})
+    );
+    assert_eq!(
+        serde_json::from_str::<Value>(&requests[1].3).unwrap(),
+        json!({"text":"Agreed","parent":{"id":1}})
+    );
+}
+
+#[tokio::test]
+async fn a_verdict_is_put_on_the_tokens_own_participant() {
+    use super::bitbucket::{self, Repo};
+    let (canned, _, requests) = canned_with_requests(vec![
+        (
+            "/rest/api/1.0/dashboard/pull-requests?limit=1",
+            200,
+            "application/json",
+            "X-AUSERNAME: J.Doe\r\n",
+            json!({"values":[]}).to_string(),
+        ),
+        (
+            "/rest/api/1.0/users?filter=J.Doe&limit=25",
+            200,
+            "application/json",
+            "",
+            json!({"values":[{"name":"j.doe2","slug":"j.doe2"},{"name":"j.doe","slug":"j.doe"}]})
+                .to_string(),
+        ),
+        (
+            "PUT /rest/api/1.0/projects/PRJ/repos/app/pull-requests/7/participants/j.doe",
+            200,
+            "application/json",
+            "",
+            json!({"status":"NEEDS_WORK","approved":false}).to_string(),
+        ),
+    ]);
+    let server = bitbucket(serve(canned).await);
+    let repo = Repo::new("PRJ", "app").unwrap();
+    let answer = bitbucket::set_status(&server, &repo, 7, "NEEDS_WORK")
+        .await
+        .unwrap();
+    assert_eq!(answer["status"], "NEEDS_WORK");
+    assert!(bitbucket::set_status(&server, &repo, 7, "MERGED")
+        .await
+        .is_err());
+    let requests = requests.lock().unwrap().clone();
+    let put = requests.iter().find(|request| request.0 == "PUT").unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&put.3).unwrap(),
+        json!({"status":"NEEDS_WORK"})
+    );
+}
+
+#[tokio::test]
+async fn my_pull_requests_and_a_branchs_are_asked_with_their_filters() {
+    use super::bitbucket::{self, Repo};
+    let mine = json!({"values":[{"id":3}],"isLastPage":true});
+    let of_branch = json!({"values":[{"id":9,"state":"MERGED"}]});
+    let (canned, _) = canned(vec![
+        (
+            "/rest/api/1.0/dashboard/pull-requests?role=REVIEWER&state=OPEN&order=NEWEST&start=0&limit=50",
+            200,
+            "application/json",
+            "",
+            mine.to_string(),
+        ),
+        (
+            "/rest/api/1.0/projects/PRJ/repos/app/pull-requests?at=refs%2Fheads%2Ffeature%2FPRJ-1-x&direction=OUTGOING&state=ALL&order=NEWEST&limit=50",
+            200,
+            "application/json",
+            "",
+            of_branch.to_string(),
+        ),
+    ]);
+    let server = bitbucket(serve(canned).await);
+    let repo = Repo::new("PRJ", "app").unwrap();
+    assert_eq!(
+        bitbucket::dashboard(&server, "REVIEWER", 0).await.unwrap(),
+        mine
+    );
+    assert!(bitbucket::dashboard(&server, "OWNER", 0).await.is_err());
+    assert_eq!(
+        bitbucket::branch_pull_requests(&server, &repo, "feature/PRJ-1-x")
+            .await
+            .unwrap(),
+        of_branch
+    );
+}
+
+#[test]
+fn a_branch_is_suggested_from_the_key_and_the_summary() {
+    use super::jira::{branch_for, slug};
+    assert_eq!(
+        branch_for("PRJ-12", "Login page: fix the Çağrı ışığı!"),
+        "feature/PRJ-12-login-page-fix-the-cagri-isigi"
+    );
+    assert_eq!(branch_for("PRJ-1", "  ---  "), "feature/PRJ-1");
+    assert_eq!(branch_for("PRJ-1", "日本語"), "feature/PRJ-1");
+    let long = slug("one two three four five six seven eight nine ten eleven twelve");
+    assert_eq!(long, "one-two-three-four-five-six-seven-eight");
+    assert_eq!(
+        slug("abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz").len(),
+        40
+    );
+    assert!(super::bitbucket::branch_name(&branch_for("PRJ-12", "Şifre sıfırlama")).is_some());
+}
+
+#[test]
+fn a_chat_from_an_issue_starts_with_the_issues_own_words() {
+    use super::jira::{acceptance_criteria, work_prompt};
+    let issue = json!({
+        "key": "PRJ-12",
+        "names": {"customfield_10010": "Acceptance Criteria", "customfield_10011": "Sprint"},
+        "fields": {
+            "summary": "Reset a password",
+            "issuetype": {"name": "Story"},
+            "priority": {"name": "High"},
+            "status": {"name": "To Do"},
+            "description": "h2. Why\nUsers forget.",
+            "customfield_10010": "* A mail is sent\n* The link expires",
+            "customfield_10011": "Sprint 4",
+        }
+    });
+    assert_eq!(
+        acceptance_criteria(&issue).as_deref(),
+        Some("* A mail is sent\n* The link expires")
+    );
+    let prompt = work_prompt(
+        "https://jira.example.com/",
+        &issue,
+        Some("feature/PRJ-12-reset-a-password"),
+    );
+    assert_eq!(
+        prompt,
+        "Work on Jira issue PRJ-12: Reset a password\nhttps://jira.example.com/browse/PRJ-12\nType: Story · Priority: High · Status: To Do\nBranch: feature/PRJ-12-reset-a-password\n\nDescription:\nh2. Why\nUsers forget.\n\nAcceptance criteria:\n* A mail is sent\n* The link expires\n"
+    );
+    let bare = json!({"key":"PRJ-1","fields":{"summary":"S","description":null}});
+    assert_eq!(acceptance_criteria(&bare), None);
+    assert_eq!(
+        work_prompt("https://j", &bare, None),
+        "Work on Jira issue PRJ-1: S\nhttps://j/browse/PRJ-1\n\nThe issue has no description.\n"
+    );
+}
+
+#[test]
+fn started_work_is_kept_per_issue_and_a_pull_request_stays_with_its_branch() {
+    use super::work::Work;
+    let dir = tempfile::tempdir().unwrap();
+    let work = Work::at(&dir.path().join("atlassian-work.json"));
+    assert_eq!(work.view(), json!({"issues":{},"notice":null}));
+    work.start(
+        "PRJ-1",
+        "D:/code/app",
+        Some("feature/PRJ-1-x"),
+        "2026-11-11T09:00:00Z",
+    )
+    .unwrap();
+    work.set_pull_request("PRJ-1", json!({"projectKey":"PRJ","slug":"app","id":7}))
+        .unwrap();
+    work.set_pull_request("PRJ-9", json!({"id":1})).unwrap();
+    // Started again on the same branch: the pull request is still its.
+    let again = work
+        .start(
+            "PRJ-1",
+            "D:/code/app",
+            Some("feature/PRJ-1-x"),
+            "2026-11-12T09:00:00Z",
+        )
+        .unwrap();
+    assert_eq!(again["pullRequest"]["id"], 7);
+    // Another branch starts afresh.
+    let other = work
+        .start(
+            "PRJ-1",
+            "D:/code/app",
+            Some("feature/PRJ-1-y"),
+            "2026-11-13T09:00:00Z",
+        )
+        .unwrap();
+    assert!(other.get("pullRequest").is_none());
+    assert_eq!(work.of("PRJ-1").unwrap()["branch"], "feature/PRJ-1-y");
+    assert!(work.of("PRJ-9").is_none());
+    work.forget("PRJ-1").unwrap();
+    assert_eq!(work.view()["issues"], json!({}));
+}
+
+#[test]
+fn unreadable_started_work_is_a_notice_and_its_bytes_are_kept_on_the_next_save() {
+    use super::work::Work;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("atlassian-work.json");
+    std::fs::write(&path, b"{ not json").unwrap();
+    let work = Work::at(&path);
+    let view = work.view();
+    assert_eq!(view["issues"], json!({}));
+    assert!(view["notice"]
+        .as_str()
+        .unwrap()
+        .contains("could not be read"));
+    assert_eq!(std::fs::read(&path).unwrap(), b"{ not json");
+    work.start("PRJ-1", "/p", None, "2026-11-11T09:00:00Z")
+        .unwrap();
+    assert_eq!(
+        std::fs::read(dir.path().join("atlassian-work.json.bad")).unwrap(),
+        b"{ not json"
+    );
+    assert_eq!(work.view()["notice"], Value::Null);
+    assert!(work.of("PRJ-1").unwrap().get("branch").is_none());
+}
+
+fn sample_diff() -> Value {
+    json!({"diffs":[
+        {
+            "source":{"toString":"src/a.rs"},
+            "destination":{"toString":"src/a.rs"},
+            "hunks":[{"sourceLine":1,"sourceSpan":3,"destinationLine":1,"destinationSpan":3,"segments":[
+                {"type":"CONTEXT","lines":[{"source":1,"destination":1,"line":"fn main() {"}]},
+                {"type":"REMOVED","lines":[{"source":2,"destination":2,"line":"    old();"}]},
+                {"type":"ADDED","lines":[{"source":3,"destination":2,"line":"    new();"}]},
+                {"type":"CONTEXT","lines":[{"source":3,"destination":3,"line":"}"}]},
+            ]}],
+        },
+        {"source":{"toString":"gone.txt"},"destination":null,"hunks":[{"sourceLine":1,"sourceSpan":1,"destinationLine":0,"destinationSpan":0,"segments":[
+            {"type":"REMOVED","lines":[{"source":1,"destination":0,"line":"bye"}]},
+        ]}]},
+    ]})
+}
+
+#[test]
+fn a_diff_is_shown_to_the_reviewer_with_the_numbers_comments_anchor_at() {
+    assert_eq!(
+        super::bitbucket::diff_text(&sample_diff()),
+        "=== src/a.rs\n@@ -1,3 +1,3 @@\n      1 | fn main() {\n-     2 |     old();\n+     2 |     new();\n      3 | }\n=== gone.txt\n@@ -1,1 +0,0 @@\n-     1 | bye\n"
+    );
+}
+
+#[test]
+fn a_reviewers_reply_becomes_drafts_whose_anchors_the_diff_has() {
+    let reply = "Here is my review:\n```json\n{\"summary\":\" Looks fine. \",\"comments\":[\
+        {\"path\":\"src/a.rs\",\"line\":2,\"lineType\":\"ADDED\",\"severity\":\"bug\",\"text\":\"new() can fail\"},\
+        {\"path\":\"src/a.rs\",\"line\":2,\"lineType\":\"REMOVED\",\"text\":\"why removed?\"},\
+        {\"path\":\"src/a.rs\",\"line\":3,\"lineType\":\"ADDED\",\"text\":\"wrong type, right line\"},\
+        {\"path\":\"src/a.rs\",\"line\":40,\"text\":\"not in the diff\"},\
+        {\"path\":\"other.rs\",\"line\":1,\"text\":\"not a file of the diff\"},\
+        {\"text\":\"  \"},\
+        {\"text\":\"overall\"}]}\n```";
+    let drafts = super::bitbucket::review_drafts(reply, &sample_diff()).unwrap();
+    assert_eq!(drafts["summary"], "Looks fine.");
+    assert_eq!(
+        drafts["drafts"],
+        json!([
+            {"text":"new() can fail","severity":"bug","anchor":{"path":"src/a.rs","line":2,"lineType":"ADDED","fileType":"TO"}},
+            {"text":"why removed?","anchor":{"path":"src/a.rs","line":2,"lineType":"REMOVED","fileType":"FROM"}},
+            {"text":"wrong type, right line","anchor":{"path":"src/a.rs","line":3,"lineType":"CONTEXT","fileType":"TO"}},
+            {"text":"not in the diff","anchor":{"path":"src/a.rs"}},
+            {"text":"other.rs: not a file of the diff"},
+            {"text":"overall"},
+        ])
+    );
+    assert!(super::bitbucket::review_drafts("no json here", &sample_diff()).is_err());
+    assert!(super::bitbucket::review_drafts("{ broken", &sample_diff()).is_err());
+    // A draft's anchor is one the comment request accepts as it is.
+    let anchor = super::bitbucket::Anchor::parse(&drafts["drafts"][1]["anchor"]).unwrap();
+    assert_eq!(anchor.file_type.as_deref(), Some("FROM"));
+}
+
+fn names(definitions: &[Value]) -> Vec<String> {
+    definitions
+        .iter()
+        .map(|tool| tool["function"]["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn the_agent_gets_the_tools_of_the_products_that_are_connected() {
+    use super::agent_tools::{definitions, is_tool};
+    let dir = tempfile::tempdir().unwrap();
+    let (atlassian, _) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
+    assert!(definitions(&atlassian).is_empty());
+    atlassian
+        .update(Product::Jira, Some("https://jira.example.com"))
+        .unwrap();
+    // An address with no token offers nothing: the tool could only fail.
+    assert!(definitions(&atlassian).is_empty());
+    atlassian
+        .set_token(Product::Jira, Some("secret-token-xyz"))
+        .unwrap();
+    let jira = definitions(&atlassian);
+    assert_eq!(
+        names(&jira),
+        [
+            "jira_search",
+            "jira_issue",
+            "jira_worklogs",
+            "jira_propose_worklog"
+        ]
+    );
+    assert!(!json!(jira).to_string().contains("secret-token-xyz"));
+    atlassian
+        .update(Product::Bitbucket, Some("https://bitbucket.example.com"))
+        .unwrap();
+    atlassian.set_token(Product::Bitbucket, Some("t")).unwrap();
+    let both = names(&definitions(&atlassian));
+    assert_eq!(both.len(), 6);
+    assert!(both.iter().all(|name| is_tool(name)));
+    assert!(!is_tool("read_file"));
+    assert!(super::agent_tools::test_date("2026-11-30"));
+    for bad in ["2026-13-01", "2026-1-1", "20261101", "2026-11-00", "x"] {
+        assert!(!super::agent_tools::test_date(bad), "{bad}");
+    }
+    assert_eq!(
+        super::agent_tools::test_time_spent(" 1h  30m ").as_deref(),
+        Some("1h 30m")
+    );
+    for bad in ["", "2", "h", "0h", "2 hours", "1h; rm", "1h 2m 3d 4w 5h"] {
+        assert_eq!(super::agent_tools::test_time_spent(bad), None, "{bad}");
+    }
+}
+
+#[tokio::test]
+async fn the_users_worklogs_are_summed_by_day_and_a_proposal_only_waits() {
+    use super::agent_tools::run;
+    use super::work::Work;
+    let search = json!({"total":2,"issues":[{"key":"PRJ-1","fields":{"summary":"One"}},{"key":"PRJ-2","fields":{"summary":"Two"}}]});
+    let logs_one = json!({"worklogs":[
+        {"author":{"name":"jdoe"},"started":"2026-11-03T09:00:00.000+0300","timeSpentSeconds":7200,"timeSpent":"2h","comment":"a"},
+        {"author":{"name":"other"},"started":"2026-11-03T09:00:00.000+0300","timeSpentSeconds":3600},
+        {"author":{"name":"jdoe"},"started":"2026-10-31T09:00:00.000+0300","timeSpentSeconds":3600},
+    ]});
+    let logs_two = json!({"worklogs":[
+        {"author":{"name":"jdoe"},"started":"2026-11-03T14:00:00.000+0300","timeSpentSeconds":1800},
+        {"author":{"name":"jdoe"},"started":"2026-11-04T10:00:00.000+0300","timeSpentSeconds":3600},
+    ]});
+    let (canned, _, requests) = canned_with_requests(vec![
+        ("/rest/api/2/myself", 200, "application/json", "", json!({"name":"jdoe","displayName":"Jane Doe"}).to_string()),
+        (
+            "/rest/api/2/search?jql=worklogAuthor+%3D+currentUser%28%29+AND+worklogDate+%3E%3D+%222026-11-01%22+AND+worklogDate+%3C%3D+%222026-11-30%22&fields=summary&maxResults=50",
+            200,
+            "application/json",
+            "",
+            search.to_string(),
+        ),
+        ("/rest/api/2/issue/PRJ-1/worklog", 200, "application/json", "", logs_one.to_string()),
+        ("/rest/api/2/issue/PRJ-2/worklog", 200, "application/json", "", logs_two.to_string()),
+        ("POST /rest/api/2/issue/PRJ-1/worklog", 201, "application/json", "", json!({"id":"10"}).to_string()),
+    ]);
+    let base = serve(canned).await;
+    let dir = tempfile::tempdir().unwrap();
+    let (atlassian, _) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
+    atlassian.update(Product::Jira, Some(&base)).unwrap();
+    atlassian.set_token(Product::Jira, Some("t")).unwrap();
+    let work = Work::at(&dir.path().join("atlassian-work.json"));
+
+    let answer = run(
+        &atlassian,
+        &work,
+        "jira_worklogs",
+        &json!({"from":"2026-11-01","to":"2026-11-30"}),
+        "s1",
+    )
+    .await
+    .unwrap();
+    assert_eq!(answer["days"], json!({"2026-11-03":9000,"2026-11-04":3600}));
+    assert_eq!(answer["entries"].as_array().unwrap().len(), 3);
+    assert_eq!(answer["user"], "Jane Doe");
+
+    // A proposal writes nothing to Jira: it waits in the app.
+    let before = requests.lock().unwrap().len();
+    let proposed = run(
+        &atlassian,
+        &work,
+        "jira_propose_worklog",
+        &json!({"key":"PRJ-1","timeSpent":"2h","date":"2026-11-05","comment":" Review "}),
+        "s1",
+    )
+    .await
+    .unwrap();
+    assert_eq!(proposed["status"], "proposed");
+    assert_eq!(requests.lock().unwrap().len(), before);
+    let drafts = work.worklog_drafts();
+    assert_eq!(drafts.len(), 1);
+    assert_eq!(drafts[0]["key"], "PRJ-1");
+    assert_eq!(drafts[0]["comment"], "Review");
+    assert_eq!(drafts[0]["sessionId"], "s1");
+
+    for (name, args) in [
+        (
+            "jira_worklogs",
+            json!({"from":"2026-11-30","to":"2026-11-01"}),
+        ),
+        (
+            "jira_propose_worklog",
+            json!({"key":"PRJ-1","timeSpent":"lots","date":"2026-11-05"}),
+        ),
+        (
+            "jira_propose_worklog",
+            json!({"key":"../x","timeSpent":"1h","date":"2026-11-05"}),
+        ),
+        ("jira_issue", json!({"key":"PRJ-1","expand":"all"})),
+        ("bitbucket_pull_requests", json!({"role":"AUTHOR"})),
+        ("run_command", json!({})),
+    ] {
+        assert!(
+            run(&atlassian, &work, name, &args, "s1").await.is_err(),
+            "{name} {args}"
+        );
+    }
+
+    // The user's yes is what writes: the worklog goes to Jira as it was proposed.
+    let server = atlassian.server(Product::Jira).unwrap();
+    super::jira::add_worklog(&server, "PRJ-1", "2h", "2026-11-05", "Review")
+        .await
+        .unwrap();
+    let requests = requests.lock().unwrap().clone();
+    let post = requests.iter().find(|request| request.0 == "POST").unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&post.3).unwrap(),
+        json!({"timeSpent":"2h","started":"2026-11-05T12:00:00.000+0000","comment":"Review"})
+    );
+    let id = drafts[0]["id"].as_str().unwrap();
+    work.remove_worklog_draft(id).unwrap();
+    assert!(work.worklog_drafts().is_empty());
+    assert!(work.worklog_draft(id).is_none());
+}

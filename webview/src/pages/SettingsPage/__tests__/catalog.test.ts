@@ -26,7 +26,7 @@ describe('settings catalog', () => {
   it('has the categories in order, each on its own route', () => {
     expect(SETTINGS_CATEGORIES.map((c) => c.id)).toEqual([
       'model', 'chat', 'permissions', 'commands', 'plugins', 'mcp', 'shortcuts',
-      'appearance', 'editor', 'usage', 'about',
+      'appearance', 'editor', 'integrations', 'usage', 'about',
     ]);
     const routes = SETTINGS_CATEGORIES.map((c) => c.route);
     expect(new Set(routes).size).toBe(routes.length);

@@ -15,6 +15,7 @@ import {
   PuzzlePieceIcon,
   KeyIcon,
   ChartBarIcon,
+  LinkIcon,
 } from '@heroicons/react/24/outline';
 import type { ComponentType, SVGProps } from 'react';
 // Imported from the parameter module rather than WorkingDirContext: that
@@ -43,6 +44,7 @@ export enum IconName {
   PUZZLE_PIECE = 'PuzzlePieceIcon',
   KEY = 'KeyIcon',
   CHART_BAR = 'ChartBarIcon',
+  LINK = 'LinkIcon',
 }
 
 /**
@@ -69,6 +71,11 @@ export enum Route {
   AGENT = 'agents/:agent_name',
   SKILLS = 'skills',
   SKILL = 'skills/:skill_name',
+  // The Jira board: the user's issues in columns. Global like the teams, so it
+  // opens with no project.
+  BOARD = 'board',
+  // The scheduled tasks: prompts that run on a timer, each in a chat of its own. Global too.
+  SCHEDULED_TASKS = 'scheduled',
   SETTINGS = 'settings',
   // Where every "open settings" entry point lands (the shortcut, the user menu,
   // the palette): the first category. Not a category of its own.
@@ -83,6 +90,7 @@ export enum Route {
   SETTINGS_SHORTCUTS = 'settings/shortcuts',
   SETTINGS_APPEARANCE = 'settings/appearance',
   SETTINGS_EDITOR = 'settings/editor',
+  SETTINGS_INTEGRATIONS = 'settings/integrations',
   SETTINGS_USAGE = 'settings/usage',
   SETTINGS_ABOUT = 'settings/about',
   // Retired category routes. A window restored from desktop-state.json can
@@ -176,6 +184,16 @@ export const ROUTE_META: Record<Route, RouteMeta> = {
     label: 'Skill',
     icon: null,
   },
+  [Route.BOARD]: {
+    path: '/board',
+    label: 'Board',
+    icon: null,
+  },
+  [Route.SCHEDULED_TASKS]: {
+    path: '/scheduled',
+    label: 'Scheduled tasks',
+    icon: null,
+  },
   [Route.SWITCH_ACCOUNT]: {
     path: '/switch-account',
     label: 'Switch account',
@@ -226,6 +244,11 @@ export const ROUTE_META: Record<Route, RouteMeta> = {
     path: '/settings/shortcuts',
     label: 'Keyboard shortcuts',
     icon: IconName.KEY,
+  },
+  [Route.SETTINGS_INTEGRATIONS]: {
+    path: '/settings/integrations',
+    label: 'Integrations',
+    icon: IconName.LINK,
   },
   [Route.SETTINGS_USAGE]: {
     path: '/settings/usage',
@@ -294,6 +317,7 @@ export const ICON_COMPONENTS: Record<IconName, ComponentType<SVGProps<SVGSVGElem
   [IconName.PUZZLE_PIECE]: PuzzlePieceIcon,
   [IconName.KEY]: KeyIcon,
   [IconName.CHART_BAR]: ChartBarIcon,
+  [IconName.LINK]: LinkIcon,
 };
 
 /**
@@ -524,6 +548,14 @@ export function fallbackFromSearch(search: string): string | null {
  */
 export function isSettingsRoute(route: Route): boolean {
   return route.startsWith('settings');
+}
+
+/**
+ * Whether this is the Jira board or the scheduled tasks: a page that belongs to no project and
+ * draws its own header, like settings.
+ */
+export function isBoardRoute(route: Route): boolean {
+  return route === Route.BOARD || route === Route.SCHEDULED_TASKS;
 }
 
 /**

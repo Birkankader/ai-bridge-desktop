@@ -67,7 +67,7 @@ import { useEngineCapabilities } from '@/hooks/useEngineCapabilities';
 import { useCliConfig } from '@/contexts/CliConfigContext';
 import { Tooltip } from '@/components/Tooltip';
 import { draftKeyOf } from '@/utils/chatDraft';
-import { INSERT_INTO_COMPOSER_EVENT, PENDING_COMPOSER_TEXT_EVENT, PENDING_TEAM_EVENT, SET_COMPOSER_DRAFT_EVENT, appendToDraft, prependToDraft, takePendingComposerText, takePendingTeam, type InsertIntoComposerDetail, type SetComposerDraftDetail } from './composerEvents';
+import { INSERT_INTO_COMPOSER_EVENT, PENDING_COMPOSER_TEXT_EVENT, PENDING_TEAM_EVENT, SET_COMPOSER_DRAFT_EVENT, appendToDraft, pendingComposerTextIsForAnyAgent, prependToDraft, takePendingComposerText, takePendingTeam, type InsertIntoComposerDetail, type SetComposerDraftDetail } from './composerEvents';
 import { markStartup } from '@/performance/startupDiagnostics';
 import { OPEN_COMPOSER_PANEL_EVENT, takeComposerPanelRequest } from './composerPanelRequest';
 
@@ -491,7 +491,8 @@ export const ChatInput = memo(function ChatInput() {
   // built-in chat, like a picked team, and is put first in its draft with the caret after it, so
   // the next Enter goes through the command. Nothing is sent.
   useEffect(() => {
-    if (harness !== 'native' || currentSessionId !== null || loadedDraftKey !== newChatDraftKey) return;
+    if (currentSessionId !== null || loadedDraftKey !== newChatDraftKey) return;
+    if (harness !== 'native' && !pendingComposerTextIsForAnyAgent()) return;
     const text = takePendingComposerText();
     if (text === null) return;
     putDraft(prependToDraft(valueRef.current, text), text.length);

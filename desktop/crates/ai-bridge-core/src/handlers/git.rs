@@ -899,9 +899,206 @@ pub(super) async fn write_commit_message(ctx: Ctx, request: Envelope) -> Handler
     Ok(())
 }
 
+// --- for the Jira and Bitbucket board ------------------------------------------------------------
+//
+// The board starts work on an issue (a branch), opens a pull request (what the branch holds and
+// whether it was pushed) and asks the model for a description or a review. These are the Git
+// panel's own two kinds of process, shared: what is read goes through the safe git, what the user
+// clicked runs as the user's own git.
+
+/// Whether `git` is on PATH.
+pub(super) fn git_installed() -> bool {
+    installed(GIT)
+}
+
+/// One read-only git command through the safe git, its output as text.
+pub(super) async fn read_text(root: &str, args: &[&str]) -> Result<String, String> {
+    let git = SafeGit::new();
+    let blanks = git
+        .blanked_filters(root)
+        .await
+        .map_err(|refused| refused.to_string())?;
+    match git.exec(root, &blanks, args, DIFF).await {
+        Ok(done) => Ok(done.stdout),
+        // A long diff is still worth its start.
+        Err(GitError::Failed(error)) if matches!(error.kind, CommandErrorKind::OutputTooLarge) => {
+            Ok(error.stdout)
+        }
+        Err(error) => Err(git_words(&error)),
+    }
+}
+
+/// The branch the folder is on; `None` on a detached HEAD or outside a repository.
+pub(super) async fn current_branch(root: &str) -> Option<String> {
+    let text = read_text(root, &["symbolic-ref", "-q", "--short", "HEAD"])
+        .await
+        .ok()?;
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
+/// Whether the repository has a local branch of this name.
+pub(super) async fn branch_exists(root: &str, branch: &str) -> bool {
+    read_text(
+        root,
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("refs/heads/{branch}"),
+        ],
+    )
+    .await
+    .is_ok()
+}
+
+/// The user's own `git switch`: onto a branch that exists, or `-c` a new one from where the folder
+/// is. Changes that are not committed come along, as `git switch` does; nothing is discarded, and
+/// a switch git refuses is refused in git's words.
+pub(super) async fn switch_branch(
+    root: &str,
+    branch: &str,
+    create: bool,
+) -> Result<String, String> {
+    let mut args = vec!["switch".to_owned()];
+    if create {
+        args.push("-c".to_owned());
+    }
+    args.push(branch.to_owned());
+    match user_command(GIT, root, args, INDEX_ACTION).exec().await {
+        Ok(done) => Ok(output_of(&done.stdout, &done.stderr)),
+        Err(error) => Err(words(&error)),
+    }
+}
+
+/// The branch, its upstream and how many commits it is ahead of it, from `git status`.
+pub(super) async fn branch_state(
+    root: &str,
+) -> Result<(Option<String>, Option<String>, u64), String> {
+    let status = read_status(&SafeGit::new(), root)
+        .await
+        .map_err(|error| git_words(&error))?;
+    Ok((status.branch, status.upstream, status.ahead))
+}
+
+/// One command of the user's own git that the user asked for by a click on the board (a fetch,
+/// a checkout of a pull request's branch for a review), with their config and credentials.
+pub(super) async fn user_git(root: &str, args: Vec<String>) -> Result<String, String> {
+    match user_command(GIT, root, args, USER_ACTION).exec().await {
+        Ok(done) => Ok(output_of(&done.stdout, &done.stderr)),
+        Err(error) => Err(words(&error)),
+    }
+}
+
+/// [`bounded`], for the board's own requests.
+pub(super) fn bounded_text(text: &str, limit: usize) -> String {
+    bounded(text, limit)
+}
+
+/// One model request with no tools, a bound on the reply and no retry: the profile's side model
+/// when it has one, else (or when that fails) its own model. Nothing is written to a chat's journal.
+pub(super) async fn ask_model(
+    profile: &crate::native::config::Profile,
+    system: &str,
+    context: String,
+    max_tokens: u64,
+    timeout: Duration,
+) -> Result<String, String> {
+    async fn once(
+        profile: &crate::native::config::Profile,
+        system: &str,
+        context: String,
+        max_tokens: u64,
+        timeout: Duration,
+    ) -> Result<String, String> {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let request = crate::native::provider::sampling(
+            profile,
+            vec![
+                json!({"role":"system","content":system}),
+                json!({"role":"user","content":context}),
+            ],
+            max_tokens,
+            cancel.clone(),
+            |_, _| Ok(()),
+        );
+        let answer = match tokio::time::timeout(timeout, request).await {
+            Ok(answer) => answer?,
+            Err(_) => {
+                cancel.store(true, Ordering::SeqCst);
+                return Err("The provider did not answer in time.".to_owned());
+            }
+        };
+        let text = answer["content"].as_str().unwrap_or("").trim().to_owned();
+        if text.is_empty() {
+            return Err("The provider answered with no text.".to_owned());
+        }
+        Ok(text)
+    }
+    if !profile.has_side_model() {
+        return once(profile, system, context, max_tokens, timeout).await;
+    }
+    match once(
+        &profile.for_side_request(),
+        system,
+        context.clone(),
+        max_tokens,
+        timeout,
+    )
+    .await
+    {
+        Ok(text) => Ok(text),
+        Err(error) => {
+            tracing::info!(%error, "the side model did not answer the board's request");
+            once(profile, system, context, max_tokens, timeout).await
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn the_board_switches_onto_a_new_branch_and_back_without_losing_a_change() {
+        let folder = repository().await;
+        let root = folder.path().to_str().unwrap();
+        std::fs::write(folder.path().join("a.txt"), "one\n").unwrap();
+        user_git(root, vec!["add".into(), "a.txt".into()])
+            .await
+            .unwrap();
+        user_git(
+            root,
+            vec!["commit".into(), "-q".into(), "-m".into(), "first".into()],
+        )
+        .await
+        .unwrap();
+        assert_eq!(current_branch(root).await.as_deref(), Some("main"));
+        assert!(!branch_exists(root, "feature/PRJ-1-x").await);
+        // A change that is not committed comes along, as `git switch -c` does.
+        std::fs::write(folder.path().join("a.txt"), "two\n").unwrap();
+        switch_branch(root, "feature/PRJ-1-x", true).await.unwrap();
+        assert_eq!(
+            current_branch(root).await.as_deref(),
+            Some("feature/PRJ-1-x")
+        );
+        assert!(branch_exists(root, "feature/PRJ-1-x").await);
+        assert_eq!(
+            std::fs::read_to_string(folder.path().join("a.txt")).unwrap(),
+            "two\n"
+        );
+        // Making it twice is git's refusal, in git's words.
+        let again = switch_branch(root, "feature/PRJ-1-x", true)
+            .await
+            .unwrap_err();
+        assert!(again.contains("already exists"), "{again}");
+        switch_branch(root, "main", false).await.unwrap();
+        let (branch, upstream, ahead) = branch_state(root).await.unwrap();
+        assert_eq!(
+            (branch.as_deref(), upstream, ahead),
+            (Some("main"), None, 0)
+        );
+    }
 
     /// A repository of its own in a temporary folder, with an identity so `git commit` can run.
     async fn repository() -> tempfile::TempDir {

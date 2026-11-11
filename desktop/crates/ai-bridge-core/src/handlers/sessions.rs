@@ -807,7 +807,9 @@ async fn answer_mark_change(ctx: &Ctx, request: &Envelope, ok: bool) {
     ctx.ack(request, payload);
 }
 
-/// `SET_SESSION_PINNED { sessionId, pinned }`: a pinned chat stays on top of its environment.
+/// `SET_SESSION_PINNED { sessionId, pinned, place? }`: a pinned chat is listed above the
+/// environments. `place` (`{ workingDir, title?, workspace? }`) says where the chat is, so the rail
+/// can list it without loading its environment.
 pub(super) async fn set_session_pinned(ctx: Ctx, request: Envelope) -> HandlerResult {
     let Some(session_id) = request.payload_non_empty_str("sessionId") else {
         error_ack(&ctx, &request, "Missing sessionId");
@@ -816,7 +818,7 @@ pub(super) async fn set_session_pinned(ctx: Ctx, request: Envelope) -> HandlerRe
     let pinned = request.payload_bool("pinned") == Some(true);
     let file = ctx.services.paths.projects_file();
     let ok = ProjectsStore::new(&file)
-        .set_session_pinned(session_id, pinned)
+        .set_session_pinned_at(session_id, pinned, request.payload_value("place"))
         .await;
     answer_mark_change(&ctx, &request, ok).await;
     Ok(())

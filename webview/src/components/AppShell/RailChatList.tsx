@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from 'react';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import type { SessionMetaDto } from '@/dto';
 import { i18n, useTranslation } from '@/i18n';
 import type { ChildSessionRow } from '@/shared';
@@ -6,7 +6,7 @@ import { RailChildRow } from './RailChildRow';
 import { RailSessionRow, type RailSessionStatus } from './RailSessionRow';
 import { useChildSessions } from './useChildSessions';
 import { applyRailView, DEFAULT_RAIL_VIEW, type RailView } from './railView';
-import type { SessionMarks } from './useSessionMarks';
+import type { PinPlace, SessionMarks } from './useSessionMarks';
 
 /** How many chats an opened environment shows before "Show more". */
 export const CHATS_SHOWN = 8;
@@ -43,6 +43,11 @@ interface Props {
   view?: RailView;
   /** The rail search has text: archived chats are listed too. */
   searching?: boolean;
+  /**
+   * Where a chat of this list is. With it, a pinned chat is listed in the rail's Pinned group
+   * above the environments and left out here, and pinning tells the core the chat's place.
+   */
+  placeOf?: (session: SessionMetaDto) => PinPlace | null;
   /** The chats this list's chats started, nested under them. Left out, a list shows none. */
   children?: {
     /** The folder a chat of this list lives in. */
@@ -110,10 +115,32 @@ function RailSessionGroup({ row, children, currentSessionId, tabStopId, statusOf
  */
 export function RailChatList(props: Props) {
   const {
-    sessions, limit = CHATS_SHOWN, onLimitChange, hasMore, onLoadMore, currentSessionId, tabStopId, statusOf,
-    originLabelOf, agentLabelOf, onFocusRow, onSelect, onOpenInNewWindow, onRename, onDelete, empty, marks, view = DEFAULT_RAIL_VIEW, searching = false, children,
+    sessions: allSessions, limit = CHATS_SHOWN, onLimitChange, hasMore, onLoadMore, currentSessionId, tabStopId, statusOf,
+    originLabelOf, agentLabelOf, onFocusRow, onSelect, onOpenInNewWindow, onRename, onDelete, empty, marks, view = DEFAULT_RAIL_VIEW, searching = false, children, placeOf,
   } = props;
   const { t } = useTranslation('shell');
+
+  // The rail learns where a pinned chat is from the list that holds it: a chat pinned by an older
+  // release has no place yet, and a renamed chat has an old title. Told once per difference.
+  const told = useRef(new Set<string>());
+  useEffect(() => {
+    if (!marks || !placeOf) return;
+    for (const session of allSessions) {
+      if (!marks.pinned.has(session.id)) continue;
+      const place = placeOf(session);
+      const known = marks.places?.get(session.id);
+      if (!place || (known?.workingDir === place.workingDir && known?.title === place.title && known?.workspace === place.workspace)) continue;
+      // The same place is never sent twice from one list, whatever the core makes of it.
+      const key = `${session.id}\n${place.workingDir}\n${place.title ?? ''}\n${place.workspace ?? ''}`;
+      if (told.current.has(key)) continue;
+      told.current.add(key);
+      marks.setPinned(session.id, true, place);
+    }
+  }, [allSessions, marks, placeOf]);
+
+  // A pinned chat whose place is known is in the Pinned group at the top of the rail, not here.
+  const hoisted = (session: SessionMetaDto) => Boolean(marks && placeOf && marks.pinned.has(session.id) && marks.places?.has(session.id));
+  const sessions = placeOf ? allSessions.filter(session => !hoisted(session)) : allSessions;
 
   // The open chat, the parent of an open child and a chat at work stay listed whatever the view:
   // a window never loses its own chat, an archived one included.
@@ -168,7 +195,12 @@ export function RailChatList(props: Props) {
           ...(marks ? {
             pinned: marks.pinned.has(session.id),
             unread: marks.isUnread(session.id, session.updatedAt),
-            onTogglePin: () => marks.setPinned(session.id, !marks.pinned.has(session.id)),
+            onTogglePin: () => {
+              const next = !marks.pinned.has(session.id);
+              const place = next ? placeOf?.(session) : null;
+              if (place) marks.setPinned(session.id, next, place);
+              else marks.setPinned(session.id, next);
+            },
             archived: marks.archived.has(session.id),
             onToggleArchive: () => archive(session),
           } : {}),

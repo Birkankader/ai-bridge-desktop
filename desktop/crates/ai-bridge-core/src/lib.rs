@@ -33,6 +33,7 @@ pub mod account_watch;
 pub mod annotations;
 pub mod app_update;
 pub mod apps;
+pub mod atlassian;
 pub mod background;
 pub mod chat;
 pub mod cli;

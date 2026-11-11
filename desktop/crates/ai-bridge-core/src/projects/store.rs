@@ -165,6 +165,44 @@ pub struct SessionMarks {
     /// The chats the user archived, and when. Only the session rail leaves them out; nothing in the
     /// chat itself changes.
     pub archived_sessions: Map<String, Value>,
+    /// Where each pinned chat is and what it was called when it was pinned
+    /// (`{ workingDir, title?, workspace? }`), so the rail can list pinned chats together, above the
+    /// environments, without loading every environment. Only for chats that are pinned now.
+    #[serde(skip_serializing_if = "Map::is_empty")]
+    pub pinned_session_places: Map<String, Value>,
+}
+
+const PLACE_TEXT_LIMIT: usize = 4096;
+
+/// A pinned chat's place as the rail sent it, with only the fields the rail reads: a folder, and
+/// optionally a title and a workspace id. `None` when there is no usable folder.
+pub fn normalize_pin_place(value: &Value) -> Option<Value> {
+    let text = |key: &str| {
+        value
+            .get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|text| !text.is_empty() && text.len() <= PLACE_TEXT_LIMIT)
+    };
+    let mut place = Map::new();
+    place.insert("workingDir".into(), text("workingDir")?.into());
+    for key in ["title", "workspace"] {
+        if let Some(found) = text(key) {
+            place.insert(key.into(), found.into());
+        }
+    }
+    Some(Value::Object(place))
+}
+
+/// The stored places of the chats that are pinned now.
+fn normalize_pin_places(value: Option<&Value>, pinned: &[String]) -> Map<String, Value> {
+    let Some(Value::Object(places)) = value else {
+        return Map::new();
+    };
+    pinned
+        .iter()
+        .filter_map(|id| Some((id.clone(), normalize_pin_place(places.get(id)?)?)))
+        .collect()
 }
 
 /// Drop what is not a usable id, and collapse duplicates.
@@ -199,8 +237,13 @@ fn normalize_archived_sessions(value: Option<&Value>) -> Map<String, Value> {
 }
 
 fn session_marks_of(file: &Map<String, Value>) -> SessionMarks {
+    let pinned_sessions = normalize_session_ids(file.get("pinnedSessions"));
     SessionMarks {
-        pinned_sessions: normalize_session_ids(file.get("pinnedSessions")),
+        pinned_session_places: normalize_pin_places(
+            file.get("pinnedSessionPlaces"),
+            &pinned_sessions,
+        ),
+        pinned_sessions,
         seen_sessions: normalize_seen_sessions(file.get("seenSessions")),
         archived_sessions: normalize_archived_sessions(file.get("archivedSessions")),
         seen_since: file
@@ -302,17 +345,48 @@ impl<'a> ProjectsStore<'a> {
 
     /// Pin or unpin one chat. False when the file could not be written.
     pub async fn set_session_pinned(&self, session_id: &str, pinned: bool) -> bool {
+        self.set_session_pinned_at(session_id, pinned, None).await
+    }
+
+    /// [`Self::set_session_pinned`], with where the chat is (`{ workingDir, title?, workspace? }`).
+    /// A chat that is already pinned takes a new place (its title changed, or an older release
+    /// pinned it without one). Unpinning forgets the place.
+    pub async fn set_session_pinned_at(
+        &self,
+        session_id: &str,
+        pinned: bool,
+        place: Option<&Value>,
+    ) -> bool {
+        let place = place.and_then(normalize_pin_place);
         update_json_file(self.file, |mut current| {
             let mut ids = normalize_session_ids(current.get("pinnedSessions"));
-            if ids.iter().any(|id| id == session_id) == pinned {
-                return Ok(None);
-            }
+            let mut places = match current.get("pinnedSessionPlaces") {
+                Some(Value::Object(places)) => places.clone(),
+                _ => Map::new(),
+            };
+            let was_pinned = ids.iter().any(|id| id == session_id);
+            let mut changed = was_pinned != pinned;
             if pinned {
-                ids.push(session_id.to_owned());
+                if !was_pinned {
+                    ids.push(session_id.to_owned());
+                }
+                if let Some(place) = place {
+                    if places.get(session_id) != Some(&place) {
+                        places.insert(session_id.to_owned(), place);
+                        changed = true;
+                    }
+                }
             } else {
                 ids.retain(|id| id != session_id);
+                changed |= places.remove(session_id).is_some();
+            }
+            if !changed {
+                return Ok(None);
             }
             current.insert("pinnedSessions".into(), paths_to_value(ids));
+            if current.contains_key("pinnedSessionPlaces") || !places.is_empty() {
+                current.insert("pinnedSessionPlaces".into(), Value::Object(places));
+            }
             Ok(Some(current))
         })
         .await
@@ -630,6 +704,62 @@ mod tests {
         assert_eq!(saved["seenSessions"], json!({}));
         assert_eq!(saved["favoritePaths"], json!(["/a"]));
         assert_eq!(saved["future"], json!(1));
+    }
+
+    #[tokio::test]
+    async fn a_pinned_chat_keeps_where_it_is_until_it_is_unpinned() {
+        let (_dir, file) = fixture();
+        let store = ProjectsStore::new(&file);
+        let place =
+            json!({"workingDir":" /p/app ","title":"Fix login","workspace":"ws-1","other":true});
+        assert!(store.set_session_pinned_at("s1", true, Some(&place)).await);
+        assert!(store.set_session_pinned("s2", true).await);
+        let marks = store.read_session_marks("t").await;
+        assert_eq!(marks.pinned_sessions, vec!["s1", "s2"]);
+        // Only the fields the rail reads are kept, and a chat pinned without a place has none.
+        assert_eq!(
+            Value::Object(marks.pinned_session_places.clone()),
+            json!({"s1":{"workingDir":"/p/app","title":"Fix login","workspace":"ws-1"}})
+        );
+        // A chat that is already pinned takes a new title; the same place again writes nothing.
+        let renamed = json!({"workingDir":"/p/app","title":"Fix the login page"});
+        assert!(
+            store
+                .set_session_pinned_at("s1", true, Some(&renamed))
+                .await
+        );
+        let before = std::fs::read(&file).unwrap();
+        assert!(
+            store
+                .set_session_pinned_at("s1", true, Some(&renamed))
+                .await
+        );
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        assert_eq!(
+            store.read_session_marks("t").await.pinned_session_places["s1"]["title"],
+            "Fix the login page"
+        );
+        // A place with no folder is no place, and it does not unpin anything.
+        assert!(
+            store
+                .set_session_pinned_at("s2", true, Some(&json!({"title":"x"})))
+                .await
+        );
+        assert!(!store
+            .read_session_marks("t")
+            .await
+            .pinned_session_places
+            .contains_key("s2"));
+        assert!(store.set_session_pinned("s1", false).await);
+        let marks = store.read_session_marks("t").await;
+        assert_eq!(marks.pinned_sessions, vec!["s2"]);
+        assert!(marks.pinned_session_places.is_empty());
+        assert_eq!(stored(&file)["pinnedSessionPlaces"], json!({}));
+        // With no places the marks read as they always did: the key is left out.
+        assert!(serde_json::to_value(&marks)
+            .unwrap()
+            .get("pinnedSessionPlaces")
+            .is_none());
     }
 
     #[tokio::test]

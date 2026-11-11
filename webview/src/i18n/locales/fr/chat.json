@@ -1209,6 +1209,11 @@
     "hint": "Ctrl/Cmd+Entrée envoie, Échap annule. La réponse ci-dessous est remplacée."
   },
   "panels": {
+    "tabs": "Panneaux",
+    "toggle": "Afficher ou masquer les panneaux",
+    "dockBottom": "Ancrer les panneaux en bas",
+    "dockRight": "Ancrer les panneaux sur le côté",
+    "resizeSide": "Redimensionner le panneau latéral",
     "close": "Fermer le panneau",
     "resize": "Redimensionner le panneau"
   },

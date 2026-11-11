@@ -17,6 +17,7 @@ import { ContextMenuHost } from './components/ContextMenu/ContextMenuHost';
 import { usePanelFocusReporter } from './hooks/usePanelFocusReporter';
 import { useSettingsNavigation } from './hooks/useSettingsNavigation';
 import { useTeamsNavigation } from './hooks/useTeamsNavigation';
+import { useBoardNavigation } from './hooks/useBoardNavigation';
 import { isDev } from './config/environment';
 import { SETTINGS_REDIRECTS, ROUTE_META, type Route as AppRoute } from './router/routes';
 import { useWindowChrome } from './hooks/useWindowChrome';
@@ -29,6 +30,8 @@ import 'katex/dist/katex.min.css';
 // Chat is the first-use path. Settings and its editors load only when requested.
 const SettingsPage = createDeferredView<Record<string, never>>(() => import('./pages/SettingsPage').then(module => ({ default: module.SettingsPage })));
 const TeamsPage = createDeferredView<Record<string, never>>(() => import('./pages/TeamsPage').then(module => ({ default: module.TeamsPage })));
+const ScheduledTasksPage = createDeferredView<Record<string, never>>(() => import('./pages/ScheduledTasksPage').then(module => ({ default: module.ScheduledTasksPage })));
+const BoardPage = createDeferredView<Record<string, never>>(() => import('./pages/BoardPage').then(module => ({ default: module.BoardPage })));
 const DiffPage = createDeferredView<ComponentProps<typeof DiffPageView>>(() => import('./pages/DiffPage').then(module => ({ default: module.DiffPage })));
 
 function AppContent() {
@@ -43,6 +46,7 @@ function AppContent() {
   // leave them again.
   useSettingsNavigation();
   useTeamsNavigation();
+  useBoardNavigation();
   // One title bar: the window's own buttons and its drag area, when the host
   // says the OS draws no frame (Windows). The palette follows the UI, and the
   // window stays hidden until this page has painted.
@@ -91,6 +95,10 @@ function AppContent() {
           <Route path="/teams/*" element={<TeamsPage />} />
           <Route path="/agents/*" element={<TeamsPage />} />
           <Route path="/skills/*" element={<TeamsPage />} />
+          {/* The Jira board: the user's issues in columns, global like the Teams area. */}
+          <Route path="/board" element={<BoardPage />} />
+          {/* Scheduled tasks: prompts on a timer, each in a chat of its own. Global too. */}
+          <Route path="/scheduled" element={<ScheduledTasksPage />} />
         </Route>
         {/* Its own window, so it sits beside the chat rather than inside it — see DiffPage. */}
         <Route path="/diff/:tool_use_id" element={<DiffPage />} />

@@ -18,6 +18,7 @@ export {
   skillToPath,
   teamsAreaTab,
   isTeamsRoute,
+  isBoardRoute,
   type TeamsAreaTab,
   withWorkingDir,
   withWorkspace,

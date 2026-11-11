@@ -1,0 +1,137 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useBridge } from '@/hooks/useBridge';
+import {
+  MessageType,
+  type BitbucketAnchor,
+  type BitbucketPage,
+  type BitbucketPullRequest,
+  type BitbucketPullRequestAnswer,
+  type BitbucketPullRequestDraft,
+  type BitbucketRepositoryRef,
+  type BitbucketReviewAnswer,
+  type BitbucketUser,
+  type JiraStartWorkAnswer,
+} from '@/shared';
+import { ISSUES_QUERY_KEY } from './useBoard';
+
+/** The pull request a request names. */
+export interface PullRequestRef {
+  projectKey: string;
+  slug: string;
+  id: number;
+}
+
+export function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** The git panel's answers say a failure in the answer, not as an error. */
+interface GitAnswer { status: 'ok' | 'error'; error?: string; output?: string }
+
+/** What a pull request from a folder's branch would be. Asked again whenever the dialog opens. */
+export function usePullRequestDraft(workingDir: string | null, key: string | null) {
+  const { send, isConnected } = useBridge();
+  return useQuery({
+    queryKey: [MessageType.GET_BITBUCKET_PULL_REQUEST_DRAFT, workingDir, key],
+    enabled: isConnected && workingDir !== null,
+    retry: false,
+    staleTime: 0,
+    queryFn: () => send<BitbucketPullRequestDraft>(MessageType.GET_BITBUCKET_PULL_REQUEST_DRAFT, { workingDir, key }),
+  });
+}
+
+/** The pull requests out of one branch, for the state a card shows. */
+export function useBranchPullRequests(workingDir: string | undefined, branch: string | undefined, enabled: boolean) {
+  const { send, isConnected } = useBridge();
+  return useQuery({
+    queryKey: [MessageType.GET_BITBUCKET_BRANCH_PULL_REQUESTS, workingDir, branch],
+    enabled: isConnected && enabled && Boolean(workingDir && branch),
+    retry: false,
+    staleTime: 60_000,
+    queryFn: () => send<{ repository: BitbucketRepositoryRef; pullRequests: BitbucketPage<BitbucketPullRequest> }>(
+      MessageType.GET_BITBUCKET_BRANCH_PULL_REQUESTS, { workingDir, branch }),
+  });
+}
+
+/** The token user's open pull requests in one role. */
+export function usePullRequests(role: 'REVIEWER' | 'AUTHOR', enabled: boolean) {
+  const { send, isConnected } = useBridge();
+  return useQuery({
+    queryKey: [MessageType.GET_BITBUCKET_PULL_REQUESTS, role],
+    enabled: isConnected && enabled,
+    retry: false,
+    staleTime: 30_000,
+    queryFn: () => send<{ pullRequests: BitbucketPage<BitbucketPullRequest> }>(MessageType.GET_BITBUCKET_PULL_REQUESTS, { role })
+      .then(answer => answer.pullRequests),
+  });
+}
+
+export function pullRequestKey(ref: PullRequestRef) {
+  return [MessageType.GET_BITBUCKET_PULL_REQUEST, ref.projectKey, ref.slug, ref.id];
+}
+
+/** One pull request with its diff and activities. */
+export function usePullRequest(ref: PullRequestRef | null) {
+  const { send, isConnected } = useBridge();
+  return useQuery({
+    queryKey: ref ? pullRequestKey(ref) : [MessageType.GET_BITBUCKET_PULL_REQUEST],
+    enabled: isConnected && ref !== null,
+    retry: false,
+    queryFn: () => send<BitbucketPullRequestAnswer>(MessageType.GET_BITBUCKET_PULL_REQUEST, { ...ref }),
+  });
+}
+
+/** The board's requests that start work, open a pull request or review one. */
+export function useWorkActions() {
+  const { send } = useBridge();
+  const client = useQueryClient();
+  const refreshIssues = (key?: string) => {
+    void client.invalidateQueries({ queryKey: ISSUES_QUERY_KEY });
+    if (key) void client.invalidateQueries({ queryKey: [MessageType.GET_JIRA_ISSUE, key] });
+  };
+  return {
+    async startWork(key: string, workingDir: string, branch: string | null) {
+      const answer = await send<JiraStartWorkAnswer>(MessageType.START_JIRA_ISSUE_WORK, { key, workingDir, branch }, { timeout: 2 * 60_000 });
+      refreshIssues(key);
+      return answer;
+    },
+    async forgetWork(key: string) {
+      await send(MessageType.FORGET_JIRA_ISSUE_WORK, { key });
+      refreshIssues(key);
+    },
+    /** The Git panel's own push of the folder's branch. */
+    async push(workingDir: string) {
+      const answer = await send<GitAnswer>(MessageType.PUSH_GIT_BRANCH, { workingDir }, { timeout: 10 * 60_000 });
+      if (answer.status !== 'ok') throw new Error(answer.error || 'git push failed');
+      await client.invalidateQueries({ queryKey: [MessageType.GET_BITBUCKET_PULL_REQUEST_DRAFT, workingDir] });
+    },
+    writeDescription(workingDir: string, target: string, key: string | null) {
+      return send<{ description: string }>(MessageType.WRITE_BITBUCKET_PULL_REQUEST_DESCRIPTION, { workingDir, target, key }, { timeout: 7 * 60_000 })
+        .then(answer => answer.description);
+    },
+    users(filter: string) {
+      return send<{ users: BitbucketPage<BitbucketUser> }>(MessageType.GET_BITBUCKET_USERS, { filter })
+        .then(answer => answer.users?.values ?? []);
+    },
+    async createPullRequest(input: { workingDir: string; title: string; description: string; target: string; reviewers: string[]; key: string | null }) {
+      const answer = await send<{ pullRequest: BitbucketPullRequest }>(MessageType.CREATE_BITBUCKET_PULL_REQUEST, input);
+      refreshIssues(input.key ?? undefined);
+      void client.invalidateQueries({ queryKey: [MessageType.GET_BITBUCKET_BRANCH_PULL_REQUESTS] });
+      void client.invalidateQueries({ queryKey: [MessageType.GET_BITBUCKET_PULL_REQUESTS] });
+      return answer.pullRequest;
+    },
+    async comment(ref: PullRequestRef, text: string, anchor?: BitbucketAnchor) {
+      await send(MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT, { ...ref, text, anchor });
+      await client.invalidateQueries({ queryKey: pullRequestKey(ref) });
+    },
+    async setStatus(ref: PullRequestRef, status: 'APPROVED' | 'NEEDS_WORK' | 'UNAPPROVED') {
+      await send(MessageType.SET_BITBUCKET_PULL_REQUEST_STATUS, { ...ref, status });
+      await client.invalidateQueries({ queryKey: pullRequestKey(ref) });
+      void client.invalidateQueries({ queryKey: [MessageType.GET_BITBUCKET_PULL_REQUESTS] });
+    },
+    /** A review can take the agent many minutes: no request timeout shorter than the core's own. */
+    review(ref: PullRequestRef, workingDir: string | null) {
+      return send<BitbucketReviewAnswer>(MessageType.REVIEW_BITBUCKET_PULL_REQUEST, { ...ref, workingDir }, { timeout: 25 * 60_000 });
+    },
+  };
+}

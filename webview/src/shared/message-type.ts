@@ -82,11 +82,14 @@ export enum MessageType {
    * Edit a scheduled message reservation in place (message and/or sendAt,
    * and/or `paused` to pause or resume a repeating one, `repeat` to change how
    * it repeats; `repeat: null` makes it one-off, with `sendAt` as its time;
-   * `inputMode`, the mode it is sent in from now on) by id. inbound webview→backend
+   * `inputMode`, the mode it is sent in from now on; `title`, the name of a
+   * scheduled task, where null takes it away) by id. inbound webview→backend
    */
   UPDATE_SCHEDULED_MESSAGE = 'UPDATE_SCHEDULED_MESSAGE',
   /** List the scheduled message reservations for a session. inbound webview→backend */
   GET_SCHEDULED_MESSAGES = 'GET_SCHEDULED_MESSAGES',
+  /** Inbound webview→core: every chat's scheduled messages as stored, for the Scheduled tasks page → ACK `{ schedules: { [sessionId]: ScheduledMessage[] } }`. A task carries the name it was given as `title` (SCHEDULE_MESSAGE takes it). */
+  GET_ALL_SCHEDULED_MESSAGES = 'GET_ALL_SCHEDULED_MESSAGES',
   /**
    * Send a scheduled message now, the way the core sends a due run,
    * `{ sessionId, id }`; the ACK comes once the chat took it, an ERROR says why
@@ -1073,6 +1076,60 @@ export enum MessageType {
   SET_NATIVE_WEB_SEARCH_KEY = 'SET_NATIVE_WEB_SEARCH_KEY',
   /** Inbound webview→core: run one fixed harmless query through the whole web search pipeline and report the provider used, the results and the pages read. */
   TEST_NATIVE_WEB_SEARCH = 'TEST_NATIVE_WEB_SEARCH',
+  /** Inbound webview→core: read the Jira and Bitbucket Data Center connections (`jira`, `bitbucket`: `url`, `hasToken`; `tokenLocation`, `notice`); never returns a token. */
+  GET_ATLASSIAN_CONNECTIONS = 'GET_ATLASSIAN_CONNECTIONS',
+  /** Inbound webview→core: save one server's address (`product`: `jira` or `bitbucket`, `url`: a string, or null to forget it) → ACK the view of GET_ATLASSIAN_CONNECTIONS. */
+  UPDATE_ATLASSIAN_CONNECTION = 'UPDATE_ATLASSIAN_CONNECTION',
+  /** Inbound webview→core: set one server's personal access token (`product`, `token`: a typed string, or null to clear it) → ACK the view of GET_ATLASSIAN_CONNECTIONS. */
+  SET_ATLASSIAN_TOKEN = 'SET_ATLASSIAN_TOKEN',
+  /** Inbound webview→core: the user's connection test of one server (`product`) → ACK `{ product, status, server, user }`, the server's own JSON as it came (Bitbucket adds `userName`). */
+  TEST_ATLASSIAN_CONNECTION = 'TEST_ATLASSIAN_CONNECTION',
+  /** Inbound webview→core: save the board's Jira question and board (`jql`: a string, or null for the default `assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC`; `boardId`: a number, or null for none; either may be left out) → ACK the view of GET_ATLASSIAN_CONNECTIONS, whose `jira` carries `jql` and `boardId`. */
+  UPDATE_JIRA_BOARD_VIEW = 'UPDATE_JIRA_BOARD_VIEW',
+  /** Inbound webview→core: one page (50) of the board's issues from `startAt` (0 when absent), searched with the saved question → ACK `{ jql, search, work }`; `work` is what the user started from issues (`atlassian-work.json`), `search` is Jira's `/rest/api/2/search` answer as it came. */
+  GET_JIRA_ISSUES = 'GET_JIRA_ISSUES',
+  /** Inbound webview→core: one issue (`key`, such as `PRJ-123`) → ACK `{ issue, branch, work }`, Jira's `/rest/api/2/issue/{key}?expand=renderedFields` answer as it came. */
+  GET_JIRA_ISSUE = 'GET_JIRA_ISSUE',
+  /** Inbound webview→core: the transitions the user may make on one issue now (`key`) → ACK `{ transitions }`, Jira's answer as it came (its own `transitions` array, with each one's fields). */
+  GET_JIRA_TRANSITIONS = 'GET_JIRA_TRANSITIONS',
+  /** Inbound webview→core: the user moved an issue: make one transition (`key`, `transitionId`) → ACK `{ status: 'ok' }`, or ERROR with Jira's own words (a screen that needs a field, a transition no longer allowed). */
+  TRANSITION_JIRA_ISSUE = 'TRANSITION_JIRA_ISSUE',
+  /** Inbound webview→core: a page (50) of the Jira Software boards the user can see (`name` to narrow, `startAt`) → ACK `{ boards }`, Jira's `/rest/agile/1.0/board` answer as it came. */
+  GET_JIRA_BOARDS = 'GET_JIRA_BOARDS',
+  /** Inbound webview→core: one board's columns (`boardId`) → ACK `{ configuration }`, Jira's `/rest/agile/1.0/board/{id}/configuration` answer as it came. */
+  GET_JIRA_BOARD_CONFIGURATION = 'GET_JIRA_BOARD_CONFIGURATION',
+  /** Inbound webview→core: which Bitbucket repository the folder `workingDir` is a clone of, from its git remotes → ACK `{ repository: { projectKey, slug, remote } | null, api?, error? }`; `api` is the server's repository JSON as it came, when the token can read it. */
+  GET_BITBUCKET_REPOSITORY = 'GET_BITBUCKET_REPOSITORY',
+  /** Inbound webview→core: start work on a Jira issue (`key`) in a folder (`workingDir`): with `branch`, the user's `git switch` onto it (`-c` when it does not exist) → ACK `{ status, key, prompt, work, branch: 'created' | 'switched' | 'current' | null }`. `prompt` is the first message of the chat; `work` is the record kept in `atlassian-work.json`. */
+  START_JIRA_ISSUE_WORK = 'START_JIRA_ISSUE_WORK',
+  /** Inbound webview→core: take an issue's started work (`key`) off the board → ACK `{ status }`. The folder and its branch stay. */
+  FORGET_JIRA_ISSUE_WORK = 'FORGET_JIRA_ISSUE_WORK',
+  /** Inbound webview→core: the worklogs chats proposed with `jira_propose_worklog` that wait for the user → ACK `{ worklogs: [{ id, key, timeSpent, date, comment?, sessionId, proposedAt }] }`. None of them is in Jira. */
+  GET_JIRA_WORKLOG_DRAFTS = 'GET_JIRA_WORKLOG_DRAFTS',
+  /** Inbound webview→core: the user confirmed one proposed worklog (`id`): it is added to Jira and taken off the list → ACK `{ status, worklog, worklogs }`; `worklog` is Jira's JSON as it came. */
+  CREATE_JIRA_WORKLOG = 'CREATE_JIRA_WORKLOG',
+  /** Inbound webview→core: the user discarded one proposed worklog (`id`) → ACK `{ status, worklogs }`. Nothing is sent to Jira. */
+  DELETE_JIRA_WORKLOG_DRAFT = 'DELETE_JIRA_WORKLOG_DRAFT',
+  /** Inbound webview→core: what a pull request from the branch of `workingDir` would be (`key` optional, for the title) → ACK `{ repository, branch, upstream, ahead, target, title, pullRequests }`; `target` (the default branch) and `pullRequests` (those already out of the branch) are Bitbucket's JSON as it came. */
+  GET_BITBUCKET_PULL_REQUEST_DRAFT = 'GET_BITBUCKET_PULL_REQUEST_DRAFT',
+  /** Inbound webview→core: the model drafts a pull request description from the commits and diff of the branch of `workingDir` against `target` (`key` optional) → ACK `{ status, description }`. Nothing is sent to Bitbucket. */
+  WRITE_BITBUCKET_PULL_REQUEST_DESCRIPTION = 'WRITE_BITBUCKET_PULL_REQUEST_DESCRIPTION',
+  /** Inbound webview→core: open a pull request from the branch of `workingDir` into `target` (`title`, `description`, `reviewers`: user names, `key` optional) → ACK `{ status, pullRequest }`, Bitbucket's JSON as it came. */
+  CREATE_BITBUCKET_PULL_REQUEST = 'CREATE_BITBUCKET_PULL_REQUEST',
+  /** Inbound webview→core: Bitbucket users by a typed `filter`, for reviewers → ACK `{ users }`, Bitbucket's `/users` page as it came. */
+  GET_BITBUCKET_USERS = 'GET_BITBUCKET_USERS',
+  /** Inbound webview→core: every pull request out of `branch` of the repository `workingDir` is a clone of → ACK `{ repository, pullRequests }`. */
+  GET_BITBUCKET_BRANCH_PULL_REQUESTS = 'GET_BITBUCKET_BRANCH_PULL_REQUESTS',
+  /** Inbound webview→core: the token user's open pull requests in one `role` (`REVIEWER`, `AUTHOR`), from `start` → ACK `{ pullRequests }`, Bitbucket's dashboard page as it came. */
+  GET_BITBUCKET_PULL_REQUESTS = 'GET_BITBUCKET_PULL_REQUESTS',
+  /** Inbound webview→core: one pull request (`projectKey`, `slug`, `id`) → ACK `{ pullRequest, diff, activities }`, each Bitbucket's JSON as it came. */
+  GET_BITBUCKET_PULL_REQUEST = 'GET_BITBUCKET_PULL_REQUEST',
+  /** Inbound webview→core: post one comment on a pull request (`projectKey`, `slug`, `id`, `text`, optional `anchor: { path, line?, lineType?, fileType? }` or `parentId`) → ACK `{ status, comment }`. */
+  CREATE_BITBUCKET_PULL_REQUEST_COMMENT = 'CREATE_BITBUCKET_PULL_REQUEST_COMMENT',
+  /** Inbound webview→core: the token user's verdict on a pull request (`status`: `APPROVED`, `NEEDS_WORK`, `UNAPPROVED`) → ACK `{ status, participant }`. */
+  SET_BITBUCKET_PULL_REQUEST_STATUS = 'SET_BITBUCKET_PULL_REQUEST_STATUS',
+  /** Inbound webview→core: review a pull request and answer drafts, posting nothing → ACK `{ status, source: 'agent' | 'model', summary, drafts: [{ text, severity?, anchor? }] }`. With `workingDir` (a clone of its repository) the built-in agent reads the branch in a checkout of its own; without, the model reads the diff alone. */
+  REVIEW_BITBUCKET_PULL_REQUEST = 'REVIEW_BITBUCKET_PULL_REQUEST',
   /** Inbound webview→core: move one profile's key from the provider file into Windows Credential Manager, after writing and reading it back. */
   MOVE_NATIVE_CREDENTIAL = 'MOVE_NATIVE_CREDENTIAL',
   /** Live progress of a background dynamic workflow; payload is a WorkflowTask. */

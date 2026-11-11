@@ -1202,6 +1202,11 @@
     "hint": "Ctrl/Cmd+Enter sends, Esc cancels. The reply below is replaced."
   },
   "panels": {
+    "tabs": "Panels",
+    "toggle": "Show or hide the panels",
+    "dockBottom": "Dock the panels at the bottom",
+    "dockRight": "Dock the panels on the side",
+    "resizeSide": "Resize the side panel",
     "close": "Close panel",
     "resize": "Resize panel"
   },

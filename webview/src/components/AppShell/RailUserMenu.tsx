@@ -1,9 +1,10 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { useLocation } from 'react-router-dom';
-import { ChevronUpDownIcon, Cog6ToothIcon, SparklesIcon, UserGroupIcon } from '@heroicons/react/24/outline';
+import { ChevronUpDownIcon, Cog6ToothIcon, SparklesIcon, UserGroupIcon, ViewColumnsIcon } from '@heroicons/react/24/outline';
 import { Route, pathToRoute } from '@/router/routes';
 import { openSettingsAt } from '@/utils/openSettingsAt';
 import { openTeams } from '@/utils/openTeams';
+import { openBoard } from '@/utils/openBoard';
 import { useScheduledMessagesOrNull } from '@/contexts/ScheduledMessagesContext';
 import { useWorkflowStateOrNull } from '@/contexts/WorkflowStateContext';
 import { useNativeTasks } from '@/contexts/NativeTasksContext';
@@ -133,6 +134,13 @@ export function RailUserMenu({ userName, homeDir, onNavigate }: Props) {
       label: t('rail.agentsAndSkills'),
       icon: <SparklesIcon width={16} height={16} />,
       onSelect: () => { openTeams({ tab: 'agents' }); onNavigate(); },
+    },
+    {
+      // The Jira board is global too; with no Jira connected it says how to connect one.
+      id: 'board',
+      label: t('rail.board'),
+      icon: <ViewColumnsIcon width={16} height={16} />,
+      onSelect: () => { openBoard(); onNavigate(); },
     },
   ];
   // These two belong to a conversation, so with no project open (or outside a

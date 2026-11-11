@@ -1,0 +1,361 @@
+/**
+ * The Jira and Bitbucket Data Center connections, as the core's `atlassian` module answers them.
+ * A token is never sent to the webview; `hasToken` says whether one is stored.
+ */
+
+export type AtlassianProduct = 'jira' | 'bitbucket';
+
+export interface AtlassianServer {
+  /** The saved address with its context path and no trailing slash, or null. */
+  url: string | null;
+  hasToken: boolean;
+}
+
+/** The Jira entry carries the board's saved view too. */
+export interface AtlassianJiraServer extends AtlassianServer {
+  /** The board's own JQL; null means the default (my open issues). */
+  jql: string | null;
+  /** The Jira Software board whose columns the board uses; null groups by status category. */
+  boardId: number | null;
+}
+
+export interface AtlassianConnections {
+  jira: AtlassianJiraServer;
+  bitbucket: AtlassianServer;
+  tokenLocation: 'windows_credential_manager' | 'file_private' | 'unknown';
+  /** `atlassian.json` could not be read; nothing is connected until an address is saved. */
+  notice?: string | null;
+}
+
+/**
+ * TEST_ATLASSIAN_CONNECTION's answer. `server` and `user` are the server's own JSON as it came:
+ * Jira's `serverInfo` and `myself`, Bitbucket's `application-properties` and the token's user.
+ */
+export interface AtlassianTest {
+  product: AtlassianProduct;
+  status: 'ok';
+  server: Record<string, unknown> | null;
+  user: Record<string, unknown> | null;
+  /** Bitbucket only: the user name the server gave for the token. */
+  userName?: string | null;
+}
+
+/** The repository of a folder, from its git remotes. */
+export interface BitbucketRepositoryRef {
+  projectKey: string;
+  slug: string;
+  /** The remote it was found on (`origin` first). */
+  remote: string;
+}
+
+export interface BitbucketRepositoryAnswer {
+  repository: BitbucketRepositoryRef | null;
+  /** The server's repository JSON as it came, when the token could read it. */
+  api?: Record<string, unknown>;
+  /** Why the server could not be asked about it. */
+  error?: string;
+}
+
+/*
+ * Jira's own JSON, as `/rest/api/2` and `/rest/agile/1.0` answer it. Only the fields the board
+ * reads are typed; every other field is still there.
+ */
+
+export interface JiraStatus {
+  id: string;
+  name: string;
+  statusCategory?: { id?: number; key: string; name?: string; colorName?: string };
+}
+
+export interface JiraUser {
+  name?: string;
+  key?: string;
+  displayName?: string;
+  emailAddress?: string;
+}
+
+export interface JiraComment {
+  id: string;
+  author?: JiraUser;
+  body?: string;
+  created?: string;
+  updated?: string;
+}
+
+export interface JiraIssueFields {
+  summary?: string;
+  status?: JiraStatus;
+  issuetype?: { id?: string; name?: string; iconUrl?: string; subtask?: boolean };
+  priority?: { id?: string; name?: string; iconUrl?: string } | null;
+  assignee?: JiraUser | null;
+  reporter?: JiraUser | null;
+  project?: { id?: string; key?: string; name?: string };
+  labels?: string[];
+  created?: string;
+  updated?: string;
+  /** Wiki markup as the user typed it. Shown as plain text, never as HTML. */
+  description?: string | null;
+  comment?: { comments?: JiraComment[]; total?: number };
+  [field: string]: unknown;
+}
+
+export interface JiraIssue {
+  id: string;
+  key: string;
+  self?: string;
+  fields: JiraIssueFields;
+  renderedFields?: Record<string, unknown>;
+  [field: string]: unknown;
+}
+
+export interface JiraSearch {
+  startAt: number;
+  maxResults: number;
+  total: number;
+  issues: JiraIssue[];
+  [field: string]: unknown;
+}
+
+/** A pull request opened for an issue's branch, as `atlassian-work.json` keeps it. */
+export interface JiraWorkPullRequest {
+  projectKey: string;
+  slug: string;
+  id: number;
+  url?: string | null;
+}
+
+/** What the user started from an issue: the folder, the branch, and the pull request once opened. */
+export interface JiraWork {
+  workingDir: string;
+  branch?: string;
+  startedAt: string;
+  pullRequest?: JiraWorkPullRequest;
+}
+
+export interface JiraWorkView {
+  issues: Record<string, JiraWork>;
+  /** `atlassian-work.json` could not be read. */
+  notice?: string | null;
+}
+
+/** GET_JIRA_ISSUES: the JQL that ran (the saved one or the default), Jira's answer, and the started work. */
+export interface JiraIssuesAnswer {
+  jql: string;
+  search: JiraSearch;
+  work?: JiraWorkView;
+}
+
+/** GET_JIRA_ISSUE: Jira's issue, the branch the board suggests for it, and its started work. */
+export interface JiraIssueAnswer {
+  issue: JiraIssue;
+  branch: string;
+  work: JiraWork | null;
+}
+
+/** START_JIRA_ISSUE_WORK's answer. */
+export interface JiraStartWorkAnswer {
+  status: 'ok';
+  key: string;
+  /** The first message of the chat. */
+  prompt: string;
+  work: JiraWork;
+  branch: 'created' | 'switched' | 'current' | null;
+}
+
+export interface JiraTransitionField {
+  required?: boolean;
+  name?: string;
+  [field: string]: unknown;
+}
+
+export interface JiraTransition {
+  id: string;
+  name: string;
+  to: JiraStatus;
+  hasScreen?: boolean;
+  fields?: Record<string, JiraTransitionField>;
+  [field: string]: unknown;
+}
+
+export interface JiraTransitionsAnswer {
+  transitions: { transitions: JiraTransition[]; [field: string]: unknown };
+}
+
+export interface JiraBoard {
+  id: number;
+  name: string;
+  type?: string;
+  location?: { projectKey?: string; projectName?: string; [field: string]: unknown };
+  [field: string]: unknown;
+}
+
+export interface JiraBoardsAnswer {
+  boards: { values: JiraBoard[]; startAt?: number; maxResults?: number; total?: number; isLast?: boolean };
+}
+
+export interface JiraBoardColumn {
+  name: string;
+  statuses: Array<{ id: string; self?: string }>;
+  [field: string]: unknown;
+}
+
+export interface JiraBoardConfigurationAnswer {
+  configuration: {
+    id: number;
+    name?: string;
+    columnConfig?: { columns?: JiraBoardColumn[]; [field: string]: unknown };
+    [field: string]: unknown;
+  };
+}
+
+/*
+ * Bitbucket's own JSON, as `/rest/api/1.0` answers it. Only the fields the board reads are typed.
+ */
+
+export interface BitbucketUser {
+  name: string;
+  slug?: string;
+  displayName?: string;
+  emailAddress?: string;
+  [field: string]: unknown;
+}
+
+export interface BitbucketRef {
+  id: string;
+  displayId: string;
+  latestCommit?: string;
+  repository?: { slug: string; name?: string; project?: { key: string; name?: string } };
+  [field: string]: unknown;
+}
+
+export interface BitbucketParticipant {
+  user: BitbucketUser;
+  role?: 'AUTHOR' | 'REVIEWER' | 'PARTICIPANT';
+  approved?: boolean;
+  status?: 'APPROVED' | 'UNAPPROVED' | 'NEEDS_WORK';
+  [field: string]: unknown;
+}
+
+export interface BitbucketPullRequest {
+  id: number;
+  title: string;
+  description?: string;
+  state: 'OPEN' | 'MERGED' | 'DECLINED' | string;
+  createdDate?: number;
+  updatedDate?: number;
+  fromRef: BitbucketRef;
+  toRef: BitbucketRef;
+  author?: BitbucketParticipant;
+  reviewers?: BitbucketParticipant[];
+  properties?: { commentCount?: number; openTaskCount?: number; [field: string]: unknown };
+  links?: { self?: Array<{ href: string }> };
+  [field: string]: unknown;
+}
+
+export interface BitbucketPage<T> {
+  values: T[];
+  size?: number;
+  start?: number;
+  limit?: number;
+  isLastPage?: boolean;
+  nextPageStart?: number;
+}
+
+export interface BitbucketDiffLine {
+  source: number;
+  destination: number;
+  line: string;
+  truncated?: boolean;
+  commentIds?: number[];
+}
+
+export interface BitbucketDiffSegment {
+  type: 'ADDED' | 'REMOVED' | 'CONTEXT';
+  lines: BitbucketDiffLine[];
+  truncated?: boolean;
+}
+
+export interface BitbucketDiffHunk {
+  sourceLine: number;
+  sourceSpan: number;
+  destinationLine: number;
+  destinationSpan: number;
+  segments: BitbucketDiffSegment[];
+  truncated?: boolean;
+}
+
+export interface BitbucketDiffFile {
+  source?: { toString: string } | null;
+  destination?: { toString: string } | null;
+  hunks?: BitbucketDiffHunk[];
+  binary?: boolean;
+  truncated?: boolean;
+  [field: string]: unknown;
+}
+
+export interface BitbucketDiff {
+  diffs: BitbucketDiffFile[];
+  truncated?: boolean;
+  [field: string]: unknown;
+}
+
+/** Where a comment sits in a diff, as the comment request takes it. */
+export interface BitbucketAnchor {
+  path: string;
+  line?: number;
+  lineType?: 'ADDED' | 'REMOVED' | 'CONTEXT';
+  fileType?: 'FROM' | 'TO';
+}
+
+export interface BitbucketComment {
+  id: number;
+  text: string;
+  author?: BitbucketUser;
+  createdDate?: number;
+  comments?: BitbucketComment[];
+  [field: string]: unknown;
+}
+
+export interface BitbucketActivity {
+  id: number;
+  action: string;
+  createdDate?: number;
+  user?: BitbucketUser;
+  comment?: BitbucketComment;
+  commentAnchor?: { path?: string; line?: number; lineType?: string; fileType?: string; orphaned?: boolean };
+  [field: string]: unknown;
+}
+
+/** GET_BITBUCKET_PULL_REQUEST_DRAFT's answer. */
+export interface BitbucketPullRequestDraft {
+  repository: BitbucketRepositoryRef;
+  branch: string;
+  /** The branch's upstream (`origin/feature/x`), or null when it was never pushed. */
+  upstream: string | null;
+  /** Commits the branch has that its upstream does not. */
+  ahead: number;
+  target: { id?: string; displayId?: string; [field: string]: unknown };
+  title: string;
+  pullRequests: BitbucketPage<BitbucketPullRequest>;
+}
+
+export interface BitbucketPullRequestAnswer {
+  pullRequest: BitbucketPullRequest;
+  diff: BitbucketDiff;
+  activities: BitbucketPage<BitbucketActivity>;
+}
+
+/** One draft of a review: a comment that is posted only when the user chooses it. */
+export interface BitbucketReviewDraft {
+  text: string;
+  severity?: string;
+  anchor?: BitbucketAnchor;
+}
+
+export interface BitbucketReviewAnswer {
+  status: 'ok';
+  /** `agent`: the built-in agent read the branch in a checkout. `model`: the diff alone was read. */
+  source: 'agent' | 'model';
+  summary: string;
+  drafts: BitbucketReviewDraft[];
+}
