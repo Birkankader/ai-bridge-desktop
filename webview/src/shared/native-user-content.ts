@@ -90,6 +90,8 @@ export interface NativeAgent {
   /** Null when the file names none, or a value the app does not know. */
   color?: IdentityColor | null;
   icon?: IdentityIcon | null;
+  /** The model its tasks send their requests to; null or absent for the chat's own model. */
+  model?: string | null;
   /** Enabled, but not offered to the model because the budget is spent (the order is the list's). */
   overBudget?: boolean;
 }
@@ -140,6 +142,9 @@ export interface NativeAgentDetail {
   instructions: string;
   tools: string[] | null;
   readOnly: boolean;
+  /** The model the file names (`model:`); null or absent for the chat's own, which Claude Code's
+   * `inherit` also means. */
+  model?: string | null;
   color: IdentityColor | null;
   icon: IdentityIcon | null;
   problem: NativeUserFileProblem | null;
@@ -158,6 +163,9 @@ export interface NativeAgentFields {
   instructions: string;
   tools: string[] | null;
   readOnly: boolean;
+  /** A model ID of the chat's provider, or null for the chat's own model. A save that leaves the
+   * key out keeps the line the file has. */
+  model?: string | null;
   /** Null or absent for none. */
   color?: IdentityColor | null;
   icon?: IdentityIcon | null;

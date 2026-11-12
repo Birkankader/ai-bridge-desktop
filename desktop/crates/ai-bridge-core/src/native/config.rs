@@ -194,6 +194,11 @@ impl Profile {
             oauth: self.oauth.clone(),
         }
     }
+    /// The same provider with the model an agent file names, for the requests of a child that runs
+    /// as that agent. Everything else, the credential included, is the chat's.
+    pub fn for_agent_model(&self, model: &str) -> Profile {
+        self.with_model(&json!(model))
+    }
     /// The profile a small side request goes through: its side model when it has one, else itself. A
     /// chat's own choice of model does not reach this far.
     pub fn for_side_request(&self) -> Profile {
@@ -1399,6 +1404,30 @@ impl ProviderConfig {
         };
         lock(&self.models).insert(id, (key, discovered));
         Ok(models)
+    }
+    /// Whether the gateway's own list names `model`, from the list already in memory for this
+    /// profile's endpoint and protocol. `None` when no list is known (never asked, the gateway has
+    /// none, or the endpoint changed since): nothing is asked here, so a launch never waits for it.
+    pub fn lists_model(&self, profile: &Profile, model: &str) -> Option<bool> {
+        let models = lock(&self.models);
+        let (key, discovered) = models.get(&profile.id)?;
+        (*key == Self::fingerprint(&profile.public))
+            .then(|| discovered.ids.iter().any(|id| id == model))
+    }
+    /// A gateway list as a turn would have left it in memory, for tests whose gateway answers chat
+    /// requests only.
+    #[cfg(test)]
+    pub(crate) fn remember_models(&self, profile: &Profile, ids: &[&str]) {
+        lock(&self.models).insert(
+            profile.id.clone(),
+            (
+                Self::fingerprint(&profile.public),
+                DiscoveredModels {
+                    ids: ids.iter().map(|id| (*id).to_owned()).collect(),
+                    capabilities: HashMap::new(),
+                },
+            ),
+        );
     }
     /// Starts a sign-in with the issuer details the profile holds. `SIGN_IN_NATIVE_PROVIDER`.
     pub async fn begin_sign_in(

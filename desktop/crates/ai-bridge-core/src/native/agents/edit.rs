@@ -1,8 +1,8 @@
 //! The agent editor: the app's only writer of `~/.ai-bridge/agents/`, and only on the user's action.
 //!
 //! A save writes the same Markdown a person would. It changes the keys the editor owns
-//! (`description`, `tools`, `read_only`, `color`, `icon`) and the body, and keeps every other
-//! frontmatter line (Claude Code's `name`, `model`, anything else) and comment in place and in order,
+//! (`description`, `tools`, `read_only`, `model`, `color`, `icon`) and the body, and keeps every other
+//! frontmatter line (Claude Code's `name`, anything else) and comment in place and in order,
 //! with the file's own line endings; a new file has `\n`. Before anything is written the loader
 //! itself reads the exact bytes, and a file that would not load, or would not read back as the
 //! editor's fields, is refused with the reason. A file that changed on disk since the editor read it
@@ -14,8 +14,8 @@
 //! finish leaves nothing half-done.
 
 use super::{
-    identity, name_problem, parse, tool_name, user_files, AgentFile, Agents, Listed, Source,
-    MAX_AGENT_FILE, MAX_DESCRIPTION, MAX_TOOLS,
+    identity, model_name, name_problem, parse, tool_name, user_files, AgentFile, Agents, Listed,
+    Source, MAX_AGENT_FILE, MAX_DESCRIPTION, MAX_MODEL, MAX_TOOLS,
 };
 use crate::native::frontmatter::{self, field_error, Edit};
 use crate::native::teams::Teams;
@@ -34,6 +34,9 @@ pub(crate) struct Fields {
     pub instructions: String,
     pub tools: Option<Vec<String>>,
     pub read_only: bool,
+    /// The model a child running as this agent uses: `Some(None)` is the chat's own, and `None` is
+    /// a save that did not say, which keeps what the file has.
+    pub model: Option<Option<String>>,
     pub color: Option<&'static str>,
     pub icon: Option<&'static str>,
 }
@@ -110,11 +113,26 @@ pub(crate) fn content(payload: &Value) -> Result<Content, String> {
         Some(Value::Bool(value)) => *value,
         Some(_) => return Err(field_error("readOnly", "It must be true or false.")),
     };
+    let model = match payload.get("model") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(Value::String(model)) => {
+            let model = frontmatter::line_value("model", model, MAX_MODEL)?;
+            Some(model_name(&model).ok_or_else(|| {
+                field_error(
+                    "model",
+                    format!("A model ID can be at most {MAX_MODEL} bytes."),
+                )
+            })?)
+        }
+        Some(_) => return Err(field_error("model", "It must be text or null.")),
+    };
     Ok(Content::Fields(Fields {
         description,
         instructions,
         tools,
         read_only,
+        model,
         color: identity::requested(payload.get("color"), "color")
             .map_err(|error| field_error("color", error))?,
         icon: identity::requested(payload.get("icon"), "icon")
@@ -154,6 +172,21 @@ pub(crate) fn compose(existing: Option<&str>, fields: &Fields) -> Result<String,
     } else {
         Edit::Remove
     };
+    // `model: inherit` reads as no model, so a file that says so keeps its line.
+    let model = match &fields.model {
+        None => Edit::Keep,
+        Some(model) if same(previous.is_some_and(|agent| agent.model != *model)) => Edit::Keep,
+        Some(None) => Edit::Remove,
+        Some(Some(model)) => {
+            let model = frontmatter::scalar(model).ok_or_else(|| {
+                field_error(
+                    "model",
+                    "With both ' and \" (or a backslash) in it, it cannot be written so every reader reads the same text.",
+                )
+            })?;
+            Edit::Set(vec![format!("model: {model}")])
+        }
+    };
     let look = |old: Option<&str>, new: Option<&str>, key: &str| {
         if same(old != new) {
             Edit::Keep
@@ -178,6 +211,7 @@ pub(crate) fn compose(existing: Option<&str>, fields: &Fields) -> Result<String,
         ("description", description),
         ("tools", tools),
         ("read_only", read_only),
+        ("model", model),
         ("color", color),
         ("icon", icon),
     ];
@@ -229,6 +263,9 @@ fn why_not(text: &str) -> String {
             match key.trim().to_ascii_lowercase().as_str() {
                 "read_only" if !matches!(value, "true" | "false") => {
                     return "read_only must be true or false".to_owned()
+                }
+                "model" if model_name(value).is_none() => {
+                    return format!("the model ID is longer than {MAX_MODEL} bytes")
                 }
                 "description" if !value.trim_matches(['"', '\'']).is_empty() => {
                     description = Some(value.trim_matches(['"', '\'']).chars().count());
@@ -283,6 +320,13 @@ fn check(name: &str, text: &str, fields: Option<&Fields>) -> Result<AgentFile, S
         }
         if agent.read_only != fields.read_only {
             return differs("readOnly");
+        }
+        if fields
+            .model
+            .as_ref()
+            .is_some_and(|model| agent.model != *model)
+        {
+            return differs("model");
         }
         if agent.color.as_deref() != fields.color {
             return differs("color");
@@ -422,6 +466,7 @@ impl Agents {
             "instructions": agent.map_or("", |agent| agent.instructions.as_str()),
             "tools": agent.and_then(|agent| agent.tools.clone()),
             "readOnly": agent.is_some_and(|agent| agent.read_only),
+            "model": agent.and_then(|agent| agent.model.clone()),
             "color": agent.and_then(|agent| agent.color.clone()),
             "icon": agent.and_then(|agent| agent.icon.clone()),
             "problem": file.problem,

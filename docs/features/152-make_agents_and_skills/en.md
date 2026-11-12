@@ -71,9 +71,10 @@ folder after the same checks as a save; it refuses a name you already have.
   can fix it.
 
 **Save** writes the file at once (a temporary file, then a rename), and every window and a paired device
-update. A save changes only the keys the editor owns (`description`, `tools`, `read_only`, `color`, `icon`)
-and the instructions: every other frontmatter line, such as Claude Code's `model`, stays where it was, and so
-do the file's line endings. A save whose text would not load is refused with the reason under its field, and
+update. A save changes only the keys the editor owns (`description`, `tools`, `read_only`, `model`, `color`,
+`icon`) and the instructions: every other frontmatter line, such as Claude Code's `name`, stays where it was,
+and so do the file's line endings. The **Model** field is described in
+[A model per agent](../160-a_model_per_agent/en.md). A save whose text would not load is refused with the reason under its field, and
 a file that changed on disk since you opened it is not overwritten: the editor says so and offers **Reload**.
 Unsaved changes are kept if you leave the tab, and leaving the editor asks first.
 

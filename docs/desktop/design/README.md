@@ -9,6 +9,11 @@ The Claude Desktop-like layout of 5 November 2026
 ([feature 140](../../features/140-claude_desktop_like_layout/en.md)) supersedes the widths of both: a 288px rail
 (240–400px), 32px rows, and an 880px conversation column with the composer at the same width.
 
+[Span](span-2026-11-12.md) (12 November 2026, [feature 161](../../features/161-span_a_new_look/en.md)) is how
+all of the above is drawn since then: the same palette, layout and sizes, with a brand gradient for what acts,
+is selected or is working, layered shadows, a deeper dark ground and motion that answers something. It lives in
+`webview/src/styles/atmosphere.css`.
+
 Static HTML mockups of the design the user chose on 2026-10-27 (concept 2, "Odak", plus the workspace round). They are
 the visual reference for milestones R4 and R5 ([ARCHITECTURE.md §9](../ARCHITECTURE.md#9-milestones)). The live canvas
 with the user's comments is https://claude.ai/artifact/GxCPVbNTXjwSpBSDzyaTsk; these copies are what implementers read.

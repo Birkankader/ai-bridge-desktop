@@ -40,9 +40,14 @@ export interface AgentForm {
   instructions: string;
   tools: string[] | null;
   readOnly: boolean;
+  /** The model ID as typed; empty is the chat's own model. */
+  model: string;
   color: IdentityColor | null;
   icon: IdentityIcon | null;
 }
+
+/** A model ID is at most this many bytes, as the core checks. */
+export const MAX_MODEL = 256;
 
 export function formOf(detail: NativeAgentDetail): AgentForm {
   return {
@@ -51,13 +56,14 @@ export function formOf(detail: NativeAgentDetail): AgentForm {
     instructions: lf(detail.instructions),
     tools: detail.tools ? [...detail.tools] : null,
     readOnly: detail.readOnly,
+    model: detail.model ?? '',
     color: detail.color ?? null,
     icon: detail.icon ?? null,
   };
 }
 
 export function emptyForm(name: string): AgentForm {
-  return { name, description: '', instructions: '', tools: null, readOnly: false, color: null, icon: null };
+  return { name, description: '', instructions: '', tools: null, readOnly: false, model: '', color: null, icon: null };
 }
 
 /** What a create or an update sends for the form's fields. */
@@ -67,6 +73,7 @@ export function fieldsOf(form: AgentForm): NativeAgentFields {
     instructions: form.instructions,
     tools: form.tools,
     readOnly: form.readOnly,
+    model: form.model.trim() || null,
     color: form.color,
     icon: form.icon,
   };
@@ -81,6 +88,7 @@ export function sameForm(a: AgentForm, b: AgentForm): boolean {
     && lf(a.instructions) === lf(b.instructions)
     && sameTools(a.tools, b.tools)
     && a.readOnly === b.readOnly
+    && a.model.trim() === b.model.trim()
     && a.color === b.color
     && a.icon === b.icon;
 }

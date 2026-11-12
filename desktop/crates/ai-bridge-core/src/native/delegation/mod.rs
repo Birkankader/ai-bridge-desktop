@@ -223,13 +223,24 @@ pub fn definitions_with_agents(agents: &[super::agents::AgentFile]) -> Vec<Value
     if !agents.is_empty() {
         let choices = agents
             .iter()
-            .map(|agent| format!("- {}: {}", agent.name, agent.description))
+            .map(|agent| match &agent.model {
+                Some(model) => {
+                    format!("- {}: {} [model: {model}]", agent.name, agent.description)
+                }
+                None => format!("- {}: {}", agent.name, agent.description),
+            })
             .collect::<Vec<_>>()
             .join("\n");
+        // Said only when it is true of some agent, so a user without one sends the same catalogue.
+        let models = if agents.iter().any(|agent| agent.model.is_some()) {
+            " An agent marked [model: …] sends its requests to that model instead of this chat's, so give work that suits a model (reading documents or images, writing code) to the agent that runs on it."
+        } else {
+            ""
+        };
         tools[0]["function"]["parameters"]["properties"]["agent"] = json!({
             "type": "string",
             "enum": agents.iter().map(|agent| &agent.name).collect::<Vec<_>>(),
-            "description": format!("Run the task as one of these agents, with its instructions and tools:\n{choices}"),
+            "description": format!("Run the task as one of these agents, with its instructions and tools.{models}\n{choices}"),
         });
     }
     tools
@@ -369,6 +380,9 @@ pub struct Child {
     pub launch: Launch,
     /// The agent file this task runs as, read when it was launched.
     pub agent: Option<super::agents::AgentFile>,
+    /// The provider and model this task's requests go to: the chat's, with the agent file's model
+    /// when it names one the gateway offers.
+    pub profile: Arc<config::Profile>,
     pub journal: Arc<Mutex<store::Journal>>,
     pub limiter_id: Mutex<Option<String>>,
     /// `None` for a read-only task in the parent's own folders: it has nothing to keep apart.
@@ -632,6 +646,35 @@ impl Group {
             call,
         )
     }
+    /// The profile a child's requests go through, and what the parent is told when the agent's
+    /// model could not be used. A model the gateway's own list does not name never fails a launch:
+    /// the task runs on the chat's model and says so. Without a list the name is sent as written,
+    /// because the user wrote it and nothing here knows better.
+    fn child_profile(
+        &self,
+        runtime: &NativeRuntime,
+        agent: Option<&super::agents::AgentFile>,
+    ) -> (Arc<config::Profile>, Option<String>) {
+        let Some((agent, model)) =
+            agent.and_then(|agent| agent.model.as_deref().map(|model| (agent, model)))
+        else {
+            return (self.profile.clone(), None);
+        };
+        let chat_model = self.profile.public["model"].as_str().unwrap_or("");
+        if model == chat_model {
+            return (self.profile.clone(), None);
+        }
+        if runtime.config.lists_model(&self.profile, model) == Some(false) {
+            return (
+                self.profile.clone(),
+                Some(format!(
+                    "The agent {} names the model {model}, which this chat's provider does not list. The task runs on the chat's own model, {chat_model}.",
+                    agent.name
+                )),
+            );
+        }
+        (Arc::new(self.profile.for_agent_model(model)), None)
+    }
     fn start(
         self: &Arc<Self>,
         launch: Launch,
@@ -642,6 +685,10 @@ impl Group {
     ) -> Result<Value, String> {
         let runtime = self.runtime()?;
         let root = self.root.upgrade().ok_or("Root run has closed")?;
+        let (profile, model_notice) = self.child_profile(&runtime, agent.as_ref());
+        // Only a model of the agent's own is named on the task: a plain task runs on the chat's.
+        let own_model =
+            (!Arc::ptr_eq(&profile, &self.profile)).then(|| profile.public["model"].clone());
         let read_only = launch.read_only
             || agent.as_ref().is_some_and(|agent| agent.read_only)
             || root.plan_mode();
@@ -743,6 +790,7 @@ impl Group {
             uncertain: AtomicBool::new(false),
             launch: launch.clone(),
             agent,
+            profile: profile.clone(),
             journal,
             limiter_id: Mutex::new(None),
             worktree: worktree.clone(),
@@ -768,6 +816,13 @@ impl Group {
         if let Some(agent) = &launch.agent {
             task["agent"] = json!(agent);
         }
+        // The agent's own model, or why the task runs on the chat's instead; absent on a plain task.
+        if let Some(model) = &own_model {
+            task["model"] = model.clone();
+        }
+        if let Some(notice) = &model_notice {
+            task["modelNotice"] = json!(notice);
+        }
         // The accepted root receipt is durable before anything can enter the queue.
         if state.children.is_empty() {
             self.emit_locked(&mut state, json!({"type":"delegation_started","group":{}}))?;
@@ -780,7 +835,7 @@ impl Group {
         state.children.insert(id.clone(), child.clone());
         state.launches.insert(call.into(), id.clone());
         let index = Self::task_index(&state, &id)?;
-        let recorded=self.emit_locked(&mut state,json!({"type":"delegation_task_accepted","task":task,"agent":launch.agent,"prompt":launch.prompt,"context":launch.context,"provider":self.profile.journaled(),"roots":self.roots,"delegation":metadata})).and_then(|_|self.update_locked(&mut state,index));
+        let recorded=self.emit_locked(&mut state,json!({"type":"delegation_task_accepted","task":task,"agent":launch.agent,"prompt":launch.prompt,"context":launch.context,"provider":profile.journaled(),"roots":self.roots,"delegation":metadata})).and_then(|_|self.update_locked(&mut state,index));
         if let Err(error) = recorded {
             state.closed = true;
             state.unsafe_group = true;
@@ -864,7 +919,15 @@ impl Group {
                 }
             });
         }
-        Ok(json!({"taskId":id,"childSessionId":session,"status":"queued","limits":task["limits"]}))
+        let mut accepted =
+            json!({"taskId":id,"childSessionId":session,"status":"queued","limits":task["limits"]});
+        if let Some(model) = own_model {
+            accepted["model"] = model;
+        }
+        if let Some(notice) = model_notice {
+            accepted["notice"] = json!(notice);
+        }
+        Ok(accepted)
     }
     async fn execute_child(self: Arc<Self>, child: Arc<Child>, limiter: String) {
         use futures_util::FutureExt;

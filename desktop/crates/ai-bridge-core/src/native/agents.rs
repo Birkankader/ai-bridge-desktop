@@ -15,6 +15,11 @@
 //! `color` (Claude Code's key and colour names) and `icon` give an agent its look. A value the app
 //! does not know is read as none and never makes a file a problem: a cosmetic key must not turn an
 //! agent off. The agent editor (`edit`) is the app's only writer of this folder.
+//!
+//! `model` (Claude Code's key) names the model a child running as this agent sends its requests to,
+//! on the chat's own provider. Without it, or with Claude Code's `inherit`, the child uses the chat's
+//! model. Whether the provider offers the model is decided when a task is launched, never here: a
+//! model the gateway does not list leaves the agent usable, on the chat's model.
 
 mod edit;
 
@@ -38,6 +43,10 @@ const MAX_CHOICES: usize = 8 * 1024;
 /// this much room, so the app's own agents and the user's never push a turn's tools over its limit.
 pub(crate) const CHOICES_RESERVE: usize = 2 * MAX_CHOICES + 512;
 const MAX_TOOLS: usize = 128;
+/// A model ID is at most this many bytes, as everywhere a model is named.
+pub(super) const MAX_MODEL: usize = 256;
+/// What naming a model adds to an agent's line on the delegation tool, beside the name itself.
+const MODEL_NOTE: usize = " [model: ]".len();
 /// The agents the app ships, by name. Each description stays short, so the user's own agents still
 /// fit in [`MAX_CHOICES`] beside them.
 const BUNDLED: &[(&str, &str)] = &[
@@ -96,6 +105,8 @@ pub struct AgentFile {
     pub color: Option<String>,
     /// One of [`identity::ICONS`], or none.
     pub icon: Option<String>,
+    /// The model a child running as this agent uses, or none for the chat's own.
+    pub model: Option<String>,
 }
 
 pub struct Agents {
@@ -158,7 +169,13 @@ impl Listed {
 
     /// What the model's choice of this agent costs in [`MAX_CHOICES`].
     fn cost(agent: &AgentFile) -> usize {
-        agent.name.len() + agent.description.len() + 4
+        agent.name.len()
+            + agent.description.len()
+            + 4
+            + agent
+                .model
+                .as_ref()
+                .map_or(0, |model| model.len() + MODEL_NOTE)
     }
 }
 
@@ -196,6 +213,17 @@ fn tool_name(name: &str) -> Option<String> {
     (!name_problem(name)).then(|| name.to_owned())
 }
 
+/// The model a `model:` line names. Nothing, or Claude Code's `inherit`, is the chat's own model
+/// (`Some(None)`); a name too long to be a model ID is not readable (`None`).
+pub(super) fn model_name(value: &str) -> Option<Option<String>> {
+    let value = value.trim().trim_matches(['"', '\'']).trim();
+    if value.is_empty() || value.eq_ignore_ascii_case("inherit") {
+        return Some(None);
+    }
+    (value.len() <= MAX_MODEL && !value.chars().any(char::is_control))
+        .then(|| Some(value.to_owned()))
+}
+
 /// The frontmatter and the body. Anything that could change what the agent may do and cannot be read
 /// exactly refuses the file: a `read_only` that is not a boolean never means "may write".
 pub(super) fn parse(name: &str, text: &str) -> Option<AgentFile> {
@@ -211,6 +239,7 @@ pub(super) fn parse(name: &str, text: &str) -> Option<AgentFile> {
     let mut tools: Option<Vec<String>> = None;
     let mut color = None;
     let mut icon = None;
+    let mut model = None;
     let mut listing = false;
     for line in lines {
         offset += line.len();
@@ -253,6 +282,7 @@ pub(super) fn parse(name: &str, text: &str) -> Option<AgentFile> {
             "tools" => tools = Some(tool_names(value)?),
             "color" => color = identity::color(value),
             "icon" => icon = identity::icon(value),
+            "model" => model = model_name(value)?,
             _ => {}
         }
     }
@@ -273,6 +303,7 @@ pub(super) fn parse(name: &str, text: &str) -> Option<AgentFile> {
         instructions: instructions.to_owned(),
         color: color.map(str::to_owned),
         icon: icon.map(str::to_owned),
+        model,
     })
 }
 
@@ -433,6 +464,7 @@ impl Agents {
                     "plugin": file.source.plugin(),
                     "color": agent.and_then(|agent| agent.color.clone()),
                     "icon": agent.and_then(|agent| agent.icon.clone()),
+                    "model": agent.and_then(|agent| agent.model.clone()),
                     "overBudget": over_budget,
                 })
             })
@@ -746,7 +778,7 @@ mod tests {
     fn a_file_gives_its_description_tools_flag_and_instructions() {
         let agent = parse(
             "reviewer",
-            "---\r\ndescription: \"Reviews a diff\"\r\ntools: [read_file, \"search_files\"]\r\nread_only: true\r\nmodel: ignored\r\n---\r\n\r\nFind real bugs.\r\n",
+            "---\r\ndescription: \"Reviews a diff\"\r\ntools: [read_file, \"search_files\"]\r\nread_only: true\r\nmodel: Doc-Reader-2\r\nsomething: ignored\r\n---\r\n\r\nFind real bugs.\r\n",
         )
         .unwrap();
         assert_eq!(agent.description, "Reviews a diff");
@@ -755,7 +787,65 @@ mod tests {
             Some(vec!["read_file".to_owned(), "search_files".to_owned()])
         );
         assert!(agent.read_only);
+        assert_eq!(agent.model.as_deref(), Some("Doc-Reader-2"));
         assert_eq!(agent.instructions, "Find real bugs.");
+    }
+
+    #[test]
+    fn a_model_is_optional_and_inherit_means_the_chats_own() {
+        let model = |line: &str| {
+            parse("a", &format!("---\ndescription: d\n{line}---\nbody")).map(|agent| agent.model)
+        };
+        assert_eq!(model(""), Some(None));
+        assert_eq!(model("model:\n"), Some(None));
+        // Claude Code's word for "the model of the conversation".
+        assert_eq!(model("model: inherit\n"), Some(None));
+        assert_eq!(model("model: Inherit\n"), Some(None));
+        // A colon or a slash in an ID is part of it, and quotes around it are not.
+        assert_eq!(
+            model("model: 'org/reader:latest'\n"),
+            Some(Some("org/reader:latest".to_owned()))
+        );
+        assert_eq!(model("Model: opus\n"), Some(Some("opus".to_owned())));
+        // Too long to be a model ID: the file is not read as something else.
+        assert_eq!(
+            model(&format!("model: {}\n", "m".repeat(MAX_MODEL + 1))),
+            None
+        );
+        assert_eq!(
+            model(&format!("model: {}\n", "m".repeat(MAX_MODEL))),
+            Some(Some("m".repeat(MAX_MODEL)))
+        );
+    }
+
+    #[test]
+    fn the_list_names_each_agents_model_and_the_budget_counts_it() {
+        let (home, agents) = folder();
+        write(
+            home.path(),
+            "reader.md",
+            "---\ndescription: Reads documents\nmodel: Doc-Reader-2\n---\nbody",
+        );
+        write(home.path(), "plain.md", "---\ndescription: d\n---\nbody");
+        let list = agents.list();
+        let row = |name: &str| {
+            list["agents"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["name"] == name)
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(row("reader")["model"], "Doc-Reader-2");
+        assert_eq!(row("plain")["model"], Value::Null);
+        let plain = "plain".len() + "d".len() + 4;
+        let reader = "reader".len()
+            + "Reads documents".len()
+            + 4
+            + "Doc-Reader-2".len()
+            + " [model: ]".len();
+        assert_eq!(list["budget"]["used"], plain + reader);
     }
 
     #[test]

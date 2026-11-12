@@ -33,6 +33,7 @@ import {
   type AgentForm,
 } from './agentRules';
 import { NEW_AGENT_KEY, dropDraft, dropHandover, handOver, keepDraft, peekHandover, takeDraft } from './editorMemory';
+import { ModelField } from './ModelField';
 import { deleteQuestion, leaveQuestion, renameQuestion } from './questions';
 import { ToolsField } from './ToolsField';
 import type { Agents } from './useAgents';
@@ -545,6 +546,14 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
             <p id={`${ids}-read-only-hint`} className={`${fieldHint} ps-6`}>{t('agents.editor.readOnlyHint')}</p>
             {fieldErrors.readOnly && <p role="status" data-field-error="readOnly" className={fieldError}>{fieldErrors.readOnly}</p>}
           </div>
+
+          <ModelField
+            value={form.model}
+            onChange={(model) => update({ model })}
+            send={send}
+            disabled={!editable}
+            error={fieldErrors.model}
+          />
 
           <AppearancePicker
             kind="agent"

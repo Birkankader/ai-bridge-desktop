@@ -14,6 +14,7 @@ import './theme/fonts.css';
 import './index.css';
 import './theme/modern-technical.css';
 import './styles/workbench.css';
+import './styles/atmosphere.css';
 import {isDesktop, isMobile, isRemotePage} from "@/config/environment.ts";
 import { MOBILE_BASE_ZOOM } from "@/utils/zoom";
 import { installStartupDiagnostics, markStartup } from './performance/startupDiagnostics';

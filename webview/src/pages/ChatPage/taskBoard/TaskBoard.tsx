@@ -122,6 +122,8 @@ function TaskCard({ task, now, live, onDetails }: { task: NativeTask; now: numbe
         <AgentMark name={task.agent} />
         <span className="min-w-0 truncate" dir="auto">{task.agent ?? t('taskBoard.generalAgent')}</span>
       </span>
+      {/* Only a task on its agent's own model names one: a plain task runs on the chat's. */}
+      {task.model && <span data-task-model dir="ltr" title={task.model} className="max-w-full truncate rounded bg-surface-raised px-1.5 py-0.5 font-mono text-[0.7692rem] text-text-secondary">{task.model}</span>}
       <span className={`rounded border px-1.5 py-0.5 text-[0.7692rem] ${STATUS_CLASS[status]}`}>{t(`taskBoard.status.${status}`)}</span>
     </div>
     <button type="button" className="block min-w-0 max-w-full break-words text-start text-sm font-semibold text-text-link" onClick={onDetails}>{task.title}</button>
@@ -130,7 +132,8 @@ function TaskCard({ task, now, live, onDetails }: { task: NativeTask; now: numbe
       {task.progress.why && <p className="break-words text-text-secondary">{t('taskBoard.why', { text: task.progress.why })}</p>}
     </div>}
     <p className="text-xs text-text-secondary">{meta}</p>
-    {task.error && <p role="alert" className="break-words text-xs text-state-error-fg">{task.error}</p>}
+    {task.modelNotice && <p data-task-model-notice className="break-words text-xs text-state-warning-fg">{task.modelNotice}</p>}
+    {task.error &&<p role="alert" className="break-words text-xs text-state-error-fg">{task.error}</p>}
     {(task.status === 'uncertain' || task.result?.inspectionRequired) && <p role="alert" className="text-xs text-state-warning-fg">{t('delegation.inspection')}</p>}
     {live && <TaskPermission key={task.pendingPermission?.requestId ?? task.taskId} task={task} />}
     <div className="flex flex-wrap gap-1.5">

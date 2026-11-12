@@ -14,6 +14,7 @@ import { useCliConfig } from '@/contexts/CliConfigContext';
 import { useEngineCapabilities } from '@/hooks/useEngineCapabilities';
 import { agentName, useChatHarness } from '@/hooks/useChatHarness';
 import { NativeSetupWizard, offersNativeSetup } from './NativeSetupWizard';
+import { WelcomeSpan } from './WelcomeSpan';
 
 export const EmptyState = () => {
   const { t } = useTranslation('chat');
@@ -44,7 +45,7 @@ export const EmptyState = () => {
   const mode = INPUT_MODES[inputMode];
   if (wizardOpen) {
     return (
-      <div className="workbench-empty h-full flex flex-col items-center justify-center">
+      <div className="workbench-empty h-full flex flex-col items-center justify-center" data-welcome="setup">
         <div className="workbench-welcome-brand">
           <WorkbenchMark className="h-9 w-9" />
           <h1>{APP_NAME}</h1>
@@ -55,6 +56,7 @@ export const EmptyState = () => {
   }
   return (
     <div className="workbench-empty h-full flex flex-col items-center justify-center">
+      <WelcomeSpan />
       <div className="workbench-welcome-brand">
         <WorkbenchMark className="h-9 w-9" />
         <h1>{APP_NAME}</h1>

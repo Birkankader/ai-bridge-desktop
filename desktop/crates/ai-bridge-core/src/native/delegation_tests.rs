@@ -2749,6 +2749,7 @@ fn an_agent_file_names_mcp_tools_as_claude_code_does() {
         instructions: String::new(),
         color: None,
         icon: None,
+        model: None,
     };
     let names = |snapshot: &ToolsetSnapshot| {
         snapshot

@@ -150,6 +150,10 @@ export interface NativeTask {
   title: string;
   /** The agent file the task runs as; absent on a plain task and in older records. */
   agent?: string;
+  /** The model the agent file names, when the task runs on it instead of the chat's model. */
+  model?: string;
+  /** Why the task runs on the chat's model although its agent file names another. */
+  modelNotice?: string;
   status: NativeTaskStatus;
   createdAt: string;
   startedAt?: string;

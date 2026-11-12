@@ -14,7 +14,7 @@
       paints the correct surface color and layout direction immediately instead
       of flashing white / re-flowing after mount. The background colors MUST
       match --surface-base in src/index.css
-      (Odak light :root #F5F7F9, dark .dark #161B21). Setting
+      (Odak light :root #F5F7F9, dark .dark #0F141A). Setting
       documentElement.style/attributes here is intentional (not a React
       component).
     -->
@@ -47,7 +47,7 @@
         document.documentElement.classList.toggle('modern-technical', resolved === 'modern-technical');
         // Direct colors: CSS tokens are not available before the bundle loads.
         document.documentElement.style.backgroundColor = customBackground || (resolved === 'modern-technical'
-          ? '#111416' : resolved === 'dark' ? '#161B21' : '#F5F7F9');
+          ? '#111416' : resolved === 'dark' ? '#0F141A' : '#F5F7F9');
 
         // UI mirroring: the only source of truth is the persisted `uiDirection`
         // setting in the SettingsContext localStorage cache (key 'ai-bridge-settings').

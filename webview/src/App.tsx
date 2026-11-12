@@ -112,12 +112,13 @@ function AppContent() {
         containerStyle={{ top: 40 }}
         toastOptions={{
           style: {
-            background: 'var(--surface-raised)',
+            background: 'var(--surface-overlay)',
             color: 'var(--text-primary)',
             border: '1px solid var(--border-default)',
-            boxShadow: '0 4px 12px rgba(0,0,0,0.25)',
-            fontSize: '0.8461rem',
-            padding: '8px 12px',
+            borderRadius: '12px',
+            boxShadow: 'var(--shadow-lg), var(--edge-light)',
+            fontSize: '0.923rem',
+            padding: '10px 14px',
           },
           success: {
             iconTheme: {

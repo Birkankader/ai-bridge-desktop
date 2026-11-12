@@ -2076,7 +2076,7 @@ impl NativeRuntime {
                     .ensure_root(&turn.working_dir, &turn.session_id)?;
             }
             let profile = match &child {
-                Some((group, _)) => group.profile.clone(),
+                Some((_, child)) => child.profile.clone(),
                 None => Arc::new(self.profile_for(&turn.working_dir, &turn.session_id)?),
             };
             let has_image = turn

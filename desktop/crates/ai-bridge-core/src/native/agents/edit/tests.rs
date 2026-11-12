@@ -229,6 +229,83 @@ fn a_save_changes_only_its_own_keys_and_keeps_the_rest_of_the_file() {
 }
 
 #[test]
+fn the_form_sets_changes_and_clears_an_agents_model_and_a_save_that_does_not_say_keeps_it() {
+    let rig = rig();
+    let saved = rig
+        .agents
+        .create(
+            "reader",
+            form(json!({"description":"Reads documents","instructions":"Read it.","model":" org/reader:latest "})),
+            &rig.teams,
+        )
+        .unwrap();
+    // A colon inside an ID does not end a key in YAML, so it is written plain.
+    assert_eq!(
+        rig.file("reader"),
+        "---\ndescription: Reads documents\nmodel: org/reader:latest\n---\n\nRead it.\n"
+    );
+    assert_eq!(saved["agent"]["model"], "org/reader:latest");
+    assert_eq!(
+        row(&saved["agents"], "reader")["model"],
+        "org/reader:latest"
+    );
+
+    // The same model again moves nothing; another one changes the line where it stands.
+    rig.put("sql", SQL);
+    let keep = json!({"description":"Old","instructions":"Old body.","tools":["read_file","search_files"],"color":"purple","model":"opus"});
+    rig.agents
+        .update("sql", None, &rig.sha("sql"), form(keep), &rig.teams)
+        .unwrap();
+    assert_eq!(rig.file("sql"), SQL);
+    let change = json!({"description":"Old","instructions":"Old body.","tools":["read_file","search_files"],"color":"purple","model":"GLM-5.3-Flash"});
+    let saved = rig
+        .agents
+        .update("sql", None, &rig.sha("sql"), form(change), &rig.teams)
+        .unwrap();
+    assert_eq!(
+        rig.file("sql"),
+        SQL.replace("model: opus", "model: GLM-5.3-Flash")
+    );
+    assert_eq!(saved["agent"]["model"], "GLM-5.3-Flash");
+
+    // A save that does not name the key (a page from an older release) keeps the line.
+    let silent = json!({"description":"Old","instructions":"Old body.","tools":["read_file","search_files"],"color":"purple"});
+    rig.agents
+        .update("sql", None, &rig.sha("sql"), form(silent), &rig.teams)
+        .unwrap();
+    assert!(rig.file("sql").contains("model: GLM-5.3-Flash\r\n"));
+
+    // "The chat's own model" takes the line out, and the rest of the file stays.
+    let clear = json!({"description":"Old","instructions":"Old body.","tools":["read_file","search_files"],"color":"purple","model":null});
+    let saved = rig
+        .agents
+        .update(
+            "sql",
+            None,
+            &rig.sha("sql"),
+            form(clear.clone()),
+            &rig.teams,
+        )
+        .unwrap();
+    assert_eq!(rig.file("sql"), SQL.replace("model: opus\r\n", ""));
+    assert_eq!(saved["agent"]["model"], Value::Null);
+
+    // Claude Code's `inherit` already means that, so its line is left alone.
+    rig.put("sql", &SQL.replace("model: opus", "model: inherit"));
+    rig.agents
+        .update("sql", None, &rig.sha("sql"), form(clear), &rig.teams)
+        .unwrap();
+    assert!(rig.file("sql").contains("model: inherit\r\n"));
+
+    // A model that cannot be one line, or is too long, is refused under its field.
+    for model in [json!("two\nlines"), json!("m".repeat(257)), json!(7)] {
+        let error =
+            content(&json!({"description":"d","instructions":"b","model":model})).unwrap_err();
+        assert!(error.starts_with("[field model] "), "{error}");
+    }
+}
+
+#[test]
 fn a_colour_the_app_does_not_know_is_ignored_and_its_line_kept_until_the_user_picks_one() {
     let agent = parse(
         "a",

@@ -904,6 +904,8 @@ export const ChatInput = memo(function ChatInput() {
       {/* Main input container — drag/drop is handled across the whole panel by a window-level listener. */}
       <div
         data-danger={dangerMode || undefined}
+        // A turn is running: the composer's edge shows it (styles/atmosphere.css).
+        data-active={isActive || undefined}
         className={`
           workbench-composer relative border bg-surface-raised
           transition-colors duration-150

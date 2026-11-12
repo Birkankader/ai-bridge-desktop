@@ -27,6 +27,7 @@ vi.mock('../index.css', () => ({}));
 vi.mock('../theme/fonts.css', () => ({}));
 vi.mock('../theme/modern-technical.css', () => ({}));
 vi.mock('../styles/workbench.css', () => ({}));
+vi.mock('../styles/atmosphere.css', () => ({}));
 
 const markers = () => window as unknown as { __TAURI_INTERNALS__?: unknown };
 

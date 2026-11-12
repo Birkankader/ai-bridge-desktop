@@ -7,6 +7,7 @@ import {
   type NativeAgentDetail,
   type NativeAgentDraft,
   type NativeAgentList,
+  type NativeModelList,
   type NativeTeamTemplate,
   type NativeToolCatalogue,
 } from '@/shared';
@@ -45,6 +46,8 @@ let refuse: string | undefined;
 let importAnswer: 'cancelled' | NativeAgentDetail = 'cancelled';
 /** The model's draft of a new agent, or a promise the test settles when it likes. */
 let agentDraft: NativeAgentDraft | Error | Promise<NativeAgentDraft> = { name: null, description: null, instructions: '', tools: null, readOnly: false };
+/** What GET_NATIVE_MODELS answers; null is a core that cannot say. */
+let models: NativeModelList | null = null;
 
 const catalogue: NativeToolCatalogue = {
   groups: ['read', 'search', 'edit'],
@@ -67,7 +70,7 @@ function list(): NativeAgentList {
     agents: store.map(agent => ({
       name: agent.name, description: agent.description, enabled: agent.enabled, problem: agent.problem,
       readOnly: agent.readOnly, tools: agent.tools, source: agent.source, plugin: agent.plugin,
-      color: agent.color, icon: agent.icon, bundled: agent.source === 'app',
+      color: agent.color, icon: agent.icon, model: agent.model ?? null, bundled: agent.source === 'app',
     })),
   };
 }
@@ -84,6 +87,7 @@ function write(name: string, payload: Record<string, unknown>, base: Partial<Nat
     : {
       description: payload.description as string, instructions: payload.instructions as string,
       tools: payload.tools as string[] | null, readOnly: payload.readOnly as boolean, problem: null,
+      model: (payload.model ?? null) as string | null,
       color: (payload.color ?? null) as NativeAgentDetail['color'], icon: (payload.icon ?? null) as NativeAgentDetail['icon'],
       text: undefined,
     };
@@ -106,6 +110,7 @@ beforeEach(() => {
   refuse = undefined;
   importAnswer = 'cancelled';
   agentDraft = { name: null, description: null, instructions: '', tools: null, readOnly: false };
+  models = null;
   bridge.isConnected = true;
   bridge.send.mockReset();
   bridge.send.mockImplementation(async (type: string, payload: Record<string, unknown> = {}) => {
@@ -114,6 +119,9 @@ beforeEach(() => {
       case MessageType.GET_NATIVE_AGENTS: return list();
       case MessageType.GET_NATIVE_TEAM_TEMPLATES: return { templates };
       case MessageType.GET_NATIVE_TOOLS: return catalogue;
+      case MessageType.GET_NATIVE_MODELS:
+        if (!models) throw new Error('No provider is set up.');
+        return models;
       case MessageType.GET_NATIVE_AGENT: return find(name);
       case MessageType.SET_NATIVE_AGENT_ENABLED:
         store = store.map(agent => (agent.name === name ? { ...agent, enabled: payload.enabled as boolean } : agent));
@@ -251,7 +259,7 @@ describe('the list', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }));
     await waitFor(() => expect(sent(MessageType.CREATE_NATIVE_AGENT)).toEqual([{
       name: 'postgis-copy', description: 'Does postgis work', instructions: 'You are postgis.',
-      tools: ['read_file', 'mcp__postgres__query'], readOnly: false, color: null, icon: null,
+      tools: ['read_file', 'mcp__postgres__query'], readOnly: false, model: null, color: null, icon: null,
     }]));
     expect(await screen.findByRole('heading', { level: 2, name: 'postgis-copy' })).toBeInTheDocument();
     expect(where()).toBe('/agents');
@@ -327,7 +335,7 @@ describe('a new agent', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create agent' }));
 
     await waitFor(() => expect(sent(MessageType.CREATE_NATIVE_AGENT)).toEqual([{
-      name: 'new-agent-2', description: 'Checks the tiles', instructions: 'Look at every tile.', tools: null, readOnly: false, color: 'blue', icon: null,
+      name: 'new-agent-2', description: 'Checks the tiles', instructions: 'Look at every tile.', tools: null, readOnly: false, model: null, color: 'blue', icon: null,
     }]));
     await waitFor(() => expect(where()).toBe('/agents/new-agent-2'));
     expect(await screen.findByText('Agent created.')).toBeInTheDocument();
@@ -398,11 +406,56 @@ describe('the editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(sent(MessageType.UPDATE_NATIVE_AGENT)).toEqual([{
       name: 'postgis', baseDigest: 'sha-1', description: 'Writes PostGIS SQL', instructions: 'You are postgis.',
-      tools: ['read_file', 'mcp__postgres__query', 'edit_file'], readOnly: true, color: null, icon: null,
+      tools: ['read_file', 'mcp__postgres__query', 'edit_file'], readOnly: true, model: null, color: null, icon: null,
     }]));
     expect(await screen.findByText('Saved.')).toBeInTheDocument();
     expect(where()).toBe('/agents/postgis');
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  it('names the model an agent runs on, offers the provider\'s list and warns about a model it does not list', async () => {
+    store = store.map(agent => (agent.name === 'postgis' ? { ...agent, model: 'doc-reader' } : agent));
+    models = { models: ['GLM-5.3-Flash', 'doc-reader'], source: 'gateway' };
+    renderPage('/agents/postgis');
+    const model = await screen.findByLabelText('Model');
+    expect(model).toHaveValue('doc-reader');
+    expect(model).toHaveAttribute('placeholder', "The chat's own model");
+    await waitFor(() => expect(document.querySelectorAll('[data-agent-model] datalist option')).toHaveLength(2));
+    expect(document.querySelector('[data-agent-model-unlisted]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+
+    // A model the provider's own list does not hold is said before the save, and can still be saved.
+    fireEvent.change(model, { target: { value: ' vision-9 ' } });
+    expect(document.querySelector('[data-agent-model-unlisted]')).toHaveTextContent('The provider does not list this model.');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent(MessageType.UPDATE_NATIVE_AGENT)).toHaveLength(1));
+    expect(sent(MessageType.UPDATE_NATIVE_AGENT)[0]).toMatchObject({ name: 'postgis', model: 'vision-9' });
+    expect(await screen.findByText('Saved.')).toBeInTheDocument();
+
+    // Emptied, the agent goes back to the chat's own model: the save says so with null.
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent(MessageType.UPDATE_NATIVE_AGENT)).toHaveLength(2));
+    expect(sent(MessageType.UPDATE_NATIVE_AGENT)[1]).toMatchObject({ model: null });
+  });
+
+  it('says nothing about a model when the provider gave no list, and shows a refusal under the field', async () => {
+    models = { models: ['GLM-5.3-Flash'], source: 'default', error: 'HTTP 502' };
+    refuse = '[field model] A model ID can be at most 256 bytes.';
+    renderPage('/agents/postgis');
+    const model = await screen.findByLabelText('Model');
+    fireEvent.change(model, { target: { value: 'anything' } });
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.GET_NATIVE_MODELS, {}));
+    expect(document.querySelector('[data-agent-model-unlisted]')).toBeNull();
+    expect(document.querySelector('[data-agent-model] datalist')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('A model ID can be at most 256 bytes.')).toHaveAttribute('data-field-error', 'model');
+  });
+
+  it('shows the model on the agent\'s card', async () => {
+    store = store.map(agent => (agent.name === 'postgis' ? { ...agent, model: 'doc-reader' } : agent));
+    renderPage();
+    expect(await screen.findByText(/Model: doc-reader/)).toBeInTheDocument();
   });
 
   it('adds a tool by name, and refuses one that is not a tool name', async () => {

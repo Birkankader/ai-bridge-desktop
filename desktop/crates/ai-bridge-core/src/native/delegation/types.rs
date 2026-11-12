@@ -98,6 +98,12 @@ pub struct NativeTask {
     /// The agent file the task runs as; absent on a plain task and in older records.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<String>,
+    /// The model the agent file names, when the task runs on it instead of the chat's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// Why the task runs on the chat's model although its agent file names another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_notice: Option<String>,
     /// The child's last note of what it does and why (`report_progress`); absent until it wrote one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub progress: Option<Value>,

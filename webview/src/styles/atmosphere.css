@@ -1,0 +1,459 @@
+/* Span: light, depth and motion over the Odak palette (docs/desktop/design/span-2026-11-12.md).
+
+   The product is a bridge, so the one idea is light crossing a span: the accent runs into a cooler
+   tint of itself (`--brand-gradient`), and that light is spent only on what acts (send, a primary
+   button), what is selected (the open chat, a chosen tab) and what is working (the composer while a
+   turn runs, the arc of the welcome screen). Everything else stays the quiet grey of the boards and
+   gains depth instead: layered shadows, an edge that catches the light, corners that follow the size
+   of the thing.
+
+   Rules of this file:
+   - Colours come from the tokens in index.css only, so the dark, Modern Technical and custom themes
+     follow. Nothing here names a hex colour.
+   - It restyles by what is already in the markup (roles, data attributes, the workbench classes and
+     a few utility classes used as one meaning everywhere). It never changes layout sizes that tests
+     or the readability brief fix: the 880px column, 32px rows, 28px hit targets.
+   - Motion answers something: a thing opened, a turn is running, the welcome screen arrived. It is
+     off under `prefers-reduced-motion` and in low-resource mode (the block at the end).
+   - Logical properties only, so right-to-left mirrors. */
+
+@property --span-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes span-orbit { to { --span-angle: 360deg; } }
+/* `translate` and `scale`, not `transform`: a dialog or a menu placed with a transform keeps its place. */
+@keyframes span-pop { from { opacity: 0; translate: 0 6px; scale: 0.98; } }
+@keyframes span-fade { from { opacity: 0; } }
+@keyframes span-rise { from { opacity: 0; translate: 0 12px; } }
+/* For a path with `pathLength="1"`: the whole path is one dash. */
+@keyframes span-draw { from { stroke-dashoffset: 1; } }
+@keyframes span-glow { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+@keyframes span-sheen { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+/* ---------- The rail: the near bank ---------- */
+
+/* A wash of the accent from the top corner and of its cooler tint from the far one. The rail is the
+   one surface that carries the atmosphere all the time; the conversation stays plain to read on. */
+[data-app-shell] > nav {
+  background-image:
+    radial-gradient(130% 36% at 0% 0%, rgb(var(--accent-primary-rgb) / calc(var(--glow-strength) * 0.6)), transparent 72%),
+    radial-gradient(110% 30% at 100% 100%, rgb(var(--brand-tint-rgb) / calc(var(--glow-strength) * 0.4)), transparent 72%);
+}
+
+.workbench-rail-brand .workbench-mark,
+.workbench-shell-header .workbench-mark {
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgb(var(--text-primary-rgb) / 0.18), 0 4px 10px -4px rgb(var(--accent-primary-rgb) / 0.45);
+}
+
+/* New chat: the plus is the first thing the light lands on. */
+.group\/new > span:first-child {
+  background-image: var(--brand-gradient);
+  color: rgb(var(--accent-primary-fg-rgb));
+  box-shadow: 0 2px 8px -2px rgb(var(--accent-primary-rgb) / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.22);
+  transition: scale 0.18s var(--ease-spring), box-shadow 0.2s var(--ease-out);
+}
+.group\/new:hover:not(:disabled) > span:first-child { scale: 1.08; box-shadow: 0 4px 14px -2px rgb(var(--accent-primary-rgb) / 0.7), inset 0 1px 0 rgb(255 255 255 / 0.22); }
+.group\/new:active:not(:disabled) > span:first-child { scale: 0.94; }
+
+/* The mode switch: the chosen side is a raised key. */
+[data-rail-mode] { background-color: rgb(var(--text-primary-rgb) / 0.05); }
+[data-rail-mode] [role='tab'] { transition: background-color 0.15s var(--ease-out), color 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out); }
+[data-rail-mode] [role='tab'][aria-selected='true'] { box-shadow: var(--shadow-sm), var(--edge-light); }
+
+/* The open chat: a short bar of the gradient at the row's start, and its light fading along the row. */
+[data-rail-session], [data-rail-pinned-chat] { transition: background-color 0.12s var(--ease-out); }
+[data-rail-session][aria-current='page'] {
+  position: relative;
+  background-image: linear-gradient(to right, rgb(var(--accent-primary-rgb) / 0.16), transparent 78%);
+  font-weight: 500;
+}
+[dir='rtl'] [data-rail-session][aria-current='page'] { background-image: linear-gradient(to left, rgb(var(--accent-primary-rgb) / 0.16), transparent 78%); }
+[data-rail-session][aria-current='page']::before {
+  content: '';
+  position: absolute;
+  inset-block: 7px;
+  inset-inline-start: 0;
+  width: 3px;
+  border-radius: 999px;
+  background-image: linear-gradient(to bottom, var(--brand-from), var(--brand-to));
+  box-shadow: 0 0 10px rgb(var(--accent-primary-rgb) / 0.6);
+  animation: span-fade 0.24s var(--ease-out);
+}
+
+/* Every icon button and row of the rail and the headers eases instead of snapping. */
+[data-app-shell] > nav button,
+.workbench-shell-header button,
+.workbench-composer-control,
+.workbench-composer-command {
+  transition: background-color 0.12s var(--ease-out), color 0.12s var(--ease-out), box-shadow 0.15s var(--ease-out), border-color 0.12s var(--ease-out);
+}
+
+/* ---------- The top bar ---------- */
+
+.workbench-shell-header { position: relative; }
+/* A hairline that is brightest under the title and fades to both ends, in place of a hard rule. */
+.workbench-shell-header::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 1px;
+  pointer-events: none;
+  background-image: linear-gradient(to right, transparent, rgb(var(--border-default-rgb)) 12%, rgb(var(--border-default-rgb)) 60%, transparent);
+}
+[data-window-controls] button { transition: background-color 0.12s var(--ease-out), color 0.12s var(--ease-out); }
+
+/* ---------- The composer: the deck ---------- */
+
+/* It floats: a contact shadow, a wide soft one, and the edge that catches the light. */
+.workbench-composer {
+  box-shadow:
+    var(--edge-light),
+    0 1px 2px rgb(var(--text-primary-rgb) / 0.04),
+    0 12px 32px -10px rgb(0 0 0 / 0.18),
+    0 28px 60px -30px rgb(0 0 0 / 0.28);
+  transition: box-shadow 0.25s var(--ease-out), border-color 0.15s var(--ease-out), background-color 0.15s var(--ease-out);
+}
+.dark .workbench-composer {
+  box-shadow:
+    var(--edge-light),
+    0 1px 2px rgb(0 0 0 / 0.5),
+    0 14px 36px -10px rgb(0 0 0 / 0.6),
+    0 30px 70px -30px rgb(0 0 0 / 0.75);
+}
+/* Focused, the accent glows up from under it. The loose permission modes keep their own red edge. */
+.workbench-composer:not([data-danger]):focus-within {
+  box-shadow:
+    var(--edge-light),
+    0 0 0 4px rgb(var(--accent-primary-rgb) / calc(var(--glow-strength) * 0.7)),
+    0 14px 40px -12px rgb(var(--accent-primary-rgb) / calc(var(--glow-strength) * 2)),
+    0 28px 60px -30px rgb(0 0 0 / 0.3);
+}
+
+/* A turn is running: one arc of the gradient travels the composer's edge. This is the product's
+   "working" signal, so it is the only endless motion in the window. */
+.workbench-composer[data-active]::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: 1;
+  padding: 1.5px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: conic-gradient(from var(--span-angle), transparent 0 58%, var(--brand-from) 74%, var(--brand-to) 90%, transparent 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: span-orbit 2.6s linear infinite;
+}
+
+/* Send: the gradient, with a glow under it that grows as the pointer comes. */
+.workbench-composer .workbench-send.bg-accent-primary {
+  background-image: var(--brand-gradient);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 4px 14px -4px rgb(var(--accent-primary-rgb) / 0.65);
+  transition: translate 0.15s var(--ease-out), scale 0.12s var(--ease-out), box-shadow 0.2s var(--ease-out), filter 0.2s var(--ease-out), opacity 0.15s var(--ease-out);
+}
+.workbench-composer .workbench-send.bg-accent-primary:hover:not(:disabled) {
+  translate: 0 -1px;
+  filter: brightness(1.07) saturate(1.06);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 8px 22px -4px rgb(var(--accent-primary-rgb) / 0.8);
+}
+.workbench-composer .workbench-send:active:not(:disabled) { translate: 0 0; scale: 0.93; }
+.workbench-composer .workbench-send:disabled { background-image: none; box-shadow: none; }
+.workbench-composer .workbench-send svg { transition: translate 0.18s var(--ease-spring); }
+.workbench-composer .workbench-send.bg-accent-primary:hover:not(:disabled) svg { translate: 0 -1.5px; }
+
+.workbench-composer-minimize { box-shadow: var(--shadow-sm); transition: color 0.12s var(--ease-out), border-color 0.12s var(--ease-out), scale 0.15s var(--ease-spring); }
+.workbench-composer-minimize:hover { scale: 1.1; }
+
+/* ---------- The conversation ---------- */
+
+/* The user's own message: the wash runs from the corner the text starts at, with a hairline of the
+   same colour, and the corner next to the composer is tucked in like a speech mark. */
+.workbench-user-send [data-message-box] {
+  border-start-start-radius: 18px;
+  border-start-end-radius: 18px;
+  border-end-start-radius: 18px;
+  border-end-end-radius: 6px;
+  background-image: linear-gradient(135deg, rgb(var(--user-message-rgb, 128 155 182) / 0.1), transparent 70%);
+  box-shadow: inset 0 0 0 1px rgb(var(--user-message-rgb, 128 155 182) / 0.16);
+}
+.dark .workbench-user-send [data-message-box] {
+  background-image: linear-gradient(135deg, rgb(var(--user-message-rgb, 171 193 233) / 0.1), transparent 70%);
+  box-shadow: inset 0 0 0 1px rgb(var(--user-message-rgb, 171 193 233) / 0.14), var(--edge-light);
+}
+
+/* Tool steps: one card per run of steps, lifted a hair off the page. */
+[data-tool-step] > .rounded-\[10px\].border,
+[data-step-group] {
+  box-shadow: var(--shadow-sm), var(--edge-light);
+  transition: border-color 0.15s var(--ease-out), box-shadow 0.2s var(--ease-out);
+}
+[data-tool-step] > .rounded-\[10px\].border:hover,
+[data-step-group]:hover { border-color: rgb(var(--border-strong-rgb)); }
+
+/* Code: a card with a header strip, round enough to sit beside the 18px bubbles. */
+.workbench-assistant-message [data-streamdown='code-block'] {
+  overflow: hidden;
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm), var(--edge-light);
+}
+.workbench-assistant-message [data-streamdown='code-block-header'] {
+  background-color: transparent;
+  background-image: linear-gradient(to bottom, rgb(var(--surface-hover-rgb)), rgb(var(--surface-hover-rgb) / 0.55));
+}
+
+/* Tables: a rounded card with a header band and hairlines between rows, in the reading face. The
+   grid of full borders in the code face read as a terminal dump. */
+.streaming-message--prose [data-streamdown='table-wrapper'] {
+  font-family: var(--ide-font-prose);
+  font-size: 0.9em;
+  padding: 0;
+  margin-block: 0.75em;
+  border: 1px solid rgb(var(--border-default-rgb));
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm);
+}
+.streaming-message--prose [data-streamdown='table'] { border: 0 !important; border-collapse: separate; border-spacing: 0; }
+.streaming-message--prose [data-streamdown='table-header-cell'],
+.streaming-message--prose [data-streamdown='table-cell'] {
+  padding: 0.5em 0.85em !important;
+  border: 0;
+  border-bottom: 1px solid rgb(var(--border-subtle-rgb));
+  text-align: start !important;
+}
+.streaming-message--prose [data-streamdown='table-header-cell'] {
+  background-color: rgb(var(--surface-sunken-rgb));
+  color: rgb(var(--text-secondary-rgb));
+  font-size: 0.92em !important;
+  font-weight: 600;
+  border-bottom-color: rgb(var(--border-default-rgb));
+}
+.streaming-message--prose [data-streamdown='table'] tr:last-child > [data-streamdown='table-cell'] { border-bottom: 0; }
+.streaming-message--prose [data-streamdown='table'] tbody tr { transition: background-color 0.12s var(--ease-out); }
+.streaming-message--prose [data-streamdown='table'] tbody tr:hover { background-color: rgb(var(--surface-hover-rgb) / 0.5); }
+
+/* A quote: a bar of the gradient instead of a grey rule. */
+.streaming-message--prose [data-streamdown='blockquote'] {
+  border-inline-start: 3px solid transparent;
+  border-image: linear-gradient(to bottom, var(--brand-from), var(--brand-to)) 1;
+}
+
+/* ---------- The welcome screen: the span itself ---------- */
+
+.workbench-empty { position: relative; isolation: isolate; overflow: hidden; }
+/* The span stands over the mark like a crown: the deck line, the hangers, the arc of light and its
+   reflection in the water under the deck. */
+.workbench-span {
+  display: block;
+  flex-shrink: 0;
+  width: min(520px, 82%);
+  margin-bottom: -22px;
+  pointer-events: none;
+  overflow: visible;
+}
+/* Where the light gathers, behind the crown of the arc. */
+.workbench-span-glow {
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  z-index: -1;
+  width: min(720px, 96%);
+  aspect-ratio: 2 / 1;
+  margin-inline: auto;
+  translate: 0 -82%;
+  pointer-events: none;
+  background:
+    radial-gradient(46% 58% at 44% 55%, rgb(var(--accent-primary-rgb) / calc(var(--glow-strength) * 1.1)), transparent 70%),
+    radial-gradient(40% 52% at 66% 45%, rgb(var(--brand-tint-rgb) / calc(var(--glow-strength) * 0.85)), transparent 70%);
+  filter: blur(26px);
+  animation: span-fade 1.4s var(--ease-out) both;
+}
+.workbench-span path { fill: none; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.workbench-span .span-arc {
+  stroke-width: 2.25;
+  stroke-dasharray: 1;
+  filter: drop-shadow(0 0 6px rgb(var(--accent-primary-rgb) / 0.55));
+  animation: span-draw 1.5s var(--ease-out) 0.15s both;
+}
+.workbench-span .span-reflection {
+  stroke-width: 1.5;
+  stroke-dasharray: 1;
+  animation: span-draw 1.5s var(--ease-out) 0.15s both;
+}
+.workbench-span .span-cable { stroke: rgb(var(--text-primary-rgb) / 0.13); stroke-width: 1; animation: span-fade 0.9s var(--ease-out) 1s both; }
+.workbench-span .span-deck { stroke: rgb(var(--text-primary-rgb) / 0.2); stroke-width: 1; animation: span-fade 0.8s var(--ease-out) 0.5s both; }
+/* A short window keeps the words and the starters, not the picture. */
+@media (max-height: 700px) {
+  .workbench-span, .workbench-span-glow { display: none; }
+}
+
+/* The arrival, once: the mark, the name, the line under it, the starters, in that order. */
+.workbench-welcome-brand { flex-direction: column; gap: 18px; animation: span-rise 0.7s var(--ease-out) 0.15s both; }
+.workbench-welcome-brand .workbench-mark {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  box-shadow:
+    0 2px 4px rgb(var(--text-primary-rgb) / 0.12),
+    0 14px 34px -10px rgb(var(--accent-primary-rgb) / 0.55),
+    0 0 0 6px rgb(var(--surface-base-rgb) / 0.6);
+}
+.workbench-welcome-brand h1 {
+  font-family: var(--ide-font-display);
+  font-size: 2.85rem;
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.022em;
+}
+.workbench-welcome-hint { max-width: 46ch; margin-top: 14px; font-size: 1.1538rem; text-wrap: balance; animation: span-rise 0.7s var(--ease-out) 0.3s both; }
+.workbench-empty > .workbench-welcome-hint ~ * { animation: span-rise 0.7s var(--ease-out) 0.42s both; }
+
+.workbench-starters { gap: 10px; margin-top: 28px; }
+.workbench-starters button {
+  height: 38px;
+  padding: 0 16px;
+  background: rgb(var(--surface-raised-rgb));
+  color: rgb(var(--text-primary-rgb));
+  box-shadow: var(--shadow-sm), var(--edge-light);
+  transition: translate 0.18s var(--ease-out), box-shadow 0.2s var(--ease-out), border-color 0.15s var(--ease-out), color 0.15s var(--ease-out);
+}
+.workbench-starters button:hover {
+  translate: 0 -2px;
+  background: rgb(var(--surface-raised-rgb));
+  border-color: rgb(var(--border-focus-rgb) / 0.55);
+  box-shadow: 0 10px 24px -10px rgb(var(--accent-primary-rgb) / 0.5), var(--edge-light);
+}
+.workbench-starters button:active { translate: 0 0; }
+
+/* The first-run setup sits under the mark as one raised card. */
+.workbench-empty[data-welcome='setup'] > .rounded-lg.border {
+  margin-top: 22px;
+  padding: 20px;
+  border-radius: 16px;
+  box-shadow: var(--shadow-md), var(--edge-light);
+  animation: span-rise 0.6s var(--ease-out) 0.25s both;
+}
+
+/* Working: the light crosses the word instead of the word fading in and out. Low-resource mode
+   keeps its two-step blink (streamingIndicator.css). */
+.ai-bridge-thinking .ai-bridge-thinking__label[data-motion='smooth'] {
+  background-image: linear-gradient(100deg, rgb(var(--text-secondary-rgb)) 36%, var(--brand-from) 47%, var(--brand-to) 53%, rgb(var(--text-secondary-rgb)) 64%);
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: span-sheen 2.6s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-bridge-thinking .ai-bridge-thinking__label[data-motion='smooth'] { background-image: none; color: rgb(var(--text-secondary-rgb)); }
+}
+
+/* ---------- Buttons, fields, switches ---------- */
+
+/* A filled accent button anywhere in the app is a primary action: it takes the gradient. */
+:is(button, a, [role='button']):is(.bg-accent-primary, .bg-accent-primary-hover):not(.workbench-send, [role='switch']) {
+  background-image: var(--brand-gradient);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 1px 2px rgb(0 0 0 / 0.16), 0 6px 16px -8px rgb(var(--accent-primary-rgb) / 0.7);
+  transition: translate 0.15s var(--ease-out), scale 0.12s var(--ease-out), box-shadow 0.2s var(--ease-out), filter 0.2s var(--ease-out), opacity 0.15s var(--ease-out);
+}
+:is(button, a, [role='button']):is(.bg-accent-primary, .bg-accent-primary-hover):not(.workbench-send, [role='switch']):hover:not(:disabled) {
+  translate: 0 -1px;
+  filter: brightness(1.06) saturate(1.05);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 1px 2px rgb(0 0 0 / 0.16), 0 10px 22px -8px rgb(var(--accent-primary-rgb) / 0.85);
+}
+:is(button, a, [role='button']):is(.bg-accent-primary, .bg-accent-primary-hover):active:not(:disabled) { translate: 0 0; scale: 0.98; }
+:is(button, a, [role='button']):is(.bg-accent-primary, .bg-accent-primary-hover):disabled { box-shadow: none; filter: saturate(0.6); }
+
+/* A field that draws its own frame glows in the accent when it has the keyboard. The bare fields
+   (the rail's search, the palette, a rename in place) carry `outline-none` and are left alone. */
+:where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), textarea, select):not(.outline-none) {
+  transition: border-color 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out), background-color 0.15s var(--ease-out);
+}
+:where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), textarea, select):not(.outline-none):focus-visible {
+  box-shadow: 0 0 0 3px rgb(var(--border-focus-rgb) / calc(var(--glow-strength) * 1.1));
+}
+
+/* A switch that is on: the gradient, and a little of its light around it. */
+[role='switch'][aria-checked='true']:not(:disabled) {
+  background-image: var(--brand-gradient);
+  box-shadow: 0 0 0 1px rgb(var(--accent-primary-rgb) / 0.25), 0 3px 10px -3px rgb(var(--accent-primary-rgb) / 0.6);
+}
+[role='switch'] { transition: background-color 0.18s var(--ease-out), box-shadow 0.2s var(--ease-out); }
+[role='switch'] > span { transition: transform 0.2s var(--ease-spring); }
+
+/* ---------- Cards ---------- */
+
+/* The lists of things the user owns (teams, agents, skills, tasks, issues): each card sits on the
+   page with a soft shadow and rises a little under the pointer. */
+:is([data-agent], [data-skill], [data-team], [data-task-card], [data-issue], [data-merge-card]) {
+  box-shadow: var(--shadow-sm), var(--edge-light);
+  transition: translate 0.2s var(--ease-out), box-shadow 0.25s var(--ease-out), border-color 0.15s var(--ease-out);
+}
+:is(li[data-agent], li[data-skill], li[data-team], [data-issue]):hover {
+  translate: 0 -2px;
+  border-color: rgb(var(--border-strong-rgb));
+  box-shadow: var(--shadow-md), var(--edge-light);
+}
+:is([data-agent], [data-skill], [data-team]) { border-radius: 14px; }
+
+/* Settings: each section is a card on the page; its heading is the text colour, not the grey of help. */
+.workbench-setting-section { border-radius: 14px; box-shadow: var(--shadow-sm), var(--edge-light); }
+.workbench-section-title { color: rgb(var(--text-primary-rgb)); font-size: 1.0769rem; letter-spacing: -0.005em; }
+.workbench-settings-scope-group button { transition: background-color 0.15s var(--ease-out), color 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out); }
+.workbench-settings-scope-group button[aria-pressed='true'] { box-shadow: var(--shadow-sm), var(--edge-light); }
+
+/* ---------- What opens over the window ---------- */
+
+/* The window behind a dialog goes out of focus, and the dialog arrives from just below its place. */
+.bg-overlay-scrim { -webkit-backdrop-filter: blur(6px) saturate(1.1); backdrop-filter: blur(6px) saturate(1.1); animation: span-fade 0.16s var(--ease-out); }
+[role='dialog']:not(nav, .review-sheet) { animation: span-pop 0.2s var(--ease-out); }
+[role='dialog']:not(nav, .review-sheet):is(.border, .bg-surface-raised, .bg-surface-overlay) { box-shadow: var(--shadow-lg), var(--edge-light); }
+[role='menu'], [role='listbox']:not(#shell-palette-list), [role='tooltip'] { animation: span-pop 0.14s var(--ease-out); }
+[role='menu'] { box-shadow: var(--shadow-lg), var(--edge-light); }
+[role='menuitem'], [role='menuitemcheckbox'], [role='menuitemradio'], [role='option'] { transition: background-color 0.1s var(--ease-out), color 0.1s var(--ease-out); }
+
+/* The command palette: glass over the window, wide corners, rows with room. */
+[role='dialog']:has(> #shell-palette-list) {
+  margin-top: 9vh;
+  border-radius: 16px;
+  background-color: rgb(var(--surface-overlay-rgb) / 0.86);
+  -webkit-backdrop-filter: blur(22px) saturate(1.4);
+  backdrop-filter: blur(22px) saturate(1.4);
+}
+[role='dialog']:has(> #shell-palette-list) > input { padding: 14px 16px; font-size: 1.1538rem; }
+#shell-palette-list { padding: 6px; }
+#shell-palette-list > [role='option'] { padding: 7px 10px; border-radius: 9px; font-size: 1rem; }
+#shell-palette-list > [role='option'][aria-selected='true'] {
+  background-image: linear-gradient(to right, rgb(var(--accent-primary-rgb) / 0.18), rgb(var(--accent-primary-rgb) / 0.04));
+  box-shadow: inset 0 0 0 1px rgb(var(--accent-primary-rgb) / 0.22);
+}
+[dir='rtl'] #shell-palette-list > [role='option'][aria-selected='true'] { background-image: linear-gradient(to left, rgb(var(--accent-primary-rgb) / 0.18), rgb(var(--accent-primary-rgb) / 0.04)); }
+
+/* An approval waits for the user: the amber of the boards, as a lamp along its start edge. */
+[data-command-approval], [data-prompt-dock] > .border { transition: box-shadow 0.2s var(--ease-out); }
+[data-command-text] { border-radius: 10px; box-shadow: var(--shadow-sm); }
+
+/* ---------- Scrollbars ---------- */
+
+*::-webkit-scrollbar-thumb { border-radius: 999px; }
+
+/* ---------- Less motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .workbench-composer[data-active]::before { animation: none; background: var(--brand-gradient); }
+}
+/* Low-resource mode keeps the looks and drops what repaints every frame. */
+.low-resource .workbench-composer[data-active]::before { animation: none; background: var(--brand-gradient); }
+.low-resource .bg-overlay-scrim,
+.low-resource [role='dialog']:has(> #shell-palette-list) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.low-resource .workbench-span-glow { filter: none; }

@@ -41,6 +41,7 @@ export function AgentCard({ agent, teams, toggling, busy, onToggle, onEdit, onDu
     source === 'plugin' ? t('agents.source.plugin', { plugin: agent.plugin ?? '' }) : t(`agents.source.${source}`),
     ...(agent.readOnly ? [t('agents.card.readOnly')] : []),
     ...(agent.problem ? [] : [agent.tools === null ? t('agents.card.allTools') : t('agents.card.tools', { count: agent.tools.length })]),
+    ...(agent.model ? [t('agents.card.model', { model: agent.model })] : []),
   ];
   const items: RailMenuItem[] = [
     { id: 'duplicate', label: t('agents.card.duplicate'), onSelect: () => { setMenu(null); onDuplicate(); } },
