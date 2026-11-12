@@ -1135,9 +1135,10 @@
     "pick": "Elegir elemento",
     "stopPicking": "Dejar de elegir",
     "close": "Cerrar vista previa",
+    "reload": "Recargar",
     "seenPorts": "Puertos vistos en este chat:",
-    "hint": "Se abre en su propia ventana. La página no tiene acceso a la app.",
-    "pickingHint": "Haz clic en un elemento en la ventana de vista previa. Esc cancela.",
+    "hint": "La página se abre aquí, en este panel. No tiene acceso a la app.",
+    "pickingHint": "Haz clic en un elemento de la página. Esc cancela.",
     "showing": "Mostrando {{url}}",
     "failed": "La vista previa no respondió."
   },

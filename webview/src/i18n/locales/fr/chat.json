@@ -1135,9 +1135,10 @@
     "pick": "Choisir un élément",
     "stopPicking": "Arrêter le choix",
     "close": "Fermer l'aperçu",
+    "reload": "Recharger",
     "seenPorts": "Ports vus dans cette discussion :",
-    "hint": "S'ouvre dans sa propre fenêtre. La page n'a aucun accès à l'application.",
-    "pickingHint": "Cliquez sur un élément dans la fenêtre d'aperçu. Échap annule.",
+    "hint": "La page s'ouvre ici, dans ce panneau. Elle n'a aucun accès à l'application.",
+    "pickingHint": "Cliquez sur un élément de la page. Échap annule.",
     "showing": "Affichage de {{url}}",
     "failed": "L'aperçu n'a pas répondu."
   },

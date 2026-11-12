@@ -25,7 +25,9 @@ tauri-build = { version = "2", features = [] }
 ai-bridge-core.workspace = true
 async-trait.workspace = true
 serde_json.workspace = true
-tauri = { version = "~2.11", features = [] }
+# `unstable` is Tauri's name for more than one web view in a window: the browser preview is a child
+# web view of its chat window (src/preview.rs). Nothing else of the feature is used.
+tauri = { version = "~2.11", features = ["unstable"] }
 # Native file and folder dialogs (Host::pick_files) and OS notifications (Host::show_notification).
 # Used from Rust only: the webview reaches them through PICK_FILES / SHOW_NOTIFICATION, so no
 # capability grants the webview these plugins' own commands.

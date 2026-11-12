@@ -79,6 +79,8 @@ pub(crate) enum HostCall {
     OpenPreview(String, String),
     SetPreviewPicking(String, bool),
     ClosePreview(String),
+    /// The bounds as whole pixels (x, y, width, height); `None` hides the preview.
+    SetPreviewBounds(String, Option<[i64; 4]>),
     RevealPath(String),
     OpenUrl(String),
     PickFiles(PickMode, bool),
@@ -389,6 +391,17 @@ impl Host for RecordingHost {
 
     async fn close_preview(&self, panel_id: &str) -> HostResult<()> {
         self.record(HostCall::ClosePreview(panel_id.into()))
+    }
+
+    async fn set_preview_bounds(
+        &self,
+        panel_id: &str,
+        bounds: Option<crate::host::PreviewBounds>,
+    ) -> HostResult<()> {
+        self.record(HostCall::SetPreviewBounds(
+            panel_id.into(),
+            bounds.map(|b| [b.x, b.y, b.width, b.height].map(|n| n.round() as i64)),
+        ))
     }
 
     fn updates_configured(&self) -> bool {

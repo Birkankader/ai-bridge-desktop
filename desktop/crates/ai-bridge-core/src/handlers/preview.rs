@@ -3,10 +3,12 @@
 //! * `OPEN_PREVIEW { url }` answers `ACK { status: 'ok', url }` with the address it went to, or
 //!   `{ status: 'error', error }`;
 //! * `SET_PREVIEW_PICKING { on }` and `CLOSE_PREVIEW` answer `{ status: 'ok' | 'error', error? }`;
+//! * `SET_PREVIEW_BOUNDS { x, y, width, height }` or `{ hidden: true }` says where the window draws
+//!   its preview, and answers the same way;
 //! * `GET_PREVIEW_STATE { sessionId? }` answers `{ status: 'ok', open, picking, url?, ports, defaultHost }`.
 
 use super::fields;
-use crate::preview::{ports_of_processes, state_answer};
+use crate::preview::{parse_bounds, ports_of_processes, state_answer};
 use crate::protocol::Envelope;
 use crate::router::{Ctx, HandlerResult};
 
@@ -42,6 +44,20 @@ pub(super) async fn close_preview(ctx: Ctx, request: Envelope) -> HandlerResult 
         .close(&ctx.connection)
         .await
         .map_err(|error| error.to_string());
+    answer(&ctx, &request, result);
+    Ok(())
+}
+
+pub(super) async fn set_preview_bounds(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = match parse_bounds(request.payload_object()) {
+        Ok(bounds) => {
+            ctx.services
+                .previews
+                .set_bounds(&ctx.connection, bounds)
+                .await
+        }
+        Err(error) => Err(error),
+    };
     answer(&ctx, &request, result);
     Ok(())
 }
@@ -217,6 +233,42 @@ mod tests {
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
         panic!("the preview was not closed: {:?}", rig.host.calls());
+    }
+
+    /// The panel says where its preview is drawn, before a preview is open too; what is not a place
+    /// on a screen never reaches the host.
+    #[tokio::test]
+    async fn the_panel_places_and_hides_its_preview_and_nonsense_is_refused() {
+        let rig = TestRig::new();
+        let place = json!({ "x": 320.4, "y": 88, "width": 640, "height": 480.6 });
+        assert_eq!(ack(&rig, "SET_PREVIEW_BOUNDS", place).await["status"], "ok");
+        assert_eq!(
+            ack(&rig, "SET_PREVIEW_BOUNDS", json!({ "hidden": true })).await["status"],
+            "ok"
+        );
+        // A viewport with no area is a hidden one.
+        let flat = json!({ "x": 0, "y": 0, "width": 640, "height": 0 });
+        assert_eq!(ack(&rig, "SET_PREVIEW_BOUNDS", flat).await["status"], "ok");
+        assert_eq!(
+            rig.host.calls(),
+            vec![
+                HostCall::SetPreviewBounds("w".into(), Some([320, 88, 640, 481])),
+                HostCall::SetPreviewBounds("w".into(), None),
+                HostCall::SetPreviewBounds("w".into(), None),
+            ]
+        );
+        for nonsense in [
+            json!({}),
+            json!({ "x": -1, "y": 0, "width": 10, "height": 10 }),
+            json!({ "x": 0, "y": 0, "width": "wide", "height": 10 }),
+            json!({ "x": 0, "y": 0, "width": 1e9, "height": 10 }),
+            json!({ "x": 0, "y": 0, "width": 10 }),
+            json!({ "hidden": "yes" }),
+        ] {
+            let answer = ack(&rig, "SET_PREVIEW_BOUNDS", nonsense.clone()).await;
+            assert_eq!(answer["status"], "error", "{nonsense}");
+        }
+        assert_eq!(rig.host.calls().len(), 3);
     }
 
     #[tokio::test]

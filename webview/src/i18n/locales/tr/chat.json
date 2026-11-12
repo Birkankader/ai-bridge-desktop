@@ -1131,9 +1131,10 @@
     "pick": "Öğe seç",
     "stopPicking": "Seçimi durdur",
     "close": "Önizlemeyi kapat",
+    "reload": "Yeniden yükle",
     "seenPorts": "Bu sohbette görülen portlar:",
-    "hint": "Kendi penceresinde açılır. Sayfanın uygulamaya erişimi yoktur.",
-    "pickingHint": "Önizleme penceresinde bir öğeye tıklayın. Esc iptal eder.",
+    "hint": "Sayfa burada, bu panelde açılır. Sayfanın uygulamaya erişimi yoktur.",
+    "pickingHint": "Sayfada bir öğeye tıklayın. Esc iptal eder.",
     "showing": "Gösterilen: {{url}}",
     "failed": "Önizleme yanıt vermedi."
   },

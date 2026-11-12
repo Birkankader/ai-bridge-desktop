@@ -1135,9 +1135,10 @@
     "pick": "Escolher elemento",
     "stopPicking": "Parar de escolher",
     "close": "Fechar pré-visualização",
+    "reload": "Recarregar",
     "seenPorts": "Portas vistas neste chat:",
-    "hint": "Abre numa janela própria. A página não tem acesso à aplicação.",
-    "pickingHint": "Clique num elemento na janela de pré-visualização. Esc cancela.",
+    "hint": "A página abre aqui, neste painel. Ela não tem acesso à aplicação.",
+    "pickingHint": "Clique num elemento da página. Esc cancela.",
     "showing": "A mostrar {{url}}",
     "failed": "A pré-visualização não respondeu."
   },

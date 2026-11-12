@@ -14,7 +14,7 @@
 use ai_bridge_core::{Envelope, Router, Sink, SinkError};
 use serde_json::Value;
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, State, Webview};
 
 /// The event every message to the UI goes out on.
 pub const PUSH_EVENT: &str = "ipc-push";
@@ -56,16 +56,43 @@ impl Sink for TauriSink {
 /// so running it on the command's thread costs next to nothing.
 #[tauri::command]
 pub fn ipc_message(
-    window: WebviewWindow,
+    // The web view that sent it, not its window: a preview is a second web view inside a chat
+    // window, and asked as a `WebviewWindow` it would answer with that window's label.
+    webview: Webview,
     state: State<'_, AppState>,
     message: Value,
 ) -> Result<(), String> {
     // Tauri already refuses a remote origin. This holds whatever origin a preview's page is on: the
     // dev server of `tauri dev` counts as local, and that page has nothing to say to the core.
-    if crate::preview::is_preview_label(window.label()) {
+    if !is_app_page(webview.label(), webview.window().label()) {
         return Err("A preview has no access to the app.".into());
     }
     let envelope = Envelope::from_value(message).map_err(|e| e.to_string())?;
-    state.router.receive(window.label(), envelope);
+    state.router.receive(webview.label(), envelope);
     Ok(())
+}
+
+/// Whether a web view is a window's own page: it has its window's label, and that is not a
+/// preview's. Any other web view in a window is someone else's page.
+fn is_app_page(webview: &str, window: &str) -> bool {
+    webview == window && !crate::preview::is_preview_label(webview)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_app_page;
+
+    /// A window's own page has its window's label. A preview is a second web view of a chat window,
+    /// under its own label, and is not one: asked by window it would look like the chat itself.
+    #[test]
+    fn only_a_windows_own_page_may_speak_to_the_core() {
+        for label in ["main", "settings", "w-0123", "diff-toolu_1"] {
+            assert!(is_app_page(label, label), "{label}");
+        }
+        assert!(!is_app_page("preview-main", "main"));
+        assert!(!is_app_page("preview-w-0123", "w-0123"));
+        assert!(!is_app_page("anything-else", "main"));
+        // A window that was itself labelled as a preview, as before previews were embedded.
+        assert!(!is_app_page("preview-main", "preview-main"));
+    }
 }

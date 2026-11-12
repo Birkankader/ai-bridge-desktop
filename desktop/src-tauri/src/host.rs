@@ -33,8 +33,8 @@ use ai_bridge_core::desktop_state::WindowTracker;
 use ai_bridge_core::files::watch::watch_file_content;
 use ai_bridge_core::host::{
     AibCommand, DownloadProgress, FileChanged, Host, HostError, HostResult, PickMode,
-    PreviewEvents, TaskbarState, UpdateChannel, UpdateCheck, UpdateInfo, UpdateProgress,
-    WatchHandle, WindowChrome, WindowTheme, UPDATES_NOT_CONFIGURED,
+    PreviewBounds, PreviewEvents, TaskbarState, UpdateChannel, UpdateCheck, UpdateInfo,
+    UpdateProgress, WatchHandle, WindowChrome, WindowTheme, UPDATES_NOT_CONFIGURED,
 };
 use ai_bridge_core::Paths;
 use async_trait::async_trait;
@@ -400,12 +400,20 @@ impl Host for DesktopHost {
     async fn set_preview_picking(&self, panel_id: &str, on: bool) -> HostResult<()> {
         match preview::set_picking(&self.app, panel_id, on).map_err(failed)? {
             true => Ok(()),
-            false => Err(HostError::Failed("the preview window is closed".into())),
+            false => Err(HostError::Failed("the preview is closed".into())),
         }
     }
 
     async fn close_preview(&self, panel_id: &str) -> HostResult<()> {
         preview::close(&self.app, panel_id).map_err(failed)
+    }
+
+    async fn set_preview_bounds(
+        &self,
+        panel_id: &str,
+        bounds: Option<PreviewBounds>,
+    ) -> HostResult<()> {
+        preview::set_bounds(&self.app, panel_id, bounds).map_err(failed)
     }
 
     async fn reveal_path(&self, path: &str) -> HostResult<()> {
@@ -801,6 +809,7 @@ mod tests {
             "preview::open(&self.app, panel_id, url, on_event)",
             "preview::set_picking(&self.app, panel_id, on)",
             "preview::close(&self.app, panel_id)",
+            "preview::set_bounds(&self.app, panel_id, bounds)",
             "self.keep_awake.set(on)",
             "self.remote\n            .start(address, router)",
             "self.remote.stop().await",

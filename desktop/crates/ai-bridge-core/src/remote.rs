@@ -765,6 +765,7 @@ const REFUSED: &[(&[MessageType], &str, &str)] = &[
             MessageType::OPEN_PREVIEW,
             MessageType::CLOSE_PREVIEW,
             MessageType::SET_PREVIEW_PICKING,
+            MessageType::SET_PREVIEW_BOUNDS,
             MessageType::REVEAL_PATH,
             MessageType::SHOW_NOTIFICATION,
             MessageType::OPEN_NATIVE_TASK_FOLDER,

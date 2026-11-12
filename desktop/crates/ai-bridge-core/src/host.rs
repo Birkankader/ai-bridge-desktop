@@ -230,6 +230,17 @@ pub enum PreviewEvent {
 /// Called (from any thread) for what happens in one preview window.
 pub type PreviewEvents = Arc<dyn Fn(PreviewEvent) + Send + Sync>;
 
+/// Where a preview is drawn inside its chat window: logical pixels from the corner of the window's
+/// content (`Host::set_preview_bounds`). The core has checked that every number is finite and not
+/// negative.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PreviewBounds {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
 /// The window frame a webview must draw its own controls into (`GET_WINDOW_CHROME`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WindowChrome {
@@ -355,8 +366,9 @@ pub trait Host: Send + Sync {
         Err(HostError::Rejected("this host has no windows".into()))
     }
 
-    /// Show `url` (http or https, already checked) in the preview window of `panel_id`, opening it
-    /// when it has none and bringing it forward. The page gets no IPC whatever it does, stays off the
+    /// Show `url` (http or https, already checked) in the preview of `panel_id`, opening it when it
+    /// has none. The preview is drawn inside that chat window, where `set_preview_bounds` last said,
+    /// and stays hidden until it has said. The page gets no IPC whatever it does, stays off the
     /// app's own origins and can start nothing; what it says reaches `on_event` as untrusted data. A
     /// preview that is already open keeps the `on_event` it was opened with.
     async fn open_preview(
@@ -375,6 +387,17 @@ pub trait Host: Send + Sync {
 
     /// Close the preview window of `panel_id`; a no-op when it has none.
     async fn close_preview(&self, _panel_id: &str) -> HostResult<()> {
+        Err(HostError::Rejected("this host has no windows".into()))
+    }
+
+    /// Where the preview of `panel_id` is drawn inside its window, or `None` to hide it (its panel
+    /// is not on screen, or something of the app's is drawn where it would be). Remembered for a
+    /// preview that is not open yet, so it opens in place; a hidden preview keeps its page.
+    async fn set_preview_bounds(
+        &self,
+        _panel_id: &str,
+        _bounds: Option<PreviewBounds>,
+    ) -> HostResult<()> {
         Err(HostError::Rejected("this host has no windows".into()))
     }
 

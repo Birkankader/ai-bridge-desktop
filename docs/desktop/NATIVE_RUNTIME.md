@@ -296,7 +296,7 @@ Limits of this stage: stdio only; no streaming partial text to the server, no to
 
 ## Native MCP OAuth
 
-Only HTTP/SSE servers can sign in; stdio servers have no OAuth. Nothing reads Claude credentials, the Claude CLI's credential store or a global token. A 401 from the MCP endpoint marks the server `needs-auth`, and its card offers **Sign in**.
+Only HTTP/SSE servers can sign in; stdio servers have no OAuth. Nothing reads Claude credentials, the Claude CLI's credential store or a global token. A 401 from the MCP endpoint marks the server `needs-auth`, and its card offers **Sign in**. Only the transport's own report of that status counts (`unauthorized` in `native/mcp/mod.rs`: `(code 401)` from `sanitize`, or an OAuth endpoint's `HTTP 401`). Until 2026-11-12 any error whose text held the digits did, so a missing environment variable, a port or a path with "401" in it showed **Sign in** for a server that had never been asked.
 
 The flow discovers the authorization server from the 401 `WWW-Authenticate` `resource_metadata` URL, or from `/.well-known/oauth-protected-resource` when the header has no pointer. The protected-resource metadata must name an authorization server; its `/.well-known/oauth-authorization-server` document must provide authorization, token and dynamic-registration endpoints, advertise S256 PKCE and accept public clients (`token_endpoint_auth_methods_supported` absent or containing `none`). All endpoints must be HTTPS or loopback HTTP.
 

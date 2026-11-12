@@ -1135,9 +1135,10 @@
     "pick": "Element auswählen",
     "stopPicking": "Auswahl beenden",
     "close": "Vorschau schließen",
+    "reload": "Neu laden",
     "seenPorts": "In diesem Chat gesehene Ports:",
-    "hint": "Öffnet sich in einem eigenen Fenster. Die Seite hat keinen Zugriff auf die App.",
-    "pickingHint": "Klicke im Vorschaufenster auf ein Element. Esc bricht ab.",
+    "hint": "Die Seite öffnet sich hier in diesem Panel. Sie hat keinen Zugriff auf die App.",
+    "pickingHint": "Klicke auf ein Element in der Seite. Esc bricht ab.",
     "showing": "Angezeigt: {{url}}",
     "failed": "Die Vorschau hat nicht geantwortet."
   },

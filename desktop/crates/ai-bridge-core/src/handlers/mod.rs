@@ -259,6 +259,7 @@ pub fn register_all(router: &mut Router) {
             MessageType::SET_PREVIEW_PICKING,
             preview::set_preview_picking,
         )
+        .register(MessageType::SET_PREVIEW_BOUNDS, preview::set_preview_bounds)
         .register(MessageType::GET_PREVIEW_STATE, preview::get_preview_state)
         .register(
             MessageType::GET_NATIVE_SYSTEM_PROMPT,

@@ -1063,7 +1063,8 @@ impl NativeMcp {
             }
         }
     }
-    /// What Settings shows for a server whose discovery failed.
+    /// What Settings shows for a server whose discovery failed. Only the transport's own report of
+    /// an HTTP 401 means the server wants a sign-in.
     fn mark_failed(&self, id: &str, revision: &str, error: &str) {
         let mut cache = lock(&self.cache);
         let v = cache
@@ -1072,7 +1073,7 @@ impl NativeMcp {
         if v["revision"] != json!(revision) {
             *v = json!({"revision":revision});
         }
-        v["status"] = json!(if error.contains("401") {
+        v["status"] = json!(if unauthorized(error) {
             "needs-auth"
         } else {
             "failed"
@@ -1793,6 +1794,14 @@ fn install_routes(
     }
     turn.snapshot.definitions = definitions;
     Ok(())
+}
+/// Whether a discovery error reports an HTTP 401, in the words this module and the OAuth client
+/// give one: [`sanitize`]'s `(code 401)` and an endpoint's `HTTP 401`. The digits anywhere else in
+/// an error (a port, a path, the name of a missing environment variable) say nothing about sign-in.
+fn unauthorized(error: &str) -> bool {
+    ["(code 401)", "HTTP 401"]
+        .iter()
+        .any(|form| error.contains(form))
 }
 fn sanitize(e: &crate::mcp::client::McpError) -> String {
     if let Some(code) = e.code {

@@ -54,7 +54,8 @@ foot.
 - With the task board open as well, the panel sits beside it.
 
 The **Preview** tab holds the browser preview's controls: the address, Open, Pick element and
-Close. The page itself still opens in its own preview window, as before.
+Close. Since 2026-11-12 the page itself is shown in this tab too, under those controls, and no
+longer in a window of its own ([Browser preview](../113-browser_preview/en.md)).
 
 ## Not yet
 

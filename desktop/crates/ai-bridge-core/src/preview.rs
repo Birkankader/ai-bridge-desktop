@@ -1,7 +1,7 @@
-//! The browser preview: one window per chat window on a URL the user typed, and picking an element
-//! in it for the composer.
+//! The browser preview: one per chat window on a URL the user typed, drawn inside that window where
+//! its panel says ([`Previews::set_bounds`]), and picking an element in it for the composer.
 //!
-//! The window is the host's ([`Host::open_preview`]) and gets no IPC at all: the page is the user's
+//! The web view is the host's ([`Host::open_preview`]) and gets no IPC at all: the page is the user's
 //! dev server or anything else they typed, so it is never trusted. What it says comes back through
 //! the host as one string ([`PreviewEvent::Picked`]), and this module decides what becomes of it:
 //!
@@ -11,7 +11,7 @@
 //!   controls) are removed, because the point of the composer is that the user reads what they send;
 //! * nothing is sent to a model from here. The text lands in the composer and the user sends it.
 
-use crate::host::{Host, HostError, PreviewEvent, PreviewEvents};
+use crate::host::{Host, HostError, PreviewBounds, PreviewEvent, PreviewEvents};
 use crate::protocol::{Envelope, MessageType};
 use crate::router::Sink;
 use serde_json::{json, Map, Value};
@@ -143,6 +143,34 @@ pub fn parse_pick(raw: &str, fallback_url: &str) -> Option<Map<String, Value>> {
     fields.insert("html".into(), html.into());
     fields.insert("truncated".into(), (text_cut || html_cut).into());
     Some(fields)
+}
+
+/// What a panel's viewport can measure at most, in logical pixels either way. More is not a window.
+const MAX_BOUND: f64 = 32_768.0;
+
+/// What `SET_PREVIEW_BOUNDS` carries, as the host may use it: `Ok(None)` to hide the preview
+/// (`hidden: true`, or a viewport with no area), else four finite numbers that are not negative.
+/// Anything else is refused, so a page of the app that miscounts never moves a web view off into
+/// nonsense.
+pub fn parse_bounds(payload: Option<&Map<String, Value>>) -> Result<Option<PreviewBounds>, String> {
+    let payload = payload.ok_or("The preview's place is missing.")?;
+    if payload.get("hidden") == Some(&Value::Bool(true)) {
+        return Ok(None);
+    }
+    let number = |name: &str| -> Result<f64, String> {
+        payload
+            .get(name)
+            .and_then(Value::as_f64)
+            .filter(|value| value.is_finite() && (0.0..=MAX_BOUND).contains(value))
+            .ok_or_else(|| format!("The preview's {name} is not a size on a screen."))
+    };
+    let bounds = PreviewBounds {
+        x: number("x")?,
+        y: number("y")?,
+        width: number("width")?,
+        height: number("height")?,
+    };
+    Ok((bounds.width >= 1.0 && bounds.height >= 1.0).then_some(bounds))
 }
 
 /// The local ports `text` names, as a dev server prints them. The caller has removed terminal
@@ -282,6 +310,19 @@ impl Previews {
         self.host.close_preview(connection).await?;
         self.forget(connection);
         Ok(())
+    }
+
+    /// Where the panel of `connection` wants its preview drawn, or `None` to hide it. The host
+    /// keeps it for a preview that is not open yet.
+    pub async fn set_bounds(
+        &self,
+        connection: &str,
+        bounds: Option<PreviewBounds>,
+    ) -> Result<(), String> {
+        self.host
+            .set_preview_bounds(connection, bounds)
+            .await
+            .map_err(|error| error.to_string())
     }
 
     fn forget(&self, connection: &str) {

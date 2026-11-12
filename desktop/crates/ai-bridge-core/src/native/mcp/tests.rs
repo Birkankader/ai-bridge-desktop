@@ -165,7 +165,9 @@ async fn native_mcp_missing_environment_failure_is_terminal_and_never_connects()
     let rig = crate::testing::TestRig::new();
     let service = &rig.services.native.mcp;
     let mock = Mock::new("normal").await;
-    let variable = format!("MCP_FIXTURE_{}", uuid::Uuid::new_v4().simple());
+    // The name holds "401" on purpose: the error names the variable, and those digits in a name
+    // once read as "the server wants a sign-in" (a random name held them about once in 140 runs).
+    let variable = format!("MCP_FIXTURE_401_{}", uuid::Uuid::new_v4().simple());
     std::env::set_var(&variable, "mock-public-fixture");
     let s=service.mutate("create",&json!({"name":"Missing env","config":{"type":"http","url":mock.url,"headers":{"authorization":{"environmentVariable":variable,"prefix":"Bearer "}}}})).unwrap()["server"].clone();
     enable(service, &s);
@@ -178,7 +180,10 @@ async fn native_mcp_missing_environment_failure_is_terminal_and_never_connects()
         )
         .await
         .unwrap();
-    assert_eq!(result["server"]["status"], "failed");
+    assert_eq!(result["server"]["status"], "failed", "{result}");
+    assert!(result["server"]["error"]
+        .as_str()
+        .is_some_and(|error| error.contains(&variable)));
     assert!(result["server"].get("discoveryId").is_none());
     assert!(service.get().unwrap()["servers"][0]
         .get("discoveryId")

@@ -297,6 +297,14 @@ export enum MessageType {
   GET_NATIVE_MONITOR = 'GET_NATIVE_MONITOR',
   /** Close this window's browser preview. Inbound. ACK `{ status: 'ok' | 'error', error? }`. */
   CLOSE_PREVIEW = 'CLOSE_PREVIEW',
+  /**
+   * Where this window's browser preview is drawn. The page is a web view of its own inside the window,
+   * laid over the panel's viewport, so the panel says where that is. Inbound (webview → host),
+   * `{ x, y, width, height }` in CSS pixels from the window's content corner, or `{ hidden: true }`
+   * while the viewport is not on screen or something of the app's is drawn over it. Sent before a
+   * preview is open too, so one that opens starts in place. ACK `{ status: 'ok' | 'error', error? }`.
+   */
+  SET_PREVIEW_BOUNDS = 'SET_PREVIEW_BOUNDS',
   /** Turn element picking on or off. Inbound, `{ on }`. ACK `{ status: 'ok' | 'error', error? }`. */
   SET_PREVIEW_PICKING = 'SET_PREVIEW_PICKING',
   /**

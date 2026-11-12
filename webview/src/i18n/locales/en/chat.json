@@ -1128,9 +1128,10 @@
     "pick": "Pick element",
     "stopPicking": "Stop picking",
     "close": "Close preview",
+    "reload": "Reload",
     "seenPorts": "Ports seen in this chat:",
-    "hint": "Opens in a window of its own. The page has no access to the app.",
-    "pickingHint": "Click an element in the preview window. Esc cancels.",
+    "hint": "The page opens here, in this panel. It has no access to the app.",
+    "pickingHint": "Click an element in the page. Esc cancels.",
     "showing": "Showing {{url}}",
     "failed": "The preview did not respond."
   },
