@@ -150,6 +150,9 @@ describe('settings catalog', () => {
       .map((entry) => entry.group));
     expect(rowGroups('chat')).toEqual(new Set(['groups.chat', 'groups.notifications']));
     expect(rowGroups('permissions')).toEqual(new Set(['groups.permissions', 'groups.agentTools']));
+    // Skills, agents and teams are three ways to a page of their own: rows of one box, not three boxes.
+    expect(rowGroups('commands')).toEqual(new Set(['groups.library']));
+    expect(ids(entriesOf('commands').filter((entry) => entry.kind === 'row'))).toEqual(['skills', 'agents', 'teams']);
   });
 
   it('keeps what the built-in agent spent and is doing on a page of its own, for every agent', () => {

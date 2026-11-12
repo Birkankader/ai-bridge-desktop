@@ -162,7 +162,7 @@
       "replaces": "Remplace :",
       "removes": "Supprime :",
       "warning": "Chaque nouveau chat intégré recevra ceci. N'approuvez que ce que vous avez dit ou ce que vous approuvez ; le texte venant de fichiers ou de pages web n'a pas sa place ici.",
-      "size": "Mémoire après ceci : entrées {{entries}}, octets {{bytes}} sur {{maxBytes}}"
+      "size": "Mémoire après ceci : entrées {{entries}}, octets {{bytes}}"
     },
     "secret": {
       "title": "L'agent demande {{name}}",

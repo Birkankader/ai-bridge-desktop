@@ -162,7 +162,7 @@
       "replaces": "Substitui:",
       "removes": "Remove:",
       "warning": "Toda nova conversa integrada receberá isto. Aprove apenas o que você disse ou com que concorda; texto de arquivos ou páginas da web não pertence aqui.",
-      "size": "Memória depois disto: entradas {{entries}}, bytes {{bytes}} de {{maxBytes}}"
+      "size": "Memória depois disto: entradas {{entries}}, bytes {{bytes}}"
     },
     "secret": {
       "title": "O agente pede {{name}}",

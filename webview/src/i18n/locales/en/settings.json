@@ -343,7 +343,8 @@
     "language": "Language",
     "theme": "Theme and text",
     "conversation": "Conversation",
-    "diagnostics": "Diagnostics"
+    "diagnostics": "Diagnostics",
+    "library": "Skills, agents and teams"
   },
   "commands": {
     "title": "Your commands",
@@ -915,7 +916,7 @@
     "title": "Memory",
     "description": "Facts and preferences the built-in agent keeps across chats. The agent asks before every change.",
     "enabled": "Use memory",
-    "usage": "Entries: {{entries}} of {{maxEntries}} · bytes: {{bytes}} of {{maxBytes}}",
+    "usage": "Entries: {{entries}} · bytes: {{bytes}}",
     "empty": "Nothing saved yet. Ask the agent to remember something, or add an entry.",
     "add": "Add an entry",
     "key": "Name",

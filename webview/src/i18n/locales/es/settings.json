@@ -343,7 +343,8 @@
     "language": "Idioma",
     "theme": "Tema y texto",
     "conversation": "Conversación",
-    "diagnostics": "Diagnóstico"
+    "diagnostics": "Diagnóstico",
+    "library": "Habilidades, agentes y equipos"
   },
   "commands": {
     "title": "Tus comandos",
@@ -915,7 +916,7 @@
     "title": "Memoria",
     "description": "Datos y preferencias que el agente integrado conserva entre chats. El agente pregunta antes de cada cambio.",
     "enabled": "Usar la memoria",
-    "usage": "Entradas: {{entries}} de {{maxEntries}} · bytes: {{bytes}} de {{maxBytes}}",
+    "usage": "Entradas: {{entries}} · bytes: {{bytes}}",
     "empty": "Aún no hay nada guardado. Pide al agente que recuerde algo o añade una entrada.",
     "add": "Añadir una entrada",
     "key": "Nombre",

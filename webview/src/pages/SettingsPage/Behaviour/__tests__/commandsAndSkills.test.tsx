@@ -9,8 +9,8 @@ const openTeams = vi.hoisted(() => vi.fn());
 vi.mock('@/utils/openTeams', () => ({ openTeams }));
 
 import { CommandsPanel } from '../CommandsPanel';
-import { SkillsPanel } from '../SkillsPanel';
-import { AgentsPanel } from '../AgentsPanel';
+import { SkillsRow } from '../SkillsRow';
+import { AgentsRow } from '../AgentsRow';
 
 const list = {
   folder: 'C:\\Users\\someone\\.ai-bridge\\commands',
@@ -50,9 +50,9 @@ describe('the user content settings', () => {
 
   // The lists, their switches and their reasons live on the Agents and Skills tabs now
   // (pages/TeamsPage/__tests__/AgentsTab.test.tsx and SkillsTab.test.tsx): settings keep one
-  // sentence and the way there, so there is one editor and not two.
+  // row and the way there, so there is one editor and not two.
   it('sends the agents to the Agents tab, asking the core for nothing', () => {
-    render(<AgentsPanel />);
+    render(<AgentsRow />);
     expect(screen.getByText('Agents')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Open Agents' }));
     expect(openTeams).toHaveBeenCalledWith({ tab: 'agents' });
@@ -61,7 +61,7 @@ describe('the user content settings', () => {
   });
 
   it('sends the skills to the Skills tab, asking the core for nothing', () => {
-    render(<SkillsPanel />);
+    render(<SkillsRow />);
     expect(screen.getByText('Skills')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Open Skills' }));
     expect(openTeams).toHaveBeenCalledWith({ tab: 'skills' });

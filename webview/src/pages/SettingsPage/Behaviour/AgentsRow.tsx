@@ -1,0 +1,18 @@
+import { useTranslation } from '@/i18n';
+import { openTeams } from '@/utils/openTeams';
+import { SettingRow } from '../common';
+import { OpenPageButton } from './OpenPageButton';
+
+/**
+ * The agents of the built-in agent: the user's files, plugin agents and the app's own. They are made,
+ * edited and turned on or off on the Agents tab, so this is one row and the way there: one editor,
+ * not two.
+ */
+export function AgentsRow() {
+  const { t } = useTranslation('settings');
+  return (
+    <SettingRow label={t('agents.title')} description={t('agents.description')}>
+      <OpenPageButton label={t('agents.open')} onClick={() => openTeams({ tab: 'agents' })} />
+    </SettingRow>
+  );
+}

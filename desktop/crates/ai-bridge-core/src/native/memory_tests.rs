@@ -60,6 +60,29 @@ async fn wait_for(rig: &TestRig, call: &str) -> Value {
     .unwrap_or_else(|_| panic!("no card for {call}"))
 }
 
+/// Nobody switched memory on here: a home without the file has the two tools, and no message while
+/// there is nothing to say.
+#[tokio::test]
+async fn a_home_without_the_file_has_memory_on() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("memory-default");
+    let session = "memory-default";
+    assert!(!rig.paths.data_dir().join("native-memory.json").exists());
+    let gateway = Gateway::new(vec![Reply::final_text("done")]).await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(turn(session, &cwd, "hello"), "memory")
+        .await
+        .unwrap();
+    let body = gateway.requests.lock().unwrap()[0].clone();
+    let names = tool_names(&body);
+    assert!(names.iter().any(|name| name == "set_memory"), "{names:?}");
+    assert!(names.iter().any(|name| name == "delete_memory"));
+    assert!(memory_position(&system_texts(&body)).is_none());
+    assert!(!rig.paths.data_dir().join("native-memory.json").exists());
+}
+
 #[tokio::test]
 async fn memory_off_adds_no_tools_and_no_message() {
     let rig = TestRig::new();

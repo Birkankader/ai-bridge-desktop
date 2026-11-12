@@ -14,8 +14,6 @@ const view = (over: Partial<NativeMemoryView> = {}): NativeMemoryView => ({
     { key: 'style', text: 'Short sentences.', createdAt: '2026-11-05T09:00:00.000Z', updatedAt: '2026-11-05T09:00:00.000Z', source: 'chat', sessionId: 's1' },
   ],
   bytes: 50,
-  maxBytes: 6000,
-  maxEntries: 40,
   ...over,
 });
 
@@ -37,7 +35,7 @@ describe('MemoryPanel', () => {
   it('lists the entries with their size, and marks one a chat saved', async () => {
     render(<MemoryPanel />);
     expect(await screen.findByDisplayValue('Answer in Turkish.')).toBeInTheDocument();
-    expect(screen.getByText('Entries: 2 of 40 · bytes: 50 of 6000')).toBeInTheDocument();
+    expect(screen.getByText('Entries: 2 · bytes: 50')).toBeInTheDocument();
     expect(within(row('style')).getByText('Saved from a chat')).toBeInTheDocument();
     expect(within(row('tone')).queryByText('Saved from a chat')).toBeNull();
     expect(screen.getByRole('switch', { name: 'Use memory' })).toBeChecked();
@@ -58,6 +56,17 @@ describe('MemoryPanel', () => {
     fireEvent.change(input, { target: { value: 'Answer briefly.' } });
     fireEvent.blur(input);
     await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_MEMORY_ENTRY, { key: 'tone', text: 'Answer briefly.' }));
+  });
+
+  it('saves a text on Enter, since a text is one line, and takes one of any length', async () => {
+    render(<MemoryPanel />);
+    const input = await screen.findByDisplayValue('Answer in Turkish.') as HTMLTextAreaElement;
+    expect(input.maxLength).toBe(-1);
+    const long = 'x'.repeat(2000);
+    input.focus();
+    fireEvent.change(input, { target: { value: long } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_MEMORY_ENTRY, { key: 'tone', text: long }));
   });
 
   it('adds an entry from a form that stays folded until asked for, and deletes one', async () => {
@@ -81,12 +90,12 @@ describe('MemoryPanel', () => {
   it('shows a refused change and the notice of a file that cannot be used', async () => {
     bridge.send.mockImplementation(async (type: string) => {
       if (type === MessageType.GET_NATIVE_MEMORY) return view({ enabled: false, entries: [], bytes: 0, notice: 'The memory is not valid, so it is off.' });
-      throw new Error('Memory keeps at most 40 entries. Delete one first.');
+      throw new Error('Memory could not be saved.');
     });
     render(<MemoryPanel />);
     expect(await screen.findByRole('status')).toHaveTextContent('The memory is not valid');
     fireEvent.click(screen.getByRole('switch', { name: 'Use memory' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('at most 40 entries');
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not be saved');
   });
 
   it('puts a refused edit back to the saved text and keeps focus in the list after a delete', async () => {

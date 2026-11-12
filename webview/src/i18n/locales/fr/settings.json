@@ -343,7 +343,8 @@
     "language": "Langue",
     "theme": "Thème et texte",
     "conversation": "Conversation",
-    "diagnostics": "Diagnostic"
+    "diagnostics": "Diagnostic",
+    "library": "Compétences, agents et équipes"
   },
   "commands": {
     "title": "Vos commandes",
@@ -915,7 +916,7 @@
     "title": "Mémoire",
     "description": "Faits et préférences que l'agent intégré garde d'un chat à l'autre. L'agent demande avant chaque modification.",
     "enabled": "Utiliser la mémoire",
-    "usage": "Entrées : {{entries}} sur {{maxEntries}} · octets : {{bytes}} sur {{maxBytes}}",
+    "usage": "Entrées : {{entries}} · octets : {{bytes}}",
     "empty": "Rien d'enregistré pour l'instant. Demandez à l'agent de retenir quelque chose, ou ajoutez une entrée.",
     "add": "Ajouter une entrée",
     "key": "Nom",

@@ -1,14 +1,16 @@
 # Memory for the built-in agent
 
 The built-in agent can keep a short list of facts and preferences for you, such as "answer in
-Turkish" or "I use pnpm, not npm", and every new built-in chat starts with that list. It is **off
-until you turn it on**.
+Turkish" or "I use pnpm, not npm", and every new built-in chat starts with that list. It is **on
+unless you turn it off**, and it has **no size limit**.
 
-Last updated 2026-11-05.
+Last updated 2026-11-12.
 
-## Turning it on
+## Turning it off
 
-**Settings › Commands & skills › Memory.** The switch at the top of the box is **Use memory**. While
+**Settings › Commands & skills › Memory.** The switch at the top of the box is **Use memory**, and it
+is on in a new install: a missing `native-memory.json`, or one that does not say, means on. Until
+2026-11-12 memory was off until turned on; a file in which you switched it off stays off. While
 it is off nothing is added to a chat that starts afterwards and the agent has no tool to save
 (a chat already running keeps the memory it started with, see below). The entries you already
 have are kept.
@@ -23,12 +25,15 @@ An entry is a **name** and one line of **text**.
 
 - The name is 1 to 64 characters: letters, digits, `.`, `_` and `-`. Two names that differ only in
   capitals are the same name.
-- The text is one line of 1 to 500 characters, with no line breaks.
-- At most **40 entries**, and at most **6000 bytes** in all (the box shows the size used). A change
-  that would cross a limit is refused with a message that names it.
+- The text is one line of any length, with no line breaks.
+- There is **no limit** on the number of entries or on their size (until 2026-11-12: 40 entries,
+  6000 bytes in all, 500 characters a text). Every entry goes into the prompt of every new built-in
+  chat, so a large memory takes that much of each chat's context; the box shows the entries and the
+  bytes they take.
 
-In the box you can **Add an entry** (the form opens only when you ask), change the text of an entry
-by editing it (it is saved when you leave the field) and **Delete** one. These are your own acts and
+In the box you can **Add an entry** (the button above the list; the form opens only when you ask),
+change the text of an entry by editing it (it is saved when you leave the field or press Enter) and
+delete one with the bin at the end of its row. These are your own acts and
 need no approval. To rename an entry, delete it and add it again.
 
 ## What a chat receives

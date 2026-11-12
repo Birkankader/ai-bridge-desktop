@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { FolderOpenIcon } from '@heroicons/react/24/outline';
 import { useBridge } from '@/hooks/useBridge';
 import { MessageType, type NativeCommandList } from '@/shared';
 import { useTranslation } from '@/i18n';
@@ -50,27 +51,30 @@ export function CommandsPanel() {
       title={t('commands.title')}
       description={t('commands.description')}
       titleAction={<button type="button" disabled={!isConnected || busy} onClick={() => { void openFolder(); }}
-        className={`rounded-md border border-border-default px-3 py-1.5 text-sm text-text-primary hover:bg-surface-overlay disabled:opacity-60 ${FOCUS}`}>
+        className={`inline-flex items-center gap-1.5 rounded-lg border border-border-default bg-surface-overlay px-3 py-1.5 text-sm text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-60 ${FOCUS}`}>
+        <FolderOpenIcon aria-hidden className="h-4 w-4" />
         {t('commands.openFolder')}
       </button>}
     >
-      {error && <p role="alert" className="pb-2 text-sm text-state-error-fg">{error}</p>}
-      {!isConnected ? null : commands.length === 0
-        ? <p className="py-2 text-sm text-text-secondary">{t('commands.empty')}</p>
-        : <ul className="m-0 list-none divide-y divide-border-default p-0">
-          {commands.map(command => (
-            <li key={command.name} className="flex flex-wrap items-baseline justify-between gap-2 py-3">
-              <span dir="ltr" className="min-w-0 basis-40 break-all font-mono text-sm text-text-primary">
-                /{command.name}
-              </span>
-              <span className="min-w-0 flex-1 basis-48 break-words text-sm text-text-secondary">
-                {command.problem
-                  ? <span className="text-state-warning-fg">{t(`commandPalette:customCommands.problem.${command.problem}`)}</span>
-                  : command.description}
-              </span>
-            </li>
-          ))}
-        </ul>}
+      <div className="pb-4">
+        {error && <p role="alert" className="m-0 pb-2 text-sm text-state-error-fg">{error}</p>}
+        {!isConnected ? null : commands.length === 0
+          ? <p className="m-0 rounded-lg border border-dashed border-border-default px-3 py-5 text-center text-sm text-text-secondary">{t('commands.empty')}</p>
+          : <ul className="m-0 list-none divide-y divide-border-subtle p-0">
+            {commands.map(command => (
+              <li key={command.name} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5 first:pt-0 last:pb-0">
+                <span dir="ltr" className="min-w-0 basis-44 break-all font-mono text-sm text-text-primary">
+                  /{command.name}
+                </span>
+                <span title={command.problem ? undefined : command.description} className="line-clamp-2 min-w-0 flex-1 basis-48 break-words text-sm text-text-secondary">
+                  {command.problem
+                    ? <span className="text-state-warning-fg">{t(`commandPalette:customCommands.problem.${command.problem}`)}</span>
+                    : command.description}
+                </span>
+              </li>
+            ))}
+          </ul>}
+      </div>
     </SettingSection>
   );
 }

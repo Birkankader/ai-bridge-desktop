@@ -49,9 +49,9 @@ import { DefaultModeRow } from './Permissions/DefaultModeRow';
 import { PermissionRulesPanel } from './Permissions/PermissionRulesPanel';
 import { ToolApprovalsPanel } from './Permissions/ToolApprovalsPanel';
 import { CommandsPanel } from './Behaviour/CommandsPanel';
-import { SkillsPanel } from './Behaviour/SkillsPanel';
-import { AgentsPanel } from './Behaviour/AgentsPanel';
-import { TeamTemplatesPanel } from './Behaviour/TeamTemplatesPanel';
+import { SkillsRow } from './Behaviour/SkillsRow';
+import { AgentsRow } from './Behaviour/AgentsRow';
+import { TeamsRow } from './Behaviour/TeamsRow';
 import { MemoryPanel } from './Behaviour/MemoryPanel';
 import { HooksPanel } from './Behaviour/HooksPanel';
 import { PluginsPanel } from './Behaviour/PluginsPanel';
@@ -331,14 +331,15 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'commands', category: 'commands', kind: 'panel', component: CommandsPanel,
     label: 'commands.title', description: 'commands.description',
     keywords: 'komut komutlar slash command commands $ARGUMENTS açık komutlar your commands ~/.ai-bridge/commands' },
-  { id: 'skills', category: 'commands', kind: 'panel', component: SkillsPanel,
-    label: 'skills.title', description: 'skills.description',
+  // Skills, agents and teams are made and edited on pages of their own; one box holds the three ways there.
+  { id: 'skills', category: 'commands', kind: 'row', component: SkillsRow,
+    group: 'groups.library', label: 'skills.title', description: 'skills.description',
     keywords: 'beceri beceriler yetenek skill skills SKILL.md ~/.ai-bridge/skills read_skill allowed-tools disable-model-invocation user-invocable argument-hint references scripts frontmatter ön bilgi argüman ipucu başvuru betik' },
-  { id: 'agents', category: 'commands', kind: 'panel', component: AgentsPanel,
-    label: 'agents.title', description: 'agents.description',
+  { id: 'agents', category: 'commands', kind: 'row', component: AgentsRow,
+    group: 'groups.library', label: 'agents.title', description: 'agents.description',
     keywords: 'ajan ajanlar alt görev subagent subagents agent agents delegate_task ~/.ai-bridge/agents native-agents' },
-  { id: 'teams', category: 'commands', kind: 'panel', component: TeamTemplatesPanel,
-    label: 'teams.title', description: 'teams.description',
+  { id: 'teams', category: 'commands', kind: 'row', component: TeamsRow,
+    group: 'groups.library', label: 'teams.title', description: 'teams.description',
     keywords: 'ekip ekipler takım şablon şablonlar ekip şablonu team teams template templates plan iskelet skeleton propose_task_plan native-team-templates' },
   { id: 'memory', category: 'commands', kind: 'panel', component: MemoryPanel,
     label: 'memory.title', description: 'memory.description',

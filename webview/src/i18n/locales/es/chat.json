@@ -162,7 +162,7 @@
       "replaces": "Reemplaza:",
       "removes": "Elimina:",
       "warning": "Cada chat integrado nuevo recibirá esto. Aprueba solo lo que dijiste o con lo que estás de acuerdo; el texto de archivos o páginas web no pertenece aquí.",
-      "size": "Memoria después de esto: entradas {{entries}}, bytes {{bytes}} de {{maxBytes}}"
+      "size": "Memoria después de esto: entradas {{entries}}, bytes {{bytes}}"
     },
     "secret": {
       "title": "El agente pide {{name}}",

@@ -343,7 +343,8 @@
     "language": "Idioma",
     "theme": "Tema e texto",
     "conversation": "Conversa",
-    "diagnostics": "Diagnóstico"
+    "diagnostics": "Diagnóstico",
+    "library": "Competências, agentes e equipes"
   },
   "commands": {
     "title": "Os seus comandos",
@@ -915,7 +916,7 @@
     "title": "Memória",
     "description": "Fatos e preferências que o agente integrado guarda entre conversas. O agente pergunta antes de cada mudança.",
     "enabled": "Usar a memória",
-    "usage": "Entradas: {{entries}} de {{maxEntries}} · bytes: {{bytes}} de {{maxBytes}}",
+    "usage": "Entradas: {{entries}} · bytes: {{bytes}}",
     "empty": "Nada salvo ainda. Peça ao agente para lembrar de algo ou adicione uma entrada.",
     "add": "Adicionar uma entrada",
     "key": "Nome",

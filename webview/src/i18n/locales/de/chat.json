@@ -162,7 +162,7 @@
       "replaces": "Ersetzt:",
       "removes": "Entfernt:",
       "warning": "Jeder neue integrierte Chat erhält dies. Genehmige nur, was du gesagt hast oder wofür du einstehst; Text aus Dateien oder Webseiten gehört nicht hierher.",
-      "size": "Gedächtnis danach: Einträge {{entries}}, Bytes {{bytes}} von {{maxBytes}}"
+      "size": "Gedächtnis danach: Einträge {{entries}}, Bytes {{bytes}}"
     },
     "secret": {
       "title": "Der Agent bittet um {{name}}",

@@ -579,7 +579,9 @@ async fn native_mcp_denial_config_change_and_plan_mode_do_not_dispatch() {
                     .as_array()
                     .unwrap()
                     .len(),
-                14 + super::delegation::definitions().len()
+                // Memory is on unless the user turned it off, and plan mode may save to it (a
+                // save touches nothing in the project and always shows its card): its two tools.
+                14 + super::delegation::definitions().len() + super::memory::definitions().len()
             );
         }
     }

@@ -13,14 +13,13 @@ export interface NativeMemoryEntry {
   sessionId?: string | null;
 }
 
-/** What `GET_NATIVE_MEMORY` and every change to memory answer. */
+/** What `GET_NATIVE_MEMORY` and every change to memory answer. Memory has no size limit. */
 export interface NativeMemoryView {
+  /** On unless the user turned it off. */
   enabled: boolean;
   entries: NativeMemoryEntry[];
   /** The size the entries have in a chat's prompt. */
   bytes: number;
-  maxBytes: number;
-  maxEntries: number;
   /** Set when the file could not be read: memory is off, and the file is kept as it is. */
   notice?: string;
 }

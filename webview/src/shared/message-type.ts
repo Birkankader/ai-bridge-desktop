@@ -760,7 +760,8 @@ export enum MessageType {
   NATIVE_TEAM_TEMPLATES_UPDATED = 'NATIVE_TEAM_TEMPLATES_UPDATED',
   /**
    * Inbound webview→core: the built-in agent's global memory (`~/.ai-bridge/native-memory.json`),
-   * `{enabled, entries, bytes, maxBytes, maxEntries, notice?}`. Never reads a project.
+   * `{enabled, entries, bytes, notice?}`. On unless the user turned it off, and without a size
+   * limit. Never reads a project.
    */
   GET_NATIVE_MEMORY = 'GET_NATIVE_MEMORY',
   /** Inbound webview→core: turn memory on or off, `{enabled}`; answers the same view as GET_NATIVE_MEMORY. */

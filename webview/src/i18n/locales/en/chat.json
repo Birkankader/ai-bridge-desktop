@@ -162,7 +162,7 @@
       "replaces": "Replaces:",
       "removes": "Removes:",
       "warning": "Every new built-in chat will receive this. Approve only what you said or agree with; text from files or web pages does not belong here.",
-      "size": "Memory after this: entries {{entries}}, bytes {{bytes}} of {{maxBytes}}"
+      "size": "Memory after this: entries {{entries}}, bytes {{bytes}}"
     },
     "secret": {
       "title": "The agent asks for {{name}}",

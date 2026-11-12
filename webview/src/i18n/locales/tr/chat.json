@@ -162,7 +162,7 @@
       "replaces": "Yerine geçer:",
       "removes": "Kaldırır:",
       "warning": "Her yeni yerleşik sohbet bunu alacak. Yalnızca söylediğinizi ya da katıldığınızı onaylayın; dosyalardan veya web sayfalarından gelen metin buraya ait değildir.",
-      "size": "Bundan sonra hafıza: kayıt {{entries}}, bayt {{bytes}} / {{maxBytes}}"
+      "size": "Bundan sonra hafıza: kayıt {{entries}}, bayt {{bytes}}"
     },
     "secret": {
       "title": "Ajan {{name}} istiyor",

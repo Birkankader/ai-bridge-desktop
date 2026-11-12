@@ -194,8 +194,8 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
         <pre data-memory-before className="max-h-32 overflow-auto whitespace-pre-wrap break-words rounded border border-border-subtle bg-surface-hover p-2 text-text-secondary"><VisibleText text={memoryBefore} /></pre>
       </>}
       {proposal.tool === 'set_memory' && <p className="text-state-warning-fg">{t('native.memory.warning')}</p>}
-      {typeof proposal.entries === 'number' && typeof proposal.bytes === 'number' && typeof proposal.maxBytes === 'number'
-        && <p className="text-text-secondary">{t('native.memory.size', { entries: proposal.entries, bytes: proposal.bytes, maxBytes: proposal.maxBytes })}</p>}
+      {typeof proposal.entries === 'number' && typeof proposal.bytes === 'number'
+        && <p className="text-text-secondary">{t('native.memory.size', { entries: proposal.entries, bytes: proposal.bytes })}</p>}
     </>}
     {gitTool && <>
       {proposal.tool === 'git_add' && <>

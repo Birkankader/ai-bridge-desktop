@@ -98,7 +98,7 @@ function openCommandOptions() {
 describe('the memory card', () => {
   const card = (extra: Record<string, unknown> = {}): PendingPermission => ({ ...mockPermission, runId: 'native-run', toolName: 'set_memory',
     input: { key: 'tone', text: 'Be brief.' }, nativePreview: { tool: 'set_memory', key: 'tone', text: 'Be brief.', before: 'Be verbose.',
-      entries: 2, bytes: 40, maxBytes: 6000, askReason: 'memory', ...extra } });
+      entries: 2, bytes: 40, askReason: 'memory', ...extra } });
   const draw = (permission: PendingPermission) => render(
     <PermissionBanner permission={permission} onApprove={vi.fn()} onApproveForSession={vi.fn()} onApproveEveryChat={vi.fn()} onDeny={vi.fn()} />);
 
@@ -110,7 +110,7 @@ describe('the memory card', () => {
     expect(screen.getByText('Replaces:')).toBeInTheDocument();
     expect(container.querySelector('[data-memory-before]')).toHaveTextContent('Be verbose.');
     expect(screen.getByText(/Every new built-in chat will receive this/)).toBeInTheDocument();
-    expect(screen.getByText('Memory after this: entries 2, bytes 40 of 6000')).toBeInTheDocument();
+    expect(screen.getByText('Memory after this: entries 2, bytes 40')).toBeInTheDocument();
     expect(container.querySelector('[data-ask-reason]')).toHaveTextContent('Memory reaches every new chat, so full-access mode still asks.');
   });
 
@@ -127,7 +127,7 @@ describe('the memory card', () => {
 
   it('asks to remove an entry and shows the text going away', () => {
     const { container } = draw({ ...card(), toolName: 'delete_memory', input: { key: 'tone' },
-      nativePreview: { tool: 'delete_memory', key: 'tone', text: null, before: 'Be verbose.', entries: 1, bytes: 10, maxBytes: 6000 } });
+      nativePreview: { tool: 'delete_memory', key: 'tone', text: null, before: 'Be verbose.', entries: 1, bytes: 10 } });
     expect(screen.getByText('Remove this from memory?')).toBeInTheDocument();
     expect(screen.getByText('Removes:')).toBeInTheDocument();
     expect(container.querySelector('[data-memory-before]')).toHaveTextContent('Be verbose.');

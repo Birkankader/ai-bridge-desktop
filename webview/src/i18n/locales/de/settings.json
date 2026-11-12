@@ -343,7 +343,8 @@
     "language": "Sprache",
     "theme": "Design und Text",
     "conversation": "Konversation",
-    "diagnostics": "Diagnose"
+    "diagnostics": "Diagnose",
+    "library": "Fähigkeiten, Agenten und Teams"
   },
   "commands": {
     "title": "Deine Befehle",
@@ -915,7 +916,7 @@
     "title": "Gedächtnis",
     "description": "Fakten und Vorlieben, die der integrierte Agent über Chats hinweg behält. Der Agent fragt vor jeder Änderung.",
     "enabled": "Gedächtnis verwenden",
-    "usage": "Einträge: {{entries}} von {{maxEntries}} · Bytes: {{bytes}} von {{maxBytes}}",
+    "usage": "Einträge: {{entries}} · Bytes: {{bytes}}",
     "empty": "Noch nichts gespeichert. Bitte den Agenten, sich etwas zu merken, oder füge einen Eintrag hinzu.",
     "add": "Eintrag hinzufügen",
     "key": "Name",

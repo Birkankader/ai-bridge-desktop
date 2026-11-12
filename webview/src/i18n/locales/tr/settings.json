@@ -343,7 +343,8 @@
     "language": "Dil",
     "theme": "Tema ve metin",
     "conversation": "Konuşma",
-    "diagnostics": "Tanılama"
+    "diagnostics": "Tanılama",
+    "library": "Beceriler, ajanlar ve ekipler"
   },
   "commands": {
     "title": "Komutlarınız",
@@ -915,7 +916,7 @@
     "title": "Hafıza",
     "description": "Yerleşik ajanın sohbetler arasında tuttuğu bilgiler ve tercihler. Ajan her değişiklikten önce sorar.",
     "enabled": "Hafızayı kullan",
-    "usage": "Kayıtlar: {{entries}} / {{maxEntries}} · bayt: {{bytes}} / {{maxBytes}}",
+    "usage": "Kayıtlar: {{entries}} · bayt: {{bytes}}",
     "empty": "Henüz bir şey kaydedilmedi. Ajandan bir şeyi hatırlamasını isteyin ya da bir kayıt ekleyin.",
     "add": "Kayıt ekle",
     "key": "Ad",
