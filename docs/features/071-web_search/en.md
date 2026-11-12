@@ -14,7 +14,9 @@ the exact query, and every service it may reach, before anything leaves your mac
    says so ("Serper is rate limited (HTTP 429). These results are from Exa.").
 2. **Read.** The top five result pages are read, by default from this computer through the same
    checks as `web_fetch`; Firecrawl, Tavily Extract or Serper Scrape can do it instead. A page that
-   service cannot read is read directly, and a page nobody can read keeps its snippet.
+   service cannot read is read directly, and a page nobody can read keeps its snippet. The pages are
+   read at the same time, each for at most 12 seconds; once more than half of them are read, the
+   others get 3 seconds more, so one site that never answers no longer holds the whole search.
 3. **Rank.** Each page is cleaned, cut to 50,000 characters and split into overlapping passages of
    about 150 characters, which are ranked against the query: locally by default (BM25, no service
    and no key), or by Jina or Cohere. The best passages are widened to whole sentences.

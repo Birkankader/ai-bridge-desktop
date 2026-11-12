@@ -611,3 +611,149 @@ async fn the_snapshot_answers_for_a_file_a_command_changed_after_the_agent_edite
     assert_eq!(chat.restore(&preview).await["status"], "completed");
     assert_eq!(chat.read("tracked.txt"), b"one\r\ntwo\r\n");
 }
+
+/// The snapshot records of a chat, as they are on disk.
+fn snapshot_records(dir: &Path) -> Vec<Value> {
+    let Ok(entries) = std::fs::read_dir(dir.join("checkpoints/snapshots")) else {
+        return vec![];
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| serde_json::from_slice(&std::fs::read(entry.path()).ok()?).ok())
+        .collect()
+}
+
+#[test]
+fn only_a_tool_that_leaves_the_files_alone_runs_before_the_opening_snapshot() {
+    for reads in [
+        "list_files",
+        "read_file",
+        "search_files",
+        "list_symbols",
+        "find_definitions",
+        "find_references",
+        "map_project",
+        "git_status",
+        "git_diff",
+        "git_log",
+        "web_search",
+        "web_fetch",
+        "ask_user",
+    ] {
+        assert!(!changes_files(reads), "{reads}");
+    }
+    // Everything else waits, and so does a tool this list has never heard of.
+    for changes in [
+        "edit_file",
+        "write_file",
+        "apply_patch",
+        "run_command",
+        "start_process",
+        "git_add",
+        "git_commit",
+        "git_switch",
+        "delegate_task",
+        "apply_task_result",
+        "merge_task_results",
+        "mcp_0123",
+        "a_tool_added_later",
+    ] {
+        assert!(changes_files(changes), "{changes}");
+    }
+}
+
+#[tokio::test]
+async fn an_opening_snapshot_taken_beside_the_turn_is_there_once_it_is_waited_for() {
+    let chat = Fixture::repository();
+    let opening = Opening::default();
+    // Nothing was started: there is nothing to wait for.
+    let running = std::sync::atomic::AtomicBool::new(false);
+    opening.taken(&running).await.unwrap();
+    assert!(snapshot_records(&chat.dir()).is_empty());
+
+    opening.start(
+        chat.dir(),
+        "session".into(),
+        "run-1".into(),
+        1,
+        chat.roots.clone(),
+    );
+    opening.taken(&running).await.unwrap();
+    let records = snapshot_records(&chat.dir());
+    assert_eq!(records.len(), 1, "{records:?}");
+    assert_eq!(records[0]["runId"], "run-1");
+    assert_eq!(records[0]["phase"], "before");
+    assert_eq!(records[0]["roots"][0]["status"], "captured");
+    // A second wait and the end of the turn find it done.
+    opening.taken(&running).await.unwrap();
+    opening.close(false).await;
+    assert_eq!(snapshot_records(&chat.dir()).len(), 1);
+}
+
+#[tokio::test]
+async fn a_turn_that_only_read_has_its_opening_snapshot_at_its_end() {
+    let chat = Fixture::repository();
+    let opening = Opening::default();
+    opening.start(
+        chat.dir(),
+        "session".into(),
+        "run-1".into(),
+        1,
+        chat.roots.clone(),
+    );
+    opening.close(false).await;
+    let records = snapshot_records(&chat.dir());
+    assert_eq!(records.len(), 1, "{records:?}");
+    assert_eq!(records[0]["phase"], "before");
+    // So the closing snapshot has an opening one to close.
+    take(
+        &chat.dir(),
+        "session",
+        "run-1",
+        2,
+        Phase::After,
+        &chat.roots,
+    )
+    .await;
+    assert_eq!(snapshot_records(&chat.dir()).len(), 2);
+}
+
+#[tokio::test]
+async fn a_stopped_turn_drops_an_opening_snapshot_nothing_waited_for() {
+    let chat = Fixture::repository();
+    let stopped = std::sync::atomic::AtomicBool::new(true);
+
+    // Stopped while a tool that changes files waited for it.
+    let opening = Opening::default();
+    opening.start(
+        chat.dir(),
+        "session".into(),
+        "run-1".into(),
+        1,
+        chat.roots.clone(),
+    );
+    assert_eq!(opening.taken(&stopped).await.unwrap_err(), "Cancelled");
+    assert!(snapshot_records(&chat.dir()).is_empty());
+
+    // Stopped before any tool waited for it.
+    opening.start(
+        chat.dir(),
+        "session".into(),
+        "run-2".into(),
+        2,
+        chat.roots.clone(),
+    );
+    opening.close(true).await;
+    assert!(snapshot_records(&chat.dir()).is_empty());
+    // A turn with no opening snapshot has none to close.
+    take(
+        &chat.dir(),
+        "session",
+        "run-2",
+        3,
+        Phase::After,
+        &chat.roots,
+    )
+    .await;
+    assert!(snapshot_records(&chat.dir()).is_empty());
+}

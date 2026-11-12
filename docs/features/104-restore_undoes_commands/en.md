@@ -16,6 +16,7 @@ Your repository stays as it was. Snapshots use a private index and object store 
 - Plan-mode turns and subagents take no snapshots. Neither does a turn you stop before its starting snapshot is done: Stop does not wait for it, and such a turn has changed nothing.
 - These are skipped and named in the preview: untracked files over 2 MiB, tracked files over 64 MiB, links and nested repositories.
 - A snapshot gets 10 seconds per folder. A folder with more than 300,000 files is not tried. After three timeouts in a row, that chat stops trying for that folder.
+- The starting snapshot no longer holds up the answer. It is taken while the agent already reads and thinks, and only the first step that can change a file (an edit, a command, an MCP tool, a subagent) waits for it. In a large repository the agent used to start each of a chat's first turns about 11 seconds late.
 - A command's other effects are not undone: a database it changed, a package it published, a file outside the folder.
 - A chat keeps 32 turns of snapshots once it passes 40, and halves them past 512 MiB. Older turns can then restore only what their file checkpoints hold.
 - A file you ignore only through your global Git ignore file counts as untracked here.

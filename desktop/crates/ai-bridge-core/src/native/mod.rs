@@ -555,6 +555,8 @@ pub struct Run {
     /// The merge worktree `merge_task_results` opened in this turn, one of the lead's folders from
     /// then on. A later turn finds it in the chat's merge record.
     merge_root: Mutex<Option<PathBuf>>,
+    /// The turn's opening workspace snapshot while it is taken beside the turn.
+    opening: checkpoints::workspace::Opening,
 }
 impl Run {
     fn cancel_execution(&self) {
@@ -2139,6 +2141,7 @@ impl NativeRuntime {
                 secrets: secrets::Vault::default(),
                 touched_dirs: Arc::new(Mutex::new(HashSet::new())),
                 merge_root: Mutex::new(None),
+                opening: checkpoints::workspace::Opening::default(),
             });
             lock(&self.runs).insert(turn.session_id.clone(), Arc::clone(&run));
             drop(activation);
@@ -2222,6 +2225,8 @@ impl NativeRuntime {
                     let seq = j.records.last().and_then(|r| r["seq"].as_u64());
                     (j.dir.clone(), seq.unwrap_or(0))
                 };
+                // A turn that ran no tool that changes files never waited for its opening snapshot.
+                run.opening.close(run.cancel.load(Ordering::SeqCst)).await;
                 let phase = checkpoints::workspace::Phase::After;
                 let pruned = checkpoints::workspace::take(
                     &dir,
@@ -2398,13 +2403,21 @@ impl NativeRuntime {
                 let seq = j.records.last().and_then(|r| r["seq"].as_u64());
                 (j.dir.clone(), seq.unwrap_or(0))
             };
-            let phase = checkpoints::workspace::Phase::Before;
-            // A snapshot may take seconds in a large folder, and Stop does not wait for it. A turn
-            // stopped before it was taken changed nothing, so it has no snapshot to close either.
-            tokio::select! {
-                biased;
-                _ = provider::cancelled(&run.cancel) => return Err("Cancelled".into()),
-                _ = checkpoints::workspace::take(&dir, &turn.session_id, &run.id, seq, phase, &turn.roots) => {}
+            // A snapshot may take seconds in a large folder, so it is taken beside the turn: the
+            // first model request goes out at once, and the first tool that may change a file
+            // waits for it (`Opening`). A turn stopped before this point changed nothing, so it
+            // takes none and has none to close.
+            cancelled(run)?;
+            run.opening.start(
+                dir,
+                turn.session_id.clone(),
+                run.id.clone(),
+                seq,
+                turn.roots.clone(),
+            );
+            // A hook is the user's own command and may change files before any tool does.
+            if hookset.enabled {
+                run.opening.taken(&run.cancel).await?;
             }
         }
         if let Some(objective) = &turn.goal {
@@ -3360,6 +3373,10 @@ impl NativeRuntime {
                         None,
                     )?;
                     continue;
+                }
+                // The opening snapshot has to hold the folders as they were before this call.
+                if checkpoints::workspace::changes_files(name) {
+                    run.opening.taken(&run.cancel).await?;
                 }
                 if name == "ask_user" {
                     self.ask_user_call(run, journal, &hook_context, id, &args)

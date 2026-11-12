@@ -30,8 +30,7 @@ pub(super) async fn read(
     let first = start + PAGE_TIMEOUT;
     let last = start + FALLBACK_TIMEOUT;
     if scraper == Scraper::Builtin {
-        let pages = join_all(urls.iter().map(|url| direct(reader, url, first))).await;
-        return (pages, Vec::new());
+        return (direct_all(reader, urls, first).await, Vec::new());
     }
     let name = scraper
         .service()
@@ -82,6 +81,39 @@ pub(super) async fn read(
         ));
     }
     (pages, notes)
+}
+
+/// Once more than half of the pages are read, the others get this long and then keep their snippet.
+const STRAGGLER_GRACE: Duration = Duration::from_secs(3);
+
+/// The built-in reader for every page at the same time. One site that never answers used to hold
+/// the whole search until the deadline; now the search waits that long only while it has read no
+/// more than half of its pages.
+async fn direct_all(
+    reader: &PageReader,
+    urls: &[String],
+    deadline: Instant,
+) -> Vec<Option<String>> {
+    use futures_util::stream::{FuturesUnordered, StreamExt};
+    let mut reading: FuturesUnordered<_> = urls
+        .iter()
+        .enumerate()
+        .map(|(index, url)| async move { (index, direct(reader, url, deadline).await) })
+        .collect();
+    let enough = urls.len() / 2 + 1;
+    let mut pages = vec![None; urls.len()];
+    let mut read = 0;
+    let mut until = deadline;
+    while let Ok(Some((index, page))) = timeout_at(until, reading.next()).await {
+        if page.is_some() {
+            read += 1;
+            if read == enough {
+                until = until.min(Instant::now() + STRAGGLER_GRACE);
+            }
+        }
+        pages[index] = page;
+    }
+    pages
 }
 
 /// The built-in reader within the deadline. An empty page counts as unread.
@@ -198,4 +230,84 @@ async fn tavily_extract(
                 .ok_or_else(|| format!("{name} could not read the page."))
         })
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A reader whose pages answer after the given seconds, or never.
+    fn slow(pages: &'static [(&'static str, Option<u64>)]) -> Box<PageReader> {
+        Box::new(move |url| {
+            let wait = pages
+                .iter()
+                .find(|(known, _)| *known == url)
+                .and_then(|(_, wait)| *wait);
+            Box::pin(async move {
+                match wait {
+                    Some(wait) => {
+                        tokio::time::sleep(Duration::from_secs(wait)).await;
+                        Ok(format!("text of {url}"))
+                    }
+                    None => std::future::pending().await,
+                }
+            })
+        })
+    }
+
+    async fn read_all(pages: &'static [(&'static str, Option<u64>)]) -> (Vec<bool>, Duration) {
+        let reader = slow(pages);
+        let urls: Vec<String> = pages.iter().map(|(url, _)| (*url).to_owned()).collect();
+        let start = Instant::now();
+        let read = direct_all(reader.as_ref(), &urls, start + PAGE_TIMEOUT).await;
+        (read.iter().map(Option::is_some).collect(), start.elapsed())
+    }
+
+    fn about(elapsed: Duration, seconds: u64) -> bool {
+        let wanted = Duration::from_secs(seconds);
+        elapsed >= wanted && elapsed < wanted + Duration::from_millis(100)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_page_that_never_answers_holds_the_search_only_a_short_while_once_most_are_read() {
+        let (read, elapsed) = read_all(&[
+            ("a", Some(1)),
+            ("b", Some(1)),
+            ("c", Some(2)),
+            ("d", Some(4)),
+            ("e", None),
+        ])
+        .await;
+        // Three of five were in after 2 s. The others had 3 s more: one made it, one did not.
+        assert_eq!(read, [true, true, true, true, false]);
+        assert!(about(elapsed, 5), "{elapsed:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn while_no_more_than_half_are_read_every_page_has_the_whole_time() {
+        let (read, elapsed) = read_all(&[
+            ("a", Some(1)),
+            ("b", Some(11)),
+            ("c", None),
+            ("d", None),
+            ("e", None),
+        ])
+        .await;
+        assert_eq!(read, [true, true, false, false, false]);
+        assert!(about(elapsed, PAGE_TIMEOUT.as_secs()), "{elapsed:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn pages_that_all_answer_are_waited_for_no_longer_than_the_slowest() {
+        let (read, elapsed) = read_all(&[("a", Some(1)), ("b", Some(2)), ("c", Some(1))]).await;
+        assert_eq!(read, [true, true, true]);
+        assert!(about(elapsed, 2), "{elapsed:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_single_page_has_the_whole_time() {
+        let (read, elapsed) = read_all(&[("a", Some(11))]).await;
+        assert_eq!(read, [true]);
+        assert!(about(elapsed, 11), "{elapsed:?}");
+    }
 }

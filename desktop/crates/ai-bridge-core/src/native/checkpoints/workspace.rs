@@ -916,6 +916,103 @@ pub(crate) async fn take(
         .unwrap_or(None)
 }
 
+/// The tools that leave the folders as they are. A turn runs these while its opening snapshot is
+/// still being taken; any other tool waits for it first, an MCP tool and a delegated task included,
+/// because what they change is what the snapshot is for.
+const LEAVES_FILES: [&str; 17] = [
+    "list_files",
+    "read_file",
+    "search_files",
+    "list_symbols",
+    "find_definitions",
+    "find_references",
+    "map_project",
+    "git_status",
+    "git_diff",
+    "git_log",
+    "update_plan",
+    "read_plan",
+    "read_skill",
+    "ask_user",
+    "offer_new_chat",
+    "web_fetch",
+    "web_search",
+];
+
+/// Whether a tool has to wait for the turn's opening snapshot.
+pub(crate) fn changes_files(tool: &str) -> bool {
+    !LEAVES_FILES.contains(&tool)
+}
+
+/// A turn's opening snapshot, taken beside the turn instead of in front of it. A folder that takes
+/// seconds to list held up the first model request by that long at every turn, while a turn's
+/// first replies only read. The snapshot is waited for before the first tool that may change a
+/// file ([`changes_files`]) and at the end of a turn that ran none, so every turn that was not
+/// stopped still has it before its closing snapshot is taken.
+#[derive(Default)]
+pub(crate) struct Opening(std::sync::Mutex<Option<tokio::task::JoinHandle<()>>>);
+
+impl Opening {
+    fn handle(&self) -> Option<tokio::task::JoinHandle<()>> {
+        self.0
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .take()
+    }
+
+    /// Starts taking the snapshot. Nothing waits for it yet.
+    pub(crate) fn start(
+        &self,
+        dir: PathBuf,
+        session: String,
+        run: String,
+        seq: u64,
+        roots: Vec<PathBuf>,
+    ) {
+        let task = tokio::spawn(async move {
+            take(&dir, &session, &run, seq, Phase::Before, &roots).await;
+        });
+        let earlier = self
+            .0
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .replace(task);
+        if let Some(earlier) = earlier {
+            earlier.abort();
+        }
+    }
+
+    /// Returns once the snapshot is there, or has been given up as [`take`] gives one up. A Stop
+    /// does not wait: the snapshot is dropped with the processes it started, and a turn stopped
+    /// before it was taken changed nothing, so it has no snapshot to close either.
+    pub(crate) async fn taken(&self, cancel: &std::sync::atomic::AtomicBool) -> Result<(), String> {
+        let Some(mut task) = self.handle() else {
+            return Ok(());
+        };
+        tokio::select! {
+            biased;
+            _ = crate::native::provider::cancelled(cancel) => {
+                task.abort();
+                let _ = task.await;
+                Err("Cancelled".into())
+            }
+            _ = &mut task => Ok(()),
+        }
+    }
+
+    /// The end of the turn: a stopped turn drops a snapshot nothing waited for, any other turn has
+    /// it before its closing snapshot.
+    pub(crate) async fn close(&self, stopped: bool) {
+        let Some(task) = self.handle() else {
+            return;
+        };
+        if stopped {
+            task.abort();
+        }
+        let _ = task.await;
+    }
+}
+
 async fn take_within(
     dir: &Path,
     session: &str,
