@@ -10,6 +10,7 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { useWorkspacesOrNull } from '@/contexts/WorkspacesContext';
 import { Route, isSettingsRoute, pathToRoute, routeToPath, withWorkingDir } from '@/router/routes';
+import { WORKSPACE_PARAM_KEY } from '@/contexts/workspaceParam';
 import { getAdapter } from '@/adapters';
 import { APP_NAME } from '@/config/app';
 import { SettingKey } from '@/types/settings';
@@ -290,15 +291,18 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
   // Chat mode; anywhere else it is in Code mode. Each side remembers where it was.
   const chatMode = chatWithoutFolder === true;
   const onChatRoute = here === Route.NEW_SESSION || here === Route.SESSION;
-  useEffect(() => {
-    if (!workingDirectory || !onChatRoute) return;
-    if (chatMode) rememberChatDir(workingDirectory);
-    else rememberCodePlace(resolvePanelId(), pathname + search);
-  }, [chatMode, workingDirectory, onChatRoute, pathname, search]);
   // The core names the folder; the one this profile remembers covers the moment before it answers.
   const chatDir = chatMode ? workingDirectory : (coreChatDir ?? knownChatDir());
   const isChatFolder = (dir: string, workspace: unknown) => chatDir !== null && !workspace && isSameWorkingDir(dir, chatDir);
   const isChatPlace = (environment: Environment) => isChatFolder(environment.mainProject, environment.workspace);
+  // A window that has just arrived in the chat folder is not known to be in Chat mode until the
+  // settings of that folder answer. The folder itself tells: it is never a place of the Code side.
+  const standsInChatFolder = workingDirectory !== null && isChatFolder(workingDirectory, windowWorkspaceId);
+  useEffect(() => {
+    if (!workingDirectory || !onChatRoute) return;
+    if (chatMode) rememberChatDir(workingDirectory);
+    else if (!standsInChatFolder) rememberCodePlace(resolvePanelId(), pathname + search);
+  }, [chatMode, standsInChatFolder, workingDirectory, onChatRoute, pathname, search]);
   // The two sides share nothing on screen: a chat pinned on one is not listed on the other.
   const pinShows = (place: PinPlace) => isChatFolder(place.workingDir, place.workspace) === chatMode;
   const goChat = () => {
@@ -306,8 +310,14 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
   };
   const goCode = () => {
     if (!chatMode) return;
+    // A remembered place in the chat folder would lead nowhere (a release before this check stored
+    // one): Code then opens the first environment, as with nothing remembered.
+    const remembered = lastCodePlace(resolvePanelId());
+    const query = new URLSearchParams(remembered?.split('?')[1] ?? '');
+    const rememberedDir = query.get('workingDir');
+    const back = remembered && rememberedDir && !isChatFolder(rememberedDir, query.get(WORKSPACE_PARAM_KEY)) ? remembered : null;
     const first = environments.find((environment) => !isChatPlace(environment));
-    navigate(lastCodePlace(resolvePanelId()) ?? (first ? environmentHref(first) : routeToPath(Route.PROJECT_SELECTOR)));
+    navigate(back ?? (first ? environmentHref(first) : routeToPath(Route.PROJECT_SELECTOR)));
     closeIfDrawer();
   };
 

@@ -1,6 +1,17 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  ArrowPathIcon,
+  ChatBubbleLeftRightIcon,
+  ClockIcon,
+  FolderIcon,
+  PauseIcon,
+  PencilSquareIcon,
+  PlayIcon,
+  PlusIcon,
+  TrashIcon,
+} from '@heroicons/react/24/outline';
 import { RailToggleButton } from '@/components/AppShell/RailToggleButton';
 import { WindowControls } from '@/components/AppShell/WindowControls';
 import { useAppShellOrNull } from '@/components/AppShell/AppShellContext';
@@ -27,8 +38,15 @@ export type ScheduledTask = ScheduledMessage & { title?: string };
 
 const QUERY_KEY = [MessageType.GET_ALL_SCHEDULED_MESSAGES];
 const NO_FOLDER = '';
-const FIELD = 'w-full rounded border border-border-default bg-surface-overlay px-2 py-1.5 text-sm text-text-primary';
-const QUIET = 'rounded border border-border-default px-2 py-1 text-xs text-text-primary hover:bg-surface-hover disabled:opacity-50';
+const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus';
+const FIELD = 'w-full rounded-[8px] border border-border-subtle bg-surface-overlay px-2.5 py-1.5 text-sm text-text-primary outline-none transition-colors placeholder:text-text-tertiary hover:border-border-default focus:border-border-focus';
+/** A row's action: no frame of its own, so five of them read as one quiet line. */
+const QUIET = `inline-flex h-[28px] items-center gap-1.5 rounded-[8px] px-2 text-xs text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50 disabled:hover:bg-transparent ${FOCUS}`;
+const CHIP = `inline-flex h-[26px] items-center rounded-full bg-surface-sunken px-3 text-xs text-text-primary transition-colors hover:bg-surface-hover ${FOCUS}`;
+const PRIMARY = `inline-flex h-[32px] shrink-0 items-center gap-1.5 rounded-[8px] bg-accent-primary px-3.5 text-sm font-medium text-accent-primary-fg transition-colors hover:bg-accent-primary-hover disabled:opacity-50 ${FOCUS}`;
+const CARD = 'rounded-[12px] border border-border-subtle bg-surface-raised shadow-token-sm';
+const LABEL = 'block text-xs font-medium text-text-secondary';
+const ICON = 'h-3.5 w-3.5 shrink-0';
 const FREQUENCIES = [
   ScheduledRepeatFrequency.DAILY,
   ScheduledRepeatFrequency.WEEKDAYS,
@@ -133,25 +151,25 @@ function TaskForm({ task, onDone }: { task?: ScheduledTask; onDone: () => void }
   };
 
   return (
-    <form onSubmit={create} aria-label={task ? t('form.editLabel', { name: task.title || t('title') }) : t('new')} className="space-y-3 rounded-lg border border-border-default bg-surface-raised p-4">
+    <form onSubmit={create} aria-label={task ? t('form.editLabel', { name: task.title || t('title') }) : t('new')} className={`space-y-4 p-5 ${CARD}`}>
       {!task && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
           <span>{t('examples.title')}</span>
-          <button type="button" className={QUIET} onClick={() => fill('prComments')}>{t('examples.prComments.name')}</button>
-          <button type="button" className={QUIET} onClick={() => fill('worklogs')}>{t('examples.worklogs.name')}</button>
+          <button type="button" className={CHIP} onClick={() => fill('prComments')}>{t('examples.prComments.name')}</button>
+          <button type="button" className={CHIP} onClick={() => fill('worklogs')}>{t('examples.worklogs.name')}</button>
         </div>
       )}
-      <label className="block space-y-1">
-        <span className="text-xs font-medium text-text-secondary">{t('form.name')}</span>
+      <label className="block space-y-1.5">
+        <span className={LABEL}>{t('form.name')}</span>
         <input value={name} onChange={event => setName(event.target.value)} maxLength={200} className={FIELD} />
       </label>
-      <label className="block space-y-1">
-        <span className="text-xs font-medium text-text-secondary">{t('form.prompt')}</span>
+      <label className="block space-y-1.5">
+        <span className={LABEL}>{t('form.prompt')}</span>
         <textarea value={prompt} onChange={event => setPrompt(event.target.value)} rows={5} className={FIELD} />
       </label>
       <div className="flex flex-wrap items-end gap-3">
-        <div className="space-y-1">
-          <span className="block text-xs font-medium text-text-secondary">{t('form.repeat')}</span>
+        <div className="space-y-1.5">
+          <span className={LABEL}>{t('form.repeat')}</span>
           <Select
             value={repeat.choice}
             options={FREQUENCIES.map(frequency => ({ value: frequency, label: tp(`scheduleSend.repeat.${frequency}`) }))}
@@ -161,8 +179,8 @@ function TaskForm({ task, onDone }: { task?: ScheduledTask; onDone: () => void }
           />
         </div>
         {repeat.choice === ScheduledRepeatFrequency.WEEKLY && (
-          <div className="space-y-1">
-            <span className="block text-xs font-medium text-text-secondary">{t('form.weekday')}</span>
+          <div className="space-y-1.5">
+            <span className={LABEL}>{t('form.weekday')}</span>
             <Select
               value={repeat.weekday}
               options={SCHEDULED_REPEAT_WEEKDAYS.map(day => ({ value: day, label: weekdayName(day) }))}
@@ -173,27 +191,27 @@ function TaskForm({ task, onDone }: { task?: ScheduledTask; onDone: () => void }
           </div>
         )}
         {repeat.choice === ScheduledRepeatFrequency.HOURLY ? (
-          <label className="space-y-1">
-            <span className="block text-xs font-medium text-text-secondary">{t('form.minute')}</span>
+          <label className="space-y-1.5">
+            <span className={LABEL}>{t('form.minute')}</span>
             <input type="number" min={0} max={59} value={repeat.minute} onChange={event => setRepeat(draft => ({ ...draft, minute: Number(event.target.value) }))} className={`${FIELD} w-24`} />
           </label>
         ) : (
-          <label className="space-y-1">
-            <span className="block text-xs font-medium text-text-secondary">{t('form.time')}</span>
+          <label className="space-y-1.5">
+            <span className={LABEL}>{t('form.time')}</span>
             <input type="time" value={repeat.time} onChange={event => setRepeat(draft => ({ ...draft, time: event.target.value }))} className={`${FIELD} w-32`} />
           </label>
         )}
         <span className="pb-2 text-xs text-text-tertiary">{repeat.timeZone}</span>
       </div>
       <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-[240px] flex-1 space-y-1">
-          <span className="block text-xs font-medium text-text-secondary">{t('form.folder')}</span>
+        <div className="min-w-[240px] flex-1 space-y-1.5">
+          <span className={LABEL}>{t('form.folder')}</span>
           {task
             ? <p className="break-all py-1.5 text-sm text-text-secondary" title={t('form.folderFixed')}>{task.workingDir ?? '—'}</p>
             : <Select value={folder} options={folders} onChange={setFolder} ariaLabel={t('form.folder')} className={`${FIELD} text-start`} />}
         </div>
-        <div className="space-y-1">
-          <span className="block text-xs font-medium text-text-secondary">{t('form.mode')}</span>
+        <div className="space-y-1.5">
+          <span className={LABEL}>{t('form.mode')}</span>
           <Select
             value={mode}
             options={MODES.map(each => ({ value: each, label: t(`form.modes.${each}`) }))}
@@ -204,9 +222,9 @@ function TaskForm({ task, onDone }: { task?: ScheduledTask; onDone: () => void }
         </div>
       </div>
       {error && <p role="alert" className="whitespace-pre-wrap text-sm text-state-error-fg">{error}</p>}
-      <div className="flex justify-end gap-2">
-        <button type="button" onClick={onDone} className="rounded px-3 py-1.5 text-sm text-text-secondary hover:bg-surface-hover">{t('form.cancel')}</button>
-        <button type="submit" disabled={!valid || busy} className="rounded bg-accent-primary px-3 py-1.5 text-sm text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50">{task ? t('form.save') : t('form.create')}</button>
+      <div className="flex justify-end gap-2 border-t border-border-subtle pt-4">
+        <button type="button" onClick={onDone} className={`inline-flex h-[32px] items-center rounded-[8px] px-3.5 text-sm text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary ${FOCUS}`}>{t('form.cancel')}</button>
+        <button type="submit" disabled={!valid || busy} className={PRIMARY}>{task ? t('form.save') : t('form.create')}</button>
       </div>
     </form>
   );
@@ -238,33 +256,52 @@ function TaskRow({ task }: { task: ScheduledTask }) {
     return <li data-task={task.id}><TaskForm task={task} onDone={() => setEditing(false)} /></li>;
   }
   return (
-    <li className="space-y-1.5 rounded-lg border border-border-subtle bg-surface-raised p-3" data-task={task.id}>
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h3 className="min-w-0 flex-1 break-words text-sm font-semibold text-text-primary">{task.title || task.message.split('\n')[0].slice(0, 80)}</h3>
-        {task.paused && <span className="rounded bg-state-warning-bg px-1.5 py-0.5 text-[11px] text-state-warning-fg">{t('row.paused')}</span>}
-      </div>
-      {task.title && <p className="line-clamp-2 whitespace-pre-wrap text-xs text-text-secondary" title={task.message}>{task.message}</p>}
-      <p className="flex flex-wrap gap-x-3 text-[11px] text-text-tertiary">
-        <span>{task.repeat ? formatRepeat(task.repeat, tc, i18n.language) : t('row.once')}</span>
-        {!task.paused && <span>{t('row.next', { when: formatAbsolute(task.sendAt) })}</span>}
-        {task.workingDir && <span title={task.workingDir}>{t('row.in', { folder: folderName(task.workingDir) })}</span>}
-        {task.inputMode && MODES.includes(task.inputMode as Mode) && <span>{t(`form.modes.${task.inputMode}`)}</span>}
-        {task.lastRunAt && <span>{t('row.last', { when: formatAbsolute(task.lastRunAt), status: t(`row.status.${task.lastStatus ?? 'sent'}`) })}</span>}
-      </p>
-      {error && <p role="alert" className="text-xs text-state-error-fg">{error}</p>}
-      <div className="flex flex-wrap gap-1.5">
-        <button type="button" className={QUIET} disabled={busy} onClick={() => void act(MessageType.RUN_SCHEDULED_MESSAGE, {}, 120_000)}>{t('row.runNow')}</button>
-        {task.repeat && (
-          <button type="button" className={QUIET} disabled={busy} onClick={() => void act(MessageType.UPDATE_SCHEDULED_MESSAGE, { paused: !task.paused })}>
-            {task.paused ? t('row.resume') : t('row.pause')}
+    <li className={`flex gap-3 p-4 transition-colors hover:border-border-default ${CARD}`} data-task={task.id}>
+      <span
+        aria-hidden="true"
+        className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full ${task.paused ? 'bg-surface-sunken text-text-tertiary' : 'bg-accent-primary-subtle text-accent-primary-hover'}`}
+      >
+        {task.paused ? <PauseIcon className="h-4 w-4" /> : <ClockIcon className="h-4 w-4" />}
+      </span>
+      <div className="min-w-0 flex-1 space-y-2">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <h3 className="min-w-0 flex-1 break-words text-sm font-semibold text-text-primary">{task.title || task.message.split('\n')[0].slice(0, 80)}</h3>
+          {task.paused && <span className="rounded-full bg-state-warning-bg px-2 py-0.5 text-[11px] font-medium text-state-warning-fg">{t('row.paused')}</span>}
+        </div>
+        {task.title && <p className="line-clamp-2 whitespace-pre-wrap text-xs leading-relaxed text-text-secondary" title={task.message}>{task.message}</p>}
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-text-tertiary">
+          <span className="inline-flex items-center gap-1"><ArrowPathIcon className={ICON} aria-hidden="true" />{task.repeat ? formatRepeat(task.repeat, tc, i18n.language) : t('row.once')}</span>
+          {!task.paused && <span>{t('row.next', { when: formatAbsolute(task.sendAt) })}</span>}
+          {task.workingDir && <span className="inline-flex items-center gap-1" title={task.workingDir}><FolderIcon className={ICON} aria-hidden="true" />{t('row.in', { folder: folderName(task.workingDir) })}</span>}
+          {task.inputMode && MODES.includes(task.inputMode as Mode) && <span>{t(`form.modes.${task.inputMode}`)}</span>}
+          {task.lastRunAt && <span>{t('row.last', { when: formatAbsolute(task.lastRunAt), status: t(`row.status.${task.lastStatus ?? 'sent'}`) })}</span>}
+        </p>
+        {error && <p role="alert" className="rounded-[8px] bg-state-error-bg px-2.5 py-1.5 text-xs text-state-error-fg">{error}</p>}
+        <div className="-ms-2 flex flex-wrap gap-0.5">
+          <button type="button" className={QUIET} disabled={busy} onClick={() => void act(MessageType.RUN_SCHEDULED_MESSAGE, {}, 120_000)}>
+            <PlayIcon className={ICON} aria-hidden="true" />{t('row.runNow')}
           </button>
-        )}
-        {/* A message scheduled once is edited in its own chat, where its time is picked. */}
-        {task.repeat && <button type="button" className={QUIET} disabled={busy} onClick={() => setEditing(true)}>{t('row.edit')}</button>}
-        {ran && task.workingDir && (
-          <button type="button" className={QUIET} onClick={() => navigate(withWorkingDir(sessionToPath(task.sessionId), task.workingDir))}>{t('row.open')}</button>
-        )}
-        <button type="button" className={`${QUIET} text-state-error-fg`} disabled={busy} onClick={() => void act(MessageType.CANCEL_SCHEDULED_MESSAGE)}>{t('row.delete')}</button>
+          {task.repeat && (
+            <button type="button" className={QUIET} disabled={busy} onClick={() => void act(MessageType.UPDATE_SCHEDULED_MESSAGE, { paused: !task.paused })}>
+              {task.paused ? <PlayIcon className={ICON} aria-hidden="true" /> : <PauseIcon className={ICON} aria-hidden="true" />}
+              {task.paused ? t('row.resume') : t('row.pause')}
+            </button>
+          )}
+          {/* A message scheduled once is edited in its own chat, where its time is picked. */}
+          {task.repeat && (
+            <button type="button" className={QUIET} disabled={busy} onClick={() => setEditing(true)}>
+              <PencilSquareIcon className={ICON} aria-hidden="true" />{t('row.edit')}
+            </button>
+          )}
+          {ran && task.workingDir && (
+            <button type="button" className={QUIET} onClick={() => navigate(withWorkingDir(sessionToPath(task.sessionId), task.workingDir))}>
+              <ChatBubbleLeftRightIcon className={ICON} aria-hidden="true" />{t('row.open')}
+            </button>
+          )}
+          <button type="button" className={`${QUIET} ms-auto hover:bg-state-error-bg hover:text-state-error-fg`} disabled={busy} onClick={() => void act(MessageType.CANCEL_SCHEDULED_MESSAGE)}>
+            <TrashIcon className={ICON} aria-hidden="true" />{t('row.delete')}
+          </button>
+        </div>
       </div>
     </li>
   );
@@ -300,14 +337,26 @@ export function ScheduledTasksPage() {
         <WindowControls />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-3xl space-y-4 px-4 py-5">
-          <p className="text-sm text-text-secondary">{t('intro')}</p>
-          {adding
-            ? <TaskForm onDone={() => setAdding(false)} />
-            : <button type="button" onClick={() => setAdding(true)} className="rounded bg-accent-primary px-3 py-1.5 text-sm text-accent-primary-fg hover:bg-accent-primary-hover">{t('new')}</button>}
-          {query.error && <p role="alert" className="text-sm text-state-error-fg">{messageOf(query.error)}</p>}
-          {query.data && tasks.length === 0 && <p className="text-sm text-text-tertiary">{t('none')}</p>}
-          <ul className="space-y-2">
+        <div className="mx-auto w-full max-w-3xl space-y-5 px-5 py-6">
+          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+            <p className="min-w-[240px] max-w-[60ch] flex-1 text-sm leading-relaxed text-text-secondary">{t('intro')}</p>
+            {!adding && (
+              <button type="button" onClick={() => setAdding(true)} className={PRIMARY}>
+                <PlusIcon className="h-4 w-4" strokeWidth={2} aria-hidden="true" />{t('new')}
+              </button>
+            )}
+          </div>
+          {adding && <TaskForm onDone={() => setAdding(false)} />}
+          {query.error && <p role="alert" className="rounded-[8px] bg-state-error-bg px-3 py-2 text-sm text-state-error-fg">{messageOf(query.error)}</p>}
+          {query.data && tasks.length === 0 && (
+            <div className="flex flex-col items-center gap-3 rounded-[12px] border border-dashed border-border-subtle px-6 py-10 text-center">
+              <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-full bg-accent-primary-subtle text-accent-primary-hover">
+                <ClockIcon className="h-5 w-5" />
+              </span>
+              <p className="text-sm text-text-tertiary">{t('none')}</p>
+            </div>
+          )}
+          <ul className="space-y-2.5">
             {tasks.map(task => <TaskRow key={`${task.sessionId}:${task.id}`} task={task} />)}
           </ul>
         </div>

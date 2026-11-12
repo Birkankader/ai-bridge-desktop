@@ -11,6 +11,7 @@ import { Route, routeToPath, withWorkingDir } from '@/router/routes';
 import { MessageType, isSameWorkingDir, workingDirName } from '@/shared';
 import { openChatWithoutFolder } from '@/utils/openChatWithoutFolder';
 import { environmentHref, type Environment } from './environments';
+import { rememberChatDir } from './RailModeSwitch';
 
 interface ProjectsAck {
   status?: string;
@@ -180,6 +181,9 @@ export function useEnvironmentActions({ projectsList, isCurrent, setExpanded, on
   }, [confirm, isCurrent, navigate, send, setProjects, t, tc, workspaces]);
 
   const openChat = () => send && openChatWithoutFolder(send, path => {
+    // Known before the window stands in it, so the rail never takes that folder for a project
+    // while the folder's own settings are still on their way.
+    rememberChatDir(path);
     navigate(withWorkingDir(routeToPath(Route.NEW_SESSION), path));
     onNavigate();
   });

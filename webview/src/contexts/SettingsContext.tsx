@@ -6,7 +6,7 @@ import { useWorkingDir } from '@/contexts/WorkingDirContext';
 import { isMobile } from '@/config/environment';
 import { applyZoom, MOBILE_BASE_ZOOM, ZOOM_DEFAULT } from '@/utils/zoom';
 import { isMessageColor, messageColorChannels } from '@/utils/messageColors';
-import { MessageType } from '@/shared';
+import { MessageType, isSameWorkingDir } from '@/shared';
 import { isGlobalOnlySetting, isShadowedByProject } from '@/utils/settingsScope';
 import toast from 'react-hot-toast';
 import { i18n } from '@/i18n';
@@ -116,6 +116,17 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
     queryFn: () => send<SettingsResponse>(MessageType.GET_SETTINGS, { workingDir: workingDirectory, scope }),
     enabled: isConnected && scopeReaders > 0,
   });
+
+  // The folder of the chats without a project is one folder for the whole install, whichever
+  // folder a read was about. So the last answer stands while the next folder's settings load, and
+  // a window knows it stands in that folder before they answer: for that moment the placeholder
+  // carries neither field, and the rail would take the chat folder for a project.
+  const answeredChatDir = mergedQuery.data?.chatDir || null;
+  const [lastChatDir, setLastChatDir] = useState<string | null>(null);
+  if (answeredChatDir && answeredChatDir !== lastChatDir) setLastChatDir(answeredChatDir);
+  const chatDir = answeredChatDir ?? lastChatDir;
+  const chatWithoutFolder = mergedQuery.data?.chatWithoutFolder === true
+    || (!!chatDir && !!workingDirectory && isSameWorkingDir(workingDirectory, chatDir));
 
   const settings = mergedQuery.data?.settings ?? DEFAULT_SETTINGS;
   const overrides = mergedQuery.data?.overrides ?? [];
@@ -367,8 +378,8 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
 
   return (
     <SettingsContext.Provider value={{
-      chatWithoutFolder: mergedQuery.data?.chatWithoutFolder === true,
-      chatDir: mergedQuery.data?.chatDir || null,
+      chatWithoutFolder,
+      chatDir,
       settings,
       scopeSettings,
       loadScopeSettings,

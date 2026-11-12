@@ -218,6 +218,9 @@ export function SessionProvider({ children }: SessionProviderProps) {
   // before the first lands. A ref, not state, because nothing renders from it
   // and a re-render would defeat the point.
   const loadingMoreRef = useRef(false);
+  // The number of the newest listing of the first page, and the folder it was for.
+  const listRequestRef = useRef(0);
+  const listedRootRef = useRef<string | null>(null);
   const [sessionsServiceError, setSessionsServiceError] = useState<SessionServiceError | null>(null);
   const [sessionState, setSessionState] = useState<SessionState>(SessionState.Idle);
   const [isLoading, setIsLoading] = useState(false);
@@ -389,6 +392,19 @@ export function SessionProvider({ children }: SessionProviderProps) {
       return;
     }
 
+    // Only the newest listing is shown. A window that moves (Chat to Code, one folder to another)
+    // asks again while the answer for the folder it left may still be on its way, and that answer
+    // arriving last used to replace the list of the folder the window is in.
+    const request = ++listRequestRef.current;
+    const isNewest = () => request === listRequestRef.current;
+    // The rows of the folder the window left are not this folder's chats: they go now, not when
+    // the answer arrives, so a listing that fails leaves an empty list and not another place's.
+    if (listedRootRef.current !== null && listedRootRef.current !== rootDir) {
+      setSessions([]);
+      setNextSessionOffset(null);
+    }
+    listedRootRef.current = rootDir;
+
     try {
       setIsLoading(true);
       console.log('[SessionContext] Loading sessions from:', rootDir, 'nested:', includeNested);
@@ -396,6 +412,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
       const result = await api.sessions.index(rootDir, includeNested && !workspaceId, {
         limit: SESSION_PAGE_SIZE,
       }, ...workspaceArg);
+      if (!isNewest()) return;
       setSessions(sortSessions(result.sessions));
       setNextSessionOffset(result.hasMore ? result.nextOffset : null);
       setSessionsServiceError(result.serviceError ?? null);
@@ -405,9 +422,10 @@ export function SessionProvider({ children }: SessionProviderProps) {
       // A transient failure must not keep showing a serviceError from a
       // previous, unrelated successful load (e.g. stale WSL host-mismatch
       // guidance after switching to a normal project).
-      setSessionsServiceError(null);
+      if (isNewest()) setSessionsServiceError(null);
     } finally {
-      setIsLoading(false);
+      // An older listing ending says nothing about the one still on its way.
+      if (isNewest()) setIsLoading(false);
     }
   }, [isConnected, api.sessions, rootDir, includeNested, settingsPending, loadsChatData, workspaceId, workspaceArg]);
 
@@ -422,12 +440,17 @@ export function SessionProvider({ children }: SessionProviderProps) {
     if (nextSessionOffset === null || loadingMoreRef.current) return;
 
     loadingMoreRef.current = true;
+    // A further page belongs to the listing it continues: once the list was asked for again (the
+    // window moved, or a reload), this page is of a list that is no longer shown.
+    const listing = listRequestRef.current;
+    const continues = () => listing === listRequestRef.current;
     try {
       setIsLoading(true);
       const result = await api.sessions.index(rootDir, includeNested && !workspaceId, {
         offset: nextSessionOffset,
         limit,
       }, ...workspaceArg);
+      if (!continues()) return;
       // Concatenate before sorting: a page is newest-first within itself but
       // the ranges only line up once they are merged.
       setSessions(prev => sortSessions([...prev, ...result.sessions]));
@@ -436,7 +459,7 @@ export function SessionProvider({ children }: SessionProviderProps) {
       console.error('[SessionContext] Failed to load more sessions:', error);
     } finally {
       loadingMoreRef.current = false;
-      setIsLoading(false);
+      if (continues()) setIsLoading(false);
     }
   }, [isConnected, api.sessions, rootDir, includeNested, settingsPending, nextSessionOffset, workspaceId, workspaceArg]);
 

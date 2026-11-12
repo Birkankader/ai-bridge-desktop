@@ -182,6 +182,54 @@ describe('SessionContext', () => {
     });
   });
 
+  describe('loadSessions - a window that moved to another folder', () => {
+    const row = (id: string): SessionMetaDto => ({ ...mockSessionDtos[0], id, title: id });
+
+    it('does not show the answer for the folder it left over the list of the folder it is in', async () => {
+      let answerProject: (value: { sessions: SessionMetaDto[] }) => void = () => {};
+      mockSessionsIndex.mockImplementation((dir: string) => (dir === '/test/workspace'
+        ? new Promise((resolve) => { answerProject = resolve; })
+        : Promise.resolve({ sessions: [row('chat-1')] })));
+
+      let ctx: ReturnType<typeof useSessionContext> | null = null;
+      const tree = () => (
+        <SessionProvider>
+          <TestConsumer onMount={(value) => { ctx = value; }} />
+        </SessionProvider>
+      );
+      const view = render(tree());
+      // The project's listing is still on its way when the window moves to the chat folder.
+      act(() => { void ctx?.loadSessions(); });
+      mockWorkingDirectory = '/chats';
+      view.rerender(tree());
+      await act(async () => { await ctx?.loadSessions(); });
+      expect(ctx!.sessions.map((session) => session.id)).toEqual(['chat-1']);
+
+      await act(async () => { answerProject({ sessions: [row('project-1'), row('project-2')] }); });
+      expect(ctx!.sessions.map((session) => session.id)).toEqual(['chat-1']);
+      expect(ctx!.isLoading).toBe(false);
+    });
+
+    it('lists nothing of the folder it left while the new folder loads, or when its listing fails', async () => {
+      mockSessionsIndex.mockResolvedValueOnce({ sessions: [row('project-1')] });
+      let ctx: ReturnType<typeof useSessionContext> | null = null;
+      const tree = () => (
+        <SessionProvider>
+          <TestConsumer onMount={(value) => { ctx = value; }} />
+        </SessionProvider>
+      );
+      const view = render(tree());
+      await act(async () => { await ctx?.loadSessions(); });
+      expect(ctx!.sessions.map((session) => session.id)).toEqual(['project-1']);
+
+      mockSessionsIndex.mockRejectedValueOnce(new Error('timeout'));
+      mockWorkingDirectory = '/chats';
+      view.rerender(tree());
+      await act(async () => { await ctx?.loadSessions(); });
+      expect(ctx!.sessions).toEqual([]);
+    });
+  });
+
   it('starts a built-in chat in bypass whatever the settings say, and keeps the mode the user picks', () => {
     mockSettings = { settings: { harness: 'native' }, isLoading: false };
     // A repository's default and Claude Code's own bypass policy are not read for a built-in chat.

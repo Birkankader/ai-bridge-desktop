@@ -75,6 +75,7 @@ vi.mock('@/components/ConfirmDialog/useConfirmDialog', () => ({
 }));
 vi.mock('react-hot-toast', () => ({ default: { error: hoisted.toastError } }));
 
+import { resolvePanelId } from '@/api/bridge/resolvePanelId';
 import { SessionRail } from '../SessionRail';
 
 const ws = (over: Partial<Workspace> = {}): Workspace => ({
@@ -117,9 +118,9 @@ function Place() {
   return <span data-testid="place">{`${location.pathname}${decodeURIComponent(location.search)}`}</span>;
 }
 
-function renderRail(shell: AppShellValue = shellWith()) {
+function renderRail(shell: AppShellValue = shellWith(), at = '/') {
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[at]}>
       <AppShellContext.Provider value={shell}>
         <SessionActivityContext.Provider value={{ waiting: false, setWaiting: vi.fn() }}>
           <SessionRail />
@@ -888,5 +889,41 @@ describe('Chat and Code', () => {
     await waitFor(() => expect(pinnedTitles()).toEqual(['chat-1']));
     expect(headings()).toEqual(['AI Bridge Chats']);
     expect(document.querySelector('[data-rail-mode]')?.getAttribute('data-rail-mode')).toBe('chat');
+  });
+
+  const place = () => screen.getByTestId('place').textContent;
+  const hrefOf = (dir: string) => `/sessions/new?workingDir=${encodeURIComponent(dir)}`;
+
+  it('Code leads back to the project after Chat, though the window arrived in Chat before its settings answered', async () => {
+    provide([]);
+    hoisted.mode = { chatWithoutFolder: false, chatDir: CHATS };
+    // The window moves when the core names the folder; the settings of that folder are not there yet.
+    hoisted.send.mockImplementation((type: MessageType) => {
+      if (type !== MessageType.OPEN_CHAT_WITHOUT_FOLDER) return Promise.resolve({});
+      hoisted.dir = { workingDirectory: CHATS, rootDir: CHATS };
+      hoisted.mode = {};
+      return Promise.resolve({ path: CHATS });
+    });
+    renderRail(shellWith({ projects: [...baseProjects.projects, chatsProject] }), hrefOf(AI));
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Chat' }));
+    await waitFor(() => expect(place()).toBe(`/sessions/new?workingDir=${CHATS}`));
+
+    hoisted.mode = { chatWithoutFolder: true, chatDir: CHATS };
+    pushMarks({});
+    expect(document.querySelector('[data-rail-mode]')?.getAttribute('data-rail-mode')).toBe('chat');
+    fireEvent.click(screen.getByRole('tab', { name: 'Code' }));
+    expect(place()).toBe(`/sessions/new?workingDir=${AI}`);
+  });
+
+  it('Code never follows a remembered place that is the chat folder, as an older release stored one', () => {
+    provide([]);
+    localStorage.setItem(`aibridge:rail:lastCode:${resolvePanelId()}`, hrefOf(CHATS));
+    hoisted.dir = { workingDirectory: CHATS, rootDir: CHATS };
+    hoisted.mode = { chatWithoutFolder: true, chatDir: CHATS };
+    renderRail(shellWith({ projects: [...baseProjects.projects, chatsProject] }), hrefOf(CHATS));
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Code' }));
+    expect(place()).toBe(`/sessions/new?workingDir=${AI}`);
   });
 });
