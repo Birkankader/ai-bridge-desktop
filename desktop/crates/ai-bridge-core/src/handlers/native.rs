@@ -743,6 +743,18 @@ pub(super) async fn enable_hooks(ctx: Ctx, request: Envelope) -> HandlerResult {
     );
     Ok(())
 }
+/// The user's switch on one of the app's own hooks.
+pub(super) async fn set_app_hook_enabled(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = match (
+        request.payload_non_empty_str("id"),
+        request.payload_bool("enabled"),
+    ) {
+        (Some(id), Some(enabled)) => ctx.services.native.hooks.set_app_hook_enabled(id, enabled),
+        _ => Err("id and enabled are required".to_owned()),
+    };
+    answer(&ctx, &request, result);
+    Ok(())
+}
 /// Explicit user action: show the folder that holds the hooks file, without writing it.
 pub(super) async fn open_hooks_folder(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = async {
@@ -2750,10 +2762,19 @@ mod tests {
             .payload
             .clone()
             .unwrap();
-        // The app's own skill sorts first; the user's folder is listed beside it.
+        // The user's folder is listed among the app's own skills, by name.
+        let release = |list: &Value| {
+            list["skills"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["name"] == "release")
+                .cloned()
+                .unwrap()
+        };
         assert_eq!(payload["skills"][0]["bundled"], json!(true));
-        assert_eq!(payload["skills"][1]["name"], "release");
-        assert_eq!(payload["skills"][1]["enabled"], json!(true));
+        assert_eq!(release(&payload)["bundled"], json!(false));
+        assert_eq!(release(&payload)["enabled"], json!(true));
         let saved = request(
             &rig,
             MessageType::SET_NATIVE_SKILL_ENABLED,
@@ -2767,10 +2788,13 @@ mod tests {
             .payload
             .clone()
             .unwrap();
-        assert_eq!(payload["skills"][1]["enabled"], json!(false));
+        assert_eq!(release(&payload)["enabled"], json!(false));
         let offered = rig.services.native.skills.for_prompt().0;
-        assert_eq!(offered.len(), 1);
-        assert_eq!(offered[0]["name"], "develop-with-subagents");
+        // Only the user's skill went: the app's own are still offered.
+        assert!(offered.iter().all(|row| row["name"] != "release"));
+        assert!(offered
+            .iter()
+            .any(|row| row["name"] == "develop-with-subagents"));
         // A name that is not installed is refused and changes nothing. The handler's `answer`
         // sends an ERROR envelope for a refusal (the webview's Bridge rejects the request with
         // that text), not an ACK with a status; the row shows it and the switch stays where it was.
@@ -2790,7 +2814,7 @@ mod tests {
         );
         // Nothing changed: the real skill is still off.
         assert_eq!(
-            rig.services.native.skills.list()["skills"][1]["enabled"],
+            release(&rig.services.native.skills.list())["enabled"],
             json!(false)
         );
     }

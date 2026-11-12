@@ -1,0 +1,5 @@
+{
+  "name": "git",
+  "version": "1.0.0",
+  "description": "Git workflows from AI Bridge: commits in the repository's own style, pull request texts, merge conflicts and release notes."
+}

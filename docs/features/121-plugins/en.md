@@ -4,6 +4,8 @@ A plugin bundles what the built-in agent already knows how to use: `/commands`, 
 
 Settings › Plugins & hooks › Plugins installs one from a local folder, which copies it to `~/.ai-bridge/plugins/<name>/`, or lists what you put in that folder yourself.
 
+The app also ships plugins of its own (`git`), marked **From AI Bridge**: they are on until you turn them off, hold no hooks and no MCP servers, and cannot be deleted. A plugin of yours with the same name replaces one. See [Skills, agents, hooks and a plugin come with the app](../162-skills_agents_hooks_and_a_plugin_come_with_the_app/en.md).
+
 ## On, off, and what turning it on means
 
 A plugin is off until you enable it. The page shows what it holds, and enabling records the SHA-256 of those exact contents in `~/.ai-bridge/native-plugins.json`, signed with a key of this install (in Windows Credential Manager as `ai-bridge/grant-key`, elsewhere in `~/.ai-bridge/grant-key`). A choice this install did not sign, written by hand or left by a release before 2026-11-04, turns nothing on: the plugin is off until you enable it again, and the chat says so once.

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useBridge } from '@/hooks/useBridge';
 import { MessageType, type NativeHookList, type NativeHookState } from '@/shared';
 import { useTranslation } from '@/i18n';
+import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { SettingSection } from '../common';
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:border-border-focus';
@@ -31,6 +32,9 @@ function emptyForm() {
  * agent's work; they can stop or question an action and can never approve one. The file is global
  * only and runs only while the grant matches its exact bytes, so an outside edit stops every hook
  * until it is reviewed and enabled again.
+ *
+ * Above them, the hooks the app ships: checks built into it that start no command, each with a
+ * switch and on until the user turns it off.
  */
 export function HooksPanel() {
   const { t } = useTranslation('settings');
@@ -110,6 +114,7 @@ export function HooksPanel() {
   };
 
   const hooks = list?.hooks ?? [];
+  const appHooks = list?.appHooks ?? [];
   const unsupported = list?.unsupported ?? [];
   // A file with no hooks at all says that once, through `hooks.empty`, not twice.
   const shown: Exclude<NativeHookState, 'empty'> | undefined =
@@ -125,6 +130,33 @@ export function HooksPanel() {
       </button>}
     >
       {error && <p role="alert" className="pb-2 text-sm text-state-error-fg">{error}</p>}
+      {appHooks.length > 0 && (<>
+        <div className="mb-3 border-b border-border-default pb-1">
+          <p className="m-0 text-sm font-medium text-text-primary">{t('hooks.appTitle')}</p>
+          <p className="m-0 text-xs text-text-secondary">{t('hooks.appDescription')}</p>
+          {list?.appHooksNotice && <p className="m-0 pt-1 text-sm text-state-warning-fg">{list.appHooksNotice}</p>}
+          <ul className="m-0 list-none divide-y divide-border-default p-0">
+            {appHooks.map(hook => {
+              const title = t(`hooks.app.${hook.id}.title`, { defaultValue: hook.title });
+              const description = t(`hooks.app.${hook.id}.description`, { defaultValue: hook.description });
+              return (
+                <li key={hook.id} className="flex flex-wrap items-start justify-between gap-2 py-3">
+                  <div className="min-w-0 flex-1 basis-56">
+                    <p className="m-0 text-sm text-text-primary">{title}</p>
+                    <p className="m-0 line-clamp-2 text-xs text-text-secondary" title={description}>{description}</p>
+                    <p dir="ltr" className="m-0 text-xs tracking-wide text-text-tertiary">
+                      {hook.event} · {hook.tools.join('|')}
+                    </p>
+                  </div>
+                  <ToggleSwitch checked={hook.enabled} disabled={busy} ariaLabel={title}
+                    onChange={enabled => { void apply(MessageType.SET_NATIVE_APP_HOOK_ENABLED, { id: hook.id, enabled }); }} />
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+        <p className="m-0 pb-1 text-sm font-medium text-text-primary">{t('hooks.userTitle')}</p>
+      </>)}
       {shown && (
         <div className="space-y-3 pb-3">
           <p className="m-0 text-sm" role="status">

@@ -252,6 +252,12 @@ impl NativeRuntime {
         arguments: &Value,
         tool_call_id: &str,
     ) -> PreVerdict {
+        // The app's own hooks first: they cost no process, and a call they refuse runs no command
+        // of the user's either.
+        let app = self.app_hook_pre_tool(context, name, arguments, tool_call_id);
+        if matches!(app, PreVerdict::Deny(_)) {
+            return app;
+        }
         let merged = self
             .fire_hooks(
                 context,
@@ -267,7 +273,49 @@ impl NativeRuntime {
                     .unwrap_or_else(|| "A hook denied this tool call.".into()),
             ),
             Some(MergedDecision::Ask) => PreVerdict::Ask,
-            _ => PreVerdict::Pass,
+            // What the user's hooks let pass, one of the app's may still want asked.
+            _ => app,
+        }
+    }
+
+    /// The app's own `PreToolUse` hooks for one call. A finding leaves the same `hook_run` row a
+    /// command hook leaves, named `ai-bridge:<id>`; a call nobody objects to leaves nothing, so
+    /// these checks add no record to an ordinary turn.
+    fn app_hook_pre_tool(
+        &self,
+        context: &HookContext<'_>,
+        name: &str,
+        arguments: &Value,
+        tool_call_id: &str,
+    ) -> PreVerdict {
+        let Some((hook, finding)) =
+            super::builtin::check(&context.hooks.app, "PreToolUse", name, arguments)
+        else {
+            return PreVerdict::Pass;
+        };
+        let record = json!({
+            "type": "hook_run",
+            "hookEvent": "PreToolUse",
+            "command": format!("ai-bridge:{}", hook.id),
+            "appHook": hook.id,
+            "matcher": hook.tools.join("|"),
+            "decision": finding.decision.label(),
+            "reason": bounded(&finding.reason, MAX_SUMMARY),
+            "exitCode": null,
+            "durationMs": 0,
+            "timedOut": false,
+            "stderrSummary": "",
+            "stdoutSummary": "",
+            "systemMessage": null,
+            "context": false,
+            "toolCallId": tool_call_id,
+        });
+        if let Err(error) = self.emit(context.journal, &context.run.id, record, None) {
+            tracing::warn!(%error, "a hook run could not be journaled");
+        }
+        match finding.decision {
+            Decision::Ask => PreVerdict::Ask,
+            _ => PreVerdict::Deny(finding.reason),
         }
     }
 

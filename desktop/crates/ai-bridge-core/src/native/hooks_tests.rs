@@ -1180,3 +1180,149 @@ async fn a_native_guard_that_exits_two_blocks_on_windows() {
         .iter()
         .any(|record| record["event"]["type"] == "permission_requested"));
 }
+
+// The app's own hooks (`hooks/builtin.rs`): no file, no grant, on until the user turns one off.
+
+#[tokio::test]
+async fn the_apps_own_hook_refuses_a_lock_file_edit_and_no_card_is_shown() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("app-hook-lock");
+    let session = "app-hook-lock";
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "w1",
+            "write_file",
+            json!({"path":"Cargo.lock","content":"# edited by hand"}),
+        )]),
+        Reply::final_text("understood"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let mut request = turn(session, &cwd, "bump the dependency");
+    // Full access: nothing but the hook stands between the model and the file.
+    request.mode = Some("bypass".into());
+    rig.services
+        .native
+        .execute(request, "app-hook-lock")
+        .await
+        .unwrap();
+
+    assert!(!std::path::Path::new(&cwd).join("Cargo.lock").exists());
+    let records = records(&rig, &cwd, session);
+    let result = records
+        .iter()
+        .find(|record| record["event"]["type"] == "tool_result")
+        .unwrap();
+    assert_eq!(result["event"]["isError"], true);
+    assert_eq!(result["event"]["outcome"], "not_started");
+    let reason = result["event"]["content"]["error"].as_str().unwrap();
+    assert!(reason.contains("lock file"), "{reason}");
+    assert!(reason.contains("package manager"), "{reason}");
+    assert!(!records
+        .iter()
+        .any(|record| record["event"]["type"] == "permission_requested"));
+    // One row, drawn like any hook's, that names the app's hook instead of a command.
+    let runs = hook_rows(&records, "PreToolUse");
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0]["event"]["decision"], "deny");
+    assert_eq!(runs[0]["event"]["command"], "ai-bridge:lock-files");
+    assert_eq!(runs[0]["event"]["appHook"], "lock-files");
+    assert_eq!(runs[0]["event"]["toolCallId"], "w1");
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+    // Nothing was written to make it work: no hooks file, no grant, no choice file.
+    let data = rig.paths.data_dir();
+    for file in [
+        "native-hooks.json",
+        "native-hooks-grant.json",
+        "native-app-hooks.json",
+    ] {
+        assert!(!data.join(file).exists(), "{file}");
+    }
+}
+
+#[tokio::test]
+async fn the_apps_own_hook_is_gone_once_its_switch_is_off_and_an_ordinary_call_leaves_no_row() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("app-hook-off");
+    let session = "app-hook-off";
+    let view = rig
+        .services
+        .native
+        .hooks
+        .set_app_hook_enabled("lock-files", false)
+        .unwrap();
+    let row = view["appHooks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["id"] == "lock-files")
+        .unwrap();
+    assert_eq!(row["enabled"], false);
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![
+            (
+                "w1",
+                "write_file",
+                json!({"path":"Cargo.lock","content":"# by hand"}),
+            ),
+            (
+                "w2",
+                "write_file",
+                json!({"path":"notes.txt","content":"plain"}),
+            ),
+        ]),
+        Reply::final_text("done"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let mut request = turn(session, &cwd, "write both");
+    request.mode = Some("bypass".into());
+    rig.services
+        .native
+        .execute(request, "app-hook-off")
+        .await
+        .unwrap();
+    let folder = std::path::Path::new(&cwd);
+    assert!(folder.join("Cargo.lock").exists());
+    assert!(folder.join("notes.txt").exists());
+    // A call nobody objects to leaves no hook row, so an ordinary turn's journal does not grow.
+    assert!(hook_rows(&records(&rig, &cwd, session), "PreToolUse").is_empty());
+}
+
+#[tokio::test]
+async fn the_apps_own_hook_asks_before_an_irreversible_command_in_bypass_mode() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("app-hook-ask");
+    let session = "app-hook-ask";
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "c1",
+            "run_command",
+            json!({"command":"git reset --hard"}),
+        )]),
+        Reply::final_text("left alone"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let mut request = turn(session, &cwd, "clean up");
+    request.mode = Some("bypass".into());
+    let running = tokio::spawn(async move { native.execute(request, "app-hook-ask").await });
+    let card = wait_tool_card(&rig, "c1").await;
+    // Full access turned approvals off, so the card says a hook asked for it.
+    assert_eq!(card["event"]["preview"]["askReason"], json!("hook"));
+    answer(&rig.services.native, &card, false).unwrap();
+    running.await.unwrap().unwrap();
+    let records = records(&rig, &cwd, session);
+    let runs = hook_rows(&records, "PreToolUse");
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0]["event"]["decision"], "ask");
+    assert_eq!(
+        runs[0]["event"]["command"],
+        "ai-bridge:irreversible-commands"
+    );
+    assert!(runs[0]["event"]["reason"]
+        .as_str()
+        .unwrap()
+        .contains("cannot be undone"));
+}

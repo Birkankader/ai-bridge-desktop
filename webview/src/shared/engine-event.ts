@@ -76,7 +76,9 @@ export type EngineEvent =
       decision: 'pass' | 'allow' | 'ask' | 'deny' | 'block' | 'error' | 'cancelled'
       reason?: string | null; exitCode?: number | null; durationMs: number
       timedOut: boolean; context?: boolean; warning?: string | null; toolCallId?: string | null
-      systemMessage?: string | null; stderrSummary?: string | null; stdoutSummary?: string | null }
+      systemMessage?: string | null; stderrSummary?: string | null; stdoutSummary?: string | null
+      /** One of the app's own hooks found this, by its id; `command` is then `ai-bridge:<id>`. */
+      appHook?: string | null }
   | { type: 'hook_notice'; message: string }
   /**
    * An older release had written records under a `seq` already used, so the chat could not open: they

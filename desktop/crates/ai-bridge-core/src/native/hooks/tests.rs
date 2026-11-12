@@ -168,6 +168,7 @@ fn matchers_are_literal_alternation_or_an_unanchored_regex() {
         parsed: config::parse(document.to_string().as_bytes()).unwrap(),
         notice: None,
         enabled: true,
+        app: Vec::new(),
     };
     let commands = |event: &str, subject: Option<&str>| {
         hooks

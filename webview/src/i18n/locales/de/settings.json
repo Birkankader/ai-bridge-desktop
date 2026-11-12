@@ -17,7 +17,11 @@
     "hooksEnabled": "Diese Hooks sind erlaubt.",
     "enableHooks": "Diese Hooks erlauben",
     "servers": "MCP-Server (unter MCP-Server einschalten)",
-    "choicesBroken": "Die Datei mit den Plugin-Auswahlen ist nicht nutzbar, daher sind alle Plugins aus: {{reason}}"
+    "choicesBroken": "Die Datei mit den Plugin-Auswahlen ist nicht nutzbar, daher sind alle Plugins aus: {{reason}}",
+    "fromApp": "Von AI Bridge",
+    "app": {
+      "git": "Git-Abläufe: Commits im Stil des Repositorys, Pull-Request-Texte, Merge-Konflikte und Versionshinweise."
+    }
   },
   "hooks": {
     "presets": "Hook-Vorlagen",
@@ -49,7 +53,24 @@
     "shellDefault": "Standard ({{shell}})",
     "add": "Hook hinzufügen",
     "delete": "Löschen",
-    "openFolder": "Ordner öffnen"
+    "openFolder": "Ordner öffnen",
+    "appTitle": "Von AI Bridge",
+    "appDescription": "In die App eingebaute Prüfungen. Sie starten keinen Befehl, und jede ist an, bis du sie ausschaltest.",
+    "userTitle": "Deine Hooks",
+    "app": {
+      "irreversible-commands": {
+        "title": "Vor Befehlen nachfragen, die sich nicht rückgängig machen lassen",
+        "description": "Zeigt in jedem Modus die Freigabekarte vor einem Befehl, der Arbeit oder Daten verwirft: git reset --hard, ein erzwungener Push, git clean, das Löschen eines ganzen Ordnerbaums, das Formatieren eines Datenträgers, das Löschen einer Datenbank oder Tabelle."
+      },
+      "lock-files": {
+        "title": "Lock-Dateien dem Paketmanager überlassen",
+        "description": "Lehnt das Bearbeiten einer Lock-Datei von Hand ab (package-lock.json, pnpm-lock.yaml, Cargo.lock und ähnliche), damit der Agent stattdessen den Paketmanager ausführt."
+      },
+      "secrets-in-files": {
+        "title": "Nachfragen, bevor ein Geheimnis in eine Datei geschrieben wird",
+        "description": "Zeigt in jedem Modus die Freigabekarte, wenn der Text, den der Agent schreiben will, einen privaten Schlüssel oder ein Zugriffstoken eines bekannten Dienstes enthält."
+      }
+    }
   },
   "nativeMcp": {
     "runtime": "Agent runtime",

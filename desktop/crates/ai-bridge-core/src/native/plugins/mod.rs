@@ -9,6 +9,12 @@
 //! after the check is not what is used. Its hooks need a grant of their own, the rule of the user's own
 //! hooks file, and its MCP servers are ordinary servers that start disabled, so the same grants apply. A
 //! broken plugin is left out with a reason in Settings and never breaks a chat.
+//!
+//! The app ships a few plugins of its own ([`BUNDLED`]). They are compiled in, so an update of the app
+//! brings new ones and new contents of the old ones, and they are code of this app: on until the user
+//! turns one off, with no digest to confirm. They hold skills, agents and commands only, never hooks or
+//! MCP servers, so nothing of them runs. Nothing is written into the user's folder, and a folder of the
+//! same name there replaces one.
 use super::agents::{self, AgentFile};
 use super::hooks::config as hook_config;
 use super::mcp::config::{Config, ConfigStore};
@@ -44,6 +50,36 @@ const UNREADABLE_STATE: &str =
     "native-plugins.json cannot be read, so no plugin is on. Your choices are kept until you fix or remove it.";
 const CHANGED_AFTER_LOOK: &str =
     "This plugin changed since this page showed it. Look at it again before you turn it on.";
+
+/// One plugin the app ships: its name, and its files by their path in the plugin.
+type Bundled = (&'static str, &'static [(&'static str, &'static str)]);
+
+/// The plugins the app ships.
+const BUNDLED: &[Bundled] = &[(
+    "git",
+    &[
+        (
+            "plugin.json",
+            include_str!("../bundled/plugins/git/plugin.json"),
+        ),
+        (
+            "skills/commit/SKILL.md",
+            include_str!("../bundled/plugins/git/skills/commit/SKILL.md"),
+        ),
+        (
+            "skills/pull-request/SKILL.md",
+            include_str!("../bundled/plugins/git/skills/pull-request/SKILL.md"),
+        ),
+        (
+            "skills/release-notes/SKILL.md",
+            include_str!("../bundled/plugins/git/skills/release-notes/SKILL.md"),
+        ),
+        (
+            "skills/resolve-conflicts/SKILL.md",
+            include_str!("../bundled/plugins/git/skills/resolve-conflicts/SKILL.md"),
+        ),
+    ],
+)];
 
 fn valid_name(name: &str, limit: usize) -> bool {
     !name.is_empty()
@@ -321,6 +357,9 @@ fn read_plugin(
 #[serde(default)]
 struct State {
     enabled: BTreeMap<String, Enabled>,
+    /// The app's own plugins the user turned off, by name.
+    #[serde(rename = "appOff", skip_serializing_if = "Vec::is_empty")]
+    app_off: Vec<String>,
 }
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -358,6 +397,7 @@ pub(crate) type PluginHooks = hook_config::Parsed;
 pub struct Plugins {
     dir: PathBuf,
     state: PathBuf,
+    bundled: &'static [Bundled],
     gate: Mutex<()>,
 }
 
@@ -366,8 +406,42 @@ impl Plugins {
         Self {
             dir: data_dir.join(FOLDER),
             state: data_dir.join(STATE),
+            bundled: BUNDLED,
             gate: Mutex::new(()),
         }
+    }
+    /// The same folder without the app's own plugins: what the user installed, and nothing else.
+    pub(crate) fn without_bundled(self) -> Self {
+        Self {
+            bundled: &[],
+            ..self
+        }
+    }
+    /// One of the app's own plugins, unless a folder of the user's has its name.
+    fn bundled(&self, name: &str) -> Option<Result<Plugin, String>> {
+        let (_, files) = self.bundled.iter().find(|(bundled, _)| *bundled == name)?;
+        let root = self.dir.join(name);
+        if root.exists() {
+            return None;
+        }
+        let files = files
+            .iter()
+            .map(|(path, text)| ((*path).to_owned(), text.as_bytes().to_vec()))
+            .collect::<BTreeMap<_, _>>();
+        Some(read_plugin(&files, &root, Some(name)).map(|mut plugin| {
+            // The app's own plugins start nothing: no command hook and no server, whatever a file says.
+            plugin.hooks = None;
+            plugin.servers.clear();
+            plugin
+        }))
+    }
+    /// The app's own plugins that are on: every one the user did not turn off.
+    fn bundled_on(&self, state: &State) -> Vec<Plugin> {
+        self.bundled
+            .iter()
+            .filter(|(name, _)| !state.app_off.iter().any(|off| off == name))
+            .filter_map(|(name, _)| self.bundled(name)?.ok())
+            .collect()
     }
     pub fn folder(&self) -> PathBuf {
         self.dir.clone()
@@ -422,12 +496,14 @@ impl Plugins {
         let files = read_folder(&root)?;
         read_plugin(&files, &root, Some(name))
     }
-    /// The plugins whose contents are what the user turned on. Nothing else is ever offered. No file
-    /// of the folder is touched while nothing is on, so this costs a chat nothing without plugins.
+    /// The plugins whose contents are what the user turned on, then the app's own that are on. Nothing
+    /// else is ever offered. No file of the folder is read while the user turned none on, so plugins
+    /// cost a chat nothing but the app's own, which are already in memory.
     fn on(&self) -> Vec<(Plugin, Enabled)> {
         let Ok(state) = self.read_state() else {
             return vec![];
         };
+        let bundled = self.bundled_on(&state);
         state
             .enabled
             .into_iter()
@@ -437,6 +513,11 @@ impl Plugins {
                 (plugin.sha256 == enabled.sha256 && self.signed(&name, &enabled))
                     .then_some((plugin, enabled))
             })
+            .chain(
+                bundled
+                    .into_iter()
+                    .map(|plugin| (plugin, Enabled::default())),
+            )
             .collect()
     }
     pub fn commands(&self) -> Vec<Value> {
@@ -554,75 +635,75 @@ impl Plugins {
         names.sort();
         names.truncate(MAX_PLUGINS);
         let known = servers.list().unwrap_or_default();
-        let plugins = names
-            .into_iter()
-            .map(|name| {
-                let enabled = state.enabled.get(&name);
-                let mut row = json!({"name": name});
-                if !valid_name(&name, MAX_NAME) {
+        // The app's own first: on unless turned off, and nothing of them to confirm or delete.
+        let app = self.bundled.iter().filter_map(|(name, _)| {
+            let mut row = json!({"name": name, "source": "app"});
+            match self.bundled(name)? {
+                Err(reason) => {
                     row["state"] = json!("broken");
-                    row["problem"] = json!("The folder name is not usable.");
-                    return row;
+                    row["problem"] = json!(reason);
                 }
-                match self.load(&name) {
-                    Err(reason) => {
-                        row["state"] = json!("broken");
-                        row["problem"] = json!(reason);
-                    }
-                    Ok(plugin) => {
-                        let on = enabled.is_some_and(|enabled| {
-                            enabled.sha256 == plugin.sha256 && self.signed(&name, enabled)
-                        });
-                        row["state"] = json!(match (on, enabled.is_some()) {
-                            (true, _) => "on",
-                            (false, true) => "changed",
-                            (false, false) => "off",
-                        });
-                        row["version"] = json!(plugin.version);
-                        row["description"] = json!(plugin.description);
-                        row["sha256"] = json!(plugin.sha256);
-                        row["commands"] = json!(plugin
-                            .commands
-                            .iter()
-                            .map(|command| command["name"].clone())
-                            .collect::<Vec<_>>());
-                        row["skills"] = json!(plugin
-                            .skills
-                            .iter()
-                            .map(|skill| skill.name.as_str())
-                            .collect::<Vec<_>>());
-                        row["agents"] = json!(plugin
-                            .agents
-                            .iter()
-                            .map(|agent| agent.agent.name.as_str())
-                            .collect::<Vec<_>>());
-                        let root = self.dir.join(&plugin.name).display().to_string();
-                        row["hooks"] = json!(plugin
-                            .hooks
-                            .as_ref()
-                            .map(|(bytes, _)| hook_rows(bytes, &root))
-                            .unwrap_or_default());
-                        row["hooksEnabled"] = json!(
-                            on && plugin.hooks.as_ref().is_some_and(|(_, sha256)| {
-                                enabled.and_then(|enabled| enabled.hooks.as_deref())
-                                    == Some(sha256.as_str())
-                            })
-                        );
-                        row["servers"] = json!(plugin
-                            .servers
-                            .iter()
-                            .map(|(name, config)| {
-                                let on = known
-                                    .iter()
-                                    .any(|(server, enabled)| server.name == *name && *enabled);
-                                json!({"name": name, "config": config, "enabled": on})
-                            })
-                            .collect::<Vec<_>>());
-                    }
+                Ok(plugin) => {
+                    let off = state.app_off.iter().any(|off| off == name);
+                    row["state"] = json!(if off { "off" } else { "on" });
+                    describe(&mut row, &plugin);
+                    row["hooks"] = json!([]);
+                    row["hooksEnabled"] = json!(false);
+                    row["servers"] = json!([]);
                 }
-                row
-            })
-            .collect::<Vec<_>>();
+            }
+            Some(row)
+        });
+        let plugins = names.into_iter().map(|name| {
+            let enabled = state.enabled.get(&name);
+            let mut row = json!({"name": name, "source": "user"});
+            if !valid_name(&name, MAX_NAME) {
+                row["state"] = json!("broken");
+                row["problem"] = json!("The folder name is not usable.");
+                return row;
+            }
+            match self.load(&name) {
+                Err(reason) => {
+                    row["state"] = json!("broken");
+                    row["problem"] = json!(reason);
+                }
+                Ok(plugin) => {
+                    let on = enabled.is_some_and(|enabled| {
+                        enabled.sha256 == plugin.sha256 && self.signed(&name, enabled)
+                    });
+                    row["state"] = json!(match (on, enabled.is_some()) {
+                        (true, _) => "on",
+                        (false, true) => "changed",
+                        (false, false) => "off",
+                    });
+                    describe(&mut row, &plugin);
+                    let root = self.dir.join(&plugin.name).display().to_string();
+                    row["hooks"] = json!(plugin
+                        .hooks
+                        .as_ref()
+                        .map(|(bytes, _)| hook_rows(bytes, &root))
+                        .unwrap_or_default());
+                    row["hooksEnabled"] = json!(
+                        on && plugin.hooks.as_ref().is_some_and(|(_, sha256)| {
+                            enabled.and_then(|enabled| enabled.hooks.as_deref())
+                                == Some(sha256.as_str())
+                        })
+                    );
+                    row["servers"] = json!(plugin
+                        .servers
+                        .iter()
+                        .map(|(name, config)| {
+                            let on = known
+                                .iter()
+                                .any(|(server, enabled)| server.name == *name && *enabled);
+                            json!({"name": name, "config": config, "enabled": on})
+                        })
+                        .collect::<Vec<_>>());
+                }
+            }
+            row
+        });
+        let plugins = app.chain(plugins).collect::<Vec<_>>();
         json!({"folder": self.dir, "plugins": plugins, "notice": notice})
     }
     /// A copy of a local folder the user chose, off until they turn it on. The folder is read once and
@@ -687,6 +768,15 @@ impl Plugins {
             return Err("Unknown plugin.".into());
         }
         let mut state = self.read_state()?;
+        if self.bundled(name).is_some() {
+            // The app's own: the switch is the whole choice, and only "off" is written down.
+            state.app_off.retain(|off| off != name);
+            if !enabled {
+                state.app_off.push(name.to_owned());
+            }
+            self.write_state(&state)?;
+            return Ok(self.view_locked(servers));
+        }
         if enabled {
             let plugin = self.load(name)?;
             if sha256 != Some(plugin.sha256.as_str()) {
@@ -789,6 +879,28 @@ impl Plugins {
             .map_err(|_| "Could not create the plugins folder.".to_owned())?;
         Ok(self.dir.display().to_string())
     }
+}
+
+/// What a plugin holds, for its row in Settings.
+fn describe(row: &mut Value, plugin: &Plugin) {
+    row["version"] = json!(plugin.version);
+    row["description"] = json!(plugin.description);
+    row["sha256"] = json!(plugin.sha256);
+    row["commands"] = json!(plugin
+        .commands
+        .iter()
+        .map(|command| command["name"].clone())
+        .collect::<Vec<_>>());
+    row["skills"] = json!(plugin
+        .skills
+        .iter()
+        .map(|skill| skill.name.as_str())
+        .collect::<Vec<_>>());
+    row["agents"] = json!(plugin
+        .agents
+        .iter()
+        .map(|agent| agent.agent.name.as_str())
+        .collect::<Vec<_>>());
 }
 
 fn hook_rows(bytes: &[u8], root: &str) -> Vec<Value> {

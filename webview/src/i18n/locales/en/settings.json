@@ -17,7 +17,11 @@
     "hooksEnabled": "These hooks are allowed.",
     "enableHooks": "Allow these hooks",
     "servers": "MCP servers (turn them on under MCP servers)",
-    "choicesBroken": "The plugin choices file cannot be used, so every plugin is off: {{reason}}"
+    "choicesBroken": "The plugin choices file cannot be used, so every plugin is off: {{reason}}",
+    "fromApp": "From AI Bridge",
+    "app": {
+      "git": "Git workflows: commits in the repository's own style, pull request texts, merge conflicts and release notes."
+    }
   },
   "hooks": {
     "presets": "Hook presets",
@@ -49,7 +53,24 @@
     "shellDefault": "Default ({{shell}})",
     "add": "Add hook",
     "delete": "Delete",
-    "openFolder": "Open folder"
+    "openFolder": "Open folder",
+    "appTitle": "From AI Bridge",
+    "appDescription": "Checks built into the app. They start no command, and each is on until you turn it off.",
+    "userTitle": "Your hooks",
+    "app": {
+      "irreversible-commands": {
+        "title": "Ask before commands that cannot be undone",
+        "description": "Shows the approval card, in every mode, before a command that discards work or data: git reset --hard, a forced push, git clean, deleting a whole folder tree, formatting a disk, dropping a database or table."
+      },
+      "lock-files": {
+        "title": "Keep lock files to the package manager",
+        "description": "Refuses a hand edit of a dependency lock file (package-lock.json, pnpm-lock.yaml, Cargo.lock and the like), so the agent runs the package manager instead."
+      },
+      "secrets-in-files": {
+        "title": "Ask before a secret is written into a file",
+        "description": "Shows the approval card, in every mode, when the text the agent is about to write holds a private key or an access token of a known service."
+      }
+    }
   },
   "nativeMcp": {
     "runtime": "Agent runtime",

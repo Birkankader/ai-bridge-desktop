@@ -17,7 +17,11 @@
     "hooksEnabled": "Bu kancalara izin verildi.",
     "enableHooks": "Bu kancalara izin ver",
     "servers": "MCP sunucuları (MCP sunucuları bölümünden açın)",
-    "choicesBroken": "Eklenti seçimleri dosyası kullanılamıyor, bu yüzden tüm eklentiler kapalı: {{reason}}"
+    "choicesBroken": "Eklenti seçimleri dosyası kullanılamıyor, bu yüzden tüm eklentiler kapalı: {{reason}}",
+    "fromApp": "AI Bridge ile gelir",
+    "app": {
+      "git": "Git iş akışları: deponun kendi üslubunda commit, pull request metni, birleştirme çakışmaları ve sürüm notları."
+    }
   },
   "hooks": {
     "presets": "Hazır hook’lar",
@@ -49,7 +53,24 @@
     "shellDefault": "Varsayılan ({{shell}})",
     "add": "Kancayı ekle",
     "delete": "Sil",
-    "openFolder": "Klasörü aç"
+    "openFolder": "Klasörü aç",
+    "appTitle": "AI Bridge ile gelenler",
+    "appDescription": "Uygulamaya gömülü denetimler. Komut çalıştırmazlar; siz kapatana kadar her biri açıktır.",
+    "userTitle": "Sizin kancalarınız",
+    "app": {
+      "irreversible-commands": {
+        "title": "Geri alınamayan komutlardan önce sor",
+        "description": "İşi veya veriyi yok eden bir komuttan önce, her modda onay kartını gösterir: git reset --hard, zorla push, git clean, bütün bir klasör ağacını silme, disk biçimlendirme, veritabanı veya tablo silme."
+      },
+      "lock-files": {
+        "title": "Kilit dosyalarını paket yöneticisine bırak",
+        "description": "Bağımlılık kilit dosyalarının (package-lock.json, pnpm-lock.yaml, Cargo.lock ve benzerleri) elle düzenlenmesini reddeder; ajan bunun yerine paket yöneticisini çalıştırır."
+      },
+      "secrets-in-files": {
+        "title": "Bir sır dosyaya yazılmadan önce sor",
+        "description": "Ajanın yazmak üzere olduğu metin özel bir anahtar veya bilinen bir servisin erişim belirteci içeriyorsa, her modda onay kartını gösterir."
+      }
+    }
   },
   "nativeMcp": {
     "runtime": "Ajan çalışma zamanı",

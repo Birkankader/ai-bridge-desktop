@@ -17,7 +17,11 @@
     "hooksEnabled": "Estos hooks están permitidos.",
     "enableHooks": "Permitir estos hooks",
     "servers": "Servidores MCP (actívalos en Servidores MCP)",
-    "choicesBroken": "El archivo de elecciones de plugins no se puede usar, así que todos están desactivados: {{reason}}"
+    "choicesBroken": "El archivo de elecciones de plugins no se puede usar, así que todos están desactivados: {{reason}}",
+    "fromApp": "De AI Bridge",
+    "app": {
+      "git": "Flujos de Git: commits con el estilo del repositorio, textos de pull request, conflictos de fusión y notas de versión."
+    }
   },
   "hooks": {
     "presets": "Hooks predefinidos",
@@ -49,7 +53,24 @@
     "shellDefault": "Predeterminado ({{shell}})",
     "add": "Añadir hook",
     "delete": "Eliminar",
-    "openFolder": "Abrir carpeta"
+    "openFolder": "Abrir carpeta",
+    "appTitle": "De AI Bridge",
+    "appDescription": "Comprobaciones integradas en la aplicación. No ejecutan ningún comando, y cada una está activada hasta que la desactives.",
+    "userTitle": "Tus hooks",
+    "app": {
+      "irreversible-commands": {
+        "title": "Preguntar antes de comandos que no se pueden deshacer",
+        "description": "Muestra la tarjeta de aprobación, en cualquier modo, antes de un comando que descarta trabajo o datos: git reset --hard, un push forzado, git clean, borrar un árbol de carpetas entero, formatear un disco, eliminar una base de datos o una tabla."
+      },
+      "lock-files": {
+        "title": "Dejar los archivos de bloqueo al gestor de paquetes",
+        "description": "Rechaza la edición a mano de un archivo de bloqueo de dependencias (package-lock.json, pnpm-lock.yaml, Cargo.lock y similares), para que el agente ejecute el gestor de paquetes en su lugar."
+      },
+      "secrets-in-files": {
+        "title": "Preguntar antes de escribir un secreto en un archivo",
+        "description": "Muestra la tarjeta de aprobación, en cualquier modo, cuando el texto que el agente va a escribir contiene una clave privada o un token de acceso de un servicio conocido."
+      }
+    }
   },
   "nativeMcp": {
     "runtime": "Agent runtime",

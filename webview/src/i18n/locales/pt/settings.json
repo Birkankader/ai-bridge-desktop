@@ -17,7 +17,11 @@
     "hooksEnabled": "Estes hooks estão permitidos.",
     "enableHooks": "Permitir estes hooks",
     "servers": "Servidores MCP (ative-os em Servidores MCP)",
-    "choicesBroken": "O ficheiro de escolhas dos plugins não pode ser usado, por isso todos estão desativados: {{reason}}"
+    "choicesBroken": "O ficheiro de escolhas dos plugins não pode ser usado, por isso todos estão desativados: {{reason}}",
+    "fromApp": "Do AI Bridge",
+    "app": {
+      "git": "Fluxos de Git: commits no estilo do repositório, textos de pull request, conflitos de merge e notas de versão."
+    }
   },
   "hooks": {
     "presets": "Hooks predefinidos",
@@ -49,7 +53,24 @@
     "shellDefault": "Padrão ({{shell}})",
     "add": "Adicionar hook",
     "delete": "Eliminar",
-    "openFolder": "Abrir pasta"
+    "openFolder": "Abrir pasta",
+    "appTitle": "Do AI Bridge",
+    "appDescription": "Verificações incorporadas na aplicação. Não iniciam nenhum comando, e cada uma fica ativada até a desativar.",
+    "userTitle": "Os seus hooks",
+    "app": {
+      "irreversible-commands": {
+        "title": "Pedir confirmação antes de comandos que não podem ser desfeitos",
+        "description": "Mostra o cartão de aprovação, em qualquer modo, antes de um comando que descarta trabalho ou dados: git reset --hard, um push forçado, git clean, apagar uma árvore de pastas inteira, formatar um disco, eliminar uma base de dados ou uma tabela."
+      },
+      "lock-files": {
+        "title": "Deixar os ficheiros de bloqueio para o gestor de pacotes",
+        "description": "Recusa a edição à mão de um ficheiro de bloqueio de dependências (package-lock.json, pnpm-lock.yaml, Cargo.lock e semelhantes), para que o agente execute antes o gestor de pacotes."
+      },
+      "secrets-in-files": {
+        "title": "Pedir confirmação antes de escrever um segredo num ficheiro",
+        "description": "Mostra o cartão de aprovação, em qualquer modo, quando o texto que o agente vai escrever contém uma chave privada ou um token de acesso de um serviço conhecido."
+      }
+    }
   },
   "nativeMcp": {
     "runtime": "Agent runtime",

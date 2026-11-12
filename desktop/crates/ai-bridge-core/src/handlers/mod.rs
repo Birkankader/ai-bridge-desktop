@@ -221,6 +221,10 @@ pub fn register_all(router: &mut Router) {
         .register(MessageType::DELETE_NATIVE_HOOK, native::delete_hook)
         .register(MessageType::ENABLE_NATIVE_HOOKS, native::enable_hooks)
         .register(
+            MessageType::SET_NATIVE_APP_HOOK_ENABLED,
+            native::set_app_hook_enabled,
+        )
+        .register(
             MessageType::OPEN_NATIVE_HOOKS_FOLDER,
             native::open_hooks_folder,
         )

@@ -396,6 +396,11 @@ export type NativePluginState = 'on' | 'off' | 'changed' | 'broken';
 
 export interface NativePlugin {
   name: string;
+  /**
+   * `app`: the app ships it. It is on until turned off, has no digest to confirm and cannot be
+   * deleted. `user`: a folder the user installed.
+   */
+  source?: 'app' | 'user';
   state: NativePluginState;
   problem?: string;
   version?: string;
@@ -417,6 +422,17 @@ export interface NativePluginList {
   notice: string | null;
 }
 
+/** One hook the app ships. `title` and `description` are English, for a locale without its own text. */
+export interface NativeAppHook {
+  id: string;
+  event: string;
+  /** The tools it looks at. */
+  tools: string[];
+  title: string;
+  description: string;
+  enabled: boolean;
+}
+
 export interface NativeHookList {
   folder: string;
   path: string;
@@ -426,6 +442,10 @@ export interface NativeHookList {
   /** Why the file cannot be used, when it cannot. */
   notice: string | null;
   hooks: NativeHook[];
+  /** The hooks the app ships: checks built into it, each on until the user turns it off. */
+  appHooks?: NativeAppHook[];
+  /** Why the choices of the app's own hooks cannot be used, when they cannot; all of them are then on. */
+  appHooksNotice?: string | null;
   /** Events and handlers this runtime skips; not an error. */
   unsupported: Array<{ event: string; type: string }>;
   /** The native tool names a matcher can select. */

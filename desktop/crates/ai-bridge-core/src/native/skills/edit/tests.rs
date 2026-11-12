@@ -416,7 +416,7 @@ fn the_apps_and_a_plugins_skills_are_read_only_and_a_copy_of_the_users_replaces_
         ],
     );
     let paths = Paths::new(rig.home.path());
-    let plugins = Plugins::at(&paths.data_dir());
+    let plugins = Plugins::at(&paths.data_dir()).without_bundled();
     let servers = ConfigStore::new(&paths);
     plugins.install(&source, &servers).unwrap();
     let sha256 = plugins.view(&servers)["plugins"][0]["sha256"]

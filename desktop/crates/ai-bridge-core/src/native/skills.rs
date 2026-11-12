@@ -12,7 +12,8 @@
 //! any harness. A skill may also bring `references/` and `scripts/` files; the agent reads them by
 //! the paths `read_skill` lists and never runs them by reading.
 //!
-//! The app ships a few skills of its own. They are listed beside the user's and turned off the same
+//! The app ships a few skills of its own. They are compiled in, so an update of the app brings new
+//! ones and new texts of the old ones. They are listed beside the user's and turned off the same
 //! way, but nothing is written into the user's folder; a folder of the same name there replaces one.
 //!
 //! Every enabled skill reaches every harness: any of them can start one with a `/` command, whose
@@ -55,10 +56,41 @@ pub const MAX_BUNDLE_FILE: usize = 128 * 1024;
 const MAX_BUNDLE_ENTRIES: usize = 4096;
 const FILE_NAME: &str = "SKILL.md";
 /// The skills the app ships, by name.
-const BUNDLED: &[(&str, &str)] = &[(
-    "develop-with-subagents",
-    include_str!("bundled/develop-with-subagents/SKILL.md"),
-)];
+const BUNDLED: &[(&str, &str)] = &[
+    (
+        "debug-failure",
+        include_str!("bundled/skills/debug-failure/SKILL.md"),
+    ),
+    (
+        "develop-with-subagents",
+        include_str!("bundled/skills/develop-with-subagents/SKILL.md"),
+    ),
+    (
+        "explain-codebase",
+        include_str!("bundled/skills/explain-codebase/SKILL.md"),
+    ),
+    (
+        "optimize-performance",
+        include_str!("bundled/skills/optimize-performance/SKILL.md"),
+    ),
+    ("refactor", include_str!("bundled/skills/refactor/SKILL.md")),
+    (
+        "review-changes",
+        include_str!("bundled/skills/review-changes/SKILL.md"),
+    ),
+    (
+        "security-audit",
+        include_str!("bundled/skills/security-audit/SKILL.md"),
+    ),
+    (
+        "write-docs",
+        include_str!("bundled/skills/write-docs/SKILL.md"),
+    ),
+    (
+        "write-tests",
+        include_str!("bundled/skills/write-tests/SKILL.md"),
+    ),
+];
 
 pub struct Skills {
     dir: PathBuf,
@@ -641,7 +673,15 @@ impl Skills {
     fn plugin_skills(&self) -> Vec<super::plugins::PluginSkill> {
         self.dir
             .parent()
-            .map(|data_dir| super::plugins::Plugins::at(data_dir).skills())
+            .map(|data_dir| {
+                let plugins = super::plugins::Plugins::at(data_dir);
+                // A store without the app's own skills has none of the app's own plugins either.
+                if self.bundled.is_empty() {
+                    plugins.without_bundled().skills()
+                } else {
+                    plugins.skills()
+                }
+            })
             .unwrap_or_default()
     }
 
@@ -1122,10 +1162,22 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let skills = Skills::new(&Paths::new(home.path()));
         let (loaded, _) = skills.for_prompt();
-        assert_eq!(names(&loaded), ["develop-with-subagents"]);
+        // Every skill the app ships is offered on a clean install, in the order of the names.
+        let offered = names(&loaded);
+        for (name, _) in BUNDLED {
+            assert!(offered.contains(&(*name).to_owned()), "{name}");
+        }
+        let mut sorted = offered.clone();
+        sorted.sort();
+        assert_eq!(offered, sorted);
         let listed = skills.list();
-        assert_eq!(listed["skills"][0]["bundled"], json!(true));
-        assert_eq!(listed["skills"][0]["enabled"], json!(true));
+        let rows = listed["skills"].as_array().unwrap();
+        assert_eq!(rows.len(), offered.len());
+        for row in rows {
+            assert_eq!(row["enabled"], json!(true), "{row}");
+            // Its own, or one of a plugin the app ships: nothing here is the user's.
+            assert!(row["bundled"] == json!(true) || row["source"] == "plugin");
+        }
         assert!(skills.read("develop-with-subagents").unwrap()["content"]
             .as_str()
             .unwrap()
@@ -1133,11 +1185,23 @@ mod tests {
         assert!(!skills.folder().exists());
 
         skills.set_enabled("develop-with-subagents", false).unwrap();
-        assert!(skills.for_prompt().0.is_empty());
+        assert!(!names(&skills.for_prompt().0).contains(&"develop-with-subagents".to_owned()));
         assert_eq!(
             skills.read("develop-with-subagents").unwrap_err(),
             not_listed()
         );
+        assert!(!names(&skills.skill_commands()).contains(&"develop-with-subagents".to_owned()));
+        assert!(!skills
+            .claude_plugin_dir()
+            .unwrap()
+            .join("skills/develop-with-subagents")
+            .exists());
+
+        // With every one turned off nothing is offered, and nothing is generated for Claude Code.
+        for name in &offered {
+            skills.set_enabled(name, false).unwrap();
+        }
+        assert!(skills.for_prompt().0.is_empty());
         assert!(skills.skill_commands().is_empty());
         assert!(skills.claude_plugin_dir().is_none());
         assert!(!skills.folder().exists());
@@ -1152,21 +1216,35 @@ mod tests {
             "---\nname: develop-with-subagents\ndescription: My own way\n---\nMine.\n",
         );
         let skills = Skills::new(&Paths::new(home.path()));
-        assert_eq!(skills.list()["skills"][0]["bundled"], json!(false));
-        assert_eq!(skills.for_prompt().0[0]["description"], json!("My own way"));
-        let commands = skills.skill_commands();
-        assert_eq!(commands[0]["description"], json!("My own way"));
+        let mine = |rows: &[Value]| {
+            rows.iter()
+                .find(|row| row["name"] == "develop-with-subagents")
+                .cloned()
+                .unwrap()
+        };
+        let listed = skills.list();
         assert_eq!(
-            commands[0]["body"],
-            json!("Mine.\n\n## The task\n\n$ARGUMENTS")
+            mine(listed["skills"].as_array().unwrap())["bundled"],
+            json!(false)
         );
+        assert_eq!(
+            mine(&skills.for_prompt().0)["description"],
+            json!("My own way")
+        );
+        let command = mine(&skills.skill_commands());
+        assert_eq!(command["description"], json!("My own way"));
+        assert_eq!(command["body"], json!("Mine.\n\n## The task\n\n$ARGUMENTS"));
     }
 
     #[test]
     fn the_command_body_is_the_skill_without_frontmatter_and_ends_with_the_task() {
         let home = tempfile::tempdir().unwrap();
         let commands = Skills::new(&Paths::new(home.path())).skill_commands();
-        let body = commands[0]["body"].as_str().unwrap();
+        let command = commands
+            .iter()
+            .find(|command| command["name"] == "develop-with-subagents")
+            .unwrap();
+        let body = command["body"].as_str().unwrap();
         assert!(body.starts_with("# Develop with subagents"));
         assert!(body.ends_with("$ARGUMENTS"));
         assert_eq!(body.matches("$ARGUMENTS").count(), 1);

@@ -1037,6 +1037,11 @@ export enum MessageType {
    * `{ sha256 }` of the list Settings showed; a file that changed since is refused.
    */
   ENABLE_NATIVE_HOOKS = 'ENABLE_NATIVE_HOOKS',
+  /**
+   * Inbound webview→core: the user's switch on one of the app's own hooks, `{ id, enabled }`.
+   * The answer is the hooks list, as for `GET_NATIVE_HOOKS`.
+   */
+  SET_NATIVE_APP_HOOK_ENABLED = 'SET_NATIVE_APP_HOOK_ENABLED',
   /** inbound: Settings asks for the plugins in `~/.ai-bridge/plugins`, each with its state, its contents and the digest a click refers to. */
   GET_NATIVE_PLUGINS = 'GET_NATIVE_PLUGINS',
   /** inbound: the user picks a local folder to copy in as a plugin, which stays off until they turn it on. */

@@ -74,7 +74,7 @@ impl Rig {
             std::fs::write(path, text).unwrap();
         }
         let paths = Paths::new(self.home.path());
-        let plugins = Plugins::at(&paths.data_dir());
+        let plugins = Plugins::at(&paths.data_dir()).without_bundled();
         let servers = ConfigStore::new(&paths);
         plugins.install(&source, &servers).unwrap();
         let sha256 = plugins.view(&servers)["plugins"][0]["sha256"]
@@ -319,8 +319,19 @@ fn a_colour_the_app_does_not_know_is_ignored_and_its_line_kept_until_the_user_pi
     for (name, text) in super::super::BUNDLED {
         let agent = parse(name, text).unwrap();
         assert!(agent.color.is_some() && agent.icon.is_some(), "{name}");
+        // Three sets, each shown together: Acme-J, GIS, and everyday development.
+        let set = if name.starts_with("acme-j-") {
+            "acme-j"
+        } else if ["gis-", "postgis-", "qgis-"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix))
+        {
+            "gis"
+        } else {
+            "development"
+        };
         assert!(
-            colours.insert((name.starts_with("acme-j-"), agent.color.clone())),
+            colours.insert((set, agent.color.clone())),
             "{name} shares a colour with another agent in its set"
         );
         assert!(

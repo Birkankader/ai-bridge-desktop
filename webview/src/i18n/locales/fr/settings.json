@@ -17,7 +17,11 @@
     "hooksEnabled": "Ces hooks sont autorisés.",
     "enableHooks": "Autoriser ces hooks",
     "servers": "Serveurs MCP (à activer dans Serveurs MCP)",
-    "choicesBroken": "Le fichier des choix de plugins est inutilisable, tous les plugins sont donc désactivés : {{reason}}"
+    "choicesBroken": "Le fichier des choix de plugins est inutilisable, tous les plugins sont donc désactivés : {{reason}}",
+    "fromApp": "Fourni par AI Bridge",
+    "app": {
+      "git": "Flux Git : commits dans le style du dépôt, textes de pull request, conflits de fusion et notes de version."
+    }
   },
   "hooks": {
     "presets": "Modèles de hooks",
@@ -49,7 +53,24 @@
     "shellDefault": "Par défaut ({{shell}})",
     "add": "Ajouter le hook",
     "delete": "Supprimer",
-    "openFolder": "Ouvrir le dossier"
+    "openFolder": "Ouvrir le dossier",
+    "appTitle": "Fournis par AI Bridge",
+    "appDescription": "Des contrôles intégrés à l’application. Ils ne lancent aucune commande, et chacun est activé jusqu’à ce que vous le désactiviez.",
+    "userTitle": "Vos hooks",
+    "app": {
+      "irreversible-commands": {
+        "title": "Demander avant une commande irréversible",
+        "description": "Affiche la carte d’approbation, dans tous les modes, avant une commande qui détruit du travail ou des données : git reset --hard, un push forcé, git clean, la suppression de toute une arborescence, le formatage d’un disque, la suppression d’une base ou d’une table."
+      },
+      "lock-files": {
+        "title": "Laisser les fichiers de verrouillage au gestionnaire de paquets",
+        "description": "Refuse la modification à la main d’un fichier de verrouillage des dépendances (package-lock.json, pnpm-lock.yaml, Cargo.lock et autres), pour que l’agent lance plutôt le gestionnaire de paquets."
+      },
+      "secrets-in-files": {
+        "title": "Demander avant d’écrire un secret dans un fichier",
+        "description": "Affiche la carte d’approbation, dans tous les modes, quand le texte que l’agent va écrire contient une clé privée ou un jeton d’accès d’un service connu."
+      }
+    }
   },
   "nativeMcp": {
     "runtime": "Agent runtime",

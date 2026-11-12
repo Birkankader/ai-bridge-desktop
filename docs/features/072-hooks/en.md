@@ -4,6 +4,10 @@ The built-in agent can now run one of your own commands at a moment in its work:
 starts, before a message is sent to the model, before or after it uses a tool, and when its turn is
 about to end. A hook can stop an action or ask you about it. It can never approve one.
 
+The app also ships three hooks of its own, listed above yours with a switch each. They are checks
+built into the app, not commands, and need no enabling:
+[Skills, agents, hooks and a plugin come with the app](../162-skills_agents_hooks_and_a_plugin_come_with_the_app/en.md).
+
 ## Starting from a preset
 
 Settings → Plugins & hooks offers three presets. One adds the local date when a session

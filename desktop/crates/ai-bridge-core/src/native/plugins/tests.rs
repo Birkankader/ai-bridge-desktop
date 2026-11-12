@@ -17,7 +17,8 @@ fn rig() -> Rig {
     let home = tempfile::tempdir().unwrap();
     let paths = Paths::new(home.path());
     let source = home.path().join("downloads").join("sample");
-    let plugins = Plugins::at(&paths.data_dir());
+    // What the user installed, without the plugins the app ships; those have their own tests below.
+    let plugins = Plugins::at(&paths.data_dir()).without_bundled();
     let servers = ConfigStore::new(&paths);
     Rig {
         _home: home,
@@ -563,4 +564,147 @@ fn a_plugin_skill_keeps_its_options_and_a_bad_option_breaks_the_plugin_with_a_re
         assert!(error.contains("skills/tidy/SKILL.md"), "{error}");
         assert!(error.contains(reason), "{error}");
     }
+}
+
+/// The plugins the app ships, in a home where the user installed nothing.
+fn shipped() -> (tempfile::TempDir, Paths, Plugins, ConfigStore) {
+    let home = tempfile::tempdir().unwrap();
+    let paths = Paths::new(home.path());
+    let plugins = Plugins::at(&paths.data_dir());
+    let servers = ConfigStore::new(&paths);
+    (home, paths, plugins, servers)
+}
+
+#[test]
+fn the_plugins_the_app_ships_are_readable_and_start_nothing() {
+    for (name, files) in BUNDLED {
+        let files = files
+            .iter()
+            .map(|(path, text)| ((*path).to_owned(), text.as_bytes().to_vec()))
+            .collect::<BTreeMap<_, _>>();
+        let plugin = read_plugin(&files, Path::new("unused"), Some(name))
+            .unwrap_or_else(|reason| panic!("{name}: {reason}"));
+        // Nothing of the app's own may need a grant: no command hook and no server.
+        assert!(!files.contains_key(HOOKS) && !files.contains_key(SERVERS));
+        assert!(
+            plugin.hooks.is_none() && plugin.servers.is_empty(),
+            "{name}"
+        );
+        assert!(!plugin.description.is_empty() && !plugin.version.is_empty());
+        assert!(
+            !plugin.skills.is_empty() || !plugin.agents.is_empty() || !plugin.commands.is_empty()
+        );
+        for skill in &plugin.skills {
+            // Claude Code reads the description as YAML, where a colon and a space end a plain value.
+            assert!(!skill.meta.description.contains(": "), "{}", skill.name);
+            assert!(skill.name.starts_with(&format!("{name}-")));
+        }
+    }
+}
+
+#[test]
+fn a_plugin_the_app_ships_is_on_without_a_folder_and_goes_with_its_switch() {
+    let (_home, paths, plugins, servers) = shipped();
+    let view = plugins.view(&servers);
+    let row = &view["plugins"][0];
+    assert_eq!(row["name"], "git");
+    assert_eq!(row["source"], "app");
+    assert_eq!(row["state"], "on");
+    assert_eq!(
+        row["skills"],
+        json!([
+            "git-commit",
+            "git-pull-request",
+            "git-release-notes",
+            "git-resolve-conflicts"
+        ])
+    );
+    assert_eq!(row["hooks"], json!([]));
+    // Nothing was written to offer them: no folder, no choices file.
+    assert!(!plugins.folder().exists());
+    assert!(!paths.data_dir().join(STATE).exists());
+
+    let skills = Skills::new(&paths);
+    assert!(skills
+        .for_prompt()
+        .0
+        .iter()
+        .any(|row| row["name"] == "git-commit"));
+    assert!(skills.read("git-commit").unwrap()["content"]
+        .as_str()
+        .unwrap()
+        .contains("# Commit"));
+    assert!(plugins.hooks().is_empty());
+
+    // Off is the only thing written down, and it needs no digest.
+    let view = plugins.set_enabled("git", false, None, &servers).unwrap();
+    assert_eq!(view["plugins"][0]["state"], "off");
+    let state: Value =
+        serde_json::from_slice(&std::fs::read(paths.data_dir().join(STATE)).unwrap()).unwrap();
+    assert_eq!(state["appOff"], json!(["git"]));
+    assert!(plugins.skills().is_empty());
+    assert!(Skills::new(&paths)
+        .for_prompt()
+        .0
+        .iter()
+        .all(|row| row["name"] != "git-commit"));
+    assert!(Skills::new(&paths).read("git-commit").is_err());
+
+    let view = plugins.set_enabled("git", true, None, &servers).unwrap();
+    assert_eq!(view["plugins"][0]["state"], "on");
+    assert_eq!(plugins.skills().len(), 4);
+    let state: Value =
+        serde_json::from_slice(&std::fs::read(paths.data_dir().join(STATE)).unwrap()).unwrap();
+    assert_eq!(state.get("appOff"), None);
+}
+
+#[test]
+fn a_folder_of_the_same_name_replaces_a_plugin_the_app_ships() {
+    let (home, _paths, plugins, servers) = shipped();
+    let source = home.path().join("downloads").join("git");
+    write(
+        &source,
+        "plugin.json",
+        r#"{"name":"git","version":"9.9.9","description":"Mine"}"#,
+    );
+    write(
+        &source,
+        "skills/mine/SKILL.md",
+        "---\nname: mine\ndescription: My own\n---\nDo it my way.",
+    );
+    let view = plugins.install(&source, &servers).unwrap();
+    let rows = view["plugins"].as_array().unwrap();
+    // One row, the user's, and it is off until they turn it on like any plugin they installed.
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["source"], "user");
+    assert_eq!(rows[0]["state"], "off");
+    assert!(plugins.skills().is_empty());
+    let sha256 = rows[0]["sha256"].as_str().unwrap().to_owned();
+    plugins
+        .set_enabled("git", true, Some(&sha256), &servers)
+        .unwrap();
+    let names = plugins
+        .skills()
+        .into_iter()
+        .map(|skill| skill.name)
+        .collect::<Vec<_>>();
+    assert_eq!(names, ["git-mine"]);
+
+    // Deleting the user's copy brings the app's own back.
+    let view = plugins.delete("git", &servers).unwrap();
+    assert_eq!(view["plugins"][0]["source"], "app");
+    assert_eq!(view["plugins"][0]["state"], "on");
+    assert_eq!(plugins.skills().len(), 4);
+}
+
+#[test]
+fn a_choices_file_nobody_can_read_turns_the_apps_own_plugins_off_too() {
+    let (_home, paths, plugins, _servers) = shipped();
+    std::fs::create_dir_all(paths.data_dir()).unwrap();
+    std::fs::write(paths.data_dir().join(STATE), b"not json").unwrap();
+    assert!(plugins.skills().is_empty());
+    assert_eq!(
+        std::fs::read(paths.data_dir().join(STATE)).unwrap(),
+        b"not json"
+    );
 }

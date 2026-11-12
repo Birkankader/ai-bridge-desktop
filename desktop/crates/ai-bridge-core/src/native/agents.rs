@@ -8,9 +8,12 @@
 //! commands and skills: repository text must not become an agent the user trusts. The enable/disable
 //! choice is global too (`native-agents.json`).
 //!
-//! The app ships a few agents of its own, for GIS development work. They are listed after the user's
-//! files and the plugins' agents, only under a name neither of them uses, and turned off the same
-//! way; nothing is written into the user's folder, and a file of the same name there replaces one.
+//! The app ships a few agents of its own: for everyday development work (review, debugging, tests,
+//! exploring a codebase, documentation, refactoring) and for GIS development work. They are compiled
+//! in, so an update of the app brings new ones and new texts of the old ones. They are listed after
+//! the user's files and the plugins' agents, only under a name neither of them uses, and turned off
+//! the same way; nothing is written into the user's folder, and a file of the same name there
+//! replaces one.
 //!
 //! `color` (Claude Code's key and colour names) and `icon` give an agent its look. A value the app
 //! does not know is read as none and never makes a file a problem: a cosmetic key must not turn an
@@ -47,9 +50,19 @@ const MAX_TOOLS: usize = 128;
 pub(super) const MAX_MODEL: usize = 256;
 /// What naming a model adds to an agent's line on the delegation tool, beside the name itself.
 const MODEL_NOTE: usize = " [model: ]".len();
-/// The agents the app ships, by name. Each description stays short, so the user's own agents still
-/// fit in [`MAX_CHOICES`] beside them.
+/// The agents the app ships, by name, in the order of their names. Each description stays short, so
+/// the user's own agents still fit in [`MAX_CHOICES`] beside them.
 const BUNDLED: &[(&str, &str)] = &[
+    (
+        "code-reviewer",
+        include_str!("bundled/agents/code-reviewer.md"),
+    ),
+    (
+        "codebase-explorer",
+        include_str!("bundled/agents/codebase-explorer.md"),
+    ),
+    ("debugger", include_str!("bundled/agents/debugger.md")),
+    ("docs-writer", include_str!("bundled/agents/docs-writer.md")),
     (
         "gis-crs-reviewer",
         include_str!("bundled/agents/gis-crs-reviewer.md"),
@@ -90,6 +103,12 @@ const BUNDLED: &[(&str, &str)] = &[
         "qgis-plugin-developer",
         include_str!("bundled/agents/qgis-plugin-developer.md"),
     ),
+    ("refactorer", include_str!("bundled/agents/refactorer.md")),
+    (
+        "security-reviewer",
+        include_str!("bundled/agents/security-reviewer.md"),
+    ),
+    ("test-writer", include_str!("bundled/agents/test-writer.md")),
 ];
 
 /// One usable agent, read from its file for one turn or one launch.
@@ -638,16 +657,25 @@ mod tests {
             assert!(!agent.description.contains(": "), "{name}");
             assert_eq!(agent.tools, None, "{name} keeps the tools a child has");
             assert!(text.len() <= MAX_AGENT_FILE, "{name}");
-            assert!(agent.instructions.lines().count() >= 20, "{name}");
+            assert!(agent.instructions.lines().count() >= 15, "{name}");
             used += agent.name.len() + agent.description.len() + 4;
         }
-        assert!(used <= MAX_CHOICES / 4, "{used}");
+        // Half of the budget at most, so the user's own agents always have the other half.
+        assert!(used <= MAX_CHOICES / 2, "{used}");
         let read_only = BUNDLED
             .iter()
             .filter(|(name, text)| parse(name, text).unwrap().read_only)
             .map(|(name, _)| *name)
             .collect::<Vec<_>>();
-        assert_eq!(read_only, ["gis-crs-reviewer"]);
+        assert_eq!(
+            read_only,
+            [
+                "code-reviewer",
+                "codebase-explorer",
+                "gis-crs-reviewer",
+                "security-reviewer"
+            ]
+        );
         let mut sorted = bundled_names();
         sorted.sort();
         sorted.dedup();

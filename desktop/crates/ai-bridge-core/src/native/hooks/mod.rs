@@ -5,6 +5,9 @@
 //! runs. A hook runs only under a grant — the SHA-256 of the exact bytes the user enabled — because
 //! the agent can reach the user's files in some configurations, and a file it rewrote must not run
 //! on its own. This is the rule `native-mcp-grants.json` already follows.
+//!
+//! The app also ships a few hooks of its own (`builtin`). They are checks compiled into the app,
+//! not commands, so they need no grant; each is on until the user turns it off.
 use crate::Paths;
 use serde_json::{json, Value};
 use std::{
@@ -13,6 +16,7 @@ use std::{
 };
 
 pub(crate) mod apply;
+pub(crate) mod builtin;
 pub mod codec;
 pub(crate) mod config;
 mod merge;
@@ -48,6 +52,9 @@ pub struct TurnHooks {
     pub notice: Option<String>,
     /// Whether the file's digest matched the grant. `false` means no hook runs.
     pub enabled: bool,
+    /// The app's own hooks the user left on (`builtin`). They are checked in this process and are
+    /// not part of `enabled`: they start no command and change no file.
+    pub(crate) app: Vec<&'static builtin::AppHook>,
 }
 
 impl TurnHooks {
@@ -74,6 +81,7 @@ pub fn none() -> TurnHooks {
         },
         notice: None,
         enabled: false,
+        app: Vec::new(),
     }
 }
 
@@ -194,6 +202,7 @@ impl Hooks {
     pub fn for_turn(&self) -> TurnHooks {
         let _guard = self.gate.lock().unwrap_or_else(|p| p.into_inner());
         let mut turn = none();
+        turn.app = builtin::AppHooks::at(&self.folder).enabled();
         match inspect(&self.path, &self.grant) {
             Err(reason) if reason.is_empty() => {}
             Err(reason) => turn.notice = Some(reason),
@@ -289,6 +298,7 @@ impl Hooks {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
+        let (app_hooks, app_notice) = builtin::AppHooks::at(&self.folder).view();
         json!({
             "folder": self.folder,
             "path": self.path,
@@ -296,6 +306,8 @@ impl Hooks {
             "sha256": sha256,
             "notice": notice,
             "hooks": hooks,
+            "appHooks": app_hooks,
+            "appHooksNotice": app_notice,
             "unsupported": unsupported,
             "toolNames": tools,
             "defaultTimeout": config::DEFAULT_TIMEOUT_SECS,
@@ -319,6 +331,14 @@ impl Hooks {
         // Nothing is granted that this runtime cannot read: a broken file never becomes authority.
         config::parse(&bytes)?;
         self.write_grant(&bytes)?;
+        Ok(self.view_locked())
+    }
+
+    /// The user's switch on one of the app's own hooks. Nothing of the user's hooks file or its
+    /// grant is touched.
+    pub fn set_app_hook_enabled(&self, id: &str, enabled: bool) -> Result<Value, String> {
+        let _guard = self.gate.lock().unwrap_or_else(|p| p.into_inner());
+        builtin::AppHooks::at(&self.folder).set_enabled(id, enabled)?;
         Ok(self.view_locked())
     }
 

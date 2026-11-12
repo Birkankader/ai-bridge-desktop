@@ -22,6 +22,8 @@ function Names({ title, names }: { title: string; names?: string[] }) {
  * Plugins: folders of commands, skills, agents, command hooks and MCP servers under the app's own
  * data folder. Each is off until enabled here, for the exact contents shown; a changed folder is off
  * again. Its hooks and its servers each need the same further step as the user's own.
+ *
+ * The plugins the app ships are listed first. They are on until turned off and cannot be deleted.
  */
 export function PluginsPanel() {
   const { t } = useTranslation('settings');
@@ -56,23 +58,30 @@ export function PluginsPanel() {
     }
   };
 
-  const row = (plugin: NativePlugin) => (
+  const row = (plugin: NativePlugin) => {
+    // The app's own: compiled in, so there is nothing to delete and no contents to confirm.
+    const fromApp = plugin.source === 'app';
+    const description = fromApp
+      ? t(`plugins.app.${plugin.name}`, { defaultValue: plugin.description ?? '' })
+      : plugin.description;
+    return (
     <li key={plugin.name} className="space-y-1 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0 flex-1 basis-56">
           <p className="m-0 text-sm text-text-primary">
             {plugin.name}{plugin.version ? ` ${plugin.version}` : ''}
             <span className="ms-2 text-xs text-text-tertiary">{t(STATE_KEY[plugin.state])}</span>
+            {fromApp && <span className="ms-2 rounded border border-border-default px-1.5 py-0.5 text-xs text-text-secondary">{t('plugins.fromApp')}</span>}
           </p>
-          {plugin.description && <p className="m-0 text-xs text-text-secondary">{plugin.description}</p>}
+          {description && <p className="m-0 text-xs text-text-secondary">{description}</p>}
         </div>
         {plugin.state !== 'broken' && <ToggleSwitch checked={plugin.state === 'on'} disabled={busy}
           ariaLabel={plugin.name}
           onChange={enabled => { void apply(MessageType.SET_NATIVE_PLUGIN_ENABLED, { name: plugin.name, enabled, sha256: plugin.sha256 }); }} />}
-        <button type="button" disabled={busy} className={BUTTON}
+        {!fromApp && <button type="button" disabled={busy} className={BUTTON}
           onClick={() => { void apply(MessageType.DELETE_NATIVE_PLUGIN, { name: plugin.name }); }}>
           {t('plugins.delete')}
-        </button>
+        </button>}
       </div>
       {plugin.problem && <p className="m-0 text-sm text-state-warning-fg">{plugin.problem}</p>}
       <Names title={t('plugins.commands')} names={plugin.commands} />
@@ -99,7 +108,8 @@ export function PluginsPanel() {
         </ul>
       </div>}
     </li>
-  );
+    );
+  };
 
   const plugins = list?.plugins ?? [];
   return (
