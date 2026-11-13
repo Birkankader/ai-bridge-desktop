@@ -55,6 +55,13 @@ export interface NewChatEventDetail {
   handled: boolean;
 }
 
+/**
+ * Asks the rail to open a folder: the folder picker, and then a new chat in the folder picked,
+ * exactly as "Open a folder…" under its + does. For a caller outside the rail (the getting-started
+ * list on the welcome screen).
+ */
+export const OPEN_FOLDER_EVENT = 'app-shell:open-folder';
+
 /** The binding for {@link NEW_CHAT_EVENT}: Ctrl+N, or Cmd+N on a Mac, as written on the "New chat" row. */
 export function newChatShortcutLabel(): string {
   return shortcutLabel('new-chat');

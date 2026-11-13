@@ -7,8 +7,8 @@
 //! * `settings`, and `settings/<category>` (up to three segments);
 //! * `teams`, `agents` and `skills`, each with one segment after it or none: the tabs of the Teams,
 //!   Agents and Skills area and one team, agent or skill in its editor. They belong to no project.
-//! * `board`, the Jira board, and `scheduled`, the scheduled tasks, each with no segment after it.
-//!   They belong to no project either.
+//! * `board`, the Jira board, `scheduled`, the scheduled tasks, and `guide`, the guide, each with
+//!   no segment after it. They belong to no project either.
 //!
 //! **The chat and settings pages need a `workingDir`.** Such a page is the project's: without one
 //! it sends the window to the project selector (`WorkingDirContext`), which is not a page that comes back, so such a window
@@ -38,8 +38,8 @@ const MAX_VALUE_LEN: usize = 2048;
 const MAX_SETTINGS_SEGMENTS: usize = 3;
 /// The pages that need no project: the tabs of the Teams, Agents and Skills area.
 const GLOBAL_AREAS: [&str; 3] = ["teams", "agents", "skills"];
-/// The pages that are one page with no project: the Jira board and the scheduled tasks.
-const GLOBAL_PAGES: [&str; 2] = ["board", "scheduled"];
+/// The pages that are one page with no project: the Jira board, the scheduled tasks and the guide.
+const GLOBAL_PAGES: [&str; 3] = ["board", "scheduled", "guide"];
 
 /// The route normalized (no leading slash, no empty query), or `None` when the page does not come
 /// back.
@@ -320,6 +320,8 @@ mod tests {
             ("/board", "board"),
             ("scheduled", "scheduled"),
             ("/scheduled?workingDir=%2Fp", "scheduled?workingDir=%2Fp"),
+            ("guide", "guide"),
+            ("/guide?workingDir=%2Fp", "guide?workingDir=%2Fp"),
             (
                 "board?workingDir=%2Fp&workspace=ws-1",
                 "board?workingDir=%2Fp&workspace=ws-1",
@@ -339,6 +341,8 @@ mod tests {
             "board#top",
             "scheduled/1",
             "schedule",
+            "guide/plan",
+            "guides",
         ] {
             assert_eq!(restorable_route(saved), None, "{saved}");
         }

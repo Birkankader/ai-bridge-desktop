@@ -5,6 +5,7 @@ import {
   useEffect,
   useMemo,
   useReducer,
+  useRef,
   type ReactNode,
 } from 'react';
 import { useBridgeContext } from './BridgeContext';
@@ -17,6 +18,7 @@ import {
   type InstallUpdateRequest,
   type InstallUpdateResult,
 } from '@/shared';
+import { rememberUpdateNotes } from '@/components/WhatsNew/whatsNewStore';
 
 /**
  * Updating AI Bridge itself, as every window sees it: the newest version a check found, the user's
@@ -54,6 +56,11 @@ export type CheckOutcome =
 export interface AppUpdateValue {
   /** The newest update a check found (start-up check or "Check now"), if any. */
   available: AppUpdateInfo | null;
+  /**
+   * The version that is running, once the host has said (it does when the window asks what the
+   * last check found). Null before that and in a build without an update feed.
+   */
+  currentVersion: string | null;
   /** The banner is shown: an update exists and the user did not dismiss that version. */
   bannerVisible: boolean;
   install: InstallState;
@@ -90,12 +97,14 @@ function writeDismissed(version: string) {
 
 interface State {
   available: AppUpdateInfo | null;
+  currentVersion: string | null;
   dismissedVersion: string | null;
   install: InstallState;
 }
 
 type Action =
   | { type: 'announced'; update: AppUpdateInfo }
+  | { type: 'version'; version: string }
   | { type: 'cleared' }
   | { type: 'dismissed'; version: string }
   | { type: 'install-started' }
@@ -116,7 +125,9 @@ function busyState(reason: InstallBusyReason | undefined, count: number | undefi
 function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'announced':
-      return { ...state, available: action.update };
+      return { ...state, available: action.update, currentVersion: action.update.currentVersion || state.currentVersion };
+    case 'version':
+      return state.currentVersion === action.version ? state : { ...state, currentVersion: action.version };
     case 'cleared':
       return { ...state, available: null };
     case 'dismissed':
@@ -152,9 +163,12 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
   const { send, subscribe, isConnected } = useBridgeContext();
   const [state, dispatch] = useReducer(reducer, undefined, (): State => ({
     available: null,
+    currentVersion: null,
     dismissedVersion: readDismissed(),
     install: IDLE,
   }));
+  const availableRef = useRef(state.available);
+  availableRef.current = state.available;
 
   useEffect(() => {
     const offAvailable = subscribe(MessageType.UPDATE_AVAILABLE, (message) => {
@@ -162,7 +176,11 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
       if (update?.version) dispatch({ type: 'announced', update });
     });
     const offProgress = subscribe(MessageType.UPDATE_PROGRESS, (message) => {
-      dispatch({ type: 'progress', progress: (message.payload ?? {}) as AppUpdateProgress });
+      const progress = (message.payload ?? {}) as AppUpdateProgress;
+      // The installer is about to take over, and the version it starts knows nothing of the feed:
+      // keep the notes for it to show at its first start.
+      if (progress.phase === 'installing' && availableRef.current) rememberUpdateNotes(availableRef.current);
+      dispatch({ type: 'progress', progress });
     });
     const offWithdrawn = subscribe(MessageType.UPDATE_WITHDRAWN, () => {
       dispatch({ type: 'cleared' });
@@ -182,7 +200,9 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
     void (async () => {
       try {
         const result = await send<CheckForUpdateResult>(MessageType.CHECK_FOR_UPDATE, { cached: true });
-        if (cancelled || result?.status !== 'ok' || result.available !== true) return;
+        if (cancelled || result?.status !== 'ok') return;
+        if (result.currentVersion) dispatch({ type: 'version', version: result.currentVersion });
+        if (result.available !== true) return;
         dispatch({ type: 'announced', update: infoOf(result) });
       } catch {
         // Nothing known is the same as nothing to offer.
@@ -229,6 +249,7 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
       }
       // The host forgot the update it had announced, so this window does too.
       dispatch({ type: 'cleared' });
+      if (result.currentVersion) dispatch({ type: 'version', version: result.currentVersion });
       return { kind: 'up-to-date', currentVersion: result.currentVersion };
     } catch (error) {
       return { kind: 'error', error: error instanceof Error ? error.message : String(error) };
@@ -237,6 +258,7 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AppUpdateValue>(() => ({
     available: state.available,
+    currentVersion: state.currentVersion,
     bannerVisible: state.available !== null && state.dismissedVersion !== state.available.version,
     install: state.install,
     dismiss,

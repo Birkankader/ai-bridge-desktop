@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { markGettingStarted } from '@/components/GettingStarted/gettingStartedStore';
 import { setPendingTeam } from '@/pages/ChatPage/ChatInput/composerEvents';
 import { useNewBuiltInChat, type NewChatBlock } from './useNewBuiltInChat';
 
@@ -15,7 +16,11 @@ export function useStartTeamChat(): { block: TeamStartBlock; start: (team: { id:
   const { block, startWith } = useNewBuiltInChat();
 
   const start = useCallback((team: { id: string; name: string }) => {
-    startWith(() => setPendingTeam({ id: team.id, name: team.name }));
+    startWith(() => {
+      setPendingTeam({ id: team.id, name: team.name });
+      // A chat started with a team is a team picked, for the getting-started list.
+      markGettingStarted('team');
+    });
   }, [startWith]);
 
   return { block, start };

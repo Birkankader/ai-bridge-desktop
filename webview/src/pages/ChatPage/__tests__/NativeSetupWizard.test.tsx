@@ -18,7 +18,12 @@ vi.mock('@/pages/SettingsPage/Model/useNativeProvider', () => ({
   useNativeProvider: () => ({ data: provider.data, update: provider.update, models: provider.models, test: provider.test }),
 }));
 vi.mock('@/contexts/SettingsContext', () => ({ useSettingsOrNull: () => appSettings.value }));
-vi.mock('@/contexts/SessionContext', () => ({ useSessionContext: () => ({ workingDirectory: '/work/app', inputMode: 'ask_before_edit' }) }));
+vi.mock('@/contexts/SessionContext', () => ({
+  useSessionContext: () => ({
+    workingDirectory: '/work/app', inputMode: 'ask_before_edit', sessions: [],
+    availableModes: ['ask_before_edit', 'plan', 'bypass'], setInputMode: vi.fn(),
+  }),
+}));
 vi.mock('@/contexts/CliConfigContext', () => ({ useCliConfig: () => ({ controlResponse: undefined }) }));
 vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => ({ appendMessage: vi.fn() }) }));
 vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt: vi.fn() }));

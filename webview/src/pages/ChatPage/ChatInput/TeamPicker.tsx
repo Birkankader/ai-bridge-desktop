@@ -7,6 +7,7 @@ import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useTranslation } from '@/i18n';
 import { MessageType, type NativeTeamTemplate, type NativeTeamTemplateList } from '@/shared';
 import { openTeams } from '@/utils/openTeams';
+import { markGettingStarted } from '@/components/GettingStarted/gettingStartedStore';
 import type { TeamAttachment } from '../../../types';
 import { Tag } from './Tag';
 
@@ -110,7 +111,11 @@ export function TeamPicker({ team, onPick, onClear }: Props) {
       onClear();
     } else {
       const picked = templates.find(template => template.id === id);
-      if (picked) onPick(picked.id, picked.name);
+      if (picked) {
+        onPick(picked.id, picked.name);
+        // The getting-started list ticks "work with a team" the first time one is picked.
+        markGettingStarted('team');
+      }
     }
     close();
   };

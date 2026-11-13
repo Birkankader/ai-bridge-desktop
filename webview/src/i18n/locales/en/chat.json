@@ -973,7 +973,40 @@
     "hint": "Describe your task, attach a file with the paperclip, or type / for commands.",
     "hintNoAttachments": "Describe your task or type / for commands.",
     "builtIn": "AI Bridge is the built-in agent; Claude Code, OpenCode and DeepSeek are optional adapters.",
+    "guide": "New here? Open the guide",
     "setupAgent": "Set up the built-in agent"
+  },
+  "gettingStarted": {
+    "title": "Getting started",
+    "progress": "{{done}} of {{total}}",
+    "hide": "Hide this list",
+    "done": "Done",
+    "next": "Next: {{step}}",
+    "showAll": "Show all steps",
+    "hideAll": "Hide the steps",
+    "steps": {
+      "connect": {
+        "title": "Connect a model",
+        "hint": "Opens Settings › Agents & models."
+      },
+      "folder": {
+        "title": "Open a project folder",
+        "hint": "Picks a folder and starts a chat in it."
+      },
+      "message": {
+        "title": "Send your first message",
+        "hint": "Puts an example into the message box for you to send.",
+        "draft": "What can you help me with?"
+      },
+      "plan": {
+        "title": "Ask for a plan before anything changes",
+        "hint": "Switches this chat to Plan mode: the agent reads and proposes, and edits nothing until you approve."
+      },
+      "team": {
+        "title": "Start a job with a team",
+        "hint": "Opens the Teams page. A team is picked with the Team button in the message box."
+      }
+    }
   },
   "setupWizard": {
     "title": "Connect the built-in agent",

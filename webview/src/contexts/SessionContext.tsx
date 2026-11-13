@@ -15,6 +15,7 @@ import { toTitle } from '../mappers/sessionTransformer';
 import { Route, routeToPath, sessionToPath, parseSessionIdFromPath, withWorkingDir, withRootDir, withWorkspace } from '../router/routes';
 import { useWorkspacesOrNull } from './WorkspacesContext';
 import { InputMode, InputModeValues, getAvailableModes, resolveConfiguredInputMode, defaultInputMode, FALLBACK_INPUT_MODE } from '../types/chatInput';
+import { markGettingStarted } from '@/components/GettingStarted/gettingStartedStore';
 import { MessageType, isHarnessId, isInsideWorkingDir, isSameWorkingDir, type HarnessId } from '@/shared';
 import toast from 'react-hot-toast';
 import { i18n } from '@/i18n';
@@ -288,6 +289,8 @@ export function SessionProvider({ children }: SessionProviderProps) {
    */
   const applyUserPickedMode = useCallback((newMode: InputMode) => {
     setSessionInputMode(newMode);
+    // The getting-started list ticks "plan first" the first time the user picks the mode.
+    if (newMode === InputModeValues.PLAN) markGettingStarted('plan');
     if (!currentSessionId) return;
     // The chat is named: the connection's own subscription can still be another chat's for a
     // moment after a navigation, and that chat's approvals are not the ones the user changed.

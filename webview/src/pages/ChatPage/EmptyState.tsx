@@ -5,10 +5,12 @@ import { useTranslation } from '@/i18n';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useSettingsOrNull } from '@/contexts/SettingsContext';
 import { SettingKey } from '@/types/settings';
-import { INPUT_MODES } from '@/types/chatInput';
+import { INPUT_MODES, InputModeValues } from '@/types/chatInput';
+import { GettingStarted } from '@/components/GettingStarted/GettingStarted';
 import { insertIntoComposer } from './ChatInput/composerEvents';
 import { useNativeProvider } from '@/pages/SettingsPage/Model/useNativeProvider';
 import { openSettingsAt } from '@/utils/openSettingsAt';
+import { openGuide } from '@/utils/openGuide';
 import { Route } from '@/router';
 import { useCliConfig } from '@/contexts/CliConfigContext';
 import { useEngineCapabilities } from '@/hooks/useEngineCapabilities';
@@ -18,7 +20,7 @@ import { WelcomeSpan } from './WelcomeSpan';
 
 export const EmptyState = () => {
   const { t } = useTranslation('chat');
-  const { workingDirectory, inputMode } = useSessionContext();
+  const { workingDirectory, inputMode, sessions, availableModes, setInputMode } = useSessionContext();
   const { data: provider } = useNativeProvider();
   const { controlResponse } = useCliConfig();
   // What this chat's agent can really do: the welcome text promises no more
@@ -89,6 +91,22 @@ export const EmptyState = () => {
           </p>
         </>
       )}
+      {/* The first steps, ticked as they are done. Only once the settings have answered: until then
+          the window cannot tell a project from the folder of the chats without one. */}
+      {harness === 'native' && provider !== undefined && appSettings !== null && !appSettings.isLoading && (
+        <GettingStarted
+          connected={!needsSetup}
+          inProject={!folderless && Boolean(workingDirectory)}
+          hasChats={sessions.length > 0}
+          inPlanMode={inputMode === InputModeValues.PLAN}
+          onPlanMode={availableModes.includes(InputModeValues.PLAN) ? () => setInputMode(InputModeValues.PLAN) : undefined}
+        />
+      )}
+      {/* The way to everything this screen does not name: the guide, by the job to be done. */}
+      <button type="button" onClick={openGuide}
+        className="mt-4 rounded-[8px] px-2.5 py-1 text-xs text-text-secondary underline decoration-border-default underline-offset-4 transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus">
+        {t('emptyState.guide')}
+      </button>
     </div>
   );
 };

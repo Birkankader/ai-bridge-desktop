@@ -976,7 +976,40 @@
     "hint": "Görevini anlat, ataçla bir dosya ekle ya da komutlar için / yaz.",
     "hintNoAttachments": "Görevini anlat ya da komutlar için / yaz.",
     "builtIn": "AI Bridge yerleşik ajandır; Claude Code, OpenCode ve DeepSeek isteğe bağlı adaptörlerdir.",
+    "guide": "Yeni misin? Rehberi aç",
     "setupAgent": "Yerleşik ajanı yapılandır"
+  },
+  "gettingStarted": {
+    "title": "Başlarken",
+    "progress": "{{done}} / {{total}}",
+    "hide": "Bu listeyi gizle",
+    "done": "Tamamlandı",
+    "next": "Sıradaki: {{step}}",
+    "showAll": "Tüm adımları göster",
+    "hideAll": "Adımları gizle",
+    "steps": {
+      "connect": {
+        "title": "Bir model bağla",
+        "hint": "Ayarlar › Ajanlar ve modeller’i açar."
+      },
+      "folder": {
+        "title": "Bir proje klasörü aç",
+        "hint": "Bir klasör seçer ve orada bir sohbet başlatır."
+      },
+      "message": {
+        "title": "İlk mesajını gönder",
+        "hint": "Mesaj kutusuna, göndermen için bir örnek koyar.",
+        "draft": "Bana hangi konularda yardım edebilirsin?"
+      },
+      "plan": {
+        "title": "Bir şey değişmeden önce plan iste",
+        "hint": "Bu sohbeti Plan moduna alır: ajan okur ve önerir, sen onaylayana kadar hiçbir şeyi düzenlemez."
+      },
+      "team": {
+        "title": "Bir işe ekiple başla",
+        "hint": "Ekipler sayfasını açar. Ekip, mesaj kutusundaki Ekip düğmesiyle seçilir."
+      }
+    }
   },
   "setupWizard": {
     "title": "Yerleşik ajanı bağla",

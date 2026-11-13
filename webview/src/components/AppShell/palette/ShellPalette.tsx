@@ -19,6 +19,9 @@ import { PanelSectionId } from '@/types/commandPalette';
 import { openSettingsAt } from '@/utils/openSettingsAt';
 import { openTeams } from '@/utils/openTeams';
 import { openBoard } from '@/utils/openBoard';
+import { openGuide } from '@/utils/openGuide';
+import { useAppUpdateOrNull } from '@/contexts/AppUpdateContext';
+import { openWhatsNew, useWhatsNew } from '@/components/WhatsNew/whatsNewStore';
 import { TOGGLE_COMMAND_PALETTE_EVENT } from '../railState';
 import { filterPalette, type Searchable } from './fuzzy';
 
@@ -41,6 +44,7 @@ function usePaletteItems(): PaletteItem[] {
   const { sessions, switchSession, currentSessionId, availableModes, inputMode, setInputMode } = useSessionContext();
   // Only a chat on the built-in agent has a task board.
   const hasBoard = useNativeTasks()?.isNative ?? false;
+  const hasWhatsNew = useWhatsNew(useAppUpdateOrNull()?.currentVersion ?? null) !== null;
   const route = pathToRoute(useLocation().pathname);
   const onChat = route === Route.NEW_SESSION || route === Route.SESSION;
   // The teams are read when the palette opens (its body exists only while open); a team is one entry each.
@@ -70,7 +74,12 @@ function usePaletteItems(): PaletteItem[] {
       { id: 'skills', group: actions, label: t('shell:palette.skills'), keywords: 'skill skills beceri beceriler yetenek SKILL.md', run: () => openTeams({ tab: 'skills' }) },
       { id: 'new-skill', group: actions, label: t('shell:palette.newSkill'), keywords: 'skill new create make beceri yetenek yeni oluştur yap SKILL.md', run: () => openTeams({ tab: 'skills', newSkill: true }) },
       { id: 'board', group: actions, label: t('shell:palette.board'), keywords: 'jira board issues kanban pano iş işlerim', run: () => openBoard() },
+      { id: 'guide', group: actions, label: t('shell:palette.guide'), keywords: 'guide help tutorial how to getting started rehber yardım kılavuz nasıl başlangıç', run: () => openGuide() },
     ];
+    // Only while the running version has notes to show: an entry that opens nothing is worse than none.
+    if (hasWhatsNew) {
+      list.push({ id: 'whats-new', group: actions, label: t('shell:palette.whatsNew'), keywords: 'whats new release notes changes changelog yenilikler sürüm notları değişiklikler', run: () => openWhatsNew() });
+    }
     for (const team of teams) {
       list.push({
         id: `team-${team.id}`,
@@ -148,7 +157,7 @@ function usePaletteItems(): PaletteItem[] {
       });
     });
     return list;
-  }, [t, keyboardRegistry, sections, sessions, switchSession, currentSessionId, availableModes, inputMode, setInputMode, onChat, hasBoard, teams, startBlock, startTeamChat]);
+  }, [t, keyboardRegistry, sections, sessions, switchSession, currentSessionId, availableModes, inputMode, setInputMode, onChat, hasBoard, hasWhatsNew, teams, startBlock, startTeamChat]);
 }
 
 function PaletteBody({ onClose }: { onClose: () => void }) {

@@ -175,6 +175,9 @@
 /* Let the outer prompt dock scroll even on a short window with the rule editor open. */
 [data-command-approval]:has(.command-more[aria-expanded="true"], [data-rule-editor]) { max-height: none; overflow: visible; }
 .workbench-empty { padding: 36px 20px 20px; }
+/* With the getting-started steps opened the welcome screen can be taller than a short window:
+   it scrolls then, and starts at its top instead of losing it above the edge. */
+.workbench-empty:has([data-getting-started][data-open='true']) { overflow-y: auto; justify-content: safe center; }
 .workbench-welcome-brand { display: flex; flex-direction: row; align-items: center; gap: 12px; }
 .workbench-welcome-brand .workbench-mark { width: 36px; height: 36px; }
 .workbench-welcome-brand h1 { color: var(--text-primary); font-family: var(--ide-font-prose); font-size: 2rem; font-weight: 600; letter-spacing: -.015em; }

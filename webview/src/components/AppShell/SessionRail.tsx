@@ -57,6 +57,7 @@ import {
 } from './environments';
 import {
   NEW_CHAT_EVENT,
+  OPEN_FOLDER_EVENT,
   RAIL_MAX_PX,
   RAIL_MIN_PX,
   RAIL_WIDTH_PX,
@@ -349,6 +350,15 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
     };
     window.addEventListener(NEW_CHAT_EVENT, onNewChat);
     return () => window.removeEventListener(NEW_CHAT_EVENT, onNewChat);
+  }, []);
+
+  // "Open a folder" asked for from outside the rail takes the same path as the row under +.
+  const openFolderRef = useRef(actions.openFolder);
+  openFolderRef.current = actions.openFolder;
+  useEffect(() => {
+    const onOpenFolder = () => { void openFolderRef.current(); };
+    window.addEventListener(OPEN_FOLDER_EVENT, onOpenFolder);
+    return () => window.removeEventListener(OPEN_FOLDER_EVENT, onOpenFolder);
   }, []);
 
   // Up and Down walk the headings and the chats; Tab still leaves the list. Only one

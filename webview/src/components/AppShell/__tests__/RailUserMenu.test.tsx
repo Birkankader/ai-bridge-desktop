@@ -142,7 +142,7 @@ describe('RailUserMenu - the menu', () => {
     expect(userButton()).toHaveAttribute('aria-expanded', 'true');
     expect(menu).toHaveAccessibleName('Menu');
     expect(Array.from(menu.children).map((child) => child.getAttribute('role') === 'separator' ? '---' : child.textContent)).toEqual([
-      'Settings', 'MCP servers', 'Teams', 'Agents & skills', 'Board', '---', 'Scheduled messages', 'Background tasks',
+      'Settings', 'MCP servers', 'Teams', 'Agents & skills', 'Board', 'Guide', '---', 'Scheduled messages', 'Background tasks',
     ]);
   });
 
@@ -153,7 +153,7 @@ describe('RailUserMenu - the menu', () => {
     renderMenu('/');
     const menu = openMenu();
     expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
-      'Settings', 'MCP servers', 'Teams', 'Agents & skills', 'Board', 'Scheduled messages', 'Background tasks',
+      'Settings', 'MCP servers', 'Teams', 'Agents & skills', 'Board', 'Guide', 'Scheduled messages', 'Background tasks',
     ]);
     // A disabled row still says why it cannot be used.
     expect(item(/Scheduled messages/)).toBeDisabled();
@@ -165,7 +165,7 @@ describe('RailUserMenu - the menu', () => {
     renderMenu();
     const menu = openMenu();
     expect(within(menu).getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
-      'Settings', 'MCP servers', 'Teams', 'Agents & skills', 'Board', 'Scheduled messages', 'Background tasks',
+      'Settings', 'MCP servers', 'Teams', 'Agents & skills', 'Board', 'Guide', 'Scheduled messages', 'Background tasks',
     ]);
     expect(within(menu).getByRole('separator')).toBeInTheDocument();
     expect(item(/Scheduled messages/)).toBeDisabled();
@@ -331,15 +331,17 @@ describe('RailUserMenu - keyboard and focus', () => {
     expect(item('Agents & skills')).toHaveFocus();
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
     expect(item('Board')).toHaveFocus();
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(item('Guide')).toHaveFocus();
     // The two panels are disabled here: the walk wraps round to the first item.
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
     expect(item('Settings')).toHaveFocus();
     fireEvent.keyDown(menu, { key: 'ArrowUp' });
-    expect(item('Board')).toHaveFocus();
+    expect(item('Guide')).toHaveFocus();
     fireEvent.keyDown(menu, { key: 'Home' });
     expect(item('Settings')).toHaveFocus();
     fireEvent.keyDown(menu, { key: 'End' });
-    expect(item('Board')).toHaveFocus();
+    expect(item('Guide')).toHaveFocus();
   });
 
   it('reaches the panels with the arrows when there is a conversation', () => {

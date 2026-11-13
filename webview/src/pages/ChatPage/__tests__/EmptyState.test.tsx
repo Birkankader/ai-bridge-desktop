@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ChatHarnessContext } from '@/hooks/useChatHarness';
 
 const provider = vi.hoisted(() => ({ value: { hasApiKey: true, endpoint: 'http://x', model: 'm' } as Record<string, unknown> | undefined }));
@@ -9,16 +9,30 @@ vi.mock('@/contexts/SettingsContext', () => ({ useSettingsOrNull: () => settings
 const capabilities = vi.hoisted(() => ({ attachments: false }));
 
 vi.mock('@/pages/SettingsPage/Model/useNativeProvider', () => ({ useNativeProvider: () => ({ data: provider.value }) }));
-vi.mock('@/contexts/SessionContext', () => ({ useSessionContext: () => ({ workingDirectory: '/work/app', inputMode: 'ask_before_edit' }) }));
+const session = vi.hoisted(() => ({ sessions: [] as unknown[], setInputMode: vi.fn() }));
+vi.mock('@/contexts/SessionContext', () => ({
+  useSessionContext: () => ({
+    workingDirectory: '/work/app', inputMode: 'ask_before_edit', sessions: session.sessions,
+    availableModes: ['ask_before_edit', 'plan', 'bypass'], setInputMode: session.setInputMode,
+  }),
+}));
 vi.mock('@/contexts/CliConfigContext', () => ({ useCliConfig: () => ({ controlResponse: { response: { response: { capabilities: { attachments: capabilities.attachments } } } } }) }));
 vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => ({ appendMessage: vi.fn() }) }));
 vi.mock('@/router', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/router')>()), Route: { SETTINGS_MODEL: 'settings/model' } }));
 vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt: vi.fn() }));
+const openGuide = vi.hoisted(() => vi.fn());
+vi.mock('@/utils/openGuide', () => ({ openGuide }));
 
+import { resetGettingStartedForTests } from '@/components/GettingStarted/gettingStartedStore';
 import { EmptyState } from '../EmptyState';
 
 afterEach(() => {
   settings.chatWithoutFolder = false;
+  settings.isLoading = true;
+  session.sessions = [];
+  session.setInputMode.mockClear();
+  localStorage.clear();
+  resetGettingStartedForTests();
   cleanup();
 });
 
@@ -62,5 +76,42 @@ describe('the welcome screen', () => {
   it('asks for nothing once the agent is connected', () => {
     mount();
     expect(screen.queryByRole('button', { name: 'Set up the built-in agent' })).toBeNull();
+  });
+
+  it('shows the getting-started list of the built-in agent once the settings have answered, with what is done ticked', () => {
+    // Before the settings answer, the window cannot tell a project from the chat folder.
+    mount();
+    expect(screen.queryByRole('region', { name: 'Getting started' })).toBeNull();
+    cleanup();
+
+    settings.isLoading = false;
+    session.sessions = [{ id: 's1' }];
+    mount();
+    const list = screen.getByRole('region', { name: 'Getting started' });
+    expect(list).toHaveTextContent('3 of 5');
+    fireEvent.click(screen.getByRole('button', { name: 'Next: Ask for a plan before anything changes' }));
+    expect(session.setInputMode).toHaveBeenCalledWith('plan');
+    cleanup();
+
+    // Another agent has its own first steps.
+    mount('claude');
+    expect(screen.queryByRole('region', { name: 'Getting started' })).toBeNull();
+  });
+
+  it('does not tick the folder step in the folder of the chats without a project', () => {
+    settings.isLoading = false;
+    settings.chatWithoutFolder = true;
+    mount();
+    expect(screen.getByRole('region', { name: 'Getting started' })).toHaveTextContent('1 of 5');
+  });
+
+  it('leads to the guide, in a project and in a chat without one', () => {
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'New here? Open the guide' }));
+    expect(openGuide).toHaveBeenCalledTimes(1);
+    cleanup();
+    settings.chatWithoutFolder = true;
+    mount();
+    expect(screen.getByRole('button', { name: 'New here? Open the guide' })).toBeInTheDocument();
   });
 });

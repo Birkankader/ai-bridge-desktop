@@ -18,6 +18,7 @@ import { usePanelFocusReporter } from './hooks/usePanelFocusReporter';
 import { useSettingsNavigation } from './hooks/useSettingsNavigation';
 import { useTeamsNavigation } from './hooks/useTeamsNavigation';
 import { useBoardNavigation } from './hooks/useBoardNavigation';
+import { useGuideNavigation } from './hooks/useGuideNavigation';
 import { isDev } from './config/environment';
 import { SETTINGS_REDIRECTS, ROUTE_META, type Route as AppRoute } from './router/routes';
 import { useWindowChrome } from './hooks/useWindowChrome';
@@ -32,6 +33,7 @@ const SettingsPage = createDeferredView<Record<string, never>>(() => import('./p
 const TeamsPage = createDeferredView<Record<string, never>>(() => import('./pages/TeamsPage').then(module => ({ default: module.TeamsPage })));
 const ScheduledTasksPage = createDeferredView<Record<string, never>>(() => import('./pages/ScheduledTasksPage').then(module => ({ default: module.ScheduledTasksPage })));
 const BoardPage = createDeferredView<Record<string, never>>(() => import('./pages/BoardPage').then(module => ({ default: module.BoardPage })));
+const GuidePage = createDeferredView<Record<string, never>>(() => import('./pages/GuidePage').then(module => ({ default: module.GuidePage })));
 const DiffPage = createDeferredView<ComponentProps<typeof DiffPageView>>(() => import('./pages/DiffPage').then(module => ({ default: module.DiffPage })));
 
 function AppContent() {
@@ -47,6 +49,7 @@ function AppContent() {
   useSettingsNavigation();
   useTeamsNavigation();
   useBoardNavigation();
+  useGuideNavigation();
   // One title bar: the window's own buttons and its drag area, when the host
   // says the OS draws no frame (Windows). The palette follows the UI, and the
   // window stays hidden until this page has painted.
@@ -99,6 +102,8 @@ function AppContent() {
           <Route path="/board" element={<BoardPage />} />
           {/* Scheduled tasks: prompts on a timer, each in a chat of its own. Global too. */}
           <Route path="/scheduled" element={<ScheduledTasksPage />} />
+          {/* The guide: what the app can do, by the job to be done. Global too. */}
+          <Route path="/guide" element={<GuidePage />} />
         </Route>
         {/* Its own window, so it sits beside the chat rather than inside it — see DiffPage. */}
         <Route path="/diff/:tool_use_id" element={<DiffPage />} />
