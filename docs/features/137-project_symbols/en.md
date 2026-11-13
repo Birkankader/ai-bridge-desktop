@@ -56,6 +56,14 @@ src/View.java (Java, used by 2 files)
   is none, the result lists every `render` and says so.
 - **Forgiving names.** A name with no exact match finds the ones that differ only in case, then the ones that contain
   it, and says which it did.
+- **The source comes with it.** When `find_definitions` finds at most five definitions, each one is followed by its
+  source, numbered as `read_file` numbers lines, up to 300 lines in one result. The agent used to find a method in
+  one reply and read it in the next; in the chats we measured each such reply cost 5 to 15 seconds. A definition that
+  does not fit is listed without its source, and the result says how to read it.
+- **A name written from memory.** When no name is or contains what was asked, `find_definitions` cuts it into words
+  (`UserDefined3DModelTest` is user, defined, 3d, model, test) and lists the names that hold every word, in any
+  order: it finds `test048UserDefined3DModels`. The words can also be written with spaces (`user defined 3d models`).
+  It lists the 30 names with the least beside the words; a word no name holds finds nothing.
 - **Pages.** `find_references` lists 100 uses a page (at most 500); a page that is not the last names the offset of the
   next one.
 - **The core first.** `map_project` ranks files the way Aider's repository map does: a file that uses a name another

@@ -16,6 +16,15 @@ use std::sync::Arc;
 
 /// The definitions `find_definitions` lists.
 const MAX_DEFINITIONS: usize = 200;
+/// `find_definitions` shows the source of its matches when there are no more than this many, and
+/// spends at most this many lines on it: a definition that does not fit in what is left is listed
+/// without its source.
+const SOURCE_DEFINITIONS: usize = 5;
+const SOURCE_LINES: usize = 300;
+/// The characters one line of that source keeps.
+const MAX_SOURCE_LINE: usize = 400;
+/// The names a search by words lists.
+const MAX_WORD_MATCHES: usize = 30;
 /// The uses `find_references` lists on one page, by default and at most.
 const DEFAULT_REFERENCES: usize = 100;
 const MAX_REFERENCES: usize = 500;
@@ -88,9 +97,52 @@ struct Wanted {
     asked: String,
     name: String,
     qualifier: Option<String>,
+    /// The name was written as words (`user defined 3d model`), so there is no one name to look for.
+    spaced: bool,
 }
 
-fn wanted(args: &Value) -> Result<Wanted, String> {
+/// The words of a name as someone writes it from memory, in lower case: split at spaces and
+/// punctuation, at a capital after a small letter, at the end of a run of capitals and at a digit
+/// after a letter (`UserDefined3DModels` is user, defined, 3d, models). A one-letter word says too
+/// little and is left out unless nothing else is there.
+fn words(text: &str) -> Vec<String> {
+    let characters = text.chars().collect::<Vec<_>>();
+    let mut words: Vec<String> = Vec::new();
+    let mut current = String::new();
+    for (at, &character) in characters.iter().enumerate() {
+        if !character.is_alphanumeric() {
+            words.push(std::mem::take(&mut current));
+            continue;
+        }
+        let before = at
+            .checked_sub(1)
+            .map(|before| characters[before])
+            .filter(|before| before.is_alphanumeric());
+        let after_is_small = characters
+            .get(at + 1)
+            .is_some_and(|after| after.is_lowercase());
+        let starts_a_word = before.is_some_and(|before| {
+            (before.is_lowercase() && character.is_uppercase())
+                || (before.is_alphabetic() && character.is_numeric())
+                || (before.is_uppercase() && character.is_uppercase() && after_is_small)
+        });
+        if starts_a_word {
+            words.push(std::mem::take(&mut current));
+        }
+        current.extend(character.to_lowercase());
+    }
+    words.push(current);
+    words.retain(|word| !word.is_empty());
+    if words.iter().any(|word| word.chars().count() > 1) {
+        words.retain(|word| word.chars().count() > 1);
+    }
+    let mut seen = HashSet::new();
+    words.retain(|word| seen.insert(word.clone()));
+    words
+}
+
+/// `spaced` says whether the tool also takes a name written as words.
+fn wanted(args: &Value, spaced: bool) -> Result<Wanted, String> {
     let asked = args
         .get("name")
         .ok_or("name is required")?
@@ -101,10 +153,21 @@ fn wanted(args: &Value) -> Result<Wanted, String> {
         return Err("name must not be empty".into());
     }
     if asked.chars().any(char::is_whitespace) {
-        return Err(
-            "name must be one symbol name, such as render or View.render, with no spaces; search_files finds other text."
-                .into(),
-        );
+        if !spaced {
+            return Err(
+                "name must be one symbol name, such as render or View.render, with no spaces; search_files finds other text."
+                    .into(),
+            );
+        }
+        if words(asked).is_empty() {
+            return Err("name must hold a letter or a digit".into());
+        }
+        return Ok(Wanted {
+            asked: asked.to_owned(),
+            name: asked.to_owned(),
+            qualifier: None,
+            spaced: true,
+        });
     }
     let name = bare(asked);
     if name.is_empty() {
@@ -115,6 +178,7 @@ fn wanted(args: &Value) -> Result<Wanted, String> {
         asked: asked.to_owned(),
         name: name.to_owned(),
         qualifier: (!before.is_empty()).then(|| bare(before).to_owned()),
+        spaced: false,
     })
 }
 
@@ -124,6 +188,8 @@ enum Match {
     Exact,
     Case,
     Part,
+    /// The name holds every word of what was asked, in any order.
+    Words,
 }
 
 fn name_match(candidate: &str, wanted: &str, lower: &str, parts: bool) -> Option<Match> {
@@ -241,21 +307,66 @@ pub(super) fn find_definitions(
     path: &Path,
     args: &Value,
 ) -> Result<Value, String> {
-    let wanted = wanted(args)?;
-    let scan = scan(context, roots, path, args, Some(&wanted.name))?;
-    let lower = wanted.name.to_lowercase();
+    let wanted = wanted(args, true)?;
     let mut found = Vec::new();
-    for (file, (_, symbols)) in scan.files.iter().enumerate() {
-        for (index, definition) in symbols.definitions.iter().enumerate() {
-            if let Some(how) = name_match(&definition.name, &wanted.name, &lower, true) {
-                found.push((how, file, index));
+    let mut scan = symbol_index::Scan::default();
+    if !wanted.spaced {
+        scan = self::scan(context, roots, path, args, Some(&wanted.name))?;
+        let lower = wanted.name.to_lowercase();
+        for (file, (_, symbols)) in scan.files.iter().enumerate() {
+            for (index, definition) in symbols.definitions.iter().enumerate() {
+                if let Some(how) = name_match(&definition.name, &wanted.name, &lower, true) {
+                    found.push((how, file, index));
+                }
             }
         }
     }
+    let mut notes = Vec::new();
+    // No name is or holds what was asked: the model wrote it from memory. Look for the names that
+    // hold each of its words, which a second read of the files finds by the longest one.
+    let asked_words = words(&wanted.name);
+    if found.is_empty() && (wanted.spaced || asked_words.len() > 1) {
+        let longest = asked_words
+            .iter()
+            .max_by_key(|word| word.len())
+            .map(String::as_str);
+        scan = self::scan(context, roots, path, args, longest)?;
+        let mut closest = Vec::new();
+        for (file, (_, symbols)) in scan.files.iter().enumerate() {
+            for (index, definition) in symbols.definitions.iter().enumerate() {
+                let name = bare(&definition.name).to_lowercase();
+                if asked_words.iter().all(|word| name.contains(word.as_str())) {
+                    closest.push((name.chars().count(), file, index));
+                }
+            }
+        }
+        // The names with the least beside the words come first when there are too many to list.
+        let all = closest.len();
+        closest.sort();
+        closest.truncate(MAX_WORD_MATCHES);
+        if all > closest.len() {
+            notes.push(format!(
+                "{} more names hold these words and were not listed; add a word or narrow it with path or glob.",
+                all - closest.len()
+            ));
+        }
+        found = closest
+            .into_iter()
+            .map(|(_, file, index)| (Match::Words, file, index))
+            .collect();
+        found.sort_by_key(|&(_, file, index)| (file, index));
+    }
     let best = found.iter().map(|(how, ..)| *how).min();
     found.retain(|(how, ..)| Some(*how) == best);
-    let mut notes = Vec::new();
     match best {
+        Some(Match::Words) => notes.insert(
+            0,
+            format!(
+                "No definition is named `{}`; these names hold each of its words ({}).",
+                wanted.name,
+                asked_words.join(", ")
+            ),
+        ),
         Some(Match::Case) => notes.push(format!(
             "No definition is named exactly `{}`; these differ from it only in case.",
             wanted.name
@@ -283,6 +394,11 @@ pub(super) fn find_definitions(
             found = inside;
         }
     }
+    // A few matches come with their source, so the model need not ask for it in a second reply.
+    let with_source = found.len() <= SOURCE_DEFINITIONS;
+    let mut source_left = SOURCE_LINES;
+    let mut without_source = 0;
+    let mut sources: HashMap<usize, Option<Vec<String>>> = HashMap::new();
     let mut text = String::new();
     let mut last_file = None;
     for &(_, file, index) in found.iter().take(MAX_DEFINITIONS) {
@@ -303,6 +419,34 @@ pub(super) fn find_definitions(
             text.push_str(&format!(": {declared}"));
         }
         text.push('\n');
+        if !with_source {
+            continue;
+        }
+        let length = definition.end.saturating_sub(definition.start) + 1;
+        let lines = sources
+            .entry(file)
+            .or_insert_with(|| source_lines(path))
+            .as_ref()
+            .and_then(|lines| lines.get(definition.start.saturating_sub(1)..definition.end))
+            .filter(|_| length <= source_left);
+        match lines {
+            Some(lines) => {
+                source_left -= length;
+                for (offset, line) in lines.iter().enumerate() {
+                    text.push_str(&format!("{}: {line}\n", definition.start + offset));
+                }
+            }
+            None => without_source += 1,
+        }
+    }
+    if !found.is_empty() && !with_source {
+        notes.push(format!(
+            "The source is shown when at most {SOURCE_DEFINITIONS} definitions match; narrow it with path, glob or a qualified name, or read one with read_file (offset its first line, limit its line count)."
+        ));
+    } else if without_source > 0 {
+        notes.push(format!(
+            "The source of {without_source} of these is not shown: one result shows at most {SOURCE_LINES} lines of source. Read it with read_file (offset its first line, limit its line count); list_symbols shows what is inside it."
+        ));
     }
     let all_files = found
         .iter()
@@ -352,6 +496,21 @@ pub(super) fn find_definitions(
     Ok(result)
 }
 
+/// Every line of one file as `read_file` shows a line, read again for a result. `None` when the file
+/// can no longer be read as text.
+fn source_lines(path: &Path) -> Option<Vec<String>> {
+    let bytes = files::read_limited(path, symbols::MAX_PARSE_BYTES).ok()?;
+    let (text, _) = search_files::decode_text(bytes)?;
+    Some(
+        text.lines()
+            .map(|line| match line.char_indices().nth(MAX_SOURCE_LINE) {
+                Some((at, _)) => format!("{}…", &line[..at]),
+                None => line.to_owned(),
+            })
+            .collect(),
+    )
+}
+
 /// The lines asked for of one file, shortened, read again for a result.
 fn lines_of(path: &Path, wanted: &HashSet<usize>) -> HashMap<usize, String> {
     let Ok(bytes) = files::read_limited(path, symbols::MAX_PARSE_BYTES) else {
@@ -381,7 +540,7 @@ pub(super) fn find_references(
     path: &Path,
     args: &Value,
 ) -> Result<Value, String> {
-    let wanted = wanted(args)?;
+    let wanted = wanted(args, false)?;
     let limit = count_arg(args, "limit", DEFAULT_REFERENCES, MAX_REFERENCES)?;
     let offset = offset_arg(args)?;
     let scan = scan(context, roots, path, args, Some(&wanted.name))?;
@@ -861,21 +1020,46 @@ mod tests {
         assert_eq!(bare("Map<K, V>::get"), "get");
         assert_eq!(bare("a::Foo<b::T>"), "Foo");
         assert_eq!(bare("render"), "render");
-        let parsed = wanted(&json!({"name":"View.render"})).unwrap();
+        let parsed = wanted(&json!({"name":"View.render"}), false).unwrap();
         assert_eq!(
             (parsed.name.as_str(), parsed.qualifier.as_deref()),
             ("render", Some("View"))
         );
-        let parsed = wanted(&json!({"name":"a::b::C"})).unwrap();
+        let parsed = wanted(&json!({"name":"a::b::C"}), false).unwrap();
         assert_eq!(
             (parsed.name.as_str(), parsed.qualifier.as_deref()),
             ("C", Some("b"))
         );
-        let parsed = wanted(&json!({"name":"render"})).unwrap();
+        let parsed = wanted(&json!({"name":"render"}), true).unwrap();
         assert_eq!((parsed.name.as_str(), parsed.qualifier), ("render", None));
-        assert!(wanted(&json!({"name":"two words"})).is_err());
-        assert!(wanted(&json!({"name":"..."})).is_err());
-        assert!(wanted(&json!({})).is_err());
+        assert!(!parsed.spaced);
+        assert!(wanted(&json!({"name":"two words"}), false).is_err());
+        assert!(wanted(&json!({"name":"..."}), true).is_err());
+        assert!(wanted(&json!({}), true).is_err());
+        // Words are a name only where the tool looks for them, and only when they hold a word.
+        let spaced = wanted(&json!({"name":" two  words "}), true).unwrap();
+        assert!(spaced.spaced && spaced.qualifier.is_none());
+        assert_eq!(spaced.name, "two  words");
+        assert!(wanted(&json!({"name":". :"}), true).is_err());
+    }
+
+    #[test]
+    fn a_name_is_cut_into_the_words_someone_would_remember() {
+        let cut = |text: &str| words(text).join(" ");
+        assert_eq!(cut("UserDefined3DModels"), "user defined 3d models");
+        assert_eq!(
+            cut("test048UserDefined3DModels"),
+            "test 048user defined 3d models"
+        );
+        assert_eq!(cut("Models3DUserDefined"), "models 3d user defined");
+        assert_eq!(cut("HTTPServer"), "http server");
+        assert_eq!(cut("snake_case-name.part"), "snake case name part");
+        assert_eq!(cut("user  defined 3d"), "user defined 3d");
+        assert_eq!(cut("render"), "render");
+        // A word said twice is one word, and a single letter says too little beside a real word.
+        assert_eq!(cut("get a Get"), "get");
+        assert_eq!(cut("x"), "x");
+        assert_eq!(cut(" . "), "");
     }
 
     #[test]

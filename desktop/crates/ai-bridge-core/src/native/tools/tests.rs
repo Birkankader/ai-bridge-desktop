@@ -1202,9 +1202,13 @@ async fn project_symbol_tools_find_definitions_uses_and_the_core_files() {
             }
         }
     };
-    assert!(refused("find_definitions", json!({"name":"two words"}))
+    // Only `find_definitions` takes a name written as words.
+    assert!(refused("find_references", json!({"name":"two words"}))
         .await
         .contains("no spaces"));
+    assert!(refused("find_definitions", json!({"name":" . "}))
+        .await
+        .contains("name"));
     assert!(
         refused("find_references", json!({"name":"render","limit":0}))
             .await
@@ -1213,6 +1217,115 @@ async fn project_symbol_tools_find_definitions_uses_and_the_core_files() {
     assert!(refused("map_project", json!({"limit":500}))
         .await
         .contains("limit"));
+}
+
+#[tokio::test]
+async fn find_definitions_shows_the_source_of_a_few_matches_and_finds_a_name_by_its_words() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    std::fs::write(
+        root.path().join("BuiltInTests.java"),
+        "public class BuiltInTests {\n    void test048UserDefined3DModels() {\n        run();\n    }\n    void run() { }\n}\n",
+    )
+    .unwrap();
+
+    // One match comes with its source, numbered as read_file numbers lines.
+    let found = read(&ctx, "find_definitions", json!({"name":"run"})).await;
+    let content = found["content"].as_str().unwrap();
+    assert!(
+        content.contains(
+            "  5-5 method run in class BuiltInTests: void run() { }\n5:     void run() { }\n"
+        ),
+        "{content}"
+    );
+    assert!(found["notice"].is_null(), "{found}");
+
+    // A name written from memory: other words around it, another order, or words with spaces.
+    for name in [
+        "UserDefined3DModelTest",
+        "Models3DUserDefined",
+        "user defined 3d models",
+    ] {
+        let found = read(&ctx, "find_definitions", json!({"name":name})).await;
+        assert_eq!(found["symbolCount"], 1, "{name}: {found}");
+        let content = found["content"].as_str().unwrap();
+        assert!(
+            content.contains("2-4 method test048UserDefined3DModels in class BuiltInTests"),
+            "{name}: {content}"
+        );
+        assert!(
+            content.contains(
+                "\n2:     void test048UserDefined3DModels() {\n3:         run();\n4:     }\n"
+            ),
+            "{name}: {content}"
+        );
+        assert!(
+            found["notice"]
+                .as_str()
+                .unwrap()
+                .contains("hold each of its words"),
+            "{name}: {found}"
+        );
+    }
+    // A word no name holds finds nothing, and one word alone is not looked for a second time.
+    for name in ["UserDefined4DModels", "user defined 4d", "Missing"] {
+        let none = read(&ctx, "find_definitions", json!({"name":name})).await;
+        assert_eq!(none["symbolCount"], 0, "{name}: {none}");
+        assert!(
+            none["content"]
+                .as_str()
+                .unwrap()
+                .starts_with("No definition of"),
+            "{name}: {none}"
+        );
+    }
+
+    // More matches than a result shows the source of: the list alone, and how to see one.
+    for index in 0..6 {
+        std::fs::write(
+            root.path().join(format!("Same{index}.java")),
+            format!("class Same{index} {{\n    void same() {{ }}\n}}\n"),
+        )
+        .unwrap();
+    }
+    let many = read(&ctx, "find_definitions", json!({"name":"same"})).await;
+    assert_eq!(many["symbolCount"], 6, "{many}");
+    let content = many["content"].as_str().unwrap();
+    assert!(!content.contains("\n2: "), "{content}");
+    assert!(
+        many["notice"]
+            .as_str()
+            .unwrap()
+            .contains("at most 5 definitions match"),
+        "{many}"
+    );
+
+    // A definition longer than the lines one result spends is listed without its source, and the
+    // short one beside it still has it.
+    let body = (0..320)
+        .map(|index| format!("        step{index}();\n"))
+        .collect::<String>();
+    std::fs::write(
+        root.path().join("Long.java"),
+        format!("class Long {{\n    void lengthy() {{\n{body}    }}\n}}\nclass Short {{\n    void lengthy() {{ }}\n}}\n"),
+    )
+    .unwrap();
+    let long = read(&ctx, "find_definitions", json!({"name":"lengthy"})).await;
+    assert_eq!(long["symbolCount"], 2, "{long}");
+    let content = long["content"].as_str().unwrap();
+    assert!(!content.contains("step0();"), "{content}");
+    assert!(
+        content.contains("326:     void lengthy() { }\n"),
+        "{content}"
+    );
+    assert!(
+        long["notice"]
+            .as_str()
+            .unwrap()
+            .contains("The source of 1 of these is not shown"),
+        "{long}"
+    );
 }
 
 #[tokio::test]
