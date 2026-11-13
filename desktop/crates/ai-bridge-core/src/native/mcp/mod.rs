@@ -133,12 +133,14 @@ fn toolset_id(definitions: &[Value], mcp: &Value, resources: &Value) -> String {
     hash(&body)
 }
 /// What one turn's built-in tool list contains: plan mode, whether the user's setting has web
-/// search on, and whether this run is a delegated child. Named fields so a caller cannot silently
-/// swap two booleans.
+/// search on, whether the chat's provider profile names an embedding model, and whether this run is
+/// a delegated child. Named fields so a caller cannot silently swap two booleans.
 #[derive(Clone, Copy)]
 pub struct ToolsetScope {
     pub plan: bool,
     pub web_search: bool,
+    /// `search_code` is offered: the profile has an embedding model and the chat has a project.
+    pub code_search: bool,
     pub delegated: bool,
     /// The global `commandSandbox` setting: the command tools' texts say what they reach.
     pub command_sandbox: bool,
@@ -172,12 +174,16 @@ impl ToolsetSnapshot {
         let ToolsetScope {
             plan,
             web_search,
+            code_search,
             delegated,
             command_sandbox,
         } = scope;
         let mut definitions = ToolExecutor::definitions_for(command_sandbox);
         if !web_search {
             definitions.retain(|d| d["function"]["name"] != "web_search");
+        }
+        if !code_search {
+            definitions.retain(|d| d["function"]["name"] != "search_code");
         }
         // A delegated child never reads the web: its card is about the worktree it was given, and
         // the network reach belongs to the root conversation that approved it. Nor does it ask for a
@@ -211,6 +217,7 @@ impl ToolsetSnapshot {
                             | "find_definitions"
                             | "find_references"
                             | "map_project"
+                            | "search_code"
                             | "web_fetch"
                             | "web_search"
                             | "ask_user"
@@ -294,6 +301,7 @@ pub fn recorded(records: &[Value]) -> Result<RecordedToolset, String> {
     let s = ToolsetSnapshot::builtins(ToolsetScope {
         plan: false,
         web_search: false,
+        code_search: false,
         delegated: false,
         command_sandbox: true,
     });

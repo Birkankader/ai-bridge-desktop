@@ -629,6 +629,7 @@ fn only_a_tool_that_leaves_the_files_alone_runs_before_the_opening_snapshot() {
         "list_files",
         "read_file",
         "search_files",
+        "search_code",
         "list_symbols",
         "find_definitions",
         "find_references",

@@ -13,6 +13,7 @@ import { NativeReasoningEffortRow } from '../Model/NativeReasoningEffortRow';
 import { NativeHeadersRow } from '../Model/NativeHeadersRow';
 import { NativeExtraBodyRow } from '../Model/NativeExtraBodyRow';
 import { NativeSideModelRow } from '../Model/NativeSideModelRow';
+import { NativeEmbeddingModelRow } from '../Model/NativeEmbeddingModelRow';
 import { NativeSummaryModelRow } from '../Model/NativeSummaryModelRow';
 import { NativePromptCacheKeyRow } from '../Model/NativePromptCacheKeyRow';
 
@@ -313,6 +314,33 @@ describe('native provider settings IPC', () => {
     fireEvent.click(screen.getByRole('button', { name: /Refresh/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'cheap-model' }));
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { sideModel: 'cheap-model' }));
+  });
+
+  it('saves and clears the embedding model, and lists and deletes the search indexes', async () => {
+    let indexes = { indexes: [{ id: 'a1', name: 'acme-j', model: 'Qwen3-Embedding-8B', paths: ['D:/acme-j'],
+      updatedAt: '2026-11-13T10:00:00Z', pieces: 4200, bytes: 5 * 1024 * 1024 }], bytes: 5 * 1024 * 1024 };
+    send.mockImplementation(async (type: string) => {
+      if (type === MessageType.GET_NATIVE_MODELS) return { models: ['Qwen3-Embedding-8B'], source: 'gateway' };
+      if (type === MessageType.GET_CODE_INDEXES) return indexes;
+      if (type === MessageType.DELETE_CODE_INDEXES) { indexes = { indexes: [], bytes: 0 }; return indexes; }
+      return { ...profile, id: 'default', embeddingModel: 'old-embedding' };
+    });
+    const client = createTestQueryClient();
+    render(<NativeEmbeddingModelRow />, { wrapper: makeQueryWrapper(client) });
+    const input = screen.getByLabelText('Embedding model');
+    await waitFor(() => expect(input).toHaveValue('old-embedding'));
+    fireEvent.change(input, { target: { value: ' ' } });
+    fireEvent.blur(input);
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { embeddingModel: null }));
+    fireEvent.click(screen.getByRole('button', { name: /Refresh/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Qwen3-Embedding-8B' }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_PROVIDER, { embeddingModel: 'Qwen3-Embedding-8B' }));
+    // What the indexes hold on this computer, and the one button that removes them.
+    expect(await screen.findByText(/Search indexes on this computer: 1, 5/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete indexes' }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.DELETE_CODE_INDEXES));
+    await waitFor(() => expect(screen.queryByText(/Search indexes on this computer/)).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Delete indexes' })).not.toBeInTheDocument();
   });
 
   it('offers summaries by the side model only when a side model is set', async () => {

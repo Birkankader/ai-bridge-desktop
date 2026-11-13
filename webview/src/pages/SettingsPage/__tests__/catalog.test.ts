@@ -93,7 +93,7 @@ describe('settings catalog', () => {
     expect(ofAgent('native')).toEqual([
       'native-profiles',
       'native-preset', 'native-protocol', 'native-endpoint', 'native-api-key', 'native-sign-in', 'native-model', 'native-test',
-      'native-side-model', 'native-summary-model',
+      'native-side-model', 'native-summary-model', 'native-embedding-model',
       'native-context-window', 'native-image-input', 'native-reasoning-effort',
       'native-command-env', 'native-system-prompt', 'native-child-concurrency',
       'native-headers', 'native-extra-body', 'native-prompt-cache-key',
@@ -124,7 +124,7 @@ describe('settings catalog', () => {
       .filter((entry) => entry.kind === 'row' && entry.group === 'native.connectionTitle');
     expect(connection.map((entry) => entry.id)).toEqual([
       'native-preset', 'native-protocol', 'native-endpoint', 'native-api-key', 'native-sign-in', 'native-model', 'native-test',
-      'native-side-model', 'native-summary-model',
+      'native-side-model', 'native-summary-model', 'native-embedding-model',
     ]);
     expect(connection.filter((entry) => entry.groupTitle)).toHaveLength(1);
     expect(connection.filter((entry) => entry.groupTitle)[0].groupTitle).toBe(NativeConnectionTitle);

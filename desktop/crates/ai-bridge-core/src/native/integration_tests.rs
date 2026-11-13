@@ -7,6 +7,8 @@ mod anthropic_tests;
 mod cache_tests;
 #[path = "mcp/code_mode_tests.rs"]
 mod code_mode_tests;
+#[path = "code_search_tests.rs"]
+mod code_search_tests;
 #[path = "computer_use_tests.rs"]
 mod computer_use_tests;
 #[path = "delegation_tests.rs"]

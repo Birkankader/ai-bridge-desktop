@@ -223,6 +223,7 @@ async fn the_tool_is_always_offered_and_a_child_never_has_it() {
         ToolsetSnapshot::builtins(ToolsetScope {
             plan: false,
             web_search: false,
+            code_search: false,
             delegated,
             command_sandbox: true,
         })

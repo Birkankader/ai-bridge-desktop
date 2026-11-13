@@ -23,7 +23,7 @@ const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(10);
 /// The secret-store target of one profile's key: app-owned, never a path.
 const CREDENTIAL_PREFIX: &str = "ai-bridge/native-provider/";
 /// The fields a patch may set on one profile. Anything else is ignored, never deleted.
-const FIELDS: [&str; 18] = [
+const FIELDS: [&str; 19] = [
     "name",
     "protocol",
     "endpoint",
@@ -41,16 +41,18 @@ const FIELDS: [&str; 18] = [
     "sideModel",
     "summariesUseSideModel",
     "promptCacheKey",
+    "embeddingModel",
     "oauth",
 ];
 /// Fields whose null means "not set": the file simply does not hold them then.
-const CLEARABLE_FIELDS: [&str; 6] = [
+const CLEARABLE_FIELDS: [&str; 7] = [
     "reasoningEffort",
     "headers",
     "extraBody",
     "sideModel",
     "summariesUseSideModel",
     "promptCacheKey",
+    "embeddingModel",
 ];
 /// A save that touches one of these may change what the gateway answers, so its list is asked again.
 const DISCOVERY_FIELDS: [&str; 7] = [
@@ -298,7 +300,7 @@ fn effective_window(profile: &Value, known: &ModelCapabilities) -> Option<(i64, 
 
 /// The gateway's own words about a failed listing: one line, bounded, and never the key. An HTML
 /// error page says nothing a user can act on.
-fn gateway_words(body: &[u8], api_key: &str) -> Option<String> {
+pub(crate) fn gateway_words(body: &[u8], api_key: &str) -> Option<String> {
     let text = String::from_utf8_lossy(body);
     let parsed = serde_json::from_str::<Value>(&text).ok();
     let message = parsed
@@ -324,7 +326,7 @@ fn gateway_words(body: &[u8], api_key: &str) -> Option<String> {
     Some(line.chars().take(MAX_GATEWAY_WORDS).collect())
 }
 
-/// `reasoningEffort`, `headers`, `extraBody`, `sideModel` and the switches. A hand-edited file that fails
+/// `reasoningEffort`, `headers`, `extraBody`, `sideModel`, `embeddingModel` and the switches. A hand-edited file that fails
 /// here is repaired from the same fields, since a patch is applied before the profile is checked.
 fn validate_request_options(profile: &Value) -> Result<(), String> {
     let set = |field: &str| profile.get(field).filter(|value| !value.is_null());
@@ -390,6 +392,17 @@ fn validate_request_options(profile: &Value) -> Result<(), String> {
         {
             return Err(
                 "Enter the provider's exact model ID for the side model, or clear it.".into(),
+            );
+        }
+    }
+    // The model `search_code` indexes a project with. Unset means the tool is not offered.
+    if let Some(embedding) = set("embeddingModel") {
+        if !embedding
+            .as_str()
+            .is_some_and(|model| !model.trim().is_empty() && model.len() <= 256)
+        {
+            return Err(
+                "Enter the provider's exact model ID for the embedding model, or clear it.".into(),
             );
         }
     }
@@ -1545,6 +1558,36 @@ mod tests {
             .unwrap();
         assert!(ignored.get("cacheMarkers").is_none());
         assert!(ignored.get("replayReasoning").is_none());
+    }
+
+    #[test]
+    fn an_embedding_model_is_saved_copied_and_cleared_and_a_new_profile_has_none() {
+        let d = tempfile::tempdir().unwrap();
+        let c = config_with_dir(&d);
+        assert!(c.get().unwrap().get("embeddingModel").is_none());
+        let saved = c
+            .update(&json!({"embeddingModel":"Qwen3-Embedding-8B"}))
+            .unwrap();
+        assert_eq!(saved["embeddingModel"], "Qwen3-Embedding-8B");
+        assert_eq!(saved["profiles"][0]["embeddingModel"], "Qwen3-Embedding-8B");
+        let copied = c.create("Copy", Some(LEGACY_ID)).unwrap();
+        let copy = copied["profiles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|profile| profile["name"] == "Copy")
+            .unwrap();
+        assert_eq!(copy["embeddingModel"], "Qwen3-Embedding-8B");
+        for refused in [
+            json!({"embeddingModel":"  "}),
+            json!({"embeddingModel":3}),
+            json!({"embeddingModel":"x".repeat(257)}),
+        ] {
+            assert!(c.update(&refused).is_err(), "{refused}");
+        }
+        let cleared = c.update(&json!({"embeddingModel":null})).unwrap();
+        assert!(cleared.get("embeddingModel").is_none());
+        assert!(cleared["profiles"][0].get("embeddingModel").is_none());
     }
 
     #[test]

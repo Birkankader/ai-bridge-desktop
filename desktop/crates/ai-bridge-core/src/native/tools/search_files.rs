@@ -448,7 +448,25 @@ pub(super) fn walk(
     glob: Option<&GlobMatcher>,
     threads: usize,
 ) -> Result<(Vec<PathBuf>, bool), String> {
-    context.check_cancelled()?;
+    walk_until(&context.cancelled, roots, base, glob, threads)
+}
+
+/// [`walk`] for work that belongs to no tool call: it ends when `cancelled` is set.
+pub(super) fn walk_until(
+    cancelled: &AtomicBool,
+    roots: &[PathBuf],
+    base: &Path,
+    glob: Option<&GlobMatcher>,
+    threads: usize,
+) -> Result<(Vec<PathBuf>, bool), String> {
+    let check_cancelled = || {
+        if cancelled.load(Ordering::SeqCst) {
+            Err("Tool cancelled".to_string())
+        } else {
+            Ok(())
+        }
+    };
+    check_cancelled()?;
     paths::revalidate(roots, base, false)?;
     let mut builder = ignore::WalkBuilder::new(base);
     builder
@@ -472,7 +490,6 @@ pub(super) fn walk(
     let visited = AtomicUsize::new(0);
     let limited = AtomicBool::new(false);
     let found = Mutex::new(Vec::new());
-    let cancelled = &context.cancelled;
     builder.build_parallel().run(|| {
         Box::new(|item| {
             use ignore::WalkState;
@@ -510,7 +527,7 @@ pub(super) fn walk(
             WalkState::Continue
         })
     });
-    context.check_cancelled()?;
+    check_cancelled()?;
     let mut found = found.into_inner().unwrap_or_else(PoisonError::into_inner);
     found.sort();
     Ok((found, limited.load(Ordering::SeqCst)))

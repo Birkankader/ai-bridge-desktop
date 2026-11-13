@@ -919,10 +919,11 @@ pub(crate) async fn take(
 /// The tools that leave the folders as they are. A turn runs these while its opening snapshot is
 /// still being taken; any other tool waits for it first, an MCP tool and a delegated task included,
 /// because what they change is what the snapshot is for.
-const LEAVES_FILES: [&str; 17] = [
+const LEAVES_FILES: [&str; 18] = [
     "list_files",
     "read_file",
     "search_files",
+    "search_code",
     "list_symbols",
     "find_definitions",
     "find_references",

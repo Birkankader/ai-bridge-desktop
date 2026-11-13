@@ -105,7 +105,7 @@ struct Wanted {
 /// punctuation, at a capital after a small letter, at the end of a run of capitals and at a digit
 /// after a letter (`UserDefined3DModels` is user, defined, 3d, models). A one-letter word says too
 /// little and is left out unless nothing else is there.
-fn words(text: &str) -> Vec<String> {
+pub(super) fn words(text: &str) -> Vec<String> {
     let characters = text.chars().collect::<Vec<_>>();
     let mut words: Vec<String> = Vec::new();
     let mut current = String::new();

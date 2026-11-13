@@ -1091,6 +1091,8 @@ pub struct NativeRuntime {
     pub plugins: plugins::Plugins,
     pub system_prompt: system_prompt::SystemPrompt,
     pub web_search: web_search::WebSearch,
+    /// The indexes `search_code` reads, one a project, shared by every chat of the process.
+    pub code_index: Arc<tools::code_search::CodeIndex>,
     pub formatter: formatter::Formatter,
     pub teams: teams::Teams,
     pub memory: memory::Memory,
@@ -1226,6 +1228,7 @@ impl NativeRuntime {
             plugins: plugins::Plugins::at(&paths.data_dir()),
             system_prompt: system_prompt::SystemPrompt::new(paths),
             web_search: web_search::WebSearch::new(paths),
+            code_index: Arc::new(tools::code_search::CodeIndex::new(&paths.data_dir())),
             formatter: formatter::Formatter::new(paths),
             teams: teams::Teams::new(paths),
             memory: memory::Memory::new(paths),
@@ -2512,6 +2515,25 @@ impl NativeRuntime {
                 &turn.working_dir,
                 &self.chat_dir.to_string_lossy(),
             );
+        // `search_code`, when the chat's provider profile names an embedding model and the chat has a
+        // project. A child reads the vectors of the folder its work tree was copied from. The index is
+        // brought up to date beside the turn, so the first search finds most of it there; a child's
+        // work tree is read only when the child searches.
+        let code_search = (!folderless)
+            .then(|| tools::code_search::Embedder::for_profile(profile))
+            .flatten()
+            .map(|embedder| tools::code_search::Search {
+                index: Arc::clone(&self.code_index),
+                embedder: Arc::new(embedder),
+                source: run
+                    .child
+                    .as_ref()
+                    .and_then(|(_, child)| child.worktree.as_ref())
+                    .map(|worktree| PathBuf::from(&worktree.source_cwd)),
+            });
+        if let Some(search) = code_search.as_ref().filter(|_| run.child.is_none()) {
+            self.code_index.warm(search, &turn.roots);
+        }
         // Which memory this turn reads and writes: the folders of its environment, each by its own
         // identity. A delegated child reads its parent's folders, never the worktree it runs in. A
         // console run has no memory.
@@ -2547,6 +2569,7 @@ impl NativeRuntime {
                 mcp::ToolsetScope {
                     plan: plan_mode,
                     web_search: run.child.is_none() && web_search_on,
+                    code_search: code_search.is_some(),
                     delegated: run.child.is_some(),
                     command_sandbox,
                 },
@@ -3736,6 +3759,7 @@ impl NativeRuntime {
                     checkpoint: None,
                     processes: Some(Arc::clone(&self.processes)),
                     web_search: self.web_search.search(),
+                    code_search: code_search.clone(),
                     journal_emitter: {
                         let runtime = Arc::clone(self);
                         let journal = Arc::clone(journal);

@@ -698,6 +698,7 @@ async fn a_child_keeps_the_tool_list_its_allow_list_narrows() {
             crate::native::mcp::ToolsetScope {
                 plan: false,
                 web_search: false,
+                code_search: false,
                 delegated: true,
                 command_sandbox: true,
             },

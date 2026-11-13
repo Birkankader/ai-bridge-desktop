@@ -795,6 +795,24 @@ pub(super) async fn get_usage(ctx: Ctx, request: Envelope) -> HandlerResult {
     answer(&ctx, &request, result);
     Ok(())
 }
+/// The indexes `search_code` keeps, for the embedding model's row in Settings.
+pub(super) async fn get_code_indexes(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let index = ctx.services.native.code_index.clone();
+    let listed = tokio::task::spawn_blocking(move || index.list())
+        .await
+        .map_err(|error| crate::HandlerError(error.to_string()))?;
+    answer(&ctx, &request, Ok(listed));
+    Ok(())
+}
+/// Removes every index and answers the list that is left. A chat's next search makes its own again.
+pub(super) async fn delete_code_indexes(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let index = ctx.services.native.code_index.clone();
+    let result = tokio::task::spawn_blocking(move || index.delete_all().map(|()| index.list()))
+        .await
+        .map_err(|error| crate::HandlerError(error.to_string()))?;
+    answer(&ctx, &request, result);
+    Ok(())
+}
 /// What the built-in agent is doing, for the monitor page: read-only and from what the core holds.
 pub(super) async fn get_monitor(ctx: Ctx, request: Envelope) -> HandlerResult {
     let native = ctx.services.native.clone();

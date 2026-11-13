@@ -723,8 +723,8 @@ impl Agents {
 fn builtin_group(name: &str) -> &'static str {
     match name {
         "list_files" | "read_file" | "read_skill" => "read",
-        "search_files" | "list_symbols" | "find_definitions" | "find_references"
-        | "map_project" => "search",
+        "search_files" | "search_code" | "list_symbols" | "find_definitions"
+        | "find_references" | "map_project" => "search",
         "edit_file" | "write_file" | "apply_patch" => "edit",
         "run_command"
         | "start_process"

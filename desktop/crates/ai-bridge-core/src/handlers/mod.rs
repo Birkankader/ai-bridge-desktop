@@ -171,6 +171,11 @@ pub fn register_all(router: &mut Router) {
         .register(MessageType::CREATE_NATIVE_PROFILE, native::create_profile)
         .register(MessageType::DELETE_NATIVE_PROFILE, native::delete_profile)
         .register(MessageType::GET_NATIVE_MODELS, native::get_models)
+        .register(MessageType::GET_CODE_INDEXES, native::get_code_indexes)
+        .register(
+            MessageType::DELETE_CODE_INDEXES,
+            native::delete_code_indexes,
+        )
         .register(MessageType::SET_NATIVE_MODEL, native::set_chat_model)
         .register(MessageType::GET_NATIVE_COMMANDS, native::get_commands)
         .register(

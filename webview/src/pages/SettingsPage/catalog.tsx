@@ -17,6 +17,7 @@ import { NativeCommandEnvRow } from './Model/NativeCommandEnvRow';
 import { NativeReasoningEffortRow } from './Model/NativeReasoningEffortRow';
 import { NativeHeadersRow } from './Model/NativeHeadersRow';
 import { NativeExtraBodyRow } from './Model/NativeExtraBodyRow';
+import { NativeEmbeddingModelRow } from './Model/NativeEmbeddingModelRow';
 import { NativeSideModelRow } from './Model/NativeSideModelRow';
 import { NativeSummaryModelRow } from './Model/NativeSummaryModelRow';
 import { NativePromptCacheKeyRow } from './Model/NativePromptCacheKeyRow';
@@ -208,6 +209,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'native-summary-model', category: 'model', agent: 'native', kind: 'row', component: NativeSummaryModelRow,
     group: 'native.connectionTitle', label: 'native.summariesUseSideModel', description: 'native.summariesUseSideModelDescription',
     keywords: 'native side model yan model summary özet compaction sıkıştırma cheap ucuz summariesUseSideModel' },
+  { id: 'native-embedding-model', category: 'model', agent: 'native', kind: 'row', component: NativeEmbeddingModelRow,
+    group: 'native.connectionTitle', label: 'native.embeddingModel', description: 'native.embeddingModelDescription',
+    keywords: 'native embedding vektör vector semantic anlamsal search_code code index dizin embeddingModel' },
   { id: 'native-context-window', category: 'model', agent: 'native', kind: 'row', component: NativeContextWindowRow,
     group: 'native.capabilitiesTitle', label: 'native.contextWindow', description: 'native.contextWindowDescription',
     keywords: 'native context bağlam window pencere token kapasite capacity limit' },

@@ -20,12 +20,14 @@ use super::tools::{PreparedTool, ToolContext, ToolExecutor};
 use serde_json::Value;
 use std::collections::HashMap;
 
-/// The tools whose whole result is one read on a blocking thread (`ToolExecutor::prepare`). The Git
-/// reads start a process each and stay one at a time.
-const READS: [&str; 7] = [
+/// The tools whose whole result is one read (`ToolExecutor::prepare`): of files on a blocking
+/// thread, and for `search_code` of the project's index. The Git reads start a process each and
+/// stay one at a time.
+const READS: [&str; 8] = [
     "list_files",
     "read_file",
     "search_files",
+    "search_code",
     "list_symbols",
     "find_definitions",
     "find_references",

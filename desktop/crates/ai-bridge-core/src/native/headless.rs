@@ -21,7 +21,7 @@ const CLAUDE_NAMES: &[(&str, &[&str])] = &[
     ("Write", &["write_file"]),
     ("Edit", &["edit_file", "apply_patch"]),
     ("MultiEdit", &["edit_file", "apply_patch"]),
-    ("Grep", &["search_files"]),
+    ("Grep", &["search_files", "search_code"]),
     ("Glob", &["list_files"]),
     ("LS", &["list_files"]),
     ("WebFetch", &["web_fetch"]),
@@ -686,6 +686,7 @@ mod tests {
         let mut snapshot = mcp::ToolsetSnapshot::builtins(mcp::ToolsetScope {
             plan: false,
             web_search: false,
+            code_search: false,
             delegated: false,
             command_sandbox: true,
         });

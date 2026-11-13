@@ -23,6 +23,7 @@ export type NativeProviderPatch =
     sideModel?: string | null;
     summariesUseSideModel?: boolean | null;
     promptCacheKey?: boolean | null;
+    embeddingModel?: string | null;
   };
 
 export function useNativeProvider() {

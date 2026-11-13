@@ -948,6 +948,10 @@ export enum MessageType {
   DELETE_NATIVE_PROFILE = 'DELETE_NATIVE_PROFILE',
   /** Inbound webview→core: list one profile's models from its documented list endpoint, cached in memory. */
   GET_NATIVE_MODELS = 'GET_NATIVE_MODELS',
+  /** Inbound webview→core: list the indexes the built-in agent's `search_code` keeps under `~/.ai-bridge/code-index`, with their size. */
+  GET_CODE_INDEXES = 'GET_CODE_INDEXES',
+  /** Inbound webview→core: delete every `search_code` index; a chat's next search makes its project's again. Answers the list, now empty. */
+  DELETE_CODE_INDEXES = 'DELETE_CODE_INDEXES',
   /** Inbound webview→core: switch this chat's profile and model from its next request, journaled when it has a transcript. */
   SET_NATIVE_MODEL = 'SET_NATIVE_MODEL',
   /** Inbound webview→core: list the user's own Markdown commands from `~/.ai-bridge/commands`; never reads a project. */

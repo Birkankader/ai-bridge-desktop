@@ -1,6 +1,7 @@
 //! Native coding tools. Preparing an action never mutates a workspace or starts a process.
 //! The engine journals the intent and obtains approval for this exact action before execution.
 
+pub(crate) mod code_search;
 pub(crate) mod command;
 pub(crate) mod edit_lock;
 pub(crate) mod files;
@@ -69,6 +70,9 @@ pub struct ToolContext {
     /// not in the request and cannot run. The endpoints live here so a test points them at a
     /// local listener; production always uses the fixed https addresses in the core.
     pub web_search: Option<super::web_search::Search>,
+    /// The project's index and the embedder of the chat's provider profile, for `search_code`.
+    /// `None` is off: the profile names no embedding model, or the chat has no project.
+    pub code_search: Option<code_search::Search>,
     /// A `PreToolUse` hook asked for this call's approval, so its card must be shown even when a
     /// session grant or a command-prefix rule would have skipped it.
     pub force_card: bool,
@@ -234,6 +238,7 @@ impl ToolExecutor {
             ("list_files", "List a workspace directory. Honours .gitignore, .ignore and global excludes. Symlinks and reparse points are not traversed. glob filters with ** patterns; depth limits recursion (1–64).", json!({"path":{"type":"string"},"recursive":{"type":"boolean"},"glob":{"type":"string"},"depth":{"type":"integer","minimum":1,"maximum":64}}), vec![]),
             ("read_file", "Read a workspace text file of any size as numbered lines, `12: text`; the number and `: ` are not part of the file. offset is the line to start at (1 is the first) and limit the number of lines (default 2000); a page also stops at 32 KiB, and when it stops the result says the offset to read on from. A saved tool output (an outputPath) is paged by bytes instead: pass its nextOffset as offset. A PDF reads as its text, each page under a `--- Page n of N ---` line and paged by line the same way; a scanned page has no text. A DOCX, XLSX, ODT or ODS reads as its text too, paged by line the same way: paragraphs and tables in order, a workbook sheet by sheet under a `## Sheet: name` line, with the format and the sheets named in the result. A document is recognised by its content, not its name, and a password-protected one cannot be read. A file whose name marks it as secret (.env, key files, credentials) asks for approval first.", json!({"path":{"type":"string"},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1}}), vec!["path"]),
             ("search_files", "Search workspace text files with a regular expression (Rust regex syntax, as in ripgrep): `a|b` finds either. When regex is not set, a line holding the query as exact text matches too, so `arr[0]` or `$x` still find themselves; set regex to false for exact text only, or true for the expression alone. Honours .gitignore, .ignore and global excludes. glob filters files (`*.java`). output_mode is content (matching lines grouped by file with line numbers, the default), files_with_matches (only the paths) or count (matching lines per file). context_lines adds surrounding lines to content (0–10). limit is how many matches, or files, one page shows (1–500, default 500) and offset skips that many; a full page names the offset of the next one. Binary files, files over 2 MiB and secret files are not searched, and the result says when any were skipped.", json!({"path":{"type":"string"},"query":{"type":"string"},"glob":{"type":"string"},"regex":{"type":"boolean"},"case_insensitive":{"type":"boolean"},"output_mode":{"type":"string","enum":["content","files_with_matches","count"]},"context_lines":{"type":"integer","minimum":0,"maximum":10},"limit":{"type":"integer","minimum":1,"maximum":500},"offset":{"type":"integer","minimum":0}}), vec!["query"]),
+            ("search_code", "Find code by what it does, in your own words, when you do not know what it is called: `where are user defined 3D models loaded from disk`, `retry of a failed upload`. The project's source files are indexed by meaning with the provider's embedding model, and the pieces most like the question come back with their file, their lines, the definitions they are in and, for the first few, their source as numbered lines like read_file's. Write a question or a description, not single keywords; for a name you know use find_definitions, and for exact text search_files. path narrows it to a folder or a file and glob to files (`*.java`); limit is how many pieces it lists (1–30, default 8). A match is a likeness, not a proof: read the code before you rely on it. While a project's index is still being built the result says so and may miss files.", json!({"query":{"type":"string","minLength":1,"maxLength":1000},"path":{"type":"string"},"glob":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":30}}), vec!["query"]),
             ("list_symbols", "List the definitions in one source file (classes, interfaces, enums, functions, methods, constructors, types and the like) nested as in the file, each with its first and last line and the line that declares it. Read one with read_file: offset its first line, limit its line count. Reads Java, Rust, Python, JavaScript, TypeScript, TSX, Go, C, C++ and C# files, a .h header as C++. name keeps the definitions whose name contains it, ignoring case, with the definitions around them.", json!({"path":{"type":"string"},"name":{"type":"string","minLength":1}}), vec!["path"]),
             ("find_definitions", "Find where a name is defined across the project's source files: each class, function, method or other definition of that name with its file, first and last line, what it is inside and the line that declares it, and how many places use the name. When at most five match, their source follows each one as numbered lines like read_file's (300 lines in all), so a short definition needs no read_file after it. name is one symbol name; View.render or View::render keeps the definitions inside View. When you are not sure of the exact name, write what you remember or its words (`user defined 3d model`): the names holding every word are listed. path narrows it to a folder or a file and glob to files (`*.java`). Names are matched by text, not by type; when no definition has the exact name, ones that differ only in case are listed, then names containing it, then names holding each of its words. Reads the languages list_symbols reads.", json!({"name":{"type":"string","minLength":1},"path":{"type":"string"},"glob":{"type":"string"}}), vec!["name"]),
             ("find_references", "Find where a name is used across the project's source files: calls, `new`, type and Rust macro uses, grouped by file, each with its line, the definition it is in and the line's text, after the places that define the name. Uses are matched by name alone, so a different symbol with the same name is listed too. path narrows it to a folder or a file and glob to files (`*.java`). limit is how many uses one page lists (1–500, default 100) and offset skips that many; a page that is not the last names the offset of the next one. Reads the languages list_symbols reads.", json!({"name":{"type":"string","minLength":1},"path":{"type":"string"},"glob":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":500},"offset":{"type":"integer","minimum":0}}), vec!["name"]),
@@ -289,6 +294,7 @@ impl ToolExecutor {
                 "limit",
                 "offset",
             ],
+            "search_code" => &["query", "path", "glob", "limit"],
             "list_symbols" => &["path", "name"],
             "find_definitions" => &["name", "path", "glob"],
             "find_references" => &["name", "path", "glob", "limit", "offset"],
@@ -412,6 +418,16 @@ impl ToolExecutor {
                 .await
                 .map_err(|e| e.to_string())?
                 .map(PreparedTool::ReadOnly);
+            }
+            // Reads the project's index and asks the chat's own provider for one vector: nothing in
+            // the workspace changes, so plan mode has it too.
+            "search_code" => {
+                let search = context.code_search.as_ref().ok_or(
+                    "search_code is off: this chat's provider profile names no embedding model.",
+                )?;
+                return code_search::run(context, search, &roots, args)
+                    .await
+                    .map(PreparedTool::ReadOnly);
             }
             _ if context.plan_mode && !matches!(name, "web_fetch" | "web_search") => {
                 return Err("Plan mode permits read-only tools only".into())
@@ -738,6 +754,12 @@ fn content_text(text: &str, rest: &mut serde_json::Map<String, Value>, parts: &m
             "fileCount",
             "sourceFiles",
         ] {
+            rest.remove(key);
+        }
+    }
+    // A search by meaning says in its text what these say.
+    if rest.contains_key("resultCount") {
+        for key in ["resultCount", "indexedFiles", "sourceFiles", "indexing"] {
             rest.remove(key);
         }
     }

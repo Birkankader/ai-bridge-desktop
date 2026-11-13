@@ -481,6 +481,22 @@ export function describeNativeToolStep(options: DescribeNativeStepOptions): Step
         result,
       });
     }
+    case 'search_code': {
+      // A search by meaning: "Searched <the question>", where, and how many pieces it listed.
+      let result = outcome();
+      if (status === 'success') {
+        const count = numberOf(field(tool.result, 'resultCount')) ?? 0;
+        result = { kind: 'text', key: 'results', values: { count } };
+      }
+      const where = typeof args.path === 'string' && args.path ? projectRelativePath(args.path, workingDirectory) : '';
+      return base({
+        icon: 'search',
+        sentence: sentence('grep'),
+        target: str(args.query),
+        detail: typeof args.glob === 'string' ? args.glob : where,
+        result,
+      });
+    }
     case 'list_symbols': {
       // One file's outline: "Listed src/Map3D.java", the name it was narrowed to and its count.
       let result = outcome();

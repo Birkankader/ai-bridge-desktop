@@ -209,6 +209,8 @@ export interface NativeProviderProfile {
   sideModel?: string;
   /** Summaries go to the side model too. */
   summariesUseSideModel?: boolean;
+  /** The model `search_code` indexes a project with; absent means the tool is not offered. */
+  embeddingModel?: string;
   /** False turns off the per-chat `prompt_cache_key` and session headers. Absent means on. */
   promptCacheKey?: boolean;
   /** The window this profile's model uses, and where it comes from. Absent means unknown. */
@@ -235,6 +237,20 @@ export interface NativeModelList {
   models: string[];
   source?: 'gateway' | 'default';
   error?: string;
+}
+
+/** `GET_CODE_INDEXES`: the `search_code` indexes on this computer, one a project, and their bytes in all. */
+export interface CodeIndexList {
+  indexes: Array<{
+    id: string;
+    name: string;
+    model: string;
+    paths: string[];
+    updatedAt: string;
+    pieces: number;
+    bytes: number;
+  }>;
+  bytes: number;
 }
 
 /**

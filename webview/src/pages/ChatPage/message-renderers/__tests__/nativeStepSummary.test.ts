@@ -51,6 +51,18 @@ describe('native steps speak human', () => {
       detail: 'src',
       result: { kind: 'text', key: 'results', values: { count: 2 } },
     });
+    // A search by meaning names the question, where, and how many pieces it listed.
+    const meaning = describeNativeToolStep({
+      tool: native('search_code', { query: 'where tiles are evicted', path: `${PROJECT}/src` }, { result: { content: '', resultCount: 8, indexing: false } }),
+      workingDirectory: PROJECT,
+    });
+    expect(meaning).toMatchObject({
+      icon: 'search',
+      sentence: 'grep',
+      target: 'where tiles are evicted',
+      detail: 'src',
+      result: { kind: 'text', key: 'results', values: { count: 8 } },
+    });
     const uses = describeNativeToolStep({
       tool: native('find_references', { name: 'render', glob: '*.java' }, { result: { content: '', referenceCount: 9 } }),
       workingDirectory: PROJECT,

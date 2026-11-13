@@ -77,7 +77,7 @@ fn bucket(path: &Path) -> String {
 /// `Ok(None)` while another handle holds it. On Windows a handle that shares nothing is the lock: a
 /// second open, from any process, fails with a sharing violation until it is closed.
 #[cfg(windows)]
-fn try_lock(path: &Path) -> std::io::Result<Option<File>> {
+pub(crate) fn try_lock(path: &Path) -> std::io::Result<Option<File>> {
     use std::os::windows::fs::OpenOptionsExt;
     const ERROR_SHARING_VIOLATION: i32 = 32;
     const ERROR_LOCK_VIOLATION: i32 = 33;
@@ -104,7 +104,7 @@ fn try_lock(path: &Path) -> std::io::Result<Option<File>> {
 
 /// `Ok(None)` while another open file description holds it, in this process or another.
 #[cfg(unix)]
-fn try_lock(path: &Path) -> std::io::Result<Option<File>> {
+pub(crate) fn try_lock(path: &Path) -> std::io::Result<Option<File>> {
     use std::os::fd::AsRawFd;
     let file = std::fs::OpenOptions::new()
         .read(true)

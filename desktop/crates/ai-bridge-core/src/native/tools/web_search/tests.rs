@@ -852,6 +852,7 @@ fn context(dir: &std::path::Path, config: Search) -> ToolContext {
         journal_emitter: None,
         on_process_change: None,
         web_search: Some(config),
+        code_search: None,
         force_card: false,
         formatter: None,
         command_sandbox: true,

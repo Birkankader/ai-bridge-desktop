@@ -823,6 +823,7 @@ const LOCAL_TOOLS: &[&str] = &[
     "list_files",
     "read_file",
     "search_files",
+    "search_code",
     "list_symbols",
     "find_definitions",
     "find_references",

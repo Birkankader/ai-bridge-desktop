@@ -359,6 +359,7 @@ async fn native_mcp_task_required_tool_is_unavailable_and_plan_has_no_client() {
             ToolsetScope {
                 plan: false,
                 web_search: true,
+                code_search: true,
                 delegated: false,
                 command_sandbox: true,
             },
@@ -488,6 +489,7 @@ fn native_mcp_projection_preserves_structured_errors_and_truncates_saved_utf8() 
         journal_emitter: None,
         on_process_change: None,
         web_search: None,
+        code_search: None,
         force_card: false,
         formatter: None,
         command_sandbox: true,
@@ -869,6 +871,38 @@ done
     json!({"type":"stdio","command":command,"args":args,"cwd":directory,"env":{}})
 }
 
+/// `search_code` is in the list only for a profile with an embedding model. It only reads, so plan
+/// mode and a delegated child have it too.
+#[test]
+fn search_code_is_offered_only_with_an_embedding_model() {
+    let names = |code_search: bool, plan: bool, delegated: bool| {
+        ToolsetSnapshot::builtins(ToolsetScope {
+            plan,
+            web_search: false,
+            code_search,
+            delegated,
+            command_sandbox: true,
+        })
+        .definitions
+        .iter()
+        .map(|definition| definition["function"]["name"].as_str().unwrap().to_owned())
+        .collect::<Vec<_>>()
+    };
+    let (off, on) = (names(false, false, false), names(true, false, false));
+    assert!(off.iter().all(|name| name != "search_code"));
+    assert_eq!(on.len(), off.len() + 1);
+    assert!(on.iter().any(|name| name == "search_code"));
+    assert!(names(true, true, false)
+        .iter()
+        .any(|name| name == "search_code"));
+    assert!(names(true, false, true)
+        .iter()
+        .any(|name| name == "search_code"));
+    assert!(names(false, true, false)
+        .iter()
+        .all(|name| name != "search_code"));
+}
+
 /// The tool list the model sees follows the setting: off removes `web_search` and nothing else.
 #[test]
 fn web_search_is_offered_only_while_the_setting_is_on() {
@@ -876,6 +910,7 @@ fn web_search_is_offered_only_while_the_setting_is_on() {
         ToolsetSnapshot::builtins(ToolsetScope {
             plan: false,
             web_search,
+            code_search: false,
             delegated: false,
             command_sandbox: true,
         })
@@ -891,6 +926,7 @@ fn web_search_is_offered_only_while_the_setting_is_on() {
     let plan = ToolsetSnapshot::builtins(ToolsetScope {
         plan: true,
         web_search: true,
+        code_search: false,
         delegated: false,
         command_sandbox: true,
     })
@@ -926,6 +962,7 @@ fn web_search_is_offered_only_while_the_setting_is_on() {
         let child = ToolsetSnapshot::builtins(ToolsetScope {
             plan,
             web_search: true,
+            code_search: false,
             delegated: true,
             command_sandbox: true,
         })
@@ -953,6 +990,7 @@ fn named(service: &NativeMcp, name: &str, url: &str) -> Value {
 const TURN: ToolsetScope = ToolsetScope {
     plan: false,
     web_search: true,
+    code_search: false,
     delegated: false,
     command_sandbox: true,
 };

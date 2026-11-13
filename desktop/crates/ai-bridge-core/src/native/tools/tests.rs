@@ -23,6 +23,7 @@ fn context(root: &Path, output: &Path) -> ToolContext {
         journal_emitter: None,
         on_process_change: None,
         web_search: None,
+        code_search: None,
         force_card: false,
         formatter: None,
         command_sandbox: true,
