@@ -9,6 +9,8 @@
   "emptySprintFiltered": "No issue of this sprint matches the filter.",
   "emptyBoard": "This board has no issues.",
   "emptyBoardFiltered": "No issue of this board matches the filter.",
+  "emptySprintMine": "Nenhuma issue deste sprint está atribuída a você.",
+  "emptyBoardMine": "Nenhuma issue deste quadro está atribuída a você.",
   "setup": {
     "title": "Connect Jira to see your issues",
     "noAddress": "Add your Jira Data Center address and a personal access token in Settings.",
@@ -36,6 +38,11 @@
     "queryHint": "The issues the JQL finds",
     "boardHint": "The board's own issues: its active sprint, or all of them when it has none",
     "needsBoard": "Choose a board first"
+  },
+  "mine": {
+    "label": "Só as minhas",
+    "onHint": "Mostrando só as issues atribuídas a você. Clique para ver todas as issues do quadro.",
+    "offHint": "Mostrar só as issues do quadro atribuídas a você"
   },
   "sprint": {
     "label": "Sprint",

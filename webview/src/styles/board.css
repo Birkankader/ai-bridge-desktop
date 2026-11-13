@@ -464,6 +464,34 @@ textarea.board-field { display: block; resize: vertical; }
   .board-query__label { display: none; }
 }
 
+/* ---------- Only my issues: a switch beside the source, in the look of its chosen side ---------- */
+
+.board-mine {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 0.9231rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: rgb(var(--text-secondary-rgb));
+  background-color: rgb(var(--text-primary-rgb) / 0.05);
+  transition: background-color 0.15s var(--ease-out), color 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out);
+}
+.board-mine svg { transition: color 0.15s var(--ease-out); }
+.board-mine:hover:not(:disabled) { color: rgb(var(--text-primary-rgb)); }
+.board-mine:focus-visible { outline: 2px solid rgb(var(--border-focus-rgb)); outline-offset: 1px; }
+.board-mine[aria-pressed='true'] {
+  color: rgb(var(--text-primary-rgb));
+  background-color: rgb(var(--surface-raised-rgb));
+  box-shadow: var(--shadow-sm), var(--edge-light), inset 0 0 0 1px rgb(var(--accent-primary-rgb) / 0.35);
+}
+.board-mine[aria-pressed='true'] svg { color: rgb(var(--accent-primary-rgb)); }
+.board-mine:disabled { cursor: progress; }
+
 /* ---------- Where the issues come from: two sides of one choice, as the header's switch ---------- */
 
 .board-seg {

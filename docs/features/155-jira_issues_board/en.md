@@ -51,9 +51,15 @@ The board then shows:
 - **Every issue of the board**, when it has no active sprint (a Kanban board, or between sprints),
   and a line says so.
 
-The JQL field stays and narrows what the board shows (`assignee = currentUser()` for your own part
-of the sprint); leave it empty for all of it. Without a board chosen, **The board** cannot be
-picked, and clearing the board goes back to **My query**.
+**Only mine**, beside the source, narrows what the board shows to the issues assigned to you
+(`assignee = currentUser()` is put in front of the board's request). It stays on when you pick
+another board, so every board opens on your own part of it, and it is shown only while the source
+is **The board**: your query already says whose issues it finds.
+
+The JQL field stays and narrows what the board shows further; leave it empty for all of it (or all
+of yours). With **Only mine** on, the request is `assignee = currentUser() AND (<your JQL>)`, and an
+`ORDER BY` of your JQL stays at its end. Without a board chosen, **The board** cannot be picked, and
+clearing the board goes back to **My query**.
 
 The requests are Jira Software's documented Agile REST API:
 `GET /rest/agile/1.0/board/{id}/sprint?state=active`,
@@ -71,9 +77,9 @@ The picker lists every board you can see, sorted as Jira sends them, and its sea
 them by name. Jira gives 50 boards a page, so the app asks for one page after another until Jira
 says the last one came, up to 2,000 boards.
 
-The query, the board, the source, the picked sprint and the saved queries are kept with your Jira
-connection in `~/.ai-bridge/atlassian.json` (`jira.jql`, `jira.boardId`, `jira.issueSource`,
-`jira.sprintId`, `jira.queries`). They stay when you change the server's address.
+The query, the board, the source, the picked sprint, **Only mine** and the saved queries are kept
+with your Jira connection in `~/.ai-bridge/atlassian.json` (`jira.jql`, `jira.boardId`,
+`jira.issueSource`, `jira.sprintId`, `jira.onlyMine`, `jira.queries`). They stay when you change the server's address.
 
 ## Moving an issue
 

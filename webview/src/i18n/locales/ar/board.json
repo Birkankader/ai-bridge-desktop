@@ -9,6 +9,8 @@
   "emptySprintFiltered": "No issue of this sprint matches the filter.",
   "emptyBoard": "This board has no issues.",
   "emptyBoardFiltered": "No issue of this board matches the filter.",
+  "emptySprintMine": "لا توجد في هذا السبرنت مهمة مسندة إليك.",
+  "emptyBoardMine": "لا توجد في هذه اللوحة مهمة مسندة إليك.",
   "setup": {
     "title": "Connect Jira to see your issues",
     "noAddress": "Add your Jira Data Center address and a personal access token in Settings.",
@@ -36,6 +38,11 @@
     "queryHint": "The issues the JQL finds",
     "boardHint": "The board's own issues: its active sprint, or all of them when it has none",
     "needsBoard": "Choose a board first"
+  },
+  "mine": {
+    "label": "مهامي فقط",
+    "onHint": "تُعرض المهام المسندة إليك فقط. انقر لعرض كل مهام اللوحة.",
+    "offHint": "اعرض مهام اللوحة المسندة إليك فقط"
   },
   "sprint": {
     "label": "Sprint",

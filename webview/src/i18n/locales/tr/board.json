@@ -9,6 +9,8 @@
   "emptySprintFiltered": "Bu sprintin hiçbir işi filtreye uymuyor.",
   "emptyBoard": "Bu panoda iş yok.",
   "emptyBoardFiltered": "Bu panonun hiçbir işi filtreye uymuyor.",
+  "emptySprintMine": "Bu sprintte sana atanmış iş yok.",
+  "emptyBoardMine": "Bu panoda sana atanmış iş yok.",
   "setup": {
     "title": "İşlerini görmek için Jira'yı bağla",
     "noAddress": "Ayarlar'da Jira Data Center adresini ve bir kişisel erişim belirtecini ekle.",
@@ -36,6 +38,11 @@
     "queryHint": "JQL'in bulduğu işler",
     "boardHint": "Panonun kendi işleri: etkin sprinti, sprinti yoksa hepsi",
     "needsBoard": "Önce bir pano seç"
+  },
+  "mine": {
+    "label": "Sadece benimkiler",
+    "onHint": "Yalnızca sana atanmış işler gösteriliyor. Panonun bütün işlerini görmek için tıkla.",
+    "offHint": "Panonun yalnızca sana atanmış işlerini göster"
   },
   "sprint": {
     "label": "Sprint",

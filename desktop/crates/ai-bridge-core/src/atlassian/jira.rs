@@ -49,6 +49,71 @@ pub fn jql_or_default(jql: Option<&str>) -> Result<String, String> {
     }
 }
 
+/// The clause that keeps only the user's own issues.
+pub const MINE: &str = "assignee = currentUser()";
+
+/// Where a JQL's `ORDER BY` starts, outside quoted text, or `None` when it has none.
+fn order_by_at(jql: &str) -> Option<usize> {
+    // Bytes, not characters: every byte compared is ASCII, which is never part of a longer
+    // character, so each index found is a character boundary.
+    let bytes = jql.as_bytes();
+    let word = |at: usize| bytes.get(at).is_some_and(|b| b.is_ascii_alphanumeric());
+    let mut quote: Option<u8> = None;
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        match quote {
+            // An escaped character inside quotes neither ends nor starts anything.
+            Some(_) if b == b'\\' => i += 1,
+            Some(open) if b == open => quote = None,
+            Some(_) => {}
+            None if b == b'"' || b == b'\'' => quote = Some(b),
+            None if (i == 0 || !word(i - 1))
+                && bytes[i..].len() > 5
+                && bytes[i..i + 5].eq_ignore_ascii_case(b"order")
+                && bytes[i + 5].is_ascii_whitespace() =>
+            {
+                let mut by = i + 5;
+                while bytes.get(by).is_some_and(u8::is_ascii_whitespace) {
+                    by += 1;
+                }
+                if bytes
+                    .get(by..by + 2)
+                    .is_some_and(|two| two.eq_ignore_ascii_case(b"by"))
+                    && !word(by + 2)
+                {
+                    return Some(i);
+                }
+            }
+            None => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// `jql` narrowed to the user's own issues: [`MINE`] alone, or `MINE AND (<jql>)` with the
+/// question's `ORDER BY` kept at the end, where JQL wants it.
+pub fn only_mine(jql: Option<&str>) -> String {
+    let Some(jql) = jql.map(str::trim).filter(|jql| !jql.is_empty()) else {
+        return MINE.to_owned();
+    };
+    let (filter, order) = match order_by_at(jql) {
+        Some(at) => (jql[..at].trim(), Some(jql[at..].trim())),
+        None => (jql, None),
+    };
+    let mut out = if filter.is_empty() {
+        MINE.to_owned()
+    } else {
+        format!("{MINE} AND ({filter})")
+    };
+    if let Some(order) = order {
+        out.push(' ');
+        out.push_str(order);
+    }
+    out
+}
+
 /// One page of the search, from `start_at`.
 pub async fn search(server: &Server, jql: &str, start_at: u64) -> Result<Value, String> {
     let path = format!(
@@ -186,7 +251,9 @@ pub async fn board_issues(
 /// * The chosen board without sprints or without an active one (`source: "board"`): the board's
 ///   own issues.
 ///
-/// For a board `jql` is the saved question or null, and only a saved one is sent.
+/// For a board `jql` is the question that narrows its issues, or null: the saved one, with
+/// [`MINE`] in front of it when only the user's own issues are asked for. `onlyMine` says whether
+/// they were.
 pub async fn issues(server: &Server, board: &BoardView, start_at: u64) -> Result<Value, String> {
     let board_id = match (board.source, board.board_id) {
         (IssueSource::Board, Some(board_id)) => board_id,
@@ -199,6 +266,7 @@ pub async fn issues(server: &Server, board: &BoardView, start_at: u64) -> Result
                 "source": "query",
                 "sprint": null,
                 "sprints": [],
+                "onlyMine": false,
             }));
         }
     };
@@ -208,6 +276,11 @@ pub async fn issues(server: &Server, board: &BoardView, start_at: u64) -> Result
         .as_deref()
         .map(|jql| jql_or_default(Some(jql)))
         .transpose()?;
+    let jql = if board.only_mine {
+        Some(only_mine(jql.as_deref()))
+    } else {
+        jql
+    };
     let jql = jql.as_deref();
     let sprints = active_sprints(server, board_id)
         .await?
@@ -229,6 +302,7 @@ pub async fn issues(server: &Server, board: &BoardView, start_at: u64) -> Result
                 "source": "sprint",
                 "sprint": sprint,
                 "sprints": sprints,
+                "onlyMine": board.only_mine,
             }))
         }
         None => {
@@ -239,6 +313,7 @@ pub async fn issues(server: &Server, board: &BoardView, start_at: u64) -> Result
                 "source": "board",
                 "sprint": null,
                 "sprints": [],
+                "onlyMine": board.only_mine,
             }))
         }
     }

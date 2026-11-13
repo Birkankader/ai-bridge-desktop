@@ -126,6 +126,9 @@ pub struct BoardView {
     pub source: IssueSource,
     /// The sprint the user picked among a board's active sprints. `None` means the first.
     pub sprint_id: Option<u64>,
+    /// Only the issues assigned to the user, of the board's own issues. Kept across a change of
+    /// board, and used only while the board is the source: the search's question is the user's.
+    pub only_mine: bool,
 }
 
 /// The most saved queries the file keeps.
@@ -237,6 +240,7 @@ impl Atlassian {
                 entry["boardId"] = json!(board.board_id);
                 entry["issueSource"] = json!(board.source.id());
                 entry["sprintId"] = json!(board.sprint_id);
+                entry["onlyMine"] = json!(board.only_mine);
                 entry["queries"] = Value::Array(Self::queries_in(&file));
             } else {
                 entry["autoReview"] = json!(Self::auto_review_in(&file));
@@ -271,6 +275,7 @@ impl Atlassian {
                 IssueSource::Query
             },
             sprint_id: jira["sprintId"].as_u64().filter(|id| of_board && *id > 0),
+            only_mine: jira["onlyMine"] == true,
         }
     }
 
@@ -283,8 +288,9 @@ impl Atlassian {
     /// Save the board's question (`jql`: a string, or null for the default), its board
     /// (`boardId`: a number, or null for none), where its issues come from (`issueSource`:
     /// `query` or `board`) and the sprint picked on the board (`sprintId`: a number, or null for
-    /// the first active one). Any may be left out; what is left out stays, except that another
-    /// board forgets the sprint and no board forgets the sprint and the source.
+    /// the first active one), and whether a board's issues are only the user's own (`onlyMine`: a
+    /// boolean). Any may be left out; what is left out stays, except that another board forgets
+    /// the sprint and no board forgets the sprint and the source. `onlyMine` stays with every board.
     pub fn update_board(&self, changes: &Value) -> Result<Value, String> {
         let _guard = lock(&self.gate);
         let changes = changes
@@ -361,6 +367,18 @@ impl Atlassian {
                     }
                     jira.insert("sprintId".into(), json!(id));
                 }
+            }
+        }
+        if let Some(value) = changes.get("onlyMine") {
+            match value {
+                // Absent is every issue of the board, so only `true` is written.
+                Value::Bool(true) => {
+                    jira.insert("onlyMine".into(), json!(true));
+                }
+                Value::Bool(false) => {
+                    jira.remove("onlyMine");
+                }
+                _ => return Err("onlyMine must be true or false.".into()),
             }
         }
         self.write(&body)?;

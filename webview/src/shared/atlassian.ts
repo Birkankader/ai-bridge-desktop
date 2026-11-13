@@ -37,6 +37,8 @@ export interface AtlassianJiraServer extends AtlassianServer {
   issueSource?: JiraIssueSource;
   /** The sprint the user picked among the board's active sprints; null means the first one. */
   sprintId?: number | null;
+  /** In the `board` source, only the issues assigned to the user. Kept when the board changes. */
+  onlyMine?: boolean;
   /** The saved queries, in the order they were saved. */
   queries?: JiraSavedQuery[];
 }
@@ -187,9 +189,12 @@ export interface JiraSprint {
 export interface JiraIssuesAnswer {
   /**
    * In the `query` source the JQL that ran (the saved one or the default). In the other two the
-   * saved JQL that narrows the board's issues, or null when none is saved.
+   * JQL that narrows the board's issues (the saved one, with `assignee = currentUser()` in front
+   * of it when only the user's own are asked for), or null when nothing narrows them.
    */
   jql: string | null;
+  /** Whether the board's issues were narrowed to the user's own. Left out by an older core. */
+  onlyMine?: boolean;
   /**
    * Where these issues came from. `query`: the JQL's search. `sprint`: an active sprint of the
    * chosen board. `board`: the board's own issues, because it has no active sprint (a Kanban

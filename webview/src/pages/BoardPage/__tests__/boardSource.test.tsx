@@ -78,9 +78,13 @@ function core(patch: Partial<Jira> = {}, rest: Partial<Omit<Core, 'jira'>> = {})
         if (state.jira.issueSource !== 'board') {
           return { jql: state.jira.jql ?? 'assignee = currentUser()', source: 'query', sprint: null, sprints: [], search: search(state.found) };
         }
-        if (state.sprints.length === 0) return { jql: state.jira.jql, source: 'board', sprint: null, sprints: [], search: search(state.ofBoard) };
+        // Only mine: the core puts the assignee in front of the saved filter, and Jira answers the user's.
+        const mine = state.jira.onlyMine === true;
+        const jql = mine ? (state.jira.jql ? `assignee = currentUser() AND (${state.jira.jql})` : 'assignee = currentUser()') : state.jira.jql;
+        const ofBoard = mine ? state.ofBoard.filter(each => each.fields.assignee?.displayName === 'Jane Doe') : state.ofBoard;
+        if (state.sprints.length === 0) return { jql, onlyMine: mine, source: 'board', sprint: null, sprints: [], search: search(ofBoard) };
         const picked = state.sprints.find(each => each.id === state.jira.sprintId) ?? state.sprints[0];
-        return { jql: state.jira.jql, source: 'sprint', sprint: picked, sprints: state.sprints, search: search(state.ofBoard) };
+        return { jql, onlyMine: mine, source: 'sprint', sprint: picked, sprints: state.sprints, search: search(ofBoard) };
       }
       default: throw new Error(`unexpected ${type}`);
     }
@@ -102,6 +106,33 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('where the board\'s issues come from', () => {
+  it('narrows the board to my issues and is not offered for the query', async () => {
+    core({ boardId: 7, issueSource: 'board' });
+    renderPage();
+    await screen.findByText('Summary TEAM-1');
+    const mine = screen.getByRole('button', { name: 'Only mine' });
+    expect(mine.getAttribute('aria-pressed')).toBe('false');
+
+    fireEvent.click(mine);
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_JIRA_BOARD_VIEW, { onlyMine: true }));
+    // Ann's issue is not mine: only Jane's two are left.
+    await waitFor(() => expect(screen.queryByText('Summary TEAM-1')).toBeNull());
+    expect(screen.getByText('Summary TEAM-2')).toBeTruthy();
+    expect(screen.getByText('Summary TEAM-3')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Only mine' }).getAttribute('aria-pressed')).toBe('true');
+
+    // The search's question is the user's own, so the switch is not there.
+    fireEvent.click(screen.getByRole('radio', { name: 'My query' }));
+    await screen.findByText('Summary PRJ-1');
+    expect(screen.queryByRole('button', { name: 'Only mine' })).toBeNull();
+  });
+
+  it('says that none of a sprint is mine when the switch leaves nothing', async () => {
+    core({ boardId: 7, issueSource: 'board', onlyMine: true }, { ofBoard: [issue('TEAM-1', '1', 'new', 'Ann Smith')] });
+    renderPage();
+    expect(await screen.findByText("None of this sprint's issues is assigned to you.")).toBeTruthy();
+  });
+
   it('offers the board only once one is chosen, and says what it waits for', async () => {
     core();
     renderPage();

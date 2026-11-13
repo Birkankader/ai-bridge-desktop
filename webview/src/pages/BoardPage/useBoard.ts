@@ -105,10 +105,11 @@ export function useBoardActions() {
   const client = useQueryClient();
   return {
     /**
-     * Save the JQL, the board, where the issues come from or the sprint. The issues are asked
+     * Save the JQL, the board, where the issues come from, the sprint or whether only the user's
+     * own issues of the board are shown. The issues are asked
      * for again from nothing, so the cards of the old view are never shown under the new one.
      */
-    async updateView(changes: { jql?: string | null; boardId?: number | null; issueSource?: JiraIssueSource; sprintId?: number | null }) {
+    async updateView(changes: { jql?: string | null; boardId?: number | null; issueSource?: JiraIssueSource; sprintId?: number | null; onlyMine?: boolean }) {
       const connections = await send<AtlassianConnections>(MessageType.UPDATE_JIRA_BOARD_VIEW, changes);
       client.setQueryData(ATLASSIAN_QUERY_KEY, connections);
       await client.resetQueries({ queryKey: ISSUES_QUERY_KEY });

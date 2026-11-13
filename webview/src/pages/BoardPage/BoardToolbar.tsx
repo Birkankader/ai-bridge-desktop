@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
-import { ArrowPathIcon, FunnelIcon, MagnifyingGlassIcon, ViewColumnsIcon } from '@heroicons/react/24/outline';
+import { ArrowPathIcon, FunnelIcon, MagnifyingGlassIcon, UserIcon, ViewColumnsIcon } from '@heroicons/react/24/outline';
 import { Select, type SelectOption } from '@/components/Select';
 import { useTranslation } from '@/i18n';
 import type { JiraIssueSource, JiraSavedQuery } from '@/shared';
@@ -20,12 +20,15 @@ function messageOf(error: unknown): string {
  * The board's question and where its answer comes from: the JQL (with the saved queries in its
  * own frame), the choice between what the JQL finds and the chosen board's own issues, and the
  * Jira Software board, which gives the columns and, as the source, the issues too. With the board
- * as the source the JQL only narrows the board's issues and may be empty.
+ * as the source the JQL only narrows the board's issues and may be empty, and a switch narrows
+ * them to the user's own.
  */
-export function BoardToolbar({ jql, boardId, source, queries, ranJql, onRefresh, refreshing, found }: {
+export function BoardToolbar({ jql, boardId, source, onlyMine, queries, ranJql, onRefresh, refreshing, found }: {
   jql: string | null; boardId: number | null;
   /** Where the issues come from now. */
   source: JiraIssueSource;
+  /** Whether the board's issues are only the user's own (saved; used in the `board` source). */
+  onlyMine: boolean;
   queries: JiraSavedQuery[];
   ranJql?: string; onRefresh: () => void; refreshing: boolean;
   /** What the question found ("8 of 20 issues"), shown at the end of the field it was asked in. */
@@ -138,6 +141,20 @@ export function BoardToolbar({ jql, boardId, source, queries, ranJql, onRefresh,
             );
           })}
         </div>
+        {ofBoard && (
+          <button
+            type="button"
+            aria-pressed={onlyMine}
+            onClick={() => void save({ onlyMine: !onlyMine })}
+            disabled={saving}
+            title={t(onlyMine ? 'mine.onHint' : 'mine.offHint')}
+            className="board-mine"
+            data-board-mine=""
+          >
+            <UserIcon width={14} height={14} aria-hidden="true" />
+            {t('mine.label')}
+          </button>
+        )}
         <div className="flex items-center gap-1.5">
           <span className="ps-1 text-[0.9231rem] text-text-secondary">{pickerLabel}</span>
           <Select

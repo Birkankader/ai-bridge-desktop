@@ -46,7 +46,7 @@ fn nothing_saved_means_nothing_connected_and_no_notice() {
         view["jira"],
         json!({
             "url":null,"hasToken":false,"jql":null,"boardId":null,
-            "issueSource":"query","sprintId":null,"queries":[],
+            "issueSource":"query","sprintId":null,"onlyMine":false,"queries":[],
         })
     );
     assert_eq!(
@@ -73,7 +73,7 @@ fn a_token_goes_to_the_secret_store_and_never_to_the_file_or_the_view() {
         view["jira"],
         json!({
             "url":"https://jira.example.com","hasToken":true,"jql":null,"boardId":null,
-            "issueSource":"query","sprintId":null,"queries":[],
+            "issueSource":"query","sprintId":null,"onlyMine":false,"queries":[],
         })
     );
     assert_eq!(view["bitbucket"]["hasToken"], false);
@@ -890,6 +890,7 @@ async fn the_board_source_asks_the_active_sprints_and_then_that_sprints_issues()
             "source":"sprint",
             "sprint":sprints["values"][0],
             "sprints":sprints["values"],
+            "onlyMine":false,
         })
     );
 
@@ -917,6 +918,7 @@ async fn the_board_source_asks_the_active_sprints_and_then_that_sprints_issues()
             "source":"query",
             "sprint":null,
             "sprints":[],
+            "onlyMine":false,
         })
     );
     assert_eq!(
@@ -961,6 +963,7 @@ async fn a_saved_sprint_is_used_while_it_is_active_and_the_first_one_when_it_is_
         board_id: Some(7),
         source: IssueSource::Board,
         sprint_id,
+        only_mine: false,
     };
     let answer = super::jira::issues(&server, &board(Some(32)), 0)
         .await
@@ -1016,6 +1019,7 @@ async fn a_board_without_sprints_or_without_an_active_one_gives_its_own_issues()
         board_id: Some(board_id),
         source: IssueSource::Board,
         sprint_id,
+        only_mine: false,
     };
     // A Kanban board: Jira answers 400 to the sprint request.
     let answer = super::jira::issues(&server, &board(7, None, None), 0)
@@ -1023,7 +1027,7 @@ async fn a_board_without_sprints_or_without_an_active_one_gives_its_own_issues()
         .unwrap();
     assert_eq!(
         answer,
-        json!({"jql":null,"search":seven,"source":"board","sprint":null,"sprints":[]})
+        json!({"jql":null,"search":seven,"source":"board","sprint":null,"sprints":[],"onlyMine":false})
     );
     // A Scrum board between sprints, with a saved sprint that has ended.
     let answer = super::jira::issues(&server, &board(8, Some("project = X"), Some(31)), 50)
@@ -1031,7 +1035,7 @@ async fn a_board_without_sprints_or_without_an_active_one_gives_its_own_issues()
         .unwrap();
     assert_eq!(
         answer,
-        json!({"jql":"project = X","search":eight,"source":"board","sprint":null,"sprints":[]})
+        json!({"jql":"project = X","search":eight,"source":"board","sprint":null,"sprints":[],"onlyMine":false})
     );
     assert_eq!(paths(&requests).len(), 4);
 }
@@ -1073,6 +1077,7 @@ async fn a_refused_sprint_request_is_an_error_and_never_the_boards_issues() {
         board_id: Some(board_id),
         source: IssueSource::Board,
         sprint_id: None,
+        only_mine: false,
     };
     let error = super::jira::issues(&server, &board(7), 0)
         .await
@@ -1818,4 +1823,143 @@ async fn the_users_worklogs_are_summed_by_day_and_a_proposal_only_waits() {
     work.remove_worklog_draft(id).unwrap();
     assert!(work.worklog_drafts().is_empty());
     assert!(work.worklog_draft(id).is_none());
+}
+
+#[test]
+fn only_mine_puts_the_assignee_in_front_and_keeps_the_order_at_the_end() {
+    use super::jira::{only_mine, MINE};
+    assert_eq!(only_mine(None), MINE);
+    assert_eq!(only_mine(Some("  ")), MINE);
+    assert_eq!(
+        only_mine(Some("labels = x OR type = Bug")),
+        "assignee = currentUser() AND (labels = x OR type = Bug)"
+    );
+    assert_eq!(
+        only_mine(Some("project = X order  by rank DESC")),
+        "assignee = currentUser() AND (project = X) order  by rank DESC"
+    );
+    assert_eq!(
+        only_mine(Some("ORDER BY updated")),
+        "assignee = currentUser() ORDER BY updated"
+    );
+    // A quoted text, or a word that only starts with "order", is not the order.
+    assert_eq!(
+        only_mine(Some(r#"summary ~ "order by \"x\"" AND reorder = 1"#)),
+        r#"assignee = currentUser() AND (summary ~ "order by \"x\"" AND reorder = 1)"#
+    );
+    assert_eq!(
+        only_mine(Some("summary ~ 'sıra order bylaw'")),
+        "assignee = currentUser() AND (summary ~ 'sıra order bylaw')"
+    );
+}
+
+#[test]
+fn only_mine_is_saved_beside_the_board_and_stays_when_the_board_changes() {
+    let dir = tempfile::tempdir().unwrap();
+    let (atlassian, _) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
+    atlassian
+        .update(Product::Jira, Some("https://jira.example.com"))
+        .unwrap();
+    let file = || -> Value {
+        serde_json::from_slice(&std::fs::read(dir.path().join(FILE_NAME)).unwrap()).unwrap()
+    };
+    assert_eq!(atlassian.view()["jira"]["onlyMine"], false);
+    let view = atlassian
+        .update_board(&json!({"boardId":7,"issueSource":"board","onlyMine":true}))
+        .unwrap();
+    assert_eq!(view["jira"]["onlyMine"], true);
+    assert_eq!(file()["jira"]["onlyMine"], true);
+    let view = atlassian.update_board(&json!({"boardId":8})).unwrap();
+    assert_eq!(view["jira"]["onlyMine"], true, "another board keeps it");
+    assert!(atlassian.board().unwrap().only_mine);
+    for refused in [
+        json!({"onlyMine":"yes"}),
+        json!({"onlyMine":null}),
+        json!({"onlyMine":1}),
+    ] {
+        assert!(atlassian.update_board(&refused).is_err(), "{refused}");
+    }
+    // Off is the absent value.
+    let view = atlassian.update_board(&json!({"onlyMine":false})).unwrap();
+    assert_eq!(view["jira"]["onlyMine"], false);
+    assert!(file()["jira"].get("onlyMine").is_none(), "{}", file());
+}
+
+#[tokio::test]
+async fn only_mine_narrows_the_sprint_and_the_board_and_never_the_search() {
+    let sprints = json!({"values":[{"id":31,"state":"active","name":"Sprint 12"}]});
+    let mine = json!({"startAt":0,"maxResults":50,"total":1,"issues":[{"key":"A-1"}]});
+    let found = json!({"startAt":0,"maxResults":50,"total":1,"issues":[{"key":"A-9"}]});
+    let narrowed = |jql: &str| client::query_value(jql);
+    let sprint_path = format!(
+        "/rest/agile/1.0/board/7/sprint/31/issue?startAt=0&maxResults=50&jql={}",
+        narrowed("assignee = currentUser() AND (labels = x)")
+    );
+    let board_path = format!(
+        "/rest/agile/1.0/board/8/issue?startAt=0&maxResults=50&jql={}",
+        narrowed("assignee = currentUser()")
+    );
+    let search_path = format!(
+        "/rest/api/2/search?jql={}&startAt=0&maxResults=50",
+        narrowed("project = X")
+    );
+    let (canned, _, requests) = canned_with_requests(vec![
+        ok("/rest/agile/1.0/board/7/sprint?state=active", &sprints),
+        ok(&sprint_path, &mine),
+        (
+            "/rest/agile/1.0/board/8/sprint?state=active",
+            400,
+            "application/json",
+            "",
+            json!({"errorMessages":["The board does not support sprints"]}).to_string(),
+        ),
+        ok(&board_path, &mine),
+        ok(&search_path, &found),
+    ]);
+    let server = jira_at(serve(canned).await);
+    let view = |board_id, jql: Option<&str>, source| BoardView {
+        jql: jql.map(str::to_owned),
+        board_id: Some(board_id),
+        source,
+        sprint_id: None,
+        only_mine: true,
+    };
+
+    let answer = super::jira::issues(&server, &view(7, Some("labels = x"), IssueSource::Board), 0)
+        .await
+        .unwrap();
+    assert_eq!(answer["source"], "sprint");
+    assert_eq!(answer["jql"], "assignee = currentUser() AND (labels = x)");
+    assert_eq!(answer["onlyMine"], true);
+    assert_eq!(answer["search"], mine);
+
+    let answer = super::jira::issues(&server, &view(8, None, IssueSource::Board), 0)
+        .await
+        .unwrap();
+    assert_eq!(answer["source"], "board");
+    assert_eq!(answer["jql"], "assignee = currentUser()");
+    assert_eq!(answer["onlyMine"], true);
+
+    // The search asks the user's own question as it is.
+    let answer = super::jira::issues(
+        &server,
+        &view(8, Some("project = X"), IssueSource::Query),
+        0,
+    )
+    .await
+    .unwrap();
+    assert_eq!(answer["source"], "query");
+    assert_eq!(answer["jql"], "project = X");
+    assert_eq!(answer["onlyMine"], false);
+    assert_eq!(answer["search"], found);
+    assert_eq!(
+        paths(&requests),
+        [
+            "/rest/agile/1.0/board/7/sprint?state=active",
+            sprint_path.as_str(),
+            "/rest/agile/1.0/board/8/sprint?state=active",
+            board_path.as_str(),
+            search_path.as_str(),
+        ]
+    );
 }

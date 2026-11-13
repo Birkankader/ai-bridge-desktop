@@ -183,9 +183,11 @@ export function IssuesBoard() {
   const found = loading ? <span className="board-skel h-[9px] w-20" aria-hidden="true" /> : t('count', { shown: all.length, total });
   // What is true of a well with no card in it: the question found nothing, or the sprint or the board is empty.
   const narrowed = Boolean(ranJql);
+  // Only the user's own, with no saved filter beside it: the empty well says it is about them.
+  const mineOnly = pages[0]?.onlyMine === true && !jira?.jql;
   const nothing = answered === 'sprint'
-    ? t(narrowed ? 'emptySprintFiltered' : 'emptySprint')
-    : answered === 'board' ? t(narrowed ? 'emptyBoardFiltered' : 'emptyBoard') : t('empty');
+    ? t(mineOnly ? 'emptySprintMine' : narrowed ? 'emptySprintFiltered' : 'emptySprint')
+    : answered === 'board' ? t(mineOnly ? 'emptyBoardMine' : narrowed ? 'emptyBoardFiltered' : 'emptyBoard') : t('empty');
 
   const pickSprint = async (sprintId: number) => {
     setPicking(true);
@@ -204,6 +206,7 @@ export function IssuesBoard() {
         jql={jira?.jql ?? null}
         boardId={jira?.boardId ?? null}
         source={source}
+        onlyMine={jira?.onlyMine === true}
         queries={jira?.queries ?? []}
         ranJql={ranJql}
         onRefresh={() => void actions.refresh()}
