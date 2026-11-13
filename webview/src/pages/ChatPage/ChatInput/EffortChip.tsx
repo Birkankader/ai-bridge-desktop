@@ -103,7 +103,7 @@ export function EffortChip() {
               aria-checked={item.key === selected}
               onClick={() => { item.apply(); setOpen(false); }}
               className={cn(
-                'flex w-full items-center justify-between gap-[12px] px-[12px] py-[6px] text-start text-[1rem] text-text-primary hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none',
+                'flex w-full items-center justify-between gap-[12px] px-[12px] py-[6px] text-start text-body text-text-primary hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none',
                 item.key === selected && 'font-semibold',
               )}
             >

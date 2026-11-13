@@ -56,7 +56,7 @@ export function SkillCard({ skill, toggling, busy, onToggle, onEdit, onDuplicate
     <li data-skill={skill.name} className="space-y-2 rounded-[10px] border border-border-default bg-surface-raised p-3">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <h2 title={shownName} className="m-0 truncate text-start text-[1.0769rem] font-semibold text-text-primary">
+          <h2 title={shownName} className="m-0 truncate text-start text-title font-semibold text-text-primary">
             <span dir="ltr" className="font-mono">{shownName}</span>
           </h2>
           <p className="m-0 mt-0.5 text-xs text-text-tertiary">

@@ -26,7 +26,7 @@ export function Tag(props: Props) {
             type={type}
             className={`
                 inline-flex h-[28px] items-center gap-[4px] ps-[10px] pe-[8px] rounded-[7px]
-                text-[1rem] font-normal transition-colors
+                text-body font-normal transition-colors
                 min-w-0 whitespace-nowrap
                 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus
                 ${disabled

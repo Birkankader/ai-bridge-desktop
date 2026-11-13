@@ -42,7 +42,7 @@ export function OptionButton(props: Props) {
             tabIndex={0}
             onFocus={onFocus}
             className={cn(
-                'flex min-h-[40px] w-full items-center gap-[10px] rounded-[9px] px-[14px] py-[6px] text-start text-[1.0769rem] font-medium',
+                'flex min-h-[40px] w-full items-center gap-[10px] rounded-[9px] px-[14px] py-[6px] text-start text-title font-medium',
                 'select-none outline-none transition-colors duration-100 disabled:cursor-default disabled:opacity-60',
                 primary
                     ? 'bg-accent-primary text-accent-primary-fg hover:bg-accent-primary-hover'
@@ -52,12 +52,12 @@ export function OptionButton(props: Props) {
                     : 'border-border-focus bg-accent-primary-subtle'),
             )}
         >
-            <span className={cn('w-[12px] shrink-0 text-[0.923rem] tabular-nums', primary ? 'opacity-80' : 'text-text-tertiary')}>{option.key}</span>
+            <span className={cn('w-[12px] shrink-0 text-label tabular-nums', primary ? 'opacity-80' : 'text-text-tertiary')}>{option.key}</span>
             <span className="min-w-0 flex-1 break-words">{option.label}</span>
             {primary && (
                 <kbd
                     aria-hidden="true"
-                    className="shrink-0 rounded border border-current/40 px-[6px] py-px font-mono text-[0.846rem] font-normal opacity-80"
+                    className="shrink-0 rounded border border-current/40 px-[6px] py-px font-mono text-caption font-normal opacity-80"
                 >
                     Enter
                 </kbd>

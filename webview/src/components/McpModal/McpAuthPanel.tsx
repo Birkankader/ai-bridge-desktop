@@ -180,7 +180,7 @@ function AwaitingCallback(props: AwaitingCallbackProps) {
           dir="ltr"
           autoComplete="off"
           spellCheck={false}
-          className="w-full text-md font-mono bg-surface-hover border border-border-default rounded px-2 py-1.5 text-text-primary focus:outline-none focus:border-accent-primary disabled:opacity-50"
+          className="w-full text-md font-mono bg-surface-hover border border-border-control rounded px-2 py-1.5 text-text-primary focus:outline-none focus:border-accent-primary disabled:opacity-50"
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder={t('mcpModal.auth.pastePlaceholder')}

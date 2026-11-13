@@ -24,7 +24,7 @@ interface Props {
 
 function Stat({ added, removed, label }: { added: number; removed: number; label: string }) {
   return (
-    <span dir="ltr" role="img" aria-label={label} className="inline-flex shrink-0 gap-[6px] font-mono text-[0.923rem]">
+    <span dir="ltr" role="img" aria-label={label} className="inline-flex shrink-0 gap-[6px] font-mono text-label">
       <span aria-hidden="true" className="text-state-success-fg">{`+${added}`}</span>
       <span aria-hidden="true" className="text-state-error-fg">{`−${removed}`}</span>
     </span>
@@ -93,7 +93,7 @@ export function ChangesBar({ changes, askGit = false }: Props) {
       data-changes-working-tree
       title={beyond.map((file) => file.path).join('\n')}
       onClick={() => openWorkingTreeChanges([...changes])}
-      className="flex h-[28px] w-full items-center gap-[10px] border-t border-border-subtle px-[12px] text-start text-[0.9615rem] text-text-secondary first:border-t-0 hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
+      className="flex h-[28px] w-full items-center gap-[10px] border-t border-border-subtle px-[12px] text-start text-body-sm text-text-secondary first:border-t-0 hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
     >
       <span className="truncate">{t('git.beyondConversation', { count: beyond.length })}</span>
       <span className="ms-auto shrink-0 text-text-link">{t('git.beyondOpen')}</span>
@@ -102,7 +102,7 @@ export function ChangesBar({ changes, askGit = false }: Props) {
 
   if (summary.files === 0) {
     return (
-      <div data-changes-bar className="mb-[8px] overflow-hidden rounded-[9px] border border-border-default bg-surface-raised text-[1rem]">
+      <div data-changes-bar className="mb-[8px] overflow-hidden rounded-[9px] border border-border-default bg-surface-raised text-body">
         {workingTreeRow}
       </div>
     );
@@ -119,7 +119,7 @@ export function ChangesBar({ changes, askGit = false }: Props) {
   };
 
   return (
-    <div data-changes-bar className="mb-[8px] overflow-hidden rounded-[9px] border border-border-default bg-surface-raised text-[1rem]">
+    <div data-changes-bar className="mb-[8px] overflow-hidden rounded-[9px] border border-border-default bg-surface-raised text-body">
       <div className="flex h-[34px] items-center gap-[10px] ps-[6px] pe-[6px]">
         <button
           type="button"
@@ -143,7 +143,7 @@ export function ChangesBar({ changes, askGit = false }: Props) {
             label={t('changes.statLabel', { added: summary.added, removed: summary.removed })}
           />
           {summary.pending > 0 && (
-            <span className="shrink-0 rounded-full bg-state-pending-bg px-[8px] py-px text-[0.923rem] font-semibold text-state-pending-fg">
+            <span className="shrink-0 rounded-full bg-state-pending-bg px-[8px] py-px text-label font-semibold text-state-pending-fg">
               {t('changes.waiting', { count: summary.pending })}
             </span>
           )}
@@ -156,7 +156,7 @@ export function ChangesBar({ changes, askGit = false }: Props) {
           type="button"
           onClick={() => sheet.openSessionChanges([...changes])}
           aria-label={t('changes.reviewLabel')}
-          className="h-[26px] shrink-0 rounded-[7px] bg-accent-primary-subtle px-[12px] text-[0.9615rem] font-semibold text-text-link transition-colors hover:bg-surface-pressed focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+          className="h-[26px] shrink-0 rounded-[7px] bg-accent-primary-subtle px-[12px] text-body-sm font-semibold text-text-link transition-colors hover:bg-surface-pressed focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
         >
           {t('changes.review')}
         </button>
@@ -174,12 +174,12 @@ export function ChangesBar({ changes, askGit = false }: Props) {
               >
                 {owner && <ProjectTag name={owner.name} colorIndex={owner.colorIndex} title={owner.path} />}
                 <span dir="ltr" className="min-w-0 truncate">
-                  <b className="font-mono text-[0.9615rem] font-semibold">{basenameOf(change.path)}</b>
-                  <span className="ms-[8px] text-[0.9615rem] text-text-secondary">{directoryOf(change.path, owner?.path ?? workingDirectory)}</span>
+                  <b className="font-mono text-body-sm font-semibold">{basenameOf(change.path)}</b>
+                  <span className="ms-[8px] text-body-sm text-text-secondary">{directoryOf(change.path, owner?.path ?? workingDirectory)}</span>
                 </span>
                 <span className="ms-auto flex shrink-0 items-center gap-[10px]">
                   {change.status === 'pending' && (
-                    <span className="text-[0.923rem] font-semibold text-state-pending-fg">{t('changes.pending')}</span>
+                    <span className="text-label font-semibold text-state-pending-fg">{t('changes.pending')}</span>
                   )}
                   <Stat
                     added={change.added}

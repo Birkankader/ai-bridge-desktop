@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, type ComponentType } from 'react';
 import { useTranslation } from '@/i18n';
 import { StreamSafeErrorBoundary } from './StreamSafeErrorBoundary';
+import { ErrorNotice } from './ErrorNotice';
 
 /** Load an optional view when opened; a failed chunk never replaces the chat. */
 export function createDeferredView<Props extends object>(load: () => Promise<{ default: ComponentType<Props> }>) {
@@ -23,15 +24,16 @@ export function createDeferredView<Props extends object>(load: () => Promise<{ d
     };
 
     return (
-      <StreamSafeErrorBoundary renderKey={attempt} fallback={
-        <div role="alert" className="flex min-h-24 flex-col items-center justify-center gap-3 p-6 text-sm text-text-secondary">
-          <p>{t('errorBoundary.somethingWentWrong')}</p>
-          <button type="button" onClick={retry}
-            className="rounded border border-border-default px-3 py-1.5 text-text-primary hover:bg-surface-hover">
-            {t('errorBoundary.retry')}
-          </button>
-        </div>
-      }>
+      <StreamSafeErrorBoundary renderKey={attempt} fallback={(_reset, error) => (
+        <ErrorNotice
+          variant="page"
+          title={t('errorBoundary.pageFailed')}
+          explanation={t('errorBoundary.pageExplanation')}
+          error={error}
+          retryLabel={t('errorBoundary.retry')}
+          onRetry={retry}
+        />
+      )}>
         <Suspense fallback={
           <div role="status" aria-busy="true" className="flex min-h-24 items-center justify-center p-6 text-sm text-text-secondary">
             {t('loading')}

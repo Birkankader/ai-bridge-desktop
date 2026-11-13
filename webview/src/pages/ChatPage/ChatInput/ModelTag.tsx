@@ -136,7 +136,7 @@ export function ModelTag() {
       <span
         data-model-chip="fixed"
         title={`${label} — ${native ? t('chatInput.modelTag.configureNative') : t('chatInput.modelTag.configure')}`}
-        className="inline-flex h-[28px] min-w-0 max-w-full items-center gap-[4px] pe-[8px] ps-[10px] text-[1rem] text-text-secondary"
+        className="inline-flex h-[28px] min-w-0 max-w-full items-center gap-[4px] pe-[8px] ps-[10px] text-body text-text-secondary"
       >
         {labelSpans}
       </span>

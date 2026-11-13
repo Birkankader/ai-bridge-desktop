@@ -38,7 +38,7 @@ export function GetRunConfigurationsRenderer(props: RendererProps) {
                 <div className="mt-1.5">
                     <CollapsibleBox collapsedMaxHeight={200} className="flex flex-col gap-1">
                         {configs.map((c, i) => (
-                            <div key={i} className="flex items-center gap-2 text-[0.8461rem]">
+                            <div key={i} className="flex items-center gap-2 text-caption">
                                 <span className="font-mono text-text-primary/80 truncate">
                                     {typeof c.name === 'string' ? c.name : JSON.stringify(c.name)}
                                 </span>

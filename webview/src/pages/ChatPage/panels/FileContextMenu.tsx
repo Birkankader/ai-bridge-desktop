@@ -11,7 +11,7 @@ export interface FileMenuState {
 export type FileMenuAction = 'view' | 'open' | 'reveal' | 'copy' | 'mention';
 
 const ITEM =
-  'block w-full rounded px-2 py-1 text-start text-[0.8461rem] text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
+  'block w-full rounded px-2 py-1 text-start text-caption text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
 
 /**
  * The file tree's own right-click menu. Not the app's text menu: these are file

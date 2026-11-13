@@ -5,7 +5,7 @@ import { useTranslation } from '@/i18n';
 import type { NativeTaskPlan, NativeTaskPlanStep } from '@/shared';
 import { addStep, moveStep, removeStep, toggleDependency, updateStep, type PlanAgent } from './planEdit';
 
-const field = 'w-full rounded-[7px] border border-border-default bg-transparent px-2.5 py-1.5 text-[0.9615rem] text-text-primary focus:border-border-focus focus:outline-none';
+const field = 'w-full rounded-[7px] border border-border-default bg-transparent px-2.5 py-1.5 text-body-sm text-text-primary focus:border-border-focus focus:outline-none';
 const label = 'block text-xs font-medium text-text-secondary';
 const iconButton = 'grid h-7 w-7 shrink-0 place-items-center rounded-md text-text-secondary hover:bg-surface-hover disabled:opacity-40 [&>svg]:h-4 [&>svg]:w-4';
 
@@ -42,7 +42,7 @@ function ScopeField({ id, scope, onChange }: { id: string; scope: string[]; onCh
           setText(event.target.value);
           onChange(event.target.value.split('\n').map(line => line.trim()).filter(Boolean));
         }}
-        className={`${field} mt-1 resize-none font-mono text-[0.8846rem]`}
+        className={`${field} mt-1 resize-none font-mono text-caption`}
       />
     </label>
   );
@@ -187,7 +187,7 @@ export function TaskPlanStepsEditor({
                   <legend className={label}>{t('native.taskPlan.waitsFor')}</legend>
                   <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
                     {others.map(other => (
-                      <label key={other.id} className="flex items-center gap-1 text-[0.9230rem] text-text-primary">
+                      <label key={other.id} className="flex items-center gap-1 text-label text-text-primary">
                         <input type="checkbox" checked={step.depends_on.includes(other.id)} onChange={() => onChange(toggleDependency(plan, index, other.id))} />
                         <span dir="ltr" className="font-mono text-xs">{other.id}</span>
                       </label>
@@ -205,7 +205,7 @@ export function TaskPlanStepsEditor({
                 </label>
               )}
               {stepErrors?.[step.id] && (
-                <p role="status" data-plan-step-error={step.id} className="m-0 text-[0.9230rem] text-state-error-fg">{stepErrors[step.id]}</p>
+                <p role="status" data-plan-step-error={step.id} className="m-0 text-label text-state-error-fg">{stepErrors[step.id]}</p>
               )}
             </li>
           );

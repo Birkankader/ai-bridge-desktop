@@ -59,7 +59,7 @@ export function InlineMessageEditor({ initialText, onSend, onCancel }: Props) {
             onSend(text);
           }
         }}
-        className="block max-h-[40vh] w-full resize-none overflow-auto bg-transparent text-[1.1538rem] leading-[1.55] text-text-primary outline-none"
+        className="block max-h-[40vh] w-full resize-none overflow-auto bg-transparent text-heading leading-[1.55] text-text-primary outline-none"
       />
       <p className="m-0 text-xs text-text-secondary">{t('editLast.hint')}</p>
       <div className="flex justify-end gap-2">

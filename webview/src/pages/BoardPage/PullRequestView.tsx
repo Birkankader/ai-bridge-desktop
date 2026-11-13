@@ -41,7 +41,7 @@ function nameOf(user: { displayName?: string; name: string } | undefined): strin
 function CommentBlock({ comment, place, language }: { comment: BitbucketComment; place?: string | null; language: string }) {
   return (
     <div className="rounded-xl border border-border-subtle p-2.5">
-      <div className="flex flex-wrap items-center gap-2 text-[11px] text-text-tertiary">
+      <div className="flex flex-wrap items-center gap-2 text-caption text-text-tertiary">
         <Avatar name={nameOf(comment.author)} size={18} />
         <span className="font-medium text-text-secondary">{nameOf(comment.author)}</span>
         <span>{when(comment.createdDate, language)}</span>
@@ -99,7 +99,7 @@ function DraftRow({ draft, pullRequest, onDiscard }: { draft: Draft; pullRequest
   const { t } = useTranslation('board');
   return (
     <li className="board-draft py-2.5 pe-2.5 ps-3.5" data-draft={draft.id} data-severity={draft.severity} data-posted={draft.posted ? '' : undefined}>
-      <div className="flex items-center gap-2 text-[11px] text-text-tertiary">
+      <div className="flex items-center gap-2 text-caption text-text-tertiary">
         <input
           type="checkbox"
           checked={draft.selected}
@@ -107,7 +107,7 @@ function DraftRow({ draft, pullRequest, onDiscard }: { draft: Draft; pullRequest
           onChange={event => updateDraft(pullRequest, draft.id, { selected: event.target.checked })}
           aria-label={t('review.select')}
         />
-        {draft.severity && <span className="board-chip text-[11px]">{t(`review.severity.${draft.severity}`, { defaultValue: draft.severity })}</span>}
+        {draft.severity && <span className="board-chip text-caption">{t(`review.severity.${draft.severity}`, { defaultValue: draft.severity })}</span>}
         <span className="min-w-0 flex-1 truncate font-mono">{anchorLabel(draft.anchor) ?? t('review.general')}</span>
         {draft.posted
           ? <span className="text-state-success-fg">{t('review.posted')}</span>
@@ -119,7 +119,7 @@ function DraftRow({ draft, pullRequest, onDiscard }: { draft: Draft; pullRequest
         onChange={event => updateDraft(pullRequest, draft.id, { text: event.target.value })}
         rows={Math.min(6, Math.max(2, draft.text.split('\n').length))}
         aria-label={t('review.draftText')}
-        className="mt-1.5 w-full rounded-lg border border-border-default bg-surface-overlay px-2 py-1.5 text-sm text-text-primary disabled:opacity-70"
+        className="mt-1.5 w-full rounded-lg border border-border-control bg-surface-overlay px-2 py-1.5 text-sm text-text-primary disabled:opacity-70"
       />
       {draft.error && <p role="alert" className="text-xs text-state-error-fg">{draft.error}</p>}
     </li>
@@ -223,9 +223,9 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2 text-xs text-text-tertiary">
               <span className="font-mono">{pullRequest.projectKey}/{pullRequest.slug} #{pullRequest.id}</span>
-              {data && <span className="board-chip text-[11px]" data-tone={data.pullRequest.state === 'MERGED' ? 'ready' : data.pullRequest.state === 'DECLINED' ? 'blocked' : 'pending'}>{t(`pr.state.${data.pullRequest.state}`, { defaultValue: data.pullRequest.state })}</span>}
+              {data && <span className="board-chip text-caption" data-tone={data.pullRequest.state === 'MERGED' ? 'ready' : data.pullRequest.state === 'DECLINED' ? 'blocked' : 'pending'}>{t(`pr.state.${data.pullRequest.state}`, { defaultValue: data.pullRequest.state })}</span>}
             </div>
-            <h2 className="mt-1 break-words text-[1.3077rem] font-semibold leading-snug tracking-[-0.012em] text-text-primary [text-wrap:balance]">{data?.pullRequest.title ?? t('review.loading')}</h2>
+            <h2 className="mt-1 break-words text-display font-semibold leading-snug tracking-[-0.012em] text-text-primary [text-wrap:balance]">{data?.pullRequest.title ?? t('review.loading')}</h2>
             {data && (
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-text-secondary">
                 <BranchPair from={data.pullRequest.fromRef.displayId} to={data.pullRequest.toRef.displayId} />
@@ -307,7 +307,7 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
                   />
                 ))}
                 <div className="space-y-1">
-                  <textarea value={general} onChange={event => setGeneral(event.target.value)} rows={3} aria-label={t('review.commentBox')} placeholder={t('review.generalPlaceholder')} className="w-full rounded-lg border border-border-default bg-surface-overlay px-2 py-1.5 text-sm text-text-primary" />
+                  <textarea value={general} onChange={event => setGeneral(event.target.value)} rows={3} aria-label={t('review.commentBox')} placeholder={t('review.generalPlaceholder')} className="w-full rounded-lg border border-border-control bg-surface-overlay px-2 py-1.5 text-sm text-text-primary" />
                   <div className="flex justify-end">
                     <button type="button" disabled={busy || !general.trim()} onClick={() => void act(async () => { await actions.comment(pullRequest, general.trim()); setGeneral(''); })} className="rounded-md bg-accent-primary px-2.5 py-1 text-xs text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50">{t('review.post')}</button>
                   </div>
@@ -332,7 +332,7 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
                       <ReviewProgress view={running} variant="full" language={i18n.language} usual={usual} />
                       {/* A checkout review with no usual time known: say that it is the slow kind. */}
                       {running.state === 'reviewing' && running.source === 'agent' && usual.agent === null && (
-                        <p className="mt-1 text-[11px] text-text-tertiary">{t('review.agentWorking')}</p>
+                        <p className="mt-1 text-caption text-text-tertiary">{t('review.agentWorking')}</p>
                       )}
                     </div>
                   </div>
@@ -341,7 +341,7 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
                 {!running && live?.state === 'failed' && (live.error ?? '') !== error && (
                   <div className="rounded-xl border border-border-subtle px-3 py-2.5" data-review-failed="">
                     <ReviewProgress view={live} variant="full" language={i18n.language} />
-                    <p className="mt-1 text-[11px] text-text-tertiary">{t('progress.failed.againHere')}</p>
+                    <p className="mt-1 text-caption text-text-tertiary">{t('progress.failed.againHere')}</p>
                   </div>
                 )}
                 {review && (
@@ -352,7 +352,7 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
                       )}
                       <div className="min-w-0 flex-1">
                         {review.summary && <p className="whitespace-pre-wrap text-sm text-text-primary">{review.summary}</p>}
-                        <p className="mt-1 text-[11px] text-text-tertiary">
+                        <p className="mt-1 text-caption text-text-tertiary">
                           {review.reviewedAt && <span className="me-1" data-reviewed="">{reviewedWords(review.reviewedAt, review.durationMs, i18n.language)}.</span>}
                           {t(`review.source.${review.source}`)}
                         </p>

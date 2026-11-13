@@ -42,7 +42,7 @@ export function NativeApiKeyRow() {
     <div className="w-full space-y-1"><div className="flex gap-2">
       <input type="password" autoComplete="new-password" aria-label={t('native.apiKey')} value={draft}
         placeholder={data?.hasApiKey ? t('native.keyStored') : t('native.keyMissing')}
-        className="min-w-0 flex-1 rounded border border-border-default bg-surface-overlay px-3 py-1.5 text-sm"
+        className="min-w-0 flex-1 rounded border border-border-control bg-surface-overlay px-3 py-1.5 text-sm"
         onChange={event => setDraft(event.target.value)} onBlur={() => { if (draft) commit(draft); }} />
       <button type="button" disabled={!data?.hasApiKey} onClick={() => commit(null)}
         className="rounded border border-border-default px-2 py-1 text-xs disabled:opacity-45">{t('native.clearKey')}</button>

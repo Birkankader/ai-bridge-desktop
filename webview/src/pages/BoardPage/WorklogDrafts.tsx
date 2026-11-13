@@ -55,15 +55,15 @@ export function WorklogDrafts() {
   return (
     <section aria-label={t('worklogs.title')} className="board-waiting mx-4 mb-2.5 shrink-0">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pb-2 pe-3 ps-4 pt-2.5">
-        <h2 className="text-[13px] font-semibold text-text-primary">{t('worklogs.title')}</h2>
-        <p className="text-[11px] text-text-tertiary">{t('worklogs.hint')}</p>
+        <h2 className="text-body font-semibold text-text-primary">{t('worklogs.title')}</h2>
+        <p className="text-caption text-text-tertiary">{t('worklogs.hint')}</p>
       </div>
       <ul className="border-t border-border-subtle">
         {drafts.map(draft => (
-          <li key={draft.id} data-worklog-draft={draft.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 pe-2 ps-4 text-[13px]">
+          <li key={draft.id} data-worklog-draft={draft.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 pe-2 ps-4 text-body">
             <span className="board-card__key min-w-[64px]">{draft.key}</span>
             <span className="min-w-[52px] font-semibold text-text-primary">{draft.timeSpent}</span>
-            <span className="text-[0.9231rem] text-text-secondary">{draft.date}</span>
+            <span className="text-label text-text-secondary">{draft.date}</span>
             <span className="min-w-0 flex-1 truncate text-text-secondary" title={draft.comment}>{draft.comment}</span>
             <span className="flex shrink-0 items-center gap-1">
               <button type="button" className={BTN_LINE} disabled={busy !== null} onClick={() => void act(MessageType.CREATE_JIRA_WORKLOG, draft, t('worklogs.added', { key: draft.key, timeSpent: draft.timeSpent }))}>

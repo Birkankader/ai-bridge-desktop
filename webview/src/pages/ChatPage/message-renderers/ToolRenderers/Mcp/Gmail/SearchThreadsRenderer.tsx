@@ -49,7 +49,7 @@ export function SearchThreadsRenderer(props: RendererProps) {
         <ToolWrapper message={props.message} groupClassName="pb-2.5">
             <ToolHeader name={name}>
                 {query && (
-                    <div className="truncate text-text-primary/80 text-[0.9230rem]">
+                    <div className="truncate text-text-primary/80 text-label">
                         {query}
                     </div>
                 )}

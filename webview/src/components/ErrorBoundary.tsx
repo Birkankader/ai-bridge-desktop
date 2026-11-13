@@ -1,6 +1,7 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
 import { reportClientError } from '@/api/errorReporting';
 import { i18n } from '@/i18n';
+import { ErrorNotice } from './ErrorNotice';
 
 interface Props {
   children: ReactNode;
@@ -75,50 +76,15 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            height: '100vh',
-            backgroundColor: '#1e1e1e',
-            color: '#cccccc',
-            fontFamily: 'system-ui, sans-serif',
-            gap: '12px',
-            padding: '24px',
-            boxSizing: 'border-box',
-          }}
-        >
-          <div style={{ fontSize: '14px', opacity: 0.8 }}>{i18n.t('errorBoundary.somethingWentWrong', { ns: 'common' })}</div>
-          {this.state.error && (
-            <div
-              style={{
-                fontSize: '11px',
-                opacity: 0.5,
-                maxWidth: '400px',
-                textAlign: 'center',
-                wordBreak: 'break-word',
-              }}
-            >
-              {this.state.error.message}
-            </div>
-          )}
-          <button
-            onClick={() => window.location.reload()}
-            style={{
-              marginTop: '8px',
-              padding: '6px 16px',
-              fontSize: '12px',
-              cursor: 'pointer',
-              backgroundColor: '#2d2d2d',
-              color: '#cccccc',
-              border: '1px solid #444',
-              borderRadius: '4px',
-            }}
-          >
-            {i18n.t('errorBoundary.retry', { ns: 'common' })}
-          </button>
+        <div className="h-screen w-full bg-surface-base font-ide-ui text-text-primary">
+          <ErrorNotice
+            variant="page"
+            title={i18n.t('errorBoundary.somethingWentWrong', { ns: 'common' })}
+            explanation={i18n.t('errorBoundary.windowExplanation', { ns: 'common' })}
+            error={this.state.error}
+            retryLabel={i18n.t('errorBoundary.reload', { ns: 'common' })}
+            onRetry={() => window.location.reload()}
+          />
         </div>
       );
     }

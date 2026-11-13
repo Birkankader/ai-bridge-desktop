@@ -40,14 +40,6 @@ describe('useRuntimeLabels', () => {
     expect(result.current.queuedAttachment).toBe('Ekli mesaj');
   });
 
-  it('translates the other shipped languages instead of falling back to English', async () => {
-    await act(() => i18n.changeLanguage('de'));
-    const { result } = renderHook(() => useRuntimeLabels());
-
-    expect(result.current.title).toBe('Ressourcen & Aufgaben');
-    expect(result.current.steer).not.toBe('Send now');
-  });
-
   it('switches with the interface language and keeps one object per language', async () => {
     const { result, rerender } = renderHook(() => useRuntimeLabels());
     const english = result.current;

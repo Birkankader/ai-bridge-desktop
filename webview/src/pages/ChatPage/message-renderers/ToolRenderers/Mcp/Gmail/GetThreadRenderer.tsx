@@ -46,7 +46,7 @@ export function GetThreadRenderer(props: RendererProps) {
     return (
         <ToolWrapper message={props.message} groupClassName="pb-2.5">
             <ToolHeader name={name}>
-                <div className="truncate text-text-link text-[0.9230rem] font-mono">
+                <div className="truncate text-text-link text-label font-mono">
                     {subject || threadId}
                 </div>
             </ToolHeader>

@@ -54,9 +54,9 @@ describe('SettingsFileWarningBanner', () => {
     expect(alert.textContent).toContain('will not overwrite this file');
   });
 
-  it('keeps the path LTR in an RTL locale', async () => {
+  it('marks the path LTR in Turkish too', async () => {
     state.problem = PROBLEM;
-    await useLanguage('ar');
+    await useLanguage('tr');
     await renderBanner();
 
     expect(screen.getByTestId('settings-file-path').getAttribute('dir')).toBe('ltr');

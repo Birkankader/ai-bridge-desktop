@@ -187,6 +187,23 @@ describe('a pull request with a saved review', () => {
     expect(lit).toEqual([true, false, false, false]);
   }, 10_000);
 
+  it('names the gate that holds a well-scored pull request back on its row', async () => {
+    const vetoed: BitbucketReviewView = {
+      ...done,
+      review: { ...done.review!, merge: { canMerge: false, conflicted: false, vetoes: [{ summaryMessage: 'Requires a successful build' }] } },
+    };
+    answers({ reviews: { 'PRJ/app/7': vetoed } });
+    renderTab();
+    const row = await screen.findByRole('button', { name: /PRJ-1: Reset a password/ });
+    const tag = await waitFor(() => {
+      const found = row.querySelector('[data-readiness]');
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    expect(tag.getAttribute('data-blocker')).toBe('checks');
+    expect(tag.textContent).toBe('Not ready · merge check');
+  }, 10_000);
+
   it('waits for approvals when they are all Bitbucket asks for: the light goes on and nothing reads as a fault', async () => {
     answers({ reviews: { 'PRJ/app/7': done }, merge: { canMerge: false, conflicted: false, vetoes: [
       { summaryMessage: 'Requires approvals', detailedMessage: 'You still need 2 approvals before this pull request can be merged.' },

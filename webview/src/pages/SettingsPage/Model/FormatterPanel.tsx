@@ -72,7 +72,7 @@ export function FormatterPanel() {
           value={extensions}
           disabled={saving || !data}
           placeholder=".rs, .ts"
-          className="rounded border border-border-default bg-surface-overlay px-3 py-1.5 text-sm"
+          className="rounded border border-border-control bg-surface-overlay px-3 py-1.5 text-sm"
           onChange={(event) => setExtensions(event.target.value)}
           onBlur={() => saveField(extensions !== (data?.extensions.join(', ') ?? ''))}
         />
@@ -83,7 +83,7 @@ export function FormatterPanel() {
           value={command}
           disabled={saving || !data}
           placeholder="rustfmt $FILE"
-          className="w-full rounded border border-border-default bg-surface-overlay px-3 py-1.5 font-mono text-sm"
+          className="w-full rounded border border-border-control bg-surface-overlay px-3 py-1.5 font-mono text-sm"
           onChange={(event) => setCommand(event.target.value)}
           onBlur={() => saveField(command !== (data?.command ?? ''))}
         />

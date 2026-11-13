@@ -34,18 +34,18 @@ export function UnattendedDeclines({ messages }: { messages: readonly { nativeEv
   const newest = rows[rows.length - 1];
   if (!newest || (dismissed?.sessionId === newest.sessionId && newest.seq <= dismissed.seq)) return null;
   return (
-    <div data-unattended-declines role="status" className="py-1 text-[1.0385rem]">
+    <div data-unattended-declines role="status" className="py-1 text-title">
       <div className="flex min-h-[28px] items-center gap-2 px-2 text-text-secondary">
         <span className="min-w-0 flex-1 truncate font-medium text-text-primary">{t('unattended.title', { count: rows.length })}</span>
         <button
           type="button"
-          className="shrink-0 rounded px-1.5 text-[0.923rem] text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+          className="shrink-0 rounded px-1.5 text-label text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
           onClick={() => setDismissed({ sessionId: newest.sessionId, seq: newest.seq })}
         >
           {t('unattended.dismiss')}
         </button>
       </div>
-      <ul className="m-0 list-none px-2 text-[0.923rem] text-text-tertiary">
+      <ul className="m-0 list-none px-2 text-label text-text-tertiary">
         {rows.slice(0, SHOWN).map(row => (
           <li key={row.seq} className="truncate" title={row.target}>
             <span className="font-mono">{row.name}</span>{row.target ? ` · ${row.target}` : ''}

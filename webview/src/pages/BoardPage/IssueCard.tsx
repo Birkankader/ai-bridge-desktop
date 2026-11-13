@@ -97,7 +97,7 @@ export function IssueCard({ issue, busy, work, showPullRequest, dragging, onDrag
             )}
         </div>
         {(fields.priority?.name || fields.issuetype?.name || busy) && (
-          <div className="mt-2 flex items-center gap-2.5 text-[11px] leading-4 text-text-tertiary">
+          <div className="mt-2 flex items-center gap-2.5 text-caption leading-4 text-text-tertiary">
             <IssuePriority name={fields.priority?.name} />
             {fields.issuetype?.name && <span className="min-w-0 truncate">{fields.issuetype.name}</span>}
             {busy && (
@@ -110,7 +110,7 @@ export function IssueCard({ issue, busy, work, showPullRequest, dragging, onDrag
         )}
       </div>
       {work?.branch && (
-        <div className="board-card__work flex items-center gap-1.5 px-2.5 py-1.5 text-[11px]">
+        <div className="board-card__work flex items-center gap-1.5 px-2.5 py-1.5 text-caption">
           <BranchGlyph className="shrink-0 text-text-tertiary" />
           <span className="board-branch flex-1" title={work.workingDir}><span>{work.branch}</span></span>
           {pullRequest && (

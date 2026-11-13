@@ -1,12 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import { SettingKey, UiDirection } from '@/types/settings';
+import { SettingKey } from '@/types/settings';
 
 // ---------------------------------------------------------------------------
-// Mocks: SettingsContext owns uiLanguage AND uiDirection (our own GUI keys),
-// while ClaudeSettingsContext owns the official-schema keys the page also edits
-// (language, respectGitignore). Child rows unrelated to the language↔RTL
-// auto-sync are stubbed.
+// Mocks: SettingsContext owns uiLanguage (our own GUI key), while
+// ClaudeSettingsContext owns the official-schema keys the page also edits
+// (language, respectGitignore). Child rows unrelated to these are stubbed.
 // ---------------------------------------------------------------------------
 
 const updateSettingMock = vi.fn();
@@ -87,84 +86,39 @@ function selectLanguage(label: string) {
   fireEvent.click(screen.getByRole('option', { name: label }));
 }
 
-describe('UiLanguageRow — interface language ↔ RTL auto-sync', () => {
-  it('LTR → RTL: switching to a RTL language turns uiDirection on', () => {
+describe('UiLanguageRow — interface language', () => {
+  it('offers English and Turkish only', () => {
     mockScopeSettings = { uiLanguage: 'english' };
     render(<UiLanguageRow />);
 
-    selectLanguage('فارسی'); // persian
+    fireEvent.click(getTrigger());
 
-    expect(updateSettingWithScopeMock).toHaveBeenCalledTimes(1);
-    expect(updateSettingWithScopeMock).toHaveBeenCalledWith(SettingKey.UI_DIRECTION, UiDirection.RTL, 'global');
-    expect(updateSettingMock).toHaveBeenCalledWith('uiLanguage', 'persian');
+    // The selected option also carries a check mark, so compare by contained text.
+    const options = screen.getAllByRole('option');
+    expect(options).toHaveLength(2);
+    expect(options[0]).toHaveTextContent('English');
+    expect(options[1]).toHaveTextContent('Türkçe');
   });
 
-  it('RTL → LTR: switching to a LTR language turns uiDirection off', () => {
-    mockScopeSettings = { uiLanguage: 'arabic' };
-    render(<UiLanguageRow />);
-
-    selectLanguage('English');
-
-    expect(updateSettingWithScopeMock).toHaveBeenCalledTimes(1);
-    expect(updateSettingWithScopeMock).toHaveBeenCalledWith(SettingKey.UI_DIRECTION, UiDirection.LTR, 'global');
-    expect(updateSettingMock).toHaveBeenCalledWith('uiLanguage', 'english');
-  });
-
-  it('LTR → LTR: uiDirection is left untouched', () => {
+  it('saves the chosen language and nothing else', () => {
     mockScopeSettings = { uiLanguage: 'english' };
     render(<UiLanguageRow />);
 
-    selectLanguage('Deutsch'); // german
+    selectLanguage('Türkçe');
 
+    expect(updateSettingMock).toHaveBeenCalledWith('uiLanguage', 'turkish');
     expect(updateSettingWithScopeMock).not.toHaveBeenCalled();
-    expect(updateSettingMock).toHaveBeenCalledWith('uiLanguage', 'german');
   });
 
-  it('RTL → RTL: uiDirection is left untouched', () => {
-    mockScopeSettings = { uiLanguage: 'persian' };
-    render(<UiLanguageRow />);
-
-    selectLanguage('العربية'); // arabic
-
-    expect(updateSettingWithScopeMock).not.toHaveBeenCalled();
-    expect(updateSettingMock).toHaveBeenCalledWith('uiLanguage', 'arabic');
-  });
-
-  it('NOT_SET → RTL: NOT_SET (project scope inheriting global LTR) is treated as LTR, so selecting a RTL language still turns uiDirection on', () => {
+  it('choosing "Not set" resets to global', () => {
     mockScope = 'project';
-    mockScopeSettings = {}; // rawUiLanguage undefined + scope 'project' => NOT_SET
-
-    render(<UiLanguageRow />);
-
-    selectLanguage('فارسی'); // persian
-
-    expect(updateSettingWithScopeMock).toHaveBeenCalledTimes(1);
-    expect(updateSettingWithScopeMock).toHaveBeenCalledWith(SettingKey.UI_DIRECTION, UiDirection.RTL, 'global');
-    expect(updateSettingMock).toHaveBeenCalledWith('uiLanguage', 'persian');
-  });
-
-  it('NOT_SET → LTR: NOT_SET (project scope inheriting global LTR) to a LTR language leaves uiDirection untouched', () => {
-    mockScope = 'project';
-    mockScopeSettings = {}; // rawUiLanguage undefined + scope 'project' => NOT_SET
-
-    render(<UiLanguageRow />);
-
-    selectLanguage('Deutsch'); // german
-
-    expect(updateSettingWithScopeMock).not.toHaveBeenCalled();
-    expect(updateSettingMock).toHaveBeenCalledWith('uiLanguage', 'german');
-  });
-
-  it('choosing "Not set" resets to global instead of touching uiDirection', () => {
-    mockScope = 'project';
-    mockScopeSettings = { uiLanguage: 'persian' };
+    mockScopeSettings = { uiLanguage: 'turkish' };
     render(<UiLanguageRow />);
 
     fireEvent.click(getTrigger());
     fireEvent.click(screen.getByRole('option', { name: /Not set/i }));
 
     expect(resetToGlobalMock).toHaveBeenCalledWith('uiLanguage');
-    expect(updateSettingWithScopeMock).not.toHaveBeenCalled();
     expect(updateSettingMock).not.toHaveBeenCalled();
   });
 });

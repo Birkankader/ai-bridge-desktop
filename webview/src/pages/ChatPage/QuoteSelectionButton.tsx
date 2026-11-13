@@ -92,7 +92,7 @@ export function QuoteSelectionButton({ transcript }: { transcript: RefObject<HTM
         document.getSelection()?.removeAllRanges();
         setShown(null);
       }}
-      className="fixed z-50 -translate-x-1/2 rounded border border-border-default bg-surface-raised px-2 py-0.5 text-[0.8461rem] text-text-primary shadow-sm hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+      className="fixed z-50 -translate-x-1/2 rounded border border-border-default bg-surface-raised px-2 py-0.5 text-caption text-text-primary shadow-sm hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
       style={{ top: shown.top, left: shown.left }}
     >
       {t('quoteSelection.action')}

@@ -17,7 +17,7 @@ export function NativeOutputPane({ text, label }: { text: string; label?: string
 
   return (
     <div>
-      {label && <p className="m-0 mb-0.5 text-[0.9615rem] text-text-tertiary">{label}</p>}
+      {label && <p className="m-0 mb-0.5 text-body-sm text-text-tertiary">{label}</p>}
       <pre
         ref={pane}
         dir="ltr"

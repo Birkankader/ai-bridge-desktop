@@ -153,19 +153,19 @@ export function ApprovalPanel(props: Props) {
           )}
           <div className="min-w-0 flex-1">
             {command && <p className="command-waiting">{t('approvalPanel.waiting')}</p>}
-            <h2 id={titleId} className="m-0 font-prose text-[1.2308rem] font-semibold leading-[1.3] text-text-primary">{title}</h2>
+            <h2 id={titleId} className="m-0 font-prose text-heading-lg font-semibold leading-[1.3] text-text-primary">{title}</h2>
             {subtitle && (
               <p
                 title={subtitleTitle}
                 dir={subtitleIsPath ? 'ltr' : undefined}
-                className={`m-0 mt-[2px] break-words text-[1.0385rem] text-text-secondary ${subtitleIsPath ? 'font-mono text-[0.9615rem]' : ''}`}
+                className={`m-0 mt-[2px] break-words text-title text-text-secondary ${subtitleIsPath ? 'font-mono text-body-sm' : ''}`}
               >
                 {subtitle}
               </p>
             )}
-            {hint && <p className="m-0 mt-[2px] break-words text-[0.9230rem] text-text-tertiary">{hint}</p>}
+            {hint && <p className="m-0 mt-[2px] break-words text-label text-text-tertiary">{hint}</p>}
             {notice && (
-              <p className="mt-2 rounded-[4px] border border-border-subtle bg-surface-hover px-2.5 py-2 text-[0.9230rem] text-text-secondary">
+              <p className="mt-2 rounded-[4px] border border-border-subtle bg-surface-hover px-2.5 py-2 text-label text-text-secondary">
                 {notice}
               </p>
             )}
@@ -203,7 +203,7 @@ export function ApprovalPanel(props: Props) {
               onChange={e => setFeedbackText(e.target.value)}
               onKeyDown={handleInputKeyDown}
               placeholder={textareaPlaceholder}
-              className="w-full resize-none overflow-hidden rounded-[9px] border border-border-default bg-transparent px-3.5 py-2 text-start text-[1.0769rem] font-normal text-text-primary placeholder-text-tertiary transition-colors duration-100 focus:border-border-focus focus:outline-none"
+              className="w-full resize-none overflow-hidden rounded-[9px] border border-border-control bg-transparent px-3.5 py-2 text-start text-title font-normal text-text-primary placeholder-text-tertiary transition-colors duration-100 focus:border-border-focus focus:outline-none"
             />
           )}
           {command && hasFeedback && feedbackText.trim() && <button type="button" className="command-more" disabled={busy}
@@ -215,7 +215,7 @@ export function ApprovalPanel(props: Props) {
           <EscToCancelHint
             label={t('approvalPanel.escToCancel')}
             onCancel={() => { if (!busy) onCancel(); }}
-            className="text-[0.9230rem] text-text-secondary"
+            className="text-label text-text-secondary"
           />
         </div>}
       </section>

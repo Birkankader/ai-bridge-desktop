@@ -46,7 +46,7 @@ export const JetBrainsToolHeader = (props: JetBrainsToolHeaderProps) => {
     return (
         <>
             <ToolHeader name={product} nameTooltip={name}>
-                <div className="flex items-center gap-1.5 text-text-primary/60 text-[0.9230rem] min-w-0">
+                <div className="flex items-center gap-1.5 text-text-primary/60 text-label min-w-0">
                     <span className="shrink-0">{title}</span>
                     {safePath && (
                         <JetBrainsFileLink
@@ -102,7 +102,7 @@ export const ProjectPathChip = () => {
         <div className="mt-1 flex items-center gap-1.5 min-w-0">
             {known && <Badge tone="warning">{t('jetbrains.common.differentProject')}</Badge>}
             <Tooltip content={path}>
-                <span dir="ltr" className={cn("font-mono text-[0.8461rem] truncate", known ? "text-state-warning-fg" : "text-text-primary/60")}>
+                <span dir="ltr" className={cn("font-mono text-caption truncate", known ? "text-state-warning-fg" : "text-text-primary/60")}>
                     {path}
                 </span>
             </Tooltip>

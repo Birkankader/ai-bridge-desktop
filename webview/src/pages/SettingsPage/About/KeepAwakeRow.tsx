@@ -27,7 +27,7 @@ export function KeepAwakeRow() {
         aria-label={t('general.keepAwake.label')}
         value={value}
         onChange={(event) => void save(SettingKey.KEEP_AWAKE, event.target.value as KeepAwake)}
-        className="rounded border border-border-default bg-surface-raised px-2 py-1 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+        className="rounded border border-border-control bg-surface-raised px-2 py-1 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
       >
         {OPTIONS.map((option) => (
           <option key={option} value={option}>

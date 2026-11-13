@@ -37,7 +37,7 @@ export function WorkspacePickerSection({ onNavigate, query = '' }: Props) {
 
   return (
     <section aria-label={t('picker.heading')} className="border-b border-border-default pb-1">
-      <h3 className="m-0 px-2.5 pb-1 pt-2 text-[0.9615rem] font-semibold text-text-secondary">{t('picker.heading')}</h3>
+      <h3 className="m-0 px-2.5 pb-1 pt-2 text-body-sm font-semibold text-text-secondary">{t('picker.heading')}</h3>
       <ul className="m-0 list-none p-0">
         {listed.map((workspace) => {
           const current = workspace.id === currentId;
@@ -91,7 +91,7 @@ export function WorkspacePickerSection({ onNavigate, query = '' }: Props) {
         <PlusIcon width={16} height={16} aria-hidden="true" />
         {t('newWorkspace')}
       </button>
-      <h3 className="m-0 px-2.5 pb-0.5 pt-2 text-[0.9615rem] font-semibold text-text-secondary">{t('picker.projects')}</h3>
+      <h3 className="m-0 px-2.5 pb-0.5 pt-2 text-body-sm font-semibold text-text-secondary">{t('picker.projects')}</h3>
     </section>
   );
 }

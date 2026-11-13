@@ -223,7 +223,7 @@ function Panel({ trigger, queries, current, draft, onChoose, onClose }: {
         className="board-saved-panel fixed flex flex-col border border-border-default bg-surface-overlay focus:outline-none"
       >
         <h2 className="board-section__title px-3 pb-1.5 pt-2.5">{t('saved.title')}</h2>
-        {queries.length === 0 && <p className="px-3 pb-2.5 text-[13px] leading-relaxed text-text-secondary">{t('saved.empty')}</p>}
+        {queries.length === 0 && <p className="px-3 pb-2.5 text-body leading-relaxed text-text-secondary">{t('saved.empty')}</p>}
         {queries.length > 0 && (
           <ul className="board-saved-panel__list min-h-0 overflow-y-auto px-1.5 pb-1.5" onKeyDown={onListKey}>
             {queries.map(query => {
@@ -231,7 +231,7 @@ function Panel({ trigger, queries, current, draft, onChoose, onClose }: {
               if (confirming === query.id) {
                 return (
                   <li key={query.id} data-saved-query={query.id} role="group" aria-label={t('saved.deleteAsk', { name: query.name })} className="board-saved-row" data-confirming="">
-                    <span className="min-w-0 flex-1 truncate ps-2 text-[13px] text-text-primary" title={query.name}>{t('saved.deleteAsk', { name: query.name })}</span>
+                    <span className="min-w-0 flex-1 truncate ps-2 text-body text-text-primary" title={query.name}>{t('saved.deleteAsk', { name: query.name })}</span>
                     {/* Cancel sits where the bin was, so a double click on the bin lands on it. */}
                     <button type="button" data-saved-confirm="" disabled={busy} onClick={() => void remove(query)} className={`${BTN_LINE} board-saved-row__delete`}>
                       {t('saved.delete')}
@@ -245,11 +245,11 @@ function Panel({ trigger, queries, current, draft, onChoose, onClose }: {
                   <button type="button" data-saved-choose="" aria-current={isCurrent ? 'true' : undefined} onClick={() => onChoose(query)} className="board-saved-row__choose">
                     <span className="board-saved-row__check" aria-hidden="true">{isCurrent && <CheckIcon width={14} height={14} />}</span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] font-medium text-text-primary">
+                      <span className="block truncate text-body font-medium text-text-primary">
                         {query.name}
                         {isCurrent && <span className="sr-only"> ({t('saved.current')})</span>}
                       </span>
-                      <span className="block truncate font-mono text-[11px] leading-4 text-text-tertiary" dir="ltr" title={query.jql}>{query.jql}</span>
+                      <span className="block truncate font-mono text-caption leading-4 text-text-tertiary" dir="ltr" title={query.jql}>{query.jql}</span>
                     </span>
                   </button>
                   <button
@@ -284,8 +284,8 @@ function Panel({ trigger, queries, current, draft, onChoose, onClose }: {
                 aria-describedby={replaces ? 'board-saved-replaces' : undefined}
                 className={FIELD}
               />
-              {replaces && <p id="board-saved-replaces" className="board-note px-2.5 py-1.5 text-[11px] leading-snug" data-tone="caution">{t('saved.replaces', { name: replaces.name })}</p>}
-              {error && <p role="alert" className="board-note whitespace-pre-wrap px-2.5 py-1.5 text-[11px] leading-snug" data-tone="blocked">{error}</p>}
+              {replaces && <p id="board-saved-replaces" className="board-note px-2.5 py-1.5 text-caption leading-snug" data-tone="caution">{t('saved.replaces', { name: replaces.name })}</p>}
+              {error && <p role="alert" className="board-note whitespace-pre-wrap px-2.5 py-1.5 text-caption leading-snug" data-tone="blocked">{error}</p>}
               <div className="flex justify-end gap-1.5 pt-0.5">
                 <button type="button" onClick={() => { setForm(false); setError(''); setFocusOn(''); }} className={BTN_QUIET}>{t('cancel')}</button>
                 <button type="submit" disabled={!name.trim() || busy} className={BTN_PRIMARY}>
@@ -295,7 +295,7 @@ function Panel({ trigger, queries, current, draft, onChoose, onClose }: {
             </form>
           ) : (
             <>
-              {error && <p role="alert" className="board-note mb-2 whitespace-pre-wrap px-2.5 py-1.5 text-[11px] leading-snug" data-tone="blocked">{error}</p>}
+              {error && <p role="alert" className="board-note mb-2 whitespace-pre-wrap px-2.5 py-1.5 text-caption leading-snug" data-tone="blocked">{error}</p>}
               <button type="button" onClick={openForm} disabled={!canSave} className={`${BTN_LINE} w-full`} data-saved-open-form="">
                 <PlusIcon width={14} height={14} aria-hidden="true" />
                 {t('saved.save')}

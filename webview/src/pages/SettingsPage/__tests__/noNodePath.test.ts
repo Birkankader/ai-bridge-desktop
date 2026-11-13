@@ -22,8 +22,8 @@ describe('the Node path setting is gone from the page', () => {
     expect(askers).toEqual([]);
   });
 
-  it('has no text for it in any of the nine languages', () => {
-    expect(Object.keys(locales)).toHaveLength(9);
+  it('has no text for it in either language', () => {
+    expect(Object.keys(locales)).toHaveLength(2);
     for (const [file, text] of Object.entries(locales)) {
       expect(JSON.parse(text).cli?.nodePath, file).toBeUndefined();
     }

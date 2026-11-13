@@ -107,7 +107,7 @@ function InspectorContent({ sessionId, workingDir }: { sessionId: string; workin
         <label className="sr-only" htmlFor="turn-inspector-turn">{t('turnInspector.pickerLabel')}</label>
         <select
           id="turn-inspector-turn"
-          className="min-w-0 flex-1 rounded-md border border-border-default bg-surface-raised px-2 py-1.5 text-sm"
+          className="min-w-0 flex-1 rounded-md border border-border-control bg-surface-raised px-2 py-1.5 text-sm"
           value={selected ?? ''}
           disabled={!turns.length}
           onChange={(event) => void choose(Number(event.target.value))}

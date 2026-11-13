@@ -21,7 +21,7 @@ type Checked = { warnings: NativeTaskPlanWarning[]; error?: string };
 /** How long the card waits after an edit before it asks the core about the plan. */
 const CHECK_DELAY_MS = 250;
 
-const field = 'w-full rounded-[7px] border border-border-default bg-transparent px-2.5 py-1.5 text-[0.9615rem] text-text-primary focus:border-border-focus focus:outline-none';
+const field = 'w-full rounded-[7px] border border-border-default bg-transparent px-2.5 py-1.5 text-body-sm text-text-primary focus:border-border-focus focus:outline-none';
 /**
  * Keeps the plan as it is on the card as a team template: its agents, its number at once and the plan
  * as a skeleton, without the locks. It saves only that; the card still waits for an answer.
@@ -138,7 +138,7 @@ export function TaskPlanCard({ permission, onApprove, onReject }: {
   );
 
   const findings = (checked.error || checked.warnings.length > 0) ? (
-    <div data-task-plan-findings className="space-y-1 text-[0.9230rem]">
+    <div data-task-plan-findings className="space-y-1 text-label">
       {checked.error && <p role="status" className="m-0 text-state-error-fg">{t('native.taskPlan.invalid', { error: checked.error })}</p>}
       {checked.warnings.map(warning => (
         <p key={warning.steps.join('\u0000')} className="m-0 text-text-secondary">

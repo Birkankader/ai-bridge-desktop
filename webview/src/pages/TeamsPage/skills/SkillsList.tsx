@@ -29,7 +29,7 @@ export function SkillsList({ skills, budget, toggling, busy, onCreate, onImport,
   if (skills.length === 0) {
     return (
       <section data-skills-empty className="space-y-3 rounded-[10px] border border-dashed border-border-default p-4">
-        <h2 className="m-0 text-[1.0769rem] font-semibold text-text-primary">{t('skills.empty.title')}</h2>
+        <h2 className="m-0 text-title font-semibold text-text-primary">{t('skills.empty.title')}</h2>
         <p className="m-0 text-sm text-text-secondary">{t('skills.intro')}</p>
         <p className="m-0 text-xs text-text-secondary">{t('skills.empty.hint')}</p>
         {actions}
@@ -43,7 +43,7 @@ export function SkillsList({ skills, budget, toggling, busy, onCreate, onImport,
         {actions}
       </div>
       {budget && <BudgetLine budget={budget} label={t('skills.budget', budgetWords(budget))} over={skills.some(skill => skill.overBudget)} />}
-      <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0">
+      <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-3 p-0">
         {skills.map(skill => (
           <SkillCard
             key={skill.name}

@@ -1,8 +1,8 @@
 import {ToolUseBlockDto} from "@/dto";
-import {getAdapter} from "@/adapters";
 import {useTranslation} from "@/i18n";
 import {RendererProps, ToolHeader, ToolWrapper} from "./common";
 import {cn} from "@/utils/cn";
+import { OpenFileName } from '@/pages/ChatPage/message-renderers/ToolRenderers/common/OpenFileName';
 
 class WriteToolUseDto extends ToolUseBlockDto {
     declare input: {
@@ -21,9 +21,9 @@ export function WriteRenderer(props: RendererProps) {
     return (
         <ToolWrapper message={props.message}>
             <ToolHeader name="Write" inProgress={!props.toolResult && lineCount <= 0} className="mb-1">
-                <div dir="ltr" className={cn("text-text-primary/80 text-[0.8461rem] font-mono", filePath && "cursor-pointer hover:underline")} onClick={filePath ? () => getAdapter().openFile(filePath) : undefined}>{fileName}</div>
+                <OpenFileName path={filePath} className={cn("text-text-primary/80 text-caption font-mono")}>{fileName}</OpenFileName>
             </ToolHeader>
-            <div className="text-text-primary/50 text-[0.8461rem]">{t('write.lineCount', {count: lineCount})}</div>
+            <div className="text-text-primary/50 text-caption">{t('write.lineCount', {count: lineCount})}</div>
         </ToolWrapper>
     );
 }

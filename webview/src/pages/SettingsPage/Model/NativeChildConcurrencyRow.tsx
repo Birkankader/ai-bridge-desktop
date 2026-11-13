@@ -32,7 +32,7 @@ export function NativeChildConcurrencyRow() {
         value={value}
         disabled={scope === 'project'}
         onChange={event => { void updateSetting(SettingKey.NATIVE_CHILD_CONCURRENCY, Number(event.target.value)); }}
-        className="w-20 rounded-lg border border-border-default bg-surface-overlay px-3 py-1.5 text-sm text-text-primary disabled:opacity-60"
+        className="w-20 rounded-lg border border-border-control bg-surface-overlay px-3 py-1.5 text-sm text-text-primary disabled:opacity-60"
       >
         {CHOICES.map(choice => <option key={choice} value={choice}>{choice}</option>)}
       </select>

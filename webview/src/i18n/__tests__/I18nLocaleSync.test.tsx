@@ -30,16 +30,7 @@ afterEach(() => {
 });
 
 describe('I18nLocaleSync — <html lang> sync', () => {
-  it('sets <html lang> to the resolved locale for a RTL language (Persian)', async () => {
-    mockUiLanguage = 'persian';
-    render(<I18nLocaleSync />);
-
-    await waitFor(() => {
-      expect(document.documentElement.lang).toBe('fa');
-    });
-  });
-
-  it('sets <html lang> to the resolved locale for a non-RTL language (Turkish)', async () => {
+  it('sets <html lang> to the resolved locale (Turkish)', async () => {
     mockUiLanguage = 'turkish';
     render(<I18nLocaleSync />);
 
@@ -49,8 +40,8 @@ describe('I18nLocaleSync — <html lang> sync', () => {
   });
 
   it('falls back to "en" for an interface language that is no longer offered', async () => {
-    // A settings file saved while Korean was still an interface language.
-    mockUiLanguage = 'korean';
+    // A settings file saved while Korean or Persian was still an interface language.
+    mockUiLanguage = 'persian';
     render(<I18nLocaleSync />);
 
     await waitFor(() => {
@@ -70,16 +61,16 @@ describe('I18nLocaleSync — <html lang> sync', () => {
 
 describe('I18nLocaleSync — FOUC bootstrap cache (localStorage)', () => {
   it('caches uiLanguage under UI_LANGUAGE_STORAGE_KEY for the next boot', async () => {
-    mockUiLanguage = 'arabic';
+    mockUiLanguage = 'turkish';
     render(<I18nLocaleSync />);
 
     await waitFor(() => {
-      expect(localStorage.getItem(UI_LANGUAGE_STORAGE_KEY)).toBe('arabic');
+      expect(localStorage.getItem(UI_LANGUAGE_STORAGE_KEY)).toBe('turkish');
     });
   });
 
   it('clears the cache when uiLanguage becomes unset', async () => {
-    localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'arabic');
+    localStorage.setItem(UI_LANGUAGE_STORAGE_KEY, 'turkish');
     mockUiLanguage = undefined;
     render(<I18nLocaleSync />);
 

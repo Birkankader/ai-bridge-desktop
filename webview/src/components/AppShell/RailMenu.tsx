@@ -165,12 +165,12 @@ export function RailMenu({ x, y, label, items, onClose, placement = 'below', ali
           visibility: position ? 'visible' : 'hidden',
           minWidth: minWidth === undefined ? undefined : minWidth / pageZoom(),
         }}
-        className="min-w-[12rem] p-1.5 bg-surface-overlay border border-border-default rounded-[12px] shadow-token-lg text-[1.0769rem]"
+        className="min-w-[12rem] p-1.5 bg-surface-overlay border border-border-default rounded-[12px] shadow-token-lg text-title"
       >
         {items.map(item => 'separator' in item ? (
           <div key={item.id} role="separator" className="my-1.5 border-t border-border-subtle" />
         ) : 'caption' in item ? (
-          <div key={item.id} role="presentation" className="px-2.5 py-1 text-[0.923rem] text-text-tertiary">{item.caption}</div>
+          <div key={item.id} role="presentation" className="px-2.5 py-1 text-label text-text-tertiary">{item.caption}</div>
         ) : (
           <button
             key={item.id}
@@ -184,7 +184,7 @@ export function RailMenu({ x, y, label, items, onClose, placement = 'below', ali
           >
             {item.icon && <span aria-hidden="true" className={`grid shrink-0 ${item.checked ? 'text-text-link' : 'text-text-secondary'}`}>{item.icon}</span>}
             <span className="min-w-0 flex-1">{item.label}</span>
-            {item.meta && <span className="shrink-0 ps-3 text-[0.923rem] text-text-secondary">{item.meta}</span>}
+            {item.meta && <span className="shrink-0 ps-3 text-label text-text-secondary">{item.meta}</span>}
             {/* The space is kept on every switch, so the labels do not move when one turns on. */}
             {item.checked !== undefined && (
               <CheckIcon aria-hidden="true" className={`h-4 w-4 shrink-0 text-text-link ${item.checked ? '' : 'invisible'}`} />

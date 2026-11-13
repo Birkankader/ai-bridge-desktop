@@ -37,7 +37,7 @@ const McpServerGroup: React.FC<{ group: ServerGroup }> = ({ group }) => {
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="flex items-center gap-1.5 rounded px-1 py-0.5 text-left font-ide-code text-[0.75rem] font-medium text-text-secondary transition-colors hover:bg-surface-hover"
+        className="flex items-center gap-1.5 rounded px-1 py-0.5 text-left font-ide-code text-2xs font-medium text-text-secondary transition-colors hover:bg-surface-hover"
       >
         <span
           className={`select-none text-text-tertiary transition-transform ${open ? 'rotate-90' : ''}`}
@@ -54,7 +54,7 @@ const McpServerGroup: React.FC<{ group: ServerGroup }> = ({ group }) => {
           {group.tools.map((tool, index) => (
             <div
               key={`${tool.tool}-${index}`}
-              className="flex items-baseline gap-1.5 font-ide-code text-[0.75rem] leading-relaxed"
+              className="flex items-baseline gap-1.5 font-ide-code text-2xs leading-relaxed"
             >
               <span className="shrink-0 select-none text-text-tertiary">
                 {index === group.tools.length - 1 ? '└─' : '├─'}
@@ -84,7 +84,7 @@ export const ContextMcpSection: React.FC<Props> = (props: Props) => {
   return (
     <section className="px-4 py-2">
       <div className="mb-1.5 flex items-baseline gap-1.5">
-        <h4 className="text-[0.8125rem] font-medium text-text-primary">{props.title}</h4>
+        <h4 className="text-caption font-medium text-text-primary">{props.title}</h4>
         <span className="font-ide-code text-xs text-text-tertiary">· {props.subtitle}</span>
       </div>
       <div className="flex flex-col gap-0.5">

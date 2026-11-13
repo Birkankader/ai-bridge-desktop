@@ -91,18 +91,18 @@ export function WorkflowRenderer(props: RendererProps) {
                         onClick={() => openPanel(toolUse.id)}
                         className="w-full flex items-center gap-2 px-3 py-2 text-start hover:bg-surface-hover transition-colors"
                     >
-                        <div className="min-w-0 flex-1 text-text-primary text-[1rem] font-semibold truncate">
+                        <div className="min-w-0 flex-1 text-text-primary text-body font-semibold truncate">
                             {name}
                         </div>
                         {status && (
-                            <span className={`text-[0.8461rem] shrink-0 ${statusColor}`}>{status}</span>
+                            <span className={`text-caption shrink-0 ${statusColor}`}>{status}</span>
                         )}
                         <ChevronRightIcon className="w-4 h-4 text-text-tertiary shrink-0 rtl:-scale-x-100" />
                     </button>
 
                     {/* Meta line: N agents · duration · tokens */}
                     {metaParts.length > 0 && (
-                        <div className="px-3 pb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8461rem] text-text-primary/60">
+                        <div className="px-3 pb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-text-primary/60">
                             {metaParts.map((part, i) => (
                                 <span key={i} className="flex items-center gap-2">
                                     {i > 0 && <span className="text-text-tertiary">·</span>}
@@ -127,7 +127,7 @@ export function WorkflowRenderer(props: RendererProps) {
 
                     {/* Body: running hint, or final summary/result */}
                     {isRunning && !summary && (
-                        <div className="px-3 pb-2.5 text-[0.8461rem] text-text-primary/50">
+                        <div className="px-3 pb-2.5 text-caption text-text-primary/50">
                             {t('workflow.runningInBackground')}
                         </div>
                     )}
@@ -135,10 +135,10 @@ export function WorkflowRenderer(props: RendererProps) {
                     {(summary || usage) && (
                         <div className="border-t border-border-subtle px-3 py-2.5 space-y-2">
                             {summary && (
-                                <div className="text-[0.9230rem] text-text-primary/80">{summary}</div>
+                                <div className="text-label text-text-primary/80">{summary}</div>
                             )}
                             {usage && (
-                                <div className="flex flex-wrap gap-x-4 gap-y-1 text-[0.8461rem] text-text-primary/50 font-mono">
+                                <div className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-text-primary/50 font-mono">
                                     {usage.agentCount !== undefined && <span>{t('workflow.agentsUsageLabel', { count: usage.agentCount })}</span>}
                                     {tokens && <span>{t('workflow.tokensUsageLabel', { value: tokens })}</span>}
                                     {usage.toolUses !== undefined && <span>{t('workflow.toolsUsageLabel', { count: usage.toolUses })}</span>}
@@ -150,7 +150,7 @@ export function WorkflowRenderer(props: RendererProps) {
                 </div>
 
                 {description && name !== description && (
-                    <div className="mt-1 px-1 text-[0.8461rem] text-text-primary/50">{description}</div>
+                    <div className="mt-1 px-1 text-caption text-text-primary/50">{description}</div>
                 )}
             </div>
         </ToolWrapper>

@@ -1,6 +1,7 @@
 import { WorkbenchMark } from '@/components/WorkbenchMark';
 import { APP_NAME } from '@/config/app';
 import { useEffect, useState } from 'react';
+import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useSettingsOrNull } from '@/contexts/SettingsContext';
@@ -45,9 +46,10 @@ export const EmptyState = () => {
   const needsSetup = provider !== undefined
     && (!provider.hasApiKey || !provider.endpoint || !provider.model);
   const mode = INPUT_MODES[inputMode];
+  const danger = inputMode === InputModeValues.BYPASS || inputMode === InputModeValues.AUTO;
   if (wizardOpen) {
     return (
-      <div className="workbench-empty h-full flex flex-col items-center justify-center" data-welcome="setup">
+      <div className="workbench-empty h-full flex flex-col items-center" data-welcome="setup">
         <div className="workbench-welcome-brand">
           <WorkbenchMark className="h-9 w-9" />
           <h1>{APP_NAME}</h1>
@@ -57,7 +59,7 @@ export const EmptyState = () => {
     );
   }
   return (
-    <div className="workbench-empty h-full flex flex-col items-center justify-center">
+    <div className="workbench-empty h-full flex flex-col items-center">
       <WelcomeSpan />
       <div className="workbench-welcome-brand">
         <WorkbenchMark className="h-9 w-9" />
@@ -66,7 +68,6 @@ export const EmptyState = () => {
       <p className="workbench-welcome-hint">
         {folderless ? t('emptyState.chatHint') : capabilities.attachments ? t('emptyState.hint') : t('emptyState.hintNoAttachments')}
       </p>
-      {!folderless && <p className="text-xs text-text-secondary mt-1">{t('emptyState.builtIn', { agent })}</p>}
       {/* Nothing works before the agent has a connection, so that is the one
           action this screen asks for. */}
       {needsSetup && (
@@ -78,13 +79,17 @@ export const EmptyState = () => {
       {!folderless && (
         <>
           <div className="workbench-starters" aria-label={t('starters.label')}>
-            {(['explain', 'review', 'plan'] as const).map(id => <button key={id} type="button"
+            {/* A starter only fills the composer: the title says so instead of a line of its own. */}
+            {(['explain', 'review', 'plan'] as const).map(id => <button key={id} type="button" title={t('starters.editFirst')}
               onClick={() => insertIntoComposer(t(`starters.${id}.prompt`))}>
               {t(`starters.${id}.label`)}
             </button>)}
           </div>
-          <p className="text-xs text-text-secondary mt-2">{t('starters.editFirst')}</p>
-          <p className="workbench-start-context" title={workingDirectory ?? ''}>
+          {/* A mode that runs commands without asking is a warning in the colours the composer's
+              edge takes in that mode, not one more grey line. */}
+          <p className={danger ? 'workbench-start-context workbench-start-danger' : 'workbench-start-context'}
+            role={danger ? 'note' : undefined} title={workingDirectory ?? ''}>
+            {danger && <ExclamationTriangleIcon aria-hidden="true" className="h-4 w-4 shrink-0" />}
             <span>{workingDirectory?.split(/[\\/]/).filter(Boolean).pop()}</span>
             <span aria-hidden="true"> · </span>
             <span>{t(`aibridge:modes.${inputMode}.description`, { defaultValue: mode.description, agent })}</span>

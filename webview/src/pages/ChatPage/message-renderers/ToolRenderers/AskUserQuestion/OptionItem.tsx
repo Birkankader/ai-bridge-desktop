@@ -49,10 +49,10 @@ export function OptionItem(props: {
                         )}
                     </div>
                 )}
-                <span className="text-text-primary/90 text-[1rem]">{label}</span>
+                <span className="text-text-primary/90 text-body">{label}</span>
             </div>
             {description && (
-                <div className="text-text-primary/50 text-[0.8461rem] mt-0.5 ms-5">{description}</div>
+                <div className="text-text-primary/50 text-caption mt-0.5 ms-5">{description}</div>
             )}
         </div>
     );

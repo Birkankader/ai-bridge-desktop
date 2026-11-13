@@ -29,7 +29,7 @@ export function NativeCommandEnvRow() {
   return <SettingRow stacked label={t('native.commandEnv')} description={t('native.commandEnvDescription')}>
     <div className="w-full">
       <input aria-label={t('native.commandEnv')} value={draft} placeholder={t('native.commandEnvPlaceholder')}
-        className="w-full rounded border border-border-default bg-surface-overlay px-3 py-1.5 text-sm"
+        className="w-full rounded border border-border-control bg-surface-overlay px-3 py-1.5 text-sm"
         onChange={event => { setDraft(event.target.value); setError(false); }}
         onBlur={commit}
         onKeyDown={event => { if (event.key === 'Enter') commit(); }} />

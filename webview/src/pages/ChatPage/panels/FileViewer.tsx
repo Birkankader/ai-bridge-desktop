@@ -91,11 +91,11 @@ export function FileViewer({
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b border-border-subtle px-2 py-1">
-        <span className="min-w-0 flex-1 truncate font-mono text-[0.8461rem] text-text-secondary" dir="ltr" title={path}>
+        <span className="min-w-0 flex-1 truncate font-mono text-caption text-text-secondary" dir="ltr" title={path}>
           {path}
         </span>
         {!!answer?.bytes && (
-          <span className="shrink-0 text-[0.7692rem] text-text-tertiary">
+          <span className="shrink-0 text-2xs text-text-tertiary">
             {t('files.bytes', { bytes: String(answer.bytes) })}
           </span>
         )}
@@ -103,19 +103,19 @@ export function FileViewer({
         <button
           type="button"
           onClick={onClose}
-          className="shrink-0 rounded px-1.5 py-0.5 text-[0.8461rem] text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+          className="shrink-0 rounded px-1.5 py-0.5 text-caption text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
         >
           {t('files.closeViewer')}
         </button>
       </div>
       <div ref={body} className="workbench-panel-scroll min-h-0 flex-1 overflow-auto">
         {answer?.status === 'error' && (
-          <p role="alert" className="p-3 text-[0.923rem] text-state-error-fg">
+          <p role="alert" className="p-3 text-label text-state-error-fg">
             {answer.error}
           </p>
         )}
         {answer?.tooLarge && (
-          <p role="status" className="p-3 text-[0.923rem] text-state-warning-fg">
+          <p role="status" className="p-3 text-label text-state-warning-fg">
             {t('files.tooLarge', {
               limit: String(Math.round((answer.limit ?? 0) / 1024)),
               bytes: String(answer.bytes ?? 0),
@@ -123,14 +123,14 @@ export function FileViewer({
           </p>
         )}
         {answer?.binary && (
-          <p role="status" className="p-3 text-[0.923rem] text-text-secondary">
+          <p role="status" className="p-3 text-label text-text-secondary">
             {t('files.binary')}
           </p>
         )}
         {!!shown && (html
           ? <div className="workbench-file-code" dir="ltr" dangerouslySetInnerHTML={{ __html: html }} />
           : (
-            <pre dir="ltr" className="m-0 p-3 font-mono text-[0.9rem] text-text-primary">
+            <pre dir="ltr" className="m-0 p-3 font-mono text-label text-text-primary">
               {reveal
                 ? shown.split('\n').map((line, index) => <span key={index} className="line block min-h-[1em]">{line}</span>)
                 : shown}

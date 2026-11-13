@@ -24,7 +24,7 @@ export const ContextUsageLegend: React.FC<Props> = (props: Props) => {
       {props.categories.map((category) => (
         <li
           key={category.name}
-          className="flex items-center gap-1.5 font-ide-code text-[0.75rem] leading-snug"
+          className="flex items-center gap-1.5 font-ide-code text-2xs leading-snug"
         >
           <span className={`shrink-0 select-none ${category.colorClass}`} aria-hidden="true">
             {category.free ? CELL_FREE : CELL_FILLED}

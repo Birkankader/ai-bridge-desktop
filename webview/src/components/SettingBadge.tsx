@@ -87,7 +87,7 @@ export function SettingBadge(props: Props) {
         role="img"
         aria-label={tooltipText}
         tabIndex={0}
-        className={`inline-flex h-[1.1rem] min-w-[1.1rem] items-center justify-center rounded px-1 text-[0.65rem] font-semibold leading-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ${config.className}`}
+        className={`inline-flex h-[1.1rem] min-w-[1.1rem] items-center justify-center rounded px-1 text-3xs font-semibold leading-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus ${config.className}`}
       >
         {t(config.labelKey)}
       </span>

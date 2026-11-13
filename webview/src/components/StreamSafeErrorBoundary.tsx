@@ -20,11 +20,12 @@ interface Props {
   renderKey: string | number;
   /** Immutable input/output references; compared shallowly without serializing payloads. */
   resetKeys?: readonly unknown[];
-  fallback?: ReactNode | ((retry: () => void) => ReactNode);
+  fallback?: ReactNode | ((retry: () => void, error: Error | null) => ReactNode);
 }
 
 interface State {
   hasError: boolean;
+  error: Error | null;
   renderKey: string | number;
   resetKeys?: readonly unknown[];
 }
@@ -36,18 +37,18 @@ function sameKeys(previous: readonly unknown[] = [], next: readonly unknown[] = 
 export class StreamSafeErrorBoundary extends Component<Props, State> {
   constructor(props: Props) {
     super(props);
-    this.state = { hasError: false, renderKey: props.renderKey, resetKeys: props.resetKeys };
+    this.state = { hasError: false, error: null, renderKey: props.renderKey, resetKeys: props.resetKeys };
   }
 
-  static getDerivedStateFromError(): Partial<State> {
-    return { hasError: true };
+  static getDerivedStateFromError(error: Error): Partial<State> {
+    return { hasError: true, error };
   }
 
   static getDerivedStateFromProps(props: Props, state: State): Partial<State> | null {
     // Remember the current data BEFORE a child renders, including renders that
     // fail. An unchanged failing payload must not start a retry loop.
     if (props.renderKey !== state.renderKey || !sameKeys(state.resetKeys, props.resetKeys)) {
-      return { hasError: false, renderKey: props.renderKey, resetKeys: props.resetKeys };
+      return { hasError: false, error: null, renderKey: props.renderKey, resetKeys: props.resetKeys };
     }
     return null;
   }
@@ -80,12 +81,12 @@ export class StreamSafeErrorBoundary extends Component<Props, State> {
     });
   }
 
-  private retry = () => this.setState({ hasError: false });
+  private retry = () => this.setState({ hasError: false, error: null });
 
   render() {
     if (this.state.hasError) {
       return typeof this.props.fallback === 'function'
-        ? this.props.fallback(this.retry)
+        ? this.props.fallback(this.retry, this.state.error)
         : this.props.fallback ?? null;
     }
     return this.props.children;

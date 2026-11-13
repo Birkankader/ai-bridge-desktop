@@ -9,7 +9,7 @@ interface Props {
 
 /** A single tree leaf: connector glyph + name + muted token label. */
 const TreeLeaf: React.FC<{ item: TreeItem; last: boolean }> = ({ item, last }) => (
-  <div className="flex items-baseline gap-1.5 font-ide-code text-[0.75rem] leading-relaxed">
+  <div className="flex items-baseline gap-1.5 font-ide-code text-2xs leading-relaxed">
     <span className="shrink-0 select-none text-text-tertiary">{last ? '└─' : '├─'}</span>
     <span className="min-w-0 truncate text-text-secondary" title={item.title ?? item.name}>
       {item.name}
@@ -31,7 +31,7 @@ export const ContextTreeSection: React.FC<Props> = (props: Props) => {
   return (
     <section className="px-4 py-2">
       <div className="mb-1.5 flex items-baseline gap-1.5">
-        <h4 className="text-[0.8125rem] font-medium text-text-primary">{props.title}</h4>
+        <h4 className="text-caption font-medium text-text-primary">{props.title}</h4>
         <span className="font-ide-code text-xs text-text-tertiary">· {props.subtitle}</span>
       </div>
 
@@ -39,7 +39,7 @@ export const ContextTreeSection: React.FC<Props> = (props: Props) => {
         {props.groups.map((group, groupIndex) => (
           <div key={group.label ?? `group-${groupIndex}`} className="flex flex-col">
             {group.label && (
-              <div className="mb-0.5 font-ide-code text-[0.75rem] font-medium text-text-tertiary">
+              <div className="mb-0.5 font-ide-code text-2xs font-medium text-text-tertiary">
                 {group.label}
               </div>
             )}

@@ -16,8 +16,8 @@ import { SettingKey } from '@/types/settings';
 import { SettingSection } from '../common';
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus';
-const BUTTON = `rounded border border-border-default bg-surface-raised px-2 py-1 text-[0.8461rem] text-text-primary hover:bg-surface-hover disabled:opacity-50 ${FOCUS}`;
-const KBD = 'rounded border border-border-subtle bg-surface-raised px-1.5 py-0.5 font-mono text-[0.8461rem] text-text-secondary';
+const BUTTON = `rounded border border-border-default bg-surface-raised px-2 py-1 text-caption text-text-primary hover:bg-surface-hover disabled:opacity-50 ${FOCUS}`;
+const KBD = 'rounded border border-border-subtle bg-surface-raised px-1.5 py-0.5 font-mono text-caption text-text-secondary';
 
 /** The app's keys, one row each: click a key and press the new one. Refused keys leave the binding alone. */
 export function ShortcutsPanel() {
@@ -103,7 +103,7 @@ export function ShortcutsPanel() {
         </button>
       }
     >
-      {problem && <p role="alert" className="py-2 text-[0.8461rem] text-state-error-fg">{problem}</p>}
+      {problem && <p role="alert" className="py-2 text-caption text-state-error-fg">{problem}</p>}
       <ul className="divide-y divide-border-default">
         {SHORTCUTS.map(({ id, combo: fallback }) => {
           const combo = stored[id] ?? fallback;
@@ -139,7 +139,7 @@ export function ShortcutsPanel() {
           );
         })}
       </ul>
-      <h3 className="mt-4 mb-1 text-[0.8461rem] font-semibold text-text-secondary">{t('shortcuts.fixedTitle')}</h3>
+      <h3 className="mt-4 mb-1 text-caption font-semibold text-text-secondary">{t('shortcuts.fixedTitle')}</h3>
       <ul className="divide-y divide-border-default">
         {FIXED_SHORTCUTS.map(({ id, combos }) => (
           <li key={id} className="flex flex-wrap items-center justify-between gap-2 py-2">

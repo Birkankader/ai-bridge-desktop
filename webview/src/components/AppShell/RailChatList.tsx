@@ -150,7 +150,7 @@ export function RailChatList(props: Props) {
     ? applyRailView(sessions, view, { archived: marks.archived, pinned: marks.pinned, keep: keeps, searching, locale: i18n.language })
     : sessions;
   if (ordered.length === 0 && !hasMore) {
-    return empty ? <p className="px-2.5 py-1.5 text-[1rem] text-text-tertiary">{empty}</p> : null;
+    return empty ? <p className="px-2.5 py-1.5 text-body text-text-tertiary">{empty}</p> : null;
   }
   const shown = ordered.filter((session, index) => (
     index < limit || marks?.pinned.has(session.id) || keeps(session.id)
@@ -224,7 +224,7 @@ export function RailChatList(props: Props) {
           <button
             type="button"
             onClick={showMore}
-            className="flex h-[30px] w-full items-center rounded-[8px] px-2.5 text-start text-[1rem] text-text-tertiary hover:bg-surface-hover hover:text-text-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+            className="flex h-[30px] w-full items-center rounded-[8px] px-2.5 text-start text-body text-text-tertiary hover:bg-surface-hover hover:text-text-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
           >
             {t('rail.showMore')}
           </button>

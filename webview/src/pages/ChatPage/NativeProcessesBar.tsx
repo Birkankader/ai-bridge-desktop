@@ -87,7 +87,7 @@ export function NativeProcessesBar() {
   if (running.length === 0) return null;
 
   return (
-    <div className="mx-auto w-full max-w-column px-4 pb-1 text-[0.8461rem] text-text-secondary">
+    <div className="mx-auto w-full max-w-column px-4 pb-1 text-caption text-text-secondary">
       <div className="flex items-center gap-2">
         <span className="flex min-w-0 items-center gap-1.5">
           <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-state-warning-fg" />

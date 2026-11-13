@@ -32,7 +32,7 @@ export function useFileShortcuts(count: number, index: number, onSelect: (index:
   }, [count, index, onSelect]);
 }
 
-const noteClass = 'm-0 px-[20px] py-[12px] text-[0.9615rem] leading-[1.5] text-text-secondary';
+const noteClass = 'm-0 px-[20px] py-[12px] text-body-sm leading-[1.5] text-text-secondary';
 
 /**
  * Edits already made: a file bar, and for the selected file its edits read-only. A pending file jumps
@@ -196,11 +196,11 @@ export function TurnReview() {
                 type="button"
                 aria-current={current ? 'true' : undefined}
                 onClick={() => setSelectedKey(candidate.key)}
-                className={`flex h-[30px] w-full items-center gap-[10px] rounded-md px-[8px] text-start text-[0.9615rem] hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus ${current ? 'bg-accent-primary-subtle text-text-primary' : 'text-text-secondary'}`}
+                className={`flex h-[30px] w-full items-center gap-[10px] rounded-md px-[8px] text-start text-body-sm hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus ${current ? 'bg-accent-primary-subtle text-text-primary' : 'text-text-secondary'}`}
               >
                 <span className="shrink-0 font-semibold">{t('turns.turn', { number: candidate.number })}</span>
                 <span className="min-w-0 flex-1 truncate" dir="auto">{candidate.label.replace(/\s+/g, ' ').trim() || t('turns.noLabel')}</span>
-                <span dir="ltr" className="inline-flex shrink-0 gap-[6px] font-mono text-[0.9231rem]">
+                <span dir="ltr" className="inline-flex shrink-0 gap-[6px] font-mono text-label">
                   <span style={{ color: 'var(--diff-add-text)' }}>+{added}</span>
                   <span style={{ color: 'var(--diff-delete-text)' }}>−{removed}</span>
                 </span>
@@ -246,13 +246,13 @@ export function WorkingTreeReview({ focusPath }: { focusPath?: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="review-working-tree">
       <div className="flex shrink-0 flex-wrap items-center gap-[8px] border-b border-border-subtle px-[20px] py-[8px]">
-        <span className="min-w-0 flex-1 text-[0.9615rem] text-text-secondary">{t('tree.basis')}</span>
+        <span className="min-w-0 flex-1 text-body-sm text-text-secondary">{t('tree.basis')}</span>
         {projects.length > 1 && (
           <select
             value={folder ?? ''}
             aria-label={t('tree.project')}
             onChange={(event) => setPicked(event.target.value)}
-            className="h-[28px] rounded border border-border-default bg-surface-raised px-1 text-[0.9615rem] text-text-primary"
+            className="h-[28px] rounded border border-border-control bg-surface-raised px-1 text-body-sm text-text-primary"
           >
             {projects.map((project) => <option key={project.path} value={project.path}>{project.name}</option>)}
           </select>
@@ -261,19 +261,19 @@ export function WorkingTreeReview({ focusPath }: { focusPath?: string }) {
           type="button"
           disabled={loading}
           onClick={() => { setVersion((value) => value + 1); void reload(); }}
-          className="inline-flex min-h-[28px] items-center rounded px-2 text-[0.9615rem] underline underline-offset-2 hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:opacity-50"
+          className="inline-flex min-h-[28px] items-center rounded px-2 text-body-sm underline underline-offset-2 hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:opacity-50"
         >
           {t('tree.refresh')}
         </button>
       </div>
       {!answer && <p role="status" className={noteClass}>{t('tree.loading')}</p>}
       {answer?.status === 'error' && (
-        <pre role="alert" dir="auto" className="m-0 whitespace-pre-wrap px-[20px] py-[12px] text-[0.9615rem] text-state-error-fg">
+        <pre role="alert" dir="auto" className="m-0 whitespace-pre-wrap px-[20px] py-[12px] text-body-sm text-state-error-fg">
           {answer.reason === 'git_missing' ? t('tree.gitMissing') : answer.error}
         </pre>
       )}
       {answer?.status === 'ok' && answer.repository === false && (
-        <pre dir="auto" className="m-0 whitespace-pre-wrap px-[20px] py-[12px] text-[0.9615rem] text-text-secondary">{answer.message}</pre>
+        <pre dir="auto" className="m-0 whitespace-pre-wrap px-[20px] py-[12px] text-body-sm text-text-secondary">{answer.message}</pre>
       )}
       {root && files.length === 0 && <p className={noteClass}>{t('tree.empty')}</p>}
       {root && file && (

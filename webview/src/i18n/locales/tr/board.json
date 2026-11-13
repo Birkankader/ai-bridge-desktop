@@ -273,6 +273,12 @@
       "queued": "Sırada",
       "approvals": "Onay gerekli"
     },
+    "tagGate": {
+      "conflicts": "çakışma",
+      "checks": "merge kontrolü",
+      "reviewers": "gözden geçirenler",
+      "agent": "ajan incelemesi"
+    },
     "reason": {
       "ready": "Bitbucket merge'e izin veriyor ve inceleme değişmesi gereken bir şey bulmadı.",
       "closed": "Burada karar verilecek bir şey kalmadı.",
@@ -359,7 +365,7 @@
     "step": {
       "pullRequest": "Pull request",
       "diff": "Diff",
-      "fetch": "Fetch",
+      "fetch": "Getirme",
       "checkout": "Kopya",
       "model": "Model",
       "agent": "Ajan",

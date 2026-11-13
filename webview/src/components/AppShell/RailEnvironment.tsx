@@ -120,7 +120,7 @@ export function RailEnvironment({
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={onEditKeyDown}
             onBlur={commit}
-            className="mx-2.5 min-w-0 flex-1 border-b border-border-strong bg-transparent text-[1.0769rem] font-medium text-text-primary outline-none"
+            className="mx-2.5 min-w-0 flex-1 border-b border-border-strong bg-transparent text-title font-medium text-text-primary outline-none"
           />
         ) : (
           <button
@@ -133,7 +133,7 @@ export function RailEnvironment({
             onClick={onToggle}
             onFocus={onFocusRow}
             onKeyDown={onToggleKeyDown}
-            className={`flex h-full min-w-0 flex-1 items-center gap-2 rounded-[8px] ps-2.5 text-start text-[1.0769rem] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus ${current ? 'font-semibold text-text-primary' : 'font-medium text-text-secondary'}`}
+            className={`flex h-full min-w-0 flex-1 items-center gap-2 rounded-[8px] ps-2.5 text-start text-title focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus ${current ? 'font-semibold text-text-primary' : 'font-medium text-text-secondary'}`}
           >
             {several
               ? <WorkspaceGlyph size={16} projectCount={folders.length} />
@@ -163,7 +163,7 @@ export function RailEnvironment({
       {expanded && (
         <div className="mt-0.5 flex flex-col gap-0.5 pb-2">
           {several && (
-            <p className="truncate px-2.5 pb-1 text-[0.923rem] text-text-tertiary" title={folders.join('\n')}>
+            <p className="truncate px-2.5 pb-1 text-label text-text-tertiary" title={folders.join('\n')}>
               {folders.map(workingDirName).join(' · ')}
             </p>
           )}

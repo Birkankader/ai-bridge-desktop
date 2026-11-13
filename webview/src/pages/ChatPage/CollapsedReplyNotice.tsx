@@ -80,7 +80,7 @@ export function CollapsedReplyNotice(props: Props) {
         <button
             type="button"
             onClick={onExpand}
-            className="py-2 text-[1rem] text-text-primary/60 italic hover:text-text-primary transition-colors cursor-pointer"
+            className="py-2 text-body text-text-primary/60 italic hover:text-text-primary transition-colors cursor-pointer"
         >
             {label}
         </button>

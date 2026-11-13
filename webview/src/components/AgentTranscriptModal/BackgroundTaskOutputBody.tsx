@@ -33,7 +33,7 @@ function CommandLine(props: { outputFile: string; isRunning: boolean }) {
 
   return (
     <div className="mt-2 flex items-center gap-2 rounded-md bg-surface-base border border-border-subtle px-2.5 py-1.5">
-      <code className="flex-1 min-w-0 truncate font-mono text-[0.8461rem] text-text-primary/80">{command}</code>
+      <code className="flex-1 min-w-0 truncate font-mono text-caption text-text-primary/80">{command}</code>
       <button
         onClick={handleCopy}
         className="shrink-0 p-1 rounded hover:bg-surface-hover transition-colors"
@@ -103,7 +103,7 @@ export function BackgroundTaskOutputBody(props: Props) {
     // output file path) hasn't landed yet. Distinct from "loading" below: this
     // is "nothing to fetch yet", not "fetching and waiting".
     return (
-      <div className="flex-1 flex items-center justify-center gap-2 text-text-primary/50 text-[0.9230rem]">
+      <div className="flex-1 flex items-center justify-center gap-2 text-text-primary/50 text-label">
         <ArrowPathIcon className="w-4 h-4 animate-spin" />
         {t('backgroundTasks.transcriptModal.starting')}
       </div>
@@ -130,12 +130,12 @@ export function BackgroundTaskOutputBody(props: Props) {
             a "scrolling" pane that was actually just growing forever. */}
         <div ref={scrollRef} onScroll={handleScroll} className="absolute inset-0 overflow-y-auto">
           {loading ? (
-            <div className="h-full flex items-center justify-center gap-2 text-text-primary/50 text-[0.9230rem]">
+            <div className="h-full flex items-center justify-center gap-2 text-text-primary/50 text-label">
               <ArrowPathIcon className="w-4 h-4 animate-spin" />
               {t('backgroundTasks.transcriptModal.loading')}
             </div>
           ) : !text ? (
-            <div className="h-full flex items-center justify-center text-text-primary/50 text-[0.9230rem]">
+            <div className="h-full flex items-center justify-center text-text-primary/50 text-label">
               {isRunning ? (
                 <span className="flex items-center gap-2">
                   <ArrowPathIcon className="w-4 h-4 animate-spin" />
@@ -148,7 +148,7 @@ export function BackgroundTaskOutputBody(props: Props) {
           ) : (
             <>
               {truncated && (
-                <div className="text-[0.8461rem] text-text-primary/50 text-center pb-2">
+                <div className="text-caption text-text-primary/50 text-center pb-2">
                   {t('backgroundTasks.transcriptModal.truncated', { count: text.length })}
                 </div>
               )}
@@ -160,7 +160,7 @@ export function BackgroundTaskOutputBody(props: Props) {
                   background below it that reads as a rendering glitch rather
                   than "empty terminal" — filling the pane makes it look like
                   what it is, a shell window with a few lines in it. */}
-              <pre className="min-h-full rounded-md bg-black/90 border border-border-subtle p-3 whitespace-pre-wrap break-words font-mono text-[0.8461rem] text-emerald-400/90 leading-relaxed">
+              <pre className="min-h-full rounded-md bg-black/90 border border-border-subtle p-3 whitespace-pre-wrap break-words font-mono text-caption text-emerald-400/90 leading-relaxed">
                 {text}
               </pre>
             </>
@@ -170,7 +170,7 @@ export function BackgroundTaskOutputBody(props: Props) {
         {showJumpToBottom && (
           <button
             onClick={jumpToBottom}
-            className="absolute bottom-3 start-1/2 -translate-x-1/2 flex items-center gap-1 px-3 py-1.5 rounded-full bg-surface-raised border border-border-default shadow-lg text-[0.8461rem] text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors"
+            className="absolute bottom-3 start-1/2 -translate-x-1/2 flex items-center gap-1 px-3 py-1.5 rounded-full bg-surface-raised border border-border-default shadow-lg text-caption text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors"
           >
             <ArrowDownIcon className="w-3.5 h-3.5" />
             {t('backgroundTasks.transcriptModal.jumpToBottom')}

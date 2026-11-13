@@ -78,7 +78,7 @@ export function StepLine(props: StepLineProps) {
       aria-expanded={expanded}
       aria-controls={expanded ? bodyId : undefined}
       onClick={onToggle}
-      className="flex h-[34px] w-full items-center gap-2.5 px-3 text-start text-[1.0385rem] text-text-primary transition-colors hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
+      className="flex h-[34px] w-full items-center gap-2.5 px-3 text-start text-title text-text-primary transition-colors hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
     >
       {/* The status mark, and the unit the fold counts as one message. */}
       <span data-message-bullet aria-hidden="true" className={cn('grid shrink-0', toneClass(tone))}>
@@ -90,10 +90,10 @@ export function StepLine(props: StepLineProps) {
             is what gives way first. */}
         <span className="min-w-0 truncate">{renderSentence(sentence, target, targetTitle)}</span>
         {detail && (
-          <span dir="auto" className="min-w-0 shrink-[8] truncate text-[0.9615rem] text-text-secondary">{detail}</span>
+          <span dir="auto" className="min-w-0 shrink-[8] truncate text-body-sm text-text-secondary">{detail}</span>
         )}
         {stat && (
-          <span dir="ltr" className="inline-flex shrink-0 gap-1.5 font-mono text-[0.923rem]">
+          <span dir="ltr" className="inline-flex shrink-0 gap-1.5 font-mono text-label">
             <span className="text-state-success-fg">{`+${stat.added}`}</span>
             <span className="text-state-error-fg">{`−${stat.removed}`}</span>
           </span>
@@ -104,7 +104,7 @@ export function StepLine(props: StepLineProps) {
           data-step-result
           title={view.title}
           className={cn(
-            'ms-auto max-w-[45%] shrink-0 truncate ps-3 text-[0.9615rem] tabular-nums',
+            'ms-auto max-w-[45%] shrink-0 truncate ps-3 text-body-sm tabular-nums',
             view.tone === 'error' ? 'text-state-error-fg' : 'text-text-secondary',
           )}
         >
@@ -161,7 +161,7 @@ function renderSentence(template: string, target: string, targetTitle?: string):
 
 function TargetText({ children, title }: { children: ReactNode; title?: string }) {
   return (
-    <b dir="ltr" title={title} className="font-mono text-[0.9615rem] font-semibold">
+    <b dir="ltr" title={title} className="font-mono text-body-sm font-semibold">
       {children}
     </b>
   );

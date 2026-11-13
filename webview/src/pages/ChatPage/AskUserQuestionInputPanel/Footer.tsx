@@ -25,7 +25,7 @@ export const Footer = (props: Props) => {
         <button
           onClick={onSubmit}
           disabled={!canSubmit}
-          className="h-8 rounded-[9px] bg-accent-primary px-4 text-[0.9230rem] font-medium text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className="h-8 rounded-[9px] bg-accent-primary px-4 text-label font-medium text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
           {isLastTab ? t('askUserQuestion.submit') : t('askUserQuestion.next')}
         </button>

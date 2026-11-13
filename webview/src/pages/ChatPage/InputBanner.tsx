@@ -19,7 +19,7 @@ export function InputBanner(props: Props) {
   const { message, actions, onClose } = props;
   const { t } = useTranslation('chat');
   return (
-    <div className="mb-2 flex items-center gap-2 rounded-lg border border-border-subtle bg-surface-raised px-3 py-2 text-[0.8461rem]">
+    <div className="mb-2 flex items-center gap-2 rounded-lg border border-border-subtle bg-surface-raised px-3 py-2 text-caption">
       <div className="min-w-0 flex-1 text-text-primary">{message}</div>
       {actions && <div className="flex flex-shrink-0 items-center gap-2">{actions}</div>}
       {onClose && (

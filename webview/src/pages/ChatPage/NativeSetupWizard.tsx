@@ -7,7 +7,7 @@ import type { HarnessId, NativeProviderFile } from '@/shared';
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus';
 const SECONDARY = `rounded-md border border-border-default px-3 py-1.5 text-sm text-text-primary hover:bg-surface-hover disabled:opacity-60 ${FOCUS}`;
 const PRIMARY = `rounded-md bg-accent-primary px-3 py-1.5 text-sm font-semibold text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-60 ${FOCUS}`;
-const FIELD = 'mt-1 w-full rounded border border-border-default bg-surface-overlay px-3 py-1.5 text-sm text-text-primary';
+const FIELD = 'mt-1 w-full rounded border border-border-control bg-surface-overlay px-3 py-1.5 text-sm text-text-primary';
 
 /**
  * Whether the first-run setup is offered: a chat on the built-in agent, on an install with no

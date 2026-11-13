@@ -70,7 +70,7 @@ export function StartWorkDialog({ issueKey, onClose }: { issueKey: string; onClo
         <div className="board-dialog__head">
           <div className="min-w-0 flex-1">
             <h2 className="board-dialog__title">{t('start.title', { key: issueKey })}</h2>
-            <p className="board-hint mt-1.5 !text-[0.9231rem] !text-text-secondary">{t('start.hint')}</p>
+            <p className="board-hint mt-1.5 !text-label !text-text-secondary">{t('start.hint')}</p>
           </div>
         </div>
         <div className="board-dialog__body space-y-4">

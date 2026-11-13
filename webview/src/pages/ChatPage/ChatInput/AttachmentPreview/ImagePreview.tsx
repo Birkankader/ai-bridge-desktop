@@ -27,11 +27,12 @@ export function ImagePreview(props: Props) {
         <button
           type="button"
           onClick={() => onRemove(attachment.id)}
-          className="absolute -top-1.5 -end-1.5 w-4 h-4 flex items-center justify-center rounded-full bg-surface-tooltip hover:bg-state-error-fg text-text-secondary text-[0.7692rem] transition-colors opacity-0 group-hover:opacity-100"
+          aria-label={t('chatInput.attachmentPreview.remove', { name: attachment.displayLabel })}
+          className="absolute -top-1.5 -end-1.5 w-4 h-4 flex items-center justify-center rounded-full bg-surface-tooltip hover:bg-state-error-fg text-text-secondary text-2xs transition-colors opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
         >
           ×
         </button>
-        <div className="text-[0.7692rem] text-text-tertiary truncate max-w-[64px] mt-0.5 text-center">
+        <div className="text-2xs text-text-tertiary truncate max-w-[64px] mt-0.5 text-center">
           {attachment.displayLabel}
         </div>
       </div>

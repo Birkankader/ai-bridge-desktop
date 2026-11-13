@@ -43,7 +43,7 @@ export * from './promptOwned';
  */
 export const DeclinedNote = (props: {text: string}) => {
     return (
-        <div className="mt-1 text-[0.8461rem] text-state-error-fg whitespace-pre-wrap">
+        <div className="mt-1 text-caption text-state-error-fg whitespace-pre-wrap">
             {props.text}
         </div>
     );
@@ -51,7 +51,6 @@ export const DeclinedNote = (props: {text: string}) => {
 
 export const ToolWrapper = (props: {
     message?: LoadedMessageDto;
-    onClick?: () => void;
     groupClassName?: string;
     className?: string;
     /**
@@ -62,7 +61,7 @@ export const ToolWrapper = (props: {
     forceStatus?: ToolStatus;
     children?: ReactNode;
 }) => {
-    const {message, groupClassName = '', className = '', onClick, forceStatus, children} = props;
+    const {message, groupClassName = '', className = '', forceStatus, children} = props;
     const contextStatus = useToolStatus();
     const status = forceStatus ?? contextStatus;
     const declined = useToolDeclined();
@@ -82,7 +81,7 @@ export const ToolWrapper = (props: {
         return (
             <div className={cn('group pb-1', groupClassName)}>
                 <div className="min-w-0">
-                    <div className={cn(`mt-0.5`, className)} onClick={onClick}>
+                    <div className={cn(`mt-0.5`, className)}>
                         {children}
                     </div>
                     {declined && <DeclinedNote text={declined} />}
@@ -104,11 +103,11 @@ export const ToolWrapper = (props: {
                   that draws one, so the attribute belongs here rather than on
                   each of the ~190 renderers that mount it.
                 */}
-                <span data-message-bullet className={cn('mt-[3px] text-[0.6923rem]', bulletColor)}>●</span>
+                <span data-message-bullet className={cn('mt-[3px] text-3xs', bulletColor)}>●</span>
 
                 {/* Content */}
                 <div className="flex-1 min-w-0">
-                    <div className={cn(`mt-0.5`, className)} onClick={onClick}>
+                    <div className={cn(`mt-0.5`, className)}>
                         {children}
                     </div>
                     {/* Drawn here, once, rather than in each of the ~190 renderers —
@@ -120,19 +119,6 @@ export const ToolWrapper = (props: {
 
                 {message?.context && <ContextPills context={message.context} />}
             </div>
-        </div>
-    )
-}
-
-export const ToolWrapper2 = (props: {
-    onClick?: () => void;
-    children: ReactNode;
-}) => {
-    const {onClick, children} = props;
-
-    return (
-        <div className="mt-0.5 mb-1.5" onClick={onClick}>
-            {children}
         </div>
     )
 }
@@ -149,8 +135,8 @@ export const ToolHeader = (props: {
     const {name, description = '', className = '', nameTooltip, children} = props;
 
     return (
-        <div className={cn(`flex items-start gap-1.5 text-[1rem]`, className)}>
-            <div className="text-text-primary text-[1rem] font-semibold">
+        <div className={cn(`flex items-start gap-1.5 text-body`, className)}>
+            <div className="text-text-primary text-body font-semibold">
                 <Tooltip content={nameTooltip}>
                     <span className={cn(nameTooltip && "cursor-help")}>{name}</span>
                 </Tooltip>
@@ -168,7 +154,7 @@ export const ToolHeader = (props: {
 export const ResultCaption = (props: {children?: ReactNode; className?: string}) => {
     const {children, className} = props;
     return (
-        <div className={cn("text-text-primary/50 text-[0.8461rem] mb-1", className)}>
+        <div className={cn("text-text-primary/50 text-caption mb-1", className)}>
             {children}
         </div>
     );
@@ -179,7 +165,7 @@ export const ResultCaption = (props: {children?: ReactNode; className?: string})
 // flips punctuation/indentation ordering inside the code content itself.
 export const Container = ({children, className = ''}: { children?: ReactNode; className?: string;}) => {
     return (
-        <div dir="ltr" className={`bg-surface-hover border border-border-subtle rounded text-[0.8461rem] font-mono ${className}`}>
+        <div dir="ltr" className={`bg-surface-hover border border-border-subtle rounded text-caption font-mono ${className}`}>
             {children}
         </div>
     )

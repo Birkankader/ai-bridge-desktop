@@ -36,6 +36,11 @@ describe('StreamSafeErrorBoundary', () => {
         expect(screen.getByText('Recovered')).toBeInTheDocument();
     });
 
+    it('hands the error to a fallback function, so it can say what failed', () => {
+        render(<StreamSafeErrorBoundary renderKey="one" fallback={(_retry, error) => <p>Failed: {error?.message}</p>}><Child fails /></StreamSafeErrorBoundary>);
+        expect(screen.getByText('Failed: Incomplete data')).toBeInTheDocument();
+    });
+
     it('bounds diagnostic history when repeated streamed updates fail', () => {
         const {rerender} = render(<StreamSafeErrorBoundary renderKey={0}><Child fails /></StreamSafeErrorBoundary>);
         for (let key = 1; key < 55; key++) {

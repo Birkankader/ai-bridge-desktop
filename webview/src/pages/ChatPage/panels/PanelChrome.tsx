@@ -96,7 +96,7 @@ export function PanelChrome({
         className="absolute -top-1 inset-x-0 z-10 h-2 cursor-row-resize touch-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
       />
       <header className="flex shrink-0 items-center gap-2 border-b border-border-subtle px-3 py-1">
-        <span className="text-[0.8461rem] font-semibold text-text-secondary">{title}</span>
+        <span className="text-caption font-semibold text-text-secondary">{title}</span>
         <div className="min-w-0 flex-1">{footer}</div>
         <button
           type="button"

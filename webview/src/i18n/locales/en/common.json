@@ -19,6 +19,12 @@
   "errorBoundary": {
     "somethingWentWrong": "Something went wrong.",
     "retry": "Retry",
+    "reload": "Reload window",
+    "windowExplanation": "This window hit an error it could not recover from. Reloading it usually helps; your chats and settings are kept.",
+    "pageFailed": "This page could not be shown.",
+    "pageExplanation": "The rest of the app is unaffected. Try again, or copy the details into a report.",
+    "copyDetails": "Copy details",
+    "copied": "Copied",
     "messageFailed": "This message could not be shown. The rest of the chat is unaffected."
   },
   "effortSlider": {

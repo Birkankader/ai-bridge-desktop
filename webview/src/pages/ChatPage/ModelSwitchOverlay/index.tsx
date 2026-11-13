@@ -201,7 +201,7 @@ export function ModelSwitchOverlay({ onClose, autoSelectQuery, placement = 'comp
       }}
     >
       {/* Header */}
-      <div className="flex-shrink-0 pt-1 pb-1.5 px-3 text-[0.9230rem] text-text-tertiary flex items-center justify-between">
+      <div className="flex-shrink-0 pt-1 pb-1.5 px-3 text-label text-text-tertiary flex items-center justify-between">
         <span>{t('modelSwitch.selectModel')}</span>
         <kbd className="inline-flex items-center px-1.5 py-0.5 bg-surface-tooltip rounded text-text-secondary text-xs font-mono">
           {shortcut}
@@ -213,7 +213,7 @@ export function ModelSwitchOverlay({ onClose, autoSelectQuery, placement = 'comp
       {/* Model list */}
       <div className="min-h-0 flex-1 overflow-y-auto pb-1.5 px-1">
         {models.length === 0 ? (
-          <div className="px-2 py-1 text-[0.9230rem] text-text-tertiary">{t('modelSwitch.loadingModels')}</div>
+          <div className="px-2 py-1 text-label text-text-tertiary">{t('modelSwitch.loadingModels')}</div>
         ) : models.map((m, i) => {
           // Compare the row itself, not its `value`: a proxy catalog can map two
           // slots onto one model id — the same `value` listed as both "Custom
@@ -234,11 +234,11 @@ export function ModelSwitchOverlay({ onClose, autoSelectQuery, placement = 'comp
             >
               <span className="flex flex-col min-w-0">
                 <span className="flex items-center gap-1.5 min-w-0">
-                  <span className="leading-tight text-[1rem] truncate text-text-primary">
+                  <span className="leading-tight text-body truncate text-text-primary">
                     {m.displayName}
                   </span>
                 </span>
-                <span className="leading-normal text-[0.8461rem] truncate text-text-secondary/80">
+                <span className="leading-normal text-caption truncate text-text-secondary/80">
                   {m.description}
                 </span>
               </span>

@@ -1,12 +1,12 @@
 import {useMemo, useRef, useState, useEffect} from "react";
 import {ToolUseBlockDto} from "@/types";
-import {getAdapter} from "@/adapters";
 import {useTranslation} from "@/i18n";
 import {RendererProps, ResultCaption, ToolHeader, ToolWrapper} from "./common";
 import {useSoftWrapToggle} from "@/pages/ChatPage/message-renderers/components/useSoftWrapToggle";
 import {cn} from "@/utils/cn";
 // @ts-expect-error unidiff ships no type declarations
 import {diffAsText} from "unidiff";
+import { OpenFileName } from '@/pages/ChatPage/message-renderers/ToolRenderers/common/OpenFileName';
 
 class EditToolUseDto extends ToolUseBlockDto {
     caller: { type: 'direct' };
@@ -117,7 +117,7 @@ export function EditRenderer(props: RendererProps) {
     return (
         <ToolWrapper message={props.message}>
             <ToolHeader name={name} className="mb-[4px]" inProgress={!props.toolResult}>
-                <div dir="ltr" className={cn("text-text-primary/80 text-[0.8461rem] font-mono", path && "cursor-pointer hover:underline")} onClick={path ? () => getAdapter().openFile(path) : undefined}>{fileName}</div>
+                <OpenFileName path={path} className={cn("text-text-primary/80 text-caption font-mono")}>{fileName}</OpenFileName>
             </ToolHeader>
             <div ref={containerRef}>
                 <ResultCaption>{t('edit.modified')}</ResultCaption>
@@ -127,7 +127,7 @@ export function EditRenderer(props: RendererProps) {
                     // scroll — the <pre> inside it does.
                     <div className={cn("group/wrap relative rounded overflow-hidden border border-border-default mt-2.5", softWrap.blockClassName)}>
                         {softWrap.button}
-                        <pre dir="ltr" className="text-[0.9230rem] leading-[1.5] font-mono overflow-x-auto m-0">
+                        <pre dir="ltr" className="text-label leading-[1.5] font-mono overflow-x-auto m-0">
                             {/* Sized to the longest line rather than to the visible width, so the
                                 rows inside can fill it. A row is a block, so its width resolves
                                 against this box — without it every row stops at the container's

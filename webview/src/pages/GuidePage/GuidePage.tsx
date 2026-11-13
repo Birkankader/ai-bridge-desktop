@@ -82,8 +82,8 @@ function TopicCard({ shown, step, tryLabel, disabledWhy, onTry }: {
         </span>
         <h3 id={headingId} className="min-w-0 flex-1 text-sm font-semibold leading-snug text-text-primary">{shown.title}</h3>
       </div>
-      <p className="text-[0.923rem] leading-relaxed text-text-secondary">{shown.body}</p>
-      <p className="border-s-2 border-border-default ps-3 text-[0.923rem] leading-relaxed text-text-primary">
+      <p className="text-label leading-relaxed text-text-secondary">{shown.body}</p>
+      <p className="border-s-2 border-border-default ps-3 text-label leading-relaxed text-text-primary">
         <span className="font-medium">{t('how')}</span> {shown.how}
       </p>
       {tryLabel && (

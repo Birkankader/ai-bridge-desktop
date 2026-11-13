@@ -133,7 +133,7 @@ export function TeamEditor({ template, teams, onBack }: {
                   }}
                 />
                 <AgentMark name={agent} color={info?.color ?? null} icon={info?.icon ?? null} />
-                <span dir="ltr" title={agent} className="truncate font-mono text-[0.8846rem]">{agent}</span>
+                <span dir="ltr" title={agent} className="truncate text-label">{agent}</span>
                 {!enabled.includes(agent) && <span className="shrink-0 text-xs text-state-warning-fg">{t('editor.agentOff')}</span>}
               </label>
               );

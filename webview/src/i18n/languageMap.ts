@@ -6,11 +6,12 @@
 // pages/SettingsPage/Appearance/UiLanguageRow.tsx and with the inline
 // bootstrap map in webview/index.html.
 //
-// A stored value that is no longer offered (e.g. 'korean', 'japanese',
-// 'chinese' or 'chinese-traditional' from before those UI languages were
-// removed) is simply unknown here, so toLocale falls back to English.
+// A stored value that is no longer offered (e.g. 'korean', 'spanish', 'arabic'
+// from before those UI languages were removed) is simply unknown here, so
+// toLocale falls back to English. The interface is English and Turkish only, and
+// both read left to right.
 
-export const SUPPORTED_LOCALES = ['en', 'tr', 'es', 'fr', 'de', 'pt', 'ru', 'fa', 'ar'] as const;
+export const SUPPORTED_LOCALES = ['en', 'tr'] as const;
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
 
 export const DEFAULT_LOCALE: Locale = 'en';
@@ -18,28 +19,10 @@ export const DEFAULT_LOCALE: Locale = 'en';
 export const LANGUAGE_TO_LOCALE: Record<string, Locale> = {
   english: 'en',
   turkish: 'tr',
-  spanish: 'es',
-  french: 'fr',
-  german: 'de',
-  portuguese: 'pt',
-  russian: 'ru',
-  persian: 'fa',
-  arabic: 'ar',
 };
 
 /** Resolve a stored language setting value to a UI locale. Falls back to English. */
 export function toLocale(language: string | undefined | null): Locale {
   if (language && LANGUAGE_TO_LOCALE[language]) return LANGUAGE_TO_LOCALE[language];
   return DEFAULT_LOCALE;
-}
-
-/** Locales that are read right-to-left. Single source of truth for RTL detection. */
-export const RTL_LOCALES: readonly Locale[] = ['fa', 'ar'];
-
-/**
- * Whether a stored "Interface Language" setting value (e.g. 'persian', 'arabic')
- * reads right-to-left. Unknown/unset values are treated as LTR (English default).
- */
-export function isRtlLanguage(language: string | undefined | null): boolean {
-  return RTL_LOCALES.includes(toLocale(language));
 }

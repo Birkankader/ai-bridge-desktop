@@ -82,7 +82,7 @@ export const JetBrainsFileLink = (props: JetBrainsFileLinkProps) => {
         <Tooltip content={abs}>
             <span
                 dir="ltr"
-                className={cn("font-mono text-[0.8461rem] truncate", clickable && "cursor-pointer hover:underline")}
+                className={cn("font-mono text-caption truncate", clickable && "cursor-pointer hover:underline")}
                 onClick={clickable ? (e) => {
                     e.stopPropagation();
                     openFileWithFeedback(abs);
@@ -119,7 +119,7 @@ export const PathRow = (props: PathRowProps) => {
     const titleAbs = line ? `${abs}:${line}` : abs;
 
     return (
-        <div className="flex items-center gap-2 text-[0.8461rem]">
+        <div className="flex items-center gap-2 text-caption">
             {left}
             <Tooltip content={titleAbs}>
                 <span

@@ -13,7 +13,7 @@ import './queue.css';
 const focusRing = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
 const iconButton = cn('message-queue__icon inline-flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-[6px] text-text-tertiary',
   'hover:bg-surface-hover hover:text-text-primary disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-text-tertiary', focusRing);
-const textButton = cn('inline-flex h-[24px] shrink-0 items-center gap-[4px] rounded-[6px] px-[8px] text-[0.923rem] text-text-secondary',
+const textButton = cn('inline-flex h-[24px] shrink-0 items-center gap-[4px] rounded-[6px] px-[8px] text-label text-text-secondary',
   'hover:bg-surface-hover hover:text-text-primary disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent', focusRing);
 
 const NEWLINE = /\n/;
@@ -38,7 +38,7 @@ function editKeys(save: () => void, cancel: () => void) {
 function EditBox({ label, text, onChange, onSave, onCancel }: { label: string; text: string; onChange: (text: string) => void; onSave: () => void; onCancel: () => void }) {
   return <textarea autoFocus aria-label={label} dir="auto" rows={Math.min(6, Math.max(2, text.split(NEWLINE).length))} value={text}
     onChange={event => onChange(event.target.value)} onKeyDown={editKeys(onSave, onCancel)}
-    className={cn('message-queue__edit min-w-0 flex-1 resize-none rounded-[6px] border border-border-default bg-surface-base px-[6px] py-[4px] text-start text-[0.9615rem] text-text-primary', focusRing)} />;
+    className={cn('message-queue__edit min-w-0 flex-1 resize-none rounded-[6px] border border-border-control bg-surface-base px-[6px] py-[4px] text-start text-body-sm text-text-primary', focusRing)} />;
 }
 
 /**
@@ -170,7 +170,7 @@ export function QueueStatusBanner() {
   if (!tasks.length && !heldMessages.length && !failure && !runtimeTaskError) return null;
   const toggleLabel = collapsed ? labels.expand : labels.collapse;
 
-  return <section className="message-queue mb-[8px] overflow-hidden rounded-[9px] border border-border-default bg-surface-raised text-[1rem]"
+  return <section className="message-queue mb-[8px] overflow-hidden rounded-[9px] border border-border-default bg-surface-raised text-body"
     aria-label={labels.queue} data-queued-message>
     {!!tasks.length && <>
       <div className="flex h-[34px] items-center gap-[4px] px-[6px]">
@@ -179,8 +179,8 @@ export function QueueStatusBanner() {
           className={cn('flex h-[28px] min-w-0 flex-1 items-center gap-[8px] rounded-md ps-[6px] pe-[4px] text-start hover:bg-surface-hover', focusRing)}>
           <QueueListIcon className="h-[16px] w-[16px] shrink-0 text-text-secondary" aria-hidden="true" />
           <span className="shrink-0 text-text-primary">{labels.queue}</span>
-          <span className="shrink-0 rounded-full bg-surface-hover px-[7px] text-[0.846rem] leading-[18px] tabular-nums text-text-secondary">{tasks.length}</span>
-          {collapsed && <span dir="auto" className="min-w-0 truncate text-[0.9615rem] text-text-tertiary">{preview(tasks[0])}</span>}
+          <span className="shrink-0 rounded-full bg-surface-hover px-[7px] text-caption leading-[18px] tabular-nums text-text-secondary">{tasks.length}</span>
+          {collapsed && <span dir="auto" className="min-w-0 truncate text-body-sm text-text-tertiary">{preview(tasks[0])}</span>}
           <ChevronDownIcon aria-hidden="true"
             className={cn('ms-auto h-[14px] w-[14px] shrink-0 text-text-tertiary transition-transform', !collapsed && 'rotate-180')} />
         </button>
@@ -242,27 +242,27 @@ export function QueueStatusBanner() {
               {selectable && (movableIndex >= 0
                 ? <button type="button" title={labels.select} aria-label={`${labels.select} ${index + 1}`} aria-pressed={picked} disabled={!movable}
                   onClick={() => setSelectedIds(previous => previous.includes(task.id) ? previous.filter(id => id !== task.id) : [...previous, task.id])}
-                  className={cn('inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-[5px] border px-[3px] text-[0.8077rem] tabular-nums',
+                  className={cn('inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-[5px] border px-[3px] text-caption tabular-nums',
                     picked ? 'border-text-link bg-accent-primary-subtle text-text-link' : 'border-transparent text-text-tertiary hover:border-border-default hover:text-text-primary',
                     'disabled:cursor-default disabled:opacity-40', focusRing)}>
                   {picked ? <CheckIcon className="h-[12px] w-[12px]" aria-hidden="true" /> : index + 1}
                 </button>
-                : <span aria-hidden="true" className="inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center text-[0.8077rem] tabular-nums text-text-tertiary">{index + 1}</span>)}
+                : <span aria-hidden="true" className="inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center text-caption tabular-nums text-text-tertiary">{index + 1}</span>)}
               {/* An open row shows the whole message where its first line was. */}
               {isEditing
                 ? <EditBox label={labels.editLabel} text={editing.text} onChange={value => setEditing({ id: task.id, text: value })}
                   onSave={() => void saveEdit(task)} onCancel={() => closeEdit(task.id)} />
-                : <span dir="auto" title={open ? undefined : text} className={cn('min-w-0 flex-1 text-start text-[0.9615rem] text-text-primary',
+                : <span dir="auto" title={open ? undefined : text} className={cn('min-w-0 flex-1 text-start text-body-sm text-text-primary',
                   open ? 'message-queue__text whitespace-pre-wrap py-[2px] [overflow-wrap:anywhere]' : 'truncate')}>{text}</span>}
               {activity && <span role="status" aria-label={activity} title={activity}
-                className="inline-flex shrink-0 items-center gap-[6px] text-[0.923rem] text-text-secondary">
+                className="inline-flex shrink-0 items-center gap-[6px] text-label text-text-secondary">
                 <span aria-hidden="true" className="h-[6px] w-[6px] rounded-full bg-text-link motion-safe:animate-pulse" />
                 <span aria-hidden="true">{activity}</span>
               </span>}
               {!isEditing && <div className="message-queue__actions flex shrink-0 items-center gap-[2px]">
                 {canSteer && <button type="button" disabled={locked} title={labels.steerHint}
                   onClick={() => void perform(MessageType.STEER_QUEUED_TASK, { taskId: task.id })}
-                  className={cn('me-[2px] inline-flex h-[24px] shrink-0 items-center gap-[4px] rounded-[6px] bg-accent-primary-subtle px-[8px] text-[0.923rem] font-semibold text-text-link',
+                  className={cn('me-[2px] inline-flex h-[24px] shrink-0 items-center gap-[4px] rounded-[6px] bg-accent-primary-subtle px-[8px] text-label font-semibold text-text-link',
                     'hover:bg-surface-pressed disabled:cursor-default disabled:opacity-40', focusRing)}>
                   <ArrowUpIcon className="h-[13px] w-[13px]" aria-hidden="true" />{labels.steer}
                 </button>}
@@ -298,12 +298,12 @@ export function QueueStatusBanner() {
     {!!heldMessages.length && <div data-held-messages className={cn('border-t border-border-subtle', !tasks.length && 'border-t-0')}>
       <div className="flex h-[34px] items-center gap-[8px] px-[12px]">
         <span className="min-w-0 truncate text-text-primary" title={labels.heldHint}>{labels.held}</span>
-        <span className="shrink-0 rounded-full bg-surface-hover px-[7px] text-[0.846rem] leading-[18px] tabular-nums text-text-secondary">{heldMessages.length}</span>
+        <span className="shrink-0 rounded-full bg-surface-hover px-[7px] text-caption leading-[18px] tabular-nums text-text-secondary">{heldMessages.length}</span>
         <span className="sr-only" role="status">{labels.held}: {heldMessages.length}</span>
         <button type="button" className={cn(textButton, 'ms-auto')} disabled={heldBusy || isConnected === false || !sendHeldMessage}
           onClick={() => void sendHeld(heldMessages)}>{labels.sendAllHeld}</button>
       </div>
-      <p className="m-0 px-[12px] pb-[4px] text-[0.846rem] text-text-tertiary">{labels.heldHint}</p>
+      <p className="m-0 px-[12px] pb-[4px] text-caption text-text-tertiary">{labels.heldHint}</p>
       <ol className="message-queue__list m-0 list-none border-t border-border-subtle p-[4px]">
         {heldMessages.map((held, index) => {
           const editingHeld = heldEdit?.id === held.userMessageId;
@@ -312,7 +312,7 @@ export function QueueStatusBanner() {
               {editingHeld
                 ? <EditBox label={labels.editLabel} text={heldEdit.text} onChange={value => setHeldEdit({ id: held.userMessageId, text: value })}
                   onSave={saveHeldEdit} onCancel={closeHeldEdit} />
-                : <span dir="auto" title={heldPreview(held)} className="min-w-0 flex-1 truncate text-start text-[0.9615rem] text-text-primary">{heldPreview(held)}</span>}
+                : <span dir="auto" title={heldPreview(held)} className="min-w-0 flex-1 truncate text-start text-body-sm text-text-primary">{heldPreview(held)}</span>}
               <div className="flex shrink-0 items-center gap-[2px]">
                 {editingHeld
                   ? <>
@@ -336,11 +336,11 @@ export function QueueStatusBanner() {
         })}
       </ol>
     </div>}
-    {runtimeTaskError && <div className="flex items-center gap-[8px] border-t border-border-subtle px-[12px] py-[6px] text-[0.923rem] text-state-error-fg first:border-t-0">
+    {runtimeTaskError && <div className="flex items-center gap-[8px] border-t border-border-subtle px-[12px] py-[6px] text-label text-state-error-fg first:border-t-0">
       <p role="alert" className="m-0 min-w-0 flex-1 [overflow-wrap:anywhere]">{labels.loadFailed}</p>
       <button type="button" className={textButton} onClick={reloadRuntimeTasks}>{labels.retry}</button>
     </div>}
-    {failure && <div className="flex items-start gap-[8px] border-t border-border-subtle px-[12px] py-[6px] text-[0.923rem] text-state-error-fg first:border-t-0">
+    {failure && <div className="flex items-start gap-[8px] border-t border-border-subtle px-[12px] py-[6px] text-label text-state-error-fg first:border-t-0">
       <p role="alert" className="m-0 min-w-0 flex-1 [overflow-wrap:anywhere]">{failure}</p>
       <button type="button" className={iconButton} title={labels.close} aria-label={labels.close} onClick={() => setFailure(null)}><XMarkIcon className="h-[15px] w-[15px]" /></button>
     </div>}

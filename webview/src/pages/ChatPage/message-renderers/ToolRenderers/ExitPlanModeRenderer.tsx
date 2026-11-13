@@ -42,7 +42,7 @@ export function ExitPlanModeRenderer(props: RendererProps) {
             )}
 
             {statusText && (
-                <div className="text-[0.9230rem] text-text-primary/50">{statusText}</div>
+                <div className="text-label text-text-primary/50">{statusText}</div>
             )}
 
             {isError && feedbackContent && (

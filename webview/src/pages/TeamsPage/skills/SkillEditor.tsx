@@ -405,7 +405,7 @@ export function SkillEditor({ name, skills, onBack, onOpen }: Props) {
       <div className="space-y-1.5">
         <div className="flex flex-wrap items-start gap-3">
           <div className="min-w-0 flex-1 basis-48">
-            <h2 title={detail?.name} className="m-0 truncate text-start text-[1.0769rem] font-semibold text-text-primary">
+            <h2 title={detail?.name} className="m-0 truncate text-start text-title font-semibold text-text-primary">
               {detail ? <span dir="ltr" className="font-mono">{shownName}</span> : t('skills.editor.newTitle')}
             </h2>
             <p className="m-0 mt-0.5 text-xs text-text-tertiary">
@@ -486,7 +486,7 @@ export function SkillEditor({ name, skills, onBack, onOpen }: Props) {
             spellCheck={false}
             aria-describedby={describe(`${ids}-raw-hint`, fieldErrors.raw && `${ids}-raw-error`)}
             onChange={(event) => { setRaw(event.target.value); setNote(''); }}
-            className={`${field} resize-y font-mono text-[0.8846rem]`}
+            className={`${field} resize-y font-mono text-caption`}
           />
           <div className="flex flex-wrap justify-between gap-2">
             <p id={`${ids}-raw-hint`} className={fieldHint}>{t('skills.editor.rawHint')}</p>
@@ -555,7 +555,7 @@ export function SkillEditor({ name, skills, onBack, onOpen }: Props) {
               readOnly={!editable}
               aria-describedby={describe(`${ids}-instructions-hint`, form.userInvocable && `${ids}-arguments-hint`, fieldErrors.instructions && `${ids}-instructions-error`)}
               onChange={(event) => update({ instructions: event.target.value })}
-              className={`${field} mt-1 resize-y font-mono text-[0.8846rem]`}
+              className={`${field} mt-1 resize-y font-mono text-caption`}
             />
             <div className="flex flex-wrap justify-between gap-2">
               <p id={`${ids}-instructions-hint`} className={fieldHint}>{t('skills.editor.instructionsHint')}</p>

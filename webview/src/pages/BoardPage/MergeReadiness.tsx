@@ -41,9 +41,13 @@ export function scoreTone(pullRequest: BitbucketPullRequest, view: BitbucketRevi
 /** What the gates add up to, in a few words, for a tag on a list row. */
 export function ReadinessTag({ readiness }: { readiness: Readiness }) {
   const { t } = useTranslation('board');
+  // A high score beside "Not ready" reads like a contradiction until the tag names the gate that
+  // holds the merge back: "Not ready · merge check".
+  const gate = (readiness.tone === 'blocked' || readiness.tone === 'caution') ? readiness.blocker?.id : undefined;
   return (
-    <span data-tone={readiness.tone} data-readiness={readiness.tone} className="board-chip text-[11px]">
+    <span data-tone={readiness.tone} data-readiness={readiness.tone} data-blocker={gate} className="board-chip text-caption">
       {t(`ready.tag.${readiness.headline}`)}
+      {gate && <> · {t(`ready.tagGate.${gate}`)}</>}
     </span>
   );
 }
@@ -66,7 +70,7 @@ function MissingAnswer({ error }: { error?: string | null }) {
   return (
     <div className="board-gate-detail__block" data-detail-missing="">
       <p className="board-gate-detail__note">{t('gateDetail.missing')}</p>
-      <p className="whitespace-pre-wrap break-words text-[12px] text-text-primary">{error}</p>
+      <p className="whitespace-pre-wrap break-words text-label text-text-primary">{error}</p>
     </div>
   );
 }
@@ -101,7 +105,7 @@ function ChecksDetail({ gate, merge, mergeError, url }: { gate: Gate; merge?: Bi
               <Mark width={12} height={12} aria-hidden="true" />
               <span className="min-w-0 break-words">{title}</span>
             </p>
-            {words && <p className="mt-0.5 whitespace-pre-wrap break-words text-[12px] text-text-secondary">{words}</p>}
+            {words && <p className="mt-0.5 whitespace-pre-wrap break-words text-label text-text-secondary">{words}</p>}
           </div>
         );
       })}
@@ -130,7 +134,7 @@ function ReviewersDetail({ reviewers }: { reviewers: BitbucketParticipant[] }) {
           <div key={reviewer.user.name} className="flex min-w-0 items-center gap-2" data-reviewer={reviewer.user.name} data-tone={tone}>
             <Avatar name={name} status={reviewer.status} size={22} />
             <span className="min-w-0 leading-tight">
-              <span className="block truncate text-[12px] font-medium text-text-primary">{name}</span>
+              <span className="block truncate text-label font-medium text-text-primary">{name}</span>
               <span className="board-gate-detail__verdict">
                 <Icon width={12} height={12} aria-hidden="true" />
                 {t(`review.status.${status}`, { defaultValue: status })}
@@ -169,9 +173,9 @@ function AgentDetail({ pullRequest, view, language, showSummary, onOpenReview }:
       {review && (
         <>
           <div className="flex flex-wrap items-center gap-1.5">
-            {typeof review.score === 'number' && <span className="me-1 text-[12px] font-semibold text-text-primary">{t('gateDetail.agent.score', { score: review.score })}</span>}
+            {typeof review.score === 'number' && <span className="me-1 text-label font-semibold text-text-primary">{t('gateDetail.agent.score', { score: review.score })}</span>}
             {counts && (['bug', 'risk', 'nit'] as const).map(kind => (
-              <span key={kind} className="board-chip text-[11px]" data-count={kind} data-tone={counts[kind] > 0 ? (kind === 'bug' ? 'blocked' : kind === 'risk' ? 'caution' : 'pending') : 'pending'}>
+              <span key={kind} className="board-chip text-caption" data-count={kind} data-tone={counts[kind] > 0 ? (kind === 'bug' ? 'blocked' : kind === 'risk' ? 'caution' : 'pending') : 'pending'}>
                 {t(`gateDetail.agent.counts.${kind}`, { count: counts[kind] })}
               </span>
             ))}
@@ -267,7 +271,7 @@ export function MergeReadiness({ pullRequest, merge, mergeError, review, languag
         />
         <div className="min-w-[200px] flex-1">
           <h3 className="board-ready__headline text-text-primary" data-readiness-headline>{t(`ready.headline.${readiness.headline}`)}</h3>
-          <p className="mt-0.5 text-[13px] text-text-secondary">{reason}</p>
+          <p className="mt-0.5 text-body text-text-secondary">{reason}</p>
         </div>
         <AgentPresence view={review} language={language} status={presence} />
       </div>
@@ -296,8 +300,8 @@ export function MergeReadiness({ pullRequest, merge, mergeError, review, languag
               >
                 <span className={`board-gate__pier ${gate.working && working ? 'board-orbit' : ''}`} aria-hidden="true"><Pier /></span>
                 <span className="board-gate__words mt-1.5 block min-w-0">
-                  <span className="board-gate__name block truncate text-[11px]">{t(`ready.gate.${gate.id}.name`)}</span>
-                  <span className="board-gate__text block text-[12px] leading-snug">{textOf(gate)}</span>
+                  <span className="board-gate__name block truncate text-caption">{t(`ready.gate.${gate.id}.name`)}</span>
+                  <span className="board-gate__text block text-label leading-snug">{textOf(gate)}</span>
                   <span className="board-gate-detail-hint">
                     {t('gateDetail.details')}
                     <ChevronDownIcon width={12} height={12} aria-hidden="true" />
@@ -324,7 +328,7 @@ export function MergeReadiness({ pullRequest, merge, mergeError, review, languag
       )}
       {/* Bitbucket's missing answer is said once: here, or in the open detail of a gate it left empty. */}
       {mergeError && !merge && opened !== 'conflicts' && opened !== 'checks' && (
-        <p className="relative border-t border-border-subtle px-4 py-1.5 text-[11px] text-text-tertiary">{t('ready.mergeUnknown', { error: mergeError })}</p>
+        <p className="relative border-t border-border-subtle px-4 py-1.5 text-caption text-text-tertiary">{t('ready.mergeUnknown', { error: mergeError })}</p>
       )}
     </section>
   );

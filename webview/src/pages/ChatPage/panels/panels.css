@@ -25,7 +25,7 @@
   margin: 0;
   padding: 0.5rem 0.75rem 0.75rem 0;
   background: transparent !important;
-  font-size: 0.9rem;
+  font-size: var(--font-label);
 }
 
 .workbench-file-code .shiki code {

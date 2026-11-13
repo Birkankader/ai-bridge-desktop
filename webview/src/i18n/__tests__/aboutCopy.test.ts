@@ -5,14 +5,14 @@ import { resources } from './allCatalogs';
  * Copy that was left in English (or worded for something else) in some locales, and that the locale
  * parity test cannot see: it checks that a key exists, not that its text was translated.
  *
- * - The About page's "No telemetry" and "Local help" texts were English in ar, de, es, fa, fr, pt and ru.
+ * - The About page's "No telemetry" and "Local help" texts were English in some locales; Turkish is pinned.
  * - The command palette's "Copy UI log" toast said "Front-end log copied": the command and its answer named
  *   different things.
  */
 
 type Catalog = Record<string, Record<string, Record<string, unknown>>>;
 const catalogs = resources as unknown as Record<string, Catalog>;
-const LOCALES = ['ar', 'de', 'en', 'es', 'fa', 'fr', 'pt', 'ru', 'tr'] as const;
+const LOCALES = ['en', 'tr'] as const;
 
 function text(locale: string, namespace: string, section: string, key: string): string {
   const value = catalogs[locale]?.[namespace]?.[section]?.[key];
@@ -45,7 +45,6 @@ describe('About: the independence texts are translated', () => {
   it('keeps the meaning that matters: the product name stays, and so does the Claude Code name', () => {
     for (const locale of LOCALES) {
       expect(text(locale, 'aibridge', 'independence', 'noTelemetry'), locale).toContain('AI Bridge');
-      // German joins it to the noun: "Claude-Code-Einstellungen".
       expect(text(locale, 'aibridge', 'independence', 'help'), locale).toMatch(/Claude[- ]Code/);
     }
   });
@@ -60,23 +59,13 @@ describe('the "Copy UI log" toast names what the command copies', () => {
   });
 
   it('uses, in every locale, the word of the command for the toast, not the old "front-end"', () => {
-    const oldWording: Record<string, RegExp> = {
-      de: /frontend/i,
-      es: /frontend/i,
-      fr: /front-end/i,
-      pt: /front-end/i,
-      ru: /фронтенд/i,
-    };
     for (const locale of LOCALES) {
       const done = copiedForms(locale);
       const failed = text(locale, 'commandPalette', 'support', 'copyFrontLogFailed');
       expect(done.other, locale).toContain('{{count}}');
       expect(failed, locale).not.toMatch(/front-end/i);
-      const old = oldWording[locale];
-      if (old) expect(failed, locale).not.toMatch(old);
       for (const [category, line] of Object.entries(done)) {
         expect(line, `${locale} ${category}`).not.toMatch(/front-end/i);
-        if (old) expect(line, `${locale} ${category}`).not.toMatch(old);
       }
     }
   });

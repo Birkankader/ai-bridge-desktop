@@ -26,9 +26,9 @@ interface Answer extends PreviewState {
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
 const addressBarClass = 'flex items-center gap-2 rounded-[10px] border border-border-subtle bg-surface-raised py-1 pe-1 ps-2.5 shadow-token-sm transition-colors focus-within:border-border-focus';
-const primaryClass = `inline-flex h-[28px] shrink-0 items-center justify-center rounded-[8px] bg-accent-primary px-3 text-[0.923rem] font-medium text-accent-primary-fg transition-colors hover:bg-accent-primary-hover ${FOCUS} focus-visible:outline-offset-1`;
+const primaryClass = `inline-flex h-[28px] shrink-0 items-center justify-center rounded-[8px] bg-accent-primary px-3 text-label font-medium text-accent-primary-fg transition-colors hover:bg-accent-primary-hover ${FOCUS} focus-visible:outline-offset-1`;
 const iconClass = `inline-flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[8px] text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary ${FOCUS} disabled:opacity-45 disabled:hover:bg-transparent disabled:hover:text-text-secondary`;
-const chipClass =`inline-flex h-[24px] items-center justify-center rounded-full bg-surface-sunken px-2.5 font-mono text-[0.8461rem] text-text-primary transition-colors hover:bg-surface-hover ${FOCUS}`;
+const chipClass =`inline-flex h-[24px] items-center justify-center rounded-full bg-surface-sunken px-2.5 font-mono text-caption text-text-primary transition-colors hover:bg-surface-hover ${FOCUS}`;
 
 /**
  * The browser preview: its bar, and the box the page is shown in. The page is a web view of its own
@@ -119,7 +119,7 @@ export function PreviewPanel() {
         onHeight={setHeight}
         onClose={() => setPanelOpen('preview', false)}
       >
-        <div className="flex h-full min-w-0 flex-1 flex-col text-[0.923rem]">
+        <div className="flex h-full min-w-0 flex-1 flex-col text-label">
           {/* The browser's own bar: the address with its action, then reload, pick and close. */}
           <div className="flex shrink-0 flex-col gap-2 border-b border-border-subtle p-2">
             <div className="flex items-center gap-1">
@@ -169,7 +169,7 @@ export function PreviewPanel() {
             </div>
             {ports.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="me-0.5 text-[0.8461rem] text-text-tertiary">{t('preview.seenPorts')}</span>
+                <span className="me-0.5 text-caption text-text-tertiary">{t('preview.seenPorts')}</span>
                 {ports.map((port) => (
                   <button key={port} type="button" className={chipClass} onClick={() => show(String(port))}>
                     {port}

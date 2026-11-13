@@ -5,6 +5,8 @@ import { useTranslation } from '@/i18n';
 import { AgentTabs } from './AgentTabs';
 import { availableEntries, type SettingEntry, type SettingsCategory } from './catalog';
 import { useSettingsSearch } from './SettingsSearch';
+import { StreamSafeErrorBoundary } from '@/components/StreamSafeErrorBoundary';
+import { ErrorNotice } from '@/components/ErrorNotice';
 
 type Block =
   | { kind: 'rows'; group?: string; description?: string; entries: SettingEntry[] }
@@ -49,7 +51,20 @@ function EntryBlocks({ entries }: { entries: SettingEntry[] }) {
         tabIndex={-1}
         className={`workbench-setting-entry${target?.id === entry.id ? ' workbench-setting-match' : ''}`}
       >
-        <Component />
+        {/* One setting that fails to draw is shown as failed in its own place;
+            the rest of the page goes on working. */}
+        <StreamSafeErrorBoundary renderKey={entry.id} fallback={(retry, error) => (
+          <ErrorNotice
+            variant="inline"
+            title={t('entryError.title')}
+            explanation={t('entryError.explanation')}
+            error={error}
+            retryLabel={t('entryError.retry')}
+            onRetry={retry}
+          />
+        )}>
+          <Component />
+        </StreamSafeErrorBoundary>
       </div>
     );
   };

@@ -88,7 +88,7 @@ function PatchView(props: PatchViewProps) {
         <div className="mt-1.5 flex flex-col gap-2">
             {files.map((f, fi) => (
                 <div key={fi}>
-                    <div className="flex items-center gap-1.5 mb-1 text-[0.8461rem]">
+                    <div className="flex items-center gap-1.5 mb-1 text-caption">
                         <Badge tone={f.op === 'add' ? 'success' : f.op === 'delete' ? 'error' : 'default'}>
                             {t(`jetbrains.action.patchOp.${f.op}`, {defaultValue: f.op})}
                         </Badge>
@@ -101,7 +101,7 @@ function PatchView(props: PatchViewProps) {
                     </div>
                     {f.lines.length > 0 && (
                         <div className="rounded overflow-hidden border border-border-default">
-                            <pre dir="ltr" className="text-[0.9230rem] leading-[1.5] font-mono overflow-x-auto m-0">
+                            <pre dir="ltr" className="text-label leading-[1.5] font-mono overflow-x-auto m-0">
                                 {f.lines.map((l, i) => (
                                     <div key={i} className={lineStyles[l.type]}>
                                         <span className="inline-flex items-center justify-center w-4 select-none bg-surface-pressed/20">

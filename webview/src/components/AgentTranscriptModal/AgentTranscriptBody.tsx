@@ -70,12 +70,12 @@ export function AgentTranscriptBody(props: Props) {
   };
 
   if (!agent) {
-    return <div className="flex-1 flex items-center justify-center text-text-primary/50 text-[0.9230rem]">{t('backgroundTasks.transcriptModal.noAgents')}</div>;
+    return <div className="flex-1 flex items-center justify-center text-text-primary/50 text-label">{t('backgroundTasks.transcriptModal.noAgents')}</div>;
   }
 
   if (isPending) {
     return (
-      <div className="flex-1 flex items-center justify-center gap-2 text-text-primary/50 text-[0.9230rem]">
+      <div className="flex-1 flex items-center justify-center gap-2 text-text-primary/50 text-label">
         <ArrowPathIcon className="w-4 h-4 animate-spin" />
         {t('backgroundTasks.transcriptModal.loading')}
       </div>
@@ -83,18 +83,18 @@ export function AgentTranscriptBody(props: Props) {
   }
 
   if (isError) {
-    return <div className="flex-1 flex items-center justify-center text-red-500 text-[0.9230rem]">{t('backgroundTasks.transcriptModal.error')}</div>;
+    return <div className="flex-1 flex items-center justify-center text-red-500 text-label">{t('backgroundTasks.transcriptModal.error')}</div>;
   }
 
   if (messages.length === 0) {
-    return <div className="flex-1 flex items-center justify-center text-text-primary/50 text-[0.9230rem]">{t('backgroundTasks.transcriptModal.empty')}</div>;
+    return <div className="flex-1 flex items-center justify-center text-text-primary/50 text-label">{t('backgroundTasks.transcriptModal.empty')}</div>;
   }
 
   return (
     <div className="relative flex-1 min-h-0">
       <div ref={scrollRef} onScroll={handleScroll} className="h-full overflow-y-auto px-4 py-3 space-y-3">
         {data?.truncated && (
-          <div className="text-[0.8461rem] text-text-primary/50 text-center pb-2">
+          <div className="text-caption text-text-primary/50 text-center pb-2">
             {t('backgroundTasks.transcriptModal.truncated', { count: messages.length })}
           </div>
         )}
@@ -109,7 +109,7 @@ export function AgentTranscriptBody(props: Props) {
       {showJumpToBottom && (
         <button
           onClick={jumpToBottom}
-          className="absolute bottom-3 start-1/2 -translate-x-1/2 flex items-center gap-1 px-3 py-1.5 rounded-full bg-surface-raised border border-border-default shadow-lg text-[0.8461rem] text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors"
+          className="absolute bottom-3 start-1/2 -translate-x-1/2 flex items-center gap-1 px-3 py-1.5 rounded-full bg-surface-raised border border-border-default shadow-lg text-caption text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors"
         >
           <ArrowDownIcon className="w-3.5 h-3.5" />
           {t('backgroundTasks.transcriptModal.jumpToBottom')}

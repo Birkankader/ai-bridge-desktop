@@ -280,7 +280,7 @@ export function ScheduleSendPopover(props: Props) {
       {/* Title row and close button. */}
       <div className="flex items-center gap-2">
         <ClockIcon className="h-4 w-4 flex-shrink-0 text-text-secondary" />
-        <span className="text-[0.9rem] font-medium text-text-primary">
+        <span className="text-label font-medium text-text-primary">
           {t(isEdit ? 'scheduleSend.editTitle' : 'scheduleSend.title')}
         </span>
         <button
@@ -300,7 +300,7 @@ export function ScheduleSendPopover(props: Props) {
           same editor as the main composer) so it auto-grows with content and
           inherits the composer's max-height / IME behavior. */}
       <div className="flex flex-col gap-1">
-        <span className="text-[0.8rem] text-text-tertiary">{t('scheduleSend.messageLabel')}</span>
+        <span className="text-2xs text-text-tertiary">{t('scheduleSend.messageLabel')}</span>
         <div className="rounded-md border border-border-default bg-surface-overlay py-2 focus-within:border-border-strong">
           <RichInput
             ref={messageRef}
@@ -314,20 +314,20 @@ export function ScheduleSendPopover(props: Props) {
 
       {/* Repeat: with a repeat chosen the When block below is not shown. */}
       <div className="flex flex-col gap-2">
-        <span className="text-[0.8rem] text-text-tertiary">{t('scheduleSend.repeatLabel')}</span>
+        <span className="text-2xs text-text-tertiary">{t('scheduleSend.repeatLabel')}</span>
         <Select
           value={repeatDraft.choice}
           options={repeatOptions}
           onChange={(v) => updateRepeat({ choice: v as RepeatChoice })}
           ariaLabel={t('scheduleSend.repeatLabel')}
-          className="bg-surface-overlay border border-border-default rounded-md px-2.5 py-1.5 text-[0.85rem] text-text-primary"
+          className="bg-surface-overlay border border-border-default rounded-md px-2.5 py-1.5 text-caption text-text-primary"
         />
 
         {repeats && (
           <div className="flex flex-wrap items-center gap-2">
             {repeatDraft.choice === ScheduledRepeatFrequency.HOURLY && (
               <label className="flex items-center gap-1">
-                <span className="text-[0.8rem] text-text-tertiary">
+                <span className="text-2xs text-text-tertiary">
                   {t('scheduleSend.minuteLabel')}
                 </span>
                 <input
@@ -341,13 +341,13 @@ export function ScheduleSendPopover(props: Props) {
                     })
                   }
                   aria-label={t('scheduleSend.minuteLabel')}
-                  className="w-16 rounded-md border border-border-default bg-surface-overlay px-2 py-1 text-[0.85rem] text-text-primary focus:border-border-strong focus:outline-none"
+                  className="w-16 rounded-md border border-border-control bg-surface-overlay px-2 py-1 text-caption text-text-primary focus:border-border-strong focus:outline-none"
                 />
               </label>
             )}
             {repeatDraft.choice === ScheduledRepeatFrequency.WEEKLY && (
               <label className="flex items-center gap-1">
-                <span className="text-[0.8rem] text-text-tertiary">
+                <span className="text-2xs text-text-tertiary">
                   {t('scheduleSend.weekdayLabel')}
                 </span>
                 <Select
@@ -355,13 +355,13 @@ export function ScheduleSendPopover(props: Props) {
                   options={weekdayOptions}
                   onChange={(v) => updateRepeat({ weekday: v as ScheduledRepeatWeekday })}
                   ariaLabel={t('scheduleSend.weekdayLabel')}
-                  className="bg-surface-overlay border border-border-default rounded-md px-2.5 py-1 text-[0.85rem] text-text-primary"
+                  className="bg-surface-overlay border border-border-default rounded-md px-2.5 py-1 text-caption text-text-primary"
                 />
               </label>
             )}
             {repeatDraft.choice !== ScheduledRepeatFrequency.HOURLY && (
               <label className="flex items-center gap-1">
-                <span className="text-[0.8rem] text-text-tertiary">
+                <span className="text-2xs text-text-tertiary">
                   {t('scheduleSend.timeLabel')}
                 </span>
                 <input
@@ -369,12 +369,12 @@ export function ScheduleSendPopover(props: Props) {
                   value={repeatDraft.time}
                   onChange={(e) => updateRepeat({ time: e.target.value })}
                   aria-label={t('scheduleSend.timeLabel')}
-                  className="rounded-md border border-border-default bg-surface-overlay px-2 py-1 text-[0.85rem] text-text-primary focus:border-border-strong focus:outline-none"
+                  className="rounded-md border border-border-control bg-surface-overlay px-2 py-1 text-caption text-text-primary focus:border-border-strong focus:outline-none"
                 />
               </label>
             )}
             <div className="flex w-full flex-col gap-1">
-              <span className="text-[0.8rem] text-text-tertiary">
+              <span className="text-2xs text-text-tertiary">
                 {t('scheduleSend.timeZoneLabel')}
               </span>
               <Select
@@ -384,7 +384,7 @@ export function ScheduleSendPopover(props: Props) {
                 ariaLabel={t('scheduleSend.timeZoneLabel')}
                 searchPlaceholder={t('scheduleSend.timeZoneSearch')}
                 noMatchLabel={t('scheduleSend.timeZoneNoMatch')}
-                className="bg-surface-overlay border border-border-default rounded-md px-2.5 py-1.5 text-[0.85rem] text-text-primary"
+                className="bg-surface-overlay border border-border-default rounded-md px-2.5 py-1.5 text-caption text-text-primary"
               />
             </div>
           </div>
@@ -395,13 +395,13 @@ export function ScheduleSendPopover(props: Props) {
           the custom datetime input depending on the choice. */}
       {!repeats && (
       <div className="flex flex-col gap-2">
-        <span className="text-[0.8rem] text-text-tertiary">{t('scheduleSend.whenLabel')}</span>
+        <span className="text-2xs text-text-tertiary">{t('scheduleSend.whenLabel')}</span>
         <Select
           value={preset}
           options={presetOptions}
           onChange={(v) => setPreset(v as SchedulePresetId)}
           ariaLabel={t('scheduleSend.whenLabel')}
-          className="bg-surface-overlay border border-border-default rounded-md px-2.5 py-1.5 text-[0.85rem] text-text-primary"
+          className="bg-surface-overlay border border-border-default rounded-md px-2.5 py-1.5 text-caption text-text-primary"
         />
 
         {preset === SchedulePresetId.AfterDuration && (
@@ -415,9 +415,9 @@ export function ScheduleSendPopover(props: Props) {
                   value={duration[f.key]}
                   onChange={(e) => setDurationField(f.key, e.target.value)}
                   aria-label={t(f.labelKey)}
-                  className="w-14 rounded-md border border-border-default bg-surface-overlay px-2 py-1 text-[0.85rem] text-text-primary focus:border-border-strong focus:outline-none"
+                  className="w-14 rounded-md border border-border-control bg-surface-overlay px-2 py-1 text-caption text-text-primary focus:border-border-strong focus:outline-none"
                 />
-                <span className="text-[0.8rem] text-text-tertiary">{t(f.labelKey)}</span>
+                <span className="text-2xs text-text-tertiary">{t(f.labelKey)}</span>
               </label>
             ))}
           </div>
@@ -432,7 +432,7 @@ export function ScheduleSendPopover(props: Props) {
             value={customValue}
             onChange={(e) => setCustomValue(e.target.value)}
             aria-label={t('scheduleSend.customLabel')}
-            className="rounded-md border border-border-default bg-surface-overlay px-2.5 py-1.5 text-[0.85rem] text-text-primary focus:border-border-strong focus:outline-none"
+            className="rounded-md border border-border-control bg-surface-overlay px-2.5 py-1.5 text-caption text-text-primary focus:border-border-strong focus:outline-none"
           />
         )}
       </div>
@@ -443,7 +443,7 @@ export function ScheduleSendPopover(props: Props) {
         type="button"
         onClick={() => void handleSubmit()}
         disabled={!canSubmit || submitting}
-        className="rounded-md bg-accent-primary px-3 py-1.5 text-[0.85rem] font-medium text-accent-primary-fg transition-colors hover:bg-accent-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+        className="rounded-md bg-accent-primary px-3 py-1.5 text-caption font-medium text-accent-primary-fg transition-colors hover:bg-accent-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
       >
         {t(isEdit ? 'scheduleSend.updateSubmit' : 'scheduleSend.submit')}
       </button>

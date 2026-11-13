@@ -340,14 +340,14 @@ export function WorkingDirMenu(props: Props) {
             onChange={(event) => onQueryChange(event.target.value)}
             placeholder={tw('picker.search')}
             aria-label={tw('picker.search')}
-            className="w-full rounded border border-border-default bg-surface-base px-2 py-1 text-xs text-text-primary placeholder:text-text-tertiary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-border-focus"
+            className="w-full rounded border border-border-control bg-surface-base px-2 py-1 text-xs text-text-primary placeholder:text-text-tertiary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-border-focus"
           />
         </div>
       )}
 
       <div className="flex items-center justify-end gap-2 px-2 py-1.5 border-b border-border-default">
         {showIncludeNested && (
-          <label className="flex items-center gap-1.5 text-[0.8462rem] text-text-tertiary cursor-pointer">
+          <label className="flex items-center gap-1.5 text-caption text-text-tertiary cursor-pointer">
             <span className="whitespace-nowrap">{t('sessionHeader.workingDir.includeNested')}</span>
             <ToggleSwitch
               checked={includeNested}
@@ -423,7 +423,7 @@ export function WorkingDirMenu(props: Props) {
       </div>
 
       {listedWorkspaces && (
-        <p className="m-0 border-t border-border-default px-2.5 py-2 text-[0.8462rem] leading-snug text-text-tertiary">
+        <p className="m-0 border-t border-border-default px-2.5 py-2 text-caption leading-snug text-text-tertiary">
           {tw('picker.note')}
         </p>
       )}

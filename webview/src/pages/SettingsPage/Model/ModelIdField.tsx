@@ -37,7 +37,7 @@ export function ModelIdField({ label, value, onSave }: Props) {
   return <>
     <div className="flex gap-2">
       <input aria-label={label} value={draft} dir="ltr"
-        className="min-w-0 flex-1 rounded border border-border-default bg-surface-overlay px-3 py-1.5 text-sm"
+        className="min-w-0 flex-1 rounded border border-border-control bg-surface-overlay px-3 py-1.5 text-sm"
         onChange={event => setDraft(event.target.value)} onBlur={() => {
           if (!data || draft === value) return;
           onSave(draft);

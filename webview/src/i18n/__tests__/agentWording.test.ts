@@ -9,7 +9,7 @@ import { resources } from './allCatalogs';
  * "AI Bridge". The mode descriptions and the permission feedback were fixed
  * earlier; these are the ones left in chat, approval, plan and permission text.
  */
-const LOCALES = ['ar', 'de', 'en', 'es', 'fa', 'fr', 'pt', 'ru', 'tr'];
+const LOCALES = ['en', 'tr'];
 
 const KEYS: ReadonlyArray<readonly [string, string]> = [
   ['chat', 'acceptPlan.textareaPlaceholder'],

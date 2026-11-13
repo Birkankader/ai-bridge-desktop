@@ -454,9 +454,6 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
         "updateChannel" if !one_of(value, &["stable", "beta"]) => {
             "updateChannel must be one of \"stable\", \"beta\"".to_owned()
         }
-        "uiDirection" if !one_of(value, &["ltr", "rtl"]) => {
-            "uiDirection must be one of \"ltr\", \"rtl\"".to_owned()
-        }
         "reasoningEffort" if !value.is_null() && !one_of(value, &REASONING_EFFORTS) => {
             "reasoningEffort must be auto, low, medium, high, xhigh or max".to_owned()
         }
@@ -1116,8 +1113,6 @@ mod tests {
         assert!(!accepts("hostMode", json!("sidebar")));
         assert!(accepts("openSettingsAs", json!("new-tab")));
         assert!(!accepts("openSettingsAs", json!("modal")));
-        assert!(accepts("uiDirection", json!("rtl")));
-        assert!(!accepts("uiDirection", json!("up")));
         assert!(accepts("diffSurface", json!("built-in")));
         assert!(!accepts("diffSurface", json!("both")));
         assert!(accepts("browserDiffPresentation", json!("overlay")));

@@ -133,7 +133,7 @@ describe('ErrorBoundary chunk-load handling', () => {
     );
     expect(reload).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Something went wrong.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reload window' })).toBeInTheDocument();
   });
 
   it('reloads again for a chunk error after the cooldown has passed', () => {
@@ -201,7 +201,7 @@ describe('ErrorBoundary chunk-load handling', () => {
     );
   });
 
-  it('Retry reloads even inside the cooldown (it is a user action)', () => {
+  it('Reload window reloads even inside the cooldown (it is a user action)', () => {
     sessionStorage.setItem(CHUNK_RELOAD_GUARD_KEY, String(Date.now()));
     render(
       <ErrorBoundary>
@@ -209,7 +209,7 @@ describe('ErrorBoundary chunk-load handling', () => {
       </ErrorBoundary>,
     );
     expect(reload).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reload window' }));
     expect(reload).toHaveBeenCalledTimes(1);
   });
 });

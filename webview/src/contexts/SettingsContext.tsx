@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect, useLayoutEffect, useCallback, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { SettingsState, DEFAULT_SETTINGS, SettingKey, ThemeMode, UiDirection } from '@/types/settings';
+import { SettingsState, DEFAULT_SETTINGS, SettingKey, ThemeMode } from '@/types/settings';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useWorkingDir } from '@/contexts/WorkingDirContext';
 import { isMobile } from '@/config/environment';
@@ -236,13 +236,6 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
     mq.addEventListener('change', handler);
     return () => mq.removeEventListener('change', handler);
   }, [theme, base]);
-
-  // Apply UI mirroring to <html> element. Toggles the `dir` attribute based on
-  // the uiDirection setting: 'ltr' (default) or 'rtl'.
-  useEffect(() => {
-    const uiDirection = settings[SettingKey.UI_DIRECTION];
-    document.documentElement.setAttribute('dir', uiDirection === UiDirection.RTL ? 'rtl' : 'ltr');
-  }, [settings]);
 
   // The backend reports the global settings file's read state with every
   // GET_SETTINGS answer: raise the warning at load (instead of at the first

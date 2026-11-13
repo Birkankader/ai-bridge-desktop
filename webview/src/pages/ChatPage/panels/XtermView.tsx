@@ -264,7 +264,7 @@ export default function XtermView({
           onClick={() => {
             if (terminal.current) sendSelectionToChat(terminal.current);
           }}
-          className="absolute end-3 top-2 z-10 rounded-md border border-border-default bg-surface-raised px-2 py-1 text-[0.8461rem] text-text-secondary shadow-sm hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+          className="absolute end-3 top-2 z-10 rounded-md border border-border-default bg-surface-raised px-2 py-1 text-caption text-text-secondary shadow-sm hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
         >
           {t('terminal.addToChat')}
         </button>

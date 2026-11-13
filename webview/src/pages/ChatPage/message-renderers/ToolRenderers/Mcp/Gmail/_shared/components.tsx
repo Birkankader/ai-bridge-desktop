@@ -25,13 +25,13 @@ export const GmailMailRow = (props: {
             )}
             <span
                 className={cn(
-                    "shrink-0 min-w-[140px] max-w-[180px] truncate text-[0.8461rem] text-text-primary/80",
+                    "shrink-0 min-w-[140px] max-w-[180px] truncate text-caption text-text-primary/80",
                     unread ? "font-semibold" : ""
                 )}
             >
                 {sender || t('gmail.common.unknownSender')}
             </span>
-            <span className="flex-1 min-w-0 flex items-baseline overflow-hidden text-[0.8461rem]">
+            <span className="flex-1 min-w-0 flex items-baseline overflow-hidden text-caption">
                 {subject && (
                     <span
                         className={cn(
@@ -49,7 +49,7 @@ export const GmailMailRow = (props: {
                 )}
             </span>
             {date && (
-                <span className="shrink-0 text-[0.7692rem] text-text-tertiary">
+                <span className="shrink-0 text-2xs text-text-tertiary">
                     {formatGmailDate(date)}
                 </span>
             )}
@@ -63,7 +63,7 @@ export const GmailMailRow = (props: {
 export const GmailLabelChip = (props: {children?: ReactNode}) => {
     const {children} = props;
     return (
-        <span className="inline-flex items-center rounded-full border border-border-subtle bg-surface-hover px-2 py-0.5 text-[0.7692rem] text-text-primary/80">
+        <span className="inline-flex items-center rounded-full border border-border-subtle bg-surface-hover px-2 py-0.5 text-2xs text-text-primary/80">
             {children}
         </span>
     );

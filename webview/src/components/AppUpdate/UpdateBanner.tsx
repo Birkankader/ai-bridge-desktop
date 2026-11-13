@@ -34,7 +34,7 @@ export function UpdateBanner() {
       className="flex w-full z-20 items-center gap-2 border-t border-b border-state-info-border bg-state-info-bg px-4 py-1.5"
     >
       <ArrowDownTrayIcon className="h-4 w-4 shrink-0 text-state-info-fg" aria-hidden="true" />
-      <span className="min-w-0 flex-1 text-[0.8461rem] text-state-info-fg">
+      <span className="min-w-0 flex-1 text-caption text-state-info-fg">
         {status ?? t('updates.bannerMessage', { version: available.version })}
       </span>
       {percent !== null && (

@@ -150,7 +150,7 @@ const UserBubble: React.FC<UserMessageRendererProps> = ({ message }) => {
               {/* Folds the reply below this send; see `SendFoldToggle`. */}
               <SendFoldToggle />
               <MessageBox>
-                <div className="text-text-primary text-[1.1538rem] leading-[1.55] whitespace-pre-wrap break-words">
+                <div className="text-text-primary text-heading leading-[1.55] whitespace-pre-wrap break-words">
                   <span className="text-text-primary/50">{'/'}</span>{parsedContent.commandName}
                   {parsedContent.text && (
                     <span className="text-text-primary/50">{' '}{parsedContent.text}</span>
@@ -203,7 +203,7 @@ const UserBubble: React.FC<UserMessageRendererProps> = ({ message }) => {
           <div className="flex items-start gap-2">
             <div className="min-w-0">
               <MessageBox>
-                <div className="text-text-primary/80 text-[1rem] leading-[1.5] whitespace-pre-wrap break-words">
+                <div className="text-text-primary/80 text-body leading-[1.5] whitespace-pre-wrap break-words">
                   {unmergedToolResultText}
                 </div>
               </MessageBox>
@@ -248,7 +248,7 @@ const UserBubble: React.FC<UserMessageRendererProps> = ({ message }) => {
                 onCancel={() => sendActions.cancelEdit?.()} />
             ) : imagesOnly ? nativeImageList : (
             <MessageBox>
-              <div className="text-text-primary text-[1.1538rem] leading-[1.55] whitespace-pre-wrap break-words">
+              <div className="text-text-primary text-heading leading-[1.55] whitespace-pre-wrap break-words">
                 {tokenizeMessagePaths(parsedContent.text).map((seg, idx) =>
                   seg.isPath ? (
                     <MessagePathChip key={idx} token={seg.text} />

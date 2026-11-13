@@ -83,7 +83,7 @@ export function PullRequestDialog({ workingDir, issueKey, onClose }: { workingDi
           <div className="min-w-0 flex-1">
             <h2 className="board-dialog__title">{t('pr.title')}</h2>
             {data && !made && (
-              <p className="mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-text-secondary">
+              <p className="mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 font-mono text-caption text-text-secondary">
                 <span dir="ltr">{data.repository.projectKey}/{data.repository.slug}</span>
                 <span className="inline-flex min-w-0 items-center gap-1">
                   <BranchGlyph className="shrink-0 text-text-tertiary" />
@@ -98,7 +98,7 @@ export function PullRequestDialog({ workingDir, issueKey, onClose }: { workingDi
           {draft.error && <p role="alert" className="board-note whitespace-pre-wrap px-3 py-2 text-base" data-tone="blocked">{messageOf(draft.error)}</p>}
           {made && (
             <div className="flex flex-col items-start gap-3 py-2">
-              <p className="flex items-center gap-2 text-[13px] font-medium text-text-primary">
+              <p className="flex items-center gap-2 text-body font-medium text-text-primary">
                 <CheckCircleIcon width={16} height={16} className="shrink-0 text-state-success-fg" aria-hidden="true" />
                 {t('pr.made', { id: made.id })}
               </p>
@@ -108,7 +108,7 @@ export function PullRequestDialog({ workingDir, issueKey, onClose }: { workingDi
           {data && !made && (
             <>
               {open.length > 0 && (
-                <div className="board-note px-3 py-2 text-[0.9231rem]" data-tone="caution">
+                <div className="board-note px-3 py-2 text-label" data-tone="caution">
                   {t('pr.alreadyOpen')}
                   {open.map(each => (
                     <button key={each.id} type="button" className="ms-2 rounded underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus" onClick={() => { const url = pullRequestUrl(each); if (url) openUrl(url); }}>
@@ -118,7 +118,7 @@ export function PullRequestDialog({ workingDir, issueKey, onClose }: { workingDi
                 </div>
               )}
               {unpushed && (
-                <div className="board-note flex items-center gap-2 py-1.5 pe-1.5 ps-3 text-[0.9231rem]">
+                <div className="board-note flex items-center gap-2 py-1.5 pe-1.5 ps-3 text-label">
                   <span className="min-w-0 flex-1">{data.upstream === null ? t('pr.neverPushed') : t('pr.ahead', { ahead: data.ahead })}</span>
                   <button type="button" className={BTN_LINE} disabled={busy !== null} onClick={() => void run('push', () => actions.push(workingDir))}>
                     {busy === 'push' ? t('pr.pushing') : t('pr.push')}
@@ -167,10 +167,10 @@ export function PullRequestDialog({ workingDir, issueKey, onClose }: { workingDi
                   <ul className="max-h-36 overflow-y-auto rounded-lg border border-border-default p-1">
                     {offered.map(user => (
                       <li key={user.name}>
-                        <button type="button" onClick={() => { setReviewers(list => [...list, user]); setSearch(''); setFound([]); }} className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-start text-[13px] text-text-primary hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none">
+                        <button type="button" onClick={() => { setReviewers(list => [...list, user]); setSearch(''); setFound([]); }} className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-start text-body text-text-primary hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none">
                           <Avatar name={user.displayName ?? user.name} size={18} />
                           <span className="min-w-0 truncate">{user.displayName ?? user.name}</span>
-                          <span className="font-mono text-[11px] text-text-tertiary">{user.name}</span>
+                          <span className="font-mono text-caption text-text-tertiary">{user.name}</span>
                         </button>
                       </li>
                     ))}

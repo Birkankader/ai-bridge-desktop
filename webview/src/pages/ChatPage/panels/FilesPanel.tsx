@@ -236,12 +236,12 @@ export function FilesPanel() {
             className="workbench-panel-scroll min-h-0 flex-1 overflow-auto py-1"
           >
             {error && (
-              <p role="alert" className="px-2 py-1 text-[0.8461rem] text-state-error-fg">
+              <p role="alert" className="px-2 py-1 text-caption text-state-error-fg">
                 {error}
               </p>
             )}
             {!error && rows.length === 0 && (
-              <p className="px-2 py-1 text-[0.8461rem] text-text-secondary">{t('files.empty')}</p>
+              <p className="px-2 py-1 text-caption text-text-secondary">{t('files.empty')}</p>
             )}
             {rows.map(({ entry, depth }) => {
               const isOpen = entry.isDirectory && expanded.has(entry.path);
@@ -270,7 +270,7 @@ export function FilesPanel() {
                     setFocusPath(entry.path);
                     setMenu({ x: event.clientX, y: event.clientY, entry });
                   }}
-                  className={`flex w-full items-center gap-1 rounded-sm pe-2 py-0.5 text-start text-[0.8461rem] hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus ${
+                  className={`flex w-full items-center gap-1 rounded-sm pe-2 py-0.5 text-start text-caption hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus ${
                     viewing === entry.path ? 'bg-surface-hover text-text-primary' : 'text-text-secondary'
                   }`}
                   style={{ paddingInlineStart: `${depth * 12 + 8}px` }}
@@ -297,7 +297,7 @@ export function FilesPanel() {
           {viewing && workingDir ? (
             <FileViewer workingDir={workingDir} path={viewing} reveal={reveal} onClose={() => setViewing(null)} />
           ) : (
-            <p className="p-3 text-[0.923rem] text-text-secondary">{t('files.noFile')}</p>
+            <p className="p-3 text-label text-text-secondary">{t('files.noFile')}</p>
           )}
         </div>
       </PanelChrome>

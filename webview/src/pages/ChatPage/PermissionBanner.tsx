@@ -224,13 +224,13 @@ function PlaceRow({ place, toolName, command }: { place: ToolPlace; toolName: st
   const where = place.project
     ? <ProjectTag name={place.project.name} colorIndex={place.project.colorIndex} title={place.project.path} />
     : place.dir
-      ? <code dir="ltr" className="max-w-[16rem] truncate font-mono text-[0.923rem]" title={escapeHiddenChars(place.dir)}><VisibleText text={place.dir} /></code>
+      ? <code dir="ltr" className="max-w-[16rem] truncate font-mono text-label" title={escapeHiddenChars(place.dir)}><VisibleText text={place.dir} /></code>
       : null;
 
   if (!isShell) {
     if (!place.project) return null;
     return (
-      <div data-permission-place className="flex items-center gap-2 text-[0.9615rem] text-text-secondary">
+      <div data-permission-place className="flex items-center gap-2 text-body-sm text-text-secondary">
         <span>{t('permission.fileIn')}</span>
         {where}
       </div>
@@ -240,19 +240,19 @@ function PlaceRow({ place, toolName, command }: { place: ToolPlace; toolName: st
   return (
     <div data-permission-place className="overflow-hidden rounded-lg border border-border-subtle bg-surface-hover">
       <div className="flex items-start gap-3 px-3 py-2.5">
-        <span className="shrink-0 pt-px font-sans text-[0.923rem] font-semibold leading-[1.6] text-text-secondary">{toolName}</span>
-        <pre dir="ltr" className="m-0 max-h-40 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-all font-mono text-[1.0385rem] text-text-primary">
+        <span className="shrink-0 pt-px font-sans text-label font-semibold leading-[1.6] text-text-secondary">{toolName}</span>
+        <pre dir="ltr" className="m-0 max-h-40 min-w-0 flex-1 overflow-auto whitespace-pre-wrap break-all font-mono text-title text-text-primary">
           <VisibleText text={place.hadCd ? place.shortCommand : command} />
         </pre>
         {where && (
-          <span className="flex shrink-0 items-center gap-2 text-[0.9615rem] text-text-secondary">
+          <span className="flex shrink-0 items-center gap-2 text-body-sm text-text-secondary">
             <span>{t('permission.runsIn')}</span>
             {where}
           </span>
         )}
       </div>
       {place.hadCd && (
-        <pre dir="ltr" className="m-0 max-h-32 overflow-auto whitespace-pre-wrap break-all border-t border-border-subtle px-3 py-2 font-mono text-[0.923rem] text-text-secondary">
+        <pre dir="ltr" className="m-0 max-h-32 overflow-auto whitespace-pre-wrap break-all border-t border-border-subtle px-3 py-2 font-mono text-label text-text-secondary">
           {t('permission.fullCommand')}: <VisibleText text={command} />
         </pre>
       )}
@@ -509,7 +509,7 @@ export function PermissionBanner(props: Props) {
         />
       ) : placeRow ?? (preview && (
         <pre data-command-text dir="ltr" className="m-0 flex max-h-40 gap-3 overflow-auto whitespace-pre-wrap break-all rounded-lg px-3 py-2.5 font-mono">
-          <span className="shrink-0 font-sans text-[0.923rem] font-semibold leading-[1.6]">{preview.label}</span>
+          <span className="shrink-0 font-sans text-label font-semibold leading-[1.6]">{preview.label}</span>
           <span className="min-w-0"><VisibleText text={preview.text} /></span>
         </pre>
       ))}

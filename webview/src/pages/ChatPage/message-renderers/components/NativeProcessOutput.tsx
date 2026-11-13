@@ -81,10 +81,10 @@ export function NativeProcessOutput({ sessionId, processId }: { sessionId?: stri
   }, [sessionId, processId, workingDir, send]);
 
   if (failed && output === '') {
-    return <p className="m-0 text-[0.9615rem] text-text-tertiary">{t('processes.outputUnavailable')}</p>;
+    return <p className="m-0 text-body-sm text-text-tertiary">{t('processes.outputUnavailable')}</p>;
   }
   if (output === '') {
-    return <p className="m-0 text-[0.9615rem] text-text-tertiary">{t('processes.noOutput')}</p>;
+    return <p className="m-0 text-body-sm text-text-tertiary">{t('processes.noOutput')}</p>;
   }
   return <NativeOutputPane text={output} label={cut ? t('processes.outputTail') : undefined} />;
 }

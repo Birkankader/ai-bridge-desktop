@@ -152,7 +152,7 @@ export function RailSessionRow({ session, current, status, originLabel, agentLab
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={onEditKeyDown}
             onBlur={commit}
-            className="min-w-0 flex-1 border-b border-border-strong bg-transparent text-[1.0769rem] text-text-primary outline-none"
+            className="min-w-0 flex-1 border-b border-border-strong bg-transparent text-title text-text-primary outline-none"
           />
         </div>
       ) : (
@@ -166,7 +166,7 @@ export function RailSessionRow({ session, current, status, originLabel, agentLab
             data-rail-session={session.id}
             tabIndex={tabStop ? 0 : -1}
             onFocus={onFocusRow}
-            className={`flex h-[32px] w-full items-center gap-2 rounded-[8px] pe-2 text-start text-[1.0769rem] text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus group-hover:pe-9 group-focus-within:pe-9 ${childToggle ? 'ps-8' : 'ps-2.5'} ${surface} ${current ? 'font-medium' : ''}`}
+            className={`flex h-[32px] w-full items-center gap-2 rounded-[8px] pe-2 text-start text-title text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus group-hover:pe-9 group-focus-within:pe-9 ${childToggle ? 'ps-8' : 'ps-2.5'} ${surface} ${current ? 'font-medium' : ''}`}
           >
             {status && <span aria-hidden="true" className={`h-[8px] w-[8px] shrink-0 rounded-full ${RAIL_STATUS_DOT[status]}`} />}
             {showUnread && (
@@ -187,7 +187,7 @@ export function RailSessionRow({ session, current, status, originLabel, agentLab
               </svg>
             )}
             {trailing && (
-              <span className={`max-w-[45%] shrink-0 truncate text-[0.923rem] font-normal group-hover:hidden group-focus-within:hidden ${status === 'waiting' ? 'text-state-warning-fg' : 'text-text-tertiary'}`}>
+              <span className={`max-w-[45%] shrink-0 truncate text-label font-normal group-hover:hidden group-focus-within:hidden ${status === 'waiting' ? 'text-state-warning-fg' : 'text-text-tertiary'}`}>
                 {trailing}
               </span>
             )}

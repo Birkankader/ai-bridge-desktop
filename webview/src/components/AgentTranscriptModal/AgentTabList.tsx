@@ -18,7 +18,7 @@ export function AgentTabList(props: Props) {
           <button
             key={agent.agentId}
             onClick={() => onSelect(agent.agentId)}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[0.8461rem] transition-colors max-w-[10rem] ${
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-caption transition-colors max-w-[10rem] ${
               active
                 ? 'bg-surface-hover text-text-primary'
                 : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'

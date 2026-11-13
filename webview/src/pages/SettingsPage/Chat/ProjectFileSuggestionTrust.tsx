@@ -66,7 +66,7 @@ export function ProjectFileSuggestionTrust() {
   };
 
   return (
-    <div className="flex w-72 flex-col gap-1.5 text-[0.923rem]">
+    <div className="flex w-72 flex-col gap-1.5 text-label">
       {project && (
         <>
           <div className="text-text-secondary">

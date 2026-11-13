@@ -40,7 +40,7 @@ export function RuleEditor({ prefix, scope, error, busy, onPrefix, onScope, onSu
   }, []);
   return (
     <div data-rule-editor className="mt-2 space-y-2 rounded-lg border border-border-default bg-surface-base p-3">
-      <p className="m-0 text-[1.0385rem] font-semibold text-text-primary">{t('native.ruleEditorTitle')}</p>
+      <p className="m-0 text-title font-semibold text-text-primary">{t('native.ruleEditorTitle')}</p>
       <input
         ref={inputRef}
         dir="ltr"
@@ -49,9 +49,9 @@ export function RuleEditor({ prefix, scope, error, busy, onPrefix, onScope, onSu
         disabled={busy}
         aria-label={t('native.rulePrefixLabel')}
         placeholder={t('native.rulePrefixLabel')}
-        className="w-full rounded-[9px] border border-border-default bg-transparent px-3 py-2 font-mono text-[1.0385rem] text-text-primary focus:border-border-focus focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+        className="w-full rounded-[9px] border border-border-control bg-transparent px-3 py-2 font-mono text-title text-text-primary focus:border-border-focus focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
       />
-      <div role="radiogroup" aria-label={t('native.ruleScopeLabel')} className="flex flex-wrap gap-3 text-[0.9615rem] text-text-secondary">
+      <div role="radiogroup" aria-label={t('native.ruleScopeLabel')} className="flex flex-wrap gap-3 text-body-sm text-text-secondary">
         {(['chat', 'all'] as const).map((value) => (
           <label key={value} className="flex items-center gap-1.5">
             <input
@@ -66,13 +66,13 @@ export function RuleEditor({ prefix, scope, error, busy, onPrefix, onScope, onSu
           </label>
         ))}
       </div>
-      {error && <p role="alert" className="m-0 text-[0.923rem] text-state-error-fg">{error}</p>}
+      {error && <p role="alert" className="m-0 text-label text-state-error-fg">{error}</p>}
       <div className="flex gap-2">
         <button
           type="button"
           onClick={onSubmit}
           disabled={busy}
-          className="rounded-md bg-accent-primary px-3 py-1.5 text-[0.9615rem] font-medium text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+          className="rounded-md bg-accent-primary px-3 py-1.5 text-body-sm font-medium text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
         >
           {t('native.ruleConfirm')}
         </button>
@@ -80,7 +80,7 @@ export function RuleEditor({ prefix, scope, error, busy, onPrefix, onScope, onSu
           type="button"
           onClick={onCancel}
           disabled={busy}
-          className="rounded-md border border-border-default px-3 py-1.5 text-[0.9615rem] text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+          className="rounded-md border border-border-default px-3 py-1.5 text-body-sm text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
         >
           {t('native.ruleCancel')}
         </button>

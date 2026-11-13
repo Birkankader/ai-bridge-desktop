@@ -45,7 +45,7 @@ export function JsonObjectField({ field, label, placeholder }: JsonObjectFieldPr
   };
   return <div className="w-full">
     <textarea aria-label={label} value={draft} dir="ltr" rows={3} spellCheck={false} placeholder={placeholder}
-      className="w-full rounded border border-border-default bg-surface-overlay px-3 py-1.5 font-mono text-xs"
+      className="w-full rounded border border-border-control bg-surface-overlay px-3 py-1.5 font-mono text-xs"
       onChange={event => { setDraft(event.target.value); setInvalid(false); }}
       onBlur={commit} />
     {invalid && <p role="alert" className="text-xs text-state-error-fg">{t('native.jsonObjectError')}</p>}

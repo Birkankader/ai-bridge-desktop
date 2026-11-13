@@ -1,8 +1,8 @@
 import {ToolUseBlockDto} from "@/dto";
-import {getAdapter} from "@/adapters";
 import {useTranslation} from "@/i18n";
 import {Container, LabelValue, RendererProps, ToolHeader, ToolWrapper, isInputSettled} from "./common";
 import {cn} from "@/utils/cn";
+import { OpenFileName } from '@/pages/ChatPage/message-renderers/ToolRenderers/common/OpenFileName';
 
 class NotebookEditToolUseDto extends ToolUseBlockDto {
     declare input: {
@@ -60,21 +60,18 @@ export function NotebookEditRenderer(props: RendererProps) {
     return (
         <ToolWrapper message={props.message}>
             <ToolHeader name={t('notebookEdit.title')} className="mb-[4px]" inProgress={!hasResult}>
-                <div
-                    dir="ltr"
+                <OpenFileName path={notebookPath}
                     className={cn(
-                        "text-text-primary/80 text-[0.8461rem] font-mono",
-                        notebookPath && "cursor-pointer hover:underline",
+                        "text-text-primary/80 text-caption font-mono",
                     )}
-                    onClick={notebookPath ? () => getAdapter().openFile(notebookPath) : undefined}
                 >
                     {headerLocation}
-                </div>
+                </OpenFileName>
             </ToolHeader>
 
             {statusLabel && (
                 <div className={cn(
-                    "text-[0.8461rem] mb-1",
+                    "text-caption mb-1",
                     isError ? "text-state-error-fg" : "text-text-primary/50",
                 )}>
                     {statusLabel}

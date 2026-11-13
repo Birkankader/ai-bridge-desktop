@@ -74,7 +74,6 @@ import { UserMessageColorRow } from './Appearance/UserMessageColorRow';
 import { MessageNavigatorRow } from './Appearance/MessageNavigatorRow';
 import { NavigatorColorRow } from './Appearance/NavigatorColorRow';
 import { AutoScrollRow } from './Appearance/AutoScrollRow';
-import { UiDirectionRow } from './Appearance/UiDirectionRow';
 import { NotificationSoundRow } from './Notifications/NotificationSoundRow';
 import { ClaudeConfigDirRow } from './ClaudeCode/ClaudeConfigDirRow';
 import { CliVersionRow } from './ClaudeCode/CliVersionRow';
@@ -371,9 +370,6 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'ui-language', category: 'appearance', kind: 'row', component: UiLanguageRow, scoped: true,
     group: 'groups.language', label: 'general.uiLanguage.label', description: 'general.uiLanguage.description',
     keywords: 'dil arayüz language interface türkçe english uiLanguage' },
-  { id: 'ui-direction', category: 'appearance', kind: 'row', component: UiDirectionRow, scoped: true,
-    group: 'groups.language', label: 'general.uiDirection.label',
-    keywords: 'yön sağdan sola rtl ltr direction arapça farsça uiDirection' },
   { id: 'theme', category: 'appearance', kind: 'row', component: ThemeRow, scoped: true,
     group: 'groups.theme', label: 'appearance.theme.colorTheme.label', description: 'appearance.theme.colorTheme.description',
     keywords: 'tema renk koyu açık önizleme özel custom preview accent palette dark light color theme' },

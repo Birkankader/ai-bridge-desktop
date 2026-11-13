@@ -68,7 +68,7 @@ export function ReportFindingsRenderer(props: RendererProps) {
                  * The `auto` tracks collapse to nothing when no finding has a
                  * verdict at all, so an inline-only review costs no empty gutter.
                  */
-                <div className="grid grid-cols-[auto_1fr_auto] gap-x-2 gap-y-3 text-[0.8461rem]">
+                <div className="grid grid-cols-[auto_1fr_auto] gap-x-2 gap-y-3 text-caption">
                     {findings.map((finding, index) => {
                         const location = findingLocation(finding);
                         // `summary` is the full sentence; `short_summary` is its
@@ -86,7 +86,7 @@ export function ReportFindingsRenderer(props: RendererProps) {
                             <Fragment key={index}>
                                 <span
                                     className={cn(
-                                        'mt-[1px] uppercase tracking-wide text-[0.7692rem]',
+                                        'mt-[1px] uppercase tracking-wide text-2xs',
                                         finding.verdict === 'CONFIRMED'
                                             ? 'text-state-error-fg'
                                             : 'text-text-tertiary',
@@ -103,18 +103,18 @@ export function ReportFindingsRenderer(props: RendererProps) {
                                     )}
 
                                     <div className="flex items-baseline gap-2 min-w-0">
-                                        {location && (
-                                            <span
+                                        {location && (openAt ? (
+                                            <button
+                                                type="button"
                                                 dir="ltr"
-                                                className={cn(
-                                                    'font-mono text-text-tertiary truncate',
-                                                    openAt && 'cursor-pointer hover:underline',
-                                                )}
+                                                className="min-w-0 cursor-pointer truncate rounded-sm text-start font-mono text-text-tertiary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
                                                 onClick={openAt}
                                             >
                                                 {location}
-                                            </span>
-                                        )}
+                                            </button>
+                                        ) : (
+                                            <span dir="ltr" className="font-mono text-text-tertiary truncate">{location}</span>
+                                        ))}
                                         {finding.category && (
                                             <span className="shrink-0 text-text-tertiary">{finding.category}</span>
                                         )}

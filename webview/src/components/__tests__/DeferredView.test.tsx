@@ -54,7 +54,7 @@ describe('deferred optional views', () => {
     const Settings = createDeferredView(load);
     render(<><input aria-label="Chat draft" defaultValue="Keep this draft" /><Settings /></>);
     const draft = screen.getByRole('textbox', { name: 'Chat draft' });
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong'));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('This page could not be shown.'));
     expect(draft).toHaveValue('Keep this draft');
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));

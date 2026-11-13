@@ -66,7 +66,7 @@ export function SettingsSearchInput() {
         value={query}
         aria-label={t('search.label')}
         placeholder={t('search.placeholder')}
-        className="min-w-0 flex-1 bg-transparent text-[1.0769rem] text-text-primary outline-none placeholder:text-text-secondary"
+        className="min-w-0 flex-1 bg-transparent text-title text-text-primary outline-none placeholder:text-text-secondary"
         onChange={(event) => setQuery(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Escape' && query) {

@@ -89,7 +89,6 @@ pub(crate) const KNOWN_SETTINGS: &[(&str, &str, &str)] = &[
     ("openSettingsAs", r#""overlay""#, r#"How the settings screen opens: "overlay" | "new-tab""#),
     ("chatPagination", "true", "Load chat history page by page (older messages are added on scroll). false = load everything at once"),
     ("includeNestedSessions", "false", "Include sessions from subdirectories of the working directory in the session list. false = only the current directory"),
-    ("uiDirection", r#""ltr""#, r#"UI mirroring (layout direction): "ltr" | "rtl""#),
     ("uiLanguage", "null", r#"GUI display language (e.g. "turkish"). null = English. Independent of the Claude response language (language)"#),
     ("useCtrlEnterToSend", "false", "true = send with Ctrl/Cmd+Enter and Enter inserts a newline. false = send with Enter"),
     ("enterWhileRunning", r#""queue""#, r#"What the send key does while a reply is running: "queue" adds the message to the queue, "steer" sends it now (the built-in agent ends its reply at the next step), "interrupt" stops the reply and sends it. Alt+Enter always stops and sends."#),

@@ -16,7 +16,7 @@ export function EntryFrame({ label, now = false, className, children }: Props) {
   return (
     <div data-entry className={cn('px-4', className)}>
       {hasLabel && (
-        <span className={now ? 'mb-1 block text-[0.923rem] font-semibold leading-tight text-state-pending-fg' : 'sr-only'}>{label}</span>
+        <span className={now ? 'mb-1 block text-label font-semibold leading-tight text-state-pending-fg' : 'sr-only'}>{label}</span>
       )}
       {children}
     </div>

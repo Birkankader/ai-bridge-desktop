@@ -25,7 +25,7 @@ function HitList({ items }: { items: Hit[] }) {
             >
               {typeof hit.title === 'string' && hit.title !== '' ? hit.title : url}
             </a>
-            <span className="shrink-0 text-[0.9615rem] text-text-tertiary" dir="ltr">{host}</span>
+            <span className="shrink-0 text-body-sm text-text-tertiary" dir="ltr">{host}</span>
           </li>
         );
       })}
@@ -54,13 +54,13 @@ export function WebSearchResult({ result }: { result: Record<string, unknown> })
   const provider = typeof result.providerName === 'string' ? result.providerName : '';
   return (
     <div className="space-y-1">
-      {provider && <p className="m-0 text-[0.9615rem] text-text-secondary">
+      {provider && <p className="m-0 text-body-sm text-text-secondary">
         {t('native.webSearchOutcome', { provider, count: Number(result.pagesRead ?? 0) })}
       </p>}
-      {notes.map((note, index) => <p key={index} className="m-0 text-[0.9615rem] text-state-warning-fg">{note}</p>)}
+      {notes.map((note, index) => <p key={index} className="m-0 text-body-sm text-state-warning-fg">{note}</p>)}
       {web.length > 0 && <HitList items={web} />}
       {news.length > 0 && <>
-        <p className="m-0 pt-1 text-[0.9615rem] font-semibold text-text-secondary">{t('native.webSearchNewsResults')}</p>
+        <p className="m-0 pt-1 text-body-sm font-semibold text-text-secondary">{t('native.webSearchNewsResults')}</p>
         <HitList items={news} />
       </>}
     </div>

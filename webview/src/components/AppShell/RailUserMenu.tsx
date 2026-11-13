@@ -188,7 +188,7 @@ export function RailUserMenu({ userName, homeDir, onNavigate }: Props) {
       >
         <span
           aria-hidden="true"
-          className="relative grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent-primary-subtle text-[0.923rem] font-semibold leading-none text-accent-primary-hover"
+          className="relative grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent-primary-subtle text-label font-semibold leading-none text-accent-primary-hover"
         >
           {projectInitials(name)}
           {running > 0 && (
@@ -198,7 +198,7 @@ export function RailUserMenu({ userName, homeDir, onNavigate }: Props) {
             />
           )}
         </span>
-        <span className="min-w-0 flex-1 truncate text-[1.0769rem] font-medium">{name}</span>
+        <span className="min-w-0 flex-1 truncate text-title font-medium">{name}</span>
         {running > 0 && <span className="sr-only"> {t('rail.tasksRunning', { count: running })}</span>}
         <ChevronUpDownIcon width={16} height={16} aria-hidden="true" className="shrink-0 text-text-secondary" />
       </button>

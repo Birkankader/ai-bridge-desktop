@@ -84,7 +84,7 @@ export function McpAddForm(props: Props) {
         {/* Name (optional — used only when the pasted JSON has no mcpServers wrapper) */}
         <Field label={t('mcpModal.form.nameLabel')} hint={t('mcpModal.form.nameHint')}>
           <input
-            className="w-full text-md bg-surface-hover border border-border-default rounded px-2 py-1.5 text-text-primary focus:outline-none focus:border-accent-primary disabled:opacity-50"
+            className="w-full text-md bg-surface-hover border border-border-control rounded px-2 py-1.5 text-text-primary focus:outline-none focus:border-accent-primary disabled:opacity-50"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={t('mcpModal.form.namePlaceholder')}
@@ -95,7 +95,7 @@ export function McpAddForm(props: Props) {
         {/* Scope */}
         <Field label={t('mcpModal.form.scopeLabel')}>
           <select
-            className="w-full text-md bg-surface-hover border border-border-default rounded px-2 py-1.5 text-text-primary focus:outline-none focus:border-accent-primary disabled:opacity-50"
+            className="w-full text-md bg-surface-hover border border-border-control rounded px-2 py-1.5 text-text-primary focus:outline-none focus:border-accent-primary disabled:opacity-50"
             value={scope}
             onChange={(e) => setScope(e.target.value)}
             disabled={busy}
@@ -109,7 +109,7 @@ export function McpAddForm(props: Props) {
         {/* JSON config */}
         <Field label={t('mcpModal.form.configLabel')} hint={t('mcpModal.form.configHint')}>
           <textarea
-            className="w-full h-44 text-md bg-surface-hover border border-border-default rounded px-2 py-1.5 text-text-primary font-mono resize-y focus:outline-none focus:border-accent-primary disabled:opacity-50"
+            className="w-full h-44 text-md bg-surface-hover border border-border-control rounded px-2 py-1.5 text-text-primary font-mono resize-y focus:outline-none focus:border-accent-primary disabled:opacity-50"
             value={json}
             onChange={(e) => setJson(e.target.value)}
             placeholder={PLACEHOLDER}

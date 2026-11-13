@@ -95,7 +95,7 @@ export function ClaudeConfigDirRow() {
           placeholder={t('general.configDir.placeholder')}
           disabled={projectScopeUnavailable}
           aria-label="CLAUDE_CONFIG_DIR"
-          className="w-full bg-surface-overlay border border-border-default rounded-lg px-3 py-1.5 text-sm text-text-primary placeholder-text-tertiary disabled:opacity-50"
+          className="w-full bg-surface-overlay border border-border-control rounded-lg px-3 py-1.5 text-sm text-text-primary placeholder-text-tertiary disabled:opacity-50"
         />
         {projectScopeUnavailable ? (
           <span className="text-xs text-text-tertiary">{t('general.configDir.projectUnavailable')}</span>

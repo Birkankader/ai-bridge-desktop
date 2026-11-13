@@ -27,19 +27,19 @@ export function ChildChatBar({ parent, active }: Props) {
       workingDir: workingDirectory, rootSessionId: parent.rootSessionId, rootRunId: parent.rootRunId, taskId: parent.taskId,
     })).catch((caught: unknown) => setError(caught instanceof Error ? caught.message : String(caught)));
   };
-  const buttonClass = 'rounded-md border border-border-default px-2 py-1 text-[0.923rem] text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
+  const buttonClass = 'rounded-md border border-border-default px-2 py-1 text-label text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
   return (
     <div data-child-chat-bar className="mx-auto w-full max-w-column px-4 pb-3 pt-1">
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border-default bg-surface-raised px-3 py-2">
-        <p className="m-0 min-w-0 flex-1 text-[0.9615rem] text-text-secondary">{t('childChat.notice')}</p>
+        <p className="m-0 min-w-0 flex-1 text-body-sm text-text-secondary">{t('childChat.notice')}</p>
         {active && <button type="button" className={buttonClass} onClick={stop}>{t('childChat.stop')}</button>}
         <button type="button" className={buttonClass} onClick={() => navigateToSession(parent.rootSessionId, workingDirectory ?? undefined)}>
           {t('childChat.backToParent')}
         </button>
-        {error && <p role="alert" className="m-0 w-full text-[0.923rem] text-state-error-fg">{error}</p>}
+        {error && <p role="alert" className="m-0 w-full text-label text-state-error-fg">{error}</p>}
         {/* A running built-in child reads what is written here at its next step. */}
         <ChildChatSteerBox key={parent.childSessionId} parent={parent} workingDir={workingDirectory} active={active} />
-        {!active && <p className="m-0 w-full text-[0.923rem] text-text-tertiary">{t('childChat.followUpHint')}</p>}
+        {!active && <p className="m-0 w-full text-label text-text-tertiary">{t('childChat.followUpHint')}</p>}
       </div>
     </div>
   );

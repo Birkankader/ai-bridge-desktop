@@ -20,8 +20,10 @@ describe('User Env settings badge', () => {
     await act(async () => { render(<UserEnvironment />); });
     expect(screen.getByText('Windows · User Env.')).toBeInTheDocument();
 
-    await act(() => i18n.changeLanguage('de'));
+    // The Turkish catalog keeps this label in English, so it cannot tell a hard-coded string from a
+    // translated one. i18next's `cimode` renders the key itself, which only a translated label shows.
+    await act(() => i18n.changeLanguage('cimode'));
     expect(screen.queryByText('Windows · User Env.')).not.toBeInTheDocument();
-    expect(screen.getByText('Windows · Benutzervariablen')).toBeInTheDocument();
+    expect(screen.getByText('connection.windowsUserEnv')).toBeInTheDocument();
   });
 });

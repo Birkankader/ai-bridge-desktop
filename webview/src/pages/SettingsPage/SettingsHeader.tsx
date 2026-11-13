@@ -26,7 +26,7 @@ export function SettingsHeader({ category }: { category: SettingsCategory }) {
     <header data-window-drag className="workbench-settings-header flex h-[44px] shrink-0 items-center border-b border-border-default bg-surface-sunken">
       <div className="workbench-settings-column flex min-w-0 flex-1 items-center gap-2">
         {showToggle && <RailToggleButton />}
-        <h1 className="m-0 min-w-0 flex-1 truncate text-[1rem] font-semibold leading-tight">
+        <h1 className="m-0 min-w-0 flex-1 truncate text-body font-semibold leading-tight">
           {t(category.label)}
         </h1>
       </div>

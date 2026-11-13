@@ -34,7 +34,7 @@ export function BoardHeader({ tab, onTab }: { tab: BoardTab; onTab: (tab: BoardT
                 aria-selected={tab === each}
                 data-board-tab={each}
                 onClick={() => onTab(each)}
-                className={`flex h-[26px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] px-3.5 text-[13px] font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus ${tab === each ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary'}`}
+                className={`flex h-[26px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] px-3.5 text-body font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus ${tab === each ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary'}`}
               >
                 <Glyph width={15} height={15} aria-hidden="true" />
                 {t(`tabs.${each}`)}

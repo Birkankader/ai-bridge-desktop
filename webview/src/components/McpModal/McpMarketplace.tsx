@@ -51,7 +51,7 @@ export function McpMarketplace(props: Props) {
         <div className="relative flex-1">
           <MagnifyingGlassIcon className="absolute start-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-text-tertiary pointer-events-none" />
           <input
-            className="w-full text-md bg-surface-hover border border-border-default rounded ps-8 pe-2 py-1.5 text-text-primary focus:outline-none focus:border-accent-primary"
+            className="w-full text-md bg-surface-hover border border-border-control rounded ps-8 pe-2 py-1.5 text-text-primary focus:outline-none focus:border-accent-primary"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder={t('mcpModal.marketplace.searchPlaceholder')}

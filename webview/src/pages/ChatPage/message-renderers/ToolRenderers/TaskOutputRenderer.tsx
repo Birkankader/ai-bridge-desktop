@@ -123,13 +123,13 @@ export function TaskOutputRenderer(props: RendererProps) {
             <ToolHeader name={toolUse.name} inProgress={!props.toolResult} className="mb-2.5">
                 <div className="flex items-center gap-2 min-w-0">
                     <div
-                        className="text-text-primary/60 truncate text-[0.9230rem] cursor-pointer hover:text-text-primary/90 transition-colors"
+                        className="text-text-primary/60 truncate text-label cursor-pointer hover:text-text-primary/90 transition-colors"
                         onClick={handleCopy}
                     >
                         {t('task.common.taskPrefix')} "{description}"
                     </div>
                     {copied && (
-                        <span className="text-state-success-fg text-[0.8461rem] shrink-0">{t('task.output.copied')}</span>
+                        <span className="text-state-success-fg text-caption shrink-0">{t('task.output.copied')}</span>
                     )}
                 </div>
             </ToolHeader>
@@ -137,7 +137,7 @@ export function TaskOutputRenderer(props: RendererProps) {
             {props.toolResult && output && (
                 <Container>
                     {hasMeta && (
-                        <div className="flex items-start p-2 gap-4 text-[0.8461rem] font-mono">
+                        <div className="flex items-start p-2 gap-4 text-caption font-mono">
                             {taskType && (
                                 <div>
                                     <span className="text-text-primary/40">{t('task.output.type')} </span>

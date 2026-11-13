@@ -24,9 +24,12 @@ glob, so **you never edit `config.ts`**.
 - **endonym** — the language's own name for the dropdown label, e.g. `Italiano`,
   `Português (Brasil)`. (Labels are endonym-only — no romanized prefix.)
 
-Shipped locales: `en`, `tr`, `es`, `fr`, `de`, `pt`, `ru`, `fa`, `ar`. Korean,
-Japanese and Chinese (`ko`, `ja`, `zh`, `zh-TW`) were removed on purpose — do not
-re-add them without the product owner's decision.
+Shipped locales: `en`, `tr`. On 2026-11-13 the product owner decided the app
+speaks English and Turkish only: `es`, `fr`, `de`, `pt`, `ru`, `fa` and `ar` were
+removed, and with them the right-to-left layout (the `uiDirection` setting and
+`RTL_LOCALES`). Korean, Japanese and Chinese were removed earlier. Do not add a
+locale without the product owner's decision; a right-to-left language would also
+need the layout support brought back first.
 
 ## 1. Create the translation files
 
@@ -64,7 +67,6 @@ Rules — same as the shipped locales:
 **a. `webview/src/i18n/languageMap.ts`**
 - Add the locale to `SUPPORTED_LOCALES`.
 - Add `'<setting value>': '<locale>'` to `LANGUAGE_TO_LOCALE`.
-- If the language is written right-to-left, add the locale to `RTL_LOCALES`.
 
 **b. `webview/src/pages/SettingsPage/Appearance/UiLanguageRow.tsx`**
 - Add `{ value: '<setting value>', label: '<endonym>' }` to `LANGUAGE_OPTIONS`.

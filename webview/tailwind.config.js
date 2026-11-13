@@ -58,6 +58,7 @@ export default {
           subtle: 'rgb(var(--border-subtle-rgb) / <alpha-value>)',
           default: 'rgb(var(--border-default-rgb) / <alpha-value>)',
           strong: 'rgb(var(--border-strong-rgb) / <alpha-value>)',
+          control: 'rgb(var(--border-control-rgb) / <alpha-value>)',
           focus: 'rgb(var(--border-focus-rgb) / <alpha-value>)',
           divider: 'rgb(var(--border-divider-rgb) / <alpha-value>)',
         },
@@ -121,6 +122,22 @@ export default {
       },
       ringColor: {
         focus: 'rgb(var(--border-focus-rgb) / <alpha-value>)',
+      },
+      // The type scale of src/index.css (--font-*). Font size only, as the
+      // arbitrary `text-[…]` values these replaced: line height stays the
+      // element's own.
+      fontSize: {
+        '3xs': 'var(--font-3xs)',
+        '2xs': 'var(--font-2xs)',
+        caption: 'var(--font-caption)',
+        label: 'var(--font-label)',
+        'body-sm': 'var(--font-body-sm)',
+        body: 'var(--font-body)',
+        title: 'var(--font-title)',
+        heading: 'var(--font-heading)',
+        'heading-lg': 'var(--font-heading-lg)',
+        display: 'var(--font-display)',
+        'display-lg': 'var(--font-display-lg)',
       },
       fontFamily: {
         'ide-ui': 'var(--ide-font-ui)',

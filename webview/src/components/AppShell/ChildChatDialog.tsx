@@ -45,7 +45,7 @@ export function ChildChatDialog({ row, onClose }: Props) {
           className="flex h-[80vh] w-full max-w-3xl flex-col overflow-hidden rounded-lg border border-border-default bg-surface-raised shadow-token-md"
         >
           <header className="flex items-center gap-2 border-b border-border-default px-4 py-2">
-            <h2 className="m-0 min-w-0 flex-1 truncate text-[1rem] font-semibold">{row.title}</h2>
+            <h2 className="m-0 min-w-0 flex-1 truncate text-body font-semibold">{row.title}</h2>
             <button ref={closeRef} type="button" onClick={onClose} aria-label={tc('confirmDialog.cancel')} className="grid h-7 w-7 place-items-center rounded-md text-text-secondary hover:bg-surface-hover hover:text-text-primary">
               <XMarkIcon aria-hidden="true" className="h-4 w-4" />
             </button>

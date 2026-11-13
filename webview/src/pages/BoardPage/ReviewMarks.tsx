@@ -87,7 +87,7 @@ export function ScoreRing({ score, tone, size = 'md', working, waiting, label, c
 /** A branch and where it goes, as two pills with an arrow that mirrors in right-to-left. */
 export function BranchPair({ from, to }: { from?: string; to?: string }) {
   return (
-    <span className="inline-flex min-w-0 items-center gap-1 text-[11px]">
+    <span className="inline-flex min-w-0 items-center gap-1 text-caption">
       <span className="board-branch"><span>{from}</span></span>
       <ArrowLongRightIcon width={14} height={14} className="shrink-0 text-text-tertiary rtl:-scale-x-100" aria-hidden="true" />
       <span className="board-branch"><span>{to}</span></span>
@@ -151,9 +151,9 @@ export function AgentPresence({ view, language, size = 'md', status: said }: {
         <AgentMark name={agent} size={size} />
       </span>
       <span className="min-w-0 leading-tight">
-        <span className="board-agent__name block truncate text-[13px] text-text-primary">{name}</span>
+        <span className="board-agent__name block truncate text-body text-text-primary">{name}</span>
         <span
-          className="board-agent__status block truncate text-[11px] text-text-secondary"
+          className="board-agent__status block truncate text-caption text-text-secondary"
           data-working={working ? '' : undefined}
           title={view?.state === 'failed' ? view.error : undefined}
         >

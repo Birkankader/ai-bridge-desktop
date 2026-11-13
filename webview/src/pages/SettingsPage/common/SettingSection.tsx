@@ -45,7 +45,7 @@ export function SettingSection({
         </div>
       )}
       {description && (typeof description === 'string' ? (
-        <p className="text-[0.8461rem] font-normal text-text-tertiary -mt-2 mb-3">{description}</p>
+        <p className="text-caption font-normal text-text-tertiary -mt-2 mb-3">{description}</p>
       ) : description)}
       <div
         className={

@@ -25,7 +25,7 @@ export function ReadMultipleFilesRenderer(props: RendererProps) {
     return (
         <ToolWrapper message={props.message} groupClassName="pb-2.5">
             <ToolHeader name={name}>
-                <div className="text-text-primary/60 text-[0.8461rem] font-mono">
+                <div className="text-text-primary/60 text-caption font-mono">
                     {t('filesystem.readMultipleFiles.fileCount', {count: paths.length})}
                 </div>
             </ToolHeader>

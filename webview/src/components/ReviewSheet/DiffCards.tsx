@@ -140,22 +140,22 @@ function DiffCardView({ card, number, decision, decisions, notes, disabled, numb
       aria-label={numbered ? t('hunk.label', { number, line: card.line }) : t('hunk.labelNoLine', { number })}
     >
       <div className="review-hunk-head">
-        <span className="tabular-nums text-text-secondary text-[0.9615rem]" dir="auto">
+        <span className="tabular-nums text-text-secondary text-body-sm" dir="auto">
           {numbered ? where : t('hunk.labelNoLine', { number })}
         </span>
-        <span dir="ltr" className="inline-flex gap-1.5 font-mono text-[0.9615rem]" aria-label={t('stat.label', { added: card.added, removed: card.removed })}>
+        <span dir="ltr" className="inline-flex gap-1.5 font-mono text-body-sm" aria-label={t('stat.label', { added: card.added, removed: card.removed })}>
           <span style={{ color: 'var(--diff-add-text)' }}>+{card.added}</span>
           <span style={{ color: 'var(--diff-delete-text)' }}>−{card.removed}</span>
         </span>
         {cardNotes.length > 0 && (
-          <span className="inline-flex items-center gap-1 text-[0.9615rem] font-semibold text-accent-primary">
+          <span className="inline-flex items-center gap-1 text-body-sm font-semibold text-accent-primary">
             <ChatBubbleLeftIcon className="h-3.5 w-3.5" aria-hidden />
             {t('hunk.notes', { count: cardNotes.length })}
           </span>
         )}
         <span className="flex-1" />
         {toComposer && rows.length > 0 && <button type="button"
-          className="rounded-md px-2 py-1 text-[0.9615rem] font-medium text-text-link hover:bg-surface-hover focus-visible:outline focus-visible:outline-border-focus"
+          className="rounded-md px-2 py-1 text-body-sm font-medium text-text-link hover:bg-surface-hover focus-visible:outline focus-visible:outline-border-focus"
           onClick={() => {
             const firstAdded = rows.findIndex(row => row.kind === 'add');
             const firstChange = firstAdded >= 0 ? firstAdded : rows.findIndex(row => row.kind === 'del');
@@ -244,7 +244,7 @@ function DiffCardView({ card, number, decision, decisions, notes, disabled, numb
         {hidden > 0 && (
           <button
             type="button"
-            className="block w-full border-t border-border-subtle bg-surface-base px-4 py-2 text-start text-[0.9615rem] font-semibold text-accent-primary hover:bg-surface-hover"
+            className="block w-full border-t border-border-subtle bg-surface-base px-4 py-2 text-start text-body-sm font-semibold text-accent-primary hover:bg-surface-hover"
             onClick={() => setLimit((current) => current + ROW_LIMIT)}
           >
             {t('lines.showMore', { count: hidden })}
@@ -309,7 +309,7 @@ function HunkAnswer({ number, decision, disabled, onKeep, onUndo, onReset }: Ans
       <>
         <button
           type="button"
-          className="h-[26px] rounded-md border border-border-default bg-surface-raised px-2.5 text-[0.9615rem] font-semibold text-text-primary hover:bg-surface-hover disabled:opacity-50"
+          className="h-[26px] rounded-md border border-border-default bg-surface-raised px-2.5 text-body-sm font-semibold text-text-primary hover:bg-surface-hover disabled:opacity-50"
           disabled={disabled}
           aria-label={t('hunk.rejectAria', { number })}
           onClick={onUndo}
@@ -318,7 +318,7 @@ function HunkAnswer({ number, decision, disabled, onKeep, onUndo, onReset }: Ans
         </button>
         <button
           type="button"
-          className="h-[26px] rounded-md border border-accent-primary bg-accent-primary px-2.5 text-[0.9615rem] font-semibold text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50"
+          className="h-[26px] rounded-md border border-accent-primary bg-accent-primary px-2.5 text-body-sm font-semibold text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50"
           disabled={disabled}
           aria-label={t('hunk.acceptAria', { number })}
           onClick={onKeep}
@@ -332,7 +332,7 @@ function HunkAnswer({ number, decision, disabled, onKeep, onUndo, onReset }: Ans
   return (
     <>
       <span
-        className={`inline-flex items-center gap-1 text-[0.9615rem] font-semibold ${
+        className={`inline-flex items-center gap-1 text-body-sm font-semibold ${
           decision === 'keep' ? 'text-accent-primary' : 'text-text-secondary'
         }`}
       >
@@ -341,7 +341,7 @@ function HunkAnswer({ number, decision, disabled, onKeep, onUndo, onReset }: Ans
       </span>
       <button
         type="button"
-        className="h-[26px] rounded-md px-2.5 text-[0.9615rem] font-semibold text-text-secondary hover:bg-surface-hover disabled:opacity-50"
+        className="h-[26px] rounded-md px-2.5 text-body-sm font-semibold text-text-secondary hover:bg-surface-hover disabled:opacity-50"
         disabled={disabled}
         aria-label={t('hunk.undoAria', { number })}
         onClick={onReset}
@@ -356,26 +356,26 @@ function SavedNote({ note, notes }: { note: LineNote; notes: LineNotes }) {
   const { t } = useTranslation('review');
   return (
     <div className="review-note" data-testid="review-note">
-      <div className="flex items-center gap-1.5 text-[0.9615rem] font-semibold text-accent-primary">
+      <div className="flex items-center gap-1.5 text-body-sm font-semibold text-accent-primary">
         <ChatBubbleLeftIcon className="h-3.5 w-3.5" aria-hidden />
         {note.side === 'old' ? t('note.titleRemoved', { line: note.line }) : t('note.title', { line: note.line })}
         <span className="flex-1" />
         <button
           type="button"
-          className="h-[24px] rounded-md px-2 text-[0.9231rem] font-semibold text-text-secondary hover:bg-surface-hover"
+          className="h-[24px] rounded-md px-2 text-label font-semibold text-text-secondary hover:bg-surface-hover"
           onClick={() => notes.openComposer({ side: note.side, line: note.line, excerpt: note.excerpt })}
         >
           {t('note.edit')}
         </button>
         <button
           type="button"
-          className="h-[24px] rounded-md px-2 text-[0.9231rem] font-semibold text-text-secondary hover:bg-surface-hover"
+          className="h-[24px] rounded-md px-2 text-label font-semibold text-text-secondary hover:bg-surface-hover"
           onClick={() => notes.removeNote(note.id)}
         >
           {t('note.remove')}
         </button>
       </div>
-      <p className="m-0 whitespace-pre-wrap text-[1.0385rem] leading-[1.45] text-text-primary" dir="auto">{note.text}</p>
+      <p className="m-0 whitespace-pre-wrap text-title leading-[1.45] text-text-primary" dir="auto">{note.text}</p>
     </div>
   );
 }
@@ -397,7 +397,7 @@ function NoteComposer({ line, removed, initial, notes }: { line: number; removed
 
   return (
     <div className="review-note" data-testid="review-note-composer" data-line-comment={toComposer || undefined}>
-      <div id={labelId} className="flex items-center gap-1.5 text-[0.9615rem] font-semibold text-accent-primary">
+      <div id={labelId} className="flex items-center gap-1.5 text-body-sm font-semibold text-accent-primary">
         <ChatBubbleLeftIcon className="h-3.5 w-3.5" aria-hidden />
         {title}
       </div>
@@ -408,7 +408,7 @@ function NoteComposer({ line, removed, initial, notes }: { line: number; removed
         dir="auto"
         aria-labelledby={labelId}
         placeholder={toComposer ? t('comment.placeholder') : t('note.placeholder')}
-        className="w-full resize-none rounded-lg border border-border-default bg-surface-raised px-2.5 py-1.5 text-[1.0385rem] leading-[1.45] text-text-primary outline-none focus:border-border-focus focus:ring-2 focus:ring-accent-primary-subtle"
+        className="w-full resize-none rounded-lg border border-border-control bg-surface-raised px-2.5 py-1.5 text-title leading-[1.45] text-text-primary outline-none focus:border-border-focus focus:ring-2 focus:ring-accent-primary-subtle"
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
           // A comment box can sit anywhere a diff is drawn, with no sheet around it to own the key.
@@ -427,17 +427,17 @@ function NoteComposer({ line, removed, initial, notes }: { line: number; removed
         }}
       />
       <div className="flex flex-wrap items-center justify-end gap-1.5">
-        <span className="me-auto basis-full text-[0.9231rem] text-text-secondary">{toComposer ? t('comment.composerHint') : t('note.hint')}</span>
+        <span className="me-auto basis-full text-label text-text-secondary">{toComposer ? t('comment.composerHint') : t('note.hint')}</span>
         <button
           type="button"
-          className="min-h-[32px] rounded-md px-2.5 text-[0.9615rem] font-semibold text-text-secondary hover:bg-surface-hover"
+          className="min-h-[32px] rounded-md px-2.5 text-body-sm font-semibold text-text-secondary hover:bg-surface-hover"
           onClick={notes.closeComposer}
         >
           {t('note.cancel')}
         </button>
         <button
           type="button"
-          className="min-h-[32px] rounded-md bg-accent-primary px-3 py-1 text-[0.9615rem] font-semibold text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50"
+          className="min-h-[32px] rounded-md bg-accent-primary px-3 py-1 text-body-sm font-semibold text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50"
           disabled={toComposer && !text.trim()}
           onClick={() => notes.saveNote(text)}
         >

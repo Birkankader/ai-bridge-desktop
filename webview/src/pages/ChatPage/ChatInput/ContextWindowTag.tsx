@@ -45,16 +45,16 @@ export function ContextWindowTag() {
                 : t('chatInput.contextWindow.turnsLeft', { count: turnsLeft })}
             </p>
           )}
-          <p className="text-text-secondary mt-1 text-[0.7692rem]">
+          <p className="text-text-secondary mt-1 text-2xs">
             {t('chatInput.contextWindow.tokensUsed', { tokens: totalTokens.toLocaleString() })}
           </p>
           {cachePercent !== null && (
-            <p className="text-text-secondary mt-1 text-[0.7692rem]">
+            <p className="text-text-secondary mt-1 text-2xs">
               {t('chatInput.contextWindow.cacheShare', { percent: cachePercent })}
             </p>
           )}
           {breakdown && <ContextParts breakdown={breakdown} />}
-          <p className="text-text-secondary mt-1 text-[0.7692rem]">{t('chatInput.contextWindow.compactHint')}</p>
+          <p className="text-text-secondary mt-1 text-2xs">{t('chatInput.contextWindow.compactHint')}</p>
         </div>
       )}
     >
@@ -63,12 +63,12 @@ export function ContextWindowTag() {
         aria-label={cachePercent === null
           ? usedLabel
           : `${usedLabel}, ${t('chatInput.contextWindow.cacheShort', { percent: cachePercent })}`}
-        className="flex h-7 items-center gap-1.5 whitespace-nowrap px-2 text-[0.9615rem] tabular-nums text-text-secondary max-xs:hidden"
+        className="flex h-7 items-center gap-1.5 whitespace-nowrap px-2 text-body-sm tabular-nums text-text-secondary max-xs:hidden"
       >
         <ContextRing percent={percent} />
         <span aria-hidden="true">{`${percent}%`}</span>
         {cachePercent !== null && (
-          <span aria-hidden="true" className="text-[0.8461rem] text-text-tertiary">
+          <span aria-hidden="true" className="text-caption text-text-tertiary">
             {t('chatInput.contextWindow.cacheShort', { percent: cachePercent })}
           </span>
         )}
@@ -87,7 +87,7 @@ function ContextParts({ breakdown }: { breakdown: ContextBreakdown }) {
   const total = breakdown.parts.reduce((sum, part) => sum + part.tokens, 0);
   if (total <= 0) return null;
   return (
-    <div className="mt-2 border-t border-border-subtle pt-2 text-[0.7692rem]">
+    <div className="mt-2 border-t border-border-subtle pt-2 text-2xs">
       <p className="text-text-secondary">{t('chatInput.contextWindow.partsHeading')}</p>
       <ul className="mt-1 space-y-1" aria-label={t('chatInput.contextWindow.partsHeading')}>
         {breakdown.parts.map(part => {

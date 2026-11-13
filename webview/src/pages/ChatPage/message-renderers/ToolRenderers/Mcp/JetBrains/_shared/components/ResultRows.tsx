@@ -21,7 +21,7 @@ export const DebuggerOutcomeRow = (props: DebuggerOutcomeRowProps) => {
     const {t} = useTranslation('chatTools');
     const {outcome} = props;
     return (
-        <div className="flex flex-wrap items-center gap-1.5 text-[0.8461rem]">
+        <div className="flex flex-wrap items-center gap-1.5 text-caption">
             {outcome.status && (
                 <Badge tone={outcome.status === 'timeout' ? 'warning' : 'default'}>
                     {t(`jetbrains.common.debuggerStatus.${outcome.status}`, {defaultValue: outcome.status})}
@@ -71,7 +71,7 @@ export const UnrecognizedInputNotice = (props: UnrecognizedInputNoticeProps) => 
     if (!fields.length) return null;
 
     return (
-        <div className="mt-1.5 rounded border border-state-warning-fg/40 bg-state-warning-bg/40 p-2 text-[0.8461rem]">
+        <div className="mt-1.5 rounded border border-state-warning-fg/40 bg-state-warning-bg/40 p-2 text-caption">
             <div className="flex items-center gap-1.5 mb-1 text-state-warning-fg font-medium">
                 <span aria-hidden>⚠</span>
                 <span>{t('jetbrains.common.unrecognizedInputTitle')}</span>
@@ -107,7 +107,7 @@ export const SensitiveInputDisclosure = (props: SensitiveInputDisclosureProps) =
     if (!fields.length) return null;
 
     return (
-        <div dir="ltr" className="mt-1 flex flex-col gap-0.5 font-mono text-[0.8461rem] text-text-primary/80">
+        <div dir="ltr" className="mt-1 flex flex-col gap-0.5 font-mono text-caption text-text-primary/80">
             {fields.map((f) => (
                 <div key={f.key} className="whitespace-pre-wrap break-all">
                     <span className="text-text-primary/50">{f.key}: </span>
@@ -124,7 +124,7 @@ interface JetBrainsErrorRowProps {
 
 /** Distinct error line (the leading status dot is already red on error). */
 export const JetBrainsErrorRow = (props: JetBrainsErrorRowProps) => (
-    <div dir="ltr" className="mt-1 text-[0.8461rem] font-mono text-state-error-fg whitespace-pre-wrap">{props.children}</div>
+    <div dir="ltr" className="mt-1 text-caption font-mono text-state-error-fg whitespace-pre-wrap">{props.children}</div>
 );
 
 interface JetBrainsDeclinedNoteProps {
@@ -139,7 +139,7 @@ interface JetBrainsDeclinedNoteProps {
 export const JetBrainsDeclinedNote = (props: JetBrainsDeclinedNoteProps) => {
     const {t} = useTranslation('chatTools');
     return (
-        <div className="mt-1 flex items-start gap-1.5 text-[0.8461rem]">
+        <div className="mt-1 flex items-start gap-1.5 text-caption">
             <Badge>{t('jetbrains.common.declined')}</Badge>
             {props.instruction
                 ? <span className="text-text-primary/70 italic whitespace-pre-wrap">“{props.instruction}”</span>

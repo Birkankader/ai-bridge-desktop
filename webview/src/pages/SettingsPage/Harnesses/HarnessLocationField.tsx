@@ -41,7 +41,7 @@ export function HarnessLocationField({ harness, onSaved }: { harness: AcpHarness
         onBlur={() => void commit()}
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
         placeholder={t('harnesses.location.placeholder')}
-        className={`w-full min-w-0 rounded border border-border-default bg-surface-hover text-text-primary text-sm font-mono px-3 py-1.5 outline-none focus:border-accent-primary placeholder-text-tertiary ${readOnly ? 'cursor-not-allowed opacity-70' : ''}`}
+        className={`w-full min-w-0 rounded border border-border-control bg-surface-hover text-text-primary text-sm font-mono px-3 py-1.5 outline-none focus:border-accent-primary placeholder-text-tertiary ${readOnly ? 'cursor-not-allowed opacity-70' : ''}`}
       />
       <p className="mt-1 text-xs text-text-tertiary">
         {harness === 'deepseek' ? t('harnesses.location.sourceHint') : t('harnesses.location.hint')}

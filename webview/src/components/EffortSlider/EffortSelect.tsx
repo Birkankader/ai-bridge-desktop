@@ -16,7 +16,7 @@ export function EffortSelect() {
       <select id={id} disabled={!supportsEffort || isSaving}
         value={ultracodeEnabled ? 'ultracode' : current}
         onChange={(event) => event.target.value === 'ultracode' ? enableUltracode() : setLevel(event.target.value)}
-        className="min-w-0 rounded border border-border-default bg-surface-overlay px-2 py-1 text-sm text-text-primary disabled:opacity-50">
+        className="min-w-0 rounded border border-border-control bg-surface-overlay px-2 py-1 text-sm text-text-primary disabled:opacity-50">
         <option value={EFFORT_AUTO}>{t('effortLevels.auto')}</option>
         {buildEffortLevels(levels).map((level) => <option key={level.key} value={level.key}>{level.label}</option>)}
         {ultracodeAvailable && <option value="ultracode">{t('effortLevels.ultracode')}</option>}

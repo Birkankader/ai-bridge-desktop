@@ -39,7 +39,7 @@ export type ScheduledTask = ScheduledMessage & { title?: string };
 const QUERY_KEY = [MessageType.GET_ALL_SCHEDULED_MESSAGES];
 const NO_FOLDER = '';
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus';
-const FIELD = 'w-full rounded-[8px] border border-border-subtle bg-surface-overlay px-2.5 py-1.5 text-sm text-text-primary outline-none transition-colors placeholder:text-text-tertiary hover:border-border-default focus:border-border-focus';
+const FIELD = 'w-full rounded-[8px] border border-border-control bg-surface-overlay px-2.5 py-1.5 text-sm text-text-primary outline-none transition-colors placeholder:text-text-tertiary hover:border-text-tertiary focus:border-border-focus';
 /** A row's action: no frame of its own, so five of them read as one quiet line. */
 const QUIET = `inline-flex h-[28px] items-center gap-1.5 rounded-[8px] px-2 text-xs text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50 disabled:hover:bg-transparent ${FOCUS}`;
 const CHIP = `inline-flex h-[26px] items-center rounded-full bg-surface-sunken px-3 text-xs text-text-primary transition-colors hover:bg-surface-hover ${FOCUS}`;
@@ -56,6 +56,9 @@ const FREQUENCIES = [
 /** The permission modes a task can run in, the safest first. */
 const MODES = ['plan', 'ask_before_edit', 'bypass'] as const;
 type Mode = (typeof MODES)[number];
+/** Prompts a new task can start from; the first needs no integration, so the empty page offers it. */
+const EXAMPLES = ['dailyChanges', 'prComments', 'worklogs'] as const;
+type Example = (typeof EXAMPLES)[number];
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -80,14 +83,14 @@ function folderName(path: string): string {
  * place: the same reservation in the same chat, so what the chat remembers stays. The folder is
  * where that chat lives, so an edit cannot move it.
  */
-function TaskForm({ task, onDone }: { task?: ScheduledTask; onDone: () => void }) {
+function TaskForm({ task, example, onDone }: { task?: ScheduledTask; example?: Example; onDone: () => void }) {
   const { t } = useTranslation('tasks');
   const { t: tp } = useTranslation('commandPalette');
   const { send } = useBridge();
   const client = useQueryClient();
   const { projects, projectMeta } = useProjectsList();
-  const [name, setName] = useState(task?.title ?? '');
-  const [prompt, setPrompt] = useState(task?.message ?? '');
+  const [name, setName] = useState(task?.title ?? (example ? t(`examples.${example}.name`) : ''));
+  const [prompt, setPrompt] = useState(task?.message ?? (example ? t(`examples.${example}.prompt`) : ''));
   const [folder, setFolder] = useState(NO_FOLDER);
   const [mode, setMode] = useState<Mode>(() => (MODES.includes(task?.inputMode as Mode) ? task!.inputMode as Mode : 'plan'));
   const [repeat, setRepeat] = useState<RepeatDraft>(() => (task
@@ -100,9 +103,9 @@ function TaskForm({ task, onDone }: { task?: ScheduledTask; onDone: () => void }
     { value: NO_FOLDER, label: t('form.noFolder'), italic: true },
     ...projects.map(project => ({ value: project.path, label: `${displayNameOf(project, projectMeta)} · ${project.path}` })),
   ], [projects, projectMeta, t]);
-  const fill = (example: 'prComments' | 'worklogs') => {
-    setName(t(`examples.${example}.name`));
-    setPrompt(t(`examples.${example}.prompt`));
+  const fill = (chosen: Example) => {
+    setName(t(`examples.${chosen}.name`));
+    setPrompt(t(`examples.${chosen}.prompt`));
   };
   const valid = prompt.trim() !== '' && isRepeatValid(repeat) && repeat.choice !== 'none';
 
@@ -155,8 +158,9 @@ function TaskForm({ task, onDone }: { task?: ScheduledTask; onDone: () => void }
       {!task && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-text-secondary">
           <span>{t('examples.title')}</span>
-          <button type="button" className={CHIP} onClick={() => fill('prComments')}>{t('examples.prComments.name')}</button>
-          <button type="button" className={CHIP} onClick={() => fill('worklogs')}>{t('examples.worklogs.name')}</button>
+          {EXAMPLES.map(id => (
+            <button key={id} type="button" className={CHIP} onClick={() => fill(id)}>{t(`examples.${id}.name`)}</button>
+          ))}
         </div>
       )}
       <label className="block space-y-1.5">
@@ -266,10 +270,10 @@ function TaskRow({ task }: { task: ScheduledTask }) {
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
           <h3 className="min-w-0 flex-1 break-words text-sm font-semibold text-text-primary">{task.title || task.message.split('\n')[0].slice(0, 80)}</h3>
-          {task.paused && <span className="rounded-full bg-state-warning-bg px-2 py-0.5 text-[11px] font-medium text-state-warning-fg">{t('row.paused')}</span>}
+          {task.paused && <span className="rounded-full bg-state-warning-bg px-2 py-0.5 text-caption font-medium text-state-warning-fg">{t('row.paused')}</span>}
         </div>
         {task.title && <p className="line-clamp-2 whitespace-pre-wrap text-xs leading-relaxed text-text-secondary" title={task.message}>{task.message}</p>}
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-text-tertiary">
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-text-tertiary">
           <span className="inline-flex items-center gap-1"><ArrowPathIcon className={ICON} aria-hidden="true" />{task.repeat ? formatRepeat(task.repeat, tc, i18n.language) : t('row.once')}</span>
           {!task.paused && <span>{t('row.next', { when: formatAbsolute(task.sendAt) })}</span>}
           {task.workingDir && <span className="inline-flex items-center gap-1" title={task.workingDir}><FolderIcon className={ICON} aria-hidden="true" />{t('row.in', { folder: folderName(task.workingDir) })}</span>}
@@ -319,7 +323,8 @@ export function ScheduledTasksPage() {
   const shell = useAppShellOrNull();
   const showToggle = shell !== null && (!shell.railVisible || shell.narrow);
   const { send, isConnected } = useBridge();
-  const [adding, setAdding] = useState(false);
+  // The form, opened empty (true) or filled from an example.
+  const [adding, setAdding] = useState<false | true | Example>(false);
   const query = useQuery({
     queryKey: QUERY_KEY,
     enabled: isConnected,
@@ -328,6 +333,8 @@ export function ScheduledTasksPage() {
     queryFn: () => send<{ schedules: Record<string, ScheduledTask[]> }>(MessageType.GET_ALL_SCHEDULED_MESSAGES, {}),
   });
   const tasks = useMemo(() => tasksOf(query.data?.schedules), [query.data]);
+  // With no task yet, the way to make one is in the empty state itself, next to an example.
+  const empty = Boolean(query.data) && tasks.length === 0;
 
   return (
     <div className="flex h-full flex-col bg-surface-base">
@@ -340,20 +347,30 @@ export function ScheduledTasksPage() {
         <div className="mx-auto w-full max-w-3xl space-y-5 px-5 py-6">
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
             <p className="min-w-[240px] max-w-[60ch] flex-1 text-sm leading-relaxed text-text-secondary">{t('intro')}</p>
-            {!adding && (
+            {!adding && !empty && (
               <button type="button" onClick={() => setAdding(true)} className={PRIMARY}>
                 <PlusIcon className="h-4 w-4" strokeWidth={2} aria-hidden="true" />{t('new')}
               </button>
             )}
           </div>
-          {adding && <TaskForm onDone={() => setAdding(false)} />}
+          {adding && <TaskForm example={adding === true ? undefined : adding} onDone={() => setAdding(false)} />}
           {query.error && <p role="alert" className="rounded-[8px] bg-state-error-bg px-3 py-2 text-sm text-state-error-fg">{messageOf(query.error)}</p>}
-          {query.data && tasks.length === 0 && (
-            <div className="flex flex-col items-center gap-3 rounded-[12px] border border-dashed border-border-subtle px-6 py-10 text-center">
+          {empty && !adding && (
+            <div data-tasks-empty className="flex flex-col items-center gap-3 rounded-[12px] border border-dashed border-border-default px-6 py-10 text-center">
               <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-full bg-accent-primary-subtle text-accent-primary-hover">
                 <ClockIcon className="h-5 w-5" />
               </span>
-              <p className="text-sm text-text-tertiary">{t('none')}</p>
+              <p className="m-0 text-body font-medium text-text-primary">{t('none')}</p>
+              <p className="m-0 max-w-[48ch] text-sm text-text-secondary">{t('emptyExample')}</p>
+              <div className="mt-1 flex flex-wrap justify-center gap-2">
+                <button type="button" onClick={() => setAdding(true)} className={PRIMARY}>
+                  <PlusIcon className="h-4 w-4" strokeWidth={2} aria-hidden="true" />{t('new')}
+                </button>
+                <button type="button" onClick={() => setAdding('dailyChanges')}
+                  className={`inline-flex h-[32px] items-center rounded-[8px] border border-border-default px-3.5 text-sm text-text-primary transition-colors hover:bg-surface-hover ${FOCUS}`}>
+                  {t('useExample')}
+                </button>
+              </div>
             </div>
           )}
           <ul className="space-y-2.5">

@@ -18,7 +18,7 @@ export const McpToolHeader = (props: {name: string; input?: Record<string, unkno
     return (
         <ToolHeader name={label}>
             {preview && (
-                <div className="truncate text-text-primary/60 text-[0.9230rem] font-mono">
+                <div className="truncate text-text-primary/60 text-label font-mono">
                     {preview}
                 </div>
             )}

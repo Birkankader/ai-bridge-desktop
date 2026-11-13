@@ -48,7 +48,7 @@ export function WorkspacesSection({ query }: Props) {
   return (
     <section aria-labelledby="workspaces-heading" className="mb-4">
       <div className="flex items-center gap-2 pb-1.5">
-        <h2 id="workspaces-heading" className="m-0 text-[0.9615rem] font-semibold text-text-secondary">{t('list.heading')}</h2>
+        <h2 id="workspaces-heading" className="m-0 text-body-sm font-semibold text-text-secondary">{t('list.heading')}</h2>
         <span className="flex-1" />
         <button
           type="button"

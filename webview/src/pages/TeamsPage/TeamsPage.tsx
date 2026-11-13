@@ -2,7 +2,7 @@ import { useLocation } from 'react-router-dom';
 import { UpdateBanner } from '@/components/AppUpdate/UpdateBanner';
 import { useStaticDocumentTitle } from '@/hooks';
 import { useTranslation } from '@/i18n';
-import { pathToRoute, teamsAreaTab } from '@/router/routes';
+import { parseAgentNameFromPath, parseSkillNameFromPath, parseTeamIdFromPath, pathToRoute, teamsAreaTab } from '@/router/routes';
 import { AgentsTab } from './agents/AgentsTab';
 import { SkillsTab } from './skills/SkillsTab';
 import { TeamsHeader } from './TeamsHeader';
@@ -18,13 +18,16 @@ export function TeamsPage() {
   const { pathname } = useLocation();
   const tab = teamsAreaTab(pathToRoute(pathname)) ?? 'teams';
   useStaticDocumentTitle(t(`tabs.${tab}`));
+  const editing = Boolean(parseTeamIdFromPath(pathname) ?? parseAgentNameFromPath(pathname) ?? parseSkillNameFromPath(pathname));
 
   return (
     <div className="flex h-full flex-col bg-surface-base">
       <TeamsHeader tab={tab} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <UpdateBanner />
-        <div className="mx-auto w-full max-w-3xl space-y-4 px-4 py-5">
+        {/* A list uses a wide window for more columns of cards; an editor keeps the measure of a form. */}
+        <div className={`mx-auto w-full space-y-4 px-4 py-5 ${editing ? 'max-w-3xl' : 'max-w-6xl'}`}>
+          <h1 className="m-0 text-display font-semibold text-text-primary">{t(`tabs.${tab}`)}</h1>
           {tab === 'agents' ? <AgentsTab /> : tab === 'skills' ? <SkillsTab /> : <TeamsTab />}
         </div>
       </div>

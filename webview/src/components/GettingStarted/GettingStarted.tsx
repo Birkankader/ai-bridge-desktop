@@ -76,7 +76,7 @@ export function GettingStarted({ connected, inProject, hasChats, inPlanMode, onP
     <section aria-label={t('gettingStarted.title')} data-getting-started data-open={open}
       className="mt-5 w-full max-w-[440px] rounded-[12px] border border-border-subtle bg-surface-raised text-start shadow-token-sm">
       <div className="flex h-[40px] items-center gap-1 ps-3 pe-1.5">
-        <span className="shrink-0 rounded-full bg-accent-primary-subtle px-2 py-0.5 text-[11px] font-semibold tabular-nums text-accent-primary-hover"
+        <span className="shrink-0 rounded-full bg-accent-primary-subtle px-2 py-0.5 text-caption font-semibold tabular-nums text-accent-primary-hover"
           title={t('gettingStarted.title')}>
           {t('gettingStarted.progress', { done: count, total: GETTING_STARTED_STEPS.length })}
         </span>

@@ -131,7 +131,7 @@ export function NativeToolCard({ tool, timestamp, sessionId }: { tool: NativeToo
       />
       {expanded && <div id={bodyId} className="space-y-2 border-t border-border-default/50 px-3 py-2 ps-[2.25rem]">
         {/* The raw tool name and the whole path: what the line shortened. */}
-        <p className="m-0 flex flex-wrap items-baseline gap-x-2 text-[0.9615rem] text-text-secondary">
+        <p className="m-0 flex flex-wrap items-baseline gap-x-2 text-body-sm text-text-secondary">
           <span className="font-mono" dir="ltr">{tool.name}</span>
           {path && <span className="break-all font-mono" dir="ltr">{path}</span>}
           <span className={cn('rounded-full px-2 py-0.5 font-semibold', STATUS_CLASS[tool.status])}>
@@ -151,11 +151,11 @@ export function NativeToolCard({ tool, timestamp, sessionId }: { tool: NativeToo
             {output.stdout && <NativeOutputPane text={output.stdout} label={t('native.commandStdout')} />}
             {output.stderr && <NativeOutputPane text={output.stderr} label={t('native.commandStderr')} />}
             {output.exitCode !== null && (
-              <p className="m-0 text-[0.9615rem] text-text-secondary">
+              <p className="m-0 text-body-sm text-text-secondary">
                 {t('native.commandExitCode', { code: output.exitCode })}
               </p>
             )}
-            {output.notice && <p className="m-0 text-[0.9615rem] text-text-secondary">{output.notice}</p>}
+            {output.notice && <p className="m-0 text-body-sm text-text-secondary">{output.notice}</p>}
           </>
         ) : result ? (
           <pre className="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded border border-border-subtle bg-surface-base p-2 font-mono">
@@ -166,7 +166,7 @@ export function NativeToolCard({ tool, timestamp, sessionId }: { tool: NativeToo
         {!output && tool.liveOutput && <NativeOutputPane text={tool.liveOutput} label={t('native.liveOutput')} />}
         {startedProcess && <NativeProcessOutput sessionId={sessionId} processId={startedProcess} />}
         {tool.allowedByRule && (
-          <p className="m-0 break-all text-[0.9615rem] text-text-secondary">
+          <p className="m-0 break-all text-body-sm text-text-secondary">
             {t('native.allowedByRule', { prefix: tool.allowedByRule })}
           </p>
         )}

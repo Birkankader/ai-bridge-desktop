@@ -15,7 +15,7 @@ export const TabBar = (props: Props) => {
         <button
           key={idx}
           onClick={() => onTabClick(idx)}
-          className={`p-1 text-[0.9230rem] font-medium whitespace-nowrap border-b-2 transition-colors ${
+          className={`p-1 text-label font-medium whitespace-nowrap border-b-2 transition-colors ${
             idx === currentIndex
               ? 'text-text-primary border-border-focus'
               : 'text-text-tertiary border-transparent hover:text-text-secondary'

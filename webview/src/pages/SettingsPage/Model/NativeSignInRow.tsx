@@ -7,7 +7,7 @@ import { SettingRow, SettingSaveStatus } from '../common';
 import { useNativeProvider } from './useNativeProvider';
 import { useProviderSave } from './useProviderSave';
 
-const FIELD = 'min-w-0 w-full rounded border border-border-default bg-surface-overlay px-3 py-1.5 text-sm';
+const FIELD = 'min-w-0 w-full rounded border border-border-control bg-surface-overlay px-3 py-1.5 text-sm';
 const BUTTON = 'rounded border border-border-default px-2 py-1 text-xs disabled:opacity-45';
 
 const FIELDS = [

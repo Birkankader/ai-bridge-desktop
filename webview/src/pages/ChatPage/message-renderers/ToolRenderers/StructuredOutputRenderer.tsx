@@ -35,7 +35,7 @@ export function StructuredOutputRenderer(props: RendererProps) {
             </ToolHeader>
 
             {file && purpose && (
-                <div className="text-text-primary/50 text-[0.8461rem] mb-2">{purpose}</div>
+                <div className="text-text-primary/50 text-caption mb-2">{purpose}</div>
             )}
 
             {report ? (
@@ -50,7 +50,7 @@ export function StructuredOutputRenderer(props: RendererProps) {
                 </div>
             ) : (
                 <Container>
-                    <pre dir="ltr" className="p-2 text-[0.8461rem] font-mono text-text-primary/80 whitespace-pre-wrap break-words">
+                    <pre dir="ltr" className="p-2 text-caption font-mono text-text-primary/80 whitespace-pre-wrap break-words">
                         {JSON.stringify(input, null, 2)}
                     </pre>
                 </Container>

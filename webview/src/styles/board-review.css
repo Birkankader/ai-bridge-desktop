@@ -21,7 +21,7 @@
   background-color: rgb(var(--text-primary-rgb) / 0.06);
   padding: 0 6px;
   font-family: var(--ide-font-code, ui-monospace, monospace);
-  font-size: 11px;
+  font-size: var(--font-caption);
   font-variant-numeric: tabular-nums;
   line-height: 1.5;
   color: rgb(var(--text-secondary-rgb));
@@ -32,7 +32,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
+  font-size: var(--font-caption);
   line-height: 1.4;
   color: rgb(var(--text-tertiary-rgb));
 }
@@ -73,7 +73,7 @@
 .board-progress__hint { grid-column: 2; color: rgb(var(--text-tertiary-rgb)); }
 
 /* The panel and the Review drafts tab: every step by name, then what the current one is doing. */
-.board-progress[data-variant='full'] { font-size: 12px; line-height: 1.45; color: rgb(var(--text-secondary-rgb)); }
+.board-progress[data-variant='full'] { font-size: var(--font-label); line-height: 1.45; color: rgb(var(--text-secondary-rgb)); }
 .board-progress[data-variant='full']:is([data-review-progress='queued'], [data-review-progress='failed']) {
   display: grid;
   grid-template-columns: 14px minmax(0, 1fr) auto;
@@ -95,7 +95,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: var(--font-caption);
   color: rgb(var(--text-tertiary-rgb));
 }
 /* The rail between two steps; travelled once the step it leads to is reached. */
@@ -146,12 +146,12 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 8px;
-  font-size: 13px;
+  font-size: var(--font-body);
   color: rgb(var(--text-primary-rgb));
 }
-.board-progress__note { margin-top: 2px; font-size: 11px; color: rgb(var(--text-tertiary-rgb)); }
+.board-progress__note { margin-top: 2px; font-size: var(--font-caption); color: rgb(var(--text-tertiary-rgb)); }
 /* When the model last sent anything: quiet while it sends, the warning colour once it is silent. */
-.board-progress__heard { margin-top: 2px; font-size: 11px; font-variant-numeric: tabular-nums; color: rgb(var(--text-tertiary-rgb)); }
+.board-progress__heard { margin-top: 2px; font-size: var(--font-caption); font-variant-numeric: tabular-nums; color: rgb(var(--text-tertiary-rgb)); }
 .board-progress__heard[data-silent],
 .board-progress__clock[data-silent] { color: rgb(var(--state-warning-fg-rgb)); }
 .board-progress__clock[data-silent] { background-color: rgb(var(--state-warning-fg-rgb) / 0.12); }
@@ -204,21 +204,21 @@
 @keyframes board-crew-arrive { from { opacity: 0; transform: translateY(4px); } }
 .board-crew__id {
   font-family: var(--ide-font-code, ui-monospace, monospace);
-  font-size: 12px;
+  font-size: var(--font-label);
   font-weight: 600;
   color: rgb(var(--text-primary-rgb));
 }
-.board-crew__clock { font-size: 11px; font-variant-numeric: tabular-nums; color: rgb(var(--text-secondary-rgb)); }
+.board-crew__clock { font-size: var(--font-caption); font-variant-numeric: tabular-nums; color: rgb(var(--text-secondary-rgb)); }
 .board-crew__step {
   display: block;
   max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: var(--font-caption);
   color: rgb(var(--text-secondary-rgb));
 }
-.board-crew__more { flex-shrink: 0; padding-inline: 6px; font-size: 11px; white-space: nowrap; color: rgb(var(--text-tertiary-rgb)); }
+.board-crew__more { flex-shrink: 0; padding-inline: 6px; font-size: var(--font-caption); white-space: nowrap; color: rgb(var(--text-tertiary-rgb)); }
 
 /* ---------- Gates that open ---------- */
 
@@ -244,7 +244,7 @@
   align-items: center;
   gap: 2px;
   margin-top: 3px;
-  font-size: 11px;
+  font-size: var(--font-caption);
   color: rgb(var(--text-tertiary-rgb));
   text-decoration: underline;
   text-decoration-color: rgb(var(--text-tertiary-rgb) / 0.45);
@@ -281,8 +281,8 @@
   rotate: 45deg;
 }
 @keyframes board-gate-detail-open { from { opacity: 0; transform: translateY(-4px); } }
-.board-gate-detail__text { max-width: 72ch; font-size: 12px; line-height: 1.45; color: rgb(var(--text-secondary-rgb)); }
-.board-gate-detail__note { font-size: 11px; line-height: 1.45; color: rgb(var(--text-tertiary-rgb)); }
+.board-gate-detail__text { max-width: 72ch; font-size: var(--font-label); line-height: 1.45; color: rgb(var(--text-secondary-rgb)); }
+.board-gate-detail__note { font-size: var(--font-caption); line-height: 1.45; color: rgb(var(--text-tertiary-rgb)); }
 /* One veto, or what came back instead of an answer: Bitbucket's words on a block of their own. */
 .board-gate-detail__block {
   width: 100%;
@@ -295,7 +295,7 @@
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: var(--font-body-sm);
   font-weight: 600;
   line-height: 1.4;
   color: rgb(var(--text-primary-rgb));
@@ -305,7 +305,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 11px;
+  font-size: var(--font-caption);
   color: rgb(var(--tone-rgb, var(--text-secondary-rgb)));
 }
 .board-gate-detail__summary {
@@ -315,7 +315,7 @@
   max-width: 80ch;
   overflow: hidden;
   white-space: pre-wrap;
-  font-size: 12.5px;
+  font-size: var(--font-body-sm);
   line-height: 1.45;
   color: rgb(var(--text-primary-rgb));
 }

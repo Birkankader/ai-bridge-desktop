@@ -1,9 +1,9 @@
 import {ToolUseBlockDto} from "@/dto";
-import {getAdapter} from "@/adapters";
 import {cn} from "@/utils/cn";
 import {useTranslation} from "@/i18n";
 import {RendererProps, ToolHeader, ToolWrapper} from "../../common";
 import {McpToolBody, McpToolRow} from "../_common";
+import { OpenFileName } from '@/pages/ChatPage/message-renderers/ToolRenderers/common/OpenFileName';
 
 class MoveFileToolUseDto extends ToolUseBlockDto {
     declare input: {
@@ -31,16 +31,14 @@ export function MoveFileRenderer(props: RendererProps) {
     return (
         <ToolWrapper message={props.message} groupClassName="pb-2.5">
             <ToolHeader name={name}>
-                <div dir="ltr" className="flex items-center gap-1.5 text-[0.9230rem] font-mono">
-                    <span
-                        className={cn("text-text-link", source && "cursor-pointer hover:underline")}
-                        onClick={source ? () => getAdapter().openFile(source) : undefined}
-                    >{sourceName}</span>
+                <div dir="ltr" className="flex items-center gap-1.5 text-label font-mono">
+                    <OpenFileName path={source} inline
+                        className={cn("text-text-link")}
+                    >{sourceName}</OpenFileName>
                     <span className="text-text-primary/40">→</span>
-                    <span
-                        className={cn("text-text-link", destination && "cursor-pointer hover:underline")}
-                        onClick={destination ? () => getAdapter().openFile(destination) : undefined}
-                    >{destName}</span>
+                    <OpenFileName path={destination} inline
+                        className={cn("text-text-link")}
+                    >{destName}</OpenFileName>
                 </div>
             </ToolHeader>
 

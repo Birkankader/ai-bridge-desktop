@@ -49,18 +49,6 @@
         document.documentElement.style.backgroundColor = customBackground || (resolved === 'modern-technical'
           ? '#111416' : resolved === 'dark' ? '#0F141A' : '#F5F7F9');
 
-        // UI mirroring: the only source of truth is the persisted `uiDirection`
-        // setting in the SettingsContext localStorage cache (key 'ai-bridge-settings').
-        try {
-          stored = JSON.parse(localStorage.getItem('ai-bridge-settings') || 'null');
-          var uiDirection = stored && stored.uiDirection;
-          if (uiDirection === 'rtl') {
-            document.documentElement.setAttribute('dir', 'rtl');
-          }
-        } catch (e) {
-          /* localStorage unavailable or unparsable: keep static dir="ltr" */
-        }
-
         // <html lang> (a11y correctness): uiLanguage is owned by
         // ClaudeSettingsContext, which has no localStorage cache of its own —
         // I18nLocaleSync.tsx writes a dedicated cache (key
@@ -74,13 +62,6 @@
           var languageToLocale = {
             english: 'en',
             turkish: 'tr',
-            spanish: 'es',
-            french: 'fr',
-            german: 'de',
-            portuguese: 'pt',
-            russian: 'ru',
-            persian: 'fa',
-            arabic: 'ar',
           };
           var locale = (uiLanguage && languageToLocale[uiLanguage]) || 'en';
           document.documentElement.setAttribute('lang', locale);
@@ -105,7 +86,7 @@
         align-items: center;
         justify-content: center;
         font: 14px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        color: rgb(85 96 112);
+        color: rgb(70 80 95);
       }
       .dark #boot-loading {
         color: rgb(172 182 196);
@@ -125,13 +106,6 @@
       (function () {
         var text = {
           tr: 'Sohbet yükleniyor...',
-          es: 'Cargando el chat...',
-          fr: 'Chargement du chat...',
-          de: 'Chat wird geladen...',
-          pt: 'Carregando o chat...',
-          ru: 'Загрузка чата...',
-          fa: 'در حال بارگذاری گفتگو...',
-          ar: 'جارٍ تحميل المحادثة...',
         }[document.documentElement.getAttribute('lang')];
         if (text) document.getElementById('boot-loading').textContent = text;
       })();

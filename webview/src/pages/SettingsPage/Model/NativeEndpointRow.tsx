@@ -18,7 +18,7 @@ export function NativeEndpointRow() {
     description={t(anthropic ? 'native.endpointDescriptionAnthropic' : 'native.endpointDescription')}>
     <div className="w-full"><input type="url" aria-label={t('native.endpoint')} value={draft}
       placeholder={anthropic ? ANTHROPIC_ENDPOINT : OPENAI_ENDPOINT}
-      className="w-full rounded border border-border-default bg-surface-overlay px-3 py-1.5 text-sm"
+      className="w-full rounded border border-border-control bg-surface-overlay px-3 py-1.5 text-sm"
       onChange={event => setDraft(event.target.value)} onBlur={() => {
         if (!data || draft === data.endpoint) return;
         void save.save({ endpoint: draft });

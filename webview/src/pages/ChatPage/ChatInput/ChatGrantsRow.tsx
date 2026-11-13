@@ -94,22 +94,22 @@ export function ChatGrantsRow() {
       <div className="mx-1 my-1 border-t border-border-subtle" />
       <div className="mx-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md px-2.5 py-1.5" data-testid="chat-grants-row">
         {forgotten && count === 0
-          ? <span role="status" className="min-w-0 flex-1 text-[0.8rem] text-text-tertiary">{t('native.chatGrants.forgotten')}</span>
+          ? <span role="status" className="min-w-0 flex-1 text-2xs text-text-tertiary">{t('native.chatGrants.forgotten')}</span>
           : <>
-            <span className="min-w-0 flex-1 text-[0.8rem] text-text-secondary" title={parts.join(' · ')}>
+            <span className="min-w-0 flex-1 text-2xs text-text-secondary" title={parts.join(' · ')}>
               {t('native.chatGrants.summary', { count })}
             </span>
             <button
               type="button"
               onClick={() => { void forget(); }}
-              className="rounded border border-border-default px-2 py-0.5 text-[0.8rem] text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+              className="rounded border border-border-default px-2 py-0.5 text-2xs text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
             >
               {t('native.chatGrants.forget')}
             </button>
           </>}
         {/* The tooltip is not reachable by touch or on a paired device, so the same list is text too. */}
-        {parts.length > 0 && !(forgotten && count === 0) && <p className="m-0 basis-full break-words text-[0.75rem] text-text-tertiary" data-testid="chat-grants-detail">{parts.join(' · ')}</p>}
-        {error && <span role="alert" className="text-[0.8rem] text-state-error-fg">{error}</span>}
+        {parts.length > 0 && !(forgotten && count === 0) && <p className="m-0 basis-full break-words text-2xs text-text-tertiary" data-testid="chat-grants-detail">{parts.join(' · ')}</p>}
+        {error && <span role="alert" className="text-2xs text-state-error-fg">{error}</span>}
       </div>
     </>
   );

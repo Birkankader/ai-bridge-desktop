@@ -108,9 +108,6 @@ export enum SettingKey {
   // shows, which should be the user's choice rather than a surprise.
   INCLUDE_NESTED_SESSIONS = 'includeNestedSessions',
 
-  // UI mirroring (RTL/LTR layout direction)
-  UI_DIRECTION = 'uiDirection',
-
   // ── GUI-only keys migrated out of the native ~/.claude/settings.json ────────
   // (not part of Claude Code's official settings schema). They live in
   // ~/.ai-bridge/settings.js.
@@ -166,11 +163,6 @@ export enum ThemeMode {
  * UI mirroring (layout direction) enum. Uses string values rather than a boolean
  * to leave room for an 'auto' (follow the locale) value.
  */
-export enum UiDirection {
-  LTR = 'ltr',
-  RTL = 'rtl',
-}
-
 /** Sentinel {@link SettingKey.OPEN_FILES_WITH} value selecting the custom editor. */
 export const OPEN_FILES_WITH_CUSTOM_VALUE = '$custom';
 
@@ -229,7 +221,6 @@ export interface SettingsState {
   [SettingKey.OPEN_FILES_WITH_CUSTOM]: OpenFileWithCustom | null;
   [SettingKey.CHAT_PAGINATION]: boolean;
   [SettingKey.INCLUDE_NESTED_SESSIONS]: boolean;
-  [SettingKey.UI_DIRECTION]: UiDirection;
   [SettingKey.UI_LANGUAGE]: string | null;
   [SettingKey.USE_CTRL_ENTER_TO_SEND]: boolean;
   [SettingKey.ENTER_WHILE_RUNNING]: EnterWhileRunning;
@@ -280,7 +271,6 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.OPEN_FILES_WITH_CUSTOM]: null,
   [SettingKey.CHAT_PAGINATION]: true,
   [SettingKey.INCLUDE_NESTED_SESSIONS]: false,
-  [SettingKey.UI_DIRECTION]: UiDirection.LTR,
   [SettingKey.UI_LANGUAGE]: null,
   [SettingKey.USE_CTRL_ENTER_TO_SEND]: false,
   [SettingKey.ENTER_WHILE_RUNNING]: 'queue',

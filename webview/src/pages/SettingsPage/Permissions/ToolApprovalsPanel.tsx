@@ -131,7 +131,7 @@ export function ToolApprovalsPanel() {
                 value={modes[group] ?? 'default'}
                 disabled={busy === group || !!notice}
                 onChange={(event) => { void setMode(group, event.target.value as Mode); }}
-                className="rounded border border-border-default bg-surface-raised px-2 py-1 text-sm text-text-primary disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+                className="rounded border border-border-control bg-surface-raised px-2 py-1 text-sm text-text-primary disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
               >
                 {optionsFor(group).map((mode) => (
                   <option key={mode} value={mode}>{t(`toolApprovals.modes.${mode}`)}</option>

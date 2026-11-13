@@ -52,8 +52,8 @@ export function AgentCard({ agent, teams, toggling, busy, onToggle, onEdit, onDu
       <div className="flex items-start gap-2">
         <AgentMark name={agent.name} color={agent.color ?? null} icon={agent.icon ?? null} size="md" className={`mt-0.5 ${agent.enabled ? '' : 'opacity-60'}`} />
         <div className="min-w-0 flex-1">
-          <h2 title={agent.name} className="m-0 truncate text-start text-[1.0769rem] font-semibold text-text-primary">
-            <span dir="ltr" className="font-mono">{agent.name}</span>
+          <h2 title={agent.name} className="m-0 truncate text-start text-title font-semibold text-text-primary">
+            <span dir="ltr">{agent.name}</span>
           </h2>
           <p className="m-0 mt-0.5 text-xs text-text-tertiary">{facts.join(' · ')}</p>
         </div>

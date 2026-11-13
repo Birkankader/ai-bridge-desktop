@@ -122,7 +122,7 @@ export default function ResourceDrawer({ onClose }: { onClose: () => void }) {
           <div>
             <p className="text-xs text-text-secondary mb-3 leading-relaxed">{labels.local}</p>
             <p className="text-xs text-text-secondary mb-3">{labels.connectedViews} <span className="font-medium tabular-nums">{snapshot.connectedViews}</span></p>
-            <div className="grid grid-cols-[1fr_72px_84px] gap-2 text-[0.7692rem] uppercase tracking-wide text-text-tertiary">
+            <div className="grid grid-cols-[1fr_72px_84px] gap-2 text-2xs uppercase tracking-wide text-text-tertiary">
               <span>{labels.process}</span><span className="text-right">{labels.cpu}</span><span className="text-right">{labels.memory}</span>
             </div>
             <ProcessUsage name={labels.backend} usage={snapshot.backend} />
@@ -132,24 +132,24 @@ export default function ResourceDrawer({ onClose }: { onClose: () => void }) {
                 : <p className="text-xs text-text-tertiary py-2">{labels.noCli}</p>}
             </div>
             {snapshot.measurementError && <p className="text-xs text-state-error-fg mt-2">{snapshot.measurementError}</p>}
-            <p className="text-[0.8462rem] text-text-tertiary mt-2 leading-relaxed">{labels.sampling}</p>
+            <p className="text-caption text-text-tertiary mt-2 leading-relaxed">{labels.sampling}</p>
           </div>
           <div className="border-t border-border-default pt-4">
             <label className="flex items-center justify-between gap-4 text-sm font-medium">
               {labels.limit}<select aria-label={labels.limit} value={snapshot.limit} disabled={saving} onChange={(event) => { void changeLimit(Number(event.target.value)); }}
-                className="rounded border border-border-default bg-surface-base px-2 py-1 text-sm">
+                className="rounded border border-border-control bg-surface-base px-2 py-1 text-sm">
                 {Array.from({ length: 16 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
               </select>
             </label>
-            <p className="text-[0.8462rem] text-text-tertiary mt-2 leading-relaxed">{labels.limitHint}</p>
+            <p className="text-caption text-text-tertiary mt-2 leading-relaxed">{labels.limitHint}</p>
           </div>
           <div className="border-t border-border-default pt-4">
             <h3 className="text-xs font-semibold mb-2">{labels.active} {activeCount} <span className="font-normal text-text-tertiary mx-2">·</span>{labels.queued} {queuedCount}</h3>
             {!snapshot.tasks.length && <p className="text-xs text-text-tertiary py-4">{labels.empty}</p>}
             {orderedTasks.map((task) => <div key={task.id} className={`flex items-center justify-between gap-3 py-3 border-b border-border-default last:border-0 ${task.native?.nativeTaskId ? 'ps-4' : ''}`}>
               <div className="min-w-0"><p className="truncate text-xs font-medium" title={task.workingDir}>{task.workingDir.split(/[\\/]/).filter(Boolean).pop() || task.sessionId.slice(0, 8)}</p>
-                <p className="text-[0.8462rem] text-text-tertiary mt-1">{labels[task.state]} · {task.sessionId.slice(0, 8)}</p>
-                {task.native && <><p className="break-all text-[0.8462rem] text-text-secondary">{t(task.native.nativeTaskId ? 'delegation.resourceChild' : 'delegation.resourceRoot', { id: task.native.rootSessionId.slice(0, 8) })}</p>
+                <p className="text-caption text-text-tertiary mt-1">{labels[task.state]} · {task.sessionId.slice(0, 8)}</p>
+                {task.native && <><p className="break-all text-caption text-text-secondary">{t(task.native.nativeTaskId ? 'delegation.resourceChild' : 'delegation.resourceRoot', { id: task.native.rootSessionId.slice(0, 8) })}</p>
                   {!!task.native.pendingPermissionCount && <p role="status" className="text-xs text-state-warning-fg">{t('delegation.reviewRequests', { count: task.native.pendingPermissionCount })}</p>}
                   <button type="button" className="mt-1 text-xs text-text-link underline" onClick={() => { navigateToSession(task.native!.rootSessionId, task.workingDir); onClose(); }}>{t('delegation.openParent')}</button></>}
               </div>
@@ -162,7 +162,7 @@ export default function ResourceDrawer({ onClose }: { onClose: () => void }) {
           </div>
         </>}
       </div>
-      {snapshot && <footer className="px-5 py-3 border-t border-border-default text-[0.7692rem] text-text-tertiary tabular-nums">
+      {snapshot && <footer className="px-5 py-3 border-t border-border-default text-2xs text-text-tertiary tabular-nums">
         {labels.updated} <time dateTime={new Date(snapshot.sampledAt).toISOString()}>{new Date(snapshot.sampledAt).toLocaleTimeString()}</time>
       </footer>}
     </section>

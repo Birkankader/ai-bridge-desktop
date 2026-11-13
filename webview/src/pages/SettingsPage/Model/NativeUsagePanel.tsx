@@ -5,7 +5,7 @@ import { useTranslation } from '@/i18n';
 import { MessageType } from '@/shared';
 import { SettingSection } from '../common';
 
-const BUTTON = 'rounded border border-border-default bg-surface-raised px-2 py-1 text-[0.8461rem] text-text-primary hover:bg-surface-hover disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus';
+const BUTTON = 'rounded border border-border-default bg-surface-raised px-2 py-1 text-caption text-text-primary hover:bg-surface-hover disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus';
 
 interface Totals {
   requests: number;
@@ -53,7 +53,7 @@ function UsageTable({ first, rows, notReported }: {
   const { t } = useTranslation('settings');
   return (
     <div className="max-h-72 overflow-auto">
-      <table className="w-full text-[0.8461rem]">
+      <table className="w-full text-caption">
         <thead className="text-text-tertiary">
           <tr>
             <th scope="col" className="py-1 pe-3 text-start font-normal">{first}</th>
@@ -121,12 +121,12 @@ export function NativeUsagePanel() {
           {t('usage.readAll')}
         </button>
       </div>
-      {busy && <p role="status" className="py-1 text-[0.8461rem] text-text-secondary">{t('usage.reading')}</p>}
-      {error && <p role="alert" className="py-1 text-[0.8461rem] text-state-error-fg">{error}</p>}
+      {busy && <p role="status" className="py-1 text-caption text-text-secondary">{t('usage.reading')}</p>}
+      {error && <p role="alert" className="py-1 text-caption text-state-error-fg">{error}</p>}
       {report && !busy && (
         <div className="flex flex-col gap-3 pb-3">
-          {report.chats.length === 0 && <p role="status" className="py-1 text-[0.8461rem] text-text-secondary">{t('usage.empty')}</p>}
-          {report.truncated && <p role="status" className="text-[0.8461rem] text-state-warning-fg">{t('usage.truncated')}</p>}
+          {report.chats.length === 0 && <p role="status" className="py-1 text-caption text-text-secondary">{t('usage.empty')}</p>}
+          {report.truncated && <p role="status" className="text-caption text-state-warning-fg">{t('usage.truncated')}</p>}
           {report.chats.length > 0 && (
             <>
               <UsageTable
@@ -139,7 +139,7 @@ export function NativeUsagePanel() {
                 notReported={notReported}
                 rows={report.days.map(day => ({ key: day.day, name: day.day, totals: day }))}
               />
-              {report.daysOmitted > 0 && <p className="text-[0.8461rem] text-text-tertiary">{t('usage.omitted', { count: report.daysOmitted })}</p>}
+              {report.daysOmitted > 0 && <p className="text-caption text-text-tertiary">{t('usage.omitted', { count: report.daysOmitted })}</p>}
               <UsageTable
                 first={t('usage.chat')}
                 notReported={notReported}
@@ -149,7 +149,7 @@ export function NativeUsagePanel() {
                   totals: chat,
                 }))}
               />
-              {report.chatsOmitted > 0 && <p className="text-[0.8461rem] text-text-tertiary">{t('usage.omitted', { count: report.chatsOmitted })}</p>}
+              {report.chatsOmitted > 0 && <p className="text-caption text-text-tertiary">{t('usage.omitted', { count: report.chatsOmitted })}</p>}
             </>
           )}
         </div>

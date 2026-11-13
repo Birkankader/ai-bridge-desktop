@@ -24,16 +24,16 @@ export function SettingsFileWarningBanner() {
     >
       <ExclamationTriangleIcon className="h-4 w-4 shrink-0 text-state-warning-fg mt-0.5" aria-hidden="true" />
       <div className="flex min-w-0 flex-col gap-0.5">
-        <span className="text-state-warning-fg text-[0.8461rem]">
+        <span className="text-state-warning-fg text-caption">
           {t('settingsFileWarning.title')}
         </span>
-        <span className="text-state-warning-fg text-[0.77rem] opacity-90 break-all font-mono" dir="ltr" data-testid="settings-file-path">
+        <span className="text-state-warning-fg text-2xs opacity-90 break-all font-mono" dir="ltr" data-testid="settings-file-path">
           {settingsFileProblem.filePath}
         </span>
-        <span className="text-state-warning-fg text-[0.8461rem] opacity-80">
+        <span className="text-state-warning-fg text-caption opacity-80">
           {t('settingsFileWarning.reason', { reason: settingsFileProblem.reason })}
         </span>
-        <span className="text-state-warning-fg text-[0.8461rem] opacity-70">
+        <span className="text-state-warning-fg text-caption opacity-70">
           {t('settingsFileWarning.hint')}
         </span>
       </div>

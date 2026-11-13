@@ -223,10 +223,10 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
           setActive(0);
         }}
         onKeyDown={onKeyDown}
-        className="shrink-0 border-b border-border-subtle bg-transparent px-3 py-2 text-[1rem] text-text-primary outline-none placeholder:text-text-secondary"
+        className="shrink-0 border-b border-border-subtle bg-transparent px-3 py-2 text-body text-text-primary outline-none placeholder:text-text-secondary"
       />
       <div ref={list} id="shell-palette-list" role="listbox" aria-label={t('palette.title')} className="max-h-96 overflow-auto py-1">
-        {rows.length === 0 && <p role="status" className="px-3 py-2 text-[0.923rem] text-text-secondary">{t('palette.empty')}</p>}
+        {rows.length === 0 && <p role="status" className="px-3 py-2 text-label text-text-secondary">{t('palette.empty')}</p>}
         {rows.map((item, index) => (
           <div
             key={item.id}
@@ -237,11 +237,11 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
             // The list never takes the keyboard from the input.
             onMouseDown={event => event.preventDefault()}
             onClick={() => choose(item)}
-            className={`flex cursor-pointer items-center gap-2 px-3 py-1 text-[0.923rem] ${index === current ? 'bg-surface-hover' : ''}`}
+            className={`flex cursor-pointer items-center gap-2 px-3 py-1 text-label ${index === current ? 'bg-surface-hover' : ''}`}
           >
             <span className="min-w-0 flex-1 truncate text-text-primary">{item.label}</span>
-            {item.shortcut && <kbd className="shrink-0 font-mono text-[0.8462rem] text-text-tertiary">{shortcutLabel(item.shortcut)}</kbd>}
-            <span className="shrink-0 text-[0.8462rem] text-text-tertiary">{item.group}</span>
+            {item.shortcut && <kbd className="shrink-0 font-mono text-caption text-text-tertiary">{shortcutLabel(item.shortcut)}</kbd>}
+            <span className="shrink-0 text-caption text-text-tertiary">{item.group}</span>
           </div>
         ))}
       </div>

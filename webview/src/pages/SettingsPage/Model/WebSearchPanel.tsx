@@ -36,7 +36,7 @@ const RERANKER_SERVICE: Partial<Record<NativeWebSearchReranker, NativeWebSearchS
   cohere: 'cohere',
 };
 const SELECT = 'rounded border border-border-default bg-surface-overlay px-3 py-1.5 text-sm';
-const INPUT = 'min-w-0 flex-1 rounded border border-border-default bg-surface-overlay px-3 py-1.5 text-sm';
+const INPUT = 'min-w-0 flex-1 rounded border border-border-control bg-surface-overlay px-3 py-1.5 text-sm';
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

@@ -21,7 +21,7 @@ export function UpdateChannelRow() {
         aria-label={t('updates.channelLabel')}
         value={value}
         onChange={(event) => void save(SettingKey.UPDATE_CHANNEL, event.target.value === 'beta' ? 'beta' : 'stable')}
-        className="rounded border border-border-default bg-surface-raised px-2 py-1 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+        className="rounded border border-border-control bg-surface-raised px-2 py-1 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
       >
         <option value="stable">{t('updates.channelStable')}</option>
         <option value="beta">{t('updates.channelBeta')}</option>

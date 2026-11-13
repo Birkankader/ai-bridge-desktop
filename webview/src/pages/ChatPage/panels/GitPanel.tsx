@@ -34,8 +34,8 @@ export function splitGitFiles(files: readonly GitFileStatus[]): { staged: GitFil
   };
 }
 
-const buttonClass = 'inline-flex h-[26px] items-center justify-center rounded-md border border-border-default px-2 text-[0.8461rem] text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:opacity-50 disabled:hover:bg-transparent';
-const fieldClass = 'w-full rounded-md border border-border-default bg-surface-raised px-2 py-1 text-[0.923rem] text-text-primary outline-none focus:border-border-focus';
+const buttonClass = 'inline-flex h-[26px] items-center justify-center rounded-md border border-border-default px-2 text-caption text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:opacity-50 disabled:hover:bg-transparent';
+const fieldClass = 'w-full rounded-md border border-border-default bg-surface-raised px-2 py-1 text-label text-text-primary outline-none focus:border-border-focus';
 
 /**
  * The Git panel: the branch, the changed files staged and not, a commit message, and Commit, Push
@@ -157,7 +157,7 @@ export function GitPanel() {
   const canCommit = staged.length > 0 && message.trim() !== '' && !busy;
 
   const summary = root && (
-    <span className="flex min-w-0 items-center gap-2 text-[0.8461rem] text-text-secondary">
+    <span className="flex min-w-0 items-center gap-2 text-caption text-text-secondary">
       <span dir="ltr" className="truncate font-mono text-text-primary" title={answer?.upstream ?? undefined}>
         {answer?.detached ? t('git.detached') : answer?.branch}
       </span>
@@ -179,7 +179,7 @@ export function GitPanel() {
       >
         <div className="flex w-[340px] shrink-0 flex-col gap-2 overflow-auto border-e border-border-subtle p-2" aria-busy={loading || busy !== null}>
           {projects.length > 1 && (
-            <label className="flex items-center gap-2 text-[0.8461rem] text-text-secondary">
+            <label className="flex items-center gap-2 text-caption text-text-secondary">
               {t('git.repository')}
               <select
                 value={folder ?? ''}
@@ -191,11 +191,11 @@ export function GitPanel() {
             </label>
           )}
 
-          {!folder && <p className="m-0 text-[0.923rem] text-text-secondary">{t('git.noProject')}</p>}
-          {folder && !answer && <p role="status" className="m-0 text-[0.923rem] text-text-secondary">{t('git.loading')}</p>}
-          {answer?.status === 'error' && <pre role="alert" dir="auto" className="m-0 whitespace-pre-wrap text-[0.923rem] text-state-error-fg">{failure(answer)}</pre>}
+          {!folder && <p className="m-0 text-label text-text-secondary">{t('git.noProject')}</p>}
+          {folder && !answer && <p role="status" className="m-0 text-label text-text-secondary">{t('git.loading')}</p>}
+          {answer?.status === 'error' && <pre role="alert" dir="auto" className="m-0 whitespace-pre-wrap text-label text-state-error-fg">{failure(answer)}</pre>}
           {answer?.status === 'ok' && answer.repository === false && (
-            <pre dir="auto" className="m-0 whitespace-pre-wrap text-[0.923rem] text-text-secondary">{answer.message}</pre>
+            <pre dir="auto" className="m-0 whitespace-pre-wrap text-label text-text-secondary">{answer.message}</pre>
           )}
 
           {root && (
@@ -254,12 +254,12 @@ export function GitPanel() {
                 </div>
               )}
 
-              {busy && busy !== 'message' && <p role="status" className="m-0 text-[0.8461rem] text-text-secondary">{t('git.running')}</p>}
+              {busy && busy !== 'message' && <p role="status" className="m-0 text-caption text-text-secondary">{t('git.running')}</p>}
               {output && (
                 <pre
                   role={output.failed ? 'alert' : 'status'}
                   dir="auto"
-                  className={`m-0 max-h-[160px] shrink-0 overflow-auto whitespace-pre-wrap text-[0.8461rem] ${output.failed ? 'text-state-error-fg' : 'text-text-secondary'}`}
+                  className={`m-0 max-h-[160px] shrink-0 overflow-auto whitespace-pre-wrap text-caption ${output.failed ? 'text-state-error-fg' : 'text-text-secondary'}`}
                 >
                   {output.text}
                 </pre>
@@ -268,7 +268,7 @@ export function GitPanel() {
                 <button
                   type="button"
                   dir="ltr"
-                  className="self-start truncate text-[0.8461rem] text-text-link underline"
+                  className="self-start truncate text-caption text-text-link underline"
                   onClick={() => { void getAdapter().openUrl(prUrl).catch(() => undefined); }}
                 >
                   {prUrl}
@@ -301,7 +301,7 @@ export function GitPanel() {
                 rowIcon={<PlusIcon className="h-3.5 w-3.5" aria-hidden />}
                 onRow={(path) => void run('stage', MessageType.STAGE_GIT_FILES, { paths: [path] })}
               />
-              {files.length === 0 && !loading && <p className="m-0 text-[0.923rem] text-text-secondary">{t('git.nothingChanged')}</p>}
+              {files.length === 0 && !loading && <p className="m-0 text-label text-text-secondary">{t('git.nothingChanged')}</p>}
             </>
           )}
         </div>
@@ -312,7 +312,7 @@ export function GitPanel() {
                 <GitFileDiff root={root} file={viewed} version={diffVersion} />
               </Suspense>
             )
-            : <p className="m-0 p-1 text-[0.923rem] text-text-secondary">{t('git.selectFile')}</p>}
+            : <p className="m-0 p-1 text-label text-text-secondary">{t('git.selectFile')}</p>}
         </div>
       </PanelChrome>
     </div>
@@ -338,9 +338,9 @@ function GitFileList({
   return (
     <section className="flex shrink-0 flex-col" aria-label={title}>
       <div className="flex items-center gap-2 py-0.5">
-        <h4 className="m-0 text-[0.8461rem] font-semibold text-text-secondary">{title}</h4>
-        <span className="text-[0.8461rem] tabular-nums text-text-tertiary">{files.length}</span>
-        <button type="button" disabled={disabled} onClick={onAll} className="ms-auto rounded px-1 text-[0.8461rem] text-text-link hover:bg-surface-hover disabled:opacity-50">
+        <h4 className="m-0 text-caption font-semibold text-text-secondary">{title}</h4>
+        <span className="text-caption tabular-nums text-text-tertiary">{files.length}</span>
+        <button type="button" disabled={disabled} onClick={onAll} className="ms-auto rounded px-1 text-caption text-text-link hover:bg-surface-hover disabled:opacity-50">
           {allLabel}
         </button>
       </div>
@@ -352,7 +352,7 @@ function GitFileList({
               aria-current={viewing === file.path ? 'true' : undefined}
               onClick={() => onView(file.path)}
               title={file.origPath ? `${file.origPath} → ${file.path}` : file.path}
-              className="flex min-w-0 flex-1 items-center gap-1.5 px-1 py-0.5 text-start text-[0.8461rem] text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+              className="flex min-w-0 flex-1 items-center gap-1.5 px-1 py-0.5 text-start text-caption text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
             >
               <span className="w-3 shrink-0 text-center font-mono text-text-tertiary" aria-hidden>{letter(file)}</span>
               <span dir="ltr" className="truncate font-mono">{file.path}</span>

@@ -59,14 +59,14 @@ function Row({ pullRequest, view, onOpen, language, usual }: {
           {working ? <AgentMark name={view?.agent ?? null} size="sm" /> : undefined}
         </ScoreRing>
         <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-text-tertiary">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-text-tertiary">
             <span className="font-mono">{ref ? `${ref.projectKey}/${ref.slug} #${ref.id}` : `#${pullRequest.id}`}</span>
             {working
               ? <span className="board-agent__status" data-working="">{t('prs.reading', { reviewer: view?.agent || t('ready.reviewer.model') })}</span>
               : <ReadinessTag readiness={readiness} />}
           </span>
-          <span className="mt-1 block break-words text-[14px] font-medium leading-snug text-text-primary">{pullRequest.title}</span>
-          <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-text-tertiary">
+          <span className="mt-1 block break-words text-title font-medium leading-snug text-text-primary">{pullRequest.title}</span>
+          <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-text-tertiary">
             <BranchPair from={pullRequest.fromRef?.displayId} to={pullRequest.toRef?.displayId} />
             {author && <span>{author}</span>}
             {pullRequest.updatedDate && <span title={new Date(pullRequest.updatedDate).toLocaleString(language)}>{ago(pullRequest.updatedDate, language)}</span>}
@@ -87,7 +87,7 @@ function Row({ pullRequest, view, onOpen, language, usual }: {
           <span className="board-avatars flex shrink-0 items-center" title={t('prs.verdicts', { approved, needsWork, total: reviewers.length })}>
             <span className="sr-only">{t('prs.verdicts', { approved, needsWork, total: reviewers.length })}</span>
             {reviewers.slice(0, SHOWN_REVIEWERS).map(each => <Avatar key={each.user.name} name={nameOf(each.user)} status={each.status} />)}
-            {reviewers.length > SHOWN_REVIEWERS && <span className="ps-2 text-[11px] text-text-tertiary">+{reviewers.length - SHOWN_REVIEWERS}</span>}
+            {reviewers.length > SHOWN_REVIEWERS && <span className="ps-2 text-caption text-text-tertiary">+{reviewers.length - SHOWN_REVIEWERS}</span>}
           </span>
         )}
       </button>
@@ -104,9 +104,9 @@ function List({ title, query, reviews, onOpen, usual, rows }: {
   const values = query.data?.values ?? [];
   return (
     <section aria-label={title} className="min-w-0 flex-1 basis-[360px]">
-      <h2 className="mb-2.5 flex items-center gap-2 text-[13px] font-semibold text-text-primary">
+      <h2 className="mb-2.5 flex items-center gap-2 text-body font-semibold text-text-primary">
         {title}
-        {query.data && <span className="board-column__count text-[11px] font-normal text-text-secondary">{values.length}</span>}
+        {query.data && <span className="board-column__count text-caption font-normal text-text-secondary">{values.length}</span>}
       </h2>
       {query.isLoading && <><LoadingStatus text={t('prs.loading')} /><PullRequestListSkeleton rows={rows} /></>}
       {query.error && <p role="alert" className="whitespace-pre-wrap text-sm text-state-error-fg">{messageOf(query.error)}</p>}
@@ -202,23 +202,23 @@ function ReviewLane({ pullRequests, reviews, autoReview, atOnce, known, asking, 
           <AgentMark name={agent} size="md" />
         </span>
         <div className="min-w-0">
-          <p className="board-agent__name text-[14px] text-text-primary">{t('lane.title')}</p>
+          <p className="board-agent__name text-title text-text-primary">{t('lane.title')}</p>
           {/* Whether it reviews by itself is the core's to say: until it has, the line says nothing. */}
           {asking
             ? <span className="board-skel mt-1.5 h-[9px] w-56 max-w-full" aria-hidden="true" />
-            : <p className="board-agent__status text-[12px] text-text-secondary" data-working={reading.length > 0 ? '' : undefined}>{status}</p>}
+            : <p className="board-agent__status text-label text-text-secondary" data-working={reading.length > 0 ? '' : undefined}>{status}</p>}
         </div>
       </div>
       <dl className="flex items-end gap-5" aria-busy={counted ? undefined : true}>
         {(['ready', 'caution', 'blocked'] as const).map(tone => (
           <div key={tone} data-tone={tone} data-lane-count={tone}>
             <dd className="board-lane__count" style={{ color: 'rgb(var(--tone-rgb))' }}>{counted ? count(tone) : <CountSkeleton />}</dd>
-            <dt className="mt-1 text-[11px] text-text-secondary">{t(`lane.count.${tone}`)}</dt>
+            <dt className="mt-1 text-caption text-text-secondary">{t(`lane.count.${tone}`)}</dt>
           </div>
         ))}
       </dl>
       <div className="flex items-center gap-2">
-        <label className="flex items-center gap-2 text-[12px] text-text-secondary">
+        <label className="flex items-center gap-2 text-label text-text-secondary">
           <ToggleSwitch size="small" checked={autoReview} disabled={saving || !known} onChange={next => void toggle(next)} ariaLabel={t('lane.auto')} />
           <span aria-hidden="true">{t('lane.auto')}</span>
         </label>

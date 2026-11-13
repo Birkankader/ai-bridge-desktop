@@ -31,7 +31,7 @@ interface RemoteAccess {
 }
 
 const OTHER = 'other';
-const INPUT = 'rounded-md border border-border-default bg-surface-base px-2 py-1.5 text-sm';
+const INPUT = 'rounded-md border border-border-control bg-surface-base px-2 py-1.5 text-sm';
 const BUTTON = 'rounded-md border border-border-default px-3 py-1.5 text-sm hover:bg-surface-overlay disabled:opacity-50';
 
 const isLoopback = (address: string) => address === '127.0.0.1' || address === '::1';

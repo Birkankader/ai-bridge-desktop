@@ -51,7 +51,7 @@ function ReservationRow({ reservation, now }: { reservation: ScheduledMessage; n
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className={`min-w-0 flex-1 text-start text-text-primary text-[0.9230rem] break-words whitespace-pre-wrap ${
+          className={`min-w-0 flex-1 text-start text-text-primary text-label break-words whitespace-pre-wrap ${
             expanded ? '' : 'line-clamp-3'
           }`}
         >
@@ -59,23 +59,23 @@ function ReservationRow({ reservation, now }: { reservation: ScheduledMessage; n
         </button>
         {/* Live relative time, top-right. */}
         {paused ? (
-          <span className="shrink-0 mt-0.5 rounded-full bg-surface-hover px-2 py-0.5 text-[0.7692rem] font-medium text-state-warning-fg">
+          <span className="shrink-0 mt-0.5 rounded-full bg-surface-hover px-2 py-0.5 text-2xs font-medium text-state-warning-fg">
             {t('scheduledMessages.paused')}
           </span>
         ) : (
-          <span className="shrink-0 text-[0.7692rem] text-text-tertiary tabular-nums mt-0.5">
+          <span className="shrink-0 text-2xs text-text-tertiary tabular-nums mt-0.5">
             {relativeLabel}
           </span>
         )}
       </div>
       {repeat && (
-        <div className="mt-1 flex items-center gap-1.5 text-[0.7692rem] text-text-secondary">
+        <div className="mt-1 flex items-center gap-1.5 text-2xs text-text-secondary">
           <ArrowPathIcon className="w-3.5 h-3.5 shrink-0" />
           <span className="min-w-0 break-words">{formatRepeat(repeat, t, i18n?.language)}</span>
         </div>
       )}
       {repeat && reservation.lastRunAt && reservation.lastStatus && (
-        <div className="mt-0.5 text-[0.7692rem] text-text-tertiary">
+        <div className="mt-0.5 text-2xs text-text-tertiary">
           {t('scheduledMessages.lastRun', {
             when: isolateLtr(formatAbsolute(reservation.lastRunAt)),
             status: t(`scheduledMessages.status.${reservation.lastStatus}`),
@@ -83,21 +83,21 @@ function ReservationRow({ reservation, now }: { reservation: ScheduledMessage; n
         </div>
       )}
       {paused && reservation.pausedReason === SCHEDULED_PAUSED_AFTER_FAILURES && (
-        <div className="mt-0.5 text-[0.7692rem] text-state-error-fg">
+        <div className="mt-0.5 text-2xs text-state-error-fg">
           {t('scheduledMessages.pausedAfterFailures', {
             count: reservation.consecutiveFailures ?? 0,
           })}
         </div>
       )}
       {paused && reservation.pausedReason === SCHEDULED_PAUSED_NO_NEXT_RUN && (
-        <div className="mt-0.5 text-[0.7692rem] text-state-error-fg">
+        <div className="mt-0.5 text-2xs text-state-error-fg">
           {t('scheduledMessages.pausedNoNextRun')}
         </div>
       )}
       <div className="mt-1.5 flex items-center justify-between gap-2">
         {/* A paused message has no next run: the time it holds is the one it would have had. The times
             are the computer's, so a schedule kept in another zone says which zone that is. */}
-        <span dir="ltr" className="text-[0.8461rem] text-text-tertiary tabular-nums">
+        <span dir="ltr" className="text-caption text-text-tertiary tabular-nums">
           {paused ? '' : formatAbsolute(reservation.sendAt)}
           {!paused && repeat && localZone && repeat.timeZone !== localZone ? ` · ${localZone}` : ''}
         </span>
@@ -200,7 +200,7 @@ export function ScheduledMessagesPanel() {
         className="fixed end-0 top-0 bottom-0 w-[24rem] max-w-[92vw] z-40 flex flex-col bg-surface-raised border-s border-border-default shadow-2xl outline-none"
       >
         <div className="flex items-center justify-between px-4 h-[44px] border-b border-border-subtle shrink-0">
-          <div className="text-text-primary text-[1rem] font-semibold">
+          <div className="text-text-primary text-body font-semibold">
             {t('scheduledMessages.title')}
           </div>
           <button
@@ -214,7 +214,7 @@ export function ScheduledMessagesPanel() {
 
         <div className="flex-1 overflow-y-auto p-3 space-y-2">
           {reservations.length === 0 ? (
-            <div className="text-text-primary/50 text-[0.9230rem] text-center mt-8">
+            <div className="text-text-primary/50 text-label text-center mt-8">
               {t('scheduledMessages.empty')}
             </div>
           ) : (

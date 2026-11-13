@@ -21,7 +21,7 @@ export function ResponseLanguageInput({ value, onSave }: {
       }}
       placeholder={t('general.language.placeholder')} aria-label={label}
       aria-invalid={setting.state === 'error' || undefined}
-      className="w-48 bg-surface-overlay border border-border-default rounded-lg px-3 py-1.5 text-sm text-text-primary placeholder-text-tertiary" />
+      className="w-48 bg-surface-overlay border border-border-control rounded-lg px-3 py-1.5 text-sm text-text-primary placeholder-text-tertiary" />
     <SettingSaveStatus state={setting.state} label={label} onRetry={setting.flush} />
   </div>;
 }

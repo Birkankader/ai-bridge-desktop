@@ -44,7 +44,7 @@ export function AllowedToolsField({ value, onChange, disabled = false, error }: 
           <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
             {value.map(tool => (
               <li key={tool} className="flex min-w-0 max-w-full items-center gap-1 rounded-md border border-border-subtle bg-surface-raised ps-2 pe-1 py-0.5">
-                <span dir="ltr" title={tool} className="min-w-0 truncate font-mono text-[0.8462rem] text-text-primary">{tool}</span>
+                <span dir="ltr" title={tool} className="min-w-0 truncate font-mono text-caption text-text-primary">{tool}</span>
                 {!disabled && (
                   <button
                     type="button"
@@ -75,7 +75,7 @@ export function AllowedToolsField({ value, onChange, disabled = false, error }: 
               autoComplete="off"
               onChange={(event) => { setAdding(event.target.value); setAddError(''); }}
               onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); add(); } }}
-              className={`${field} min-w-0 flex-1 basis-48 font-mono text-[0.8846rem]`}
+              className={`${field} min-w-0 flex-1 basis-48 font-mono text-caption`}
             />
             <button type="button" onClick={add} disabled={!adding.trim()} className={quietButton}>{t('skills.editor.allowedToolsAddButton')}</button>
           </div>

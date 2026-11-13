@@ -14,10 +14,14 @@ export const MessageActions: React.FC<MessageActionsProps> = ({
 }) => {
   const { t } = useTranslation('chatTools');
   return (
-    <div className="flex-shrink-0 flex items-start gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+    // Shown on hover, and also while one of its buttons has the keyboard focus or on a
+    // screen without hover: a button the Tab key reaches must not stay invisible.
+    <div className="flex-shrink-0 flex items-start gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity duration-200">
       <button
+        type="button"
         onClick={onCopy}
         className="p-1 hover:bg-surface-hover rounded transition-colors duration-150"
+        aria-label={t('message.copyMessage')}
         title={t('message.copyMessage')}
       >
         {copied ? (
@@ -45,7 +49,9 @@ export const MessageActions: React.FC<MessageActionsProps> = ({
 
       {onRetry && (
         <button
+          type="button"
           onClick={onRetry}
+          aria-label={t('message.retry')}
           className="p-1 hover:bg-surface-hover rounded transition-colors duration-150"
           title={t('message.retry')}
         >

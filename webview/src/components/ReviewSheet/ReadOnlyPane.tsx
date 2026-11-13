@@ -74,7 +74,7 @@ export function ReadOnlyPane({ file, records, nav, revertable = true }: Props) {
           <button
             type="button"
             onClick={() => { void getAdapter().openFile(file.path); }}
-            className="inline-flex min-h-[28px] items-center rounded px-2 text-[0.9615rem] underline underline-offset-2 hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+            className="inline-flex min-h-[28px] items-center rounded px-2 text-body-sm underline underline-offset-2 hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
           >
             {t('session.openFile')}
           </button>
@@ -82,7 +82,7 @@ export function ReadOnlyPane({ file, records, nav, revertable = true }: Props) {
             type="button"
             aria-pressed={wrap}
             onClick={() => setWrap((value) => !value)}
-            className="inline-flex min-h-[28px] items-center rounded px-2 text-[0.9615rem] underline underline-offset-2 hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+            className="inline-flex min-h-[28px] items-center rounded px-2 text-body-sm underline underline-offset-2 hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
           >
             {t('session.wrapLines')}
           </button>
@@ -92,7 +92,7 @@ export function ReadOnlyPane({ file, records, nav, revertable = true }: Props) {
 
       <div data-wrap={wrap ? 'on' : 'off'} className="flex min-h-0 flex-1 flex-col gap-[20px] overflow-auto bg-surface-base px-[20px] py-[14px]">
         {records.length === 0 && (
-          <p className="m-0 py-[32px] text-center text-[1.0769rem] text-text-secondary">{t('session.notLoaded')}</p>
+          <p className="m-0 py-[32px] text-center text-title text-text-secondary">{t('session.notLoaded')}</p>
         )}
         {chain.kind === 'net' && <NetChange chain={chain} filePath={file.path} />}
         {singleEdit && <EditIdentity record={singleEdit} />}
@@ -102,7 +102,7 @@ export function ReadOnlyPane({ file, records, nav, revertable = true }: Props) {
         {revertable && <RevertSection file={file} records={records} onReverted={setRevertedTo} />}
         {records.length > 1 && chain.kind === 'net' && (
           <details data-testid="review-individual-edits" className="flex flex-col gap-[8px]">
-            <summary className="inline-flex min-h-[28px] w-fit cursor-pointer items-center rounded px-2 text-[1rem] font-semibold text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus">
+            <summary className="inline-flex min-h-[28px] w-fit cursor-pointer items-center rounded px-2 text-body font-semibold text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus">
               {t('session.individualEdits')}
             </summary>
             <div className="flex flex-col gap-[20px] pt-[8px]">
@@ -178,34 +178,34 @@ function RevertSection({ file, records, onReverted }: {
 
   return (
     <section data-testid="review-revert" className="flex flex-col gap-[8px] border-t border-border-subtle pt-[12px]">
-      <h3 className="m-0 text-[1rem] font-semibold text-text-primary">{t('session.revertTitle')}</h3>
-      <p className="m-0 text-[0.9615rem] leading-[1.5] text-text-secondary">{t('session.revertBasis')}</p>
-      {!preview && <button type="button" disabled={busy} onClick={() => { void previewRevert(); }} className="inline-flex min-h-[28px] w-fit items-center rounded border border-border-default px-2 text-[0.9615rem] hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:opacity-50">
+      <h3 className="m-0 text-body font-semibold text-text-primary">{t('session.revertTitle')}</h3>
+      <p className="m-0 text-body-sm leading-[1.5] text-text-secondary">{t('session.revertBasis')}</p>
+      {!preview && <button type="button" disabled={busy} onClick={() => { void previewRevert(); }} className="inline-flex min-h-[28px] w-fit items-center rounded border border-border-default px-2 text-body-sm hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:opacity-50">
         {t('session.revertFile')}
       </button>}
       {preview && !preview.canRevert && <Notice>{preview.reason ?? t('session.revertRefused')}</Notice>}
       {preview?.canRevert && <>
         {confirm !== null
           ? <div className="flex flex-wrap items-center gap-[8px]">
-              <span className="text-[0.9615rem]">{t('session.revertConfirm', { target: confirmTarget })}</span>
-              <button type="button" disabled={busy} onClick={() => { void run(confirm === 'file' ? [] : [confirm]); }} className="inline-flex min-h-[28px] items-center rounded bg-state-error-bg px-2 text-[0.9615rem] text-state-error-fg hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:opacity-50">{t('session.revertYes')}</button>
-              <button type="button" disabled={busy} onClick={() => setConfirm(null)} className="inline-flex min-h-[28px] items-center rounded px-2 text-[0.9615rem] hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus">{t('session.revertCancel')}</button>
+              <span className="text-body-sm">{t('session.revertConfirm', { target: confirmTarget })}</span>
+              <button type="button" disabled={busy} onClick={() => { void run(confirm === 'file' ? [] : [confirm]); }} className="inline-flex min-h-[28px] items-center rounded bg-state-error-bg px-2 text-body-sm text-state-error-fg hover:opacity-85 focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:opacity-50">{t('session.revertYes')}</button>
+              <button type="button" disabled={busy} onClick={() => setConfirm(null)} className="inline-flex min-h-[28px] items-center rounded px-2 text-body-sm hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus">{t('session.revertCancel')}</button>
             </div>
           : <>
-              <button type="button" disabled={busy} onClick={() => ask('file')} className="inline-flex min-h-[28px] w-fit items-center rounded border border-border-default px-2 text-[0.9615rem] hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:opacity-50">{t('session.revertWholeFile')}</button>
+              <button type="button" disabled={busy} onClick={() => ask('file')} className="inline-flex min-h-[28px] w-fit items-center rounded border border-border-default px-2 text-body-sm hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:opacity-50">{t('session.revertWholeFile')}</button>
               <ul className="flex flex-col gap-[6px]">
                 {preview.hunks.map((hunk, index) => (
                   <li key={index} className="flex flex-wrap items-center gap-[8px] rounded border border-border-subtle p-[8px]">
-                    <span className="font-mono text-[0.9231rem] text-text-secondary">{t('session.revertHunkLines', { before: hunk.beforeLines.length, after: hunk.afterLines.length })}</span>
-                    <code className="min-w-0 flex-1 truncate font-mono text-[0.9231rem]" dir="ltr">{(hunk.beforeLines[0] ?? hunk.afterLines[0] ?? '').replace(/[\r\n]+$/, '')}</code>
-                    <button type="button" disabled={busy} onClick={() => ask(index)} className="inline-flex min-h-[28px] items-center rounded border border-border-default px-2 text-[0.9615rem] hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:opacity-50">{t('session.revertHunk', { number: index + 1 })}</button>
+                    <span className="font-mono text-label text-text-secondary">{t('session.revertHunkLines', { before: hunk.beforeLines.length, after: hunk.afterLines.length })}</span>
+                    <code className="min-w-0 flex-1 truncate font-mono text-label" dir="ltr">{(hunk.beforeLines[0] ?? hunk.afterLines[0] ?? '').replace(/[\r\n]+$/, '')}</code>
+                    <button type="button" disabled={busy} onClick={() => ask(index)} className="inline-flex min-h-[28px] items-center rounded border border-border-default px-2 text-body-sm hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:opacity-50">{t('session.revertHunk', { number: index + 1 })}</button>
                   </li>
                 ))}
               </ul>
             </>}
       </>}
-      {notice && <p role="status" className="m-0 text-[0.9615rem] text-state-success-fg">{notice}</p>}
-      {error && <p role="alert" className="m-0 text-[0.9615rem] text-state-error-fg">{error}</p>}
+      {notice && <p role="status" className="m-0 text-body-sm text-state-success-fg">{notice}</p>}
+      {error && <p role="alert" className="m-0 text-body-sm text-state-error-fg">{error}</p>}
     </section>
   );
 }
@@ -223,8 +223,8 @@ function NetChange({ chain, filePath }: { chain: Extract<EditChain, { kind: 'net
   return (
     <section className="flex flex-col gap-[8px]" data-testid="review-net-change" aria-label={t('session.netChange')}>
       <div className="flex flex-wrap items-baseline gap-[8px]">
-        <h3 className="m-0 text-[1rem] font-semibold text-text-primary">{t('session.netChange')}</h3>
-        <span className="text-[0.9615rem] text-text-secondary">{t('session.netBasis')}</span>
+        <h3 className="m-0 text-body font-semibold text-text-primary">{t('session.netChange')}</h3>
+        <span className="text-body-sm text-text-secondary">{t('session.netBasis')}</span>
       </div>
       {cards.length > 0
         ? <CommentableDiffCards cards={cards} filePath={filePath} numbered onCommentAdded={closeReviewSheet} />
@@ -235,7 +235,7 @@ function NetChange({ chain, filePath }: { chain: Extract<EditChain, { kind: 'net
             type="button"
             aria-expanded={document}
             onClick={() => setDocument((value) => !value)}
-            className="inline-flex min-h-[28px] items-center rounded px-2 text-[0.9615rem] text-text-link underline underline-offset-2 hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+            className="inline-flex min-h-[28px] items-center rounded px-2 text-body-sm text-text-link underline underline-offset-2 hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
           >
             {document ? t('session.hideDocument') : t('session.showDocument')}
           </button>
@@ -253,7 +253,7 @@ function NetChange({ chain, filePath }: { chain: Extract<EditChain, { kind: 'net
 /** Which call made the net change above, when it is the only one: its tool and status, one line. */
 function EditIdentity({ record }: { record: EditRecord }) {
   return (
-    <p data-testid="review-single-edit" className="m-0 flex flex-wrap items-center gap-[8px] text-[0.9231rem] text-text-secondary">
+    <p data-testid="review-single-edit" className="m-0 flex flex-wrap items-center gap-[8px] text-label text-text-secondary">
       <span className="font-mono">{record.tool}</span>
       <StatusBadge status={record.status} />
     </p>
@@ -266,9 +266,9 @@ function EditSection({ record, number, total, filePath }: { record: EditRecord; 
 
   return (
     <section className="flex flex-col gap-[8px]" aria-label={t('session.edit', { number, total })} data-testid="review-session-edit">
-      <div className="flex flex-wrap items-center gap-[8px] text-[1rem]">
-        <h3 className="m-0 text-[1rem] font-semibold text-text-primary">{t('session.edit', { number, total })}</h3>
-        <span className="font-mono text-[0.9231rem] text-text-secondary">{record.tool}</span>
+      <div className="flex flex-wrap items-center gap-[8px] text-body">
+        <h3 className="m-0 text-body font-semibold text-text-primary">{t('session.edit', { number, total })}</h3>
+        <span className="font-mono text-label text-text-secondary">{record.tool}</span>
         <StatusBadge status={record.status} />
       </div>
       <EditBody rebuilt={rebuilt} filePath={filePath} />
@@ -286,7 +286,7 @@ const STATUS_STYLE: Record<EditStatus, string> = {
 function StatusBadge({ status }: { status: EditStatus }) {
   const { t } = useTranslation('review');
   return (
-    <span className={`rounded-full px-[8px] py-px text-[0.8846rem] font-semibold ${STATUS_STYLE[status]}`}>
+    <span className={`rounded-full px-[8px] py-px text-caption font-semibold ${STATUS_STYLE[status]}`}>
       {t(`session.status.${status}`)}
     </span>
   );
@@ -305,7 +305,7 @@ function EditBody({ rebuilt, filePath }: { rebuilt: RebuiltEdit; filePath: strin
         <Notice>{rebuilt.reason === 'notebook-cell' ? t('session.notebookCell') : t('session.writeUnknownPrevious')}</Notice>
         <pre
           dir="ltr"
-          className="m-0 max-h-[384px] overflow-auto rounded-[10px] border border-border-default bg-surface-raised p-[12px] font-mono text-[0.9615rem] leading-5 text-text-primary"
+          className="m-0 max-h-[384px] overflow-auto rounded-[10px] border border-border-default bg-surface-raised p-[12px] font-mono text-body-sm leading-5 text-text-primary"
         >
           {rebuilt.lines.join('\n')}
         </pre>
@@ -324,6 +324,6 @@ function EditBody({ rebuilt, filePath }: { rebuilt: RebuiltEdit; filePath: strin
 
 function Notice({ children }: { children: string }) {
   return (
-    <p className="m-0 text-[0.9615rem] leading-[1.5] text-text-secondary">{children}</p>
+    <p className="m-0 text-body-sm leading-[1.5] text-text-secondary">{children}</p>
   );
 }

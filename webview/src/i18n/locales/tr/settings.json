@@ -1,4 +1,9 @@
 {
+  "entryError": {
+    "title": "Bu ayar gösterilemedi.",
+    "explanation": "Bu sayfadaki diğer ayarlar çalışmaya devam ediyor.",
+    "retry": "Yeniden dene"
+  },
   "plugins": {
     "title": "Eklentiler",
     "description": "Komut, beceri, ajan, kanca ve MCP sunucusu içeren klasörler; her biri, içeriğini burada etkinleştirene kadar kapalı kalır.",
@@ -406,9 +411,6 @@
       "label": "Arayüz dili",
       "description": "Uygulamanın kendi dili; menüler ve ayarlar dahil. Yanıt dilinden ayrıdır."
     },
-    "uiDirection": {
-      "label": "Sağdan sola yazımı etkinleştir (RTL)"
-    },
     "useCtrlEnterToSend": {
       "label": "Göndermek için {{modifier}}+Enter kullan",
       "description": "Açıldığında istemleri yalnızca Enter yerine Ctrl/Cmd+Enter ile gönderirsiniz. Enter tuşu yeni satır ekler."
@@ -738,7 +740,7 @@
       "tlsError": "Sunucu sertifikası doğrulanamadı.",
       "unreachable": "API adresine ulaşılamadı. URL, ağ ve proxy ayarlarını kontrol edin."
     },
-    "windowsUserEnv": "Windows · User Env."
+    "windowsUserEnv": "Windows · Kullanıcı ortamı"
   },
   "harnesses": {
     "title": "Kurulum",
@@ -993,8 +995,8 @@
     "address": "Adres",
     "addressDescription": "Sunucunun adresi; varsa context path'iyle birlikte.",
     "addressOf": "{{product}} adresi",
-    "token": "Personal access token",
-    "tokenOf": "{{product}} personal access token",
+    "token": "Kişisel erişim token’ı",
+    "tokenOf": "{{product}} kişisel erişim token’ı",
     "jiraTokenDescription": "Jira'da Profil › Personal Access Tokens altında oluşturulur.",
     "bitbucketTokenDescription": "Bitbucket'ta Manage account › HTTP access tokens altında oluşturulur.",
     "tokenStored": "Token kayıtlı. Değiştirmek için yazın",

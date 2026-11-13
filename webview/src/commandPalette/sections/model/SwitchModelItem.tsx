@@ -18,7 +18,7 @@ const SwitchModelValue = () => {
   const info = resolveModelInfo(models, currentModel, { allowDefaultFallback: false });
   const text = info?.displayName ?? currentModel;
   return (
-    <span className="text-[0.8461rem] text-text-secondary whitespace-nowrap">
+    <span className="text-caption text-text-secondary whitespace-nowrap">
       {text}
     </span>
   );

@@ -43,7 +43,7 @@ export function TeamCard({ template, enabled, agents, busy, onEdit, onDuplicate,
       <div className="flex items-start gap-2">
         <TeamMark id={template.id} color={template.color ?? null} icon={template.icon ?? null} size="md" className="mt-0.5" />
         <div className="min-w-0 flex-1">
-          <h2 title={template.name} className="m-0 truncate text-[1.0769rem] font-semibold text-text-primary">{template.name}</h2>
+          <h2 title={template.name} className="m-0 truncate text-title font-semibold text-text-primary">{template.name}</h2>
           {template.description && (
             <p title={template.description} className="m-0 mt-0.5 line-clamp-2 text-sm text-text-secondary">{template.description}</p>
           )}
@@ -76,7 +76,7 @@ export function TeamCard({ template, enabled, agents, busy, onEdit, onDuplicate,
                 {agents
                   ? <AgentMark name={agent} color={known?.color ?? null} icon={known?.icon ?? null} className={off ? 'opacity-60' : ''} />
                   : <AgentMark name={agent} className={off ? 'opacity-60' : ''} />}
-                <span dir="ltr" className={`min-w-0 truncate font-mono ${off ? 'line-through' : ''}`}>{agent}</span>
+                <span dir="ltr" className={`min-w-0 truncate ${off ? 'line-through' : ''}`}>{agent}</span>
                 {off && <span className="shrink-0 text-state-warning-fg">{t('card.agentOff')}</span>}
               </li>
             );

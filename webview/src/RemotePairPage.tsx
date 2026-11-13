@@ -52,7 +52,7 @@ export function RemotePairPage({
             autoCapitalize="characters"
             spellCheck={false}
             placeholder="XXXX-XXXX"
-            className="rounded-md border border-border-default bg-surface-raised px-3 py-2 text-center font-mono text-lg tracking-widest"
+            className="rounded-md border border-border-control bg-surface-raised px-3 py-2 text-center font-mono text-lg tracking-widest"
           />
         </label>
         {refusal && (

@@ -58,13 +58,13 @@ export function SendUserMessageRenderer(props: RendererProps) {
                 <StreamingMessage
                     content={input.message}
                     isStreaming={props.message?.isStreaming ?? false}
-                    className="text-text-primary text-[1rem] leading-relaxed"
+                    className="text-text-primary text-body leading-relaxed"
                     message={props.message}
                 />
             )}
 
             {attachments.length > 0 && (
-                <div dir="ltr" className="mt-1.5 flex flex-col gap-0.5 font-mono text-[0.8461rem] text-text-tertiary">
+                <div dir="ltr" className="mt-1.5 flex flex-col gap-0.5 font-mono text-caption text-text-tertiary">
                     {attachments.map((attachment, index) => (
                         <div key={index} className="truncate">{attachmentLabel(attachment)}</div>
                     ))}

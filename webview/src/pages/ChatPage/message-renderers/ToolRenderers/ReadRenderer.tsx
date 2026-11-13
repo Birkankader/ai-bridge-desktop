@@ -1,7 +1,7 @@
-import {getAdapter} from "@/adapters";
 import {ToolUseBlockDto} from "@/types";
 import {cn} from "@/utils/cn";
 import {RendererProps, ToolHeader, ToolWrapper} from "./common";
+import { OpenFileName } from '@/pages/ChatPage/message-renderers/ToolRenderers/common/OpenFileName';
 
 class ReadToolUseDto extends ToolUseBlockDto {
     caller: { type: 'direct' };
@@ -22,11 +22,9 @@ export function ReadRenderer(props: RendererProps) {
     return (
         <ToolWrapper message={props.message} groupClassName="pb-2.5">
             <ToolHeader name={name}>
-                <div
-                    dir="ltr"
-                    className={cn("text-text-primary/80 text-[0.9230rem] font-mono", path && "cursor-pointer hover:underline")}
-                    onClick={path ? () => getAdapter().openFile(path) : undefined}
-                >{fileName}</div>
+                <OpenFileName path={path}
+                    className={cn("text-text-primary/80 text-label font-mono")}
+                >{fileName}</OpenFileName>
             </ToolHeader>
         </ToolWrapper>
     )

@@ -3,8 +3,14 @@
   "intro": "A task sends its prompt to a chat of its own at the times you choose, while the app is running. When that chat needs you (an approval, a question), it waits there until you open it.",
   "new": "New task",
   "none": "No scheduled tasks yet.",
+  "emptyExample": "For example, a task can summarize every weekday at 9:00 what changed in a project since yesterday.",
+  "useExample": "Start from this example",
   "examples": {
     "title": "Start from an example:",
+    "dailyChanges": {
+      "name": "Yesterday's changes",
+      "prompt": "Summarize the commits made in this project since yesterday morning: what changed, in which files, and anything that looks risky. If nothing changed, say so in one line."
+    },
     "prComments": {
       "name": "Pull request comments",
       "prompt": "Look at the pull requests I opened on Bitbucket. For each one with comments I have not answered, say who wrote what and on which file, and suggest how to respond. If nothing is new, say so in one line."

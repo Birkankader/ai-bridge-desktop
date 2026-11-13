@@ -63,7 +63,7 @@ function inline(text: string): ReactNode {
 export function ReleaseNotes({ notes }: { notes: string }) {
   return (
     // The notes are written in English whatever the interface language is.
-    <div lang="en" dir="ltr" className="space-y-3 text-[0.923rem] leading-relaxed text-text-secondary">
+    <div lang="en" dir="ltr" className="space-y-3 text-label leading-relaxed text-text-secondary">
       {parseNotes(notes).map((block, index) => {
         if (block.kind === 'heading') return <h3 key={index} className="pt-1 text-sm font-semibold text-text-primary">{inline(block.text)}</h3>;
         if (block.kind === 'paragraph') return <p key={index}>{inline(block.text)}</p>;

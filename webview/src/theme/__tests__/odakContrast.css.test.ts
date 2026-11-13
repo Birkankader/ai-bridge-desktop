@@ -138,6 +138,12 @@ describe.each([
   it('the focus ring stands out from the page (non-text, 3:1)', () => {
     expect(contrast(channels(body, 'border-focus'), surfaces.base)).toBeGreaterThanOrEqual(3);
   });
+
+  it('the edge of a field stands out from the page and a card (non-text, 3:1)', () => {
+    for (const surface of ['base', 'raised']) {
+      expect(contrast(channels(body, 'border-control'), surfaces[surface]), `on surface-${surface}`).toBeGreaterThanOrEqual(3);
+    }
+  });
 });
 
 describe('Odak light palette', () => {
@@ -147,7 +153,7 @@ describe('Odak light palette', () => {
     expect(channels(body, 'surface-raised')).toEqual([255, 255, 255]); // --card
     expect(channels(body, 'surface-sunken')).toEqual([237, 240, 243]); // --chrome
     expect(channels(body, 'text-primary')).toEqual([27, 36, 48]); // --ink
-    expect(channels(body, 'text-secondary')).toEqual([85, 96, 112]); // --muted
+    expect(channels(body, 'text-secondary')).toEqual([70, 80, 95]); // darker than --muted (85 96 112)
     expect(channels(body, 'border-default')).toEqual([220, 225, 231]); // --line
     expect(channels(body, 'accent-primary')).toEqual([31, 107, 87]); // --pine
     expect(channels(body, 'accent-primary-hover')).toEqual([23, 82, 63]); // --pine-dark

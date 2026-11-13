@@ -78,6 +78,22 @@ describe('scheduled tasks', () => {
     expect(await screen.findByRole('heading', { name: 'Pull request comments' })).toBeTruthy();
   });
 
+  it('with no task yet, offers New task and an example inside the empty state, and the example fills the form', async () => {
+    send.mockImplementation(async (type: string) => {
+      if (type === MessageType.GET_ALL_SCHEDULED_MESSAGES) return { schedules: {} };
+      throw new Error(`unexpected ${type}`);
+    });
+    renderPage();
+    expect(await screen.findByText('No scheduled tasks yet.')).toBeTruthy();
+    // One New task, the one in the empty state: none above it in the page's own row.
+    expect(screen.getAllByRole('button', { name: 'New task' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Start from this example' }));
+    expect(screen.queryByText('No scheduled tasks yet.')).toBeNull();
+    expect(screen.getByLabelText('Name')).toHaveValue("Yesterday's changes");
+    expect((screen.getByLabelText('What to do') as HTMLTextAreaElement).value).toContain('commits');
+    expect(screen.getByRole('button', { name: 'Create task' })).toBeEnabled();
+  });
+
   it('edits a task in place: the same chat, a new name, prompt, time and mode, and never its folder', async () => {
     let row = task({ title: 'PR comments' });
     send.mockImplementation(async (type: string, payload?: Record<string, unknown>) => {

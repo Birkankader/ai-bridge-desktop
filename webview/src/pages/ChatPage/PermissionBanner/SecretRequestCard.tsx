@@ -49,7 +49,7 @@ export function SecretRequestCard({ permission, onSubmit, onDeny }: {
           className="space-y-2"
           onSubmit={(event) => { event.preventDefault(); submit(); }}
         >
-          <label className="block text-[0.9615rem] text-text-secondary">
+          <label className="block text-body-sm text-text-secondary">
             {t('native.secret.label')}
             <input
               ref={inputRef}
@@ -60,7 +60,7 @@ export function SecretRequestCard({ permission, onSubmit, onDeny }: {
               value={value}
               disabled={busy}
               onChange={(event) => setValue(event.target.value)}
-              className="mt-1 w-full rounded-[9px] border border-border-default bg-transparent px-3 py-2 font-mono text-[1.0385rem] text-text-primary focus:border-border-focus focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+              className="mt-1 w-full rounded-[9px] border border-border-control bg-transparent px-3 py-2 font-mono text-title text-text-primary focus:border-border-focus focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
             />
           </label>
           <p className="m-0 text-xs text-text-secondary">{t('native.secret.note')}</p>
@@ -68,7 +68,7 @@ export function SecretRequestCard({ permission, onSubmit, onDeny }: {
             <button
               type="submit"
               disabled={busy || !value}
-              className="rounded-md bg-accent-primary px-3 py-1.5 text-[0.9615rem] font-medium text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+              className="rounded-md bg-accent-primary px-3 py-1.5 text-body-sm font-medium text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
             >
               {t('native.secret.submit')}
             </button>
@@ -76,7 +76,7 @@ export function SecretRequestCard({ permission, onSubmit, onDeny }: {
               type="button"
               disabled={busy}
               onClick={() => { void onDeny(); }}
-              className="rounded-md border border-border-default px-3 py-1.5 text-[0.9615rem] text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+              className="rounded-md border border-border-default px-3 py-1.5 text-body-sm text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
             >
               {t('native.secret.cancel')}
             </button>

@@ -47,7 +47,7 @@ export const SystemMessageRenderer: React.FC<SystemMessageRendererProps> = ({ me
   if (native) {
     return (
       <div className="justify-center py-3" role="status" aria-live="polite">
-        <div className="px-4 py-2 bg-surface-hover border border-border-default/50 rounded-lg text-[0.7692rem] text-text-secondary font-mono whitespace-pre-wrap break-words">
+        <div className="px-4 py-2 bg-surface-hover border border-border-default/50 rounded-lg text-2xs text-text-secondary font-mono whitespace-pre-wrap break-words">
           {text}
         </div>
       </div>
@@ -55,7 +55,7 @@ export const SystemMessageRenderer: React.FC<SystemMessageRendererProps> = ({ me
   }
   return (
     <div className="justify-center py-3 hidden">
-      <div className="px-4 py-2 bg-surface-hover border border-border-default/50 rounded-lg text-[0.7692rem] text-text-secondary font-mono">
+      <div className="px-4 py-2 bg-surface-hover border border-border-default/50 rounded-lg text-2xs text-text-secondary font-mono">
         {text}
       </div>
     </div>

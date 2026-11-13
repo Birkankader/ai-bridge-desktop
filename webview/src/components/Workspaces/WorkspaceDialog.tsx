@@ -177,8 +177,8 @@ export function WorkspaceDialog({ request, onClose }: Props) {
         <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3.5 px-[22px] pb-1.5 pt-[22px]">
           <WorkspaceGlyph size={30} projectCount={projects.length} outline="rgb(var(--surface-raised-rgb))" className="mt-0.5" />
           <div>
-            <h2 className="m-0 font-prose text-[1.6923rem] font-semibold leading-tight">{title}</h2>
-            <p className="m-0 mt-1 text-[1.0769rem] leading-normal text-text-secondary">
+            <h2 className="m-0 font-prose text-display-lg font-semibold leading-tight">{title}</h2>
+            <p className="m-0 mt-1 text-title leading-normal text-text-secondary">
               {editing ? t('dialog.editPurpose') : t('dialog.purpose')}
             </p>
           </div>
@@ -195,7 +195,7 @@ export function WorkspaceDialog({ request, onClose }: Props) {
 
         <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-[22px] pb-1 pt-3.5">
           <div className="flex flex-col gap-1.5">
-            <label htmlFor={ids.name} className="text-[1rem] font-semibold">{t('dialog.nameLabel')}</label>
+            <label htmlFor={ids.name} className="text-body font-semibold">{t('dialog.nameLabel')}</label>
             <input
               ref={nameRef}
               id={ids.name}
@@ -204,13 +204,13 @@ export function WorkspaceDialog({ request, onClose }: Props) {
               onChange={(event) => setName(event.target.value)}
               placeholder={t('dialog.namePlaceholder')}
               autoComplete="off"
-              className="h-[38px] w-full rounded-[9px] border border-border-strong bg-surface-raised px-3 text-[1.1538rem] text-text-primary placeholder:text-text-tertiary focus:border-border-focus focus:outline-none"
+              className="h-[38px] w-full rounded-[9px] border border-border-strong bg-surface-raised px-3 text-heading text-text-primary placeholder:text-text-tertiary focus:border-border-focus focus:outline-none"
             />
           </div>
 
           <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
-            <legend className="mb-1.5 p-0 text-[1rem] font-semibold">{t('dialog.main')}</legend>
-            <p id={ids.rule} className="m-0 flex items-start gap-2.5 text-[1rem] leading-normal text-text-secondary">
+            <legend className="mb-1.5 p-0 text-body font-semibold">{t('dialog.main')}</legend>
+            <p id={ids.rule} className="m-0 flex items-start gap-2.5 text-body leading-normal text-text-secondary">
               <InformationCircleIcon width={16} height={16} aria-hidden="true" className="mt-0.5 shrink-0" />
               <span>{t('dialog.rule')}</span>
             </p>
@@ -225,7 +225,7 @@ export function WorkspaceDialog({ request, onClose }: Props) {
                       aria-expanded={chooser === 'main'}
                       aria-controls={chooser === 'main' ? ids.mainChooser : undefined}
                       onClick={() => toggleChooser('main')}
-                      className="h-8 rounded-lg px-2.5 text-[1rem] font-semibold text-accent-primary-hover hover:bg-accent-primary-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                      className="h-8 rounded-lg px-2.5 text-body font-semibold text-accent-primary-hover hover:bg-accent-primary-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
                     >
                       {t('dialog.changeMain')}
                     </button>
@@ -237,11 +237,11 @@ export function WorkspaceDialog({ request, onClose }: Props) {
                   aria-expanded={chooser === 'main'}
                   aria-controls={chooser === 'main' ? ids.mainChooser : undefined}
                   onClick={() => toggleChooser('main')}
-                  className="flex w-full items-center gap-2 px-3.5 py-2.5 text-start text-[1.0385rem] font-semibold text-accent-primary-hover hover:bg-accent-primary-subtle focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
+                  className="flex w-full items-center gap-2 px-3.5 py-2.5 text-start text-title font-semibold text-accent-primary-hover hover:bg-accent-primary-subtle focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
                 >
                   <PlusIcon width={16} height={16} aria-hidden="true" />
                   {t('dialog.chooseMain')}
-                  <span className="ms-auto text-[0.9615rem] font-normal text-text-secondary">{t('dialog.addProjectHint')}</span>
+                  <span className="ms-auto text-body-sm font-normal text-text-secondary">{t('dialog.addProjectHint')}</span>
                 </button>
               )}
               {chooser === 'main' && (
@@ -256,7 +256,7 @@ export function WorkspaceDialog({ request, onClose }: Props) {
           </fieldset>
 
           <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
-            <legend className="mb-1.5 p-0 text-[1rem] font-semibold">{t('dialog.linkedLabel')}</legend>
+            <legend className="mb-1.5 p-0 text-body font-semibold">{t('dialog.linkedLabel')}</legend>
             <div className="overflow-hidden rounded-xl border border-border-default">
               <ul className="m-0 list-none p-0">
                 {linkedProjects.map((project) => (
@@ -284,11 +284,11 @@ export function WorkspaceDialog({ request, onClose }: Props) {
                     aria-expanded={chooser === 'linked'}
                     aria-controls={chooser === 'linked' ? ids.linkedChooser : undefined}
                     onClick={() => toggleChooser('linked')}
-                    className="flex w-full items-center gap-2 px-3.5 py-2.5 text-start text-[1.0385rem] font-semibold text-accent-primary-hover hover:bg-accent-primary-subtle focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
+                    className="flex w-full items-center gap-2 px-3.5 py-2.5 text-start text-title font-semibold text-accent-primary-hover hover:bg-accent-primary-subtle focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
                   >
                     <PlusIcon width={16} height={16} aria-hidden="true" />
                     {t('dialog.addProject')}
-                    <span className="ms-auto text-[0.9615rem] font-normal text-text-secondary">{t('dialog.addProjectHint')}</span>
+                    <span className="ms-auto text-body-sm font-normal text-text-secondary">{t('dialog.addProjectHint')}</span>
                   </button>
                   {chooser === 'linked' && (
                     <ProjectChooser
@@ -305,20 +305,20 @@ export function WorkspaceDialog({ request, onClose }: Props) {
 
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-xl border border-border-default px-3.5 py-3">
             <div>
-              <b id={ids.switchLabel} className="block text-[1.0385rem] font-semibold">{t('dialog.claudeMdTitle')}</b>
-              <span className="text-[0.9615rem] text-text-secondary">{t('dialog.claudeMdHint')}</span>
+              <b id={ids.switchLabel} className="block text-title font-semibold">{t('dialog.claudeMdTitle')}</b>
+              <span className="text-body-sm text-text-secondary">{t('dialog.claudeMdHint')}</span>
             </div>
             <ToggleSwitch checked={readClaudeMd} onChange={setReadClaudeMd} ariaLabel={t('dialog.claudeMdTitle')} />
           </div>
         </div>
 
-        {error && <p role="alert" className="m-0 px-[22px] pt-3 text-[1rem] text-state-error-fg">{error}</p>}
+        {error && <p role="alert" className="m-0 px-[22px] pt-3 text-body text-state-error-fg">{error}</p>}
 
         {confirmingDelete && existing ? (
           <div className="mt-3.5 flex flex-col gap-3 border-t border-border-subtle px-[22px] pb-[18px] pt-4" role="group" aria-label={t('dialog.deleteConfirmTitle', { name: existing.name })}>
             <div>
-              <p className="m-0 text-[1.0769rem] font-semibold">{t('dialog.deleteConfirmTitle', { name: existing.name })}</p>
-              <p className="m-0 mt-1 text-[1rem] text-text-secondary">
+              <p className="m-0 text-title font-semibold">{t('dialog.deleteConfirmTitle', { name: existing.name })}</p>
+              <p className="m-0 mt-1 text-body text-text-secondary">
                 {t('dialog.deleteConfirmBody', { project: workingDirName(existing.mainProject) })}
               </p>
             </div>
@@ -328,7 +328,7 @@ export function WorkspaceDialog({ request, onClose }: Props) {
                 type="button"
                 autoFocus
                 onClick={() => setConfirmingDelete(false)}
-                className="h-[34px] rounded-[9px] border border-border-default bg-surface-raised px-3.5 text-[1rem] font-semibold hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                className="h-[34px] rounded-[9px] border border-border-default bg-surface-raised px-3.5 text-body font-semibold hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
               >
                 {t('dialog.deleteCancel')}
               </button>
@@ -336,7 +336,7 @@ export function WorkspaceDialog({ request, onClose }: Props) {
                 type="button"
                 disabled={busy}
                 onClick={() => void remove()}
-                className="h-[34px] rounded-[9px] bg-state-error-fg px-3.5 text-[1rem] font-semibold text-text-inverse hover:opacity-90 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                className="h-[34px] rounded-[9px] bg-state-error-fg px-3.5 text-body font-semibold text-text-inverse hover:opacity-90 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
               >
                 {t('dialog.deleteConfirm')}
               </button>
@@ -348,12 +348,12 @@ export function WorkspaceDialog({ request, onClose }: Props) {
               <button
                 type="button"
                 onClick={() => setConfirmingDelete(true)}
-                className="h-[34px] rounded-[9px] px-2 text-[1rem] font-semibold text-state-error-fg hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+                className="h-[34px] rounded-[9px] px-2 text-body font-semibold text-state-error-fg hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
               >
                 {t('dialog.delete')}
               </button>
             ) : (
-              <span className="text-[0.9615rem] text-text-secondary" aria-live="polite">
+              <span className="text-body-sm text-text-secondary" aria-live="polite">
                 {problem && trimmed ? problem : t('dialog.summary', { count: projects.length })}
               </span>
             )}
@@ -361,7 +361,7 @@ export function WorkspaceDialog({ request, onClose }: Props) {
             <button
               type="button"
               onClick={onClose}
-              className="h-[34px] rounded-[9px] border border-border-default bg-surface-raised px-3.5 text-[1rem] font-semibold hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+              className="h-[34px] rounded-[9px] border border-border-default bg-surface-raised px-3.5 text-body font-semibold hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
             >
               {t('dialog.cancel')}
             </button>
@@ -369,7 +369,7 @@ export function WorkspaceDialog({ request, onClose }: Props) {
               type="submit"
               disabled={busy || problem !== null}
               title={problem ?? undefined}
-              className="h-[34px] rounded-[9px] bg-accent-primary px-3.5 text-[1rem] font-semibold text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+              className="h-[34px] rounded-[9px] bg-accent-primary px-3.5 text-body font-semibold text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
             >
               {editing ? t('dialog.save') : t('dialog.create')}
             </button>
@@ -396,7 +396,7 @@ function ProjectRow({ project, branch, trailing }: ProjectRowProps) {
         <span className="flex flex-wrap items-center gap-2">
           <ProjectTag name={project.name} colorIndex={project.colorIndex} />
           {branch && (
-            <span className="inline-flex items-center gap-1 text-[0.923rem] text-text-secondary">
+            <span className="inline-flex items-center gap-1 text-label text-text-secondary">
               <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
                 <circle cx="5" cy="4" r="1.6" /><circle cx="5" cy="12" r="1.6" /><circle cx="11" cy="6" r="1.6" />
                 <path d="M5 5.6v4.8M11 7.6c0 2-2 2.4-6 3" />
@@ -405,7 +405,7 @@ function ProjectRow({ project, branch, trailing }: ProjectRowProps) {
             </span>
           )}
         </span>
-        <span dir="ltr" title={project.path} className="truncate font-mono text-[0.923rem] text-text-secondary">{project.path}</span>
+        <span dir="ltr" title={project.path} className="truncate font-mono text-label text-text-secondary">{project.path}</span>
       </span>
       {trailing}
     </div>
@@ -427,7 +427,7 @@ function ProjectChooser({ id, choices, onPick, onPickFolder }: ProjectChooserPro
     <div id={id} className="border-t border-border-subtle">
       <ul className="m-0 max-h-48 list-none overflow-y-auto p-0" aria-label={t('dialog.knownProjects')}>
         {choices.length === 0 && (
-          <li className="px-3.5 py-2.5 text-[0.9615rem] text-text-secondary">{t('dialog.noOtherProjects')}</li>
+          <li className="px-3.5 py-2.5 text-body-sm text-text-secondary">{t('dialog.noOtherProjects')}</li>
         )}
         {choices.map((project) => (
           <li key={project.path}>
@@ -436,8 +436,8 @@ function ProjectChooser({ id, choices, onPick, onPickFolder }: ProjectChooserPro
               onClick={() => onPick(project.path)}
               className="flex w-full min-w-0 flex-col items-start gap-px px-3.5 py-2 text-start hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
             >
-              <span className="text-[1.0385rem] font-semibold">{project.name || workingDirName(project.path)}</span>
-              <span dir="ltr" className="max-w-full truncate font-mono text-[0.923rem] text-text-secondary">{project.path}</span>
+              <span className="text-title font-semibold">{project.name || workingDirName(project.path)}</span>
+              <span dir="ltr" className="max-w-full truncate font-mono text-label text-text-secondary">{project.path}</span>
             </button>
           </li>
         ))}
@@ -445,7 +445,7 @@ function ProjectChooser({ id, choices, onPick, onPickFolder }: ProjectChooserPro
       <button
         type="button"
         onClick={onPickFolder}
-        className="flex w-full items-center gap-2 border-t border-border-subtle px-3.5 py-2.5 text-start text-[1.0385rem] font-semibold hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
+        className="flex w-full items-center gap-2 border-t border-border-subtle px-3.5 py-2.5 text-start text-title font-semibold hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
       >
         <FolderIcon width={16} height={16} aria-hidden="true" />
         {t('dialog.pickFolder')}

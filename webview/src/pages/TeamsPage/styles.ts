@@ -1,5 +1,5 @@
 /** Class strings the Teams page shares: theme tokens only, logical edges only. */
-export const field = 'w-full rounded-[7px] border border-border-default bg-transparent px-2.5 py-1.5 text-[0.9615rem] text-text-primary focus:border-border-focus focus:outline-none disabled:opacity-60';
+export const field = 'w-full rounded-[7px] border border-border-control bg-transparent px-2.5 py-1.5 text-body-sm text-text-primary focus:border-border-focus focus:outline-none disabled:opacity-60';
 export const fieldLabel = 'block text-xs font-medium text-text-secondary';
 // The accent's own foreground: the text colour on a filled accent button reads in neither theme.
 export const primaryButton = 'rounded-lg bg-accent-primary px-3 py-1.5 text-sm font-medium text-accent-primary-fg transition-colors hover:bg-accent-primary-hover disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus';

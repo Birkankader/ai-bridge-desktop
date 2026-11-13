@@ -133,7 +133,7 @@ export function ArchivedChatsDialog({
       (target ?? closeRef.current)?.focus();
     }, 0);
   };
-  const button = 'h-[28px] rounded-[6px] px-2 text-[0.9231rem] text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
+  const button = 'h-[28px] rounded-[6px] px-2 text-label text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
 
   return (
     <>
@@ -144,7 +144,7 @@ export function ArchivedChatsDialog({
         className="flex w-full max-w-xl flex-col overflow-hidden rounded-lg border border-border-default bg-surface-raised shadow-token-md"
       >
         <header className="flex items-center gap-2 border-b border-border-default px-4 py-2">
-          <h2 className="m-0 min-w-0 flex-1 truncate text-[1rem] font-semibold">{t('rail.archivedTitle', { name: environment.name })}</h2>
+          <h2 className="m-0 min-w-0 flex-1 truncate text-body font-semibold">{t('rail.archivedTitle', { name: environment.name })}</h2>
           <button
             ref={closeRef}
             type="button"
@@ -157,7 +157,7 @@ export function ArchivedChatsDialog({
         </header>
         <div data-archived-chats className="min-h-[120px] overflow-y-auto p-2">
           {rows.length === 0 && !hasMore ? (
-            <p className="px-2.5 py-3 text-[1rem] text-text-tertiary">
+            <p className="px-2.5 py-3 text-body text-text-tertiary">
               {isLoading ? tc('sessionList.loadingSessions') : t('rail.archivedEmpty')}
             </p>
           ) : (
@@ -168,8 +168,8 @@ export function ArchivedChatsDialog({
                 return (
                   <li key={session.id} data-archived-session={session.id} className="flex items-center gap-2 rounded-[8px] px-2.5 py-1.5 hover:bg-surface-hover">
                     <div className="min-w-0 flex-1">
-                      <div title={session.title} className="truncate text-[1.0769rem] text-text-primary">{session.title}</div>
-                      <div className="truncate text-[0.923rem] text-text-tertiary">
+                      <div title={session.title} className="truncate text-title text-text-primary">{session.title}</div>
+                      <div className="truncate text-label text-text-tertiary">
                         {[agent, when ? t('rail.archivedAt', { when }) : null].filter(Boolean).join(' · ')}
                       </div>
                     </div>
@@ -186,7 +186,7 @@ export function ArchivedChatsDialog({
                   <button
                     type="button"
                     onClick={() => setLimit(current => current + PAGE_SIZE)}
-                    className="flex h-[30px] w-full items-center rounded-[8px] px-2.5 text-start text-[1rem] text-text-tertiary hover:bg-surface-hover hover:text-text-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+                    className="flex h-[30px] w-full items-center rounded-[8px] px-2.5 text-start text-body text-text-tertiary hover:bg-surface-hover hover:text-text-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
                   >
                     {t('rail.showMore')}
                   </button>

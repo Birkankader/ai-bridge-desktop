@@ -7,7 +7,7 @@
   gap: 8px; padding: 0 12px; background: var(--surface-raised);
 }
 .workbench-session-identity { min-width: 0; display: flex; align-items: center; gap: 8px; }
-.workbench-session-name { font-size: 1rem; font-weight: 600; letter-spacing: -.02em; }
+.workbench-session-name { font-size: var(--font-body); font-weight: 600; letter-spacing: -.02em; }
 .workbench-session-identity > button { border-inline-start: 1px solid var(--border-default); border-radius: 0; }
 .workbench-session-context {
   height: 35px; display: flex; align-items: center; gap: 4px;
@@ -24,7 +24,7 @@
 .workbench-user-row > div { min-width: 0; max-width: 80%; }
 .workbench-message-author {
   display: flex; align-items: center; gap: 8px; padding: 0 16px;
-  margin-bottom: 8px; color: var(--text-secondary); font-size: 0.8462rem; font-weight: 600;
+  margin-bottom: 8px; color: var(--text-secondary); font-size: var(--font-caption); font-weight: 600;
 }
 .workbench-user-message > .workbench-message-author { justify-content: flex-end; padding: 0; }
 .workbench-author-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-claude); }
@@ -54,9 +54,11 @@
 .workbench-transcript.has-message-navigator { padding-inline-start: 14px; }
 .workbench-setting-match { outline: 2px solid var(--border-focus); outline-offset: -2px; border-radius: 6px; }
 .workbench-starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 560px; margin-top: 24px; }
-.workbench-starters button { height: 34px; padding: 0 14px; border: 1px solid var(--border-default); border-radius: 999px; font-size: 1rem; background: var(--surface-base); color: var(--text-secondary); }
+.workbench-starters button { height: 34px; padding: 0 14px; border: 1px solid var(--border-default); border-radius: 999px; font-size: var(--font-body); background: var(--surface-base); color: var(--text-secondary); }
 .workbench-starters button:hover { background: var(--surface-hover); color: var(--text-primary); }
-.workbench-start-context { max-width: 500px; margin: 16px 16px 0; font-size: 0.9231rem; color: var(--text-tertiary); text-align: center; overflow-wrap: anywhere; }
+.workbench-start-context { max-width: 500px; margin: 16px 16px 0; font-size: var(--font-label); color: var(--text-tertiary); text-align: center; overflow-wrap: anywhere; }
+/* A mode that runs commands without asking: the same amber as the composer's edge and the mode chip. */
+.workbench-start-danger { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--state-warning-border); border-radius: 8px; background: var(--state-warning-bg); color: var(--state-warning-fg); text-align: start; }
 .comfortable-density .workbench-composer button,
 .comfortable-density .workbench-settings button,
 .comfortable-density [role='dialog'] button { min-height: 36px; }
@@ -92,7 +94,7 @@
 .message-navigator__dot[aria-current='true']::before { opacity: 1; transform: scale(1.25); }
 .message-navigator__dot:focus-visible { outline: none; }
 .message-navigator__dot:focus-visible::before { outline: 2px solid var(--border-focus); outline-offset: 1px; }
-.workbench-assistant-message .thinking-message { font-family: var(--ide-font-code); font-size: .923rem; }
+.workbench-assistant-message .thinking-message { font-family: var(--ide-font-code); font-size: var(--font-label); }
 .workbench-thinking { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--surface-raised); }
 .workbench-thinking > div > button { width: 100%; text-align: start; color: var(--text-secondary); }
 
@@ -104,7 +106,7 @@
   border-bottom: 1px solid var(--border-default);
 }
 .workbench-assistant-message [data-streamdown='code-block-header'] > span.font-mono.lowercase {
-  display: inline; color: var(--text-secondary); font-size: 0.8462rem;
+  display: inline; color: var(--text-secondary); font-size: var(--font-caption);
 }
 .workbench-assistant-message [data-streamdown='code-block-copy-button'] { opacity: 1; }
 
@@ -126,7 +128,7 @@
 .workbench-composer-control:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
 .workbench-composer-command {
   display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
-  height: 26px; padding: 0 7px; border-radius: 8px; color: var(--text-secondary); font-size: 0.8461rem; font-weight: 500;
+  height: 26px; padding: 0 7px; border-radius: 8px; color: var(--text-secondary); font-size: var(--font-caption); font-weight: 500;
 }
 .workbench-composer-command:hover, .workbench-composer-command[aria-expanded="true"] { background: var(--surface-hover); color: var(--text-primary); }
 .workbench-composer-command:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
@@ -145,43 +147,43 @@
 .workbench-composer-collapsed {
   display: flex; align-items: center; gap: 8px; padding: 2px 8px;
   border: 1px solid var(--border-default); border-radius: 6px;
-  background: var(--surface-sunken); color: var(--text-secondary); font-size: 0.9231rem;
+  background: var(--surface-sunken); color: var(--text-secondary); font-size: var(--font-label);
 }
 .workbench-composer-collapsed > button:first-child { min-height: 32px; }
 .workbench-composer-collapsed > button:first-child:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
 .workbench-composer .workbench-send { width: 32px; height: 32px; border-radius: 10px; }
 .workbench-queue {
-  min-height: 32px; padding: 4px 10px; font-size: 1rem; font-weight: 600;
+  min-height: 32px; padding: 4px 10px; font-size: var(--font-body); font-weight: 600;
   background: var(--accent-primary-subtle); color: var(--text-primary); border: 1px solid var(--border-default);
 }
 .workbench-queue:hover { border-color: var(--border-focus); }
 [data-command-approval] { gap: 10px; }
 [data-prompt-dock]:has([data-command-approval]) [data-entry] > span:first-child { display: none; }
-.command-waiting { margin: 0 0 3px; color: var(--state-pending-fg); font-size: .95rem; font-weight: 600; }
-[data-command-text] { margin: 0; background: var(--text-primary); color: var(--surface-base); font-size: 1.04rem; }
+.command-waiting { margin: 0 0 3px; color: var(--state-pending-fg); font-size: var(--font-body-sm); font-weight: 600; }
+[data-command-text] { margin: 0; background: var(--text-primary); color: var(--surface-base); font-size: var(--font-title); }
 [data-command-approval] [data-approval-body] { flex: 0 1 auto; }
 [data-command-approval] [data-command-warning] {
-  padding: 8px 11px; border-radius: 7px; background: var(--state-warning-bg); color: var(--state-warning-fg); font-size: 1rem;
+  padding: 8px 11px; border-radius: 7px; background: var(--state-warning-bg); color: var(--state-warning-fg); font-size: var(--font-body);
 }
 .command-answers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .command-answers [data-approval-option] { width: auto; min-height: 36px; }
 .command-answers [data-approval-option]:nth-child(n+3), .command-answers textarea { width: 100%; }
 .command-answers [data-approval-option]:nth-child(-n+2) > :first-child, .command-answers kbd { display: none; }
 .command-more {
-  width: 100%; min-height: 30px; text-align: start; font-size: 1rem; font-weight: 500;
+  width: 100%; min-height: 30px; text-align: start; font-size: var(--font-body); font-weight: 500;
   color: var(--text-secondary); text-decoration: underline; text-underline-offset: 3px;
 }
 .command-more:hover { color: var(--text-primary); }
 /* Let the outer prompt dock scroll even on a short window with the rule editor open. */
 [data-command-approval]:has(.command-more[aria-expanded="true"], [data-rule-editor]) { max-height: none; overflow: visible; }
 .workbench-empty { padding: 36px 20px 20px; }
-/* With the getting-started steps opened the welcome screen can be taller than a short window:
-   it scrolls then, and starts at its top instead of losing it above the edge. */
-.workbench-empty:has([data-getting-started][data-open='true']) { overflow-y: auto; justify-content: safe center; }
+/* Centred while it fits; taller than its column (a short window, the getting-started steps open)
+   it scrolls and starts at its top instead of losing the mark above the edge. */
+.workbench-empty { justify-content: safe center; overflow: hidden auto; }
 .workbench-welcome-brand { display: flex; flex-direction: row; align-items: center; gap: 12px; }
 .workbench-welcome-brand .workbench-mark { width: 36px; height: 36px; }
-.workbench-welcome-brand h1 { color: var(--text-primary); font-family: var(--ide-font-prose); font-size: 2rem; font-weight: 600; letter-spacing: -.015em; }
-.workbench-welcome-hint { max-width: 420px; margin-top: 12px; text-align: center; line-height: 1.6; color: var(--text-secondary); font-size: 1.0769rem; }
+.workbench-welcome-brand h1 { color: var(--text-primary); font-family: var(--ide-font-prose); font-size: var(--font-hero); font-weight: 600; letter-spacing: -.015em; }
+.workbench-welcome-hint { max-width: 420px; margin-top: 12px; text-align: center; line-height: 1.6; color: var(--text-secondary); font-size: var(--font-title); }
 
 /* ---- Settings, in the Odak style (docs/desktop/design). The seven pages and the
    same rows; what changed is how they are drawn: the chrome grey around a white card
@@ -195,13 +197,13 @@
 .workbench-settings-column { width: 100%; max-width: 920px; margin-inline: auto; padding-inline: 32px; }
 .workbench-settings-scope { padding-block: 16px 0; }
 .workbench-settings-scope-group { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border-default); border-radius: 9px; background: var(--surface-sunken); }
-.workbench-settings-scope-group button { height: 28px; padding: 0 12px; border-radius: 7px; color: var(--text-secondary); font-size: 1rem; font-weight: 500; }
+.workbench-settings-scope-group button { height: 28px; padding: 0 12px; border-radius: 7px; color: var(--text-secondary); font-size: var(--font-body); font-weight: 500; }
 .workbench-settings-scope-group button:hover:not(:disabled):not([aria-pressed='true']) { color: var(--text-primary); }
 .workbench-settings-scope-group button[aria-pressed='true'] { background: var(--surface-raised); color: var(--text-primary); font-weight: 600; box-shadow: var(--shadow-sm); }
 .workbench-settings-content { padding-block: 24px 56px; }
 .workbench-setting-section { margin-bottom: 20px; border: 1px solid var(--border-default); border-radius: 12px; background: var(--surface-raised); }
 .workbench-setting-section-heading { padding: 16px 20px 0; margin-bottom: 2px; }
-.workbench-section-title { font-size: 1rem; line-height: 1.4; font-weight: 600; color: var(--text-secondary); }
+.workbench-section-title { font-size: var(--font-body); line-height: 1.4; font-weight: 600; color: var(--text-secondary); }
 .workbench-setting-section > p { padding: 0 20px; margin: 0 0 10px; color: var(--text-tertiary); line-height: 1.6; }
 .workbench-setting-section-body { padding: 0 20px; }
 .workbench-setting-row { padding-block: 14px; column-gap: 20px; row-gap: 8px; border-color: var(--border-subtle); }
@@ -209,21 +211,21 @@
 /* Each setting sits in its own frame (data-setting-id), so its row is always that
    frame's last child: draw the divider between frames instead. */
 .workbench-setting-entry:not(:last-child) > .workbench-setting-row { border-bottom: 1px solid var(--border-subtle); }
-.workbench-setting-crumb { display: block; padding-top: 12px; margin-bottom: -8px; color: var(--text-tertiary); font-size: 0.9231rem; }
+.workbench-setting-crumb { display: block; padding-top: 12px; margin-bottom: -8px; color: var(--text-tertiary); font-size: var(--font-label); }
 .workbench-setting-crumb:hover { color: var(--text-primary); text-decoration: underline; }
 .workbench-setting-row > div:first-child { min-width: 0; }
-.workbench-setting-row > div:first-child > p { font-size: 1rem; line-height: 1.5; margin-top: 2px; }
+.workbench-setting-row > div:first-child > p { font-size: var(--font-body); line-height: 1.5; margin-top: 2px; }
 .workbench-setting-control { max-width: 100%; }
 .workbench-setting-control input:not([type='checkbox']):not([type='range']), .workbench-setting-control textarea { max-width: 100%; }
-.workbench-setting-row label { font-weight: 500; font-size: 1.0769rem; }
+.workbench-setting-row label { font-weight: 500; font-size: var(--font-title); }
 /* Fields and drop-downs: a quiet inset on the white card, pine when focused. */
 .workbench-setting-row input:not([type='checkbox']):not([type='range']),
 .workbench-setting-row select,
 .workbench-setting-row textarea,
-.workbench-setting-control [aria-haspopup='listbox'] { background: var(--surface-base); border-color: var(--border-default); border-radius: 8px; }
+.workbench-setting-control [aria-haspopup='listbox'] { background: var(--surface-base); border-color: var(--border-control); border-radius: 8px; }
 .workbench-setting-row input:not([type='checkbox']):not([type='range']):focus-visible,
 .workbench-setting-row textarea:focus-visible,
-.workbench-setting-control [aria-haspopup='listbox']:hover { border-color: var(--border-strong); }
+.workbench-setting-control [aria-haspopup='listbox']:hover { border-color: var(--text-tertiary); }
 .workbench-settings input[type='search']:focus-visible,
 .workbench-setting-row input:not([type='checkbox']):not([type='range']):focus-visible,
 .workbench-setting-row textarea:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 1px; border-color: var(--border-focus); }
@@ -271,7 +273,7 @@
   .workbench-user-row { padding-inline-start: 12px; }
   .workbench-user-row > div { max-width: 96%; }
   .workbench-diff-actions { gap: 6px; padding: 10px; }
-  .workbench-diff-actions button { padding-inline: 8px; font-size: 0.9231rem; }
+  .workbench-diff-actions button { padding-inline: 8px; font-size: var(--font-label); }
 }
 @media (prefers-reduced-motion: reduce) {
   .workbench-settings *, .workbench-composer *, .workbench-session-header *, .workbench-shell-header * { scroll-behavior: auto; transition-duration: 0s; }
@@ -290,12 +292,12 @@ html.modern-technical [data-streamdown='code-block-body'] > code > span > span {
   color: var(--shiki-modern, var(--shiki-dark, inherit)) !important;
 }
 
-.workbench-diff-columns { display: flex; gap: 12px; padding: 9px 16px; background: var(--surface-sunken); border-bottom: 1px solid var(--border-default); color: var(--text-tertiary); font-size: 0.8462rem; }
+.workbench-diff-columns { display: flex; gap: 12px; padding: 9px 16px; background: var(--surface-sunken); border-bottom: 1px solid var(--border-default); color: var(--text-tertiary); font-size: var(--font-caption); }
 .workbench-diff-columns > span:last-child { color: var(--text-secondary); }
 .workbench-diff-columns.workbench-diff-split { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
 .workbench-diff-columns.workbench-diff-split > span:last-child { border-inline-start: 1px solid var(--border-default); padding-inline-start: 16px; }
 
-.modern-technical .workbench-mcp-status { padding: 4px 8px; border-radius: 4px; font-size: 0.8462rem; border: 1px solid var(--border-default); }
+.modern-technical .workbench-mcp-status { padding: 4px 8px; border-radius: 4px; font-size: var(--font-caption); border: 1px solid var(--border-default); }
 .modern-technical .workbench-mcp-status[data-status='connected'] { color: var(--state-success-fg); background: var(--state-success-bg); border-color: var(--state-success-border); }
 .modern-technical .workbench-mcp-status[data-status='failed'] { color: var(--state-error-fg); background: var(--state-error-bg); border-color: var(--state-error-border); }
 .modern-technical .workbench-mcp-status[data-status='needs-auth'] { color: var(--state-warning-fg); background: var(--state-warning-bg); border-color: var(--state-warning-border); }

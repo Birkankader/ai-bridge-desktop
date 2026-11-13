@@ -52,7 +52,7 @@ export function NativeSystemPromptRow() {
         spellCheck={false}
         value={draft}
         disabled={!data || saving}
-        className="w-full resize-y rounded border border-border-default bg-surface-overlay px-3 py-1.5 font-mono text-xs"
+        className="w-full resize-y rounded border border-border-control bg-surface-overlay px-3 py-1.5 font-mono text-xs"
         onChange={event => setDraft(event.target.value)}
         onBlur={commit}
       />

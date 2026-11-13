@@ -158,11 +158,11 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
       aria-labelledby={titleId}
       className="flex max-h-[22rem] w-full min-w-0 flex-col gap-1 overflow-y-auto rounded-lg border border-border-subtle bg-surface-raised py-1.5 shadow-lg"
     >
-      <div id={titleId} className="px-3 py-1.5 text-[0.8461rem] text-text-tertiary">
+      <div id={titleId} className="px-3 py-1.5 text-caption text-text-tertiary">
         {t('native.modelPickerTitle')}
       </div>
       {missing && (
-        <p role="status" className="mx-3 mb-1 rounded border border-state-warning-border bg-state-warning-bg px-2 py-1 text-[0.8rem] text-state-warning-fg">
+        <p role="status" className="mx-3 mb-1 rounded border border-state-warning-border bg-state-warning-bg px-2 py-1 text-2xs text-state-warning-fg">
           {t('native.modelPickerMissing')}
         </p>
       )}
@@ -177,35 +177,35 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
           }`}
         >
           <div className="min-w-0 flex-1">
-            <div className="text-[0.9rem] font-medium text-text-primary">{candidate.name}</div>
-            <div className="truncate text-[0.8rem] text-text-tertiary" dir="ltr">{candidate.model || candidate.endpoint}</div>
+            <div className="text-label font-medium text-text-primary">{candidate.name}</div>
+            <div className="truncate text-2xs text-text-tertiary" dir="ltr">{candidate.model || candidate.endpoint}</div>
           </div>
           {candidate.id === profileId && <CheckIcon className="mt-0.5 h-4 w-4 flex-shrink-0 text-text-secondary" />}
         </button>
       ))}
       {switching && profile && (
-        <p role="status" className="mx-3 my-1 rounded border border-border-subtle bg-surface-hover px-2 py-1 text-[0.8rem] text-text-secondary">
+        <p role="status" className="mx-3 my-1 rounded border border-border-subtle bg-surface-hover px-2 py-1 text-2xs text-text-secondary">
           {t('native.modelPickerProviderSwitch', { profile: profile.name, protocol: t(`native.protocols.${profile.protocol}`, { ns: 'settings' }) })}
         </p>
       )}
       <div className="mx-1 my-1 border-t border-border-subtle" />
       <div className="flex items-center justify-between px-3 py-1">
-        <span className="text-[0.8461rem] text-text-tertiary">{t('native.modelPickerModels')}</span>
+        <span className="text-caption text-text-tertiary">{t('native.modelPickerModels')}</span>
         <button
           type="button"
           disabled={!profileId || listing}
           onClick={() => void list(true)}
-          className={`inline-flex items-center gap-1 rounded border border-border-default px-2 py-0.5 text-[0.8rem] disabled:opacity-45 ${FOCUS}`}
+          className={`inline-flex items-center gap-1 rounded border border-border-default px-2 py-0.5 text-2xs disabled:opacity-45 ${FOCUS}`}
         >
           <ArrowPathIcon className={`h-3.5 w-3.5 ${listing ? 'animate-spin' : ''}`} aria-hidden="true" />
           {listing ? t('native.modelPickerRefreshing') : t('native.modelPickerRefresh')}
         </button>
       </div>
       {listError && (
-        <p role="alert" className="mx-3 mb-1 text-[0.8rem] text-state-error-fg">{listError}</p>
+        <p role="alert" className="mx-3 mb-1 text-2xs text-state-error-fg">{listError}</p>
       )}
       {!listError && !listing && listed.length === 0 && (
-        <p className="mx-3 mb-1 text-[0.8rem] text-text-tertiary">{t('native.modelPickerEmpty')}</p>
+        <p className="mx-3 mb-1 text-2xs text-text-tertiary">{t('native.modelPickerEmpty')}</p>
       )}
       {listed.map(model => (
         <button
@@ -213,7 +213,7 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
           type="button"
           disabled={busy}
           onClick={() => void apply(model)}
-          className={`mx-1 flex items-center gap-2 rounded-md px-2.5 py-1.5 text-start text-[0.9rem] hover:bg-surface-hover disabled:opacity-45 ${FOCUS}`}
+          className={`mx-1 flex items-center gap-2 rounded-md px-2.5 py-1.5 text-start text-label hover:bg-surface-hover disabled:opacity-45 ${FOCUS}`}
         >
           <span className="min-w-0 flex-1 truncate" dir="ltr">{model}</span>
           {model === nativeModel?.model && profileId === currentProfileId && (
@@ -226,20 +226,20 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
         className="mx-3 my-1 flex items-end gap-2"
         onSubmit={event => { event.preventDefault(); void apply(typed); }}
       >
-        <label className="min-w-0 flex-1 text-[0.8rem] text-text-tertiary">
+        <label className="min-w-0 flex-1 text-2xs text-text-tertiary">
           {t('native.modelPickerTyped')}
           <input
             type="text"
             value={typed}
             dir="ltr"
             onChange={event => setTyped(event.target.value)}
-            className={`mt-0.5 w-full rounded border border-border-default bg-surface-overlay px-2 py-1 text-[0.9rem] text-text-primary ${FOCUS}`}
+            className={`mt-0.5 w-full rounded border border-border-control bg-surface-overlay px-2 py-1 text-label text-text-primary ${FOCUS}`}
           />
         </label>
         <button
           type="submit"
           disabled={busy || !typed.trim()}
-          className={`rounded border border-border-default px-2 py-1 text-[0.8rem] disabled:opacity-45 ${FOCUS}`}
+          className={`rounded border border-border-default px-2 py-1 text-2xs disabled:opacity-45 ${FOCUS}`}
         >
           {t('native.modelPickerUse')}
         </button>
@@ -248,7 +248,7 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
         <>
           <div className="mx-1 mt-1 border-t border-border-subtle" />
           <div role="group" aria-label={t('native.reasoningEffort', { ns: 'settings' })} className="px-3 py-1">
-            <div className="text-[0.8461rem] text-text-tertiary">{t('native.reasoningEffort', { ns: 'settings' })}</div>
+            <div className="text-caption text-text-tertiary">{t('native.reasoningEffort', { ns: 'settings' })}</div>
             <div className="mt-1 flex flex-wrap gap-1">
               {EFFORTS.map(effort => (
                 <button
@@ -257,7 +257,7 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
                   aria-pressed={(profile.reasoningEffort ?? 'default') === effort}
                   disabled={savingEffort}
                   onClick={() => void chooseEffort(effort)}
-                  className={`rounded border border-border-default px-2 py-0.5 text-[0.8rem] disabled:opacity-45 ${FOCUS} ${
+                  className={`rounded border border-border-default px-2 py-0.5 text-2xs disabled:opacity-45 ${FOCUS} ${
                     (profile.reasoningEffort ?? 'default') === effort ? 'bg-surface-hover text-text-primary' : 'text-text-secondary hover:bg-surface-hover'
                   }`}
                 >
@@ -265,13 +265,13 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
                 </button>
               ))}
             </div>
-            <p className="mt-1 text-[0.8rem] text-text-tertiary">{t('native.modelPickerEffortHint')}</p>
+            <p className="mt-1 text-2xs text-text-tertiary">{t('native.modelPickerEffortHint')}</p>
           </div>
         </>
       )}
-      {error && <p role="alert" className="mx-3 mb-1 text-[0.8rem] text-state-error-fg">{error}</p>}
+      {error && <p role="alert" className="mx-3 mb-1 text-2xs text-state-error-fg">{error}</p>}
       <div className="flex justify-end px-3 py-1">
-        <button type="button" onClick={onClose} className={`rounded border border-border-default px-2 py-0.5 text-[0.8rem] ${FOCUS}`}>
+        <button type="button" onClick={onClose} className={`rounded border border-border-default px-2 py-0.5 text-2xs ${FOCUS}`}>
           {t('native.modelPickerClose')}
         </button>
       </div>

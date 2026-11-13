@@ -93,7 +93,7 @@ export function AttachMenu(props: Props) {
             {t('chatInput.attachMenu.image')}
           </button>
           {!imagesEnabled && (
-            <p className="px-3 py-1 text-[0.8462rem] leading-snug text-text-tertiary">{t('native.imagesUnavailable')}</p>
+            <p className="px-3 py-1 text-caption leading-snug text-text-tertiary">{t('native.imagesUnavailable')}</p>
           )}
           {!isRemotePage() && <button onClick={handleAttachFiles} className="w-full px-3 py-1.5 text-start text-xs text-text-secondary hover:bg-surface-hover flex items-center gap-2">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

@@ -50,7 +50,7 @@ export const ContextUsageCard: React.FC<Props> = (props: Props) => {
   return (
     <div className="my-2">
       <header className="flex items-center justify-between gap-3 px-4 py-2">
-        <h3 className="text-[0.9375rem] font-semibold text-text-primary">
+        <h3 className="text-label font-semibold text-text-primary">
           {t('contextUsage.heading')}
         </h3>
         <ContextViewToggle
@@ -66,7 +66,7 @@ export const ContextUsageCard: React.FC<Props> = (props: Props) => {
           <StreamingMessage
             content={rawMarkdown}
             isStreaming={false}
-            className="text-text-primary text-[0.9375rem] leading-relaxed"
+            className="text-text-primary text-label leading-relaxed"
           />
         </div>
       ) : (

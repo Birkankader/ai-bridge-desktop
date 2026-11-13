@@ -200,6 +200,25 @@ a {
    (theme/__tests__/odakContrast.css.test.ts keeps it so). Light is the default
    and the `.dark` block below carries the same roles. */
 :root {
+  /* Type scale. Every font size of the interface is one of these steps
+     (`text-<step>` in Tailwind, `var(--font-<step>)` in CSS), never a number of
+     its own. They are rem, so Settings › Appearance › Font size (the root size,
+     13px by default) moves all of them; a px size would stay behind. The px
+     values are those at the 13px default. `src/theme/__tests__/typeScale.css.test.ts`
+     and the ESLint rule in eslint.config.mjs refuse a size outside the scale. */
+  --font-3xs: 0.6923rem;        /*  9px  glyphs and counter badges only */
+  --font-2xs: 0.7692rem;        /* 10px */
+  --font-caption: 0.8462rem;    /* 11px  metadata, chips, hints */
+  --font-label: 0.9231rem;      /* 12px  secondary text, labels */
+  --font-body-sm: 0.9615rem;    /* 12.5px */
+  --font-body: 1rem;            /* 13px  the interface's body text */
+  --font-title: 1.0769rem;      /* 14px */
+  --font-heading: 1.1538rem;    /* 15px */
+  --font-heading-lg: 1.2308rem; /* 16px */
+  --font-display: 1.3846rem;    /* 18px */
+  --font-display-lg: 1.6923rem; /* 22px */
+  --font-hero: 2.85rem;         /* 37px  the app's name on the welcome screen */
+
   /* Tell the UA to paint its built-in widgets (scrollbars, form controls,
      spellcheck underlines) with the light palette. Without this the browser
      defaults to light regardless of our tokens — harmless on macOS overlay
@@ -232,7 +251,8 @@ a {
   /* Text */
   --text-primary-rgb:   27 36 48;
   --text-primary:       rgb(var(--text-primary-rgb));
-  --text-secondary-rgb: 85 96 112;
+  /* Darker than the board's --muted (85 96 112): help text under a setting is read, not skimmed. */
+  --text-secondary-rgb: 70 80 95;
   --text-secondary:     rgb(var(--text-secondary-rgb));
   --text-tertiary-rgb:  92 102 117;
   --text-tertiary:      rgb(var(--text-tertiary-rgb));
@@ -252,6 +272,10 @@ a {
   --border-default:     rgb(var(--border-default-rgb));
   --border-strong-rgb:  205 212 220;
   --border-strong:      rgb(var(--border-strong-rgb));
+  /* The edge of a field to type in or pick from: 3:1 on the page and on a card (WCAG 1.4.11), where
+     --border-default only separates. */
+  --border-control-rgb: 133 143 156;
+  --border-control:     rgb(var(--border-control-rgb));
   --border-focus-rgb:   31 107 87;
   --border-focus:       rgb(var(--border-focus-rgb));
   --border-divider-rgb: 226 231 236;
@@ -447,6 +471,8 @@ a {
   --border-default:     rgb(var(--border-default-rgb));
   --border-strong-rgb:  62 73 88;
   --border-strong:      rgb(var(--border-strong-rgb));
+  --border-control-rgb: 92 104 120;
+  --border-control:     rgb(var(--border-control-rgb));
   --border-focus-rgb:   94 190 160;
   --border-focus:       rgb(var(--border-focus-rgb));
   --border-divider-rgb: 32 40 50;
@@ -662,7 +688,7 @@ body {
 .diff-viewer .diff-code {
   white-space: pre;
   font-family: var(--ide-font-code);
-  font-size: 0.875rem;
+  font-size: var(--font-caption);
 }
 
 /* Per-hunk approval inside the permission prompt (#109). Reuses the diff

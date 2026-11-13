@@ -33,7 +33,7 @@ export function SettingsNavigation({ current }: { current: SettingsCategory }) {
       <button
         type="button"
         onClick={close}
-        className="flex h-[36px] shrink-0 items-center gap-2.5 rounded-[8px] px-2.5 text-start text-[1.0769rem] font-semibold text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+        className="flex h-[36px] shrink-0 items-center gap-2.5 rounded-[8px] px-2.5 text-start text-title font-semibold text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
       >
         <ArrowLeftIcon className="h-4 w-4 shrink-0 rtl:-scale-x-100" aria-hidden />
         {t('layout.backToChat')}
@@ -58,7 +58,7 @@ export function SettingsNavigation({ current }: { current: SettingsCategory }) {
                     if (!isActive) navigate(category.route);
                   }}
                   className={[
-                    'flex h-[32px] w-full items-center gap-2.5 rounded-[8px] px-2.5 text-start text-[1.0769rem] transition-colors',
+                    'flex h-[32px] w-full items-center gap-2.5 rounded-[8px] px-2.5 text-start text-title transition-colors',
                     'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus',
                     isActive
                       ? 'bg-surface-pressed font-semibold text-text-primary'

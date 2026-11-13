@@ -76,7 +76,7 @@ export function TeamSteps({ template, agents, teams }: {
 
   return (
     <section data-team-steps aria-labelledby="team-steps-heading" className="space-y-3">
-      <h2 id="team-steps-heading" className="m-0 text-[1.0769rem] font-semibold text-text-primary">{t('editor.steps')}</h2>
+      <h2 id="team-steps-heading" className="m-0 text-title font-semibold text-text-primary">{t('editor.steps')}</h2>
       {draft === null ? (
         <div className="space-y-2">
           <p className="m-0 text-sm text-text-primary">{t('editor.noSteps')}</p>

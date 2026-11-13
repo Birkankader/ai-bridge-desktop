@@ -10,7 +10,7 @@ import { resources } from './allCatalogs';
  * still reads as if there were an editor selection.
  */
 
-const LOCALES = ['ar', 'de', 'en', 'es', 'fa', 'fr', 'pt', 'ru', 'tr'];
+const LOCALES = ['en', 'tr'];
 
 function read(locale: string, namespace: string, path: string[]): unknown {
   return path.reduce<unknown>(
@@ -20,7 +20,7 @@ function read(locale: string, namespace: string, path: string[]): unknown {
 }
 
 describe('wording that used to name the editor', () => {
-  it('knows the nine locales', () => {
+  it('knows the two locales', () => {
     expect(Object.keys(resources).sort()).toEqual(LOCALES);
   });
 
@@ -30,8 +30,7 @@ describe('wording that used to name the editor', () => {
     // The fallback the mode tag and the mode menu use when a catalog has no entry.
     // It names no agent: the catalog's sentence names the one running the chat.
     expect(INPUT_MODES.auto_edit.description).toBe('Makes file edits without asking for approval');
-    // Turkish is translated, like the neighbouring modes; the others keep the English text those
-    // locales already use for the mode names and descriptions.
+    // Turkish is translated, like the neighbouring modes.
     expect(read('tr', 'aibridge', ['modes', 'auto_edit', 'description'])).toBe(
       '{{agent}} dosya düzenlemelerini onayınızı istemeden yapar.',
     );
@@ -58,7 +57,7 @@ describe('wording that used to name the editor', () => {
       }
       // The old label of each locale, which named an editor context, is gone.
       expect(read(locale, 'settings', ['general', 'respectGitignore', 'label']), locale).not.toMatch(
-        /editor context|Editor-Kontext|contexto del editor|contexte de l'éditeur|contexto do editor|контекста редактора|Editör bağlamında|زمینه ویرایشگر|سياق المحرر/,
+        /editor context|Editör bağlamında/,
       );
     }
   });

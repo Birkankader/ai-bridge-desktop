@@ -151,7 +151,7 @@ export function PromptMenu() {
                   <span className="block">{argument.name}{argument.required ? ` · ${t('mcpPrompts.required')}` : ''}</span>
                   {argument.description && <span className="block text-text-tertiary">{argument.description}</span>}
                   <input
-                    className="mt-1 w-full rounded border border-border-default bg-surface-base px-2 py-1 text-sm"
+                    className="mt-1 w-full rounded border border-border-control bg-surface-base px-2 py-1 text-sm"
                     value={args[argument.name] ?? ''}
                     onChange={event => setArgs(current => ({ ...current, [argument.name]: event.target.value }))}
                   />

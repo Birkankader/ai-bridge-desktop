@@ -61,7 +61,7 @@ function LineComment({ onPost, onCancel }: { onPost: (text: string) => Promise<v
   return (
     <div className="board-line-comment space-y-2">
       <textarea autoFocus value={text} onChange={event => setText(event.target.value)} rows={3} aria-label={t('review.commentBox')} className={`${FIELD} !bg-surface-raised`} />
-      {error && <p role="alert" className="text-[0.9231rem] text-state-error-fg">{error}</p>}
+      {error && <p role="alert" className="text-label text-state-error-fg">{error}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onCancel} className={BTN_QUIET}>{t('cancel')}</button>
         <button type="button" onClick={() => void post()} disabled={!text.trim() || busy} className={BTN_PRIMARY}>{t('review.post')}</button>
@@ -85,7 +85,7 @@ export function DiffView({ diff, onComment }: { diff: BitbucketDiff; onComment: 
 
   return (
     <div className="space-y-3 [container-type:inline-size]">
-      {diff.truncated && <p className="board-note px-3 py-2 text-[0.9231rem]" data-tone="caution">{t('review.truncated')}</p>}
+      {diff.truncated && <p className="board-note px-3 py-2 text-label" data-tone="caution">{t('review.truncated')}</p>}
       {diff.diffs.map((file, fileIndex) => {
         const path = diffPath(file);
         const [folders, name] = splitPath(path);
@@ -109,7 +109,7 @@ export function DiffView({ diff, onComment }: { diff: BitbucketDiff; onComment: 
                 {counts.removed > 0 && <span className="board-diff-remove">−{counts.removed}</span>}
               </span>
             </button>
-            {!folded && file.binary && <p className="px-3 py-2 font-sans text-[0.9231rem] text-text-tertiary">{t('review.binary')}</p>}
+            {!folded && file.binary && <p className="px-3 py-2 font-sans text-label text-text-tertiary">{t('review.binary')}</p>}
             {!folded && (file.hunks ?? []).map((hunk, hunkIndex) => (
               <div key={hunkIndex} className="board-hunk">
                 <div className="board-hunk__head" dir="ltr">@@ -{hunk.sourceLine},{hunk.sourceSpan} +{hunk.destinationLine},{hunk.destinationSpan} @@</div>
@@ -145,7 +145,7 @@ export function DiffView({ diff, onComment }: { diff: BitbucketDiff; onComment: 
                 }))}
               </div>
             ))}
-            {!folded && file.truncated && <p className="border-t border-border-subtle px-3 py-1.5 font-sans text-[0.9231rem] text-state-warning-fg">{t('review.fileTruncated')}</p>}
+            {!folded && file.truncated && <p className="border-t border-border-subtle px-3 py-1.5 font-sans text-label text-state-warning-fg">{t('review.fileTruncated')}</p>}
           </section>
         );
       })}

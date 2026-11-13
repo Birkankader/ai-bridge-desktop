@@ -238,7 +238,7 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
           the whole directory and the timeout in milliseconds stay under
           "Technical details". */}
       <pre data-command-text dir="ltr" className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-lg p-3 font-mono"><VisibleText text={command} /></pre>
-      <p className="m-0 break-words text-[0.9615rem] leading-normal text-text-secondary" dir="auto">
+      <p className="m-0 break-words text-body-sm leading-normal text-text-secondary" dir="auto">
         {[shellName(String(proposal.shell ?? ''), t), where, timeout].filter(Boolean).join(' · ')}
       </p>
       {proposal.keepsRunning === true && <p className="text-state-warning-fg">{t('processes.keepsRunning')}</p>}

@@ -67,7 +67,7 @@ export function StepGroup({ summary, entryId, children }: Props) {
             event.preventDefault();
             setChoice(!open);
           }}
-          className="flex min-h-[34px] cursor-pointer list-none items-center gap-2.5 px-3 text-start text-[1.0385rem] text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus [&::-webkit-details-marker]:hidden"
+          className="flex min-h-[34px] cursor-pointer list-none items-center gap-2.5 px-3 text-start text-title text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus [&::-webkit-details-marker]:hidden"
         >
           <ChevronRightIcon
             aria-hidden="true"
@@ -76,7 +76,7 @@ export function StepGroup({ summary, entryId, children }: Props) {
           <span className="min-w-0 truncate">{title}</span>
           {summary.status !== 'completed' && (
             <span className={cn(
-              'shrink-0 text-[0.9615rem]',
+              'shrink-0 text-body-sm',
               unhappy ? 'font-medium text-state-error-fg' : 'text-text-secondary',
             )}>
               {summary.status === 'failed'
@@ -84,7 +84,7 @@ export function StepGroup({ summary, entryId, children }: Props) {
                 : t(`stepGroup.status.${summary.status}`)}
             </span>
           )}
-          <span className="ms-auto shrink-0 ps-3 text-[0.9615rem] tabular-nums text-text-secondary">
+          <span className="ms-auto shrink-0 ps-3 text-body-sm tabular-nums text-text-secondary">
             {t('entry.steps', { count: summary.count })}
           </span>
         </summary>

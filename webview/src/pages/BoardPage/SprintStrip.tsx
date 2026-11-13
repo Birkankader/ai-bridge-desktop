@@ -67,7 +67,7 @@ export function SprintStrip({ answer, loading, found, sprintId, picking, onPick 
   if (answer.source === 'board') {
     return (
       <section aria-label={t('sprint.label')} className="board-sprint mx-4 mb-2.5 flex flex-wrap items-center gap-x-4 gap-y-1" data-sprint-strip="none">
-        <p className="min-w-0 flex-1 basis-[280px] text-[12px] leading-snug text-text-secondary">{t('sprint.none')}</p>
+        <p className="min-w-0 flex-1 basis-[280px] text-label leading-snug text-text-secondary">{t('sprint.none')}</p>
         <span className="board-sprint__fact">{found}</span>
       </section>
     );
@@ -94,15 +94,15 @@ export function SprintStrip({ answer, loading, found, sprintId, picking, onPick 
             onChange={value => { if (value !== picked && value !== '') onPick(Number(value)); }}
             disabled={picking}
             ariaLabel={t('sprint.pick')}
-            className="board-sprint__pick min-w-0 text-[13px] font-semibold text-text-primary"
+            className="board-sprint__pick min-w-0 text-body font-semibold text-text-primary"
           />
         ) : (
-          <h2 className="min-w-0 truncate text-[13px] font-semibold text-text-primary" title={name}>{name}</h2>
+          <h2 className="min-w-0 truncate text-body font-semibold text-text-primary" title={name}>{name}</h2>
         )}
       </div>
       {goal && (
-        <p className="flex min-w-0 flex-1 basis-[220px] items-baseline gap-1.5 text-[13px] text-text-secondary">
-          <span className="shrink-0 text-[11px] text-text-tertiary">{t('sprint.goal')}</span>
+        <p className="flex min-w-0 flex-1 basis-[220px] items-baseline gap-1.5 text-body text-text-secondary">
+          <span className="shrink-0 text-caption text-text-tertiary">{t('sprint.goal')}</span>
           <span className="min-w-0 truncate" title={goal}>{goal}</span>
         </p>
       )}

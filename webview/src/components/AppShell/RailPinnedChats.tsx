@@ -59,7 +59,7 @@ export function RailPinnedChats({ marks, query, shows, currentSessionId, statusO
 
   return (
     <section aria-label={t('rail.pinned')} data-rail-pinned-group className="shrink-0">
-      <h2 className="mt-2 flex h-[32px] items-center ps-2.5 text-[0.923rem] font-medium text-text-tertiary">{t('rail.pinned')}</h2>
+      <h2 className="mt-2 flex h-[32px] items-center ps-2.5 text-label font-medium text-text-tertiary">{t('rail.pinned')}</h2>
       <ul className="flex flex-col gap-0.5">
         {rows.map(({ id, place }) => {
           const status = statusOf(id);
@@ -72,7 +72,7 @@ export function RailPinnedChats({ marks, query, shows, currentSessionId, statusO
                 aria-current={current ? 'page' : undefined}
                 title={place.workingDir}
                 onClick={() => open(id, place)}
-                className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-[8px] px-2.5 text-start text-[1rem] text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
+                className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-[8px] px-2.5 text-start text-body text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
               >
                 {status
                   ? <span aria-hidden="true" className={`h-[8px] w-[8px] shrink-0 rounded-full ${RAIL_STATUS_DOT[status]}`} />
@@ -82,7 +82,7 @@ export function RailPinnedChats({ marks, query, shows, currentSessionId, statusO
                     </svg>
                   )}
                 <span className="min-w-0 flex-1 truncate">{place.title || id}</span>
-                <span className="max-w-[40%] shrink-0 truncate text-[0.846rem] text-text-tertiary">{folderName(place.workingDir)}</span>
+                <span className="max-w-[40%] shrink-0 truncate text-caption text-text-tertiary">{folderName(place.workingDir)}</span>
               </button>
               <button
                 type="button"

@@ -19,7 +19,7 @@ import { NativeToolCard } from './NativeToolCard';
 import { SWITCH_MODEL_EVENT } from '@/pages/ChatPage/ModelSwitchOverlay';
 
 /** Claude's prose: the reading face, at the brief's 15px. */
-const PROSE_CLASS = 'streaming-message--prose text-text-primary text-[1.1538rem]';
+const PROSE_CLASS = 'streaming-message--prose text-text-primary text-heading';
 
 interface AssistantMessageRendererProps {
   message: LoadedMessageDto;
@@ -46,12 +46,12 @@ export const AssistantMessageRenderer: React.FC<AssistantMessageRendererProps> =
   // choosing another model or profile. There is no automatic provider fallback.
   if (message.runtimeId === 'native' && message.uuid?.startsWith('native-error:')) {
     return (
-      <div className="my-3 flex flex-wrap items-start gap-x-3 gap-y-2 rounded-lg border border-border-default/50 bg-surface-hover px-4 py-3 text-[0.9231rem] text-text-secondary">
+      <div className="my-3 flex flex-wrap items-start gap-x-3 gap-y-2 rounded-lg border border-border-default/50 bg-surface-hover px-4 py-3 text-label text-text-secondary">
         <p className="min-w-0 flex-1 basis-64 whitespace-pre-wrap break-words">{typeof content === 'string' ? content : ''}</p>
         <button
           type="button"
           onClick={() => window.dispatchEvent(new CustomEvent(SWITCH_MODEL_EVENT))}
-          className="shrink-0 rounded border border-border-default px-2 py-1 text-[0.8rem] text-text-primary hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+          className="shrink-0 rounded border border-border-default px-2 py-1 text-2xs text-text-primary hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
         >
           {t('native.switchModelAction')}
         </button>
@@ -116,7 +116,7 @@ export const AssistantMessageRenderer: React.FC<AssistantMessageRendererProps> =
                               isStreaming={message.isStreaming ?? false}
                               estimatedTokens={thinkingBlock.estimatedTokens}
                               durationMillis={thinkingBlock.durationMillis}
-                              className="text-text-primary text-[1rem] leading-relaxed"
+                              className="text-text-primary text-body leading-relaxed"
                               message={message}
                           />
                       );

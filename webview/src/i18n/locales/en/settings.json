@@ -1,4 +1,9 @@
 {
+  "entryError": {
+    "title": "This setting could not be shown.",
+    "explanation": "The other settings on this page still work.",
+    "retry": "Try again"
+  },
   "plugins": {
     "title": "Plugins",
     "description": "Folders of commands, skills, agents, hooks and MCP servers; each stays off until you enable its exact contents here.",
@@ -405,9 +410,6 @@
     "uiLanguage": {
       "label": "Interface language",
       "description": "The language of the app itself, menus and settings included. Separate from the response language."
-    },
-    "uiDirection": {
-      "label": "Enable RTL (right to left)"
     },
     "useCtrlEnterToSend": {
       "label": "Use {{modifier}}+Enter to send",

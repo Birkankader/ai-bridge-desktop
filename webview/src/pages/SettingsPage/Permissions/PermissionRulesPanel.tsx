@@ -165,7 +165,7 @@ export function PermissionRulesPanel() {
             onChange={(event) => setDenyDraft(event.target.value)}
             aria-label={t('permissionRules.denyPlaceholder')}
             placeholder={t('permissionRules.denyPlaceholder')}
-            className="min-w-0 flex-1 basis-48 rounded-md border border-border-default bg-transparent px-3 py-1.5 font-mono text-sm text-text-primary focus:border-border-focus focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+            className="min-w-0 flex-1 basis-48 rounded-md border border-border-control bg-transparent px-3 py-1.5 font-mono text-sm text-text-primary focus:border-border-focus focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
           />
           <button
             type="submit"

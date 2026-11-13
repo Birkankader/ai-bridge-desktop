@@ -382,7 +382,7 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
       <div className="flex items-start gap-3">
         <AgentMark name={form.name.trim() || detail?.name || NEW_AGENT_NAME} color={form.color} icon={form.icon} size="md" className="mt-0.5" />
         <div className="min-w-0 flex-1">
-          <h2 title={detail?.name} className="m-0 truncate text-start text-[1.0769rem] font-semibold text-text-primary">
+          <h2 title={detail?.name} className="m-0 truncate text-start text-title font-semibold text-text-primary">
             {detail ? <span dir="ltr" className="font-mono">{detail.name}</span> : t('agents.editor.newTitle')}
           </h2>
           <p className="m-0 mt-0.5 text-xs text-text-tertiary">
@@ -444,7 +444,7 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
             spellCheck={false}
             aria-describedby={describe(`${ids}-raw-hint`, fieldErrors.raw && `${ids}-raw-error`)}
             onChange={(event) => { setRaw(event.target.value); setNote(''); }}
-            className={`${field} resize-y font-mono text-[0.8846rem]`}
+            className={`${field} resize-y font-mono text-caption`}
           />
           <div className="flex flex-wrap justify-between gap-2">
             <p id={`${ids}-raw-hint`} className={fieldHint}>{t('agents.editor.rawHint')}</p>
@@ -513,7 +513,7 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
               readOnly={!editable}
               aria-describedby={describe(`${ids}-instructions-hint`, fieldErrors.instructions && `${ids}-instructions-error`)}
               onChange={(event) => update({ instructions: event.target.value })}
-              className={`${field} mt-1 resize-y font-mono text-[0.8846rem]`}
+              className={`${field} mt-1 resize-y font-mono text-caption`}
             />
             <div className="flex flex-wrap justify-between gap-2">
               <p id={`${ids}-instructions-hint`} className={fieldHint}>{t('agents.editor.instructionsHint')}</p>

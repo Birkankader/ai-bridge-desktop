@@ -225,7 +225,7 @@ export function IssuesBoard() {
         />
       )}
       {loading && <LoadingStatus text={t('loading')} />}
-      {workNotice && <p className="mx-4 mb-2.5 text-[0.9231rem] text-state-warning-fg">{workNotice}</p>}
+      {workNotice && <p className="mx-4 mb-2.5 text-label text-state-warning-fg">{workNotice}</p>}
       <WorklogDrafts />
       {(issues.error || configuration.error) && (
         <p role="alert" className="board-note mx-4 mb-2.5 px-3 py-2 text-base" data-tone="blocked">
@@ -260,8 +260,8 @@ export function IssuesBoard() {
             >
               <header className="board-column__head flex h-[38px] shrink-0 items-center gap-2 px-3.5" title={column.id === OTHER_COLUMN ? t('columns.otherHint') : undefined}>
                 <span className="board-column__dot shrink-0" data-category={column.category ?? categoryOf(cards)} aria-hidden="true" />
-                <h2 className="min-w-0 truncate text-[13px] font-semibold text-text-primary">{columnName(column)}</h2>
-                {!loading && <span className="board-column__count shrink-0 text-[12px]">{cards.length}</span>}
+                <h2 className="min-w-0 truncate text-body font-semibold text-text-primary">{columnName(column)}</h2>
+                {!loading && <span className="board-column__count shrink-0 text-label">{cards.length}</span>}
               </header>
               <div className="board-column__body min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
                 {loading && <LaneSkeleton lane={lane} />}

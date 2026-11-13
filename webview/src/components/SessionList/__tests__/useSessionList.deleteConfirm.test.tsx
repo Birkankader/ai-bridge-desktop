@@ -72,7 +72,7 @@ describe('useSessionList — delete confirmation text', () => {
   });
 
   it('follows the interface language', async () => {
-    await act(() => i18n.changeLanguage('de'));
+    await act(() => i18n.changeLanguage('tr'));
     const { result } = renderHook(() => useSessionList());
 
     await act(() => result.current.handleDeleteSession('s1'));

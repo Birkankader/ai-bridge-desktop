@@ -19,6 +19,12 @@
   "errorBoundary": {
     "somethingWentWrong": "Bir sorun oluştu.",
     "retry": "Yeniden dene",
+    "reload": "Pencereyi yeniden yükle",
+    "windowExplanation": "Bu pencere kendini toparlayamadığı bir hatayla karşılaştı. Yeniden yüklemek çoğu zaman yeter; sohbetleriniz ve ayarlarınız korunur.",
+    "pageFailed": "Bu sayfa gösterilemedi.",
+    "pageExplanation": "Uygulamanın geri kalanı etkilenmedi. Yeniden deneyin ya da ayrıntıları bir hata bildirimine kopyalayın.",
+    "copyDetails": "Ayrıntıları kopyala",
+    "copied": "Kopyalandı",
     "messageFailed": "Bu mesaj gösterilemedi. Sohbetin geri kalanı etkilenmedi."
   },
   "effortSlider": {

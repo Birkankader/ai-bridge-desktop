@@ -57,8 +57,8 @@ export function ToolRenderFailure({toolUse, toolResult, status, retry}: {
     return (
         <ToolWrapper>
             <ToolHeader name={toolUse.name} description={t(`renderFailure.status.${status}`)} />
-            <p role="status" className="mt-1 text-[0.8461rem] text-text-secondary">{t('renderFailure.message')}</p>
-            <div className="mt-2 flex flex-wrap gap-1 text-[0.8461rem]">
+            <p role="status" className="mt-1 text-caption text-text-secondary">{t('renderFailure.message')}</p>
+            <div className="mt-2 flex flex-wrap gap-1 text-caption">
                 <button type="button" className={actionClass} onClick={retry}>{t('renderFailure.retry')}</button>
                 {toolResult && <>
                     <button type="button" className={actionClass} aria-expanded={expanded} aria-controls={outputId}
@@ -68,16 +68,16 @@ export function ToolRenderFailure({toolUse, toolResult, status, retry}: {
                     <button type="button" className={actionClass} onClick={() => void copy()}>{t('renderFailure.copyRaw')}</button>
                 </>}
             </div>
-            {copyState !== 'idle' && <p role="status" className="mt-1 text-[0.8461rem] text-text-secondary">
+            {copyState !== 'idle' && <p role="status" className="mt-1 text-caption text-text-secondary">
                 {t(copyState === 'copied' ? 'renderFailure.copied' : 'renderFailure.copyFailed')}
             </p>}
             {expanded && <div id={outputId} className="mt-2">
                 {preview && 'error' in preview ? <p role="status">{t('renderFailure.unreadable')}</p> : <>
                     <pre dir="ltr" tabIndex={0} aria-label={t('renderFailure.rawLabel')}
-                        className="max-h-64 overflow-auto rounded border border-border-subtle bg-surface-hover p-2 text-[0.8461rem] whitespace-pre-wrap break-words">
+                        className="max-h-64 overflow-auto rounded border border-border-subtle bg-surface-hover p-2 text-caption whitespace-pre-wrap break-words">
                         {preview?.text || t('renderFailure.empty')}
                     </pre>
-                    {preview?.truncated && <p className="mt-1 text-[0.8461rem] text-text-secondary">{t('renderFailure.truncated')}</p>}
+                    {preview?.truncated && <p className="mt-1 text-caption text-text-secondary">{t('renderFailure.truncated')}</p>}
                 </>}
             </div>}
         </ToolWrapper>

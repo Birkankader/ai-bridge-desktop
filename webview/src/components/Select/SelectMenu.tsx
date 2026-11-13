@@ -130,7 +130,7 @@ export function SelectMenu(props: Props) {
               placeholder={searchPlaceholder}
               onChange={(e) => onQueryChange(e.target.value)}
               onKeyDown={onSearchKeyDown}
-              className="w-full rounded-lg border border-border-default bg-surface-base px-2.5 py-1.5 text-sm text-text-primary placeholder-text-tertiary"
+              className="w-full rounded-lg border border-border-control bg-surface-base px-2.5 py-1.5 text-sm text-text-primary placeholder-text-tertiary"
             />
           </div>
         )}

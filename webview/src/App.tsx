@@ -122,7 +122,7 @@ function AppContent() {
             border: '1px solid var(--border-default)',
             borderRadius: '12px',
             boxShadow: 'var(--shadow-lg), var(--edge-light)',
-            fontSize: '0.923rem',
+            fontSize: 'var(--font-label)',
             padding: '10px 14px',
           },
           success: {

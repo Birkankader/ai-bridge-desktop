@@ -13,7 +13,7 @@ export const createToggleSidebarItem = (): StaticItem =>
     keywords: [enKeyword('commandPalette:context.toggleSidebar'), 'sidebar', 'rail', 'sessions'],
     disabled: false,
     valueComponent: () => (
-      <span className="text-[0.8461rem] text-text-secondary whitespace-nowrap">{toggleRailShortcutLabel()}</span>
+      <span className="text-caption text-text-secondary whitespace-nowrap">{toggleRailShortcutLabel()}</span>
     ),
     action: async () => {
       window.dispatchEvent(new CustomEvent(TOGGLE_RAIL_EVENT));

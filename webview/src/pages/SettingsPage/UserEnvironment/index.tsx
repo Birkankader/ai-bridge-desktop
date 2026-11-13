@@ -27,7 +27,7 @@ export function UserEnvironment() {
                   value={env.values[key]} onChange={event => env.change(key, event.target.value)} onBlur={() => env.save(key)}
                   disabled={disabled} autoComplete="off" spellCheck={false} autoCapitalize="none"
                   placeholder={token ? '' : key === 'ANTHROPIC_BASE_URL' ? 'https://api.example.com' : 'claude-sonnet-4-6'}
-                  className={`w-full min-w-0 rounded border border-border-default bg-surface-hover text-text-primary text-sm px-3 py-2.5 outline-none focus:border-accent-primary disabled:opacity-45 ${token ? 'pr-11' : ''}`}
+                  className={`w-full min-w-0 rounded border border-border-control bg-surface-hover text-text-primary text-sm px-3 py-2.5 outline-none focus:border-accent-primary disabled:opacity-45 ${token ? 'pr-11' : ''}`}
                 />
                 {token && <button type="button" disabled={disabled} aria-label={label} title={label} aria-pressed={revealed}
                   onMouseDown={event => event.preventDefault()} onClick={() => setRevealed(value => !value)}

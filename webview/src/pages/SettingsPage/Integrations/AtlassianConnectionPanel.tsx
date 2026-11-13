@@ -17,7 +17,7 @@ const PLACEHOLDERS: Record<AtlassianProduct, string> = {
   jira: 'https://jira.example.com',
   bitbucket: 'https://bitbucket.example.com',
 };
-const INPUT = 'min-w-0 flex-1 rounded border border-border-default bg-surface-overlay px-3 py-1.5 text-sm';
+const INPUT = 'min-w-0 flex-1 rounded border border-border-control bg-surface-overlay px-3 py-1.5 text-sm';
 
 export { ATLASSIAN_QUERY_KEY, useAtlassianConnections };
 

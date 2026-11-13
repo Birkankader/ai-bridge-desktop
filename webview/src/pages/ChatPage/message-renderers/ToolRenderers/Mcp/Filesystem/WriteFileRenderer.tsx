@@ -1,9 +1,9 @@
 import {ToolUseBlockDto} from "@/dto";
-import {getAdapter} from "@/adapters";
 import {cn} from "@/utils/cn";
 import {useTranslation} from "@/i18n";
 import {RendererProps, ToolHeader, ToolWrapper} from "../../common";
 import {McpToolBody, McpToolRow} from "../_common";
+import { OpenFileName } from '@/pages/ChatPage/message-renderers/ToolRenderers/common/OpenFileName';
 
 class WriteFileToolUseDto extends ToolUseBlockDto {
     declare input: {
@@ -29,16 +29,13 @@ export function WriteFileRenderer(props: RendererProps) {
     return (
         <ToolWrapper message={props.message} groupClassName="pb-2.5">
             <ToolHeader name={name}>
-                <div
-                    dir="ltr"
+                <OpenFileName path={path}
                     className={cn(
-                        "text-text-link text-[0.9230rem] font-mono",
-                        path && "cursor-pointer hover:underline"
+                        "text-text-link text-label font-mono"
                     )}
-                    onClick={path ? () => getAdapter().openFile(path) : undefined}
                 >
                     {fileName}
-                </div>
+                </OpenFileName>
             </ToolHeader>
 
             <McpToolBody>

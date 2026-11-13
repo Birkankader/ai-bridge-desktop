@@ -95,7 +95,7 @@ export function AgentOutputTranscriptBody(props: Props) {
 
   if (!outputFile || loading) {
     return (
-      <div className="flex-1 flex items-center justify-center gap-2 text-text-primary/50 text-[0.9230rem]">
+      <div className="flex-1 flex items-center justify-center gap-2 text-text-primary/50 text-label">
         <ArrowPathIcon className="w-4 h-4 animate-spin" />
         {t('backgroundTasks.transcriptModal.starting')}
       </div>
@@ -103,7 +103,7 @@ export function AgentOutputTranscriptBody(props: Props) {
   }
 
   if (messages.length === 0) {
-    return <div className="flex-1 flex items-center justify-center text-text-primary/50 text-[0.9230rem]">{t('backgroundTasks.transcriptModal.empty')}</div>;
+    return <div className="flex-1 flex items-center justify-center text-text-primary/50 text-label">{t('backgroundTasks.transcriptModal.empty')}</div>;
   }
 
   return (
@@ -121,7 +121,7 @@ export function AgentOutputTranscriptBody(props: Props) {
       {showJumpToBottom && (
         <button
           onClick={jumpToBottom}
-          className="absolute bottom-3 start-1/2 -translate-x-1/2 flex items-center gap-1 px-3 py-1.5 rounded-full bg-surface-raised border border-border-default shadow-lg text-[0.8461rem] text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors"
+          className="absolute bottom-3 start-1/2 -translate-x-1/2 flex items-center gap-1 px-3 py-1.5 rounded-full bg-surface-raised border border-border-default shadow-lg text-caption text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors"
         >
           <ArrowDownIcon className="w-3.5 h-3.5" />
           {t('backgroundTasks.transcriptModal.jumpToBottom')}

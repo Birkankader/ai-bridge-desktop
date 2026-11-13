@@ -26,14 +26,14 @@ export const PeerAgentMessageRenderer: React.FC<PeerAgentMessageRendererProps> =
 
   return (
     <div className="group pt-2 pb-4 px-4 space-y-1.5">
-      <div className="flex items-center gap-1.5 text-[0.8461rem] text-text-primary/50">
+      <div className="flex items-center gap-1.5 text-caption text-text-primary/50">
         <ChatBubbleLeftRightIcon className="w-3.5 h-3.5 shrink-0" />
         <span>{t('peerAgentMessage.title')}</span>
         {origin.name && <span className="text-text-tertiary">· {origin.name}</span>}
       </div>
       <div className="min-w-0">
         <MessageBox>
-          <div className="text-text-primary/80 text-[1rem] leading-[1.5] whitespace-pre-wrap break-words">
+          <div className="text-text-primary/80 text-body leading-[1.5] whitespace-pre-wrap break-words">
             {body}
           </div>
         </MessageBox>

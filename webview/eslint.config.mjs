@@ -35,7 +35,30 @@ export default defineConfig(
       'react-hooks/rules-of-hooks': 'error',
       // A warning in the editor; `--max-warnings 0` in the lint script makes it fail the build.
       'react-hooks/exhaustive-deps': 'warn',
+      // Font sizes come from the type scale in src/index.css (`text-caption`,
+      // `var(--font-label)` …): a number of its own, px above all, ignores the
+      // Font size setting and splits the scale again.
+      'no-restricted-syntax': ['error',
+        {
+          selector: 'Literal[value=/text-\\[[0-9.]+(px|rem)\\]/]',
+          message: 'Use a step of the type scale (text-caption, text-label, text-body …), not a font size of its own.',
+        },
+        {
+          selector: 'TemplateElement[value.raw=/text-\\[[0-9.]+(px|rem)\\]/]',
+          message: 'Use a step of the type scale (text-caption, text-label, text-body …), not a font size of its own.',
+        },
+        {
+          // `fontSize: 11`, `fontSize: '11px'`: the raw text starts with a digit, quoted or not.
+          selector: 'Property[key.name="fontSize"] > Literal[raw=/^[\'"]?[0-9.]/]',
+          message: 'Use var(--font-<step>) from the type scale, not a font size of its own.',
+        },
+      ],
     },
+  },
+  {
+    // Tests may name the sizes they check.
+    files: ['**/__tests__/**', '**/*.test.{ts,tsx}'],
+    rules: { 'no-restricted-syntax': 'off' },
   },
   {
     // Build tool configs run in Node.

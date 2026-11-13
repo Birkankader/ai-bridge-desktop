@@ -81,7 +81,7 @@ export function BreakpointRenderer(props: RendererProps) {
                         file ? (
                             <div className="mt-1"><PathRow path={file} line={line} projectPath={projectPath} /></div>
                         ) : breakpointId ? (
-                            <div className="mt-1 font-mono text-[0.8461rem] text-text-primary/80">{t('jetbrains.breakpoint.id', {id: breakpointId})}</div>
+                            <div className="mt-1 font-mono text-caption text-text-primary/80">{t('jetbrains.breakpoint.id', {id: breakpointId})}</div>
                         ) : null
                     )}
                     {owner && <div className="mt-1"><Badge>{t('jetbrains.breakpoint.owner', {owner})}</Badge></div>}

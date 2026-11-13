@@ -28,8 +28,8 @@ export function ApiErrorRenderer({ message }: Props) {
       <div className="flex items-start gap-3">
         {/* Counted as a message like any other bullet — see `ToolWrapper`. */}
         <span data-message-bullet aria-hidden="true"
-          className={`mt-[3px] text-[0.6923rem] ${summarized && kind !== 'context' ? 'text-state-warning-fg' : 'text-state-error-fg'}`}>●</span>
-        <div className="flex-1 min-w-0 text-[0.9230rem] leading-relaxed">
+          className={`mt-[3px] text-3xs ${summarized && kind !== 'context' ? 'text-state-warning-fg' : 'text-state-error-fg'}`}>●</span>
+        <div className="flex-1 min-w-0 text-label leading-relaxed">
           {summarized ? (
             <>
               <span className="text-text-secondary">{t(`apiError.${kind}`)}</span>

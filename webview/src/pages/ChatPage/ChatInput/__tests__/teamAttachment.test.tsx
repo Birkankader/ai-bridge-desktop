@@ -132,8 +132,10 @@ describe('the team picker', () => {
     expect(preview.querySelectorAll('li')).toHaveLength(2);
     expect(preview.querySelectorAll('li')[0]).toHaveTextContent('Check the CRS · crs-reviewer');
     expect(preview.querySelectorAll('li')[1]).toHaveTextContent('Index it · general agent');
-    expect(preview.querySelectorAll('li')[0].querySelector('.font-mono')).toHaveTextContent('crs-reviewer');
-    expect(preview.querySelectorAll('li')[1].querySelector('.font-mono')).toBeNull();
+    // An agent's name is in the UI font, like every other name in the app; it reads left to right.
+    expect(preview.querySelectorAll('li')[0].querySelector('[dir="ltr"]')).toHaveTextContent('crs-reviewer');
+    expect(preview.querySelectorAll('li')[0].querySelector('.font-mono')).toBeNull();
+    expect(preview.querySelectorAll('li')[1].querySelector('[dir="ltr"]')).toBeNull();
     // Each step shows its agent's mark, the general agent its own.
     expect(preview.querySelectorAll('li')[0].querySelector('[data-identity-mark="agent"]')).not.toBeNull();
     expect(preview.querySelectorAll('li')[1].querySelector('[data-identity-mark="general"]')).not.toBeNull();

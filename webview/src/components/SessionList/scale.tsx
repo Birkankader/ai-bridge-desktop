@@ -26,10 +26,10 @@ interface ScaleTokens {
 const SCALE_TOKENS: Record<SessionListScale, ScaleTokens> = {
   [SessionListScale.Compact]: {
     listPad: 'p-1.5 pt-0',
-    groupHeader: 'px-2 py-1.5 text-[0.8461rem]',
+    groupHeader: 'px-2 py-1.5 text-caption',
     itemPad: 'px-2 py-1.5',
     itemText: 'text-xs',
-    itemTime: 'text-[0.8461rem]',
+    itemTime: 'text-caption',
     searchPad: 'p-1.5',
     searchInput: 'text-xs px-2.5 py-1.5 pe-7',
   },

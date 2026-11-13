@@ -110,7 +110,7 @@ export function ProjectRowMenu(props: Props) {
         className={`me-1 rounded p-1.5 text-text-tertiary transition-opacity hover:bg-surface-overlay hover:text-text-primary ${
           open
             ? 'opacity-100'
-            : 'opacity-0 focus:opacity-100 group-hover:opacity-100 group-data-[active]:opacity-100'
+            : 'opacity-0 focus:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 group-data-[active]:opacity-100'
         }`}
       >
         <EllipsisVerticalIcon className="h-4 w-4" />

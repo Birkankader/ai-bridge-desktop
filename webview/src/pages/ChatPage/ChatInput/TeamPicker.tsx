@@ -174,7 +174,7 @@ export function TeamPicker({ team, onPick, onClear }: Props) {
             placeholder={t('teamPicker.filter')}
             value={query}
             onChange={event => setQuery(event.target.value)}
-            className="w-full rounded-md border border-border-default bg-transparent px-2 py-1 text-sm text-text-primary placeholder:text-text-tertiary focus:border-border-focus focus:outline-none"
+            className="w-full rounded-md border border-border-control bg-transparent px-2 py-1 text-sm text-text-primary placeholder:text-text-tertiary focus:border-border-focus focus:outline-none"
           />
           {notice && <p role="status" className="m-0 px-1 text-xs leading-snug text-state-warning-fg">{notice}</p>}
           <div id={listId} role="listbox" aria-label={t('teamPicker.title')} className="min-h-0 overflow-y-auto">
@@ -230,7 +230,7 @@ export function TeamPicker({ team, onPick, onClear }: Props) {
                           {' · '}
                           <AgentMark name={step.agent} className="me-1 align-[-3px]" />
                           {step.agent
-                            ? <span dir="ltr" className="font-mono">{step.agent}</span>
+                            ? <span dir="ltr">{step.agent}</span>
                             : <span>{t('teamPicker.generalAgent')}</span>}
                         </li>
                       ))}

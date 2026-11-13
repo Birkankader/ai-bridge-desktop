@@ -1,9 +1,9 @@
 import {ToolUseBlockDto, ImageBlockDto, ContentBlockType} from "@/dto";
-import {getAdapter} from "@/adapters";
 import {cn} from "@/utils/cn";
 import {useTranslation} from "@/i18n";
 import {RendererProps, ToolHeader, ToolWrapper} from "../../common";
 import {McpToolBody, McpToolRow} from "../_common";
+import { OpenFileName } from '@/pages/ChatPage/message-renderers/ToolRenderers/common/OpenFileName';
 
 class ReadMediaFileToolUseDto extends ToolUseBlockDto {
     declare input: {
@@ -45,16 +45,13 @@ export function ReadMediaFileRenderer(props: RendererProps) {
     return (
         <ToolWrapper message={props.message} groupClassName="pb-2.5">
             <ToolHeader name={name}>
-                <div
-                    dir="ltr"
+                <OpenFileName path={path}
                     className={cn(
-                        "text-text-link text-[0.9230rem] font-mono",
-                        path && "cursor-pointer hover:underline"
+                        "text-text-link text-label font-mono"
                     )}
-                    onClick={path ? () => getAdapter().openFile(path) : undefined}
                 >
                     {fileName}
-                </div>
+                </OpenFileName>
             </ToolHeader>
 
             <McpToolBody>
@@ -70,7 +67,7 @@ export function ReadMediaFileRenderer(props: RendererProps) {
                                     alt=""
                                     className="max-h-[200px] max-w-full object-contain"
                                 />
-                                <div className="text-text-primary/50 text-[0.7692rem]">
+                                <div className="text-text-primary/50 text-2xs">
                                     {imageBlock.source.media_type}
                                 </div>
                             </div>

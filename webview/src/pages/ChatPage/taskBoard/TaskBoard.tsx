@@ -118,13 +118,13 @@ function TaskCard({ task, now, live, onDetails }: { task: NativeTask; now: numbe
   ].filter(Boolean).join(' · ');
   return <article data-task-card={task.taskId} aria-label={task.title} className="space-y-2 rounded-lg border border-border-default bg-surface-base p-3">
     <div className="flex flex-wrap items-center gap-1.5">
-      <span className="flex max-w-full items-center gap-1 rounded bg-surface-raised py-0.5 pe-1.5 ps-0.5 text-[0.7692rem] text-text-secondary">
+      <span className="flex max-w-full items-center gap-1 rounded bg-surface-raised py-0.5 pe-1.5 ps-0.5 text-2xs text-text-secondary">
         <AgentMark name={task.agent} />
         <span className="min-w-0 truncate" dir="auto">{task.agent ?? t('taskBoard.generalAgent')}</span>
       </span>
       {/* Only a task on its agent's own model names one: a plain task runs on the chat's. */}
-      {task.model && <span data-task-model dir="ltr" title={task.model} className="max-w-full truncate rounded bg-surface-raised px-1.5 py-0.5 font-mono text-[0.7692rem] text-text-secondary">{task.model}</span>}
-      <span className={`rounded border px-1.5 py-0.5 text-[0.7692rem] ${STATUS_CLASS[status]}`}>{t(`taskBoard.status.${status}`)}</span>
+      {task.model && <span data-task-model dir="ltr" title={task.model} className="max-w-full truncate rounded bg-surface-raised px-1.5 py-0.5 font-mono text-2xs text-text-secondary">{task.model}</span>}
+      <span className={`rounded border px-1.5 py-0.5 text-2xs ${STATUS_CLASS[status]}`}>{t(`taskBoard.status.${status}`)}</span>
     </div>
     <button type="button" className="block min-w-0 max-w-full break-words text-start text-sm font-semibold text-text-link" onClick={onDetails}>{task.title}</button>
     {task.progress && <div className="space-y-0.5 text-xs" data-task-progress>
@@ -162,7 +162,7 @@ export function MergeCard({ merge }: { merge: NativeTaskMerge }) {
   return <section data-merge-card={merge.mergeId} aria-label={t('taskBoard.merge.title')} className="space-y-2 rounded-lg border border-border-default bg-surface-base p-3">
     <div className="flex flex-wrap items-center gap-1.5">
       <h3 className="text-sm font-semibold">{t('taskBoard.merge.title')}</h3>
-      <span className={`rounded border px-1.5 py-0.5 text-[0.7692rem] ${applied ? STATUS_CLASS.done : merge.conflicts.length ? STATUS_CLASS.waiting : STATUS_CLASS.running}`}>
+      <span className={`rounded border px-1.5 py-0.5 text-2xs ${applied ? STATUS_CLASS.done : merge.conflicts.length ? STATUS_CLASS.waiting : STATUS_CLASS.running}`}>
         {t(applied ? 'taskBoard.merge.applied' : merge.conflicts.length ? 'taskBoard.merge.conflicted' : 'taskBoard.merge.open')}</span>
     </div>
     <p className="text-xs text-text-secondary">{t(applied ? 'taskBoard.merge.appliedNote' : 'taskBoard.merge.openNote')}</p>
@@ -327,7 +327,7 @@ export function TaskBoard({ onClose, goal, width = 360, onWidth, docked = true, 
         <button type="button" className={button} onClick={() => navigateToSession(leadChat.rootSessionId, workingDirectory ?? undefined)}>{t('taskBoard.backToLead')}</button>
       </> : <>
         {runs.length > 1 && <label className="block space-y-1 text-xs text-text-secondary"><span>{t('delegation.taskRuns')}</span>
-          <select className="w-full rounded border border-border-default bg-surface-base p-2" value={inspectionRunId ?? ''} onChange={event => native?.inspectRun(event.target.value || null)}>
+          <select className="w-full rounded border border-border-control bg-surface-base p-2" value={inspectionRunId ?? ''} onChange={event => native?.inspectRun(event.target.value || null)}>
             <option value="">{t('delegation.currentRun')}</option>
             {runs.filter(run => run.runId !== native?.group?.rootRunId).map(run => <option key={run.runId} value={run.runId}>{t('delegation.historicalRun', { id: run.runId.slice(0, 8), count: run.count, date: run.createdAt ? new Date(run.createdAt).toLocaleString() : '' })}</option>)}
           </select>

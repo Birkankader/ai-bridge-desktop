@@ -273,6 +273,12 @@
       "queued": "In line",
       "approvals": "Needs approvals"
     },
+    "tagGate": {
+      "conflicts": "conflicts",
+      "checks": "merge check",
+      "reviewers": "reviewers",
+      "agent": "agent review"
+    },
     "reason": {
       "ready": "Bitbucket allows the merge and the review found nothing to change.",
       "closed": "Nothing is left to decide here.",

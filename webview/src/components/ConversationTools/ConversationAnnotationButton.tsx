@@ -99,7 +99,7 @@ export function ConversationAnnotationEditor({ target, onClose }: { target: Conv
       <p className="truncate text-xs text-text-tertiary">{sessionId} · {messageUuid}</p>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={bookmarked} onChange={(e) => setBookmarked(e.target.checked)} disabled={!loaded || loading || saving} />{t('conversationTools.bookmark', { defaultValue: 'Bookmark this message' })}</label>
       <label className="block text-sm">{t('conversationTools.note', { defaultValue: 'Decision note' })}
-        <textarea value={note} maxLength={4000} onChange={(e) => setNote(e.target.value)} disabled={!loaded || loading || saving} rows={5} className="mt-2 w-full resize-y rounded-lg border border-border-default bg-surface-base p-3 text-sm" />
+        <textarea value={note} maxLength={4000} onChange={(e) => setNote(e.target.value)} disabled={!loaded || loading || saving} rows={5} className="mt-2 w-full resize-y rounded-lg border border-border-control bg-surface-base p-3 text-sm" />
       </label>
       <p className="text-xs text-text-tertiary">{t('conversationTools.noteHint', { defaultValue: 'Saved separately from the conversation. Leave both fields empty to remove it.' })}</p>
       {error && <p role="alert" className="text-sm text-state-error-fg">{error}</p>}

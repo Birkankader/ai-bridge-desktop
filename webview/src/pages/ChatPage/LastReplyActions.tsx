@@ -19,7 +19,7 @@ export function LastReplyActions({ onRegenerate }: Props) {
         type="button"
         onClick={onRegenerate}
         aria-label={t('regenerate.buttonLabel')}
-        className="inline-flex items-center gap-1.5 py-2 text-[1rem] text-text-primary/60 hover:text-text-primary transition-colors cursor-pointer"
+        className="inline-flex items-center gap-1.5 py-2 text-body text-text-primary/60 hover:text-text-primary transition-colors cursor-pointer"
       >
         <ArrowPathIcon className="h-3.5 w-3.5" aria-hidden="true" />
         {t('regenerate.button')}

@@ -78,11 +78,11 @@ export function cacheShare(chat: Pick<MonitorChat, 'promptTokens' | 'cachedPromp
 }
 
 function Heading({ children }: { children: ReactNode }) {
-  return <h4 className="pt-2 text-[0.8461rem] font-medium text-text-secondary">{children}</h4>;
+  return <h4 className="pt-2 text-caption font-medium text-text-secondary">{children}</h4>;
 }
 
 function Empty({ children }: { children: ReactNode }) {
-  return <p className="py-1 text-[0.8461rem] text-text-tertiary">{children}</p>;
+  return <p className="py-1 text-caption text-text-tertiary">{children}</p>;
 }
 
 function ChatState({ chat }: { chat: MonitorChat }) {
@@ -136,9 +136,9 @@ export function NativeMonitorPanel() {
 
   return (
     <SettingSection title={t('monitor.title')} description={t('monitor.description')}>
-      {error && <p role="alert" className="py-1 text-[0.8461rem] text-state-error-fg">{error}</p>}
+      {error && <p role="alert" className="py-1 text-caption text-state-error-fg">{error}</p>}
       {view && (
-        <div className="flex flex-col gap-1 pb-3 text-[0.8461rem] text-text-primary">
+        <div className="flex flex-col gap-1 pb-3 text-caption text-text-primary">
           <p role="status">
             {t('monitor.summary', {
               running: view.running,

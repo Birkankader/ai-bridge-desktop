@@ -44,7 +44,7 @@ export function NumberSettingInput(props: NumberSettingInputProps) {
         const parsed = parse(e.target.value);
         if (parsed !== null) void updateSetting(settingKey, parsed);
       }}
-      className={`${className} bg-surface-overlay border border-border-default rounded-lg px-3 py-1.5 text-sm ${
+      className={`${className} bg-surface-overlay border border-border-control rounded-lg px-3 py-1.5 text-sm ${
         isNotSet ? 'text-text-tertiary italic' : 'text-text-primary'
       }`}
     />

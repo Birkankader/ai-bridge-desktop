@@ -43,7 +43,7 @@ function WorkflowTaskRow({
             }`}
         >
             <div className="flex items-center gap-2">
-                <div className="min-w-0 flex-1 text-text-primary text-[0.9230rem] font-semibold truncate">
+                <div className="min-w-0 flex-1 text-text-primary text-label font-semibold truncate">
                     {task.name}
                 </div>
                 {/* Running: cancel the task (issue #330). Finished: it is over,
@@ -140,7 +140,7 @@ function LegacyBackgroundTasksPanel() {
                 className="fixed end-0 top-0 bottom-0 w-[24rem] max-w-[92vw] z-40 flex flex-col bg-surface-raised border-s border-border-default shadow-2xl outline-none"
             >
                 <div className="flex items-center justify-between px-4 h-[44px] border-b border-border-subtle shrink-0">
-                    <div className="text-text-primary text-[1rem] font-semibold">{t('backgroundTasks.title')}</div>
+                    <div className="text-text-primary text-body font-semibold">{t('backgroundTasks.title')}</div>
                     <button
                         onClick={closePanel}
                         className="p-1 rounded hover:bg-surface-hover transition-colors"
@@ -152,14 +152,14 @@ function LegacyBackgroundTasksPanel() {
 
                 <div className="flex-1 overflow-y-auto p-3 space-y-4">
                     {runningTasks.length === 0 && finishedTasks.length === 0 && (
-                        <div className="text-text-primary/50 text-[0.9230rem] text-center mt-8">
+                        <div className="text-text-primary/50 text-label text-center mt-8">
                             {t('backgroundTasks.empty')}
                         </div>
                     )}
 
                     {runningTasks.length > 0 && (
                         <section className="space-y-2">
-                            <div className="text-[0.7692rem] uppercase tracking-wide text-text-tertiary">{t('backgroundTasks.running')}</div>
+                            <div className="text-2xs uppercase tracking-wide text-text-tertiary">{t('backgroundTasks.running')}</div>
                             {runningTasks.map((task) => (
                                 <WorkflowTaskRow
                                     key={task.toolUseId}
@@ -179,13 +179,13 @@ function LegacyBackgroundTasksPanel() {
                             <div className="flex items-center justify-between">
                                 <button
                                     onClick={() => setShowFinished((v) => !v)}
-                                    className="text-[0.7692rem] uppercase tracking-wide text-text-tertiary hover:text-text-secondary transition-colors"
+                                    className="text-2xs uppercase tracking-wide text-text-tertiary hover:text-text-secondary transition-colors"
                                 >
                                     {t('backgroundTasks.finishedCount', { count: finishedTasks.length })} {showFinished ? '▾' : '▸'}
                                 </button>
                                 <button
                                     onClick={clearFinished}
-                                    className="text-[0.8461rem] text-text-secondary hover:text-text-primary transition-colors"
+                                    className="text-caption text-text-secondary hover:text-text-primary transition-colors"
                                 >
                                     {t('backgroundTasks.clear')}
                                 </button>

@@ -33,7 +33,6 @@ export function TeamsHeader({ tab }: { tab: TeamsAreaTab }) {
   return (
     <header data-window-drag className="flex h-[44px] shrink-0 items-center gap-2 border-b border-border-default bg-surface-sunken ps-2">
       {showToggle && <RailToggleButton />}
-      <h1 className="sr-only">{t(`tabs.${tab}`)}</h1>
       <nav aria-label={t('tabs.label')} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto ps-1">
         {TABS.map(item => {
           const current = item.id === tab;

@@ -2,7 +2,7 @@
  * The soft-wrap toggle (issue #179) is a new Appearance setting, and adding it
  * came with removing the "Theme" section heading above it. Both are i18n-facing:
  * a missing translation shows a raw key, and a leftover heading string would sit
- * in twelve files with nothing rendering it.
+ * in every locale with nothing rendering it.
  */
 import { describe, it, expect } from 'vitest';
 import { resources, type CatalogTree } from '@/i18n/__tests__/allCatalogs';
@@ -21,8 +21,8 @@ function forEachLocale(assert: (locale: string) => void): void {
 }
 
 describe('soft wrap setting i18n', () => {
-  it('ships every locale we already had', () => {
-    expect(locales.length).toBeGreaterThanOrEqual(9);
+  it('ships English and Turkish', () => {
+    expect([...locales].sort()).toEqual(['en', 'tr']);
   });
 
   it('translates the toggle in every locale', () => {
@@ -37,9 +37,7 @@ describe('soft wrap setting i18n', () => {
   it('translates the new strings rather than leaving English everywhere', () => {
     // A migration that seeds English placeholders passes the check above.
     const en = appearanceOf('en').softWrap.label;
-    for (const locale of ['ru', 'ar', 'fa']) {
-      expect(appearanceOf(locale).softWrap.label, locale).not.toBe(en);
-    }
+    expect(appearanceOf('tr').softWrap.label, 'tr').not.toBe(en);
   });
 
   it('drops the retired Theme section heading in every locale', () => {

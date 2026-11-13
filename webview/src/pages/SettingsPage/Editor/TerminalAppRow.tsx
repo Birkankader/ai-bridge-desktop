@@ -88,7 +88,7 @@ export function TerminalAppRow() {
               }}
               placeholder={t('cli.terminal.app.customPlaceholder')}
               aria-label={t('cli.terminal.app.custom')}
-              className={`w-40 bg-surface-overlay border border-border-default rounded-lg px-3 py-1.5 text-sm text-text-primary placeholder-text-tertiary ${readOnly ? 'cursor-not-allowed opacity-70' : ''}`}
+              className={`w-40 bg-surface-overlay border border-border-control rounded-lg px-3 py-1.5 text-sm text-text-primary placeholder-text-tertiary ${readOnly ? 'cursor-not-allowed opacity-70' : ''}`}
             />
           )}
         </div>

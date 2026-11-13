@@ -233,7 +233,7 @@ export function SkillFiles({ detail, send, onChange, onDirtyChange }: Props) {
     return (
       <li key={file.path} data-skill-file-row={file.path} className="min-w-0 space-y-1 py-0.5">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span dir="ltr" title={file.path} className="min-w-0 truncate font-mono text-[0.8846rem] text-text-primary">{baseName(file.path)}</span>
+          <span dir="ltr" title={file.path} className="min-w-0 truncate font-mono text-caption text-text-primary">{baseName(file.path)}</span>
           <span className="shrink-0 text-xs text-text-tertiary">{t('skills.ownFiles.size', { size: sizeOf(file.bytes) })}</span>
           {file.tooLarge
             ? <span className="shrink-0 text-xs text-state-warning-fg">{t('skills.ownFiles.tooLarge', { max: kib(limits.fileBytes) })}</span>
@@ -279,7 +279,7 @@ export function SkillFiles({ detail, send, onChange, onDirtyChange }: Props) {
                   if (event.key === 'Enter') { event.preventDefault(); void moveFile(file); }
                   if (event.key === 'Escape') { event.preventDefault(); setMoving(null); }
                 }}
-                className={`${field} min-w-0 flex-1 basis-48 font-mono text-[0.8846rem]`}
+                className={`${field} min-w-0 flex-1 basis-48 font-mono text-caption`}
               />
               <button type="button" disabled={busy || !moving.to.trim()} onClick={() => { void moveFile(file); }} className={quietButton}>{t('skills.ownFiles.moveSave')}</button>
               <button type="button" onClick={() => setMoving(null)} className={quietButton}>{t('skills.ownFiles.cancel')}</button>
@@ -294,7 +294,7 @@ export function SkillFiles({ detail, send, onChange, onDirtyChange }: Props) {
 
   const folderItem = (item: FileFolder) => (
     <li key={item.path} className="min-w-0">
-      <span dir="ltr" className="block text-start font-mono text-[0.8846rem] font-medium text-text-secondary">{item.name}/</span>
+      <span dir="ltr" className="block text-start font-mono text-caption font-medium text-text-secondary">{item.name}/</span>
       <ul className="m-0 list-none space-y-0.5 border-s border-border-subtle ps-3">
         {item.folders.map(folderItem)}
         {item.files.map(fileRow)}
@@ -326,7 +326,7 @@ export function SkillFiles({ detail, send, onChange, onDirtyChange }: Props) {
                   dir="ltr"
                   value={folder}
                   onChange={(event) => setFolder(event.target.value as BundleFolder)}
-                  className={`${field} mt-1 w-auto font-mono text-[0.8846rem]`}
+                  className={`${field} mt-1 w-auto font-mono text-caption`}
                 >
                   {BUNDLE_FOLDERS.map(root => <option key={root} value={root}>{root}/</option>)}
                 </select>
@@ -355,7 +355,7 @@ export function SkillFiles({ detail, send, onChange, onDirtyChange }: Props) {
                     if (event.key === 'Enter') { event.preventDefault(); void createFile(); }
                     if (event.key === 'Escape') { event.preventDefault(); setCreating(null); }
                   }}
-                  className={`${field} min-w-0 flex-1 basis-48 font-mono text-[0.8846rem]`}
+                  className={`${field} min-w-0 flex-1 basis-48 font-mono text-caption`}
                 />
                 <button type="button" disabled={busy || !creating.trim()} onClick={() => { void createFile(); }} className={quietButton}>{t('skills.ownFiles.create')}</button>
                 <button type="button" onClick={() => setCreating(null)} className={quietButton}>{t('skills.ownFiles.cancel')}</button>
@@ -398,7 +398,7 @@ export function SkillFiles({ detail, send, onChange, onDirtyChange }: Props) {
           {opened && (
             <div data-skill-file-editor={opened.path} className="space-y-2 rounded-md border border-border-default p-2.5">
               <div className="flex flex-wrap items-center gap-2">
-                <h4 dir="ltr" title={opened.path} className="m-0 min-w-0 flex-1 truncate text-start font-mono text-[0.8846rem] font-medium text-text-primary">{opened.path}</h4>
+                <h4 dir="ltr" title={opened.path} className="m-0 min-w-0 flex-1 truncate text-start font-mono text-caption font-medium text-text-primary">{opened.path}</h4>
                 <button type="button" onClick={() => { void closeFile(); }} className={smallButton}>{t('skills.ownFiles.close.button')}</button>
               </div>
               <label htmlFor={`${ids}-text`} className="sr-only">{t('skills.ownFiles.textOf', { path: opened.path })}</label>
@@ -415,7 +415,7 @@ export function SkillFiles({ detail, send, onChange, onDirtyChange }: Props) {
                   setOpened(current => (current ? { ...current, text } : current));
                   setFileNote('');
                 }}
-                className={`${field} resize-y font-mono text-[0.8846rem]`}
+                className={`${field} resize-y font-mono text-caption`}
               />
               <p id={`${ids}-size`} className={`${fieldHint} ${fileBytes > limits.fileBytes ? 'text-state-warning-fg' : ''}`}>
                 {t('skills.editor.size', { used: kib(fileBytes), max: kib(limits.fileBytes) })}

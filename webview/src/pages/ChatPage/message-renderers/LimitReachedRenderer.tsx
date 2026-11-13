@@ -107,7 +107,7 @@ export function LimitReachedRenderer(props: Props) {
 
   return (
     <ToolWrapper message={message} className="!mt-0">
-      <span className="text-text-primary text-[1rem] leading-relaxed">
+      <span className="text-text-primary text-body leading-relaxed">
         <span>{text}</span>
         {(countdownText || statusText || showAction) && (
           <span className="mx-2 text-gray-500">&bull;</span>

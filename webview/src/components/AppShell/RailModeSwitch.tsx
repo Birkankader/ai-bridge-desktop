@@ -33,7 +33,7 @@ export function rememberCodePlace(panelId: string, place: string): void {
   write(lastCodeKey(panelId), place);
 }
 
-const TAB = 'flex h-[28px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[6px] px-2 text-[1rem] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus';
+const TAB = 'flex h-[28px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[6px] px-2 text-body focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus';
 
 /**
  * The rail's two modes. **Chat**: a conversation with no project, in the app's own folder for

@@ -12,7 +12,7 @@ describe('ResultCaption', () => {
         render(<ResultCaption>7 found</ResultCaption>);
         const el = screen.getByText('7 found');
         expect(el).toHaveClass('text-text-primary/50');
-        expect(el).toHaveClass('text-[0.8461rem]');
+        expect(el).toHaveClass('text-caption');
         expect(el).toHaveClass('mb-1');
     });
 

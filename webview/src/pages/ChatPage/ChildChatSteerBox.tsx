@@ -22,7 +22,7 @@ interface Props {
   active: boolean;
 }
 
-const buttonClass = 'rounded-md border border-border-default px-2 py-1 text-[0.923rem] text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:cursor-default disabled:opacity-50';
+const buttonClass = 'rounded-md border border-border-default px-2 py-1 text-label text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:cursor-default disabled:opacity-50';
 
 const after = (existing: string, added: string) => (existing ? `${existing}\n\n${added}` : added);
 
@@ -92,7 +92,7 @@ export function ChildChatSteerBox({ parent, workingDir, active }: Props) {
   if (!active && !returned) return null;
   return (
     <div className="flex w-full flex-col gap-1">
-      {returned && <p role="status" className="m-0 text-[0.923rem] text-state-warning-fg">{t('childChat.steerReturned')}</p>}
+      {returned && <p role="status" className="m-0 text-label text-state-warning-fg">{t('childChat.steerReturned')}</p>}
       <div className="flex items-end gap-2">
         <textarea
           aria-label={placeholder}
@@ -104,20 +104,20 @@ export function ChildChatSteerBox({ parent, workingDir, active }: Props) {
           placeholder={placeholder}
           onChange={event => setText(event.target.value)}
           onKeyDown={onKeyDown}
-          className="min-w-0 flex-1 resize-none rounded-md border border-border-default bg-surface-base px-2 py-1 text-start text-[0.9615rem] text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+          className="min-w-0 flex-1 resize-none rounded-md border border-border-control bg-surface-base px-2 py-1 text-start text-body-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
         />
         <button type="button" className={buttonClass} disabled={!active || !text.trim() || sending} onClick={submit}>
           {t('childChat.steerSend')}
         </button>
       </div>
       {/* Once the task is over nothing will read a message, so the promise goes with it. */}
-      {active && <p id="child-chat-steer-hint" className="m-0 text-[0.846rem] text-text-tertiary">{t('childChat.steerHint')}</p>}
-      {waiting.length > 0 && <p className="m-0 text-[0.846rem] text-text-tertiary">{t('childChat.steerWaiting')}</p>}
+      {active && <p id="child-chat-steer-hint" className="m-0 text-caption text-text-tertiary">{t('childChat.steerHint')}</p>}
+      {waiting.length > 0 && <p className="m-0 text-caption text-text-tertiary">{t('childChat.steerWaiting')}</p>}
       {waiting.length > 0 && (
         <ul className="m-0 flex list-none flex-col gap-1 p-0" aria-label={t('childChat.steerWaiting')}>
           {waiting.map(item => (
             <li key={item.messageId} className="flex items-start gap-2">
-              <span className="min-w-0 flex-1 text-[0.923rem] text-text-secondary">
+              <span className="min-w-0 flex-1 text-label text-text-secondary">
                 <span dir="auto" title={item.content} className="line-clamp-2 whitespace-pre-wrap break-words">{item.content}</span>
               </span>
               <button type="button" className={buttonClass} onClick={() => withdraw(item)}>{t('childChat.steerWithdraw')}</button>
@@ -125,7 +125,7 @@ export function ChildChatSteerBox({ parent, workingDir, active }: Props) {
           ))}
         </ul>
       )}
-      {error && <p role="alert" className="m-0 text-[0.923rem] text-state-error-fg">{error}</p>}
+      {error && <p role="alert" className="m-0 text-label text-state-error-fg">{error}</p>}
     </div>
   );
 }

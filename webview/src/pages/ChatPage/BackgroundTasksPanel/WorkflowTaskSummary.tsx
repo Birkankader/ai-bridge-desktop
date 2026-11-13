@@ -32,7 +32,7 @@ export function WorkflowTaskSummary(props: Props) {
 
     return (
         <div>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.8461rem]">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-caption">
                 <span className={`font-medium ${statusColor}`}>
                     {isRunning && (
                         <span className="inline-block w-1.5 h-1.5 rounded-full bg-current me-1.5 align-middle animate-pulse" />
@@ -66,15 +66,15 @@ export function WorkflowTaskSummary(props: Props) {
             </div>
 
             {task.description && (
-                <div className="mt-1 text-[0.8461rem] text-text-primary/50">{task.description}</div>
+                <div className="mt-1 text-caption text-text-primary/50">{task.description}</div>
             )}
 
             {showPhases && task.phases.length > 0 && (
                 <div className="mt-2">
-                    <div className="text-[0.7692rem] uppercase tracking-wide text-text-tertiary mb-1">{t('backgroundTasks.phasesLabel')}</div>
+                    <div className="text-2xs uppercase tracking-wide text-text-tertiary mb-1">{t('backgroundTasks.phasesLabel')}</div>
                     <div className="space-y-0.5">
                         {task.phases.map((p, i) => (
-                            <div key={i} className="flex items-center gap-2 text-[0.8461rem] text-text-primary/70">
+                            <div key={i} className="flex items-center gap-2 text-caption text-text-primary/70">
                                 <span className="inline-block w-1.5 h-1.5 rounded-full bg-text-tertiary" />
                                 <span className="truncate">{p.title}</span>
                             </div>
@@ -97,7 +97,7 @@ export function WorkflowAgentsTable(props: { task: WorkflowTask }) {
 
     return (
         <div className="mt-2 overflow-x-auto no-scrollbar">
-            <table className="w-full text-[0.8461rem] font-mono">
+            <table className="w-full text-caption font-mono">
                 <thead>
                     <tr className="text-text-tertiary text-start">
                         <th className="font-normal pb-1 pe-2">{t('backgroundTasks.tableHeader.agent')}</th>

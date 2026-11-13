@@ -49,7 +49,7 @@ export function PathSettingRow({ settingKey, textKey, detectType }: PathSettingR
           onChange={(e) => { if (!readOnly) void updateSetting(settingKey, e.target.value || null); }}
           placeholder={t(`${textKey}.placeholder`)}
           aria-label={t(`${textKey}.label`)}
-          className={`w-full bg-surface-overlay border border-border-default rounded-lg px-3 py-1.5 text-sm text-text-primary placeholder-text-tertiary ${readOnly ? 'cursor-not-allowed opacity-70' : ''}`}
+          className={`w-full bg-surface-overlay border border-border-control rounded-lg px-3 py-1.5 text-sm text-text-primary placeholder-text-tertiary ${readOnly ? 'cursor-not-allowed opacity-70' : ''}`}
         />
         {detected && !value && (
           <span className="text-xs text-text-tertiary break-all" title={detected}>

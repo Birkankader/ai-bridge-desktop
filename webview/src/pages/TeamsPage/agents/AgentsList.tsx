@@ -31,7 +31,7 @@ export function AgentsList({ agents, teams, budget, toggling, busy, onCreate, on
   if (agents.length === 0) {
     return (
       <section data-agents-empty className="space-y-3 rounded-[10px] border border-dashed border-border-default p-4">
-        <h2 className="m-0 text-[1.0769rem] font-semibold text-text-primary">{t('agents.empty.title')}</h2>
+        <h2 className="m-0 text-title font-semibold text-text-primary">{t('agents.empty.title')}</h2>
         <p className="m-0 text-sm text-text-secondary">{t('agents.intro')}</p>
         {actions}
       </section>
@@ -44,7 +44,7 @@ export function AgentsList({ agents, teams, budget, toggling, busy, onCreate, on
         {actions}
       </div>
       {budget && <BudgetLine budget={budget} label={t('agents.budget', budgetWords(budget))} over={agents.some(agent => agent.overBudget)} />}
-      <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0">
+      <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-3 p-0">
         {agents.map(agent => (
           <AgentCard
             key={agent.name}

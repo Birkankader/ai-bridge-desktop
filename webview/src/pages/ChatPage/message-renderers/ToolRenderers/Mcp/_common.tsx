@@ -66,7 +66,7 @@ export interface McpToolNamer {
 export const McpToolBody = (props: {children?: ReactNode}) => {
     const {children} = props;
     return (
-        <div dir="ltr" className="mt-1.5 border border-border-subtle rounded text-[0.8461rem] font-mono overflow-hidden">
+        <div dir="ltr" className="mt-1.5 border border-border-subtle rounded text-caption font-mono overflow-hidden">
             {children}
         </div>
     );
@@ -133,7 +133,7 @@ export const McpToolRow = (props: {label: string; children?: ReactNode}) => {
     // sideways, and no wrapper is added around the content.
     return (
         <div className={cn('group/wrap relative flex items-start gap-2 p-2 border-b border-border-subtle last:border-b-0', softWrap.blockClassName)}>
-            <span className="text-tool-label-fg uppercase text-[0.7692rem] min-w-[28px] pt-[1px]">
+            <span className="text-tool-label-fg uppercase text-2xs min-w-[28px] pt-[1px]">
                 {label}
             </span>
             {softWrap.button}

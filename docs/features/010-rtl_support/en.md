@@ -1,5 +1,7 @@
 # RTL (right-to-left) language support
 
+> **Removed on 2026-11-13.** The app now ships English and Turkish only; the Persian and Arabic catalogs, the right-to-left setting (`uiDirection`) and its layout switch are gone. This page records what the feature was.
+
 > Related: [#158](https://github.com/Swttch/swttch/issues/158)
 
 ## What's new

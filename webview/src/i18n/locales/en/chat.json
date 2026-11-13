@@ -516,7 +516,8 @@
       "folder": "Folder"
     },
     "attachmentPreview": {
-      "fullSize": "Full size"
+      "fullSize": "Full size",
+      "remove": "Remove {{name}}"
     },
     "attachments": {
       "errors": {
@@ -972,7 +973,6 @@
     "chatHint": "What would you like to talk about?",
     "hint": "Describe your task, attach a file with the paperclip, or type / for commands.",
     "hintNoAttachments": "Describe your task or type / for commands.",
-    "builtIn": "AI Bridge is the built-in agent; Claude Code, OpenCode and DeepSeek are optional adapters.",
     "guide": "New here? Open the guide",
     "setupAgent": "Set up the built-in agent"
   },

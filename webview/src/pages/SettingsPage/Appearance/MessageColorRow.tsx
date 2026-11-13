@@ -83,7 +83,7 @@ export function MessageColorRow({ settingKey, label, description, defaultLabel }
           aria-label={t('appearance.messageColors.hexLabel', { label })}
           maxLength={7}
           spellCheck={false}
-          className="w-[84px] bg-surface-overlay border border-border-default rounded-lg px-2 py-1 text-xs font-mono text-text-primary"
+          className="w-[84px] bg-surface-overlay border border-border-control rounded-lg px-2 py-1 text-xs font-mono text-text-primary"
         />
       </div>
     </SettingRow>

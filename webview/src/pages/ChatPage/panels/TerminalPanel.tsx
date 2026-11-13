@@ -254,7 +254,7 @@ export function TerminalPanel() {
             {tabs.map((tab) => (
               <span
                 key={tab.id}
-                className={`group flex min-w-0 items-center gap-1 rounded px-1.5 py-0.5 text-[0.8461rem] ${
+                className={`group flex min-w-0 items-center gap-1 rounded px-1.5 py-0.5 text-caption ${
                   active === tab.id
                     ? 'bg-surface-hover text-text-primary'
                     : 'text-text-secondary hover:bg-surface-hover'
@@ -303,21 +303,21 @@ export function TerminalPanel() {
           className="relative flex min-h-0 flex-1 flex-col bg-surface-base"
         >
           {error && (
-            <p role="alert" className="px-3 py-2 text-[0.923rem] text-state-error-fg">
+            <p role="alert" className="px-3 py-2 text-label text-state-error-fg">
               {error}
             </p>
           )}
           {tabs.length === 0 && !error && (
-            <p className="px-3 py-2 text-[0.923rem] text-text-secondary">
+            <p className="px-3 py-2 text-label text-text-secondary">
               {t('terminal.empty')}
             </p>
           )}
           {loadFailed ? (
-            <p role="alert" className="px-3 py-2 text-[0.923rem] text-state-error-fg">
+            <p role="alert" className="px-3 py-2 text-label text-state-error-fg">
               {t('terminal.loadFailed')}
             </p>
           ) : !Xterm ? (
-            <p className="px-3 py-2 text-[0.923rem] text-text-secondary">
+            <p className="px-3 py-2 text-label text-text-secondary">
               {t('terminal.loading')}
             </p>
           ) : (

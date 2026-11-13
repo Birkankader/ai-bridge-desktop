@@ -30,12 +30,12 @@ export function ModeSelectPanel(props: Props) {
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-0.5 rounded-lg border border-border-subtle bg-surface-raised py-1.5 shadow-lg">
-      <div className="flex items-center justify-between px-3 py-1.5 text-[0.8461rem] text-text-tertiary">
+      <div className="flex items-center justify-between px-3 py-1.5 text-caption text-text-tertiary">
         <span>{t('chatInput.modeSelectPanel.modes')}</span>
         <span className="flex items-center gap-1">
-          <kbd className="rounded bg-surface-hover px-1.5 py-0.5 text-[0.7rem]">⇧</kbd>
+          <kbd className="rounded bg-surface-hover px-1.5 py-0.5 text-2xs">⇧</kbd>
           <span>+</span>
-          <kbd className="rounded bg-surface-hover px-1.5 py-0.5 text-[0.7rem]">tab</kbd>
+          <kbd className="rounded bg-surface-hover px-1.5 py-0.5 text-2xs">tab</kbd>
           <span>{t('chatInput.modeSelectPanel.toSwitch')}</span>
         </span>
       </div>
@@ -56,8 +56,8 @@ export function ModeSelectPanel(props: Props) {
               <ModeIcon mode={m} className="w-5 h-5" />
             </span>
             <div className="min-w-0 flex-1">
-              <div className="text-[0.9rem] font-medium text-text-primary">{t(`aibridge:modes.${m}.label`, { defaultValue: config.label })}</div>
-              <div className="text-[0.8rem] text-text-tertiary">{t(`aibridge:modes.${m}.description`, { defaultValue: config.description, agent })}</div>
+              <div className="text-label font-medium text-text-primary">{t(`aibridge:modes.${m}.label`, { defaultValue: config.label })}</div>
+              <div className="text-2xs text-text-tertiary">{t(`aibridge:modes.${m}.description`, { defaultValue: config.description, agent })}</div>
             </div>
             {selected && <CheckIcon className="mt-0.5 h-4 w-4 flex-shrink-0 text-text-secondary" />}
           </button>
@@ -75,7 +75,7 @@ export function ModeSelectPanel(props: Props) {
             <span className="flex-shrink-0 text-text-secondary">
               <EffortIcon className="h-5 w-5" />
             </span>
-            <div className="min-w-0 flex-1 text-[0.9rem] font-medium text-text-primary">
+            <div className="min-w-0 flex-1 text-label font-medium text-text-primary">
               {t('chatInput.modeSelectPanel.effort')} <span className="font-normal text-text-tertiary">({def.label})</span>
             </div>
             <EffortSlider />

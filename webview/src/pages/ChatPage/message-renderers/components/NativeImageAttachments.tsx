@@ -42,7 +42,7 @@ export function NativeImageAttachments({ images, sessionId }: NativeImageAttachm
         if (result.data) return null;
         const name = images[index].fileName;
         return result.isError || !workingDir || !sessionId
-          ? <span key={images[index].path} className="rounded-md border border-border-default bg-surface-hover px-2 py-1 text-[0.8462rem] text-text-secondary">{name}</span>
+          ? <span key={images[index].path} className="rounded-md border border-border-default bg-surface-hover px-2 py-1 text-caption text-text-secondary">{name}</span>
           : <div key={images[index].path} aria-hidden="true" className="h-[60px] w-[110px] animate-pulse rounded-md border border-border-default bg-surface-hover" />;
       })}
     </div>

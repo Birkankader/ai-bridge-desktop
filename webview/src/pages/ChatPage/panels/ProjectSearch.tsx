@@ -97,7 +97,7 @@ export function ProjectSearch({
           placeholder={t('files.searchPlaceholder')}
           aria-label={t('files.searchPlaceholder')}
           disabled={!workingDir}
-          className="min-w-0 flex-1 rounded-sm bg-transparent px-1.5 py-0.5 text-[0.8461rem] text-text-primary outline-none placeholder:text-text-secondary focus-visible:outline focus-visible:outline-1 focus-visible:outline-border-focus"
+          className="min-w-0 flex-1 rounded-sm bg-transparent px-1.5 py-0.5 text-caption text-text-primary outline-none placeholder:text-text-secondary focus-visible:outline focus-visible:outline-1 focus-visible:outline-border-focus"
         />
         <button
           type="button"
@@ -105,7 +105,7 @@ export function ProjectSearch({
           aria-label={t('files.searchRegex')}
           title={t('files.searchRegex')}
           onClick={() => setRegex((current) => !current)}
-          className={`shrink-0 rounded-sm px-1.5 py-0.5 font-mono text-[0.8461rem] hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus ${
+          className={`shrink-0 rounded-sm px-1.5 py-0.5 font-mono text-caption hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus ${
             regex ? 'bg-surface-hover text-text-primary' : 'text-text-tertiary'
           }`}
         >
@@ -115,11 +115,11 @@ export function ProjectSearch({
       {!query ? children : (
         <div className="workbench-panel-scroll min-h-0 flex-1 overflow-auto py-1">
           {answer?.status === 'error' && (
-            <p role="alert" className="px-2 py-1 text-[0.8461rem] text-state-error-fg">{answer.error}</p>
+            <p role="alert" className="px-2 py-1 text-caption text-state-error-fg">{answer.error}</p>
           )}
-          {searching && <p role="status" className="px-2 py-1 text-[0.8461rem] text-text-secondary">{t('files.searching')}</p>}
+          {searching && <p role="status" className="px-2 py-1 text-caption text-text-secondary">{t('files.searching')}</p>}
           {!searching && answer?.status === 'ok' && matches.length === 0 && (
-            <p role="status" className="px-2 py-1 text-[0.8461rem] text-text-secondary">{t('files.searchEmpty')}</p>
+            <p role="status" className="px-2 py-1 text-caption text-text-secondary">{t('files.searchEmpty')}</p>
           )}
           {!searching && answer?.truncated && <Notice text={t('files.searchTruncated', { count: matches.length })} />}
           {!searching && answer?.timedOut && <Notice text={t('files.searchTimedOut')} />}
@@ -130,7 +130,7 @@ export function ProjectSearch({
               type="button"
               onClick={() => onOpen(match.path, match.line)}
               title={`${match.path}:${match.line}`}
-              className="block w-full px-2 py-0.5 text-start text-[0.8461rem] hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+              className="block w-full px-2 py-0.5 text-start text-caption hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
             >
               <span className="block truncate font-mono text-text-secondary" dir="ltr">{match.path}:{match.line}</span>
               <span className="block truncate whitespace-pre font-mono text-text-tertiary" dir="ltr">{match.snippet}</span>
@@ -143,5 +143,5 @@ export function ProjectSearch({
 }
 
 function Notice({ text }: { text: string }) {
-  return <p role="status" className="px-2 py-1 text-[0.8461rem] text-state-warning-fg">{text}</p>;
+  return <p role="status" className="px-2 py-1 text-caption text-state-warning-fg">{text}</p>;
 }

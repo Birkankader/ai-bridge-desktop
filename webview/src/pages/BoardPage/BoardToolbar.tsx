@@ -102,7 +102,7 @@ export function BoardToolbar({ jql, boardId, source, onlyMine, queries, ranJql, 
           title={ranJql}
           spellCheck={false}
           disabled={saving}
-          className="h-full min-w-0 flex-1 border-0 bg-transparent px-0.5 font-mono text-[0.9231rem] text-text-primary outline-none placeholder:font-sans placeholder:text-text-tertiary"
+          className="h-full min-w-0 flex-1 border-0 bg-transparent px-0.5 font-mono text-label text-text-primary outline-none placeholder:font-sans placeholder:text-text-tertiary"
         />
         {jql !== null && (
           <button
@@ -156,7 +156,7 @@ export function BoardToolbar({ jql, boardId, source, onlyMine, queries, ranJql, 
           </button>
         )}
         <div className="flex items-center gap-1.5">
-          <span className="ps-1 text-[0.9231rem] text-text-secondary">{pickerLabel}</span>
+          <span className="ps-1 text-label text-text-secondary">{pickerLabel}</span>
           <Select
             value={boardId === null ? NO_BOARD : String(boardId)}
             options={options}
@@ -165,7 +165,7 @@ export function BoardToolbar({ jql, boardId, source, onlyMine, queries, ranJql, 
             ariaLabel={pickerLabel}
             searchPlaceholder={t('boardPicker.search')}
             noMatchLabel={t('boardPicker.noMatch')}
-            className="board-query h-[34px] min-w-[160px] px-2.5 text-[0.9231rem] text-text-primary"
+            className="board-query h-[34px] min-w-[160px] px-2.5 text-label text-text-primary"
           />
           <button
             type="button"

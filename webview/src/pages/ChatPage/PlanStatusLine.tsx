@@ -40,7 +40,7 @@ export function PlanStatusLine({ plan, active = true }: { plan: NativePlan | und
     <div data-plan-line className="flex flex-col gap-1 py-1">
       {open && (
         <div id={bodyId} data-plan-list className="max-h-[40vh] overflow-auto rounded-lg border border-border-default bg-surface-raised px-3 py-2 shadow-token-md">
-          <ol className="m-0 list-none space-y-1 p-0 text-[0.9615rem]">
+          <ol className="m-0 list-none space-y-1 p-0 text-body-sm">
             {plan.steps.map((step, index) => <PlanStepRow key={index} step={step} />)}
           </ol>
         </div>
@@ -50,7 +50,7 @@ export function PlanStatusLine({ plan, active = true }: { plan: NativePlan | und
         aria-expanded={open}
         aria-controls={open ? bodyId : undefined}
         onClick={() => setOpen(value => !value)}
-        className="flex min-h-[28px] w-full items-center gap-2 rounded-md px-2 text-start text-[1.0385rem] text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+        className="flex min-h-[28px] w-full items-center gap-2 rounded-md px-2 text-start text-title text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
       >
         <span className="shrink-0 font-medium text-text-primary">
           {t('native.plan.progress', { done, total: plan.steps.length })}

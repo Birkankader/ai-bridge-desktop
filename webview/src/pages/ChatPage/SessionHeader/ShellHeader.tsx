@@ -60,12 +60,12 @@ export function ShellHeader() {
         {(!railVisible || narrow) && <RailToggleButton />}
       </div>
       <div className="flex min-w-0 flex-1 items-center justify-start gap-2.5">
-        <h1 className="m-0 min-w-0 truncate text-[1.0769rem] font-medium leading-tight" title={title}>{title}</h1>
+        <h1 className="m-0 min-w-0 truncate text-title font-medium leading-tight" title={title}>{title}</h1>
         {listedWorkspace && (
           <span
             data-workspace-chip
             data-no-window-drag
-            className="inline-flex max-w-[40%] shrink-0 items-center gap-1.5 rounded-full border border-border-default bg-surface-raised px-2 py-px text-[0.923rem] text-text-secondary max-[900px]:hidden"
+            className="inline-flex max-w-[40%] shrink-0 items-center gap-1.5 rounded-full border border-border-default bg-surface-raised px-2 py-px text-label text-text-secondary max-[900px]:hidden"
             title={listedWorkspace.projects.map((project) => project.name).join(', ')}
           >
             <WorkspaceGlyph size={14} projectCount={listedWorkspace.projects.length} outline="rgb(var(--surface-raised-rgb))" />
@@ -76,7 +76,7 @@ export function ShellHeader() {
         {projectName && !listedWorkspace && !folderless && (
           <span
             data-no-window-drag
-            className="max-w-[40%] shrink-0 truncate rounded-full border border-border-default bg-surface-raised px-2 py-px text-[0.923rem] text-text-secondary max-[900px]:hidden"
+            className="max-w-[40%] shrink-0 truncate rounded-full border border-border-default bg-surface-raised px-2 py-px text-label text-text-secondary max-[900px]:hidden"
             title={workingDirectory ?? undefined}
           >
             <span className="sr-only">{t('header.project')}: </span>

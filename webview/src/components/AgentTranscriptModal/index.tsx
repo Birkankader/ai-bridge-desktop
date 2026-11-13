@@ -147,7 +147,7 @@ export function AgentTranscriptModal(props: Props) {
               {isRunning && (
                 <button
                   onClick={() => cancelTask(task)}
-                  className="mt-2 flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[0.8461rem] text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors border border-border-subtle"
+                  className="mt-2 flex items-center gap-1.5 px-2.5 py-1 rounded-md text-caption text-text-secondary hover:text-text-primary hover:bg-surface-hover transition-colors border border-border-subtle"
                 >
                   <StopCircleIcon className="w-4 h-4" />
                   {t('backgroundTasks.cancelRunning')}

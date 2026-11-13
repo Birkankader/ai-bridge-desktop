@@ -24,8 +24,11 @@ export default defineConfig({
     // fonts.css and the @fontsource weight sheets are opted in for the same
     // reason: theme/__tests__/fonts.css.test.ts compares the first against the
     // second, and an excluded sheet would read as '' and pass vacuously.
+    // Any stylesheet read as text (`?raw`) is opted in too, so
+    // theme/__tests__/typeScale.css.test.ts can read every sheet; a component's
+    // own `import './x.css'` stays excluded.
     css: {
-      include: [/streaming\.css/, /index\.css/, /theme\/fonts\.css/, /@fontsource\/[^/]+\/\d+\.css/],
+      include: [/streaming\.css/, /index\.css/, /theme\/fonts\.css/, /@fontsource\/[^/]+\/\d+\.css/, /\.css\?raw/],
     },
     reporters: ['default', 'html'],
     outputFile: {

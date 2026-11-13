@@ -42,7 +42,7 @@ export function GitFileDiff({ root, file, version = 0 }: { root: string; file: G
     };
   }, [root, file, version]);
 
-  if (!parts) return <p role="status" className="m-0 p-3 text-[0.9615rem] text-text-secondary">{t('tree.loading')}</p>;
+  if (!parts) return <p role="status" className="m-0 p-3 text-body-sm text-text-secondary">{t('tree.loading')}</p>;
 
   return (
     <div className="flex flex-col gap-[14px]" data-testid="git-file-diff">
@@ -58,14 +58,14 @@ function GitDiffPart({ part, titled, filePath }: { part: Part; titled: boolean; 
   const cards = useMemo(() => cardsFromStructuredPatch(parseUnifiedDiff(part.diff)), [part.diff]);
   return (
     <section className="flex flex-col gap-[8px]">
-      {titled && <h4 className="m-0 text-[0.9615rem] font-semibold text-text-secondary">{t(`tree.${part.side}`)}</h4>}
-      {part.error && <pre role="alert" dir="ltr" className="m-0 whitespace-pre-wrap text-[0.9615rem] text-state-error-fg">{part.error}</pre>}
-      {part.truncated && <p className="m-0 text-[0.9615rem] text-text-secondary">{t('tree.truncated')}</p>}
+      {titled && <h4 className="m-0 text-body-sm font-semibold text-text-secondary">{t(`tree.${part.side}`)}</h4>}
+      {part.error && <pre role="alert" dir="ltr" className="m-0 whitespace-pre-wrap text-body-sm text-state-error-fg">{part.error}</pre>}
+      {part.truncated && <p className="m-0 text-body-sm text-text-secondary">{t('tree.truncated')}</p>}
       {cards.length > 0 && <CommentableDiffCards cards={cards} filePath={filePath} onCommentAdded={closeReviewSheet} />}
       {cards.length === 0 && !part.error && (
         part.diff.trim()
-          ? <pre dir="ltr" className="m-0 overflow-auto rounded-[10px] border border-border-default bg-surface-raised p-[12px] font-mono text-[0.9615rem] leading-5 text-text-primary">{part.diff}</pre>
-          : <p className="m-0 text-[0.9615rem] text-text-secondary">{t('tree.noText')}</p>
+          ? <pre dir="ltr" className="m-0 overflow-auto rounded-[10px] border border-border-default bg-surface-raised p-[12px] font-mono text-body-sm leading-5 text-text-primary">{part.diff}</pre>
+          : <p className="m-0 text-body-sm text-text-secondary">{t('tree.noText')}</p>
       )}
     </section>
   );

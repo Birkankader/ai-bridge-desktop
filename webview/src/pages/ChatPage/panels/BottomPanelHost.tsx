@@ -46,7 +46,7 @@ function SideDockTabs({ open }: { open: BottomPanelId | null }) {
             aria-selected={open === id}
             data-panel-tab={id}
             onClick={() => setPanelOpen(id, true)}
-            className={`shrink-0 rounded-[6px] px-2 py-1 text-[0.923rem] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus ${open === id ? 'bg-surface-pressed font-medium text-text-primary' : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}`}
+            className={`shrink-0 rounded-[6px] px-2 py-1 text-label focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus ${open === id ? 'bg-surface-pressed font-medium text-text-primary' : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}`}
           >
             {t(TITLE_KEY[id])}
           </button>

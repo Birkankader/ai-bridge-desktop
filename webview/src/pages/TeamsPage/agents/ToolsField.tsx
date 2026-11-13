@@ -88,7 +88,7 @@ export function ToolsField({ value, onChange, catalogue, failed = false, disable
                         <label title={tool.summary} className="flex min-w-0 items-start gap-1.5 text-sm text-text-primary">
                           <input type="checkbox" className="mt-0.5" checked={chosen.has(tool.name)} disabled={disabled} onChange={(event) => set(tool.name, event.target.checked)} />
                           <span className="min-w-0">
-                            <span dir="ltr" className="block truncate font-mono text-[0.8846rem]">{tool.name}</span>
+                            <span dir="ltr" className="block truncate font-mono text-caption">{tool.name}</span>
                             <span className="block truncate text-xs text-text-tertiary">{tool.summary}</span>
                           </span>
                         </label>
@@ -106,7 +106,7 @@ export function ToolsField({ value, onChange, catalogue, failed = false, disable
                     <li key={name} className="min-w-0">
                       <label className="flex min-w-0 items-center gap-1.5 text-sm text-text-primary">
                         <input type="checkbox" checked disabled={disabled} onChange={(event) => set(name, event.target.checked)} />
-                        <span dir="ltr" className="min-w-0 truncate font-mono text-[0.8846rem]">{name}</span>
+                        <span dir="ltr" className="min-w-0 truncate font-mono text-caption">{name}</span>
                         <span className="shrink-0 text-xs text-text-tertiary">
                           {name.startsWith('mcp__') ? t('agents.editor.toolMcp') : t('agents.editor.toolUnknown')}
                         </span>
@@ -127,7 +127,7 @@ export function ToolsField({ value, onChange, catalogue, failed = false, disable
                     placeholder="mcp__server__tool"
                     onChange={(event) => { setAdding(event.target.value); setAddError(''); }}
                     onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); add(); } }}
-                    className={`${field} min-w-0 flex-1 basis-48 font-mono text-[0.8846rem]`}
+                    className={`${field} min-w-0 flex-1 basis-48 font-mono text-caption`}
                   />
                   <button type="button" onClick={add} disabled={!adding.trim()} className={quietButton}>{t('agents.editor.toolsAddButton')}</button>
                 </div>

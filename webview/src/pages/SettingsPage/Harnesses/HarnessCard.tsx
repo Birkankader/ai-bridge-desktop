@@ -34,7 +34,7 @@ export function HarnessCard({ harness, status, checking, inUse, installing, inst
             <span className={`inline-block w-2 h-2 rounded-full ${dot}`} aria-hidden="true" />
             <span className="font-medium text-text-primary">{HARNESS_LABELS[harness]}</span>
             {inUse && (
-              <span className="rounded-full border border-accent-primary px-2 py-0.5 text-[0.7rem] text-accent-primary">{t('harnesses.inUse')}</span>
+              <span className="rounded-full border border-accent-primary px-2 py-0.5 text-2xs text-accent-primary">{t('harnesses.inUse')}</span>
             )}
           </div>
           <p className="mt-1 text-sm text-text-secondary" role="status">

@@ -18,7 +18,7 @@ export const CollapsedSummaryBar = (props: Props) => {
       <button
         type="button"
         onClick={onExpand}
-        className="min-w-0 flex-1 text-start text-[0.9230rem] text-text-secondary hover:text-text-primary cursor-pointer transition-colors truncate"
+        className="min-w-0 flex-1 text-start text-label text-text-secondary hover:text-text-primary cursor-pointer transition-colors truncate"
       >
         {title}
       </button>

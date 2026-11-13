@@ -68,7 +68,7 @@ export function NativeProfilesPanel() {
                       if (!next || next === profile.name) return;
                       void run(profile.id, () => update({ profileId: profile.id, name: next }).then(() => undefined));
                     }}
-                    className="mt-0.5 w-full rounded border border-border-default bg-surface-overlay px-2 py-1 text-sm text-text-primary"
+                    className="mt-0.5 w-full rounded border border-border-control bg-surface-overlay px-2 py-1 text-sm text-text-primary"
                   />
                 </label>
                 <p className="m-0 mt-1 break-all text-xs text-text-secondary">
@@ -133,7 +133,7 @@ export function NativeProfilesPanel() {
         <label className="min-w-0 flex-1 basis-56 text-xs text-text-tertiary">
           {t('native.profilesNewName')}
           <input value={name} onChange={event => setName(event.target.value)}
-            className="mt-0.5 w-full rounded border border-border-default bg-surface-overlay px-2 py-1 text-sm text-text-primary" />
+            className="mt-0.5 w-full rounded border border-border-control bg-surface-overlay px-2 py-1 text-sm text-text-primary" />
         </label>
         <button type="submit" disabled={busy !== null || !name.trim()} className={BUTTON}>
           {t('native.profilesAdd')}

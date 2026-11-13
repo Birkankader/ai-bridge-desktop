@@ -94,7 +94,7 @@ export function ProjectMetaDialog(props: Props) {
                   commit();
                 }
               }}
-              className="w-full rounded-lg border border-border-default bg-surface-default px-3 py-2 text-sm text-text-primary outline-none focus:border-accent-primary"
+              className="w-full rounded-lg border border-border-control bg-surface-default px-3 py-2 text-sm text-text-primary outline-none focus:border-accent-primary"
             />
           </label>
           {/* Says what an empty field does, since "falls back to the real
@@ -110,7 +110,7 @@ export function ProjectMetaDialog(props: Props) {
               placeholder={t('editDialog.descriptionPlaceholder')}
               onChange={(e) => setDescription(e.target.value)}
               rows={3}
-              className="w-full resize-none rounded-lg border border-border-default bg-surface-default px-3 py-2 text-sm text-text-primary outline-none focus:border-accent-primary"
+              className="w-full resize-none rounded-lg border border-border-control bg-surface-default px-3 py-2 text-sm text-text-primary outline-none focus:border-accent-primary"
             />
           </label>
 

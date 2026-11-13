@@ -136,7 +136,7 @@ export function ProjectRow(props: Props) {
                 className={`flex flex-shrink-0 items-center justify-center rounded p-1 transition-opacity hover:text-text-primary ${
                   isFavorite
                     ? 'text-accent-primary opacity-100'
-                    : 'text-text-tertiary opacity-0 focus:opacity-100 group-hover:opacity-100 group-data-[active]:opacity-100'
+                    : 'text-text-tertiary opacity-0 focus:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 group-data-[active]:opacity-100'
                 }`}
               >
                 <svg
@@ -164,7 +164,7 @@ export function ProjectRow(props: Props) {
           </span>
           <MarqueeText
             text={abbreviateHomeDir(path, homeDir)}
-            className="text-[0.7692rem] text-text-tertiary group-hover:text-text-secondary"
+            className="text-2xs text-text-tertiary group-hover:text-text-secondary"
           />
         </span>
       </button>

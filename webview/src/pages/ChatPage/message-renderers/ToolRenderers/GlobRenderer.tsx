@@ -49,7 +49,7 @@ export function GlobRenderer(props: RendererProps) {
     return (
         <ToolWrapper message={props.message}>
             <ToolHeader name={name}>
-                <div dir="ltr" className="text-text-primary/80 text-[0.8461rem] line-clamp-2 font-mono">
+                <div dir="ltr" className="text-text-primary/80 text-caption line-clamp-2 font-mono">
                     {t('glob.pattern', {pattern})}
                 </div>
             </ToolHeader>
@@ -57,14 +57,14 @@ export function GlobRenderer(props: RendererProps) {
             {numFiles > 0 ? (
                 <>
                     <div
-                        className="text-text-primary/50 text-[0.9230rem] mt-0.5 cursor-pointer hover:text-text-primary/70 select-none"
+                        className="text-text-primary/50 text-label mt-0.5 cursor-pointer hover:text-text-primary/70 select-none"
                         onClick={() => setIsExpanded(!isExpanded)}
                     >
                         {t('glob.foundFiles', {count: numFiles})}
                     </div>
 
                     {isExpanded && (
-                        <div dir="ltr" className="mt-1 ms-0.5 text-[0.9230rem] font-mono">
+                        <div dir="ltr" className="mt-1 ms-0.5 text-label font-mono">
                             {filenames.map((filename) => (
                                 <div
                                     key={filename}
@@ -78,7 +78,7 @@ export function GlobRenderer(props: RendererProps) {
                     )}
                 </>
             ) : (
-                <div className="text-text-primary/50 text-[0.8461rem] whitespace-pre-wrap">
+                <div className="text-text-primary/50 text-caption whitespace-pre-wrap">
                     {content}
                 </div>
             )}

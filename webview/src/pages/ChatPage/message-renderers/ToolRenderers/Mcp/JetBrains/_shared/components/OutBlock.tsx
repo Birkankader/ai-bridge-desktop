@@ -58,7 +58,7 @@ export const OutLabel = (props: OutLabelProps) => {
     const {t} = useTranslation('chatTools');
     return (
         <div className="mt-1.5">
-            <div className="text-tool-label-fg text-[0.7692rem] uppercase tracking-wide">{t('jetbrains.common.out')}</div>
+            <div className="text-tool-label-fg text-2xs uppercase tracking-wide">{t('jetbrains.common.out')}</div>
             {props.children}
         </div>
     );

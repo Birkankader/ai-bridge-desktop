@@ -7,9 +7,7 @@ import { useSettings } from '@/contexts/SettingsContext';
  * localStorage cache of the last-known `uiLanguage`, written on every sync so
  * the FOUC bootstrap (webview/index.html inline <script> + bootstrapTheme.ts's
  * resolveBootstrapLang) can set `<html lang>` correctly before the bridge
- * connects and this component's effect runs — the same fast-path pattern
- * SettingsContext uses for `uiDirection` (STORAGE_KEY 'ai-bridge-settings').
- * SettingsContext (which owns uiLanguage) has no such cache itself, so
+ * connects and this component's effect runs. SettingsContext (which owns uiLanguage) has no such cache itself, so
  * this is a narrow, dedicated one just for the boot-time `lang` hint.
  */
 export { UI_LANGUAGE_STORAGE_KEY } from './config';

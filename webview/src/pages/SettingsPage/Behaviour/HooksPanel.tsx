@@ -6,7 +6,7 @@ import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { SettingSection } from '../common';
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:border-border-focus';
-const FIELD = `w-full rounded-md border border-border-default bg-surface-base px-2 py-1.5 text-sm text-text-primary ${FOCUS}`;
+const FIELD = `w-full rounded-md border border-border-control bg-surface-base px-2 py-1.5 text-sm text-text-primary ${FOCUS}`;
 
 const EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop'] as const;
 

@@ -53,17 +53,18 @@ export const ContextPills: React.FC<ContextPillsProps> = ({ context }) => {
   return (
     <div className="flex flex-wrap gap-2">
       {context.map((ctx, idx) => (
-        <div
+        <button
+          type="button"
           key={ctx.path ? `${ctx.type}-${ctx.path}` : `ctx-${idx}`}
-          className="flex items-center gap-1.5 rounded-md bg-surface-overlay border border-border-default px-2 py-1 cursor-pointer hover:bg-surface-tooltip/50 hover:border-border-strong transition-colors"
+          className="flex items-center gap-1.5 rounded-md bg-surface-overlay border border-border-default px-2 py-1 cursor-pointer hover:bg-surface-tooltip/50 hover:border-border-strong transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
           title={ctx.path}
           onClick={() => handleOpenFile(ctx.path)}
         >
           {isFolder(ctx) ? <FolderIcon /> : <FileIcon />}
-          <span className="text-[0.8461rem] text-text-secondary truncate max-w-[160px]">
+          <span className="text-caption text-text-secondary truncate max-w-[160px]">
             {getDisplayName(ctx)}
           </span>
-        </div>
+        </button>
       ))}
     </div>
   );

@@ -26,8 +26,8 @@ function statusTone(category: string | undefined): string {
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[11px] text-text-tertiary">{label}</dt>
-      <dd className="mt-1 flex min-h-[20px] min-w-0 items-center gap-1.5 text-[13px] text-text-primary">{children}</dd>
+      <dt className="text-caption text-text-tertiary">{label}</dt>
+      <dd className="mt-1 flex min-h-[20px] min-w-0 items-center gap-1.5 text-body text-text-primary">{children}</dd>
     </div>
   );
 }
@@ -90,9 +90,9 @@ export function IssueDetail({ issueKey, summary, jiraUrl, busy, onClose, onTrans
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <IssueType name={fields.issuetype?.name} size="lg" />
-              <span className="board-card__key !text-[0.9231rem]">{issueKey}</span>
+              <span className="board-card__key !text-label">{issueKey}</span>
               {fields.status?.name && (
-                <span className="board-chip text-[11px]" data-tone={statusTone(fields.status.statusCategory?.key)}>{fields.status.name}</span>
+                <span className="board-chip text-caption" data-tone={statusTone(fields.status.statusCategory?.key)}>{fields.status.name}</span>
               )}
             </div>
             <h2 className="board-dialog__title mt-2">{fields.summary ?? summary ?? issueKey}</h2>
@@ -118,7 +118,7 @@ export function IssueDetail({ issueKey, summary, jiraUrl, busy, onClose, onTrans
               {(fields.labels?.length ?? 0) > 0 && (
                 <Field label={t('detail.labels')}>
                   <span className="flex min-w-0 flex-wrap gap-1">
-                    {fields.labels!.map(label => <span key={label} className="board-branch text-[11px]"><span>{label}</span></span>)}
+                    {fields.labels!.map(label => <span key={label} className="board-branch text-caption"><span>{label}</span></span>)}
                   </span>
                 </Field>
               )}
@@ -150,7 +150,7 @@ export function IssueDetail({ issueKey, summary, jiraUrl, busy, onClose, onTrans
                       <CodeBracketSquareIcon width={14} height={14} className="shrink-0" aria-hidden="true" />
                       {t('work.pullRequestLabel')}
                     </dt>
-                    <dd><span className="board-chip text-[11px]" data-tone="info">{t('work.pullRequest', { id: work.pullRequest.id })}</span></dd>
+                    <dd><span className="board-chip text-caption" data-tone="info">{t('work.pullRequest', { id: work.pullRequest.id })}</span></dd>
                   </div>
                 )}
               </dl>
@@ -206,8 +206,8 @@ export function IssueDetail({ issueKey, summary, jiraUrl, busy, onClose, onTrans
                       <li key={comment.id} className="board-comment flex gap-2.5 py-3 first:pt-1">
                         <Avatar name={author ?? '?'} size={22} />
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-baseline gap-x-2 text-[11px] text-text-tertiary">
-                            <span className="text-[13px] font-medium text-text-primary">{author ?? '—'}</span>
+                          <div className="flex flex-wrap items-baseline gap-x-2 text-caption text-text-tertiary">
+                            <span className="text-body font-medium text-text-primary">{author ?? '—'}</span>
                             <span className="tabular-nums">{when(comment.created, i18n.language)}</span>
                           </div>
                           <p className="board-prose mt-1">{comment.body ?? ''}</p>

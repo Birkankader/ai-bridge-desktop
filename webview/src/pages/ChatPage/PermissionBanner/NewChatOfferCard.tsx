@@ -31,7 +31,7 @@ export function NewChatOfferCard({ permission, onMove, onStay }: {
       preview={content || attachments > 0 ? (
         <div data-new-chat-offer className="space-y-1">
           {content && (
-            <blockquote className="m-0 max-h-40 overflow-y-auto whitespace-pre-wrap break-words border-s-2 border-border-default ps-3 text-[0.9615rem] text-text-secondary">
+            <blockquote className="m-0 max-h-40 overflow-y-auto whitespace-pre-wrap break-words border-s-2 border-border-default ps-3 text-body-sm text-text-secondary">
               {content}
             </blockquote>
           )}
