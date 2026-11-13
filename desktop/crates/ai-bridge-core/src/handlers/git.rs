@@ -1004,7 +1004,7 @@ pub(super) async fn ask_model(
     max_tokens: u64,
     timeout: Duration,
 ) -> Result<String, String> {
-    ask_model_counting(profile, system, context, max_tokens, timeout, &|_| {}).await
+    ask_model_counting(profile, system, context, max_tokens, Some(timeout), &|_| {}).await
 }
 
 /// Told at every frame of a streaming reply how many characters of it came so far, the same number
@@ -1013,13 +1013,15 @@ pub(super) async fn ask_model(
 pub(super) type Received<'a> = &'a (dyn Fn(u64) + Sync);
 
 /// [`ask_model`] for a caller that shows the request's progress. When the side model fails and
-/// the profile's own model is asked, the count starts again with that second request.
+/// the profile's own model is asked, the count starts again with that second request. `timeout`
+/// bounds each request as a whole; `None` lets it run as long as the provider keeps sending (the
+/// transport still drops a connection that is silent for its read timeout).
 pub(super) async fn ask_model_counting(
     profile: &crate::native::config::Profile,
     system: &str,
     context: String,
     max_tokens: u64,
-    timeout: Duration,
+    timeout: Option<Duration>,
     received: Received<'_>,
 ) -> Result<String, String> {
     if !profile.has_side_model() {
@@ -1084,7 +1086,7 @@ pub(super) async fn ask_model_as_counting(
     system: &str,
     context: String,
     max_tokens: u64,
-    timeout: Duration,
+    timeout: Option<Duration>,
     received: Received<'_>,
 ) -> Result<String, String> {
     let cancel = Arc::new(AtomicBool::new(false));
@@ -1108,12 +1110,15 @@ pub(super) async fn ask_model_as_counting(
             Ok(())
         },
     );
-    let answer = match tokio::time::timeout(timeout, request).await {
-        Ok(answer) => answer?,
-        Err(_) => {
-            cancel.store(true, Ordering::SeqCst);
-            return Err("The provider did not answer in time.".to_owned());
-        }
+    let answer = match timeout {
+        None => request.await?,
+        Some(timeout) => match tokio::time::timeout(timeout, request).await {
+            Ok(answer) => answer?,
+            Err(_) => {
+                cancel.store(true, Ordering::SeqCst);
+                return Err("The provider did not answer in time.".to_owned());
+            }
+        },
     };
     let text = answer["content"].as_str().unwrap_or("").trim().to_owned();
     if text.is_empty() {
@@ -1620,7 +1625,8 @@ mod tests {
             "system",
             "context".into(),
             64,
-            Duration::from_secs(30),
+            // A review's request has no time limit.
+            None,
             &received,
         )
         .await
@@ -1638,7 +1644,7 @@ mod tests {
             "system",
             "context".into(),
             64,
-            Duration::from_secs(30),
+            Some(Duration::from_secs(30)),
             &received,
         )
         .await

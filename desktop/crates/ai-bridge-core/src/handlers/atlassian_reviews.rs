@@ -23,7 +23,7 @@
 use super::atlassian::answer;
 use super::atlassian_work::{
     agent_review, folder, named_pull_request, remote_name, repository_of, review_brief,
-    review_system, REVIEW_DIFF_LIMIT, REVIEW_MAX_TOKENS, REVIEW_MODEL_TIMEOUT,
+    review_system, REVIEW_DIFF_LIMIT, REVIEW_MAX_TOKENS,
 };
 use super::git;
 use crate::atlassian::bitbucket::{self, Repo};
@@ -178,7 +178,7 @@ async fn review(
                                 &system,
                                 context,
                                 REVIEW_MAX_TOKENS,
-                                REVIEW_MODEL_TIMEOUT,
+                                None,
                                 &received,
                             )
                             .await?
@@ -189,7 +189,7 @@ async fn review(
                                 &system,
                                 context,
                                 REVIEW_MAX_TOKENS,
-                                REVIEW_MODEL_TIMEOUT,
+                                None,
                                 &received,
                             )
                             .await?

@@ -47,8 +47,12 @@ A review takes a while, mostly the model's reading, and the Board says where it 
   included, or that nothing came yet. After 30 seconds without a word it turns amber, and the
   pull request's row says "silent 5:58". This is said in words and a clock, not by motion: with
   reduced motion (Windows' "Show animations" off, a remote desktop) the step line stands still,
-  and a still line alone never tells a stuck review from a slow one. A review gives up after 10
-  minutes without an answer, and then says why.
+  and a still line alone never tells a stuck review from a slow one.
+- **No time limit**: a review runs as long as the model keeps answering, however long it thinks,
+  and so does a review in a checkout. Up to 0.41.0 the model's review was given up after 10
+  minutes ("The provider did not answer in time.") and the agent's after 20, throwing the work
+  away. What still ends one is the connection itself: one that sends nothing at all, not even a
+  keep-alive, for 15 minutes is dropped, and the review fails with that reason.
 - **What to expect**: once three reviews are saved, the line says what a review like this usually
   takes. When one runs much longer, it only keeps the clock.
 - **In line**: a pull request that waits says its place ("2nd in line") and that it starts by

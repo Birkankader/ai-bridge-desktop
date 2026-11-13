@@ -28,10 +28,10 @@ pub(super) const REVIEW_DIFF_LIMIT: usize = 160 * 1024;
 const DESCRIPTION_MAX_TOKENS: u64 = 16_384;
 pub(super) const REVIEW_MAX_TOKENS: u64 = 32_768;
 pub(super) const MODEL_TIMEOUT: Duration = Duration::from_secs(180);
-/// A review reads up to [`REVIEW_DIFF_LIMIT`] of diff and may think for most of its budget.
-pub(super) const REVIEW_MODEL_TIMEOUT: Duration = Duration::from_secs(10 * 60);
-/// The reviewing agent reads files for a while; past this the review is given up.
-const AGENT_TIMEOUT: Duration = Duration::from_secs(20 * 60);
+// A review has no time limit, the model's or the agent's: it reads up to [`REVIEW_DIFF_LIMIT`] of
+// diff and may think for most of its budget, and a limit only threw that work away ("The provider
+// did not answer in time." after ten minutes). The page says how long the model has been silent;
+// the provider's transport still drops a connection that sends nothing for its read timeout.
 const AGENT_MAX_TURNS: &str = "40";
 /// Where the pull request's diff is put in the review's checkout for the agent to read.
 const REVIEW_NOTES_DIR: &str = ".ai-bridge-review";
@@ -617,7 +617,7 @@ pub(super) async fn agent_review(
         let run = Command::new(program.to_string_lossy().into_owned(), args).with_options(
             CommandOptions {
                 cwd: Some(path.clone()),
-                timeout: Some(AGENT_TIMEOUT),
+                timeout: None,
                 max_buffer: Some(8 * 1024 * 1024),
                 ..CommandOptions::default()
             },
