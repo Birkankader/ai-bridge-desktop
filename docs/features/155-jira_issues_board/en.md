@@ -67,6 +67,10 @@ The requests are Jira Software's documented Agile REST API:
   and the statuses each one holds. An issue whose status is in none of its columns goes into a
   last column, **Not on this board**, so the board never hides an issue your query found.
 
+The picker lists every board you can see, sorted as Jira sends them, and its search box narrows
+them by name. Jira gives 50 boards a page, so the app asks for one page after another until Jira
+says the last one came, up to 2,000 boards.
+
 The query, the board, the source, the picked sprint and the saved queries are kept with your Jira
 connection in `~/.ai-bridge/atlassian.json` (`jira.jql`, `jira.boardId`, `jira.issueSource`,
 `jira.sprintId`, `jira.queries`). They stay when you change the server's address.

@@ -1148,7 +1148,7 @@ export enum MessageType {
   GET_JIRA_TRANSITIONS = 'GET_JIRA_TRANSITIONS',
   /** Inbound webview→core: the user moved an issue: make one transition (`key`, `transitionId`) → ACK `{ status: 'ok' }`, or ERROR with Jira's own words (a screen that needs a field, a transition no longer allowed). */
   TRANSITION_JIRA_ISSUE = 'TRANSITION_JIRA_ISSUE',
-  /** Inbound webview→core: a page (50) of the Jira Software boards the user can see (`name` to narrow, `startAt`) → ACK `{ boards }`, Jira's `/rest/agile/1.0/board` answer as it came. */
+  /** Inbound webview→core: a page (50) of the Jira Software boards the user can see (`name` to narrow, `startAt`) → ACK `{ boards }`, Jira's `/rest/agile/1.0/board` answer as it came. The board picker asks for page after page until `isLast`. */
   GET_JIRA_BOARDS = 'GET_JIRA_BOARDS',
   /** Inbound webview→core: one board's columns (`boardId`) → ACK `{ configuration }`, Jira's `/rest/agile/1.0/board/{id}/configuration` answer as it came. */
   GET_JIRA_BOARD_CONFIGURATION = 'GET_JIRA_BOARD_CONFIGURATION',

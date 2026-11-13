@@ -60,13 +60,41 @@ export function useBoardConfiguration(boardId: number | null) {
   });
 }
 
-/** The Jira Software boards the user can see, narrowed by name when one is typed. */
+/** How many pages of boards are asked for at most: 40 pages of 50, 2,000 boards. */
+export const MAX_BOARD_PAGES = 40;
+
+type SendBoards = (type: MessageType, payload: Record<string, unknown>) => Promise<JiraBoardsAnswer>;
+
+/**
+ * Every Jira Software board the user can see, narrowed by name when one is typed. Jira gives 50
+ * a page, so the pages are asked for one after another until Jira says the last one came (`isLast`,
+ * else `total`), a page is empty, or {@link MAX_BOARD_PAGES} were read; each board stays as Jira
+ * sent it. `isLast` of the answer is false only when the pages ran out before the boards did.
+ */
+export async function loadAllBoards(send: SendBoards, name: string): Promise<JiraBoardsAnswer> {
+  const values: JiraBoardsAnswer['boards']['values'] = [];
+  let startAt = 0;
+  for (let page = 0; page < MAX_BOARD_PAGES; page += 1) {
+    const answer = await send(MessageType.GET_JIRA_BOARDS, name ? { name, startAt } : { startAt });
+    const boards = answer?.boards;
+    const got = boards?.values ?? [];
+    values.push(...got);
+    const done = got.length === 0
+      || boards?.isLast === true
+      || (boards?.isLast === undefined && (boards?.total === undefined || startAt + got.length >= boards.total));
+    if (done) return { boards: { values, startAt: 0, total: values.length, isLast: true } };
+    startAt += got.length;
+  }
+  return { boards: { values, startAt: 0, isLast: false } };
+}
+
+/** Every Jira Software board the user can see (see {@link loadAllBoards}). */
 export function useBoards(enabled: boolean, name: string) {
   const { send, isConnected } = useBridge();
   return useQuery({
     queryKey: [MessageType.GET_JIRA_BOARDS, name],
     enabled: isConnected && enabled,
-    queryFn: () => send<JiraBoardsAnswer>(MessageType.GET_JIRA_BOARDS, name ? { name } : {}),
+    queryFn: () => loadAllBoards((type, payload) => send<JiraBoardsAnswer>(type, payload), name),
     staleTime: 5 * 60_000,
   });
 }
