@@ -4479,6 +4479,43 @@ async fn native_mcp_sampling_makes_exactly_one_provider_attempt_per_failure() {
 }
 
 #[tokio::test]
+async fn a_sampling_reply_cut_at_its_token_limit_says_so() {
+    // A thinking model that spent the budget on its reasoning: some reasoning, no answer, `length`.
+    let gateway = Gateway::new(vec![Reply::frames(vec![
+        json!({"choices":[{"index":0,"delta":{"reasoning_content":"Reading the diff..."}}]}),
+        json!({"choices":[{"index":0,"delta":{"content":""},"finish_reason":"length"}]}),
+    ])])
+    .await;
+    let profile = super::config::Profile {
+        id: "default".into(),
+        public: json!({
+            "id": "default",
+            "name": "mock",
+            "protocol": "openai_chat_completions",
+            "endpoint": gateway.endpoint,
+            "model": "mock-native"
+        }),
+        api_key: "mock-native-secret".into(),
+        simulation: None,
+        oauth: None,
+    };
+    let error = super::provider::sampling(
+        &profile,
+        vec![json!({"role": "user", "content": "review"})],
+        64,
+        Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        |_, _| Ok(()),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(
+        error,
+        "This request requires a nonempty, complete stop response without tool calls. The reply reached its token limit (64) before it finished."
+    );
+    assert!(super::provider::deviation(&error), "{error}");
+}
+
+#[tokio::test]
 async fn native_mcp_sampling_connection_failure_is_not_retried() {
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let endpoint = format!(

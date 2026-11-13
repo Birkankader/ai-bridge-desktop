@@ -1569,9 +1569,18 @@ async fn stream_with(
         });
     }
     if strict && (finish_reason != "stop" || !calls.is_empty() || text.trim().is_empty()) {
-        return Err(
-            "This request requires a nonempty, complete stop response without tool calls.".into(),
-        );
+        const REQUIRED: &str =
+            "This request requires a nonempty, complete stop response without tool calls.";
+        // Why it was not one, where the reply says: a thinking model that used its whole budget
+        // looks to the caller like any other broken reply, and only the reason tells them apart.
+        return Err(match finish_reason.as_str() {
+            "length" => format!(
+                "{REQUIRED} The reply reached its token limit{} before it finished.",
+                max_tokens.map_or(String::new(), |limit| format!(" ({limit})"))
+            ),
+            FILTERED => format!("{REQUIRED} The provider's content filter stopped the reply."),
+            _ => REQUIRED.into(),
+        });
     }
     let mut ids = std::collections::HashSet::new();
     let mut tool_calls = Vec::new();

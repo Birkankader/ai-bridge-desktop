@@ -22,9 +22,14 @@ use std::time::Duration;
 /// The most of a diff a description or a review request carries.
 const DESCRIPTION_DIFF_LIMIT: usize = 48 * 1024;
 pub(super) const REVIEW_DIFF_LIMIT: usize = 160 * 1024;
-const DESCRIPTION_MAX_TOKENS: u64 = 2048;
-pub(super) const REVIEW_MAX_TOKENS: u64 = 6144;
+/// A thinking model (GLM always thinks) spends its reasoning out of the same `max_tokens` as the
+/// answer, so these leave room for the thinking first: a budget the size of the answer alone ran out
+/// mid-thought, and the request failed with nothing to show.
+const DESCRIPTION_MAX_TOKENS: u64 = 16_384;
+pub(super) const REVIEW_MAX_TOKENS: u64 = 32_768;
 pub(super) const MODEL_TIMEOUT: Duration = Duration::from_secs(180);
+/// A review reads up to [`REVIEW_DIFF_LIMIT`] of diff and may think for most of its budget.
+pub(super) const REVIEW_MODEL_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// The reviewing agent reads files for a while; past this the review is given up.
 const AGENT_TIMEOUT: Duration = Duration::from_secs(20 * 60);
 const AGENT_MAX_TURNS: &str = "40";
