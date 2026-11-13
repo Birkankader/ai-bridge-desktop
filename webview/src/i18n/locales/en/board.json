@@ -27,7 +27,8 @@
     "indeterminate": "In Progress",
     "done": "Done",
     "other": "Not on this board",
-    "otherHint": "Their status is in none of the board's columns."
+    "otherHint": "Their status is in none of the board's columns.",
+    "empty": "Nothing here"
   },
   "card": {
     "move": "Move {{key}}",
@@ -123,7 +124,8 @@
     "verdicts": "{{approved}} approved, {{needsWork}} need work, of {{total}}",
     "comments": "Comments: {{comments}}",
     "setupTitle": "Connect Bitbucket to see your pull requests",
-    "noAddress": "Add your Bitbucket Data Center address and a personal access token in Settings."
+    "noAddress": "Add your Bitbucket Data Center address and a personal access token in Settings.",
+    "reading": "{{reviewer}} is reading"
   },
   "review": {
     "label": "Pull request #{{id}}",
@@ -169,7 +171,12 @@
     "draftText": "Draft comment",
     "postChosen": "Post chosen ({{chosen}})",
     "posting": "Posting...",
-    "postedCount": "Comments posted: {{posted}}"
+    "postedCount": "Comments posted: {{posted}}",
+    "severity": {
+      "bug": "bug",
+      "risk": "risk",
+      "nit": "small thing"
+    }
   },
   "worklogs": {
     "title": "Worklogs waiting for you",
@@ -177,5 +184,117 @@
     "add": "Add to Jira",
     "discard": "Discard",
     "added": "{{timeSpent}} logged on {{key}}"
+  },
+  "lane": {
+    "label": "Automatic review",
+    "title": "Automatic review",
+    "idle": "Each open pull request is reviewed once per commit, from its diff. Nothing is posted to Bitbucket.",
+    "off": "Off. A pull request is reviewed only when you ask.",
+    "reading": "{{reviewer}} is reading. In progress: {{reading}}, in line: {{waiting}}",
+    "auto": "Review by itself",
+    "count": {
+      "ready": "ready to merge",
+      "caution": "to look at",
+      "blocked": "not ready"
+    }
+  },
+  "ready": {
+    "label": "Merge readiness",
+    "gates": "The gates between the branch and its target",
+    "headline": {
+      "ready": "Ready to merge",
+      "caution": "Can merge, with things to look at",
+      "blocked": "Not ready to merge",
+      "pending": "Readiness is not known yet",
+      "reviewing": "Being reviewed",
+      "merged": "Merged",
+      "declined": "Declined",
+      "queued": "Waiting for its review"
+    },
+    "tag": {
+      "ready": "Ready to merge",
+      "caution": "Look before merging",
+      "blocked": "Not ready",
+      "pending": "Waiting",
+      "reviewing": "In review",
+      "merged": "Merged",
+      "declined": "Declined",
+      "queued": "In line"
+    },
+    "reason": {
+      "ready": "Bitbucket allows the merge and the review found nothing to change.",
+      "closed": "Nothing is left to decide here.",
+      "pending": "Waiting for the answers that are missing below.",
+      "conflicts": {
+        "conflicted": "The branch conflicts with its target. Resolve the conflicts first.",
+        "unknown": "Bitbucket has not said whether this can be merged."
+      },
+      "checks": {
+        "vetoed": "The repository's merge checks are not passed yet.",
+        "refused": "Bitbucket does not allow this merge.",
+        "unknown": "Bitbucket has not said whether this can be merged."
+      },
+      "reviewers": {
+        "needsWork": "A reviewer asked for changes."
+      },
+      "agent": {
+        "blocked": "{{reviewer}} found something to fix before merging.",
+        "changes": "{{reviewer}} suggests changes. Bitbucket itself does not stand in the way.",
+        "reviewing": "{{reviewer}} is reading the change now.",
+        "queued": "The review is waiting for its turn.",
+        "none": "No review yet. Start one on the Review drafts tab.",
+        "failed": "The last review failed. Start it again on the Review drafts tab.",
+        "stale": "The branch changed since the review, which scored {{score}}% at the older commit."
+      }
+    },
+    "gate": {
+      "conflicts": {
+        "name": "Conflicts",
+        "clean": "None",
+        "conflicted": "Conflicts with the target",
+        "unknown": "No answer"
+      },
+      "checks": {
+        "name": "Merge checks",
+        "passed": "Passed",
+        "vetoed": "Not passed: {{count}}",
+        "refused": "Refused by Bitbucket",
+        "unknown": "No answer"
+      },
+      "reviewers": {
+        "name": "Reviewers",
+        "none": "None asked",
+        "waiting": "Waiting for {{total}}",
+        "approved": "Approved: {{approved}} of {{total}}",
+        "needsWork": "Changes asked: {{count}}"
+      },
+      "agent": {
+        "name": "Agent review",
+        "ready": "{{score}}%, nothing to change",
+        "changes": "{{score}}%, changes suggested",
+        "blocked": "{{score}}%, fix before merging",
+        "reviewing": "Reading now",
+        "queued": "In line",
+        "none": "Not reviewed",
+        "failed": "Failed",
+        "stale": "{{score}}% at an older commit"
+      }
+    },
+    "score": {
+      "none": "No score yet",
+      "label": "{{reviewer}} scores this {{score}} out of 100"
+    },
+    "reviewer": {
+      "model": "The model"
+    },
+    "agent": {
+      "readingBranch": "Reading the branch in a checkout of its own",
+      "readingDiff": "Reading the diff",
+      "queued": "Waiting for its turn",
+      "failed": "The last review failed",
+      "reviewed": "Reviewed {{when}}",
+      "idle": "Has not reviewed this yet"
+    },
+    "mergeUnknown": "Bitbucket did not say whether this can be merged: {{error}}"
   }
 }

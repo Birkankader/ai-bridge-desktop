@@ -100,6 +100,9 @@ pub struct Services {
     pub atlassian: Arc<crate::atlassian::Atlassian>,
     /// What the user started from a Jira issue (`~/.ai-bridge/atlassian-work.json`).
     pub atlassian_work: Arc<crate::atlassian::work::Work>,
+    /// The app's reviews of Bitbucket pull requests (`~/.ai-bridge/atlassian-reviews.json`) and
+    /// which of them are waiting or running.
+    pub atlassian_reviews: Arc<crate::atlassian::reviews::Reviews>,
     /// Updating AI Bridge itself: the check, the announcement to the windows and the install.
     pub app_updates: Arc<AppUpdates>,
     /// Up from the last look for running work of an app update until the installer takes over (or
@@ -326,6 +329,7 @@ impl Services {
         let atlassian = Arc::new(crate::atlassian::Atlassian::new(&paths));
         atlassian.set_credential_store(host.credential_store());
         let atlassian_work = Arc::new(crate::atlassian::work::Work::new(&paths));
+        let atlassian_reviews = Arc::new(crate::atlassian::reviews::Reviews::new(&paths));
         native.set_atlassian(Arc::clone(&atlassian), Arc::clone(&atlassian_work));
         native
             .mcp
@@ -372,6 +376,7 @@ impl Services {
             workspaces,
             atlassian,
             atlassian_work,
+            atlassian_reviews,
             app_updates,
             install_gate,
             rewinds,

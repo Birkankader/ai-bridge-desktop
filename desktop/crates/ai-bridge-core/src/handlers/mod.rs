@@ -9,6 +9,7 @@
 mod aib_command;
 mod app_update;
 mod atlassian;
+mod atlassian_reviews;
 mod atlassian_work;
 mod background;
 mod chat;
@@ -411,7 +412,23 @@ pub fn register_all(router: &mut Router) {
         )
         .register(
             MessageType::REVIEW_BITBUCKET_PULL_REQUEST,
-            atlassian_work::review_pull_request,
+            atlassian_reviews::review_pull_request,
+        )
+        .register(
+            MessageType::GET_BITBUCKET_REVIEWS,
+            atlassian_reviews::get_reviews,
+        )
+        .register(
+            MessageType::QUEUE_BITBUCKET_REVIEWS,
+            atlassian_reviews::queue_reviews,
+        )
+        .register(
+            MessageType::DELETE_BITBUCKET_REVIEW_DRAFTS,
+            atlassian_reviews::delete_review_drafts,
+        )
+        .register(
+            MessageType::SET_BITBUCKET_AUTO_REVIEW,
+            atlassian_reviews::set_auto_review,
         )
         .register(
             MessageType::UPDATE_JIRA_BOARD_VIEW,

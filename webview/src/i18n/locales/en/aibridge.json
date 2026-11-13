@@ -61,7 +61,7 @@
     "localDataTitle": "Data on this device",
     "localData": "AI Bridge stores its settings, drafts, bookmarks, notes and local diagnostics on this device. Claude manages its own credentials and conversation files separately. Exporting or copying diagnostics is an explicit action.",
     "networkTitle": "Connections",
-    "network": "Messages, selected files and tool requests are sent to the Claude or other provider you configure. Provider authentication, model requests and MCP servers use their respective services. Their data policies apply. Jira and Bitbucket requests go only to the servers you add in Settings › Integrations, with the token you saved for each.",
+    "network": "Messages, selected files and tool requests are sent to the Claude or other provider you configure. Provider authentication, model requests and MCP servers use their respective services. Their data policies apply. Jira and Bitbucket requests go only to the servers you add in Settings › Integrations, with the token you saved for each. While the Board reviews pull requests by itself (Board › Pull requests, on until you turn it off), the diff of each open pull request it lists is sent to your provider once per commit.",
     "noTelemetry": "AI Bridge does not send product telemetry, error reports, announcements, sponsor details or payment requests to the original project. There is no hosted AI Bridge account.",
     "updateCheck": "AI Bridge asks GitHub (github.com) for the latest version number once, shortly after it starts: an ordinary web request without an account or identifier. Turn it off in Settings › About & diagnostics. An update is downloaded only when you choose to install it.",
     "creditsTitle": "License",

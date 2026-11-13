@@ -18,6 +18,12 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** The status category a board column's cards share, for the dot beside its name; none when they differ. */
+function categoryOf(cards: JiraIssue[]): string | undefined {
+  const categories = new Set(cards.map(card => card.fields?.status?.statusCategory?.key));
+  return categories.size === 1 ? [...categories][0] : undefined;
+}
+
 /** The move menu: where it opens and which transitions it lists (or that they are loading). */
 interface MoveMenu {
   issue: JiraIssue;
@@ -144,7 +150,7 @@ export function IssuesBoard() {
           <button
             type="button"
             onClick={() => void openSettingsAt(Route.SETTINGS_INTEGRATIONS)}
-            className="rounded bg-accent-primary px-3 py-1.5 text-sm text-accent-primary-fg hover:bg-accent-primary-hover"
+            className="rounded-md bg-accent-primary px-3 py-1.5 text-sm text-accent-primary-fg hover:bg-accent-primary-hover"
           >
             {t('setup.open')}
           </button>
@@ -158,7 +164,7 @@ export function IssuesBoard() {
       {workNotice && <p className="mx-4 mt-3 text-xs text-state-warning-fg">{workNotice}</p>}
       <WorklogDrafts />
       {(issues.error || configuration.error) && (
-        <p role="alert" className="mx-4 mt-3 rounded border border-state-error-border bg-state-error-bg px-3 py-2 text-sm text-state-error-fg">
+        <p role="alert" className="mx-4 mt-3 rounded-xl border border-state-error-border bg-state-error-bg px-3 py-2 text-sm text-state-error-fg">
           {messageOf(issues.error ?? configuration.error)}
         </p>
       )}
@@ -166,7 +172,7 @@ export function IssuesBoard() {
         {issues.isLoading ? t('loading') : t('count', { shown: all.length, total })}
         {all.length === 0 && !issues.isLoading && !issues.error && <span>{t('empty')}</span>}
       </div>
-      <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-4 py-3">
+      <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-4 pb-4 pt-2.5">
         {shown.map(column => {
           const cards = placed.get(column.id) ?? [];
           const target = dropTarget === column.id;
@@ -178,13 +184,18 @@ export function IssuesBoard() {
               onDragOver={event => allowDrop(event, column)}
               onDragLeave={() => setDropTarget(current => (current === column.id ? null : current))}
               onDrop={event => void drop(event, column)}
-              className={`flex w-72 shrink-0 flex-col rounded-lg border ${target ? 'border-accent-primary bg-accent-primary-subtle' : 'border-border-subtle bg-surface-sunken'}`}
+              data-drop={target ? '' : undefined}
+              className="board-column flex min-w-[272px] max-w-[440px] flex-1 basis-0 flex-col"
             >
-              <header className="flex items-center gap-2 px-3 py-2" title={column.id === OTHER_COLUMN ? t('columns.otherHint') : undefined}>
-                <h2 className="min-w-0 flex-1 truncate text-xs font-semibold uppercase tracking-wide text-text-secondary">{columnName(column)}</h2>
-                <span className="text-xs text-text-tertiary">{cards.length}</span>
+              <header className="flex items-center gap-2 px-3 pb-2 pt-2.5" title={column.id === OTHER_COLUMN ? t('columns.otherHint') : undefined}>
+                <span className="board-column__dot shrink-0" data-category={column.category ?? categoryOf(cards)} aria-hidden="true" />
+                <h2 className="min-w-0 flex-1 truncate text-[13px] font-semibold text-text-primary">{columnName(column)}</h2>
+                <span className="board-column__count text-[11px] text-text-secondary">{cards.length}</span>
               </header>
               <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-2 pb-2">
+                {cards.length === 0 && !issues.isLoading && (
+                  <p className="board-column__empty px-3 py-5 text-center text-xs">{column.id === OTHER_COLUMN ? t('columns.otherHint') : t('columns.empty')}</p>
+                )}
                 {cards.map(issue => (
                   <IssueCard
                     key={issue.key}
@@ -207,7 +218,7 @@ export function IssuesBoard() {
             type="button"
             onClick={() => void issues.fetchNextPage()}
             disabled={issues.isFetchingNextPage}
-            className="rounded border border-border-default px-3 py-1 text-xs text-text-primary hover:bg-surface-hover disabled:opacity-50"
+            className="rounded-md border border-border-default px-3 py-1 text-xs text-text-primary hover:bg-surface-hover disabled:opacity-50"
           >
             {t('loadMore')}
           </button>

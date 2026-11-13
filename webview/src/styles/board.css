@@ -1,0 +1,389 @@
+/* The Board: issues and pull requests (docs/features/165-pull_request_readiness_and_the_board_look).
+
+   It lives inside Span (atmosphere.css) and keeps its rules: colours from the tokens of index.css
+   only, logical properties, motion that answers something. The gradient is still spent only on
+   what acts, what is selected and what is working, and here "working" is the agent while it reads
+   a pull request: its mark is circled by the same travelling arc as the composer's edge.
+
+   The one thing this page is remembered by is the crossing: a pull request's way from its branch
+   to its target as a deck with four piers (conflicts, merge checks, reviewers, the agent). Light
+   runs along the deck as far as the gates are open and stops at the first one that is not. The
+   rest of the page stays quiet around it. State colours (success, warning, error) say what a gate
+   found; they are never decoration. */
+
+/* ---------- The header's tabs: a raised key for the chosen one ---------- */
+
+[data-board-tabs] {
+  padding: 3px;
+  border-radius: 10px;
+  background-color: rgb(var(--text-primary-rgb) / 0.05);
+}
+[data-board-tabs] [role='tab'] {
+  transition: background-color 0.15s var(--ease-out), color 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out);
+}
+[data-board-tabs] [role='tab'][aria-selected='true'] {
+  background-color: rgb(var(--surface-raised-rgb));
+  box-shadow: var(--shadow-sm), var(--edge-light);
+}
+
+/* ---------- Tones: what a gate, a ring or a card found ---------- */
+
+[data-tone='ready'] { --tone-rgb: var(--state-success-fg-rgb); }
+[data-tone='caution'] { --tone-rgb: var(--state-warning-fg-rgb); }
+[data-tone='blocked'] { --tone-rgb: var(--state-error-fg-rgb); }
+[data-tone='pending'], [data-tone='closed'] { --tone-rgb: var(--text-secondary-rgb); }
+[data-tone='info'] { --tone-rgb: var(--state-info-fg-rgb); }
+
+/* ---------- The agent at work: the travelling arc around a mark or a ring ---------- */
+
+.board-orbit { position: relative; isolation: isolate; }
+.board-orbit::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  z-index: -1;
+  padding: 2px;
+  border-radius: var(--orbit-radius, 999px);
+  pointer-events: none;
+  background: conic-gradient(from var(--span-angle), transparent 0 52%, var(--brand-from) 72%, var(--brand-to) 92%, transparent 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: span-orbit 1.8s linear infinite;
+}
+/* Waiting in line: the same ring, still and faint. */
+.board-orbit[data-waiting]::before {
+  animation: none;
+  background: rgb(var(--text-primary-rgb) / 0.16);
+}
+
+.board-agent__name { font-weight: 600; letter-spacing: -0.005em; }
+/* The light crosses the words while the agent reads, as it does over "Thinking". */
+.board-agent__status[data-working] {
+  background-image: linear-gradient(100deg, rgb(var(--text-secondary-rgb)) 36%, var(--brand-from) 47%, var(--brand-to) 53%, rgb(var(--text-secondary-rgb)) 64%);
+  background-size: 260% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: span-sheen 2.6s linear infinite;
+}
+
+/* ---------- The score: a ring that fills to the agent's number ---------- */
+
+.board-ring {
+  position: relative;
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  color: rgb(var(--tone-rgb, var(--text-secondary-rgb)));
+}
+.board-ring svg { display: block; rotate: -90deg; overflow: visible; }
+.board-ring__track { fill: none; stroke: rgb(var(--text-primary-rgb) / 0.09); }
+.board-ring__value {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  /* Drawn once when the number arrives, and again when a new review changes it. */
+  transition: stroke-dasharray 0.7s var(--ease-out);
+}
+@starting-style {
+  .board-ring__value { stroke-dasharray: 0 100; }
+}
+.board-ring[data-size='lg'] .board-ring__value { filter: drop-shadow(0 0 5px rgb(var(--tone-rgb, var(--text-secondary-rgb)) / 0.45)); }
+.board-ring__number {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgb(var(--text-primary-rgb));
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+.board-ring__number small { font-size: 0.5em; font-weight: 500; color: rgb(var(--text-secondary-rgb)); margin-inline-start: 1px; }
+
+/* ---------- The readiness panel and its crossing ---------- */
+
+.board-ready {
+  position: relative;
+  container-type: inline-size;
+  overflow: hidden;
+  border: 1px solid rgb(var(--border-default-rgb));
+  border-radius: 16px;
+  background-color: rgb(var(--surface-raised-rgb));
+  box-shadow: var(--shadow-sm), var(--edge-light);
+}
+/* The tone washes in from the corner the headline starts at. */
+.board-ready::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(90% 150% at 0% 0%, rgb(var(--tone-rgb) / 0.14), transparent 62%);
+}
+[dir='rtl'] .board-ready::before { background: radial-gradient(90% 150% at 100% 0%, rgb(var(--tone-rgb) / 0.14), transparent 62%); }
+.board-ready__headline { font-size: 1.2308rem; font-weight: 650; letter-spacing: -0.012em; line-height: 1.25; text-wrap: balance; }
+.board-ready__tag {
+  border: 1px solid rgb(var(--tone-rgb) / 0.35);
+  border-radius: 999px;
+  background-color: rgb(var(--tone-rgb) / 0.12);
+  color: rgb(var(--tone-rgb));
+}
+
+.board-span {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.board-gate { position: relative; min-width: 0; padding-inline-end: 12px; }
+/* The deck from this pier to the next. */
+.board-gate__deck {
+  position: absolute;
+  inset-inline: 9px 0;
+  top: 8px;
+  height: 2px;
+  border-radius: 999px;
+  background-color: rgb(var(--text-primary-rgb) / 0.1);
+}
+.board-gate[data-lit] .board-gate__deck {
+  background-color: rgb(var(--state-success-fg-rgb) / 0.75);
+  box-shadow: 0 0 8px rgb(var(--state-success-fg-rgb) / 0.4);
+  transform-origin: 0 50%;
+  animation: board-cross 0.45s var(--ease-out) backwards;
+}
+[dir='rtl'] .board-gate[data-lit] .board-gate__deck { transform-origin: 100% 50%; }
+/* The light reaches each pier a moment after the one before it. */
+.board-gate:nth-child(2) .board-gate__deck { animation-delay: 0.12s; }
+.board-gate:nth-child(3) .board-gate__deck { animation-delay: 0.24s; }
+.board-gate:nth-child(4) .board-gate__deck { animation-delay: 0.36s; }
+@keyframes board-cross { from { transform: scaleX(0); opacity: 0.2; } }
+
+.board-gate__pier {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background-color: rgb(var(--surface-raised-rgb));
+  box-shadow: inset 0 0 0 1.5px rgb(var(--tone-rgb) / 0.55);
+  color: rgb(var(--tone-rgb));
+}
+.board-gate[data-tone='ready'] .board-gate__pier,
+.board-gate[data-tone='blocked'] .board-gate__pier,
+.board-gate[data-tone='caution'] .board-gate__pier {
+  background-color: rgb(var(--tone-rgb) / 0.16);
+  box-shadow: inset 0 0 0 1.5px rgb(var(--tone-rgb) / 0.7), 0 0 0 3px rgb(var(--tone-rgb) / 0.1);
+}
+.board-gate__pier svg { width: 12px; height: 12px; }
+.board-gate__name { color: rgb(var(--text-secondary-rgb)); }
+.board-gate__text { color: rgb(var(--text-primary-rgb)); font-weight: 550; }
+.board-gate[data-tone='blocked'] .board-gate__text,
+.board-gate[data-tone='caution'] .board-gate__text { color: rgb(var(--tone-rgb)); }
+
+/* A narrow panel stacks the gates; the deck gives way to a rule down the side. */
+@container (max-width: 520px) {
+  .board-span { grid-template-columns: minmax(0, 1fr); row-gap: 10px; }
+  .board-gate { display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 10px; }
+  .board-gate__deck { display: none; }
+  .board-gate__words { margin-top: 0 !important; }
+}
+
+/* ---------- Branch pills ---------- */
+
+.board-branch {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  border-radius: 6px;
+  background-color: rgb(var(--text-primary-rgb) / 0.06);
+  padding: 1px 6px;
+  font-family: var(--ide-font-code, ui-monospace, monospace);
+  color: rgb(var(--text-secondary-rgb));
+}
+.board-branch > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- People: initials on a tile of their own colour ---------- */
+
+.board-avatar {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 999px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  box-shadow: 0 0 0 2px rgb(var(--surface-raised-rgb));
+}
+.board-avatar[data-status='APPROVED'] { box-shadow: 0 0 0 2px rgb(var(--surface-raised-rgb)), 0 0 0 3.5px rgb(var(--state-success-fg-rgb) / 0.85); }
+.board-avatar[data-status='NEEDS_WORK'] { box-shadow: 0 0 0 2px rgb(var(--surface-raised-rgb)), 0 0 0 3.5px rgb(var(--state-warning-fg-rgb) / 0.9); }
+.board-avatars { gap: 5px; }
+
+/* ---------- Pull request rows ---------- */
+
+.board-pr {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgb(var(--border-subtle-rgb));
+  border-radius: 14px;
+  background-color: rgb(var(--surface-raised-rgb));
+  box-shadow: var(--shadow-sm), var(--edge-light);
+  transition: translate 0.2s var(--ease-out), box-shadow 0.25s var(--ease-out), border-color 0.15s var(--ease-out);
+}
+.board-pr::before {
+  content: '';
+  position: absolute;
+  inset-block: 10px;
+  inset-inline-start: 0;
+  width: 3px;
+  border-start-end-radius: 999px;
+  border-end-end-radius: 999px;
+  background-color: rgb(var(--tone-rgb) / 0.85);
+  opacity: 0;
+  transition: opacity 0.2s var(--ease-out);
+}
+.board-pr:is([data-tone='ready'], [data-tone='caution'], [data-tone='blocked'])::before { opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .board-pr:hover:not(:disabled) {
+    translate: 0 -2px;
+    border-color: rgb(var(--border-strong-rgb));
+    box-shadow: var(--shadow-md), var(--edge-light);
+  }
+}
+.board-pr:active:not(:disabled) { translate: 0 0; }
+
+.board-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  background-color: rgb(var(--tone-rgb, var(--text-secondary-rgb)) / 0.12);
+  color: rgb(var(--tone-rgb, var(--text-secondary-rgb)));
+  padding: 1px 8px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+/* ---------- The review lane: who reviews, and what they have found so far ---------- */
+
+.board-lane {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgb(var(--border-default-rgb));
+  border-radius: 16px;
+  background-color: rgb(var(--surface-raised-rgb));
+  background-image:
+    radial-gradient(60% 160% at 0% 0%, rgb(var(--accent-primary-rgb) / calc(var(--glow-strength) * 0.55)), transparent 70%),
+    radial-gradient(50% 140% at 100% 100%, rgb(var(--brand-tint-rgb) / calc(var(--glow-strength) * 0.4)), transparent 70%);
+  box-shadow: var(--shadow-sm), var(--edge-light);
+}
+.board-lane__count { font-variant-numeric: tabular-nums; font-weight: 650; font-size: 1.3846rem; letter-spacing: -0.02em; line-height: 1; }
+
+/* ---------- The issues board ---------- */
+
+.board-column {
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background-color: rgb(var(--surface-sunken-rgb) / 0.72);
+  transition: background-color 0.15s var(--ease-out), border-color 0.15s var(--ease-out), box-shadow 0.2s var(--ease-out);
+}
+.dark .board-column { background-color: rgb(var(--surface-sunken-rgb) / 0.55); border-color: rgb(var(--border-subtle-rgb) / 0.6); }
+/* A card is over the column: it lights up as the place to let go. */
+.board-column[data-drop] {
+  border-color: rgb(var(--accent-primary-rgb) / 0.7);
+  background-color: rgb(var(--accent-primary-rgb) / 0.08);
+  box-shadow: 0 0 0 3px rgb(var(--accent-primary-rgb) / calc(var(--glow-strength) * 0.9));
+}
+.board-column__dot { width: 8px; height: 8px; border-radius: 999px; background-color: rgb(var(--text-secondary-rgb) / 0.55); }
+.board-column__dot[data-category='indeterminate'] { background-color: rgb(var(--state-info-fg-rgb)); box-shadow: 0 0 0 3px rgb(var(--state-info-fg-rgb) / 0.18); }
+.board-column__dot[data-category='done'] { background-color: rgb(var(--state-success-fg-rgb)); box-shadow: 0 0 0 3px rgb(var(--state-success-fg-rgb) / 0.18); }
+.board-column__count {
+  min-width: 20px;
+  border-radius: 999px;
+  background-color: rgb(var(--text-primary-rgb) / 0.07);
+  padding: 1px 6px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.board-column__empty {
+  border: 1px dashed rgb(var(--border-default-rgb));
+  border-radius: 10px;
+  color: rgb(var(--text-secondary-rgb) / 0.8);
+}
+
+[data-issue] { border-radius: 12px; }
+[data-issue][aria-busy='true'] { translate: 0 0; }
+[data-issue]:active { cursor: grabbing; }
+/* What kind of issue it is: a small tile of the type's colour. */
+.board-type { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 4px; flex-shrink: 0; }
+.board-type svg { width: 11px; height: 11px; }
+
+/* The query: one field that reads as the board's question. */
+.board-query {
+  border: 1px solid rgb(var(--border-default-rgb));
+  border-radius: 10px;
+  background-color: rgb(var(--surface-raised-rgb));
+  box-shadow: var(--edge-light);
+  transition: border-color 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out);
+}
+.board-query:focus-within {
+  border-color: rgb(var(--border-focus-rgb) / 0.8);
+  box-shadow: 0 0 0 3px rgb(var(--border-focus-rgb) / calc(var(--glow-strength) * 1.1));
+}
+.board-query input:focus-visible { box-shadow: none; }
+
+/* ---------- The diff ---------- */
+
+.board-diff-file { border: 1px solid rgb(var(--border-subtle-rgb)); border-radius: 12px; box-shadow: var(--shadow-sm); }
+/* A file's name stays under the pull request's tabs while its lines scroll by. */
+.board-diff-file > button { position: sticky; top: var(--board-tabs-height, 0px); z-index: 1; border-start-start-radius: 11px; border-start-end-radius: 11px; }
+.board-diff-file > button[aria-expanded='false'] { border-radius: 11px; }
+.board-pr-tabs { position: sticky; top: 0; z-index: 2; background-color: rgb(var(--surface-raised-rgb)); }
+/* The same hairline as the top bar's: brightest in the middle, gone at both ends. */
+.board-pr-tabs::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 1px;
+  background-image: linear-gradient(to right, transparent, rgb(var(--border-default-rgb)) 10%, rgb(var(--border-default-rgb)) 90%, transparent);
+}
+.board-verdict { transition: background-color 0.12s var(--ease-out), border-color 0.12s var(--ease-out), color 0.12s var(--ease-out); }
+.board-verdict[data-verdict='APPROVED']:hover:not(:disabled) { border-color: rgb(var(--state-success-fg-rgb) / 0.6); background-color: rgb(var(--state-success-fg-rgb) / 0.1); color: rgb(var(--state-success-fg-rgb)); }
+.board-verdict[data-verdict='NEEDS_WORK']:hover:not(:disabled) { border-color: rgb(var(--state-warning-fg-rgb) / 0.6); background-color: rgb(var(--state-warning-fg-rgb) / 0.1); color: rgb(var(--state-warning-fg-rgb)); }
+.board-diff-add { color: rgb(var(--state-success-fg-rgb)); }
+.board-diff-remove { color: rgb(var(--state-error-fg-rgb)); }
+
+/* ---------- Review drafts: the severity is the bar at the draft's start ---------- */
+
+.board-draft {
+  position: relative;
+  border: 1px solid rgb(var(--border-subtle-rgb));
+  border-radius: 12px;
+  background-color: rgb(var(--surface-raised-rgb));
+}
+.board-draft[data-severity='bug'] { --tone-rgb: var(--state-error-fg-rgb); }
+.board-draft[data-severity='risk'] { --tone-rgb: var(--state-warning-fg-rgb); }
+.board-draft::before {
+  content: '';
+  position: absolute;
+  inset-block: 8px;
+  inset-inline-start: 0;
+  width: 3px;
+  border-start-end-radius: 999px;
+  border-end-end-radius: 999px;
+  background-color: rgb(var(--tone-rgb, var(--text-secondary-rgb)) / 0.7);
+}
+.board-draft[data-posted] { opacity: 0.72; }
+
+/* ---------- Less motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .board-orbit::before { animation: none; background: var(--brand-gradient); }
+  .board-agent__status[data-working] { background-image: none; color: rgb(var(--text-secondary-rgb)); animation: none; }
+  .board-gate[data-lit] .board-gate__deck { animation: none; }
+}
+.low-resource .board-orbit::before { animation: none; background: var(--brand-gradient); }
+.low-resource .board-agent__status[data-working] { background-image: none; color: rgb(var(--text-secondary-rgb)); animation: none; }

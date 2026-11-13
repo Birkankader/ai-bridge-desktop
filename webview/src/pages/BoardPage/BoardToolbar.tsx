@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import toast from 'react-hot-toast';
-import { ArrowPathIcon } from '@heroicons/react/24/outline';
+import { ArrowPathIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { Select, type SelectOption } from '@/components/Select';
 import { useTranslation } from '@/i18n';
 import { useBoardActions, useBoards } from './useBoard';
@@ -56,9 +56,10 @@ export function BoardToolbar({ jql, boardId, ranJql, onRefresh, refreshing }: {
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle px-4 py-2">
-      <form onSubmit={apply} className="flex min-w-[240px] flex-1 items-center gap-2">
-        <label htmlFor="board-jql" className="shrink-0 text-xs font-medium text-text-secondary">{t('query.label')}</label>
+    <div className="flex flex-wrap items-center gap-3 px-4 pb-1 pt-3">
+      <form onSubmit={apply} className="board-query flex min-w-[240px] flex-1 items-center gap-2 px-2.5 py-1">
+        <MagnifyingGlassIcon width={14} height={14} className="shrink-0 text-text-tertiary" aria-hidden="true" />
+        <label htmlFor="board-jql" className="shrink-0 text-[11px] font-semibold text-text-secondary">{t('query.label')}</label>
         <input
           id="board-jql"
           value={draft}
@@ -68,7 +69,7 @@ export function BoardToolbar({ jql, boardId, ranJql, onRefresh, refreshing }: {
           title={ranJql}
           spellCheck={false}
           disabled={saving}
-          className="min-w-0 flex-1 rounded border border-border-default bg-surface-overlay px-2 py-1 font-mono text-xs text-text-primary"
+          className="min-w-0 flex-1 border-0 bg-transparent px-1 py-1 font-mono text-xs text-text-primary outline-none placeholder:text-text-tertiary"
         />
         {jql !== null && (
           <button
@@ -91,7 +92,7 @@ export function BoardToolbar({ jql, boardId, ranJql, onRefresh, refreshing }: {
           ariaLabel={t('boardPicker.label')}
           searchPlaceholder={t('boardPicker.search')}
           noMatchLabel={t('boardPicker.noMatch')}
-          className="min-w-[180px] rounded border border-border-default bg-surface-overlay px-2 py-1 text-xs text-text-primary"
+          className="min-w-[180px] rounded-[10px] border border-border-default bg-surface-raised px-2.5 py-1.5 text-xs text-text-primary"
         />
         <button
           type="button"
@@ -99,7 +100,7 @@ export function BoardToolbar({ jql, boardId, ranJql, onRefresh, refreshing }: {
           disabled={refreshing}
           title={t('refresh')}
           aria-label={t('refresh')}
-          className="rounded p-1.5 text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+          className="rounded-md p-1.5 text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
         >
           <ArrowPathIcon width={16} height={16} className={refreshing ? 'animate-spin' : undefined} />
         </button>

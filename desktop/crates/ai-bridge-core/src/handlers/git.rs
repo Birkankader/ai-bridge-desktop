@@ -1004,41 +1004,10 @@ pub(super) async fn ask_model(
     max_tokens: u64,
     timeout: Duration,
 ) -> Result<String, String> {
-    async fn once(
-        profile: &crate::native::config::Profile,
-        system: &str,
-        context: String,
-        max_tokens: u64,
-        timeout: Duration,
-    ) -> Result<String, String> {
-        let cancel = Arc::new(AtomicBool::new(false));
-        let request = crate::native::provider::sampling(
-            profile,
-            vec![
-                json!({"role":"system","content":system}),
-                json!({"role":"user","content":context}),
-            ],
-            max_tokens,
-            cancel.clone(),
-            |_, _| Ok(()),
-        );
-        let answer = match tokio::time::timeout(timeout, request).await {
-            Ok(answer) => answer?,
-            Err(_) => {
-                cancel.store(true, Ordering::SeqCst);
-                return Err("The provider did not answer in time.".to_owned());
-            }
-        };
-        let text = answer["content"].as_str().unwrap_or("").trim().to_owned();
-        if text.is_empty() {
-            return Err("The provider answered with no text.".to_owned());
-        }
-        Ok(text)
-    }
     if !profile.has_side_model() {
-        return once(profile, system, context, max_tokens, timeout).await;
+        return ask_model_as(profile, system, context, max_tokens, timeout).await;
     }
-    match once(
+    match ask_model_as(
         &profile.for_side_request(),
         system,
         context.clone(),
@@ -1050,9 +1019,43 @@ pub(super) async fn ask_model(
         Ok(text) => Ok(text),
         Err(error) => {
             tracing::info!(%error, "the side model did not answer the board's request");
-            once(profile, system, context, max_tokens, timeout).await
+            ask_model_as(profile, system, context, max_tokens, timeout).await
         }
     }
+}
+
+/// [`ask_model`] with exactly the model `profile` names, for a request whose model was chosen
+/// (an agent file that names one): no side model in front of it and no second try.
+pub(super) async fn ask_model_as(
+    profile: &crate::native::config::Profile,
+    system: &str,
+    context: String,
+    max_tokens: u64,
+    timeout: Duration,
+) -> Result<String, String> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    let request = crate::native::provider::sampling(
+        profile,
+        vec![
+            json!({"role":"system","content":system}),
+            json!({"role":"user","content":context}),
+        ],
+        max_tokens,
+        cancel.clone(),
+        |_, _| Ok(()),
+    );
+    let answer = match tokio::time::timeout(timeout, request).await {
+        Ok(answer) => answer?,
+        Err(_) => {
+            cancel.store(true, Ordering::SeqCst);
+            return Err("The provider did not answer in time.".to_owned());
+        }
+    };
+    let text = answer["content"].as_str().unwrap_or("").trim().to_owned();
+    if text.is_empty() {
+        return Err("The provider answered with no text.".to_owned());
+    }
+    Ok(text)
 }
 
 #[cfg(test)]

@@ -27,7 +27,8 @@
     "indeterminate": "Sürüyor",
     "done": "Bitti",
     "other": "Bu panoda değil",
-    "otherHint": "Durumları panonun hiçbir sütununda yok."
+    "otherHint": "Durumları panonun hiçbir sütununda yok.",
+    "empty": "Burada bir şey yok"
   },
   "card": {
     "move": "{{key}} işini taşı",
@@ -123,7 +124,8 @@
     "verdicts": "{{total}} kişiden {{approved}} onay, {{needsWork}} düzeltme isteği",
     "comments": "Yorum: {{comments}}",
     "setupTitle": "Pull request'lerini görmek için Bitbucket'ı bağla",
-    "noAddress": "Ayarlar'da Bitbucket Data Center adresini ve bir kişisel erişim belirtecini ekle."
+    "noAddress": "Ayarlar'da Bitbucket Data Center adresini ve bir kişisel erişim belirtecini ekle.",
+    "reading": "{{reviewer}} okuyor"
   },
   "review": {
     "label": "Pull request #{{id}}",
@@ -169,7 +171,12 @@
     "draftText": "Taslak yorum",
     "postChosen": "Seçilenleri gönder ({{chosen}})",
     "posting": "Gönderiliyor...",
-    "postedCount": "Gönderilen yorum: {{posted}}"
+    "postedCount": "Gönderilen yorum: {{posted}}",
+    "severity": {
+      "bug": "hata",
+      "risk": "risk",
+      "nit": "küçük şey"
+    }
   },
   "worklogs": {
     "title": "Onayını bekleyen worklog'lar",
@@ -177,5 +184,117 @@
     "add": "Jira'ya ekle",
     "discard": "At",
     "added": "{{key}} işine {{timeSpent}} girildi"
+  },
+  "lane": {
+    "label": "Otomatik inceleme",
+    "title": "Otomatik inceleme",
+    "idle": "Açık her pull request, her commit için bir kez diff'inden incelenir. Bitbucket'a hiçbir şey gönderilmez.",
+    "off": "Kapalı. Bir pull request yalnızca sen isteyince incelenir.",
+    "reading": "{{reviewer}} okuyor. Süren: {{reading}}, sırada: {{waiting}}",
+    "auto": "Kendiliğinden incele",
+    "count": {
+      "ready": "merge edilebilir",
+      "caution": "bakılmalı",
+      "blocked": "hazır değil"
+    }
+  },
+  "ready": {
+    "label": "Merge'e hazırlık",
+    "gates": "Dal ile hedefi arasındaki kapılar",
+    "headline": {
+      "ready": "Merge edilebilir",
+      "caution": "Merge edilebilir, bakılacak noktalar var",
+      "blocked": "Henüz merge edilemez",
+      "pending": "Hazır olup olmadığı henüz belli değil",
+      "reviewing": "İnceleniyor",
+      "merged": "Merge edildi",
+      "declined": "Reddedildi",
+      "queued": "İncelenmeyi bekliyor"
+    },
+    "tag": {
+      "ready": "Merge edilebilir",
+      "caution": "Merge öncesi bakılmalı",
+      "blocked": "Hazır değil",
+      "pending": "Bekliyor",
+      "reviewing": "İnceleniyor",
+      "merged": "Merge edildi",
+      "declined": "Reddedildi",
+      "queued": "Sırada"
+    },
+    "reason": {
+      "ready": "Bitbucket merge'e izin veriyor ve inceleme değişmesi gereken bir şey bulmadı.",
+      "closed": "Burada karar verilecek bir şey kalmadı.",
+      "pending": "Aşağıdaki eksik yanıtlar bekleniyor.",
+      "conflicts": {
+        "conflicted": "Dal hedefiyle çakışıyor. Önce çakışmalar çözülmeli.",
+        "unknown": "Bitbucket bunun merge edilip edilemeyeceğini söylemedi."
+      },
+      "checks": {
+        "vetoed": "Deponun merge kontrolleri henüz geçilmedi.",
+        "refused": "Bitbucket bu merge'e izin vermiyor.",
+        "unknown": "Bitbucket bunun merge edilip edilemeyeceğini söylemedi."
+      },
+      "reviewers": {
+        "needsWork": "Gözden geçirenlerden biri düzeltme istedi."
+      },
+      "agent": {
+        "blocked": "{{reviewer}} merge öncesinde düzeltilmesi gereken bir şey buldu.",
+        "changes": "{{reviewer}} değişiklik öneriyor. Bitbucket tarafında bir engel yok.",
+        "reviewing": "{{reviewer}} değişikliği şu an okuyor.",
+        "queued": "İnceleme sırasını bekliyor.",
+        "none": "Henüz inceleme yok. İnceleme taslakları sekmesinden başlat.",
+        "failed": "Son inceleme başarısız oldu. İnceleme taslakları sekmesinden yeniden başlat.",
+        "stale": "İncelemeden sonra dal değişti; eski commit'te puanı %{{score}} idi."
+      }
+    },
+    "gate": {
+      "conflicts": {
+        "name": "Çakışma",
+        "clean": "Yok",
+        "conflicted": "Hedefle çakışıyor",
+        "unknown": "Yanıt yok"
+      },
+      "checks": {
+        "name": "Merge kontrolleri",
+        "passed": "Geçti",
+        "vetoed": "Geçmeyen: {{count}}",
+        "refused": "Bitbucket izin vermiyor",
+        "unknown": "Yanıt yok"
+      },
+      "reviewers": {
+        "name": "Gözden geçirenler",
+        "none": "Kimse atanmamış",
+        "waiting": "Beklenen: {{total}}",
+        "approved": "Onay: {{approved}}/{{total}}",
+        "needsWork": "Düzeltme isteyen: {{count}}"
+      },
+      "agent": {
+        "name": "Ajan incelemesi",
+        "ready": "%{{score}}, değişecek bir şey yok",
+        "changes": "%{{score}}, değişiklik öneriyor",
+        "blocked": "%{{score}}, önce düzeltilmeli",
+        "reviewing": "Şu an okuyor",
+        "queued": "Sırada",
+        "none": "İncelenmedi",
+        "failed": "Başarısız",
+        "stale": "Eski commit'te %{{score}}"
+      }
+    },
+    "score": {
+      "none": "Henüz puan yok",
+      "label": "{{reviewer}} buna 100 üzerinden {{score}} verdi"
+    },
+    "reviewer": {
+      "model": "Model"
+    },
+    "agent": {
+      "readingBranch": "Dalı kendi kopyasında okuyor",
+      "readingDiff": "Diff'i okuyor",
+      "queued": "Sırasını bekliyor",
+      "failed": "Son inceleme başarısız oldu",
+      "reviewed": "{{when}} inceledi",
+      "idle": "Bunu henüz incelemedi"
+    },
+    "mergeUnknown": "Bitbucket bunun merge edilip edilemeyeceğini söylemedi: {{error}}"
   }
 }

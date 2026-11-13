@@ -1,5 +1,7 @@
 import { useRef, type DragEvent } from 'react';
 import { EllipsisHorizontalIcon } from '@heroicons/react/24/outline';
+import { IssuePriority, IssueType } from './IssueMarks';
+import { Avatar } from './ReviewMarks';
 import { useTranslation } from '@/i18n';
 import type { JiraIssue, JiraWork } from '@/shared';
 import { useBranchPullRequests } from './useWork';
@@ -26,7 +28,6 @@ export function IssueCard({ issue, busy, work, showPullRequest, onOpen, onMove }
   const moveButton = useRef<HTMLButtonElement>(null);
   const fields = issue.fields ?? {};
   const assignee = fields.assignee?.displayName ?? fields.assignee?.name ?? null;
-  const meta = [fields.issuetype?.name, fields.priority?.name].filter(Boolean).join(' · ');
   // The newest pull request out of the issue's branch, whatever its state.
   const pullRequests = useBranchPullRequests(work?.workingDir, work?.branch, Boolean(showPullRequest));
   const pullRequest = pullRequests.data?.pullRequests?.values?.[0];
@@ -41,17 +42,21 @@ export function IssueCard({ issue, busy, work, showPullRequest, onOpen, onMove }
       draggable={!busy}
       onDragStart={onDragStart}
       data-issue-key={issue.key}
+      data-issue=""
       aria-busy={busy || undefined}
-      className={`group rounded-md border border-border-subtle bg-surface-raised p-2 shadow-sm ${busy ? 'opacity-60' : 'hover:border-border-default'}`}
+      className={`group cursor-grab border border-border-subtle bg-surface-raised p-2.5 ${busy ? 'opacity-60' : ''}`}
     >
       <div className="flex items-start gap-1">
         <button
           type="button"
           onClick={onOpen}
-          className="min-w-0 flex-1 text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+          className="min-w-0 flex-1 rounded text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
         >
-          <span className="block font-mono text-[11px] text-text-tertiary">{issue.key}</span>
-          <span className="mt-0.5 block break-words text-sm text-text-primary">{fields.summary ?? issue.key}</span>
+          <span className="flex items-center gap-1.5 font-mono text-[11px] text-text-tertiary">
+            <IssueType name={fields.issuetype?.name} />
+            {issue.key}
+          </span>
+          <span className="mt-1 block break-words text-[13.5px] leading-snug text-text-primary">{fields.summary ?? issue.key}</span>
         </button>
         <button
           ref={moveButton}
@@ -67,18 +72,25 @@ export function IssueCard({ issue, busy, work, showPullRequest, onOpen, onMove }
         </button>
       </div>
       {work?.branch && (
-        <div className="mt-1.5 flex items-center gap-1.5 text-[11px]">
-          <span className="min-w-0 truncate rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-text-secondary" title={work.workingDir}>{work.branch}</span>
+        <div className="mt-2 flex items-center gap-1.5 text-[11px]">
+          <span className="board-branch" title={work.workingDir}><span>{work.branch}</span></span>
           {pullRequest && (
-            <span data-pull-request-state={pullRequest.state} className={`shrink-0 rounded px-1.5 py-0.5 ${pullRequest.state === 'MERGED' ? 'bg-state-success-bg text-state-success-fg' : pullRequest.state === 'DECLINED' ? 'bg-state-error-bg text-state-error-fg' : 'bg-state-info-bg text-state-info-fg'}`}>
+            <span data-pull-request-state={pullRequest.state} className={`shrink-0 rounded-full px-2 py-0.5 ${pullRequest.state === 'MERGED' ? 'bg-state-success-bg text-state-success-fg' : pullRequest.state === 'DECLINED' ? 'bg-state-error-bg text-state-error-fg' : 'bg-state-info-bg text-state-info-fg'}`}>
               {t('card.pullRequest', { id: pullRequest.id, state: t(`pr.state.${pullRequest.state}`, { defaultValue: pullRequest.state }) })}
             </span>
           )}
         </div>
       )}
-      <div className="mt-1.5 flex items-center gap-2 text-[11px] text-text-tertiary">
-        {meta && <span className="min-w-0 truncate">{meta}</span>}
-        <span className="ms-auto shrink-0 truncate">{busy ? t('card.moving') : assignee ?? t('card.unassigned')}</span>
+      <div className="mt-2 flex items-center gap-2 text-[11px] text-text-tertiary">
+        <IssuePriority name={fields.priority?.name} />
+        {fields.issuetype?.name && <span className="min-w-0 truncate">{fields.issuetype.name}</span>}
+        <span className="ms-auto flex shrink-0 items-center gap-1.5">
+          {busy
+            ? t('card.moving')
+            : assignee
+              ? <Avatar name={assignee} size={20} />
+              : t('card.unassigned')}
+        </span>
       </div>
     </div>
   );

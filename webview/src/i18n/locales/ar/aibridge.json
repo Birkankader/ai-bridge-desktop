@@ -61,7 +61,7 @@
     "localDataTitle": "Data on this device",
     "localData": "AI Bridge stores its settings, drafts, bookmarks, notes and local diagnostics on this device. Claude manages its own credentials and conversation files separately. Exporting or copying diagnostics is an explicit action.",
     "networkTitle": "Connections",
-    "network": "تُرسل الرسائل والملفات المحددة وطلبات الأدوات إلى Claude أو إلى المزوّد الآخر الذي تضبطه. تستخدم مصادقة المزوّد وطلبات النموذج وخوادم MCP خدماتها الخاصة. وتسري سياسات البيانات الخاصة بها. طلبات Jira وBitbucket تذهب فقط إلى الخوادم التي تضيفها في الإعدادات › التكاملات، بالرمز المحفوظ لكل منها.",
+    "network": "تُرسل الرسائل والملفات المحددة وطلبات الأدوات إلى Claude أو إلى المزوّد الآخر الذي تضبطه. تستخدم مصادقة المزوّد وطلبات النموذج وخوادم MCP خدماتها الخاصة. وتسري سياسات البيانات الخاصة بها. طلبات Jira وBitbucket تذهب فقط إلى الخوادم التي تضيفها في الإعدادات › التكاملات، بالرمز المحفوظ لكل منها. ما دامت اللوحة تراجع طلبات السحب تلقائيًا (Board › Pull requests؛ مفعّلة إلى أن توقفها)، يُرسَل فرق كل طلب سحب مفتوح مُدرَج فيها إلى مزوّدك مرة واحدة لكل إيداع.",
     "noTelemetry": "لا يرسل AI Bridge أي بيانات قياس عن المنتج أو تقارير أخطاء أو إعلانات أو بيانات الرعاة أو طلبات دفع إلى المشروع الأصلي. لا يوجد حساب مستضاف لـ AI Bridge.",
     "updateCheck": "يسأل AI Bridge الموقع GitHub (github.com) مرة واحدة، بعد بدء التشغيل بقليل، عن رقم أحدث إصدار: طلب ويب عادي بلا حساب ولا معرّف. يمكنك إيقافه من الإعدادات ‹ حول والتشخيص. لا يُنزَّل التحديث إلا إذا اخترت تثبيته.",
     "creditsTitle": "License",

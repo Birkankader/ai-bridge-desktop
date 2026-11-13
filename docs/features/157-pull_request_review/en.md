@@ -55,8 +55,12 @@ On the **Review drafts** tab:
 Nothing is ticked for you. A review never approves, never asks for work and never comments by
 itself.
 
-The drafts are kept by the window while it is open: closing the pull request and opening it again
-shows them still. Closing the window drops them.
+The review and its drafts are saved on this computer (`~/.ai-bridge/atlassian-reviews.json`), so
+they are still there after the app restarts. A draft you posted stays marked as posted, and a draft
+you discarded does not come back. What you typed into a draft and have not posted lives in the
+window until you post it. The app also reviews the listed pull requests by itself and shows whether
+each looks ready to merge: see
+[Pull request readiness](../165-pull_request_readiness_and_automatic_review/en.md).
 
 Every draft's place is checked against the diff before you see it, so a posted draft lands where
 Bitbucket accepts it: a line the diff does not show becomes a comment on the file, and a file the
@@ -68,6 +72,7 @@ Documented REST API only (`/rest/api/1.0`):
 
 - the lists: `GET /dashboard/pull-requests?role=REVIEWER|AUTHOR&state=OPEN`
 - one pull request, its diff and activity: `GET .../pull-requests/{id}`, `/diff`, `/activities`
+- whether it can be merged: `GET .../pull-requests/{id}/merge`
 - a comment: `POST .../pull-requests/{id}/comments` (with an `anchor` for a line)
 - a verdict: `PUT .../pull-requests/{id}/participants/{userSlug}` with `APPROVED`, `NEEDS_WORK` or
   `UNAPPROVED`. Your user is found from the `X-AUSERNAME` answer header; a server that does not

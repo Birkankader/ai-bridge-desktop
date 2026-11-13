@@ -15,6 +15,7 @@ pub mod bitbucket;
 pub mod client;
 pub mod jira;
 pub mod remote;
+pub mod reviews;
 pub mod work;
 
 #[cfg(test)]
@@ -198,6 +199,8 @@ impl Atlassian {
                 let board = Self::board_view(&file);
                 entry["jql"] = json!(board.jql);
                 entry["boardId"] = json!(board.board_id);
+            } else {
+                entry["autoReview"] = json!(Self::auto_review_in(&file));
             }
             view.insert(product.id().into(), entry);
         }
@@ -267,6 +270,33 @@ impl Atlassian {
                     body["jira"]["boardId"] = json!(id);
                 }
             }
+        }
+        self.write(&body)?;
+        Ok(self.view())
+    }
+
+    /// Whether the app reviews the user's open pull requests by itself. On unless the user turned
+    /// it off: only `false` in the file means off.
+    fn auto_review_in(file: &Value) -> bool {
+        file["bitbucket"]["autoReview"] != false
+    }
+
+    /// See [`Self::auto_review_in`]. A file that cannot be read reviews nothing by itself.
+    pub fn auto_review(&self) -> bool {
+        self.read().is_ok_and(|file| Self::auto_review_in(&file))
+    }
+
+    /// Turn the automatic review of pull requests on or off. Only "off" is written.
+    pub fn set_auto_review(&self, enabled: bool) -> Result<Value, String> {
+        let _guard = lock(&self.gate);
+        let mut body = self.writable();
+        let Some(bitbucket) = body["bitbucket"].as_object_mut() else {
+            return Err("Add the Bitbucket address in Settings › Integrations first.".into());
+        };
+        if enabled {
+            bitbucket.remove("autoReview");
+        } else {
+            bitbucket.insert("autoReview".into(), json!(false));
         }
         self.write(&body)?;
         Ok(self.view())

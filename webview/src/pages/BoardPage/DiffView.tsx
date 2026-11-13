@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChatBubbleLeftIcon } from '@heroicons/react/24/outline';
+import { ChatBubbleLeftIcon, ChevronDownIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import type { BitbucketAnchor, BitbucketDiff, BitbucketDiffFile, BitbucketDiffLine, BitbucketDiffSegment } from '@/shared';
 
@@ -27,6 +27,19 @@ const TONE: Record<BitbucketDiffSegment['type'], string> = {
 };
 const MARK: Record<BitbucketDiffSegment['type'], string> = { ADDED: '+', REMOVED: '-', CONTEXT: ' ' };
 
+/** How many lines a file's diff adds and removes, as far as Bitbucket sent it. */
+export function lineCounts(file: BitbucketDiffFile): { added: number; removed: number } {
+  let added = 0;
+  let removed = 0;
+  for (const hunk of file.hunks ?? []) {
+    for (const segment of hunk.segments) {
+      if (segment.type === 'ADDED') added += segment.lines.length;
+      else if (segment.type === 'REMOVED') removed += segment.lines.length;
+    }
+  }
+  return { added, removed };
+}
+
 /** The box a comment on one line is typed in. Posting is the caller's; the text stays on failure. */
 function LineComment({ onPost, onCancel }: { onPost: (text: string) => Promise<void>; onCancel: () => void }) {
   const { t } = useTranslation('board');
@@ -43,8 +56,8 @@ function LineComment({ onPost, onCancel }: { onPost: (text: string) => Promise<v
     }
   };
   return (
-    <div className="space-y-1 border-y border-border-subtle bg-surface-raised px-3 py-2">
-      <textarea autoFocus value={text} onChange={event => setText(event.target.value)} rows={3} aria-label={t('review.commentBox')} className="w-full rounded border border-border-default bg-surface-overlay px-2 py-1 text-sm text-text-primary" />
+    <div className="space-y-1.5 border-y border-border-subtle bg-surface-raised px-3 py-2 font-sans">
+      <textarea autoFocus value={text} onChange={event => setText(event.target.value)} rows={3} aria-label={t('review.commentBox')} className="w-full rounded-lg border border-border-default bg-surface-overlay px-2 py-1.5 text-sm text-text-primary" />
       {error && <p role="alert" className="text-xs text-state-error-fg">{error}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onCancel} className="rounded px-2 py-1 text-xs text-text-secondary hover:bg-surface-hover">{t('cancel')}</button>
@@ -71,15 +84,19 @@ export function DiffView({ diff, onComment }: { diff: BitbucketDiff; onComment: 
       {diff.diffs.map((file, fileIndex) => {
         const path = diffPath(file);
         const folded = closed.has(path);
+        const counts = lineCounts(file);
         return (
-          <section key={`${path}:${fileIndex}`} className="overflow-hidden rounded border border-border-subtle" data-diff-file={path}>
+          <section key={`${path}:${fileIndex}`} className="board-diff-file" data-diff-file={path}>
             <button
               type="button"
               aria-expanded={!folded}
               onClick={() => setClosed(previous => { const next = new Set(previous); if (folded) next.delete(path); else next.add(path); return next; })}
-              className="block w-full truncate bg-surface-sunken px-3 py-1.5 text-start font-mono text-xs text-text-primary hover:bg-surface-hover"
+              className="flex w-full items-center gap-2 bg-surface-sunken px-3 py-2 text-start font-mono text-xs text-text-primary hover:bg-surface-hover"
             >
-              {path}
+              <ChevronDownIcon width={12} height={12} aria-hidden="true" className={`shrink-0 text-text-tertiary transition-transform duration-150 ${folded ? '-rotate-90 rtl:rotate-90' : ''}`} />
+              <span className="min-w-0 flex-1 truncate">{path}</span>
+              {counts.added > 0 && <span className="board-diff-add shrink-0" aria-hidden="true">+{counts.added}</span>}
+              {counts.removed > 0 && <span className="board-diff-remove shrink-0" aria-hidden="true">−{counts.removed}</span>}
             </button>
             {!folded && file.binary && <p className="px-3 py-2 text-xs text-text-tertiary">{t('review.binary')}</p>}
             {!folded && (file.hunks ?? []).map((hunk, hunkIndex) => (

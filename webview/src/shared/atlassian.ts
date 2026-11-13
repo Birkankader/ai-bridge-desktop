@@ -19,9 +19,15 @@ export interface AtlassianJiraServer extends AtlassianServer {
   boardId: number | null;
 }
 
+/** The Bitbucket entry carries the user's choice about reviews the app starts by itself. */
+export interface AtlassianBitbucketServer extends AtlassianServer {
+  /** The app reviews the listed pull requests by itself. On unless the user turned it off. */
+  autoReview?: boolean;
+}
+
 export interface AtlassianConnections {
   jira: AtlassianJiraServer;
-  bitbucket: AtlassianServer;
+  bitbucket: AtlassianBitbucketServer;
   tokenLocation: 'windows_credential_manager' | 'file_private' | 'unknown';
   /** `atlassian.json` could not be read; nothing is connected until an address is saved. */
   notice?: string | null;
@@ -339,23 +345,90 @@ export interface BitbucketPullRequestDraft {
   pullRequests: BitbucketPage<BitbucketPullRequest>;
 }
 
+/**
+ * Bitbucket's answer to "can this pull request be merged now" (`GET .../pull-requests/{id}/merge`),
+ * as it came. A veto is one of the repository's merge checks the pull request does not pass yet.
+ */
+export interface BitbucketMergeCheck {
+  canMerge?: boolean;
+  conflicted?: boolean;
+  outcome?: string;
+  vetoes?: Array<{ summaryMessage?: string; detailedMessage?: string }>;
+  [field: string]: unknown;
+}
+
 export interface BitbucketPullRequestAnswer {
   pullRequest: BitbucketPullRequest;
   diff: BitbucketDiff;
   activities: BitbucketPage<BitbucketActivity>;
+  /** Null when the server did not say; `mergeError` then has its words. */
+  merge?: BitbucketMergeCheck | null;
+  mergeError?: string | null;
+  /** The app's review of this pull request, saved or under way. */
+  review?: BitbucketReviewView;
 }
 
 /** One draft of a review: a comment that is posted only when the user chooses it. */
 export interface BitbucketReviewDraft {
+  /** Its number in the saved review. A draft of a review that was never saved has none. */
+  id?: number;
   text: string;
   severity?: string;
   anchor?: BitbucketAnchor;
+  /** The user posted it as a comment. */
+  posted?: boolean;
 }
 
-export interface BitbucketReviewAnswer {
-  status: 'ok';
+/** What the reviewer concluded: nothing to change, things to change, or a reason not to merge. */
+export type BitbucketReviewVerdict = 'ready' | 'changes' | 'blocked';
+
+/**
+ * A finished review as `~/.ai-bridge/atlassian-reviews.json` keeps it. The app's own reading of
+ * the pull request at `commit`: nothing in it is on Bitbucket.
+ */
+export interface BitbucketReviewRecord {
   /** `agent`: the built-in agent read the branch in a checkout. `model`: the diff alone was read. */
   source: 'agent' | 'model';
+  /** The agent file whose instructions the reviewer followed, when there was one. */
+  agent?: string | null;
   summary: string;
   drafts: BitbucketReviewDraft[];
+  /** 0 to 100: how ready the change is to merge as it stands, in the reviewer's opinion. */
+  score?: number;
+  verdict?: BitbucketReviewVerdict;
+  counts?: { bug: number; risk: number; nit: number };
+  /** The commit of the branch that was reviewed. */
+  commit?: string | null;
+  /** Bitbucket's merge check as it answered when the review ended. */
+  merge?: BitbucketMergeCheck | null;
+  reviewedAt?: string;
+  projectKey?: string;
+  slug?: string;
+  id?: number;
+  title?: string;
+}
+
+/** REVIEW_BITBUCKET_PULL_REQUEST's answer: the saved review. */
+export interface BitbucketReviewAnswer extends BitbucketReviewRecord {
+  status: 'ok';
+}
+
+/** Where one pull request's review stands, as BITBUCKET_REVIEW_CHANGED carries it. */
+export interface BitbucketReviewView {
+  /** `<projectKey>/<slug>/<id>`. */
+  key: string;
+  state: 'none' | 'queued' | 'reviewing' | 'done' | 'failed';
+  /** The saved review; it stays while a new one runs. */
+  review: BitbucketReviewRecord | null;
+  /** While reviewing: who reads, and since when. */
+  source?: 'agent' | 'model';
+  agent?: string | null;
+  since?: string;
+  /** Why the last try failed. */
+  error?: string;
+}
+
+export interface BitbucketReviewsAnswer {
+  reviews: Record<string, BitbucketReviewView>;
+  autoReview: boolean;
 }

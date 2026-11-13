@@ -1,26 +1,38 @@
 import { useSyncExternalStore } from 'react';
-import type { BitbucketReviewAnswer, BitbucketReviewDraft } from '@/shared';
+import type { BitbucketReviewDraft, BitbucketReviewRecord } from '@/shared';
 import type { PullRequestRef } from './useWork';
 
 /**
- * A review's drafts, kept by the window while it is open so that closing a pull request and
- * opening it again does not lose them. They are the app's own: nothing here is on Bitbucket until
- * the user posts a draft, and a posted draft is marked, not removed.
+ * A review's drafts as the window edits them: the text the user changed, which ones are ticked,
+ * which were posted. They start from the review the core saved (`atlassian-reviews.json`), so
+ * closing the app does not lose them; what is typed into a draft here lives in the window until
+ * it is posted. Nothing here is on Bitbucket until the user posts a draft, and a posted draft is
+ * marked, not removed.
  */
-export interface Draft extends BitbucketReviewDraft {
+export interface Draft extends Omit<BitbucketReviewDraft, 'id' | 'posted'> {
+  /** The window's own number for the draft. */
   id: number;
+  /** Its number in the saved review; a review that was never saved gives none. */
+  draftId?: number;
   selected: boolean;
   posted: boolean;
   error?: string;
 }
 
 export interface Review {
-  source: BitbucketReviewAnswer['source'];
+  source: BitbucketReviewRecord['source'];
+  agent?: string | null;
   summary: string;
+  score?: number;
+  verdict?: BitbucketReviewRecord['verdict'];
+  counts?: BitbucketReviewRecord['counts'];
+  reviewedAt?: string;
   drafts: Draft[];
 }
 
 const reviews = new Map<string, Review>();
+/** The saved reviews this window already took its drafts from, by key and time: taken once each. */
+const seeded = new Set<string>();
 const listeners = new Set<() => void>();
 let nextId = 1;
 
@@ -32,13 +44,41 @@ function changed() {
   for (const listener of listeners) listener();
 }
 
-export function setReview(ref: PullRequestRef, answer: BitbucketReviewAnswer): void {
-  reviews.set(keyOf(ref), {
-    source: answer.source,
-    summary: answer.summary,
+function fromRecord(record: BitbucketReviewRecord): Review {
+  return {
+    source: record.source,
+    agent: record.agent,
+    summary: record.summary,
+    score: record.score,
+    verdict: record.verdict,
+    counts: record.counts,
+    reviewedAt: record.reviewedAt,
     // Every draft starts not chosen: posting is the user's choice, draft by draft.
-    drafts: answer.drafts.map(draft => ({ ...draft, id: nextId++, selected: false, posted: false })),
-  });
+    drafts: (record.drafts ?? []).map(({ id, posted, ...draft }) => ({
+      ...draft, id: nextId++, draftId: id, selected: false, posted: Boolean(posted),
+    })),
+  };
+}
+
+/** A review the user just asked for: it replaces what the window had. */
+export function setReview(ref: PullRequestRef, record: BitbucketReviewRecord): void {
+  const key = keyOf(ref);
+  if (record.reviewedAt) seeded.add(`${key}@${record.reviewedAt}`);
+  reviews.set(key, fromRecord(record));
+  changed();
+}
+
+/**
+ * The review the core has saved, taken once: a newer saved review replaces the window's drafts,
+ * the same one never does (the user's edits and discards in this window stand).
+ */
+export function seedReview(ref: PullRequestRef, record: BitbucketReviewRecord | null | undefined): void {
+  if (!record?.reviewedAt) return;
+  const key = keyOf(ref);
+  const mark = `${key}@${record.reviewedAt}`;
+  if (seeded.has(mark)) return;
+  seeded.add(mark);
+  reviews.set(key, fromRecord(record));
   changed();
 }
 
@@ -72,5 +112,6 @@ export function useReview(ref: PullRequestRef): Review | null {
 /** For tests. */
 export function resetReviews(): void {
   reviews.clear();
+  seeded.clear();
   changed();
 }

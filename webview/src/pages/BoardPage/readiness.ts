@@ -1,0 +1,120 @@
+import type {
+  BitbucketMergeCheck,
+  BitbucketParticipant,
+  BitbucketPullRequest,
+  BitbucketReviewView,
+} from '@/shared';
+
+/**
+ * How ready a pull request is to merge, read from three sources that are never mixed up:
+ * Bitbucket's own merge check (conflicts, the repository's merge checks), the reviewers' verdicts
+ * on Bitbucket, and the app's review (the agent's score). Each is one gate on the way from the
+ * branch to its target; the page draws them in this order.
+ */
+export type Tone = 'ready' | 'caution' | 'blocked' | 'pending';
+export type GateId = 'conflicts' | 'checks' | 'reviewers' | 'agent';
+
+export interface Gate {
+  id: GateId;
+  tone: Tone;
+  /** A key under `ready.gate.<id>` and what it is filled with. */
+  text: string;
+  values?: Record<string, string | number>;
+  /** Bitbucket's own words (a veto), shown as they came. */
+  details?: string[];
+  /** The agent is reading now. */
+  working?: boolean;
+}
+
+export interface Readiness {
+  /** `closed` is a pull request that is merged or declined: nothing is left to judge. */
+  tone: Tone | 'closed';
+  /** A key under `ready.headline`. */
+  headline: string;
+  gates: Gate[];
+  /** The first gate that stands in the way, for the line under the headline. */
+  blocker: Gate | null;
+}
+
+export function reviewKey(ref: { projectKey: string; slug: string; id: number }): string {
+  return `${ref.projectKey}/${ref.slug}/${ref.id}`;
+}
+
+/** The review is of the commit the branch is at now. Unknown commits count as current. */
+export function reviewIsCurrent(pullRequest: BitbucketPullRequest, view: BitbucketReviewView | null | undefined): boolean {
+  const reviewed = view?.review?.commit;
+  const head = pullRequest.fromRef?.latestCommit;
+  return !reviewed || !head || reviewed === head;
+}
+
+function conflictsGate(merge: BitbucketMergeCheck | null | undefined): Gate {
+  if (!merge) return { id: 'conflicts', tone: 'pending', text: 'unknown' };
+  return merge.conflicted
+    ? { id: 'conflicts', tone: 'blocked', text: 'conflicted' }
+    : { id: 'conflicts', tone: 'ready', text: 'clean' };
+}
+
+function checksGate(merge: BitbucketMergeCheck | null | undefined): Gate {
+  if (!merge) return { id: 'checks', tone: 'pending', text: 'unknown' };
+  const vetoes = (merge.vetoes ?? []).map(veto => veto.summaryMessage || veto.detailedMessage || '').filter(Boolean);
+  if (vetoes.length > 0) return { id: 'checks', tone: 'blocked', text: 'vetoed', values: { count: vetoes.length }, details: vetoes };
+  // Bitbucket says no and names neither a conflict nor a check: said as it is.
+  if (merge.canMerge === false && !merge.conflicted) return { id: 'checks', tone: 'blocked', text: 'refused' };
+  return { id: 'checks', tone: 'ready', text: 'passed' };
+}
+
+function reviewersGate(reviewers: BitbucketParticipant[]): Gate {
+  const total = reviewers.length;
+  if (total === 0) return { id: 'reviewers', tone: 'pending', text: 'none' };
+  const approved = reviewers.filter(each => each.status === 'APPROVED').length;
+  const needsWork = reviewers.filter(each => each.status === 'NEEDS_WORK').length;
+  if (needsWork > 0) return { id: 'reviewers', tone: 'caution', text: 'needsWork', values: { count: needsWork } };
+  if (approved === 0) return { id: 'reviewers', tone: 'pending', text: 'waiting', values: { total } };
+  return { id: 'reviewers', tone: 'ready', text: 'approved', values: { approved, total } };
+}
+
+function agentGate(pullRequest: BitbucketPullRequest, view: BitbucketReviewView | null | undefined): Gate {
+  if (view?.state === 'reviewing') return { id: 'agent', tone: 'pending', text: 'reviewing', working: true };
+  if (view?.state === 'queued') return { id: 'agent', tone: 'pending', text: 'queued', working: true };
+  const review = view?.review;
+  if (!review || review.score === undefined) {
+    return { id: 'agent', tone: 'pending', text: view?.state === 'failed' ? 'failed' : 'none' };
+  }
+  if (!reviewIsCurrent(pullRequest, view)) return { id: 'agent', tone: 'pending', text: 'stale', values: { score: review.score } };
+  const tone: Tone = review.verdict === 'ready' ? 'ready' : review.verdict === 'blocked' ? 'blocked' : 'caution';
+  return { id: 'agent', tone, text: review.verdict ?? 'changes', values: { score: review.score } };
+}
+
+/**
+ * The gates of one pull request and what they add up to. `merge` is Bitbucket's merge check when
+ * the page has a fresh one; a list row passes the one saved with the review.
+ */
+export function readinessOf(input: {
+  pullRequest: BitbucketPullRequest;
+  merge?: BitbucketMergeCheck | null;
+  review?: BitbucketReviewView | null;
+}): Readiness {
+  const { pullRequest, review } = input;
+  const merge = input.merge ?? null;
+  const gates = [
+    conflictsGate(merge),
+    checksGate(merge),
+    reviewersGate(pullRequest.reviewers ?? []),
+    agentGate(pullRequest, review),
+  ];
+  if (pullRequest.state === 'MERGED' || pullRequest.state === 'DECLINED') {
+    return { tone: 'closed', headline: pullRequest.state === 'MERGED' ? 'merged' : 'declined', gates, blocker: null };
+  }
+  const blocked = gates.find(gate => gate.tone === 'blocked') ?? null;
+  if (blocked) return { tone: 'blocked', headline: 'blocked', gates, blocker: blocked };
+  const caution = gates.find(gate => gate.tone === 'caution') ?? null;
+  if (caution) return { tone: 'caution', headline: 'caution', gates, blocker: caution };
+  const [conflicts, checks, , agent] = gates;
+  // Ready means every source that can say no has said yes. Reviewers who have not answered do
+  // not hold it back: when the repository requires approvals, Bitbucket says so as a merge check.
+  if (conflicts.tone === 'ready' && checks.tone === 'ready' && agent.tone === 'ready') {
+    return { tone: 'ready', headline: 'ready', gates, blocker: null };
+  }
+  const waiting = gates.find(gate => gate.tone === 'pending' && gate.id !== 'reviewers') ?? null;
+  return { tone: 'pending', headline: agent.working ? agent.text : 'pending', gates, blocker: waiting };
+}

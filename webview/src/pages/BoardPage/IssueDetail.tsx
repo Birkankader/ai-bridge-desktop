@@ -5,6 +5,8 @@ import { Dialog } from '@/components/Dialog';
 import { useTranslation } from '@/i18n';
 import type { JiraIssue, JiraTransition } from '@/shared';
 import { issueUrl, requiredFields } from './columns';
+import { IssuePriority, IssueType } from './IssueMarks';
+import { Avatar } from './ReviewMarks';
 import { useBoardActions, useIssue } from './useBoard';
 import { useWorkActions } from './useWork';
 
@@ -14,11 +16,16 @@ function when(value: unknown, language: string): string | null {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString(language);
 }
 
+/** A status chip's colour, by the status category every Jira status has. */
+function statusTone(category: string | undefined): string {
+  return category === 'done' ? 'ready' : category === 'indeterminate' ? 'info' : 'pending';
+}
+
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
       <dt className="text-[11px] text-text-tertiary">{label}</dt>
-      <dd className="truncate text-sm text-text-primary">{children}</dd>
+      <dd className="mt-0.5 flex min-h-[20px] items-center gap-1.5 truncate text-sm text-text-primary">{children}</dd>
     </div>
   );
 }
@@ -70,30 +77,36 @@ export function IssueDetail({ issueKey, summary, jiraUrl, busy, onClose, onTrans
 
   return (
     <Dialog label={t('detail.label', { key: issueKey })} onClose={onClose} className="flex h-[calc(100dvh-2rem)] w-[min(640px,100%)] flex-col">
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border-default bg-surface-raised shadow-xl">
-        <div className="flex items-start gap-2 border-b border-border-subtle px-4 py-3">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border-default bg-surface-raised shadow-xl">
+        <div className="flex items-start gap-2 border-b border-border-subtle px-5 pb-3 pt-4">
           <div className="min-w-0 flex-1">
-            <div className="font-mono text-xs text-text-tertiary">{issueKey}</div>
-            <h2 className="mt-0.5 break-words text-base font-semibold text-text-primary">{fields.summary ?? summary ?? issueKey}</h2>
+            <div className="flex items-center gap-1.5 font-mono text-xs text-text-tertiary">
+              <IssueType name={fields.issuetype?.name} />
+              {issueKey}
+              {fields.status?.name && (
+                <span className="board-chip ms-1 font-sans text-[11px]" data-tone={statusTone(fields.status.statusCategory?.key)}>{fields.status.name}</span>
+              )}
+            </div>
+            <h2 className="mt-1 break-words text-[1.2308rem] font-semibold leading-snug tracking-[-0.012em] text-text-primary">{fields.summary ?? summary ?? issueKey}</h2>
           </div>
-          <button type="button" onClick={open} className="flex shrink-0 items-center gap-1 rounded px-2 py-1 text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+          <button type="button" onClick={open} className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary">
             <ArrowTopRightOnSquareIcon width={14} height={14} />
             {t('detail.openInJira')}
           </button>
-          <button type="button" onClick={onClose} aria-label={t('detail.close')} className="shrink-0 rounded p-1 text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+          <button type="button" onClick={onClose} aria-label={t('detail.close')} className="shrink-0 rounded-md p-1 text-text-secondary hover:bg-surface-hover hover:text-text-primary">
             <XMarkIcon width={16} height={16} />
           </button>
         </div>
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-3">
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-4">
           {issue.isLoading && <p className="text-sm text-text-secondary">{t('detail.loading')}</p>}
           {issue.error && <p role="alert" className="text-sm text-state-error-fg">{String((issue.error as Error).message ?? issue.error)}</p>}
           {data && (
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl bg-surface-sunken/60 p-3 sm:grid-cols-3">
               <Field label={t('detail.status')}>{fields.status?.name ?? '—'}</Field>
               <Field label={t('detail.type')}>{fields.issuetype?.name ?? '—'}</Field>
-              <Field label={t('detail.priority')}>{fields.priority?.name ?? '—'}</Field>
-              <Field label={t('detail.assignee')}>{fields.assignee?.displayName ?? '—'}</Field>
-              <Field label={t('detail.reporter')}>{fields.reporter?.displayName ?? '—'}</Field>
+              <Field label={t('detail.priority')}>{fields.priority?.name ? <IssuePriority name={fields.priority.name} /> : '—'}</Field>
+              <Field label={t('detail.assignee')}>{fields.assignee?.displayName ? <><Avatar name={fields.assignee.displayName} size={18} />{fields.assignee.displayName}</> : '—'}</Field>
+              <Field label={t('detail.reporter')}>{fields.reporter?.displayName ? <><Avatar name={fields.reporter.displayName} size={18} />{fields.reporter.displayName}</> : '—'}</Field>
               <Field label={t('detail.updated')}>{when(fields.updated, i18n.language) ?? '—'}</Field>
               {(fields.labels?.length ?? 0) > 0 && <Field label={t('detail.labels')}>{fields.labels!.join(', ')}</Field>}
             </dl>
@@ -101,14 +114,14 @@ export function IssueDetail({ issueKey, summary, jiraUrl, busy, onClose, onTrans
           <section className="space-y-1.5">
             <h3 className="text-xs font-semibold text-text-secondary">{t('work.title')}</h3>
             {work && (
-              <p className="text-xs text-text-secondary">
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-secondary">
                 <span className="break-all">{work.workingDir}</span>
-                {work.branch && <> · <span className="font-mono">{work.branch}</span></>}
-                {work.pullRequest && <> · {t('work.pullRequest', { id: work.pullRequest.id })}</>}
+                {work.branch && <span className="board-branch text-[11px]"><span>{work.branch}</span></span>}
+                {work.pullRequest && <span className="board-chip text-[11px]" data-tone="pending">{t('work.pullRequest', { id: work.pullRequest.id })}</span>}
               </p>
             )}
             <div className="flex flex-wrap gap-1.5">
-              <button type="button" onClick={onStart} disabled={!data} className="rounded bg-accent-primary px-2 py-1 text-xs text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50">
+              <button type="button" onClick={onStart} disabled={!data} className="rounded-md bg-accent-primary px-2.5 py-1 text-xs text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50">
                 {work ? t('work.startAgain') : t('work.start')}
               </button>
               {work && bitbucketReady && (
@@ -143,7 +156,7 @@ export function IssueDetail({ issueKey, summary, jiraUrl, busy, onClose, onTrans
                     disabled={busy}
                     onClick={() => onTransition(transition)}
                     title={needs.length > 0 ? t('move.needsFields', { fields: needs.join(', ') }) : transition.to?.name}
-                    className="rounded border border-border-default px-2 py-1 text-xs text-text-primary hover:bg-surface-hover disabled:opacity-50"
+                    className="rounded-full border border-border-default px-2.5 py-1 text-xs text-text-primary hover:border-border-strong hover:bg-surface-hover disabled:opacity-50"
                   >
                     {transition.name}
                     {transition.to?.name && transition.to.name !== transition.name && <span className="text-text-tertiary"> → {transition.to.name}</span>}
@@ -166,8 +179,9 @@ export function IssueDetail({ issueKey, summary, jiraUrl, busy, onClose, onTrans
               {comments.length === 0 && <p className="text-sm text-text-tertiary">{t('detail.noComments')}</p>}
               <ul className="space-y-3">
                 {comments.map(comment => (
-                  <li key={comment.id} className="rounded border border-border-subtle p-2">
-                    <div className="flex gap-2 text-[11px] text-text-tertiary">
+                  <li key={comment.id} className="rounded-xl border border-border-subtle p-2.5">
+                    <div className="flex items-center gap-2 text-[11px] text-text-tertiary">
+                      <Avatar name={comment.author?.displayName ?? comment.author?.name ?? '?'} size={18} />
                       <span className="font-medium text-text-secondary">{comment.author?.displayName ?? comment.author?.name ?? '—'}</span>
                       <span>{when(comment.created, i18n.language)}</span>
                     </div>

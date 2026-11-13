@@ -1,0 +1,160 @@
+import type { ReactNode } from 'react';
+import { ArrowLongRightIcon } from '@heroicons/react/24/outline';
+import { AgentMark } from '@/components/Identity';
+import { IDENTITY_TILE_CLASS } from '@/components/Identity/identityLook';
+import { IDENTITY_COLORS } from '@/shared';
+import { useTranslation } from '@/i18n';
+import type { BitbucketParticipant, BitbucketReviewView } from '@/shared';
+import type { Tone } from './readiness';
+
+/** The initials a person is drawn with: the first letters of the first and last word of the name. */
+export function initialsOf(name: string): string {
+  const words = name.trim().split(/[\s._-]+/).filter(Boolean);
+  if (words.length === 0) return '?';
+  const first = Array.from(words[0])[0] ?? '';
+  const last = words.length > 1 ? Array.from(words[words.length - 1])[0] ?? '' : '';
+  return (first + last).toLocaleUpperCase();
+}
+
+/** One of the eight identity colours, always the same for the same name. */
+function colourOf(name: string) {
+  let sum = 0;
+  for (const letter of name) sum = (sum * 31 + (letter.codePointAt(0) ?? 0)) % 9973;
+  return IDENTITY_COLORS[sum % IDENTITY_COLORS.length];
+}
+
+/**
+ * A person as their initials on a tile of their own colour. Bitbucket's and Jira's pictures need
+ * the token, so the page never asks for them. The name is the tile's title and its label.
+ */
+export function Avatar({ name, status, size = 22 }: { name: string; status?: BitbucketParticipant['status']; size?: number }) {
+  return (
+    <span
+      role="img"
+      aria-label={name}
+      title={name}
+      data-status={status}
+      className={`board-avatar ${IDENTITY_TILE_CLASS[colourOf(name)]}`}
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.42) }}
+    >
+      {initialsOf(name)}
+    </span>
+  );
+}
+
+/**
+ * The agent's number as a ring that fills to it. Without a number the ring is empty; `working`
+ * circles it with the travelling arc (the agent is reading), `waiting` with a still one.
+ */
+export function ScoreRing({ score, tone, size = 'md', working, waiting, label, children }: {
+  score?: number | null;
+  tone: Tone | 'closed';
+  size?: 'sm' | 'md' | 'lg';
+  working?: boolean;
+  waiting?: boolean;
+  /** What the ring says to a screen reader. Left out, the ring is decoration. */
+  label?: string;
+  /** Drawn in the middle instead of the number (the agent's mark while it reads). */
+  children?: ReactNode;
+}) {
+  const box = size === 'lg' ? 64 : size === 'md' ? 40 : 30;
+  const stroke = size === 'lg' ? 3.2 : 3.6;
+  const known = typeof score === 'number';
+  const a11y = label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true as const };
+  return (
+    <span
+      {...a11y}
+      data-tone={tone}
+      data-size={size}
+      data-score={known ? score : undefined}
+      data-waiting={waiting && !working ? '' : undefined}
+      className={`board-ring ${working || waiting ? 'board-orbit' : ''}`}
+      style={{ width: box, height: box, borderRadius: 999 }}
+    >
+      {/* r = 15.9155 makes the circle's length 100, so the dash is the number itself. */}
+      <svg viewBox="0 0 36 36" width={box} height={box}>
+        <circle className="board-ring__track" cx="18" cy="18" r="15.9155" strokeWidth={stroke} />
+        {known && <circle className="board-ring__value" cx="18" cy="18" r="15.9155" strokeWidth={stroke} strokeDasharray={`${Math.max(0, Math.min(100, score))} 100`} />}
+      </svg>
+      <span className="board-ring__number" style={{ fontSize: size === 'lg' ? 20 : size === 'md' ? 13 : 11 }}>
+        {children ?? (known ? <span>{score}{size === 'lg' && <small>%</small>}</span> : <span className="text-text-tertiary">–</span>)}
+      </span>
+    </span>
+  );
+}
+
+/** A branch and where it goes, as two pills with an arrow that mirrors in right-to-left. */
+export function BranchPair({ from, to }: { from?: string; to?: string }) {
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1 text-[11px]">
+      <span className="board-branch"><span>{from}</span></span>
+      <ArrowLongRightIcon width={14} height={14} className="shrink-0 text-text-tertiary rtl:-scale-x-100" aria-hidden="true" />
+      <span className="board-branch"><span>{to}</span></span>
+    </span>
+  );
+}
+
+/** How long ago, in the user's language: "3 minutes ago". */
+export function ago(iso: string | number | undefined, language: string, now = Date.now()): string {
+  if (iso === undefined) return '';
+  const then = typeof iso === 'number' ? iso : Date.parse(iso);
+  if (Number.isNaN(then)) return '';
+  const seconds = Math.round((then - now) / 1000);
+  const format = new Intl.RelativeTimeFormat(language, { numeric: 'auto' });
+  const steps: Array<[Intl.RelativeTimeFormatUnit, number]> = [['year', 31_536_000], ['month', 2_592_000], ['day', 86_400], ['hour', 3600], ['minute', 60]];
+  for (const [unit, size] of steps) {
+    if (Math.abs(seconds) >= size) return format.format(Math.round(seconds / size), unit);
+  }
+  return format.format(Math.min(0, seconds), 'second');
+}
+
+/** The name the reviewer goes by: its agent file's, or "the model" when no agent's instructions were followed. */
+export function useReviewerName(view: BitbucketReviewView | null | undefined): string {
+  const { t } = useTranslation('board');
+  const agent = view?.state === 'reviewing' || view?.state === 'queued' ? view.agent ?? view.review?.agent : view?.review?.agent ?? view?.agent;
+  return agent || t('ready.reviewer.model');
+}
+
+/**
+ * Who reviews this pull request and what they are doing now: the agent's mark (circled by the
+ * travelling arc while it reads), its name, and one line of status. The name is always drawn:
+ * the mark is never the only signal.
+ */
+export function AgentPresence({ view, language, size = 'md' }: { view: BitbucketReviewView | null | undefined; language: string; size?: 'sm' | 'md' }) {
+  const { t } = useTranslation('board');
+  const name = useReviewerName(view);
+  const agent = view?.state === 'reviewing' || view?.state === 'queued' ? view.agent ?? view.review?.agent ?? null : view?.review?.agent ?? view?.agent ?? null;
+  const working = view?.state === 'reviewing';
+  const waiting = view?.state === 'queued';
+  const status = working
+    ? t(view?.source === 'agent' ? 'ready.agent.readingBranch' : 'ready.agent.readingDiff')
+    : waiting
+      ? t('ready.agent.queued')
+      : view?.state === 'failed'
+        ? t('ready.agent.failed')
+        : view?.review?.reviewedAt
+          ? t('ready.agent.reviewed', { when: ago(view.review.reviewedAt, language) })
+          : t('ready.agent.idle');
+  return (
+    <span className="inline-flex min-w-0 items-center gap-2.5" data-agent-presence={view?.state ?? 'none'}>
+      {/* An agent's tile is square (a team's is round), so the arc follows its corners. */}
+      <span
+        className={working || waiting ? 'board-orbit inline-grid' : 'inline-grid'}
+        data-waiting={waiting ? '' : undefined}
+        style={{ ['--orbit-radius' as string]: size === 'md' ? '11px' : '9px' }}
+      >
+        <AgentMark name={agent} size={size} />
+      </span>
+      <span className="min-w-0 leading-tight">
+        <span className="board-agent__name block truncate text-[13px] text-text-primary">{name}</span>
+        <span
+          className="board-agent__status block truncate text-[11px] text-text-secondary"
+          data-working={working ? '' : undefined}
+          title={view?.state === 'failed' ? view.error : undefined}
+        >
+          {status}
+        </span>
+      </span>
+    </span>
+  );
+}

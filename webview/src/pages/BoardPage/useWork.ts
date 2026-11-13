@@ -120,9 +120,16 @@ export function useWorkActions() {
       void client.invalidateQueries({ queryKey: [MessageType.GET_BITBUCKET_PULL_REQUESTS] });
       return answer.pullRequest;
     },
-    async comment(ref: PullRequestRef, text: string, anchor?: BitbucketAnchor) {
-      await send(MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT, { ...ref, text, anchor });
+    /** `draftId`: the draft of the saved review this comment is; the core then marks it posted. */
+    async comment(ref: PullRequestRef, text: string, anchor?: BitbucketAnchor, draftId?: number) {
+      const payload = draftId === undefined ? { ...ref, text, anchor } : { ...ref, text, anchor, draftId };
+      await send(MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT, payload);
       await client.invalidateQueries({ queryKey: pullRequestKey(ref) });
+    },
+    /** Drafts the user discarded leave the saved review too, so they do not come back. */
+    discardDrafts(ref: PullRequestRef, draftIds: number[]) {
+      if (draftIds.length === 0) return Promise.resolve();
+      return send(MessageType.DELETE_BITBUCKET_REVIEW_DRAFTS, { ...ref, draftIds }).then(() => undefined, () => undefined);
     },
     async setStatus(ref: PullRequestRef, status: 'APPROVED' | 'NEEDS_WORK' | 'UNAPPROVED') {
       await send(MessageType.SET_BITBUCKET_PULL_REQUEST_STATUS, { ...ref, status });

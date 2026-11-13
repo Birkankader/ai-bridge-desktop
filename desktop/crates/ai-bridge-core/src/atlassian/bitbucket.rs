@@ -5,6 +5,7 @@
 //! * a branch's pull requests: `GET /projects/{p}/repos/{r}/pull-requests?at=refs/heads/{b}&direction=OUTGOING&state=ALL`
 //! * open one: `POST /projects/{p}/repos/{r}/pull-requests`
 //! * one pull request, its diff, changes and activities: `GET .../pull-requests/{id}[/diff|/changes|/activities]`
+//! * whether it can be merged: `GET .../pull-requests/{id}/merge`
 //! * a comment: `POST .../pull-requests/{id}/comments`
 //! * a verdict: `PUT .../pull-requests/{id}/participants/{userSlug}` (`APPROVED`, `NEEDS_WORK`, `UNAPPROVED`)
 //! * the default branch, branches and users: `GET .../default-branch` (`.../branches/default` on a
@@ -248,6 +249,14 @@ pub async fn diff(server: &Server, repo: &Repo, id: u64) -> Result<Value, String
         "{}/diff?contextLines={CONTEXT_LINES}&withComments=false",
         pull_request_base(repo, id)?
     );
+    Ok(client::get(server, &path).await?.body)
+}
+
+/// Bitbucket's own answer to "can this pull request be merged now":
+/// `{ canMerge, conflicted, outcome, vetoes: [{ summaryMessage, detailedMessage }] }`. A veto is a
+/// merge check of the repository that the pull request does not pass yet.
+pub async fn merge_check(server: &Server, repo: &Repo, id: u64) -> Result<Value, String> {
+    let path = format!("{}/merge", pull_request_base(repo, id)?);
     Ok(client::get(server, &path).await?.body)
 }
 
@@ -535,8 +544,13 @@ pub fn review_drafts(reply: &str, diff: &Value) -> Result<Value, String> {
             break;
         }
     }
-    Ok(json!({
+    let mut read = json!({
         "summary": body["summary"].as_str().unwrap_or("").trim(),
         "drafts": drafts,
-    }))
+    });
+    // The reviewer's own number, as it wrote it; `reviews::judge` decides what it counts for.
+    if body["score"].is_number() {
+        read["score"] = body["score"].clone();
+    }
+    Ok(read)
 }

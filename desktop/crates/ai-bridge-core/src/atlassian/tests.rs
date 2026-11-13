@@ -46,7 +46,10 @@ fn nothing_saved_means_nothing_connected_and_no_notice() {
         view["jira"],
         json!({"url":null,"hasToken":false,"jql":null,"boardId":null})
     );
-    assert_eq!(view["bitbucket"], json!({"url":null,"hasToken":false}));
+    assert_eq!(
+        view["bitbucket"],
+        json!({"url":null,"hasToken":false,"autoReview":true})
+    );
     assert_eq!(view["tokenLocation"], "windows_credential_manager");
     assert_eq!(view["notice"], Value::Null);
     let error = atlassian.server(Product::Jira).unwrap_err();

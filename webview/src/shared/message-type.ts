@@ -1172,14 +1172,24 @@ export enum MessageType {
   GET_BITBUCKET_BRANCH_PULL_REQUESTS = 'GET_BITBUCKET_BRANCH_PULL_REQUESTS',
   /** Inbound webview→core: the token user's open pull requests in one `role` (`REVIEWER`, `AUTHOR`), from `start` → ACK `{ pullRequests }`, Bitbucket's dashboard page as it came. */
   GET_BITBUCKET_PULL_REQUESTS = 'GET_BITBUCKET_PULL_REQUESTS',
-  /** Inbound webview→core: one pull request (`projectKey`, `slug`, `id`) → ACK `{ pullRequest, diff, activities }`, each Bitbucket's JSON as it came. */
+  /** Inbound webview→core: one pull request (`projectKey`, `slug`, `id`) → ACK `{ pullRequest, diff, activities, merge, mergeError, review }`: the first three and `merge` (Bitbucket's answer on whether it can be merged: `canMerge`, `conflicted`, `vetoes`; null with `mergeError` when the server did not say) are Bitbucket's JSON as it came, `review` is the app's review as BITBUCKET_REVIEW_CHANGED carries one. */
   GET_BITBUCKET_PULL_REQUEST = 'GET_BITBUCKET_PULL_REQUEST',
-  /** Inbound webview→core: post one comment on a pull request (`projectKey`, `slug`, `id`, `text`, optional `anchor: { path, line?, lineType?, fileType? }` or `parentId`) → ACK `{ status, comment }`. */
+  /** Inbound webview→core: post one comment on a pull request (`projectKey`, `slug`, `id`, `text`, optional `anchor: { path, line?, lineType?, fileType? }` or `parentId`; optional `draftId`: the draft of the saved review this comment is, marked as posted once Bitbucket took it) → ACK `{ status, comment }`. */
   CREATE_BITBUCKET_PULL_REQUEST_COMMENT = 'CREATE_BITBUCKET_PULL_REQUEST_COMMENT',
   /** Inbound webview→core: the token user's verdict on a pull request (`status`: `APPROVED`, `NEEDS_WORK`, `UNAPPROVED`) → ACK `{ status, participant }`. */
   SET_BITBUCKET_PULL_REQUEST_STATUS = 'SET_BITBUCKET_PULL_REQUEST_STATUS',
-  /** Inbound webview→core: review a pull request and answer drafts, posting nothing → ACK `{ status, source: 'agent' | 'model', summary, drafts: [{ text, severity?, anchor? }] }`. With `workingDir` (a clone of its repository) the built-in agent reads the branch in a checkout of its own; without, the model reads the diff alone. */
+  /** Inbound webview→core: review a pull request now and answer the saved review, posting nothing → ACK `{ status, source: 'agent' | 'model', agent, score, verdict, counts, summary, drafts: [{ id, text, severity?, anchor? }], merge, commit, reviewedAt }`. With `workingDir` (a clone of its repository) the built-in agent reads the branch in a checkout of its own; without, the model reads the diff alone. Both follow the `code-reviewer` agent's instructions when that agent is on. An ERROR when a review of that pull request is running. */
   REVIEW_BITBUCKET_PULL_REQUEST = 'REVIEW_BITBUCKET_PULL_REQUEST',
+  /** Inbound webview→core: every review of a pull request the app has, saved or under way → ACK `{ reviews: { '<projectKey>/<slug>/<id>': <as BITBUCKET_REVIEW_CHANGED> }, autoReview }`. */
+  GET_BITBUCKET_REVIEWS = 'GET_BITBUCKET_REVIEWS',
+  /** Inbound webview→core: the board lists these pull requests (`pullRequests: [{ projectKey, slug, id, commit? }]`); review, from the diff alone, the ones with no review at their commit → ACK at once `{ status, autoReview, queued: [key] }`, the reviews follow as BITBUCKET_REVIEW_CHANGED. Nothing is queued while automatic review is off. At most 20 per request, two run at a time. */
+  QUEUE_BITBUCKET_REVIEWS = 'QUEUE_BITBUCKET_REVIEWS',
+  /** Inbound webview→core: the user discarded drafts of a saved review (`projectKey`, `slug`, `id`, `draftIds: number[]`) → ACK `{ status, review }`. The review's score and summary stay. */
+  DELETE_BITBUCKET_REVIEW_DRAFTS = 'DELETE_BITBUCKET_REVIEW_DRAFTS',
+  /** Inbound webview→core: turn the reviews the app starts by itself on or off (`enabled`) → ACK the view of GET_ATLASSIAN_CONNECTIONS, whose `bitbucket` carries `autoReview`. */
+  SET_BITBUCKET_AUTO_REVIEW = 'SET_BITBUCKET_AUTO_REVIEW',
+  /** Outbound core→webview (every window): where one pull request's review stands: `{ key, state: 'none' | 'queued' | 'reviewing' | 'done' | 'failed', review, source?, agent?, since?, error? }`. `review` is the saved one (it stays while a new one runs) or null; `source`, `agent` and `since` say who is reviewing now. */
+  BITBUCKET_REVIEW_CHANGED = 'BITBUCKET_REVIEW_CHANGED',
   /** Inbound webview→core: move one profile's key from the provider file into Windows Credential Manager, after writing and reading it back. */
   MOVE_NATIVE_CREDENTIAL = 'MOVE_NATIVE_CREDENTIAL',
   /** Live progress of a background dynamic workflow; payload is a WorkflowTask. */
