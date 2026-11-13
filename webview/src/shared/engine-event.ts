@@ -1,4 +1,5 @@
 import type { NativeTeamRecord } from './native-teams';
+import type { NativeMemoryRecalledEntry, NativeMemorySavedEntry } from './native-memory';
 import { isAcpHarness } from './harness';
 
 /** AI Bridge owns this protocol. Provider frames remain separate, unmodified data. */
@@ -12,7 +13,7 @@ export type EngineEvent =
   | { type: 'tool_call'; toolCallId: string; name: string; arguments: Record<string, unknown> }
   | { type: 'permission_requested'; requestId: string; toolCallId: string; name: string; arguments: Record<string, unknown>; preview: unknown }
   | { type: 'permission_resolved'; requestId: string; toolCallId: string; approved: boolean; network?: boolean }
-  | { type: 'permission_granted'; requestId: string; toolCallId: string; name: string; preview: unknown; scope: 'session' | 'rule' | 'setting' | 'mode' | 'commandLine' | 'saved'; rule?: string; network?: boolean }
+  | { type: 'permission_granted'; requestId: string; toolCallId: string; name: string; preview: unknown; scope: 'session' | 'rule' | 'setting' | 'mode' | 'commandLine' | 'saved' | 'memory'; rule?: string; network?: boolean }
   | { type: 'permission_rule_notice'; message: string }
   | { type: 'tool_started'; toolCallId: string; name: string }
   /** A running command's output as it comes, a few frames a second. `skippedBytes` were left out before `text`; the saved file has them. */
@@ -95,6 +96,14 @@ export type EngineEvent =
   | { type: 'unattended_decline'; toolCallId: string; name: string; target: string }
   /** The first built-in turn in this folder: its rule files, which are part of the prompt. */
   | { type: 'project_rules_notice'; files: string[] }
+  /**
+   * Entries were saved to a project's memory without an approval card: by the agent's `set_memory`
+   * (`chat`), or by the app from a command that failed and was then fixed (`harness`). Each can be
+   * taken back with UNDO_NATIVE_MEMORY_ENTRY.
+   */
+  | { type: 'memory_saved'; source: 'chat' | 'harness'; entries: NativeMemorySavedEntry[] }
+  /** Entries of memory the app delivered to the model because they match what is happening. */
+  | { type: 'memory_recall'; reasons: string[]; entries: NativeMemoryRecalledEntry[] }
   /** This chat was made from an exported file; the records before this one came from there. */
   | { type: 'chat_imported'; sourceSessionId: string; exportedAt: string | null }
   /** A `UserPromptSubmit` hook blocked this turn's prompt; the turn is left out of the model's view. */

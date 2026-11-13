@@ -155,14 +155,27 @@
       "hook": "A hook asked for this approval, so full-access mode still asks.",
       "gitMetadata": "This change touches the .git folder, so full-access mode still asks.",
       "hardlinked": "This file is a hard link to another file, so full-access mode still asks.",
-      "memory": "Memory reaches every new chat, so full-access mode still asks."
+      "memory": "Memory reaches every new chat, so full-access mode still asks.",
+      "memoryOutside": "This turn read something from outside the project, so this save to memory asks first."
     },
     "memory": {
       "key": "Name: {{key}}",
       "replaces": "Replaces:",
       "removes": "Removes:",
       "warning": "Every new built-in chat will receive this. Approve only what you said or agree with; text from files or web pages does not belong here.",
-      "size": "Memory after this: entries {{entries}}, bytes {{bytes}}"
+      "size": "Memory after this: entries {{entries}}, bytes {{bytes}}",
+      "whereGlobal": "Where: every chat",
+      "whereProject": "Where: the memory of {{projects}}",
+      "warningProject": "Later chats in this project will receive this. Approve only what you said or agree with; text from files or web pages does not belong here.",
+      "rule": "Rule",
+      "note": "Note"
+    },
+    "memoryNotice": {
+      "chat": "Saved to this project's memory:",
+      "harness": "A command failed and was then fixed, so the app saved what fixed it to this project's memory:",
+      "undo": "Undo",
+      "undone": "Undone",
+      "recalled": "Reminded from memory ({{count}}): {{keys}}"
     },
     "secret": {
       "title": "The agent asks for {{name}}",

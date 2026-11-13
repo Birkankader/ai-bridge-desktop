@@ -6,6 +6,8 @@ unless you turn it off**, and it has **no size limit**.
 
 Last updated 2026-11-12.
 
+This page is about the list **for every chat**. Each project folder also has a memory of its own, which the app adds to by itself; see [Memory per project](../163-project_memory/en.md). Since that release a chat carries at most 8 KiB of memory at its start (you can raise it in Settings), a change reaches a running chat one entry at a time, removals included, and the agent's `set_memory` takes a `scope`: only `global`, this list, always asks.
+
 ## Turning it off
 
 **Settings › Commands & skills › Memory.** The switch at the top of the box is **Use memory**, and it

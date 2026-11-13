@@ -108,6 +108,7 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
   const memoryTool = proposal.tool === 'set_memory' || proposal.tool === 'delete_memory';
   const memoryText = typeof proposal.text === 'string' ? proposal.text : '';
   const memoryBefore = typeof proposal.before === 'string' ? proposal.before : '';
+  const memoryFolders = Array.isArray(proposal.folders) ? proposal.folders.map(String) : [];
   const sandbox = windowsSandbox(proposal.sandbox);
   const cwd = typeof proposal.cwd === 'string' ? proposal.cwd : '';
   const where = escapeHiddenChars(displayWorkingDir(cwd, workingDirectory, homeDirectory) || cwd);
@@ -186,6 +187,13 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
     {memoryTool && <>
       {/* The label follows the language; only the name is isolated left-to-right. */}
       <p className="break-all font-mono">{t('native.memory.key', { key: `\u2066${escapeHiddenChars(String(proposal.key ?? ''))}\u2069` })}</p>
+      {/* Where it goes: every chat, or the memory of the named projects. An older record has no scope. */}
+      {(proposal.scope === 'global' || proposal.scope === 'project') && <p data-memory-where className="text-text-secondary">
+        {proposal.scope === 'project'
+          ? t('native.memory.whereProject', { projects: memoryFolders.map(name => `\u2068${escapeHiddenChars(name)}\u2069`).join(', ') })
+          : t('native.memory.whereGlobal')}
+        {(proposal.type === 'rule' || proposal.type === 'lesson') && ` \u00b7 ${t(proposal.type === 'rule' ? 'native.memory.rule' : 'native.memory.note')}`}
+      </p>}
       {proposal.tool === 'set_memory'
         ? <pre data-memory-text className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded border border-border-subtle bg-surface-hover p-2"><VisibleText text={memoryText} /></pre>
         : null}
@@ -193,7 +201,7 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
         <p className="text-text-secondary">{t(proposal.tool === 'set_memory' ? 'native.memory.replaces' : 'native.memory.removes')}</p>
         <pre data-memory-before className="max-h-32 overflow-auto whitespace-pre-wrap break-words rounded border border-border-subtle bg-surface-hover p-2 text-text-secondary"><VisibleText text={memoryBefore} /></pre>
       </>}
-      {proposal.tool === 'set_memory' && <p className="text-state-warning-fg">{t('native.memory.warning')}</p>}
+      {proposal.tool === 'set_memory' && <p className="text-state-warning-fg">{t(proposal.scope === 'project' ? 'native.memory.warningProject' : 'native.memory.warning')}</p>}
       {typeof proposal.entries === 'number' && typeof proposal.bytes === 'number'
         && <p className="text-text-secondary">{t('native.memory.size', { entries: proposal.entries, bytes: proposal.bytes })}</p>}
     </>}

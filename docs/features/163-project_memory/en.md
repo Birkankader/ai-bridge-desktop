@@ -1,0 +1,169 @@
+# Memory per project, and notes the app learns by itself
+
+The built-in agent now keeps two memories. **Memory for every chat** is the list you already had
+([Memory for the built-in agent](../145-user_memory/en.md)). **Project memory** is new: each project
+folder has its own, a chat reads the memory of the folders it works in and no other, and the app
+adds to it by itself when a command fails and is then fixed, so the next chat does not make the same
+mistake.
+
+Last updated 2026-11-12.
+
+## Which memory a chat reads
+
+| The window | What the chat reads | Where a save goes |
+|---|---|---|
+| **Chat** (no project) | Memory for every chat | Memory for every chat |
+| **Code**, one folder | Memory for every chat, and that folder's memory | The folder's memory, unless the rule is for every chat |
+| **Code**, an environment with several folders | Memory for every chat, and the memory of each of its folders | Each of its folders, unless the rule is for every chat |
+
+A folder's memory belongs to the folder, not to the environment it was opened in. An environment
+that holds `acme-j` and `acme-j-advent` writes what it learns into both; opening `acme-j` on its
+own later finds its memory filled, and opening `acme-w` never sees any of it.
+
+A folder is recognised by its Git remote (the host and the path, never the address itself, which may
+hold a user name) plus where the folder sits inside the repository, so a second clone of the same
+repository finds the same memory and two folders of one monorepo keep theirs apart. A folder without
+a remote is recognised by its path. When a remote is added later the folder still reads what it saved
+before. Nothing is merged or moved by the app.
+
+## Rules and notes
+
+An entry of a project's memory is one of two things.
+
+- A **rule** is something you stated or approved: "run the tests through `build.sh`", "never push".
+  Rules go in front of every chat of the project.
+- A **note** is something that went wrong and what fixed it. Notes are dated, the agent is told they
+  may be outdated, and most of them are not in front of the chat at all: a note is delivered when it
+  matches what is happening.
+
+## What the app learns by itself
+
+At the end of a turn the app looks at the commands the agent ran in it. Two shapes make a note:
+
+- A command failed with an error, and **another command worked right after**, with no file changed
+  in between: `cargo test --workspace` failed, `bash ./scripts/build.sh desktop-test` worked. The
+  two must be about the same thing; a command that only looks around (`ls`, `git status`) replaces
+  nothing.
+- A command failed with an error, files were changed, and **the same command passed**. The note says
+  which files.
+
+The same command passing with nothing changed is a flake and makes no note. A command that only
+exits non-zero without naming an error (a search that found nothing), a timeout, and a command that
+was given a secret make no note either. A turn makes at most three notes.
+
+The note is written at once from a fixed form, so the turn never waits for it. One extra request to
+the profile's side model (the chat's own model when the profile has none) may then word it better,
+or say it is not worth keeping; when that request fails, the note stays as it was. That request reads
+the two commands, the error lines and your message, and nothing a web page, an MCP server or the
+screen returned. It is made only in a turn that gave a note.
+
+The chat shows a line when a note is saved, with **Undo**. The same error seen again in a later chat
+does not make a second note: the first one is marked as seen again.
+
+Two switches in **Settings › Commands & skills › Memory** turn this off: **Save notes automatically**,
+and **Let the side model word them**.
+
+## When a note is delivered
+
+The agent is not asked to look memory up; the model this app is used with does not call a tool
+nobody asked it to call. The app delivers a note instead:
+
+- when **a command fails** and its error lines are like the line the note was learned from,
+- when the agent first works in **a folder the note is about**,
+- when **your message names** an entry's name or one of its folders word for word.
+
+A delivery is at most three entries and 1.2 KiB, a chat receives at most 6 KiB of them between two
+summaries, and an entry is not delivered twice before the next summary unless it changed. The chat
+shows a quiet line naming what the agent was reminded of. A note about folders that no longer exist
+is not delivered.
+
+A message in Turkish does not find a note written in English by its meaning, and the app does not
+pretend it does: there is no search by meaning in this release.
+
+## What every chat carries, and what it costs
+
+Memory has no limit on disk: any number of entries of any size, and nothing is refused or deleted.
+What has a ceiling is what a chat carries **in front of every request**, because a chat may run for
+days and every request pays for it:
+
+- At the start of a chat, at most **8 KiB** (you can set 4 to 64 KiB in Settings): the rules for
+  every chat, the rules of the chat's folders, and the folders' most recently confirmed notes. It is
+  sent once and read from the provider's cache afterwards. When there is more, a line says how many
+  entries are not listed.
+- After the conversation, at most **1 KiB**: only the rules that were added, changed or removed
+  since the chat started, one by one. A rule another chat saves reaches a running chat this way.
+  Until this release one changed entry sent the whole memory again, uncached, on every request of
+  every running chat, and a deleted entry never reached a running chat at all.
+- In the conversation itself, once: the notes delivered as above.
+
+A note nobody confirmed or was reminded of for 90 days is no longer listed at the start of a chat.
+It stays in memory and is still delivered when it matches.
+
+## Saving and approval
+
+The agent saves with `set_memory`, which now takes a `scope` (`project` or `global`) and a `type`
+(`rule` or `note`), and removes with `delete_memory`.
+
+| The save | Asks you first |
+|---|---|
+| To memory for every chat | Always, in full-access mode too |
+| To a project's memory | No. The chat shows a line with **Undo** |
+| To a project's memory, in a turn that read a web page, an MCP server's answer, the screen or a delegated task's result since your last message | Yes |
+| A note the app learned by itself | No. The chat shows a line with **Undo** |
+| Any save that needs your answer while a goal is running | It waits under **Waiting for you** in Settings, and the run goes on |
+
+A project's own rule files (`AGENTS.md`, `CLAUDE.md`) are already read from the project without a
+card, so a project rule saved by the agent adds no new authority. Memory for every chat reaches
+every project, which is why it always asks. Memory can never grant an approval, skip one, or widen
+what a tool may do.
+
+A delegated task reads the rules, is reminded of a note when its own command fails, and has no tools
+for memory; no note is learned from what a delegated task ran. A console run (`aib`) reads and writes
+no memory, as before.
+
+## Settings › Commands & skills › Memory
+
+- The list **for every chat**, as before.
+- **Save notes automatically**, **Let the side model word them**, and the size of what a chat carries
+  at its start.
+- **Waiting for you**: saves that needed your answer while nobody was there, with Approve and
+  Discard.
+- **Projects**: each project that has memory, with its entries. You can add a rule, change an
+  entry's text, and delete one. Deleting moves the file to the project's archive; **Delete archive**
+  is the one action that removes memory files for good.
+
+## Where it is kept
+
+```
+~/.ai-bridge/memory/
+  projects/<folder id>/project.json    the folder's name and the paths it was seen at
+  projects/<folder id>/<name>.md       one entry
+  projects/<folder id>/archive/        entries a newer one replaced, or that were removed
+  projects/<folder id>/uses.json       how often an entry was delivered
+  pending/<id>.json                    a save that waits for you
+```
+
+An entry is a Markdown file you can read and edit: a few lines of frontmatter (`type`, `summary`,
+and for a note the `trigger` error line, the `command` and the `paths` it is about) and a body with
+the detail, which is for you and is never sent to a model. A file with no frontmatter is a rule whose
+first line is the rule. A file the app cannot read leaves out that one entry and is named in
+Settings with the reason; it never turns memory off. Lines the app does not know are kept.
+
+Memory for every chat stays in `~/.ai-bridge/native-memory.json`, which also keeps the switches
+(`capture`, `refine`, `promptBytes`). A project folder is never read for memory, and nothing is
+written to `~/.claude`.
+
+## Limits of this release
+
+- No search by meaning, and so no delivery from a Turkish question to an English note unless the
+  message names the entry or its folder.
+- A note is learned from commands only. A mistake that showed in no command (a wrong edit you
+  corrected in words) becomes memory only when the agent saves it with `set_memory`, which it is
+  told to do when you correct how it works, or when you ask.
+- Undo covers a save. A removal by the agent is not undone from the chat; the file is in the
+  project's archive.
+- Notes are not merged, and a note is not promoted to a rule or to memory for every chat by the app.
+- A delegated task that works in its own worktree is not reminded by folder, only by a failed command
+  or by what its task text names.
+- There is no `/remember` command yet: ask the agent to remember something, or add the rule in
+  Settings.

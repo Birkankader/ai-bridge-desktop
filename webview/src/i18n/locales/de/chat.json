@@ -155,14 +155,27 @@
       "hook": "Ein Hook hat diese Freigabe verlangt, darum fragt der Vollzugriffsmodus trotzdem.",
       "gitMetadata": "Diese Änderung betrifft den Ordner .git, darum fragt der Vollzugriffsmodus trotzdem.",
       "hardlinked": "Diese Datei ist ein Hardlink auf eine andere Datei, darum fragt der Vollzugriffsmodus trotzdem.",
-      "memory": "Das Gedächtnis erreicht jeden neuen Chat, deshalb fragt auch der Vollzugriffsmodus nach."
+      "memory": "Das Gedächtnis erreicht jeden neuen Chat, deshalb fragt auch der Vollzugriffsmodus nach.",
+      "memoryOutside": "Dieser Zug hat etwas von außerhalb des Projekts gelesen, deshalb fragt dieses Speichern im Gedächtnis zuerst nach."
     },
     "memory": {
       "key": "Name: {{key}}",
       "replaces": "Ersetzt:",
       "removes": "Entfernt:",
       "warning": "Jeder neue integrierte Chat erhält dies. Genehmige nur, was du gesagt hast oder wofür du einstehst; Text aus Dateien oder Webseiten gehört nicht hierher.",
-      "size": "Gedächtnis danach: Einträge {{entries}}, Bytes {{bytes}}"
+      "size": "Gedächtnis danach: Einträge {{entries}}, Bytes {{bytes}}",
+      "whereGlobal": "Wohin: jeder Chat",
+      "whereProject": "Wohin: das Gedächtnis von {{projects}}",
+      "warningProject": "Spätere Chats in diesem Projekt erhalten dies. Genehmige nur, was du gesagt hast oder wofür du einstehst; Text aus Dateien oder Webseiten gehört nicht hierher.",
+      "rule": "Regel",
+      "note": "Notiz"
+    },
+    "memoryNotice": {
+      "chat": "Im Gedächtnis dieses Projekts gespeichert:",
+      "harness": "Ein Befehl schlug fehl und wurde dann behoben; die App hat die Lösung im Gedächtnis dieses Projekts gespeichert:",
+      "undo": "Rückgängig",
+      "undone": "Rückgängig gemacht",
+      "recalled": "Aus dem Gedächtnis erinnert ({{count}}): {{keys}}"
     },
     "secret": {
       "title": "Der Agent bittet um {{name}}",

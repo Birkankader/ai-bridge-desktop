@@ -796,6 +796,20 @@ fn view(
                     out.push(json!({"role":"system","content":block}));
                 }
             }
+            // Notes from memory the harness delivered because they matched what was happening. Like
+            // hook context they wait for an open tool group to close, and they are data for the
+            // model, never the user's words.
+            Some("memory_recall") => {
+                if run_blocked(r) {
+                    continue;
+                }
+                let block = crate::native::memory::recall::text(e);
+                if pending.is_some() || unsafe_group {
+                    hook_context.push(block);
+                } else {
+                    out.push(json!({"role":"system","content":block}));
+                }
+            }
             _ => {}
         }
     }

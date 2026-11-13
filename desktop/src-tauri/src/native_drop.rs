@@ -75,9 +75,12 @@ mod tests {
             .filter_map(Value::as_str)
             .collect();
         assert_eq!(permissions, vec!["core:default"]);
+        // By web view, never by window: a window's label would also grant the preview web view
+        // that the chat window holds.
         assert_eq!(
-            capability["windows"],
+            capability["webviews"],
             serde_json::json!(["main", "settings", "w-*", "diff-*"])
         );
+        assert!(capability["windows"].is_null());
     }
 }

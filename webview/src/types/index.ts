@@ -100,6 +100,8 @@ export class LoadedMessageDto {
   nativeHook?: Extract<EngineEvent, { type: 'hook_run' }>;
   /** The rule files of a folder's first built-in turn. */
   nativeRulesNotice?: string[];
+  /** Entries saved to a project's memory without a card, each with an Undo. */
+  nativeMemorySaved?: Extract<EngineEvent, { type: 'memory_saved' }>;
   type!: LoadedMessageType;
   uuid?: string;
   timestamp?: string;

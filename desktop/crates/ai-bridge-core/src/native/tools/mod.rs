@@ -124,7 +124,8 @@ enum Action {
     /// A read of a file whose name marks it as secret. It changes nothing, but its bytes go to the
     /// model, so it takes the same exact approval as an action; no session grant covers it.
     SecretRead(files::PreparedSecretRead),
-    /// A change of the user's global memory. Always its own card: no mode, grant or rule covers it.
+    /// A change of memory. For every chat it is always its own card: no mode, grant or rule covers
+    /// it. For the project's own it runs without one unless the turn read something from outside.
     Memory(crate::native::memory::PreparedMemory),
 }
 
@@ -313,8 +314,8 @@ impl ToolExecutor {
             "write_plan" => &["content"],
             "read_plan" => &[],
             "read_skill" => &["name", "file"],
-            "set_memory" => &["key", "text"],
-            "delete_memory" => &["key"],
+            "set_memory" => &["key", "text", "scope", "type"],
+            "delete_memory" => &["key", "scope"],
             "ask_user" => &["questions"],
             "offer_new_chat" => &["title"],
             "request_secret" => &["name", "reason"],
@@ -348,15 +349,21 @@ impl ToolExecutor {
             }
             .map(PreparedTool::ReadOnly);
         }
-        // The user's memory changes only after an exact card of its own. Plan mode reaches this too:
-        // it touches nothing in the workspace, and a preference the user states may still be saved.
+        // A change of memory: of the project's own, or of the memory for every chat, which changes
+        // only after an exact card of its own. Plan mode reaches this too: it touches nothing in the
+        // workspace, and a preference the user states may still be saved.
         if matches!(name, "set_memory" | "delete_memory") {
             let data_dir = context
                 .data_dir
                 .as_deref()
                 .ok_or("Memory is not available here")?;
-            let prepared =
-                crate::native::memory::prepare(data_dir, name, args, &context.session_id)?;
+            let prepared = crate::native::memory::prepare(
+                data_dir,
+                name,
+                args,
+                &context.session_id,
+                &context.roots,
+            )?;
             return Self::finish(context, roots, Action::Memory(prepared));
         }
         // These act on the chat's live supervisor and the journal, so the native

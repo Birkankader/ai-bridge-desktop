@@ -343,7 +343,7 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     keywords: 'ekip ekipler takım şablon şablonlar ekip şablonu team teams template templates plan iskelet skeleton propose_task_plan native-team-templates' },
   { id: 'memory', category: 'commands', kind: 'panel', component: MemoryPanel,
     label: 'memory.title', description: 'memory.description',
-    keywords: 'hafıza bellek hatırla hatırlat anı memory remember remembered preference tercih set_memory delete_memory native-memory ~/.ai-bridge/native-memory.json' },
+    keywords: 'hafıza bellek hatırla hatırlat anı memory remember remembered preference tercih set_memory delete_memory native-memory ~/.ai-bridge/native-memory.json proje project kural rule not note ders lesson arşiv archive otomatik automatic promptBytes capture refine ~/.ai-bridge/memory' },
 
   // Plugins & hooks: bundles you install, and your own commands at moments of the work.
   { id: 'plugins', category: 'plugins', kind: 'panel', component: PluginsPanel,

@@ -155,14 +155,27 @@
       "hook": "Bu onayı bir hook istedi, bu yüzden tam erişim kipi yine de soruyor.",
       "gitMetadata": "Bu değişiklik .git klasörüne dokunuyor, bu yüzden tam erişim kipi yine de soruyor.",
       "hardlinked": "Bu dosya başka bir dosyaya sabit bağlantı, bu yüzden tam erişim kipi yine de soruyor.",
-      "memory": "Hafıza her yeni sohbete ulaşır, bu yüzden tam erişim modu da sorar."
+      "memory": "Hafıza her yeni sohbete ulaşır, bu yüzden tam erişim modu da sorar.",
+      "memoryOutside": "Bu tur proje dışından bir şey okudu, bu yüzden hafızaya bu kayıt önce sorar."
     },
     "memory": {
       "key": "Ad: {{key}}",
       "replaces": "Yerine geçer:",
       "removes": "Kaldırır:",
       "warning": "Her yeni yerleşik sohbet bunu alacak. Yalnızca söylediğinizi ya da katıldığınızı onaylayın; dosyalardan veya web sayfalarından gelen metin buraya ait değildir.",
-      "size": "Bundan sonra hafıza: kayıt {{entries}}, bayt {{bytes}}"
+      "size": "Bundan sonra hafıza: kayıt {{entries}}, bayt {{bytes}}",
+      "whereGlobal": "Nereye: her sohbet",
+      "whereProject": "Nereye: {{projects}} hafızası",
+      "warningProject": "Bu projedeki sonraki sohbetler bunu alacak. Yalnızca söylediğinizi ya da katıldığınızı onaylayın; dosyalardan veya web sayfalarından gelen metin buraya ait değildir.",
+      "rule": "Kural",
+      "note": "Not"
+    },
+    "memoryNotice": {
+      "chat": "Bu projenin hafızasına kaydedildi:",
+      "harness": "Bir komut hata verdi ve sonra düzeltildi; uygulama düzelten şeyi bu projenin hafızasına kaydetti:",
+      "undo": "Geri al",
+      "undone": "Geri alındı",
+      "recalled": "Hafızadan hatırlatıldı ({{count}}): {{keys}}"
     },
     "secret": {
       "title": "Ajan {{name}} istiyor",

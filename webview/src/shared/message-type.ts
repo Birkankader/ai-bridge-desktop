@@ -759,19 +759,51 @@ export enum MessageType {
    */
   NATIVE_TEAM_TEMPLATES_UPDATED = 'NATIVE_TEAM_TEMPLATES_UPDATED',
   /**
-   * Inbound webview→core: the built-in agent's global memory (`~/.ai-bridge/native-memory.json`),
-   * `{enabled, entries, bytes, notice?}`. On unless the user turned it off, and without a size
-   * limit. Never reads a project.
+   * Inbound webview→core: the built-in agent's memory: the entries for every chat
+   * (`~/.ai-bridge/native-memory.json`) and each project's (`~/.ai-bridge/memory/projects/`),
+   * `{enabled, entries, bytes, promptBytes, capture, refine, projects, pending, notice?}`. On unless
+   * the user turned it off, and without a size limit on what is stored. Never reads a project folder.
    */
   GET_NATIVE_MEMORY = 'GET_NATIVE_MEMORY',
-  /** Inbound webview→core: turn memory on or off, `{enabled}`; answers the same view as GET_NATIVE_MEMORY. */
+  /**
+   * Inbound webview→core: change memory's own settings, any of `{enabled, promptBytes, capture, refine}`
+   * (on or off; the ceiling of the memory message at the start of a chat, 1024 to 65536 bytes; save a
+   * note when a command failed and was fixed; let the side model word it). Answers the same view as
+   * GET_NATIVE_MEMORY.
+   */
   UPDATE_NATIVE_MEMORY = 'UPDATE_NATIVE_MEMORY',
-  /** Inbound webview→core: add an entry the user typed, `{key, text}`; refuses a key in use; answers the view. */
+  /**
+   * Inbound webview→core: add an entry the user typed, `{key, text, folder?, type?}`; refuses a key in
+   * use; answers the view. With `folder` (a project's `id`) it is that project's entry, of `type`
+   * `rule` or `lesson`; without it, one for every chat.
+   */
   CREATE_NATIVE_MEMORY_ENTRY = 'CREATE_NATIVE_MEMORY_ENTRY',
-  /** Inbound webview→core: replace the text of the entry with this `key`, `{key, text}`; answers the view. */
+  /**
+   * Inbound webview→core: replace the text of the entry with this `key`, `{key, text, folder?}`;
+   * answers the view. With `folder`, the summary of that project's entry.
+   */
   UPDATE_NATIVE_MEMORY_ENTRY = 'UPDATE_NATIVE_MEMORY_ENTRY',
-  /** Inbound webview→core: delete the entry with this `key`; answers the view. */
+  /**
+   * Inbound webview→core: delete the entry with this `key`, `{key, folder?}`; answers the view. With
+   * `folder`, that project's entry moves to the project's archive.
+   */
   DELETE_NATIVE_MEMORY_ENTRY = 'DELETE_NATIVE_MEMORY_ENTRY',
+  /**
+   * Inbound webview→core: take back one save of a project's entry, `{folder, key, updatedAt}`: the
+   * entry as that save wrote it leaves memory and the one it replaced comes back. Refused with a
+   * reason when the entry changed since. Answers the view.
+   */
+  UNDO_NATIVE_MEMORY_ENTRY = 'UNDO_NATIVE_MEMORY_ENTRY',
+  /**
+   * Inbound webview→core: delete a project's archived entries for good, `{folder}`. The one place
+   * memory files are deleted. Answers the view.
+   */
+  DELETE_NATIVE_MEMORY_ARCHIVE = 'DELETE_NATIVE_MEMORY_ARCHIVE',
+  /**
+   * Inbound webview→core: answer a save that waited for the user, `{id, approved}`: approved saves
+   * it, otherwise it is discarded. Answers the view.
+   */
+  RESOLVE_NATIVE_MEMORY_PENDING = 'RESOLVE_NATIVE_MEMORY_PENDING',
   /** Inbound webview→core: list this chat's supervised background processes without starting anything. */
   GET_NATIVE_PROCESSES = 'GET_NATIVE_PROCESSES',
   /** Inbound webview→core: stop one supervised background process of this chat. */

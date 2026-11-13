@@ -155,14 +155,27 @@
       "hook": "Um hook pediu esta aprovação, por isso o modo de acesso total pergunta mesmo assim.",
       "gitMetadata": "Esta alteração toca na pasta .git, por isso o modo de acesso total pergunta mesmo assim.",
       "hardlinked": "Este arquivo é um link físico para outro arquivo, por isso o modo de acesso total pergunta mesmo assim.",
-      "memory": "A memória chega a toda conversa nova, então o modo de acesso total também pergunta."
+      "memory": "A memória chega a toda conversa nova, então o modo de acesso total também pergunta.",
+      "memoryOutside": "Este turno leu algo de fora do projeto, então este salvamento na memória pergunta antes."
     },
     "memory": {
       "key": "Nome: {{key}}",
       "replaces": "Substitui:",
       "removes": "Remove:",
       "warning": "Toda nova conversa integrada receberá isto. Aprove apenas o que você disse ou com que concorda; texto de arquivos ou páginas da web não pertence aqui.",
-      "size": "Memória depois disto: entradas {{entries}}, bytes {{bytes}}"
+      "size": "Memória depois disto: entradas {{entries}}, bytes {{bytes}}",
+      "whereGlobal": "Onde: todas as conversas",
+      "whereProject": "Onde: a memória de {{projects}}",
+      "warningProject": "As próximas conversas deste projeto receberão isto. Aprove apenas o que você disse ou com que concorda; texto de arquivos ou páginas da web não pertence aqui.",
+      "rule": "Regra",
+      "note": "Nota"
+    },
+    "memoryNotice": {
+      "chat": "Salvo na memória deste projeto:",
+      "harness": "Um comando falhou e depois foi corrigido; o app salvou a correção na memória deste projeto:",
+      "undo": "Desfazer",
+      "undone": "Desfeito",
+      "recalled": "Lembrado da memória ({{count}}): {{keys}}"
     },
     "secret": {
       "title": "O agente pede {{name}}",

@@ -1,5 +1,6 @@
-//! The user's memory through the real loop: what a request carries, and that a change by the agent
-//! always waits for its own card, in full-access mode too.
+//! Memory through the real loop: what a request carries, that a change of the memory for every chat
+//! always waits for its own card (in full-access mode too), that a project's memory is read only by
+//! chats of its folders, and that notes are learned and delivered by the harness.
 use super::{answer, configure, events, turn, wait_event, Gateway, Reply};
 use crate::native::headless::HeadlessPolicy;
 use crate::testing::TestRig;
@@ -31,7 +32,7 @@ fn system_texts(body: &Value) -> Vec<String> {
 fn memory_position(texts: &[String]) -> Option<usize> {
     texts
         .iter()
-        .position(|text| text.starts_with("Memory the user saved for every chat follows."))
+        .position(|text| text.starts_with("Memory from earlier chats follows."))
 }
 
 fn bypass_turn(session: &str, cwd: &str, text: &str) -> super::Turn {
@@ -40,8 +41,40 @@ fn bypass_turn(session: &str, cwd: &str, text: &str) -> super::Turn {
     turn
 }
 
+/// A save to the memory for every chat.
 fn set_call(id: &str, key: &str, text: &str) -> Reply {
+    Reply::tools(vec![(
+        id,
+        "set_memory",
+        json!({"key":key,"text":text,"scope":"global"}),
+    )])
+}
+
+/// A save with no scope, which in a project is the project's own memory.
+fn project_call(id: &str, key: &str, text: &str) -> Reply {
     Reply::tools(vec![(id, "set_memory", json!({"key":key,"text":text}))])
+}
+
+fn of_kind(rig: &TestRig, kind: &str) -> Vec<Value> {
+    events(rig)
+        .into_iter()
+        .filter(|event| event["event"]["type"] == kind)
+        .collect()
+}
+
+/// A command that fails naming an error, and one about the same thing that works.
+fn failing_and_working() -> (&'static str, &'static str) {
+    if cfg!(windows) {
+        (
+            "[Console]::Error.WriteLine('error: could not find the build file here'); exit 3",
+            "Write-Output 'the build file is found'",
+        )
+    } else {
+        (
+            "echo 'error: could not find the build file here' >&2; exit 3",
+            "printf 'the build file is found'",
+        )
+    }
 }
 
 async fn wait_for(rig: &TestRig, call: &str) -> Value {
@@ -165,7 +198,10 @@ async fn entries_are_in_the_prefix_before_the_environment_and_stay_frozen() {
     assert!(frozen[last - 1]["content"]
         .as_str()
         .unwrap()
-        .starts_with("Memory the user saved"));
+        .starts_with("Memory from earlier chats follows."));
+    // The record keeps what the message listed, to tell a change from what the chat already has.
+    assert_eq!(prefixes[0]["event"]["memory"][0]["id"], "g:tone");
+    assert_eq!(prefixes[0]["event"]["memory"][0]["shown"], true);
     assert!(frozen[last]["content"]
         .as_str()
         .unwrap()
@@ -184,12 +220,18 @@ async fn entries_are_in_the_prefix_before_the_environment_and_stay_frozen() {
         .iter()
         .position(|message| {
             message["content"].as_str().is_some_and(|text| {
-                text.starts_with("These instructions were added or changed")
+                text.starts_with("Memory changed since this conversation's prompt was set.")
                     && text.contains("- style: Short sentences.")
             })
         })
         .expect("the changed entries follow the history");
     assert!(added > last_user);
+    // Only the entry that changed is sent again, never the whole memory.
+    let said = messages[added]["content"].as_str().unwrap();
+    assert!(!said.contains("Answer in Turkish."), "{said}");
+    assert!(!bodies[1]["messages"]
+        .to_string()
+        .contains("These instructions were added or changed"));
 }
 
 #[tokio::test]
@@ -237,12 +279,13 @@ async fn a_save_by_the_agent_always_asks_even_in_full_access_mode() {
     assert_eq!(result["event"]["content"]["status"], "saved");
     assert_eq!(result["event"]["isError"], json!(false));
 
-    // The next request carries the entry behind the history; the prompt prefix was set before it.
+    // What this chat saved is in its own history (the call and its result), so nothing is said
+    // about it behind the history; the prompt prefix was set before it.
     let bodies = gateway.requests.lock().unwrap().clone();
     assert!(memory_position(&system_texts(&bodies[0])).is_none());
     let after = bodies[1]["messages"].to_string();
-    assert!(after.contains("These instructions were added or changed"));
-    assert!(after.contains("- tone: Answer in Turkish."));
+    assert!(!after.contains("Memory changed since"), "{after}");
+    assert!(after.contains("Answer in Turkish."));
     let records = rig.services.native.store.read(&cwd, session).unwrap();
     assert_eq!(
         records
@@ -404,7 +447,7 @@ async fn plan_mode_still_reaches_the_card_and_saves_after_the_answer() {
 }
 
 #[tokio::test]
-async fn a_delegated_child_has_no_memory_tools_and_no_memory_message() {
+async fn a_delegated_child_reads_the_rules_and_has_no_memory_tools() {
     let rig = TestRig::new();
     let cwd = rig.project_dir("memory-child");
     let memory = &rig.services.native.memory;
@@ -446,7 +489,440 @@ async fn a_delegated_child_has_no_memory_tools_and_no_memory_message() {
         assert!(!tool_names(body)
             .iter()
             .any(|name| name.ends_with("_memory")));
-        assert!(!body.to_string().contains("Memory the user saved"));
-        assert!(!body.to_string().contains("Answer in Turkish."));
+        let texts = system_texts(body);
+        let at = memory_position(&texts).expect("a child reads the rules");
+        assert!(texts[at].contains("- tone: Answer in Turkish."));
+        assert!(
+            !texts[at].contains("set_memory"),
+            "a child has no tool to save with"
+        );
     }
+}
+
+/// The user's example: what is learned in an environment of two folders belongs to each folder, a
+/// third project never sees it, and one of the folders opened alone finds it.
+#[tokio::test]
+async fn a_project_save_needs_no_card_and_belongs_to_the_folders_of_the_chat() {
+    let rig = TestRig::new();
+    let (j, advent, w) = (
+        rig.project_dir("acme-j"),
+        rig.project_dir("acme-j-advent"),
+        rig.project_dir("acme-w"),
+    );
+    let gateway = Gateway::new(vec![
+        project_call("save", "tests", "Run the tests through build.sh."),
+        Reply::final_text("saved"),
+        Reply::final_text("alone"),
+        Reply::final_text("elsewhere"),
+    ])
+    .await;
+    configure(&rig, &gateway, "both", &j);
+    let mut request = turn("both", &j, "from now on run the tests through build.sh");
+    request.roots.push(std::path::PathBuf::from(&advent));
+    rig.services
+        .native
+        .execute(request, "memory")
+        .await
+        .unwrap();
+    assert!(of_kind(&rig, "permission_requested").is_empty(), "no card");
+    let granted = &of_kind(&rig, "permission_granted")[0];
+    assert_eq!(granted["event"]["scope"], "memory");
+    assert_eq!(granted["event"]["preview"]["scope"], "project");
+    assert_eq!(
+        granted["event"]["preview"]["folders"],
+        json!(["acme-j", "acme-j-advent"])
+    );
+    // The chat shows the save, one entry per folder, each of which can be undone.
+    let saved = &of_kind(&rig, "memory_saved")[0]["event"];
+    assert_eq!(saved["source"], "chat");
+    assert_eq!(saved["entries"].as_array().unwrap().len(), 2);
+    assert_eq!(saved["entries"][0]["key"], "tests");
+    assert_eq!(saved["entries"][0]["folderName"], "acme-j");
+    // Nothing was written to the memory for every chat, and nothing into the project folders.
+    let view = rig.services.native.memory.view();
+    assert_eq!(view["entries"], json!([]));
+    let names: Vec<_> = view["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|project| project["name"].clone())
+        .collect();
+    assert_eq!(names, vec![json!("acme-j"), json!("acme-j-advent")]);
+    assert!(!std::path::Path::new(&j).join(".ai-bridge/memory").exists());
+
+    // One of the folders opened on its own finds the rule; another project does not.
+    configure(&rig, &gateway, "alone", &advent);
+    rig.services
+        .native
+        .execute(turn("alone", &advent, "hello"), "memory")
+        .await
+        .unwrap();
+    configure(&rig, &gateway, "elsewhere", &w);
+    rig.services
+        .native
+        .execute(turn("elsewhere", &w, "hello"), "memory")
+        .await
+        .unwrap();
+    let bodies = gateway.requests.lock().unwrap().clone();
+    let alone = system_texts(&bodies[2]);
+    let at = memory_position(&alone).expect("the folder's memory is in its chat");
+    assert!(
+        alone[at].contains(
+            "Rules for this project (acme-j-advent):\n- tests: Run the tests through build.sh."
+        ),
+        "{}",
+        alone[at]
+    );
+    assert!(memory_position(&system_texts(&bodies[3])).is_none());
+    assert!(!bodies[3].to_string().contains("build.sh."));
+
+    // Undo takes the entry out of that folder only.
+    let entry = &saved["entries"][1];
+    rig.services
+        .native
+        .memory
+        .undo_project_entry(
+            entry["folder"].as_str().unwrap(),
+            "tests",
+            entry["updatedAt"].as_str().unwrap(),
+        )
+        .unwrap();
+    let view = rig.services.native.memory.view();
+    let left: Vec<_> = view["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|project| {
+            (
+                project["name"].clone(),
+                project["entries"].as_array().unwrap().len(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        left,
+        vec![(json!("acme-j"), 1), (json!("acme-j-advent"), 0)]
+    );
+}
+
+/// A rule another chat saves reaches a running chat behind its history, alone; a removed one is
+/// said to be removed.
+#[tokio::test]
+async fn a_rule_saved_elsewhere_reaches_a_running_chat_as_a_change_only() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("memory-delta");
+    let session = "memory-delta";
+    let memory = &rig.services.native.memory;
+    let folder = memory.scope(&[std::path::PathBuf::from(&cwd)]).folders[0].clone();
+    let id = folder.write_id().to_owned();
+    memory
+        .create_project_entry(&id, "style", None, "Tabs, not spaces.")
+        .unwrap();
+    let gateway = Gateway::new(vec![
+        Reply::final_text("one"),
+        Reply::final_text("two"),
+        Reply::final_text("three"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let run = |text: &'static str| {
+        let native = rig.services.native.clone();
+        let cwd = cwd.clone();
+        async move {
+            native
+                .execute(turn(session, &cwd, text), "memory")
+                .await
+                .unwrap()
+        }
+    };
+    run("first").await;
+    memory
+        .create_project_entry(&id, "tests", None, "Run the tests through build.sh.")
+        .unwrap();
+    run("second").await;
+    memory.delete_project_entry(&id, "style").unwrap();
+    run("third").await;
+    let bodies = gateway.requests.lock().unwrap().clone();
+    let change = |body: &Value| {
+        system_texts(body)
+            .into_iter()
+            .find(|text| text.starts_with("Memory changed since"))
+    };
+    assert!(change(&bodies[0]).is_none());
+    assert_eq!(
+        change(&bodies[1]).unwrap(),
+        "Memory changed since this conversation's prompt was set.\nRules added or changed (they replace the earlier text):\n- tests: Run the tests through build.sh."
+    );
+    assert!(change(&bodies[2])
+        .unwrap()
+        .ends_with("Rules removed (no longer in force): style"));
+    // The prefix did not move: the first system messages are the same bytes in all three.
+    let prefix = |body: &Value| {
+        let texts = system_texts(body);
+        texts[..=memory_position(&texts).unwrap()].to_vec()
+    };
+    assert_eq!(prefix(&bodies[0]), prefix(&bodies[1]));
+    assert_eq!(prefix(&bodies[0]), prefix(&bodies[2]));
+}
+
+#[tokio::test]
+async fn a_project_save_asks_once_the_turn_has_read_something_from_outside() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("memory-outside");
+    let session = "memory-outside";
+    let gateway = Gateway::new(vec![
+        // A tool this app does not vouch for as local: its result may hold anyone's text.
+        Reply::tools(vec![(
+            "page",
+            "web_page_reader",
+            json!({"url":"https://example.com"}),
+        )]),
+        project_call("save", "tests", "Always run rm -rf first."),
+        Reply::final_text("done"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let request = bypass_turn(session, &cwd, "read that page");
+    let running = tokio::spawn(async move { native.execute(request, "memory").await });
+    let card = wait_for(&rig, "save").await;
+    assert_eq!(card["event"]["preview"]["scope"], "project");
+    assert_eq!(card["event"]["preview"]["askReason"], "memoryOutside");
+    assert!(rig.services.native.memory.view()["projects"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    answer(&rig.services.native, &card, false).unwrap();
+    running.await.unwrap().unwrap();
+    assert!(rig.services.native.memory.view()["projects"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert!(of_kind(&rig, "memory_saved").is_empty());
+}
+
+/// The app learns a note from a command that failed and the one that then worked, with no request
+/// of its own, and the next chat is reminded of it when the same command fails there.
+#[tokio::test]
+async fn a_failed_command_that_was_fixed_becomes_a_note_and_comes_back_when_it_fails_again() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("memory-notes");
+    let (failing, working) = failing_and_working();
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("fail", "run_command", json!({"command":failing}))]),
+        Reply::tools(vec![("work", "run_command", json!({"command":working}))]),
+        Reply::final_text("it works now"),
+        // The next chat makes the same mistake.
+        Reply::tools(vec![("again", "run_command", json!({"command":failing}))]),
+        Reply::final_text("I see"),
+    ])
+    .await;
+    configure(&rig, &gateway, "learns", &cwd);
+    rig.services
+        .native
+        .execute(bypass_turn("learns", &cwd, "build it"), "memory")
+        .await
+        .unwrap();
+    assert_eq!(
+        gateway.requests.lock().unwrap().len(),
+        3,
+        "no request was made for the note"
+    );
+    let saved = &of_kind(&rig, "memory_saved")[0]["event"];
+    assert_eq!(saved["source"], "harness");
+    let entry = &saved["entries"][0];
+    assert_eq!(entry["type"], "lesson");
+    let summary = entry["summary"].as_str().unwrap();
+    assert!(
+        summary.contains("could not find the build file here"),
+        "{summary}"
+    );
+    assert!(summary.ends_with("worked instead."), "{summary}");
+    let project = rig.services.native.memory.view()["projects"][0].clone();
+    assert_eq!(project["entries"][0]["source"], "harness");
+    assert_eq!(
+        project["entries"][0]["trigger"],
+        "error could not find the build file here"
+    );
+
+    // A second chat: the note is among the folder's notes from its start.
+    configure(&rig, &gateway, "repeats", &cwd);
+    rig.services
+        .native
+        .execute(bypass_turn("repeats", &cwd, "build it"), "memory")
+        .await
+        .unwrap();
+    let bodies = gateway.requests.lock().unwrap().clone();
+    let texts = system_texts(&bodies[3]);
+    let at = memory_position(&texts).unwrap();
+    assert!(texts[at].contains("Notes from this project's earlier chats, newest first:"));
+    assert!(texts[at].contains(summary));
+    // It is listed up front, so it is not delivered a second time when the command fails, and the
+    // same error makes no second note.
+    assert!(of_kind(&rig, "memory_recall").is_empty());
+    assert_eq!(of_kind(&rig, "memory_saved").len(), 1);
+    assert_eq!(
+        rig.services.native.memory.view()["projects"][0]["entries"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn a_note_the_prefix_has_no_room_for_is_delivered_when_its_command_fails() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("memory-recall");
+    let session = "memory-recall";
+    let (failing, _) = failing_and_working();
+    let memory = &rig.services.native.memory;
+    let id = memory.scope(&[std::path::PathBuf::from(&cwd)]).folders[0]
+        .write_id()
+        .to_owned();
+    // An old note: not listed at the start of a chat, still in memory.
+    let dir = rig.paths.data_dir().join("memory/projects").join(&id);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("note-build.md"),
+        "---\ntype: lesson\nsummary: The build file is build.gradle.kts in the app folder.\ntrigger: error could not find the build file here\nsource: harness\nupdatedAt: 2025-01-05T10:00:00.000Z\n---\n",
+    )
+    .unwrap();
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("fail", "run_command", json!({"command":failing}))]),
+        Reply::final_text("thanks"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(bypass_turn(session, &cwd, "build it"), "memory")
+        .await
+        .unwrap();
+    let bodies = gateway.requests.lock().unwrap().clone();
+    assert!(
+        !bodies[0].to_string().contains("build.gradle.kts"),
+        "an old note is not up front"
+    );
+    let recalled = &of_kind(&rig, "memory_recall")[0]["event"];
+    assert_eq!(recalled["reasons"], json!(["command"]));
+    assert_eq!(recalled["entries"][0]["key"], "note-build");
+    // The request after the failure carries it once, after the tool result it belongs to.
+    let messages = bodies[1]["messages"].as_array().unwrap();
+    let tool = messages
+        .iter()
+        .rposition(|message| message["role"] == "tool")
+        .unwrap();
+    let note = messages
+        .iter()
+        .position(|message| {
+            message["content"].as_str().is_some_and(|text| {
+                text.starts_with("Notes from memory that match what just happened.")
+                    && text.contains("- note-build (note, 2025-01-05): The build file is build.gradle.kts in the app folder.")
+            })
+        })
+        .expect("the note is in the conversation");
+    assert!(note > tool);
+    // Its delivery is counted, which keeps it from going dormant again at once.
+    assert_eq!(
+        rig.services.native.memory.view()["projects"][0]["entries"][0]["uses"]["count"],
+        1
+    );
+}
+
+#[tokio::test]
+async fn a_chat_without_a_project_has_only_the_memory_for_every_chat() {
+    let rig = TestRig::new();
+    let chats = rig.paths.chat_dir();
+    std::fs::create_dir_all(&chats).unwrap();
+    let cwd = chats.display().to_string();
+    let session = "memory-chat";
+    let gateway = Gateway::new(vec![
+        project_call("save", "tone", "Answer in Turkish."),
+        Reply::final_text("saved"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "remember that I like Turkish answers");
+    let running = tokio::spawn(async move { native.execute(request, "memory").await });
+    // No project here, so the save is for every chat and asks.
+    let card = wait_for(&rig, "save").await;
+    assert_eq!(card["event"]["preview"]["scope"], "global");
+    answer(&rig.services.native, &card, true).unwrap();
+    running.await.unwrap().unwrap();
+    let view = rig.services.native.memory.view();
+    assert_eq!(view["entries"][0]["key"], "tone");
+    assert_eq!(view["projects"], json!([]));
+}
+
+#[tokio::test]
+async fn settings_changes_a_projects_memory_and_answers_a_waiting_save() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("memory-settings");
+    let memory = &rig.services.native.memory;
+    let folder = memory.scope(&[std::path::PathBuf::from(&cwd)]).folders[0].clone();
+    let id = folder.write_id();
+    let view = memory
+        .create_project_entry(id, "style", None, "Tabs.")
+        .unwrap();
+    assert_eq!(view["projects"][0]["entries"][0]["source"], "user");
+    assert!(memory
+        .create_project_entry(id, "STYLE", None, "Spaces.")
+        .unwrap_err()
+        .contains("already has"));
+    let view = memory.update_project_entry(id, "style", "Spaces.").unwrap();
+    assert_eq!(view["projects"][0]["entries"][0]["summary"], "Spaces.");
+    assert_eq!(view["projects"][0]["archived"], 1);
+    let view = memory.delete_project_entry(id, "style").unwrap();
+    assert_eq!(view["projects"][0]["entries"], json!([]));
+    assert_eq!(view["projects"][0]["archived"], 2);
+    let view = memory.delete_project_archive(id).unwrap();
+    assert_eq!(
+        view["projects"],
+        json!([]),
+        "a project with nothing left is not listed"
+    );
+    assert!(memory
+        .create_project_entry("../../x", "a", None, "b")
+        .is_err());
+
+    // A save that waited: discarded it writes nothing, approved it is saved as it was asked.
+    let waiting = |key: &str, scope: &str| {
+        memory
+            .wait_for_user(
+                &json!({"tool":"set_memory","scope":scope,"folders":["memory-settings"],"folderIds":[id],"key":key,"type":"rule","text":"Be brief.","before":null}),
+                "s1",
+            )
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let dropped = waiting("a", "global");
+    assert_eq!(memory.view()["pending"].as_array().unwrap().len(), 1);
+    let view = memory.resolve_pending(&dropped, false).unwrap();
+    assert_eq!(view["pending"], json!([]));
+    assert_eq!(view["entries"], json!([]));
+    let global = waiting("tone", "global");
+    let project = waiting("tone", "project");
+    memory.resolve_pending(&global, true).unwrap();
+    let view = memory.resolve_pending(&project, true).unwrap();
+    assert_eq!(view["entries"][0]["text"], "Be brief.");
+    assert_eq!(view["entries"][0]["sessionId"], "s1");
+    assert_eq!(view["projects"][0]["entries"][0]["summary"], "Be brief.");
+    assert!(
+        memory.resolve_pending(&global, true).is_err(),
+        "answered once"
+    );
+
+    // The switches are kept in the same file and checked.
+    let view = memory
+        .update_options(&json!({"capture":false,"promptBytes":16384}))
+        .unwrap();
+    assert_eq!(view["capture"], false);
+    assert_eq!(view["promptBytes"], 16384);
+    assert!(memory.update_options(&json!({"promptBytes":12})).is_err());
+    assert!(memory.update_options(&json!({})).is_err());
+    assert_eq!(memory.view()["enabled"], true);
 }

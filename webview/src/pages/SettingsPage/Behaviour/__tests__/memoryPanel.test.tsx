@@ -36,6 +36,8 @@ describe('MemoryPanel', () => {
     render(<MemoryPanel />);
     expect(await screen.findByDisplayValue('Answer in Turkish.')).toBeInTheDocument();
     expect(screen.getByText('Entries: 2 · bytes: 50')).toBeInTheDocument();
+    // The list says whose memory it is, now that projects have their own below it.
+    expect(within(screen.getByRole('region', { name: 'For every chat' })).getByRole('heading', { name: 'For every chat' })).toBeInTheDocument();
     expect(within(row('style')).getByText('Saved from a chat')).toBeInTheDocument();
     expect(within(row('tone')).queryByText('Saved from a chat')).toBeNull();
     expect(screen.getByRole('switch', { name: 'Use memory' })).toBeChecked();

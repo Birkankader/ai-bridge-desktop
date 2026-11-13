@@ -312,6 +312,18 @@ pub fn register_all(router: &mut Router) {
             MessageType::DELETE_NATIVE_MEMORY_ENTRY,
             native::delete_memory_entry,
         )
+        .register(
+            MessageType::UNDO_NATIVE_MEMORY_ENTRY,
+            native::undo_memory_entry,
+        )
+        .register(
+            MessageType::DELETE_NATIVE_MEMORY_ARCHIVE,
+            native::delete_memory_archive,
+        )
+        .register(
+            MessageType::RESOLVE_NATIVE_MEMORY_PENDING,
+            native::resolve_memory_pending,
+        )
         .register(MessageType::GET_NATIVE_WEB_SEARCH, native::get_web_search)
         .register(
             MessageType::UPDATE_NATIVE_WEB_SEARCH,

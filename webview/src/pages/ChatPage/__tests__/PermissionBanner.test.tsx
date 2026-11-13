@@ -125,6 +125,24 @@ describe('the memory card', () => {
     expect(names.some(name => /Deny/.test(name))).toBe(true);
   });
 
+  it('says where a save goes: every chat, or the memory of the named projects, with no size for a project', () => {
+    const everyChat = draw(card({ scope: 'global', folders: [], type: 'rule' }));
+    expect(everyChat.container.querySelector('[data-memory-where]')).toHaveTextContent('Where: every chat · Rule');
+    expect(screen.getByText(/Every new built-in chat will receive this/)).toBeInTheDocument();
+    expect(screen.getByText('Memory after this: entries 2, bytes 40')).toBeInTheDocument();
+    everyChat.unmount();
+
+    const project = draw(card({ scope: 'project', folders: ['acme-j', 'acme-j-advent'], type: 'lesson', entries: null, bytes: null }));
+    expect(project.container.querySelector('[data-memory-where]')).toHaveTextContent(/^Where: the memory of .?acme-j.?, .?acme-j-advent.? · Note$/);
+    expect(screen.getByText(/Later chats in this project will receive this/)).toBeInTheDocument();
+    expect(screen.queryByText(/Every new built-in chat will receive this/)).toBeNull();
+    expect(screen.queryByText(/Memory after this/)).toBeNull();
+    project.unmount();
+
+    // A card recorded before scopes existed says nothing about where.
+    expect(draw(card()).container.querySelector('[data-memory-where]')).toBeNull();
+  });
+
   it('asks to remove an entry and shows the text going away', () => {
     const { container } = draw({ ...card(), toolName: 'delete_memory', input: { key: 'tone' },
       nativePreview: { tool: 'delete_memory', key: 'tone', text: null, before: 'Be verbose.', entries: 1, bytes: 10 } });

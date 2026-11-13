@@ -2512,6 +2512,19 @@ impl NativeRuntime {
                 &turn.working_dir,
                 &self.chat_dir.to_string_lossy(),
             );
+        // Which memory this turn reads and writes: the folders of its environment, each by its own
+        // identity. A delegated child reads its parent's folders, never the worktree it runs in. A
+        // console run has no memory.
+        let memory_on = self.headless_policy().is_none();
+        let memory_scope = {
+            let source = run
+                .child
+                .as_ref()
+                .and_then(|(_, child)| child.worktree.as_ref())
+                .map(|worktree| vec![PathBuf::from(&worktree.source_cwd)]);
+            self.memory
+                .scope(source.as_deref().unwrap_or(turn.roots.as_slice()))
+        };
         let sampling = mcp::sampling::Context {
             runtime: Arc::clone(self),
             run: Arc::clone(run),
@@ -2706,6 +2719,8 @@ impl NativeRuntime {
             None,
         );
         let mut last_prompt: Option<PromptKey> = None;
+        // The user's message is looked at once a turn for entries of memory it names.
+        let mut memory_message_read = false;
         let mut rules_noticed = run.child.is_some();
         let mut delivered_rules: HashSet<String> = HashSet::new();
         let mut rules_truncated = false;
@@ -2815,15 +2830,13 @@ impl NativeRuntime {
                     "content": "The user opened a general conversation without selecting a project. Respond conversationally. The working directory is shared scratch space for these chats. Inspect files or run commands only when the user asks for work that needs them."
                 }));
             }
-            // The user's memory goes in front of the environment message, so it freezes with the
-            // prompt prefix and a change reaches a running chat after its history. A delegated child
-            // and a console run get none, and an unreadable file adds nothing (the notice is above).
-            if run.child.is_none() && self.headless_policy().is_none() {
-                if let Ok(Some(entries)) = self.memory.active_entries() {
-                    let at = prepared_prompt.messages.len() - 1;
-                    prepared_prompt.messages.insert(at, memory::message(&entries));
-                }
-            }
+            // Memory as this request sees it: nothing for a console run, while memory is off, or
+            // while its file cannot be read (the notice is above). A delegated child reads the
+            // rules. It is not part of `prepared_prompt`: its message is set once with the prompt
+            // prefix below, and what changes afterwards goes behind the history entry by entry.
+            let memory_now = memory_on
+                .then(|| self.memory.snapshot(&memory_scope, run.child.is_some()))
+                .flatten();
             let prompt_key = PromptKey {
                 rules: prepared_prompt.rules.clone(),
                 skipped: prepared_prompt.skipped.clone(),
@@ -2853,6 +2866,78 @@ impl NativeRuntime {
                 last_prompt = Some(prompt_key);
             }
             let message_id = uuid::Uuid::new_v4().to_string();
+            // The provider's prefix cache reads what stays the same from the start of a request, so
+            // the prompt set when the context last started over stays in front of the history, and
+            // whatever may change goes behind it.
+            let current = prepared_prompt
+                .messages
+                .iter()
+                .skip(1)
+                .cloned()
+                .collect::<Vec<_>>();
+            let frozen = {
+                // The prefix set when the context last started over: none since the last summary
+                // means the next request sets it. With it, what it listed of memory.
+                let journal = lock(journal);
+                let summarized = journal.last_of("compaction_committed").map(|(at, _)| at);
+                journal
+                    .last_of("prompt_prefix")
+                    .filter(|(at, _)| summarized.is_none_or(|summarized| *at > summarized))
+                    .and_then(|(_, record)| {
+                        Some((
+                            record["event"]["messages"].as_array()?.clone(),
+                            record["event"]["memory"].as_array().cloned(),
+                        ))
+                    })
+            };
+            // A prefix an older release set has no ledger: its memory message stays as it is and
+            // nothing is said about memory behind the history until the next summary.
+            let (frozen, memory_ledger) = match frozen {
+                Some(frozen) => frozen,
+                None => {
+                    let mut messages = current.clone();
+                    let mut ledger = vec![];
+                    // Memory goes in front of the environment message, the last of the prefix.
+                    let built = memory_now
+                        .clone()
+                        .and_then(|snapshot| memory::prefix::build(&self.memory.with_uses(snapshot)));
+                    if let Some(built) = built {
+                        let at = messages.len().saturating_sub(1);
+                        messages.insert(at, built.message);
+                        ledger = built.ledger;
+                    }
+                    emit(
+                        json!({"type":"prompt_prefix","messages":messages,"memory":ledger}),
+                        None,
+                    )?;
+                    (messages, Some(ledger))
+                }
+            };
+            // Notes that match what just happened (a failed command, a folder first touched, an entry
+            // the user's message names) are written into the conversation once, before this request
+            // is built. A delegated child is reminded too: its prefix lists the rules only, and the
+            // command it runs may be the one a note is about.
+            if let Some(snapshot) = &memory_now {
+                let shown = memory_ledger
+                    .as_deref()
+                    .map(memory::prefix::shown)
+                    .unwrap_or_default();
+                let named = (!std::mem::replace(&mut memory_message_read, true))
+                    .then_some(turn.content.as_str());
+                let due = memory::recall::due(
+                    &lock(journal).records,
+                    snapshot,
+                    &touched,
+                    &shown,
+                    named,
+                );
+                if let Some(event) = due {
+                    self.memory
+                        .store
+                        .count_uses(&memory::recall::delivered_keys(&event));
+                    emit(event, None)?;
+                }
+            }
             let mut messages = {
                 let journal = lock(journal);
                 store::messages_for_turn(
@@ -2866,32 +2951,6 @@ impl NativeRuntime {
             if let Some(text) = self.system_prompt.custom() {
                 messages[0]["content"] = json!(text);
             }
-            // The provider's prefix cache reads what stays the same from the start of a request, so
-            // the prompt set when the context last started over stays in front of the history, and
-            // whatever may change goes behind it.
-            let current = prepared_prompt
-                .messages
-                .iter()
-                .skip(1)
-                .cloned()
-                .collect::<Vec<_>>();
-            let frozen = {
-                // The prefix set when the context last started over: none since the last summary
-                // means the next request sets it.
-                let journal = lock(journal);
-                let summarized = journal.last_of("compaction_committed").map(|(at, _)| at);
-                journal
-                    .last_of("prompt_prefix")
-                    .filter(|(at, _)| summarized.is_none_or(|summarized| *at > summarized))
-                    .and_then(|(_, record)| record["event"]["messages"].as_array().cloned())
-            };
-            let frozen = match frozen {
-                Some(frozen) => frozen,
-                None => {
-                    emit(json!({"type":"prompt_prefix","messages":current}), None)?;
-                    current.clone()
-                }
-            };
             let changed = current
                 .iter()
                 .filter(|message| !frozen.contains(message))
@@ -2900,6 +2959,15 @@ impl NativeRuntime {
             let mut later = vec![prompt::date_message()];
             if !changed.is_empty() {
                 later.push(prompt::changed_message(&changed));
+            }
+            // Rules added, changed or removed since the prefix was set, one by one and under a
+            // ceiling of their own: one changed entry no longer sends the whole memory again.
+            if let Some(ledger) = &memory_ledger {
+                if let Some(message) =
+                    memory::prefix::delta(ledger, memory_now.as_ref(), &turn.session_id)
+                {
+                    later.push(message);
+                }
             }
             if web_search_on {
                 later.push(prompt::web_search_message());
@@ -3320,6 +3388,26 @@ impl NativeRuntime {
                         stop_blocks += 1;
                         self.emit_hook_context(&hook_context, "Stop", &reason)?;
                         continue;
+                    }
+                }
+                // What the turn's commands taught becomes notes of the folder they ran in: a
+                // command that failed and what then worked. No request is made for it here.
+                if run.child.is_none() && memory_on {
+                    let signals = {
+                        let journal = lock(journal);
+                        memory::capture::signals(
+                            journal
+                                .records
+                                .iter()
+                                .filter(|record| record["runId"] == json!(run.id)),
+                        )
+                    };
+                    if !signals.is_empty() {
+                        if let Some(event) =
+                            self.capture_notes(signals, turn, &memory_scope, profile)
+                        {
+                            emit(event, None)?;
+                        }
                     }
                 }
                 return Ok(());
@@ -4145,17 +4233,45 @@ impl NativeRuntime {
                         // Hooks can only tighten: a hook's `ask` forces the card below even when a
                         // session grant or a prefix rule would have skipped it.
                         let bypass = run.bypass();
-                        // Memory outlives the chat and reaches every new one, so its card is never
-                        // skipped: not by full-access mode, a grant (there is none for it), a prefix
-                        // rule or a console run's `--allowed-tools`.
-                        let always_card = matches!(name, "set_memory" | "delete_memory");
+                        // Memory for every chat outlives the chat and reaches every project, so its
+                        // card is never skipped: not by full-access mode, a grant (there is none for
+                        // it), a prefix rule or a console run's `--allowed-tools`. A save to the
+                        // project's own memory needs no card in any mode (the chat shows it with
+                        // Undo), unless this turn has read something from outside the project since
+                        // the user's message: what a web page, an MCP server, the screen or a
+                        // delegated task returned must not become a lasting instruction unseen.
+                        let memory_tool = matches!(name, "set_memory" | "delete_memory");
+                        let memory_outside = memory_tool
+                            && preview["scope"] == "project"
+                            && memory::tainted(&lock(journal).records);
+                        let always_card =
+                            memory_tool && (preview["scope"] != "project" || memory_outside);
+                        // With a goal working nobody may be there to answer, and the run must not
+                        // stop on a card: the save waits in Settings, and the model is told.
+                        if always_card
+                            && goal::current(lock(journal).of_kinds(goal::KINDS))
+                                .is_some_and(|goal| goal.working())
+                        {
+                            let content = match self.memory.wait_for_user(&preview, &turn.session_id) {
+                                Ok(_) => json!({"status":"waiting_for_user","key":preview["key"],"message":"Nothing was saved yet. This change of memory needs the user's answer, and it now waits for them in Settings (Commands & skills, Memory). Go on with the work; do not call the tool again for it."}),
+                                Err(error) => json!({"error":error}),
+                            };
+                            let is_error = content.get("error").is_some();
+                            let mut event = json!({"type":"tool_result","toolCallId":id,"name":name,"content":content,"isError":is_error});
+                            if is_error {
+                                event["outcome"] = json!("not_started");
+                            }
+                            emit(event, None)?;
+                            continue;
+                        }
                         let mut automatic = !always_card
                             && !context.force_card
-                            && policy::may_skip_approval(
-                                session_granted || saved_granted || bypass,
-                                git_metadata,
-                                hardlinked,
-                            );
+                            && (memory_tool
+                                || policy::may_skip_approval(
+                                    session_granted || saved_granted || bypass,
+                                    git_metadata,
+                                    hardlinked,
+                                ));
                         // User-created prefix rules are the second automatic path. A broken rules
                         // file never matches and never widens anything: it only shows one notice.
                         // Delegated children never use a rule: their own card is the documented
@@ -4249,7 +4365,9 @@ impl NativeRuntime {
                                 granted["scope"] = json!("commandLine");
                                 granted["rule"] = json!(entry);
                             }
-                            if bypass {
+                            if memory_tool {
+                                granted["scope"] = json!("memory");
+                            } else if bypass {
                                 if !session_granted && !saved_granted {
                                     granted["scope"] = json!("mode");
                                 }
@@ -4294,7 +4412,9 @@ impl NativeRuntime {
                                 saved: offered_grant.clone(),
                             });
                             if bypass {
-                                preview["askReason"] = if always_card {
+                                preview["askReason"] = if memory_outside {
+                                    json!("memoryOutside")
+                                } else if always_card {
                                     json!("memory")
                                 } else {
                                     json!(policy::bypass_card_reason(
@@ -4525,6 +4645,16 @@ impl NativeRuntime {
                     });
                 }
                 emit(event, None)?;
+                // A save to the project's memory is shown in the chat, with Undo.
+                if name == "set_memory" && !is_error {
+                    if let Some(saved) = response["saved"].as_array().filter(|saved| !saved.is_empty())
+                    {
+                        emit(
+                            json!({"type":"memory_saved","source":"chat","entries":saved}),
+                            None,
+                        )?;
+                    }
+                }
                 self.hook_post_tool(&hook_context, name, &args, id, &response)
                     .await;
                 cancelled(run)?;

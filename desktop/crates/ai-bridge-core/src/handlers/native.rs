@@ -887,58 +887,106 @@ pub(super) async fn delete_team_template(ctx: Ctx, request: Envelope) -> Handler
     answer(&ctx, &request, result);
     Ok(())
 }
-/// The built-in agent's global memory. Never reads a project.
+/// The built-in agent's memory: the entries for every chat, the switches, each project that has
+/// memory and the saves that wait for the user. Reads the app's own data, never a project folder.
 pub(super) async fn get_memory(ctx: Ctx, request: Envelope) -> HandlerResult {
     answer(&ctx, &request, Ok(ctx.services.native.memory.view()));
     Ok(())
 }
-/// Turn memory on or off. Like the entry changes below, this is the one action that replaces a file
-/// this version could not read, keeping its bytes aside.
+/// Change memory's switches (`enabled`, `capture`, `refine`, `promptBytes`). Like the changes of the
+/// entries for every chat below, this is the one action that replaces a file this version could
+/// not read, keeping its bytes aside.
 pub(super) async fn update_memory(ctx: Ctx, request: Envelope) -> HandlerResult {
-    let result = match request
-        .payload
-        .as_ref()
-        .and_then(|p| p["enabled"].as_bool())
-    {
-        Some(enabled) => ctx.services.native.memory.update_enabled(enabled),
-        None => Err("enabled is required".into()),
+    let result = match request.payload.as_ref() {
+        Some(payload) => ctx.services.native.memory.update_options(payload),
+        None => Err("enabled, capture, refine or promptBytes is required".into()),
     };
     answer(&ctx, &request, result);
     Ok(())
 }
-/// An entry the user typed. The agent's own saves go through `set_memory` and its approval card.
+/// An entry the user typed, for every chat or (with `folder`) for one project. The agent's own
+/// saves go through `set_memory`.
 pub(super) async fn create_memory_entry(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let memory = &ctx.services.native.memory;
     let result = match (
         request.payload_non_empty_str("key"),
         request.payload_non_empty_str("text"),
+        request.payload_non_empty_str("folder"),
     ) {
-        (Some(key), Some(text)) => ctx
-            .services
-            .native
-            .memory
-            .create_entry(key, text, "settings", None),
-        (None, _) => Err("key is required".into()),
-        (_, None) => Err("text is required".into()),
+        (Some(key), Some(text), Some(folder)) => {
+            memory.create_project_entry(folder, key, request.payload_non_empty_str("type"), text)
+        }
+        (Some(key), Some(text), None) => memory.create_entry(key, text, "settings", None),
+        (None, ..) => Err("key is required".into()),
+        (_, None, _) => Err("text is required".into()),
     };
     answer(&ctx, &request, result);
     Ok(())
 }
 pub(super) async fn update_memory_entry(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let memory = &ctx.services.native.memory;
     let result = match (
         request.payload_non_empty_str("key"),
         request.payload_non_empty_str("text"),
+        request.payload_non_empty_str("folder"),
     ) {
-        (Some(key), Some(text)) => ctx.services.native.memory.update_entry(key, text),
-        (None, _) => Err("key is required".into()),
-        (_, None) => Err("text is required".into()),
+        (Some(key), Some(text), Some(folder)) => memory.update_project_entry(folder, key, text),
+        (Some(key), Some(text), None) => memory.update_entry(key, text),
+        (None, ..) => Err("key is required".into()),
+        (_, None, _) => Err("text is required".into()),
     };
     answer(&ctx, &request, result);
     Ok(())
 }
 pub(super) async fn delete_memory_entry(ctx: Ctx, request: Envelope) -> HandlerResult {
-    let result = match request.payload_non_empty_str("key") {
-        Some(key) => ctx.services.native.memory.delete_entry(key),
-        None => Err("key is required".into()),
+    let memory = &ctx.services.native.memory;
+    let result = match (
+        request.payload_non_empty_str("key"),
+        request.payload_non_empty_str("folder"),
+    ) {
+        (Some(key), Some(folder)) => memory.delete_project_entry(folder, key),
+        (Some(key), None) => memory.delete_entry(key),
+        (None, _) => Err("key is required".into()),
+    };
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Take back one save of a project's entry the chat showed.
+pub(super) async fn undo_memory_entry(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = match (
+        request.payload_non_empty_str("folder"),
+        request.payload_non_empty_str("key"),
+        request.payload_non_empty_str("updatedAt"),
+    ) {
+        (Some(folder), Some(key), Some(updated_at)) => ctx
+            .services
+            .native
+            .memory
+            .undo_project_entry(folder, key, updated_at),
+        _ => Err("folder, key and updatedAt are required".into()),
+    };
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Delete a project's archived entries for good: the user's own act, and the one place memory files
+/// are deleted.
+pub(super) async fn delete_memory_archive(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = match request.payload_non_empty_str("folder") {
+        Some(folder) => ctx.services.native.memory.delete_project_archive(folder),
+        None => Err("folder is required".into()),
+    };
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// The user's answer to a save that waited for them.
+pub(super) async fn resolve_memory_pending(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let approved = request
+        .payload
+        .as_ref()
+        .and_then(|payload| payload["approved"].as_bool());
+    let result = match (request.payload_non_empty_str("id"), approved) {
+        (Some(id), Some(approved)) => ctx.services.native.memory.resolve_pending(id, approved),
+        _ => Err("id and approved are required".into()),
     };
     answer(&ctx, &request, result);
     Ok(())

@@ -155,14 +155,27 @@
       "hook": "Un hook pidió esta aprobación, así que el modo de acceso total pregunta igualmente.",
       "gitMetadata": "Este cambio toca la carpeta .git, así que el modo de acceso total pregunta igualmente.",
       "hardlinked": "Este archivo es un enlace físico a otro archivo, así que el modo de acceso total pregunta igualmente.",
-      "memory": "La memoria llega a cada chat nuevo, así que el modo de acceso total también pregunta."
+      "memory": "La memoria llega a cada chat nuevo, así que el modo de acceso total también pregunta.",
+      "memoryOutside": "Este turno leyó algo de fuera del proyecto, así que este guardado en la memoria pregunta primero."
     },
     "memory": {
       "key": "Nombre: {{key}}",
       "replaces": "Reemplaza:",
       "removes": "Elimina:",
       "warning": "Cada chat integrado nuevo recibirá esto. Aprueba solo lo que dijiste o con lo que estás de acuerdo; el texto de archivos o páginas web no pertenece aquí.",
-      "size": "Memoria después de esto: entradas {{entries}}, bytes {{bytes}}"
+      "size": "Memoria después de esto: entradas {{entries}}, bytes {{bytes}}",
+      "whereGlobal": "Dónde: todos los chats",
+      "whereProject": "Dónde: la memoria de {{projects}}",
+      "warningProject": "Los próximos chats de este proyecto recibirán esto. Aprueba solo lo que dijiste o con lo que estás de acuerdo; el texto de archivos o páginas web no pertenece aquí.",
+      "rule": "Regla",
+      "note": "Nota"
+    },
+    "memoryNotice": {
+      "chat": "Guardado en la memoria de este proyecto:",
+      "harness": "Un comando falló y luego se corrigió; la app guardó la solución en la memoria de este proyecto:",
+      "undo": "Deshacer",
+      "undone": "Deshecho",
+      "recalled": "Recordado de la memoria ({{count}}): {{keys}}"
     },
     "secret": {
       "title": "El agente pide {{name}}",

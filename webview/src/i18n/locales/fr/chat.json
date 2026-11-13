@@ -155,14 +155,27 @@
       "hook": "Un hook a demandé cette approbation : le mode accès complet demande donc quand même.",
       "gitMetadata": "Cette modification touche le dossier .git : le mode accès complet demande donc quand même.",
       "hardlinked": "Ce fichier est un lien physique vers un autre fichier : le mode accès complet demande donc quand même.",
-      "memory": "La mémoire arrive dans chaque nouveau chat, donc le mode accès complet demande aussi."
+      "memory": "La mémoire arrive dans chaque nouveau chat, donc le mode accès complet demande aussi.",
+      "memoryOutside": "Ce tour a lu quelque chose hors du projet, donc cet enregistrement en mémoire demande d'abord."
     },
     "memory": {
       "key": "Nom : {{key}}",
       "replaces": "Remplace :",
       "removes": "Supprime :",
       "warning": "Chaque nouveau chat intégré recevra ceci. N'approuvez que ce que vous avez dit ou ce que vous approuvez ; le texte venant de fichiers ou de pages web n'a pas sa place ici.",
-      "size": "Mémoire après ceci : entrées {{entries}}, octets {{bytes}}"
+      "size": "Mémoire après ceci : entrées {{entries}}, octets {{bytes}}",
+      "whereGlobal": "Où : tous les chats",
+      "whereProject": "Où : la mémoire de {{projects}}",
+      "warningProject": "Les prochains chats de ce projet recevront ceci. N'approuvez que ce que vous avez dit ou ce que vous approuvez ; le texte venant de fichiers ou de pages web n'a pas sa place ici.",
+      "rule": "Règle",
+      "note": "Note"
+    },
+    "memoryNotice": {
+      "chat": "Enregistré dans la mémoire de ce projet :",
+      "harness": "Une commande a échoué puis a été corrigée ; l'application a enregistré la solution dans la mémoire de ce projet :",
+      "undo": "Annuler",
+      "undone": "Annulé",
+      "recalled": "Rappelé depuis la mémoire ({{count}}) : {{keys}}"
     },
     "secret": {
       "title": "L'agent demande {{name}}",
