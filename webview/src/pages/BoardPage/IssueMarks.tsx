@@ -30,13 +30,25 @@ export function issueTypeLook(name: string | undefined): { color: IdentityColor;
   return { color: 'blue', icon: CheckIcon };
 }
 
-export function IssueType({ name }: { name?: string }) {
+export function IssueType({ name, size = 'md' }: { name?: string; size?: 'md' | 'lg' }) {
   const look = issueTypeLook(name);
   const Glyph = look.icon;
   return (
-    <span className={`board-type ${IDENTITY_TILE_CLASS[look.color]}`} title={name} aria-hidden="true" data-issue-type={look.color}>
+    <span className={`board-type ${IDENTITY_TILE_CLASS[look.color]}`} title={name} aria-hidden="true" data-issue-type={look.color} data-size={size}>
       <Glyph />
     </span>
+  );
+}
+
+/** A branch: the mark beside the name of the branch an issue's work is on. */
+export function BranchGlyph({ size = 12, className }: { size?: number; className?: string }) {
+  return (
+    <svg viewBox="0 0 16 16" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
+      <circle cx="4.5" cy="3.5" r="1.75" />
+      <circle cx="4.5" cy="12.5" r="1.75" />
+      <circle cx="11.5" cy="5.5" r="1.75" />
+      <path d="M4.5 5.25v5.5M11.5 7.25c0 2.6-2.4 3-4.6 3.2-1 .1-2.4.2-2.4.2" />
+    </svg>
   );
 }
 
@@ -58,9 +70,9 @@ export function IssuePriority({ name }: { name?: string }) {
   const look = issuePriorityLook(name);
   const Glyph = look.icon;
   return (
-    <span className="inline-flex shrink-0 items-center gap-1" data-issue-priority title={name}>
-      <Glyph width={12} height={12} className={look.tone} aria-hidden="true" />
-      <span>{name}</span>
+    <span className="inline-flex min-w-0 items-center gap-1" data-issue-priority title={name}>
+      <Glyph width={12} height={12} className={`shrink-0 ${look.tone}`} aria-hidden="true" />
+      <span className="truncate">{name}</span>
     </span>
   );
 }

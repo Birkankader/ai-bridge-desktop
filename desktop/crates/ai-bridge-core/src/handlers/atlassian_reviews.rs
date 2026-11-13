@@ -8,15 +8,17 @@
 //!
 //! * **By itself** (`QUEUE_BITBUCKET_REVIEWS`, sent by the board for the pull requests it lists,
 //!   while the user has not turned automatic review off): the model reads the diff alone. It
-//!   touches no folder: no fetch, no checkout. Two run at a time, each pull request once per
-//!   commit.
+//!   touches no folder: no fetch, no checkout. As many run at a time as the user's "Child agents
+//!   at once" says, in the order they were queued, each pull request once per commit.
 //! * **Asked for** (`REVIEW_BITBUCKET_PULL_REQUEST`): the same, or with `workingDir` naming a
-//!   clone of the repository, the built-in agent reads the branch in a checkout of its own.
+//!   clone of the repository, the built-in agent reads the branch in a checkout of its own. It
+//!   starts at once, whatever else runs.
 //!
 //! Both follow the instructions of the user's `code-reviewer` agent when that agent is on (the
 //! app's own unless a file of that name replaces it), so editing that agent changes how pull
 //! requests are judged. Every change of a review's state is pushed to every window as
-//! `BITBUCKET_REVIEW_CHANGED`.
+//! `BITBUCKET_REVIEW_CHANGED`: a running review says there what it is waiting for, and a waiting
+//! one its place in the line.
 
 use super::atlassian::answer;
 use super::atlassian_work::{
@@ -25,13 +27,15 @@ use super::atlassian_work::{
 };
 use super::git;
 use crate::atlassian::bitbucket::{self, Repo};
-use crate::atlassian::reviews::{self, By};
+use crate::atlassian::reviews::{self, By, Claim, Stage};
 use crate::atlassian::Product;
 use crate::native::agents::AgentFile;
+use crate::native::delegation::concurrency;
 use crate::protocol::{Envelope, MessageType};
 use crate::router::{Ctx, HandlerResult};
 use crate::services::Services;
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 /// The agent file whose instructions a review follows.
@@ -53,12 +57,33 @@ fn changed(services: &Services, key: &str) {
     }
 }
 
+/// Tell every window the new place of each review that waits: the line moved.
+fn line_moved(services: &Services) {
+    for view in services.atlassian_reviews.queued() {
+        if let Value::Object(view) = view {
+            services.broadcast(MessageType::BITBUCKET_REVIEW_CHANGED, view);
+        }
+    }
+}
+
+/// How many automatic reviews run at once: the user's "Child agents at once", read from the
+/// global settings file each time a review could start, so a change of the setting needs no
+/// restart. Three when the file or the value cannot be read.
+fn at_once(services: &Services) -> usize {
+    concurrency::read(&services.paths.data_dir()) as usize
+}
+
 /// Read one pull request and review it. The answer is the record to save; an error comes with
 /// the commit that was being reviewed, when the pull request was read that far.
+///
+/// Along the way the review says what it is waiting for (`reviews::Stage`), and the windows are
+/// told each time. What does not depend on each other is asked for together, and then the stage
+/// names the answer that is still out.
 async fn review(
     services: &Services,
     repo: &Repo,
     id: u64,
+    key: &str,
     clone: Option<(&str, &str)>,
     reviewer: Option<&AgentFile>,
 ) -> Result<Value, (Option<String>, String)> {
@@ -66,66 +91,131 @@ async fn review(
         .atlassian
         .server(Product::Bitbucket)
         .map_err(|error| (None, error))?;
-    let pull_request = bitbucket::pull_request(&server, repo, id)
-        .await
-        .map_err(|error| (None, error))?;
+    let reviews = &services.atlassian_reviews;
+    let stage = |stage: Stage| {
+        if reviews.stage(key, stage, &crate::time::iso_now()) {
+            changed(services, key);
+        }
+    };
+    // The pull request and its diff are asked for together. The review starts out waiting for
+    // the pull request; when that came and the diff is still out, it waits for the diff.
+    let diff_came = AtomicBool::new(false);
+    let (pull_request, diff) = tokio::join!(
+        async {
+            let pull_request = bitbucket::pull_request(&server, repo, id).await;
+            if pull_request.is_ok() && !diff_came.load(Ordering::SeqCst) {
+                stage(Stage::Diff);
+            }
+            pull_request
+        },
+        async {
+            let diff = bitbucket::diff(&server, repo, id).await;
+            diff_came.store(true, Ordering::SeqCst);
+            if let Ok(diff) = &diff {
+                if reviews.diff_read(key, bitbucket::diff_stats(diff)) {
+                    changed(services, key);
+                }
+            }
+            diff
+        }
+    );
+    let pull_request = pull_request.map_err(|error| (None, error))?;
     let commit = pull_request["fromRef"]["latestCommit"]
         .as_str()
         .map(str::to_owned);
     let instructions = reviewer.map(|agent| agent.instructions.as_str());
     let outcome = async {
-        let diff = bitbucket::diff(&server, repo, id).await?;
+        let diff = diff?;
         let shown = git::bounded_text(&bitbucket::diff_text(&diff), REVIEW_DIFF_LIMIT);
         if shown.trim().is_empty() {
             return Err("The pull request has no diff to review.".to_owned());
         }
-        let (reply, source) = match clone {
-            Some((working_dir, remote)) => (
-                agent_review(
-                    services,
-                    working_dir,
-                    remote,
-                    &pull_request,
-                    &shown,
-                    instructions,
-                )
-                .await?,
-                "agent",
-            ),
-            None => {
-                let profile = services.native.config.load()?;
-                let system = review_system(false, instructions);
-                let context = format!("{}\nDiff:\n{shown}", review_brief(&pull_request));
-                // A model the agent file names is used as named, unless the gateway's own list
-                // is known not to have it; then the review is the chat model's, as a child's is.
-                let named = reviewer
-                    .and_then(|agent| agent.model.as_deref())
-                    .filter(|model| {
-                        services.native.config.lists_model(&profile, model) != Some(false)
-                    });
-                let reply = match named {
-                    Some(model) => {
-                        git::ask_model_as(
-                            &profile.for_agent_model(model),
-                            &system,
-                            context,
-                            REVIEW_MAX_TOKENS,
-                            MODEL_TIMEOUT,
-                        )
-                        .await?
-                    }
-                    None => {
-                        git::ask_model(&profile, &system, context, REVIEW_MAX_TOKENS, MODEL_TIMEOUT)
+        // Bitbucket's own word on merging rides with the review; a server that does not say
+        // leaves it out, and the review stands without it. It does not depend on what the
+        // reviewer finds, so it is asked for while the reviewer works, not after.
+        let merge_check = bitbucket::merge_check(&server, repo, id);
+        tokio::pin!(merge_check);
+        let mut merge: Option<Option<Value>> = None;
+        let reviewed = async {
+            match clone {
+                Some((working_dir, remote)) => {
+                    let reply = agent_review(
+                        services,
+                        working_dir,
+                        remote,
+                        &pull_request,
+                        &shown,
+                        instructions,
+                        &stage,
+                    )
+                    .await?;
+                    Ok::<_, String>((reply, "agent"))
+                }
+                None => {
+                    let profile = services.native.config.load()?;
+                    let system = review_system(false, instructions);
+                    let context = format!("{}\nDiff:\n{shown}", review_brief(&pull_request));
+                    // A model the agent file names is used as named, unless the gateway's own
+                    // list is known not to have it; then the review is the chat model's, as a
+                    // child's is.
+                    let named = reviewer
+                        .and_then(|agent| agent.model.as_deref())
+                        .filter(|model| {
+                            services.native.config.lists_model(&profile, model) != Some(false)
+                        });
+                    stage(Stage::Model);
+                    // The reply streams for most of a review's time: the windows are told how
+                    // much of it came, so a long request is seen to be alive.
+                    let received = |chars: u64| {
+                        if reviews.received(key, chars) {
+                            changed(services, key);
+                        }
+                    };
+                    let reply = match named {
+                        Some(model) => {
+                            git::ask_model_as_counting(
+                                &profile.for_agent_model(model),
+                                &system,
+                                context,
+                                REVIEW_MAX_TOKENS,
+                                MODEL_TIMEOUT,
+                                &received,
+                            )
                             .await?
-                    }
-                };
-                (reply, "model")
+                        }
+                        None => {
+                            git::ask_model_counting(
+                                &profile,
+                                &system,
+                                context,
+                                REVIEW_MAX_TOKENS,
+                                MODEL_TIMEOUT,
+                                &received,
+                            )
+                            .await?
+                        }
+                    };
+                    Ok((reply, "model"))
+                }
             }
         };
+        tokio::pin!(reviewed);
+        let (reply, source) = loop {
+            tokio::select! {
+                reviewed = &mut reviewed => break reviewed?,
+                answer = &mut merge_check, if merge.is_none() => merge = Some(answer.ok()),
+            }
+        };
+        stage(Stage::Drafts);
         let drafts = bitbucket::review_drafts(&reply, &diff)?;
-        // Bitbucket's own word on merging rides with the review; a server that does not say
-        // leaves it out, and the review stands without it.
-        let merge = bitbucket::merge_check(&server, repo, id).await.ok();
+        let merge = match merge {
+            Some(merge) => merge,
+            // The reviewer was faster than Bitbucket: only now does the review wait for it.
+            None => {
+                stage(Stage::Merge);
+                merge_check.await.ok()
+            }
+        };
         Ok(reviews::record(
             repo,
             id,
@@ -144,7 +234,8 @@ async fn review(
 }
 
 /// A review that is running: if it ends without saying how (its task was dropped), the pull
-/// request is not left "reviewing" for good.
+/// request is not left "reviewing" for good. Failing it is also what frees its place among the
+/// automatic reviews, so the next one in the line starts.
 struct Running<'a> {
     services: &'a Services,
     key: &'a str,
@@ -177,13 +268,10 @@ async fn run(
         key,
         over: false,
     };
-    let outcome = review(services, repo, id, clone, reviewer).await;
+    let outcome = review(services, repo, id, key, clone, reviewer).await;
     running.over = true;
     let result = match outcome {
-        Ok(record) => services
-            .atlassian_reviews
-            .finish(key, record.clone())
-            .map(|()| record),
+        Ok(record) => services.atlassian_reviews.finish(key, record),
         Err((commit, error)) => {
             services
                 .atlassian_reviews
@@ -195,15 +283,19 @@ async fn run(
     result
 }
 
-/// `GET_BITBUCKET_REVIEWS`: every review the app has, saved or under way, and whether it reviews
-/// by itself.
+/// `GET_BITBUCKET_REVIEWS`: every review the app has, saved or under way, whether it reviews by
+/// itself and how many of those reviews run at once.
 pub(super) async fn get_reviews(ctx: Ctx, request: Envelope) -> HandlerResult {
     let reviews = ctx.services.atlassian_reviews.views();
     let auto_review = ctx.services.atlassian.auto_review();
+    let at_once = at_once(&ctx.services);
+    // A window that asks is one the user looks at. If they raised the number since the line last
+    // moved, the waiting reviews take the new places now instead of when the next review ends.
+    ctx.services.atlassian_reviews.wake();
     answer(
         &ctx,
         &request,
-        Ok(json!({"reviews": reviews, "autoReview": auto_review})),
+        Ok(json!({"reviews": reviews, "autoReview": auto_review, "atOnce": at_once})),
     );
     Ok(())
 }
@@ -214,27 +306,37 @@ pub(super) async fn set_auto_review(ctx: Ctx, request: Envelope) -> HandlerResul
         Some(enabled) => ctx.services.atlassian.set_auto_review(enabled),
         None => Err("enabled must be true or false".to_owned()),
     };
+    // Turned off: the reviews that wait leave the line now, not when their turn would have come.
+    ctx.services.atlassian_reviews.wake();
     answer(&ctx, &request, result);
     Ok(())
 }
 
 /// One automatic review, from its place in the line to its saved result.
 async fn automatic(services: Arc<Services>, repo: Repo, id: u64, key: String) {
-    let slot = services.atlassian_reviews.slots().acquire_owned().await;
-    // Turned off while this one waited: it does not start.
-    if slot.is_err() || !services.atlassian.auto_review() {
-        services.atlassian_reviews.unqueue(&key);
-        changed(&services, &key);
-        return;
-    }
-    let reviewer = reviewer(&services);
-    let name = reviewer.as_ref().map(|agent| agent.name.as_str());
-    if !services
-        .atlassian_reviews
-        .claim(&key, "model", name, &crate::time::iso_now())
-    {
-        return;
-    }
+    let reviews = &services.atlassian_reviews;
+    let reviewer = loop {
+        // Asked for before the line is looked at, so a place freed in between is not missed.
+        let turn = reviews.turn();
+        // Turned off while this one waited: it does not start.
+        if !services.atlassian.auto_review() {
+            reviews.unqueue(&key);
+            changed(&services, &key);
+            line_moved(&services);
+            return;
+        }
+        let reviewer = reviewer(&services);
+        let name = reviewer.as_ref().map(|agent| agent.name.as_str());
+        let now = crate::time::iso_now();
+        match reviews.claim(&key, "model", name, &now, at_once(&services)) {
+            Claim::Started => break reviewer,
+            // The user started one themselves meanwhile: that one runs, this one does not.
+            Claim::Gone => return,
+            Claim::Wait => turn.await,
+        }
+    };
+    // The ones still waiting are each one place nearer.
+    line_moved(&services);
     if let Err(error) = run(&services, &repo, id, &key, None, reviewer.as_ref()).await {
         tracing::info!(%error, pull_request = %key, "an automatic review did not finish");
     }
@@ -271,7 +373,9 @@ pub(super) async fn queue_reviews(ctx: Ctx, request: Envelope) -> HandlerResult 
                 .ok_or("id is required")?;
             let key = reviews::key(&repo, id);
             let reviews = &services.atlassian_reviews;
-            if !reviews.wants(&key, entry["commit"].as_str()) || !reviews.queue(&key) {
+            if !reviews.wants(&key, entry["commit"].as_str())
+                || !reviews.queue(&key, &crate::time::iso_now())
+            {
                 continue;
             }
             changed(services, &key);
@@ -313,6 +417,8 @@ pub(super) async fn review_pull_request(ctx: Ctx, request: Envelope) -> HandlerR
             reviewer.as_ref().map(|agent| agent.name.as_str()),
             &crate::time::iso_now(),
         )?;
+        // If this pull request was waiting in the line, the ones behind it moved up.
+        line_moved(services);
         let clone = clone.as_ref().map(|(dir, remote)| (*dir, remote.as_str()));
         let mut record = run(services, &repo, id, &key, clone, reviewer.as_ref()).await?;
         record["status"] = json!("ok");
@@ -490,6 +596,396 @@ mod tests {
         assert!(pushed
             .iter()
             .any(|envelope| envelope.kind == "BITBUCKET_REVIEW_CHANGED"));
+    }
+
+    /// A Bitbucket server and a model gateway in one: every pull request has the same diff and
+    /// can be merged, and the model answers only once the test lets it.
+    struct Fake {
+        base: String,
+        /// The model requests that arrived.
+        arrived: Arc<std::sync::atomic::AtomicUsize>,
+        release: tokio::sync::watch::Sender<bool>,
+    }
+
+    fn sample_diff() -> Value {
+        json!({"diffs":[{"destination":{"toString":"src/a.rs"},"hunks":[{
+            "sourceLine":1,"sourceSpan":2,"destinationLine":1,"destinationSpan":3,
+            "segments":[
+                {"type":"CONTEXT","lines":[{"source":1,"destination":1,"line":"fn a() {"}]},
+                {"type":"REMOVED","lines":[{"source":2,"destination":2,"line":"    old();"}]},
+                {"type":"ADDED","lines":[
+                    {"source":3,"destination":2,"line":"    new();"},
+                    {"source":3,"destination":3,"line":"    more();"}]}]}]}]})
+    }
+
+    fn reviewers_reply() -> String {
+        json!({"summary":"Fine.","score":90,"comments":[
+            {"text":"rename this","severity":"nit","path":"src/a.rs","line":2,"lineType":"ADDED"}
+        ]})
+        .to_string()
+    }
+
+    /// The reply as a stream: the model's thinking first, then the answer in two pieces.
+    fn stream() -> String {
+        let reply = reviewers_reply();
+        let (first, second) = reply.split_at(reply.len() / 2);
+        let frame = |delta: Value, finish: Value| {
+            format!(
+                "data: {}\n\n",
+                json!({"choices":[{"index":0,"delta":delta,"finish_reason":finish}]})
+            )
+        };
+        format!(
+            "{}{}{}data: [DONE]\n\n",
+            frame(json!({"reasoning_content":"thinking"}), Value::Null),
+            frame(json!({"content":first}), Value::Null),
+            frame(json!({"content":second}), json!("stop")),
+        )
+    }
+
+    async fn fake() -> Fake {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let arrived = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (release, released) = tokio::sync::watch::channel(false);
+        let counted = arrived.clone();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let counted = counted.clone();
+                let mut released = released.clone();
+                tokio::spawn(async move {
+                    let mut bytes = Vec::new();
+                    let mut chunk = [0_u8; 4096];
+                    let path = loop {
+                        let read = socket.read(&mut chunk).await.unwrap_or(0);
+                        if read == 0 {
+                            return;
+                        }
+                        bytes.extend_from_slice(&chunk[..read]);
+                        let text = String::from_utf8_lossy(&bytes);
+                        let Some((head, body)) = text.split_once("\r\n\r\n") else {
+                            continue;
+                        };
+                        let length = head
+                            .lines()
+                            .find_map(|line| {
+                                let (name, value) = line.split_once(':')?;
+                                name.eq_ignore_ascii_case("content-length")
+                                    .then(|| value.trim().parse::<usize>().unwrap_or(0))
+                            })
+                            .unwrap_or(0);
+                        if body.len() >= length {
+                            break head.split_whitespace().nth(1).unwrap_or("").to_owned();
+                        }
+                    };
+                    let (kind, body) = if path.ends_with("/chat/completions") {
+                        counted.fetch_add(1, Ordering::SeqCst);
+                        let _ = released.wait_for(|released| *released).await;
+                        ("text/event-stream", stream())
+                    } else if path.contains("/diff") {
+                        ("application/json", sample_diff().to_string())
+                    } else if path.ends_with("/merge") {
+                        (
+                            "application/json",
+                            json!({"canMerge":true,"conflicted":false,"vetoes":[]}).to_string(),
+                        )
+                    } else {
+                        (
+                            "application/json",
+                            json!({"title":"T","description":"D",
+                                "fromRef":{"id":"refs/heads/feature","displayId":"feature","latestCommit":"abc1234"},
+                                "toRef":{"displayId":"main"}})
+                            .to_string(),
+                        )
+                    };
+                    let _ = socket
+                        .write_all(
+                            format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                                body.len()
+                            )
+                            .as_bytes(),
+                        )
+                        .await;
+                });
+            }
+        });
+        Fake {
+            base,
+            arrived,
+            release,
+        }
+    }
+
+    /// A rig whose Bitbucket and model are the fake.
+    async fn rig_with(fake: &Fake) -> TestRig {
+        let rig = TestRig::new();
+        request(
+            &rig,
+            MessageType::UPDATE_ATLASSIAN_CONNECTION,
+            json!({"product":"bitbucket","url":fake.base}),
+        )
+        .await;
+        rig.services
+            .native
+            .config
+            .update(&json!({
+                "endpoint": format!("{}/v1/chat/completions", fake.base),
+                "model": "fixture",
+                "apiKey": "mock-only",
+            }))
+            .unwrap();
+        rig
+    }
+
+    fn child_agents_at_once(rig: &TestRig, value: u32) {
+        std::fs::create_dir_all(rig.paths.data_dir()).unwrap();
+        std::fs::write(
+            rig.paths.data_dir().join("settings.js"),
+            format!("export default {};", json!({(concurrency::SETTING): value})),
+        )
+        .unwrap();
+    }
+
+    async fn until(what: impl Fn() -> bool) {
+        tokio::time::timeout(std::time::Duration::from_secs(60), async {
+            while !what() {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("in time");
+    }
+
+    fn named(ids: std::ops::RangeInclusive<u64>) -> Value {
+        let named: Vec<Value> = ids
+            .map(|id| json!({"projectKey":"PRJ","slug":"app","id":id,"commit":"abc1234"}))
+            .collect();
+        json!({"pullRequests": named})
+    }
+
+    /// What the windows were told of one pull request's review, in order.
+    fn pushed(rig: &TestRig, key: &str) -> Vec<Value> {
+        rig.sink
+            .broadcasts()
+            .into_iter()
+            .filter(|envelope| envelope.kind == "BITBUCKET_REVIEW_CHANGED")
+            .filter_map(|envelope| envelope.payload)
+            .filter(|view| view["key"] == key)
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn three_pull_requests_are_reviewed_at_once_and_each_says_what_it_is_doing() {
+        let fake = fake().await;
+        let rig = rig_with(&fake).await;
+        let reviews = &rig.services.atlassian_reviews;
+        let keys = ["PRJ/app/1", "PRJ/app/2", "PRJ/app/3", "PRJ/app/4"];
+        let answer = request(&rig, MessageType::QUEUE_BITBUCKET_REVIEWS, named(1..=4))
+            .await
+            .payload
+            .unwrap();
+        assert_eq!(answer["queued"], json!(keys));
+
+        // Three child agents at once is the setting's default: three reviews are with the model
+        // together, and the fourth waits as the next in the line.
+        until(|| fake.arrived.load(Ordering::SeqCst) == 3).await;
+        for key in &keys[..3] {
+            let view = reviews.view(key);
+            assert_eq!(view["state"], "reviewing", "{key}");
+            assert_eq!(view["stage"], "model", "{key}");
+            assert_eq!(view["source"], "model");
+            assert!(view["stageSince"].is_string());
+            assert_eq!(
+                view["diffStats"],
+                json!({"files":1,"added":2,"removed":1}),
+                "{key}"
+            );
+        }
+        let listed = request(&rig, MessageType::GET_BITBUCKET_REVIEWS, json!({}))
+            .await
+            .payload
+            .unwrap();
+        assert_eq!(listed["atOnce"], 3);
+        let waiting = &listed["reviews"]["PRJ/app/4"];
+        assert_eq!(waiting["state"], "queued");
+        assert_eq!(waiting["position"], 1);
+        assert!(waiting["queuedAt"].is_string());
+
+        // One the user asks for starts at once beside them and takes no place: the fourth still
+        // waits while it runs.
+        let router = rig.router();
+        let asked = router.handle(
+            "main",
+            envelope(
+                MessageType::REVIEW_BITBUCKET_PULL_REQUEST.as_str(),
+                Some("r9"),
+                json!({"projectKey":"PRJ","slug":"app","id":5}),
+            ),
+        );
+        let meanwhile = async {
+            until(|| fake.arrived.load(Ordering::SeqCst) == 4).await;
+            assert_eq!(reviews.view("PRJ/app/5")["state"], "reviewing");
+            assert_eq!(reviews.view("PRJ/app/4")["state"], "queued");
+            fake.release.send(true).unwrap();
+        };
+        tokio::join!(asked, meanwhile);
+        until(|| keys.iter().all(|key| reviews.view(key)["state"] == "done")).await;
+        assert_eq!(fake.arrived.load(Ordering::SeqCst), 5);
+
+        for key in keys.iter().chain(["PRJ/app/5"].iter()) {
+            let saved = reviews.stored(key).unwrap();
+            assert_eq!(saved["score"], 90, "{key}");
+            assert_eq!(saved["source"], "model");
+            assert_eq!(saved["commit"], "abc1234");
+            // Asked for beside the model, and in the record all the same.
+            assert_eq!(saved["merge"]["canMerge"], true, "{key}");
+            assert_eq!(saved["drafts"][0]["anchor"]["path"], "src/a.rs");
+            assert!(saved["durationMs"].is_u64(), "{key}: {saved}");
+        }
+
+        // The windows saw the first review go through its stages, and how much of the reply came.
+        let told = pushed(&rig, "PRJ/app/1");
+        let steps: Vec<&str> = told
+            .iter()
+            .map(|view| {
+                view["stage"]
+                    .as_str()
+                    .unwrap_or(view["state"].as_str().unwrap())
+            })
+            .collect();
+        let mut expected = ["queued", "pullRequest", "model", "drafts", "done"].iter();
+        let mut next = expected.next();
+        for step in &steps {
+            if Some(step) == next {
+                next = expected.next();
+            }
+        }
+        assert_eq!(next, None, "{steps:?}");
+        let received: Vec<u64> = told
+            .iter()
+            .filter_map(|view| view["received"].as_u64())
+            .collect();
+        assert!(!received.is_empty(), "{told:?}");
+        let whole = ("thinking".len() + reviewers_reply().len()) as u64;
+        assert!(received.iter().all(|chars| (1..=whole).contains(chars)));
+        // The fourth was told its place while it waited, then ran when a place was free.
+        let fourth = pushed(&rig, "PRJ/app/4");
+        assert_eq!(fourth[0]["state"], "queued");
+        assert_eq!(fourth[0]["position"], 4);
+        assert!(fourth.iter().any(|view| view["position"] == 1));
+        assert_eq!(fourth.last().unwrap()["state"], "done");
+    }
+
+    #[tokio::test]
+    async fn the_number_of_reviews_at_once_follows_the_setting_without_a_restart() {
+        let fake = fake().await;
+        let rig = rig_with(&fake).await;
+        let reviews = &rig.services.atlassian_reviews;
+        child_agents_at_once(&rig, 1);
+        request(&rig, MessageType::QUEUE_BITBUCKET_REVIEWS, named(1..=3)).await;
+        until(|| fake.arrived.load(Ordering::SeqCst) == 1).await;
+        // One at once: the first queued runs, the others wait in their order.
+        until(|| reviews.view("PRJ/app/1")["stage"] == "model").await;
+        assert_eq!(reviews.view("PRJ/app/2")["position"], 1);
+        assert_eq!(reviews.view("PRJ/app/3")["position"], 2);
+        let listed = request(&rig, MessageType::GET_BITBUCKET_REVIEWS, json!({}))
+            .await
+            .payload
+            .unwrap();
+        assert_eq!(listed["atOnce"], 1);
+        assert_eq!(fake.arrived.load(Ordering::SeqCst), 1);
+
+        // The user raises the number and looks at the board again: the waiting ones start beside
+        // the running one, though no review has ended.
+        child_agents_at_once(&rig, 3);
+        let listed = request(&rig, MessageType::GET_BITBUCKET_REVIEWS, json!({}))
+            .await
+            .payload
+            .unwrap();
+        assert_eq!(listed["atOnce"], 3);
+        until(|| fake.arrived.load(Ordering::SeqCst) == 3).await;
+        assert!(reviews.queued().is_empty());
+        fake.release.send(true).unwrap();
+        until(|| (1..=3).all(|id| reviews.view(&format!("PRJ/app/{id}"))["state"] == "done")).await;
+        // A setting that cannot be read is three.
+        std::fs::write(rig.paths.data_dir().join("settings.js"), "{ not a file").unwrap();
+        assert_eq!(at_once(&rig.services), 3);
+    }
+
+    #[tokio::test]
+    async fn turning_automatic_review_off_empties_the_line_at_once() {
+        let fake = fake().await;
+        let rig = rig_with(&fake).await;
+        let reviews = &rig.services.atlassian_reviews;
+        child_agents_at_once(&rig, 1);
+        request(&rig, MessageType::QUEUE_BITBUCKET_REVIEWS, named(1..=3)).await;
+        until(|| fake.arrived.load(Ordering::SeqCst) == 1).await;
+        assert_eq!(reviews.queued().len(), 2);
+        request(
+            &rig,
+            MessageType::SET_BITBUCKET_AUTO_REVIEW,
+            json!({"enabled":false}),
+        )
+        .await;
+        until(|| reviews.queued().is_empty()).await;
+        assert_eq!(reviews.view("PRJ/app/2")["state"], "none");
+        assert_eq!(reviews.view("PRJ/app/3")["state"], "none");
+        // The one that runs goes on to its end.
+        assert_eq!(reviews.view("PRJ/app/1")["state"], "reviewing");
+        fake.release.send(true).unwrap();
+        until(|| reviews.view("PRJ/app/1")["state"] == "done").await;
+        assert_eq!(fake.arrived.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn a_review_that_is_dropped_frees_its_place_for_the_next_in_the_line() {
+        let rig = TestRig::new();
+        let reviews = &rig.services.atlassian_reviews;
+        assert!(reviews.queue("PRJ/app/1", "t"));
+        assert!(reviews.queue("PRJ/app/2", "t"));
+        assert_eq!(
+            reviews.claim("PRJ/app/1", "model", None, "t", 1),
+            Claim::Started
+        );
+        let turn = reviews.turn();
+        assert_eq!(
+            reviews.claim("PRJ/app/2", "model", None, "t", 1),
+            Claim::Wait
+        );
+        let before = rig.sink.broadcasts().len();
+        // The review's task goes away in the middle: nothing said how it ended.
+        drop(Running {
+            services: &rig.services,
+            key: "PRJ/app/1",
+            over: false,
+        });
+        let failed = reviews.view("PRJ/app/1");
+        assert_eq!(failed["state"], "failed");
+        assert_eq!(failed["error"], "The review was interrupted.");
+        let told = rig.sink.broadcasts().split_off(before);
+        assert!(told.iter().any(|envelope| {
+            envelope.kind == "BITBUCKET_REVIEW_CHANGED"
+                && envelope
+                    .payload
+                    .as_ref()
+                    .is_some_and(|view| view["state"] == "failed")
+        }));
+        tokio::time::timeout(std::time::Duration::from_secs(10), turn)
+            .await
+            .expect("the waiting review is told");
+        assert_eq!(
+            reviews.claim("PRJ/app/2", "model", None, "t", 1),
+            Claim::Started
+        );
+        // A review that said how it ended leaves the record alone.
+        drop(Running {
+            services: &rig.services,
+            key: "PRJ/app/2",
+            over: true,
+        });
+        assert_eq!(reviews.view("PRJ/app/2")["state"], "reviewing");
     }
 
     #[test]

@@ -8,10 +8,12 @@ import { useTranslation } from '@/i18n';
 import { MessageType, type BitbucketPullRequest, type BitbucketReviewView } from '@/shared';
 import { Route } from '@/router/routes';
 import { openSettingsAt } from '@/utils/openSettingsAt';
+import { CountSkeleton, LoadingStatus, PullRequestListSkeleton } from './BoardSkeletons';
 import { ReadinessTag, scoreOf, scoreTone } from './MergeReadiness';
 import { PullRequestView } from './PullRequestView';
-import { readinessOf, reviewKey, type Readiness } from './readiness';
+import { readinessOf, reviewIsCurrent, reviewKey, type Readiness } from './readiness';
 import { Avatar, BranchPair, ScoreRing, ago } from './ReviewMarks';
+import { ReviewProgress, usualDurations, useReviewClock, useStageWords, type UsualDurations } from './ReviewProgress';
 import { refOf, useAutoReview, useReviews, useSetAutoReview } from './useReviews';
 import { messageOf, usePullRequests, type PullRequestRef } from './useWork';
 
@@ -29,8 +31,8 @@ function readinessOfRow(pullRequest: BitbucketPullRequest, view: BitbucketReview
   return readinessOf({ pullRequest, merge: view?.review?.merge ?? null, review: view });
 }
 
-function Row({ pullRequest, view, onOpen, language }: {
-  pullRequest: BitbucketPullRequest; view: BitbucketReviewView | null; onOpen: (ref: PullRequestRef) => void; language: string;
+function Row({ pullRequest, view, onOpen, language, usual }: {
+  pullRequest: BitbucketPullRequest; view: BitbucketReviewView | null; onOpen: (ref: PullRequestRef) => void; language: string; usual: UsualDurations;
 }) {
   const { t } = useTranslation('board');
   const ref = refOf(pullRequest);
@@ -50,7 +52,8 @@ function Row({ pullRequest, view, onOpen, language }: {
         onClick={() => ref && onOpen(ref)}
         data-tone={readiness.tone}
         data-pull-request={pullRequest.id}
-        className="board-pr flex w-full items-center gap-3 py-3 pe-3 ps-4 text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus"
+        data-review-state={view?.state ?? 'none'}
+        className="board-pr board-progress-row flex w-full items-center gap-3 py-3 pe-3 ps-4 text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus"
       >
         <ScoreRing score={scoreOf(view)} tone={scoreTone(pullRequest, view)} working={working} waiting={waiting}>
           {working ? <AgentMark name={view?.agent ?? null} size="sm" /> : undefined}
@@ -75,6 +78,10 @@ function Row({ pullRequest, view, onOpen, language }: {
               </span>
             )}
           </span>
+          {/* The review's own line: its steps while it runs, its place in line, when it was made, or why it failed. */}
+          <span className="mt-1.5 block empty:hidden">
+            <ReviewProgress view={view} variant="compact" language={language} usual={usual} stale={!reviewIsCurrent(pullRequest, view)} />
+          </span>
         </span>
         {reviewers.length > 0 && (
           <span className="board-avatars flex shrink-0 items-center" title={t('prs.verdicts', { approved, needsWork, total: reviewers.length })}>
@@ -88,8 +95,10 @@ function Row({ pullRequest, view, onOpen, language }: {
   );
 }
 
-function List({ title, query, reviews, onOpen }: {
-  title: string; query: ReturnType<typeof usePullRequests>; reviews: Reviews; onOpen: (ref: PullRequestRef) => void;
+function List({ title, query, reviews, onOpen, usual, rows }: {
+  title: string; query: ReturnType<typeof usePullRequests>; reviews: Reviews; onOpen: (ref: PullRequestRef) => void; usual: UsualDurations;
+  /** How many rows stand in for the list while it loads. */
+  rows: number;
 }) {
   const { t, i18n } = useTranslation('board');
   const values = query.data?.values ?? [];
@@ -99,7 +108,7 @@ function List({ title, query, reviews, onOpen }: {
         {title}
         {query.data && <span className="board-column__count text-[11px] font-normal text-text-secondary">{values.length}</span>}
       </h2>
-      {query.isLoading && <p className="text-sm text-text-secondary">{t('prs.loading')}</p>}
+      {query.isLoading && <><LoadingStatus text={t('prs.loading')} /><PullRequestListSkeleton rows={rows} /></>}
       {query.error && <p role="alert" className="whitespace-pre-wrap text-sm text-state-error-fg">{messageOf(query.error)}</p>}
       {query.data && values.length === 0 && <p className="board-column__empty px-3 py-6 text-center text-sm">{t('prs.none')}</p>}
       <ul className="space-y-2.5">
@@ -112,6 +121,7 @@ function List({ title, query, reviews, onOpen }: {
               view={ref ? reviews?.[reviewKey(ref)] ?? null : null}
               onOpen={onOpen}
               language={i18n.language}
+              usual={usual}
             />
           );
         })}
@@ -120,12 +130,50 @@ function List({ title, query, reviews, onOpen }: {
   );
 }
 
+/** One agent of the crew: the pull request it reads now, the step it is at, and its clock. It opens that pull request. */
+function CrewUnit({ pullRequest, view, onOpen }: { pullRequest: BitbucketPullRequest; view: BitbucketReviewView; onOpen: () => void }) {
+  const { t } = useTranslation('board');
+  const stageWords = useStageWords();
+  const time = useReviewClock(view);
+  const step = stageWords(view);
+  const reviewer = view.agent || t('ready.reviewer.model');
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      data-crew-unit={pullRequest.id}
+      data-stage={view.stage}
+      title={pullRequest.title}
+      aria-label={t('crew.unit', { id: pullRequest.id, reviewer, step })}
+      className="board-crew__unit focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus"
+    >
+      <span className="board-orbit inline-grid" style={{ ['--orbit-radius' as string]: '8px' }}>
+        <AgentMark name={view.agent ?? null} size="sm" />
+      </span>
+      <span className="min-w-0 leading-tight">
+        <span className="flex items-baseline gap-1.5">
+          <span className="board-crew__id">#{pullRequest.id}</span>
+          {time && <span className="board-crew__clock">{time}</span>}
+        </span>
+        <span className="board-crew__step">{step}</span>
+      </span>
+    </button>
+  );
+}
+
 /**
- * The lane above the lists: who reviews the pull requests, whether it is reading now, what it has
- * found so far, and the switch that stops it from starting reviews by itself.
+ * The lane above the lists: who reviews the pull requests, what they have found so far, and the
+ * switch that stops reviews from starting by themselves. While reviews run it shows the crew: one
+ * unit per pull request that is being read now, then how many wait.
  */
-function ReviewLane({ pullRequests, reviews, autoReview, known, onRefresh, refreshing }: {
-  pullRequests: BitbucketPullRequest[]; reviews: Reviews; autoReview: boolean; known: boolean; onRefresh: () => void; refreshing: boolean;
+function ReviewLane({ pullRequests, reviews, autoReview, atOnce, known, asking, counted, onRefresh, refreshing, onOpen }: {
+  pullRequests: BitbucketPullRequest[]; reviews: Reviews; autoReview: boolean; atOnce?: number; known: boolean;
+  /** The core is being asked for the reviews and has not answered yet. */
+  asking: boolean;
+  /** The lists and the reviews have both arrived: the counts are of something. */
+  counted: boolean;
+  onRefresh: () => void; refreshing: boolean;
+  onOpen: (ref: PullRequestRef) => void;
 }) {
   const { t } = useTranslation('board');
   const setAutoReview = useSetAutoReview();
@@ -133,17 +181,16 @@ function ReviewLane({ pullRequests, reviews, autoReview, known, onRefresh, refre
   const rows = pullRequests.map(pullRequest => {
     const ref = refOf(pullRequest);
     const view = ref ? reviews?.[reviewKey(ref)] ?? null : null;
-    return { view, readiness: readinessOfRow(pullRequest, view) };
+    return { pullRequest, ref, view, readiness: readinessOfRow(pullRequest, view) };
   });
   const reading = rows.filter(row => row.view?.state === 'reviewing');
   const inLine = rows.filter(row => row.view?.state === 'queued').length;
   const count = (tone: Readiness['tone']) => rows.filter(row => row.readiness.tone === tone).length;
   const agent = reading[0]?.view?.agent ?? rows.find(row => row.view?.review?.agent)?.view?.review?.agent ?? null;
-  const status = !autoReview
-    ? t('lane.off')
-    : reading.length > 0
-      ? t('lane.reading', { reviewer: agent || t('ready.reviewer.model'), reading: reading.length, waiting: inLine })
-      : t('lane.idle');
+  const several = typeof atOnce === 'number' && atOnce > 0 ? ` ${t('crew.atOnce', { atOnce })}` : '';
+  const status = reading.length > 0
+    ? `${t('crew.working', { reading: reading.length, waiting: inLine })}${several}`
+    : autoReview ? t('lane.idle') : t('lane.off');
   const toggle = async (enabled: boolean) => {
     setSaving(true);
     try { await setAutoReview(enabled); } catch (error) { toast.error(messageOf(error)); } finally { setSaving(false); }
@@ -156,13 +203,16 @@ function ReviewLane({ pullRequests, reviews, autoReview, known, onRefresh, refre
         </span>
         <div className="min-w-0">
           <p className="board-agent__name text-[14px] text-text-primary">{t('lane.title')}</p>
-          <p className="board-agent__status text-[12px] text-text-secondary" data-working={reading.length > 0 ? '' : undefined}>{status}</p>
+          {/* Whether it reviews by itself is the core's to say: until it has, the line says nothing. */}
+          {asking
+            ? <span className="board-skel mt-1.5 h-[9px] w-56 max-w-full" aria-hidden="true" />
+            : <p className="board-agent__status text-[12px] text-text-secondary" data-working={reading.length > 0 ? '' : undefined}>{status}</p>}
         </div>
       </div>
-      <dl className="flex items-end gap-5">
+      <dl className="flex items-end gap-5" aria-busy={counted ? undefined : true}>
         {(['ready', 'caution', 'blocked'] as const).map(tone => (
           <div key={tone} data-tone={tone} data-lane-count={tone}>
-            <dd className="board-lane__count" style={{ color: 'rgb(var(--tone-rgb))' }}>{count(tone)}</dd>
+            <dd className="board-lane__count" style={{ color: 'rgb(var(--tone-rgb))' }}>{counted ? count(tone) : <CountSkeleton />}</dd>
             <dt className="mt-1 text-[11px] text-text-secondary">{t(`lane.count.${tone}`)}</dt>
           </div>
         ))}
@@ -176,6 +226,14 @@ function ReviewLane({ pullRequests, reviews, autoReview, known, onRefresh, refre
           <ArrowPathIcon width={16} height={16} className={refreshing ? 'animate-spin' : undefined} />
         </button>
       </div>
+      {reading.length > 0 && (
+        <div className="board-crew" role="group" aria-label={t('crew.label')} data-crew={reading.length}>
+          {reading.map(row => row.view && row.ref && (
+            <CrewUnit key={reviewKey(row.ref)} pullRequest={row.pullRequest} view={row.view} onOpen={() => row.ref && onOpen(row.ref)} />
+          ))}
+          {inLine > 0 && <span className="board-crew__more" data-crew-waiting={inLine}>{t('crew.waiting', { waiting: inLine })}</span>}
+        </div>
+      )}
     </section>
   );
 }
@@ -205,6 +263,7 @@ export function PullRequestsTab({ connected, url }: { connected: boolean; url: s
   }, [toReview.data, mine.data]);
   // Until the core says whether it reviews by itself, nothing is handed to it.
   const autoReview = reviews.data?.autoReview ?? false;
+  const usual = useMemo(() => usualDurations(reviews.data?.reviews), [reviews.data?.reviews]);
   useAutoReview(listed, connected && reviews.data !== undefined && autoReview);
 
   if (!connected) {
@@ -224,13 +283,18 @@ export function PullRequestsTab({ connected, url }: { connected: boolean; url: s
         pullRequests={listed}
         reviews={reviews.data?.reviews}
         autoReview={autoReview}
+        atOnce={reviews.data?.atOnce}
         known={reviews.data !== undefined}
+        asking={reviews.isLoading}
+        // A list that failed is not waited for: its error is said where the list would be.
+        counted={!toReview.isLoading && !mine.isLoading && !reviews.isLoading}
+        onOpen={setOpen}
         refreshing={toReview.isFetching || mine.isFetching}
         onRefresh={() => { void client.invalidateQueries({ queryKey: [MessageType.GET_BITBUCKET_PULL_REQUESTS] }); }}
       />
       <div className="flex min-h-0 flex-1 flex-wrap content-start gap-x-5 gap-y-6 overflow-y-auto px-4 py-4">
-        <List title={t('prs.toReview')} query={toReview} reviews={reviews.data?.reviews} onOpen={setOpen} />
-        <List title={t('prs.mine')} query={mine} reviews={reviews.data?.reviews} onOpen={setOpen} />
+        <List title={t('prs.toReview')} query={toReview} reviews={reviews.data?.reviews} onOpen={setOpen} usual={usual} rows={3} />
+        <List title={t('prs.mine')} query={mine} reviews={reviews.data?.reviews} onOpen={setOpen} usual={usual} rows={2} />
         {open && <PullRequestView pullRequest={open} onClose={() => setOpen(null)} />}
       </div>
     </>

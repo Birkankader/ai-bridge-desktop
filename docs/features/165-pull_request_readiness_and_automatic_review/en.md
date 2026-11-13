@@ -12,7 +12,10 @@ This builds on [Pull request review](../157-pull_request_review/en.md) and on
 
 Open **Board › Pull requests**. Every open pull request in the two lists (waiting for your review,
 opened by you) that has no review at its current commit is put in a line, and the app reviews
-them two at a time.
+several at the same time, one reviewer per pull request: as many as **Child agents at once** in
+Settings (3 unless you changed it, 1 to 8). With three pull requests, three reviewers work side by
+side; a fourth waits its turn and starts by itself when one finishes. A review you ask for by hand
+starts at once, whatever the line.
 
 - **What is read.** The pull request's title, description and diff, by the model, in one request.
   No folder of yours is touched: no fetch, no checkout. (The deeper review, where the built-in
@@ -29,6 +32,28 @@ them two at a time.
 - **The switch.** **Review by itself**, in the lane above the lists. Off means a pull request is
   reviewed only when you ask. It is on until you turn it off, and the choice is kept
   (`autoReview` in `~/.ai-bridge/atlassian.json`).
+
+### What a review is doing
+
+A review takes a while, mostly the model's reading, and the Board says where it is the whole time.
+
+- **A step line** on the pull request's row, in the readiness panel and on the Review drafts tab:
+  the steps in order (pull request, diff, model, checking, merge check; a review in a checkout also
+  fetches the branch and makes the checkout), the finished ones ticked, the current one in words
+  with a clock: "The model is reading 12 files (+340 −120)", then "The model is writing its
+  reply" with how many characters have arrived.
+- **What to expect**: once three reviews are saved, the line says what a review like this usually
+  takes. When one runs much longer, it only keeps the clock.
+- **In line**: a pull request that waits says its place ("2nd in line") and that it starts by
+  itself.
+- **Finished**: "Reviewed 2 minutes ago, in 38 sec". **Failed**: the failure in its own words, and
+  that Review again on the Review drafts tab starts it over.
+- **The lane** above the lists shows the reviewers at work as a crew: one unit per pull request
+  being read, with its number, its step and its clock (a click opens it), then how many wait and
+  how many work at once.
+
+The merge check is asked while the model works, not after it, and the pull request and its diff are
+asked together.
 
 ### Who reviews: your `code-reviewer` agent
 
@@ -84,7 +109,15 @@ Click a pull request. Its page opens with one panel:
 | Agent review | The app | The score and what it means |
 
 A line of light runs along the gates and stops at the first one that is not open, so you see at a
-glance how far the pull request gets. The four sources are never added up into one number:
+glance how far the pull request gets.
+
+**Every gate opens.** Click a gate (each has a **Details** mark) and its detail appears under the
+row: for **Merge checks** each check that is not passed as its own block, with Bitbucket's short
+and long message as they came, and **Open in Bitbucket**; for **Conflicts** what it means and the
+same link; for **Reviewers** each reviewer with their verdict; for **Agent review** the score, the
+counts by severity, the summary, when and how long, and a button to the Review drafts tab. The
+first gate that blocks or cautions is already open when the page appears, so the reason is on
+screen without a click. The four sources are never added up into one number:
 Bitbucket's answer is Bitbucket's and the agent's is the agent's.
 
 *Ready to merge* means Bitbucket allows the merge and the agent found nothing to change. Reviewers
@@ -118,12 +151,19 @@ ready**, the **Review by itself** switch and a refresh button.
   bar of the row's tone (green, amber, red) runs down its start edge.
 - **The pull request page** has a larger title, the readiness panel, tabs as a raised key, verdict
   buttons with icons, a diff where each file is a card with how many lines it adds and removes and
-  a name that stays in view while its lines scroll, and review drafts with a bar of their severity.
-- **The issues board** has columns that share the window's width, a dot of the status category
-  beside each column's name, a place to let go that lights up while a card is dragged over it, and
-  cards with a tile for the issue type (bug, story, task, epic, sub-task, told apart by the type's
-  name in English and Turkish), an arrow for the priority, the branch and pull request of started
-  work, and the assignee as initials.
+  a name that stays in view while its lines scroll, a gutter of line numbers, a bar and a sign at the
+  start of an added or removed line, and review drafts with a bar of their severity.
+- **The issues board** is one well with a lane per column: lane headers that stay in view with a
+  ring that says the status category (empty, half, full), an empty lane drawn as a slot, the same
+  slot lit where a dragged card would land, and skeletons in the shape of cards while the issues
+  load. A card has a tile for the issue type (bug, story, task, epic, sub-task, told apart by the
+  type's name in English and Turkish), the key, the summary, an arrow for the priority, the
+  assignee as initials, and a strip along its foot with the branch and pull request of started
+  work.
+- **The frame**: the tabs are one control with a key that slides to the chosen one, and the JQL
+  field is the board's question with the count of results inside it.
+- **Dialogs** (an issue, start a chat, open a pull request) share a head, a scrolling body and a
+  foot with the main action at its end.
 - **The issue page** shows the status as a chip, people with their initials, and transitions as
   pills.
 - **People** are drawn as initials on a tile of their own colour. The app never asks Jira or
@@ -137,6 +177,8 @@ the name. Motion is off under "reduce motion" and the travelling arc stops in lo
 - **Merging from the app.** The panel says whether a pull request can be merged; the merge itself
   stays in Bitbucket.
 - **Build status.** Bitbucket's build results are shown only as far as a merge check reports them.
+- **Not measured**: how long a review takes on a real gateway, and so whether several at once
+  finish sooner there or only share the gateway's speed.
 - **Checked** in a browser against made-up Jira and Bitbucket data (dark, light, a narrow window),
   and by tests of the review store, the score, the gates and the pages. **Not checked**: a real
   Bitbucket or Jira Data Center server, the score a real model gives (GLM-5.3-Flash may ignore the

@@ -27,6 +27,8 @@ export interface Review {
   verdict?: BitbucketReviewRecord['verdict'];
   counts?: BitbucketReviewRecord['counts'];
   reviewedAt?: string;
+  /** How long the review took, in milliseconds. */
+  durationMs?: number;
   drafts: Draft[];
 }
 
@@ -53,6 +55,7 @@ function fromRecord(record: BitbucketReviewRecord): Review {
     verdict: record.verdict,
     counts: record.counts,
     reviewedAt: record.reviewedAt,
+    durationMs: record.durationMs,
     // Every draft starts not chosen: posting is the user's choice, draft by draft.
     drafts: (record.drafts ?? []).map(({ id, posted, ...draft }) => ({
       ...draft, id: nextId++, draftId: id, selected: false, posted: Boolean(posted),

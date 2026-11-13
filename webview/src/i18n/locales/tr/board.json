@@ -5,6 +5,10 @@
   "count": "{{total}} işten {{shown}} tanesi",
   "loadMore": "Daha fazla yükle",
   "empty": "Bu sorguya uyan iş yok.",
+  "emptySprint": "Bu sprintte iş yok.",
+  "emptySprintFiltered": "Bu sprintin hiçbir işi filtreye uymuyor.",
+  "emptyBoard": "Bu panoda iş yok.",
+  "emptyBoardFiltered": "Bu panonun hiçbir işi filtreye uymuyor.",
   "setup": {
     "title": "İşlerini görmek için Jira'yı bağla",
     "noAddress": "Ayarlar'da Jira Data Center adresini ve bir kişisel erişim belirtecini ekle.",
@@ -14,13 +18,49 @@
   "query": {
     "label": "JQL",
     "placeholder": "Varsayılan: çözülmemiş işlerim",
-    "reset": "Varsayılanı kullan"
+    "reset": "Varsayılanı kullan",
+    "filterPlaceholder": "Panonun işlerini daralt (boş kalabilir)",
+    "clearFilter": "Filtreyi temizle"
   },
   "boardPicker": {
     "label": "Sütunlar",
+    "board": "Pano",
     "none": "Durum kategorisine göre",
     "search": "Pano ara",
     "noMatch": "Uyan pano yok"
+  },
+  "source": {
+    "label": "İşlerin kaynağı",
+    "query": "Sorgum",
+    "board": "Pano",
+    "queryHint": "JQL'in bulduğu işler",
+    "boardHint": "Panonun kendi işleri: etkin sprinti, sprinti yoksa hepsi",
+    "needsBoard": "Önce bir pano seç"
+  },
+  "sprint": {
+    "label": "Sprint",
+    "pick": "Etkin sprint",
+    "goal": "Hedef",
+    "ends": "{{when}} bitiyor",
+    "ended": "{{when}} bitti",
+    "none": "Bu panonun etkin sprinti yok. Bunlar panonun bütün işleri."
+  },
+  "saved": {
+    "button": "Kayıtlı sorgular",
+    "buttonCurrent": "Kayıtlı sorgular. Panonun sorgusu: {{name}}",
+    "title": "Kayıtlı sorgular",
+    "empty": "Bir JQL'i adıyla kaydet, sonra iki tıkla ona dön.",
+    "current": "panonun şimdiki sorgusu",
+    "save": "Bu sorguyu kaydet",
+    "name": "Ad",
+    "namePlaceholder": "Örneğin: Açık hatalarım",
+    "replaces": "{{name}} adında bir sorgu var. Kaydedersen onun JQL'i bununla değişir.",
+    "saveAction": "Kaydet",
+    "replace": "Değiştir",
+    "needsJql": "Önce alana bir JQL yaz.",
+    "deleteNamed": "{{name}} sorgusunu sil",
+    "deleteAsk": "{{name}} silinsin mi?",
+    "delete": "Sil"
   },
   "columns": {
     "new": "Yapılacak",
@@ -28,11 +68,13 @@
     "done": "Bitti",
     "other": "Bu panoda değil",
     "otherHint": "Durumları panonun hiçbir sütununda yok.",
-    "empty": "Burada bir şey yok"
+    "empty": "Burada bir şey yok",
+    "drop": "Buraya bir iş bırak"
   },
   "card": {
     "move": "{{key}} işini taşı",
     "unassigned": "Atanmamış",
+    "assignee": "Atanan: {{name}}",
     "moving": "Taşınıyor...",
     "pullRequest": "PR #{{id}} · {{state}}"
   },
@@ -82,6 +124,9 @@
   },
   "work": {
     "title": "Çalışma",
+    "folder": "Klasör",
+    "branch": "Dal",
+    "pullRequestLabel": "Pull request",
     "pullRequest": "PR #{{id}}",
     "start": "Chat başlat",
     "startAgain": "Yeni bir chat başlat",
@@ -158,7 +203,6 @@
     "reviewing": "İnceleniyor...",
     "clear": "Tüm taslakları at",
     "agentWorking": "Ajan dalı kendi kopyasında okuyor. Bu birkaç dakika sürebilir.",
-    "modelWorking": "Model diff'i okuyor.",
     "source": {
       "agent": "Yerleşik ajan, dalın salt okunur bir kopyasında inceledi.",
       "model": "Yalnızca diff'ten incelendi, kodun geri kalanı okunmadı."
@@ -190,7 +234,6 @@
     "title": "Otomatik inceleme",
     "idle": "Açık her pull request, her commit için bir kez diff'inden incelenir. Bitbucket'a hiçbir şey gönderilmez.",
     "off": "Kapalı. Bir pull request yalnızca sen isteyince incelenir.",
-    "reading": "{{reviewer}} okuyor. Süren: {{reading}}, sırada: {{waiting}}",
     "auto": "Kendiliğinden incele",
     "count": {
       "ready": "merge edilebilir",
@@ -290,11 +333,102 @@
     "agent": {
       "readingBranch": "Dalı kendi kopyasında okuyor",
       "readingDiff": "Diff'i okuyor",
+      "working": "Şu an inceliyor",
       "queued": "Sırasını bekliyor",
       "failed": "Son inceleme başarısız oldu",
       "reviewed": "{{when}} inceledi",
       "idle": "Bunu henüz incelemedi"
     },
     "mergeUnknown": "Bitbucket bunun merge edilip edilemeyeceğini söylemedi: {{error}}"
+  },
+  "progress": {
+    "label": "İncelemenin ilerleyişi",
+    "stepOf": "Adım {{step}}/{{total}}",
+    "done": "tamam",
+    "step": {
+      "pullRequest": "Pull request",
+      "diff": "Diff",
+      "fetch": "Fetch",
+      "checkout": "Kopya",
+      "model": "Model",
+      "agent": "Ajan",
+      "drafts": "Kontrol",
+      "merge": "Merge kontrolü"
+    },
+    "now": {
+      "pullRequest": "Pull request Bitbucket'tan okunuyor",
+      "diff": "Diff okunuyor",
+      "fetch": "Dal getiriliyor",
+      "checkout": "Dalın kopyası hazırlanıyor",
+      "model": "Model diff'i okuyor",
+      "modelFiles": "Model diff'i okuyor (dosya: {{files}}, +{{added}} −{{removed}})",
+      "modelWriting": "Model yanıtını yazıyor. Gelen karakter: {{received}}",
+      "agent": "Ajan dalı okuyor",
+      "agentFiles": "Ajan dalı okuyor (değişen dosya: {{files}}, +{{added}} −{{removed}})",
+      "drafts": "Yorumlar diff ile karşılaştırılıyor",
+      "merge": "Bitbucket'a merge edilip edilemeyeceği soruluyor"
+    },
+    "clock": {
+      "step": "Bu adımda {{time}}",
+      "total": "{{time}} süredir çalışıyor."
+    },
+    "usual": "Böyle bir inceleme genellikle {{duration}} kadar sürer.",
+    "queued": {
+      "next": "Sıradaki ilk inceleme. Kendiliğinden başlar.",
+      "position": "Sıradaki yeri: {{position}}. Kendiliğinden başlar.",
+      "unknown": "Sırada. Kendiliğinden başlar.",
+      "waited": "{{time}} süredir bekliyor"
+    },
+    "reviewed": "{{when}} incelendi",
+    "reviewedIn": "{{when}} incelendi, {{duration}} sürdü",
+    "reviewedStale": "{{when}} incelendi, eski bir commit'te",
+    "failed": {
+      "words": "İnceleme başarısız oldu: {{error}}",
+      "reason": "İnceleme neden başarısız oldu: {{error}}",
+      "unknown": "İnceleme başarısız oldu ve bir neden bildirmedi.",
+      "again": "Yeniden inceletmek için pull request'i aç.",
+      "againHere": "Yukarıdaki düğmeyle yeniden başlat."
+    }
+  },
+  "crew": {
+    "label": "Çalışan ajanlar",
+    "working": "Çalışan ajan: {{reading}}. Sırada: {{waiting}}.",
+    "atOnce": "Aynı anda en çok {{atOnce}} inceleme yapılır.",
+    "waiting": "Sırada: {{waiting}}",
+    "unit": "#{{id}} numaralı pull request'i aç. {{reviewer}}: {{step}}"
+  },
+  "gateDetail": {
+    "details": "Ayrıntılar",
+    "label": "{{gate}}: ayrıntılar",
+    "missing": "Yanıt yerine gelen:",
+    "conflicts": {
+      "clean": "Dal hedefine çakışma olmadan merge edilebiliyor.",
+      "conflicted": "Dal ve hedefi aynı satırları değiştirmiş, bu yüzden Bitbucket ikisini kendi başına birleştiremiyor. Hedefi dala al (merge ya da rebase), çakışmaları çöz ve push et. Hangi dosyaların çakıştığını Bitbucket gösterir.",
+      "unknown": "Bitbucket dalın hedefiyle çakışıp çakışmadığını söylemedi."
+    },
+    "checks": {
+      "passed": "Pull request deponun bütün merge kontrollerinden geçiyor.",
+      "vetoed": "Bu pull request'in henüz geçemediği merge kontrolleri, Bitbucket'ın kendi sözleriyle:",
+      "refused": "Bitbucket bu merge'e izin vermiyor ve bir kontrol adı vermiyor. Nedeni pull request'in Bitbucket sayfasında yazıyor olabilir.",
+      "unknown": "Bitbucket merge kontrolleri hakkında yanıt vermedi."
+    },
+    "reviewers": {
+      "none": "Bitbucket'ta bu pull request için kimseden inceleme istenmemiş."
+    },
+    "agent": {
+      "score": "Puan: 100 üzerinden {{score}}",
+      "counts": {
+        "bug": "Hata: {{count}}",
+        "risk": "Risk: {{count}}",
+        "nit": "Küçük şey: {{count}}"
+      },
+      "stale": "Bu inceleme eski bir commit'e ait. Dal o zamandan beri değişti.",
+      "none": "Henüz inceleme yok.",
+      "running": "İlk inceleme sürüyor. Bulduğu şeyler burada görünecek.",
+      "runningAgain": "Yeni bir inceleme sürüyor. Burada görünenler bir öncekine ait.",
+      "queued": "İnceleme sırasını bekliyor ve kendiliğinden başlar.",
+      "queuedAgain": "Yeni bir inceleme sırasını bekliyor. Burada görünenler bir öncekine ait.",
+      "open": "İnceleme taslaklarını aç"
+    }
   }
 }

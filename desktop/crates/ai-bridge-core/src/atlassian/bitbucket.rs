@@ -453,6 +453,38 @@ pub fn diff_text(diff: &Value) -> String {
     out
 }
 
+/// How large a diff is: the files it touches and the lines it adds and removes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DiffStats {
+    pub files: u64,
+    pub added: u64,
+    pub removed: u64,
+}
+
+/// The size of Bitbucket's diff JSON, counted from what the server sent. A file whose diff the
+/// server cut counts with the lines that came.
+pub fn diff_stats(diff: &Value) -> DiffStats {
+    let mut stats = DiffStats {
+        files: 0,
+        added: 0,
+        removed: 0,
+    };
+    for entry in diff["diffs"].as_array().into_iter().flatten() {
+        stats.files += 1;
+        for hunk in entry["hunks"].as_array().into_iter().flatten() {
+            for segment in hunk["segments"].as_array().into_iter().flatten() {
+                let lines = segment["lines"].as_array().map_or(0, Vec::len) as u64;
+                match segment["type"].as_str() {
+                    Some("ADDED") => stats.added += lines,
+                    Some("REMOVED") => stats.removed += lines,
+                    _ => {}
+                }
+            }
+        }
+    }
+    stats
+}
+
 /// A draft's place as the reviewer named it, when the diff has that line: the anchor Bitbucket
 /// accepts. A line the diff does not show becomes a comment on the file; a path the diff does not
 /// have becomes a comment on the pull request.

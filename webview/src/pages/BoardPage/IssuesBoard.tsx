@@ -1,15 +1,20 @@
 import { useMemo, useState, type DragEvent } from 'react';
 import toast from 'react-hot-toast';
+import { ArrowPathIcon } from '@heroicons/react/16/solid';
+import { ViewColumnsIcon } from '@heroicons/react/24/outline';
 import { RailMenu, type RailMenuEntry } from '@/components/AppShell/RailMenu';
 import { useTranslation } from '@/i18n';
 import { Route } from '@/router/routes';
-import type { JiraIssue, JiraTransition, JiraWork } from '@/shared';
+import type { JiraIssue, JiraIssueSource, JiraTransition, JiraWork } from '@/shared';
 import { openSettingsAt } from '@/utils/openSettingsAt';
+import { BoardSkeleton, LaneSkeleton, LanesSkeleton, LoadingStatus } from './BoardSkeletons';
 import { BoardToolbar } from './BoardToolbar';
+import { BTN_LINE, BTN_PRIMARY } from './boardLook';
 import { OTHER_COLUMN, columnOf, columnsOf, placeIssues, requiredFields, transitionsInto, type BoardColumn } from './columns';
 import { ISSUE_DRAG_TYPE, IssueCard } from './IssueCard';
 import { IssueDetail } from './IssueDetail';
 import { PullRequestDialog } from './PullRequestDialog';
+import { SprintStrip } from './SprintStrip';
 import { StartWorkDialog } from './StartWorkDialog';
 import { WorklogDrafts } from './WorklogDrafts';
 import { issuesOf, useAtlassianConnections, useBoardActions, useBoardConfiguration, useBoardIssues } from './useBoard';
@@ -24,6 +29,9 @@ function categoryOf(cards: JiraIssue[]): string | undefined {
   return categories.size === 1 ? [...categories][0] : undefined;
 }
 
+/** The widest a lane gets: the well is never wider than its lanes at that width. */
+const LANE_MAX = 440;
+
 /** The move menu: where it opens and which transitions it lists (or that they are loading). */
 interface MoveMenu {
   issue: JiraIssue;
@@ -33,9 +41,11 @@ interface MoveMenu {
 }
 
 /**
- * The board's Issues tab: the issues the board's JQL finds (the user's unresolved issues by default), in
- * the columns of a chosen Jira Software board or by status category. Moving a card runs one of
- * the issue's own Jira transitions; the board then asks Jira again where the issue is.
+ * The board's Issues tab: the issues the board's JQL finds (the user's unresolved issues by
+ * default) or, when the user chose the board as the source, the chosen board's own issues (its
+ * active sprint's, named in a strip under the bar), in the columns of that Jira Software board or
+ * by status category. Moving a card runs one of the issue's own Jira transitions; the board then
+ * asks Jira again where the issue is.
  */
 export function IssuesBoard() {
   const { t } = useTranslation('board');
@@ -51,8 +61,13 @@ export function IssuesBoard() {
   const [menu, setMenu] = useState<MoveMenu | null>(null);
   const [detail, setDetail] = useState<JiraIssue | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
+  // The key of the card in the hand, from the moment it is picked up until it is let go of.
+  const [dragging, setDragging] = useState<string | null>(null);
   const [starting, setStarting] = useState<string | null>(null);
   const [pullRequest, setPullRequest] = useState<{ key: string; workingDir: string } | null>(null);
+  const [picking, setPicking] = useState(false);
+  // The board is the source only while one is chosen, as the core has it.
+  const source: JiraIssueSource = jira?.issueSource === 'board' && typeof jira.boardId === 'number' ? 'board' : 'query';
 
   const columns = useMemo(() => columnsOf(jira?.boardId ? configuration.data?.configuration : null), [jira?.boardId, configuration.data]);
   const all = useMemo(() => issuesOf(issues.data?.pages), [issues.data]);
@@ -62,7 +77,9 @@ export function IssuesBoard() {
   ), [columns, placed]);
   const pages = issues.data?.pages ?? [];
   const total = pages.length > 0 ? pages[pages.length - 1].search.total : 0;
-  const ranJql = pages[0]?.jql;
+  const ranJql = pages[0]?.jql ?? undefined;
+  // Where the answer says its issues came from; a core that only searches does not say.
+  const answered = pages[0]?.source ?? 'query';
   // What the user started from issues rides with every page; the newest page is the freshest.
   const work: Record<string, JiraWork> = (pages.length > 0 ? pages[pages.length - 1].work?.issues : undefined) ?? {};
   const workNotice = pages.length > 0 ? pages[pages.length - 1].work?.notice : null;
@@ -140,61 +157,121 @@ export function IssuesBoard() {
         });
 
   if (connections.isLoading) {
-    return <p className="p-4 text-sm text-text-secondary">{t('loading')}</p>;
+    return <BoardSkeleton label={t('loading')} />;
   }
   if (!ready) {
     return (
-      <div className="mx-auto mt-16 max-w-md space-y-3 px-4 text-center">
-          <h2 className="text-base font-semibold text-text-primary">{t('setup.title')}</h2>
-          <p className="text-sm text-text-secondary">{jira?.url ? t('setup.noToken', { url: jira.url }) : t('setup.noAddress')}</p>
-          <button
-            type="button"
-            onClick={() => void openSettingsAt(Route.SETTINGS_INTEGRATIONS)}
-            className="rounded-md bg-accent-primary px-3 py-1.5 text-sm text-accent-primary-fg hover:bg-accent-primary-hover"
-          >
-            {t('setup.open')}
-          </button>
+      <div className="mx-auto mt-[12vh] flex max-w-sm flex-col items-center px-4 text-center">
+        <span className="board-slot grid !h-12 w-12 place-items-center text-text-tertiary" aria-hidden="true">
+          <ViewColumnsIcon width={22} height={22} />
+        </span>
+        <h2 className="board-dialog__title mt-4">{t('setup.title')}</h2>
+        <p className="mt-1.5 text-base leading-relaxed text-text-secondary">{jira?.url ? t('setup.noToken', { url: jira.url }) : t('setup.noAddress')}</p>
+        <button type="button" onClick={() => void openSettingsAt(Route.SETTINGS_INTEGRATIONS)} className={`${BTN_PRIMARY} mt-4`} data-size="lg">
+          {t('setup.open')}
+        </button>
       </div>
     );
   }
 
+  // The chosen board's columns are not known yet: its lanes are drawn without names until they are.
+  const lanesLoading = typeof jira?.boardId === 'number' && configuration.isLoading;
+  const loading = issues.isLoading || lanesLoading;
+  // The lane the card in the hand came from takes no drop, so it is not lit as one that would.
+  const held = dragging ? all.find(each => each.key === dragging) : undefined;
+  const origin = held ? columnOf(columns, held) : null;
+  const found = loading ? <span className="board-skel h-[9px] w-20" aria-hidden="true" /> : t('count', { shown: all.length, total });
+  // What is true of a well with no card in it: the question found nothing, or the sprint or the board is empty.
+  const narrowed = Boolean(ranJql);
+  const nothing = answered === 'sprint'
+    ? t(narrowed ? 'emptySprintFiltered' : 'emptySprint')
+    : answered === 'board' ? t(narrowed ? 'emptyBoardFiltered' : 'emptyBoard') : t('empty');
+
+  const pickSprint = async (sprintId: number) => {
+    setPicking(true);
+    try {
+      await actions.updateView({ sprintId });
+    } catch (error) {
+      toast.error(messageOf(error));
+    } finally {
+      setPicking(false);
+    }
+  };
+
   return (
     <>
-      <BoardToolbar jql={jira?.jql ?? null} boardId={jira?.boardId ?? null} ranJql={ranJql} onRefresh={() => void actions.refresh()} refreshing={issues.isFetching} />
-      {workNotice && <p className="mx-4 mt-3 text-xs text-state-warning-fg">{workNotice}</p>}
+      <BoardToolbar
+        jql={jira?.jql ?? null}
+        boardId={jira?.boardId ?? null}
+        source={source}
+        queries={jira?.queries ?? []}
+        ranJql={ranJql}
+        onRefresh={() => void actions.refresh()}
+        refreshing={issues.isFetching}
+        // The board's own issues are counted in the strip that names where they come from.
+        found={source === 'board' ? undefined : found}
+      />
+      {source === 'board' && (
+        <SprintStrip
+          answer={pages[0]}
+          loading={issues.isLoading}
+          found={found}
+          sprintId={jira?.sprintId ?? null}
+          picking={picking}
+          onPick={sprintId => void pickSprint(sprintId)}
+        />
+      )}
+      {loading && <LoadingStatus text={t('loading')} />}
+      {workNotice && <p className="mx-4 mb-2.5 text-[0.9231rem] text-state-warning-fg">{workNotice}</p>}
       <WorklogDrafts />
       {(issues.error || configuration.error) && (
-        <p role="alert" className="mx-4 mt-3 rounded-xl border border-state-error-border bg-state-error-bg px-3 py-2 text-sm text-state-error-fg">
+        <p role="alert" className="board-note mx-4 mb-2.5 px-3 py-2 text-base" data-tone="blocked">
           {messageOf(issues.error ?? configuration.error)}
         </p>
       )}
-      <div className="flex items-center gap-3 px-4 pt-2 text-xs text-text-tertiary">
-        {issues.isLoading ? t('loading') : t('count', { shown: all.length, total })}
-        {all.length === 0 && !issues.isLoading && !issues.error && <span>{t('empty')}</span>}
-      </div>
-      <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-4 pb-4 pt-2.5">
-        {shown.map(column => {
+      <div
+        className="board-well mx-4 mb-4 flex min-h-0 flex-1 overflow-x-auto"
+        style={{ maxInlineSize: (lanesLoading ? 4 : shown.length) * LANE_MAX }}
+        onDragEnd={() => { setDragging(null); setDropTarget(null); }}
+      >
+        {all.length === 0 && !loading && !issues.error && <p className="board-well__note px-6 text-base">{nothing}</p>}
+        {lanesLoading && <LanesSkeleton lanes={4} />}
+        {!lanesLoading && shown.map((column, lane) => {
           const cards = placed.get(column.id) ?? [];
-          const target = dropTarget === column.id;
+          const takes = column.id !== OTHER_COLUMN && column.id !== origin;
+          const target = dropTarget === column.id && takes;
           return (
             <section
               key={column.id}
               aria-label={columnName(column)}
               data-board-column={column.id}
               onDragOver={event => allowDrop(event, column)}
-              onDragLeave={() => setDropTarget(current => (current === column.id ? null : current))}
-              onDrop={event => void drop(event, column)}
-              data-drop={target ? '' : undefined}
-              className="board-column flex min-w-[272px] max-w-[440px] flex-1 basis-0 flex-col"
+              onDragLeave={event => {
+                // Leaving for one of the lane's own cards is not leaving the lane.
+                if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+                setDropTarget(current => (current === column.id ? null : current));
+              }}
+              onDrop={event => { setDragging(null); void drop(event, column); }}
+              data-drop={target ? 'over' : dragging && takes ? 'open' : undefined}
+              className="board-column flex min-w-[264px] flex-1 basis-0 flex-col"
             >
-              <header className="flex items-center gap-2 px-3 pb-2 pt-2.5" title={column.id === OTHER_COLUMN ? t('columns.otherHint') : undefined}>
+              <header className="board-column__head flex h-[38px] shrink-0 items-center gap-2 px-3.5" title={column.id === OTHER_COLUMN ? t('columns.otherHint') : undefined}>
                 <span className="board-column__dot shrink-0" data-category={column.category ?? categoryOf(cards)} aria-hidden="true" />
-                <h2 className="min-w-0 flex-1 truncate text-[13px] font-semibold text-text-primary">{columnName(column)}</h2>
-                <span className="board-column__count text-[11px] text-text-secondary">{cards.length}</span>
+                <h2 className="min-w-0 truncate text-[13px] font-semibold text-text-primary">{columnName(column)}</h2>
+                {!loading && <span className="board-column__count shrink-0 text-[12px]">{cards.length}</span>}
               </header>
-              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-2 pb-2">
-                {cards.length === 0 && !issues.isLoading && (
-                  <p className="board-column__empty px-3 py-5 text-center text-xs">{column.id === OTHER_COLUMN ? t('columns.otherHint') : t('columns.empty')}</p>
+              <div className="board-column__body min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
+                {loading && <LaneSkeleton lane={lane} />}
+                {/* Why these issues are in a lane the board does not have, said where they are. */}
+                {column.id === OTHER_COLUMN && !loading && <p className="board-lane-note" data-lane-note="">{t('columns.otherHint')}</p>}
+                {target && cards.length > 0 && <div className="board-slot" data-slot="drop" aria-hidden="true" />}
+                {cards.length === 0 && !loading && (
+                  <div className="board-slot" data-slot="empty">
+                    {/* An empty lane beside full ones invites a card; in an empty well there is none to bring. */}
+                    {all.length > 0
+                      ? <p className="board-slot__words">{t('columns.drop')}</p>
+                      : <p className="sr-only">{t('columns.empty')}</p>}
+                  </div>
                 )}
                 {cards.map(issue => (
                   <IssueCard
@@ -203,6 +280,8 @@ export function IssuesBoard() {
                     busy={busy.has(issue.key)}
                     work={work[issue.key]}
                     showPullRequest={bitbucketReady}
+                    dragging={dragging === issue.key}
+                    onDragging={held => setDragging(held ? issue.key : null)}
                     onOpen={() => setDetail(issue)}
                     onMove={anchor => openMenu(issue, anchor)}
                   />
@@ -213,13 +292,9 @@ export function IssuesBoard() {
         })}
       </div>
       {issues.hasNextPage && (
-        <div className="px-4 pb-3">
-          <button
-            type="button"
-            onClick={() => void issues.fetchNextPage()}
-            disabled={issues.isFetchingNextPage}
-            className="rounded-md border border-border-default px-3 py-1 text-xs text-text-primary hover:bg-surface-hover disabled:opacity-50"
-          >
+        <div className="-mt-1.5 px-4 pb-3">
+          <button type="button" onClick={() => void issues.fetchNextPage()} disabled={issues.isFetchingNextPage} className={BTN_LINE}>
+            {issues.isFetchingNextPage && <ArrowPathIcon width={12} height={12} className="animate-spin" aria-hidden="true" />}
             {t('loadMore')}
           </button>
         </div>

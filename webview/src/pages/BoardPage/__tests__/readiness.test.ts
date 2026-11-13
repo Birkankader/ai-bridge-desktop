@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BitbucketMergeCheck, BitbucketPullRequest, BitbucketReviewView } from '@/shared';
-import { readinessOf, reviewIsCurrent, reviewKey } from '../readiness';
+import { gateToOpen, readinessOf, reviewIsCurrent, reviewKey } from '../readiness';
 import { issuePriorityLook, issueTypeLook } from '../IssueMarks';
 import { ago, initialsOf } from '../ReviewMarks';
 import { lineCounts } from '../DiffView';
@@ -97,6 +97,22 @@ describe('how ready a pull request is to merge', () => {
   it('has nothing to judge once the pull request is merged or declined', () => {
     expect(readinessOf({ pullRequest: pullRequest({ state: 'MERGED' }), merge: null, review: null })).toMatchObject({ tone: 'closed', headline: 'merged', blocker: null });
     expect(readinessOf({ pullRequest: pullRequest({ state: 'DECLINED' }), merge: clean, review: reviewed(20, 'blocked') })).toMatchObject({ tone: 'closed', headline: 'declined' });
+  });
+
+  it('opens the first gate that blocks or cautions by itself, and none that found nothing or only waits', () => {
+    const vetoed = readinessOf({
+      pullRequest: pullRequest({ reviewers: [{ user: { name: 'b' }, status: 'NEEDS_WORK' }] }),
+      merge: { canMerge: false, conflicted: false, vetoes: [{ summaryMessage: 'Requires 2 approvals' }] },
+      review: reviewed(35, 'blocked'),
+    });
+    // Three gates stand in the way; the first of them in the crossing's order is the one shown.
+    expect(gateToOpen(vetoed)).toBe('checks');
+    expect(gateToOpen(readinessOf({ pullRequest: pullRequest(), merge: { canMerge: false, conflicted: true }, review: reviewed(95, 'ready') }))).toBe('conflicts');
+    expect(gateToOpen(readinessOf({ pullRequest: pullRequest(), merge: clean, review: reviewed(72, 'changes') }))).toBe('agent');
+    expect(gateToOpen(readinessOf({ pullRequest: pullRequest(), merge: clean, review: reviewed(91, 'ready') }))).toBeNull();
+    expect(gateToOpen(readinessOf({ pullRequest: pullRequest(), merge: null, review: { key: 'k', state: 'failed', review: null, error: 'x' } }))).toBeNull();
+    // Merged or declined: nothing is left to look into.
+    expect(gateToOpen(readinessOf({ pullRequest: pullRequest({ state: 'MERGED' }), merge: { canMerge: false, conflicted: true }, review: reviewed(20, 'blocked') }))).toBeNull();
   });
 
   it('names a review by its repository and number', () => {

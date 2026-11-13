@@ -1,0 +1,346 @@
+/* The Board's reviews at work: the step line of a running review, the crew in the lane, and the
+   details a gate of the readiness panel opens.
+
+   It sits on board.css and keeps Span's rules: colours from the tokens of index.css only, logical
+   properties, the brand gradient only on what is working (the step a review is at), motion that
+   says something and stops under reduced motion and in low-resource mode. A clock is information,
+   not motion: it keeps running there. Every class here starts with board-progress, board-crew or
+   board-gate-detail; the classes board.css owns are left to it. The one place the two meet is the
+   narrow panel, where a gate's button takes over the grid board.css gives the gate. */
+
+/* ---------- The step line ---------- */
+
+.board-progress { min-width: 0; }
+.board-progress__icon { width: 14px; height: 14px; flex-shrink: 0; color: rgb(var(--tone-rgb, var(--text-tertiary-rgb))); }
+/* The row's own tone says where the pull request stands; a review that waits or failed says its own. */
+.board-progress[data-review-progress='queued'] .board-progress__icon { color: rgb(var(--text-secondary-rgb)); }
+.board-progress[data-review-progress='failed'] .board-progress__icon { color: rgb(var(--state-error-fg-rgb)); }
+.board-progress__clock {
+  flex-shrink: 0;
+  border-radius: 999px;
+  background-color: rgb(var(--text-primary-rgb) / 0.06);
+  padding: 0 6px;
+  font-family: var(--ide-font-code, ui-monospace, monospace);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  color: rgb(var(--text-secondary-rgb));
+}
+
+/* One line in a list row. */
+.board-progress[data-variant='compact'] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: rgb(var(--text-tertiary-rgb));
+}
+.board-progress[data-variant='compact'] .board-progress__words { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-progress[data-variant='compact'][data-review-progress='reviewing'] .board-progress__words { color: rgb(var(--text-secondary-rgb)); }
+.board-progress__track { display: inline-flex; flex-shrink: 0; align-items: center; gap: 3px; }
+.board-progress__dot {
+  width: 9px;
+  height: 4px;
+  border-radius: 999px;
+  background-color: rgb(var(--text-primary-rgb) / 0.12);
+}
+.board-progress__dot[data-step='done'] { background-color: rgb(var(--accent-primary-rgb) / 0.65); }
+/* The step the review is at: longer, in the gradient, breathing. */
+.board-progress__dot[data-step='now'] {
+  width: 16px;
+  background-image: var(--brand-gradient);
+  animation: board-progress-breathe 1.5s ease-in-out infinite;
+}
+@keyframes board-progress-breathe { 50% { opacity: 0.4; } }
+
+/* A failure in a row: its words on two lines at most, then what to do. */
+.board-progress[data-variant='compact'][data-review-progress='failed'] {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 6px;
+  row-gap: 1px;
+}
+.board-progress[data-variant='compact'] .board-progress__error {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: rgb(var(--text-secondary-rgb));
+}
+.board-progress__hint { grid-column: 2; color: rgb(var(--text-tertiary-rgb)); }
+
+/* The panel and the Review drafts tab: every step by name, then what the current one is doing. */
+.board-progress[data-variant='full'] { font-size: 12px; line-height: 1.45; color: rgb(var(--text-secondary-rgb)); }
+.board-progress[data-variant='full']:is([data-review-progress='queued'], [data-review-progress='failed']) {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 8px;
+}
+.board-progress[data-variant='full'] .board-progress__icon { margin-top: 2px; }
+.board-progress[data-variant='full'] .board-progress__error { overflow-wrap: anywhere; white-space: pre-wrap; color: rgb(var(--text-primary-rgb)); }
+.board-progress__steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.board-progress__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: rgb(var(--text-tertiary-rgb));
+}
+/* The rail between two steps; travelled once the step it leads to is reached. */
+.board-progress__step + .board-progress__step::before {
+  content: '';
+  width: 18px;
+  height: 2px;
+  margin-inline: 8px 2px;
+  border-radius: 999px;
+  background-color: rgb(var(--text-primary-rgb) / 0.12);
+}
+.board-progress__step:is([data-step='done'], [data-step='now'])::before { background-color: rgb(var(--accent-primary-rgb) / 0.65); }
+.board-progress__mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1.5px rgb(var(--text-primary-rgb) / 0.2);
+}
+.board-progress__mark svg { width: 10px; height: 10px; }
+.board-progress__step[data-step='done'] { color: rgb(var(--text-secondary-rgb)); }
+.board-progress__step[data-step='done'] .board-progress__mark {
+  background-color: rgb(var(--accent-primary-rgb) / 0.14);
+  box-shadow: inset 0 0 0 1.5px rgb(var(--accent-primary-rgb) / 0.6);
+  color: rgb(var(--accent-primary-rgb));
+}
+.board-progress__step[data-step='now'] { color: rgb(var(--text-primary-rgb)); font-weight: 600; }
+.board-progress__step[data-step='now'] .board-progress__mark { background-image: var(--brand-gradient); box-shadow: none; }
+/* A ring leaves the current step, over and over: the review is alive. */
+.board-progress__step[data-step='now'] .board-progress__mark::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid var(--brand-from);
+  border-radius: inherit;
+  pointer-events: none;
+  animation: board-progress-ring 1.7s var(--ease-out) infinite;
+}
+@keyframes board-progress-ring {
+  from { transform: scale(1); opacity: 0.75; }
+  to { transform: scale(2.2); opacity: 0; }
+}
+.board-progress__now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  font-size: 13px;
+  color: rgb(var(--text-primary-rgb));
+}
+.board-progress__note { margin-top: 2px; font-size: 11px; color: rgb(var(--text-tertiary-rgb)); }
+
+/* A row whose pull request is being read: told from the rest by its edge and a faint wash, both
+   quieter than the tone bar of a finished one. */
+.board-progress-row[data-review-state='reviewing'] {
+  border-color: rgb(var(--accent-primary-rgb) / 0.4);
+  background-image: linear-gradient(to right, rgb(var(--accent-primary-rgb) / calc(var(--glow-strength) * 0.4)), transparent 45%);
+}
+[dir='rtl'] .board-progress-row[data-review-state='reviewing'] {
+  background-image: linear-gradient(to left, rgb(var(--accent-primary-rgb) / calc(var(--glow-strength) * 0.4)), transparent 45%);
+}
+
+/* ---------- The crew: one unit per pull request that is being read now ---------- */
+
+.board-crew {
+  position: relative;
+  display: flex;
+  /* A row of its own under the strip, never more than one: many units scroll sideways. */
+  flex: 1 0 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  /* Room for the arcs around the marks, which a scrolling box would cut. */
+  margin: -2px -6px -6px;
+  padding: 10px 6px 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  border-top: 1px solid rgb(var(--border-subtle-rgb));
+}
+.board-crew__unit {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  padding-block: 5px;
+  padding-inline: 9px 11px;
+  border: 1px solid rgb(var(--border-subtle-rgb));
+  border-radius: 12px;
+  background-color: rgb(var(--surface-raised-rgb) / 0.75);
+  text-align: start;
+  transition: background-color 0.15s var(--ease-out), border-color 0.15s var(--ease-out);
+  animation: board-crew-arrive 0.28s var(--ease-out) backwards;
+}
+@media (hover: hover) and (pointer: fine) {
+  .board-crew__unit:hover { border-color: rgb(var(--border-strong-rgb)); background-color: rgb(var(--surface-hover-rgb)); }
+}
+@keyframes board-crew-arrive { from { opacity: 0; transform: translateY(4px); } }
+.board-crew__id {
+  font-family: var(--ide-font-code, ui-monospace, monospace);
+  font-size: 12px;
+  font-weight: 600;
+  color: rgb(var(--text-primary-rgb));
+}
+.board-crew__clock { font-size: 11px; font-variant-numeric: tabular-nums; color: rgb(var(--text-secondary-rgb)); }
+.board-crew__step {
+  display: block;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: rgb(var(--text-secondary-rgb));
+}
+.board-crew__more { flex-shrink: 0; padding-inline: 6px; font-size: 11px; white-space: nowrap; color: rgb(var(--text-tertiary-rgb)); }
+
+/* ---------- Gates that open ---------- */
+
+/* The whole gate is the button: its pier, its words and the word "Details". */
+.board-gate-detail-toggle {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% + 12px);
+  margin: -6px;
+  padding: 6px;
+  border-radius: 10px;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .board-gate-detail-toggle:hover { background-color: rgb(var(--text-primary-rgb) / 0.05); }
+}
+.board-gate-detail-toggle:focus-visible { outline: 2px solid rgb(var(--border-focus-rgb)); outline-offset: 0; }
+.board-gate-detail-toggle[aria-expanded='true'] { background-color: rgb(var(--text-primary-rgb) / 0.045); }
+.board-gate-detail-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 3px;
+  font-size: 11px;
+  color: rgb(var(--text-tertiary-rgb));
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--text-tertiary-rgb) / 0.45);
+  text-underline-offset: 2px;
+  transition: color 0.15s var(--ease-out);
+}
+.board-gate-detail-hint svg { transition: transform 0.2s var(--ease-out); }
+.board-gate-detail-toggle:hover .board-gate-detail-hint,
+.board-gate-detail-toggle[aria-expanded='true'] .board-gate-detail-hint { color: rgb(var(--text-primary-rgb)); }
+.board-gate-detail-toggle[aria-expanded='true'] .board-gate-detail-hint svg { transform: rotate(180deg); }
+
+/* The open gate's detail, under the crossing, with a notch under its pier. */
+.board-gate-detail {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin: 0 12px 12px;
+  padding: 12px 14px;
+  border: 1px solid rgb(var(--border-default-rgb));
+  border-radius: 12px;
+  background-color: rgb(var(--surface-sunken-rgb));
+  animation: board-gate-detail-open 0.18s var(--ease-out) backwards;
+}
+.board-gate-detail::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  inset-inline-start: calc(8px + (100% - 8px) / 4 * var(--gate-index, 0));
+  width: 10px;
+  height: 10px;
+  border-top: 1px solid rgb(var(--border-default-rgb));
+  border-left: 1px solid rgb(var(--border-default-rgb));
+  background-color: rgb(var(--surface-sunken-rgb));
+  rotate: 45deg;
+}
+@keyframes board-gate-detail-open { from { opacity: 0; transform: translateY(-4px); } }
+.board-gate-detail__text { max-width: 72ch; font-size: 12px; line-height: 1.45; color: rgb(var(--text-secondary-rgb)); }
+.board-gate-detail__note { font-size: 11px; line-height: 1.45; color: rgb(var(--text-tertiary-rgb)); }
+/* One veto, or what came back instead of an answer: Bitbucket's words on a block of their own. */
+.board-gate-detail__block {
+  width: 100%;
+  padding: 8px 10px;
+  border-inline-start: 3px solid rgb(var(--tone-rgb, var(--text-secondary-rgb)) / 0.7);
+  border-radius: 9px;
+  background-color: rgb(var(--surface-raised-rgb));
+}
+.board-gate-detail__title {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: rgb(var(--text-primary-rgb));
+}
+.board-gate-detail__title svg { flex-shrink: 0; margin-top: 2px; color: rgb(var(--tone-rgb, var(--text-secondary-rgb))); }
+.board-gate-detail__verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: rgb(var(--tone-rgb, var(--text-secondary-rgb)));
+}
+.board-gate-detail__summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  max-width: 80ch;
+  overflow: hidden;
+  white-space: pre-wrap;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: rgb(var(--text-primary-rgb));
+}
+.board-gate-detail__action { background-color: rgb(var(--surface-raised-rgb)); transition: background-color 0.12s var(--ease-out); }
+
+/* A narrow panel stacks the gates: the button keeps the pier beside the words, and the notch goes. */
+@container (max-width: 520px) {
+  .board-gate > .board-gate-detail-toggle {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: 18px minmax(0, 1fr);
+    column-gap: 10px;
+  }
+  .board-gate-detail::before { display: none; }
+}
+
+/* ---------- Less motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .board-progress__dot[data-step='now'],
+  .board-progress__step[data-step='now'] .board-progress__mark::after,
+  .board-crew__unit,
+  .board-gate-detail { animation: none; }
+  .board-crew__unit,
+  .board-gate-detail-toggle,
+  .board-gate-detail-hint,
+  .board-gate-detail-hint svg,
+  .board-gate-detail__action { transition: none; }
+}
+.low-resource .board-progress__dot[data-step='now'],
+.low-resource .board-progress__step[data-step='now'] .board-progress__mark::after,
+.low-resource .board-crew__unit,
+.low-resource .board-gate-detail { animation: none; }

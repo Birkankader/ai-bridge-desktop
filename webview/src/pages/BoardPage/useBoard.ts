@@ -7,6 +7,7 @@ import {
   type JiraBoardsAnswer,
   type JiraIssue,
   type JiraIssueAnswer,
+  type JiraIssueSource,
   type JiraIssuesAnswer,
   type JiraTransitionsAnswer,
 } from '@/shared';
@@ -75,11 +76,26 @@ export function useBoardActions() {
   const { send } = useBridge();
   const client = useQueryClient();
   return {
-    /** Save the JQL or the board; the issues are searched again with it. */
-    async updateView(changes: { jql?: string | null; boardId?: number | null }) {
+    /**
+     * Save the JQL, the board, where the issues come from or the sprint. The issues are asked
+     * for again from nothing, so the cards of the old view are never shown under the new one.
+     */
+    async updateView(changes: { jql?: string | null; boardId?: number | null; issueSource?: JiraIssueSource; sprintId?: number | null }) {
       const connections = await send<AtlassianConnections>(MessageType.UPDATE_JIRA_BOARD_VIEW, changes);
       client.setQueryData(ATLASSIAN_QUERY_KEY, connections);
       await client.resetQueries({ queryKey: ISSUES_QUERY_KEY });
+      return connections;
+    },
+    /** Save a JQL under a name. A name that exists (whatever its case) gets the new JQL. */
+    async createQuery(name: string, jql: string) {
+      const connections = await send<AtlassianConnections>(MessageType.CREATE_JIRA_QUERY, { name, jql });
+      client.setQueryData(ATLASSIAN_QUERY_KEY, connections);
+      return connections;
+    },
+    /** Forget one saved query. The board's own JQL stays as it is. */
+    async deleteQuery(id: string) {
+      const connections = await send<AtlassianConnections>(MessageType.DELETE_JIRA_QUERY, { id });
+      client.setQueryData(ATLASSIAN_QUERY_KEY, connections);
       return connections;
     },
     transitions(key: string) {

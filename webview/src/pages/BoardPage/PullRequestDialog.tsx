@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { CheckCircleIcon, XMarkIcon } from '@heroicons/react/16/solid';
 import { getAdapter } from '@/adapters';
 import { Dialog } from '@/components/Dialog';
 import { useTranslation } from '@/i18n';
 import type { BitbucketPullRequest, BitbucketUser } from '@/shared';
+import { FormSkeleton, LoadingStatus } from './BoardSkeletons';
+import { BTN_LINE, BTN_PRIMARY, BTN_QUIET, FIELD } from './boardLook';
+import { BranchGlyph } from './IssueMarks';
+import { Avatar } from './ReviewMarks';
 import { messageOf, usePullRequestDraft, useWorkActions } from './useWork';
-
-const FIELD = 'w-full rounded border border-border-default bg-surface-overlay px-2 py-1.5 text-sm text-text-primary';
-const QUIET = 'rounded border border-border-default px-2 py-1 text-xs text-text-primary hover:bg-surface-hover disabled:opacity-50';
 
 export function pullRequestUrl(pullRequest: Pick<BitbucketPullRequest, 'links'>): string | null {
   return pullRequest.links?.self?.[0]?.href ?? null;
@@ -63,6 +65,7 @@ export function PullRequestDialog({ workingDir, issueKey, onClose }: { workingDi
   const data = draft.data;
   const open = (data?.pullRequests?.values ?? []).filter(each => each.state === 'OPEN');
   const unpushed = data ? data.upstream === null || data.ahead > 0 : false;
+  const offered = found.filter(user => !reviewers.some(each => each.name === user.name));
   const create = (event: FormEvent) => {
     event.preventDefault();
     void run('create', async () => {
@@ -74,95 +77,114 @@ export function PullRequestDialog({ workingDir, issueKey, onClose }: { workingDi
   };
 
   return (
-    <Dialog label={t('pr.label')} onClose={onClose} className="w-[min(640px,100%)]">
-      <form onSubmit={create} className="max-h-[calc(100dvh-2rem)] space-y-3 overflow-y-auto rounded-lg border border-border-default bg-surface-raised p-4 shadow-xl">
-        <h2 className="text-base font-semibold text-text-primary">{t('pr.title')}</h2>
-        {draft.isLoading && <p className="text-sm text-text-secondary">{t('pr.loading')}</p>}
-        {draft.error && <p role="alert" className="whitespace-pre-wrap text-sm text-state-error-fg">{messageOf(draft.error)}</p>}
-        {made && (
-          <div className="space-y-2">
-            <p className="text-sm text-text-primary">{t('pr.made', { id: made.id })}</p>
-            {pullRequestUrl(made) && <button type="button" className={QUIET} onClick={() => openUrl(pullRequestUrl(made)!)}>{t('pr.openInBitbucket')}</button>}
+    <Dialog label={t('pr.label')} onClose={onClose} className="flex !max-h-full w-[min(640px,100%)] flex-col">
+      <form onSubmit={create} className="board-dialog">
+        <div className="board-dialog__head">
+          <div className="min-w-0 flex-1">
+            <h2 className="board-dialog__title">{t('pr.title')}</h2>
+            {data && !made && (
+              <p className="mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-text-secondary">
+                <span dir="ltr">{data.repository.projectKey}/{data.repository.slug}</span>
+                <span className="inline-flex min-w-0 items-center gap-1">
+                  <BranchGlyph className="shrink-0 text-text-tertiary" />
+                  <span className="truncate" dir="ltr">{data.branch}</span>
+                </span>
+              </p>
+            )}
           </div>
-        )}
-        {data && !made && (
-          <>
-            <p className="text-xs text-text-secondary">
-              <span className="font-mono">{data.repository.projectKey}/{data.repository.slug}</span>
-              {' · '}
-              <span className="font-mono">{data.branch}</span>
-            </p>
-            {open.length > 0 && (
-              <div className="rounded border border-state-warning-border bg-state-warning-bg px-3 py-2 text-xs text-state-warning-fg">
-                {t('pr.alreadyOpen')}
-                {open.map(each => (
-                  <button key={each.id} type="button" className="ms-2 underline" onClick={() => { const url = pullRequestUrl(each); if (url) openUrl(url); }}>
-                    #{each.id} {each.title}
-                  </button>
-                ))}
-              </div>
-            )}
-            {unpushed && (
-              <div className="flex items-center gap-2 rounded border border-border-default px-3 py-2 text-xs text-text-secondary">
-                <span className="min-w-0 flex-1">{data.upstream === null ? t('pr.neverPushed') : t('pr.ahead', { ahead: data.ahead })}</span>
-                <button type="button" className={QUIET} disabled={busy !== null} onClick={() => void run('push', () => actions.push(workingDir))}>
-                  {busy === 'push' ? t('pr.pushing') : t('pr.push')}
-                </button>
-              </div>
-            )}
-            <label className="block space-y-1">
-              <span className="text-xs font-medium text-text-secondary">{t('pr.titleField')}</span>
-              <input value={title} onChange={event => setTitle(event.target.value)} className={FIELD} maxLength={255} />
-            </label>
-            <label className="block space-y-1">
-              <span className="text-xs font-medium text-text-secondary">{t('pr.target')}</span>
-              <input value={target} onChange={event => setTarget(event.target.value)} className={`${FIELD} font-mono text-xs`} spellCheck={false} />
-            </label>
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <label htmlFor="pr-description" className="flex-1 text-xs font-medium text-text-secondary">{t('pr.description')}</label>
-                <button
-                  type="button"
-                  className={QUIET}
-                  disabled={busy !== null || !target.trim()}
-                  onClick={() => void run('write', async () => setDescription(await actions.writeDescription(workingDir, target.trim(), issueKey)))}
-                >
-                  {busy === 'write' ? t('pr.writing') : t('pr.write')}
-                </button>
-              </div>
-              <textarea id="pr-description" value={description} onChange={event => setDescription(event.target.value)} rows={8} className={`${FIELD} font-mono text-xs`} />
+        </div>
+        <div className="board-dialog__body space-y-4">
+          {draft.isLoading && <><LoadingStatus text={t('pr.loading')} /><FormSkeleton fields={3} /></>}
+          {draft.error && <p role="alert" className="board-note whitespace-pre-wrap px-3 py-2 text-base" data-tone="blocked">{messageOf(draft.error)}</p>}
+          {made && (
+            <div className="flex flex-col items-start gap-3 py-2">
+              <p className="flex items-center gap-2 text-[13px] font-medium text-text-primary">
+                <CheckCircleIcon width={16} height={16} className="shrink-0 text-state-success-fg" aria-hidden="true" />
+                {t('pr.made', { id: made.id })}
+              </p>
+              {pullRequestUrl(made) && <button type="button" className={BTN_LINE} onClick={() => openUrl(pullRequestUrl(made)!)}>{t('pr.openInBitbucket')}</button>}
             </div>
-            <div className="space-y-1">
-              <label htmlFor="pr-reviewers" className="text-xs font-medium text-text-secondary">{t('pr.reviewers')}</label>
-              {reviewers.length > 0 && (
-                <div className="flex flex-wrap gap-1">
-                  {reviewers.map(user => (
-                    <button key={user.name} type="button" title={t('pr.removeReviewer', { name: user.displayName ?? user.name })} onClick={() => setReviewers(list => list.filter(each => each.name !== user.name))} className="rounded-full border border-border-default px-2 py-0.5 text-xs text-text-primary hover:bg-surface-hover">
-                      {user.displayName ?? user.name} ×
+          )}
+          {data && !made && (
+            <>
+              {open.length > 0 && (
+                <div className="board-note px-3 py-2 text-[0.9231rem]" data-tone="caution">
+                  {t('pr.alreadyOpen')}
+                  {open.map(each => (
+                    <button key={each.id} type="button" className="ms-2 rounded underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus" onClick={() => { const url = pullRequestUrl(each); if (url) openUrl(url); }}>
+                      #{each.id} {each.title}
                     </button>
                   ))}
                 </div>
               )}
-              <input id="pr-reviewers" value={search} onChange={event => setSearch(event.target.value)} placeholder={t('pr.searchReviewers')} className={FIELD} />
-              {found.length > 0 && (
-                <ul className="max-h-32 overflow-y-auto rounded border border-border-subtle">
-                  {found.filter(user => !reviewers.some(each => each.name === user.name)).map(user => (
-                    <li key={user.name}>
-                      <button type="button" onClick={() => { setReviewers(list => [...list, user]); setSearch(''); setFound([]); }} className="block w-full px-2 py-1 text-start text-sm text-text-primary hover:bg-surface-hover">
-                        {user.displayName ?? user.name} <span className="text-xs text-text-tertiary">{user.name}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+              {unpushed && (
+                <div className="board-note flex items-center gap-2 py-1.5 pe-1.5 ps-3 text-[0.9231rem]">
+                  <span className="min-w-0 flex-1">{data.upstream === null ? t('pr.neverPushed') : t('pr.ahead', { ahead: data.ahead })}</span>
+                  <button type="button" className={BTN_LINE} disabled={busy !== null} onClick={() => void run('push', () => actions.push(workingDir))}>
+                    {busy === 'push' ? t('pr.pushing') : t('pr.push')}
+                  </button>
+                </div>
               )}
-            </div>
-          </>
-        )}
-        {error && <p role="alert" className="whitespace-pre-wrap text-sm text-state-error-fg">{error}</p>}
-        <div className="flex justify-end gap-2 pt-1">
-          <button type="button" onClick={onClose} className="rounded px-3 py-1.5 text-sm text-text-secondary hover:bg-surface-hover">{made ? t('detail.close') : t('cancel')}</button>
+              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,200px)]">
+                <label className="block space-y-1.5">
+                  <span className="board-label block">{t('pr.titleField')}</span>
+                  <input value={title} onChange={event => setTitle(event.target.value)} className={FIELD} maxLength={255} />
+                </label>
+                <label className="block space-y-1.5">
+                  <span className="board-label block">{t('pr.target')}</span>
+                  <input value={target} onChange={event => setTarget(event.target.value)} className={FIELD} data-code="" dir="ltr" spellCheck={false} />
+                </label>
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex items-end gap-2">
+                  <label htmlFor="pr-description" className="board-label flex-1">{t('pr.description')}</label>
+                  <button
+                    type="button"
+                    className={`${BTN_QUIET} !min-h-[22px] !px-2`}
+                    disabled={busy !== null || !target.trim()}
+                    onClick={() => void run('write', async () => setDescription(await actions.writeDescription(workingDir, target.trim(), issueKey)))}
+                  >
+                    {busy === 'write' ? t('pr.writing') : t('pr.write')}
+                  </button>
+                </div>
+                <textarea id="pr-description" value={description} onChange={event => setDescription(event.target.value)} rows={8} className={FIELD} data-code="" />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="pr-reviewers" className="board-label block">{t('pr.reviewers')}</label>
+                {reviewers.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {reviewers.map(user => (
+                      <button key={user.name} type="button" title={t('pr.removeReviewer', { name: user.displayName ?? user.name })} onClick={() => setReviewers(list => list.filter(each => each.name !== user.name))} className={`${BTN_LINE} !gap-1.5 !pe-2 !ps-1`} data-shape="pill">
+                        <Avatar name={user.displayName ?? user.name} size={18} />
+                        {user.displayName ?? user.name}
+                        <XMarkIcon width={12} height={12} className="text-text-tertiary" aria-hidden="true" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <input id="pr-reviewers" value={search} onChange={event => setSearch(event.target.value)} placeholder={t('pr.searchReviewers')} className={FIELD} />
+                {offered.length > 0 && (
+                  <ul className="max-h-36 overflow-y-auto rounded-lg border border-border-default p-1">
+                    {offered.map(user => (
+                      <li key={user.name}>
+                        <button type="button" onClick={() => { setReviewers(list => [...list, user]); setSearch(''); setFound([]); }} className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-start text-[13px] text-text-primary hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none">
+                          <Avatar name={user.displayName ?? user.name} size={18} />
+                          <span className="min-w-0 truncate">{user.displayName ?? user.name}</span>
+                          <span className="font-mono text-[11px] text-text-tertiary">{user.name}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </>
+          )}
+          {error && <p role="alert" className="board-note whitespace-pre-wrap px-3 py-2 text-base" data-tone="blocked">{error}</p>}
+        </div>
+        <div className="board-dialog__foot justify-end">
+          <button type="button" onClick={onClose} className={BTN_QUIET} data-size="lg">{made ? t('detail.close') : t('cancel')}</button>
           {data && !made && (
-            <button type="submit" disabled={busy !== null || !title.trim() || !target.trim() || data.upstream === null} className="rounded bg-accent-primary px-3 py-1.5 text-sm text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50">
+            <button type="submit" disabled={busy !== null || !title.trim() || !target.trim() || data.upstream === null} className={BTN_PRIMARY} data-size="lg">
               {busy === 'create' ? t('pr.creating') : t('pr.create')}
             </button>
           )}

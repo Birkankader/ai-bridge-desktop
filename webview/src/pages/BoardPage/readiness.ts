@@ -86,6 +86,16 @@ function agentGate(pullRequest: BitbucketPullRequest, view: BitbucketReviewView 
 }
 
 /**
+ * The gate whose detail the panel opens by itself: the first one that blocks or cautions, so the
+ * reason is on the screen without a click. A gate that found nothing, or still waits, stays closed,
+ * and so does every gate of a pull request that is merged or declined.
+ */
+export function gateToOpen(readiness: Readiness): GateId | null {
+  if (readiness.tone === 'closed') return null;
+  return readiness.gates.find(gate => gate.tone === 'blocked' || gate.tone === 'caution')?.id ?? null;
+}
+
+/**
  * The gates of one pull request and what they add up to. `merge` is Bitbucket's merge check when
  * the page has a fresh one; a list row passes the one saved with the review.
  */

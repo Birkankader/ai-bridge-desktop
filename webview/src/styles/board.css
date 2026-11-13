@@ -5,13 +5,27 @@
    what acts, what is selected and what is working, and here "working" is the agent while it reads
    a pull request: its mark is circled by the same travelling arc as the composer's edge.
 
+   The page is one instrument with three levels, and each level has one look:
+   - the frame (the header's switch, the bar with the board's question) lies flat on the page;
+   - the working surface is one well, sunk into the page, with a lane per column;
+   - the objects (an issue's card, a pull request's row) are the only raised things on it.
+   Corners follow the size of the thing: 6px for a tile or a pill of code, 8px for a control, 10px
+   for a card, 12px for a row or a block of the diff, 14px for a panel and the well, 16px for a
+   dialog. Type has four sizes: 11px (what describes), 12px (controls), 13px (what is read) and
+   16px (a dialog's title).
+
+   One shape says "a card goes here": the slot, a dashed outline as tall as a card. An empty lane
+   shows it at rest, a lane that would take the dragged card shows it lit at its top, the card
+   being dragged leaves it behind, and while the issues load the cards to come are drawn in its
+   place with a sheen crossing them.
+
    The one thing this page is remembered by is the crossing: a pull request's way from its branch
    to its target as a deck with four piers (conflicts, merge checks, reviewers, the agent). Light
    runs along the deck as far as the gates are open and stops at the first one that is not. The
    rest of the page stays quiet around it. State colours (success, warning, error) say what a gate
    found; they are never decoration. */
 
-/* ---------- The header's tabs: a raised key for the chosen one ---------- */
+/* ---------- Switches of tabs: a raised key for the chosen one ---------- */
 
 [data-board-tabs] {
   padding: 3px;
@@ -25,6 +39,29 @@
   background-color: rgb(var(--surface-raised-rgb));
   box-shadow: var(--shadow-sm), var(--edge-light);
 }
+[data-board-tabs] [role='tab'] svg { transition: color 0.15s var(--ease-out); }
+[data-board-tabs] [role='tab'][aria-selected='true'] svg { color: rgb(var(--accent-primary-rgb)); }
+
+/* The header's switch has two sides of one width, so the key is one thing that slides between
+   them instead of one that goes out here and comes on there. */
+@supports selector(:has(*)) {
+  .board-switch { position: relative; isolation: isolate; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .board-switch::before {
+    content: '';
+    position: absolute;
+    inset-block: 3px;
+    inset-inline-start: 3px;
+    z-index: -1;
+    width: calc((100% - 6px) / 2);
+    border-radius: 7px;
+    background-color: rgb(var(--surface-raised-rgb));
+    box-shadow: var(--shadow-sm), var(--edge-light);
+    transition: translate 0.18s var(--ease-out);
+  }
+  .board-switch:has([role='tab']:last-child[aria-selected='true'])::before { translate: 100% 0; }
+  [dir='rtl'] .board-switch:has([role='tab']:last-child[aria-selected='true'])::before { translate: -100% 0; }
+  .board-switch [role='tab'][aria-selected='true'] { background-color: transparent; box-shadow: none; }
+}
 
 /* ---------- Tones: what a gate, a ring or a card found ---------- */
 
@@ -33,6 +70,76 @@
 [data-tone='blocked'] { --tone-rgb: var(--state-error-fg-rgb); }
 [data-tone='pending'], [data-tone='closed'] { --tone-rgb: var(--text-secondary-rgb); }
 [data-tone='info'] { --tone-rgb: var(--state-info-fg-rgb); }
+
+/* ---------- Controls of the page: one button in three weights, one field ---------- */
+
+.board-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 0 11px;
+  font-size: 0.9231rem;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color 0.12s var(--ease-out), border-color 0.12s var(--ease-out), color 0.12s var(--ease-out), box-shadow 0.15s var(--ease-out);
+}
+.board-btn:focus-visible,
+.board-icon-btn:focus-visible { outline: 2px solid rgb(var(--border-focus-rgb)); outline-offset: 2px; }
+.board-btn:disabled { opacity: 0.5; }
+.board-btn[data-size='lg'] { min-height: 32px; padding: 0 14px; font-size: 1rem; }
+.board-btn[data-shape='pill'] { border-radius: 999px; }
+/* The second weight: a line around it, on the surface it sits on. */
+.board-btn--line {
+  color: rgb(var(--text-primary-rgb));
+  border-color: rgb(var(--border-default-rgb));
+  background-color: rgb(var(--surface-raised-rgb));
+  box-shadow: var(--shadow-sm), var(--edge-light);
+}
+.board-btn--line:hover:not(:disabled) { border-color: rgb(var(--border-strong-rgb)); background-color: rgb(var(--surface-hover-rgb)); }
+/* The third: words alone until the pointer comes. */
+.board-btn--quiet { color: rgb(var(--text-secondary-rgb)); }
+.board-btn--quiet:hover:not(:disabled) { background-color: rgb(var(--surface-hover-rgb)); color: rgb(var(--text-primary-rgb)); }
+.board-btn span[data-dim] { color: rgb(var(--text-tertiary-rgb)); font-weight: 400; }
+
+.board-icon-btn {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: rgb(var(--text-secondary-rgb));
+  transition: background-color 0.12s var(--ease-out), color 0.12s var(--ease-out), opacity 0.12s var(--ease-out);
+}
+.board-icon-btn:hover:not(:disabled) { background-color: rgb(var(--surface-hover-rgb)); color: rgb(var(--text-primary-rgb)); }
+.board-icon-btn:disabled { opacity: 0.5; }
+
+/* A field on a raised surface is a small well: what is typed goes in. */
+.board-field {
+  width: 100%;
+  border: 1px solid rgb(var(--border-default-rgb));
+  border-radius: 8px;
+  background-color: rgb(var(--surface-sunken-rgb) / 0.7);
+  padding: 6px 10px;
+  font-size: 1rem;
+  line-height: 1.45;
+  color: rgb(var(--text-primary-rgb));
+}
+.board-field::placeholder { color: rgb(var(--text-tertiary-rgb)); }
+.board-field:hover:not(:disabled, :focus-visible) { border-color: rgb(var(--border-strong-rgb)); }
+.board-field:focus-visible { outline: none; border-color: rgb(var(--border-focus-rgb) / 0.8); }
+.board-field:disabled { opacity: 0.5; }
+.board-field[data-code] { font-family: var(--ide-font-code, ui-monospace, monospace); font-size: 0.9231rem; }
+textarea.board-field { display: block; resize: vertical; }
+.board-label { font-size: 0.9231rem; font-weight: 500; color: rgb(var(--text-secondary-rgb)); }
+.board-hint { font-size: 0.8462rem; line-height: 1.45; color: rgb(var(--text-tertiary-rgb)); }
+.board-check { width: 14px; height: 14px; flex-shrink: 0; accent-color: rgb(var(--accent-primary-rgb)); }
 
 /* ---------- The agent at work: the travelling arc around a mark or a ring ---------- */
 
@@ -110,7 +217,7 @@
   container-type: inline-size;
   overflow: hidden;
   border: 1px solid rgb(var(--border-default-rgb));
-  border-radius: 16px;
+  border-radius: 14px;
   background-color: rgb(var(--surface-raised-rgb));
   box-shadow: var(--shadow-sm), var(--edge-light);
 }
@@ -190,7 +297,7 @@
   .board-gate__words { margin-top: 0 !important; }
 }
 
-/* ---------- Branch pills ---------- */
+/* ---------- Small marks: a branch, a person, a chip of state ---------- */
 
 .board-branch {
   display: inline-flex;
@@ -205,8 +312,7 @@
 }
 .board-branch > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* ---------- People: initials on a tile of their own colour ---------- */
-
+/* A person: initials on a tile of their own colour. */
 .board-avatar {
   display: inline-grid;
   flex-shrink: 0;
@@ -220,6 +326,30 @@
 .board-avatar[data-status='APPROVED'] { box-shadow: 0 0 0 2px rgb(var(--surface-raised-rgb)), 0 0 0 3.5px rgb(var(--state-success-fg-rgb) / 0.85); }
 .board-avatar[data-status='NEEDS_WORK'] { box-shadow: 0 0 0 2px rgb(var(--surface-raised-rgb)), 0 0 0 3.5px rgb(var(--state-warning-fg-rgb) / 0.9); }
 .board-avatars { gap: 5px; }
+/* Nobody yet: the outline of where a person goes. */
+.board-nobody {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px dashed rgb(var(--text-tertiary-rgb) / 0.6);
+  border-radius: 999px;
+  color: rgb(var(--text-tertiary-rgb));
+}
+
+.board-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  background-color: rgb(var(--tone-rgb, var(--text-secondary-rgb)) / 0.12);
+  color: rgb(var(--tone-rgb, var(--text-secondary-rgb)));
+  padding: 1px 8px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 
 /* ---------- Pull request rows ---------- */
 
@@ -227,9 +357,10 @@
   position: relative;
   overflow: hidden;
   border: 1px solid rgb(var(--border-subtle-rgb));
-  border-radius: 14px;
+  border-radius: 12px;
   background-color: rgb(var(--surface-raised-rgb));
   box-shadow: var(--shadow-sm), var(--edge-light);
+  font-variant-numeric: tabular-nums;
   transition: translate 0.2s var(--ease-out), box-shadow 0.25s var(--ease-out), border-color 0.15s var(--ease-out);
 }
 .board-pr::before {
@@ -254,25 +385,13 @@
 }
 .board-pr:active:not(:disabled) { translate: 0 0; }
 
-.board-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border-radius: 999px;
-  background-color: rgb(var(--tone-rgb, var(--text-secondary-rgb)) / 0.12);
-  color: rgb(var(--tone-rgb, var(--text-secondary-rgb)));
-  padding: 1px 8px;
-  font-weight: 550;
-  white-space: nowrap;
-}
-
 /* ---------- The review lane: who reviews, and what they have found so far ---------- */
 
 .board-lane {
   position: relative;
   overflow: hidden;
   border: 1px solid rgb(var(--border-default-rgb));
-  border-radius: 16px;
+  border-radius: 14px;
   background-color: rgb(var(--surface-raised-rgb));
   background-image:
     radial-gradient(60% 160% at 0% 0%, rgb(var(--accent-primary-rgb) / calc(var(--glow-strength) * 0.55)), transparent 70%),
@@ -281,65 +400,697 @@
 }
 .board-lane__count { font-variant-numeric: tabular-nums; font-weight: 650; font-size: 1.3846rem; letter-spacing: -0.02em; line-height: 1; }
 
-/* ---------- The issues board ---------- */
+/* ---------- The page: light gathers at the corner the question is asked in ---------- */
 
-.board-column {
-  border: 1px solid transparent;
-  border-radius: 14px;
-  background-color: rgb(var(--surface-sunken-rgb) / 0.72);
-  transition: background-color 0.15s var(--ease-out), border-color 0.15s var(--ease-out), box-shadow 0.2s var(--ease-out);
+.board-page {
+  background-image: radial-gradient(70% 260px at 0% 44px, rgb(var(--accent-primary-rgb) / calc(var(--glow-strength) * 0.45)), transparent 72%);
 }
-.dark .board-column { background-color: rgb(var(--surface-sunken-rgb) / 0.55); border-color: rgb(var(--border-subtle-rgb) / 0.6); }
-/* A card is over the column: it lights up as the place to let go. */
-.board-column[data-drop] {
-  border-color: rgb(var(--accent-primary-rgb) / 0.7);
-  background-color: rgb(var(--accent-primary-rgb) / 0.08);
-  box-shadow: 0 0 0 3px rgb(var(--accent-primary-rgb) / calc(var(--glow-strength) * 0.9));
-}
-.board-column__dot { width: 8px; height: 8px; border-radius: 999px; background-color: rgb(var(--text-secondary-rgb) / 0.55); }
-.board-column__dot[data-category='indeterminate'] { background-color: rgb(var(--state-info-fg-rgb)); box-shadow: 0 0 0 3px rgb(var(--state-info-fg-rgb) / 0.18); }
-.board-column__dot[data-category='done'] { background-color: rgb(var(--state-success-fg-rgb)); box-shadow: 0 0 0 3px rgb(var(--state-success-fg-rgb) / 0.18); }
-.board-column__count {
-  min-width: 20px;
-  border-radius: 999px;
-  background-color: rgb(var(--text-primary-rgb) / 0.07);
-  padding: 1px 6px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-.board-column__empty {
-  border: 1px dashed rgb(var(--border-default-rgb));
-  border-radius: 10px;
-  color: rgb(var(--text-secondary-rgb) / 0.8);
+[dir='rtl'] .board-page {
+  background-image: radial-gradient(70% 260px at 100% 44px, rgb(var(--accent-primary-rgb) / calc(var(--glow-strength) * 0.45)), transparent 72%);
 }
 
-[data-issue] { border-radius: 12px; }
-[data-issue][aria-busy='true'] { translate: 0 0; }
-[data-issue]:active { cursor: grabbing; }
-/* What kind of issue it is: a small tile of the type's colour. */
-.board-type { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 4px; flex-shrink: 0; }
-.board-type svg { width: 11px; height: 11px; }
+/* ---------- The bar: the board's question and how it is laid out ---------- */
 
-/* The query: one field that reads as the board's question. */
 .board-query {
   border: 1px solid rgb(var(--border-default-rgb));
   border-radius: 10px;
   background-color: rgb(var(--surface-raised-rgb));
-  box-shadow: var(--edge-light);
+  box-shadow: var(--shadow-sm), var(--edge-light);
   transition: border-color 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out);
 }
 .board-query:focus-within {
   border-color: rgb(var(--border-focus-rgb) / 0.8);
   box-shadow: 0 0 0 3px rgb(var(--border-focus-rgb) / calc(var(--glow-strength) * 1.1));
 }
+/* The field stays lit while its saved queries are open: the panel is the field's own. (A rule of
+   its own: a web view without `:has` would drop the one above with it.) */
+.board-query:has(.board-saved[aria-expanded='true']) {
+  border-color: rgb(var(--border-focus-rgb) / 0.8);
+  box-shadow: 0 0 0 3px rgb(var(--border-focus-rgb) / calc(var(--glow-strength) * 1.1));
+}
 .board-query input:focus-visible { box-shadow: none; }
+/* The name of the language the question is asked in, as the key it would be on a keyboard. */
+.board-query__label {
+  flex-shrink: 0;
+  border-radius: 5px;
+  background-color: rgb(var(--text-primary-rgb) / 0.06);
+  padding: 2px 6px;
+  font-family: var(--ide-font-code, ui-monospace, monospace);
+  font-size: 0.8462rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: rgb(var(--text-secondary-rgb));
+}
+/* What the question found, at the end of the field it was asked in. */
+.board-query__count {
+  flex-shrink: 0;
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  border-inline-start: 1px solid rgb(var(--border-subtle-rgb));
+  padding-inline: 10px 2px;
+  font-size: 0.8462rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: rgb(var(--text-tertiary-rgb));
+}
+
+/* The field knows its own width: what it can do without goes first when it is narrow. */
+.board-query--field { container-type: inline-size; }
+@container (max-width: 470px) {
+  .board-saved__name { display: none; }
+}
+@container (max-width: 360px) {
+  .board-query__label { display: none; }
+}
+
+/* ---------- Where the issues come from: two sides of one choice, as the header's switch ---------- */
+
+.board-seg {
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  flex-shrink: 0;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  height: 34px;
+  padding: 3px;
+  border-radius: 10px;
+  background-color: rgb(var(--text-primary-rgb) / 0.05);
+}
+.board-seg [role='radio'] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 7px;
+  padding: 0 12px;
+  font-size: 0.9231rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: rgb(var(--text-secondary-rgb));
+  transition: background-color 0.15s var(--ease-out), color 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out);
+}
+.board-seg [role='radio'] svg { transition: color 0.15s var(--ease-out); }
+.board-seg [role='radio']:hover:not([aria-disabled='true']) { color: rgb(var(--text-primary-rgb)); }
+.board-seg [role='radio']:focus-visible { outline: 2px solid rgb(var(--border-focus-rgb)); outline-offset: 1px; }
+.board-seg [role='radio'][aria-checked='true'] {
+  color: rgb(var(--text-primary-rgb));
+  background-color: rgb(var(--surface-raised-rgb));
+  box-shadow: var(--shadow-sm), var(--edge-light);
+}
+.board-seg [role='radio'][aria-checked='true'] svg { color: rgb(var(--accent-primary-rgb)); }
+/* A side that cannot be chosen yet (no board): dimmed, and its title says what it waits for. */
+.board-seg [role='radio'][aria-disabled='true'] { opacity: 0.5; cursor: not-allowed; }
+@supports selector(:has(*)) {
+  .board-seg::before {
+    content: '';
+    position: absolute;
+    inset-block: 3px;
+    inset-inline-start: 3px;
+    z-index: -1;
+    width: calc((100% - 6px) / 2);
+    border-radius: 7px;
+    background-color: rgb(var(--surface-raised-rgb));
+    box-shadow: var(--shadow-sm), var(--edge-light);
+    transition: translate 0.18s var(--ease-out);
+  }
+  .board-seg:has([role='radio']:last-child[aria-checked='true'])::before { translate: 100% 0; }
+  [dir='rtl'] .board-seg:has([role='radio']:last-child[aria-checked='true'])::before { translate: -100% 0; }
+  .board-seg [role='radio'][aria-checked='true'] { background-color: transparent; box-shadow: none; }
+}
+
+/* ---------- Saved queries: a button in the question's own frame, and its panel ---------- */
+
+.board-saved {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  max-width: 200px;
+  height: 26px;
+  border-radius: 7px;
+  padding-inline: 7px 5px;
+  font-size: 0.9231rem;
+  font-weight: 500;
+  color: rgb(var(--text-secondary-rgb));
+  transition: background-color 0.12s var(--ease-out), color 0.12s var(--ease-out);
+}
+.board-saved:hover,
+.board-saved[aria-expanded='true'] { background-color: rgb(var(--surface-hover-rgb)); color: rgb(var(--text-primary-rgb)); }
+.board-saved:focus-visible { outline: 2px solid rgb(var(--border-focus-rgb)); outline-offset: 1px; }
+/* The board asks a saved query now: the button carries its name, and the mark is filled. */
+.board-saved[data-current] { background-color: rgb(var(--accent-primary-rgb) / 0.1); color: rgb(var(--text-primary-rgb)); }
+.board-saved[data-current]:hover,
+.board-saved[data-current][aria-expanded='true'] { background-color: rgb(var(--accent-primary-rgb) / 0.16); }
+.board-saved[data-current] .board-saved__mark { color: rgb(var(--accent-primary-rgb)); }
+.board-saved__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-saved__chevron { color: rgb(var(--text-tertiary-rgb)); transition: rotate 0.15s var(--ease-out); }
+.board-saved[aria-expanded='true'] .board-saved__chevron { rotate: 180deg; }
+
+.board-saved-panel {
+  width: min(380px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  border-radius: 14px;
+}
+.board-saved-panel__list { max-height: min(292px, 42vh); overscroll-behavior: contain; }
+.board-saved-row {
+  display: flex;
+  min-height: 46px;
+  align-items: center;
+  gap: 2px;
+  border-radius: 9px;
+}
+.board-saved-row + .board-saved-row { margin-top: 1px; }
+.board-saved-row__choose {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 8px;
+  border-radius: 9px;
+  padding: 6px 8px;
+  text-align: start;
+  transition: background-color 0.1s var(--ease-out);
+}
+.board-saved-row__choose:hover { background-color: rgb(var(--surface-hover-rgb)); }
+.board-saved-row__choose:focus-visible { outline: 2px solid rgb(var(--border-focus-rgb)); outline-offset: -2px; background-color: rgb(var(--surface-hover-rgb)); }
+/* The query the board asks now: a check before its name, and a wash of the accent. */
+.board-saved-row[data-current] .board-saved-row__choose { background-color: rgb(var(--accent-primary-rgb) / 0.09); }
+.board-saved-row[data-current] .board-saved-row__choose:hover { background-color: rgb(var(--accent-primary-rgb) / 0.14); }
+.board-saved-row__check { display: grid; width: 16px; height: 16px; flex-shrink: 0; place-items: center; color: rgb(var(--accent-primary-rgb)); }
+.board-saved-row__bin { margin-inline-end: 2px; opacity: 0.5; }
+.board-saved-row:hover .board-saved-row__bin,
+.board-saved-row__bin:focus-visible { opacity: 1; }
+.board-saved-row__bin:hover:not(:disabled) { background-color: rgb(var(--state-error-fg-rgb) / 0.1); color: rgb(var(--state-error-fg-rgb)); }
+@media (hover: none) { .board-saved-row__bin { opacity: 1; } }
+/* The question before a query is deleted takes the row's place. */
+.board-saved-row[data-confirming] {
+  gap: 6px;
+  background-color: rgb(var(--state-error-fg-rgb) / 0.07);
+  padding-inline: 2px 6px;
+}
+.board-saved-row__delete { border-color: rgb(var(--state-error-fg-rgb) / 0.45); color: rgb(var(--state-error-fg-rgb)); }
+.board-saved-row__delete:hover:not(:disabled) { border-color: rgb(var(--state-error-fg-rgb) / 0.7); background-color: rgb(var(--state-error-fg-rgb) / 0.1); }
+.board-saved-panel__foot {
+  border-top: 1px solid rgb(var(--border-subtle-rgb));
+  border-end-start-radius: 13px;
+  border-end-end-radius: 13px;
+  background-color: rgb(var(--surface-sunken-rgb) / 0.55);
+}
+.dark .board-saved-panel__foot { background-color: rgb(var(--surface-sunken-rgb) / 0.4); }
+/* The JQL that is about to be saved, as it will be kept. */
+.board-saved-panel__jql {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  border-radius: 7px;
+  background-color: rgb(var(--text-primary-rgb) / 0.05);
+  padding: 5px 8px;
+  font-family: var(--ide-font-code, ui-monospace, monospace);
+  font-size: 11px;
+  line-height: 1.5;
+  color: rgb(var(--text-secondary-rgb));
+}
+
+/* ---------- The sprint: what the board's own issues belong to, on one line under the bar ---------- */
+
+.board-sprint { min-height: 24px; padding-inline: 2px; }
+.board-sprint__mark {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 6px;
+  background-color: rgb(var(--accent-primary-rgb) / 0.12);
+  color: rgb(var(--accent-primary-rgb));
+}
+/* Several active sprints: the name is the picker. */
+.board-sprint__pick {
+  max-width: min(320px, 100%);
+  margin-inline: -6px -2px;
+  border-radius: 7px;
+  padding: 2px 4px 2px 6px;
+  transition: background-color 0.12s var(--ease-out);
+}
+.board-sprint__pick:hover:not(:disabled),
+.board-sprint__pick[aria-expanded='true'] { background-color: rgb(var(--surface-hover-rgb)); }
+.board-sprint__pick:focus-visible { outline: 2px solid rgb(var(--border-focus-rgb)); outline-offset: 1px; }
+.board-sprint__fact {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: rgb(var(--text-tertiary-rgb));
+}
+.board-sprint__when { display: inline-block; color: rgb(var(--text-secondary-rgb)); }
+/* "in 4 days" starts a line here, in whatever language the words came. */
+.board-sprint__when::first-letter { text-transform: uppercase; }
+/* How much of the sprint's time has gone. */
+.board-sprint__time {
+  display: block;
+  width: 44px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background-color: rgb(var(--text-primary-rgb) / 0.1);
+}
+.board-sprint__time > span {
+  display: block;
+  width: calc(var(--elapsed, 0) * 100%);
+  height: 100%;
+  border-radius: inherit;
+  background-color: rgb(var(--accent-primary-rgb) / 0.8);
+}
+/* Past its end and still active: the words say so, and the bar is full in the colour of a warning. */
+[data-sprint-over] .board-sprint__when { color: rgb(var(--state-warning-fg-rgb)); }
+[data-sprint-over] .board-sprint__time > span { background-color: rgb(var(--state-warning-fg-rgb) / 0.85); }
+
+/* ---------- The well: one sunk surface, a lane per column ---------- */
+
+.board-well {
+  position: relative;
+  border: 1px solid rgb(var(--border-subtle-rgb));
+  border-radius: 14px;
+  background-color: rgb(var(--surface-sunken-rgb) / 0.75);
+  box-shadow: inset 0 1px 2px rgb(var(--text-primary-rgb) / 0.05);
+}
+.dark .board-well {
+  border-color: rgb(var(--border-default-rgb) / 0.7);
+  background-color: rgb(var(--surface-sunken-rgb) / 0.6);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.45);
+}
+.board-well__note {
+  position: absolute;
+  inset-inline: 0;
+  top: 38%;
+  pointer-events: none;
+  text-align: center;
+  color: rgb(var(--text-secondary-rgb));
+}
+
+.board-column {
+  position: relative;
+  transition: background-color 0.15s var(--ease-out);
+}
+.board-column + .board-column { border-inline-start: 1px solid rgb(var(--border-subtle-rgb)); }
+.dark .board-column + .board-column { border-inline-start-color: rgb(var(--border-default-rgb) / 0.55); }
+/* A lane's name stays where it is while its cards scroll under it. */
+.board-column__head {
+  position: relative;
+  z-index: 1;
+  box-shadow: inset 0 -1px 0 rgb(var(--border-subtle-rgb));
+  transition: box-shadow 0.15s var(--ease-out);
+}
+.dark .board-column__head { box-shadow: inset 0 -1px 0 rgb(var(--border-default-rgb) / 0.55); }
+
+/* What a lane's issues have in common, by shape as well as colour: not started is an empty
+   ring, in progress a half, done a whole. */
+.board-column__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1.5px rgb(var(--text-tertiary-rgb) / 0.8);
+}
+.board-column__dot[data-category='indeterminate'] {
+  background-image: conic-gradient(rgb(var(--state-info-fg-rgb)) 0 50%, transparent 0);
+  box-shadow: inset 0 0 0 1.5px rgb(var(--state-info-fg-rgb));
+}
+.board-column__dot[data-category='done'] {
+  background-color: rgb(var(--state-success-fg-rgb));
+  box-shadow: inset 0 0 0 1.5px rgb(var(--state-success-fg-rgb));
+}
+.board-column__count {
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--text-tertiary-rgb));
+}
+/* A list with nothing in it, where the page has words for that. */
+.board-column__empty {
+  border: 1px dashed rgb(var(--border-default-rgb));
+  border-radius: 10px;
+  color: rgb(var(--text-secondary-rgb) / 0.8);
+}
+
+/* While a card is in the hand: a lane that can take it is a shade lighter, and the one under
+   the pointer takes the accent and opens a slot at its top. */
+.board-column[data-drop='open'] { background-color: rgb(var(--accent-primary-rgb) / 0.03); }
+.board-column[data-drop='over'] { background-color: rgb(var(--accent-primary-rgb) / 0.08); }
+.board-column[data-drop='over'] .board-column__head { box-shadow: inset 0 -2px 0 rgb(var(--accent-primary-rgb) / 0.85); }
+
+/* ---------- The slot: where a card goes ---------- */
+
+.board-slot {
+  height: 58px;
+  border: 1px dashed rgb(var(--text-tertiary-rgb) / 0.35);
+  border-radius: 10px;
+  transition: border-color 0.15s var(--ease-out), background-color 0.15s var(--ease-out);
+}
+.board-column[data-drop='open'] .board-slot { border-color: rgb(var(--accent-primary-rgb) / 0.5); }
+.board-column[data-drop='over'] .board-slot,
+.board-slot[data-slot='drop'] {
+  border-color: rgb(var(--accent-primary-rgb) / 0.85);
+  background-color: rgb(var(--accent-primary-rgb) / 0.1);
+}
+.board-slot[data-slot='drop'] { animation: board-slot-in 0.16s var(--ease-out); }
+/* An empty lane says what its slot is for. */
+.board-slot[data-slot='empty'] { display: grid; place-items: center; }
+.board-slot__words {
+  padding-inline: 10px;
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+  color: rgb(var(--text-tertiary-rgb));
+  transition: color 0.15s var(--ease-out);
+}
+.board-column:is([data-drop='open'], [data-drop='over']) .board-slot__words { color: rgb(var(--accent-primary-rgb)); }
+/* What is true of a lane the board does not have, said at its top. */
+.board-lane-note {
+  padding: 2px 4px 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: rgb(var(--text-tertiary-rgb));
+}
+@keyframes board-slot-in { from { opacity: 0; scale: 0.97; } }
+
+/* ---------- An issue's card ---------- */
+
+.board-card {
+  position: relative;
+  border: 1px solid rgb(var(--border-subtle-rgb));
+  border-radius: 10px;
+  background-color: rgb(var(--surface-raised-rgb));
+  cursor: grab;
+  transition: translate 0.2s var(--ease-out), box-shadow 0.25s var(--ease-out), border-color 0.15s var(--ease-out), opacity 0.15s var(--ease-out);
+}
+.dark .board-card { border-color: rgb(var(--border-default-rgb) / 0.8); }
+.board-card:active { cursor: grabbing; }
+.board-card[aria-busy='true'] { cursor: default; opacity: 0.6; translate: 0 0; }
+/* The card in the hand leaves its slot behind. */
+.board-card[data-dragging] {
+  border-style: dashed;
+  border-color: rgb(var(--text-tertiary-rgb) / 0.45);
+  background-color: transparent;
+  box-shadow: none;
+  translate: 0 0;
+}
+.board-card[data-dragging] > * { opacity: 0.3; }
+
+.board-card__key {
+  font-family: var(--ide-font-code, ui-monospace, monospace);
+  font-size: 0.8462rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  color: rgb(var(--text-secondary-rgb));
+}
+.board-card__summary {
+  display: block;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.003em;
+  color: rgb(var(--text-primary-rgb));
+}
+.board-card__open { border-radius: 6px; }
+.board-card__open:focus-visible { outline: 2px solid rgb(var(--border-focus-rgb)); outline-offset: 3px; }
+.board-card__move { opacity: 0; }
+.board-card:hover .board-card__move,
+.board-card__move:focus-visible,
+.board-card__move[aria-expanded='true'] { opacity: 1; }
+@media (hover: none) { .board-card__move { opacity: 1; } }
+/* Work that was started from the issue: its branch and pull request, docked under the card. */
+.board-card__work {
+  border-top: 1px solid rgb(var(--border-subtle-rgb));
+  border-end-start-radius: 9px;
+  border-end-end-radius: 9px;
+  background-color: rgb(var(--surface-sunken-rgb) / 0.55);
+  color: rgb(var(--text-secondary-rgb));
+}
+.dark .board-card__work { border-top-color: rgb(var(--border-default-rgb) / 0.6); background-color: rgb(var(--surface-sunken-rgb) / 0.45); }
+.board-card__work .board-branch { background-color: transparent; padding: 0; }
+
+/* What kind of issue it is: a tile of the type's colour with the type's glyph. */
+.board-type { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; flex-shrink: 0; }
+.board-type svg { width: 13px; height: 13px; }
+.board-type[data-size='lg'] { width: 24px; height: 24px; border-radius: 7px; }
+.board-type[data-size='lg'] svg { width: 15px; height: 15px; }
+
+/* ---------- What is on its way: shapes of what will arrive, and a light crossing them ---------- */
+
+.board-skel {
+  display: block;
+  border-radius: 5px;
+  background-color: rgb(var(--text-primary-rgb) / 0.07);
+  /* One band of light for the whole page, not one per shape: the picture is fixed to the window. */
+  background-image: linear-gradient(100deg, transparent 42%, rgb(var(--text-primary-rgb) / 0.08) 50%, transparent 58%);
+  background-size: 200vw 100%;
+  background-attachment: fixed;
+  animation: board-sheen 1.7s linear infinite;
+}
+[dir='rtl'] .board-skel { animation-direction: reverse; }
+@keyframes board-sheen { from { background-position: -130vw 0; } to { background-position: 30vw 0; } }
+.board-skel-card {
+  border: 1px solid rgb(var(--border-subtle-rgb));
+  border-radius: 10px;
+  background-color: rgb(var(--surface-raised-rgb) / 0.6);
+}
+.dark .board-skel-card { border-color: rgb(var(--border-default-rgb) / 0.6); }
+/* A pull request's row to come: the row's own corners, not yet raised. */
+.board-skel-row {
+  border: 1px solid rgb(var(--border-subtle-rgb));
+  border-radius: 12px;
+  background-color: rgb(var(--surface-raised-rgb) / 0.6);
+}
+.dark .board-skel-row { border-color: rgb(var(--border-default-rgb) / 0.6); }
+
+/* ---------- Worklogs that wait: the amber lamp of an approval along the start edge ---------- */
+
+.board-waiting {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgb(var(--border-default-rgb));
+  border-radius: 12px;
+  background-color: rgb(var(--surface-raised-rgb));
+  box-shadow: var(--shadow-sm), var(--edge-light);
+  font-variant-numeric: tabular-nums;
+}
+.board-waiting::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background-color: rgb(var(--state-pending-fg-rgb) / 0.8);
+}
+.board-waiting li + li { border-top: 1px solid rgb(var(--border-subtle-rgb)); }
+
+/* ---------- Dialogs: a head, a body that scrolls, and a foot where the actions are ---------- */
+
+.board-dialog {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgb(var(--border-default-rgb));
+  border-radius: 16px;
+  background-color: rgb(var(--surface-raised-rgb));
+  box-shadow: var(--shadow-lg), var(--edge-light);
+}
+.board-dialog__head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px 20px 14px;
+  box-shadow: inset 0 -1px 0 rgb(var(--border-subtle-rgb));
+}
+.board-dialog__title {
+  overflow-wrap: anywhere;
+  font-size: 1.2308rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+  color: rgb(var(--text-primary-rgb));
+}
+.board-dialog__body { min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 16px 20px 18px; }
+.board-dialog__foot {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid rgb(var(--border-subtle-rgb));
+  background-color: rgb(var(--surface-sunken-rgb) / 0.55);
+}
+.dark .board-dialog__foot { background-color: rgb(var(--surface-sunken-rgb) / 0.4); }
+.board-section__title { font-size: 0.8462rem; font-weight: 600; color: rgb(var(--text-secondary-rgb)); }
+.board-prose { max-width: 72ch; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 1rem; line-height: 1.55; color: rgb(var(--text-primary-rgb)); }
+/* A strip that says something about the form: a branch that was not pushed, a pull request that exists. */
+.board-note {
+  border: 1px solid rgb(var(--border-default-rgb));
+  border-radius: 10px;
+  background-color: rgb(var(--surface-sunken-rgb) / 0.5);
+  color: rgb(var(--text-secondary-rgb));
+}
+.board-note[data-tone] {
+  border-color: rgb(var(--tone-rgb) / 0.35);
+  background-color: rgb(var(--tone-rgb) / 0.08);
+  color: rgb(var(--tone-rgb));
+}
+/* The folder, branch and pull request an issue's work is in: a name for each, then the thing. */
+.board-work {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 7px 16px;
+  border: 1px solid rgb(var(--border-subtle-rgb));
+  border-radius: 10px;
+  background-color: rgb(var(--surface-sunken-rgb) / 0.55);
+}
+.board-work > div { display: contents; }
+.board-work dt { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: rgb(var(--text-tertiary-rgb)); }
+.board-work dd { min-width: 0; font-size: 11px; line-height: 18px; color: rgb(var(--text-secondary-rgb)); }
+.board-comment + .board-comment { border-top: 1px solid rgb(var(--border-subtle-rgb)); }
 
 /* ---------- The diff ---------- */
 
-.board-diff-file { border: 1px solid rgb(var(--border-subtle-rgb)); border-radius: 12px; box-shadow: var(--shadow-sm); }
+.board-diff-file {
+  overflow: clip;
+  border: 1px solid rgb(var(--border-default-rgb));
+  border-radius: 12px;
+  background-color: rgb(var(--surface-raised-rgb));
+  box-shadow: var(--shadow-sm);
+}
 /* A file's name stays under the pull request's tabs while its lines scroll by. */
-.board-diff-file > button { position: sticky; top: var(--board-tabs-height, 0px); z-index: 1; border-start-start-radius: 11px; border-start-end-radius: 11px; }
-.board-diff-file > button[aria-expanded='false'] { border-radius: 11px; }
+.board-diff-file > button {
+  position: sticky;
+  top: var(--board-tabs-height, 0px);
+  z-index: 1;
+  background-color: rgb(var(--surface-raised-rgb));
+  box-shadow: inset 0 -1px 0 rgb(var(--border-subtle-rgb));
+  transition: background-color 0.12s var(--ease-out);
+}
+/* Nothing of the file shows between the tabs and the name stuck under them. */
+.board-diff-file > button::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 100%;
+  height: 8px;
+  background-color: rgb(var(--surface-raised-rgb));
+}
+.board-diff-file > button:hover { background-color: rgb(var(--surface-hover-rgb)); }
+.board-diff-file > button:focus-visible { outline: 2px solid rgb(var(--border-focus-rgb)); outline-offset: -2px; }
+.board-diff-file > button[aria-expanded='false'] { box-shadow: none; }
+.board-diff-file__dir { color: rgb(var(--text-tertiary-rgb)); }
+.board-diff-count { font-variant-numeric: tabular-nums; }
+.board-diff-add { color: rgb(var(--state-success-fg-rgb)); }
+.board-diff-remove { color: rgb(var(--state-error-fg-rgb)); }
+
+.board-hunk + .board-hunk { border-top: 1px solid rgb(var(--border-subtle-rgb)); }
+/* Where a hunk starts: said once, quietly, in the gutter's own colour. */
+.board-hunk__head {
+  background-color: rgb(var(--text-primary-rgb) / 0.03);
+  padding-block: 3px;
+  padding-inline-start: calc(var(--board-gutter) + 12px);
+  color: rgb(var(--text-tertiary-rgb));
+}
+.board-diff {
+  --board-gutter: 110px;
+  font-family: var(--ide-font-code, ui-monospace, monospace);
+  font-size: 0.9231rem;
+  line-height: 1.6;
+}
+.board-line {
+  --line-rgb: var(--text-primary-rgb);
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  /* The gutter is one strip down the file: every line paints its own piece of it. A line of code
+     runs left to right in every language (`dir="ltr"` on the line), so the strip is on the left. */
+  background-image: linear-gradient(to right, rgb(var(--text-primary-rgb) / 0.035) var(--board-gutter), transparent var(--board-gutter));
+}
+.board-line[data-line='ADDED'] { --line-rgb: var(--state-success-fg-rgb); }
+.board-line[data-line='REMOVED'] { --line-rgb: var(--state-error-fg-rgb); }
+.board-line:is([data-line='ADDED'], [data-line='REMOVED']) {
+  background-image: linear-gradient(to right, rgb(var(--line-rgb) / 0.13) var(--board-gutter), rgb(var(--line-rgb) / 0.06) var(--board-gutter));
+}
+/* Added and removed are told apart by more than a wash: a bar at the line's start, and its sign. */
+.board-line:is([data-line='ADDED'], [data-line='REMOVED'])::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 3px;
+  background-color: rgb(var(--line-rgb) / 0.85);
+}
+.board-line__num {
+  width: 44px;
+  flex-shrink: 0;
+  padding-inline: 4px 8px;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--text-tertiary-rgb) / 0.85);
+  user-select: none;
+}
+.board-line__mark { width: 14px; flex-shrink: 0; margin-inline-start: 4px; text-align: center; font-weight: 600; color: rgb(var(--line-rgb) / 0.9); user-select: none; }
+.board-line[data-line='CONTEXT'] .board-line__mark { color: transparent; }
+.board-line__text { min-width: 0; flex: 1 1 0; padding-inline-end: 12px; white-space: pre-wrap; word-break: break-all; color: rgb(var(--text-primary-rgb)); }
+/* The comment button lives at the gutter's edge and comes out for the line under the pointer. */
+.board-line__comment {
+  display: grid;
+  width: 22px;
+  flex-shrink: 0;
+  place-items: center;
+  align-self: flex-start;
+  height: 1.6em;
+  opacity: 0;
+}
+.board-line__comment > span {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border-radius: 5px;
+  background-image: var(--brand-gradient);
+  color: rgb(var(--accent-primary-fg-rgb));
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+  transition: scale 0.12s var(--ease-out);
+}
+.board-line__comment:focus-visible { opacity: 1; outline: none; }
+.board-line__comment:focus-visible > span { outline: 2px solid rgb(var(--border-focus-rgb)); outline-offset: 1px; }
+.board-line__comment[aria-expanded='true'] { opacity: 1; }
+.board-line__comment:active > span { scale: 0.92; }
+@media (hover: hover) and (pointer: fine) {
+  .board-line:hover { box-shadow: inset 0 0 0 100px rgb(var(--text-primary-rgb) / 0.045); }
+  .board-line:hover .board-line__num { color: rgb(var(--text-secondary-rgb)); }
+  .board-line:hover .board-line__comment { opacity: 1; }
+  .board-line__comment:hover > span { scale: 1.1; }
+}
+/* No pointer to come near: the button is always there, in outline. */
+@media (hover: none) {
+  .board-line__comment { opacity: 0.55; }
+  .board-line__comment > span { background-image: none; box-shadow: none; color: rgb(var(--text-secondary-rgb)); }
+}
+/* The box a line's comment is typed in, opened under its line. */
+.board-line-comment {
+  border-block: 1px solid rgb(var(--border-default-rgb));
+  background-color: rgb(var(--surface-sunken-rgb) / 0.6);
+  padding: 10px 12px 10px calc(var(--board-gutter) + 12px);
+  font-family: var(--ide-font-ui, inherit);
+}
+@container (max-width: 560px) {
+  .board-diff { --board-gutter: 88px; }
+  .board-line__num { width: 33px; padding-inline: 2px 5px; }
+}
+
 .board-pr-tabs { position: sticky; top: 0; z-index: 2; background-color: rgb(var(--surface-raised-rgb)); }
 /* The same hairline as the top bar's: brightest in the middle, gone at both ends. */
 .board-pr-tabs::after {
@@ -353,8 +1104,6 @@
 .board-verdict { transition: background-color 0.12s var(--ease-out), border-color 0.12s var(--ease-out), color 0.12s var(--ease-out); }
 .board-verdict[data-verdict='APPROVED']:hover:not(:disabled) { border-color: rgb(var(--state-success-fg-rgb) / 0.6); background-color: rgb(var(--state-success-fg-rgb) / 0.1); color: rgb(var(--state-success-fg-rgb)); }
 .board-verdict[data-verdict='NEEDS_WORK']:hover:not(:disabled) { border-color: rgb(var(--state-warning-fg-rgb) / 0.6); background-color: rgb(var(--state-warning-fg-rgb) / 0.1); color: rgb(var(--state-warning-fg-rgb)); }
-.board-diff-add { color: rgb(var(--state-success-fg-rgb)); }
-.board-diff-remove { color: rgb(var(--state-error-fg-rgb)); }
 
 /* ---------- Review drafts: the severity is the bar at the draft's start ---------- */
 
@@ -384,6 +1133,18 @@
   .board-orbit::before { animation: none; background: var(--brand-gradient); }
   .board-agent__status[data-working] { background-image: none; color: rgb(var(--text-secondary-rgb)); animation: none; }
   .board-gate[data-lit] .board-gate__deck { animation: none; }
+  .board-skel { animation: none; background-image: none; }
+  .board-slot[data-slot='drop'] { animation: none; }
+  .board-seg::before,
+  .board-seg [role='radio'],
+  .board-saved,
+  .board-saved__chevron,
+  .board-saved-row__choose,
+  .board-sprint__pick,
+  .board-slot__words { transition: none; }
 }
+.low-resource .board-seg::before,
+.low-resource .board-saved__chevron { transition: none; }
 .low-resource .board-orbit::before { animation: none; background: var(--brand-gradient); }
 .low-resource .board-agent__status[data-working] { background-image: none; color: rgb(var(--text-secondary-rgb)); animation: none; }
+.low-resource .board-skel { animation: none; background-image: none; }

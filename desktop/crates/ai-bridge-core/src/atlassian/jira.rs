@@ -6,9 +6,16 @@
 //! * its transitions: `GET /rest/api/2/issue/{key}/transitions?expand=transitions.fields`
 //! * a transition: `POST /rest/api/2/issue/{key}/transitions`
 //! * boards: `GET /rest/agile/1.0/board`, a board's columns: `.../board/{id}/configuration`
+//! * a board's active sprints: `GET /rest/agile/1.0/board/{id}/sprint?state=active`
+//! * a sprint's issues on a board: `GET /rest/agile/1.0/board/{id}/sprint/{sprintId}/issue`
+//! * a board's issues: `GET /rest/agile/1.0/board/{id}/issue`
+//!
+//! The two issue requests take the search's `startAt` and `maxResults` and, only when the user
+//! saved a question, `jql`, which narrows them. Like the search they name no `fields`, so each
+//! issue comes with every navigable field and a card reads the same whichever request found it.
 
 use super::client::{self, query_value};
-use super::Server;
+use super::{BoardView, IssueSource, Server};
 use serde_json::{json, Value};
 
 /// The board's question when the user has not written one: their open issues, the newest
@@ -108,6 +115,133 @@ pub async fn board_configuration(server: &Server, board_id: u64) -> Result<Value
     )
     .await?
     .body)
+}
+
+/// The active sprints of a board as Jira lists them, or `None` for a board that has no sprints:
+/// Jira answers 400 ("The board does not support sprints") for a Kanban board. Every other
+/// failure is the request's error.
+pub async fn active_sprints(server: &Server, board_id: u64) -> Result<Option<Value>, String> {
+    let path = format!("/rest/agile/1.0/board/{board_id}/sprint?state=active");
+    match client::get(server, &path).await {
+        Ok(reply) => Ok(Some(reply.body)),
+        Err(error) if is_bad_request(server, &error) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Whether an error of the client is a 400. The client gives its failures in words only, and its
+/// sentence for a status it has no advice for starts with the status, so that start is read here.
+/// A test goes through the client, so a change of its words fails that test.
+fn is_bad_request(server: &Server, error: &str) -> bool {
+    error.starts_with(&format!("{} answered 400.", server.product.name()))
+}
+
+/// `startAt`, `maxResults` and the user's own question, when there is one, for a request for a
+/// board's issues. The default question is the search's and is never sent here.
+fn issue_page(jql: Option<&str>, start_at: u64) -> String {
+    let mut query = format!("startAt={start_at}&maxResults={PAGE}");
+    if let Some(jql) = jql.map(str::trim).filter(|jql| !jql.is_empty()) {
+        query.push_str(&format!("&jql={}", query_value(jql)));
+    }
+    query
+}
+
+/// One page of the issues of one sprint as a board shows them, narrowed by `jql` when given. The
+/// answer has the search's shape (`startAt`, `maxResults`, `total`, `issues`).
+pub async fn sprint_issues(
+    server: &Server,
+    board_id: u64,
+    sprint_id: u64,
+    jql: Option<&str>,
+    start_at: u64,
+) -> Result<Value, String> {
+    let path = format!(
+        "/rest/agile/1.0/board/{board_id}/sprint/{sprint_id}/issue?{}",
+        issue_page(jql, start_at)
+    );
+    Ok(client::get(server, &path).await?.body)
+}
+
+/// One page of a board's own issues, narrowed by `jql` when given, in the search's shape.
+pub async fn board_issues(
+    server: &Server,
+    board_id: u64,
+    jql: Option<&str>,
+    start_at: u64,
+) -> Result<Value, String> {
+    let path = format!(
+        "/rest/agile/1.0/board/{board_id}/issue?{}",
+        issue_page(jql, start_at)
+    );
+    Ok(client::get(server, &path).await?.body)
+}
+
+/// One page of the board's issues, from where the user chose: `{ jql, search, source, sprint,
+/// sprints }`.
+///
+/// * The search (`source: "query"`): the saved question or the default, across Jira.
+/// * The chosen board with an active sprint (`source: "sprint"`): the issues of the picked sprint
+///   when it is still active, else of the first. `sprint` is that sprint and `sprints` every
+///   active one, each as Jira gave it.
+/// * The chosen board without sprints or without an active one (`source: "board"`): the board's
+///   own issues.
+///
+/// For a board `jql` is the saved question or null, and only a saved one is sent.
+pub async fn issues(server: &Server, board: &BoardView, start_at: u64) -> Result<Value, String> {
+    let board_id = match (board.source, board.board_id) {
+        (IssueSource::Board, Some(board_id)) => board_id,
+        _ => {
+            let jql = jql_or_default(board.jql.as_deref())?;
+            let search = search(server, &jql, start_at).await?;
+            return Ok(json!({
+                "jql": jql,
+                "search": search,
+                "source": "query",
+                "sprint": null,
+                "sprints": [],
+            }));
+        }
+    };
+    // The saved question is checked as the search checks it; the default is never put in its place.
+    let jql = board
+        .jql
+        .as_deref()
+        .map(|jql| jql_or_default(Some(jql)))
+        .transpose()?;
+    let jql = jql.as_deref();
+    let sprints = active_sprints(server, board_id)
+        .await?
+        .and_then(|page| page["values"].as_array().cloned())
+        .unwrap_or_default();
+    // A sprint id goes into a path only as a number, so a sprint without one cannot be asked.
+    let id_of = |sprint: &Value| sprint["id"].as_u64();
+    let picked = sprints
+        .iter()
+        .find(|sprint| board.sprint_id.is_some() && id_of(sprint) == board.sprint_id)
+        .or_else(|| sprints.iter().find(|sprint| id_of(sprint).is_some()))
+        .and_then(|sprint| Some((id_of(sprint)?, sprint)));
+    match picked {
+        Some((sprint_id, sprint)) => {
+            let search = sprint_issues(server, board_id, sprint_id, jql, start_at).await?;
+            Ok(json!({
+                "jql": jql,
+                "search": search,
+                "source": "sprint",
+                "sprint": sprint,
+                "sprints": sprints,
+            }))
+        }
+        None => {
+            let search = board_issues(server, board_id, jql, start_at).await?;
+            Ok(json!({
+                "jql": jql,
+                "search": search,
+                "source": "board",
+                "sprint": null,
+                "sprints": [],
+            }))
+        }
+    }
 }
 
 /// The most of a description or a criteria field a chat is started with.

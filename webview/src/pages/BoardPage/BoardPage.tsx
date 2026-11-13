@@ -18,7 +18,7 @@ export function BoardPage() {
   const bitbucket = useAtlassianConnections().data?.bitbucket;
 
   return (
-    <div className="flex h-full flex-col bg-surface-base">
+    <div className="board-page flex h-full flex-col bg-surface-base">
       <BoardHeader tab={tab} onTab={setTab} />
       <div className="flex min-h-0 flex-1 flex-col">
         {tab === 'issues'

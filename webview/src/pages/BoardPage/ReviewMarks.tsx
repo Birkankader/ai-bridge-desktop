@@ -25,14 +25,15 @@ function colourOf(name: string) {
 
 /**
  * A person as their initials on a tile of their own colour. Bitbucket's and Jira's pictures need
- * the token, so the page never asks for them. The name is the tile's title and its label.
+ * the token, so the page never asks for them. The name is the tile's title and its label, or
+ * `label` when the caller can say who the person is here ("Assignee: Jane Doe").
  */
-export function Avatar({ name, status, size = 22 }: { name: string; status?: BitbucketParticipant['status']; size?: number }) {
+export function Avatar({ name, status, size = 22, label = name }: { name: string; status?: BitbucketParticipant['status']; size?: number; label?: string }) {
   return (
     <span
       role="img"
-      aria-label={name}
-      title={name}
+      aria-label={label}
+      title={label}
       data-status={status}
       className={`board-avatar ${IDENTITY_TILE_CLASS[colourOf(name)]}`}
       style={{ width: size, height: size, fontSize: Math.round(size * 0.42) }}
@@ -118,23 +119,27 @@ export function useReviewerName(view: BitbucketReviewView | null | undefined): s
 /**
  * Who reviews this pull request and what they are doing now: the agent's mark (circled by the
  * travelling arc while it reads), its name, and one line of status. The name is always drawn:
- * the mark is never the only signal.
+ * the mark is never the only signal. `status` replaces the line when the caller knows more (how
+ * long a finished review took).
  */
-export function AgentPresence({ view, language, size = 'md' }: { view: BitbucketReviewView | null | undefined; language: string; size?: 'sm' | 'md' }) {
+export function AgentPresence({ view, language, size = 'md', status: said }: {
+  view: BitbucketReviewView | null | undefined; language: string; size?: 'sm' | 'md'; status?: string | null;
+}) {
   const { t } = useTranslation('board');
   const name = useReviewerName(view);
   const agent = view?.state === 'reviewing' || view?.state === 'queued' ? view.agent ?? view.review?.agent ?? null : view?.review?.agent ?? view?.agent ?? null;
   const working = view?.state === 'reviewing';
   const waiting = view?.state === 'queued';
-  const status = working
-    ? t(view?.source === 'agent' ? 'ready.agent.readingBranch' : 'ready.agent.readingDiff')
+  const status = said || (working
+    // With the steps known, the step line beside it says what the review is at; this says only that it works.
+    ? t(view?.stage ? 'ready.agent.working' : view?.source === 'agent' ? 'ready.agent.readingBranch' : 'ready.agent.readingDiff')
     : waiting
       ? t('ready.agent.queued')
       : view?.state === 'failed'
         ? t('ready.agent.failed')
         : view?.review?.reviewedAt
           ? t('ready.agent.reviewed', { when: ago(view.review.reviewedAt, language) })
-          : t('ready.agent.idle');
+          : t('ready.agent.idle'));
   return (
     <span className="inline-flex min-w-0 items-center gap-2.5" data-agent-presence={view?.state ?? 'none'}>
       {/* An agent's tile is square (a team's is round), so the arc follows its corners. */}

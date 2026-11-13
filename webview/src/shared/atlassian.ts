@@ -11,12 +11,34 @@ export interface AtlassianServer {
   hasToken: boolean;
 }
 
+/**
+ * Where the board's issues come from. `query`: what the JQL finds. `board`: the chosen board's
+ * own issues: its active sprint's when it has one, else every issue of the board.
+ */
+export type JiraIssueSource = 'query' | 'board';
+
+/** A JQL the user saved under a name, to come back to. */
+export interface JiraSavedQuery {
+  id: string;
+  name: string;
+  jql: string;
+}
+
 /** The Jira entry carries the board's saved view too. */
 export interface AtlassianJiraServer extends AtlassianServer {
-  /** The board's own JQL; null means the default (my open issues). */
+  /**
+   * The board's own JQL. In the `query` source null means the default (my open issues); in the
+   * `board` source it narrows the board's issues and null means no narrowing.
+   */
   jql: string | null;
   /** The Jira Software board whose columns the board uses; null groups by status category. */
   boardId: number | null;
+  /** Where the issues come from. `board` only while a board is chosen; left out means `query`. */
+  issueSource?: JiraIssueSource;
+  /** The sprint the user picked among the board's active sprints; null means the first one. */
+  sprintId?: number | null;
+  /** The saved queries, in the order they were saved. */
+  queries?: JiraSavedQuery[];
 }
 
 /** The Bitbucket entry carries the user's choice about reviews the app starts by itself. */
@@ -144,9 +166,40 @@ export interface JiraWorkView {
   notice?: string | null;
 }
 
-/** GET_JIRA_ISSUES: the JQL that ran (the saved one or the default), Jira's answer, and the started work. */
+/**
+ * A sprint of a Jira Software board, as `/rest/agile/1.0/board/{id}/sprint` answers it. Only the
+ * fields the board reads are typed; every other field is still there.
+ */
+export interface JiraSprint {
+  id?: number;
+  name?: string;
+  /** `active`, `future` or `closed`. */
+  state?: string;
+  /** ISO date-times, as Jira wrote them. */
+  startDate?: string;
+  endDate?: string;
+  /** What the team set out to do in the sprint, in the words they typed. */
+  goal?: string;
+  [field: string]: unknown;
+}
+
+/** GET_JIRA_ISSUES: the JQL that ran, where the issues came from, Jira's answer, and the started work. */
 export interface JiraIssuesAnswer {
-  jql: string;
+  /**
+   * In the `query` source the JQL that ran (the saved one or the default). In the other two the
+   * saved JQL that narrows the board's issues, or null when none is saved.
+   */
+  jql: string | null;
+  /**
+   * Where these issues came from. `query`: the JQL's search. `sprint`: an active sprint of the
+   * chosen board. `board`: the board's own issues, because it has no active sprint (a Kanban
+   * board, or between sprints). Left out by a core that only searches: read it as `query`.
+   */
+  source?: 'query' | 'sprint' | 'board';
+  /** The sprint the issues are of, as Jira gave it; null in the other two sources. */
+  sprint?: JiraSprint | null;
+  /** Every active sprint of the board, as Jira gave them. Usually one. */
+  sprints?: JiraSprint[];
   search: JiraSearch;
   work?: JiraWorkView;
 }
@@ -402,10 +455,29 @@ export interface BitbucketReviewRecord {
   /** Bitbucket's merge check as it answered when the review ended. */
   merge?: BitbucketMergeCheck | null;
   reviewedAt?: string;
+  /** How long the review took, from its start to its saving, in milliseconds. */
+  durationMs?: number;
   projectKey?: string;
   slug?: string;
   id?: number;
   title?: string;
+}
+
+/**
+ * What a running review is doing now. `pullRequest`: reading the pull request from Bitbucket.
+ * `diff`: reading its diff. `fetch` and `checkout`: only when the agent reads the branch in a
+ * checkout (`source: 'agent'`): fetching the branch, making the checkout. `model`: the model is
+ * working on the diff (`source: 'model'`), or the agent is reading the branch (`source: 'agent'`).
+ * `drafts`: checking the comments against the diff. `merge`: asking Bitbucket whether it can be
+ * merged.
+ */
+export type BitbucketReviewStage = 'pullRequest' | 'diff' | 'fetch' | 'checkout' | 'model' | 'drafts' | 'merge';
+
+/** The size of a pull request's diff, as the review counted it. */
+export interface BitbucketReviewDiffStats {
+  files: number;
+  added: number;
+  removed: number;
 }
 
 /** REVIEW_BITBUCKET_PULL_REQUEST's answer: the saved review. */
@@ -424,6 +496,21 @@ export interface BitbucketReviewView {
   source?: 'agent' | 'model';
   agent?: string | null;
   since?: string;
+  /** While reviewing: the step the review is at. An older core names none. */
+  stage?: BitbucketReviewStage;
+  /** While reviewing: the ISO time the current step began. */
+  stageSince?: string;
+  /** While reviewing: the size of the diff, once it was read. */
+  diffStats?: BitbucketReviewDiffStats;
+  /**
+   * While reviewing, at the step `model` of a diff review: the characters of the model's reply
+   * received so far. Only a provider that streams reports it, so it may never appear.
+   */
+  received?: number;
+  /** While queued: the ISO time it joined the line. */
+  queuedAt?: string;
+  /** While queued: its place in the line; 1 is the next to start. */
+  position?: number;
   /** Why the last try failed. */
   error?: string;
 }
@@ -431,4 +518,6 @@ export interface BitbucketReviewView {
 export interface BitbucketReviewsAnswer {
   reviews: Record<string, BitbucketReviewView>;
   autoReview: boolean;
+  /** How many reviews run at the same time. An older core does not say. */
+  atOnce?: number;
 }

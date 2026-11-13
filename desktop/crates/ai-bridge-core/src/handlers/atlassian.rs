@@ -80,7 +80,7 @@ fn number(request: &Envelope, key: &str, default: u64) -> Result<u64, String> {
     }
 }
 
-/// Save the board's question and board.
+/// Save the board's question, its board, where its issues come from and the sprint picked.
 pub(super) async fn update_board_view(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = match request
         .payload
@@ -94,17 +94,39 @@ pub(super) async fn update_board_view(ctx: Ctx, request: Envelope) -> HandlerRes
     Ok(())
 }
 
-/// One page of the board's issues, searched with the saved question.
+/// Save a question under a name (`name`, `jql`).
+pub(super) async fn create_query(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = (|| {
+        let name = request.payload_str("name").ok_or("name must be a string")?;
+        let jql = request.payload_str("jql").ok_or("jql must be a string")?;
+        ctx.services.atlassian.create_query(name, jql)
+    })();
+    answer(&ctx, &request, result);
+    Ok(())
+}
+
+/// Forget one saved query (`id`). One that is not there is not an error.
+pub(super) async fn delete_query(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = (|| {
+        let id = request
+            .payload_non_empty_str("id")
+            .ok_or("id is required")?;
+        ctx.services.atlassian.delete_query(id)
+    })();
+    answer(&ctx, &request, result);
+    Ok(())
+}
+
+/// One page of the board's issues: the saved question searched, or the chosen board's own.
 pub(super) async fn get_issues(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = async {
         let start_at = number(&request, "startAt", 0)?;
         let server = ctx.services.atlassian.server(Product::Jira)?;
         let board = ctx.services.atlassian.board()?;
-        let jql = jira::jql_or_default(board.jql.as_deref())?;
-        let search = jira::search(&server, &jql, start_at).await?;
+        let mut issues = jira::issues(&server, &board, start_at).await?;
         // What the user started from an issue rides beside Jira's answer, never inside it.
-        let work = ctx.services.atlassian_work.view();
-        Ok(json!({"jql":jql,"search":search,"work":work}))
+        issues["work"] = ctx.services.atlassian_work.view();
+        Ok(issues)
     }
     .await;
     answer(&ctx, &request, result);
@@ -236,6 +258,10 @@ mod tests {
     use crate::protocol::{Envelope, MessageType};
     use crate::testing::{envelope, TestRig};
     use serde_json::{json, Value};
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
 
     async fn request(rig: &TestRig, kind: MessageType, payload: Value) -> Envelope {
         let before = rig.sink.sent_to("main").len();
@@ -392,6 +418,213 @@ mod tests {
         assert_eq!(missing.kind, "ERROR");
         let paged = request(&rig, MessageType::GET_JIRA_ISSUES, json!({"startAt":"ten"})).await;
         assert_eq!(paged.kind, "ERROR");
+    }
+
+    /// A loopback server that answers each path with its JSON (404 for any other) and keeps the
+    /// paths it was asked, in order.
+    async fn serve(answers: Vec<(&str, Value)>) -> (String, Arc<Mutex<Vec<String>>>) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let answers: HashMap<String, String> = answers
+            .into_iter()
+            .map(|(path, body)| (path.to_owned(), body.to_string()))
+            .collect();
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let seen = asked.clone();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let mut bytes = Vec::new();
+                let mut buffer = [0; 4096];
+                while !bytes.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let n = socket.read(&mut buffer).await.unwrap_or(0);
+                    if n == 0 {
+                        break;
+                    }
+                    bytes.extend_from_slice(&buffer[..n]);
+                }
+                let head = String::from_utf8_lossy(&bytes).into_owned();
+                let path = head.split_whitespace().nth(1).unwrap_or("").to_owned();
+                seen.lock().unwrap().push(path.clone());
+                let (status, body) = match answers.get(&path) {
+                    Some(body) => (200, body.as_str()),
+                    None => (404, "{}"),
+                };
+                let _ = socket
+                    .write_all(
+                        format!(
+                            "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                            body.len()
+                        )
+                        .as_bytes(),
+                    )
+                    .await;
+            }
+        });
+        (base, asked)
+    }
+
+    #[tokio::test]
+    async fn the_issues_of_the_chosen_board_are_its_active_sprints() {
+        let sprints =
+            json!({"values":[{"id":31,"state":"active","name":"Sprint 12","goal":"kept"}]});
+        let issues = json!({"startAt":0,"maxResults":50,"total":1,"issues":[{"key":"PRJ-1","fields":{"summary":"S"}}]});
+        let (base, asked) = serve(vec![
+            (
+                "/rest/agile/1.0/board/7/sprint?state=active",
+                sprints.clone(),
+            ),
+            (
+                "/rest/agile/1.0/board/7/sprint/31/issue?startAt=0&maxResults=50",
+                issues.clone(),
+            ),
+        ])
+        .await;
+        let rig = TestRig::new();
+        request(
+            &rig,
+            MessageType::UPDATE_ATLASSIAN_CONNECTION,
+            json!({"product":"jira","url":base}),
+        )
+        .await;
+        request(
+            &rig,
+            MessageType::SET_ATLASSIAN_TOKEN,
+            json!({"product":"jira","token":"tok-1"}),
+        )
+        .await;
+        let refused = request(
+            &rig,
+            MessageType::UPDATE_JIRA_BOARD_VIEW,
+            json!({"issueSource":"board"}),
+        )
+        .await;
+        assert_eq!(refused.kind, "ERROR");
+        let words = refused.payload.unwrap()["error"].to_string();
+        assert!(words.contains("Choose a board first"), "{words}");
+        let saved = request(
+            &rig,
+            MessageType::UPDATE_JIRA_BOARD_VIEW,
+            json!({"boardId":7,"issueSource":"board","sprintId":30}),
+        )
+        .await;
+        let payload = saved.payload.unwrap();
+        assert_eq!(payload["jira"]["issueSource"], "board");
+        assert_eq!(payload["jira"]["sprintId"], 30);
+        assert_eq!(payload["jira"]["queries"], json!([]));
+
+        let answer = request(&rig, MessageType::GET_JIRA_ISSUES, json!({})).await;
+        assert_eq!(answer.kind, "ACK");
+        let payload = answer.payload.unwrap();
+        assert_eq!(payload["source"], "sprint");
+        assert_eq!(payload["sprint"], sprints["values"][0]);
+        assert_eq!(payload["sprints"], sprints["values"]);
+        assert_eq!(payload["search"], issues);
+        assert_eq!(payload["jql"], Value::Null);
+        assert!(payload["work"].is_object(), "{payload}");
+        assert_eq!(
+            *asked.lock().unwrap(),
+            [
+                "/rest/agile/1.0/board/7/sprint?state=active",
+                "/rest/agile/1.0/board/7/sprint/31/issue?startAt=0&maxResults=50",
+            ]
+        );
+
+        // Another board forgets the sprint; no board forgets the source too.
+        let moved = request(
+            &rig,
+            MessageType::UPDATE_JIRA_BOARD_VIEW,
+            json!({"boardId":8}),
+        )
+        .await;
+        assert_eq!(moved.payload.unwrap()["jira"]["sprintId"], Value::Null);
+        let cleared = request(
+            &rig,
+            MessageType::UPDATE_JIRA_BOARD_VIEW,
+            json!({"boardId":null}),
+        )
+        .await;
+        let payload = cleared.payload.unwrap();
+        assert_eq!(payload["jira"]["issueSource"], "query");
+        assert_eq!(payload["jira"]["boardId"], Value::Null);
+    }
+
+    #[tokio::test]
+    async fn a_query_is_saved_and_deleted_and_each_answer_is_the_view() {
+        let rig = TestRig::new();
+        let refused = request(
+            &rig,
+            MessageType::CREATE_JIRA_QUERY,
+            json!({"name":"Mine","jql":"project = X"}),
+        )
+        .await;
+        assert_eq!(refused.kind, "ERROR", "no Jira address yet");
+        request(
+            &rig,
+            MessageType::UPDATE_ATLASSIAN_CONNECTION,
+            json!({"product":"jira","url":"https://jira.example.com"}),
+        )
+        .await;
+        let saved = request(
+            &rig,
+            MessageType::CREATE_JIRA_QUERY,
+            json!({"name":" Mine ","jql":"project = X"}),
+        )
+        .await;
+        assert_eq!(saved.kind, "ACK");
+        let payload = saved.payload.unwrap();
+        assert_eq!(payload["jira"]["url"], "https://jira.example.com");
+        let id = payload["jira"]["queries"][0]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert_eq!(
+            payload["jira"]["queries"],
+            json!([{"id":id,"name":"Mine","jql":"project = X"}])
+        );
+        let replaced = request(
+            &rig,
+            MessageType::CREATE_JIRA_QUERY,
+            json!({"name":"mine","jql":"project = Y"}),
+        )
+        .await;
+        assert_eq!(
+            replaced.payload.unwrap()["jira"]["queries"],
+            json!([{"id":id,"name":"Mine","jql":"project = Y"}])
+        );
+        for bad in [
+            json!({"jql":"project = X"}),
+            json!({"name":"No question"}),
+            json!({"name":"","jql":"project = X"}),
+            json!({"name":"Empty","jql":" "}),
+            json!({"name":7,"jql":"project = X"}),
+        ] {
+            let refused = request(&rig, MessageType::CREATE_JIRA_QUERY, bad.clone()).await;
+            assert_eq!(refused.kind, "ERROR", "{bad}");
+        }
+        let read = request(&rig, MessageType::GET_ATLASSIAN_CONNECTIONS, json!({})).await;
+        assert_eq!(
+            read.payload.unwrap()["jira"]["queries"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        let missing = request(&rig, MessageType::DELETE_JIRA_QUERY, json!({"id":"gone"})).await;
+        assert_eq!(
+            missing.kind, "ACK",
+            "an id that is not there is not an error"
+        );
+        assert_eq!(
+            missing.payload.unwrap()["jira"]["queries"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        let deleted = request(&rig, MessageType::DELETE_JIRA_QUERY, json!({"id":id})).await;
+        assert_eq!(deleted.payload.unwrap()["jira"]["queries"], json!([]));
+        let refused = request(&rig, MessageType::DELETE_JIRA_QUERY, json!({})).await;
+        assert_eq!(refused.kind, "ERROR");
     }
 
     #[test]

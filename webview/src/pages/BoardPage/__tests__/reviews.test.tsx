@@ -22,6 +22,8 @@ vi.mock('@/hooks/useProjectsList', () => ({
 }));
 const toasts = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 vi.mock('react-hot-toast', () => ({ default: toasts }));
+const openUrl = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock('@/adapters', async importOriginal => ({ ...(await importOriginal<object>()), getAdapter: () => ({ openUrl }) }));
 
 import { PullRequestsTab } from '../PullRequestsTab';
 import { resetReviews } from '../reviewDrafts';
@@ -36,7 +38,14 @@ const pullRequest: BitbucketPullRequest = {
   toRef: { id: 'refs/heads/main', displayId: 'main', repository: { slug: 'app', project: { key: 'PRJ' } } },
   author: { user: { name: 'jdoe', displayName: 'Jane Doe' } },
   reviewers: [{ user: { name: 'asmith', displayName: 'Ann Smith' }, status: 'APPROVED' }],
+  links: { self: [{ href: 'https://bitbucket.example.com/projects/PRJ/repos/app/pull-requests/7' }] },
 };
+/** The same pull request under another number, for a list with several. */
+const numbered = (id: number): BitbucketPullRequest => ({ ...pullRequest, id, title: `PRJ-${id}: Another change` });
+const reviewingAt = (id: number, patch: Partial<BitbucketReviewView> = {}): BitbucketReviewView => ({
+  key: `PRJ/app/${id}`, state: 'reviewing', review: null, source: 'model', agent: 'code-reviewer',
+  since: new Date().toISOString(), stage: 'diff', stageSince: new Date().toISOString(), ...patch,
+});
 const diff: BitbucketDiff = { diffs: [{
   source: { toString: 'src/a.rs' }, destination: { toString: 'src/a.rs' },
   hunks: [{ sourceLine: 1, sourceSpan: 1, destinationLine: 1, destinationSpan: 1, segments: [{ type: 'ADDED', lines: [{ source: 1, destination: 1, line: 'new();' }] }] }],
@@ -55,15 +64,32 @@ const done: BitbucketReviewView = {
   },
 };
 
-function answers(state: { reviews?: Record<string, BitbucketReviewView>; autoReview?: boolean; merge?: unknown }, extra: (type: string, payload?: Record<string, unknown>) => unknown = () => undefined) {
+interface State {
+  reviews?: Record<string, BitbucketReviewView>;
+  autoReview?: boolean;
+  /** How many reviews the core runs at once; an older core does not say. */
+  atOnce?: number;
+  merge?: unknown;
+  mergeError?: string | null;
+  /** The pull requests waiting for the user's review; the one above when left out. */
+  pullRequests?: BitbucketPullRequest[];
+}
+
+function answers(state: State, extra: (type: string, payload?: Record<string, unknown>) => unknown = () => undefined) {
   send.mockImplementation(async (type: string, payload?: Record<string, unknown>) => {
     switch (type) {
       case MessageType.GET_BITBUCKET_PULL_REQUESTS:
-        return { pullRequests: { values: payload?.role === 'REVIEWER' ? [pullRequest] : [] } };
-      case MessageType.GET_BITBUCKET_REVIEWS: return { reviews: state.reviews ?? {}, autoReview: state.autoReview ?? true };
+        return { pullRequests: { values: payload?.role === 'REVIEWER' ? state.pullRequests ?? [pullRequest] : [] } };
+      case MessageType.GET_BITBUCKET_REVIEWS:
+        return { reviews: state.reviews ?? {}, autoReview: state.autoReview ?? true, ...(state.atOnce === undefined ? {} : { atOnce: state.atOnce }) };
       case MessageType.QUEUE_BITBUCKET_REVIEWS: return { status: 'ok', autoReview: true, queued: ['PRJ/app/7'] };
       case MessageType.GET_BITBUCKET_PULL_REQUEST:
-        return { pullRequest, diff, activities: { values: [] }, merge: state.merge ?? { canMerge: true, conflicted: false, vetoes: [] }, mergeError: null, review: state.reviews?.['PRJ/app/7'] };
+        return {
+          pullRequest, diff, activities: { values: [] },
+          merge: state.merge === undefined ? { canMerge: true, conflicted: false, vetoes: [] } : state.merge,
+          mergeError: state.mergeError ?? null,
+          review: state.reviews?.['PRJ/app/7'],
+        };
       default: {
         const answer = extra(type, payload);
         if (answer === undefined) throw new Error(`unexpected ${type}`);
@@ -82,6 +108,7 @@ beforeEach(() => {
   send.mockReset();
   listeners.clear();
   toasts.error.mockReset();
+  openUrl.mockClear();
   resetReviews();
 });
 afterEach(cleanup);
@@ -186,5 +213,248 @@ describe('a pull request with a saved review', () => {
       projectKey: 'PRJ', slug: 'app', id: 7, text: 'rename this', anchor: undefined, draftId: 1,
     }));
     await waitFor(() => expect(screen.getAllByText('Posted')).toHaveLength(2));
+  }, 10_000);
+});
+
+const openPullRequest = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+  return screen.findByRole('region', { name: 'Merge readiness' });
+};
+
+/** The core's first answer about the reviews has arrived (the page hands the list over right after it), so a push is not overwritten by it. */
+const listIsKnown = () => waitFor(() => expect(send.mock.calls.some(call => call[0] === MessageType.QUEUE_BITBUCKET_REVIEWS)).toBe(true));
+
+describe('a review that visibly works', () => {
+  it('says its place in line, follows the steps with a clock, then says when it was made and how long it took', async () => {
+    answers({});
+    renderTab();
+    const row = await screen.findByRole('button', { name: /PRJ-1: Reset a password/ });
+    expect(row.getAttribute('data-review-state')).toBe('none');
+    await listIsKnown();
+
+    push({ key: 'PRJ/app/7', state: 'queued', review: null, queuedAt: new Date().toISOString(), position: 2 });
+    expect(await within(row).findByText('Place in line: 2. It starts by itself.')).toBeTruthy();
+    push({ key: 'PRJ/app/7', state: 'queued', review: null, position: 1 });
+    expect(await within(row).findByText('Next in line. It starts by itself.')).toBeTruthy();
+
+    push(reviewingAt(7));
+    expect(await within(row).findByText('Reading the diff')).toBeTruthy();
+    expect(row.getAttribute('data-review-state')).toBe('reviewing');
+    const steps = () => Array.from(row.querySelectorAll('.board-progress__dot')).map(dot => dot.getAttribute('data-step'));
+    expect(steps()).toEqual(['done', 'now', 'next', 'next', 'next']);
+    expect(within(row).getByText('Step 2 of 5')).toBeTruthy();
+    expect(row.querySelector('[data-clock="total"]')?.textContent).toMatch(/^0:0\d$/);
+
+    const diffStats = { files: 12, added: 340, removed: 120 };
+    push(reviewingAt(7, { stage: 'model', diffStats }));
+    expect(await within(row).findByText('The model is reading the diff (files: 12, +340 −120)')).toBeTruthy();
+    expect(steps()).toEqual(['done', 'done', 'now', 'next', 'next']);
+    push(reviewingAt(7, { stage: 'model', diffStats, received: 1240 }));
+    expect(await within(row).findByText('The model is writing its reply. Characters received: 1,240')).toBeTruthy();
+
+    // The same line turns into the result: no step is left behind.
+    push({ ...done, review: { ...done.review!, durationMs: 38_000 } });
+    expect(await within(row).findByText(/^Reviewed .+, in 38 sec$/)).toBeTruthy();
+    expect(row.querySelector('.board-progress__dot')).toBeNull();
+    expect(row.getAttribute('data-review-state')).toBe('done');
+  });
+
+  it('shows the running review in the panel and on the Review drafts tab, with what such a review usually takes', async () => {
+    const took = (id: number, durationMs: number): BitbucketReviewView => ({ ...done, key: `PRJ/app/${id}`, review: { ...done.review!, durationMs } });
+    answers({ reviews: {
+      'PRJ/app/1': took(1, 30_000), 'PRJ/app/2': took(2, 41_000), 'PRJ/app/3': took(3, 90_000),
+      'PRJ/app/7': reviewingAt(7, { stage: 'model', diffStats: { files: 3, added: 10, removed: 2 } }),
+    } });
+    renderTab();
+    const panel = await openPullRequest();
+    expect(within(panel).getByRole('heading', { name: 'Being reviewed' })).toBeTruthy();
+    const progress = within(panel).getByRole('group', { name: 'Review progress' });
+    expect(within(progress).getAllByRole('listitem').map(step => `${step.getAttribute('data-stage')}:${step.getAttribute('data-step')}`))
+      .toEqual(['pullRequest:done', 'diff:done', 'model:now', 'drafts:next', 'merge:next']);
+    expect(within(progress).getByText('Model').closest('li')?.getAttribute('aria-current')).toBe('step');
+    expect(within(progress).getByText('The model is reading the diff (files: 3, +10 −2)')).toBeTruthy();
+    expect(progress.querySelector('[data-clock="step"]')?.textContent).toMatch(/^0:0\d$/);
+    // The middle of 30, 41 and 90 seconds, said roundly.
+    expect(within(progress).getByText('A review like this usually takes about 40 sec.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Review drafts' }));
+    const card = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[data-review-running="reviewing"]');
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    expect(within(card).getByRole('group', { name: 'Review progress' })).toBeTruthy();
+    // Beside the steps, the agent's own line says only that it works.
+    expect(within(card).getByText('Reviewing now')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Reviewing...' })).toBeDisabled();
+
+    // Its last step, then the result takes the step line's place.
+    push(reviewingAt(7, { stage: 'merge' }));
+    expect(await within(card).findByText('Asking Bitbucket whether it can be merged')).toBeTruthy();
+    push({ ...done, review: { ...done.review!, durationMs: 38_000 } });
+    await waitFor(() => expect(within(panel).queryByRole('group', { name: 'Review progress' })).toBeNull());
+    expect(within(panel).getByText(/^Reviewed .+, in 38 sec$/)).toBeTruthy();
+    expect(document.querySelector('[data-review-running]')).toBeNull();
+    expect(document.querySelector('[data-reviewed]')?.textContent).toMatch(/^Reviewed .+, in 38 sec\.$/);
+  }, 10_000);
+
+  it('says nothing about the usual time while fewer than three reviews are known, and draws no steps for a core that names none', async () => {
+    answers({ reviews: {
+      'PRJ/app/1': { ...done, key: 'PRJ/app/1', review: { ...done.review!, durationMs: 30_000 } },
+      'PRJ/app/7': { key: 'PRJ/app/7', state: 'reviewing', review: null, source: 'model', agent: 'code-reviewer', since: new Date().toISOString() },
+    } });
+    renderTab();
+    const panel = await openPullRequest();
+    const progress = within(panel).getByRole('group', { name: 'Review progress' });
+    expect(within(progress).queryAllByRole('listitem')).toHaveLength(0);
+    // What it does is said once, by the agent's own line; the step line keeps the clock.
+    expect(within(panel).getAllByText('Reading the diff')).toHaveLength(1);
+    expect(within(progress).queryByText('Reading the diff')).toBeNull();
+    expect(progress.querySelector('[data-clock="total"]')?.textContent).toMatch(/^Running for 0:0\d\.$/);
+    expect(progress.querySelector('[data-usual]')).toBeNull();
+  }, 10_000);
+});
+
+describe('the crew in the lane', () => {
+  it('shows one agent for each pull request that is being read, how many wait, and opens the one that is clicked', async () => {
+    answers({ atOnce: 3, pullRequests: [pullRequest, numbered(8), numbered(9), numbered(10)] });
+    renderTab();
+    await screen.findByRole('button', { name: /PRJ-1: Reset a password/ });
+    const lane = screen.getByRole('region', { name: 'Automatic review' });
+    // Nothing runs: the lane is the calm strip, with no crew.
+    expect(within(lane).queryByRole('group', { name: 'Agents at work' })).toBeNull();
+    await listIsKnown();
+
+    push(reviewingAt(7, { stage: 'model' }));
+    push(reviewingAt(8));
+    push(reviewingAt(9, { stage: 'pullRequest' }));
+    push({ key: 'PRJ/app/10', state: 'queued', review: null, position: 1 });
+    const crew = await within(lane).findByRole('group', { name: 'Agents at work' });
+    await waitFor(() => expect(Array.from(crew.querySelectorAll('[data-crew-unit]')).map(unit => unit.getAttribute('data-crew-unit'))).toEqual(['7', '8', '9']));
+    expect(within(crew).getByRole('button', { name: 'Open pull request #7. code-reviewer: The model is reading the diff' })).toBeTruthy();
+    expect(within(crew).getByRole('button', { name: 'Open pull request #9. code-reviewer: Reading the pull request from Bitbucket' })).toBeTruthy();
+    expect(crew.querySelectorAll('.board-crew__clock')).toHaveLength(3);
+    expect(crew.querySelectorAll('.board-orbit')).toHaveLength(3);
+    await waitFor(() => expect(within(crew).getByText('In line: 1')).toBeTruthy());
+    // How many work at once came with the first answer and outlives the pushes.
+    expect(within(lane).getByText('Agents at work: 3. In line: 1. At most 3 work at the same time.')).toBeTruthy();
+    expect(lane.getAttribute('data-review-lane')).toBe('reading');
+
+    fireEvent.click(within(crew).getByRole('button', { name: 'Open pull request #8. code-reviewer: Reading the diff' }));
+    expect(await screen.findByRole('dialog', { name: 'Pull request #8' })).toBeTruthy();
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.GET_BITBUCKET_PULL_REQUEST, { projectKey: 'PRJ', slug: 'app', id: 8 }));
+  }, 10_000);
+});
+
+describe('gates that open', () => {
+  it('opens the gate that blocks by itself with each veto in Bitbucket\'s words, and one gate at a time after that', async () => {
+    answers({ reviews: { 'PRJ/app/7': done }, merge: { canMerge: false, conflicted: false, vetoes: [
+      { summaryMessage: 'Requires 2 approvals', detailedMessage: 'You need 2 approvals before this pull request can be merged.' },
+      { detailedMessage: 'The build has not finished.' },
+    ] } });
+    renderTab();
+    const panel = await openPullRequest();
+    const gate = (name: RegExp) => within(panel).getByRole('button', { name });
+    expect(gate(/^Merge checks/).getAttribute('aria-expanded')).toBe('true');
+    expect(gate(/^Conflicts/).getAttribute('aria-expanded')).toBe('false');
+    const checks = within(panel).getByRole('region', { name: 'Merge checks: details' });
+    expect(gate(/^Merge checks/).getAttribute('aria-controls')).toBe(checks.id);
+    expect(checks.querySelectorAll('[data-veto]')).toHaveLength(2);
+    expect(within(checks).getByText('Requires 2 approvals')).toBeTruthy();
+    expect(within(checks).getByText('You need 2 approvals before this pull request can be merged.')).toBeTruthy();
+    expect(within(checks).getByText('The build has not finished.')).toBeTruthy();
+    fireEvent.click(within(checks).getByRole('button', { name: 'Open in Bitbucket' }));
+    expect(openUrl).toHaveBeenCalledWith('https://bitbucket.example.com/projects/PRJ/repos/app/pull-requests/7');
+
+    fireEvent.click(gate(/^Reviewers/));
+    expect(gate(/^Merge checks/).getAttribute('aria-expanded')).toBe('false');
+    expect(within(panel).queryByRole('region', { name: 'Merge checks: details' })).toBeNull();
+    const reviewers = within(panel).getByRole('region', { name: 'Reviewers: details' });
+    expect(within(reviewers).getByText('Ann Smith')).toBeTruthy();
+    expect(within(reviewers).getByText('approved')).toBeTruthy();
+
+    fireEvent.click(gate(/^Agent review/));
+    const agent = within(panel).getByRole('region', { name: 'Agent review: details' });
+    expect(within(agent).getByText('Score: 91 of 100')).toBeTruthy();
+    expect(Array.from(agent.querySelectorAll('[data-count]')).map(chip => chip.textContent)).toEqual(['Bugs: 0', 'Risks: 0', 'Small things: 1']);
+    // The summary is on the screen once: here now, and on the Review drafts tab once that is open.
+    expect(screen.getAllByText('Small and safe.')).toHaveLength(1);
+    expect(within(agent).getByText('Small and safe.')).toBeTruthy();
+    fireEvent.click(within(agent).getByRole('button', { name: 'Open the review drafts' }));
+    expect((await screen.findByRole('tab', { name: 'Review drafts (2)' })).getAttribute('aria-selected')).toBe('true');
+    await waitFor(() => expect(screen.getAllByText('Small and safe.')).toHaveLength(1));
+    expect(within(panel).queryByText('Small and safe.')).toBeNull();
+
+    // The open gate closes with a second click.
+    fireEvent.click(gate(/^Agent review/));
+    expect(within(panel).queryByRole('region', { name: /details$/ })).toBeNull();
+  }, 10_000);
+
+  it('opens the conflicts gate with what it means, and keeps every gate closed when nothing stands in the way', async () => {
+    answers({ reviews: { 'PRJ/app/7': done }, merge: { canMerge: false, conflicted: true, vetoes: [] } });
+    const first = renderTab();
+    let panel = await openPullRequest();
+    const conflicts = within(panel).getByRole('region', { name: 'Conflicts: details' });
+    expect(within(conflicts).getByText(/Bring the target into the branch/)).toBeTruthy();
+    expect(within(conflicts).getByRole('button', { name: 'Open in Bitbucket' })).toBeTruthy();
+    first.unmount();
+
+    answers({ reviews: { 'PRJ/app/7': done } });
+    renderTab();
+    panel = await openPullRequest();
+    expect(within(panel).getAllByRole('button', { name: /Details$/ }).map(each => each.getAttribute('aria-expanded'))).toEqual(['false', 'false', 'false', 'false']);
+    expect(within(panel).queryByRole('region', { name: /details$/ })).toBeNull();
+  }, 10_000);
+
+  it('says so when Bitbucket refuses without naming a check', async () => {
+    answers({ reviews: { 'PRJ/app/7': done }, merge: { canMerge: false, conflicted: false } });
+    renderTab();
+    const panel = await openPullRequest();
+    const checks = within(panel).getByRole('region', { name: 'Merge checks: details' });
+    expect(within(checks).getByText('Bitbucket refuses this merge and names no check. Its page for the pull request may say why.')).toBeTruthy();
+    expect(checks.querySelector('[data-veto]')).toBeNull();
+  }, 10_000);
+
+  it('shows what came back when Bitbucket gave no answer, once', async () => {
+    answers({ reviews: { 'PRJ/app/7': done }, merge: null, mergeError: 'HTTP 503 from Bitbucket' });
+    renderTab();
+    const panel = await openPullRequest();
+    // A gate that only waits stays closed; the words are under the crossing.
+    expect(within(panel).queryByRole('region', { name: /details$/ })).toBeNull();
+    expect(within(panel).getByText('Bitbucket did not say whether this can be merged: HTTP 503 from Bitbucket')).toBeTruthy();
+    fireEvent.click(within(panel).getByRole('button', { name: /^Merge checks/ }));
+    const checks = within(panel).getByRole('region', { name: 'Merge checks: details' });
+    expect(within(checks).getByText('HTTP 503 from Bitbucket')).toBeTruthy();
+    expect(within(panel).getAllByText(/HTTP 503 from Bitbucket/)).toHaveLength(1);
+  }, 10_000);
+});
+
+describe('a review that failed', () => {
+  it('says why in the row, in the panel and on the Review drafts tab, with what to do', async () => {
+    const failed: BitbucketReviewView = { key: 'PRJ/app/7', state: 'failed', review: null, error: 'The gateway answered 502' };
+    answers({ reviews: { 'PRJ/app/7': failed } });
+    renderTab();
+    const row = await screen.findByRole('button', { name: /PRJ-1: Reset a password/ });
+    expect(await within(row).findByText('The review failed: The gateway answered 502')).toBeTruthy();
+    expect(within(row).getByText('Open the pull request to review it again.')).toBeTruthy();
+
+    fireEvent.click(row);
+    const panel = await screen.findByRole('region', { name: 'Merge readiness' });
+    expect(within(panel).getByText('Why the review failed: The gateway answered 502')).toBeTruthy();
+    // Opened, the agent's own detail carries the words and the line under the headline gives way.
+    fireEvent.click(within(panel).getByRole('button', { name: /^Agent review/ }));
+    const agent = within(panel).getByRole('region', { name: 'Agent review: details' });
+    expect(agent.querySelector('[data-detail-failure]')?.textContent).toBe('Why the review failed: The gateway answered 502');
+    expect(within(panel).getAllByText('Why the review failed: The gateway answered 502')).toHaveLength(1);
+
+    fireEvent.click(within(agent).getByRole('button', { name: 'Open the review drafts' }));
+    const again = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[data-review-failed]');
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    expect(within(again).getByText('Why the review failed: The gateway answered 502')).toBeTruthy();
+    expect(within(again).getByText('Start it again with the button above.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Review with the agent' })).toBeEnabled();
   }, 10_000);
 });

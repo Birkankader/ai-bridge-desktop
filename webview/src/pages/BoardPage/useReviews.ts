@@ -42,6 +42,8 @@ export function useReviews(enabled: boolean) {
       const view = message.payload as BitbucketReviewView | undefined;
       if (!view?.key) return;
       client.setQueryData<BitbucketReviewsAnswer>(REVIEWS_QUERY_KEY, previous => ({
+        // What the answer said beside the reviews (how many run at once) stays.
+        ...previous,
         autoReview: previous?.autoReview ?? true,
         reviews: { ...(previous?.reviews ?? {}), [view.key]: view },
       }));

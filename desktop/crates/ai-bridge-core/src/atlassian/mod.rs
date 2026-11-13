@@ -9,6 +9,11 @@
 //! `~/.ai-bridge/atlassian.json` holds each server's address and, on a host with no secret store,
 //! its token (mode 0600 on Unix). On Windows the tokens are in Credential Manager under
 //! `ai-bridge/atlassian/<product>`. The file is global only: a project is never read.
+//!
+//! Its `jira` object also keeps the board's saved view: `jql` (absent means the default
+//! question), `boardId` (a Jira Software board), `issueSource` (`board` when the issues are the
+//! board's own, absent for the search), `sprintId` (the sprint picked among the board's active
+//! ones, absent for the first) and `queries` (the saved questions: `id`, `name`, `jql`).
 
 pub mod agent_tools;
 pub mod bitbucket;
@@ -92,12 +97,43 @@ pub fn server_url(raw: &str) -> Option<String> {
     Some(url.as_str().trim_end_matches('/').to_owned())
 }
 
-/// The board's saved choices. `jql: None` means [`jira::DEFAULT_JQL`].
+/// Where the board's issues come from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum IssueSource {
+    /// The saved question, searched across Jira.
+    #[default]
+    Query,
+    /// The chosen board's own issues: its active sprint's, or the board's when it has no sprint.
+    Board,
+}
+
+impl IssueSource {
+    pub fn id(self) -> &'static str {
+        match self {
+            IssueSource::Query => "query",
+            IssueSource::Board => "board",
+        }
+    }
+}
+
+/// The board's saved choices. `jql: None` means [`jira::DEFAULT_JQL`] for a search and no
+/// narrowing for a board's own issues.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BoardView {
     pub jql: Option<String>,
     pub board_id: Option<u64>,
+    /// As it will be used: `Board` only while a board is saved.
+    pub source: IssueSource,
+    /// The sprint the user picked among a board's active sprints. `None` means the first.
+    pub sprint_id: Option<u64>,
 }
+
+/// The most saved queries the file keeps.
+pub const MAX_QUERIES: usize = 50;
+/// The longest name of a saved query, in characters.
+pub const MAX_QUERY_NAME: usize = 80;
+const NO_JIRA: &str = "Add the Jira address in Settings › Integrations first.";
+const NO_BOARD: &str = "Choose a board first.";
 
 pub struct Atlassian {
     path: PathBuf,
@@ -199,6 +235,9 @@ impl Atlassian {
                 let board = Self::board_view(&file);
                 entry["jql"] = json!(board.jql);
                 entry["boardId"] = json!(board.board_id);
+                entry["issueSource"] = json!(board.source.id());
+                entry["sprintId"] = json!(board.sprint_id);
+                entry["queries"] = Value::Array(Self::queries_in(&file));
             } else {
                 entry["autoReview"] = json!(Self::auto_review_in(&file));
             }
@@ -216,43 +255,56 @@ impl Atlassian {
     /// use is left out (the default question, no board), never guessed at.
     fn board_view(file: &Value) -> BoardView {
         let jira = &file["jira"];
+        let board_id = jira["boardId"].as_u64().filter(|id| *id > 0);
+        // The source and the sprint belong to the board: without one there is nothing they name.
+        let of_board = board_id.is_some();
         BoardView {
             jql: jira["jql"]
                 .as_str()
                 .map(str::trim)
                 .filter(|jql| !jql.is_empty())
                 .map(str::to_owned),
-            board_id: jira["boardId"].as_u64().filter(|id| *id > 0),
+            board_id,
+            source: if of_board && jira["issueSource"] == IssueSource::Board.id() {
+                IssueSource::Board
+            } else {
+                IssueSource::Query
+            },
+            sprint_id: jira["sprintId"].as_u64().filter(|id| of_board && *id > 0),
         }
     }
 
-    /// What the board asks now: the saved question or the default, and the saved board.
+    /// What the board asks now: the saved question or the default, the saved board, and whether
+    /// the issues are the board's own.
     pub fn board(&self) -> Result<BoardView, String> {
         Ok(Self::board_view(&self.read()?))
     }
 
-    /// Save the board's question (`jql`: a string, or null for the default) and its board
-    /// (`boardId`: a number, or null for none). Either may be left out; the other stays.
+    /// Save the board's question (`jql`: a string, or null for the default), its board
+    /// (`boardId`: a number, or null for none), where its issues come from (`issueSource`:
+    /// `query` or `board`) and the sprint picked on the board (`sprintId`: a number, or null for
+    /// the first active one). Any may be left out; what is left out stays, except that another
+    /// board forgets the sprint and no board forgets the sprint and the source.
     pub fn update_board(&self, changes: &Value) -> Result<Value, String> {
         let _guard = lock(&self.gate);
         let changes = changes
             .as_object()
             .ok_or("The board settings must be an object.")?;
         let mut body = self.writable();
-        if !body["jira"].is_object() {
-            return Err("Add the Jira address in Settings › Integrations first.".into());
-        }
+        let Some(jira) = body["jira"].as_object_mut() else {
+            return Err(NO_JIRA.into());
+        };
         if let Some(value) = changes.get("jql") {
             match value {
                 Value::Null => {
-                    body["jira"].as_object_mut().unwrap().remove("jql");
+                    jira.remove("jql");
                 }
                 Value::String(text) if text.trim().is_empty() => {
-                    body["jira"].as_object_mut().unwrap().remove("jql");
+                    jira.remove("jql");
                 }
                 Value::String(text) => {
                     let jql = jira::jql_or_default(Some(text))?;
-                    body["jira"]["jql"] = json!(jql);
+                    jira.insert("jql".into(), json!(jql));
                 }
                 _ => return Err("jql must be a string or null.".into()),
             }
@@ -260,16 +312,153 @@ impl Atlassian {
         if let Some(value) = changes.get("boardId") {
             match value {
                 Value::Null => {
-                    body["jira"].as_object_mut().unwrap().remove("boardId");
+                    jira.remove("boardId");
+                    jira.remove("issueSource");
+                    jira.remove("sprintId");
                 }
                 value => {
                     let id = value
                         .as_u64()
                         .filter(|id| *id > 0)
                         .ok_or("boardId must be a board number or null.")?;
-                    body["jira"]["boardId"] = json!(id);
+                    // A sprint is one board's: it means nothing on another.
+                    if jira.get("boardId").and_then(Value::as_u64) != Some(id) {
+                        jira.remove("sprintId");
+                    }
+                    jira.insert("boardId".into(), json!(id));
                 }
             }
+        }
+        let has_board = jira
+            .get("boardId")
+            .and_then(Value::as_u64)
+            .is_some_and(|id| id > 0);
+        if let Some(value) = changes.get("issueSource") {
+            match value.as_str() {
+                // Absent is the search, so only the board is written.
+                Some("query") => {
+                    jira.remove("issueSource");
+                }
+                Some("board") if has_board => {
+                    jira.insert("issueSource".into(), json!(IssueSource::Board.id()));
+                }
+                Some("board") => return Err(NO_BOARD.into()),
+                _ => return Err("issueSource must be query or board.".into()),
+            }
+        }
+        if let Some(value) = changes.get("sprintId") {
+            match value {
+                Value::Null => {
+                    jira.remove("sprintId");
+                }
+                value => {
+                    let id = value
+                        .as_u64()
+                        .filter(|id| *id > 0)
+                        .ok_or("sprintId must be a sprint number or null.")?;
+                    if !has_board {
+                        return Err(NO_BOARD.into());
+                    }
+                    jira.insert("sprintId".into(), json!(id));
+                }
+            }
+        }
+        self.write(&body)?;
+        Ok(self.view())
+    }
+
+    /// The saved queries as the file keeps them, in the order they were saved. An entry this
+    /// version cannot use (no id, name or JQL) is left out of the list and stays in the file.
+    fn queries_in(file: &Value) -> Vec<Value> {
+        file["jira"]["queries"]
+            .as_array()
+            .map(|queries| {
+                queries
+                    .iter()
+                    .filter(|query| Self::is_query(query))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn is_query(query: &Value) -> bool {
+        ["id", "name", "jql"]
+            .into_iter()
+            .all(|key| query[key].as_str().is_some_and(|text| !text.is_empty()))
+    }
+
+    /// Save a question under a name. A name that exists (compared without case) gets the new
+    /// JQL and keeps its id and its place; a new name goes to the end.
+    pub fn create_query(&self, name: &str, jql: &str) -> Result<Value, String> {
+        let _guard = lock(&self.gate);
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("Give the query a name.".into());
+        }
+        if name.chars().count() > MAX_QUERY_NAME {
+            return Err(format!(
+                "The name of a query is at most {MAX_QUERY_NAME} characters."
+            ));
+        }
+        if jql.trim().is_empty() {
+            return Err("A saved query needs a JQL.".into());
+        }
+        let jql = jira::jql_or_default(Some(jql))?;
+        let mut body = self.writable();
+        let Some(jira) = body["jira"].as_object_mut() else {
+            return Err(NO_JIRA.into());
+        };
+        let queries = jira.entry("queries").or_insert_with(|| json!([]));
+        if !queries.is_array() {
+            *queries = json!([]);
+        }
+        let queries = queries.as_array_mut().unwrap();
+        let wanted = name.to_lowercase();
+        let existing = queries.iter_mut().find(|query| {
+            Self::is_query(query)
+                && query["name"]
+                    .as_str()
+                    .is_some_and(|saved| saved.trim().to_lowercase() == wanted)
+        });
+        match existing {
+            Some(query) => query["jql"] = json!(jql),
+            None => {
+                let saved = queries.iter().filter(|query| Self::is_query(query)).count();
+                if saved >= MAX_QUERIES {
+                    return Err(format!(
+                        "At most {MAX_QUERIES} queries can be saved. Delete one first."
+                    ));
+                }
+                queries.push(json!({
+                    "id": uuid::Uuid::new_v4().to_string(),
+                    "name": name,
+                    "jql": jql,
+                }));
+            }
+        }
+        self.write(&body)?;
+        Ok(self.view())
+    }
+
+    /// Forget one saved query. An id that is not there changes nothing and is not an error, and
+    /// then nothing is written (so a file that could not be read is not replaced either).
+    pub fn delete_query(&self, id: &str) -> Result<Value, String> {
+        let _guard = lock(&self.gate);
+        let mut body = self.writable();
+        let Some(jira) = body["jira"].as_object_mut() else {
+            return Ok(self.view());
+        };
+        let Some(queries) = jira.get_mut("queries").and_then(Value::as_array_mut) else {
+            return Ok(self.view());
+        };
+        let before = queries.len();
+        queries.retain(|query| query["id"].as_str() != Some(id));
+        if queries.len() == before {
+            return Ok(self.view());
+        }
+        if queries.is_empty() {
+            jira.remove("queries");
         }
         self.write(&body)?;
         Ok(self.view())
@@ -328,7 +517,7 @@ impl Atlassian {
                 let url = server_url(url).ok_or(
                     "The address must be an http or https address with no user name, query or fragment.",
                 )?;
-                // The board's saved question and board stay with a new address.
+                // The board's saved question, board and queries stay with a new address.
                 if !body[product.id()].is_object() {
                     body[product.id()] = json!({});
                 }

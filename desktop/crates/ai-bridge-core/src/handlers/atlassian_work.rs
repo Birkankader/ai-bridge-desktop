@@ -537,6 +537,7 @@ impl ReviewCheckout {
 
 /// The built-in agent, in a process of its own, reads the pull request's branch in a checkout of
 /// its own and answers the drafts. Plan mode: it can read and search, and change nothing.
+/// `stage` is told what the review waits for next: the fetch, the checkout, then the agent.
 pub(super) async fn agent_review(
     services: &Services,
     working_dir: &str,
@@ -544,6 +545,7 @@ pub(super) async fn agent_review(
     pull_request: &Value,
     diff_text: &str,
     reviewer: Option<&str>,
+    stage: &(dyn Fn(reviews::Stage) + Sync),
 ) -> Result<String, String> {
     let program = crate::harness::launch::agent_tools_program(&Env::from_process());
     if !program.is_file() {
@@ -553,6 +555,7 @@ pub(super) async fn agent_review(
         .ok_or("Bitbucket did not name the pull request's commit.")?;
     let from = bitbucket::branch_name(pull_request["fromRef"]["id"].as_str().unwrap_or(""))
         .ok_or("Bitbucket did not name the pull request's branch.")?;
+    stage(reviews::Stage::Fetch);
     // The user's own git and credentials, as a fetch in their terminal.
     git::user_git(
         working_dir,
@@ -564,6 +567,7 @@ pub(super) async fn agent_review(
         ],
     )
     .await?;
+    stage(reviews::Stage::Checkout);
     let path = std::env::temp_dir().join(format!("ai-bridge-review-{}", uuid::Uuid::new_v4()));
     let checkout_path = path.to_string_lossy().into_owned();
     git::user_git(
@@ -581,6 +585,7 @@ pub(super) async fn agent_review(
         repository: working_dir.to_owned(),
         path: path.clone(),
     };
+    stage(reviews::Stage::Model);
     let outcome = async {
         let notes = path.join(REVIEW_NOTES_DIR);
         std::fs::create_dir_all(&notes).map_err(|error| error.to_string())?;

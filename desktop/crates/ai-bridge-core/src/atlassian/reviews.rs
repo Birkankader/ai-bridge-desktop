@@ -9,31 +9,41 @@
 //!     "score": 86, "verdict": "ready", "counts": { "bug": 0, "risk": 1, "nit": 2 },
 //!     "summary": "…", "drafts": [ { "id": 1, "text": "…", "severity": "risk", "anchor": { … } } ],
 //!     "merge": { "canMerge": true, "conflicted": false, "vetoes": [] },
-//!     "reviewedAt": "2026-11-13T09:00:00Z" } } }
+//!     "reviewedAt": "2026-11-13T09:00:00Z", "durationMs": 41250 } } }
 //! ```
 //!
 //! A review is the app's own reading of a pull request at one commit. Nothing in it is on
 //! Bitbucket: its comments are drafts until the user posts one, and a posted draft is marked, not
-//! removed. `merge` is Bitbucket's own answer to "can this be merged", as it came.
+//! removed. `merge` is Bitbucket's own answer to "can this be merged", as it came. `durationMs` is
+//! how long the review took, from its start to the save.
 //!
 //! A missing file means nothing was reviewed. A file that cannot be read means the same, and it is
 //! never rewritten until a review is saved, which first keeps the old bytes as
 //! `atlassian-reviews.json.bad`. The newest [`MAX_REVIEWS`] are kept.
+//!
+//! The reviews the app starts by itself wait in a line and start in the order they were queued, as
+//! many at once as the caller says each time one could start. There is no fixed number of places:
+//! a review holds one for as long as it is `Reviewing`, so a review that ends, fails or is dropped
+//! frees its place by leaving that state. A review the user asked for is not counted.
 
-use super::bitbucket::Repo;
+use super::bitbucket::{DiffStats, Repo};
 use crate::paths::Paths;
 use crate::settings::atomic_json::atomic_write_bytes;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
-use tokio::sync::Semaphore;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use tokio::sync::futures::Notified;
+use tokio::sync::Notify;
 
 pub const FILE_NAME: &str = "atlassian-reviews.json";
 /// Reviews kept on disk; the oldest go first.
 pub const MAX_REVIEWS: usize = 300;
-/// Automatic reviews that run at once. Each is one model request with a large diff.
-const AT_ONCE: usize = 2;
+/// How often the windows are told that more of the model's reply came. A reply streams in many
+/// small pieces, and each telling reads the saved reviews.
+const RECEIVED_EVERY: Duration = Duration::from_millis(500);
 /// A review with a `bug` comment is never scored above this, whatever number the reviewer wrote.
 const BUG_CEILING: u64 = 60;
 /// From this score up, with no `bug` comment, the reviewer's verdict is `ready`.
@@ -41,17 +51,70 @@ const READY_FROM: u64 = 80;
 /// Below this score the verdict is `blocked`.
 const BLOCKED_BELOW: u64 = 50;
 
+/// What a running review is waiting for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    /// The pull request, from Bitbucket.
+    PullRequest,
+    /// Its diff, from Bitbucket.
+    Diff,
+    /// The branch, fetched with git (a review in a checkout only).
+    Fetch,
+    /// The checkout being made (a review in a checkout only).
+    Checkout,
+    /// The model's reply to the diff, or the agent reading the branch.
+    Model,
+    /// The comments being checked against the diff.
+    Drafts,
+    /// Bitbucket's answer on whether the pull request can be merged.
+    Merge,
+}
+
+impl Stage {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::PullRequest => "pullRequest",
+            Self::Diff => "diff",
+            Self::Fetch => "fetch",
+            Self::Checkout => "checkout",
+            Self::Model => "model",
+            Self::Drafts => "drafts",
+            Self::Merge => "merge",
+        }
+    }
+}
+
+/// A review that is running.
+#[derive(Clone, Debug)]
+struct Reviewing {
+    /// `agent` (a checkout of the branch) or `model` (the diff alone).
+    source: &'static str,
+    agent: Option<String>,
+    since: String,
+    /// Started by the app itself: it holds one of the automatic reviews' places until it ends.
+    automatic: bool,
+    started: Instant,
+    stage: Stage,
+    stage_since: String,
+    /// Known from the moment the diff was read.
+    diff_stats: Option<DiffStats>,
+    /// The characters of the model's reply so far, while the stage is [`Stage::Model`] and the
+    /// provider streams.
+    received: Option<u64>,
+    /// When the windows were last told `received`.
+    told: Option<Instant>,
+}
+
 /// What is happening to one pull request's review right now.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 enum Live {
-    /// Waiting for one of the automatic reviews' places.
-    Queued,
-    /// `source` is `agent` (a checkout of the branch) or `model` (the diff alone).
-    Reviewing {
-        source: &'static str,
-        agent: Option<String>,
-        since: String,
+    /// Waiting for one of the automatic reviews' places. `seq` is its place in the order of
+    /// queueing, `at` the time it was queued.
+    Queued {
+        seq: u64,
+        at: String,
     },
+    Reviewing(Reviewing),
     /// The last try failed at this commit; an automatic review does not try that commit again.
     Failed {
         commit: Option<String>,
@@ -59,11 +122,25 @@ enum Live {
     },
 }
 
+/// What a waiting review found when its turn was looked at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Claim {
+    /// It is running now and holds a place.
+    Started,
+    /// Reviews queued before it, or the running ones, leave it no place yet.
+    Wait,
+    /// It no longer waits (the user started one themselves meanwhile), and must not run.
+    Gone,
+}
+
 pub struct Reviews {
     path: PathBuf,
     gate: Mutex<()>,
     live: Mutex<HashMap<String, Live>>,
-    slots: Arc<Semaphore>,
+    /// The number the next queued review gets.
+    next_seq: AtomicU64,
+    /// Told whenever a waiting review could have a place: one ended or left the line.
+    turn: Notify,
 }
 
 /// The file as read, and whether it was there but unreadable.
@@ -93,13 +170,21 @@ impl Reviews {
             path: path.to_owned(),
             gate: Mutex::new(()),
             live: Mutex::new(HashMap::new()),
-            slots: Arc::new(Semaphore::new(AT_ONCE)),
+            next_seq: AtomicU64::new(1),
+            turn: Notify::new(),
         }
     }
 
-    /// The places automatic reviews wait for.
-    pub fn slots(&self) -> Arc<Semaphore> {
-        Arc::clone(&self.slots)
+    /// The next time a waiting review could have a place. Ask for it before [`Reviews::claim`]
+    /// and wait on it after a [`Claim::Wait`]: a place freed between the two is then not missed.
+    pub fn turn(&self) -> Notified<'_> {
+        self.turn.notified()
+    }
+
+    /// Something the line does not see changed (how many may run at once, automatic review turned
+    /// off): the waiting reviews look again.
+    pub fn wake(&self) {
+        self.turn.notify_waiters();
     }
 
     fn read(&self) -> Read {
@@ -156,19 +241,31 @@ impl Reviews {
         self.read().reviews.remove(key)
     }
 
-    fn view_of(key: &str, stored: Option<Value>, live: Option<&Live>) -> Value {
+    fn view_of(key: &str, stored: Option<Value>, live: &HashMap<String, Live>) -> Value {
         let mut view = json!({"key": key, "review": stored});
-        match live {
-            Some(Live::Queued) => view["state"] = json!("queued"),
-            Some(Live::Reviewing {
-                source,
-                agent,
-                since,
-            }) => {
+        match live.get(key) {
+            Some(Live::Queued { seq, at }) => {
+                view["state"] = json!("queued");
+                view["queuedAt"] = json!(at);
+                view["position"] = json!(ahead_of(live, *seq) + 1);
+            }
+            Some(Live::Reviewing(reviewing)) => {
                 view["state"] = json!("reviewing");
-                view["source"] = json!(source);
-                view["agent"] = json!(agent);
-                view["since"] = json!(since);
+                view["source"] = json!(reviewing.source);
+                view["agent"] = json!(reviewing.agent);
+                view["since"] = json!(reviewing.since);
+                view["stage"] = json!(reviewing.stage.as_str());
+                view["stageSince"] = json!(reviewing.stage_since);
+                if let Some(stats) = reviewing.diff_stats {
+                    view["diffStats"] = json!({
+                        "files": stats.files,
+                        "added": stats.added,
+                        "removed": stats.removed,
+                    });
+                }
+                if let Some(received) = reviewing.received {
+                    view["received"] = json!(received);
+                }
             }
             Some(Live::Failed { error, .. }) => {
                 view["state"] = json!("failed");
@@ -188,10 +285,14 @@ impl Reviews {
 
     /// One pull request's review as a window shows it: `{ key, state, review }`, where `state` is
     /// `none`, `queued`, `reviewing`, `done` or `failed` and `review` is the saved one (the last
-    /// finished review stays while a new one runs), or null.
+    /// finished review stays while a new one runs), or null. A waiting review also says since when
+    /// it waits and its place in the line (`queuedAt`, `position`: 1 starts next); a running one
+    /// says who reviews since when (`source`, `agent`, `since`), what it waits for since when
+    /// (`stage`, `stageSince`), how large the diff is once it was read (`diffStats`) and how much
+    /// of the model's reply came so far (`received`).
     pub fn view(&self, key: &str) -> Value {
         let stored = self.stored(key);
-        Self::view_of(key, stored, lock(&self.live).get(key))
+        Self::view_of(key, stored, &lock(&self.live))
     }
 
     /// Every review the app knows of, saved or under way, by key.
@@ -206,9 +307,28 @@ impl Reviews {
         );
         keys.into_iter()
             .map(|key| {
-                let view = Self::view_of(&key, reviews.remove(&key), live.get(&key));
+                let view = Self::view_of(&key, reviews.remove(&key), &live);
                 (key, view)
             })
+            .collect()
+    }
+
+    /// The waiting reviews as [`Reviews::view`] shows them, the next to start first. When the
+    /// line moves, every one of them has a new place to tell.
+    pub fn queued(&self) -> Vec<Value> {
+        let mut reviews = self.read().reviews;
+        let live = lock(&self.live).clone();
+        let mut waiting: Vec<(u64, &String)> = live
+            .iter()
+            .filter_map(|(key, each)| match each {
+                Live::Queued { seq, .. } => Some((*seq, key)),
+                _ => None,
+            })
+            .collect();
+        waiting.sort();
+        waiting
+            .into_iter()
+            .map(|(_, key)| Self::view_of(key, reviews.remove(key), &live))
             .collect()
     }
 
@@ -216,7 +336,7 @@ impl Reviews {
     /// waiting or running, not saved for that commit, and not already failed for it.
     pub fn wants(&self, key: &str, commit: Option<&str>) -> bool {
         match lock(&self.live).get(key) {
-            Some(Live::Queued | Live::Reviewing { .. }) => return false,
+            Some(Live::Queued { .. } | Live::Reviewing(_)) => return false,
             Some(Live::Failed {
                 commit: failed_at, ..
             }) if failed_at.as_deref() == commit => return false,
@@ -230,29 +350,55 @@ impl Reviews {
         }
     }
 
-    /// An automatic review takes its place in the line. False when one waits or runs already.
-    pub fn queue(&self, key: &str) -> bool {
+    /// An automatic review takes its place at the end of the line. False when one waits or runs
+    /// already.
+    pub fn queue(&self, key: &str, now: &str) -> bool {
         let mut live = lock(&self.live);
-        if matches!(live.get(key), Some(Live::Queued | Live::Reviewing { .. })) {
+        if matches!(
+            live.get(key),
+            Some(Live::Queued { .. } | Live::Reviewing(_))
+        ) {
             return false;
         }
-        live.insert(key.to_owned(), Live::Queued);
+        let seq = self.next_seq.fetch_add(1, Ordering::SeqCst);
+        live.insert(
+            key.to_owned(),
+            Live::Queued {
+                seq,
+                at: now.to_owned(),
+            },
+        );
         true
     }
 
-    /// A waiting review's turn came. False when it no longer waits (the user started one
-    /// themselves meanwhile), and then it must not run.
-    pub fn claim(&self, key: &str, source: &'static str, agent: Option<&str>, now: &str) -> bool {
+    /// A waiting review looks whether its turn came, with `at_once` automatic reviews allowed to
+    /// run together. It starts only when the running ones and the reviews queued before it leave
+    /// a place, so the line starts in the order it was queued whoever looks first.
+    pub fn claim(
+        &self,
+        key: &str,
+        source: &'static str,
+        agent: Option<&str>,
+        now: &str,
+        at_once: usize,
+    ) -> Claim {
         let mut live = lock(&self.live);
-        if live.get(key) != Some(&Live::Queued) {
-            return false;
+        let Some(Live::Queued { seq, .. }) = live.get(key) else {
+            return Claim::Gone;
+        };
+        let running = live
+            .values()
+            .filter(|each| matches!(each, Live::Reviewing(reviewing) if reviewing.automatic))
+            .count();
+        if running + ahead_of(&live, *seq) >= at_once.max(1) {
+            return Claim::Wait;
         }
-        live.insert(key.to_owned(), reviewing(source, agent, now));
-        true
+        live.insert(key.to_owned(), reviewing(source, agent, now, true));
+        Claim::Started
     }
 
     /// The user asked for a review now. An error when one is running already; a waiting one is
-    /// taken over.
+    /// taken over. It takes none of the automatic reviews' places.
     pub fn start(
         &self,
         key: &str,
@@ -260,15 +406,67 @@ impl Reviews {
         agent: Option<&str>,
         now: &str,
     ) -> Result<(), String> {
-        let mut live = lock(&self.live);
-        if matches!(live.get(key), Some(Live::Reviewing { .. })) {
-            return Err("A review of this pull request is already running.".into());
+        {
+            let mut live = lock(&self.live);
+            if matches!(live.get(key), Some(Live::Reviewing(_))) {
+                return Err("A review of this pull request is already running.".into());
+            }
+            live.insert(key.to_owned(), reviewing(source, agent, now, false));
         }
-        live.insert(key.to_owned(), reviewing(source, agent, now));
+        // A waiting one that was taken over left the line: the ones behind it moved up.
+        self.turn.notify_waiters();
         Ok(())
     }
 
-    /// A review ended without a result.
+    /// A running review went on to wait for something else. False when it is not running, and
+    /// then there is nothing to tell.
+    pub fn stage(&self, key: &str, stage: Stage, now: &str) -> bool {
+        let mut live = lock(&self.live);
+        let Some(Live::Reviewing(reviewing)) = live.get_mut(key) else {
+            return false;
+        };
+        reviewing.stage = stage;
+        reviewing.stage_since = now.to_owned();
+        reviewing.received = None;
+        reviewing.told = None;
+        true
+    }
+
+    /// A running review read the diff. False when it is not running.
+    pub fn diff_read(&self, key: &str, stats: DiffStats) -> bool {
+        let mut live = lock(&self.live);
+        let Some(Live::Reviewing(reviewing)) = live.get_mut(key) else {
+            return false;
+        };
+        reviewing.diff_stats = Some(stats);
+        true
+    }
+
+    /// So many characters of the model's reply came so far. True when the windows should be told
+    /// now: the number is always kept, and told at most once in [`RECEIVED_EVERY`].
+    pub fn received(&self, key: &str, chars: u64) -> bool {
+        self.received_at(key, chars, Instant::now())
+    }
+
+    fn received_at(&self, key: &str, chars: u64, now: Instant) -> bool {
+        let mut live = lock(&self.live);
+        let Some(Live::Reviewing(reviewing)) = live.get_mut(key) else {
+            return false;
+        };
+        if reviewing.stage != Stage::Model {
+            return false;
+        }
+        reviewing.received = Some(chars);
+        let due = reviewing
+            .told
+            .is_none_or(|told| now.saturating_duration_since(told) >= RECEIVED_EVERY);
+        if due {
+            reviewing.told = Some(now);
+        }
+        due
+    }
+
+    /// A review ended without a result. Its place is free.
     pub fn fail(&self, key: &str, commit: Option<&str>, error: &str) {
         lock(&self.live).insert(
             key.to_owned(),
@@ -277,31 +475,48 @@ impl Reviews {
                 error: error.to_owned(),
             },
         );
+        self.turn.notify_waiters();
     }
 
     /// A waiting review that will not run after all (automatic review was turned off meanwhile).
     pub fn unqueue(&self, key: &str) {
-        let mut live = lock(&self.live);
-        if live.get(key) == Some(&Live::Queued) {
-            live.remove(key);
+        {
+            let mut live = lock(&self.live);
+            if matches!(live.get(key), Some(Live::Queued { .. })) {
+                live.remove(key);
+            }
         }
+        self.turn.notify_waiters();
     }
 
-    /// A review ended with a result: it replaces the saved one.
-    pub fn finish(&self, key: &str, review: Value) -> Result<(), String> {
+    /// A review ended with a result: it replaces the saved one, and its place is free. The answer
+    /// is the record as it was saved, with `durationMs` when the review was running here.
+    pub fn finish(&self, key: &str, review: Value) -> Result<Value, String> {
+        self.finish_at(key, review, Instant::now())
+    }
+
+    fn finish_at(&self, key: &str, mut review: Value, now: Instant) -> Result<Value, String> {
+        if let Some(Live::Reviewing(reviewing)) = lock(&self.live).get(key) {
+            let took = now.saturating_duration_since(reviewing.started);
+            review["durationMs"] = json!(u64::try_from(took.as_millis()).unwrap_or(u64::MAX));
+        }
         let saved = {
             let _gate = lock(&self.gate);
             let mut read = self.read();
-            read.reviews.insert(key.to_owned(), review);
+            read.reviews.insert(key.to_owned(), review.clone());
             self.write(read)
         };
-        match &saved {
+        match saved {
             Ok(()) => {
                 lock(&self.live).remove(key);
+                self.turn.notify_waiters();
+                Ok(review)
             }
-            Err(error) => self.fail(key, None, error),
+            Err(error) => {
+                self.fail(key, None, &error);
+                Err(error)
+            }
         }
-        saved
     }
 
     fn change_drafts(
@@ -346,12 +561,27 @@ impl Reviews {
     }
 }
 
-fn reviewing(source: &'static str, agent: Option<&str>, now: &str) -> Live {
-    Live::Reviewing {
+/// A review at its start: the first thing it waits for is the pull request.
+fn reviewing(source: &'static str, agent: Option<&str>, now: &str, automatic: bool) -> Live {
+    Live::Reviewing(Reviewing {
         source,
         agent: agent.map(str::to_owned),
         since: now.to_owned(),
-    }
+        automatic,
+        started: Instant::now(),
+        stage: Stage::PullRequest,
+        stage_since: now.to_owned(),
+        diff_stats: None,
+        received: None,
+        told: None,
+    })
+}
+
+/// How many reviews wait that were queued before the one numbered `seq`.
+fn ahead_of(live: &HashMap<String, Live>, seq: u64) -> usize {
+    live.values()
+        .filter(|each| matches!(each, Live::Queued { seq: other, .. } if *other < seq))
+        .count()
 }
 
 /// How many drafts of each severity a review has. A severity the reviewer made up counts as a nit.
@@ -510,12 +740,19 @@ mod tests {
         assert_eq!(reviews.view(&key)["state"], "none");
         assert!(reviews.wants(&key, Some("abc")));
 
-        assert!(reviews.queue(&key));
-        assert!(!reviews.queue(&key), "one place in the line");
+        assert!(reviews.queue(&key, "t0"));
+        assert!(!reviews.queue(&key, "t0"), "one place in the line");
         assert!(!reviews.wants(&key, Some("abc")));
         assert_eq!(reviews.view(&key)["state"], "queued");
-        assert!(reviews.claim(&key, "model", Some("code-reviewer"), "t1"));
-        assert!(!reviews.claim(&key, "model", None, "t1"), "claimed once");
+        assert_eq!(
+            reviews.claim(&key, "model", Some("code-reviewer"), "t1", 3),
+            Claim::Started
+        );
+        assert_eq!(
+            reviews.claim(&key, "model", None, "t1", 3),
+            Claim::Gone,
+            "claimed once"
+        );
         let running = reviews.view(&key);
         assert_eq!(running["state"], "reviewing");
         assert_eq!(running["agent"], "code-reviewer");
@@ -569,11 +806,319 @@ mod tests {
         assert!(!reviews.wants(&key, Some("abc")));
         assert!(reviews.wants(&key, Some("def")));
         // The user starts one while another waits: the waiting one finds its place gone.
-        assert!(reviews.queue(&key));
+        assert!(reviews.queue(&key, "t"));
         reviews.start(&key, "agent", None, "t").unwrap();
-        assert!(!reviews.claim(&key, "model", None, "t"));
+        assert_eq!(reviews.claim(&key, "model", None, "t", 3), Claim::Gone);
         reviews.unqueue(&key);
         assert_eq!(reviews.view(&key)["state"], "reviewing");
+    }
+
+    fn states(reviews: &Reviews, keys: &[&str]) -> Vec<String> {
+        keys.iter()
+            .map(|key| reviews.view(key)["state"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn the_line_starts_in_the_order_it_was_queued_whoever_looks_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let reviews = Reviews::at(&dir.path().join(FILE_NAME));
+        let keys = ["PRJ/app/1", "PRJ/app/2", "PRJ/app/3", "PRJ/app/4"];
+        for (index, key) in keys.iter().enumerate() {
+            assert!(reviews.queue(key, &format!("t{index}")));
+        }
+        let waiting = reviews.view("PRJ/app/3");
+        assert_eq!(waiting["queuedAt"], "t2");
+        assert_eq!(waiting["position"], 3);
+        let line: Vec<Value> = reviews
+            .queued()
+            .iter()
+            .map(|view| view["key"].clone())
+            .collect();
+        assert_eq!(line, keys.map(|key| json!(key)));
+
+        // Two places: the last in the line looks first and finds none, the third likewise.
+        assert_eq!(reviews.claim(keys[3], "model", None, "t", 2), Claim::Wait);
+        assert_eq!(reviews.claim(keys[2], "model", None, "t", 2), Claim::Wait);
+        // The second may start before the first has looked: both places are theirs.
+        assert_eq!(
+            reviews.claim(keys[1], "model", None, "t", 2),
+            Claim::Started
+        );
+        assert_eq!(reviews.claim(keys[2], "model", None, "t", 2), Claim::Wait);
+        assert_eq!(
+            reviews.claim(keys[0], "model", None, "t", 2),
+            Claim::Started
+        );
+        assert_eq!(
+            states(&reviews, &keys),
+            ["reviewing", "reviewing", "queued", "queued"]
+        );
+        // The ones that wait moved up.
+        assert_eq!(reviews.view(keys[2])["position"], 1);
+        assert_eq!(reviews.view(keys[3])["position"], 2);
+        assert_eq!(reviews.claim(keys[2], "model", None, "t", 2), Claim::Wait);
+    }
+
+    #[test]
+    fn as_many_run_at_once_as_the_number_says_each_time_one_looks() {
+        let dir = tempfile::tempdir().unwrap();
+        let reviews = Reviews::at(&dir.path().join(FILE_NAME));
+        let keys = [
+            "PRJ/app/1",
+            "PRJ/app/2",
+            "PRJ/app/3",
+            "PRJ/app/4",
+            "PRJ/app/5",
+        ];
+        for key in keys {
+            assert!(reviews.queue(key, "t"));
+        }
+        assert_eq!(
+            reviews.claim(keys[0], "model", None, "t", 1),
+            Claim::Started
+        );
+        assert_eq!(reviews.claim(keys[1], "model", None, "t", 1), Claim::Wait);
+        // The user raised the number: three run together, with no restart.
+        assert_eq!(
+            reviews.claim(keys[1], "model", None, "t", 3),
+            Claim::Started
+        );
+        assert_eq!(
+            reviews.claim(keys[2], "model", None, "t", 3),
+            Claim::Started
+        );
+        assert_eq!(reviews.claim(keys[3], "model", None, "t", 3), Claim::Wait);
+        // Lowered again: the running ones go on, and nothing starts until fewer run than that.
+        reviews
+            .finish(keys[0], review("abc", "2026-11-13T09:00:00Z"))
+            .unwrap();
+        assert_eq!(reviews.claim(keys[3], "model", None, "t", 2), Claim::Wait);
+        reviews.fail(keys[1], Some("abc"), "The provider did not answer in time.");
+        assert_eq!(
+            reviews.claim(keys[3], "model", None, "t", 2),
+            Claim::Started
+        );
+        assert_eq!(reviews.claim(keys[4], "model", None, "t", 2), Claim::Wait);
+        // A number that is no number still lets one run.
+        reviews.fail(keys[2], None, "x");
+        reviews.fail(keys[3], None, "x");
+        assert_eq!(
+            reviews.claim(keys[4], "model", None, "t", 0),
+            Claim::Started
+        );
+    }
+
+    #[test]
+    fn a_review_the_user_asked_for_takes_no_place_of_the_automatic_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let reviews = Reviews::at(&dir.path().join(FILE_NAME));
+        reviews.start("PRJ/app/1", "agent", None, "t").unwrap();
+        reviews.start("PRJ/app/2", "model", None, "t").unwrap();
+        assert!(reviews.queue("PRJ/app/3", "t"));
+        assert!(reviews.queue("PRJ/app/4", "t"));
+        assert_eq!(
+            reviews.claim("PRJ/app/3", "model", None, "t", 1),
+            Claim::Started
+        );
+        assert_eq!(
+            reviews.claim("PRJ/app/4", "model", None, "t", 1),
+            Claim::Wait
+        );
+        // The user takes over the one that waits: it leaves the line and runs beside the others.
+        assert!(reviews.queue("PRJ/app/5", "t"));
+        reviews.start("PRJ/app/4", "model", None, "t").unwrap();
+        assert_eq!(reviews.view("PRJ/app/5")["position"], 1);
+        assert_eq!(
+            reviews.claim("PRJ/app/5", "model", None, "t", 1),
+            Claim::Wait
+        );
+        reviews.fail("PRJ/app/3", None, "The review was interrupted.");
+        assert_eq!(
+            reviews.claim("PRJ/app/5", "model", None, "t", 1),
+            Claim::Started
+        );
+    }
+
+    #[tokio::test]
+    async fn a_waiting_review_is_told_when_a_place_is_free_or_the_line_moved() {
+        let dir = tempfile::tempdir().unwrap();
+        let reviews = Reviews::at(&dir.path().join(FILE_NAME));
+        let told = |turn| tokio::time::timeout(Duration::from_secs(10), turn);
+        assert!(reviews.queue("PRJ/app/1", "t"));
+        assert!(reviews.queue("PRJ/app/2", "t"));
+        assert!(reviews.queue("PRJ/app/3", "t"));
+        assert_eq!(
+            reviews.claim("PRJ/app/1", "model", None, "t", 1),
+            Claim::Started
+        );
+        // Asked for before the look, so what happens between the look and the wait is not missed.
+        let turn = reviews.turn();
+        assert_eq!(
+            reviews.claim("PRJ/app/2", "model", None, "t", 1),
+            Claim::Wait
+        );
+        reviews.fail("PRJ/app/1", None, "The review was interrupted.");
+        told(turn).await.expect("told of the free place");
+        let turn = reviews.turn();
+        reviews.unqueue("PRJ/app/2");
+        told(turn).await.expect("told that the line moved");
+        let turn = reviews.turn();
+        reviews
+            .start("PRJ/app/9", "model", None, "t")
+            .expect("started");
+        told(turn).await.expect("told of a takeover");
+        let turn = reviews.turn();
+        reviews
+            .finish("PRJ/app/9", review("abc", "t"))
+            .expect("saved");
+        told(turn).await.expect("told of the end");
+        let turn = reviews.turn();
+        reviews.wake();
+        told(turn).await.expect("told to look again");
+        assert_eq!(
+            reviews.claim("PRJ/app/3", "model", None, "t", 1),
+            Claim::Started
+        );
+    }
+
+    #[test]
+    fn a_running_review_says_what_it_waits_for_and_how_much_of_the_reply_came() {
+        let dir = tempfile::tempdir().unwrap();
+        let reviews = Reviews::at(&dir.path().join(FILE_NAME));
+        let key = "PRJ/app/7";
+        assert!(!reviews.stage(key, Stage::Diff, "t"), "nothing runs");
+        assert!(!reviews.received(key, 5));
+        reviews
+            .start(key, "model", Some("code-reviewer"), "t1")
+            .unwrap();
+        let view = reviews.view(key);
+        assert_eq!(view["stage"], "pullRequest");
+        assert_eq!(view["stageSince"], "t1");
+        assert_eq!(view["since"], "t1");
+        assert!(view.get("diffStats").is_none());
+        assert!(view.get("received").is_none());
+
+        assert!(reviews.stage(key, Stage::Diff, "t2"));
+        assert!(reviews.diff_read(
+            key,
+            DiffStats {
+                files: 2,
+                added: 14,
+                removed: 3
+            }
+        ));
+        let view = reviews.view(key);
+        assert_eq!(view["stage"], "diff");
+        assert_eq!(view["stageSince"], "t2");
+        assert_eq!(view["since"], "t1", "the review's own start stays");
+        assert_eq!(view["diffStats"], json!({"files":2,"added":14,"removed":3}));
+        // A count that comes while the review waits for something else is not the reply's.
+        assert!(!reviews.received(key, 5));
+        assert!(reviews.view(key).get("received").is_none());
+
+        assert!(reviews.stage(key, Stage::Model, "t3"));
+        let start = Instant::now();
+        let after = |millis| start + Duration::from_millis(millis);
+        assert!(reviews.received_at(key, 10, start), "the first is told");
+        assert!(!reviews.received_at(key, 40, after(100)));
+        assert!(!reviews.received_at(key, 90, after(499)));
+        // Not told, and still kept: the next push of any kind carries it.
+        assert_eq!(reviews.view(key)["received"], 90);
+        assert!(reviews.received_at(key, 120, after(500)));
+        assert!(!reviews.received_at(key, 130, after(900)));
+        assert!(reviews.received_at(key, 300, after(1000)));
+        assert_eq!(reviews.view(key)["received"], 300);
+        assert_eq!(reviews.view(key)["diffStats"]["added"], 14);
+
+        // The next stage starts without a count, and the stages have the names the page knows.
+        assert!(reviews.stage(key, Stage::Drafts, "t4"));
+        let view = reviews.view(key);
+        assert_eq!(view["stage"], "drafts");
+        assert!(view.get("received").is_none());
+        let names = [
+            Stage::PullRequest,
+            Stage::Diff,
+            Stage::Fetch,
+            Stage::Checkout,
+            Stage::Model,
+            Stage::Drafts,
+            Stage::Merge,
+        ]
+        .map(Stage::as_str);
+        assert_eq!(
+            names,
+            [
+                "pullRequest",
+                "diff",
+                "fetch",
+                "checkout",
+                "model",
+                "drafts",
+                "merge"
+            ]
+        );
+        // A second request (the side model failed) counts from the start again, told at once.
+        assert!(reviews.stage(key, Stage::Model, "t5"));
+        assert!(reviews.received_at(key, 4, after(1001)));
+    }
+
+    #[test]
+    fn a_saved_review_says_how_long_it_took() {
+        let dir = tempfile::tempdir().unwrap();
+        let reviews = Reviews::at(&dir.path().join(FILE_NAME));
+        let key = "PRJ/app/7";
+        reviews.start(key, "model", None, "t").unwrap();
+        let saved = reviews
+            .finish_at(
+                key,
+                review("abc", "t"),
+                Instant::now() + Duration::from_millis(41_250),
+            )
+            .unwrap();
+        let took = saved["durationMs"].as_u64().unwrap();
+        assert!((41_250..60_000).contains(&took), "{took}");
+        assert_eq!(reviews.stored(key).unwrap()["durationMs"], took);
+        assert_eq!(reviews.view(key)["state"], "done");
+        // A record saved with no review running here has no time to say.
+        let saved = reviews.finish("PRJ/app/8", review("abc", "t")).unwrap();
+        assert!(saved.get("durationMs").is_none());
+    }
+
+    #[test]
+    fn a_diff_is_measured_by_its_files_and_its_added_and_removed_lines() {
+        let diff = json!({"diffs":[
+            {"destination":{"toString":"src/a.rs"},"hunks":[
+                {"segments":[
+                    {"type":"CONTEXT","lines":[{"source":1,"destination":1,"line":"fn a() {"}]},
+                    {"type":"REMOVED","lines":[{"source":2,"destination":2,"line":"    old();"}]},
+                    {"type":"ADDED","lines":[
+                        {"source":3,"destination":2,"line":"    new();"},
+                        {"source":3,"destination":3,"line":"    more();"}]}]},
+                {"segments":[
+                    {"type":"ADDED","lines":[{"source":9,"destination":10,"line":"}"}]}]}]},
+            {"source":{"toString":"gone.txt"},"hunks":[
+                {"segments":[{"type":"REMOVED","lines":[
+                    {"source":1,"destination":0,"line":"a"},
+                    {"source":2,"destination":0,"line":"b"}]}]}]},
+            {"destination":{"toString":"logo.png"},"binary":true}
+        ]});
+        assert_eq!(
+            super::super::bitbucket::diff_stats(&diff),
+            DiffStats {
+                files: 3,
+                added: 3,
+                removed: 3
+            }
+        );
+        assert_eq!(
+            super::super::bitbucket::diff_stats(&json!({})),
+            DiffStats {
+                files: 0,
+                added: 0,
+                removed: 0
+            }
+        );
     }
 
     #[test]

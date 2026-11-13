@@ -1,22 +1,35 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
-import { ArrowPathIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
+import { ArrowPathIcon, FunnelIcon, MagnifyingGlassIcon, ViewColumnsIcon } from '@heroicons/react/24/outline';
 import { Select, type SelectOption } from '@/components/Select';
 import { useTranslation } from '@/i18n';
+import type { JiraIssueSource, JiraSavedQuery } from '@/shared';
+import { BTN_ICON, BTN_QUIET } from './boardLook';
+import { SavedQueries } from './SavedQueries';
 import { useBoardActions, useBoards } from './useBoard';
 
 const NO_BOARD = '';
+const SOURCES: JiraIssueSource[] = ['query', 'board'];
+const SOURCE_ICON = { query: MagnifyingGlassIcon, board: ViewColumnsIcon } as const;
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
 /**
- * The board's question and columns: the JQL the issues are searched with (the user's open issues
- * when none is saved) and the Jira Software board whose columns they are laid out in.
+ * The board's question and where its answer comes from: the JQL (with the saved queries in its
+ * own frame), the choice between what the JQL finds and the chosen board's own issues, and the
+ * Jira Software board, which gives the columns and, as the source, the issues too. With the board
+ * as the source the JQL only narrows the board's issues and may be empty.
  */
-export function BoardToolbar({ jql, boardId, ranJql, onRefresh, refreshing }: {
-  jql: string | null; boardId: number | null; ranJql?: string; onRefresh: () => void; refreshing: boolean;
+export function BoardToolbar({ jql, boardId, source, queries, ranJql, onRefresh, refreshing, found }: {
+  jql: string | null; boardId: number | null;
+  /** Where the issues come from now. */
+  source: JiraIssueSource;
+  queries: JiraSavedQuery[];
+  ranJql?: string; onRefresh: () => void; refreshing: boolean;
+  /** What the question found ("8 of 20 issues"), shown at the end of the field it was asked in. */
+  found?: ReactNode;
 }) {
   const { t } = useTranslation('board');
   const actions = useBoardActions();
@@ -24,6 +37,7 @@ export function BoardToolbar({ jql, boardId, ranJql, onRefresh, refreshing }: {
   const [saving, setSaving] = useState(false);
   useEffect(() => { setDraft(jql ?? ''); }, [jql]);
   const boards = useBoards(true, '');
+  const ofBoard = source === 'board';
 
   const options = useMemo<SelectOption[]>(() => {
     const list: SelectOption[] = [{ value: NO_BOARD, label: t('boardPicker.none'), italic: true }];
@@ -38,7 +52,7 @@ export function BoardToolbar({ jql, boardId, ranJql, onRefresh, refreshing }: {
     return list;
   }, [boards.data, boardId, t]);
 
-  const save = async (changes: { jql?: string | null; boardId?: number | null }) => {
+  const save = async (changes: Parameters<typeof actions.updateView>[0]) => {
     setSaving(true);
     try {
       await actions.updateView(changes);
@@ -55,55 +69,98 @@ export function BoardToolbar({ jql, boardId, ranJql, onRefresh, refreshing }: {
     void save({ jql: next || null });
   };
 
+  const pickSource = (next: JiraIssueSource) => {
+    if (saving || next === source || (next === 'board' && boardId === null)) return;
+    void save({ issueSource: next });
+  };
+  // A radio group: the arrows go to the other side and choose it when it can be chosen.
+  const onSourceKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    const other: JiraIssueSource = (event.target as HTMLElement).dataset.boardSource === 'query' ? 'board' : 'query';
+    event.currentTarget.querySelector<HTMLElement>(`[data-board-source="${other}"]`)?.focus();
+    pickSource(other);
+  };
+
+  const Glyph = ofBoard ? FunnelIcon : MagnifyingGlassIcon;
+  const pickerLabel = t(ofBoard ? 'boardPicker.board' : 'boardPicker.label');
+
   return (
-    <div className="flex flex-wrap items-center gap-3 px-4 pb-1 pt-3">
-      <form onSubmit={apply} className="board-query flex min-w-[240px] flex-1 items-center gap-2 px-2.5 py-1">
-        <MagnifyingGlassIcon width={14} height={14} className="shrink-0 text-text-tertiary" aria-hidden="true" />
-        <label htmlFor="board-jql" className="shrink-0 text-[11px] font-semibold text-text-secondary">{t('query.label')}</label>
+    <div className="flex flex-wrap items-center gap-2 px-4 pb-2.5 pt-3">
+      <form onSubmit={apply} className="board-query board-query--field flex h-[34px] min-w-[min(100%,300px)] flex-1 basis-[520px] items-center gap-2 pe-1 ps-2.5" data-board-source={source}>
+        <Glyph width={14} height={14} className="shrink-0 text-text-tertiary" aria-hidden="true" />
+        <label htmlFor="board-jql" className="board-query__label">{t('query.label')}</label>
         <input
           id="board-jql"
           value={draft}
           onChange={event => setDraft(event.target.value)}
           onBlur={() => apply()}
-          placeholder={t('query.placeholder')}
+          placeholder={t(ofBoard ? 'query.filterPlaceholder' : 'query.placeholder')}
           title={ranJql}
           spellCheck={false}
           disabled={saving}
-          className="min-w-0 flex-1 border-0 bg-transparent px-1 py-1 font-mono text-xs text-text-primary outline-none placeholder:text-text-tertiary"
+          className="h-full min-w-0 flex-1 border-0 bg-transparent px-0.5 font-mono text-[0.9231rem] text-text-primary outline-none placeholder:font-sans placeholder:text-text-tertiary"
         />
         {jql !== null && (
           <button
             type="button"
             onClick={() => { setDraft(''); void save({ jql: null }); }}
             disabled={saving}
-            className="shrink-0 rounded px-2 py-1 text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary"
+            className={`${BTN_QUIET} board-query__reset !min-h-[24px] !px-2`}
           >
-            {t('query.reset')}
+            {t(ofBoard ? 'query.clearFilter' : 'query.reset')}
           </button>
         )}
+        <SavedQueries queries={queries} jql={jql} draft={draft} onChoose={query => void save({ jql: query.jql })} />
+        {found && <span className="board-query__count" data-board-found="">{found}</span>}
       </form>
-      <div className="flex items-center gap-2">
-        <span className="text-xs font-medium text-text-secondary">{t('boardPicker.label')}</span>
-        <Select
-          value={boardId === null ? NO_BOARD : String(boardId)}
-          options={options}
-          onChange={value => void save({ boardId: value === NO_BOARD ? null : Number(value) })}
-          disabled={saving}
-          ariaLabel={t('boardPicker.label')}
-          searchPlaceholder={t('boardPicker.search')}
-          noMatchLabel={t('boardPicker.noMatch')}
-          className="min-w-[180px] rounded-[10px] border border-border-default bg-surface-raised px-2.5 py-1.5 text-xs text-text-primary"
-        />
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={refreshing}
-          title={t('refresh')}
-          aria-label={t('refresh')}
-          className="rounded-md p-1.5 text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
-        >
-          <ArrowPathIcon width={16} height={16} className={refreshing ? 'animate-spin' : undefined} />
-        </button>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+        <div role="radiogroup" aria-label={t('source.label')} className="board-seg" onKeyDown={onSourceKey}>
+          {SOURCES.map(each => {
+            const Mark = SOURCE_ICON[each];
+            const off = each === 'board' && boardId === null;
+            return (
+              <button
+                key={each}
+                type="button"
+                role="radio"
+                aria-checked={source === each}
+                // Not `disabled`: the side can still be reached and says why it cannot be chosen.
+                aria-disabled={off || undefined}
+                tabIndex={source === each ? 0 : -1}
+                data-board-source={each}
+                title={off ? t('source.needsBoard') : t(`source.${each}Hint`)}
+                onClick={() => pickSource(each)}
+              >
+                <Mark width={14} height={14} aria-hidden="true" />
+                {t(`source.${each}`)}
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="ps-1 text-[0.9231rem] text-text-secondary">{pickerLabel}</span>
+          <Select
+            value={boardId === null ? NO_BOARD : String(boardId)}
+            options={options}
+            onChange={value => void save({ boardId: value === NO_BOARD ? null : Number(value) })}
+            disabled={saving}
+            ariaLabel={pickerLabel}
+            searchPlaceholder={t('boardPicker.search')}
+            noMatchLabel={t('boardPicker.noMatch')}
+            className="board-query h-[34px] min-w-[160px] px-2.5 text-[0.9231rem] text-text-primary"
+          />
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={refreshing}
+            title={t('refresh')}
+            aria-label={t('refresh')}
+            className={`${BTN_ICON} !h-[34px] !w-[34px] !rounded-[10px]`}
+          >
+            <ArrowPathIcon width={16} height={16} className={refreshing ? 'animate-spin' : undefined} />
+          </button>
+        </div>
       </div>
     </div>
   );

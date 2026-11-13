@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { useBridge } from '@/hooks/useBridge';
 import { useTranslation } from '@/i18n';
 import { MessageType } from '@/shared';
+import { BTN_LINE, BTN_QUIET } from './boardLook';
 
 /** A worklog a chat proposed with `jira_propose_worklog`. It is not in Jira. */
 export interface WorklogDraft {
@@ -17,7 +18,6 @@ export interface WorklogDraft {
 }
 
 const QUERY_KEY = [MessageType.GET_JIRA_WORKLOG_DRAFTS];
-const QUIET = 'rounded border border-border-default px-2 py-0.5 text-xs text-text-primary hover:bg-surface-hover disabled:opacity-50';
 
 /**
  * The worklogs chats proposed, waiting for the user's yes. **Add** writes one to Jira as it was
@@ -53,22 +53,26 @@ export function WorklogDrafts() {
   };
 
   return (
-    <section aria-label={t('worklogs.title')} className="mx-4 mt-3 rounded-lg border border-border-default bg-surface-raised p-3">
-      <h2 className="text-xs font-semibold text-text-secondary">{t('worklogs.title')}</h2>
-      <p className="mt-0.5 text-[11px] text-text-tertiary">{t('worklogs.hint')}</p>
-      <ul className="mt-2 space-y-1">
+    <section aria-label={t('worklogs.title')} className="board-waiting mx-4 mb-2.5 shrink-0">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pb-2 pe-3 ps-4 pt-2.5">
+        <h2 className="text-[13px] font-semibold text-text-primary">{t('worklogs.title')}</h2>
+        <p className="text-[11px] text-text-tertiary">{t('worklogs.hint')}</p>
+      </div>
+      <ul className="border-t border-border-subtle">
         {drafts.map(draft => (
-          <li key={draft.id} data-worklog-draft={draft.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <span className="font-mono text-xs text-text-primary">{draft.key}</span>
-            <span className="text-text-primary">{draft.timeSpent}</span>
-            <span className="text-text-secondary">{draft.date}</span>
+          <li key={draft.id} data-worklog-draft={draft.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 pe-2 ps-4 text-[13px]">
+            <span className="board-card__key min-w-[64px]">{draft.key}</span>
+            <span className="min-w-[52px] font-semibold text-text-primary">{draft.timeSpent}</span>
+            <span className="text-[0.9231rem] text-text-secondary">{draft.date}</span>
             <span className="min-w-0 flex-1 truncate text-text-secondary" title={draft.comment}>{draft.comment}</span>
-            <button type="button" className={QUIET} disabled={busy !== null} onClick={() => void act(MessageType.CREATE_JIRA_WORKLOG, draft, t('worklogs.added', { key: draft.key, timeSpent: draft.timeSpent }))}>
-              {t('worklogs.add')}
-            </button>
-            <button type="button" className={QUIET} disabled={busy !== null} onClick={() => void act(MessageType.DELETE_JIRA_WORKLOG_DRAFT, draft)}>
-              {t('worklogs.discard')}
-            </button>
+            <span className="flex shrink-0 items-center gap-1">
+              <button type="button" className={BTN_LINE} disabled={busy !== null} onClick={() => void act(MessageType.CREATE_JIRA_WORKLOG, draft, t('worklogs.added', { key: draft.key, timeSpent: draft.timeSpent }))}>
+                {t('worklogs.add')}
+              </button>
+              <button type="button" className={BTN_QUIET} disabled={busy !== null} onClick={() => void act(MessageType.DELETE_JIRA_WORKLOG_DRAFT, draft)}>
+                {t('worklogs.discard')}
+              </button>
+            </span>
           </li>
         ))}
       </ul>

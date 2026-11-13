@@ -23,7 +23,7 @@ export function BoardHeader({ tab, onTab }: { tab: BoardTab; onTab: (tab: BoardT
       {showToggle && <RailToggleButton />}
       <h1 className="sr-only">{t('title')}</h1>
       <div className="flex min-w-0 flex-1 items-center overflow-x-auto ps-1">
-        <div role="tablist" aria-label={t('title')} data-board-tabs className="flex shrink-0 items-center gap-0.5">
+        <div role="tablist" aria-label={t('title')} data-board-tabs className="board-switch flex shrink-0 items-center">
           {TABS.map(each => {
             const Glyph = TAB_ICON[each];
             return (
@@ -34,7 +34,7 @@ export function BoardHeader({ tab, onTab }: { tab: BoardTab; onTab: (tab: BoardT
                 aria-selected={tab === each}
                 data-board-tab={each}
                 onClick={() => onTab(each)}
-                className={`flex shrink-0 items-center gap-1.5 rounded-[7px] px-2.5 py-1 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus ${tab === each ? 'font-semibold text-text-primary' : 'text-text-secondary hover:text-text-primary'}`}
+                className={`flex h-[26px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] px-3.5 text-[13px] font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus ${tab === each ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary'}`}
               >
                 <Glyph width={15} height={15} aria-hidden="true" />
                 {t(`tabs.${each}`)}

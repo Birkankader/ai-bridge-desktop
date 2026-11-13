@@ -1004,36 +1004,90 @@ pub(super) async fn ask_model(
     max_tokens: u64,
     timeout: Duration,
 ) -> Result<String, String> {
+    ask_model_counting(profile, system, context, max_tokens, timeout, &|_| {}).await
+}
+
+/// Told, as a reply streams, how many characters of it came so far. See [`reply_chars`] for what
+/// is counted. A provider that answers in one piece tells once, at the end.
+pub(super) type Received<'a> = &'a (dyn Fn(u64) + Sync);
+
+/// [`ask_model`] for a caller that shows the request's progress. When the side model fails and
+/// the profile's own model is asked, the count starts again with that second request.
+pub(super) async fn ask_model_counting(
+    profile: &crate::native::config::Profile,
+    system: &str,
+    context: String,
+    max_tokens: u64,
+    timeout: Duration,
+    received: Received<'_>,
+) -> Result<String, String> {
     if !profile.has_side_model() {
-        return ask_model_as(profile, system, context, max_tokens, timeout).await;
+        return ask_model_as_counting(profile, system, context, max_tokens, timeout, received)
+            .await;
     }
-    match ask_model_as(
+    match ask_model_as_counting(
         &profile.for_side_request(),
         system,
         context.clone(),
         max_tokens,
         timeout,
+        received,
     )
     .await
     {
         Ok(text) => Ok(text),
         Err(error) => {
             tracing::info!(%error, "the side model did not answer the board's request");
-            ask_model_as(profile, system, context, max_tokens, timeout).await
+            ask_model_as_counting(profile, system, context, max_tokens, timeout, received).await
         }
     }
 }
 
-/// [`ask_model`] with exactly the model `profile` names, for a request whose model was chosen
-/// (an agent file that names one): no side model in front of it and no second try.
-pub(super) async fn ask_model_as(
+/// The characters one provider frame adds to a reply, read from the frame as the provider sent
+/// it, in the shape of either protocol. The answer's text counts, and so does the model's
+/// thinking where it arrives apart from the text: a thinking model sends nothing else for most of
+/// a long request, and the caller wants to see that the request is alive. Tool calls do not
+/// count; a request made here allows none.
+fn reply_chars(raw: &Value) -> u64 {
+    let chars = |value: &Value| value.as_str().map_or(0, |text| text.chars().count() as u64);
+    // Chat completions: the delta of the first choice. Gateways name the thinking differently.
+    if let Some(choices) = raw["choices"].as_array() {
+        let Some(delta) = choices
+            .iter()
+            .find(|choice| choice["index"].as_u64().unwrap_or(0) == 0)
+            .map(|choice| &choice["delta"])
+        else {
+            return 0;
+        };
+        let reasoning = ["reasoning_content", "reasoning", "reasoning_text"]
+            .iter()
+            .find(|key| delta[**key].is_string())
+            .map_or(0, |key| chars(&delta[*key]));
+        return chars(&delta["content"]) + chars(&delta["refusal"]) + reasoning;
+    }
+    // The Messages API: a text block's first text, then text and thinking deltas.
+    match raw["type"].as_str() {
+        Some("content_block_start") => chars(&raw["content_block"]["text"]),
+        Some("content_block_delta") => {
+            chars(&raw["delta"]["text"]) + chars(&raw["delta"]["thinking"])
+        }
+        _ => 0,
+    }
+}
+
+/// [`ask_model_counting`] with exactly the model `profile` names, for a request whose model was
+/// chosen (an agent file that names one): no side model in front of it and no second try. Its
+/// one caller, a pull request's review, shows the progress, so there is no variant without it.
+pub(super) async fn ask_model_as_counting(
     profile: &crate::native::config::Profile,
     system: &str,
     context: String,
     max_tokens: u64,
     timeout: Duration,
+    received: Received<'_>,
 ) -> Result<String, String> {
     let cancel = Arc::new(AtomicBool::new(false));
+    let mut so_far = 0u64;
     let request = crate::native::provider::sampling(
         profile,
         vec![
@@ -1042,7 +1096,18 @@ pub(super) async fn ask_model_as(
         ],
         max_tokens,
         cancel.clone(),
-        |_, _| Ok(()),
+        // A sampling request is read as a whole, so the provider reports no text of its own while
+        // it streams: every frame arrives here as the provider sent it, and is counted from that.
+        move |event, provider| {
+            if event["type"] == "provider_frame" {
+                let more = provider.map_or(0, |provider| reply_chars(&provider["raw"]));
+                if more > 0 {
+                    so_far += more;
+                    received(so_far);
+                }
+            }
+            Ok(())
+        },
     );
     let answer = match tokio::time::timeout(timeout, request).await {
         Ok(answer) => answer?,
@@ -1491,5 +1556,104 @@ mod tests {
             .unwrap_err();
         assert!(!error.is_empty());
         assert_eq!(*asked.lock().unwrap(), ["main"]);
+    }
+
+    #[test]
+    fn a_frames_text_and_thinking_count_as_reply_in_either_protocol() {
+        let chat = |delta: Value| json!({"choices":[{"index":0,"delta":delta}]});
+        assert_eq!(reply_chars(&chat(json!({"content":"héllo"}))), 5);
+        assert_eq!(reply_chars(&chat(json!({"reasoning_content":"hm"}))), 2);
+        assert_eq!(reply_chars(&chat(json!({"reasoning":"hmm"}))), 3);
+        assert_eq!(
+            reply_chars(&chat(json!({"content":"ab","reasoning_text":"c"}))),
+            3
+        );
+        assert_eq!(reply_chars(&chat(json!({"refusal":"no"}))), 2);
+        // Nothing of a reply: the role, a tool call, another choice, usage alone.
+        assert_eq!(reply_chars(&chat(json!({"role":"assistant"}))), 0);
+        assert_eq!(
+            reply_chars(&chat(
+                json!({"tool_calls":[{"function":{"arguments":"{}"}}]})
+            )),
+            0
+        );
+        assert_eq!(
+            reply_chars(&json!({"choices":[{"index":1,"delta":{"content":"x"}}]})),
+            0
+        );
+        assert_eq!(
+            reply_chars(&json!({"choices":[],"usage":{"total_tokens":3}})),
+            0
+        );
+        assert_eq!(
+            reply_chars(
+                &json!({"type":"content_block_delta","delta":{"type":"text_delta","text":"abc"}})
+            ),
+            3
+        );
+        assert_eq!(
+            reply_chars(
+                &json!({"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"abcd"}})
+            ),
+            4
+        );
+        assert_eq!(
+            reply_chars(
+                &json!({"type":"content_block_start","content_block":{"type":"text","text":"a"}})
+            ),
+            1
+        );
+        assert_eq!(
+            reply_chars(&json!({"type":"message_delta","delta":{"stop_reason":"end_turn"}})),
+            0
+        );
+    }
+
+    #[tokio::test]
+    async fn a_request_tells_how_much_of_the_reply_came_and_counts_again_for_a_second_model() {
+        let told = std::sync::Mutex::new(Vec::new());
+        let received = |chars: u64| told.lock().unwrap().push(chars);
+        let (endpoint, asked) = gateway_by_model("none").await;
+        let reply = ask_model_as_counting(
+            &message_profile(&endpoint, None),
+            "system",
+            "context".into(),
+            64,
+            Duration::from_secs(30),
+            &received,
+        )
+        .await
+        .unwrap();
+        assert_eq!(reply, "fix: by main");
+        assert_eq!(*told.lock().unwrap(), [12]);
+        assert_eq!(*asked.lock().unwrap(), ["main"]);
+
+        // The side model is refused: its request tells nothing, and the second counts from zero.
+        told.lock().unwrap().clear();
+        let (endpoint, asked) = gateway_by_model("cheap").await;
+        let reply = ask_model_counting(
+            &message_profile(&endpoint, Some("cheap")),
+            "system",
+            "context".into(),
+            64,
+            Duration::from_secs(30),
+            &received,
+        )
+        .await
+        .unwrap();
+        assert_eq!(reply, "fix: by main");
+        assert_eq!(*told.lock().unwrap(), [12]);
+        assert_eq!(*asked.lock().unwrap(), ["cheap", "main"]);
+        // The callers that show nothing are answered as before.
+        let reply = ask_model(
+            &message_profile(&endpoint, None),
+            "system",
+            "context".into(),
+            64,
+            Duration::from_secs(30),
+        )
+        .await
+        .unwrap();
+        assert_eq!(reply, "fix: by main");
     }
 }

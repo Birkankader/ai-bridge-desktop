@@ -24,7 +24,40 @@ assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC
 
 Type your own JQL in the **JQL** field and press Enter (leaving the field saves it too). **Use the
 default** goes back to the query above. The board loads 50 issues at a time; **Load more** brings
-the next 50, and the line above the columns says how many of the total are shown.
+the next 50, and the field says how many of the total are shown.
+
+### Saved queries
+
+The control in the JQL field's frame opens your saved queries. **Save this query** keeps the
+current JQL under a name; saving under a name that exists replaces that query, and the menu says
+so before you click. Choosing a saved query makes it the board's query, the one in use is marked,
+and each can be deleted after a second click that confirms it. Up to 50 are kept, in the order you
+saved them.
+
+### A board's own issues, and its sprint
+
+A Jira Software board is more than columns: it has its own issues, and a Scrum board shows one
+sprint. To see what your team's board shows:
+
+1. Pick the board (for example `KASİF-BOARD`) in the board picker.
+2. Set the source beside it to **The board** instead of **My query**.
+
+The board then shows:
+
+- **The active sprint's issues**, when the board has one: everybody's, not only yours (the default
+  question is not applied here, a sprint is the team's). A strip under the toolbar names the
+  sprint, its goal, when it ends and how many issues it holds. A board with several active sprints
+  lets you pick which.
+- **Every issue of the board**, when it has no active sprint (a Kanban board, or between sprints),
+  and a line says so.
+
+The JQL field stays and narrows what the board shows (`assignee = currentUser()` for your own part
+of the sprint); leave it empty for all of it. Without a board chosen, **The board** cannot be
+picked, and clearing the board goes back to **My query**.
+
+The requests are Jira Software's documented Agile REST API:
+`GET /rest/agile/1.0/board/{id}/sprint?state=active`,
+`GET /rest/agile/1.0/board/{id}/sprint/{sprintId}/issue` and `GET /rest/agile/1.0/board/{id}/issue`.
 
 ## Which columns
 
@@ -34,8 +67,9 @@ the next 50, and the line above the columns says how many of the total are shown
   and the statuses each one holds. An issue whose status is in none of its columns goes into a
   last column, **Not on this board**, so the board never hides an issue your query found.
 
-The query and the board are saved with your Jira connection in `~/.ai-bridge/atlassian.json`
-(`jira.jql`, `jira.boardId`). They stay when you change the server's address.
+The query, the board, the source, the picked sprint and the saved queries are kept with your Jira
+connection in `~/.ai-bridge/atlassian.json` (`jira.jql`, `jira.boardId`, `jira.issueSource`,
+`jira.sprintId`, `jira.queries`). They stay when you change the server's address.
 
 ## Moving an issue
 

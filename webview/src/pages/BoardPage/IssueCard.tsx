@@ -1,6 +1,6 @@
 import { useRef, type DragEvent } from 'react';
-import { EllipsisHorizontalIcon } from '@heroicons/react/24/outline';
-import { IssuePriority, IssueType } from './IssueMarks';
+import { ArrowPathIcon, EllipsisHorizontalIcon, UserIcon } from '@heroicons/react/16/solid';
+import { BranchGlyph, IssuePriority, IssueType } from './IssueMarks';
 import { Avatar } from './ReviewMarks';
 import { useTranslation } from '@/i18n';
 import type { JiraIssue, JiraWork } from '@/shared';
@@ -9,23 +9,35 @@ import { useBranchPullRequests } from './useWork';
 /** The drag data type of a card: the issue key, so only the board's own cards drop here. */
 export const ISSUE_DRAG_TYPE = 'application/x-ai-bridge-jira-issue';
 
+/** A pull request's state as one of the board's tones. */
+function stateTone(state: string): string {
+  return state === 'MERGED' ? 'ready' : state === 'DECLINED' ? 'blocked' : 'info';
+}
+
 /**
- * One issue on the board: its key, summary, type, priority and assignee. A click opens its detail;
- * it can be dragged to another column, or moved with its menu button from the keyboard.
+ * One issue on the board, read from the top: what it is (the type's tile and the key) and whose
+ * it is, what it says (the summary), how urgent it is, and docked under it the branch and pull
+ * request of work that was started from it. A click opens its detail; it can be dragged to
+ * another column, or moved with its menu button from the keyboard.
  */
-export function IssueCard({ issue, busy, work, showPullRequest, onOpen, onMove }: {
+export function IssueCard({ issue, busy, work, showPullRequest, dragging, onDragging, onOpen, onMove }: {
   issue: JiraIssue;
   busy: boolean;
   /** What the user started from this issue: its branch is shown, and its pull request's state. */
   work?: JiraWork;
   /** Bitbucket is connected, so the branch's pull request can be asked for. */
   showPullRequest?: boolean;
+  /** This card is the one in the hand: it is drawn as the slot it left. */
+  dragging?: boolean;
+  /** The card was picked up (true) or let go of (false). */
+  onDragging?: (dragging: boolean) => void;
   onOpen: () => void;
   /** Open the move menu under [anchor]. */
   onMove: (anchor: HTMLElement) => void;
 }) {
   const { t } = useTranslation('board');
   const moveButton = useRef<HTMLButtonElement>(null);
+  const pickedUp = useRef<number | undefined>(undefined);
   const fields = issue.fields ?? {};
   const assignee = fields.assignee?.displayName ?? fields.assignee?.name ?? null;
   // The newest pull request out of the issue's branch, whatever its state.
@@ -35,63 +47,79 @@ export function IssueCard({ issue, busy, work, showPullRequest, onOpen, onMove }
   const onDragStart = (event: DragEvent<HTMLDivElement>) => {
     event.dataTransfer.setData(ISSUE_DRAG_TYPE, issue.key);
     event.dataTransfer.effectAllowed = 'move';
+    // A moment later: the picture that follows the pointer is taken of the card as it was.
+    if (onDragging) pickedUp.current = window.setTimeout(() => onDragging(true), 0);
+  };
+  const onDragEnd = () => {
+    window.clearTimeout(pickedUp.current);
+    onDragging?.(false);
   };
 
   return (
     <div
       draggable={!busy}
       onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
       data-issue-key={issue.key}
       data-issue=""
+      data-dragging={dragging ? '' : undefined}
       aria-busy={busy || undefined}
-      className={`group cursor-grab border border-border-subtle bg-surface-raised p-2.5 ${busy ? 'opacity-60' : ''}`}
+      className="board-card"
     >
-      <div className="flex items-start gap-1">
-        <button
-          type="button"
-          onClick={onOpen}
-          className="min-w-0 flex-1 rounded text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
-        >
-          <span className="flex items-center gap-1.5 font-mono text-[11px] text-text-tertiary">
+      <div className="relative px-2.5 pb-2.5 pt-2">
+        <button type="button" onClick={onOpen} className="board-card__open block w-full min-w-0 text-start">
+          <span className="flex items-center gap-2 pe-[52px]">
             <IssueType name={fields.issuetype?.name} />
-            {issue.key}
+            <span className="board-card__key truncate">{issue.key}</span>
           </span>
-          <span className="mt-1 block break-words text-[13.5px] leading-snug text-text-primary">{fields.summary ?? issue.key}</span>
+          <span className="board-card__summary">{fields.summary ?? issue.key}</span>
         </button>
-        <button
-          ref={moveButton}
-          type="button"
-          onClick={() => moveButton.current && onMove(moveButton.current)}
-          disabled={busy}
-          aria-label={t('card.move', { key: issue.key })}
-          title={t('card.move', { key: issue.key })}
-          aria-haspopup="menu"
-          className="shrink-0 rounded p-0.5 text-text-tertiary opacity-0 hover:bg-surface-hover hover:text-text-primary focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-30"
-        >
-          <EllipsisHorizontalIcon width={16} height={16} />
-        </button>
+        <div className="absolute end-2 top-[7px] flex items-center gap-1">
+          <button
+            ref={moveButton}
+            type="button"
+            onClick={() => moveButton.current && onMove(moveButton.current)}
+            disabled={busy}
+            aria-label={t('card.move', { key: issue.key })}
+            title={t('card.move', { key: issue.key })}
+            aria-haspopup="menu"
+            className="board-icon-btn board-card__move !h-5 !w-5 !rounded-md"
+          >
+            <EllipsisHorizontalIcon width={16} height={16} />
+          </button>
+          {assignee
+            ? <Avatar name={assignee} size={20} label={t('card.assignee', { name: assignee })} />
+            : (
+              <span className="board-nobody" title={t('card.unassigned')}>
+                <UserIcon width={11} height={11} aria-hidden="true" />
+                <span className="sr-only">{t('card.unassigned')}</span>
+              </span>
+            )}
+        </div>
+        {(fields.priority?.name || fields.issuetype?.name || busy) && (
+          <div className="mt-2 flex items-center gap-2.5 text-[11px] leading-4 text-text-tertiary">
+            <IssuePriority name={fields.priority?.name} />
+            {fields.issuetype?.name && <span className="min-w-0 truncate">{fields.issuetype.name}</span>}
+            {busy && (
+              <span className="ms-auto inline-flex shrink-0 items-center gap-1 text-text-secondary">
+                <ArrowPathIcon width={12} height={12} className="animate-spin" aria-hidden="true" />
+                {t('card.moving')}
+              </span>
+            )}
+          </div>
+        )}
       </div>
       {work?.branch && (
-        <div className="mt-2 flex items-center gap-1.5 text-[11px]">
-          <span className="board-branch" title={work.workingDir}><span>{work.branch}</span></span>
+        <div className="board-card__work flex items-center gap-1.5 px-2.5 py-1.5 text-[11px]">
+          <BranchGlyph className="shrink-0 text-text-tertiary" />
+          <span className="board-branch flex-1" title={work.workingDir}><span>{work.branch}</span></span>
           {pullRequest && (
-            <span data-pull-request-state={pullRequest.state} className={`shrink-0 rounded-full px-2 py-0.5 ${pullRequest.state === 'MERGED' ? 'bg-state-success-bg text-state-success-fg' : pullRequest.state === 'DECLINED' ? 'bg-state-error-bg text-state-error-fg' : 'bg-state-info-bg text-state-info-fg'}`}>
+            <span data-pull-request-state={pullRequest.state} data-tone={stateTone(pullRequest.state)} className="board-chip shrink-0">
               {t('card.pullRequest', { id: pullRequest.id, state: t(`pr.state.${pullRequest.state}`, { defaultValue: pullRequest.state }) })}
             </span>
           )}
         </div>
       )}
-      <div className="mt-2 flex items-center gap-2 text-[11px] text-text-tertiary">
-        <IssuePriority name={fields.priority?.name} />
-        {fields.issuetype?.name && <span className="min-w-0 truncate">{fields.issuetype.name}</span>}
-        <span className="ms-auto flex shrink-0 items-center gap-1.5">
-          {busy
-            ? t('card.moving')
-            : assignee
-              ? <Avatar name={assignee} size={20} />
-              : t('card.unassigned')}
-        </span>
-      </div>
     </div>
   );
 }

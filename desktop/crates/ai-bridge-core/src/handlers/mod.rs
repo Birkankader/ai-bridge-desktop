@@ -434,6 +434,8 @@ pub fn register_all(router: &mut Router) {
             MessageType::UPDATE_JIRA_BOARD_VIEW,
             atlassian::update_board_view,
         )
+        .register(MessageType::CREATE_JIRA_QUERY, atlassian::create_query)
+        .register(MessageType::DELETE_JIRA_QUERY, atlassian::delete_query)
         .register(MessageType::GET_JIRA_ISSUES, atlassian::get_issues)
         .register(MessageType::GET_JIRA_ISSUE, atlassian::get_issue)
         .register(

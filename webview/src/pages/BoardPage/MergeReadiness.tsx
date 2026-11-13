@@ -1,8 +1,12 @@
-import { CheckIcon, ClockIcon, ExclamationTriangleIcon, XMarkIcon } from '@heroicons/react/16/solid';
+import { useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { ArrowTopRightOnSquareIcon, CheckIcon, ChevronDownIcon, ClockIcon, ExclamationTriangleIcon, XMarkIcon } from '@heroicons/react/16/solid';
+import { getAdapter } from '@/adapters';
 import { useTranslation } from '@/i18n';
-import type { BitbucketMergeCheck, BitbucketPullRequest, BitbucketReviewView } from '@/shared';
-import { readinessOf, reviewIsCurrent, type Gate, type Readiness, type Tone } from './readiness';
-import { AgentPresence, ScoreRing, useReviewerName } from './ReviewMarks';
+import type { BitbucketMergeCheck, BitbucketParticipant, BitbucketPullRequest, BitbucketReviewView } from '@/shared';
+import { pullRequestUrl } from './PullRequestDialog';
+import { gateToOpen, readinessOf, reviewIsCurrent, type Gate, type GateId, type Readiness, type Tone } from './readiness';
+import { AgentPresence, Avatar, ScoreRing, useReviewerName } from './ReviewMarks';
+import { ReviewProgress, reviewNeedsWords, useReviewedWords, type UsualDurations } from './ReviewProgress';
 
 const PIER: Record<Tone, typeof CheckIcon> = {
   ready: CheckIcon,
@@ -10,6 +14,8 @@ const PIER: Record<Tone, typeof CheckIcon> = {
   blocked: XMarkIcon,
   pending: ClockIcon,
 };
+const ACTION = 'board-gate-detail__action inline-flex items-center gap-1 rounded-md border border-border-default px-2 py-1 text-xs text-text-primary hover:bg-surface-hover';
+const SUMMARY_LINES = 3;
 
 /** A gate lets the light through when it found nothing, or when it is reviewers who have not answered. */
 function open(gate: Gate): boolean {
@@ -38,25 +44,185 @@ export function ReadinessTag({ readiness }: { readiness: Readiness }) {
   );
 }
 
+function OpenInBitbucket({ url }: { url: string | null }) {
+  const { t } = useTranslation('board');
+  if (!url) return null;
+  return (
+    <button type="button" className={ACTION} onClick={() => { void getAdapter().openUrl(url).catch(() => undefined); }}>
+      <ArrowTopRightOnSquareIcon width={12} height={12} aria-hidden="true" />
+      {t('pr.openInBitbucket')}
+    </button>
+  );
+}
+
+/** Bitbucket gave no merge answer: its words, as they came. */
+function MissingAnswer({ error }: { error?: string | null }) {
+  const { t } = useTranslation('board');
+  if (!error) return null;
+  return (
+    <div className="board-gate-detail__block" data-detail-missing="">
+      <p className="board-gate-detail__note">{t('gateDetail.missing')}</p>
+      <p className="whitespace-pre-wrap break-words text-[12px] text-text-primary">{error}</p>
+    </div>
+  );
+}
+
+function ConflictsDetail({ gate, mergeError, url }: { gate: Gate; mergeError?: string | null; url: string | null }) {
+  const { t } = useTranslation('board');
+  return (
+    <>
+      <p className="board-gate-detail__text">{t(`gateDetail.conflicts.${gate.text}`)}</p>
+      {gate.text === 'unknown' && <MissingAnswer error={mergeError} />}
+      <OpenInBitbucket url={url} />
+    </>
+  );
+}
+
+/** Every check the pull request does not pass, in Bitbucket's own words, drawn as text. */
+function ChecksDetail({ gate, merge, mergeError, url }: { gate: Gate; merge?: BitbucketMergeCheck | null; mergeError?: string | null; url: string | null }) {
+  const { t } = useTranslation('board');
+  const vetoes = (merge?.vetoes ?? []).filter(veto => veto.summaryMessage || veto.detailedMessage);
+  return (
+    <>
+      <p className="board-gate-detail__text">{t(`gateDetail.checks.${gate.text}`)}</p>
+      {vetoes.map((veto, index) => {
+        const title = veto.summaryMessage || veto.detailedMessage;
+        const words = veto.summaryMessage && veto.detailedMessage && veto.detailedMessage !== veto.summaryMessage ? veto.detailedMessage : null;
+        return (
+          <div key={`${index}:${title}`} className="board-gate-detail__block" data-veto="" data-tone="blocked">
+            <p className="board-gate-detail__title">
+              <XMarkIcon width={12} height={12} aria-hidden="true" />
+              <span className="min-w-0 break-words">{title}</span>
+            </p>
+            {words && <p className="mt-0.5 whitespace-pre-wrap break-words text-[12px] text-text-secondary">{words}</p>}
+          </div>
+        );
+      })}
+      {gate.text === 'unknown' && <MissingAnswer error={mergeError} />}
+      <OpenInBitbucket url={url} />
+    </>
+  );
+}
+
+const VERDICT: Record<NonNullable<BitbucketParticipant['status']>, { tone: Tone; Icon: typeof CheckIcon }> = {
+  APPROVED: { tone: 'ready', Icon: CheckIcon },
+  NEEDS_WORK: { tone: 'caution', Icon: ExclamationTriangleIcon },
+  UNAPPROVED: { tone: 'pending', Icon: ClockIcon },
+};
+
+function ReviewersDetail({ reviewers }: { reviewers: BitbucketParticipant[] }) {
+  const { t } = useTranslation('board');
+  if (reviewers.length === 0) return <p className="board-gate-detail__text">{t('gateDetail.reviewers.none')}</p>;
+  return (
+    <div className="flex flex-wrap gap-x-5 gap-y-2">
+      {reviewers.map(reviewer => {
+        const status = reviewer.status ?? 'UNAPPROVED';
+        const { tone, Icon } = VERDICT[status] ?? VERDICT.UNAPPROVED;
+        const name = reviewer.user.displayName ?? reviewer.user.name;
+        return (
+          <div key={reviewer.user.name} className="flex min-w-0 items-center gap-2" data-reviewer={reviewer.user.name} data-tone={tone}>
+            <Avatar name={name} status={reviewer.status} size={22} />
+            <span className="min-w-0 leading-tight">
+              <span className="block truncate text-[12px] font-medium text-text-primary">{name}</span>
+              <span className="board-gate-detail__verdict">
+                <Icon width={12} height={12} aria-hidden="true" />
+                {t(`review.status.${status}`, { defaultValue: status })}
+              </span>
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** What the app's own review found, short: the full review is on the Review drafts tab. */
+function AgentDetail({ pullRequest, view, language, showSummary, onOpenReview }: {
+  pullRequest: BitbucketPullRequest; view: BitbucketReviewView | null; language: string; showSummary: boolean; onOpenReview?: () => void;
+}) {
+  const { t } = useTranslation('board');
+  const reviewedWords = useReviewedWords();
+  const review = view?.review ?? null;
+  const state = view?.state ?? 'none';
+  const error = view?.error?.trim();
+  const counts = review?.counts;
+  const summary = (review?.summary ?? '').split('\n').map(line => line.trim()).filter(Boolean).slice(0, SUMMARY_LINES).join('\n');
+  const reviewed = reviewedWords(review?.reviewedAt, review?.durationMs, language);
+  return (
+    <>
+      {state === 'failed' && (
+        <p className="board-gate-detail__title" data-tone="caution" data-detail-failure="">
+          <ExclamationTriangleIcon width={12} height={12} aria-hidden="true" />
+          <span className="min-w-0 whitespace-pre-wrap break-words">{error ? t('progress.failed.reason', { error }) : t('progress.failed.unknown')}</span>
+        </p>
+      )}
+      {state === 'reviewing' && <p className="board-gate-detail__text">{t(review ? 'gateDetail.agent.runningAgain' : 'gateDetail.agent.running')}</p>}
+      {state === 'queued' && <p className="board-gate-detail__text">{t(review ? 'gateDetail.agent.queuedAgain' : 'gateDetail.agent.queued')}</p>}
+      {!review && (state === 'none' || state === 'done') && <p className="board-gate-detail__text">{t('gateDetail.agent.none')}</p>}
+      {review && (
+        <>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {typeof review.score === 'number' && <span className="me-1 text-[12px] font-semibold text-text-primary">{t('gateDetail.agent.score', { score: review.score })}</span>}
+            {counts && (['bug', 'risk', 'nit'] as const).map(kind => (
+              <span key={kind} className="board-chip text-[11px]" data-count={kind} data-tone={counts[kind] > 0 ? (kind === 'bug' ? 'blocked' : kind === 'risk' ? 'caution' : 'pending') : 'pending'}>
+                {t(`gateDetail.agent.counts.${kind}`, { count: counts[kind] })}
+              </span>
+            ))}
+          </div>
+          {!reviewIsCurrent(pullRequest, view) && (
+            <p className="board-gate-detail__title" data-tone="caution" data-detail-stale="">
+              <ExclamationTriangleIcon width={12} height={12} aria-hidden="true" />
+              <span className="min-w-0">{t('gateDetail.agent.stale')}</span>
+            </p>
+          )}
+          {showSummary && summary && <p className="board-gate-detail__summary" data-detail-summary="">{summary}</p>}
+          <p className="board-gate-detail__note">
+            {reviewed && <span>{reviewed}. </span>}
+            {t(`review.source.${review.source}`, { defaultValue: '' })}
+          </p>
+        </>
+      )}
+      {onOpenReview && (
+        <button type="button" className={ACTION} onClick={onOpenReview}>{t('gateDetail.agent.open')}</button>
+      )}
+    </>
+  );
+}
+
 /**
  * Whether a pull request can be merged, as one panel at the top of its page: the verdict in
- * words, the agent's score, and the crossing from the branch to its target with one pier per
- * gate. Bitbucket's own answers (conflicts, merge checks, reviewers) and the agent's opinion are
- * four separate gates, so the user always sees who says what.
+ * words, the agent's score, what a running review is doing, and the crossing from the branch to
+ * its target with one pier per gate. Bitbucket's own answers (conflicts, merge checks, reviewers)
+ * and the agent's opinion are four separate gates, so the user always sees who says what.
+ *
+ * Every gate opens: its detail (Bitbucket's own words for a check, each reviewer's verdict, what
+ * the review found) appears under the crossing, one at a time. The first gate that blocks or
+ * cautions is open when the panel arrives.
  */
-export function MergeReadiness({ pullRequest, merge, mergeError, review, language }: {
+export function MergeReadiness({ pullRequest, merge, mergeError, review, language, usual, showSummary = true, onOpenReview }: {
   pullRequest: BitbucketPullRequest;
   merge?: BitbucketMergeCheck | null;
   mergeError?: string | null;
   review: BitbucketReviewView | null;
   language: string;
+  /** What a review usually takes, from the saved ones. */
+  usual?: UsualDurations;
+  /** False while the review's summary is already on the screen (the Review drafts tab). */
+  showSummary?: boolean;
+  /** Takes the user to the Review drafts tab. */
+  onOpenReview?: () => void;
 }) {
   const { t } = useTranslation('board');
   const readiness = readinessOf({ pullRequest, merge, review });
   const reviewer = useReviewerName(review);
+  const reviewedWords = useReviewedWords();
+  const detailId = useId();
+  const [opened, setOpened] = useState<GateId | null>(() => gateToOpen(readiness));
   const score = scoreOf(review);
   const working = review?.state === 'reviewing';
   const waiting = review?.state === 'queued';
+  const failed = review?.state === 'failed';
+  const url = pullRequestUrl(pullRequest);
   let lit = true;
   const blocker = readiness.blocker;
   const reason = readiness.tone === 'ready'
@@ -66,6 +232,20 @@ export function MergeReadiness({ pullRequest, merge, mergeError, review, languag
       : blocker
         ? t(`ready.reason.${blocker.id}.${blocker.text}`, { ...blocker.values, reviewer, defaultValue: '' })
         : t('ready.reason.pending');
+  // A finished review says when it was made and how long it took.
+  const presence = !working && !waiting && !failed && review?.review?.reviewedAt
+    ? reviewedWords(review.review.reviewedAt, review.review.durationMs, language)
+    : null;
+  const textOf = (gate: Gate) => t(`ready.gate.${gate.id}.${gate.text}`, { ...gate.values, reviewer });
+  const openGate = readiness.gates.find(gate => gate.id === opened) ?? null;
+  const openIndex = openGate ? readiness.gates.indexOf(openGate) : 0;
+  // The failure is said once: in the agent's detail when that is open, else under the headline.
+  const says = reviewNeedsWords(review) && !(failed && opened === 'agent');
+  let detail: ReactNode = null;
+  if (openGate?.id === 'conflicts') detail = <ConflictsDetail gate={openGate} mergeError={merge ? null : mergeError} url={url} />;
+  if (openGate?.id === 'checks') detail = <ChecksDetail gate={openGate} merge={merge} mergeError={merge ? null : mergeError} url={url} />;
+  if (openGate?.id === 'reviewers') detail = <ReviewersDetail reviewers={pullRequest.reviewers ?? []} />;
+  if (openGate?.id === 'agent') detail = <AgentDetail pullRequest={pullRequest} view={review} language={language} showSummary={showSummary} onOpenReview={onOpenReview} />;
 
   return (
     <section aria-label={t('ready.label')} data-tone={readiness.tone} data-merge-readiness={readiness.tone} className="board-ready shrink-0">
@@ -82,29 +262,61 @@ export function MergeReadiness({ pullRequest, merge, mergeError, review, languag
           <h3 className="board-ready__headline text-text-primary" data-readiness-headline>{t(`ready.headline.${readiness.headline}`)}</h3>
           <p className="mt-0.5 text-[13px] text-text-secondary">{reason}</p>
         </div>
-        <AgentPresence view={review} language={language} />
+        <AgentPresence view={review} language={language} status={presence} />
       </div>
+      {says && (
+        <div className="board-progress-slot relative px-4 pt-3" data-review-words={review?.state}>
+          <ReviewProgress view={review} variant="full" language={language} usual={usual} />
+          {failed && onOpenReview && (
+            <button type="button" className={`${ACTION} mt-2`} onClick={onOpenReview}>{t('gateDetail.agent.open')}</button>
+          )}
+        </div>
+      )}
       <ol className="board-span relative px-4 pb-3.5 pt-4" aria-label={t('ready.gates')}>
         {readiness.gates.map(gate => {
           lit = lit && open(gate);
           const Pier = PIER[gate.tone];
-          const text = t(`ready.gate.${gate.id}.${gate.text}`, { ...gate.values, reviewer });
+          const isOpen = gate.id === opened;
           return (
-            <li key={gate.id} className="board-gate" data-tone={gate.tone} data-gate={gate.id} data-lit={lit ? '' : undefined}>
+            <li key={gate.id} className="board-gate" data-tone={gate.tone} data-gate={gate.id} data-lit={lit ? '' : undefined} data-open={isOpen ? '' : undefined}>
               <span className="board-gate__deck" aria-hidden="true" />
-              <span className={`board-gate__pier ${gate.working && working ? 'board-orbit' : ''}`} aria-hidden="true"><Pier /></span>
-              <span className="board-gate__words mt-1.5 block min-w-0">
-                <span className="board-gate__name block truncate text-[11px]">{t(`ready.gate.${gate.id}.name`)}</span>
-                <span className="board-gate__text block text-[12px] leading-snug">{text}</span>
-                {gate.details?.map(detail => (
-                  <span key={detail} className="mt-0.5 block text-[11px] leading-snug text-text-secondary">{detail}</span>
-                ))}
-              </span>
+              <button
+                type="button"
+                className="board-gate-detail-toggle"
+                aria-expanded={isOpen}
+                aria-controls={isOpen ? detailId : undefined}
+                onClick={() => setOpened(isOpen ? null : gate.id)}
+              >
+                <span className={`board-gate__pier ${gate.working && working ? 'board-orbit' : ''}`} aria-hidden="true"><Pier /></span>
+                <span className="board-gate__words mt-1.5 block min-w-0">
+                  <span className="board-gate__name block truncate text-[11px]">{t(`ready.gate.${gate.id}.name`)}</span>
+                  <span className="board-gate__text block text-[12px] leading-snug">{textOf(gate)}</span>
+                  <span className="board-gate-detail-hint">
+                    {t('gateDetail.details')}
+                    <ChevronDownIcon width={12} height={12} aria-hidden="true" />
+                  </span>
+                </span>
+              </button>
             </li>
           );
         })}
       </ol>
-      {mergeError && !merge && (
+      {openGate && (
+        <div
+          key={openGate.id}
+          id={detailId}
+          role="region"
+          aria-label={t('gateDetail.label', { gate: t(`ready.gate.${openGate.id}.name`) })}
+          className="board-gate-detail relative"
+          data-gate-detail={openGate.id}
+          data-tone={openGate.tone}
+          style={{ ['--gate-index' as string]: openIndex } as CSSProperties}
+        >
+          {detail}
+        </div>
+      )}
+      {/* Bitbucket's missing answer is said once: here, or in the open detail of a gate it left empty. */}
+      {mergeError && !merge && opened !== 'conflicts' && opened !== 'checks' && (
         <p className="relative border-t border-border-subtle px-4 py-1.5 text-[11px] text-text-tertiary">{t('ready.mergeUnknown', { error: mergeError })}</p>
       )}
     </section>

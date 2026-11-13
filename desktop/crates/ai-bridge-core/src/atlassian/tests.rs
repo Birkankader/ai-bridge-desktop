@@ -44,7 +44,10 @@ fn nothing_saved_means_nothing_connected_and_no_notice() {
     let view = atlassian.view();
     assert_eq!(
         view["jira"],
-        json!({"url":null,"hasToken":false,"jql":null,"boardId":null})
+        json!({
+            "url":null,"hasToken":false,"jql":null,"boardId":null,
+            "issueSource":"query","sprintId":null,"queries":[],
+        })
     );
     assert_eq!(
         view["bitbucket"],
@@ -68,7 +71,10 @@ fn a_token_goes_to_the_secret_store_and_never_to_the_file_or_the_view() {
         .unwrap();
     assert_eq!(
         view["jira"],
-        json!({"url":"https://jira.example.com","hasToken":true,"jql":null,"boardId":null})
+        json!({
+            "url":"https://jira.example.com","hasToken":true,"jql":null,"boardId":null,
+            "issueSource":"query","sprintId":null,"queries":[],
+        })
     );
     assert_eq!(view["bitbucket"]["hasToken"], false);
     assert_eq!(
@@ -720,6 +726,557 @@ async fn boards_are_narrowed_by_name_and_a_boards_columns_come_as_they_are() {
         super::jira::board_configuration(&server, 7).await.unwrap(),
         config
     );
+}
+
+fn jira_at(base: String) -> Server {
+    Server {
+        product: Product::Jira,
+        base,
+        token: Some("t".into()),
+    }
+}
+
+/// A canned 200 with a JSON body.
+fn ok<'a>(path: &'a str, body: &Value) -> (&'a str, u16, &'static str, &'a str, String) {
+    (path, 200, "application/json", "", body.to_string())
+}
+
+/// The paths asked so far, in order.
+fn paths(requests: &Requests) -> Vec<String> {
+    requests
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(_, path, _, _)| path.clone())
+        .collect()
+}
+
+#[test]
+fn the_boards_own_issues_are_a_saved_choice_that_needs_a_board() {
+    let dir = tempfile::tempdir().unwrap();
+    let (atlassian, _) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
+    atlassian
+        .update(Product::Jira, Some("https://jira.example.com"))
+        .unwrap();
+    let file = || -> Value {
+        serde_json::from_slice(&std::fs::read(dir.path().join(FILE_NAME)).unwrap()).unwrap()
+    };
+    // No board yet: neither the source nor a sprint can be saved.
+    let error = atlassian
+        .update_board(&json!({"issueSource":"board"}))
+        .unwrap_err();
+    assert!(error.contains("Choose a board first"), "{error}");
+    let error = atlassian.update_board(&json!({"sprintId":31})).unwrap_err();
+    assert!(error.contains("Choose a board first"), "{error}");
+    assert_eq!(atlassian.view()["jira"]["issueSource"], "query");
+
+    // The board may come in the same message.
+    let view = atlassian
+        .update_board(&json!({"boardId":7,"issueSource":"board","sprintId":31}))
+        .unwrap();
+    assert_eq!(view["jira"]["boardId"], 7);
+    assert_eq!(view["jira"]["issueSource"], "board");
+    assert_eq!(view["jira"]["sprintId"], 31);
+    let board = atlassian.board().unwrap();
+    assert_eq!(board.source, IssueSource::Board);
+    assert_eq!(board.sprint_id, Some(31));
+
+    // The same board again keeps the sprint, another board forgets it and keeps the source.
+    let view = atlassian.update_board(&json!({"boardId":7})).unwrap();
+    assert_eq!(view["jira"]["sprintId"], 31);
+    let view = atlassian.update_board(&json!({"boardId":8})).unwrap();
+    assert_eq!(view["jira"]["sprintId"], Value::Null);
+    assert_eq!(view["jira"]["issueSource"], "board");
+    let view = atlassian
+        .update_board(&json!({"boardId":9,"sprintId":40}))
+        .unwrap();
+    assert_eq!(
+        view["jira"]["sprintId"], 40,
+        "a sprint given with its board"
+    );
+    let view = atlassian.update_board(&json!({"sprintId":null})).unwrap();
+    assert_eq!(view["jira"]["sprintId"], Value::Null);
+
+    // Only the board is written: the search is the absent value.
+    let view = atlassian
+        .update_board(&json!({"issueSource":"query"}))
+        .unwrap();
+    assert_eq!(view["jira"]["issueSource"], "query");
+    assert!(file()["jira"].get("issueSource").is_none(), "{}", file());
+    for refused in [
+        json!({"issueSource":"sprint"}),
+        json!({"issueSource":null}),
+        json!({"sprintId":0}),
+        json!({"sprintId":"31"}),
+        json!({"boardId":null,"issueSource":"board"}),
+    ] {
+        assert!(atlassian.update_board(&refused).is_err(), "{refused}");
+    }
+    assert_eq!(
+        file()["jira"]["boardId"],
+        9,
+        "a refused change saves nothing"
+    );
+
+    // No board: the source and the sprint go with it.
+    atlassian
+        .update_board(&json!({"issueSource":"board","sprintId":41}))
+        .unwrap();
+    let view = atlassian.update_board(&json!({"boardId":null})).unwrap();
+    assert_eq!(view["jira"]["boardId"], Value::Null);
+    assert_eq!(view["jira"]["issueSource"], "query");
+    assert_eq!(view["jira"]["sprintId"], Value::Null);
+    let jira = file()["jira"].clone();
+    assert!(
+        jira.get("issueSource").is_none() && jira.get("sprintId").is_none(),
+        "{jira}"
+    );
+
+    // A file that names the board's issues without a board is read as the search.
+    std::fs::write(
+        dir.path().join(FILE_NAME),
+        r#"{"jira":{"url":"https://jira.example.com","issueSource":"board","sprintId":5}}"#,
+    )
+    .unwrap();
+    let board = atlassian.board().unwrap();
+    assert_eq!(board.source, IssueSource::Query);
+    assert_eq!(board.sprint_id, None);
+}
+
+#[tokio::test]
+async fn the_board_source_asks_the_active_sprints_and_then_that_sprints_issues() {
+    let sprints = json!({"maxResults":50,"startAt":0,"isLast":true,"values":[
+        {"id":31,"self":"https://jira.example.com/rest/agile/1.0/sprint/31","state":"active","name":"Sprint 12","originBoardId":7,"goal":"kept"}
+    ]});
+    let narrowed = json!({"expand":"schema,names","startAt":50,"maxResults":50,"total":51,"issues":[{"key":"PRJ-1","fields":{"summary":"S","sprint":{"id":31},"customfield_10010":"kept"}}]});
+    let whole =
+        json!({"startAt":0,"maxResults":50,"total":2,"issues":[{"key":"PRJ-1"},{"key":"PRJ-2"}]});
+    let found = json!({"startAt":0,"maxResults":50,"total":1,"issues":[{"key":"PRJ-9"}]});
+    let default_search = format!(
+        "/rest/api/2/search?jql={}&startAt=0&maxResults=50",
+        client::query_value(super::jira::DEFAULT_JQL)
+    );
+    let (canned, _, requests) = canned_with_requests(vec![
+        ok("/rest/agile/1.0/board/7/sprint?state=active", &sprints),
+        ok(
+            "/rest/agile/1.0/board/7/sprint/31/issue?startAt=50&maxResults=50&jql=labels+%3D+%22a+%26+b%22",
+            &narrowed,
+        ),
+        ok(
+            "/rest/agile/1.0/board/7/sprint/31/issue?startAt=0&maxResults=50",
+            &whole,
+        ),
+        ok(&default_search, &found),
+    ]);
+    let base = serve(canned).await;
+    let dir = tempfile::tempdir().unwrap();
+    let (atlassian, _) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
+    atlassian.update(Product::Jira, Some(&base)).unwrap();
+    atlassian.set_token(Product::Jira, Some("t")).unwrap();
+    atlassian
+        .update_board(&json!({"jql":"labels = \"a & b\"","boardId":7,"issueSource":"board"}))
+        .unwrap();
+    let server = atlassian.server(Product::Jira).unwrap();
+
+    // The saved question narrows the sprint.
+    let answer = super::jira::issues(&server, &atlassian.board().unwrap(), 50)
+        .await
+        .unwrap();
+    assert_eq!(
+        answer,
+        json!({
+            "jql":"labels = \"a & b\"",
+            "search":narrowed,
+            "source":"sprint",
+            "sprint":sprints["values"][0],
+            "sprints":sprints["values"],
+        })
+    );
+
+    // No saved question: the sprint is the team's, so the default question is not asked of it.
+    atlassian.update_board(&json!({"jql":null})).unwrap();
+    let answer = super::jira::issues(&server, &atlassian.board().unwrap(), 0)
+        .await
+        .unwrap();
+    assert_eq!(answer["jql"], Value::Null);
+    assert_eq!(answer["search"], whole);
+    assert_eq!(answer["source"], "sprint");
+
+    // Back to the search: the default question, and the board is not asked.
+    atlassian
+        .update_board(&json!({"issueSource":"query"}))
+        .unwrap();
+    let answer = super::jira::issues(&server, &atlassian.board().unwrap(), 0)
+        .await
+        .unwrap();
+    assert_eq!(
+        answer,
+        json!({
+            "jql":super::jira::DEFAULT_JQL,
+            "search":found,
+            "source":"query",
+            "sprint":null,
+            "sprints":[],
+        })
+    );
+    assert_eq!(
+        paths(&requests),
+        [
+            "/rest/agile/1.0/board/7/sprint?state=active",
+            "/rest/agile/1.0/board/7/sprint/31/issue?startAt=50&maxResults=50&jql=labels+%3D+%22a+%26+b%22",
+            "/rest/agile/1.0/board/7/sprint?state=active",
+            "/rest/agile/1.0/board/7/sprint/31/issue?startAt=0&maxResults=50",
+            default_search.as_str(),
+        ]
+    );
+    assert!(requests
+        .lock()
+        .unwrap()
+        .iter()
+        .all(|(method, ..)| method == "GET"));
+}
+
+#[tokio::test]
+async fn a_saved_sprint_is_used_while_it_is_active_and_the_first_one_when_it_is_gone() {
+    let sprints = json!({"values":[
+        {"id":31,"state":"active","name":"Team A 12"},
+        {"id":32,"state":"active","name":"Team B 12"}
+    ]});
+    let first = json!({"startAt":0,"maxResults":50,"total":1,"issues":[{"key":"A-1"}]});
+    let second = json!({"startAt":0,"maxResults":50,"total":1,"issues":[{"key":"B-1"}]});
+    let (canned, _, requests) = canned_with_requests(vec![
+        ok("/rest/agile/1.0/board/7/sprint?state=active", &sprints),
+        ok(
+            "/rest/agile/1.0/board/7/sprint/31/issue?startAt=0&maxResults=50",
+            &first,
+        ),
+        ok(
+            "/rest/agile/1.0/board/7/sprint/32/issue?startAt=0&maxResults=50",
+            &second,
+        ),
+    ]);
+    let server = jira_at(serve(canned).await);
+    let board = |sprint_id| BoardView {
+        jql: None,
+        board_id: Some(7),
+        source: IssueSource::Board,
+        sprint_id,
+    };
+    let answer = super::jira::issues(&server, &board(Some(32)), 0)
+        .await
+        .unwrap();
+    assert_eq!(answer["sprint"], sprints["values"][1]);
+    assert_eq!(answer["search"], second);
+    assert_eq!(answer["sprints"], sprints["values"], "both are offered");
+
+    // Sprint 30 has ended since it was picked.
+    let answer = super::jira::issues(&server, &board(Some(30)), 0)
+        .await
+        .unwrap();
+    assert_eq!(answer["sprint"], sprints["values"][0]);
+    assert_eq!(answer["search"], first);
+
+    let answer = super::jira::issues(&server, &board(None), 0).await.unwrap();
+    assert_eq!(answer["sprint"], sprints["values"][0]);
+    let asked = paths(&requests);
+    assert_eq!(asked.len(), 6, "{asked:?}");
+    assert!(asked[1].contains("/sprint/32/issue"), "{asked:?}");
+    assert!(asked[3].contains("/sprint/31/issue"), "{asked:?}");
+}
+
+#[tokio::test]
+async fn a_board_without_sprints_or_without_an_active_one_gives_its_own_issues() {
+    let kanban = json!({"errorMessages":["The board does not support sprints"],"errors":{}});
+    let seven = json!({"startAt":0,"maxResults":50,"total":1,"issues":[{"key":"K-1"}]});
+    let eight = json!({"startAt":50,"maxResults":50,"total":51,"issues":[{"key":"S-1"}]});
+    let (canned, _, requests) = canned_with_requests(vec![
+        (
+            "/rest/agile/1.0/board/7/sprint?state=active",
+            400,
+            "application/json",
+            "",
+            kanban.to_string(),
+        ),
+        ok(
+            "/rest/agile/1.0/board/7/issue?startAt=0&maxResults=50",
+            &seven,
+        ),
+        ok(
+            "/rest/agile/1.0/board/8/sprint?state=active",
+            &json!({"maxResults":50,"startAt":0,"isLast":true,"values":[]}),
+        ),
+        ok(
+            "/rest/agile/1.0/board/8/issue?startAt=50&maxResults=50&jql=project+%3D+X",
+            &eight,
+        ),
+    ]);
+    let server = jira_at(serve(canned).await);
+    let board = |board_id, jql: Option<&str>, sprint_id| BoardView {
+        jql: jql.map(str::to_owned),
+        board_id: Some(board_id),
+        source: IssueSource::Board,
+        sprint_id,
+    };
+    // A Kanban board: Jira answers 400 to the sprint request.
+    let answer = super::jira::issues(&server, &board(7, None, None), 0)
+        .await
+        .unwrap();
+    assert_eq!(
+        answer,
+        json!({"jql":null,"search":seven,"source":"board","sprint":null,"sprints":[]})
+    );
+    // A Scrum board between sprints, with a saved sprint that has ended.
+    let answer = super::jira::issues(&server, &board(8, Some("project = X"), Some(31)), 50)
+        .await
+        .unwrap();
+    assert_eq!(
+        answer,
+        json!({"jql":"project = X","search":eight,"source":"board","sprint":null,"sprints":[]})
+    );
+    assert_eq!(paths(&requests).len(), 4);
+}
+
+#[tokio::test]
+async fn a_refused_sprint_request_is_an_error_and_never_the_boards_issues() {
+    let issues = json!({"startAt":0,"maxResults":50,"total":1,"issues":[{"key":"K-1"}]});
+    let (canned, _, requests) = canned_with_requests(vec![
+        (
+            "/rest/agile/1.0/board/7/sprint?state=active",
+            403,
+            "application/json",
+            "",
+            json!({"errorMessages":["You do not have permission to view this board."]}).to_string(),
+        ),
+        (
+            "/rest/agile/1.0/board/8/sprint?state=active",
+            401,
+            "application/json",
+            "",
+            "{}".into(),
+        ),
+        ok(
+            "/rest/agile/1.0/board/7/issue?startAt=0&maxResults=50",
+            &issues,
+        ),
+        ok(
+            "/rest/agile/1.0/board/8/issue?startAt=0&maxResults=50",
+            &issues,
+        ),
+        ok(
+            "/rest/agile/1.0/board/9/issue?startAt=0&maxResults=50",
+            &issues,
+        ),
+    ]);
+    let server = jira_at(serve(canned).await);
+    let board = |board_id| BoardView {
+        jql: None,
+        board_id: Some(board_id),
+        source: IssueSource::Board,
+        sprint_id: None,
+    };
+    let error = super::jira::issues(&server, &board(7), 0)
+        .await
+        .unwrap_err();
+    assert!(error.contains("(403)"), "{error}");
+    assert!(
+        error.contains("You do not have permission to view this board."),
+        "{error}"
+    );
+    let error = super::jira::issues(&server, &board(8), 0)
+        .await
+        .unwrap_err();
+    assert!(error.contains("(401)"), "{error}");
+    // Board 9 is not there: the canned server answers 404.
+    let error = super::jira::issues(&server, &board(9), 0)
+        .await
+        .unwrap_err();
+    assert!(error.contains("(404)"), "{error}");
+    let asked = paths(&requests);
+    assert_eq!(asked.len(), 3, "{asked:?}");
+    assert!(asked
+        .iter()
+        .all(|path| path.ends_with("/sprint?state=active")));
+
+    // A server that cannot be reached is an error too.
+    let gone = jira_at("http://127.0.0.1:1".into());
+    assert!(super::jira::issues(&gone, &board(7), 0).await.is_err());
+}
+
+#[test]
+fn a_query_is_saved_under_a_name_and_the_same_name_replaces_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (atlassian, _) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
+    let error = atlassian.create_query("Mine", "project = X").unwrap_err();
+    assert!(error.contains("Settings › Integrations"), "{error}");
+    assert!(!dir.path().join(FILE_NAME).exists());
+    std::fs::write(
+        dir.path().join(FILE_NAME),
+        r#"{"jira":{"url":"https://jira.example.com","later":{"kept":true}}}"#,
+    )
+    .unwrap();
+
+    let view = atlassian
+        .create_query(
+            "  Sprint bugs  ",
+            "  type = Bug AND sprint in openSprints()  ",
+        )
+        .unwrap();
+    let queries = view["jira"]["queries"].as_array().unwrap().clone();
+    assert_eq!(queries.len(), 1);
+    let first_id = queries[0]["id"].as_str().unwrap().to_owned();
+    assert!(uuid::Uuid::parse_str(&first_id).is_ok(), "{first_id}");
+    assert_eq!(
+        queries[0],
+        json!({"id":first_id,"name":"Sprint bugs","jql":"type = Bug AND sprint in openSprints()"})
+    );
+    let view = atlassian
+        .create_query("Mine", "assignee = currentUser()")
+        .unwrap();
+    let second_id = view["jira"]["queries"][1]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_ne!(first_id, second_id);
+
+    // The same name in another case: the new JQL, the same id, name and place.
+    let view = atlassian.create_query("SPRINT BUGS", "type = Bug").unwrap();
+    assert_eq!(
+        view["jira"]["queries"],
+        json!([
+            {"id":first_id,"name":"Sprint bugs","jql":"type = Bug"},
+            {"id":second_id,"name":"Mine","jql":"assignee = currentUser()"},
+        ])
+    );
+
+    // A bad name or a bad JQL saves nothing.
+    let long_name = "n".repeat(MAX_QUERY_NAME + 1);
+    let long_jql = format!("summary ~ \"{}\"", "x".repeat(4096));
+    for (name, jql) in [
+        ("", "project = X"),
+        ("   ", "project = X"),
+        (long_name.as_str(), "project = X"),
+        ("Empty", ""),
+        ("Empty", "   "),
+        ("Long", long_jql.as_str()),
+    ] {
+        assert!(
+            atlassian.create_query(name, jql).is_err(),
+            "{name:?} {jql:?}"
+        );
+    }
+    assert_eq!(
+        atlassian.view()["jira"]["queries"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    // Eighty characters are a name, counted as characters and not as bytes.
+    let eighty = "ş".repeat(MAX_QUERY_NAME);
+    let view = atlassian.create_query(&eighty, "project = X").unwrap();
+    let eighty_id = view["jira"]["queries"][2]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(view["jira"]["queries"][2]["name"], eighty);
+
+    // They stay with a new address, beside the fields this version does not know.
+    atlassian
+        .update(Product::Jira, Some("https://jira2.example.com"))
+        .unwrap();
+    atlassian.update_board(&json!({"boardId":3})).unwrap();
+    let view = atlassian.view();
+    assert_eq!(view["jira"]["url"], "https://jira2.example.com");
+    assert_eq!(view["jira"]["queries"].as_array().unwrap().len(), 3);
+    let file: Value =
+        serde_json::from_slice(&std::fs::read(dir.path().join(FILE_NAME)).unwrap()).unwrap();
+    assert_eq!(file["jira"]["later"], json!({"kept":true}));
+    assert_eq!(file["jira"]["queries"][1]["name"], "Mine");
+
+    // Deleting: one that is not there is not an error, and the last one takes the list with it.
+    let view = atlassian.delete_query("not-an-id").unwrap();
+    assert_eq!(view["jira"]["queries"].as_array().unwrap().len(), 3);
+    let view = atlassian.delete_query(&first_id).unwrap();
+    assert_eq!(
+        view["jira"]["queries"],
+        json!([
+            {"id":second_id,"name":"Mine","jql":"assignee = currentUser()"},
+            {"id":eighty_id,"name":eighty,"jql":"project = X"},
+        ])
+    );
+    atlassian.delete_query(&second_id).unwrap();
+    let view = atlassian.delete_query(&eighty_id).unwrap();
+    assert_eq!(view["jira"]["queries"], json!([]));
+    let file: Value =
+        serde_json::from_slice(&std::fs::read(dir.path().join(FILE_NAME)).unwrap()).unwrap();
+    assert!(file["jira"].get("queries").is_none(), "{file}");
+    assert_eq!(file["jira"]["boardId"], 3);
+}
+
+#[test]
+fn at_most_fifty_queries_are_kept_and_a_replacement_is_not_a_new_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let (atlassian, _) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
+    atlassian
+        .update(Product::Jira, Some("https://jira.example.com"))
+        .unwrap();
+    for n in 0..MAX_QUERIES {
+        atlassian
+            .create_query(&format!("Query {n}"), &format!("project = P{n}"))
+            .unwrap();
+    }
+    let error = atlassian
+        .create_query("One more", "project = X")
+        .unwrap_err();
+    assert!(error.contains("At most 50"), "{error}");
+    let view = atlassian.create_query("query 49", "project = New").unwrap();
+    let queries = view["jira"]["queries"].as_array().unwrap();
+    assert_eq!(queries.len(), MAX_QUERIES);
+    assert_eq!(queries[49]["jql"], "project = New");
+    assert_eq!(
+        queries[0]["name"], "Query 0",
+        "in the order they were saved"
+    );
+    let id = queries[0]["id"].as_str().unwrap().to_owned();
+    atlassian.delete_query(&id).unwrap();
+    atlassian.create_query("One more", "project = X").unwrap();
+}
+
+#[test]
+fn a_query_the_file_holds_in_another_shape_is_left_out_and_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let broken = "{ not json";
+    std::fs::write(dir.path().join(FILE_NAME), broken).unwrap();
+    let (atlassian, _) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
+    // Neither a delete nor a refused save replaces a file that could not be read.
+    assert_eq!(atlassian.delete_query("x").unwrap()["notice"], NOTICE);
+    assert!(atlassian.create_query("Mine", "project = X").is_err());
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join(FILE_NAME)).unwrap(),
+        broken
+    );
+
+    std::fs::write(
+        dir.path().join(FILE_NAME),
+        r#"{"jira":{"url":"https://jira.example.com","queries":[
+            {"id":"a","name":"Kept","jql":"project = A","colour":"red"},
+            {"name":"No id","jql":"project = B"},
+            "text"
+        ]}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        atlassian.view()["jira"]["queries"],
+        json!([{"id":"a","name":"Kept","jql":"project = A","colour":"red"}])
+    );
+    let view = atlassian.create_query("kept", "project = C").unwrap();
+    assert_eq!(
+        view["jira"]["queries"],
+        json!([{"id":"a","name":"Kept","jql":"project = C","colour":"red"}])
+    );
+    let file: Value =
+        serde_json::from_slice(&std::fs::read(dir.path().join(FILE_NAME)).unwrap()).unwrap();
+    assert_eq!(file["jira"]["queries"].as_array().unwrap().len(), 3);
 }
 
 fn bitbucket(base: String) -> Server {

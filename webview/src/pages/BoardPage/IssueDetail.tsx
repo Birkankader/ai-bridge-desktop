@@ -1,11 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowTopRightOnSquareIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ArrowTopRightOnSquareIcon, CodeBracketSquareIcon, FolderIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { getAdapter } from '@/adapters';
 import { Dialog } from '@/components/Dialog';
 import { useTranslation } from '@/i18n';
 import type { JiraIssue, JiraTransition } from '@/shared';
+import { DetailSkeleton, LoadingStatus, PillsSkeleton } from './BoardSkeletons';
+import { BTN_ICON, BTN_LINE, BTN_PRIMARY, BTN_QUIET } from './boardLook';
 import { issueUrl, requiredFields } from './columns';
-import { IssuePriority, IssueType } from './IssueMarks';
+import { BranchGlyph, IssuePriority, IssueType } from './IssueMarks';
 import { Avatar } from './ReviewMarks';
 import { useBoardActions, useIssue } from './useBoard';
 import { useWorkActions } from './useWork';
@@ -25,15 +27,21 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
       <dt className="text-[11px] text-text-tertiary">{label}</dt>
-      <dd className="mt-0.5 flex min-h-[20px] items-center gap-1.5 truncate text-sm text-text-primary">{children}</dd>
+      <dd className="mt-1 flex min-h-[20px] min-w-0 items-center gap-1.5 text-[13px] text-text-primary">{children}</dd>
     </div>
   );
 }
 
+function Person({ name }: { name: string | undefined }) {
+  if (!name) return <>—</>;
+  return <><Avatar name={name} size={18} /><span className="truncate">{name}</span></>;
+}
+
 /**
- * One issue in full: its fields, its description and comments as the plain text Jira keeps (wiki
- * markup is shown as it was typed, never rendered as HTML), the transitions it can make now, and a
- * link to its page on the server.
+ * One issue in full, in the shape every dialog of the board has: a head that says what it is, a
+ * body that scrolls (its fields, the work started from it, the moves it can make now, its
+ * description and comments as the plain text Jira keeps: wiki markup is shown as it was typed,
+ * never rendered as HTML), and a foot where the actions are, the main one at its end.
  */
 export function IssueDetail({ issueKey, summary, jiraUrl, busy, onClose, onTransition, bitbucketReady, onStart, onPullRequest }: {
   issueKey: string;
@@ -76,121 +84,162 @@ export function IssueDetail({ issueKey, summary, jiraUrl, busy, onClose, onTrans
   const open = () => { void getAdapter().openUrl(issueUrl(jiraUrl, issueKey)).catch(() => undefined); };
 
   return (
-    <Dialog label={t('detail.label', { key: issueKey })} onClose={onClose} className="flex h-[calc(100dvh-2rem)] w-[min(640px,100%)] flex-col">
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border-default bg-surface-raised shadow-xl">
-        <div className="flex items-start gap-2 border-b border-border-subtle px-5 pb-3 pt-4">
+    <Dialog label={t('detail.label', { key: issueKey })} onClose={onClose} className="flex h-[720px] !max-h-full w-[min(660px,100%)] flex-col">
+      <div className="board-dialog flex-1">
+        <div className="board-dialog__head">
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 font-mono text-xs text-text-tertiary">
-              <IssueType name={fields.issuetype?.name} />
-              {issueKey}
+            <div className="flex flex-wrap items-center gap-2">
+              <IssueType name={fields.issuetype?.name} size="lg" />
+              <span className="board-card__key !text-[0.9231rem]">{issueKey}</span>
               {fields.status?.name && (
-                <span className="board-chip ms-1 font-sans text-[11px]" data-tone={statusTone(fields.status.statusCategory?.key)}>{fields.status.name}</span>
+                <span className="board-chip text-[11px]" data-tone={statusTone(fields.status.statusCategory?.key)}>{fields.status.name}</span>
               )}
             </div>
-            <h2 className="mt-1 break-words text-[1.2308rem] font-semibold leading-snug tracking-[-0.012em] text-text-primary">{fields.summary ?? summary ?? issueKey}</h2>
+            <h2 className="board-dialog__title mt-2">{fields.summary ?? summary ?? issueKey}</h2>
           </div>
-          <button type="button" onClick={open} className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary">
-            <ArrowTopRightOnSquareIcon width={14} height={14} />
+          <button type="button" onClick={open} className={BTN_QUIET}>
+            <ArrowTopRightOnSquareIcon width={14} height={14} aria-hidden="true" />
             {t('detail.openInJira')}
           </button>
-          <button type="button" onClick={onClose} aria-label={t('detail.close')} className="shrink-0 rounded-md p-1 text-text-secondary hover:bg-surface-hover hover:text-text-primary">
+          <button type="button" onClick={onClose} aria-label={t('detail.close')} className={BTN_ICON}>
             <XMarkIcon width={16} height={16} />
           </button>
         </div>
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-4">
-          {issue.isLoading && <p className="text-sm text-text-secondary">{t('detail.loading')}</p>}
-          {issue.error && <p role="alert" className="text-sm text-state-error-fg">{String((issue.error as Error).message ?? issue.error)}</p>}
+        <div className="board-dialog__body space-y-6">
+          {issue.isLoading && <><LoadingStatus text={t('detail.loading')} /><DetailSkeleton /></>}
+          {issue.error && <p role="alert" className="board-note px-3 py-2 text-base" data-tone="blocked">{String((issue.error as Error).message ?? issue.error)}</p>}
           {data && (
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl bg-surface-sunken/60 p-3 sm:grid-cols-3">
-              <Field label={t('detail.status')}>{fields.status?.name ?? '—'}</Field>
-              <Field label={t('detail.type')}>{fields.issuetype?.name ?? '—'}</Field>
+            <dl className="grid grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-3">
+              <Field label={t('detail.type')}><span className="truncate">{fields.issuetype?.name ?? '—'}</span></Field>
               <Field label={t('detail.priority')}>{fields.priority?.name ? <IssuePriority name={fields.priority.name} /> : '—'}</Field>
-              <Field label={t('detail.assignee')}>{fields.assignee?.displayName ? <><Avatar name={fields.assignee.displayName} size={18} />{fields.assignee.displayName}</> : '—'}</Field>
-              <Field label={t('detail.reporter')}>{fields.reporter?.displayName ? <><Avatar name={fields.reporter.displayName} size={18} />{fields.reporter.displayName}</> : '—'}</Field>
-              <Field label={t('detail.updated')}>{when(fields.updated, i18n.language) ?? '—'}</Field>
-              {(fields.labels?.length ?? 0) > 0 && <Field label={t('detail.labels')}>{fields.labels!.join(', ')}</Field>}
+              <Field label={t('detail.updated')}><span className="truncate tabular-nums">{when(fields.updated, i18n.language) ?? '—'}</span></Field>
+              <Field label={t('detail.assignee')}><Person name={fields.assignee?.displayName} /></Field>
+              <Field label={t('detail.reporter')}><Person name={fields.reporter?.displayName} /></Field>
+              {(fields.labels?.length ?? 0) > 0 && (
+                <Field label={t('detail.labels')}>
+                  <span className="flex min-w-0 flex-wrap gap-1">
+                    {fields.labels!.map(label => <span key={label} className="board-branch text-[11px]"><span>{label}</span></span>)}
+                  </span>
+                </Field>
+              )}
             </dl>
           )}
-          <section className="space-y-1.5">
-            <h3 className="text-xs font-semibold text-text-secondary">{t('work.title')}</h3>
-            {work && (
-              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-text-secondary">
-                <span className="break-all">{work.workingDir}</span>
-                {work.branch && <span className="board-branch text-[11px]"><span>{work.branch}</span></span>}
-                {work.pullRequest && <span className="board-chip text-[11px]" data-tone="pending">{t('work.pullRequest', { id: work.pullRequest.id })}</span>}
-              </p>
+          {work && (
+            <section className="space-y-2">
+              <h3 className="board-section__title">{t('work.title')}</h3>
+              <dl className="board-work px-3 py-2.5" data-issue-work="">
+                <div>
+                  <dt>
+                    <FolderIcon width={14} height={14} className="shrink-0" aria-hidden="true" />
+                    {t('work.folder')}
+                  </dt>
+                  <dd className="truncate font-mono" dir="ltr" title={work.workingDir}>{work.workingDir}</dd>
+                </div>
+                {work.branch && (
+                  <div>
+                    <dt>
+                      <BranchGlyph className="shrink-0" size={14} />
+                      {t('work.branch')}
+                    </dt>
+                    <dd className="truncate font-mono" dir="ltr" title={work.branch}>{work.branch}</dd>
+                  </div>
+                )}
+                {work.pullRequest && (
+                  <div>
+                    <dt>
+                      <CodeBracketSquareIcon width={14} height={14} className="shrink-0" aria-hidden="true" />
+                      {t('work.pullRequestLabel')}
+                    </dt>
+                    <dd><span className="board-chip text-[11px]" data-tone="info">{t('work.pullRequest', { id: work.pullRequest.id })}</span></dd>
+                  </div>
+                )}
+              </dl>
+            </section>
+          )}
+          <section className="space-y-2">
+            <h3 className="board-section__title">{t('detail.transitions')}</h3>
+            {transitionsError && <p role="alert" className="text-base text-state-error-fg">{transitionsError}</p>}
+            {transitions === null && !transitionsError && <><LoadingStatus text={t('move.loading')} /><PillsSkeleton /></>}
+            {transitions !== null && transitions.length === 0 && <p className="text-base text-text-tertiary">{t('move.noTransitions', { key: issueKey })}</p>}
+            {(transitions ?? []).length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {(transitions ?? []).map(transition => {
+                  const needs = requiredFields(transition);
+                  return (
+                    <button
+                      key={transition.id}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => onTransition(transition)}
+                      title={needs.length > 0 ? t('move.needsFields', { fields: needs.join(', ') }) : transition.to?.name}
+                      className={BTN_LINE}
+                      data-shape="pill"
+                    >
+                      {transition.name}
+                      {transition.to?.name && transition.to.name !== transition.name && <span data-dim=""> → {transition.to.name}</span>}
+                    </button>
+                  );
+                })}
+              </div>
             )}
-            <div className="flex flex-wrap gap-1.5">
-              <button type="button" onClick={onStart} disabled={!data} className="rounded-md bg-accent-primary px-2.5 py-1 text-xs text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50">
-                {work ? t('work.startAgain') : t('work.start')}
-              </button>
-              {work && bitbucketReady && (
-                <button type="button" onClick={() => onPullRequest(work.workingDir)} className="rounded border border-border-default px-2 py-1 text-xs text-text-primary hover:bg-surface-hover">
-                  {t('work.openPullRequest')}
-                </button>
-              )}
-              {work?.pullRequest?.url && (
-                <button type="button" onClick={() => { void getAdapter().openUrl(work.pullRequest!.url!).catch(() => undefined); }} className="rounded border border-border-default px-2 py-1 text-xs text-text-primary hover:bg-surface-hover">
-                  {t('pr.openInBitbucket')}
-                </button>
-              )}
-              {work && (
-                <button type="button" onClick={() => void workActions.forgetWork(issueKey)} title={t('work.forgetHint')} className="rounded px-2 py-1 text-xs text-text-secondary hover:bg-surface-hover">
-                  {t('work.forget')}
-                </button>
-              )}
-            </div>
-          </section>
-          <section>
-            <h3 className="mb-1 text-xs font-semibold text-text-secondary">{t('detail.transitions')}</h3>
-            {transitionsError && <p role="alert" className="text-sm text-state-error-fg">{transitionsError}</p>}
-            {transitions === null && !transitionsError && <p className="text-sm text-text-tertiary">{t('move.loading')}</p>}
-            {transitions !== null && transitions.length === 0 && <p className="text-sm text-text-tertiary">{t('move.noTransitions', { key: issueKey })}</p>}
-            <div className="flex flex-wrap gap-1.5">
-              {(transitions ?? []).map(transition => {
-                const needs = requiredFields(transition);
-                return (
-                  <button
-                    key={transition.id}
-                    type="button"
-                    disabled={busy}
-                    onClick={() => onTransition(transition)}
-                    title={needs.length > 0 ? t('move.needsFields', { fields: needs.join(', ') }) : transition.to?.name}
-                    className="rounded-full border border-border-default px-2.5 py-1 text-xs text-text-primary hover:border-border-strong hover:bg-surface-hover disabled:opacity-50"
-                  >
-                    {transition.name}
-                    {transition.to?.name && transition.to.name !== transition.name && <span className="text-text-tertiary"> → {transition.to.name}</span>}
-                  </button>
-                );
-              })}
-            </div>
           </section>
           {data && (
-            <section>
-              <h3 className="mb-1 text-xs font-semibold text-text-secondary">{t('detail.description')}</h3>
+            <section className="space-y-2">
+              <h3 className="board-section__title">{t('detail.description')}</h3>
               {fields.description
-                ? <p className="whitespace-pre-wrap break-words text-sm text-text-primary">{fields.description}</p>
-                : <p className="text-sm text-text-tertiary">{t('detail.noDescription')}</p>}
+                ? <p className="board-prose">{fields.description}</p>
+                : <p className="text-base text-text-tertiary">{t('detail.noDescription')}</p>}
             </section>
           )}
           {data && (
-            <section>
-              <h3 className="mb-1 text-xs font-semibold text-text-secondary">{t('detail.comments')}</h3>
-              {comments.length === 0 && <p className="text-sm text-text-tertiary">{t('detail.noComments')}</p>}
-              <ul className="space-y-3">
-                {comments.map(comment => (
-                  <li key={comment.id} className="rounded-xl border border-border-subtle p-2.5">
-                    <div className="flex items-center gap-2 text-[11px] text-text-tertiary">
-                      <Avatar name={comment.author?.displayName ?? comment.author?.name ?? '?'} size={18} />
-                      <span className="font-medium text-text-secondary">{comment.author?.displayName ?? comment.author?.name ?? '—'}</span>
-                      <span>{when(comment.created, i18n.language)}</span>
-                    </div>
-                    <p className="mt-1 whitespace-pre-wrap break-words text-sm text-text-primary">{comment.body ?? ''}</p>
-                  </li>
-                ))}
-              </ul>
+            <section className="space-y-2">
+              <h3 className="board-section__title">
+                {t('detail.comments')}
+                {comments.length > 0 && <span className="board-column__count ms-1.5 font-normal">{comments.length}</span>}
+              </h3>
+              {comments.length === 0 && <p className="text-base text-text-tertiary">{t('detail.noComments')}</p>}
+              {comments.length > 0 && (
+                <ul>
+                  {comments.map(comment => {
+                    const author = comment.author?.displayName ?? comment.author?.name;
+                    return (
+                      <li key={comment.id} className="board-comment flex gap-2.5 py-3 first:pt-1">
+                        <Avatar name={author ?? '?'} size={22} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-baseline gap-x-2 text-[11px] text-text-tertiary">
+                            <span className="text-[13px] font-medium text-text-primary">{author ?? '—'}</span>
+                            <span className="tabular-nums">{when(comment.created, i18n.language)}</span>
+                          </div>
+                          <p className="board-prose mt-1">{comment.body ?? ''}</p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </section>
           )}
+        </div>
+        <div className="board-dialog__foot">
+          {work && (
+            <button type="button" onClick={() => void workActions.forgetWork(issueKey)} title={t('work.forgetHint')} className={BTN_QUIET} data-size="lg">
+              {t('work.forget')}
+            </button>
+          )}
+          <span className="flex-1" />
+          {work?.pullRequest?.url && (
+            <button type="button" onClick={() => { void getAdapter().openUrl(work.pullRequest!.url!).catch(() => undefined); }} className={BTN_LINE} data-size="lg">
+              {t('pr.openInBitbucket')}
+            </button>
+          )}
+          {work && bitbucketReady && (
+            <button type="button" onClick={() => onPullRequest(work.workingDir)} className={BTN_LINE} data-size="lg">
+              {t('work.openPullRequest')}
+            </button>
+          )}
+          <button type="button" onClick={onStart} disabled={!data} className={BTN_PRIMARY} data-size="lg">
+            {work ? t('work.startAgain') : t('work.start')}
+          </button>
         </div>
       </div>
     </Dialog>

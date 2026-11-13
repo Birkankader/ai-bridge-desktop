@@ -8,13 +8,15 @@ import { Select, type SelectOption } from '@/components/Select';
 import { useBridge } from '@/hooks/useBridge';
 import { displayNameOf, useProjectsList, type Project } from '@/hooks/useProjectsList';
 import { useTranslation } from '@/i18n';
-import { MessageType, type BitbucketActivity, type BitbucketAnchor, type BitbucketComment, type BitbucketParticipant, type BitbucketRepositoryAnswer } from '@/shared';
+import { MessageType, type BitbucketActivity, type BitbucketAnchor, type BitbucketComment, type BitbucketParticipant, type BitbucketRepositoryAnswer, type BitbucketReviewView } from '@/shared';
 import { DiffView, anchorLabel } from './DiffView';
 import { MergeReadiness } from './MergeReadiness';
 import { pullRequestUrl } from './PullRequestDialog';
-import { AgentPresence, Avatar, BranchPair, ScoreRing, ago } from './ReviewMarks';
+import { reviewKey } from './readiness';
+import { AgentPresence, Avatar, BranchPair, ScoreRing } from './ReviewMarks';
+import { ReviewProgress, usualDurations, useReviewedWords } from './ReviewProgress';
 import { clearReview, removeDraft, seedReview, setReview, updateDraft, useReview, type Draft } from './reviewDrafts';
-import { useReviewOf } from './useReviews';
+import { useReviews } from './useReviews';
 import { messageOf, usePullRequest, useWorkActions, type PullRequestRef } from './useWork';
 
 type Tab = 'changes' | 'activity' | 'review';
@@ -133,6 +135,7 @@ function DraftRow({ draft, pullRequest, onDiscard }: { draft: Draft; pullRequest
 export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullRequestRef; onClose: () => void }) {
   const { t, i18n } = useTranslation('board');
   const actions = useWorkActions();
+  const reviewedWords = useReviewedWords();
   const query = usePullRequest(pullRequest);
   const review = useReview(pullRequest);
   const { projects, projectMeta } = useProjectsList();
@@ -146,8 +149,17 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
   const data = query.data;
   const url = data ? pullRequestUrl(data.pullRequest) : null;
   // Where the review stands now: the list every window keeps current, or what this answer carried.
-  const live = useReviewOf(pullRequest, data?.review);
+  const reviews = useReviews(true);
+  const live = reviews.data?.reviews?.[reviewKey(pullRequest)] ?? data?.review ?? null;
+  // What a review usually takes, from the saved ones the list knows.
+  const usual = useMemo(() => usualDurations(reviews.data?.reviews), [reviews.data?.reviews]);
   const reviewing = asked || live?.state === 'reviewing';
+  // The review as it runs or waits; between the click and the core's first word, one made up from the choice.
+  const running: BitbucketReviewView | null = live?.state === 'reviewing' || live?.state === 'queued'
+    ? live
+    : asked
+      ? { key: reviewKey(pullRequest), state: 'reviewing', review: null, source: folder ? 'agent' : 'model', agent: live?.agent ?? live?.review?.agent ?? null }
+      : null;
   // The saved review's drafts come into the window once; a newer review brings its own.
   const saved = live?.review ?? null;
   useEffect(() => { seedReview(pullRequest, saved); }, [pullRequest, saved]);
@@ -245,7 +257,16 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ ['--board-tabs-height' as string]: '45px', scrollPaddingTop: 80 }}>
           {data && (
             <div className="px-5 pb-3">
-              <MergeReadiness pullRequest={data.pullRequest} merge={data.merge} mergeError={data.mergeError} review={live} language={i18n.language} />
+              <MergeReadiness
+                pullRequest={data.pullRequest}
+                merge={data.merge}
+                mergeError={data.mergeError}
+                review={live}
+                language={i18n.language}
+                usual={usual}
+                showSummary={tab !== 'review'}
+                onOpenReview={() => setTab('review')}
+              />
             </div>
           )}
           <div className="board-pr-tabs flex flex-wrap items-center gap-2 px-5 py-2">
@@ -304,10 +325,23 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
                   </button>
                   {review && <button type="button" className={QUIET} onClick={discardAll}>{t('review.clear')}</button>}
                 </div>
-                {reviewing && (
-                  <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border-subtle bg-surface-sunken/50 px-3 py-2.5">
-                    <AgentPresence view={live?.state === 'reviewing' ? live : { key: '', state: 'reviewing', review: null, source: folder ? 'agent' : 'model', agent: live?.agent ?? saved?.agent ?? null }} language={i18n.language} />
-                    <p className="min-w-[200px] flex-1 text-xs text-text-tertiary">{(live?.state === 'reviewing' ? live.source === 'agent' : Boolean(folder)) ? t('review.agentWorking') : t('review.modelWorking')}</p>
+                {running && (
+                  <div className="board-progress-card flex flex-wrap items-start gap-x-5 gap-y-3 rounded-xl border border-border-subtle bg-surface-sunken/50 px-3 py-3" data-review-running={running.state}>
+                    <AgentPresence view={running} language={i18n.language} />
+                    <div className="min-w-[240px] flex-1">
+                      <ReviewProgress view={running} variant="full" language={i18n.language} usual={usual} />
+                      {/* A checkout review with no usual time known: say that it is the slow kind. */}
+                      {running.state === 'reviewing' && running.source === 'agent' && usual.agent === null && (
+                        <p className="mt-1 text-[11px] text-text-tertiary">{t('review.agentWorking')}</p>
+                      )}
+                    </div>
+                  </div>
+                )}
+                {/* The failure's own words, unless they are already the alert above. */}
+                {!running && live?.state === 'failed' && (live.error ?? '') !== error && (
+                  <div className="rounded-xl border border-border-subtle px-3 py-2.5" data-review-failed="">
+                    <ReviewProgress view={live} variant="full" language={i18n.language} />
+                    <p className="mt-1 text-[11px] text-text-tertiary">{t('progress.failed.againHere')}</p>
                   </div>
                 )}
                 {review && (
@@ -319,8 +353,8 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
                       <div className="min-w-0 flex-1">
                         {review.summary && <p className="whitespace-pre-wrap text-sm text-text-primary">{review.summary}</p>}
                         <p className="mt-1 text-[11px] text-text-tertiary">
+                          {review.reviewedAt && <span className="me-1" data-reviewed="">{reviewedWords(review.reviewedAt, review.durationMs, i18n.language)}.</span>}
                           {t(`review.source.${review.source}`)}
-                          {review.reviewedAt && <span className="ms-2">{ago(review.reviewedAt, i18n.language)}</span>}
                         </p>
                       </div>
                     </div>
