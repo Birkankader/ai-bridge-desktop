@@ -176,15 +176,36 @@ describe('a pull request with a saved review', () => {
   }, 10_000);
 
   it('says what Bitbucket refuses in its own words, and the light stops at that gate', async () => {
-    answers({ reviews: { 'PRJ/app/7': done }, merge: { canMerge: false, conflicted: false, vetoes: [{ summaryMessage: 'Requires 2 approvals' }] } });
+    answers({ reviews: { 'PRJ/app/7': done }, merge: { canMerge: false, conflicted: false, vetoes: [{ summaryMessage: 'Requires a successful build' }] } });
     renderTab();
     fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
     const panel = await screen.findByRole('region', { name: 'Merge readiness' });
     expect(panel.getAttribute('data-merge-readiness')).toBe('blocked');
     expect(within(panel).getByRole('heading', { name: 'Not ready to merge' })).toBeTruthy();
-    expect(within(panel).getByText('Requires 2 approvals')).toBeTruthy();
+    expect(within(panel).getByText('Requires a successful build')).toBeTruthy();
     const lit = within(panel).getAllByRole('listitem').map(gate => gate.hasAttribute('data-lit'));
     expect(lit).toEqual([true, false, false, false]);
+  }, 10_000);
+
+  it('waits for approvals when they are all Bitbucket asks for: the light goes on and nothing reads as a fault', async () => {
+    answers({ reviews: { 'PRJ/app/7': done }, merge: { canMerge: false, conflicted: false, vetoes: [
+      { summaryMessage: 'Requires approvals', detailedMessage: 'You still need 2 approvals before this pull request can be merged.' },
+    ] } });
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    const panel = await screen.findByRole('region', { name: 'Merge readiness' });
+    expect(panel.getAttribute('data-merge-readiness')).toBe('pending');
+    expect(within(panel).getByRole('heading', { name: 'Waiting for approvals' })).toBeTruthy();
+    expect(within(panel).getByText('Bitbucket allows the merge once enough reviewers approve. Nothing in the change holds it back.')).toBeTruthy();
+    const gates = within(panel).getAllByRole('listitem');
+    expect(gates.map(gate => `${gate.getAttribute('data-gate')}:${gate.getAttribute('data-tone')}`))
+      .toEqual(['conflicts:ready', 'checks:pending', 'reviewers:ready', 'agent:ready']);
+    expect(gates.every(gate => gate.hasAttribute('data-lit'))).toBe(true);
+    // Its words are a click away, drawn as waiting.
+    fireEvent.click(within(panel).getByRole('button', { name: /^Merge checks/ }));
+    const checks = within(panel).getByRole('region', { name: 'Merge checks: details' });
+    expect(checks.querySelector('[data-veto]')?.getAttribute('data-tone')).toBe('pending');
+    expect(within(checks).getByText('You still need 2 approvals before this pull request can be merged.')).toBeTruthy();
   }, 10_000);
 
   it('brings the saved drafts into the page, posts one by its number and tells the core what was discarded', async () => {

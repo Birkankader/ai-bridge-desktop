@@ -54,9 +54,28 @@ function conflictsGate(merge: BitbucketMergeCheck | null | undefined): Gate {
     : { id: 'conflicts', tone: 'ready', text: 'clean' };
 }
 
+/**
+ * Words of a merge check that waits for reviewers to approve ("Requires approvals", "You still
+ * need 2 approvals…", "Not all required reviewers have approved yet"), in the languages Bitbucket
+ * Data Center ships. Bitbucket gives a veto no id, only words, so a check this does not recognise
+ * keeps blocking: the safe side.
+ */
+const APPROVALS = /approv|genehmig|freigabe|approb|aprob|aprova|одобр|утвержд|承認|批准|审批|승인/i;
+
+/** A merge check that only waits for approvals: what reviewing is for, not a fault of the change. */
+export function isApprovalVeto(veto: { summaryMessage?: string; detailedMessage?: string }): boolean {
+  return APPROVALS.test(`${veto.summaryMessage ?? ''}\n${veto.detailedMessage ?? ''}`);
+}
+
 function checksGate(merge: BitbucketMergeCheck | null | undefined): Gate {
   if (!merge) return { id: 'checks', tone: 'pending', text: 'unknown' };
-  const vetoes = (merge.vetoes ?? []).map(veto => veto.summaryMessage || veto.detailedMessage || '').filter(Boolean);
+  const said = (merge.vetoes ?? []).filter(veto => veto.summaryMessage || veto.detailedMessage);
+  const vetoes = said.map(veto => veto.summaryMessage || veto.detailedMessage || '');
+  // Every check that fails only waits for approvals: the gate waits, as reviewers who have not
+  // answered do. The pull request is not mergeable yet, and nothing in it has to change.
+  if (said.length > 0 && said.every(isApprovalVeto)) {
+    return { id: 'checks', tone: 'pending', text: 'approvals', values: { count: vetoes.length }, details: vetoes };
+  }
   if (vetoes.length > 0) return { id: 'checks', tone: 'blocked', text: 'vetoed', values: { count: vetoes.length }, details: vetoes };
   // Bitbucket says no and names neither a conflict nor a check: said as it is.
   if (merge.canMerge === false && !merge.conflicted) return { id: 'checks', tone: 'blocked', text: 'refused' };
@@ -125,6 +144,13 @@ export function readinessOf(input: {
   if (conflicts.tone === 'ready' && checks.tone === 'ready' && agent.tone === 'ready') {
     return { tone: 'ready', headline: 'ready', gates, blocker: null };
   }
-  const waiting = gates.find(gate => gate.tone === 'pending' && gate.id !== 'reviewers') ?? null;
-  return { tone: 'pending', headline: agent.working ? agent.text : 'pending', gates, blocker: waiting };
+  // While the agent reads, that is what the panel says first: nothing Bitbucket waits for holds
+  // the review up. Otherwise the first gate still out, and approvals by their own name.
+  const waiting = agent.working
+    ? agent
+    : gates.find(gate => gate.tone === 'pending' && gate.id !== 'reviewers') ?? null;
+  const headline = agent.working
+    ? agent.text
+    : waiting === checks && checks.text === 'approvals' ? 'approvals' : 'pending';
+  return { tone: 'pending', headline, gates, blocker: waiting };
 }

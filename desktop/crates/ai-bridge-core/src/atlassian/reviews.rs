@@ -101,6 +101,10 @@ struct Reviewing {
     /// The characters of the model's reply so far, while the stage is [`Stage::Model`] and the
     /// provider streams.
     received: Option<u64>,
+    /// When the provider last sent anything at all, while the stage is [`Stage::Model`]: a frame
+    /// with no text in it (a keep-alive, a role, usage) counts too. A page can then say how long
+    /// the model has been silent, which a clock of the step alone cannot.
+    heard: Option<String>,
     /// When the windows were last told `received`.
     told: Option<Instant>,
 }
@@ -266,6 +270,9 @@ impl Reviews {
                 if let Some(received) = reviewing.received {
                     view["received"] = json!(received);
                 }
+                if let Some(heard) = &reviewing.heard {
+                    view["heardAt"] = json!(heard);
+                }
             }
             Some(Live::Failed { error, .. }) => {
                 view["state"] = json!("failed");
@@ -288,8 +295,9 @@ impl Reviews {
     /// finished review stays while a new one runs), or null. A waiting review also says since when
     /// it waits and its place in the line (`queuedAt`, `position`: 1 starts next); a running one
     /// says who reviews since when (`source`, `agent`, `since`), what it waits for since when
-    /// (`stage`, `stageSince`), how large the diff is once it was read (`diffStats`) and how much
-    /// of the model's reply came so far (`received`).
+    /// (`stage`, `stageSince`), how large the diff is once it was read (`diffStats`), how much
+    /// of the model's reply came so far (`received`) and when the provider last sent anything
+    /// (`heardAt`).
     pub fn view(&self, key: &str) -> Value {
         let stored = self.stored(key);
         Self::view_of(key, stored, &lock(&self.live))
@@ -428,6 +436,7 @@ impl Reviews {
         reviewing.stage = stage;
         reviewing.stage_since = now.to_owned();
         reviewing.received = None;
+        reviewing.heard = None;
         reviewing.told = None;
         true
     }
@@ -442,13 +451,14 @@ impl Reviews {
         true
     }
 
-    /// So many characters of the model's reply came so far. True when the windows should be told
-    /// now: the number is always kept, and told at most once in [`RECEIVED_EVERY`].
+    /// The provider sent a frame, and so many characters of the model's reply came so far (the
+    /// same number again for a frame with no text). True when the windows should be told now: the
+    /// number and the time are always kept, and told at most once in [`RECEIVED_EVERY`].
     pub fn received(&self, key: &str, chars: u64) -> bool {
-        self.received_at(key, chars, Instant::now())
+        self.received_at(key, chars, Instant::now(), &crate::time::iso_now())
     }
 
-    fn received_at(&self, key: &str, chars: u64, now: Instant) -> bool {
+    fn received_at(&self, key: &str, chars: u64, now: Instant, heard: &str) -> bool {
         let mut live = lock(&self.live);
         let Some(Live::Reviewing(reviewing)) = live.get_mut(key) else {
             return false;
@@ -457,6 +467,7 @@ impl Reviews {
             return false;
         }
         reviewing.received = Some(chars);
+        reviewing.heard = Some(heard.to_owned());
         let due = reviewing
             .told
             .is_none_or(|told| now.saturating_duration_since(told) >= RECEIVED_EVERY);
@@ -573,6 +584,7 @@ fn reviewing(source: &'static str, agent: Option<&str>, now: &str, automatic: bo
         stage_since: now.to_owned(),
         diff_stats: None,
         received: None,
+        heard: None,
         told: None,
     })
 }
@@ -1020,14 +1032,22 @@ mod tests {
         assert!(reviews.stage(key, Stage::Model, "t3"));
         let start = Instant::now();
         let after = |millis| start + Duration::from_millis(millis);
-        assert!(reviews.received_at(key, 10, start), "the first is told");
-        assert!(!reviews.received_at(key, 40, after(100)));
-        assert!(!reviews.received_at(key, 90, after(499)));
+        assert!(reviews.view(key).get("heardAt").is_none());
+        assert!(
+            reviews.received_at(key, 10, start, "h1"),
+            "the first is told"
+        );
+        assert!(!reviews.received_at(key, 40, after(100), "h2"));
+        assert!(!reviews.received_at(key, 90, after(499), "h3"));
         // Not told, and still kept: the next push of any kind carries it.
         assert_eq!(reviews.view(key)["received"], 90);
-        assert!(reviews.received_at(key, 120, after(500)));
-        assert!(!reviews.received_at(key, 130, after(900)));
-        assert!(reviews.received_at(key, 300, after(1000)));
+        assert_eq!(reviews.view(key)["heardAt"], "h3");
+        assert!(reviews.received_at(key, 120, after(500), "h4"));
+        // A frame with no text keeps the count and says the provider is still there.
+        assert!(!reviews.received_at(key, 120, after(900), "h5"));
+        assert_eq!(reviews.view(key)["received"], 120);
+        assert_eq!(reviews.view(key)["heardAt"], "h5");
+        assert!(reviews.received_at(key, 300, after(1000), "h6"));
         assert_eq!(reviews.view(key)["received"], 300);
         assert_eq!(reviews.view(key)["diffStats"]["added"], 14);
 
@@ -1036,6 +1056,7 @@ mod tests {
         let view = reviews.view(key);
         assert_eq!(view["stage"], "drafts");
         assert!(view.get("received").is_none());
+        assert!(view.get("heardAt").is_none());
         let names = [
             Stage::PullRequest,
             Stage::Diff,
@@ -1060,7 +1081,7 @@ mod tests {
         );
         // A second request (the side model failed) counts from the start again, told at once.
         assert!(reviews.stage(key, Stage::Model, "t5"));
-        assert!(reviews.received_at(key, 4, after(1001)));
+        assert!(reviews.received_at(key, 4, after(1001), "h7"));
     }
 
     #[test]

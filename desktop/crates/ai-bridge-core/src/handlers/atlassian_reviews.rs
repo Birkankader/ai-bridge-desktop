@@ -869,7 +869,12 @@ mod tests {
             .collect();
         assert!(!received.is_empty(), "{told:?}");
         let whole = ("thinking".len() + reviewers_reply().len()) as u64;
-        assert!(received.iter().all(|chars| (1..=whole).contains(chars)));
+        assert!(received.iter().all(|chars| (0..=whole).contains(chars)));
+        // Each telling of the reply says when the provider last sent anything.
+        assert!(told
+            .iter()
+            .filter(|view| view.get("received").is_some())
+            .all(|view| view["heardAt"].is_string()));
         // The fourth was told its place while it waited, then ran when a place was free.
         let fourth = pushed(&rig, "PRJ/app/4");
         assert_eq!(fourth[0]["state"], "queued");

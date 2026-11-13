@@ -259,7 +259,8 @@
       "reviewing": "Being reviewed",
       "merged": "Merged",
       "declined": "Declined",
-      "queued": "Waiting for its review"
+      "queued": "Waiting for its review",
+      "approvals": "بانتظار الموافقات"
     },
     "tag": {
       "ready": "Ready to merge",
@@ -269,7 +270,8 @@
       "reviewing": "In review",
       "merged": "Merged",
       "declined": "Declined",
-      "queued": "In line"
+      "queued": "In line",
+      "approvals": "يحتاج موافقات"
     },
     "reason": {
       "ready": "Bitbucket allows the merge and the review found nothing to change.",
@@ -281,6 +283,7 @@
       },
       "checks": {
         "vetoed": "The repository's merge checks are not passed yet.",
+        "approvals": "يسمح Bitbucket بالدمج بعد موافقة عدد كافٍ من المراجعين. لا شيء في التغيير نفسه يمنعه.",
         "refused": "Bitbucket does not allow this merge.",
         "unknown": "Bitbucket has not said whether this can be merged."
       },
@@ -308,6 +311,7 @@
         "name": "Merge checks",
         "passed": "Passed",
         "vetoed": "Not passed: {{count}}",
+        "approvals": "بانتظار الموافقات",
         "refused": "Refused by Bitbucket",
         "unknown": "No answer"
       },
@@ -380,6 +384,10 @@
       "total": "Running for {{time}}."
     },
     "usual": "A review like this usually takes about {{duration}}.",
+    "heard": "آخر بيانات من النموذج: قبل {{time}}.",
+    "notHeard": "لم تصل بيانات من النموذج بعد.",
+    "silent": "صامت {{time}}",
+    "silentTitle": "لا شيء من النموذج منذ {{time}}",
     "queued": {
       "next": "Next in line. It starts by itself.",
       "position": "Place in line: {{position}}. It starts by itself.",
@@ -416,6 +424,7 @@
     "checks": {
       "passed": "The pull request passes every merge check of the repository.",
       "vetoed": "The repository's merge checks this pull request does not pass yet, in Bitbucket's own words:",
+      "approvals": "الفحوص المتبقية تنتظر موافقة المراجعين فقط، ولا توقف مراجعة الوكيل. بكلمات Bitbucket نفسها:",
       "refused": "Bitbucket refuses this merge and names no check. Its page for the pull request may say why.",
       "unknown": "Bitbucket has not answered about the merge checks."
     },

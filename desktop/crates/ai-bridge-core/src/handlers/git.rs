@@ -1007,7 +1007,8 @@ pub(super) async fn ask_model(
     ask_model_counting(profile, system, context, max_tokens, timeout, &|_| {}).await
 }
 
-/// Told, as a reply streams, how many characters of it came so far. See [`reply_chars`] for what
+/// Told at every frame of a streaming reply how many characters of it came so far, the same number
+/// again for a frame without text. See [`reply_chars`] for what
 /// is counted. A provider that answers in one piece tells once, at the end.
 pub(super) type Received<'a> = &'a (dyn Fn(u64) + Sync);
 
@@ -1098,13 +1099,11 @@ pub(super) async fn ask_model_as_counting(
         cancel.clone(),
         // A sampling request is read as a whole, so the provider reports no text of its own while
         // it streams: every frame arrives here as the provider sent it, and is counted from that.
+        // A frame without text is told too, with the same count: the provider is still there.
         move |event, provider| {
             if event["type"] == "provider_frame" {
-                let more = provider.map_or(0, |provider| reply_chars(&provider["raw"]));
-                if more > 0 {
-                    so_far += more;
-                    received(so_far);
-                }
+                so_far += provider.map_or(0, |provider| reply_chars(&provider["raw"]));
+                received(so_far);
             }
             Ok(())
         },
@@ -1489,8 +1488,10 @@ mod tests {
                         text.len()
                     )
                 } else {
+                    // A frame with no text first, as gateways send the role before the reply.
                     let text = format!(
-                        "data: {}\n\ndata: [DONE]\n\n",
+                        "data: {}\n\ndata: {}\n\ndata: [DONE]\n\n",
+                        json!({"choices":[{"index":0,"delta":{"role":"assistant"}}]}),
                         json!({"choices":[{"index":0,"delta":{"content":format!("fix: by {model}")},"finish_reason":"stop"}]})
                     );
                     format!(
@@ -1625,7 +1626,8 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(reply, "fix: by main");
-        assert_eq!(*told.lock().unwrap(), [12]);
+        // The frame without text is told too, with nothing counted yet: the provider is there.
+        assert_eq!(*told.lock().unwrap(), [0, 12]);
         assert_eq!(*asked.lock().unwrap(), ["main"]);
 
         // The side model is refused: its request tells nothing, and the second counts from zero.
@@ -1642,7 +1644,7 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(reply, "fix: by main");
-        assert_eq!(*told.lock().unwrap(), [12]);
+        assert_eq!(*told.lock().unwrap(), [0, 12]);
         assert_eq!(*asked.lock().unwrap(), ["cheap", "main"]);
         // The callers that show nothing are answered as before.
         let reply = ask_model(

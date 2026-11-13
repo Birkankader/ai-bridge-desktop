@@ -70,6 +70,26 @@ function rounded(ms: number): number {
 /** Past this many times the usual, the expectation is no longer said: only the clock is honest. */
 const NO_LONGER_USUAL = 2;
 
+/**
+ * From this long without a frame from the provider, a running reply is said to be silent. A model
+ * that streams sends many frames a second, its thinking included; a gateway that holds the answer
+ * back sends none.
+ */
+export const SILENT_AFTER_MS = 30_000;
+
+/**
+ * How long the provider has said nothing, while a diff review waits for the model's reply: since
+ * its last frame, or since the request went out when none came yet. Null at any other step, and
+ * for an agent's review, whose model the page does not hear.
+ */
+export function silenceOf(view: BitbucketReviewView, now: number): { ms: number; heard: boolean } | null {
+  if (view.state !== 'reviewing' || view.stage !== 'model' || view.source === 'agent') return null;
+  const heard = elapsed(view.heardAt, now);
+  if (heard !== null) return { ms: heard, heard: true };
+  const asked = elapsed(view.stageSince, now);
+  return asked === null ? null : { ms: asked, heard: false };
+}
+
 function elapsed(iso: string | undefined, now: number): number | null {
   if (!iso) return null;
   const then = Date.parse(iso);
@@ -155,6 +175,10 @@ export function ReviewProgress({ view, variant, language, usual, stale }: Props)
       : null;
     const nameOf = (stage: BitbucketReviewStage) => t(`progress.step.${stage === 'model' && view.source === 'agent' ? 'agent' : stage}`);
     const words = stageWords(view, true);
+    // Whether the model is still sending is said in words and a clock, not by motion alone: with
+    // reduced motion the step line stands still, and a running clock of the step proves nothing.
+    const silence = silenceOf(view, now);
+    const silent = silence !== null && silence.ms >= SILENT_AFTER_MS;
     if (compact) {
       return (
         <span className="board-progress" data-variant="compact" data-review-progress="reviewing" data-stage={view.stage}>
@@ -169,6 +193,11 @@ export function ReviewProgress({ view, variant, language, usual, stale }: Props)
             </>
           )}
           <span className="board-progress__words" title={words}>{words}</span>
+          {silent && (
+            <span className="board-progress__clock" data-clock="silent" data-silent="" title={t('progress.silentTitle', { time: clock(silence.ms) })}>
+              {t('progress.silent', { time: clock(silence.ms) })}
+            </span>
+          )}
           {total !== null && <span className="board-progress__clock" data-clock="total" title={t('progress.clock.total', { time: clock(total) })}>{clock(total)}</span>}
         </span>
       );
@@ -194,6 +223,11 @@ export function ReviewProgress({ view, variant, language, usual, stale }: Props)
           <p className="board-progress__now">
             <span className="board-progress__words">{words}</span>
             {onStep !== null && <span className="board-progress__clock" data-clock="step" title={t('progress.clock.step', { time: clock(onStep) })}>{clock(onStep)}</span>}
+          </p>
+        )}
+        {silence !== null && (
+          <p className="board-progress__heard" data-heard={silence.heard ? 'yes' : 'no'} data-silent={silent ? '' : undefined}>
+            {silence.heard ? t('progress.heard', { time: clock(silence.ms) }) : t('progress.notHeard')}
           </p>
         )}
         {(total !== null || expected) && (

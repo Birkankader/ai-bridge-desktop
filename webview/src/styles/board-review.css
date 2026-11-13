@@ -150,6 +150,11 @@
   color: rgb(var(--text-primary-rgb));
 }
 .board-progress__note { margin-top: 2px; font-size: 11px; color: rgb(var(--text-tertiary-rgb)); }
+/* When the model last sent anything: quiet while it sends, the warning colour once it is silent. */
+.board-progress__heard { margin-top: 2px; font-size: 11px; font-variant-numeric: tabular-nums; color: rgb(var(--text-tertiary-rgb)); }
+.board-progress__heard[data-silent],
+.board-progress__clock[data-silent] { color: rgb(var(--state-warning-fg-rgb)); }
+.board-progress__clock[data-silent] { background-color: rgb(var(--state-warning-fg-rgb) / 0.12); }
 
 /* A row whose pull request is being read: told from the rest by its edge and a faint wash, both
    quieter than the tone bar of a finished one. */

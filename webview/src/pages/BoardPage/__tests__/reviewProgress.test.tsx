@@ -75,6 +75,41 @@ describe('the step line of a running review', () => {
     expect(screen.getByText('Checking the comments against the diff')).toBeTruthy();
   });
 
+  it('says when the model last sent anything, and that it is silent, without motion', () => {
+    vi.setSystemTime(START + 10_000);
+    const model = (patch: Partial<BitbucketReviewView>) => reviewing({ stage: 'model', stageSince: at(0), ...patch });
+    const heard = () => document.querySelector('.board-progress__heard');
+    const { rerender } = render(<ReviewProgress view={model({})} variant="full" language="en" />);
+    expect(heard()?.textContent).toBe('No data from the model yet.');
+    expect(heard()?.hasAttribute('data-silent')).toBe(false);
+
+    // Frames come: the line says how long ago the last one was, quietly.
+    rerender(<ReviewProgress view={model({ received: 3, heardAt: at(8) })} variant="full" language="en" />);
+    expect(heard()?.textContent).toBe('Last data from the model: 0:02 ago.');
+    expect(heard()?.hasAttribute('data-silent')).toBe(false);
+
+    // Nothing for half a minute: the same clock, in the warning colour, and in a row too.
+    act(() => { vi.advanceTimersByTime(30_000); });
+    expect(heard()?.textContent).toBe('Last data from the model: 0:32 ago.');
+    expect(heard()?.hasAttribute('data-silent')).toBe(true);
+    cleanup();
+    render(<ReviewProgress view={model({ received: 3, heardAt: at(8) })} variant="compact" language="en" />);
+    const silent = document.querySelector('[data-clock="silent"]');
+    expect(silent?.textContent).toBe('silent 0:32');
+    expect(silent?.getAttribute('title')).toBe('Nothing from the model for 0:32');
+    cleanup();
+
+    // A request that got no frame at all is silent since it went out; other steps say nothing of it.
+    render(<ReviewProgress view={model({})} variant="compact" language="en" />);
+    expect(document.querySelector('[data-clock="silent"]')?.textContent).toBe('silent 0:40');
+    cleanup();
+    render(<ReviewProgress view={reviewing({ stage: 'drafts', stageSince: at(0), heardAt: at(1) })} variant="full" language="en" />);
+    expect(heard()).toBeNull();
+    cleanup();
+    render(<ReviewProgress view={reviewing({ source: 'agent', stage: 'model', stageSince: at(0) })} variant="full" language="en" />);
+    expect(heard()).toBeNull();
+  });
+
   it('has the steps of a checkout when the agent reads the branch', () => {
     render(<ReviewProgress view={reviewing({ source: 'agent', stage: 'checkout', stageSince: at(0) })} variant="full" language="en" />);
     expect(steps()).toEqual(['pullRequest:done', 'diff:done', 'fetch:done', 'checkout:now', 'model:next', 'drafts:next', 'merge:next']);

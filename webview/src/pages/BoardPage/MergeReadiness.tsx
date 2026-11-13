@@ -4,7 +4,7 @@ import { getAdapter } from '@/adapters';
 import { useTranslation } from '@/i18n';
 import type { BitbucketMergeCheck, BitbucketParticipant, BitbucketPullRequest, BitbucketReviewView } from '@/shared';
 import { pullRequestUrl } from './PullRequestDialog';
-import { gateToOpen, readinessOf, reviewIsCurrent, type Gate, type GateId, type Readiness, type Tone } from './readiness';
+import { gateToOpen, isApprovalVeto, readinessOf, reviewIsCurrent, type Gate, type GateId, type Readiness, type Tone } from './readiness';
 import { AgentPresence, Avatar, ScoreRing, useReviewerName } from './ReviewMarks';
 import { ReviewProgress, reviewNeedsWords, useReviewedWords, type UsualDurations } from './ReviewProgress';
 
@@ -17,9 +17,13 @@ const PIER: Record<Tone, typeof CheckIcon> = {
 const ACTION = 'board-gate-detail__action inline-flex items-center gap-1 rounded-md border border-border-default px-2 py-1 text-xs text-text-primary hover:bg-surface-hover';
 const SUMMARY_LINES = 3;
 
-/** A gate lets the light through when it found nothing, or when it is reviewers who have not answered. */
+/**
+ * A gate lets the light through when it found nothing, or when it only waits for people to
+ * approve: reviewers who have not answered, or a merge check that asks for their approvals.
+ */
 function open(gate: Gate): boolean {
-  return gate.tone === 'ready' || (gate.id === 'reviewers' && gate.tone === 'pending');
+  return gate.tone === 'ready'
+    || (gate.tone === 'pending' && (gate.id === 'reviewers' || (gate.id === 'checks' && gate.text === 'approvals')));
 }
 
 /** The number a ring shows for a review: the saved score, also while a newer review runs. */
@@ -88,10 +92,13 @@ function ChecksDetail({ gate, merge, mergeError, url }: { gate: Gate; merge?: Bi
       {vetoes.map((veto, index) => {
         const title = veto.summaryMessage || veto.detailedMessage;
         const words = veto.summaryMessage && veto.detailedMessage && veto.detailedMessage !== veto.summaryMessage ? veto.detailedMessage : null;
+        // A check that waits for approvals is drawn as waiting, not as a fault.
+        const approvals = isApprovalVeto(veto);
+        const Mark = approvals ? ClockIcon : XMarkIcon;
         return (
-          <div key={`${index}:${title}`} className="board-gate-detail__block" data-veto="" data-tone="blocked">
+          <div key={`${index}:${title}`} className="board-gate-detail__block" data-veto={approvals ? 'approvals' : ''} data-tone={approvals ? 'pending' : 'blocked'}>
             <p className="board-gate-detail__title">
-              <XMarkIcon width={12} height={12} aria-hidden="true" />
+              <Mark width={12} height={12} aria-hidden="true" />
               <span className="min-w-0 break-words">{title}</span>
             </p>
             {words && <p className="mt-0.5 whitespace-pre-wrap break-words text-[12px] text-text-secondary">{words}</p>}

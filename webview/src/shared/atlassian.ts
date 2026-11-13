@@ -512,6 +512,11 @@ export interface BitbucketReviewView {
    * received so far. Only a provider that streams reports it, so it may never appear.
    */
   received?: number;
+  /**
+   * While reviewing, at the step `model` of a diff review: the ISO time the provider last sent
+   * anything, a frame without text included. Absent until the first frame came.
+   */
+  heardAt?: string;
   /** While queued: the ISO time it joined the line. */
   queuedAt?: string;
   /** While queued: its place in the line; 1 is the next to start. */

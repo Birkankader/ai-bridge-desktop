@@ -259,7 +259,8 @@
       "reviewing": "İnceleniyor",
       "merged": "Merge edildi",
       "declined": "Reddedildi",
-      "queued": "İncelenmeyi bekliyor"
+      "queued": "İncelenmeyi bekliyor",
+      "approvals": "Onay bekleniyor"
     },
     "tag": {
       "ready": "Merge edilebilir",
@@ -269,7 +270,8 @@
       "reviewing": "İnceleniyor",
       "merged": "Merge edildi",
       "declined": "Reddedildi",
-      "queued": "Sırada"
+      "queued": "Sırada",
+      "approvals": "Onay gerekli"
     },
     "reason": {
       "ready": "Bitbucket merge'e izin veriyor ve inceleme değişmesi gereken bir şey bulmadı.",
@@ -281,6 +283,7 @@
       },
       "checks": {
         "vetoed": "Deponun merge kontrolleri henüz geçilmedi.",
+        "approvals": "Yeterli sayıda gözden geçiren onayladığında Bitbucket birleştirmeye izin verir. Değişikliğin kendisinde engel yok.",
         "refused": "Bitbucket bu merge'e izin vermiyor.",
         "unknown": "Bitbucket bunun merge edilip edilemeyeceğini söylemedi."
       },
@@ -308,6 +311,7 @@
         "name": "Merge kontrolleri",
         "passed": "Geçti",
         "vetoed": "Geçmeyen: {{count}}",
+        "approvals": "Onay bekleniyor",
         "refused": "Bitbucket izin vermiyor",
         "unknown": "Yanıt yok"
       },
@@ -380,6 +384,10 @@
       "total": "{{time}} süredir çalışıyor."
     },
     "usual": "Böyle bir inceleme genellikle {{duration}} kadar sürer.",
+    "heard": "Modelden son veri: {{time}} önce.",
+    "notHeard": "Modelden henüz veri gelmedi.",
+    "silent": "sessiz {{time}}",
+    "silentTitle": "Modelden {{time}} süredir bir şey gelmedi",
     "queued": {
       "next": "Sıradaki ilk inceleme. Kendiliğinden başlar.",
       "position": "Sıradaki yeri: {{position}}. Kendiliğinden başlar.",
@@ -416,6 +424,7 @@
     "checks": {
       "passed": "Pull request deponun bütün merge kontrollerinden geçiyor.",
       "vetoed": "Bu pull request'in henüz geçemediği merge kontrolleri, Bitbucket'ın kendi sözleriyle:",
+      "approvals": "Kalan kontroller yalnızca gözden geçirenlerin onayını bekliyor. Ajanın incelemesini durdurmazlar. Bitbucket'ın kendi sözleriyle:",
       "refused": "Bitbucket bu merge'e izin vermiyor ve bir kontrol adı vermiyor. Nedeni pull request'in Bitbucket sayfasında yazıyor olabilir.",
       "unknown": "Bitbucket merge kontrolleri hakkında yanıt vermedi."
     },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BitbucketMergeCheck, BitbucketPullRequest, BitbucketReviewView } from '@/shared';
-import { gateToOpen, readinessOf, reviewIsCurrent, reviewKey } from '../readiness';
+import { gateToOpen, isApprovalVeto, readinessOf, reviewIsCurrent, reviewKey } from '../readiness';
 import { issuePriorityLook, issueTypeLook } from '../IssueMarks';
 import { ago, initialsOf } from '../ReviewMarks';
 import { lineCounts } from '../DiffView';
@@ -34,6 +34,7 @@ describe('how ready a pull request is to merge', () => {
     expect(conflicted.tone).toBe('blocked');
     expect(conflicted.blocker).toMatchObject({ id: 'conflicts', text: 'conflicted' });
 
+    // Approvals with another check that fails: the other one blocks, and every veto is listed.
     const vetoed = readinessOf({
       pullRequest: pullRequest(),
       merge: { canMerge: false, conflicted: false, vetoes: [{ summaryMessage: 'Requires 2 approvals' }, { detailedMessage: 'Build failed' }] },
@@ -43,6 +44,28 @@ describe('how ready a pull request is to merge', () => {
 
     const refused = readinessOf({ pullRequest: pullRequest(), merge: { canMerge: false }, review: reviewed(95, 'ready') });
     expect(refused.blocker).toMatchObject({ id: 'checks', text: 'refused' });
+  });
+
+  it('waits for approvals rather than blocking when approvals are all the merge checks ask for', () => {
+    const approvals: BitbucketMergeCheck = { canMerge: false, conflicted: false, vetoes: [
+      { summaryMessage: 'Requires approvals', detailedMessage: 'You still need 2 approvals before this pull request can be merged.' },
+    ] };
+    const done = readinessOf({ pullRequest: pullRequest(), merge: approvals, review: reviewed(91, 'ready') });
+    expect(done).toMatchObject({ tone: 'pending', headline: 'approvals', blocker: { id: 'checks', text: 'approvals', values: { count: 1 } } });
+    expect(gateToOpen(done)).toBeNull();
+
+    // While the agent reads, the panel says so first: the approvals do not hold the review up.
+    const running = readinessOf({ pullRequest: pullRequest(), merge: approvals, review: { key: 'k', state: 'reviewing', review: null } });
+    expect(running).toMatchObject({ tone: 'pending', headline: 'reviewing', blocker: { id: 'agent', text: 'reviewing' } });
+    expect(tones(running)).toEqual(['conflicts:ready:clean', 'checks:pending:approvals', 'reviewers:pending:none', 'agent:pending:reviewing']);
+
+    // What the agent found still counts as before.
+    expect(readinessOf({ pullRequest: pullRequest(), merge: approvals, review: reviewed(35, 'blocked') }).blocker).toMatchObject({ id: 'agent', text: 'blocked' });
+    // Other words of Bitbucket's own checks, and a check this does not recognise, still block.
+    expect(isApprovalVeto({ summaryMessage: 'Not all required reviewers have approved yet' })).toBe(true);
+    expect(isApprovalVeto({ summaryMessage: 'Benötigt Genehmigungen' })).toBe(true);
+    expect(isApprovalVeto({ summaryMessage: 'Needs a successful build' })).toBe(false);
+    expect(readinessOf({ pullRequest: pullRequest(), merge: { canMerge: false, vetoes: [{ summaryMessage: 'Needs a successful build' }] }, review: reviewed(91, 'ready') }).tone).toBe('blocked');
   });
 
   it('is blocked by the agent, and only cautioned by its suggestions or by a reviewer who wants work', () => {
@@ -102,7 +125,7 @@ describe('how ready a pull request is to merge', () => {
   it('opens the first gate that blocks or cautions by itself, and none that found nothing or only waits', () => {
     const vetoed = readinessOf({
       pullRequest: pullRequest({ reviewers: [{ user: { name: 'b' }, status: 'NEEDS_WORK' }] }),
-      merge: { canMerge: false, conflicted: false, vetoes: [{ summaryMessage: 'Requires 2 approvals' }] },
+      merge: { canMerge: false, conflicted: false, vetoes: [{ summaryMessage: 'Requires a successful build' }] },
       review: reviewed(35, 'blocked'),
     });
     // Three gates stand in the way; the first of them in the crossing's order is the one shown.

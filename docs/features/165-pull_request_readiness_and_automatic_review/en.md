@@ -41,7 +41,14 @@ A review takes a while, mostly the model's reading, and the Board says where it 
   the steps in order (pull request, diff, model, checking, merge check; a review in a checkout also
   fetches the branch and makes the checkout), the finished ones ticked, the current one in words
   with a clock: "The model is reading 12 files (+340 −120)", then "The model is writing its
-  reply" with how many characters have arrived.
+  reply" with how many characters have arrived (its thinking counts too).
+- **Whether the model is still sending**: while a review waits for the model, a line says when the
+  provider last sent anything ("Last data from the model: 0:02 ago"), a keep-alive without text
+  included, or that nothing came yet. After 30 seconds without a word it turns amber, and the
+  pull request's row says "silent 5:58". This is said in words and a clock, not by motion: with
+  reduced motion (Windows' "Show animations" off, a remote desktop) the step line stands still,
+  and a still line alone never tells a stuck review from a slow one. A review gives up after 10
+  minutes without an answer, and then says why.
 - **What to expect**: once three reviews are saved, the line says what a review like this usually
   takes. When one runs much longer, it only keeps the clock.
 - **In line**: a pull request that waits says its place ("2nd in line") and that it starts by
@@ -53,7 +60,8 @@ A review takes a while, mostly the model's reading, and the Board says where it 
   how many work at once.
 
 The merge check is asked while the model works, not after it, and the pull request and its diff are
-asked together.
+asked together. A merge check that fails never stops a review: the agent reads a pull request that
+cannot be merged yet just the same, which is the point when it waits for approvals.
 
 ### Who reviews: your `code-reviewer` agent
 
@@ -97,7 +105,8 @@ reviewed again.
 Click a pull request. Its page opens with one panel:
 
 - A **headline**: *Ready to merge*, *Can merge, with things to look at*, *Not ready to merge*,
-  *Being reviewed*, or *Readiness is not known yet*, and one sentence with the reason.
+  *Being reviewed*, *Waiting for approvals*, or *Readiness is not known yet*, and one sentence with
+  the reason. While the agent reads, the headline says so, whatever Bitbucket still waits for.
 - The **score** as a ring, and **who reviewed** and when.
 - The **crossing**: four gates in a row, from the branch to its target.
 
@@ -109,7 +118,9 @@ Click a pull request. Its page opens with one panel:
 | Agent review | The app | The score and what it means |
 
 A line of light runs along the gates and stops at the first one that is not open, so you see at a
-glance how far the pull request gets.
+glance how far the pull request gets. Reviewers who have not answered, and a merge check that only
+waits for their approvals, let the light through: that is the normal state of a pull request
+waiting for review, not a fault in it.
 
 **Every gate opens.** Click a gate (each has a **Details** mark) and its detail appears under the
 row: for **Merge checks** each check that is not passed as its own block, with Bitbucket's short
@@ -122,7 +133,12 @@ Bitbucket's answer is Bitbucket's and the agent's is the agent's.
 
 *Ready to merge* means Bitbucket allows the merge and the agent found nothing to change. Reviewers
 who have not answered do not hold it back: when your repository requires approvals, Bitbucket says
-so as a merge check, and that gate turns red.
+so as a merge check. When approvals are all the failing checks ask for ("Requires approvals",
+"You still need 2 approvals…"), the Merge checks gate waits with a clock instead of a red cross,
+the headline reads *Waiting for approvals*, and the check's own words are a click away. Bitbucket
+gives a check no id, only words, so the app recognises approvals by those words (in the languages
+Bitbucket ships); a check it does not recognise, and approvals together with any other failing
+check, still block.
 
 Bitbucket's part comes from its documented merge check, `GET .../pull-requests/{id}/merge`, asked
 when the pull request is opened. A row in the list has no fresh one: it shows the answer Bitbucket

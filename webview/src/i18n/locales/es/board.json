@@ -259,7 +259,8 @@
       "reviewing": "Being reviewed",
       "merged": "Merged",
       "declined": "Declined",
-      "queued": "Waiting for its review"
+      "queued": "Waiting for its review",
+      "approvals": "Esperando aprobaciones"
     },
     "tag": {
       "ready": "Ready to merge",
@@ -269,7 +270,8 @@
       "reviewing": "In review",
       "merged": "Merged",
       "declined": "Declined",
-      "queued": "In line"
+      "queued": "In line",
+      "approvals": "Faltan aprobaciones"
     },
     "reason": {
       "ready": "Bitbucket allows the merge and the review found nothing to change.",
@@ -281,6 +283,7 @@
       },
       "checks": {
         "vetoed": "The repository's merge checks are not passed yet.",
+        "approvals": "Bitbucket permite fusionar cuando suficientes revisores aprueben. Nada en el cambio lo impide.",
         "refused": "Bitbucket does not allow this merge.",
         "unknown": "Bitbucket has not said whether this can be merged."
       },
@@ -308,6 +311,7 @@
         "name": "Merge checks",
         "passed": "Passed",
         "vetoed": "Not passed: {{count}}",
+        "approvals": "Esperando aprobaciones",
         "refused": "Refused by Bitbucket",
         "unknown": "No answer"
       },
@@ -380,6 +384,10 @@
       "total": "Running for {{time}}."
     },
     "usual": "A review like this usually takes about {{duration}}.",
+    "heard": "Últimos datos del modelo: hace {{time}}.",
+    "notHeard": "Aún no hay datos del modelo.",
+    "silent": "en silencio {{time}}",
+    "silentTitle": "Nada del modelo desde hace {{time}}",
     "queued": {
       "next": "Next in line. It starts by itself.",
       "position": "Place in line: {{position}}. It starts by itself.",
@@ -416,6 +424,7 @@
     "checks": {
       "passed": "The pull request passes every merge check of the repository.",
       "vetoed": "The repository's merge checks this pull request does not pass yet, in Bitbucket's own words:",
+      "approvals": "Las comprobaciones que quedan solo esperan la aprobación de los revisores. No detienen la revisión del agente. En palabras de Bitbucket:",
       "refused": "Bitbucket refuses this merge and names no check. Its page for the pull request may say why.",
       "unknown": "Bitbucket has not answered about the merge checks."
     },
