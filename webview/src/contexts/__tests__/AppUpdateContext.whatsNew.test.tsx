@@ -96,7 +96,7 @@ describe('the notes of an update', () => {
     await waitFor(() => expect(whatsNewFor('0.14.0')?.notes).toBe('- Faster start.'));
   });
 
-  it('do not replace the running version's own notes while they wait to be shown', () => {
+  it("do not replace the running version's own notes while they wait to be shown", () => {
     localStorage.setItem(WHATS_NEW_KEY, JSON.stringify({ version: '0.13.0', notes: '- This start.', seen: false }));
     resetWhatsNewForTests();
     send.mockResolvedValue({ status: 'disabled', reason: 'not-configured' });
