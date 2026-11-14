@@ -9,6 +9,7 @@ import {
   CodeBracketIcon,
   CommandLineIcon,
   CpuChipIcon,
+  DocumentPlusIcon,
   EllipsisVerticalIcon,
   FolderIcon,
   GlobeAltIcon,
@@ -56,6 +57,7 @@ export function useMoreMenuItems(): RailMenuEntry[] {
   const tools = useConversationTools();
   const runtime = useRuntimeLabels();
   const open = {
+    changes: usePanelOpen('changes'),
     terminal: usePanelOpen('terminal'),
     files: usePanelOpen('files'),
     git: usePanelOpen('git'),
@@ -72,6 +74,7 @@ export function useMoreMenuItems(): RailMenuEntry[] {
   });
 
   const items: RailMenuEntry[] = [
+    panel('changes', t('changes.title'), <DocumentPlusIcon className={ICON} />),
     panel('terminal', t('terminal.title'), <CommandLineIcon className={ICON} />, shortcutLabel('toggle-terminal')),
     panel('files', t('files.title'), <FolderIcon className={ICON} />),
     panel('git', t('git.title'), <GitBranchIcon />),

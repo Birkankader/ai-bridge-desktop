@@ -242,7 +242,7 @@ html.modern-technical .review-ln > .c > span {
 }
 
 /* The editable renderer (Edit proposal) in the same colours as the cards. */
-.review-sheet .review-diff-surface {
+:is(.review-sheet, .review-dock) .review-diff-surface {
   --diffs-font-family: var(--ide-font-code);
   --diffs-bg-addition-override: var(--diff-add-bg);
   --diffs-bg-deletion-override: var(--diff-delete-bg);
@@ -286,6 +286,6 @@ html.modern-technical .review-ln > .c > span {
 .review-file-menu li > button:hover { background: var(--surface-hover); }
 .review-file-menu button[aria-current="true"] { background: var(--accent-primary-subtle); }
 .review-file-menu p { margin: 4px; color: var(--text-secondary); }
-.review-sheet :is(.review-back, .review-source select, .review-tree-picker button, .review-file-menu input):focus-visible {
+:is(.review-sheet, .review-dock) :is(.review-back, .review-source select, .review-tree-picker button, .review-file-menu input):focus-visible {
   outline: 2px solid var(--border-focus); outline-offset: -2px;
 }

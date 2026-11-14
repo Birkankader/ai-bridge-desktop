@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownOnSquareIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
+import { summarizeSessionChanges, type SessionFileChange } from '../changes/sessionChanges';
+import { ChangesPanel } from './ChangesPanel';
 import { TerminalPanel } from './TerminalPanel';
 import { FilesPanel } from './FilesPanel';
 import { GitPanel } from './GitPanel';
@@ -19,11 +21,14 @@ import {
   type BottomPanelId,
 } from './panelState';
 
+const NO_CHANGES: readonly SessionFileChange[] = [];
+
 /** The chat keeps at least this much width beside the side dock. */
 export const CHAT_MIN_PX = 360;
 
 /** The i18n key (chat namespace) of each panel's name, as the top bar's menu names them. */
 const TITLE_KEY: Record<BottomPanelId, string> = {
+  changes: 'changes.title',
   terminal: 'terminal.title',
   files: 'files.title',
   git: 'git.title',
@@ -33,8 +38,20 @@ const TITLE_KEY: Record<BottomPanelId, string> = {
 const ICON_BUTTON = 'grid h-[26px] w-[26px] shrink-0 place-items-center rounded-[6px] text-text-tertiary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
 
 /** The side dock's own row: a tab for each panel, then where to dock and close. */
-function SideDockTabs({ open }: { open: BottomPanelId | null }) {
+function SideDockTabs({ open, changes }: { open: BottomPanelId | null; changes: readonly SessionFileChange[] }) {
   const { t } = useTranslation('chat');
+  const summary = useMemo(() => summarizeSessionChanges(changes), [changes]);
+  // The Changes tab says how many files the conversation changed, and turns to the waiting colour
+  // while one waits for an answer: the tab is where they are, whether or not it is the one open.
+  const badge = summary.files > 0 && (
+    <span
+      data-changes-count
+      aria-label={summary.pending > 0 ? t('changes.waiting', { count: summary.pending }) : t('changes.summary', { count: summary.files })}
+      className={`ms-1.5 inline-grid min-w-[18px] place-items-center rounded-full px-1 text-caption font-semibold tabular-nums ${summary.pending > 0 ? 'bg-state-pending-bg text-state-pending-fg' : 'bg-surface-hover text-text-secondary'}`}
+    >
+      {summary.pending > 0 ? summary.pending : summary.files}
+    </span>
+  );
   return (
     <div className="flex h-[36px] shrink-0 items-center gap-1 border-b border-border-default bg-surface-sunken px-1.5">
       <div role="tablist" aria-label={t('panels.tabs')} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
@@ -49,6 +66,7 @@ function SideDockTabs({ open }: { open: BottomPanelId | null }) {
             className={`shrink-0 rounded-[6px] px-2 py-1 text-label focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus ${open === id ? 'bg-surface-pressed font-medium text-text-primary' : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}`}
           >
             {t(TITLE_KEY[id])}
+            {id === 'changes' && badge}
           </button>
         ))}
       </div>
@@ -63,8 +81,8 @@ function SideDockTabs({ open }: { open: BottomPanelId | null }) {
 }
 
 /**
- * The chat's panels: the user's terminal, the project file panel, the Git panel and the controls
- * of the browser preview. Docked on the side they are one tabbed panel beside the chat; docked at
+ * The chat's panels: what the conversation changed, the user's terminal, the project file panel,
+ * the Git panel and the controls of the browser preview. Docked on the side they are one tabbed panel beside the chat; docked at
  * the bottom they are the foot of the chat, one at a time.
  *
  * Once any has been opened they stay mounted while hidden, so a terminal keeps
@@ -76,9 +94,10 @@ function SideDockTabs({ open }: { open: BottomPanelId | null }) {
  * layout changes), so moving the dock does not start them again.
  *
  * `top` is where the side dock starts: under the chat's header. `end` is what already stands at
- * the chat's inline end (a docked task board), which the side dock sits beside.
+ * the chat's inline end (a docked task board), which the side dock sits beside. `changes` are the
+ * files the conversation changed, as the changes bar above the composer counts them.
  */
-export function BottomPanelHost({ top = 0, end = 0 }: { top?: number; end?: number }) {
+export function BottomPanelHost({ top = 0, end = 0, changes = NO_CHANGES }: { top?: number; end?: number; changes?: readonly SessionFileChange[] }) {
   const { t } = useTranslation('chat');
   const dock = usePanelDock();
   const open = useOpenPanel();
@@ -136,7 +155,8 @@ export function BottomPanelHost({ top = 0, end = 0 }: { top?: number; end?: numb
       style={shown ? { top, insetInlineEnd: end, width: `min(${width}px, calc(100% - ${end + CHAT_MIN_PX}px))` } : undefined}
     >
       {shown && resize}
-      {shown && <SideDockTabs open={open} />}
+      {shown && <SideDockTabs open={open} changes={changes} />}
+      <ChangesPanel changes={changes} />
       <TerminalPanel />
       <FilesPanel />
       <GitPanel />

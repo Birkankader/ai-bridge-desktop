@@ -22,7 +22,13 @@ export interface SheetContextValue {
   close(): void;
   /** The sheet fills the window rather than the 88% default. */
   expanded: boolean;
-  toggleExpanded(): void;
+  /** Fill the window, or go back. In the side dock: open the larger review on [filePath]. */
+  toggleExpanded(filePath?: string): void;
+  /**
+   * Drawn in the chat's side dock rather than the review sheet: the dock has its own close, and the
+   * review keys (which belong to the sheet) are left to it.
+   */
+  docked?: boolean;
 }
 
 export const SheetContext = createContext<SheetContextValue | null>(null);
@@ -101,7 +107,7 @@ interface HeaderProps {
 /** The sheet's top row: close, which file and whose change, how big, and the file stepper. */
 export function SheetHeader({ kicker, filePath, added, removed, nav, titled = true }: HeaderProps) {
   const { t } = useTranslation('review');
-  const { titleId, close, expanded, toggleExpanded } = useSheet();
+  const { titleId, close, expanded, toggleExpanded, docked } = useSheet();
   const workingDirectory = useWorkingDirOrNull()?.workingDirectory ?? null;
   const group = groupOfIndex(nav, nav?.index ?? 0);
   // In a workspace the file's project is named whichever way the sheet was opened: the
@@ -114,16 +120,18 @@ export function SheetHeader({ kicker, filePath, added, removed, nav, titled = tr
   const count = nav?.pills.length ?? 0;
 
   return (
-    <header className="flex items-center gap-[12px] border-b border-border-default py-[12px] ps-[12px] pe-[20px]">
-      <button
-        type="button"
-        onClick={close}
-        aria-label={t('sheet.close')}
-        title={t('sheet.close')}
-        className="grid h-[32px] w-[32px] shrink-0 place-items-center rounded-lg text-text-secondary hover:bg-surface-hover hover:text-text-primary"
-      >
-        <XMarkIcon className="h-[16px] w-[16px]" aria-hidden />
-      </button>
+    <header className={`flex items-center border-b border-border-default ${docked ? 'flex-wrap gap-[8px] py-[8px] ps-[16px] pe-[12px]' : 'gap-[12px] py-[12px] ps-[12px] pe-[20px]'}`}>
+      {!docked && (
+        <button
+          type="button"
+          onClick={close}
+          aria-label={t('sheet.close')}
+          title={t('sheet.close')}
+          className="grid h-[32px] w-[32px] shrink-0 place-items-center rounded-lg text-text-secondary hover:bg-surface-hover hover:text-text-primary"
+        >
+          <XMarkIcon className="h-[16px] w-[16px]" aria-hidden />
+        </button>
+      )}
 
       <div className="flex min-w-0 flex-col gap-px">
         <span className="text-label text-text-secondary">{kicker}</span>
@@ -150,10 +158,10 @@ export function SheetHeader({ kicker, filePath, added, removed, nav, titled = tr
 
       <button
         type="button"
-        onClick={toggleExpanded}
-        aria-pressed={expanded}
-        aria-label={expanded ? t('sheet.restore') : t('sheet.expand')}
-        title={expanded ? t('sheet.restore') : t('sheet.expand')}
+        onClick={() => toggleExpanded(filePath)}
+        aria-pressed={docked ? undefined : expanded}
+        aria-label={docked ? t('sheet.openLarger') : expanded ? t('sheet.restore') : t('sheet.expand')}
+        title={docked ? t('sheet.openLarger') : expanded ? t('sheet.restore') : t('sheet.expand')}
         className="grid h-[32px] w-[32px] shrink-0 place-items-center rounded-lg text-text-secondary hover:bg-surface-hover hover:text-text-primary"
       >
         {expanded

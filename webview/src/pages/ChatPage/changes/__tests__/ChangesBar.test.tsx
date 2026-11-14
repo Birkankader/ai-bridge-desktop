@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { announceGitTreeMoved } from '@/components/ReviewSheet/useGitStatus';
+import { openPanel, resetPanelLayout } from '../../panels/panelState';
 import { ChangesBar } from '../ChangesBar';
+import { changesDockRequest, resetChangesDock } from '../changesDock';
 import type { SessionFileChange } from '../sessionChanges';
 
 const sheet = vi.hoisted(() => ({ openProposal: vi.fn(), openSessionChanges: vi.fn(), close: vi.fn() }));
@@ -16,6 +18,8 @@ vi.mock('@/contexts/WorkingDirContext', () => ({ useWorkingDirOrNull: () => ({ w
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  resetChangesDock();
+  resetPanelLayout();
 });
 
 const applied: SessionFileChange = { path: '/repo/webview/src/catalog.tsx', added: 5, removed: 3, toolUseIds: ['t1'], status: 'applied' };
@@ -42,14 +46,16 @@ describe('ChangesBar', () => {
     expect(screen.getByText('1 file changed')).toBeInTheDocument();
   });
 
-  it('opens the review sheet on every file with Review', () => {
+  it('opens the Changes tab beside the chat with Review, not the review sheet', () => {
     render(<ChangesBar changes={[applied, written]} />);
     fireEvent.click(screen.getByRole('button', { name: 'Review the changes in this conversation' }));
-    expect(sheet.openSessionChanges).toHaveBeenCalledExactlyOnceWith([applied, written]);
+    expect(openPanel()).toBe('changes');
+    expect(changesDockRequest()).toEqual({ key: 1 });
+    expect(sheet.openSessionChanges).not.toHaveBeenCalled();
     expect(sheet.openProposal).not.toHaveBeenCalled();
   });
 
-  it('unfolds the files, and a click on an applied one opens the sheet on that file', () => {
+  it('unfolds the files, and a click on an applied one opens the tab on that file', () => {
     render(<ChangesBar changes={[applied, written, rejected]} />);
     const toggle = screen.getByRole('button', { name: /2 files changed/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -62,7 +68,8 @@ describe('ChangesBar', () => {
     expect(screen.getAllByText('webview/src')).toHaveLength(2);
 
     fireEvent.click(screen.getByRole('button', { name: /catalog\.tsx/ }));
-    expect(sheet.openSessionChanges).toHaveBeenCalledExactlyOnceWith([applied, written, rejected], applied.path);
+    expect(openPanel()).toBe('changes');
+    expect(changesDockRequest()).toEqual({ focusPath: applied.path, key: 1 });
   });
 
   it('opens the proposal, by its newest call, for a file that is still waiting', () => {
@@ -72,7 +79,7 @@ describe('ChangesBar', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /catalog\.test\.ts/ }));
     expect(sheet.openProposal).toHaveBeenCalledExactlyOnceWith('t3');
-    expect(sheet.openSessionChanges).not.toHaveBeenCalled();
+    expect(openPanel()).toBeNull();
   });
 });
 
@@ -100,6 +107,10 @@ describe('ChangesBar, what git says beyond the conversation', () => {
 
     await waitFor(() => expect(row(container)).not.toBeNull());
     expect(row(container)?.getAttribute('title')).toBe('dist/out.js');
+
+    fireEvent.click(row(container)!);
+    expect(openPanel()).toBe('changes');
+    expect(changesDockRequest()).toEqual({ view: 'tree', key: 1 });
   });
 
   it('draws the row alone when no tool call edited anything', async () => {

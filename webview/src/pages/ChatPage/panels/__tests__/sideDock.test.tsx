@@ -8,6 +8,7 @@ vi.mock('../TerminalPanel', () => ({ TerminalPanel: () => <div data-testid="term
 vi.mock('../FilesPanel', () => ({ FilesPanel: () => <div data-testid="files" /> }));
 vi.mock('../GitPanel', () => ({ GitPanel: () => <div data-testid="git" /> }));
 vi.mock('../PreviewPanel', () => ({ PreviewPanel: () => <div data-testid="preview" /> }));
+vi.mock('../ChangesPanel', () => ({ ChangesPanel: () => <div data-testid="changes" /> }));
 
 import { BottomPanelHost } from '../BottomPanelHost';
 import { PanelChrome } from '../PanelChrome';
@@ -44,7 +45,7 @@ describe('the side dock of the panels', () => {
     expect(host()!.getAttribute('data-panel-host')).toBe('right');
     expect(host()!.style.top).toBe('44px');
     const tabs = screen.getAllByRole('tab');
-    expect(tabs.map(tab => tab.getAttribute('data-panel-tab'))).toEqual(['terminal', 'files', 'git', 'preview']);
+    expect(tabs.map(tab => tab.getAttribute('data-panel-tab'))).toEqual(['changes', 'terminal', 'files', 'git', 'preview']);
     expect(screen.getByRole('tab', { name: 'Terminal' }).getAttribute('aria-selected')).toBe('true');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Git' }));
@@ -117,5 +118,26 @@ describe('the side dock of the panels', () => {
     expect(screen.getByRole('button', { name: 'Close panel' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Dock the panels on the side' }));
     expect(panelDock()).toBe('right');
+  });
+
+  it('counts the changed files on the Changes tab, and what waits for an answer instead', () => {
+    const applied = { path: '/repo/a.ts', added: 2, removed: 1, toolUseIds: ['t1'], status: 'applied' as const };
+    const rejected = { path: '/repo/b.ts', added: 0, removed: 0, toolUseIds: ['t2'], status: 'rejected' as const };
+    const waiting = { path: '/repo/c.ts', added: 4, removed: 0, toolUseIds: ['t3'], status: 'pending' as const };
+    const { rerender } = render(<BottomPanelHost changes={[]} />);
+    act(() => setPanelOpen('terminal', true));
+    expect(document.querySelector('[data-changes-count]')).toBeNull();
+
+    rerender(<BottomPanelHost changes={[applied, rejected]} />);
+    const count = () => document.querySelector('[data-changes-count]') as HTMLElement;
+    expect(count().textContent).toBe('1');
+    expect(screen.getByRole('tab', { name: 'Changes 1 file changed' })).toBeTruthy();
+
+    rerender(<BottomPanelHost changes={[applied, rejected, waiting]} />);
+    expect(count().textContent).toBe('1');
+    expect(screen.getByRole('tab', { name: 'Changes 1 waiting' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: /^Changes/ }));
+    expect(openPanel()).toBe('changes');
   });
 });

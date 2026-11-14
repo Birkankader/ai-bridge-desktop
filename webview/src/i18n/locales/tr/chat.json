@@ -964,6 +964,7 @@
     "steps_other": "{{count}} adım"
   },
   "changes": {
+    "title": "Değişiklikler",
     "summary_one": "{{count}} dosya değişti",
     "summary_other": "{{count}} dosya değişti",
     "statLabel": "{{added}} satır eklendi, {{removed}} satır silindi",

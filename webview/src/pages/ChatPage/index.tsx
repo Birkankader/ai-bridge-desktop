@@ -586,7 +586,7 @@ function ChatPageContent() {
       <QuoteSelectionButton transcript={scrollContainerRef} />
       </div>
 
-      <BottomPanelHost top={headerHeight} end={boardEnd} />
+      <BottomPanelHost top={headerHeight} end={boardEnd} changes={sessionChanges} />
 
         {/* Input Area */}
         {/* Named so a collapsed review can sit clear of it: the review is drawn

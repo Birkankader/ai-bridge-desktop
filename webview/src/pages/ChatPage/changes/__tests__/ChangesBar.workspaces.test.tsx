@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { openPanel, resetPanelLayout } from '../../panels/panelState';
 import { ChangesBar } from '../ChangesBar';
 import type { SessionFileChange } from '../sessionChanges';
 import { buildProjects } from '@/workspaces/projectTags';
@@ -16,6 +17,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   chat.workspace = null;
+  resetPanelLayout();
 });
 
 const workspace = (): ChatWorkspace => ({
@@ -70,10 +72,11 @@ describe('ChangesBar in a workspace (board 2D)', () => {
     expect(row).not.toHaveTextContent('D:');
   });
 
-  it('opens the review sheet on every file with Review, as before', () => {
+  it('opens the Changes tab on every file with Review, as in a single project', () => {
     chat.workspace = workspace();
     render(<ChangesBar changes={[readme, projectsTs]} />);
     fireEvent.click(screen.getByRole('button', { name: 'Review the changes in this conversation' }));
-    expect(sheet.openSessionChanges).toHaveBeenCalledExactlyOnceWith([readme, projectsTs]);
+    expect(openPanel()).toBe('changes');
+    expect(sheet.openSessionChanges).not.toHaveBeenCalled();
   });
 });

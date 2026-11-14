@@ -1,6 +1,7 @@
 {
   "sheet": {
     "expand": "Expand review",
+    "openLarger": "Open in the larger review",
     "restore": "Restore review size",
     "label": "Review changes",
     "close": "Close review",

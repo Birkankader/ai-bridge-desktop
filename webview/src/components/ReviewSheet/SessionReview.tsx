@@ -21,7 +21,10 @@ import { useGitStatus } from './useGitStatus';
 
 /** Step through the files with the keyboard: the shortcut arrives as an event (see reviewShortcuts). */
 export function useFileShortcuts(count: number, index: number, onSelect: (index: number) => void): void {
+  // The keys are the sheet's: a review in the side dock must not step while the sheet is answered.
+  const docked = useContext(SheetContext)?.docked ?? false;
   useEffect(() => {
+    if (docked) return;
     const onCommand = (event: Event) => {
       const command = (event as CustomEvent<ReviewSheetCommand>).detail;
       if (command === 'next-file' && index < count - 1) onSelect(index + 1);
@@ -29,7 +32,7 @@ export function useFileShortcuts(count: number, index: number, onSelect: (index:
     };
     window.addEventListener(REVIEW_SHEET_COMMAND_EVENT, onCommand);
     return () => window.removeEventListener(REVIEW_SHEET_COMMAND_EVENT, onCommand);
-  }, [count, index, onSelect]);
+  }, [count, index, onSelect, docked]);
 }
 
 const noteClass = 'm-0 px-[20px] py-[12px] text-body-sm leading-[1.5] text-text-secondary';

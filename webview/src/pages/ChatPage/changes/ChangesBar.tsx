@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { ChevronDownIcon, DocumentPlusIcon } from '@heroicons/react/20/solid';
 import { useReviewSheet } from '@/components/ReviewSheet';
-import { openWorkingTreeChanges, syncSessionChanges } from '@/components/ReviewSheet/reviewSheetStore';
+import { syncSessionChanges } from '@/components/ReviewSheet/reviewSheetStore';
 import { useGitStatus, useGitTreeMoved } from '@/components/ReviewSheet/useGitStatus';
 import { useTranslation } from '@/i18n';
 import { cn } from '@/utils/cn';
 import { basenameOf, directoryOf } from '../message-renderers/stepSummary';
+import { showChangesInDock } from './changesDock';
 import { summarizeSessionChanges, type SessionFileChange } from './sessionChanges';
 import { filesBeyondConversation } from './workingTreeChanges';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
@@ -33,11 +34,12 @@ function Stat({ added, removed, label }: { added: number; removed: number; label
 
 /**
  * The slim bar above the composer (board 2A): how many files this conversation
- * has changed and by how many lines, with "Review" to open the review sheet.
+ * has changed and by how many lines, with "Review" to open the Changes tab of
+ * the side dock, where they stay beside the chat as it runs.
  *
  * The count reads as a button too: it unfolds the list of files, and a click on
- * one opens the sheet on that file. A file still waiting for an answer opens
- * its proposal instead, where it can be accepted or rejected.
+ * one opens the tab on that file. A file still waiting for an answer opens its
+ * proposal in the review sheet instead, where it can be accepted or rejected.
  *
  * Under it, when a command ran, what else the working tree says differs: those files were never a
  * tool call, so only git knows them.
@@ -92,7 +94,7 @@ export function ChangesBar({ changes, askGit = false }: Props) {
       type="button"
       data-changes-working-tree
       title={beyond.map((file) => file.path).join('\n')}
-      onClick={() => openWorkingTreeChanges([...changes])}
+      onClick={() => showChangesInDock({ view: 'tree' })}
       className="flex h-[28px] w-full items-center gap-[10px] border-t border-border-subtle px-[12px] text-start text-body-sm text-text-secondary first:border-t-0 hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
     >
       <span className="truncate">{t('git.beyondConversation', { count: beyond.length })}</span>
@@ -115,7 +117,7 @@ export function ChangesBar({ changes, askGit = false }: Props) {
       if (waiting) sheet.openProposal(waiting);
       return;
     }
-    sheet.openSessionChanges([...changes], change.path);
+    showChangesInDock({ focusPath: change.path });
   };
 
   return (
@@ -154,7 +156,7 @@ export function ChangesBar({ changes, askGit = false }: Props) {
         </button>
         <button
           type="button"
-          onClick={() => sheet.openSessionChanges([...changes])}
+          onClick={() => showChangesInDock()}
           aria-label={t('changes.reviewLabel')}
           className="h-[26px] shrink-0 rounded-[7px] bg-accent-primary-subtle px-[12px] text-body-sm font-semibold text-text-link transition-colors hover:bg-surface-pressed focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
         >

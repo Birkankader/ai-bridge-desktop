@@ -961,6 +961,7 @@
     "steps_other": "{{count}} steps"
   },
   "changes": {
+    "title": "Changes",
     "summary_one": "{{count}} file changed",
     "summary_other": "{{count}} files changed",
     "statLabel": "{{added}} lines added, {{removed}} removed",

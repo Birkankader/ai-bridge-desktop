@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { directoryHint } from '@/pages/ChatPage/message-renderers/stepSummary';
 
 /**
@@ -72,5 +72,21 @@ describe('the review sheet title', () => {
     workingDirectory = null;
     const title = renderHeader('/a/b/c/d.ts');
     expect(title.querySelector('[title]')).toHaveTextContent(directoryHint('/a/b/c/d.ts', null));
+  });
+});
+
+describe('the header in the side dock', () => {
+  it('draws no close of its own, and its expand opens the larger review on this file', () => {
+    const docked = { ...sheet, docked: true, toggleExpanded: vi.fn() };
+    render(
+      <SheetContext.Provider value={docked}>
+        <SheetHeader kicker="Edit" filePath="/repo/src/a.ts" added={1} removed={0} />
+      </SheetContext.Provider>,
+    );
+    expect(screen.queryByRole('button', { name: 'sheet.close' })).toBeNull();
+    const larger = screen.getByRole('button', { name: 'sheet.openLarger' });
+    expect(larger).not.toHaveAttribute('aria-pressed');
+    fireEvent.click(larger);
+    expect(docked.toggleExpanded).toHaveBeenCalledExactlyOnceWith('/repo/src/a.ts');
   });
 });

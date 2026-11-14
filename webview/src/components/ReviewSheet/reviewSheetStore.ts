@@ -58,9 +58,9 @@ export function openProposal(toolUseId: string): void {
   emit();
 }
 
-/** Show the edits Claude already made, with [focusPath] selected when it is one of them. */
-export function openSessionChanges(files: SessionFileChange[], focusPath?: string): void {
-  current = { mode: 'session', files, focusPath, key: ++counter };
+/** Show the edits Claude already made, with [focusPath] selected when it is one of them, on [view]. */
+export function openSessionChanges(files: SessionFileChange[], focusPath?: string, view?: ReviewSessionView): void {
+  current = { mode: 'session', files, focusPath, view, key: ++counter };
   emit();
 }
 

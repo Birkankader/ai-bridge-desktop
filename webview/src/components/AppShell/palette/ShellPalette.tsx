@@ -117,6 +117,7 @@ function usePaletteItems(): PaletteItem[] {
     if (onChat) {
       const panels = t('shell:palette.groupPanels');
       list.push(
+        { id: 'panel-changes', group: panels, label: t('chat:changes.title'), run: () => togglePanel('changes') },
         { id: 'panel-terminal', group: panels, label: t('chat:terminal.title'), shortcut: 'toggle-terminal', run: () => togglePanel('terminal') },
         { id: 'panel-files', group: panels, label: t('chat:files.title'), run: () => togglePanel('files') },
         { id: 'panel-git', group: panels, label: t('chat:git.title'), run: () => togglePanel('git') },

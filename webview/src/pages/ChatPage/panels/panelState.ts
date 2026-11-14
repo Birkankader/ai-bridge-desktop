@@ -12,14 +12,14 @@
 import { useSyncExternalStore } from 'react';
 import { resolvePanelId } from '@/api/bridge/resolvePanelId';
 
-export type BottomPanelId = 'terminal' | 'files' | 'git' | 'preview';
+export type BottomPanelId = 'changes' | 'terminal' | 'files' | 'git' | 'preview';
 
 /** The narrowest and tallest a panel may be dragged. */
 export const PANEL_MIN_PX = 120;
 export const PANEL_MAX_PX = 640;
 export const PANEL_DEFAULT_PX = 260;
 
-const ALL_CLOSED: Record<BottomPanelId, boolean> = { terminal: false, files: false, git: false, preview: false };
+const ALL_CLOSED: Record<BottomPanelId, boolean> = { changes: false, terminal: false, files: false, git: false, preview: false };
 
 let open: Record<BottomPanelId, boolean> = ALL_CLOSED;
 const listeners = new Set<() => void>();
@@ -48,8 +48,8 @@ export function setPanelOpen(id: BottomPanelId, value: boolean): void {
   notify();
 }
 
-/** The panels, in the order of the side dock's tabs. */
-export const PANEL_IDS: BottomPanelId[] = ['terminal', 'files', 'git', 'preview'];
+/** The panels, in the order of the side dock's tabs: what the conversation changed comes first. */
+export const PANEL_IDS: BottomPanelId[] = ['changes', 'terminal', 'files', 'git', 'preview'];
 
 /** The panel that was open last, which the header's panel button opens again. */
 let lastOpened: BottomPanelId = 'terminal';
