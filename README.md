@@ -2,7 +2,7 @@
 
 A desktop coding app with a built-in agent and optional adapters for [Claude Code](https://www.anthropic.com/claude-code), OpenCode and DeepSeek. It gives you Cursor's coding UX: chat with your codebase, plan changes, review proposed edits before they are applied, and keep sessions, projects and tasks in one place.
 
-Developer and publisher: **Birkan Kader**. Version: **0.42.0**.
+Developer and publisher: **Birkan Kader**. Version: **0.42.1**.
 
 AI Bridge is a [Tauri](https://tauri.app) app: a Rust backend and a React interface in one process, drawn by the operating system's web view. It started as a JetBrains plugin and became a standalone desktop app in 0.13; the plugin and browser sources are maintained separately in [Birkankader/ai-bridge](https://github.com/Birkankader/ai-bridge) (the shared plugin baseline is commit `e74c71a`). This private repository contains the complete desktop app and its build tools.
 
