@@ -2,8 +2,10 @@
  * The release notes of the version that is running, kept from the moment its update was installed.
  *
  * The update feed says what is new in the version it offers, and the app that reads that is the
- * old one: the new one starts knowing nothing. So when an install reaches the installer, the notes
- * are put here, and the new version finds them at its first start and shows them once.
+ * old one: the new one starts knowing nothing. So the notes are put here as soon as a window learns
+ * of the update, and the new version finds them at its first start and shows them once. Not at the
+ * moment the installer takes over: on Windows it ends the process right away, and a write made then
+ * did not reach the disk, so 0.42.0 started with nothing to show.
  *
  * In `localStorage`, which every window of the app shares: the window that shows them marks them
  * seen for the others. Notes for another version than the running one are never shown (an install
@@ -94,11 +96,16 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** Keep the notes of the update that is being installed. An update without notes keeps nothing. */
-export function rememberUpdateNotes(update: { version: string; notes?: string; date?: string }): void {
+/**
+ * Keep the notes of an update on offer, for the version it installs. An update without notes keeps
+ * nothing, and neither does one offered while the notes of the running version (`running`) wait to
+ * be shown: those are this start's to show.
+ */
+export function rememberUpdateNotes(update: { version: string; notes?: string; date?: string }, running?: string | null): void {
   const notes = update.notes?.trim();
   if (!update.version || !notes) return;
   const kept = current();
+  if (kept && !kept.seen && running && plain(kept.version) === plain(running)) return;
   // A second window reporting the same install must not bring back notes that were read.
   if (kept && kept.version === update.version && kept.notes === notes.slice(0, MAX_NOTES_LENGTH)) return;
   write({ version: update.version, notes: notes.slice(0, MAX_NOTES_LENGTH), date: update.date, seen: false });

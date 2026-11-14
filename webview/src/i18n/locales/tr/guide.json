@@ -153,7 +153,6 @@
   "whatsNew": {
     "title": "AI Bridge {{version}} sürümündeki yenilikler",
     "published": "Yayın tarihi: {{date}}",
-    "english": "Sürüm notları İngilizce yazılır.",
     "openGuide": "Rehberi aç",
     "close": "Tamam",
     "button": "{{version}} sürümündeki yenilikler"

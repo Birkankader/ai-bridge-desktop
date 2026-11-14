@@ -46,7 +46,6 @@ export function WhatsNewDialog({ entry, onClose }: { entry: WhatsNewEntry; onClo
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
         <ReleaseNotes notes={entry.notes} />
         {/* Said only where it explains something: the rest of the window is in another language. */}
-        {!i18n.language?.startsWith('en') && <p className="mt-3 text-xs text-text-tertiary">{t('whatsNew.english')}</p>}
       </div>
       <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border-subtle px-5 py-3">
         <button type="button" onClick={() => { onClose(); openGuide(); }}

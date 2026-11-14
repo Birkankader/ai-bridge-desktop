@@ -113,8 +113,6 @@ describe('the host', () => {
     const dialog = await screen.findByRole('dialog', { name: "What's new in AI Bridge 0.14.0" });
     expect(dialog).toHaveTextContent('Published November 2, 2026');
     expect(dialog).toHaveTextContent('The Board reviews your pull requests by itself.');
-    // English notes in an English window need no explanation.
-    expect(dialog).not.toHaveTextContent('Release notes are written in English.');
     expect(stored().seen).toBe(true);
     expect(screen.getByRole('button', { name: 'Got it' })).toHaveFocus();
 

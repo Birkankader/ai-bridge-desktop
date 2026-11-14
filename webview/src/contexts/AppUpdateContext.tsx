@@ -5,7 +5,6 @@ import {
   useEffect,
   useMemo,
   useReducer,
-  useRef,
   type ReactNode,
 } from 'react';
 import { useBridgeContext } from './BridgeContext';
@@ -167,8 +166,6 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
     dismissedVersion: readDismissed(),
     install: IDLE,
   }));
-  const availableRef = useRef(state.available);
-  availableRef.current = state.available;
 
   useEffect(() => {
     const offAvailable = subscribe(MessageType.UPDATE_AVAILABLE, (message) => {
@@ -177,9 +174,6 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
     });
     const offProgress = subscribe(MessageType.UPDATE_PROGRESS, (message) => {
       const progress = (message.payload ?? {}) as AppUpdateProgress;
-      // The installer is about to take over, and the version it starts knows nothing of the feed:
-      // keep the notes for it to show at its first start.
-      if (progress.phase === 'installing' && availableRef.current) rememberUpdateNotes(availableRef.current);
       dispatch({ type: 'progress', progress });
     });
     const offWithdrawn = subscribe(MessageType.UPDATE_WITHDRAWN, () => {
@@ -191,6 +185,13 @@ export function AppUpdateProvider({ children }: { children: ReactNode }) {
       offProgress();
     };
   }, [subscribe]);
+
+  // The version an update starts knows nothing of the feed: keep its notes now, while this process
+  // runs on, for that version to show at its first start. Kept for a version that is never installed
+  // they are never shown (they belong to another version than the running one).
+  useEffect(() => {
+    if (state.available) rememberUpdateNotes(state.available, state.currentVersion);
+  }, [state.available, state.currentVersion]);
 
   // The push went to the windows that were open when the check found the update. A window that opens
   // later, or is reloaded, asks what is known (nothing is asked of the feed).

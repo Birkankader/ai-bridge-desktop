@@ -80,26 +80,30 @@ describe('the version that is running', () => {
 });
 
 describe('the notes of an update', () => {
-  it('are kept for the new version when the installer takes over, and not before', () => {
+  it('are kept for the new version as soon as the update is announced, not only when the installer takes over', () => {
     send.mockResolvedValue({ status: 'disabled', reason: 'not-configured' });
     mount();
     push(MessageType.UPDATE_AVAILABLE, UPDATE);
-    push(MessageType.UPDATE_PROGRESS, { downloaded: 10, total: 100 });
-    expect(localStorage.getItem(WHATS_NEW_KEY)).toBeNull();
-
-    push(MessageType.UPDATE_PROGRESS, { phase: 'installing' });
+    // The Windows installer ends the process at once: a write left for that moment never reached the disk.
     expect(whatsNewFor('0.14.0')).toEqual({ version: '0.14.0', notes: '- Faster start.', date: '2026-11-02T10:00:00Z', seen: false });
     // They are the new version's to show: the one that is still running has nothing.
     expect(whatsNewFor('0.13.0')).toBeNull();
   });
 
-  it('are not kept for an install that never reached the installer', () => {
+  it('are kept from what a window that opens later is told, too', async () => {
+    send.mockResolvedValue({ status: 'ok', available: true, ...UPDATE });
+    mount();
+    await waitFor(() => expect(whatsNewFor('0.14.0')?.notes).toBe('- Faster start.'));
+  });
+
+  it('do not replace the running version's own notes while they wait to be shown', () => {
+    localStorage.setItem(WHATS_NEW_KEY, JSON.stringify({ version: '0.13.0', notes: '- This start.', seen: false }));
+    resetWhatsNewForTests();
     send.mockResolvedValue({ status: 'disabled', reason: 'not-configured' });
     mount();
     push(MessageType.UPDATE_AVAILABLE, UPDATE);
-    push(MessageType.UPDATE_PROGRESS, { phase: 'failed', error: 'no network' });
-    push(MessageType.UPDATE_PROGRESS, { phase: 'busy', reason: 'reply' });
-    expect(localStorage.getItem(WHATS_NEW_KEY)).toBeNull();
+    expect(whatsNewFor('0.13.0')?.notes).toBe('- This start.');
+    expect(whatsNewFor('0.14.0')).toBeNull();
   });
 
   it('keep nothing when the feed carried none, or when this window never learned of the update', () => {
