@@ -10,6 +10,7 @@ import { displayNameOf, useProjectsList, type Project } from '@/hooks/useProject
 import { useTranslation } from '@/i18n';
 import { MessageType, type BitbucketActivity, type BitbucketAnchor, type BitbucketComment, type BitbucketParticipant, type BitbucketRepositoryAnswer, type BitbucketReviewView } from '@/shared';
 import { DiffView, anchorLabel } from './DiffView';
+import { GrowingTextarea } from './GrowingTextarea';
 import { MergeReadiness } from './MergeReadiness';
 import { pullRequestUrl } from './PullRequestDialog';
 import { reviewKey } from './readiness';
@@ -113,11 +114,11 @@ function DraftRow({ draft, pullRequest, onDiscard }: { draft: Draft; pullRequest
           ? <span className="text-state-success-fg">{t('review.posted')}</span>
           : <button type="button" onClick={() => onDiscard(draft)} className="rounded px-1 hover:text-text-primary">{t('review.discard')}</button>}
       </div>
-      <textarea
+      <GrowingTextarea
         value={draft.text}
         disabled={draft.posted}
         onChange={event => updateDraft(pullRequest, draft.id, { text: event.target.value })}
-        rows={Math.min(6, Math.max(2, draft.text.split('\n').length))}
+        minRows={2}
         aria-label={t('review.draftText')}
         className="mt-1.5 w-full rounded-lg border border-border-control bg-surface-overlay px-2 py-1.5 text-sm text-text-primary disabled:opacity-70"
       />
@@ -307,7 +308,7 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
                   />
                 ))}
                 <div className="space-y-1">
-                  <textarea value={general} onChange={event => setGeneral(event.target.value)} rows={3} aria-label={t('review.commentBox')} placeholder={t('review.generalPlaceholder')} className="w-full rounded-lg border border-border-control bg-surface-overlay px-2 py-1.5 text-sm text-text-primary" />
+                  <GrowingTextarea value={general} onChange={event => setGeneral(event.target.value)} minRows={3} aria-label={t('review.commentBox')} placeholder={t('review.generalPlaceholder')} className="w-full rounded-lg border border-border-control bg-surface-overlay px-2 py-1.5 text-sm text-text-primary" />
                   <div className="flex justify-end">
                     <button type="button" disabled={busy || !general.trim()} onClick={() => void act(async () => { await actions.comment(pullRequest, general.trim()); setGeneral(''); })} className="rounded-md bg-accent-primary px-2.5 py-1 text-xs text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50">{t('review.post')}</button>
                   </div>

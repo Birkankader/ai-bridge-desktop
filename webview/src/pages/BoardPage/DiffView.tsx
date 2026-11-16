@@ -4,6 +4,7 @@ import { ChatBubbleLeftIcon } from '@heroicons/react/16/solid';
 import { useTranslation } from '@/i18n';
 import type { BitbucketAnchor, BitbucketDiff, BitbucketDiffFile, BitbucketDiffLine, BitbucketDiffSegment } from '@/shared';
 import { BTN_PRIMARY, BTN_QUIET, FIELD } from './boardLook';
+import { GrowingTextarea } from './GrowingTextarea';
 
 /** The path a diff entry is about: the file after the change, or before it when it was deleted. */
 export function diffPath(file: BitbucketDiffFile): string {
@@ -60,7 +61,7 @@ function LineComment({ onPost, onCancel }: { onPost: (text: string) => Promise<v
   };
   return (
     <div className="board-line-comment space-y-2">
-      <textarea autoFocus value={text} onChange={event => setText(event.target.value)} rows={3} aria-label={t('review.commentBox')} className={`${FIELD} !bg-surface-raised`} />
+      <GrowingTextarea autoFocus value={text} onChange={event => setText(event.target.value)} minRows={3} aria-label={t('review.commentBox')} className={`${FIELD} !bg-surface-raised`} />
       {error && <p role="alert" className="text-label text-state-error-fg">{error}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onCancel} className={BTN_QUIET}>{t('cancel')}</button>

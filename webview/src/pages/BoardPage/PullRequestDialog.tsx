@@ -6,6 +6,7 @@ import { useTranslation } from '@/i18n';
 import type { BitbucketPullRequest, BitbucketUser } from '@/shared';
 import { FormSkeleton, LoadingStatus } from './BoardSkeletons';
 import { BTN_LINE, BTN_PRIMARY, BTN_QUIET, FIELD } from './boardLook';
+import { GrowingTextarea } from './GrowingTextarea';
 import { BranchGlyph } from './IssueMarks';
 import { Avatar } from './ReviewMarks';
 import { messageOf, usePullRequestDraft, useWorkActions } from './useWork';
@@ -147,7 +148,7 @@ export function PullRequestDialog({ workingDir, issueKey, onClose }: { workingDi
                     {busy === 'write' ? t('pr.writing') : t('pr.write')}
                   </button>
                 </div>
-                <textarea id="pr-description" value={description} onChange={event => setDescription(event.target.value)} rows={8} className={FIELD} data-code="" />
+                <GrowingTextarea id="pr-description" value={description} onChange={event => setDescription(event.target.value)} minRows={8} maxHeight={560} className={FIELD} data-code="" />
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="pr-reviewers" className="board-label block">{t('pr.reviewers')}</label>
