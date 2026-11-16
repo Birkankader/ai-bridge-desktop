@@ -1,8 +1,10 @@
+import { useEffect, useRef } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useBridge } from '@/hooks/useBridge';
 import {
   MessageType,
   type AtlassianConnections,
+  type AtlassianJiraServer,
   type JiraBoardConfigurationAnswer,
   type JiraBoardsAnswer,
   type JiraIssue,
@@ -12,27 +14,53 @@ import {
   type JiraTransitionsAnswer,
 } from '@/shared';
 import { ATLASSIAN_QUERY_KEY, useAtlassianConnections } from '@/hooks/useAtlassianConnections';
+import {
+  forgetIssues,
+  issuesViewOf,
+  rememberConfiguration,
+  rememberedConfiguration,
+  rememberedIssues,
+  rememberIssues,
+} from './boardCache';
 
 export { useAtlassianConnections };
 
 export const ISSUES_QUERY_KEY = [MessageType.GET_JIRA_ISSUES];
 
-/** The board's issues, a page of Jira's search at a time, with the JQL that ran. */
-export function useBoardIssues(enabled: boolean) {
+/**
+ * The board's issues, a page of Jira's search at a time, with the JQL that ran. The issues the
+ * same view showed last time are drawn at once while Jira is asked again, and Jira's answer
+ * replaces them when it comes.
+ */
+export function useBoardIssues(enabled: boolean, jira?: AtlassianJiraServer) {
   const { send, isConnected } = useBridge();
-  return useInfiniteQuery({
+  const view = issuesViewOf(jira);
+  // The view the answer on hand was asked under, so it is kept under that one and no other.
+  const askedView = useRef<string | null>(null);
+  const query = useInfiniteQuery({
     queryKey: ISSUES_QUERY_KEY,
     enabled: isConnected && enabled,
     initialPageParam: 0,
-    queryFn: ({ pageParam }) => send<JiraIssuesAnswer>(MessageType.GET_JIRA_ISSUES, { startAt: pageParam }),
+    queryFn: ({ pageParam }) => {
+      if (pageParam === 0) askedView.current = view;
+      return send<JiraIssuesAnswer>(MessageType.GET_JIRA_ISSUES, { startAt: pageParam });
+    },
     getNextPageParam: (last) => {
       const { startAt, issues, total } = last.search;
       const next = startAt + issues.length;
       return issues.length > 0 && next < total ? next : undefined;
     },
+    placeholderData: () => rememberedIssues(view),
     // Issues change on the server; a board left open is asked again when it comes back.
     staleTime: 30_000,
+    // Kept for the whole session: coming back to the Board draws them while they are asked again.
+    gcTime: Infinity,
   });
+  const fresh = query.isPlaceholderData ? undefined : query.data;
+  useEffect(() => {
+    if (fresh && askedView.current) rememberIssues(askedView.current, fresh);
+  }, [fresh]);
+  return query;
 }
 
 /** Every issue of every page so far, once each (a page can repeat an issue that moved). */
@@ -52,12 +80,19 @@ export function issuesOf(pages: JiraIssuesAnswer[] | undefined): JiraIssue[] {
 /** The chosen board's configuration: its columns. */
 export function useBoardConfiguration(boardId: number | null) {
   const { send, isConnected } = useBridge();
-  return useQuery({
+  const query = useQuery({
     queryKey: [MessageType.GET_JIRA_BOARD_CONFIGURATION, boardId],
     enabled: isConnected && boardId !== null,
     queryFn: () => send<JiraBoardConfigurationAnswer>(MessageType.GET_JIRA_BOARD_CONFIGURATION, { boardId }),
+    placeholderData: () => rememberedConfiguration(boardId),
     staleTime: 5 * 60_000,
+    gcTime: Infinity,
   });
+  const fresh = query.isPlaceholderData ? undefined : query.data;
+  useEffect(() => {
+    if (fresh && boardId !== null) rememberConfiguration(boardId, fresh);
+  }, [fresh, boardId]);
+  return query;
 }
 
 /** How many pages of boards are asked for at most: 40 pages of 50, 2,000 boards. */
@@ -112,6 +147,7 @@ export function useBoardActions() {
     async updateView(changes: { jql?: string | null; boardId?: number | null; issueSource?: JiraIssueSource; sprintId?: number | null; onlyMine?: boolean }) {
       const connections = await send<AtlassianConnections>(MessageType.UPDATE_JIRA_BOARD_VIEW, changes);
       client.setQueryData(ATLASSIAN_QUERY_KEY, connections);
+      forgetIssues();
       await client.resetQueries({ queryKey: ISSUES_QUERY_KEY });
       return connections;
     },

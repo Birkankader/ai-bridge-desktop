@@ -102,8 +102,61 @@ beforeEach(() => {
   send.mockReset();
   toasts.error.mockReset();
   toasts.success.mockReset();
+  // The Board remembers its last answers in the browser; each test starts from none.
+  localStorage.clear();
 });
 afterEach(cleanup);
+
+/** Hold Jira's issues until the test lets them go. */
+function holdIssues(): () => void {
+  const inner = send.getMockImplementation()!;
+  const waiting: Array<() => void> = [];
+  send.mockImplementation((type: string, payload?: Record<string, unknown>) => (type === MessageType.GET_JIRA_ISSUES
+    ? new Promise(resolve => { waiting.push(() => resolve(inner(type, payload))); })
+    : inner(type, payload)));
+  return () => waiting.splice(0).forEach(go => go());
+}
+
+describe('the issues of last time', () => {
+  it('draws them at once while Jira is asked again, and Jira\'s answer replaces them', async () => {
+    core();
+    renderPage();
+    await screen.findByText('Summary PRJ-2');
+    await waitFor(() => expect(localStorage.getItem('aibridge:boardCache') ?? '').toContain('Summary PRJ-2'));
+    cleanup();
+    send.mockClear();
+
+    // Jira is slow this time, and PRJ-2 is gone from its answer.
+    core({}, { found: [issue('PRJ-1', '1', 'new'), issue('PRJ-9', '1', 'new')] });
+    const answer = holdIssues();
+    renderPage();
+    expect(await screen.findByText('Summary PRJ-2')).toBeTruthy();
+    expect(screen.queryByText('Summary PRJ-9')).toBeNull();
+    await waitFor(() => expect(sent(MessageType.GET_JIRA_ISSUES).length).toBeGreaterThan(0));
+
+    answer();
+    expect(await screen.findByText('Summary PRJ-9')).toBeTruthy();
+    expect(screen.queryByText('Summary PRJ-2')).toBeNull();
+  });
+
+  it('never draws the issues of another view', async () => {
+    core();
+    renderPage();
+    await screen.findByText('Summary PRJ-2');
+    await waitFor(() => expect(localStorage.getItem('aibridge:boardCache') ?? '').toContain('Summary PRJ-2'));
+    cleanup();
+    send.mockClear();
+
+    // The JQL changed somewhere else: the issues kept are not this view's.
+    core({ jql: 'project = OTHER' });
+    const answer = holdIssues();
+    renderPage();
+    await waitFor(() => expect(sent(MessageType.GET_JIRA_ISSUES).length).toBeGreaterThan(0));
+    expect(screen.queryByText('Summary PRJ-2')).toBeNull();
+    answer();
+    expect(await screen.findByText('Summary PRJ-2')).toBeTruthy();
+  });
+});
 
 describe('where the board\'s issues come from', () => {
   it('narrows the board to my issues and is not offered for the query', async () => {

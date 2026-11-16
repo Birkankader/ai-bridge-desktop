@@ -54,7 +54,7 @@ export function IssuesBoard() {
   const bitbucket = connections.data?.bitbucket;
   const bitbucketReady = Boolean(bitbucket?.url && bitbucket.hasToken);
   const ready = Boolean(jira?.url && jira.hasToken);
-  const issues = useBoardIssues(ready);
+  const issues = useBoardIssues(ready, jira);
   const configuration = useBoardConfiguration(ready ? jira?.boardId ?? null : null);
   const actions = useBoardActions();
   const [busy, setBusy] = useState<Set<string>>(() => new Set());
