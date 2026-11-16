@@ -998,6 +998,10 @@ mod tests {
         let plain = review_system(false, None);
         assert!(plain.starts_with("You review a pull request from its diff alone."));
         assert!(plain.contains("\"score\": number"));
+        // The review is read in Turkish, whatever the pull request or an agent file is written in:
+        // the rule is in the shape of the answer, which comes after an agent's own instructions.
+        assert!(plain.contains("in Turkish"));
+        assert!(review_system(true, None).contains("in Turkish"));
         let with_agent = review_system(false, Some("# Code reviewer\nBe strict.\n"));
         assert!(with_agent.starts_with("# Code reviewer\nBe strict."));
         assert!(with_agent.contains("a fixed shape instead of the one described above"));
