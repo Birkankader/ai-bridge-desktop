@@ -45,7 +45,7 @@ describe('the Changes tab', () => {
 
     act(() => showChangesInDock({ view: 'tree' }));
     expect(review()!.dataset.view).toBe('tree');
-    expect((screen.getByRole('combobox', { name: 'Source' }) as HTMLSelectElement).value).toBe('tree');
+    expect(screen.getByRole('radio', { name: 'Working tree' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('switches views from its own picker, and the asked-for file belongs only to its view', async () => {
@@ -53,11 +53,11 @@ describe('the Changes tab', () => {
     act(() => showChangesInDock({ focusPath: applied.path }));
     await screen.findByTestId('changes-review');
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'Source' }), { target: { value: 'turns' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'By turn' }));
     expect(review()!.dataset.view).toBe('turns');
     expect(review()!.dataset.focus).toBe('');
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'Source' }), { target: { value: 'conversation' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Conversation' }));
     expect(review()!.dataset.focus).toBe(applied.path);
   });
 

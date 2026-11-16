@@ -1254,6 +1254,7 @@
   },
   "panels": {
     "tabs": "Paneller",
+    "previewTab": "Önizleme",
     "toggle": "Panelleri göster veya gizle",
     "dockBottom": "Panelleri alta yerleştir",
     "dockRight": "Panelleri yana yerleştir",

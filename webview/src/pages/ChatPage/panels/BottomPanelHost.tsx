@@ -35,6 +35,11 @@ const TITLE_KEY: Record<BottomPanelId, string> = {
   preview: 'preview.title',
 };
 
+/** The side dock's tabs share one narrow row: a tab whose title is long says less there, its title in full on hover. */
+const TAB_KEY: Partial<Record<BottomPanelId, string>> = {
+  preview: 'panels.previewTab',
+};
+
 const ICON_BUTTON = 'grid h-[26px] w-[26px] shrink-0 place-items-center rounded-[6px] text-text-tertiary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
 
 /** The side dock's own row: a tab for each panel, then where to dock and close. */
@@ -54,7 +59,7 @@ function SideDockTabs({ open, changes }: { open: BottomPanelId | null; changes: 
   );
   return (
     <div className="flex h-[36px] shrink-0 items-center gap-1 border-b border-border-default bg-surface-sunken px-1.5">
-      <div role="tablist" aria-label={t('panels.tabs')} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
+      <div role="tablist" aria-label={t('panels.tabs')} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {PANEL_IDS.map((id) => (
           <button
             key={id}
@@ -62,10 +67,11 @@ function SideDockTabs({ open, changes }: { open: BottomPanelId | null; changes: 
             role="tab"
             aria-selected={open === id}
             data-panel-tab={id}
+            title={TAB_KEY[id] ? t(TITLE_KEY[id]) : undefined}
             onClick={() => setPanelOpen(id, true)}
             className={`shrink-0 rounded-[6px] px-2 py-1 text-label focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus ${open === id ? 'bg-surface-pressed font-medium text-text-primary' : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}`}
           >
-            {t(TITLE_KEY[id])}
+            {t(TAB_KEY[id] ?? TITLE_KEY[id])}
             {id === 'changes' && badge}
           </button>
         ))}

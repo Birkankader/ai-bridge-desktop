@@ -1251,6 +1251,7 @@
   },
   "panels": {
     "tabs": "Panels",
+    "previewTab": "Preview",
     "toggle": "Show or hide the panels",
     "dockBottom": "Dock the panels at the bottom",
     "dockRight": "Dock the panels on the side",

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
+import { ArrowTopRightOnSquareIcon, Bars3BottomLeftIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import { getAdapter } from '@/adapters';
 import { getBridgeClient } from '@/api/bridge/BridgeClient';
@@ -11,7 +12,7 @@ import { CommentableDiffCards } from './DiffCards';
 import { closeReviewSheet } from './reviewSheetStore';
 import { buildDiffCards, diffOfTexts } from './diffRows';
 import { aggregateEditChain, rebuildEdit, type EditChain, type EditRecord, type EditStatus, type RebuiltEdit } from './editRecords';
-import { SheetHeader, SheetSubBar, type SheetNav } from './SheetParts';
+import { DockIconButton, SheetContext, SheetHeader, SheetSubBar, type SheetNav } from './SheetParts';
 import './reviewSheet.css';
 
 interface Props {
@@ -60,6 +61,7 @@ export function ReadOnlyPane({ file, records, nav, revertable = true }: Props) {
   // One applied edit IS the net change: showing it twice said the same thing in
   // two headers with the same diff under each. Its identity stays as one line.
   const singleEdit = chain.kind === 'net' && records.length === 1 ? records[0] : null;
+  const docked = useContext(SheetContext)?.docked ?? false;
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="review-session-file">
       <SheetHeader
@@ -68,8 +70,18 @@ export function ReadOnlyPane({ file, records, nav, revertable = true }: Props) {
         added={file.added}
         removed={file.removed}
         nav={nav}
+        actions={docked && (
+          <>
+            <DockIconButton label={t('session.openFile')} onClick={() => { void getAdapter().openFile(file.path); }}>
+              <ArrowTopRightOnSquareIcon className="h-[15px] w-[15px]" aria-hidden />
+            </DockIconButton>
+            <DockIconButton label={t('session.wrapLines')} pressed={wrap} onClick={() => setWrap((value) => !value)}>
+              <Bars3BottomLeftIcon className="h-[15px] w-[15px]" aria-hidden />
+            </DockIconButton>
+          </>
+        )}
       />
-      <SheetSubBar nav={nav} searchable aside={
+      {!docked && <SheetSubBar nav={nav} searchable aside={
         <span className="flex flex-wrap items-center justify-end gap-[8px] text-text-secondary">
           <button
             type="button"
@@ -88,9 +100,9 @@ export function ReadOnlyPane({ file, records, nav, revertable = true }: Props) {
           </button>
           <span className="px-1">{t('session.readOnly')}</span>
         </span>
-      } />
+      } />}
 
-      <div data-wrap={wrap ? 'on' : 'off'} className="flex min-h-0 flex-1 flex-col gap-[20px] overflow-auto bg-surface-base px-[20px] py-[14px]">
+      <div data-wrap={wrap ? 'on' : 'off'} className={`flex min-h-0 flex-1 flex-col overflow-auto bg-surface-base ${docked ? 'gap-[12px] px-[12px] py-[10px]' : 'gap-[20px] px-[20px] py-[14px]'}`}>
         {records.length === 0 && (
           <p className="m-0 py-[32px] text-center text-title text-text-secondary">{t('session.notLoaded')}</p>
         )}
@@ -220,12 +232,16 @@ function NetChange({ chain, filePath }: { chain: Extract<EditChain, { kind: 'net
   const [document, setDocument] = useState(false);
   const cards = useMemo(() => buildDiffCards(diffOfTexts('file', chain.before, chain.after)), [chain]);
   const markdown = isMarkdownFile(filePath);
+  // The dock has no room for the heading: the net change is what it shows first anyway.
+  const docked = useContext(SheetContext)?.docked ?? false;
   return (
     <section className="flex flex-col gap-[8px]" data-testid="review-net-change" aria-label={t('session.netChange')}>
-      <div className="flex flex-wrap items-baseline gap-[8px]">
-        <h3 className="m-0 text-body font-semibold text-text-primary">{t('session.netChange')}</h3>
-        <span className="text-body-sm text-text-secondary">{t('session.netBasis')}</span>
-      </div>
+      {!docked && (
+        <div className="flex flex-wrap items-baseline gap-[8px]">
+          <h3 className="m-0 text-body font-semibold text-text-primary">{t('session.netChange')}</h3>
+          <span className="text-body-sm text-text-secondary">{t('session.netBasis')}</span>
+        </div>
+      )}
       {cards.length > 0
         ? <CommentableDiffCards cards={cards} filePath={filePath} numbered onCommentAdded={closeReviewSheet} />
         : <Notice>{t('session.noNetChange')}</Notice>}

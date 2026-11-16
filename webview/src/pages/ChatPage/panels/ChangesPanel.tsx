@@ -32,17 +32,22 @@ export function ChangesPanel({ changes }: { changes: readonly SessionFileChange[
     if (request) setView(request.view ?? 'conversation');
   }, [request]);
 
+  // Three short words side by side: one click, and the one on screen is always visible.
   const picker = (
-    <label className="flex items-center gap-2 text-caption text-text-secondary">
-      {t('review:views.source')}
-      <select
-        value={view}
-        onChange={(event) => setView(event.target.value as ReviewSessionView)}
-        className="h-[26px] rounded-md border border-border-default bg-surface-raised px-1.5 text-label text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
-      >
-        {VIEWS.map((candidate) => <option key={candidate} value={candidate}>{t(`review:views.${candidate}`)}</option>)}
-      </select>
-    </label>
+    <div role="radiogroup" aria-label={t('review:views.source')} className="flex rounded-[7px] bg-surface-sunken p-[2px]">
+      {VIEWS.map((candidate) => (
+        <button
+          key={candidate}
+          type="button"
+          role="radio"
+          aria-checked={view === candidate}
+          onClick={() => setView(candidate)}
+          className={`h-[22px] whitespace-nowrap rounded-[5px] px-[8px] text-label focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus ${view === candidate ? 'bg-surface-raised font-medium text-text-primary shadow-sm' : 'text-text-secondary hover:text-text-primary'}`}
+        >
+          {t(`review:views.${candidate}`)}
+        </button>
+      ))}
+    </div>
   );
 
   return (
