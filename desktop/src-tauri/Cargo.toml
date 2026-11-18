@@ -55,15 +55,21 @@ uuid.workspace = true
 # SetThreadExecutionState: the machine stays awake while the agent works (src/keep_awake.rs); the user's
 # PATH in the registry and the broadcast of its change, for the aib command (src/aib_command.rs; Security
 # only for the volatile scratch key of its test). An existing major of windows-sys, already in Cargo.lock
-# through Tauri's dependencies.
+# through Tauri's dependencies. Power and WindowsProgramming also log sleep and wake and time a stuck
+# window thread (src/hang_watch.rs).
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_System_Power",
     "Win32_System_Registry",
+    "Win32_System_WindowsProgramming",
     "Win32_UI_WindowsAndMessaging",
 ] }
+# WebView2's process failure event (src/hang_watch.rs): the same versions Tauri's WebView2 already uses,
+# so the controller Tauri hands out is this crate's type.
+webview2-com = "0.38"
+windows-core = "0.61"
 
 [dev-dependencies]
 tempfile.workspace = true

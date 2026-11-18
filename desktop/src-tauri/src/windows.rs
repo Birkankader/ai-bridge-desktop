@@ -227,7 +227,7 @@ pub fn open_main(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .on_new_window(new_window_guard)
         .on_document_title_changed(follow_document_title)
         .build()?;
-    show_if_the_page_never_does(&window);
+    opened(&window);
     Ok(window)
 }
 
@@ -236,6 +236,13 @@ pub fn open_main(app: &AppHandle) -> tauri::Result<WebviewWindow> {
 /// macOS keep their own decorations, so the app draws no controls there.
 fn decorations() -> bool {
     !cfg!(windows)
+}
+
+/// What every window gets once it is built: a watch on its web view process (a page whose process
+/// ended is loaded again, see `hang_watch`) and the fallback that shows it.
+fn opened(window: &WebviewWindow) {
+    crate::hang_watch::watch_webview(window);
+    show_if_the_page_never_does(window);
 }
 
 /// A window is opened hidden and shown when its page reports `WINDOW_READY`, so a
@@ -287,7 +294,7 @@ pub fn open_page(
     size: (f64, f64),
 ) -> tauri::Result<WebviewWindow> {
     let window = page_builder(app, label, path, title, size).build()?;
-    show_if_the_page_never_does(&window);
+    opened(&window);
     Ok(window)
 }
 
@@ -310,7 +317,7 @@ pub fn open_restored(
     let builder = page_builder(app, label, route, DEFAULT_TITLE, SIZE);
     if saved.is_none() && !maximized {
         let window = builder.build()?;
-        show_if_the_page_never_does(&window);
+        opened(&window);
         return Ok(window);
     }
     let window = builder.build()?;
@@ -339,7 +346,7 @@ pub fn open_restored(
             tracing::debug!(%error, "a restored window was not maximized");
         }
     }
-    show_if_the_page_never_does(&window);
+    opened(&window);
     Ok(window)
 }
 
@@ -614,6 +621,18 @@ mod tests {
             .count();
         assert_eq!(builders, 2, "a new window builder needs the title hook too");
         assert_eq!(hooks, builders);
+    }
+
+    /// A window whose web view process ends shows its last picture and answers nothing, unless the
+    /// page is loaded again; `opened` registers that. Every window built in this file must go through it.
+    #[test]
+    fn every_built_window_is_watched() {
+        let source = include_str!("windows.rs");
+        let production = source.split("#[cfg(test)]").next().unwrap();
+        let built = production.matches(".build()?").count();
+        let watched = production.matches("opened(&window);").count();
+        assert_eq!(built, 4, "a new window build needs `opened` too");
+        assert_eq!(watched, built);
     }
 
     #[test]

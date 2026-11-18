@@ -39,6 +39,20 @@ No terminal or DevTools needed.
 
 The bug report template (`.github/ISSUE_TEMPLATE/bug-report.yml`) asks for the app version, your OS, `claude --version` and an excerpt of `desktop.log`.
 
+### When the app froze
+
+`desktop.log` tells the kinds of freeze apart (`desktop/src-tauri/src/hang_watch.rs`):
+
+| Line | Meaning |
+|------|---------|
+| `the system is going to sleep`, `the system woke up` | When the machine slept and woke (Windows) |
+| `the window thread has not answered: every window is frozen until it does` | The thread that draws every window and carries every message is stuck; written once after 10 seconds of awake time, then `the window thread answers again` with how long it took |
+| `page process exited: the page is loaded again` | A window's page process ended (with `reason` and `exit_code`); the app loads the page again |
+| `page process unresponsive` | WebView2 says the page stopped answering the user; only logged, the page may finish what it is doing |
+| `browser process exited`, `GPU process exited`, ... | Another WebView2 process ended; only logged |
+
+For a report, send `desktop.log` and `webview.log` (not only the rotations `.1` to `.3`): they hold the minutes around the freeze.
+
 ## Click-to-log a chat message
 
 Clicking a message in the chat is the production way to capture the exact entry a

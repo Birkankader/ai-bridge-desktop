@@ -11,7 +11,9 @@ scrollbar, one logo, and a first screen that says what the product is.
 
 On Windows the window is now frameless and the app header is the title bar. The
 empty space in the header and in the rail's top row drags the window, a double
-click maximizes or restores it, and the minimize, maximize and close buttons are
+click maximizes or restores it (the app counts the two presses itself: the first
+one starts a drag, and Windows keeps the button's release, so the browser never
+reports a double click), and the minimize, maximize and close buttons are
 drawn by the app at the inline end of the window, 46 pixels wide and the full
 height of the bar, as Windows draws them. They follow the layout direction the
 way Windows mirrors its own caption buttons: on the right in left-to-right, and

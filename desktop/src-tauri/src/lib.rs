@@ -10,6 +10,7 @@
 //! * [`logging`]: `~/.ai-bridge/logs/desktop.log` and `webview.log`.
 
 mod aib_command;
+mod hang_watch;
 mod host;
 mod ipc;
 mod keep_awake;
@@ -178,6 +179,9 @@ pub fn run() {
             if window_state::restore(&handle, &window_state, saved) == 0 {
                 windows::open_main(&handle)?;
             }
+            // What the log needs to tell a freeze apart afterwards (see `hang_watch`).
+            hang_watch::log_sleep_and_wake();
+            hang_watch::watch_main_thread(handle.clone());
             Ok(())
         })
         .on_window_event(|window, event| {
