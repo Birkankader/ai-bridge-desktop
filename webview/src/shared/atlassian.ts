@@ -126,7 +126,47 @@ export interface JiraIssueFields {
   /** Wiki markup as the user typed it. Shown as plain text, never as HTML. */
   description?: string | null;
   comment?: { comments?: JiraComment[]; total?: number };
+  /** Present when time tracking is on and the field is on the issue's screen. */
+  timetracking?: JiraTimeTracking;
   [field: string]: unknown;
+}
+
+/** An issue's time tracking, in Jira's duration text and in seconds. */
+export interface JiraTimeTracking {
+  originalEstimate?: string;
+  remainingEstimate?: string;
+  timeSpent?: string;
+  originalEstimateSeconds?: number;
+  remainingEstimateSeconds?: number;
+  timeSpentSeconds?: number;
+  [field: string]: unknown;
+}
+
+/** One worklog of an issue, as `/rest/api/2/issue/{key}/worklog` answers it. */
+export interface JiraWorklog {
+  id: string;
+  author?: JiraUser;
+  updateAuthor?: JiraUser;
+  comment?: string;
+  created?: string;
+  updated?: string;
+  /** When the work started, as Jira wrote it (`2026-11-16T12:00:00.000+0000`). */
+  started?: string;
+  timeSpent?: string;
+  timeSpentSeconds?: number;
+  [field: string]: unknown;
+}
+
+/** GET_JIRA_WORKLOGS: Jira's answer as it came, oldest first. */
+export interface JiraWorklogsAnswer {
+  worklogs: { startAt?: number; maxResults?: number; total?: number; worklogs?: JiraWorklog[]; [field: string]: unknown };
+}
+
+/** CREATE_JIRA_WORKLOG: the worklog Jira made, and the proposals of chats still waiting. */
+export interface JiraWorklogCreated {
+  status: 'ok';
+  worklog: JiraWorklog;
+  worklogs: unknown[];
 }
 
 export interface JiraIssue {
@@ -224,6 +264,34 @@ export interface JiraStartWorkAnswer {
   prompt: string;
   work: JiraWork;
   branch: 'created' | 'switched' | 'current' | null;
+}
+
+/** One attachment of an issue a chat is started from, and what became of it (`WRITE_JIRA_ISSUE_PROMPT`). */
+export interface JiraIssuePromptAttachment {
+  /** Jira's entry, as it came (`id`, `filename`, `mimeType`, `size`, `content`, ...). */
+  attachment: { filename?: string; mimeType?: string; size?: number; [field: string]: unknown };
+  /** The copy on this computer, under `~/.ai-bridge/jira-attachments/<KEY>/`; null when it was not copied. */
+  path: string | null;
+  /** How the first message carries it: a picture the model is shown, or a file whose text it reads. */
+  attach?: 'image' | 'file';
+  /** A picture's type, read from its bytes. */
+  mimeType?: string;
+  /** A picture's bytes, for the composer's image attachment. */
+  base64?: string;
+  /** Why the message does not carry it. */
+  reason?: string;
+}
+
+export interface JiraIssuePromptAnswer {
+  status: 'ok';
+  key: string;
+  /** The chat's first message: the model's words and the app's footer, or the issue's own text when `written` is false. */
+  prompt: string;
+  /** Whether the model wrote `prompt`. */
+  written: boolean;
+  /** Why the model did not write it. */
+  error?: string;
+  attachments: JiraIssuePromptAttachment[];
 }
 
 export interface JiraTransitionField {

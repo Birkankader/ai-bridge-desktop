@@ -10,6 +10,7 @@ import {
   type BitbucketRepositoryRef,
   type BitbucketReviewAnswer,
   type BitbucketUser,
+  type JiraIssuePromptAnswer,
   type JiraStartWorkAnswer,
 } from '@/shared';
 import { ISSUES_QUERY_KEY } from './useBoard';
@@ -94,6 +95,15 @@ export function useWorkActions() {
       const answer = await send<JiraStartWorkAnswer>(MessageType.START_JIRA_ISSUE_WORK, { key, workingDir, branch }, { timeout: 2 * 60_000 });
       refreshIssues(key);
       return answer;
+    },
+    /**
+     * The chat's first message, written by the model from the issue, its comments and attachments.
+     * Copies every attachment and may wait for a thinking model that looks at pictures: no request
+     * timeout shorter than the core's own.
+     */
+    writePrompt(key: string, language: string | null) {
+      const payload = language ? { key, language } : { key };
+      return send<JiraIssuePromptAnswer>(MessageType.WRITE_JIRA_ISSUE_PROMPT, payload, { timeout: 15 * 60_000 });
     },
     async forgetWork(key: string) {
       await send(MessageType.FORGET_JIRA_ISSUE_WORK, { key });

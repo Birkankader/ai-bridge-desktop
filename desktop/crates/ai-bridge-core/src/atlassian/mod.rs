@@ -16,6 +16,7 @@
 //! ones, absent for the first) and `queries` (the saved questions: `id`, `name`, `jql`).
 
 pub mod agent_tools;
+pub mod attachments;
 pub mod bitbucket;
 pub mod client;
 pub mod jira;

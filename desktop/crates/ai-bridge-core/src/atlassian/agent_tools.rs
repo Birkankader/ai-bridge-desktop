@@ -103,33 +103,6 @@ fn text<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
         .ok_or_else(|| format!("{key} is required"))
 }
 
-/// A calendar date as the tools take one.
-fn date(value: &str) -> Option<&str> {
-    let bytes = value.as_bytes();
-    let ok = bytes.len() == 10
-        && bytes.iter().enumerate().all(|(at, byte)| match at {
-            4 | 7 => *byte == b'-',
-            _ => byte.is_ascii_digit(),
-        });
-    let month: u32 = value.get(5..7)?.parse().ok()?;
-    let day: u32 = value.get(8..10)?.parse().ok()?;
-    (ok && (1..=12).contains(&month) && (1..=31).contains(&day)).then_some(value)
-}
-
-/// Jira's own duration text: numbers with `w`, `d`, `h` or `m`, separated by spaces.
-fn time_spent(value: &str) -> Option<String> {
-    let parts: Vec<&str> = value.split_whitespace().collect();
-    let part_ok = |part: &&str| {
-        let (number, unit) = part.split_at(part.len().saturating_sub(1));
-        !number.is_empty()
-            && number.len() <= 4
-            && number.bytes().all(|b| b.is_ascii_digit())
-            && number.parse::<u32>().is_ok_and(|n| n > 0)
-            && matches!(unit, "w" | "d" | "h" | "m")
-    };
-    (!parts.is_empty() && parts.len() <= 4 && parts.iter().all(part_ok)).then(|| parts.join(" "))
-}
-
 /// An answer the model can take: Jira's or Bitbucket's JSON as it came, or its start when it is
 /// larger than a tool result may be.
 fn bounded(value: Value) -> Value {
@@ -262,8 +235,8 @@ pub async fn run(
             Ok(bounded(client::get(&server, &path).await?.body))
         }
         "jira_worklogs" => {
-            let from = date(text(args, "from")?).ok_or("from must be YYYY-MM-DD")?;
-            let to = date(text(args, "to")?).ok_or("to must be YYYY-MM-DD")?;
+            let from = jira::worklog_date(text(args, "from")?).ok_or("from must be YYYY-MM-DD")?;
+            let to = jira::worklog_date(text(args, "to")?).ok_or("to must be YYYY-MM-DD")?;
             if to < from {
                 return Err("to is before from".into());
             }
@@ -271,9 +244,9 @@ pub async fn run(
         }
         "jira_propose_worklog" => {
             let key = jira::issue_key(text(args, "key")?).ok_or("Not an issue key.")?;
-            let spent = time_spent(text(args, "timeSpent")?)
-                .ok_or("timeSpent must be Jira's format, such as `2h` or `1h 30m`.")?;
-            let day = date(text(args, "date")?).ok_or("date must be YYYY-MM-DD")?;
+            let spent =
+                jira::time_spent(text(args, "timeSpent")?).ok_or(jira::TIME_SPENT_FORMAT)?;
+            let day = jira::worklog_date(text(args, "date")?).ok_or("date must be YYYY-MM-DD")?;
             let comment = args["comment"].as_str().unwrap_or("").trim();
             let draft = work.propose_worklog(
                 key,
@@ -309,10 +282,10 @@ pub async fn run(
 
 #[cfg(test)]
 pub(super) fn test_date(value: &str) -> bool {
-    date(value).is_some()
+    jira::worklog_date(value).is_some()
 }
 
 #[cfg(test)]
 pub(super) fn test_time_spent(value: &str) -> Option<String> {
-    time_spent(value)
+    jira::time_spent(value)
 }

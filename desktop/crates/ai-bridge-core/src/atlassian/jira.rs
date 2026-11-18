@@ -9,6 +9,7 @@
 //! * a board's active sprints: `GET /rest/agile/1.0/board/{id}/sprint?state=active`
 //! * a sprint's issues on a board: `GET /rest/agile/1.0/board/{id}/sprint/{sprintId}/issue`
 //! * a board's issues: `GET /rest/agile/1.0/board/{id}/issue`
+//! * an issue's worklogs: `GET /rest/api/2/issue/{key}/worklog`, one added with a `POST` there
 //!
 //! The two issue requests take the search's `startAt` and `maxResults` and, only when the user
 //! saved a question, `jql`, which narrows them. Like the search they name no `fields`, so each
@@ -444,20 +445,350 @@ pub fn work_prompt(base: &str, issue: &Value, branch: Option<&str>) -> String {
     out
 }
 
+/// The most of an issue's comments the model reads, the newest kept.
+const BRIEF_COMMENTS_LIMIT: usize = 32 * 1024;
+/// The most of one comment the model reads.
+const BRIEF_COMMENT_LIMIT: usize = 4 * 1024;
+/// The most comments the model reads.
+const BRIEF_COMMENTS: usize = 20;
+
+/// A trimmed text field, or nothing when it is empty or not text.
+fn text_of(value: &Value) -> Option<&str> {
+    value
+        .as_str()
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+}
+
+/// `text` cut to at most `limit` bytes at a character boundary, saying so.
+fn cut_to(text: &str, limit: usize) -> String {
+    let text = text.trim();
+    if text.len() <= limit {
+        return text.to_owned();
+    }
+    let mut end = limit;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{} [cut]", &text[..end])
+}
+
+/// An issue another one names (a link, a sub-task, the parent) as `KEY: summary (status)`.
+fn named_issue(issue: &Value) -> Option<String> {
+    let key = text_of(&issue["key"])?;
+    let mut line = key.to_owned();
+    if let Some(summary) = text_of(&issue["fields"]["summary"]) {
+        line.push_str(&format!(": {summary}"));
+    }
+    if let Some(status) = text_of(&issue["fields"]["status"]["name"]) {
+        line.push_str(&format!(" ({status})"));
+    }
+    Some(line)
+}
+
+/// The names in a list of objects (`components`, `fixVersions`), or the strings of a list.
+fn names_of(list: &Value) -> Vec<&str> {
+    list.as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| text_of(item).or_else(|| text_of(&item["name"])))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// What the model reads of an issue to write a chat's first message from it: its facts, its
+/// description and acceptance criteria as typed (Jira markup included), the issues it names and
+/// its latest comments. The attachments are added by the caller, which knows which ones the
+/// agent is given.
+pub fn brief(base: &str, issue: &Value, branch: Option<&str>) -> String {
+    let key = issue["key"].as_str().unwrap_or_default();
+    let fields = &issue["fields"];
+    let mut out = format!(
+        "Jira issue {key}: {}\nAddress: {}/browse/{key}\n",
+        text_of(&fields["summary"]).unwrap_or_default(),
+        base.trim_end_matches('/')
+    );
+    let mut facts: Vec<String> = [
+        ("Type", &fields["issuetype"]["name"]),
+        ("Priority", &fields["priority"]["name"]),
+        ("Status", &fields["status"]["name"]),
+        ("Reporter", &fields["reporter"]["displayName"]),
+        ("Assignee", &fields["assignee"]["displayName"]),
+    ]
+    .into_iter()
+    .filter_map(|(label, value)| text_of(value).map(|value| format!("{label}: {value}")))
+    .collect();
+    for (label, list) in [
+        ("Labels", &fields["labels"]),
+        ("Components", &fields["components"]),
+        ("Fix versions", &fields["fixVersions"]),
+    ] {
+        let names = names_of(list);
+        if !names.is_empty() {
+            facts.push(format!("{label}: {}", names.join(", ")));
+        }
+    }
+    if !facts.is_empty() {
+        out.push_str(&facts.join("\n"));
+        out.push('\n');
+    }
+    if let Some(parent) = named_issue(&fields["parent"]) {
+        out.push_str(&format!("Parent: {parent}\n"));
+    }
+    if let Some(branch) = branch {
+        out.push_str(&format!("Branch the work is on: {branch}\n"));
+    }
+    match text_of(&fields["description"]) {
+        Some(description) => out.push_str(&format!("\nDescription:\n{}\n", cut(description))),
+        None => out.push_str("\nThe issue has no description.\n"),
+    }
+    if let Some(criteria) = acceptance_criteria(issue) {
+        out.push_str(&format!("\nAcceptance criteria:\n{criteria}\n"));
+    }
+    let links: Vec<String> = fields["issuelinks"]
+        .as_array()
+        .map(|links| {
+            links
+                .iter()
+                .filter_map(|link| {
+                    let (relation, other) = if link["outwardIssue"].is_object() {
+                        (&link["type"]["outward"], &link["outwardIssue"])
+                    } else {
+                        (&link["type"]["inward"], &link["inwardIssue"])
+                    };
+                    let other = named_issue(other)?;
+                    Some(match text_of(relation) {
+                        Some(relation) => format!("- {relation} {other}"),
+                        None => format!("- {other}"),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    if !links.is_empty() {
+        out.push_str(&format!("\nLinked issues:\n{}\n", links.join("\n")));
+    }
+    let subtasks: Vec<String> = fields["subtasks"]
+        .as_array()
+        .map(|tasks| {
+            tasks
+                .iter()
+                .filter_map(named_issue)
+                .map(|task| format!("- {task}"))
+                .collect()
+        })
+        .unwrap_or_default();
+    if !subtasks.is_empty() {
+        out.push_str(&format!("\nSub-tasks:\n{}\n", subtasks.join("\n")));
+    }
+    let comments = fields["comment"]["comments"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    // The newest comments are the ones kept: a later comment is the one that changes a request.
+    let mut kept = Vec::new();
+    let mut size = 0;
+    for comment in comments.iter().rev() {
+        let Some(body) = text_of(&comment["body"]) else {
+            continue;
+        };
+        let body = cut_to(body, BRIEF_COMMENT_LIMIT);
+        if kept.len() == BRIEF_COMMENTS || size + body.len() > BRIEF_COMMENTS_LIMIT {
+            break;
+        }
+        size += body.len();
+        let author = text_of(&comment["author"]["displayName"]).unwrap_or("Someone");
+        let day = comment["created"]
+            .as_str()
+            .and_then(|created| created.get(..10))
+            .unwrap_or("");
+        kept.push(format!("[{day} {author}]\n{body}"));
+    }
+    if !kept.is_empty() {
+        let total = fields["comment"]["total"]
+            .as_u64()
+            .unwrap_or(comments.len() as u64);
+        let heading = if kept.len() as u64 >= total {
+            "Comments, oldest first:".to_owned()
+        } else {
+            format!(
+                "Comments, oldest first (the newest {} of {total}):",
+                kept.len()
+            )
+        };
+        kept.reverse();
+        out.push_str(&format!("\n{heading}\n{}\n", kept.join("\n\n")));
+    }
+    out
+}
+
+/// The attachments of an issue, as Jira listed them.
+pub fn attachments(issue: &Value) -> Vec<Value> {
+    issue["fields"]["attachment"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+}
+
+/// The names the description and the comments show inline (`!name!`, `!name|thumbnail!`), in
+/// the order they first appear: the pictures the issue points at.
+pub fn inline_names(issue: &Value) -> Vec<String> {
+    let fields = &issue["fields"];
+    let mut texts: Vec<&str> = text_of(&fields["description"]).into_iter().collect();
+    if let Some(comments) = fields["comment"]["comments"].as_array() {
+        texts.extend(
+            comments
+                .iter()
+                .filter_map(|comment| text_of(&comment["body"])),
+        );
+    }
+    let mut names: Vec<String> = Vec::new();
+    for text in texts {
+        let mut rest = text;
+        while let Some(start) = rest.find('!') {
+            let after = &rest[start + 1..];
+            let Some(end) = after.find('!') else {
+                break;
+            };
+            let inside = &after[..end];
+            // Markup is one line without spaces at its edges; `!` in prose is not.
+            let name = inside.split('|').next().unwrap_or("").trim();
+            let markup = !inside.is_empty()
+                && !inside.contains('\n')
+                && !inside.starts_with(' ')
+                && !name.is_empty();
+            if markup {
+                if !names.iter().any(|known| known == name) {
+                    names.push(name.to_owned());
+                }
+                rest = &after[end + 1..];
+            } else {
+                rest = after;
+            }
+        }
+    }
+    names
+}
+
+/// One path segment, percent-encoded: letters, digits and `-._~` stay.
+fn path_segment(text: &str) -> String {
+    let mut out = String::new();
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// Where an attachment's file is on the server, as a path under its address: the attachment's
+/// own `content` address when that is on the same server, else the one Jira serves every
+/// attachment at (`/secure/attachment/{id}/{name}`). Built from the address the user saved, so
+/// the token goes to no other server whatever an answer says.
+pub fn attachment_path(base: &str, attachment: &Value) -> Option<String> {
+    let id = attachment["id"]
+        .as_str()
+        .map(str::to_owned)
+        .or_else(|| attachment["id"].as_u64().map(|id| id.to_string()))?;
+    if id.is_empty() || id.len() > 20 || !id.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let base = base.trim_end_matches('/');
+    if let Some(rest) = attachment["content"]
+        .as_str()
+        .and_then(|content| content.strip_prefix(base))
+    {
+        let plain = rest.starts_with('/')
+            && !rest.contains("/../")
+            && !rest.contains('#')
+            && !rest.contains('\\');
+        if plain {
+            return Some(rest.to_owned());
+        }
+    }
+    let name = text_of(&attachment["filename"]).unwrap_or("file");
+    Some(format!("/secure/attachment/{id}/{}", path_segment(name)))
+}
+
+/// The file of one attachment, at most `limit` bytes.
+pub async fn attachment_file(
+    server: &Server,
+    attachment: &Value,
+    limit: usize,
+) -> Result<client::Download, String> {
+    let path =
+        attachment_path(&server.base, attachment).ok_or("The attachment has no usable id.")?;
+    let html = attachment["mimeType"]
+        .as_str()
+        .is_some_and(|mime| mime.to_ascii_lowercase().starts_with("text/html"));
+    client::download(server, &path, limit, html).await
+}
+
+/// What a worklog's time spent must look like, in words for the user or the model.
+pub const TIME_SPENT_FORMAT: &str = "Time spent must be Jira's format, such as `2h` or `1h 30m`.";
+/// What a worklog's day must look like.
+pub const DATE_FORMAT: &str = "The date must be YYYY-MM-DD.";
+
+/// A day as `YYYY-MM-DD`, the way a worklog names the day worked.
+pub fn worklog_date(value: &str) -> Option<&str> {
+    let bytes = value.as_bytes();
+    let ok = bytes.len() == 10
+        && bytes.iter().enumerate().all(|(at, byte)| match at {
+            4 | 7 => *byte == b'-',
+            _ => byte.is_ascii_digit(),
+        });
+    let month: u32 = value.get(5..7)?.parse().ok()?;
+    let day: u32 = value.get(8..10)?.parse().ok()?;
+    (ok && (1..=12).contains(&month) && (1..=31).contains(&day)).then_some(value)
+}
+
+/// Jira's own duration text: numbers with `w`, `d`, `h` or `m`, separated by spaces.
+pub fn time_spent(value: &str) -> Option<String> {
+    let parts: Vec<&str> = value.split_whitespace().collect();
+    let part_ok = |part: &&str| {
+        let (number, unit) = part.split_at(part.len().saturating_sub(1));
+        !number.is_empty()
+            && number.len() <= 4
+            && number.bytes().all(|b| b.is_ascii_digit())
+            && number.parse::<u32>().is_ok_and(|n| n > 0)
+            && matches!(unit, "w" | "d" | "h" | "m")
+    };
+    (!parts.is_empty() && parts.len() <= 4 && parts.iter().all(part_ok)).then(|| parts.join(" "))
+}
+
+/// Every worklog of one issue, Jira's answer as it came (`startAt`, `maxResults`, `total`,
+/// `worklogs`, oldest first).
+pub async fn worklogs(server: &Server, key: &str) -> Result<Value, String> {
+    let key = issue_key(key).ok_or("Not an issue key.")?;
+    Ok(
+        client::get(server, &format!("/rest/api/2/issue/{key}/worklog"))
+            .await?
+            .body,
+    )
+}
+
 /// Add one worklog to an issue: Jira's duration text (`2h`, `1h 30m`), the day worked and an
 /// optional comment. The day is sent as noon UTC, which is that same day in every time zone a
-/// user is likely to be in.
+/// user is likely to be in. Jira adjusts the remaining estimate itself, as its own Log work does
+/// by default.
 pub async fn add_worklog(
     server: &Server,
     key: &str,
-    time_spent: &str,
-    date: &str,
+    spent: &str,
+    day: &str,
     comment: &str,
 ) -> Result<Value, String> {
     let key = issue_key(key).ok_or("Not an issue key.")?;
+    let spent = time_spent(spent).ok_or(TIME_SPENT_FORMAT)?;
+    let day = worklog_date(day).ok_or(DATE_FORMAT)?;
+    let comment = comment.trim();
     let mut body = json!({
-        "timeSpent": time_spent,
-        "started": format!("{date}T12:00:00.000+0000"),
+        "timeSpent": spent,
+        "started": format!("{day}T12:00:00.000+0000"),
     });
     if !comment.is_empty() {
         body["comment"] = json!(comment);

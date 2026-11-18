@@ -20,7 +20,7 @@ import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useAttachments } from './hooks/useAttachments';
 import { useDraftAttachments } from './hooks/useDraftAttachments';
 import { isLargePaste, useLargePaste } from './hooks/useLargePaste';
-import { useNativeImagesEnabled } from './hooks/useNativeImagesEnabled';
+import { useNativeImageInput } from './hooks/useNativeImagesEnabled';
 import { useDesktopDropHighlight } from './hooks/useDesktopDropHighlight';
 import { clipboardCarriesImage } from './clipboardCarriesImage';
 import { AttachmentPreview } from './AttachmentPreview';
@@ -45,7 +45,7 @@ import { useMention, type LinkOutcome } from './hooks/useMention';
 import { useWorkspacesOrNull } from '@/contexts/WorkspacesContext';
 import { buildLinkProjectInput } from '@/workspaces/linkRequest';
 import type { WorkspaceProject } from '@/workspaces/types';
-import { isTeamAttachment } from '@/types';
+import { FileAttachment, ImageAttachment, isTeamAttachment, type Attachment } from '@/types';
 import { MentionDropdown } from './MentionDropdown';
 import { isMobile } from '@/config/environment';
 import { shouldSubmitOnEnter } from './shouldSubmitOnEnter';
@@ -67,7 +67,7 @@ import { useEngineCapabilities } from '@/hooks/useEngineCapabilities';
 import { useCliConfig } from '@/contexts/CliConfigContext';
 import { Tooltip } from '@/components/Tooltip';
 import { draftKeyOf } from '@/utils/chatDraft';
-import { INSERT_INTO_COMPOSER_EVENT, PENDING_COMPOSER_TEXT_EVENT, PENDING_TEAM_EVENT, SET_COMPOSER_DRAFT_EVENT, appendToDraft, pendingComposerTextIsForAnyAgent, prependToDraft, takePendingComposerText, takePendingTeam, type InsertIntoComposerDetail, type SetComposerDraftDetail } from './composerEvents';
+import { INSERT_INTO_COMPOSER_EVENT, PENDING_COMPOSER_TEXT_EVENT, PENDING_FIRST_MESSAGE_EVENT, PENDING_TEAM_EVENT, SET_COMPOSER_DRAFT_EVENT, appendToDraft, pendingComposerTextIsForAnyAgent, prependToDraft, takePendingComposerText, takePendingFirstMessage, takePendingTeam, type InsertIntoComposerDetail, type SetComposerDraftDetail } from './composerEvents';
 import { markStartup } from '@/performance/startupDiagnostics';
 import { OPEN_COMPOSER_PANEL_EVENT, takeComposerPanelRequest } from './composerPanelRequest';
 
@@ -115,7 +115,10 @@ export const ChatInput = memo(function ChatInput() {
   const bridge = useBridgeContext();
   const { subscribe } = bridge;
   // The built-in agent can always attach text files; images follow the exact profile's flag.
-  const nativeImagesEnabled = useNativeImagesEnabled(harness === 'native');
+  const nativeImageInput = useNativeImageInput(harness === 'native');
+  const nativeImagesEnabled = nativeImageInput.enabled;
+  // Whether `imagesEnabled` is the answer and not a guess yet.
+  const imagesKnown = harness !== 'native' || nativeImageInput.known;
   const imagesEnabled = harness === 'native' ? nativeImagesEnabled : capabilities.attachments;
   const attachmentsEnabled = harness === 'native' ? true : capabilities.attachments;
   const [isFocused, setIsFocused] = useState(false);
@@ -148,9 +151,11 @@ export const ChatInput = memo(function ChatInput() {
     const onPending = () => setPendingTeamTick((tick) => tick + 1);
     window.addEventListener(PENDING_TEAM_EVENT, onPending);
     window.addEventListener(PENDING_COMPOSER_TEXT_EVENT, onPending);
+    window.addEventListener(PENDING_FIRST_MESSAGE_EVENT, onPending);
     return () => {
       window.removeEventListener(PENDING_TEAM_EVENT, onPending);
       window.removeEventListener(PENDING_COMPOSER_TEXT_EVENT, onPending);
+      window.removeEventListener(PENDING_FIRST_MESSAGE_EVENT, onPending);
     };
   }, []);
   const { loadedKey: loadedDraftKey } = useDraftAttachments({
@@ -497,6 +502,28 @@ export const ChatInput = memo(function ChatInput() {
     if (text === null) return;
     putDraft(prependToDraft(valueRef.current, text), text.length);
   }, [harness, currentSessionId, loadedDraftKey, newChatDraftKey, pendingTeamTick, putDraft]);
+
+  // The first message of a chat started elsewhere (a Jira issue on the Board) is sent as soon as
+  // the new chat in its folder is ready, through the same send as a typed one, whichever agent runs
+  // the chat. Pictures and files go only where this agent takes them; the message names every
+  // copy's path anyway. A send that is refused leaves the text and the attachments in the composer.
+  const { sendMessage } = chatStream;
+  useEffect(() => {
+    if (currentSessionId !== null || loadedDraftKey !== newChatDraftKey || !imagesKnown) return;
+    const first = takePendingFirstMessage(workingDirectory);
+    if (!first) return;
+    const carried: Attachment[] = [
+      ...(attachmentsEnabled && imagesEnabled ? first.images.map(image => new ImageAttachment(image)) : []),
+      ...(attachmentsEnabled ? first.files.map(file => new FileAttachment(file)) : []),
+    ];
+    void sendMessage(first.text, mode, undefined, carried.length ? carried : undefined).then((accepted) => {
+      if (accepted) return;
+      putDraft(appendToDraft(valueRef.current, first.text), first.text.length);
+      if (carried.length) restoreAttachments(carried);
+    });
+    // Sent once, when the new chat's draft is ready or a message arrives; the rest is read then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentSessionId, loadedDraftKey, newChatDraftKey, workingDirectory, pendingTeamTick, imagesKnown]);
 
   // Hook up the command palette "Mention file..." item, and the Ctrl+P binding:
   // both put the caret in the composer behind an `@`.

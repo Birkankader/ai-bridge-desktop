@@ -114,6 +114,56 @@ export function clearPendingComposerText(): void {
 }
 
 /**
+ * The first message of a chat about to open in one folder, sent as soon as that chat's composer is
+ * ready, through the same send as anything typed: a chat started from a Jira issue. Its pictures and
+ * files are plain data; the composer turns them into its own attachments and leaves out what its
+ * agent does not take. Taken once, only while fresh, and only by a new chat in that folder.
+ */
+export interface PendingFirstMessage {
+  workingDir: string;
+  text: string;
+  images: Array<{ fileName: string; mimeType: string; base64: string; size: number }>;
+  files: Array<{ fileName: string; absolutePath: string; size?: number }>;
+}
+
+let pendingFirst: { message: PendingFirstMessage; at: number } | null = null;
+
+/**
+ * Longer than a picked team waits: the new chat also waits to know whether its model takes
+ * pictures, and this message is only for a new chat in its own folder, so it cannot land elsewhere.
+ */
+export const PENDING_FIRST_MESSAGE_TTL_MS = 60_000;
+
+/** A folder as one spelling: either slash, no slash at the end, any case (Windows paths are not case-sensitive). */
+function folderKey(path: string): string {
+  return path.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+}
+
+/** Fired on the window when a first message is stored, so a new-chat composer already on screen sends it. */
+export const PENDING_FIRST_MESSAGE_EVENT = 'composer:pending-first-message';
+
+export function setPendingFirstMessage(message: PendingFirstMessage): void {
+  pendingFirst = { message, at: Date.now() };
+  window.dispatchEvent(new CustomEvent(PENDING_FIRST_MESSAGE_EVENT));
+}
+
+/**
+ * Reads and clears the waiting first message when it is for a new chat in [workingDir] and still
+ * fresh. One for another folder stays, to lapse.
+ */
+export function takePendingFirstMessage(workingDir: string | null | undefined): PendingFirstMessage | null {
+  const held = pendingFirst;
+  if (!held || !workingDir || folderKey(held.message.workingDir) !== folderKey(workingDir)) return null;
+  pendingFirst = null;
+  return Date.now() - held.at <= PENDING_FIRST_MESSAGE_TTL_MS ? held.message : null;
+}
+
+/** Forgets a waiting first message without sending it. */
+export function clearPendingFirstMessage(): void {
+  pendingFirst = null;
+}
+
+/**
  * The draft with [text] (a `/command `) put first, so the command is what the composer reads; what
  * the draft held stays after it, as the command's words.
  */

@@ -362,9 +362,14 @@ pub fn register_all(router: &mut Router) {
             atlassian_work::start_issue_work,
         )
         .register(
+            MessageType::WRITE_JIRA_ISSUE_PROMPT,
+            atlassian_work::write_issue_prompt,
+        )
+        .register(
             MessageType::FORGET_JIRA_ISSUE_WORK,
             atlassian_work::forget_issue_work,
         )
+        .register(MessageType::GET_JIRA_WORKLOGS, atlassian_work::get_worklogs)
         .register(
             MessageType::GET_JIRA_WORKLOG_DRAFTS,
             atlassian_work::get_worklog_drafts,

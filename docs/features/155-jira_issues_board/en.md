@@ -102,6 +102,32 @@ updated, its description and comments, the transitions it can make, and **Open i
 opens the issue's page in your browser. The description and comments are shown as the plain text
 Jira keeps them in (wiki markup as it was typed). They are never shown as the server's HTML.
 
+## Logging work
+
+An issue's detail has a **Work log** section: every worklog of the issue, newest first (who, how
+long, which day, and what they wrote), its count, and the issue's time tracking when Jira keeps it
+(**Logged**, **Remaining**, **Estimate**).
+
+To log work on the issue:
+
+1. Click **Log work**.
+2. Type the **time spent** the way Jira writes it: a whole number and `w`, `d`, `h` or `m`, up to four
+   parts (`2h`, `1h 30m`, `45m`, `1d`). The field says so while what you typed is not in that form,
+   and **Add to Jira** stays off until it is.
+3. Pick the **date** you worked on. It is today, in your own time zone, unless you change it.
+4. Optionally write a **work description**.
+5. Click **Add to Jira** (or press Enter in the time field).
+
+Nothing reaches Jira before that click, and the click is one request. Jira adjusts the issue's
+remaining estimate itself, as its own Log work does by default. The list and the time tracking are
+then read from Jira again, so what you see is what Jira kept. If Jira refuses (no permission to log
+work on the issue, time tracking turned off), its own words are shown and what you typed stays.
+
+The day goes to Jira as noon UTC on that day, so it is the same day in every time zone a team is
+likely to be in; the time of day is not asked for. A worklog is changed or removed on the issue's
+page in Jira (**Open in Jira**). Worklogs a chat proposed are still added from **Worklogs waiting
+for you** above the columns ([Scheduled tasks](../158-scheduled_tasks/en.md)).
+
 ## How it talks to Jira
 
 Only Jira's documented REST APIs are used, through the same connection and token as the
@@ -112,6 +138,8 @@ connection test:
 - its transitions: `GET /rest/api/2/issue/{key}/transitions?expand=transitions.fields`
 - a move: `POST /rest/api/2/issue/{key}/transitions`, with `X-Atlassian-Token: no-check`
 - boards and their columns: `GET /rest/agile/1.0/board`, `GET /rest/agile/1.0/board/{id}/configuration`
+- an issue's worklogs: `GET /rest/api/2/issue/{key}/worklog`; logging work:
+  `POST /rest/api/2/issue/{key}/worklog` with `timeSpent`, `started` and the optional `comment`
 
 An issue key is checked (`PRJ-123`) before it goes into an address, and what Jira answers reaches the
 page as Jira sent it.
@@ -119,7 +147,8 @@ page as Jira sent it.
 ## Messages
 
 `UPDATE_JIRA_BOARD_VIEW`, `GET_JIRA_ISSUES`, `GET_JIRA_ISSUE`, `GET_JIRA_TRANSITIONS`,
-`TRANSITION_JIRA_ISSUE`, `GET_JIRA_BOARDS`, `GET_JIRA_BOARD_CONFIGURATION`
+`TRANSITION_JIRA_ISSUE`, `GET_JIRA_BOARDS`, `GET_JIRA_BOARD_CONFIGURATION`, `GET_JIRA_WORKLOGS`,
+`CREATE_JIRA_WORKLOG` (without `id`: the worklog you typed; with `id`: one a chat proposed)
 (`webview/src/shared/message-type.ts`); core in `desktop/crates/ai-bridge-core/src/atlassian/jira.rs`,
 page in `webview/src/pages/BoardPage/`.
 

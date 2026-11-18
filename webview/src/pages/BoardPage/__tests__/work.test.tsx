@@ -17,7 +17,7 @@ vi.mock('@/hooks/useProjectsList', () => ({
 const toasts = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 vi.mock('react-hot-toast', () => ({ default: toasts }));
 const pending = vi.hoisted(() => ({ set: vi.fn() }));
-vi.mock('@/pages/ChatPage/ChatInput/composerEvents', () => ({ setPendingComposerText: pending.set }));
+vi.mock('@/pages/ChatPage/ChatInput/composerEvents', () => ({ setPendingFirstMessage: pending.set }));
 
 import { StartWorkDialog } from '../StartWorkDialog';
 import { PullRequestDialog } from '../PullRequestDialog';
@@ -60,10 +60,22 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('starting a chat from an issue', () => {
-  it('puts the folder on the suggested branch and hands the new chat its first message', async () => {
+  const started = { status: 'ok', key: 'PRJ-1', prompt: 'Work on Jira issue PRJ-1: Reset a password', work: { workingDir: 'D:/code/app', startedAt: 'now' }, branch: 'created' };
+  const written = {
+    status: 'ok', key: 'PRJ-1', written: true,
+    prompt: 'Fix the reset link that expires at once.\n\n---\nJira: PRJ-1',
+    attachments: [
+      { attachment: { id: '1', filename: 'shot.png', mimeType: 'image/png', size: 6 }, path: 'C:/data/PRJ-1/1-shot.png', attach: 'image', mimeType: 'image/png', base64: 'AAAAAAAA' },
+      { attachment: { id: '2', filename: 'steps.txt', mimeType: 'text/plain', size: 12 }, path: 'C:/data/PRJ-1/2-steps.txt', attach: 'file' },
+      { attachment: { id: '3', filename: 'dump.zip', mimeType: 'application/zip', size: 99 }, path: 'C:/data/PRJ-1/3-dump.zip', reason: 'not text' },
+    ],
+  };
+
+  it('puts the folder on the branch, has the model write the task and starts the chat with its attachments', async () => {
     send.mockImplementation(async (type: string) => {
       if (type === MessageType.GET_JIRA_ISSUE) return { issue: { id: '1', key: 'PRJ-1', fields: { summary: 'Reset a password' } }, branch: 'feature/PRJ-1-reset-a-password', work: null };
-      if (type === MessageType.START_JIRA_ISSUE_WORK) return { status: 'ok', key: 'PRJ-1', prompt: 'Work on Jira issue PRJ-1: Reset a password', work: { workingDir: 'D:/code/app', startedAt: 'now' }, branch: 'created' };
+      if (type === MessageType.START_JIRA_ISSUE_WORK) return started;
+      if (type === MessageType.WRITE_JIRA_ISSUE_PROMPT) return written;
       throw new Error(`unexpected ${type}`);
     });
     const onClose = vi.fn();
@@ -77,8 +89,43 @@ describe('starting a chat from an issue', () => {
       expect.anything(),
     ));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(pending.set).toHaveBeenCalledWith('Work on Jira issue PRJ-1: Reset a password', true);
+    expect(send).toHaveBeenCalledWith(MessageType.WRITE_JIRA_ISSUE_PROMPT, { key: 'PRJ-1', language: 'English' }, expect.anything());
+    expect(pending.set).toHaveBeenCalledWith({
+      workingDir: 'D:/code/app',
+      text: written.prompt,
+      images: [{ fileName: 'shot.png', mimeType: 'image/png', base64: 'AAAAAAAA', size: 6 }],
+      files: [{ fileName: 'steps.txt', absolutePath: 'C:/data/PRJ-1/2-steps.txt', size: 12 }],
+    });
     expect(screen.getByTestId('where').textContent).toBe(`/sessions/new?workingDir=${encodeURIComponent('D:/code/app')}`);
+  });
+
+  it('says why the model did not write the task and lets the user try again or start with the issue', async () => {
+    let attempts = 0;
+    send.mockImplementation(async (type: string) => {
+      if (type === MessageType.GET_JIRA_ISSUE) return { issue: { id: '1', key: 'PRJ-1', fields: {} }, branch: 'feature/PRJ-1', work: null };
+      if (type === MessageType.START_JIRA_ISSUE_WORK) return started;
+      if (type === MessageType.WRITE_JIRA_ISSUE_PROMPT) {
+        attempts += 1;
+        return { status: 'ok', key: 'PRJ-1', written: false, error: 'The provider did not answer in time.', prompt: 'Work on Jira issue PRJ-1', attachments: [] };
+      }
+      throw new Error(`unexpected ${type}`);
+    });
+    const onClose = vi.fn();
+    renderWith(<StartWorkDialog issueKey="PRJ-1" onClose={onClose} />);
+    await waitFor(() => expect(screen.getByLabelText('Branch name')).toHaveValue('feature/PRJ-1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Start chat' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('The model could not write the task: The provider did not answer in time.');
+    expect(pending.set).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(attempts).toBe(2));
+    expect(send.mock.calls.filter(([type]) => type === MessageType.START_JIRA_ISSUE_WORK)).toHaveLength(1);
+    await screen.findByRole('alert');
+
+    fireEvent.click(await screen.findByRole('button', { name: "Start with the issue's text" }));
+    expect(pending.set).toHaveBeenCalledWith({ workingDir: 'D:/code/app', text: 'Work on Jira issue PRJ-1', images: [], files: [] });
+    expect(onClose).toHaveBeenCalled();
   });
 
   it('starts without a branch when the box is unticked, and keeps the dialog on a refusal', async () => {

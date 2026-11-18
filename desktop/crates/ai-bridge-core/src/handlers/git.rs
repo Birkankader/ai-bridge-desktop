@@ -1024,14 +1024,45 @@ pub(super) async fn ask_model_counting(
     timeout: Option<Duration>,
     received: Received<'_>,
 ) -> Result<String, String> {
+    ask_counting(
+        profile,
+        system,
+        json!(context),
+        max_tokens,
+        timeout,
+        received,
+    )
+    .await
+}
+
+/// [`ask_model`] whose user message is a list of parts (text and pictures, as a chat sends them)
+/// rather than one text.
+pub(super) async fn ask_model_parts(
+    profile: &crate::native::config::Profile,
+    system: &str,
+    content: Value,
+    max_tokens: u64,
+    timeout: Duration,
+) -> Result<String, String> {
+    ask_counting(profile, system, content, max_tokens, Some(timeout), &|_| {}).await
+}
+
+/// The side model first when the profile has one, then its own model.
+async fn ask_counting(
+    profile: &crate::native::config::Profile,
+    system: &str,
+    content: Value,
+    max_tokens: u64,
+    timeout: Option<Duration>,
+    received: Received<'_>,
+) -> Result<String, String> {
     if !profile.has_side_model() {
-        return ask_model_as_counting(profile, system, context, max_tokens, timeout, received)
-            .await;
+        return ask_as(profile, system, content, max_tokens, timeout, received).await;
     }
-    match ask_model_as_counting(
+    match ask_as(
         &profile.for_side_request(),
         system,
-        context.clone(),
+        content.clone(),
         max_tokens,
         timeout,
         received,
@@ -1041,7 +1072,7 @@ pub(super) async fn ask_model_counting(
         Ok(text) => Ok(text),
         Err(error) => {
             tracing::info!(%error, "the side model did not answer the board's request");
-            ask_model_as_counting(profile, system, context, max_tokens, timeout, received).await
+            ask_as(profile, system, content, max_tokens, timeout, received).await
         }
     }
 }
@@ -1089,13 +1120,34 @@ pub(super) async fn ask_model_as_counting(
     timeout: Option<Duration>,
     received: Received<'_>,
 ) -> Result<String, String> {
+    ask_as(
+        profile,
+        system,
+        json!(context),
+        max_tokens,
+        timeout,
+        received,
+    )
+    .await
+}
+
+/// One request to exactly the model `profile` names, its user message `content` (a text, or
+/// parts).
+async fn ask_as(
+    profile: &crate::native::config::Profile,
+    system: &str,
+    content: Value,
+    max_tokens: u64,
+    timeout: Option<Duration>,
+    received: Received<'_>,
+) -> Result<String, String> {
     let cancel = Arc::new(AtomicBool::new(false));
     let mut so_far = 0u64;
     let request = crate::native::provider::sampling(
         profile,
         vec![
             json!({"role":"system","content":system}),
-            json!({"role":"user","content":context}),
+            json!({"role":"user","content":content}),
         ],
         max_tokens,
         cancel.clone(),

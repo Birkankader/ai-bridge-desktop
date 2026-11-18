@@ -8,6 +8,7 @@ import { DetailSkeleton, LoadingStatus, PillsSkeleton } from './BoardSkeletons';
 import { BTN_ICON, BTN_LINE, BTN_PRIMARY, BTN_QUIET } from './boardLook';
 import { issueUrl, requiredFields } from './columns';
 import { BranchGlyph, IssuePriority, IssueType } from './IssueMarks';
+import { IssueWorklogs } from './IssueWorklogs';
 import { Avatar } from './ReviewMarks';
 import { useBoardActions, useIssue } from './useBoard';
 import { useWorkActions } from './useWork';
@@ -40,6 +41,7 @@ function Person({ name }: { name: string | undefined }) {
 /**
  * One issue in full, in the shape every dialog of the board has: a head that says what it is, a
  * body that scrolls (its fields, the work started from it, the moves it can make now, its
+ * worklogs with a form to log work, its
  * description and comments as the plain text Jira keeps: wiki markup is shown as it was typed,
  * never rendered as HTML), and a foot where the actions are, the main one at its end.
  */
@@ -183,6 +185,7 @@ export function IssueDetail({ issueKey, summary, jiraUrl, busy, onClose, onTrans
               </div>
             )}
           </section>
+          {data && <IssueWorklogs issueKey={issueKey} timetracking={fields.timetracking} />}
           {data && (
             <section className="space-y-2">
               <h3 className="board-section__title">{t('detail.description')}</h3>

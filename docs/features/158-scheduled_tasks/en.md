@@ -84,7 +84,8 @@ task does not have them.
 waiting for you** lists the drafts (issue, time, day, comment) with **Add to Jira** and
 **Discard**. A worklog is written to Jira only by **Add to Jira**, exactly as it was proposed; if
 Jira refuses it, it stays waiting and you see Jira's words. Drafts are kept in
-`~/.ai-bridge/atlassian-work.json`.
+`~/.ai-bridge/atlassian-work.json`. You can also log work yourself, without a chat, from an
+issue's detail on the Board ([Logging work](../155-jira_issues_board/en.md#logging-work)).
 
 ## How it talks to the servers
 

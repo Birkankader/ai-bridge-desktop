@@ -119,14 +119,19 @@
   "start": {
     "label": "{{key}} işinden chat başlat",
     "title": "{{key}} işinden chat başlat",
-    "hint": "Klasörde yeni bir chat açılır; mesaj kutusunda işin başlığı, açıklaması ve kabul kriterleri olur. Sen göndermeden hiçbir şey gönderilmez.",
+    "hint": "Klasörde yeni bir chat açılır ve hemen başlar. Model işi yorumları ve ekleriyle birlikte okur, görevi ajana kendi sözleriyle yazar; resimler ve metin dosyaları mesajla birlikte gider.",
     "folder": "Proje klasörü",
     "noFolders": "Henüz proje klasörü yok. Önce uygulamada bir klasör aç.",
     "searchFolders": "Klasör ara",
     "useBranch": "Klasörü bu dala geçir",
     "branch": "Dal adı",
     "branchHint": "Dal yoksa klasörün şu anki yerinden oluşturulur. Commit etmediğin değişiklikler seninle gelir.",
-    "starting": "Başlatılıyor...",
+    "switching": "Klasör dala geçiriliyor...",
+    "writing": "İş okunuyor, görev yazılıyor...",
+    "writingHint": "Model işi yorumları ve ekleriyle birlikte okuyor. Bu bir dakika sürebilir.",
+    "notWritten": "Model görevi yazamadı: {{error}}",
+    "tryAgain": "Yeniden dene",
+    "useIssueText": "İşin kendi metniyle başlat",
     "start": "Chat başlat"
   },
   "work": {
@@ -235,6 +240,25 @@
     "add": "Jira'ya ekle",
     "discard": "At",
     "added": "{{key}} işine {{timeSpent}} girildi"
+  },
+  "log": {
+    "title": "Worklog'lar",
+    "logWork": "Worklog gir",
+    "formLabel": "{{key}} işine worklog gir",
+    "timeSpent": "Harcanan süre",
+    "timeSpentHint": "Jira biçimi: 2h, 1h 30m, 45m, 1d",
+    "timeSpentInvalid": "Jira'nın yazdığı gibi yaz: tam sayı ve w, d, h ya da m, örneğin 1h 30m.",
+    "date": "Tarih",
+    "comment": "Yapılan iş",
+    "commentPlaceholder": "Ne üzerinde çalıştın (isteğe bağlı)",
+    "add": "Jira'ya ekle",
+    "adding": "Ekleniyor...",
+    "loading": "Worklog'lar yükleniyor...",
+    "empty": "Bu işe henüz worklog girilmemiş.",
+    "logged": "Harcanan {{time}}",
+    "remaining": "Kalan {{time}}",
+    "estimate": "Tahmin {{time}}",
+    "partial": "Jira {{total}} worklog'dan {{shown}} tanesini gönderdi; gerisi işin sayfasında."
   },
   "lane": {
     "label": "Otomatik inceleme",

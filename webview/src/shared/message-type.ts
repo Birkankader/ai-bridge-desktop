@@ -1156,11 +1156,15 @@ export enum MessageType {
   GET_BITBUCKET_REPOSITORY = 'GET_BITBUCKET_REPOSITORY',
   /** Inbound webview→core: start work on a Jira issue (`key`) in a folder (`workingDir`): with `branch`, the user's `git switch` onto it (`-c` when it does not exist) → ACK `{ status, key, prompt, work, branch: 'created' | 'switched' | 'current' | null }`. `prompt` is the first message of the chat; `work` is the record kept in `atlassian-work.json`. */
   START_JIRA_ISSUE_WORK = 'START_JIRA_ISSUE_WORK',
+  /** Inbound webview→core: the first message of a chat started from a Jira issue (`key`; `language` optional, the name of the language to write in, such as `Turkish`). The issue's attachments are copied to `~/.ai-bridge/jira-attachments/<KEY>/`, and the model reads the issue, its comments and the pictures it can see and writes the task in its own words → ACK `{ status, key, prompt, written, error?, attachments }`. `attachments`: per attachment `{ attachment, path, attach?: 'image' | 'file', mimeType?, base64?, reason? }`, `attachment` Jira's entry as it came, `base64` only for a picture the message carries. `written` false: the model was not reached, `error` says why and `prompt` is the issue's own text. Nothing is sent to a chat. */
+  WRITE_JIRA_ISSUE_PROMPT = 'WRITE_JIRA_ISSUE_PROMPT',
   /** Inbound webview→core: take an issue's started work (`key`) off the board → ACK `{ status }`. The folder and its branch stay. */
   FORGET_JIRA_ISSUE_WORK = 'FORGET_JIRA_ISSUE_WORK',
+  /** Inbound webview→core: every worklog of one issue (`key`) → ACK `{ worklogs }`, Jira's `/rest/api/2/issue/{key}/worklog` answer as it came (`startAt`, `maxResults`, `total`, `worklogs`, oldest first). */
+  GET_JIRA_WORKLOGS = 'GET_JIRA_WORKLOGS',
   /** Inbound webview→core: the worklogs chats proposed with `jira_propose_worklog` that wait for the user → ACK `{ worklogs: [{ id, key, timeSpent, date, comment?, sessionId, proposedAt }] }`. None of them is in Jira. */
   GET_JIRA_WORKLOG_DRAFTS = 'GET_JIRA_WORKLOG_DRAFTS',
-  /** Inbound webview→core: the user confirmed one proposed worklog (`id`): it is added to Jira and taken off the list → ACK `{ status, worklog, worklogs }`; `worklog` is Jira's JSON as it came. */
+  /** Inbound webview→core: add one worklog to Jira, by the user's click. With `id`, the user confirmed one a chat proposed: it is added as proposed and taken off the list. Without `id`, the user wrote it on an issue: `key`, `timeSpent` (Jira's format, `2h`, `1h 30m`), `date` (YYYY-MM-DD), `comment` optional. → ACK `{ status, worklog, worklogs }`; `worklog` is Jira's JSON as it came, `worklogs` the proposals still waiting. */
   CREATE_JIRA_WORKLOG = 'CREATE_JIRA_WORKLOG',
   /** Inbound webview→core: the user discarded one proposed worklog (`id`) → ACK `{ status, worklogs }`. Nothing is sent to Jira. */
   DELETE_JIRA_WORKLOG_DRAFT = 'DELETE_JIRA_WORKLOG_DRAFT',

@@ -10,6 +10,14 @@ import { MessageType, type NativeProviderFile } from '@/shared';
  * answer does not block the composer: the send itself refuses when the profile has images off.
  */
 export function useNativeImagesEnabled(active: boolean): boolean {
+  return useNativeImageInput(active).enabled;
+}
+
+/**
+ * [useNativeImagesEnabled] with whether the answer is known yet (`known`: the chat's model or the
+ * provider file has answered), for a send that is made without the user, which waits for it.
+ */
+export function useNativeImageInput(active: boolean): { enabled: boolean; known: boolean } {
   const { send, isConnected } = useBridgeContext();
   const { nativeModel, nativeModelChoice } = useChatStreamContext();
   const providers = useQuery({
@@ -20,5 +28,9 @@ export function useNativeImagesEnabled(active: boolean): boolean {
   });
   const profileId = nativeModelChoice?.profileId ?? nativeModel?.profileId ?? providers.data?.activeProfileId;
   const profile = providers.data?.profiles?.find(candidate => candidate.id === profileId);
-  return profile?.imageInput ?? nativeModel?.imageInput ?? true;
+  const answer = profile?.imageInput ?? nativeModel?.imageInput;
+  return {
+    enabled: answer ?? true,
+    known: answer !== undefined || providers.isFetched || providers.isError,
+  };
 }

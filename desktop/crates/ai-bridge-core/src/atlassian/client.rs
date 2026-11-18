@@ -12,6 +12,8 @@ use std::time::Duration;
 
 /// One request: long enough for a slow server behind a proxy, far from a hang.
 const TIMEOUT: Duration = Duration::from_secs(20);
+/// One file: a large attachment over a slow line takes longer than an answer of the API.
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(120);
 /// The most of one answer that is read. A board's search is far smaller.
 const MAX_BODY: usize = 32 * 1024 * 1024;
 
@@ -223,6 +225,84 @@ async fn send(
         status,
         body,
         user_name,
+    })
+}
+
+/// What a download brought: the bytes and the type the server named.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Download {
+    pub bytes: Vec<u8>,
+    pub content_type: Option<String>,
+}
+
+/// `GET <base><path>` with the token, the body as bytes: a file the server keeps, such as an
+/// issue's attachment. More than `limit` bytes is an error, and so is a web page where the
+/// file was asked for (a sign-in page or a proxy's), unless the file itself is one.
+pub async fn download(
+    server: &Server,
+    path: &str,
+    limit: usize,
+    html_expected: bool,
+) -> Result<Download, String> {
+    let url = format!("{}{path}", server.base);
+    let mut request = client()
+        .get(&url)
+        .timeout(DOWNLOAD_TIMEOUT)
+        .header(reqwest::header::ACCEPT, "*/*");
+    if let Some(token) = &server.token {
+        request = request.bearer_auth(token);
+    }
+    // `reach_failure` names the API's own time limit; a file has a longer one.
+    let failure = |error: reqwest::Error| {
+        if error.is_timeout() {
+            format!(
+                "{} did not send the file within {} seconds.",
+                server.product.name(),
+                DOWNLOAD_TIMEOUT.as_secs()
+            )
+        } else {
+            reach_failure(server.product, &server.base, &error)
+        }
+    };
+    let mut response = request.send().await.map_err(failure)?;
+    let status = response.status().as_u16();
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .map(|value| value.trim().to_owned());
+    let mut bytes = Vec::new();
+    loop {
+        match response.chunk().await {
+            Ok(Some(chunk)) => {
+                bytes.extend_from_slice(&chunk);
+                if bytes.len() > limit {
+                    return Err(format!(
+                        "{} sent a file larger than the app reads.",
+                        server.product.name()
+                    ));
+                }
+            }
+            Ok(None) => break,
+            Err(error) => return Err(failure(error)),
+        }
+    }
+    if !(200..300).contains(&status) {
+        let body = serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null);
+        return Err(status_failure(server.product, status, &body));
+    }
+    let html = content_type
+        .as_deref()
+        .is_some_and(|kind| kind.to_ascii_lowercase().starts_with("text/html"));
+    if html && !html_expected {
+        return Err(format!(
+            "{} answered with a web page, not the file. The address may lead to a sign-in page or a proxy in front of the server.",
+            server.product.name()
+        ));
+    }
+    Ok(Download {
+        bytes,
+        content_type,
     })
 }
 

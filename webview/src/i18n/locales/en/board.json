@@ -119,14 +119,19 @@
   "start": {
     "label": "Start a chat from {{key}}",
     "title": "Start a chat from {{key}}",
-    "hint": "A new chat opens in the folder with the issue's title, description and acceptance criteria in the message box. Nothing is sent until you send it.",
+    "hint": "A new chat opens in the folder and starts at once. The model reads the issue with its comments and attachments and writes the task for the agent in its own words; pictures and text files go with the message.",
     "folder": "Project folder",
     "noFolders": "No project folder yet. Open a folder in the app first.",
     "searchFolders": "Search folders",
     "useBranch": "Put the folder on this branch",
     "branch": "Branch name",
     "branchHint": "Made from where the folder is now when it does not exist. Changes you have not committed come along.",
-    "starting": "Starting...",
+    "switching": "Putting the folder on the branch...",
+    "writing": "Reading the issue and writing the task...",
+    "writingHint": "The model reads the issue with its comments and attachments. This can take a minute.",
+    "notWritten": "The model could not write the task: {{error}}",
+    "tryAgain": "Try again",
+    "useIssueText": "Start with the issue's text",
     "start": "Start chat"
   },
   "work": {
@@ -235,6 +240,25 @@
     "add": "Add to Jira",
     "discard": "Discard",
     "added": "{{timeSpent}} logged on {{key}}"
+  },
+  "log": {
+    "title": "Work log",
+    "logWork": "Log work",
+    "formLabel": "Log work on {{key}}",
+    "timeSpent": "Time spent",
+    "timeSpentHint": "Jira's format: 2h, 1h 30m, 45m, 1d",
+    "timeSpentInvalid": "Write it the way Jira does: a whole number and w, d, h or m, such as 1h 30m.",
+    "date": "Date",
+    "comment": "Work description",
+    "commentPlaceholder": "What you worked on (optional)",
+    "add": "Add to Jira",
+    "adding": "Adding...",
+    "loading": "Loading the work log...",
+    "empty": "No work logged on this issue yet.",
+    "logged": "Logged {{time}}",
+    "remaining": "Remaining {{time}}",
+    "estimate": "Estimate {{time}}",
+    "partial": "Jira sent {{shown}} of {{total}} worklogs; the rest are on the issue's page."
   },
   "lane": {
     "label": "Automatic review",

@@ -12,6 +12,8 @@ import {
   type JiraIssueSource,
   type JiraIssuesAnswer,
   type JiraTransitionsAnswer,
+  type JiraWorklogCreated,
+  type JiraWorklogsAnswer,
 } from '@/shared';
 import { ATLASSIAN_QUERY_KEY, useAtlassianConnections } from '@/hooks/useAtlassianConnections';
 import {
@@ -176,7 +178,30 @@ export function useBoardActions() {
     refresh() {
       return client.invalidateQueries({ queryKey: ISSUES_QUERY_KEY });
     },
+    /**
+     * Add the worklog the user wrote to the issue in Jira, then read the issue's worklogs and time
+     * tracking again: what Jira made of it is Jira's to say.
+     */
+    async logWork(key: string, worklog: { timeSpent: string; date: string; comment: string }) {
+      const answer = await send<JiraWorklogCreated>(MessageType.CREATE_JIRA_WORKLOG, { key, ...worklog });
+      client.setQueryData([MessageType.GET_JIRA_WORKLOG_DRAFTS], answer.worklogs ?? []);
+      await Promise.all([
+        client.invalidateQueries({ queryKey: [MessageType.GET_JIRA_WORKLOGS, key] }),
+        client.invalidateQueries({ queryKey: [MessageType.GET_JIRA_ISSUE, key] }),
+      ]);
+      return answer.worklog;
+    },
   };
+}
+
+/** Every worklog of one issue, as Jira sent them. */
+export function useWorklogs(key: string | null) {
+  const { send, isConnected } = useBridge();
+  return useQuery({
+    queryKey: [MessageType.GET_JIRA_WORKLOGS, key],
+    enabled: isConnected && key !== null,
+    queryFn: () => send<JiraWorklogsAnswer>(MessageType.GET_JIRA_WORKLOGS, { key }),
+  });
 }
 
 /** One issue in full, for the detail: Jira's issue, the suggested branch and its started work. */

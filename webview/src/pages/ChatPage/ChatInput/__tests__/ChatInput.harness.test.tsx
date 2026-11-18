@@ -21,11 +21,14 @@ import { LARGE_PASTE_CHARACTERS } from '../hooks/useLargePaste';
 import { resetDraftAttachmentsForTests } from '../draftAttachments';
 import {
   clearPendingComposerText,
+  clearPendingFirstMessage,
   clearPendingTeam,
   prependToDraft,
   setPendingComposerText,
+  setPendingFirstMessage,
   setPendingTeam,
   takePendingComposerText,
+  takePendingFirstMessage,
   takePendingTeam,
 } from '../composerEvents';
 
@@ -33,7 +36,7 @@ const SENTENCE = "Linked projects are used only with Claude Code and the built-i
 const IMAGES_OFF = 'Image input is off for this provider. Turn on "The model accepts images" in Settings.';
 
 const mocks = vi.hoisted(() => ({
-  send: vi.fn(), subscribe: vi.fn(() => () => {}), inputRef: { current: '' },
+  send: vi.fn(), subscribe: vi.fn(() => () => {}), inputRef: { current: '' }, sendMessage: vi.fn(),
   noop: vi.fn(), mentionParams: [] as Array<Record<string, unknown>>, mentionActive: false,
   workspaces: null as null | Record<string, unknown>,
   provider: null as null | Record<string, unknown>,
@@ -63,7 +66,7 @@ vi.mock('@/contexts/SessionContext', () => ({ useSessionContext: () => ({
   inputMode: 'ask_before_edit', availableModes: ['ask_before_edit'], cycleInputMode: mocks.noop, setInputMode: mocks.noop,
 }) }));
 vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => ({
-  handleSubmit: mocks.noop, isStreaming: false, isBusy: false, stop: mocks.noop, error: null, prewarm: mocks.noop,
+  handleSubmit: mocks.noop, sendMessage: mocks.sendMessage, isStreaming: false, isBusy: false, stop: mocks.noop, error: null, prewarm: mocks.noop,
   reserveSessionId: () => 'reserved', nativeModel: mocks.nativeModel, nativeModelChoice: mocks.nativeModelChoice,
 }) }));
 vi.mock('@/contexts/WorkspacesContext', () => ({ useWorkspacesOrNull: () => mocks.workspaces }));
@@ -419,5 +422,66 @@ describe('text a page left for a new chat (Try it on a skill)', () => {
     expect(prependToDraft('', '/release ')).toBe('/release ');
     expect(prependToDraft('  ', '/release ')).toBe('/release ');
     expect(prependToDraft('  v1.2', '/release ')).toBe('/release v1.2');
+  });
+});
+
+describe('the first message of a chat started from a Jira issue', () => {
+  const first = (workingDir = '/work/ai-bridge') => ({
+    workingDir,
+    text: 'Fix the empty-password crash on Android.',
+    images: [{ fileName: 'shot.png', mimeType: 'image/png', base64: 'iVBORw0K', size: 6 }],
+    files: [{ fileName: 'steps.txt', absolutePath: '/data/PRJ-1/2-steps.txt', size: 12 }],
+  });
+  beforeEach(() => {
+    clearPendingFirstMessage();
+    resetDraftAttachmentsForTests();
+    mocks.session.id = null;
+    mocks.sendMessage.mockResolvedValue(true);
+  });
+
+  it('is sent once by the new chat of its folder, with its picture and its file', async () => {
+    setPendingFirstMessage(first());
+    mount('native');
+    await waitFor(() => expect(mocks.sendMessage).toHaveBeenCalledTimes(1));
+    const [text, mode, context, attachments] = mocks.sendMessage.mock.calls[0];
+    expect([text, mode, context]).toEqual(['Fix the empty-password crash on Android.', 'ask_before_edit', undefined]);
+    expect(attachments.map((a: { displayLabel: string }) => a.displayLabel)).toEqual(['shot.png', 'steps.txt']);
+    expect(attachments[0].dataUrl).toBe('data:image/png;base64,iVBORw0K');
+    expect(attachments[1].absolutePath).toBe('/data/PRJ-1/2-steps.txt');
+    expect(screen.getByRole('textbox')).not.toHaveTextContent('Fix the empty-password');
+    cleanup();
+    mount('native');
+    await act(async () => {});
+    expect(mocks.sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the picture out when the model takes none, once that is known', async () => {
+    mocks.provider = provider(false);
+    setPendingFirstMessage(first());
+    mount('native');
+    await waitFor(() => expect(mocks.sendMessage).toHaveBeenCalledTimes(1));
+    const attachments = mocks.sendMessage.mock.calls[0][3];
+    expect(attachments.map((a: { displayLabel: string }) => a.displayLabel)).toEqual(['steps.txt']);
+  });
+
+  it('waits for a chat of its own folder and is never sent into a chat that exists', async () => {
+    setPendingFirstMessage(first('/work/site'));
+    mount('native');
+    await act(async () => {});
+    cleanup();
+    mocks.session.id = 'session';
+    setPendingFirstMessage(first());
+    mount('native');
+    await act(async () => {});
+    expect(mocks.sendMessage).not.toHaveBeenCalled();
+    expect(takePendingFirstMessage('/work/ai-bridge')?.text).toBe('Fix the empty-password crash on Android.');
+  });
+
+  it('puts the text and the attachments in the composer when the send is refused', async () => {
+    mocks.sendMessage.mockResolvedValue(false);
+    setPendingFirstMessage(first());
+    mount('native');
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveTextContent('Fix the empty-password crash on Android.'));
+    expect(await screen.findByText('steps.txt')).toBeTruthy();
   });
 });
