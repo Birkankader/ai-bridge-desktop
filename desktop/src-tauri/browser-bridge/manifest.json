@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "AI Bridge",
+  "version": "1.0.0",
+  "description": "Connect a selected tab to AI Bridge to operate its form controls.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxry9Ut8I7e2g3D2P9pHOen6jdefAOfELJkgZFJoFcMR2+tKdzz/9c/xuQITWkDomjLE14WNdRZyZ7qoIoR4WifY8ndJLbuUHzcabyxUrCRTHSGxRGF35dspulB5YJ7jdAhFqW4GWtgUXfMIXBThcbBlwqZSzAh2lLR78ab1uBsib+GYWsPbIxGtzqnJtCGuPliO9Hm0tV1rtqlDByUQIikQaj0Ccv1lXNtppoMY+XJBCBi9Zvr5spvoKQHtPcC1u7PDm4gBnQHGEaHBFw4rcaBcKjOJRkg/l0oQFzEuSIcmbB7CrGADq+G6ovGLwW3EGXYQcpeTehGUv9qnwO6BzKQIDAQAB",
+  "minimum_chrome_version": "106",
+  "permissions": ["activeTab", "scripting", "nativeMessaging"],
+  "background": { "service_worker": "worker.js" },
+  "action": { "default_title": "AI Bridge", "default_popup": "popup.html" }
+}

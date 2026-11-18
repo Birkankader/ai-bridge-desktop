@@ -1,0 +1,7 @@
+{
+  "name": "com.birkankader.ai_bridge_tab",
+  "description": "AI Bridge connected tab",
+  "path": "..\\ai-bridge-agent-tools.exe",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://jlmmijfadfhkjdigjofnikmabhpclnmf/"]
+}

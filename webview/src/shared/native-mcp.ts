@@ -87,6 +87,8 @@ export interface NativeMcpPermissionPreview {
 }
 
 export interface NativeMcpToolIdentity {
+  /** Timings of a dispatched computer-use call, including approval in the preparation time. */
+  beforeDispatchMs?: number; roundTripMs?: number;
   serverId: string; serverName: string; originalToolName: string; configRevision: string; catalogueRevision?: string;
 }
 

@@ -1328,6 +1328,20 @@ impl Sandbox {
         env: &Env,
         cwd: Option<&Path>,
     ) -> io::Result<SandboxedChild> {
+        self.launch_on_desktop(program, args, verbatim_last_arg, env, cwd, None)
+    }
+
+    /// Set the child's desktop at creation, before any application window can open.
+    pub fn launch_on_desktop(
+        &self,
+        program: &OsStr,
+        args: &[String],
+        verbatim_last_arg: bool,
+        env: &Env,
+        cwd: Option<&Path>,
+        desktop: Option<&OsStr>,
+    ) -> io::Result<SandboxedChild> {
+        let mut desktop = desktop.map(wide);
         let mut command_line = command_line(program, args, verbatim_last_arg);
         checked_command_line(&command_line).map_err(io::Error::other)?;
         // As `spawn::start` does for every other process: `cmd.exe` must not find a program by
@@ -1433,6 +1447,9 @@ impl Sandbox {
             let mut startup: STARTUPINFOEXW = std::mem::zeroed();
             startup.StartupInfo.cb = std::mem::size_of::<STARTUPINFOEXW>() as u32;
             startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+            startup.StartupInfo.lpDesktop = desktop
+                .as_mut()
+                .map_or(std::ptr::null_mut(), |s| s.as_mut_ptr());
             startup.StartupInfo.hStdInput = inherited[0];
             startup.StartupInfo.hStdOutput = inherited[1];
             startup.StartupInfo.hStdError = inherited[2];

@@ -691,6 +691,15 @@
     "projectOverrideLabel": "P",
     "openDocs": "Belgeleri aç"
   },
+  "browserBridge": {
+    "label": "Tarayıcı köprüsü",
+    "description": "Tarayıcını seç. AI Bridge uzantılar sayfasını açar ve kurulum klasörünün yolunu kopyalar.",
+    "chrome": "Chrome’da kur",
+    "edge": "Edge’de kur",
+    "noBrowser": "Bu bilgisayarda Chrome veya Edge bulunamadı.",
+    "copied": "Klasör yolu kopyalandı. Geliştirici modunu aç, “Paketlenmemiş öğe yükle”yi seç ve yolu yapıştır.",
+    "usePath": "Geliştirici modunu aç, “Paketlenmemiş öğe yükle”yi seç ve bu klasör yolunu kullan."
+  },
   "aibCommand": {
     "label": "aib komutu",
     "description": "Yerleşik ajanı terminalden claude -p gibi kullanın: aib -p \"başarısız testi düzelt\".",

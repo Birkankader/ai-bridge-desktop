@@ -255,6 +255,7 @@ impl NativeRuntime {
         args: &Value,
         step: Option<&ScriptStep>,
     ) -> Result<(), String> {
+        let started = std::time::Instant::now();
         let route = clients
             .snapshot
             .routes
@@ -526,6 +527,7 @@ impl NativeRuntime {
             rejected("The turn was stopped while the journal waited for the disk; this call was not sent.")?;
             return Err("Cancelled".into());
         }
+        let sent = std::time::Instant::now();
         let dispatched = self
             .dispatch(
                 clients,
@@ -541,6 +543,11 @@ impl NativeRuntime {
                 &mut |event| emit(event),
             )
             .await?;
+        let mut metadata = metadata.clone();
+        if computer_use {
+            metadata["beforeDispatchMs"] = json!(sent.duration_since(started).as_millis());
+            metadata["roundTripMs"] = json!(sent.elapsed().as_millis());
+        }
         let result = match dispatched {
             Dispatched::Answered(raw) => Ok(raw),
             Dispatched::NotStarted => {

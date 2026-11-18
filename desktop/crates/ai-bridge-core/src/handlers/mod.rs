@@ -817,6 +817,14 @@ pub fn register_all(router: &mut Router) {
             remote::delete_remote_device,
         )
         // the `aib` command: the built-in agent from a console, put on PATH from Settings
+        .register(
+            MessageType::GET_BROWSER_BRIDGE_SETUP,
+            host_actions::get_browser_bridge_setup,
+        )
+        .register(
+            MessageType::OPEN_BROWSER_BRIDGE_SETUP,
+            host_actions::open_browser_bridge_setup,
+        )
         .register(MessageType::GET_AIB_COMMAND, aib_command::get_aib_command)
         .register(
             MessageType::INSTALL_AIB_COMMAND,

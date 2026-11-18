@@ -342,9 +342,10 @@ const WINDOW_TREE_GRACE_MS: u64 = 4_000;
 
 /// Runs a window tree read on a thread of its own and stops waiting at the limit. The thread is left to
 /// finish when the call it is stuck in returns: a blocking task of the runtime could hold up its shutdown.
-async fn within<F>(limit: Duration, read: F) -> DriverResult<Value>
+async fn within<F, T>(limit: Duration, read: F) -> DriverResult<T>
 where
-    F: FnOnce() -> DriverResult<Value> + Send + 'static,
+    F: FnOnce() -> DriverResult<T> + Send + 'static,
+    T: Send + 'static,
 {
     let (sender, answer) = tokio::sync::oneshot::channel();
     std::thread::spawn(move || {
@@ -368,6 +369,29 @@ impl Driver for WindowsDriver {
 
     fn has_window_tree(&self) -> bool {
         true
+    }
+
+    async fn list_controls(&self) -> DriverResult<super::controls::Snapshot> {
+        within(Duration::from_secs(4), super::win_tree::list_controls).await
+    }
+
+    async fn control_step(
+        &self,
+        window: &super::controls::Window,
+        target: &super::controls::Target,
+        action: &super::controls::Action,
+    ) -> DriverResult<()> {
+        let (window, target, action) = (window.clone(), target.clone(), action.clone());
+        if let Some(test) = window.test.clone() {
+            return test
+                .on_desktop(move |_| super::win_tree::control_step(&window, &target, &action))
+                .await;
+        }
+        tokio::task::spawn_blocking(move || {
+            super::win_tree::control_step(&window, &target, &action)
+        })
+        .await
+        .map_err(|err| err.to_string())?
     }
 
     fn show_agent_in_control(&self) {
@@ -480,7 +504,10 @@ mod tests {
     async fn a_window_tree_read_within_the_limit_answers() {
         let answer = within(Duration::from_secs(30), || Ok(Value::Bool(true))).await;
         assert_eq!(answer, Ok(Value::Bool(true)));
-        let refused = within(Duration::from_secs(30), || Err("no".to_string())).await;
+        let refused = within(Duration::from_secs(30), || {
+            Err::<Value, _>("no".to_string())
+        })
+        .await;
         assert_eq!(refused, Err("no".to_string()));
     }
 

@@ -41,6 +41,7 @@ import { FileCheckpointingRow } from './Chat/FileCheckpointingRow';
 import { RespectGitignoreRow } from './Chat/RespectGitignoreRow';
 import { FileSuggestionRow } from './Chat/FileSuggestionRow';
 import { ComputerUseRow } from './Chat/ComputerUseRow';
+import { BrowserBridgeSetupRow } from './Chat/BrowserBridgeSetupRow';
 import { CommandSandboxRow } from './Chat/CommandSandboxRow';
 import { ComputerUseFullControlRow } from './Chat/ComputerUseFullControlRow';
 import { GenerateChatTitlesRow } from './Chat/GenerateChatTitlesRow';
@@ -317,6 +318,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'computer-use', category: 'permissions', kind: 'row', component: ComputerUseRow, scoped: true,
     group: 'groups.agentTools', label: 'general.computerUse.label', description: 'general.computerUse.description',
     keywords: 'computer use bilgisayar ekran screen' },
+  { id: 'browser-bridge', category: 'permissions', kind: 'row', component: BrowserBridgeSetupRow,
+    group: 'groups.agentTools', label: 'browserBridge.label', description: 'browserBridge.description',
+    keywords: 'chrome edge extension browser bridge sekme tarayıcı uzantı kurulum' },
   { id: 'computer-use-full-control', category: 'permissions', kind: 'row', component: ComputerUseFullControlRow,
     group: 'groups.agentTools', label: 'general.computerUseFullControl.label', description: 'general.computerUseFullControl.description',
     keywords: 'computer use bilgisayar onay approve approval izin permission tam kontrol full control computerUseFullControl' },

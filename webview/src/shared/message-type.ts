@@ -1271,6 +1271,11 @@ export enum MessageType {
    * device, like the two below.
    */
   GET_AIB_COMMAND = 'GET_AIB_COMMAND',
+
+  /** inbound webview→host. Get the bundled browser extension folder and available browsers on this computer. */
+  GET_BROWSER_BRIDGE_SETUP = 'GET_BROWSER_BRIDGE_SETUP',
+  /** inbound webview→host. Prepare the native bridge and open Chrome or Edge's extension manager. */
+  OPEN_BROWSER_BRIDGE_SETUP = 'OPEN_BROWSER_BRIDGE_SETUP',
   /**
    * inbound webview→backend. Put `aib` where a terminal opened from now on finds it: the install
    * folder's `bin` on the user's own PATH (Windows), the link `~/.local/bin/aib` (elsewhere). ACK is the

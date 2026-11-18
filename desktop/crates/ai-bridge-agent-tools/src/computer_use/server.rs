@@ -221,6 +221,15 @@ pub struct ComputerUse {
     text_screenshots: bool,
     describe: Arc<dyn DescribeImages>,
     last_input: Mutex<Option<Instant>>,
+    // A sequence owns this helper until its last checked step.
+    controls: tokio::sync::Mutex<ControlState>,
+}
+
+#[derive(Default)]
+struct ControlState {
+    snapshot: Option<(String, super::controls::Snapshot)>,
+    #[cfg(windows)]
+    test: Option<Arc<super::app_test::AppTest>>,
 }
 
 impl ComputerUse {
@@ -232,6 +241,7 @@ impl ComputerUse {
             text_screenshots,
             describe: Arc::new(SystemDescribe),
             last_input: Mutex::new(None),
+            controls: Default::default(),
         }
     }
 
@@ -308,13 +318,88 @@ impl ComputerUse {
 
     /// Runs one tool; `Err` is the message the model reads.
     pub async fn run(&self, name: &str, args: &Args) -> Result<Vec<Value>, String> {
-        if matches!(name, "screenshot" | "window_layout") {
+        self.dispatch(name, args, false).await
+    }
+
+    async fn dispatch(
+        &self,
+        name: &str,
+        args: &Args,
+        show_frame: bool,
+    ) -> Result<Vec<Value>, String> {
+        let mut current = self.controls.lock().await;
+        #[cfg(windows)]
+        let show_frame = {
+            if matches!(name, "prepare_app_test" | "finish_app_test") {
+                if !args.is_empty() {
+                    return Err(format!("{name} takes no arguments"));
+                }
+                current.snapshot = None;
+                if name == "finish_app_test" {
+                    if let Some(test) = &current.test {
+                        let test = test.clone();
+                        tokio::task::spawn_blocking(move || test.stop())
+                            .await
+                            .map_err(|e| e.to_string())??;
+                    }
+                    current.test = None;
+                    return Ok(text("App test finished."));
+                }
+                if current.test.is_none() {
+                    current.test = Some(super::app_test::AppTest::create()?);
+                }
+                return Ok(text(
+                    current.test.as_ref().unwrap().instructions()?.to_string(),
+                ));
+            }
+            if current.test.is_some() && !super::app_test::allows(name) {
+                return Err("Only test window controls are available during an app test. Use list_controls and run_control_sequence.".into());
+            }
+            show_frame && current.test.is_none()
+        };
+        if show_frame {
+            self.driver.show_agent_in_control();
+        }
+        let result = self.run_step(&mut current, name, args).await;
+        if show_frame {
+            self.driver.show_agent_in_control();
+        }
+        result
+    }
+
+    async fn run_step(
+        &self,
+        current: &mut ControlState,
+        name: &str,
+        args: &Args,
+    ) -> Result<Vec<Value>, String> {
+        if matches!(name, "screenshot" | "window_layout" | "list_controls") {
             self.screen_settled().await;
         }
-        let result = self.act(name, args).await;
+        let result = match name {
+            "list_controls" => {
+                current.snapshot = None;
+                let snapshot = self.list_controls(current, args).await?;
+                let id = uuid::Uuid::new_v4().simple().to_string();
+                let view = snapshot.describe(&id);
+                current.snapshot = Some((id, snapshot));
+                Ok(text(view))
+            }
+            "run_control_sequence" => {
+                let sequence = super::controls::Sequence::parse(args)?;
+                let (_, snapshot) = current
+                    .snapshot
+                    .as_ref()
+                    .filter(|(id, _)| *id == sequence.snapshot)
+                    .ok_or("Stale control snapshot. Call list_controls again.")?;
+                sequence.run(self.driver.as_ref(), snapshot).await.map(text)
+            }
+            _ => self.act(name, args).await,
+        };
         if matches!(
             name,
-            "mouse_move"
+            "run_control_sequence"
+                | "mouse_move"
                 | "left_click"
                 | "right_click"
                 | "middle_click"
@@ -330,8 +415,40 @@ impl ComputerUse {
         result
     }
 
+    async fn list_controls(
+        &self,
+        _state: &ControlState,
+        args: &Args,
+    ) -> Result<super::controls::Snapshot, String> {
+        #[cfg(windows)]
+        if let Some(test) = &_state.test {
+            #[derive(serde::Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Selection {
+                window: Option<String>,
+            }
+            let selection: Selection =
+                serde_json::from_value(Value::Object(args.clone())).map_err(|e| e.to_string())?;
+            return tokio::time::timeout(
+                Duration::from_secs(5),
+                test.on_desktop(move |test| {
+                    super::win_tree::list_test_controls(test, selection.window.as_deref())
+                }),
+            )
+            .await
+            .map_err(|_| "The test window did not answer in time".to_string())?;
+        }
+        if !args.is_empty() {
+            return Err("A window can only be selected during an app test.".into());
+        }
+        self.driver.list_controls().await
+    }
+
     async fn act(&self, name: &str, args: &Args) -> Result<Vec<Value>, String> {
         match name {
+            "list_tab_controls" | "fill_tab_control" | "click_tab_control" if cfg!(windows) => {
+                crate::browser_tab::call(name, args).await.map(text)
+            }
             "screenshot" => {
                 if self.text_screenshots {
                     // UI text in a screen scaled down to 1280 px is too small to read, so the
@@ -495,6 +612,18 @@ impl ToolServer for ComputerUse {
 
     fn tools(&self) -> Vec<Value> {
         let mut listed = tools();
+        if self.driver.has_window_tree() {
+            listed.extend(super::controls::tools());
+        }
+        if cfg!(windows) {
+            listed.extend(crate::browser_tab::tools());
+            for (name, description) in [
+                ("prepare_app_test", "Prepare a private Windows desktop and empty profiles for testing while the user works. Follow the returned launcher instructions to isolate the app's data and instance. If isolation is unsupported, stop. Use only test window controls."),
+                ("finish_app_test", "Close the test processes, remove their temporary profiles and release the separate Windows desktop. Call after success or failure."),
+            ] {
+                listed.push(json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":{},"additionalProperties":false}}));
+            }
+        }
         if self.text_screenshots {
             for tool in &mut listed {
                 if tool["name"] == "screenshot" {
@@ -506,11 +635,7 @@ impl ToolServer for ComputerUse {
     }
 
     async fn call(&self, name: &str, arguments: Map<String, Value>) -> Result<Vec<Value>, String> {
-        // Before, because a step can be long, and after, because the time to the next one starts here.
-        self.driver.show_agent_in_control();
-        let result = self.run(name, &arguments).await;
-        self.driver.show_agent_in_control();
-        result
+        self.dispatch(name, &arguments, true).await
     }
 }
 
@@ -574,6 +699,42 @@ pub(crate) mod fake {
         }
         fn has_window_tree(&self) -> bool {
             self.tree.is_some()
+        }
+        async fn list_controls(&self) -> DriverResult<crate::computer_use::controls::Snapshot> {
+            use crate::computer_use::controls::{Snapshot, Target, Window};
+            Ok(Snapshot {
+                window: Window {
+                    #[cfg(windows)]
+                    test: None,
+                    handle: 1,
+                    pid: 42,
+                    title: "Fixture".into(),
+                },
+                targets: (1..=2)
+                    .map(|id| Target {
+                        runtime_id: vec![id],
+                        name: "Item".into(),
+                        automation_id: id.to_string(),
+                        role: 1,
+                        kind: "Edit".into(),
+                        enabled: true,
+                    })
+                    .collect(),
+                partial: false,
+            })
+        }
+        async fn control_step(
+            &self,
+            _: &crate::computer_use::controls::Window,
+            target: &crate::computer_use::controls::Target,
+            _: &crate::computer_use::controls::Action,
+        ) -> DriverResult<()> {
+            self.push(format!("target {}", target.automation_id));
+            if target.automation_id == "2" {
+                Err("Foreground window changed".into())
+            } else {
+                Ok(())
+            }
         }
         async fn window_tree(&self, query: &WindowQuery) -> DriverResult<Value> {
             self.queries.lock().unwrap().push(query.clone());
@@ -914,25 +1075,32 @@ mod tests {
             .iter()
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect();
-        assert_eq!(
-            names,
-            [
-                "screenshot",
-                "cursor_position",
-                "mouse_move",
-                "left_click",
-                "right_click",
-                "middle_click",
-                "double_click",
-                "triple_click",
-                "left_click_drag",
-                "scroll",
-                "type",
-                "key",
-                "window_layout",
-                "wait"
-            ]
-        );
+        let mut expected = vec![
+            "screenshot",
+            "cursor_position",
+            "mouse_move",
+            "left_click",
+            "right_click",
+            "middle_click",
+            "double_click",
+            "triple_click",
+            "left_click_drag",
+            "scroll",
+            "type",
+            "key",
+            "window_layout",
+            "wait",
+        ];
+        if cfg!(windows) {
+            expected.extend([
+                "list_tab_controls",
+                "fill_tab_control",
+                "click_tab_control",
+                "prepare_app_test",
+                "finish_app_test",
+            ]);
+        }
+        assert_eq!(names, expected);
         for name in ["screenshot", "cursor_position"] {
             cu.run(name, &Args::new()).await.unwrap();
         }
@@ -994,6 +1162,47 @@ mod tests {
         assert!(window_query(&args(json!({ "window": { "a": 1 } })))
             .unwrap_err()
             .contains("title"));
+    }
+
+    #[tokio::test]
+    async fn control_sequences_validate_all_steps_and_stop_at_changed_targets() {
+        let driver = FakeDriver::with_tree(dialog_tree());
+        let tools = ComputerUse::new(driver.clone(), false);
+        let observe = || async {
+            let result = tools.run("list_controls", &Args::new()).await.unwrap();
+            serde_json::from_str::<Value>(&first_text(&result)).unwrap()["snapshot"].clone()
+        };
+        let stale = observe().await;
+        let id = observe().await;
+        let invoke = json!({"action":"invoke","target":1});
+        for request in [
+            json!({"snapshot":stale,"steps":[invoke]}),
+            json!({"snapshot":id,"steps":[invoke,{"action":"invoke","target":3}]}),
+            json!({"snapshot":id,"steps":[invoke,{"action":"set_value","target":1}]}),
+            json!({"snapshot":id,"steps":[invoke,{"action":"invoke","target":1,"value":"unexpected"}]}),
+            json!({"snapshot":id,"steps":vec![invoke.clone();9]}),
+        ] {
+            assert!(tools
+                .run("run_control_sequence", &args(request))
+                .await
+                .is_err());
+        }
+        assert!(driver.log().is_empty());
+        let request = json!({"snapshot":id,"steps":[invoke,{"action":"invoke","target":2},invoke]});
+        let error = tools
+            .run("run_control_sequence", &args(request))
+            .await
+            .unwrap_err();
+        assert!(error.contains("1 earlier steps completed"), "{error}");
+        assert_eq!(driver.log(), ["target 1", "target 2"]);
+        let request = json!({"snapshot":id,"steps":[invoke,invoke]});
+        let result = tools
+            .run("run_control_sequence", &args(request))
+            .await
+            .unwrap();
+        let result: Value = serde_json::from_str(&first_text(&result)).unwrap();
+        assert_eq!(result["completed"], 2);
+        assert_eq!(result["stepMs"].as_array().unwrap().len(), 2);
     }
 
     fn dialog_tree() -> Value {

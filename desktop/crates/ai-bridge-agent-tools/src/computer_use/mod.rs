@@ -7,6 +7,9 @@
 //! * `win_frame` - Windows: the frame around the screens while the agent has the computer.
 //! * [`posix_driver`] - macOS and Linux: the external commands of the Node code.
 
+#[cfg(windows)]
+pub mod app_test;
+pub mod controls;
 pub mod driver;
 pub mod posix_driver;
 pub mod server;

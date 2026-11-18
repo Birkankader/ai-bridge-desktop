@@ -18,6 +18,7 @@
 //! (single-threaded, suspended) new process.
 
 use std::io;
+use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::{AsRawHandle, BorrowedHandle};
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, HANDLE, INVALID_HANDLE_VALUE};
@@ -50,12 +51,37 @@ unsafe impl Sync for Job {}
 impl Job {
     /// Create the job, or the OS error when the job API is unavailable.
     pub fn create_kill_on_close() -> io::Result<Job> {
+        Self::create(None)
+    }
+
+    /// A fresh named job lets a separately approved launcher join the test it belongs to.
+    pub fn create_named_kill_on_close(name: &str) -> io::Result<Job> {
+        let name: Vec<_> = std::ffi::OsStr::new(name)
+            .encode_wide()
+            .chain(Some(0))
+            .collect();
+        Self::create(Some(&name))
+    }
+
+    fn create(name: Option<&[u16]>) -> io::Result<Job> {
         // SAFETY: plain kernel32 calls; `info` is a zeroed, correctly sized struct that outlives
         // the call, and the handle is closed on the failure path.
         unsafe {
-            let handle = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            let handle = CreateJobObjectW(
+                std::ptr::null(),
+                name.map_or(std::ptr::null(), |s| s.as_ptr()),
+            );
             if handle.is_null() {
                 return Err(io::Error::last_os_error());
+            }
+            if name.is_some()
+                && GetLastError() == windows_sys::Win32::Foundation::ERROR_ALREADY_EXISTS
+            {
+                CloseHandle(handle);
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    "Test job already exists",
+                ));
             }
             let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
             info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
@@ -82,6 +108,18 @@ impl Job {
             return Err(io::Error::last_os_error());
         }
         Ok(())
+    }
+
+    pub fn contains(&self, process: BorrowedHandle<'_>) -> bool {
+        let mut member = 0;
+        unsafe {
+            windows_sys::Win32::System::JobObjects::IsProcessInJob(
+                process.as_raw_handle() as HANDLE,
+                self.handle,
+                &mut member,
+            ) != 0
+                && member != 0
+        }
     }
 
     /// End every process in the job now.

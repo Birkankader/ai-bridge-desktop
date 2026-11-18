@@ -20,13 +20,15 @@ export type EngineEvent =
   | { type: 'tool_output_delta'; toolCallId: string; stream: 'stdout' | 'stderr'; text: string; skippedBytes?: number }
   | { type: 'tool_result'; toolCallId: string; name: string; content: unknown; isError: boolean; outcome?: 'completed' | 'error' | 'not_started' | 'unknown' | 'terminated'; mcp?: import('./native-mcp').NativeMcpToolIdentity }
   | { type: 'mcp_response'; serverId: string; configRevision: string; catalogueRevision?: string; toolCallId?: string; method: string; raw: unknown }
-  | { type: 'mcp_script_call'; toolCallId: string; name: string; content: unknown; isError: boolean; outcome: string; mcp: unknown }
+  | { type: 'mcp_script_call'; toolCallId: string; name: string; content: unknown; isError: boolean; outcome: string; mcp?: import('./native-mcp').NativeMcpToolIdentity }
   | { type: 'mcp_uncertain'; toolCallId: string; serverId: string; serverName: string; originalToolName: string; configRevision: string; message: string }
   | { type: 'mcp_server_skipped'; serverId: string; serverName: string; message: string }
   | { type: 'mcp_reconnected'; serverId: string; serverName: string }
   | { type: 'toolset_snapshot'; toolsetId: string; definitions: unknown[]; mcp: import('./native-mcp').NativeMcpToolRoute[] }
   | { type: 'usage'; usage: unknown; requestId?: string; purpose?: 'chat' | 'compaction' | 'sampling' }
   | { type: 'provider_frame'; requestId?: string; purpose?: 'chat' | 'compaction' | 'sampling' }
+  /** Elapsed time of one native chat request while computer use was available. */
+  | { type: 'computer_use_timing'; requestId: string | null; modelMs: number; firstFrameMs: number | null; ok: boolean }
   | { type: 'provider_request'; requestId: string; purpose: 'chat' | 'compaction' | 'sampling'; protocol?: NativeProviderProtocol; model: string; messageCount: number; contextJsonBytes: number; toolsetId?: string }
   /** `cause` says why a connection failed, when the core could tell: `dns`, `refused`, `timeout`, `certificate`, `tls`, `closed` or `unreachable`. */
   | { type: 'provider_retry'; requestId: string; purpose: string; attempt: number; delaySeconds: number; status: number | null; reason: 'http' | 'connection'; cause?: string | null }

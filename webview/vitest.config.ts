@@ -4,6 +4,7 @@ import { resolve } from 'path';
 
 export default defineConfig({
   plugins: [react()],
+  server: { fs: { allow: [__dirname, resolve(__dirname, '../desktop/src-tauri/browser-bridge')] } },
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src'),

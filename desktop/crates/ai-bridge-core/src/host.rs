@@ -22,6 +22,20 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+/// Browsers for which the Windows desktop ships a tab bridge.
+#[derive(Debug, Copy, Clone, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BridgeBrowser {
+    Chrome,
+    Edge,
+}
+
+#[derive(Debug, Default)]
+pub struct BrowserBridgeSetup {
+    pub folder: Option<PathBuf>,
+    pub browsers: Vec<BridgeBrowser>,
+}
+
 /// Why a host operation did not happen.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum HostError {
@@ -502,6 +516,18 @@ pub trait Host: Send + Sync {
     /// still points at this app. Nothing else is touched.
     async fn uninstall_aib_command(&self) -> HostResult<AibCommand> {
         Err(HostError::Rejected(NO_AIB_COMMAND.into()))
+    }
+
+    /// The installed extension folder and browsers that can load it. Empty on hosts without the bundle.
+    async fn browser_bridge_setup(&self) -> HostResult<BrowserBridgeSetup> {
+        Ok(BrowserBridgeSetup::default())
+    }
+
+    /// Prepare the native host and open the chosen browser's extension manager.
+    async fn open_browser_bridge_setup(&self, _browser: BridgeBrowser) -> HostResult<()> {
+        Err(HostError::Rejected(
+            "Browser bridge setup requires an installed Windows build.".into(),
+        ))
     }
 
     /// Genuine no-op on desktop: there are no editor buffers to reload.

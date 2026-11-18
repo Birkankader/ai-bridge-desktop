@@ -74,6 +74,7 @@ pub mod posix;
 pub mod win_job;
 pub mod windows_processes;
 
+pub use crate::native::sandbox::plain_canonical;
 pub use child::{
     CliChild, CliStdin, CliStdout, ExitInfo, LiveChildren, SpawnError, SpawnSpec, StdinError,
     StdoutLimits,

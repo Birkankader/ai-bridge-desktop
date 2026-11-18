@@ -7,6 +7,10 @@
 //!     A stdio MCP server exposing screenshot / mouse / keyboard tools. --text-screenshots: for a model
 //!     that does not read images, screenshots come back as a text description.
 //!
+//! ai-bridge-agent-tools launch-test-app TEST_ID PROFILE_ROOT [MODE ...] ABSOLUTE_EXE [ARG ...]
+//!     Windows only. The agent's command tool launches the test executable on the desktop
+//!     returned by prepare_app_test, with the command's existing permissions.
+//!
 //! ai-bridge-agent-tools web-mcp [--text-screenshots]
 //!     A stdio MCP server with web page and shader tools in a headless Chrome or Edge.
 //!
@@ -122,6 +126,23 @@ async fn main() {
     };
     let text_screenshots = rest.iter().any(|arg| arg == "--text-screenshots");
     let code = match tool.as_str() {
+        #[cfg(windows)]
+        "launch-test-app" => match ai_bridge_agent_tools::computer_use::app_test::launch(rest) {
+            Ok(code) => code,
+            Err(error) => {
+                eprintln!("{error}");
+                1
+            }
+        },
+        ai_bridge_agent_tools::browser_tab::ORIGIN => {
+            match ai_bridge_agent_tools::browser_tab::run_host().await {
+                Ok(()) => 0,
+                Err(error) => {
+                    eprintln!("[browser-tab] {error}");
+                    1
+                }
+            }
+        }
         "acp-bridge" => ai_bridge_agent_tools::acp::run(rest).await,
         "computer-use-mcp" => run_computer_use(text_screenshots).await,
         "web-mcp" => run_web(text_screenshots).await,

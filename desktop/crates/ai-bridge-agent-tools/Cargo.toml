@@ -40,7 +40,7 @@ tokio = { workspace = true, features = ["io-std", "net", "signal"] }
 tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect"] }
 # `pathToFileURL` of the Node code.
 url = "2"
-uuid.workspace = true
+uuid = { workspace = true, features = ["serde"] }
 # The core logs through `tracing` (the agent's stderr, a line that is not JSON); the ACP bridge prints
 # those on its own stderr, where the app reads diagnostics (src/acp).
 tracing.workspace = true
@@ -51,6 +51,7 @@ tracing-subscriber.workspace = true
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
+tempfile.workspace = true
 # user32/gdi32 for the input and the capture (a long-lived PowerShell with Add-Type in the Node code),
 # UI Automation for the window tree. The 0.61 already in Cargo.lock through Tauri's dependencies.
 windows = { version = "0.61", features = [
@@ -63,6 +64,11 @@ windows = { version = "0.61", features = [
     "Win32_System_Console",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_LibraryLoader",
+    "Win32_System_JobObjects",
+    "Win32_System_Registry",
+    "Win32_System_StationsAndDesktops",
+    "Win32_System_SystemServices",
+    "Win32_System_Ole",
     "Win32_System_Threading",
     "Win32_System_Variant",
     "Win32_UI_Accessibility",

@@ -3094,6 +3094,9 @@ impl NativeRuntime {
             let usage_seen_request = usage_seen.clone();
             let attempted = loop {
                 streamed.store(false, Ordering::SeqCst);
+                let started = std::time::Instant::now();
+                let mut first_frame = None;
+                let mut request_id = Value::Null;
                 let request = provider::stream_chat(
                     profile,
                     &turn.session_id,
@@ -3101,7 +3104,10 @@ impl NativeRuntime {
                     clients.snapshot.definitions.clone(),
                     Arc::clone(&run.cancel),
                     |mut event, raw| {
-                        if event["type"] == "provider_request" {event["toolsetId"]=json!(clients.snapshot.id);event["viewThroughSeq"]=json!(view_through_seq);}
+                        if computer_use && event["type"] == "provider_frame" && first_frame.is_none() {
+                            first_frame = Some(started.elapsed().as_millis());
+                        }
+                        if event["type"] == "provider_request" {request_id = event["requestId"].clone();event["toolsetId"]=json!(clients.snapshot.id);event["viewThroughSeq"]=json!(view_through_seq);}
                         if event["type"] == "usage" {
                             *lock(&usage_seen_request) = event["usage"].clone();
                         }
@@ -3117,6 +3123,9 @@ impl NativeRuntime {
                 // An MCP server that changes meanwhile is closed at the next step; the request is not
                 // the server's, so it is not cut off for it.
                 let attempted=tokio::select!{r=request=>r,_=run.given_way()=>return Ok(())};
+                if computer_use {
+                    emit(json!({"type":"computer_use_timing","requestId":request_id,"modelMs":started.elapsed().as_millis(),"firstFrameMs":first_frame,"ok":attempted.is_ok()}),None)?;
+                }
                 let Err(error) = &attempted else {
                     recovery.completed();
                     break attempted;

@@ -20,6 +20,7 @@
 //! from the plugin to the app sees the same tools.
 
 pub mod acp;
+pub mod browser_tab;
 pub mod computer_use;
 pub mod headless;
 pub mod jsfmt;

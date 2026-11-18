@@ -56,6 +56,19 @@ pub trait Driver: Send + Sync {
         false
     }
 
+    async fn list_controls(&self) -> DriverResult<super::controls::Snapshot> {
+        Err("Control targeting requires Windows UI Automation.".into())
+    }
+
+    async fn control_step(
+        &self,
+        _window: &super::controls::Window,
+        _target: &super::controls::Target,
+        _action: &super::controls::Action,
+    ) -> DriverResult<()> {
+        Err("Control targeting requires Windows UI Automation.".into())
+    }
+
     /// A step of the agent: the user should see that it has the computer. Only Windows draws this so far.
     fn show_agent_in_control(&self) {}
 

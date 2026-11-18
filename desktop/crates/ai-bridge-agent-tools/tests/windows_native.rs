@@ -2,9 +2,8 @@
 //! through UI Automation, and Swing through the Java Access Bridge when a JDK is on PATH. Each has a Cancel
 //! button set 4 px lower than OK.
 //!
-//! ALL OF THESE ARE `#[ignore]`: they open windows on the real desktop (without taking the focus) and read
-//! their controls. They send no input and capture no screen, and they read only the windows opened here,
-//! found by title; the window in front (the user's) is never read. Run on purpose with
+//! These opt-in tests open disposable windows. Layout tests find them by title without taking focus.
+//! The control-sequence test activates its own form and checks its PID before listing controls. Run with
 //! `bash ./scripts/build.sh desktop-test native_ -- --ignored`.
 #![cfg(windows)]
 
@@ -18,6 +17,10 @@ use ai_bridge_agent_tools::computer_use::driver::{Driver, WindowQuery};
 use ai_bridge_agent_tools::computer_use::win_driver::WindowsDriver;
 use ai_bridge_agent_tools::computer_use::window_layout::parse_window_tree;
 use ai_bridge_agent_tools::computer_use::ComputerUse;
+use ai_bridge_core::{
+    cli::{Env, LiveChildren},
+    mcp::client::{McpClient, StdioTransport},
+};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 
@@ -204,6 +207,382 @@ async fn native_reads_a_wpf_window_its_check_box_state_and_the_same_slip() {
         ),
         "{text}"
     );
+}
+
+/// Targets only the form owned by this test. No keyboard or mouse input.
+#[tokio::test]
+#[ignore = "briefly activates a disposable WinForms window"]
+async fn native_control_sequence_sets_checks_and_invokes_on_its_own_form() {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    let title = format!("AI Bridge controls {}", tag());
+    let script = winforms(&title)
+        .replace(
+            "$f = New-Object QuietForm",
+            "$f = New-Object Windows.Forms.Form",
+        )
+        .replace(
+            "[Windows.Forms.Application]::Run($f)",
+            r#"
+$ok.Add_Click({ $box.Text = 'invoked' })
+$f.ShowInTaskbar = $true
+$f.Add_Shown({ (New-Object -ComObject WScript.Shell).AppActivate($f.Text) | Out-Null; $f.Activate() })
+[Windows.Forms.Application]::Run($f)"#,
+        );
+    let mut child = powershell(&script);
+    let tools = ComputerUse::new(Arc::new(WindowsDriver::new().unwrap()), false);
+    let until = Instant::now() + Duration::from_secs(30);
+    let list = loop {
+        let mut pid = 0;
+        unsafe {
+            GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid));
+        }
+        if pid == child.0.id() {
+            let result = tools.run("list_controls", &Map::new()).await.unwrap();
+            let list: Value = serde_json::from_str(result[0]["text"].as_str().unwrap()).unwrap();
+            if list["window"] == title
+                && list["controls"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|t| t["automationId"] == "nameBox")
+            {
+                break list;
+            }
+        }
+        assert!(
+            child.0.try_wait().unwrap().is_none(),
+            "Fixture exited early"
+        );
+        assert!(
+            Instant::now() < until,
+            "Fixture PID {} did not expose its foreground controls (foreground PID {pid})",
+            child.0.id()
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    let target = |id: &str| {
+        list["controls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["automationId"] == id)
+            .unwrap()["target"]
+            .clone()
+    };
+    let field = target("nameBox");
+    let steps = json!({"snapshot":list["snapshot"],"steps":[
+        {"action":"set_value","target":field,"value":"fixture"},
+        {"action":"verify_value","target":field,"value":"fixture"},
+        {"action":"invoke","target":target("okButton")}
+    ]});
+    tools
+        .run("run_control_sequence", steps.as_object().unwrap())
+        .await
+        .unwrap();
+    let verify = json!({"snapshot":list["snapshot"],"steps":[{"action":"verify_value","target":field,"value":"invoked"}]});
+    // Invoke may return before WinForms handles the click.
+    let until = Instant::now() + Duration::from_secs(3);
+    loop {
+        let result = tools
+            .run("run_control_sequence", verify.as_object().unwrap())
+            .await;
+        if result.is_ok() {
+            break;
+        }
+        assert!(Instant::now() < until, "{result:?}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+async fn call(tools: &mut McpClient, name: &str, args: &Value) -> Result<String, String> {
+    let reply = tools.call_tool(name, args).await.unwrap();
+    let result = &reply["result"];
+    let text = result["content"][0]["text"].as_str().unwrap().to_owned();
+    if result["isError"] == true {
+        Err(text)
+    } else {
+        Ok(text)
+    }
+}
+
+async fn computer_use_client() -> McpClient {
+    let transport = StdioTransport::new(
+        env!("CARGO_BIN_EXE_ai-bridge-agent-tools").into(),
+        vec!["computer-use-mcp".into()],
+        Env::from_process(),
+        None,
+        &LiveChildren::default(),
+    )
+    .native();
+    let mut tools = McpClient::new(Box::new(transport));
+    tools.connect().await.unwrap();
+    tools
+}
+
+#[tokio::test]
+#[ignore = "requires an interactive Windows session; opens its form on a separate desktop"]
+async fn native_app_test_fills_and_saves_on_its_own_desktop() {
+    use ai_bridge_core::cli::appcontainer::Sandbox;
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    let mut tools = computer_use_client().await;
+    let launch: Value = serde_json::from_str(
+        &call(&mut tools, "prepare_app_test", &json!({}))
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    let prefix = launch["arguments"].as_array().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let receipt = dir.path().join("saved.txt");
+    let title = format!("Private app test {}", tag());
+    let script = wpf(&title)
+        .replace("[void]([Windows.Markup.XamlReader]::Parse($xaml)).ShowDialog()", &format!(
+            "$f = [Windows.Markup.XamlReader]::Parse($xaml)\n\
+             $f.FindName('okButton').Add_Click({{ [void]$f.Activate(); [IO.File]::WriteAllText('{}', \"$PID|\" + $f.FindName('nameBox').Text) }})\n\
+             [void]$f.ShowDialog()", ai_bridge_core::powershell::single_quoted(&receipt.to_string_lossy())));
+    let diagnostic = dir.path().join("fixture-error.txt");
+    let script = format!("$ErrorActionPreference = 'Stop'\ntry {{\n{script}\n}} catch {{ [IO.File]::WriteAllText('{}', ($_ | Out-String)); exit 1 }}", ai_bridge_core::powershell::single_quoted(&diagnostic.to_string_lossy()));
+    let encoded = base64::Engine::encode(
+        &base64::engine::general_purpose::STANDARD,
+        script
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect::<Vec<_>>(),
+    );
+    let exe = std::env::var_os("SystemRoot").unwrap();
+    let shell = Path::new(&exe).join("System32/WindowsPowerShell/v1.0/powershell.exe");
+    // Exercise a launcher that exits as soon as its GUI child starts.
+    let spawn_form = format!("$p = New-Object Diagnostics.ProcessStartInfo; $p.FileName = Join-Path $PSHOME 'powershell.exe'; $p.Arguments = '-NoProfile -NonInteractive -STA -EncodedCommand {encoded}'; $p.UseShellExecute = $false; $p.CreateNoWindow = $true; [void][Diagnostics.Process]::Start($p)");
+    let mut arguments: Vec<_> = prefix
+        .iter()
+        .map(|v| v.as_str().unwrap().to_owned())
+        .collect();
+    arguments.extend([
+        "--stateless-fixture".into(),
+        shell.to_string_lossy().into_owned(),
+        "-NoProfile".into(),
+        "-NonInteractive".into(),
+        "-Command".into(),
+        spawn_form,
+    ]);
+    // Use the supervised Windows launch used by the native command tools.
+    let launcher = Sandbox::unconfined()
+        .launch(
+            launch["program"].as_str().unwrap().as_ref(),
+            &arguments,
+            false,
+            &Env::from_process(),
+            None,
+        )
+        .unwrap();
+    let until = Instant::now() + Duration::from_secs(20);
+    let list = loop {
+        let result = call(&mut tools, "list_controls", &json!({})).await;
+        if let Ok(result) = &result {
+            let list: Value = serde_json::from_str(result).unwrap();
+            if list["window"] == title
+                && list["controls"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|c| c["automationId"] == "okButton")
+            {
+                break list;
+            }
+        }
+        if let Some(status) = launcher.try_exit_code().unwrap() {
+            panic!(
+                "launcher exited {status:?}: {result:?}; fixture: {:?}",
+                std::fs::read_to_string(&diagnostic)
+            );
+        }
+        assert!(
+            Instant::now() < until,
+            "test form was not accessible: {result:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(150)).await;
+    };
+    assert!(
+        unsafe {
+            windows::Win32::UI::WindowsAndMessaging::FindWindowW(
+                windows::core::PCWSTR::null(),
+                &windows::core::HSTRING::from(&title),
+            )
+        }
+        .is_err(),
+        "The form appeared on the interactive desktop"
+    );
+    // Invalid even on the regular desktop path, so a regression cannot type into a user's window.
+    assert!(call(&mut tools, "type", &json!({}))
+        .await
+        .unwrap_err()
+        .contains("during an app test"));
+    let target = |id: &str| {
+        list["controls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["automationId"] == id)
+            .unwrap()["target"]
+            .clone()
+    };
+    let steps = json!({"snapshot":list["snapshot"],"steps":[
+        {"action":"set_value","target":target("nameBox"),"value":"Saved in background"},
+        {"action":"verify_value","target":target("nameBox"),"value":"Saved in background"},
+        {"action":"invoke","target":target("okButton")}
+    ]});
+    call(&mut tools, "run_control_sequence", &steps)
+        .await
+        .unwrap();
+    let until = Instant::now() + Duration::from_secs(3);
+    let form_pid = loop {
+        if let Ok(record) = std::fs::read_to_string(&receipt) {
+            if let Some(pid) = record.strip_suffix("|Saved in background") {
+                break pid.parse::<u32>().unwrap();
+            }
+        }
+        assert!(
+            Instant::now() < until,
+            "Save handler did not write the field"
+        );
+        tokio::time::sleep(Duration::from_millis(40)).await;
+    };
+    let mut pid = 0;
+    unsafe {
+        GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid));
+    }
+    assert_ne!(
+        pid, form_pid,
+        "The real foreground belongs to the test form"
+    );
+    use windows::{
+        core::Owned,
+        Win32::{
+            Foundation::WAIT_OBJECT_0,
+            System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE},
+        },
+    };
+    let form = unsafe { Owned::new(OpenProcess(PROCESS_SYNCHRONIZE, false, form_pid).unwrap()) };
+    call(&mut tools, "finish_app_test", &json!({}))
+        .await
+        .unwrap();
+    assert!(call(&mut tools, "run_control_sequence", &steps)
+        .await
+        .unwrap_err()
+        .contains("Stale"));
+    tools.close().await;
+    assert!(
+        launcher.wait_exit_code(5000).unwrap().is_some(),
+        "test launcher survived close"
+    );
+    assert_eq!(
+        unsafe { WaitForSingleObject(*form, 5000) },
+        WAIT_OBJECT_0,
+        "test form survived close"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires installed desktop apps and an interactive Windows session; both profiles are disposable"]
+async fn native_app_test_keeps_installed_apps_instances_and_profiles_separate() {
+    async fn start(test: &mut McpClient, exe: &Path, marker: &str) -> (Opened, std::path::PathBuf) {
+        let launch: Value =
+            serde_json::from_str(&call(test, "prepare_app_test", &json!({})).await.unwrap())
+                .unwrap();
+        let prefix = launch["arguments"].as_array().unwrap();
+        let root = Path::new(prefix.last().unwrap().as_str().unwrap());
+        let mut child = Opened(
+            Command::new(env!("CARGO_BIN_EXE_ai-bridge-agent-tools"))
+                .args(prefix.iter().map(|a| a.as_str().unwrap()))
+                .arg(exe)
+                .creation_flags(CREATE_NO_WINDOW)
+                .stdout(Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        let until = Instant::now() + Duration::from_secs(30);
+        loop {
+            let profile = std::fs::read_dir(root)
+                .unwrap()
+                .filter_map(Result::ok)
+                .map(|e| e.path())
+                .find(|p| p.join(marker).is_file());
+            if let Some(profile) = profile {
+                if call(test, "list_controls", &json!({})).await.is_ok() {
+                    return (child, profile);
+                }
+            }
+            assert_eq!(
+                child.0.try_wait().unwrap(),
+                None,
+                "{} exited before opening its profile",
+                exe.display()
+            );
+            assert!(
+                Instant::now() < until,
+                "{} did not create {marker} in its profile",
+                exe.display()
+            );
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    for (base, relative, marker) in [
+        (
+            "ProgramFiles",
+            "Google/Chrome/Application/chrome.exe",
+            "Default/History",
+        ),
+        (
+            "ProgramFiles(x86)",
+            "Microsoft/Edge/Application/msedge.exe",
+            "Default/History",
+        ),
+        (
+            "LOCALAPPDATA",
+            "Programs/Microsoft VS Code/Code.exe",
+            "data/User/globalStorage/state.vscdb",
+        ),
+    ] {
+        let Some(exe) = std::env::var_os(base)
+            .map(|p| Path::new(&p).join(relative))
+            .filter(|p| p.is_file())
+        else {
+            eprintln!("skipped missing {relative}");
+            continue;
+        };
+        let mut first = computer_use_client().await;
+        let (mut existing, personal) = start(&mut first, &exe, marker).await;
+        let sentinel = personal.join("keep.txt");
+        std::fs::write(&sentinel, b"existing session").unwrap();
+        let mut test = computer_use_client().await;
+        let (mut second, temporary) = start(&mut test, &exe, marker).await;
+        assert_ne!(personal, temporary);
+        assert!(!temporary.join("keep.txt").exists());
+        call(&mut test, "finish_app_test", &json!({}))
+            .await
+            .unwrap();
+        assert!(!temporary.exists());
+        assert!(second.0.wait().is_ok());
+        assert!(existing.0.try_wait().unwrap().is_none());
+        // Edge can replace its first-run window between enumeration and the UIA snapshot.
+        let until = Instant::now() + Duration::from_secs(5);
+        while let Err(e) = call(&mut first, "list_controls", &json!({})).await {
+            assert!(
+                Instant::now() < until,
+                "Existing instance lost its test window: {e}"
+            );
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(std::fs::read(sentinel).unwrap(), b"existing session");
+        call(&mut first, "finish_app_test", &json!({}))
+            .await
+            .unwrap();
+        assert!(!personal.exists());
+        test.close().await;
+        first.close().await;
+        eprintln!("Verified two isolated instances of {relative}");
+    }
 }
 
 fn java_available() -> bool {

@@ -10,6 +10,8 @@
 //! * [`logging`]: `~/.ai-bridge/logs/desktop.log` and `webview.log`.
 
 mod aib_command;
+#[cfg(windows)]
+mod browser_bridge;
 mod hang_watch;
 mod host;
 mod ipc;
@@ -117,6 +119,14 @@ pub fn run() {
             }
 
             let handle = app.handle().clone();
+            #[cfg(windows)]
+            if let Ok(install) = aib_command::app_folder(&handle) {
+                tauri::async_runtime::spawn_blocking(move || {
+                    if let Err(error) = browser_bridge::register_installed(&install) {
+                        tracing::warn!("Browser bridge registration failed: {error}");
+                    }
+                });
+            }
             let version = app.package_info().version.to_string();
             // The list of open windows that `desktop-state.json` holds. Its debounce timer runs on
             // the async runtime; the window events and the host both report to it.
@@ -340,7 +350,7 @@ mod tests {
         );
         assert_eq!(
             bundle["bundle"]["resources"],
-            json!({ "binaries/aib.exe": "bin/aib.exe" })
+            json!({ "binaries/aib.exe": "bin/aib.exe", "browser-bridge/": "browser-bridge/" })
         );
         let config: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();

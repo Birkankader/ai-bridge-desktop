@@ -150,6 +150,13 @@ async fn a_screenshot_needs_approval_stays_out_of_the_journal_and_reaches_the_ne
         .find(|record| record["event"]["type"] == "tool_result")
         .unwrap();
     assert_eq!(result["event"]["isError"], false);
+    assert!(result["event"]["mcp"]["roundTripMs"].is_u64());
+    assert!(result["event"]["mcp"]["beforeDispatchMs"].is_u64());
+    assert!(records
+        .iter()
+        .any(|r| r["event"]["type"] == "computer_use_timing"
+            && r["event"]["firstFrameMs"].is_u64()
+            && r["event"]["modelMs"].is_u64()));
     let image = &result["event"]["content"]["images"][0];
     assert_eq!(image["mimeType"], "image/png");
     assert!(!result["event"]["content"]["content"]

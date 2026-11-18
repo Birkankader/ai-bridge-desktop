@@ -57,6 +57,35 @@ pub(super) fn finish_quietly(ctx: &Ctx, request: &Envelope, action: &str, result
     }
 }
 
+pub(super) async fn get_browser_bridge_setup(ctx: Ctx, request: Envelope) -> HandlerResult {
+    match ctx.services.host.browser_bridge_setup().await {
+        Ok(state) => ctx.ack(
+            &request,
+            fields([
+                ("browsers", serde_json::json!(state.browsers)),
+                ("folder", serde_json::json!(state.folder)),
+            ]),
+        ),
+        Err(error) => ctx.error(&request, error),
+    }
+    Ok(())
+}
+
+pub(super) async fn open_browser_bridge_setup(ctx: Ctx, request: Envelope) -> HandlerResult {
+    use crate::host::BridgeBrowser;
+    let browser = match request.payload_non_empty_str("browser") {
+        Some("chrome") => BridgeBrowser::Chrome,
+        Some("edge") => BridgeBrowser::Edge,
+        _ => {
+            ctx.error(&request, "Choose Chrome or Edge.");
+            return Ok(());
+        }
+    };
+    let result = ctx.services.host.open_browser_bridge_setup(browser).await;
+    finish(&ctx, &request, "open_browser_bridge_setup", result);
+    Ok(())
+}
+
 /// `OPEN_URL`: open a URL in the OS browser.
 pub(super) async fn open_url(ctx: Ctx, request: Envelope) -> HandlerResult {
     if let Some(url) = request.payload_non_empty_str("url") {

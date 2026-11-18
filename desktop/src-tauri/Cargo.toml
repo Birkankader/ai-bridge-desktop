@@ -58,6 +58,7 @@ uuid.workspace = true
 # through Tauri's dependencies. Power and WindowsProgramming also log sleep and wake and time a stuck
 # window thread (src/hang_watch.rs).
 [target.'cfg(windows)'.dependencies]
+winreg = "0.56"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Security",

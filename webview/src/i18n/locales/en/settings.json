@@ -691,6 +691,15 @@
     "projectOverrideLabel": "P",
     "openDocs": "Open docs"
   },
+  "browserBridge": {
+    "label": "Browser bridge",
+    "description": "Choose a browser to open its extensions page and copy the extension folder path.",
+    "chrome": "Set up in Chrome",
+    "edge": "Set up in Edge",
+    "noBrowser": "Chrome and Edge could not be found on this computer.",
+    "copied": "Folder path copied. Turn on Developer mode, choose “Load unpacked” and paste the path.",
+    "usePath": "Turn on Developer mode, choose “Load unpacked” and use this folder path."
+  },
   "aibCommand": {
     "label": "aib command",
     "description": "Use the built-in agent from a terminal, like claude -p: aib -p \"fix the failing test\".",

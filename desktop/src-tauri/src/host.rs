@@ -678,6 +678,21 @@ impl Host for DesktopHost {
         ai_bridge_core::credential_store::platform_store()
     }
 
+    #[cfg(windows)]
+    async fn browser_bridge_setup(&self) -> HostResult<ai_bridge_core::host::BrowserBridgeSetup> {
+        let install = aib_command::app_folder(&self.app)?;
+        blocking(move || Ok(crate::browser_bridge::setup(&install))).await
+    }
+
+    #[cfg(windows)]
+    async fn open_browser_bridge_setup(
+        &self,
+        browser: ai_bridge_core::host::BridgeBrowser,
+    ) -> HostResult<()> {
+        let install = aib_command::app_folder(&self.app)?;
+        blocking(move || crate::browser_bridge::open_setup(&install, browser)).await
+    }
+
     async fn aib_command(&self) -> HostResult<AibCommand> {
         let folder = aib_command::app_folder(&self.app)?;
         blocking(move || aib_command::state(&folder)).await

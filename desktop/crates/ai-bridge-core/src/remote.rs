@@ -767,6 +767,8 @@ const REFUSED: &[(&[MessageType], &str, &str)] = &[
             MessageType::SET_PREVIEW_PICKING,
             MessageType::SET_PREVIEW_BOUNDS,
             MessageType::REVEAL_PATH,
+            MessageType::GET_BROWSER_BRIDGE_SETUP,
+            MessageType::OPEN_BROWSER_BRIDGE_SETUP,
             MessageType::SHOW_NOTIFICATION,
             MessageType::OPEN_NATIVE_TASK_FOLDER,
             MessageType::OPEN_NATIVE_COMMANDS_FOLDER,

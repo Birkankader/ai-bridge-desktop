@@ -80,25 +80,34 @@ fn the_computer_use_server_lists_its_tools_without_touching_the_computer() {
         json!({"name": "ai-bridge-computer-use", "version": "1.0.0"})
     );
     assert_eq!(init["result"]["capabilities"], json!({"tools": {}}));
-    assert_eq!(
-        tool_names(by_id(&answers, 2)),
-        [
-            "screenshot",
-            "cursor_position",
-            "mouse_move",
-            "left_click",
-            "right_click",
-            "middle_click",
-            "double_click",
-            "triple_click",
-            "left_click_drag",
-            "scroll",
-            "type",
-            "key",
-            "window_layout",
-            "wait"
-        ]
-    );
+    let mut expected = vec![
+        "screenshot",
+        "cursor_position",
+        "mouse_move",
+        "left_click",
+        "right_click",
+        "middle_click",
+        "double_click",
+        "triple_click",
+        "left_click_drag",
+        "scroll",
+        "type",
+        "key",
+        "window_layout",
+        "wait",
+    ];
+    if cfg!(windows) {
+        expected.extend([
+            "list_controls",
+            "run_control_sequence",
+            "list_tab_controls",
+            "fill_tab_control",
+            "click_tab_control",
+            "prepare_app_test",
+            "finish_app_test",
+        ]);
+    }
+    assert_eq!(tool_names(by_id(&answers, 2)), expected);
     assert_eq!(by_id(&answers, 3)["result"], json!({}));
     assert_eq!(
         by_id(&answers, 4)["result"],

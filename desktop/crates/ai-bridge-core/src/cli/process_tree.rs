@@ -140,7 +140,7 @@ impl KillHandle {
     /// caller releases its own process handle first. Without a job only the leader can be
     /// observed, and that is never taken as proof that its descendants ended.
     #[cfg(windows)]
-    pub(crate) fn is_empty(&self) -> std::io::Result<bool> {
+    pub fn is_empty(&self) -> std::io::Result<bool> {
         if let Some(job) = &self.inner.job {
             return Ok(job.active_processes()? == 0);
         }

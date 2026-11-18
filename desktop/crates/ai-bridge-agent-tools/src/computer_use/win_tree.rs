@@ -17,8 +17,8 @@ use std::collections::{HashMap, VecDeque};
 use std::time::Instant;
 
 use serde_json::{json, Map, Value};
-use windows::core::{BOOL, BSTR};
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, RECT};
+use windows::core::{Owned, BOOL, BSTR};
+use windows::Win32::Foundation::{ERROR_NO_MORE_FILES, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Dwm::{
     DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
 };
@@ -86,19 +86,17 @@ fn rect_json(rect: &RECT) -> Value {
 }
 
 /// `Process.ProcessName` for every process: the executable's name without `.exe`.
-fn process_names() -> HashMap<u32, String> {
+pub(super) fn process_names() -> windows::core::Result<HashMap<u32, String>> {
     let mut names = HashMap::new();
-    // SAFETY: a snapshot handle closed below; the entry is initialized with its size as the API asks.
+    // SAFETY: the entry is initialized with its size and the snapshot stays open for the walk.
     unsafe {
-        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
-            return names;
-        };
+        let snapshot = Owned::new(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)?);
         let mut entry = PROCESSENTRY32W {
             dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
             ..Default::default()
         };
-        let mut more = Process32FirstW(snapshot, &mut entry).is_ok();
-        while more {
+        Process32FirstW(*snapshot, &mut entry)?;
+        loop {
             let len = entry
                 .szExeFile
                 .iter()
@@ -111,11 +109,14 @@ fn process_names() -> HashMap<u32, String> {
                 exe
             };
             names.insert(entry.th32ProcessID, name);
-            more = Process32NextW(snapshot, &mut entry).is_ok();
+            match Process32NextW(*snapshot, &mut entry) {
+                Ok(()) => (),
+                Err(e) if e.code() == ERROR_NO_MORE_FILES.to_hresult() => break,
+                Err(e) => return Err(e),
+            }
         }
-        let _ = CloseHandle(snapshot);
     }
-    names
+    Ok(names)
 }
 
 fn system_dpi() -> i32 {
@@ -283,7 +284,7 @@ fn top_entry(window: &TopWindow, names: &HashMap<u32, String>) -> Value {
 pub fn read(query: &WindowQuery) -> DriverResult<Value> {
     let clock = Instant::now();
     let tops = top_windows();
-    let names = process_names();
+    let names = process_names().unwrap_or_default();
     let mut others: Vec<TopWindow> = Vec::new();
     let window = choose(&tops, query, &mut others);
     let mut result = Map::new();
@@ -605,12 +606,45 @@ fn uia_walk(
     result: &mut Map<String, Value>,
 ) -> windows::core::Result<()> {
     let request = element_request(automation)?;
+    let walk = walk_elements(
+        automation,
+        window,
+        &request,
+        max,
+        budget_ms,
+        clock,
+        element_json,
+    )?;
+    result.insert("source".to_string(), json!("uia"));
+    result.insert("elements".to_string(), Value::Array(walk.elements));
+    result.insert("full".to_string(), json!(walk.full));
+    result.insert("timedOut".to_string(), json!(walk.timed_out));
+    result.insert("unread".to_string(), json!(walk.unread));
+    Ok(())
+}
+
+struct Walk<T> {
+    elements: Vec<T>,
+    full: bool,
+    timed_out: bool,
+    unread: usize,
+}
+
+fn walk_elements<T>(
+    automation: &IUIAutomation,
+    window: &IUIAutomationElement,
+    request: &IUIAutomationCacheRequest,
+    max: usize,
+    budget_ms: u64,
+    clock: &Instant,
+    mut collect: impl FnMut(&IUIAutomationElement, i64) -> T,
+) -> windows::core::Result<Walk<T>> {
     // SAFETY: COM calls on interfaces this function owns.
     let walker = unsafe { automation.ControlViewWalker()? };
-    let top = unsafe { window.BuildUpdatedCache(&request) }.unwrap_or_else(|_| window.clone());
+    let top = unsafe { window.BuildUpdatedCache(request) }.unwrap_or_else(|_| window.clone());
     let over_budget = || clock.elapsed().as_millis() as u64 > budget_ms;
 
-    let mut elements: Vec<Value> = vec![element_json(&top, -1)];
+    let mut elements = vec![collect(&top, -1)];
     let mut queue: VecDeque<(IUIAutomationElement, usize)> = VecDeque::new();
     queue.push_back((top, 0));
     let (mut timed_out, mut full) = (false, false);
@@ -622,29 +656,34 @@ fn uia_walk(
         let Some((parent, parent_index)) = queue.pop_front() else {
             break;
         };
-        let mut child = unsafe { walker.GetFirstChildElementBuildCache(&parent, &request) }.ok();
+        let mut child = unsafe { walker.GetFirstChildElementBuildCache(&parent, request) }.ok();
         while let Some(current) = child {
             if elements.len() >= max {
                 full = true;
                 break;
             }
-            elements.push(element_json(&current, parent_index as i64));
+            elements.push(collect(&current, parent_index as i64));
             let index = elements.len() - 1;
             queue.push_back((current.clone(), index));
             if over_budget() {
                 timed_out = true;
                 break;
             }
-            child = unsafe { walker.GetNextSiblingElementBuildCache(&current, &request) }.ok();
+            child = unsafe { walker.GetNextSiblingElementBuildCache(&current, request) }.ok();
         }
     }
-    result.insert("source".to_string(), json!("uia"));
-    result.insert("elements".to_string(), Value::Array(elements));
-    result.insert("full".to_string(), json!(full));
-    result.insert("timedOut".to_string(), json!(timed_out));
-    result.insert("unread".to_string(), json!(queue.len()));
-    Ok(())
+    Ok(Walk {
+        elements,
+        full,
+        timed_out,
+        unread: queue.len(),
+    })
 }
+
+// Uses its own MTA on the calling worker. UIA interfaces never cross threads.
+mod controls;
+pub(super) use controls::list_test_controls;
+pub(super) use controls::{control_step, list_controls};
 
 #[cfg(test)]
 mod tests {
@@ -686,7 +725,7 @@ mod tests {
 
     #[test]
     fn lists_the_process_names_without_the_exe_suffix() {
-        let names = process_names();
+        let names = process_names().unwrap_or_default();
         assert!(!names.is_empty());
         assert!(names
             .values()

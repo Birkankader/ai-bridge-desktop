@@ -121,7 +121,7 @@ fn is_redirect(metadata: &std::fs::Metadata) -> bool {
 /// (`\\?\UNC\server\share`) becomes the ordinary `\\server\share` its shell can print. Preview
 /// capture and launch revalidation both go through this one function, so they compare the same
 /// canonical spelling.
-pub(crate) fn plain_canonical(path: PathBuf) -> PathBuf {
+pub fn plain_canonical(path: PathBuf) -> PathBuf {
     #[cfg(windows)]
     {
         let text = path.to_string_lossy();
