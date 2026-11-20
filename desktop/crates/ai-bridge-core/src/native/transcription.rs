@@ -1,15 +1,23 @@
 //! The speech-to-text endpoint of a provider profile: a recording in, its words out.
 //!
-//! The request is the documented OpenAI one (`POST <base>/audio/transcriptions`, a multipart form
-//! with `file`, `model`, `response_format` and an optional `language`), which Whisper servers such as
-//! vLLM, LocalAI, Groq and OpenAI itself all take. The model is also named in the address
-//! (`?model=<id>`): a gateway that picks the backend before it reads the form refuses the request
-//! without it (HTTP 400, "the audio request needs the model query parameter"), and a server that
-//! reads the form ignores it. It goes to the same host as the profile's chat
-//! endpoint with the same credential and the profile's own headers, and to nothing else. Nothing of
-//! the recording is kept: it lives in memory for the one request.
+//! Two request shapes, both `POST <base>/audio/transcriptions?model=<id>`:
+//!
+//! - **form**: the documented OpenAI one, a multipart form with `file`, `model`, `response_format` and
+//!   an optional `language`, which Whisper servers such as vLLM, LocalAI, Groq and OpenAI take;
+//! - **raw**: the recording alone as the body, `Content-Type: audio/wav`, with the language as
+//!   `&language=` in the address, which some gateways take instead (and answer a form with an error).
+//!
+//! The model is in the address for both: a gateway that picks the backend before it reads the body
+//! refuses the request without it, and a server that reads the form ignores it. The form goes first;
+//! when the provider refuses it in a way the shape could explain (400, 415, 422, 500, 502), the same
+//! recording goes once more as raw, and the shape that worked is remembered for that address and
+//! model until the app quits. It goes to the same host as the profile's chat endpoint with the same
+//! credential and the profile's own headers, and to nothing else. Nothing of the recording is kept: it
+//! lives in memory for the one request.
 use crate::native::config::{gateway_words, Profile};
 use serde_json::Value;
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 /// The largest recording sent: OpenAI's documented limit for one file.
@@ -144,39 +152,90 @@ impl Transcriber {
                 .map_err(|problem| problem.message())?,
             None => self.api_key.clone(),
         };
-        let boundary = format!("aib-{}", uuid::Uuid::new_v4().simple());
         let language = language.or(self.language.as_deref());
-        let body = form(
-            &boundary,
-            &self.model,
-            language,
-            file_name(mime),
-            mime,
-            audio,
-        );
-        let mut url = reqwest::Url::parse(&self.url)
-            .map_err(|_| "This provider's speech-to-text address is not valid.".to_owned())?;
+        let key = format!("{} {}", self.url, self.model);
+        let first = remembered_shape(&key).unwrap_or(Shape::Form);
+        let failure = match self.send(first, audio, mime, language, &api_key).await {
+            Ok(text) => {
+                remember_shape(key, first);
+                return Ok(text);
+            }
+            Err(failure) => failure,
+        };
+        if !failure.status.is_some_and(shape_may_explain) {
+            return Err(failure.message);
+        }
+        let second = first.other();
+        match self.send(second, audio, mime, language, &api_key).await {
+            Ok(text) => {
+                remember_shape(key, second);
+                Ok(text)
+            }
+            Err(again) => Err(format!(
+                "{} Sent again {}: {}",
+                failure.message,
+                second.described(),
+                again.message
+            )),
+        }
+    }
+
+    /// One request in one shape.
+    async fn send(
+        &self,
+        shape: Shape,
+        audio: &[u8],
+        mime: &str,
+        language: Option<&str>,
+        api_key: &str,
+    ) -> Result<String, Failure> {
+        let refused = |message: String| Failure {
+            status: None,
+            message,
+        };
+        let mut url = reqwest::Url::parse(&self.url).map_err(|_| {
+            refused("This provider's speech-to-text address is not valid.".to_owned())
+        })?;
         url.query_pairs_mut().append_pair("model", &self.model);
+        let (content_type, body) = match shape {
+            Shape::Form => {
+                let boundary = format!("aib-{}", uuid::Uuid::new_v4().simple());
+                (
+                    format!("multipart/form-data; boundary={boundary}"),
+                    form(
+                        &boundary,
+                        &self.model,
+                        language,
+                        file_name(mime),
+                        mime,
+                        audio,
+                    ),
+                )
+            }
+            Shape::Raw => {
+                if let Some(language) = language {
+                    url.query_pairs_mut().append_pair("language", language);
+                }
+                (audio_type(mime).to_owned(), audio.to_vec())
+            }
+        };
         let mut request = self
             .client
             .post(url)
             .header("Accept", "application/json")
-            .header(
-                "Content-Type",
-                format!("multipart/form-data; boundary={boundary}"),
-            )
-            .bearer_auth(&api_key);
+            .header("Content-Type", content_type)
+            .bearer_auth(api_key);
         for (name, value) in &self.headers {
             request = request.header(name.as_str(), value.as_str());
         }
         let mut response = request.body(body).send().await.map_err(|error| {
-            if error.is_timeout() {
+            refused(if error.is_timeout() {
                 "The speech-to-text request timed out.".to_owned()
             } else if error.is_connect() {
                 "The speech-to-text request could not reach the provider.".to_owned()
             } else {
                 "The speech-to-text request failed.".to_owned()
-            }
+            })
         })?;
         let status = response.status().as_u16();
         if !response.status().is_success() {
@@ -192,36 +251,116 @@ impl Transcriber {
                 "The speech-to-text request for model {} returned HTTP {status}.",
                 self.model
             );
-            return Err(match gateway_words(&body, &api_key) {
-                Some(words) => format!("{error} {words}"),
-                None if matches!(status, 502..=504) => format!(
-                    "{error} The gateway got no answer from the model's server: check that the model ID is exactly the one the gateway lists for speech to text."
-                ),
-                None => error,
+            return Err(Failure {
+                status: Some(status),
+                message: match gateway_words(&body, api_key) {
+                    Some(words) => format!("{error} {words}"),
+                    None if matches!(status, 502..=504) => format!(
+                        "{error} The gateway got no answer from the model's server: check that the model ID is exactly the one the gateway lists for speech to text."
+                    ),
+                    None => error,
+                },
             });
         }
         let mut body = Vec::new();
         while let Some(chunk) = response
             .chunk()
             .await
-            .map_err(|_| "The speech-to-text response was interrupted.".to_owned())?
+            .map_err(|_| refused("The speech-to-text response was interrupted.".to_owned()))?
         {
             body.extend_from_slice(&chunk);
             if body.len() > MAX_BODY {
-                return Err("The speech-to-text response exceeded the size limit.".into());
+                return Err(refused(
+                    "The speech-to-text response exceeded the size limit.".into(),
+                ));
             }
         }
-        let parsed: Value = serde_json::from_slice(&body)
-            .map_err(|_| "The speech-to-text response was not JSON.".to_owned())?;
-        match parsed["text"].as_str() {
-            Some(text) => Ok(text.trim().to_owned()),
-            None => {
-                let error = "The speech-to-text response has no text.";
-                Err(match gateway_words(&body, &api_key) {
-                    Some(words) if parsed.get("error").is_some() => format!("{error} {words}"),
-                    _ => error.to_owned(),
-                })
-            }
+        words_of(&body, api_key).map_err(refused)
+    }
+}
+
+/// How the recording is put in the request; see the module comment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Shape {
+    Form,
+    Raw,
+}
+
+impl Shape {
+    fn other(self) -> Self {
+        match self {
+            Shape::Form => Shape::Raw,
+            Shape::Raw => Shape::Form,
+        }
+    }
+
+    fn described(self) -> &'static str {
+        match self {
+            Shape::Form => "as a form",
+            Shape::Raw => "as the audio file alone",
+        }
+    }
+}
+
+/// A refused request: the HTTP status when the provider answered, and the words for the user.
+struct Failure {
+    status: Option<u16>,
+    message: String,
+}
+
+/// A status the wrong request shape can cause: the body was not what the server reads (400, 415,
+/// 422), or a gateway passed it on and the model's server failed on it (500, 502). Not a refused key,
+/// a missing model, a size limit or a busy server, which the other shape would only repeat.
+fn shape_may_explain(status: u16) -> bool {
+    matches!(status, 400 | 415 | 422 | 500 | 502)
+}
+
+/// The shape that last worked per address and model, for this run of the app.
+fn shapes() -> &'static Mutex<HashMap<String, Shape>> {
+    static SHAPES: OnceLock<Mutex<HashMap<String, Shape>>> = OnceLock::new();
+    SHAPES.get_or_init(Default::default)
+}
+
+fn remembered_shape(key: &str) -> Option<Shape> {
+    shapes().lock().ok()?.get(key).copied()
+}
+
+fn remember_shape(key: String, shape: Shape) {
+    if let Ok(mut shapes) = shapes().lock() {
+        shapes.insert(key, shape);
+    }
+}
+
+/// The `Content-Type` of a raw request: the recording's own type without parameters.
+fn audio_type(mime: &str) -> &str {
+    let essence = mime.split(';').next().unwrap_or("").trim();
+    if essence.is_empty() || essence.contains(['\r', '\n']) {
+        "audio/wav"
+    } else {
+        essence
+    }
+}
+
+/// The words of a successful answer: JSON with `text`, or the text itself from a server that
+/// answers plain text.
+fn words_of(body: &[u8], api_key: &str) -> Result<String, String> {
+    let Ok(parsed) = serde_json::from_slice::<Value>(body) else {
+        let text = String::from_utf8_lossy(body);
+        let text = text.trim();
+        return if text.is_empty() || text.starts_with('<') {
+            Err("The speech-to-text response has no text.".to_owned())
+        } else {
+            Ok(text.to_owned())
+        };
+    };
+    match parsed["text"].as_str() {
+        Some(text) => Ok(text.trim().to_owned()),
+        None => {
+            let error = "The speech-to-text response has no text.";
+            Err(match gateway_words(body, api_key) {
+                Some(words) if parsed.get("error").is_some() => format!("{error} {words}"),
+                _ => error.to_owned(),
+            })
         }
     }
 }
@@ -399,7 +538,7 @@ mod tests {
         assert!(error.contains("HTTP 404"), "{error}");
         assert!(error.contains("model not found"), "{error}");
 
-        let (url, _) = serve(502, "").await;
+        let (url, _) = serve_each(vec![(502, ""), (502, "")]).await;
         let transcriber = Transcriber::for_test(&url, "Whisper", None);
         let error = transcriber
             .transcribe(b"x", "audio/wav", None)
@@ -407,6 +546,131 @@ mod tests {
             .unwrap_err();
         assert!(error.contains("HTTP 502"), "{error}");
         assert!(error.contains("model ID"), "{error}");
+    }
+
+    /// Answers one connection after another with `answers`, in order, and keeps every request.
+    async fn serve_each(answers: Vec<(u16, &'static str)>) -> (String, Arc<Mutex<Vec<String>>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!(
+            "http://{}/v1/audio/transcriptions",
+            listener.local_addr().unwrap()
+        );
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let record = seen.clone();
+        tokio::spawn(async move {
+            for (status, answer) in answers {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = Vec::new();
+                let mut chunk = [0u8; 8192];
+                loop {
+                    let read = socket.read(&mut chunk).await.unwrap();
+                    if read == 0 {
+                        break;
+                    }
+                    request.extend_from_slice(&chunk[..read]);
+                    let text = String::from_utf8_lossy(&request);
+                    if let Some(end) = text.find("\r\n\r\n") {
+                        let length = text[..end]
+                            .lines()
+                            .find_map(|line| {
+                                line.to_ascii_lowercase()
+                                    .strip_prefix("content-length:")
+                                    .map(|value| value.trim().parse::<usize>().unwrap())
+                            })
+                            .unwrap_or(0);
+                        if request.len() >= end + 4 + length {
+                            break;
+                        }
+                    }
+                }
+                record
+                    .lock()
+                    .unwrap()
+                    .push(String::from_utf8_lossy(&request).into_owned());
+                let reply = format!(
+                    "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+                    answer.len()
+                );
+                socket.write_all(reply.as_bytes()).await.unwrap();
+            }
+        });
+        (url, seen)
+    }
+
+    #[tokio::test]
+    async fn a_gateway_that_refuses_the_form_gets_the_audio_alone_and_keeps_getting_it() {
+        let (url, seen) = serve_each(vec![
+            (502, ""),
+            (200, r#"{"text":" Merhaba "}"#),
+            (200, "  Nasılsın? "),
+        ])
+        .await;
+        let transcriber = Transcriber::for_test(&url, "Whisper-Large-v3", Some("tr"));
+        let words = transcriber
+            .transcribe(b"RIFF....WAVE", "audio/wav", None)
+            .await
+            .unwrap();
+        assert_eq!(words, "Merhaba");
+        let words = transcriber
+            .transcribe(b"RIFF....WAVE", "audio/wav", None)
+            .await
+            .unwrap();
+        assert_eq!(words, "Nasılsın?");
+        let requests = seen.lock().unwrap().clone();
+        assert_eq!(requests.len(), 3);
+        assert!(
+            requests[0].contains("multipart/form-data"),
+            "{}",
+            requests[0]
+        );
+        for raw in &requests[1..] {
+            assert!(
+                raw.starts_with(
+                    "POST /v1/audio/transcriptions?model=Whisper-Large-v3&language=tr "
+                ),
+                "{raw}"
+            );
+            let lower = raw.to_ascii_lowercase();
+            assert!(lower.contains("content-type: audio/wav"), "{raw}");
+            assert!(lower.contains("authorization: bearer test-key"), "{raw}");
+            assert!(!raw.contains("form-data"), "{raw}");
+            assert!(raw.ends_with("\r\n\r\nRIFF....WAVE"), "{raw}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_refused_key_is_not_sent_again_in_the_other_shape() {
+        let (url, seen) = serve_each(vec![(401, r#"{"error":{"message":"bad key"}}"#)]).await;
+        let transcriber = Transcriber::for_test(&url, "whisper-large-v3", None);
+        let error = transcriber
+            .transcribe(b"x", "audio/wav", None)
+            .await
+            .unwrap_err();
+        assert!(error.contains("HTTP 401"), "{error}");
+        assert!(!error.contains("Sent again"), "{error}");
+        assert_eq!(seen.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn when_both_shapes_are_refused_both_answers_are_shown() {
+        let (url, _) = serve_each(vec![
+            (400, r#"{"error":"no form here"}"#),
+            (415, r#"{"error":"no audio either"}"#),
+        ])
+        .await;
+        let transcriber = Transcriber::for_test(&url, "whisper-large-v3", None);
+        let error = transcriber
+            .transcribe(b"x", "audio/wav", None)
+            .await
+            .unwrap_err();
+        assert!(error.contains("HTTP 400"), "{error}");
+        assert!(error.contains("no form here"), "{error}");
+        assert!(
+            error.contains("Sent again as the audio file alone"),
+            "{error}"
+        );
+        assert!(error.contains("HTTP 415"), "{error}");
+        assert!(error.contains("no audio either"), "{error}");
     }
 
     #[tokio::test]

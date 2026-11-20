@@ -31,7 +31,10 @@ language, and naming the language fixes that.
   your voice: a muted microphone or the wrong input device shows at once, not when no text arrives. A recording
   stops by itself after five minutes.
 - **The request.** The recording is turned into 16 kHz mono WAV in the window (one minute is under 2 MB) and sent once
-  as the documented OpenAI form (`file`, `model`, `response_format=json`, and `language` when one is set). WAV,
+  as the documented OpenAI form (`file`, `model`, `response_format=json`, and `language` when one is set). A gateway
+  that wants the audio file alone as the body (`Content-Type: audio/wav`, the language as `&language=`) answers the
+  form with an error; when that error is one the shape could explain (400, 415, 422, 500, 502), the same recording goes
+  once more that way, and the shape that worked is used first for that address and model until the app quits. WAV,
   because it is the one format every Whisper server reads; WebM, which the web view records, is refused by some
   self-hosted ones. While the words are on their way the button shows a spinner.
 - **The words.** They go in at the caret, with a space where they would otherwise run into a word; nothing typed is
