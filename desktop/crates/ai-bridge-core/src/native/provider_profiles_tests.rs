@@ -682,7 +682,7 @@ async fn a_recording_through_the_router_comes_back_as_words() {
     assert_eq!(ack["text"], "Merhaba");
     let request = seen.lock().unwrap().remove(0);
     assert!(
-        request.starts_with("POST /v1/audio/transcriptions "),
+        request.starts_with("POST /v1/audio/transcriptions?model=whisper-large-v3 "),
         "{request}"
     );
     assert!(request

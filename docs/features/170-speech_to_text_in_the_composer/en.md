@@ -13,7 +13,8 @@ gateway and needs no Claude login.
 Settings › Agents & models › AI Bridge › **Speech-to-text model**. Type the model's exact ID or pick it from the
 provider's list with Refresh, for example `whisper-large-v3`. Like the embedding model, the field belongs to the
 provider profile: the request goes to the same server as the chat's own requests (`…/v1/audio/transcriptions` beside
-`…/v1/chat/completions`), with the same key and the same custom headers, and to nothing else.
+`…/v1/chat/completions`, the model named in the form and again as `?model=` in the address, which
+some gateways need to route the request), with the same key and the same custom headers, and to nothing else.
 
 An empty field takes the microphone away again. The microphone shows only while some profile names a model.
 

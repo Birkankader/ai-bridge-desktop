@@ -2,7 +2,10 @@
 //!
 //! The request is the documented OpenAI one (`POST <base>/audio/transcriptions`, a multipart form
 //! with `file`, `model`, `response_format` and an optional `language`), which Whisper servers such as
-//! vLLM, LocalAI, Groq and OpenAI itself all take. It goes to the same host as the profile's chat
+//! vLLM, LocalAI, Groq and OpenAI itself all take. The model is also named in the address
+//! (`?model=<id>`): a gateway that picks the backend before it reads the form refuses the request
+//! without it (HTTP 400, "the audio request needs the model query parameter"), and a server that
+//! reads the form ignores it. It goes to the same host as the profile's chat
 //! endpoint with the same credential and the profile's own headers, and to nothing else. Nothing of
 //! the recording is kept: it lives in memory for the one request.
 use crate::native::config::{gateway_words, Profile};
@@ -151,9 +154,12 @@ impl Transcriber {
             mime,
             audio,
         );
+        let mut url = reqwest::Url::parse(&self.url)
+            .map_err(|_| "This provider's speech-to-text address is not valid.".to_owned())?;
+        url.query_pairs_mut().append_pair("model", &self.model);
         let mut request = self
             .client
-            .post(&self.url)
+            .post(url)
             .header("Accept", "application/json")
             .header(
                 "Content-Type",
@@ -332,7 +338,7 @@ mod tests {
     #[tokio::test]
     async fn a_recording_goes_out_as_a_form_and_its_words_come_back() {
         let (url, seen) = serve(200, r#"{"text":"  Merhaba dünya. "}"#).await;
-        let transcriber = Transcriber::for_test(&url, "whisper-large-v3", Some("tr"));
+        let transcriber = Transcriber::for_test(&url, "openai/whisper-large-v3", Some("tr"));
         let words = transcriber
             .transcribe(b"RIFF....WAVE", "audio/wav", None)
             .await
@@ -340,7 +346,7 @@ mod tests {
         assert_eq!(words, "Merhaba dünya.");
         let request = String::from_utf8_lossy(&seen.lock().unwrap()).into_owned();
         assert!(
-            request.starts_with("POST /v1/audio/transcriptions "),
+            request.starts_with("POST /v1/audio/transcriptions?model=openai%2Fwhisper-large-v3 "),
             "{request}"
         );
         let lower = request.to_ascii_lowercase();
@@ -350,7 +356,7 @@ mod tests {
         );
         assert!(lower.contains("x-team: maps"), "{request}");
         assert!(lower.contains("content-type: multipart/form-data; boundary=aib-"));
-        assert!(request.contains("name=\"model\"\r\n\r\nwhisper-large-v3\r\n"));
+        assert!(request.contains("name=\"model\"\r\n\r\nopenai/whisper-large-v3\r\n"));
         assert!(request.contains("name=\"response_format\"\r\n\r\njson\r\n"));
         assert!(request.contains("name=\"language\"\r\n\r\ntr\r\n"));
         assert!(request.contains(
