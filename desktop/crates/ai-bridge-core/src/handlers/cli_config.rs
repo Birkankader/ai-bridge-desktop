@@ -317,6 +317,7 @@ mod tests {
                 "endpoint": "http://127.0.0.1:1/v1/chat/completions",
                 "model": "native-model",
                 "apiKey": "mock-native-secret",
+                "embeddingModel": null,
                 "imageInput": true
             }))
             .unwrap();
@@ -337,6 +338,7 @@ mod tests {
                 "endpoint": "http://127.0.0.1:1/v1/chat/completions",
                 "model": "native-model",
                 "apiKey": "mock-native-secret",
+                "embeddingModel": null,
                 "imageInput": false
             }))
             .unwrap();

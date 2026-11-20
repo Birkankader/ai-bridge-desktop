@@ -19,9 +19,9 @@ export { UI_LANGUAGE_STORAGE_KEY } from './config';
  * for screen readers (an incorrect `lang` mispronounces/misprocesses the UI
  * text, independent of the `dir` mirroring bug). Renders nothing.
  *
- * Source of truth is `settings.uiLanguage`. When it is unset the UI defaults
- * to English (toLocale falls back to DEFAULT_LOCALE) — it does NOT follow the
- * response language.
+ * Source of truth is `settings.uiLanguage`. When it is unset the UI is Turkish
+ * (toLocale's UNSET_UI_LANGUAGE) — it does NOT follow the response language.
+ * An unset value clears the cache, which the boot script reads as Turkish too.
  */
 export function I18nLocaleSync() {
   const { settings } = useSettings();

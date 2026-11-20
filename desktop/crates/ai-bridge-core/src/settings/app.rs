@@ -1354,7 +1354,7 @@ mod tests {
         let text = read_text(&f);
         assert!(text.starts_with("export default {\n  // Claude CLI executable path (null = auto-detect)\n  cliPath: null,\n"));
         assert!(text.ends_with("\n};\n"));
-        assert!(text.contains("  // Font size (8~32)\n  fontSize: 13,\n"));
+        assert!(text.contains("  // Font size (8~32)\n  fontSize: 12,\n"));
         // A clean install has the terminal and file panels in the dock; a layout
         // saved before they existed keeps them in the ⋮ menu (see settings/defaults.rs).
         assert!(text.contains(r#"  dockLayout: {"order":[],"visible":["terminal","files"]},"#));
@@ -1532,7 +1532,7 @@ mod tests {
         write_settings(&f, CORRUPT);
         let settings = f.settings.read_file().await;
         assert_eq!(settings["theme"], "system");
-        assert_eq!(settings["fontSize"], 13);
+        assert_eq!(settings["fontSize"], 12);
         // A file that names no harness, readable or not, means the default: the built-in agent.
         assert_eq!(settings["harness"], "native");
         assert_eq!(read_text(&f), CORRUPT);
@@ -1884,7 +1884,7 @@ mod tests {
             .is_ok());
         let text = read_text(&f);
         assert!(text.contains("theme: \"light\""));
-        assert!(text.contains("fontSize: 13"));
+        assert!(text.contains("fontSize: 12"));
     }
 
     #[tokio::test]

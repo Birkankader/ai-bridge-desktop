@@ -86,6 +86,31 @@ async fn read_pair(dir: &Path) -> Map<String, Value> {
     deep_merge_settings(&base, &local)
 }
 
+/// The language replies are written in while the user's Claude settings name none (`language`):
+/// Turkish, for the company this build is made for. It is only ever passed to an agent, never
+/// written into Claude's files.
+pub const DEFAULT_RESPONSE_LANGUAGE: &str = "Türkçe";
+
+/// The `language` the user's Claude settings name, as one short line, or `None` when they name
+/// none. Free text that is not one line of at most 64 characters names none either: the value goes
+/// into the built-in agent's prompt, so it stays a language name and never becomes instructions.
+pub fn chosen_response_language(claude_settings: &Map<String, Value>) -> Option<&str> {
+    claude_settings
+        .get("language")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|language| {
+            !language.is_empty()
+                && language.chars().count() <= 64
+                && !language.chars().any(char::is_control)
+        })
+}
+
+/// The response language in effect: the user's own choice, else [`DEFAULT_RESPONSE_LANGUAGE`].
+pub fn response_language(claude_settings: &Map<String, Value>) -> &str {
+    chosen_response_language(claude_settings).unwrap_or(DEFAULT_RESPONSE_LANGUAGE)
+}
+
 /// `<config dir>/settings.json` + `settings.local.json`. Empty when the files don't exist.
 pub async fn read_claude_settings(config_dir: &Path) -> Map<String, Value> {
     read_pair(config_dir).await

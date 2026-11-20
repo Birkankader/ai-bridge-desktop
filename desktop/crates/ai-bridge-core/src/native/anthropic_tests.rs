@@ -117,7 +117,8 @@ fn start(rig: &TestRig, gateway: &Gateway, session: &str, cwd: &str) {
             "protocol":"anthropic_messages",
             "endpoint":gateway.endpoint,
             "model":"claude-test-exact",
-            "apiKey":"mock-native-secret"
+            "apiKey":"mock-native-secret",
+            "embeddingModel":null
         }))
         .unwrap();
     rig.services.connections.add("native-window");

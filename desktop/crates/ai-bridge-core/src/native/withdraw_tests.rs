@@ -22,7 +22,7 @@ async fn rig_with(replies: Vec<Reply>, name: &str) -> (Gateway, TestRig, String)
         .native
         .config
         .update(
-            &json!({"endpoint":gateway.endpoint,"model":"fixture","apiKey":"mock-native-secret"}),
+            &json!({"endpoint":gateway.endpoint,"model":"fixture","apiKey":"mock-native-secret","embeddingModel":null}),
         )
         .unwrap();
     rig.services.connections.add("native-window");

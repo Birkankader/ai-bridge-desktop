@@ -336,6 +336,13 @@ mod tests {
             "origin",
             "https://jdoe@bitbucket.example.com/scm/PRJ/app.git",
         ]);
+        // A new install starts on the company's Bitbucket address; clearing it is "no address".
+        request(
+            &rig,
+            MessageType::UPDATE_ATLASSIAN_CONNECTION,
+            json!({"product":"bitbucket","url":null}),
+        )
+        .await;
         let missing = request(
             &rig,
             MessageType::GET_BITBUCKET_REPOSITORY,
@@ -371,6 +378,13 @@ mod tests {
     #[tokio::test]
     async fn the_board_view_is_saved_on_the_jira_entry_and_a_board_needs_a_token() {
         let rig = TestRig::new();
+        // A new install starts on the company's Jira address; clearing it is "no address".
+        request(
+            &rig,
+            MessageType::UPDATE_ATLASSIAN_CONNECTION,
+            json!({"product":"jira","url":null}),
+        )
+        .await;
         let refused = request(
             &rig,
             MessageType::UPDATE_JIRA_BOARD_VIEW,
@@ -551,6 +565,13 @@ mod tests {
     #[tokio::test]
     async fn a_query_is_saved_and_deleted_and_each_answer_is_the_view() {
         let rig = TestRig::new();
+        // A new install starts on the company's Jira address; clearing it is "no address".
+        request(
+            &rig,
+            MessageType::UPDATE_ATLASSIAN_CONNECTION,
+            json!({"product":"jira","url":null}),
+        )
+        .await;
         let refused = request(
             &rig,
             MessageType::CREATE_JIRA_QUERY,

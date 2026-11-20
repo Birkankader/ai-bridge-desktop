@@ -100,6 +100,12 @@ describe('UiLanguageRow — interface language', () => {
     expect(options[1]).toHaveTextContent('Türkçe');
   });
 
+  it('shows Türkçe while no interface language is set', () => {
+    mockScopeSettings = { uiLanguage: null };
+    render(<UiLanguageRow />);
+    expect(getTrigger()).toHaveTextContent('Türkçe');
+  });
+
   it('saves the chosen language and nothing else', () => {
     mockScopeSettings = { uiLanguage: 'english' };
     render(<UiLanguageRow />);
@@ -158,6 +164,14 @@ describe('Chat page — settings are written to the correct store', () => {
     expect(screen.getByRole('textbox', { name: 'Response language' })).toHaveValue('French');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(updateClaudeSettingMock).toHaveBeenCalledExactlyOnceWith('language', 'Turkish');
+  });
+
+  it('names Türkçe as the response language while none is set', () => {
+    mockClaudeScopeSettings = {};
+    render(<ChatPage />);
+    const field = screen.getByRole('textbox', { name: 'Response language' });
+    expect(field).toHaveValue('');
+    expect(field).toHaveAttribute('placeholder', 'Türkçe');
   });
 
   it('has no switches for what is always on', () => {

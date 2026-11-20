@@ -49,8 +49,17 @@ describe('I18nLocaleSync — <html lang> sync', () => {
     });
   });
 
-  it('defaults <html lang> to "en" when uiLanguage is unset', async () => {
+  it('defaults <html lang> to "tr" when uiLanguage is unset', async () => {
     mockUiLanguage = undefined;
+    render(<I18nLocaleSync />);
+
+    await waitFor(() => {
+      expect(document.documentElement.lang).toBe('tr');
+    });
+  });
+
+  it('keeps English when the user chose it', async () => {
+    mockUiLanguage = 'english';
     render(<I18nLocaleSync />);
 
     await waitFor(() => {

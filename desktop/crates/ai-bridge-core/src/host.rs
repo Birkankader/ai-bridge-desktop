@@ -530,6 +530,14 @@ pub trait Host: Send + Sync {
         ))
     }
 
+    /// Type `text` into the program that has the keyboard focus, as the user's own key presses: the
+    /// words of dictation anywhere on the computer. A host that cannot says so.
+    async fn type_text(&self, _text: &str) -> HostResult<()> {
+        Err(HostError::Rejected(
+            "Typing into other programs needs the Windows build.".into(),
+        ))
+    }
+
     /// Genuine no-op on desktop: there are no editor buffers to reload.
     async fn refresh_files(&self, _paths: &[String]) -> HostResult<()> {
         Ok(())

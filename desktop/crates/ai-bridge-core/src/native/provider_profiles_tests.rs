@@ -67,7 +67,8 @@ async fn discovery_uses_the_documented_endpoint_with_the_credential_only_there()
         .update(&json!({
             "endpoint":format!("{}/v1/chat/completions", server.base),
             "model":"model-0",
-            "apiKey":"mock-native-secret"
+            "apiKey":"mock-native-secret",
+            "embeddingModel":null
         }))
         .unwrap();
     let listed = rig
@@ -122,7 +123,8 @@ async fn anthropic_discovery_asks_for_one_full_page_of_models() {
             "protocol":"anthropic_messages",
             "endpoint":format!("{}/v1/messages", server.base),
             "model":"claude-a",
-            "apiKey":"mock-native-secret"
+            "apiKey":"mock-native-secret",
+            "embeddingModel":null
         }))
         .unwrap();
     let listed = rig
@@ -157,7 +159,8 @@ async fn discovery_is_bounded_and_refuses_endpoints_without_a_list_path() {
         .update(&json!({
             "endpoint":format!("{}/v1/chat/completions", server.base),
             "model":"m",
-            "apiKey":"mock-native-secret"
+            "apiKey":"mock-native-secret",
+            "embeddingModel":null
         }))
         .unwrap();
     let error = rig
@@ -302,7 +305,7 @@ fn on_gateway(rig: &TestRig, gateway: &Both, model: &str, session: &str, cwd: &s
         .ask_on_turn
         .store(true, std::sync::atomic::Ordering::SeqCst);
     config
-        .update(&json!({"endpoint":gateway.endpoint,"model":model,"apiKey":"mock-native-secret"}))
+        .update(&json!({"endpoint":gateway.endpoint,"model":model,"apiKey":"mock-native-secret","embeddingModel":null}))
         .unwrap();
     rig.services.connections.add("native-window");
     rig.services
@@ -479,7 +482,7 @@ async fn the_model_list_falls_back_to_the_default_and_names_the_failure() {
     .await;
     let config = &rig.services.native.config;
     config
-        .update(&json!({"endpoint":gateway.endpoint,"model":"mine","apiKey":"mock-native-secret"}))
+        .update(&json!({"endpoint":gateway.endpoint,"model":"mine","apiKey":"mock-native-secret","embeddingModel":null}))
         .unwrap();
     let answer = config.model_list(None, false).await.unwrap();
     assert_eq!(
@@ -522,7 +525,7 @@ async fn discovery_sends_the_custom_headers_and_a_good_list_has_no_error() {
     let server = Models::new(json!({"data":[{"id":"a"}]}).to_string()).await;
     let config = &rig.services.native.config;
     config
-        .update(&json!({"endpoint":format!("{}/v1/chat/completions", server.base),"apiKey":"mock-native-secret","headers":{"X-Team":"core"}}))
+        .update(&json!({"endpoint":format!("{}/v1/chat/completions", server.base),"apiKey":"mock-native-secret","embeddingModel":null,"headers":{"X-Team":"core"}}))
         .unwrap();
     let answer = config.model_list(None, false).await.unwrap();
     assert_eq!(answer["models"], json!(["a"]));
@@ -559,7 +562,7 @@ async fn the_connection_test_says_the_gateways_words_without_the_key() {
     rig.services
         .native
         .config
-        .update(&json!({"endpoint":format!("{base}/v1/chat/completions"),"apiKey":"mock-native-secret"}))
+        .update(&json!({"endpoint":format!("{base}/v1/chat/completions"),"apiKey":"mock-native-secret","embeddingModel":null}))
         .unwrap();
     rig.router()
         .handle(
@@ -659,7 +662,7 @@ async fn a_recording_through_the_router_comes_back_as_words() {
     rig.services
         .native
         .config
-        .update(&json!({"endpoint":format!("{base}/v1/chat/completions"),"apiKey":"mock-native-secret"}))
+        .update(&json!({"endpoint":format!("{base}/v1/chat/completions"),"apiKey":"mock-native-secret","embeddingModel":null,"transcriptionModel":null}))
         .unwrap();
     ask("none").await;
     let refused = answer("none");
@@ -751,7 +754,7 @@ async fn a_chat_keeps_its_own_profile_and_model_and_records_the_switch() {
     rig.services
         .native
         .config
-        .update(&json!({"profileId":other,"endpoint":gateway.endpoint,"model":"other-default","apiKey":"other-secret"}))
+        .update(&json!({"profileId":other,"endpoint":gateway.endpoint,"model":"other-default","apiKey":"other-secret","embeddingModel":null}))
         .unwrap();
     // The chat's own choice is stored and recorded as one app-owned journal event.
     rig.services

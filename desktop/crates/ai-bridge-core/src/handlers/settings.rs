@@ -418,7 +418,7 @@ mod tests {
             rig.paths.chat_dir().to_string_lossy().as_ref()
         );
         assert_eq!(ack["settings"]["theme"], "system");
-        assert_eq!(ack["settings"]["fontSize"], 13);
+        assert_eq!(ack["settings"]["fontSize"], 12);
         let keys: Vec<_> = ack.as_object().unwrap().keys().cloned().collect();
         assert_eq!(
             keys,
@@ -441,7 +441,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_saved_font_size_of_13_still_reads_back_as_13() {
-        // The clean-install default is 14 now; an explicitly saved value is the
+        // The clean-install default is 12 now; an explicitly saved value is the
         // user's choice and is never rewritten by a default change.
         let rig = TestRig::new();
         std::fs::create_dir_all(rig.paths.data_dir()).unwrap();
@@ -527,7 +527,7 @@ mod tests {
             )
             .await;
 
-        assert_eq!(ack_payload(&rig, "g")["settings"]["fontSize"], 13);
+        assert_eq!(ack_payload(&rig, "g")["settings"]["fontSize"], 12);
         assert_eq!(ack_payload(&rig, "g")["overrides"], json!([]));
         assert_eq!(
             ack_payload(&rig, "p")["settings"],

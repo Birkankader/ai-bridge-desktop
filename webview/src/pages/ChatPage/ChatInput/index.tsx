@@ -723,8 +723,9 @@ export const ChatInput = memo(function ChatInput() {
     mention.detectMention(newValue, caret);
   }, [onChange, palette, mention, textareaRef]);
 
-  // Speech goes in where the caret was when recording began, so the user may click elsewhere
-  // while speaking; a caret that is in the box when the words arrive wins.
+  // Speech goes in where the caret was when listening began, and each later phrase after the one
+  // before it, so the user may click elsewhere while speaking; a caret that is in the box when the
+  // words arrive wins.
   const dictationCaretRef = useRef<number | null>(null);
   const insertDictated = useCallback((text: string) => {
     const el = textareaRef.current;
@@ -733,7 +734,7 @@ export const ChatInput = memo(function ChatInput() {
       ? getCaretOffset(el)
       : dictationCaretRef.current ?? current.length;
     const { value: next, caret: after } = spliceDictated(current, Math.min(caret, current.length), text);
-    dictationCaretRef.current = null;
+    dictationCaretRef.current = after;
     onChange(next);
     setCollapsed(false);
     requestAnimationFrame(() => {
@@ -743,9 +744,12 @@ export const ChatInput = memo(function ChatInput() {
       setCaretOffset(target, after);
     });
   }, [onChange, setCollapsed, textareaRef]);
-  const dictation = useDictation(insertDictated);
+  const dictation = useDictation(
+    insertDictated,
+    chatStream.nativeModelChoice?.profileId ?? chatStream.nativeModel?.profileId,
+  );
   const toggleDictation = useCallback(() => {
-    if (dictation.state === 'idle') {
+    if (dictation.state !== 'listening') {
       const el = textareaRef.current;
       dictationCaretRef.current = el && document.activeElement === el ? getCaretOffset(el) : null;
       dictation.clearError();

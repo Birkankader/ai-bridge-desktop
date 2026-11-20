@@ -12,7 +12,7 @@ On a clean install the welcome screen of a new chat offers a short setup, so the
 
 ## Who sees it
 
-Only a chat on the built-in agent, on an install where no profile has an endpoint or a key. It is not shown to a Claude Code, OpenCode or DeepSeek chat, or to anyone with a profile, even an unfinished one; Settings is the place for those.
+Only a chat on the built-in agent, on an install where no profile has a key or an endpoint you typed. A new profile starts on the company gateway (`https://gateway.example.com/api/v1/chat/completions`); that address alone is no setup, so the setup is still offered and shows it in step 1, where only the key is missing. It is not shown to a Claude Code, OpenCode or DeepSeek chat, or to anyone with a profile, even an unfinished one; Settings is the place for those.
 
 After **Done** or **Skip for now** it does not come back: `nativeSetupClosed` in `~/.ai-bridge/settings.js` remembers that, and a project's settings file cannot change it. If skipped, the welcome screen keeps its **Set up the built-in agent** button, which opens Settings › Agents & models.
 

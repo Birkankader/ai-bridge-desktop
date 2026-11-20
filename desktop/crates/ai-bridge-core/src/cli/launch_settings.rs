@@ -52,6 +52,27 @@ pub fn commit_attribution(claude_settings: &Map<String, Value>) -> Map<String, V
     }
 }
 
+/// Replies come in [`DEFAULT_RESPONSE_LANGUAGE`] unless the user's Claude settings (their own file or
+/// the project's) name a `language`, which the CLI then reads itself: this is the CLI's own
+/// `language` setting, layered here so `~/.claude` is never written. Any `language` string the user
+/// wrote counts as their choice, even one the built-in agent would not take.
+///
+/// [`DEFAULT_RESPONSE_LANGUAGE`]: crate::settings::claude::DEFAULT_RESPONSE_LANGUAGE
+pub fn response_language(claude_settings: &Map<String, Value>) -> Map<String, Value> {
+    let mut added = Map::new();
+    let chosen = claude_settings
+        .get("language")
+        .and_then(Value::as_str)
+        .is_some_and(|language| !language.trim().is_empty());
+    if !chosen {
+        added.insert(
+            "language".into(),
+            json!(crate::settings::claude::DEFAULT_RESPONSE_LANGUAGE),
+        );
+    }
+    added
+}
+
 /// A launch settings file on disk and the directory that holds it.
 #[derive(Debug)]
 pub struct LaunchSettingsFile {
@@ -346,6 +367,23 @@ mod tests {
         let written = read_json(settings.path());
         assert_eq!(written["attribution"], json!({ "commit": "" }));
         assert_eq!(written["env"], budget()["env"]);
+    }
+
+    #[test]
+    fn replies_are_turkish_unless_the_users_claude_settings_name_a_language() {
+        for unset in [
+            json!({}),
+            json!({ "language": "  " }),
+            json!({ "language": null }),
+        ] {
+            assert_eq!(
+                Value::Object(response_language(unset.as_object().unwrap())),
+                json!({ "language": "Türkçe" }),
+                "{unset}"
+            );
+        }
+        let english = json!({ "language": "English" });
+        assert!(response_language(english.as_object().unwrap()).is_empty());
     }
 
     #[test]

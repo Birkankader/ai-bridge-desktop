@@ -69,9 +69,24 @@ describe('when the first-run setup is offered', () => {
     expect(offersNativeSetup(empty as unknown as NativeProviderFile, 'opencode', false)).toBe(false);
   });
 
+  it('is offered on a new install whose profiles carry only the endpoint they start on, with it filled in', () => {
+    const start = 'https://gateway.default/api/v1/chat/completions';
+    provider.data = { ...empty, endpoint: start, defaultEndpoint: start,
+      profiles: [{ id: 'default', endpoint: start, hasApiKey: false }, { id: 'b', endpoint: start, hasApiKey: false }] };
+    mount();
+    expect(wizard()).toBeInTheDocument();
+    expect((screen.getByLabelText('Endpoint URL') as HTMLInputElement).value).toBe(start);
+  });
+
   it('never reaches a user who has any profile with an endpoint or a key, even an unfinished one', () => {
-    for (const profile of [{ id: 'b', endpoint: 'https://x.example/v1/chat/completions', hasApiKey: false }, { id: 'b', endpoint: '', hasApiKey: true }]) {
-      provider.data = { ...empty, profiles: [empty.profiles[0], profile] };
+    const start = 'https://gateway.default/api/v1/chat/completions';
+    for (const profile of [
+      { id: 'b', endpoint: 'https://x.example/v1/chat/completions', hasApiKey: false },
+      { id: 'b', endpoint: '', hasApiKey: true },
+      // The endpoint a profile starts on is no setup, but a key beside it is one.
+      { id: 'b', endpoint: start, hasApiKey: true },
+    ]) {
+      provider.data = { ...empty, defaultEndpoint: start, profiles: [empty.profiles[0], profile] };
       const { unmount } = mount();
       expect(wizard()).toBeNull();
       unmount();

@@ -178,7 +178,7 @@ fn follow_document_title(window: WebviewWindow, document_title: String) {
 
 /// Navigation guard: the window stays on the app. A web link goes to the OS browser instead, and
 /// anything else (a `file:` path, a custom scheme) goes nowhere.
-fn navigation_guard(app: &AppHandle) -> impl Fn(&Url) -> bool + Send + 'static {
+pub(crate) fn navigation_guard(app: &AppHandle) -> impl Fn(&Url) -> bool + Send + 'static {
     let dev = dev_url(app);
     move |url| {
         if is_app_url(url, dev.as_ref()) {
@@ -198,7 +198,7 @@ fn navigation_guard(app: &AppHandle) -> impl Fn(&Url) -> bool + Send + 'static {
 
 /// `window.open` and `target=_blank` never create a window of their own (it would have no IPC): a
 /// web link opens in the OS browser, everything else is dropped.
-fn new_window_guard(
+pub(crate) fn new_window_guard(
     url: Url,
     _features: tauri::webview::NewWindowFeatures,
 ) -> NewWindowResponse<tauri::Wry> {

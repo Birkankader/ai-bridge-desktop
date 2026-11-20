@@ -17,7 +17,9 @@ and reviewing pull requests) comes in the next parts and uses these connections.
 ## Connecting
 
 1. Type the server's address, with its context path if it has one (`https://example.com/jira`).
-   It is saved when you leave the field.
+   It is saved when you leave the field. Until you type one, the address is the company's server
+   (`https://jira.example.com`, `https://bitbucket.example.com`), so a new install needs
+   only the tokens.
 2. Make a personal access token and paste it:
    - Jira: your profile › **Personal Access Tokens**.
    - Bitbucket: **Manage account › HTTP access tokens**. Read access to the repositories is enough
@@ -28,7 +30,8 @@ and reviewing pull requests) comes in the next parts and uses these connections.
    (404), the address leads to a sign-in page or a proxy, the certificate is not trusted, the host
    cannot be found, or the server does not answer.
 
-**Clear** removes the token. Emptying the address forgets the server.
+**Clear** removes the token. Emptying the address forgets the server: the file keeps `"url": null`,
+so the company's address does not come back, and the board's saved choices wait for the next address.
 
 ## Where things are kept
 

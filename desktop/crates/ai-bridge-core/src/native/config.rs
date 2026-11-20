@@ -76,6 +76,14 @@ pub const DEFAULT_MODEL: &str = "GLM-5.3-Flash";
 pub const DEFAULT_SIDE_MODEL: &str = "GLM-5.3-Flash-Low";
 /// The `reasoning_effort` a new profile starts with.
 const DEFAULT_REASONING_EFFORT: &str = "high";
+/// The gateway a new profile starts on: the user's company gateway, so a new install needs only a
+/// key. Visible in the field and always editable, like the model.
+pub const DEFAULT_ENDPOINT: &str = "https://gateway.example.com/api/v1/chat/completions";
+/// The models a new profile starts with for `search_code` and for the composer's microphone, on
+/// that gateway, and the language spoken into it. Each can be cleared like any other.
+const DEFAULT_EMBEDDING_MODEL: &str = "EmbeddingGemma-2";
+const DEFAULT_TRANSCRIPTION_MODEL: &str = "Whisper-Large-v3";
+const DEFAULT_TRANSCRIPTION_LANGUAGE: &str = "tr";
 /// The context window of [`DEFAULT_MODEL`], used only when neither the user nor the gateway names one.
 const DEFAULT_MODEL_WINDOW: i64 = 1_000_000;
 /// What `reasoning_effort` may be set to; unset means the provider's own default.
@@ -231,8 +239,12 @@ impl Profile {
 /// A new profile has no `requestBudget`: a turn has had no request limit since 2026-11-02, and a
 /// number in the user's provider file read as one. A value an older release stored stays where it
 /// is, is still checked when it is changed, and limits nothing.
+///
+/// Nor does it name a `contextWindow`: that field is the user's own number (`contextWindowSource`
+/// `user`) and would outrank the gateway's for every model the profile is moved to. The window of
+/// [`DEFAULT_MODEL`] is already [`DEFAULT_MODEL_WINDOW`] when nothing names one.
 fn empty_profile(id: &str, name: &str) -> Value {
-    json!({"id":id,"name":name,"protocol":"openai_chat_completions","endpoint":"","model":DEFAULT_MODEL,"sideModel":DEFAULT_SIDE_MODEL,"reasoningEffort":DEFAULT_REASONING_EFFORT,"credentialSource":"stored","imageInput":true,"commandEnv":[]})
+    json!({"id":id,"name":name,"protocol":"openai_chat_completions","endpoint":DEFAULT_ENDPOINT,"model":DEFAULT_MODEL,"sideModel":DEFAULT_SIDE_MODEL,"reasoningEffort":DEFAULT_REASONING_EFFORT,"embeddingModel":DEFAULT_EMBEDDING_MODEL,"transcriptionModel":DEFAULT_TRANSCRIPTION_MODEL,"transcriptionLanguage":DEFAULT_TRANSCRIPTION_LANGUAGE,"credentialSource":"stored","imageInput":true,"commandEnv":[]})
 }
 
 /// A positive token count from a number or a numeric string, in the range a limit can be.
@@ -929,6 +941,9 @@ impl ProviderConfig {
             "schemaVersion": schema_version,
             "activeProfileId": active,
             "profiles": profiles,
+            // The endpoint a new profile starts on, so the first-run setup can tell that address,
+            // which nobody typed, from a setup the user began.
+            "defaultEndpoint": DEFAULT_ENDPOINT,
         });
         // The active profile is also mirrored at the top level: it is the selection a new chat
         // starts from, and older callers read it there. The values are the selected entry of
@@ -1587,10 +1602,10 @@ mod tests {
     }
 
     #[test]
-    fn an_embedding_model_is_saved_copied_and_cleared_and_a_new_profile_has_none() {
+    fn an_embedding_model_is_saved_copied_and_cleared_and_a_new_profile_starts_with_the_default() {
         let d = tempfile::tempdir().unwrap();
         let c = config_with_dir(&d);
-        assert!(c.get().unwrap().get("embeddingModel").is_none());
+        assert_eq!(c.get().unwrap()["embeddingModel"], DEFAULT_EMBEDDING_MODEL);
         let saved = c
             .update(&json!({"embeddingModel":"Qwen3-Embedding-8B"}))
             .unwrap();
@@ -1614,13 +1629,26 @@ mod tests {
         let cleared = c.update(&json!({"embeddingModel":null})).unwrap();
         assert!(cleared.get("embeddingModel").is_none());
         assert!(cleared["profiles"][0].get("embeddingModel").is_none());
+        // A cleared model stays cleared: the default is only where a profile starts.
+        assert!(c.get().unwrap().get("embeddingModel").is_none());
+        // A new profile that copies nothing starts with the default again.
+        let fresh = c.create("Fresh", None).unwrap();
+        assert_eq!(
+            fresh["profiles"][2]["embeddingModel"],
+            DEFAULT_EMBEDDING_MODEL
+        );
     }
 
     #[test]
     fn a_speech_to_text_model_and_language_are_saved_refused_and_cleared() {
         let d = tempfile::tempdir().unwrap();
         let c = config_with_dir(&d);
-        assert!(c.get().unwrap().get("transcriptionModel").is_none());
+        let fresh = c.get().unwrap();
+        assert_eq!(fresh["transcriptionModel"], DEFAULT_TRANSCRIPTION_MODEL);
+        assert_eq!(
+            fresh["transcriptionLanguage"],
+            DEFAULT_TRANSCRIPTION_LANGUAGE
+        );
         let saved = c
             .update(&json!({"transcriptionModel":"whisper-large-v3","transcriptionLanguage":"tr"}))
             .unwrap();
@@ -1640,6 +1668,9 @@ mod tests {
             .unwrap();
         assert!(cleared.get("transcriptionModel").is_none());
         assert!(cleared.get("transcriptionLanguage").is_none());
+        let again = c.get().unwrap();
+        assert!(again.get("transcriptionModel").is_none());
+        assert!(again.get("transcriptionLanguage").is_none());
     }
 
     #[test]
@@ -1810,7 +1841,12 @@ mod tests {
         assert_eq!(public["requestBudget"], Value::Null);
         assert_eq!(public["profiles"].as_array().unwrap().len(), 1);
         assert_eq!(public["activeProfileId"], LEGACY_ID);
+        // The company gateway is filled in, but no key: the user still has to give one, and
+        // until then the profile cannot be used.
+        assert_eq!(public["endpoint"], DEFAULT_ENDPOINT);
+        assert_eq!(public["defaultEndpoint"], DEFAULT_ENDPOINT);
         assert_eq!(public["hasApiKey"], false);
+        assert!(c.load().is_err());
         c.update(&json!({"endpoint":"https://gateway.example/v1/chat/completions"}))
             .unwrap();
     }
@@ -1870,6 +1906,14 @@ mod tests {
     fn a_protocol_can_be_chosen_before_the_endpoint() {
         let d = tempfile::tempdir().unwrap();
         let c = ProviderConfig::new(&Paths::new(d.path()));
+        // The default endpoint has a known path, so it follows the protocol like any other.
+        let followed = c.update(&json!({"protocol":"anthropic_messages"})).unwrap();
+        assert_eq!(
+            followed["endpoint"],
+            "https://gateway.example.com/api/v1/messages"
+        );
+        c.update(&json!({"protocol":"openai_chat_completions","endpoint":""}))
+            .unwrap();
         let drafted = c.update(&json!({"protocol":"anthropic_messages"})).unwrap();
         assert_eq!(drafted["protocol"], "anthropic_messages");
         assert_eq!(drafted["endpoint"], "");
@@ -2154,12 +2198,27 @@ mod tests {
         assert_eq!(c.get().unwrap()["model"], DEFAULT_MODEL);
         let created = c.create("Second", None).unwrap();
         assert_eq!(created["profiles"][1]["model"], DEFAULT_MODEL);
+        assert_eq!(created["profiles"][1]["endpoint"], DEFAULT_ENDPOINT);
+        assert_eq!(created["profiles"][1]["hasApiKey"], false);
+        // No window of the user's own: the default model's window is the default's.
+        assert!(created["profiles"][1].get("contextWindow").is_none());
+        assert_eq!(created["profiles"][1]["effectiveContextWindow"], 1_000_000);
         // The user's input always wins, an empty draft included.
         assert_eq!(c.update(&json!({"model":"mine"})).unwrap()["model"], "mine");
         assert_eq!(c.update(&json!({"model":""})).unwrap()["model"], "");
         // A saved profile without the field, or with another model, stays as it is.
         std::fs::write(&c.path, json!({"schemaVersion":2,"activeProfileId":"a","profiles":[{"id":"a","name":"A","protocol":"openai_chat_completions","endpoint":"","model":"older-model","credentialSource":"stored"}]}).to_string()).unwrap();
-        assert_eq!(c.get().unwrap()["model"], "older-model");
+        let saved = c.get().unwrap();
+        assert_eq!(saved["model"], "older-model");
+        // Nor does it take the gateway or the models a new profile starts with.
+        assert_eq!(saved["endpoint"], "");
+        for field in [
+            "embeddingModel",
+            "transcriptionModel",
+            "transcriptionLanguage",
+        ] {
+            assert!(saved.get(field).is_none(), "{field}");
+        }
     }
 
     #[test]

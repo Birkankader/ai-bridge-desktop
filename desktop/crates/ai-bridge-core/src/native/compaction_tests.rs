@@ -616,7 +616,7 @@ async fn native_compaction_cancel_during_response_headers_is_scoped_and_durable(
     rig.services
         .native
         .config
-        .update(&json!({"endpoint":endpoint,"model":"fixture","apiKey":"mock-only"}))
+        .update(&json!({"endpoint":endpoint,"model":"fixture","apiKey":"mock-only","embeddingModel":null}))
         .unwrap();
     seed(&rig, &cwd, session, 3);
     let p = preview(&rig, &cwd, session);

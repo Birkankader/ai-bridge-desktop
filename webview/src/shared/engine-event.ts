@@ -267,6 +267,8 @@ export interface NativeProviderFile extends NativeProviderProfile {
   schemaVersion?: number;
   activeProfileId: string;
   profiles: NativeProviderProfile[];
+  /** The endpoint a new profile starts on, which the user never typed. */
+  defaultEndpoint?: string;
 }
 
 /**

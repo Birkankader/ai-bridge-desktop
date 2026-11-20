@@ -1,4 +1,10 @@
 {
+  "systemDictation": {
+    "starting": "Opening the microphone…",
+    "listening": "Listening. Your words are typed where you are writing.",
+    "stop": "Stop (Ctrl+Alt+Space)",
+    "noModel": "No speech-to-text model is chosen. Choose one in Settings › Agents & models."
+  },
   "delegation": {
     "applyHeading": "Apply to this workspace",
     "applyRestorable": "Nothing is applied until you confirm. Every written file is recorded in the checkpoint ledger and can be restored.",
@@ -510,7 +516,7 @@
     },
     "dictation": {
       "start": "Dictate",
-      "stop": "Stop and write it",
+      "stop": "Listening, it writes as you speak. Stop listening",
       "transcribing": "Writing what you said…",
       "hint": "Dictate (Alt+D)",
       "denied": "The microphone is blocked. Allow it for AI Bridge in Windows Settings › Privacy & security › Microphone.",

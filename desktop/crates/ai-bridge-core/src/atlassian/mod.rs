@@ -7,8 +7,10 @@
 //! words for the failures.
 //!
 //! `~/.ai-bridge/atlassian.json` holds each server's address and, on a host with no secret store,
-//! its token (mode 0600 on Unix). On Windows the tokens are in Credential Manager under
-//! `ai-bridge/atlassian/<product>`. The file is global only: a project is never read.
+//! its token (mode 0600 on Unix). An address the file does not name is the company's own server
+//! ([`Product::default_url`]); one the user cleared is kept as `"url": null` and stays cleared.
+//! On Windows the tokens are in Credential Manager under `ai-bridge/atlassian/<product>`. The file
+//! is global only: a project is never read.
 //!
 //! Its `jira` object also keeps the board's saved view: `jql` (absent means the default
 //! question), `boardId` (a Jira Software board), `issueSource` (`board` when the issues are the
@@ -66,6 +68,15 @@ impl Product {
 
     pub fn parse(id: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|product| product.id() == id)
+    }
+
+    /// The address used while the user has neither saved nor cleared one: the servers of the
+    /// company this build is made for, so a new install needs only the tokens.
+    pub fn default_url(self) -> &'static str {
+        match self {
+            Product::Jira => "https://jira.example.com",
+            Product::Bitbucket => "https://bitbucket.example.com",
+        }
     }
 }
 
@@ -191,9 +202,37 @@ impl Atlassian {
         }
     }
 
-    /// The saved address of one product, when the file names a valid one.
+    /// The address of one product: the one the file names, none when the user cleared it (`null`,
+    /// or a value that is not a valid address), else the default. A file that cannot be read never
+    /// reaches here, so it never turns into the default either.
     fn url_in(value: &Value, product: Product) -> Option<String> {
-        value[product.id()]["url"].as_str().and_then(server_url)
+        match value[product.id()].get("url") {
+            None => server_url(product.default_url()),
+            Some(url) => url.as_str().and_then(server_url),
+        }
+    }
+
+    /// The file for a save that needs a connected product. A file that cannot be read connects
+    /// nothing, the default addresses included, so such a save is refused and the file is kept:
+    /// only a saved address replaces it.
+    fn connected_file(&self, missing: &str) -> Result<Value, String> {
+        self.read().map_err(|_| missing.to_owned())
+    }
+
+    /// One product's object in the file, made when the product has an address but no object yet
+    /// (the default address writes nothing until the user saves something for it).
+    fn connected_entry<'a>(
+        body: &'a mut Value,
+        product: Product,
+        missing: &str,
+    ) -> Result<&'a mut Map<String, Value>, String> {
+        if Self::url_in(body, product).is_none() {
+            return Err(missing.to_owned());
+        }
+        if !body[product.id()].is_object() {
+            body[product.id()] = json!({});
+        }
+        Ok(body[product.id()].as_object_mut().unwrap())
     }
 
     fn token(&self, product: Product) -> Result<Option<String>, String> {
@@ -234,7 +273,13 @@ impl Atlassian {
                     false
                 }
             };
-            let mut entry = json!({"url":Self::url_in(&file, product),"hasToken":has_token});
+            // A file that cannot be read names no address, the default included: the notice says
+            // the servers stay disconnected until the user saves one.
+            let url = notice
+                .is_none()
+                .then(|| Self::url_in(&file, product))
+                .flatten();
+            let mut entry = json!({"url":url,"hasToken":has_token});
             if product == Product::Jira {
                 let board = Self::board_view(&file);
                 entry["jql"] = json!(board.jql);
@@ -297,10 +342,8 @@ impl Atlassian {
         let changes = changes
             .as_object()
             .ok_or("The board settings must be an object.")?;
-        let mut body = self.writable();
-        let Some(jira) = body["jira"].as_object_mut() else {
-            return Err(NO_JIRA.into());
-        };
+        let mut body = self.connected_file(NO_JIRA)?;
+        let jira = Self::connected_entry(&mut body, Product::Jira, NO_JIRA)?;
         if let Some(value) = changes.get("jql") {
             match value {
                 Value::Null => {
@@ -424,10 +467,8 @@ impl Atlassian {
             return Err("A saved query needs a JQL.".into());
         }
         let jql = jira::jql_or_default(Some(jql))?;
-        let mut body = self.writable();
-        let Some(jira) = body["jira"].as_object_mut() else {
-            return Err(NO_JIRA.into());
-        };
+        let mut body = self.connected_file(NO_JIRA)?;
+        let jira = Self::connected_entry(&mut body, Product::Jira, NO_JIRA)?;
         let queries = jira.entry("queries").or_insert_with(|| json!([]));
         if !queries.is_array() {
             *queries = json!([]);
@@ -497,10 +538,9 @@ impl Atlassian {
     /// Turn the automatic review of pull requests on or off. Only "off" is written.
     pub fn set_auto_review(&self, enabled: bool) -> Result<Value, String> {
         let _guard = lock(&self.gate);
-        let mut body = self.writable();
-        let Some(bitbucket) = body["bitbucket"].as_object_mut() else {
-            return Err("Add the Bitbucket address in Settings › Integrations first.".into());
-        };
+        const NO_BITBUCKET: &str = "Add the Bitbucket address in Settings › Integrations first.";
+        let mut body = self.connected_file(NO_BITBUCKET)?;
+        let bitbucket = Self::connected_entry(&mut body, Product::Bitbucket, NO_BITBUCKET)?;
         if enabled {
             bitbucket.remove("autoReview");
         } else {
@@ -527,7 +567,10 @@ impl Atlassian {
     }
 
     /// Save one product's address (`url`, null or empty to forget it). This is the only thing
-    /// that rewrites a broken file, which then starts empty.
+    /// that rewrites a broken file, which then starts empty. A forgotten address is written as
+    /// `"url": null`, so it does not fall back to the default; the rest of the product's object
+    /// (the board's view, the saved queries, the review switch) stays, as it does when the address
+    /// changes, and is used again only once there is an address.
     pub fn update(&self, product: Product, url: Option<&str>) -> Result<Value, String> {
         let _guard = lock(&self.gate);
         let mut body = self.writable();
@@ -543,7 +586,10 @@ impl Atlassian {
                 body[product.id()]["url"] = json!(url);
             }
             None => {
-                body.as_object_mut().unwrap().remove(product.id());
+                if !body[product.id()].is_object() {
+                    body[product.id()] = json!({});
+                }
+                body[product.id()]["url"] = Value::Null;
             }
         }
         self.write(&body)?;

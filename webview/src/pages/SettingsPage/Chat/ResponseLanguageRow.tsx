@@ -7,7 +7,8 @@ import { useIsOverriddenByProject } from '@/utils/settingsScope';
 
 /**
  * Claude's response language, a free-text key in Claude's own settings.json.
- * Shows the value stored at the current scope (empty → English placeholder);
+ * Shows the value stored at the current scope (empty → the Türkçe placeholder:
+ * with no value set, the core hands both agents Türkçe without writing it here);
  * clearing the input removes the key at this scope instead of writing a value.
  */
 export function ResponseLanguageRow() {

@@ -61,8 +61,11 @@ pub fn all_facts(app: &AppHandle) -> Vec<(String, WindowFacts)> {
     let mut facts: Vec<_> = app
         .webview_windows()
         .into_iter()
-        // A preview shows someone else's page and is never brought back.
-        .filter(|(label, _)| !crate::preview::is_preview_label(label))
+        // A preview shows someone else's page and is never brought back, nor is the dictation window.
+        .filter(|(label, _)| {
+            !crate::preview::is_preview_label(label)
+                && !crate::system_dictation::is_dictation_label(label)
+        })
         .filter_map(|(label, window)| {
             let facts = facts_of(&window)?;
             tracing::debug!(
@@ -159,7 +162,9 @@ pub fn restore(app: &AppHandle, tracker: &WindowTracker, loaded: Loaded) -> usiz
 ///   then applies the closing rule and writes at once. `Destroyed` is not used: a window that goes
 ///   because the app quits must stay in the file.
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
-    if crate::preview::is_preview_label(window.label()) {
+    if crate::preview::is_preview_label(window.label())
+        || crate::system_dictation::is_dictation_label(window.label())
+    {
         return;
     }
     let app = window.app_handle();

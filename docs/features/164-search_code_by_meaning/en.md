@@ -10,7 +10,8 @@ It is the tool for the first question in an unfamiliar codebase. The tools that 
 "where is the map redrawn after a layer changes" has neither, and the agent used to guess names and read files until
 one fitted.
 
-The tool is **off until you name an embedding model**. Nothing is sent anywhere before that.
+The tool is **off until a profile names an embedding model**. Nothing is sent anywhere before that. A new provider
+profile starts with `EmbeddingGemma-2`, the company gateway's model; a profile you already had keeps what it named.
 
 ## Turning it on
 

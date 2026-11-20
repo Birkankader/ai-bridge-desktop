@@ -480,6 +480,13 @@ mod tests {
     #[tokio::test]
     async fn nothing_is_reviewed_without_a_connection_or_with_a_bad_name() {
         let rig = TestRig::new();
+        // A new install starts on the company's Bitbucket address; clearing it is "no address".
+        request(
+            &rig,
+            MessageType::UPDATE_ATLASSIAN_CONNECTION,
+            json!({"product":"bitbucket","url":null}),
+        )
+        .await;
         let named =
             json!({"pullRequests":[{"projectKey":"PRJ","slug":"app","id":1,"commit":"abc"}]});
         for (kind, body) in [
@@ -734,6 +741,7 @@ mod tests {
                 "endpoint": format!("{}/v1/chat/completions", fake.base),
                 "model": "fixture",
                 "apiKey": "mock-only",
+                "embeddingModel": null,
             }))
             .unwrap();
         rig

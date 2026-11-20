@@ -63,7 +63,9 @@
             english: 'en',
             turkish: 'tr',
           };
-          var locale = (uiLanguage && languageToLocale[uiLanguage]) || 'en';
+          // No cached value is an unset interface language, which is Turkish
+          // (UNSET_UI_LANGUAGE in languageMap.ts); an unknown one is English.
+          var locale = uiLanguage ? (languageToLocale[uiLanguage] || 'en') : 'tr';
           document.documentElement.setAttribute('lang', locale);
         } catch (e) {
           /* localStorage unavailable or unparsable: keep static lang="en" */

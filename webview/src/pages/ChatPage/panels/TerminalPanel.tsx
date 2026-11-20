@@ -13,7 +13,7 @@ import { useThemeContext } from '@/contexts/ThemeContext';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { useWindowChrome } from '@/hooks/useWindowChrome';
 import { MessageType } from '@/shared';
-import { SettingKey } from '@/types/settings';
+import { DEFAULT_SETTINGS, SettingKey } from '@/types/settings';
 import { useTranslation } from '@/i18n';
 import { PanelChrome } from './PanelChrome';
 import {
@@ -89,7 +89,7 @@ export function TerminalPanel() {
   const [Xterm, setXterm] = useState<XtermComponent | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
 
-  const fontSize = settings[SettingKey.FONT_SIZE] ?? 13;
+  const fontSize = settings[SettingKey.FONT_SIZE] ?? DEFAULT_SETTINGS[SettingKey.FONT_SIZE];
 
   // A chunk that cannot load must say so: the shell waits for its emulator's cursor reply, so a
   // terminal box that never answers would sit empty forever.

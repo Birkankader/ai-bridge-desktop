@@ -693,6 +693,13 @@ impl Host for DesktopHost {
         blocking(move || crate::browser_bridge::open_setup(&install, browser)).await
     }
 
+    #[cfg(windows)]
+    async fn type_text(&self, text: &str) -> HostResult<()> {
+        let text = text.to_owned();
+        blocking(move || crate::system_dictation::type_text(&text).map_err(HostError::Rejected))
+            .await
+    }
+
     async fn aib_command(&self) -> HostResult<AibCommand> {
         let folder = aib_command::app_folder(&self.app)?;
         blocking(move || aib_command::state(&folder)).await

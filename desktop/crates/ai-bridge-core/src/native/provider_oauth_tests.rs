@@ -189,6 +189,7 @@ async fn signed(name: &str) -> Signed {
             "endpoint": format!("{base}/chat/completions"),
             "model": "m",
             "credentialSource": "oauth",
+            "embeddingModel": null,
             "oauth": {
                 "authorizationUrl": format!("{base}/authorize"),
                 "tokenUrl": format!("{base}/token"),

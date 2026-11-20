@@ -2,7 +2,7 @@ import { SettingRow } from '../common';
 import { Select, type SelectOption } from '@/components/Select';
 import { useSettings } from '@/contexts/SettingsContext';
 import { SettingKey } from '@/types/settings';
-import { useTranslation } from '@/i18n';
+import { useTranslation, UNSET_UI_LANGUAGE } from '@/i18n';
 import { useIsOverriddenByProject } from '@/utils/settingsScope';
 
 const NOT_SET_VALUE = '__NOT_SET__';
@@ -18,8 +18,8 @@ export function UiLanguageRow() {
   const { scopeSettings, updateSetting, scope, resetToGlobal } = useSettings();
   const rawUiLanguage = scopeSettings.uiLanguage as string | undefined;
   const isUiNotSet = rawUiLanguage === undefined && scope === 'project';
-  // Interface language defaults to English when unset (does not follow the response language).
-  const currentUiLanguage = isUiNotSet ? NOT_SET_VALUE : ((rawUiLanguage as string) ?? 'english');
+  // Interface language is Turkish when unset (does not follow the response language).
+  const currentUiLanguage = isUiNotSet ? NOT_SET_VALUE : ((rawUiLanguage as string) ?? UNSET_UI_LANGUAGE);
 
   const languageOptions: SelectOption[] = [
     ...(scope === 'project'

@@ -252,7 +252,8 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.NODE_PATH]: null,
   [SettingKey.THEME]: ThemeMode.SYSTEM,
   [SettingKey.CUSTOM_THEME]: { background: '#202534', accent: '#a7a4ff' },
-  [SettingKey.FONT_SIZE]: 13,
+  // Small, the first of the Appearance row's sizes.
+  [SettingKey.FONT_SIZE]: 12,
   [SettingKey.UI_DENSITY]: 'compact',
   [SettingKey.ZOOM_LEVEL]: ZOOM_DEFAULT,
   [SettingKey.LINE_HEIGHT]: LINE_HEIGHT_DEFAULT,
@@ -271,7 +272,8 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.OPEN_FILES_WITH_CUSTOM]: null,
   [SettingKey.CHAT_PAGINATION]: true,
   [SettingKey.INCLUDE_NESTED_SESSIONS]: false,
-  [SettingKey.UI_LANGUAGE]: null,
+  // The core's default too; an unset value means the same (`UNSET_UI_LANGUAGE`).
+  [SettingKey.UI_LANGUAGE]: 'turkish',
   [SettingKey.USE_CTRL_ENTER_TO_SEND]: false,
   [SettingKey.ENTER_WHILE_RUNNING]: 'queue',
   [SettingKey.AUTO_OPEN_DIFF_ON_PERMISSION]: true,

@@ -1,6 +1,6 @@
 {
   "identifier": "default",
-  "description": "Core IPC for the app's own pages (the bundled UI), named by web view: a window's own page has its window's label. A browser preview is a second web view inside a chat window, under another label, and no entry here names it. No remote origin is granted anything.",
-  "webviews": ["main", "settings", "w-*", "diff-*"],
+  "description": "Core IPC for the app's own pages (the bundled UI), named by web view: a window's own page has its window's label. A browser preview is a second web view inside a chat window, under another label, and no entry here names it. The dictation window (`dictation`) is the app's own page too. No remote origin is granted anything.",
+  "webviews": ["main", "settings", "w-*", "diff-*", "dictation"],
   "permissions": ["core:default"]
 }

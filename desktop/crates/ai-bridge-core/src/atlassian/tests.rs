@@ -38,25 +38,69 @@ fn an_address_keeps_its_context_path_and_loses_the_trailing_slash() {
 }
 
 #[test]
-fn nothing_saved_means_nothing_connected_and_no_notice() {
+fn nothing_saved_means_the_default_addresses_no_token_and_no_notice() {
     let dir = tempfile::tempdir().unwrap();
     let (atlassian, _) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
     let view = atlassian.view();
     assert_eq!(
         view["jira"],
         json!({
-            "url":null,"hasToken":false,"jql":null,"boardId":null,
+            "url":"https://jira.example.com","hasToken":false,"jql":null,"boardId":null,
             "issueSource":"query","sprintId":null,"onlyMine":false,"queries":[],
         })
     );
     assert_eq!(
         view["bitbucket"],
-        json!({"url":null,"hasToken":false,"autoReview":true})
+        json!({"url":"https://bitbucket.example.com","hasToken":false,"autoReview":true})
     );
     assert_eq!(view["tokenLocation"], "windows_credential_manager");
     assert_eq!(view["notice"], Value::Null);
-    let error = atlassian.server(Product::Jira).unwrap_err();
+    // The address is there, the token is not: nothing is connected until the user pastes one.
+    let server = atlassian.server(Product::Jira).unwrap();
+    assert_eq!(server.base, "https://jira.example.com");
+    assert_eq!(server.token, None);
+    // Reading writes nothing.
+    assert!(!dir.path().join(FILE_NAME).exists());
+    // The board's settings work on the default address, which they then write down beside them.
+    atlassian
+        .update_board(&json!({"jql":"project = X"}))
+        .unwrap();
+    atlassian.set_auto_review(false).unwrap();
+    let view = atlassian.view();
+    assert_eq!(view["jira"]["url"], "https://jira.example.com");
+    assert_eq!(view["jira"]["jql"], "project = X");
+    assert_eq!(view["bitbucket"]["autoReview"], false);
+}
+
+#[test]
+fn a_cleared_address_stays_cleared_and_keeps_the_rest_of_its_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let (atlassian, _) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
+    atlassian
+        .update_board(&json!({"jql":"project = X"}))
+        .unwrap();
+    let view = atlassian.update(Product::Jira, None).unwrap();
+    assert_eq!(view["jira"]["url"], Value::Null);
+    assert_eq!(
+        view["bitbucket"]["url"],
+        "https://bitbucket.example.com"
+    );
+    let file: Value =
+        serde_json::from_slice(&std::fs::read(dir.path().join(FILE_NAME)).unwrap()).unwrap();
+    assert_eq!(file["jira"]["url"], Value::Null);
+    assert_eq!(file["jira"]["jql"], "project = X");
+    // A fresh read, as at the next start, still has no address, so nothing asks that server.
+    let (again, _) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
+    assert_eq!(again.view()["jira"]["url"], Value::Null);
+    let error = again.server(Product::Jira).unwrap_err();
     assert!(error.contains("Settings › Integrations"), "{error}");
+    assert!(again.update_board(&json!({"jql":"project = Y"})).is_err());
+    // Saving an address again brings back the board's question.
+    let view = again
+        .update(Product::Jira, Some("https://jira.example.com"))
+        .unwrap();
+    assert_eq!(view["jira"]["url"], "https://jira.example.com");
+    assert_eq!(view["jira"]["jql"], "project = X");
 }
 
 #[test]
@@ -586,6 +630,7 @@ fn an_issue_key_is_a_project_key_a_dash_and_a_number() {
 fn the_board_keeps_its_question_and_board_across_a_new_address() {
     let dir = tempfile::tempdir().unwrap();
     let (atlassian, _) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
+    atlassian.update(Product::Jira, None).unwrap();
     assert!(atlassian
         .update_board(&json!({"jql":"project = X"}))
         .is_err());
@@ -1111,9 +1156,14 @@ async fn a_refused_sprint_request_is_an_error_and_never_the_boards_issues() {
 fn a_query_is_saved_under_a_name_and_the_same_name_replaces_it() {
     let dir = tempfile::tempdir().unwrap();
     let (atlassian, _) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
+    // A cleared address saves no query; the default address would.
+    std::fs::write(dir.path().join(FILE_NAME), r#"{"jira":{"url":null}}"#).unwrap();
     let error = atlassian.create_query("Mine", "project = X").unwrap_err();
     assert!(error.contains("Settings › Integrations"), "{error}");
-    assert!(!dir.path().join(FILE_NAME).exists());
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join(FILE_NAME)).unwrap(),
+        r#"{"jira":{"url":null}}"#
+    );
     std::fs::write(
         dir.path().join(FILE_NAME),
         r#"{"jira":{"url":"https://jira.example.com","later":{"kept":true}}}"#,
@@ -1256,6 +1306,11 @@ fn a_query_the_file_holds_in_another_shape_is_left_out_and_kept() {
     // Neither a delete nor a refused save replaces a file that could not be read.
     assert_eq!(atlassian.delete_query("x").unwrap()["notice"], NOTICE);
     assert!(atlassian.create_query("Mine", "project = X").is_err());
+    // Nor does a board setting, though the default addresses would otherwise allow one.
+    assert!(atlassian
+        .update_board(&json!({"jql":"project = X"}))
+        .is_err());
+    assert!(atlassian.set_auto_review(false).is_err());
     assert_eq!(
         std::fs::read_to_string(dir.path().join(FILE_NAME)).unwrap(),
         broken

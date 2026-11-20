@@ -34,6 +34,7 @@ const TeamsPage = createDeferredView<Record<string, never>>(() => import('./page
 const ScheduledTasksPage = createDeferredView<Record<string, never>>(() => import('./pages/ScheduledTasksPage').then(module => ({ default: module.ScheduledTasksPage })));
 const BoardPage = createDeferredView<Record<string, never>>(() => import('./pages/BoardPage').then(module => ({ default: module.BoardPage })));
 const GuidePage = createDeferredView<Record<string, never>>(() => import('./pages/GuidePage').then(module => ({ default: module.GuidePage })));
+const SystemDictationPage = createDeferredView<Record<string, never>>(() => import('./pages/SystemDictationPage').then(module => ({ default: module.SystemDictationPage })));
 const DiffPage = createDeferredView<ComponentProps<typeof DiffPageView>>(() => import('./pages/DiffPage').then(module => ({ default: module.DiffPage })));
 
 function AppContent() {
@@ -107,6 +108,8 @@ function AppContent() {
         </Route>
         {/* Its own window, so it sits beside the chat rather than inside it — see DiffPage. */}
         <Route path="/diff/:tool_use_id" element={<DiffPage />} />
+        {/* The dictation window of Ctrl+Alt+Space: listens and types into the focused program. */}
+        <Route path="/dictation" element={<SystemDictationPage />} />
         <Route path="/settings" element={<Navigate to="/settings/model" replace />} />
         <Route path="/switch-account" element={<Navigate to={"/settings/model" + location.search} state={{ ...location.state, agent: 'claude' }} replace />} />
         <Route path="*" element={<Navigate to="/sessions/new" replace />} />

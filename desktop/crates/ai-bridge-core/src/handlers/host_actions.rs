@@ -86,6 +86,30 @@ pub(super) async fn open_browser_bridge_setup(ctx: Ctx, request: Envelope) -> Ha
     Ok(())
 }
 
+/// The longest text one `TYPE_DICTATED_TEXT` types: a phrase is at most 25 seconds of speech.
+const MAX_DICTATED_CHARS: usize = 4000;
+
+/// `TYPE_DICTATED_TEXT`: type the words of one phrase into the program that has the keyboard focus.
+pub(super) async fn type_dictated_text(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let Some(text) = request.payload_non_empty_str("text") else {
+        ctx.error(&request, "There are no words to type.");
+        return Ok(());
+    };
+    if text.chars().count() > MAX_DICTATED_CHARS {
+        ctx.error(&request, "The words are longer than one phrase can be.");
+        return Ok(());
+    }
+    // Unlike the other host actions, a failure is the user's to see: the words did not arrive.
+    match ctx.services.host.type_text(text).await {
+        Ok(()) => ctx.ack(&request, Default::default()),
+        Err(error) => {
+            tracing::warn!(%error, "dictated words could not be typed");
+            ctx.error(&request, error);
+        }
+    }
+    Ok(())
+}
+
 /// `OPEN_URL`: open a URL in the OS browser.
 pub(super) async fn open_url(ctx: Ctx, request: Envelope) -> HandlerResult {
     if let Some(url) = request.payload_non_empty_str("url") {

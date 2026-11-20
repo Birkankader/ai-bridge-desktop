@@ -22,6 +22,7 @@ mod native_drop;
 mod opener;
 mod preview;
 mod remote;
+mod system_dictation;
 mod window_state;
 mod windows;
 
@@ -126,6 +127,9 @@ pub fn run() {
                     if let Err(error) = browser_bridge::register_installed(&install) {
                         tracing::warn!("Browser bridge registration failed: {error}");
                     }
+                    if let Err(error) = aib_command::repair(&install) {
+                        tracing::warn!("The aib PATH entry could not be repaired: {error}");
+                    }
                 });
             }
             let version = app.package_info().version.to_string();
@@ -193,6 +197,8 @@ pub fn run() {
             // What the log needs to tell a freeze apart afterwards (see `hang_watch`).
             hang_watch::log_sleep_and_wake();
             hang_watch::watch_main_thread(handle.clone());
+            // Ctrl+Alt+Space: dictation into whatever program has the focus.
+            system_dictation::register_shortcut(handle.clone());
             Ok(())
         })
         .on_window_event(|window, event| {

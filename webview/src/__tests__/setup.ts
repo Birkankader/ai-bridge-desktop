@@ -8,6 +8,9 @@ import { resources } from '../i18n/__tests__/allCatalogs';
 // collected, and after a language switch — see real strings. Top-level await
 // keeps this ahead of the test file's own module evaluation.
 await i18nReady;
+// The app starts in Turkish when no interface language is set; the tests read the English
+// catalog unless they switch, as they always have.
+await i18n.changeLanguage('en');
 for (const [language, namespaces] of Object.entries(resources)) {
   for (const [namespace, catalog] of Object.entries(namespaces)) {
     i18n.addResourceBundle(language, namespace, catalog, true, true);

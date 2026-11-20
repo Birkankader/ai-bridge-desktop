@@ -19,6 +19,20 @@ pub fn window_state_envelope(maximized: bool) -> Envelope {
     Envelope::to_connection(MessageType::WINDOW_STATE_CHANGED, payload, None)
 }
 
+/// Tell the dictation window that its shortcut was pressed again: it stops listening and closes once
+/// the last words are typed. The app crate sees the shortcut, so this is a push it hands to the sink,
+/// like the maximize state. Returns whether it was delivered.
+pub fn push_stop_system_dictation(sink: &dyn Sink, connection: &str) -> bool {
+    let envelope = Envelope::to_connection(MessageType::STOP_SYSTEM_DICTATION, Map::new(), None);
+    match sink.send_to(connection, envelope) {
+        Ok(()) => true,
+        Err(error) => {
+            tracing::debug!(%connection, %error, "could not tell the dictation window to stop");
+            false
+        }
+    }
+}
+
 /// Tell the window `connection` whether it is maximized. Returns whether it was delivered.
 pub fn push_window_state(sink: &dyn Sink, connection: &str, maximized: bool) -> bool {
     match sink.send_to(connection, window_state_envelope(maximized)) {

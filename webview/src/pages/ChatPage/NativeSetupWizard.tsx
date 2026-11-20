@@ -11,8 +11,10 @@ const FIELD = 'mt-1 w-full rounded border border-border-control bg-surface-overl
 
 /**
  * Whether the first-run setup is offered: a chat on the built-in agent, on an install with no
- * connection at all, where the user has not finished or skipped it. Any endpoint or key on any
- * profile is an existing setup, even an unfinished one, and Settings is its place.
+ * connection at all, where the user has not finished or skipped it. Any key on any profile, or an
+ * endpoint the user typed, is an existing setup, even an unfinished one, and Settings is its place.
+ * The endpoint a new profile starts on (`defaultEndpoint`) was typed by nobody: an install that has
+ * only that still needs its key, so the setup is offered with the address already filled in.
  */
 export function offersNativeSetup(
   provider: NativeProviderFile | undefined,
@@ -20,8 +22,10 @@ export function offersNativeSetup(
   closed: boolean,
 ): boolean {
   if (closed || harness !== 'native' || !provider) return false;
-  if (provider.endpoint || provider.hasApiKey) return false;
-  return (provider.profiles ?? []).every((profile) => !profile.endpoint && !profile.hasApiKey);
+  const untouched = (endpoint: string | undefined) =>
+    !endpoint || (Boolean(provider.defaultEndpoint) && endpoint === provider.defaultEndpoint);
+  if (!untouched(provider.endpoint) || provider.hasApiKey) return false;
+  return (provider.profiles ?? []).every((profile) => untouched(profile.endpoint) && !profile.hasApiKey);
 }
 
 /** The path tells the protocol: a Messages API URL ends in /messages, as the core requires. */

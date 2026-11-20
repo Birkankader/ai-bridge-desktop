@@ -72,7 +72,7 @@ pub(crate) const KNOWN_SETTINGS: &[(&str, &str, &str)] = &[
     ("nodePath", "null", "Node.js executable path. Not used by AI Bridge Desktop (it starts the CLI itself); kept so a settings file shared with an older version still reads"),
     ("theme", r#""system""#, "Color theme: system, light, dark, modern-technical or custom."),
     ("customTheme", r##"{"background":"#202534","accent":"#a7a4ff"}"##, "Background and accent colors for the custom theme."),
-    ("fontSize", "13", "Font size (8~32)"),
+    ("fontSize", "12", "Font size (8~32)"),
     ("uiDensity", r#""compact""#, "Interface density: compact or comfortable (larger control targets)"),
     ("zoomLevel", "1", "UI zoom (0.5~3). Adjust with Ctrl/Cmd +/- and Ctrl/Cmd + wheel. Unlike font size, it also scales icons and spacing"),
     ("lineHeight", "1.6", "Chat message line spacing (line-height multiplier, 0.5~10)"),
@@ -89,7 +89,7 @@ pub(crate) const KNOWN_SETTINGS: &[(&str, &str, &str)] = &[
     ("openSettingsAs", r#""overlay""#, r#"How the settings screen opens: "overlay" | "new-tab""#),
     ("chatPagination", "true", "Load chat history page by page (older messages are added on scroll). false = load everything at once"),
     ("includeNestedSessions", "false", "Include sessions from subdirectories of the working directory in the session list. false = only the current directory"),
-    ("uiLanguage", "null", r#"GUI display language (e.g. "turkish"). null = English. Independent of the Claude response language (language)"#),
+    ("uiLanguage", r#""turkish""#, r#"GUI display language: "turkish" or "english". null = Turkish. Independent of the agent's response language"#),
     ("useCtrlEnterToSend", "false", "true = send with Ctrl/Cmd+Enter and Enter inserts a newline. false = send with Enter"),
     ("enterWhileRunning", r#""queue""#, r#"What the send key does while a reply is running: "queue" adds the message to the queue, "steer" sends it now (the built-in agent ends its reply at the next step), "interrupt" stops the reply and sends it. Alt+Enter always stops and sends."#),
     ("focusInputOnEditorContext", "true", "true = after Alt+K inserts a file path, focus moves to the chat input"),
@@ -165,7 +165,10 @@ mod tests {
         for (key, _, comment) in KNOWN_SETTINGS {
             assert!(!comment.is_empty(), "{key} has no comment");
         }
-        assert_eq!(defaults["fontSize"], json!(13));
+        // A new install: small text, a Turkish interface, the compact density.
+        assert_eq!(defaults["fontSize"], json!(12));
+        assert_eq!(defaults["uiLanguage"], json!("turkish"));
+        assert_eq!(defaults["uiDensity"], json!("compact"));
         assert_eq!(defaults["lineHeight"], json!(1.6));
         // A clean install starts on the product's built-in agent, with the
         // low-resource mode off: the defaults of feature 064.

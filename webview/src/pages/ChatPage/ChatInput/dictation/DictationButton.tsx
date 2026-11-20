@@ -11,13 +11,14 @@ interface Props {
 }
 
 /**
- * The composer's microphone. A tap starts recording, the next tap stops it and the words go into the
- * box. While recording three bars rise with the voice, so a muted microphone or the wrong input shows
- * before any text is missing; while the words are on their way the button waits.
+ * The composer's microphone. A tap starts listening and it stays on: the words of each phrase go into
+ * the box as the speaker pauses, until the next tap. While listening three bars rise with the voice,
+ * so a muted microphone or the wrong input shows before any text is missing; after the last tap the
+ * button waits for the words still on their way.
  */
 export function DictationButton({ state, level, disabled, onToggle }: Props) {
   const { t } = useTranslation('chat');
-  const label = state === 'recording'
+  const label = state === 'listening'
     ? t('chatInput.dictation.stop')
     : state === 'transcribing' ? t('chatInput.dictation.transcribing') : t('chatInput.dictation.start');
   const bars = [0.55, 1, 0.75].map(weight => Math.max(0.2, Math.min(1, level * weight * 1.6)));
@@ -25,15 +26,15 @@ export function DictationButton({ state, level, disabled, onToggle }: Props) {
     <Tooltip content={state === 'idle' ? t('chatInput.dictation.hint') : label} placement="top">
       <button
         type="button"
-        className={`workbench-composer-control ${state === 'recording' ? 'text-state-error-fg' : ''}`}
+        className={`workbench-composer-control ${state === 'listening' ? 'text-state-error-fg' : ''}`}
         disabled={disabled || state === 'transcribing'}
         onMouseDown={event => event.preventDefault()}
         onClick={onToggle}
         aria-label={label}
-        aria-pressed={state === 'recording'}
+        aria-pressed={state === 'listening'}
         data-dictation-state={state}
       >
-        {state === 'recording' ? (
+        {state === 'listening' ? (
           <span className="flex items-center gap-1" aria-hidden="true">
             <StopIcon className="h-3.5 w-3.5 shrink-0" />
             <span className="flex h-3.5 items-end gap-[2px]">

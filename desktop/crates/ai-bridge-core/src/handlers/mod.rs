@@ -826,6 +826,11 @@ pub fn register_all(router: &mut Router) {
             MessageType::OPEN_BROWSER_BRIDGE_SETUP,
             host_actions::open_browser_bridge_setup,
         )
+        // dictation anywhere on the computer: the words go to the focused program
+        .register(
+            MessageType::TYPE_DICTATED_TEXT,
+            host_actions::type_dictated_text,
+        )
         .register(MessageType::GET_AIB_COMMAND, aib_command::get_aib_command)
         .register(
             MessageType::INSTALL_AIB_COMMAND,

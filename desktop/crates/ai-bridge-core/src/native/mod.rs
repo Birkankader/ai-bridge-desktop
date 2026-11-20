@@ -1146,6 +1146,8 @@ pub struct NativeRuntime {
     data_dir: PathBuf,
     toolchain_home: Option<PathBuf>,
     chat_dir: PathBuf,
+    /// Claude's folder when the app's settings name none, read only for the response language.
+    claude_config_dir: PathBuf,
     #[cfg(test)]
     panic_after_delegation: AtomicBool,
     #[cfg(test)]
@@ -1263,6 +1265,7 @@ impl NativeRuntime {
             data_dir: paths.data_dir().to_path_buf(),
             toolchain_home: Some(paths.home().to_path_buf()),
             chat_dir: paths.chat_dir(),
+            claude_config_dir: paths.default_claude_config_dir(),
             queue_keeper: std::sync::OnceLock::new(),
             atlassian: std::sync::OnceLock::new(),
             #[cfg(test)]
@@ -2510,6 +2513,9 @@ impl NativeRuntime {
         // Read once for the tool texts and the prompt; each command reads it again when it is
         // prepared, and its card says which one it is.
         let command_sandbox = crate::native::sandbox::enabled(&self.data_dir);
+        // Read once a turn, so the prompt's prefix stays the same through it.
+        let response_language =
+            prompt::response_language(&self.data_dir, &self.claude_config_dir).await;
         let folderless = run.child.is_none()
             && turn.roots.len() == 1
             && crate::projects::working_dir::is_same_working_dir(
@@ -2846,6 +2852,7 @@ impl NativeRuntime {
                 &touched,
                 &skills,
                 command_sandbox,
+                &response_language,
             );
             if folderless {
                 let at = prepared_prompt.messages.len() - 1;

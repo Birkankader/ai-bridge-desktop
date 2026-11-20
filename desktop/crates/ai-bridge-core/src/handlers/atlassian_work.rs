@@ -1344,6 +1344,7 @@ mod tests {
                 "endpoint": format!("{base}/v1/chat/completions"),
                 "model": "fixture",
                 "apiKey": "mock-only",
+                "embeddingModel": null,
             }))
             .unwrap();
         let second = request(

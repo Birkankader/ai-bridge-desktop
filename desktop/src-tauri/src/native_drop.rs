@@ -79,7 +79,7 @@ mod tests {
         // that the chat window holds.
         assert_eq!(
             capability["webviews"],
-            serde_json::json!(["main", "settings", "w-*", "diff-*"])
+            serde_json::json!(["main", "settings", "w-*", "diff-*", "dictation"])
         );
         assert!(capability["windows"].is_null());
     }

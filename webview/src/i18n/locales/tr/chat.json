@@ -1,4 +1,10 @@
 {
+  "systemDictation": {
+    "starting": "Mikrofon açılıyor…",
+    "listening": "Dinliyor. Söyledikleriniz yazdığınız yere yazılıyor.",
+    "stop": "Durdur (Ctrl+Alt+Boşluk)",
+    "noModel": "Konuşmadan yazıya modeli seçili değil. Ayarlar › Agents & models bölümünden seçin."
+  },
   "delegation": {
     "applyHeading": "Bu çalışma alanına uygula",
     "applyRestorable": "Onaylayana kadar hiçbir şey uygulanmaz. Yazılan her dosya kontrol noktası defterine kaydedilir ve geri alınabilir.",
@@ -513,7 +519,7 @@
     },
     "dictation": {
       "start": "Sesle yaz",
-      "stop": "Durdur ve yaz",
+      "stop": "Dinliyor, konuştukça yazıyor. Dinlemeyi durdur",
       "transcribing": "Söyledikleriniz yazılıyor…",
       "hint": "Sesle yaz (Alt+D)",
       "denied": "Mikrofon engelli. Windows Ayarlar › Gizlilik ve güvenlik › Mikrofon bölümünden AI Bridge'e izin verin.",

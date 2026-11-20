@@ -1,10 +1,10 @@
 /**
  * A recording as the speech-to-text request sends it: 16 kHz mono 16-bit WAV.
  *
- * MediaRecorder hands over WebM/Opus in WebView2, which OpenAI reads but many self-hosted Whisper
- * servers (vLLM reads the file with soundfile) do not. WAV is the one format every one of them
- * takes, and 16 kHz mono is what Whisper listens at anyway, so nothing the model could hear is lost:
- * one minute is under 2 MB.
+ * The microphone's samples are taken from the audio graph (`microphone.ts`) and written as WAV: it
+ * is the one format every Whisper server takes (many self-hosted ones, vLLM among them, cannot read
+ * the WebM a MediaRecorder makes), and 16 kHz mono is what Whisper listens at anyway, so nothing the
+ * model could hear is lost: one minute is under 2 MB.
  */
 export const SPEECH_SAMPLE_RATE = 16_000;
 
@@ -44,27 +44,4 @@ export function toBase64(bytes: Uint8Array): string {
     binary += String.fromCharCode(...bytes.subarray(i, i + slice));
   }
   return btoa(binary);
-}
-
-/**
- * A recorded blob (any format the web view can decode) as 16 kHz mono WAV. Decoding and resampling
- * are the web view's own (`decodeAudioData`, `OfflineAudioContext`).
- */
-export async function blobToSpeechWav(blob: Blob): Promise<Uint8Array> {
-  const encoded = await blob.arrayBuffer();
-  const decoder = new AudioContext();
-  let decoded: AudioBuffer;
-  try {
-    decoded = await decoder.decodeAudioData(encoded);
-  } finally {
-    void decoder.close();
-  }
-  const frames = Math.max(1, Math.ceil(decoded.duration * SPEECH_SAMPLE_RATE));
-  const offline = new OfflineAudioContext(1, frames, SPEECH_SAMPLE_RATE);
-  const source = offline.createBufferSource();
-  source.buffer = decoded;
-  source.connect(offline.destination);
-  source.start();
-  const rendered = await offline.startRendering();
-  return encodeWav(rendered.getChannelData(0), SPEECH_SAMPLE_RATE);
 }

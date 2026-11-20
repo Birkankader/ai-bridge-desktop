@@ -221,7 +221,7 @@ async fn request(socket: &mut TcpStream) -> (String, Value) {
 fn configure(rig: &TestRig, gateway: &Gateway, session: &str, cwd: &str) {
     // A deliberately absent external agent proves this route has no CLI dependency.
     rig.set_cli_path("definitely-absent-native-test-agent.exe");
-    rig.services.native.config.update(&json!({"endpoint":gateway.endpoint,"model":"company/arbitrary-model","apiKey":"mock-native-secret"})).unwrap();
+    rig.services.native.config.update(&json!({"endpoint":gateway.endpoint,"model":"company/arbitrary-model","apiKey":"mock-native-secret","embeddingModel":null})).unwrap();
     rig.services.connections.add("native-window");
     rig.services
         .sessions
@@ -1317,7 +1317,7 @@ async fn native_failed_queued_turn_never_ends_the_next_permission_wait() {
     rig.services
         .native
         .config
-        .update(&json!({"endpoint":endpoint,"model":"fixture","apiKey":"mock-only"}))
+        .update(&json!({"endpoint":endpoint,"model":"fixture","apiKey":"mock-only","embeddingModel":null}))
         .unwrap();
     rig.services.connections.add("native-window");
     for (index, text) in [(1, "fail first"), (2, "edit second")] {
@@ -1377,7 +1377,7 @@ async fn a_text_attachment_sent_through_the_real_send_path_reaches_the_model() {
         .native
         .config
         .update(
-            &json!({"endpoint":gateway.endpoint,"model":"fixture","apiKey":"mock-native-secret"}),
+            &json!({"endpoint":gateway.endpoint,"model":"fixture","apiKey":"mock-native-secret","embeddingModel":null}),
         )
         .unwrap();
     rig.services.connections.add("native-window");
@@ -1482,7 +1482,7 @@ async fn a_binary_attachment_is_refused_on_the_send_request() {
         .native
         .config
         .update(
-            &json!({"endpoint":gateway.endpoint,"model":"fixture","apiKey":"mock-native-secret"}),
+            &json!({"endpoint":gateway.endpoint,"model":"fixture","apiKey":"mock-native-secret","embeddingModel":null}),
         )
         .unwrap();
     rig.services.connections.add("native-window");
@@ -1641,7 +1641,7 @@ async fn native_redirect_never_forwards_credentials_to_another_listener() {
     rig.services
         .native
         .config
-        .update(&json!({"endpoint":endpoint,"model":"fixture","apiKey":"mock-only"}))
+        .update(&json!({"endpoint":endpoint,"model":"fixture","apiKey":"mock-only","embeddingModel":null}))
         .unwrap();
     assert!(rig
         .services

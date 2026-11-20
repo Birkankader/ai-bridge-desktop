@@ -19,7 +19,7 @@ use super::wsl_cwd::resolve_wsl_cwd;
 use super::{
     json_array, lock, object, wait_for_start, ChatDriver, ChatError, SessionState, StartSlot,
 };
-use crate::cli::launch_settings::commit_attribution;
+use crate::cli::launch_settings::{commit_attribution, response_language};
 use crate::cli::reasoning_effort::reasoning_launch;
 use crate::cli::{Env, LaunchSettingsFile, SpawnError, SpawnSpec};
 use crate::harness::is_acp_harness;
@@ -479,6 +479,7 @@ impl ChatDriver {
         let mut launch_settings = Map::new();
         launch_settings.insert("env".into(), Value::Object(launch_env_map));
         launch_settings.extend(commit_attribution(&claude_settings));
+        launch_settings.extend(response_language(&claude_settings));
         let settings_file = LaunchSettingsFile::create(&launch_settings).map_err(|error| {
             ChatError(format!("could not write the CLI launch settings: {error}"))
         })?;

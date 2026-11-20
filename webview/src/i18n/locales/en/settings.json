@@ -409,7 +409,7 @@
       "label": "Response language",
       "description": "The language replies are written in. This is not the interface language.",
       "notSet": "Not set (use global)",
-      "placeholder": "English"
+      "placeholder": "Türkçe"
     },
     "uiLanguage": {
       "label": "Interface language",

@@ -32,10 +32,10 @@ beforeEach(() => {
 });
 
 describe('FontSizeRow', () => {
-  it('offers Small, Medium and Large, and starts at Medium', () => {
+  it('offers Small, Medium and Large, and starts at Small', () => {
     render(<FontSizeRow />);
     expect(names()).toEqual(['Small', 'Medium', 'Large']);
-    expect(select().value).toBe('13');
+    expect(select().value).toBe('12');
   });
 
   it('saves a choice at once as the same fontSize setting', async () => {

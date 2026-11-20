@@ -37,9 +37,11 @@ UI falls back to English instead of failing.
 
 In **Settings → Chat**:
 
-- **Language** is now a text box. If you've never set it, it's empty with an
-  "English" placeholder (Claude's default); if you had a value, it's shown as-is
-  and is never overwritten when you update the plugin.
+- **Language** is now a text box. If you've never set it, it's empty with a
+  "Türkçe" placeholder: with no value of yours, both agents are told to answer in
+  Türkçe (Claude Code through the settings file the app passes with `--settings`,
+  the built-in agent in its prompt), and nothing is written into `~/.claude`. If you
+  had a value, it's shown as-is and is never overwritten when you update the app.
 
 In **Settings → Appearance**:
 
@@ -48,8 +50,9 @@ In **Settings → Appearance**:
   UI switches immediately — the sidebar/tool window, chat, dialogs, and every
   screen follow.
 
-If you never pick an interface language, the UI stays in **English** by default
-(it does not follow your response language).
+If you never pick an interface language, the UI is in **Türkçe** (a new install
+writes `uiLanguage: "turkish"`, and an unset value means the same); pick English to
+change it. It does not follow your response language.
 
 ## How it works
 

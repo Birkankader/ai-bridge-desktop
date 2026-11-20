@@ -1961,7 +1961,7 @@ async fn native_delegation_stale_get_cannot_reconcile_a_new_live_root_journal_ow
         .native
         .config
         .update(
-            &json!({"endpoint":second.endpoint,"model":"fixture","apiKey":"mock-native-secret"}),
+            &json!({"endpoint":second.endpoint,"model":"fixture","apiKey":"mock-native-secret","embeddingModel":null}),
         )
         .unwrap();
     let (checked, observed) = tokio::sync::oneshot::channel();
@@ -2314,7 +2314,7 @@ fn use_gateway(rig: &TestRig, gateway: &Gateway) {
         .native
         .config
         .update(
-            &json!({"endpoint":gateway.endpoint,"model":"fixture","apiKey":"mock-native-secret"}),
+            &json!({"endpoint":gateway.endpoint,"model":"fixture","apiKey":"mock-native-secret","embeddingModel":null}),
         )
         .unwrap();
 }

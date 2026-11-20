@@ -18,9 +18,10 @@ describe('languageMap', () => {
     }
   });
 
-  it('falls back to English for unknown or unset values', () => {
-    expect(toLocale(undefined)).toBe('en');
-    expect(toLocale(null)).toBe('en');
+  it('is Turkish for an unset value and English for an unknown one', () => {
+    expect(toLocale(undefined)).toBe('tr');
+    expect(toLocale(null)).toBe('tr');
+    expect(toLocale('')).toBe('tr');
     expect(toLocale('not-a-real-language')).toBe('en');
   });
 });

@@ -20,12 +20,15 @@ use std::path::{Path, PathBuf};
 const HELPER: &str = "ai-bridge-agent-tools";
 
 /// The folder the app was installed in: the launcher's `bin` (Windows) and the helper are under it.
+/// Without the `\\?\` prefix Tauri's resource folder has on Windows: the folder is shown to the user,
+/// written into PATH and the browser's native host registration, and pasted into a folder dialog.
 pub fn app_folder(app: &tauri::AppHandle) -> HostResult<PathBuf> {
     #[cfg(windows)]
     {
         use tauri::Manager;
         app.path()
             .resource_dir()
+            .map(plain_path)
             .map_err(|error| HostError::Failed(error.to_string()))
     }
     #[cfg(not(windows))]
@@ -38,13 +41,37 @@ pub fn app_folder(app: &tauri::AppHandle) -> HostResult<PathBuf> {
     }
 }
 
+/// `path` in the form people and older programs read: `\\?\C:\x` becomes `C:\x` and
+/// `\\?\UNC\server\share` becomes `\\server\share`. Any other path, a device path among them, stays as
+/// it is.
+#[cfg(any(windows, test))]
+pub fn plain_path(path: PathBuf) -> PathBuf {
+    match path.to_str().and_then(plain_text) {
+        Some(plain) => PathBuf::from(plain),
+        None => path,
+    }
+}
+
+/// The text of [plain_path], or `None` when `text` has no prefix to drop.
+#[cfg(any(windows, test))]
+fn plain_text(text: &str) -> Option<String> {
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        return Some(format!(r"\\{rest}"));
+    }
+    let rest = text.strip_prefix(r"\\?\")?;
+    let drive = rest.as_bytes();
+    (drive.len() >= 2 && drive[0].is_ascii_alphabetic() && drive[1] == b':')
+        .then(|| rest.to_owned())
+}
+
 /// One PATH entry names `folder`: case, quotes, a trailing separator, `/` against `\` and `%VARIABLE%`s
 /// do not matter, as they do not to Windows.
 #[cfg(any(windows, test))]
 fn same_folder(entry: &str, folder: &str) -> bool {
     fn normal(text: &str) -> String {
         let text = text.trim().trim_matches('"');
-        let text = expand(text).replace('/', "\\");
+        let text = expand(text);
+        let text = plain_text(&text).unwrap_or(text).replace('/', "\\");
         text.trim_end_matches('\\').to_lowercase()
     }
     !entry.trim().is_empty() && normal(entry) == normal(folder)
@@ -79,11 +106,30 @@ fn expand(text: &str) -> String {
 }
 
 /// `path` with `folder` added at its end, or `None` when an entry already names it. Nothing else in
-/// it changes.
+/// it changes, except that an entry naming `folder` in the `\\?\` form an older release wrote is
+/// written again as `folder`.
 #[cfg(any(windows, test))]
 fn path_with(path: &str, folder: &str) -> Option<String> {
+    let verbatim = |entry: &str| entry.trim().trim_matches('"').starts_with(r"\\?\");
     if path.split(';').any(|entry| same_folder(entry, folder)) {
-        return None;
+        if !path
+            .split(';')
+            .any(|entry| same_folder(entry, folder) && verbatim(entry))
+        {
+            return None;
+        }
+        return Some(
+            path.split(';')
+                .map(|entry| {
+                    if same_folder(entry, folder) && verbatim(entry) {
+                        folder
+                    } else {
+                        entry
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(";"),
+        );
     }
     Some(if path.is_empty() || path.ends_with(';') {
         format!("{path}{folder}")
@@ -328,6 +374,16 @@ mod platform {
         }
         state(app_folder)
     }
+
+    /// At start: a PATH entry an older release wrote as `\\?\C:\...\bin` is written again in the plain
+    /// form. Nothing is added when the folder is not on PATH.
+    pub fn repair(app_folder: &Path) -> HostResult<()> {
+        let folder = bin(app_folder).display().to_string();
+        if installed_in(ENVIRONMENT, &folder)? && add_to(ENVIRONMENT, &folder)? {
+            registry::announce_environment();
+        }
+        Ok(())
+    }
 }
 
 #[cfg(not(windows))]
@@ -430,6 +486,8 @@ mod platform {
     }
 }
 
+#[cfg(windows)]
+pub use platform::repair;
 pub use platform::{install, state, uninstall};
 
 #[cfg(test)]
@@ -458,6 +516,29 @@ mod tests {
         ] {
             assert_eq!(path_with(&format!(r"C:\a;{written};C:\b"), folder), None);
         }
+    }
+
+    #[test]
+    fn the_long_path_prefix_is_dropped_and_an_old_entry_is_written_again() {
+        assert_eq!(
+            plain_path(PathBuf::from(r"\\?\C:\Users\me\AppData\Local\AI Bridge")),
+            PathBuf::from(r"C:\Users\me\AppData\Local\AI Bridge")
+        );
+        assert_eq!(
+            plain_path(PathBuf::from(r"\\?\UNC\server\share\AI Bridge")),
+            PathBuf::from(r"\\server\share\AI Bridge")
+        );
+        for kept in [r"C:\AI Bridge", r"\\?\Volume{x}\AI Bridge", r"\\.\pipe\x"] {
+            assert_eq!(plain_path(PathBuf::from(kept)), PathBuf::from(kept));
+        }
+        let folder = r"C:\AI Bridge\bin";
+        let old = r"C:\a;\\?\C:\AI Bridge\bin;C:\b";
+        assert!(same_folder(r"\\?\C:\AI Bridge\bin", folder));
+        assert_eq!(
+            path_with(old, folder).as_deref(),
+            Some(r"C:\a;C:\AI Bridge\bin;C:\b")
+        );
+        assert_eq!(path_without(old, folder).as_deref(), Some(r"C:\a;C:\b"));
     }
 
     #[test]

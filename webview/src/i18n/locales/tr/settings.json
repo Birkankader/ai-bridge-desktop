@@ -409,7 +409,7 @@
       "label": "Yanıt dili",
       "description": "Yanıtların yazıldığı dil. Arayüz dili değildir.",
       "notSet": "Belirtilmedi (genel ayarı kullan)",
-      "placeholder": "İngilizce"
+      "placeholder": "Türkçe"
     },
     "uiLanguage": {
       "label": "Arayüz dili",

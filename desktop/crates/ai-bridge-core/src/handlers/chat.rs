@@ -1495,7 +1495,7 @@ mod tests {
         rig.services
             .native
             .config
-            .update(&json!({"endpoint":endpoint,"model":"fixture","apiKey":"mock-only"}))
+            .update(&json!({"endpoint":endpoint,"model":"fixture","apiKey":"mock-only","embeddingModel":null}))
             .unwrap();
         // Hold both HTTP requests before headers. Stop must abort each independently.
         let server = tokio::spawn(async move {
@@ -1590,7 +1590,7 @@ mod tests {
         rig.services
             .native
             .config
-            .update(&json!({"endpoint":endpoint,"model":"fixture","apiKey":"mock-only"}))
+            .update(&json!({"endpoint":endpoint,"model":"fixture","apiKey":"mock-only","embeddingModel":null}))
             .unwrap();
         // Both requests are held before their headers, so both turns stay running.
         let server = tokio::spawn(async move {
@@ -1681,7 +1681,7 @@ mod tests {
         rig.services
             .native
             .config
-            .update(&json!({"endpoint":endpoint,"model":"mock-model","apiKey":"mock-only"}))
+            .update(&json!({"endpoint":endpoint,"model":"mock-model","apiKey":"mock-only","embeddingModel":null}))
             .unwrap();
         // Hold the request header-less so the turn stays running until the test stops it.
         let server = tokio::spawn(async move {
@@ -1748,7 +1748,7 @@ mod tests {
         rig.services.tasks.ready().await;
         rig.services.tasks.limiter().set_limit(1).unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        rig.services.native.config.update(&json!({"endpoint":format!("http://{}/v1/chat/completions",listener.local_addr().unwrap()),"model":"fixture","apiKey":"mock-only"})).unwrap();
+        rig.services.native.config.update(&json!({"endpoint":format!("http://{}/v1/chat/completions",listener.local_addr().unwrap()),"model":"fixture","apiKey":"mock-only","embeddingModel":null})).unwrap();
         let server = tokio::spawn(async move {
             let mut sockets = vec![];
             loop {
