@@ -194,6 +194,9 @@ impl Transcriber {
             );
             return Err(match gateway_words(&body, &api_key) {
                 Some(words) => format!("{error} {words}"),
+                None if matches!(status, 502..=504) => format!(
+                    "{error} The gateway got no answer from the model's server: check that the model ID is exactly the one the gateway lists for speech to text."
+                ),
                 None => error,
             });
         }
@@ -395,6 +398,15 @@ mod tests {
             .unwrap_err();
         assert!(error.contains("HTTP 404"), "{error}");
         assert!(error.contains("model not found"), "{error}");
+
+        let (url, _) = serve(502, "").await;
+        let transcriber = Transcriber::for_test(&url, "Whisper", None);
+        let error = transcriber
+            .transcribe(b"x", "audio/wav", None)
+            .await
+            .unwrap_err();
+        assert!(error.contains("HTTP 502"), "{error}");
+        assert!(error.contains("model ID"), "{error}");
     }
 
     #[tokio::test]

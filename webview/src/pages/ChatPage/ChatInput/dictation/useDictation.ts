@@ -3,9 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { MessageType, type NativeProviderFile, type NativeProviderProfile } from '@/shared';
+import { createSilenceWatch } from './silence';
 import { blobToSpeechWav, toBase64 } from './wav';
 
 export type DictationState = 'idle' | 'recording' | 'transcribing';
+
+/** How often the level is read: for the meter, and to notice that the speaker stopped. */
+const METER_INTERVAL_MS = 50;
 
 /** A recording stops by itself after this long, so one request stays well under the 25 MB limit. */
 export const MAX_RECORDING_MS = 5 * 60 * 1000;
@@ -44,8 +48,9 @@ function canRecord(): boolean {
 }
 
 /**
- * Records speech and hands its words to [onText]. A tap starts, the next tap stops and sends the
- * recording to the profile's speech-to-text model; Escape-style [cancel] throws the recording away.
+ * Records speech and hands its words to [onText]. A tap starts; the recording ends when the speaker
+ * has been quiet for a moment after speaking (see `silence.ts`), or at the next tap, and goes to the
+ * profile's speech-to-text model. Escape-style [cancel] throws the recording away.
  * While recording, [level] (0…1) follows the microphone, so a muted or wrong input shows at once.
  */
 export function useDictation(onText: (text: string) => void) {
@@ -71,7 +76,7 @@ export function useDictation(onText: (text: string) => void) {
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const discardRef = useRef(false);
-  const meterRef = useRef<{ context: AudioContext; frame: number } | null>(null);
+  const meterRef = useRef<{ context: AudioContext; timer: number } | null>(null);
   const limitRef = useRef<number | null>(null);
   const onTextRef = useRef(onText);
   onTextRef.current = onText;
@@ -85,7 +90,7 @@ export function useDictation(onText: (text: string) => void) {
       limitRef.current = null;
     }
     if (meterRef.current) {
-      cancelAnimationFrame(meterRef.current.frame);
+      window.clearInterval(meterRef.current.timer);
       void meterRef.current.context.close().catch(() => undefined);
       meterRef.current = null;
     }
@@ -134,7 +139,8 @@ export function useDictation(onText: (text: string) => void) {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch (failure) {
       const name = failure instanceof DOMException ? failure.name : '';
-      console.warn('[Dictation] the microphone could not be opened:', name, failure instanceof Error ? failure.message : String(failure));      setError(name === 'NotAllowedError' || name === 'SecurityError' ? 'denied'
+      console.warn('[Dictation] the microphone could not be opened:', name, failure instanceof Error ? failure.message : String(failure));
+      setError(name === 'NotAllowedError' || name === 'SecurityError' ? 'denied'
         : name === 'NotFoundError' || name === 'OverconstrainedError' ? 'no-microphone'
         : `${name || 'Error'}: ${failure instanceof Error ? failure.message : String(failure)}`);
       return;
@@ -167,16 +173,20 @@ export function useDictation(onText: (text: string) => void) {
       analyser.fftSize = 512;
       context.createMediaStreamSource(stream).connect(analyser);
       const samples = new Uint8Array(analyser.fftSize);
+      const silence = createSilenceWatch();
+      // A timer, not animation frames: those pause while the window is in the background, and the
+      // recording should still end when the speaker stops.
       const tick = () => {
         analyser.getByteTimeDomainData(samples);
         let peak = 0;
         for (const sample of samples) peak = Math.max(peak, Math.abs(sample - 128));
-        setLevel(Math.min(1, peak / 64));
-        if (meterRef.current) meterRef.current.frame = requestAnimationFrame(tick);
+        const level = Math.min(1, peak / 64);
+        setLevel(level);
+        if (silence(level, performance.now())) stop();
       };
-      meterRef.current = { context, frame: requestAnimationFrame(tick) };
+      meterRef.current = { context, timer: window.setInterval(tick, METER_INTERVAL_MS) };
     } catch {
-      // The meter is a help, not a need: recording goes on without it.
+      // The meter is a help, not a need: recording goes on without it, until the next tap.
     }
     limitRef.current = window.setTimeout(stop, MAX_RECORDING_MS);
     recorder.start(1000);

@@ -1,7 +1,7 @@
 # Speak into the composer
 
-The composer has a microphone again. Press it (or **Alt+D** while the box has the focus), say what you want, press it
-again, and the words appear in the box where the caret was. Nothing is sent to the agent: you read the text, change
+The composer has a microphone again. Press it (or **Alt+D** while the box has the focus), say what you want and stop
+talking (or press it again), and the words appear in the box where the caret was. Nothing is sent to the agent: you read the text, change
 it if needed, and send it as you would a typed message.
 
 Plugin-era releases had dictation through a private Claude endpoint and a separate kit; that went with the move to
@@ -26,7 +26,8 @@ language, and naming the language fixes that.
 
 - **Which profile.** The chat's own profile when it names a speech-to-text model, else the active profile, else the
   first profile that names one. So one profile with Whisper is enough, whatever model the chat runs on.
-- **Recording.** A press starts it and the next stops it. While it runs the button turns red and three bars rise with
+- **Recording.** A press starts it. It ends by itself when you have been quiet for 1.8 seconds after speaking,
+  or at the next press; quiet before you start speaking never ends it. While it runs the button turns red and three bars rise with
   your voice: a muted microphone or the wrong input device shows at once, not when no text arrives. A recording
   stops by itself after five minutes.
 - **The request.** The recording is turned into 16 kHz mono WAV in the window (one minute is under 2 MB) and sent once

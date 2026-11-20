@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { NativeProviderProfile } from '@/shared';
 import { encodeWav, toBase64 } from '../wav';
 import { spliceDictated } from '../spliceDictated';
+import { createSilenceWatch, SILENCE_MS } from '../silence';
 import { speechProfile } from '../useDictation';
 
 describe('encodeWav', () => {
@@ -55,5 +56,27 @@ describe('speechProfile', () => {
 
   it('finds none when no profile names a speech-to-text model', () => {
     expect(speechProfile([profile('a'), profile('b', '  ')], 'a', 'b')).toBeUndefined();
+  });
+});
+
+describe('createSilenceWatch', () => {
+  it('ends only after quiet that follows speech', () => {
+    const quiet = createSilenceWatch();
+    expect(quiet(0.01, 0)).toBe(false);
+    expect(quiet(0.01, 10_000)).toBe(false);
+    expect(quiet(0.5, 10_100)).toBe(false);
+    expect(quiet(0.02, 10_200)).toBe(false);
+    expect(quiet(0.02, 10_200 + SILENCE_MS - 1)).toBe(false);
+    expect(quiet(0.02, 10_200 + SILENCE_MS)).toBe(true);
+  });
+
+  it('starts the quiet stretch again when the speaker goes on', () => {
+    const quiet = createSilenceWatch(1000);
+    quiet(0.5, 0);
+    quiet(0.01, 100);
+    expect(quiet(0.1, 900)).toBe(false);
+    expect(quiet(0.01, 1000)).toBe(false);
+    expect(quiet(0.01, 1999)).toBe(false);
+    expect(quiet(0.01, 2000)).toBe(true);
   });
 });
