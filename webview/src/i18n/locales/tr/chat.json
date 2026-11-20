@@ -511,6 +511,14 @@
       "commandsHint": "Komutlar ve ayarlar ({{shortcut}})",
       "draft": "Taslak kaydedildi"
     },
+    "dictation": {
+      "start": "Sesle yaz",
+      "stop": "Durdur ve yaz",
+      "transcribing": "Söyledikleriniz yazılıyor…",
+      "hint": "Sesle yaz (Alt+D)",
+      "denied": "Mikrofon engelli. Windows Ayarlar › Gizlilik ve güvenlik › Mikrofon bölümünden AI Bridge'e izin verin.",
+      "noMicrophone": "Mikrofon bulunamadı."
+    },
     "actionButtons": {
       "queue": "Sıraya ekle",
       "attachFile": "Dosya ekle",

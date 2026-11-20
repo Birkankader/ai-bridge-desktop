@@ -52,6 +52,7 @@ pub mod teams;
 mod title;
 mod tool_approvals;
 pub mod tools;
+pub mod transcription;
 pub(crate) mod transfer;
 mod turn_recovery;
 mod turn_trace;

@@ -17,6 +17,7 @@ mod host;
 mod ipc;
 mod keep_awake;
 mod logging;
+mod microphone;
 mod native_drop;
 mod opener;
 mod preview;

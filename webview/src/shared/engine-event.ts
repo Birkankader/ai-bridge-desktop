@@ -213,6 +213,10 @@ export interface NativeProviderProfile {
   summariesUseSideModel?: boolean;
   /** The model `search_code` indexes a project with; absent means the tool is not offered. */
   embeddingModel?: string;
+  /** The model the composer's microphone sends speech to (`<base>/audio/transcriptions`); absent means no microphone. */
+  transcriptionModel?: string;
+  /** The language spoken into the microphone, an ISO 639-1 code; absent means the model hears it. */
+  transcriptionLanguage?: string;
   /** False turns off the per-chat `prompt_cache_key` and session headers. Absent means on. */
   promptCacheKey?: boolean;
   /** The window this profile's model uses, and where it comes from. Absent means unknown. */

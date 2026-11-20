@@ -239,9 +239,11 @@ fn decorations() -> bool {
 }
 
 /// What every window gets once it is built: a watch on its web view process (a page whose process
-/// ended is loaded again, see `hang_watch`) and the fallback that shows it.
+/// ended is loaded again, see `hang_watch`), the microphone of its own page (`microphone`) and the
+/// fallback that shows it.
 fn opened(window: &WebviewWindow) {
     crate::hang_watch::watch_webview(window);
+    crate::microphone::allow_for_app_page(window);
     show_if_the_page_never_does(window);
 }
 

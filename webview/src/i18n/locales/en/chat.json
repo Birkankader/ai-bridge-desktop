@@ -508,6 +508,14 @@
       "commandsHint": "Commands and settings ({{shortcut}})",
       "draft": "Draft saved"
     },
+    "dictation": {
+      "start": "Dictate",
+      "stop": "Stop and write it",
+      "transcribing": "Writing what you said…",
+      "hint": "Dictate (Alt+D)",
+      "denied": "The microphone is blocked. Allow it for AI Bridge in Windows Settings › Privacy & security › Microphone.",
+      "noMicrophone": "No microphone was found."
+    },
     "actionButtons": {
       "queue": "Add to queue",
       "attachFile": "Attach file",

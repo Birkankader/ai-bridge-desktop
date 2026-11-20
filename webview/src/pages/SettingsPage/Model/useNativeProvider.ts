@@ -24,6 +24,8 @@ export type NativeProviderPatch =
     summariesUseSideModel?: boolean | null;
     promptCacheKey?: boolean | null;
     embeddingModel?: string | null;
+    transcriptionModel?: string | null;
+    transcriptionLanguage?: string | null;
   };
 
 export function useNativeProvider() {

@@ -70,6 +70,9 @@ import { draftKeyOf } from '@/utils/chatDraft';
 import { INSERT_INTO_COMPOSER_EVENT, PENDING_COMPOSER_TEXT_EVENT, PENDING_FIRST_MESSAGE_EVENT, PENDING_TEAM_EVENT, SET_COMPOSER_DRAFT_EVENT, appendToDraft, pendingComposerTextIsForAnyAgent, prependToDraft, takePendingComposerText, takePendingFirstMessage, takePendingTeam, type InsertIntoComposerDetail, type SetComposerDraftDetail } from './composerEvents';
 import { markStartup } from '@/performance/startupDiagnostics';
 import { OPEN_COMPOSER_PANEL_EVENT, takeComposerPanelRequest } from './composerPanelRequest';
+import { DictationButton } from './dictation/DictationButton';
+import { useDictation } from './dictation/useDictation';
+import { spliceDictated } from './dictation/spliceDictated';
 
 /** How long a draft must sit before Claude is started for it. */
 const PREWARM_AFTER_TYPING_MS = 400;
@@ -720,6 +723,39 @@ export const ChatInput = memo(function ChatInput() {
     mention.detectMention(newValue, caret);
   }, [onChange, palette, mention, textareaRef]);
 
+  // Speech goes in where the caret was when recording began, so the user may click elsewhere
+  // while speaking; a caret that is in the box when the words arrive wins.
+  const dictationCaretRef = useRef<number | null>(null);
+  const insertDictated = useCallback((text: string) => {
+    const el = textareaRef.current;
+    const current = valueRef.current;
+    const caret = el && document.activeElement === el
+      ? getCaretOffset(el)
+      : dictationCaretRef.current ?? current.length;
+    const { value: next, caret: after } = spliceDictated(current, Math.min(caret, current.length), text);
+    dictationCaretRef.current = null;
+    onChange(next);
+    setCollapsed(false);
+    requestAnimationFrame(() => {
+      const target = textareaRef.current;
+      if (!target) return;
+      target.focus();
+      setCaretOffset(target, after);
+    });
+  }, [onChange, setCollapsed, textareaRef]);
+  const dictation = useDictation(insertDictated);
+  const toggleDictation = useCallback(() => {
+    if (dictation.state === 'idle') {
+      const el = textareaRef.current;
+      dictationCaretRef.current = el && document.activeElement === el ? getCaretOffset(el) : null;
+      dictation.clearError();
+    }
+    dictation.toggle();
+  }, [dictation, textareaRef]);
+  const dictationError = dictation.error === 'denied'
+    ? t('chatInput.dictation.denied')
+    : dictation.error === 'no-microphone' ? t('chatInput.dictation.noMicrophone') : dictation.error;
+
   const submittingRef = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -755,8 +791,12 @@ export const ChatInput = memo(function ChatInput() {
     // keystroke, so mark composition active before any Enter decision runs.
     ime.noteKeyDown(e.nativeEvent.keyCode);
 
-    // The dictation toggle is not handled here. useGlobalShortcut intercepts it first in
-    // the window's capture phase, so it works wherever the focus is.
+    // Alt+D starts and stops dictation (Ctrl+D and Cmd+D belong to the editor and the OS).
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.code === 'KeyD' && dictation.available) {
+      e.preventDefault();
+      toggleDictation();
+      return;
+    }
 
     // Shift+Tab: switch mode
     if (e.shiftKey && e.key === 'Tab') {
@@ -863,7 +903,7 @@ export const ChatInput = memo(function ChatInput() {
         if (target) setCaretOffset(target, historyValue.length);
       });
     }
-  }, [disabled, isEffortSaving, value, attachments.length, submitDraft, navigateUp, navigateDown, onChange, palette, mention, cycleMode, appSettings.useCtrlEnterToSend, appSettings.enterWhileRunning, isActive, ime, handleRichChange, textareaRef]);
+  }, [disabled, isEffortSaving, value, attachments.length, submitDraft, navigateUp, navigateDown, onChange, palette, mention, cycleMode, appSettings.useCtrlEnterToSend, appSettings.enterWhileRunning, isActive, ime, handleRichChange, textareaRef, dictation.available, toggleDictation]);
 
   // Wrap the attachment paste handler so images keep their dedicated path while
   // text goes through the browser's own editing pipeline.
@@ -1057,6 +1097,11 @@ export const ChatInput = memo(function ChatInput() {
         {harness === 'native' && teamAttachment && <TeamHint team={teamAttachment} />}
 
         {/* Error message */}
+        {dictationError && (
+          <div role="alert" className="px-3 pb-1.5 text-xs text-state-error-fg">
+            {dictationError}
+          </div>
+        )}
         {attachmentError && (
           <div className="px-3 pb-1.5 text-xs text-state-error-fg">
             {attachmentError}
@@ -1141,6 +1186,10 @@ export const ChatInput = memo(function ChatInput() {
               </button>
             </Tooltip>
             <ContextWindowTag />
+            {dictation.available && (
+              <DictationButton state={dictation.state} level={dictation.level}
+                disabled={disabled} onToggle={toggleDictation} />
+            )}
             <ActionButtons
               isActive={isActive}
               disabled={disabled || isEffortSaving || isSubmitting}

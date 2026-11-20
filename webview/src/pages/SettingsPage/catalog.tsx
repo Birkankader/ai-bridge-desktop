@@ -18,6 +18,7 @@ import { NativeReasoningEffortRow } from './Model/NativeReasoningEffortRow';
 import { NativeHeadersRow } from './Model/NativeHeadersRow';
 import { NativeExtraBodyRow } from './Model/NativeExtraBodyRow';
 import { NativeEmbeddingModelRow } from './Model/NativeEmbeddingModelRow';
+import { NativeTranscriptionModelRow } from './Model/NativeTranscriptionModelRow';
 import { NativeSideModelRow } from './Model/NativeSideModelRow';
 import { NativeSummaryModelRow } from './Model/NativeSummaryModelRow';
 import { NativePromptCacheKeyRow } from './Model/NativePromptCacheKeyRow';
@@ -212,6 +213,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'native-embedding-model', category: 'model', agent: 'native', kind: 'row', component: NativeEmbeddingModelRow,
     group: 'native.connectionTitle', label: 'native.embeddingModel', description: 'native.embeddingModelDescription',
     keywords: 'native embedding vektör vector semantic anlamsal search_code code index dizin embeddingModel' },
+  { id: 'native-transcription-model', category: 'model', agent: 'native', kind: 'row', component: NativeTranscriptionModelRow,
+    group: 'native.connectionTitle', label: 'native.transcriptionModel', description: 'native.transcriptionModelDescription',
+    keywords: 'native speech to text konuşma ses sesle yazma dikte dictation voice microphone mikrofon whisper transcription transkripsiyon transcriptionModel' },
   { id: 'native-context-window', category: 'model', agent: 'native', kind: 'row', component: NativeContextWindowRow,
     group: 'native.capabilitiesTitle', label: 'native.contextWindow', description: 'native.contextWindowDescription',
     keywords: 'native context bağlam window pencere token kapasite capacity limit' },

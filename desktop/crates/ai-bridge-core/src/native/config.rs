@@ -23,7 +23,7 @@ const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(10);
 /// The secret-store target of one profile's key: app-owned, never a path.
 const CREDENTIAL_PREFIX: &str = "ai-bridge/native-provider/";
 /// The fields a patch may set on one profile. Anything else is ignored, never deleted.
-const FIELDS: [&str; 19] = [
+const FIELDS: [&str; 21] = [
     "name",
     "protocol",
     "endpoint",
@@ -42,10 +42,12 @@ const FIELDS: [&str; 19] = [
     "summariesUseSideModel",
     "promptCacheKey",
     "embeddingModel",
+    "transcriptionModel",
+    "transcriptionLanguage",
     "oauth",
 ];
 /// Fields whose null means "not set": the file simply does not hold them then.
-const CLEARABLE_FIELDS: [&str; 7] = [
+const CLEARABLE_FIELDS: [&str; 9] = [
     "reasoningEffort",
     "headers",
     "extraBody",
@@ -53,6 +55,8 @@ const CLEARABLE_FIELDS: [&str; 7] = [
     "summariesUseSideModel",
     "promptCacheKey",
     "embeddingModel",
+    "transcriptionModel",
+    "transcriptionLanguage",
 ];
 /// A save that touches one of these may change what the gateway answers, so its list is asked again.
 const DISCOVERY_FIELDS: [&str; 7] = [
@@ -326,7 +330,7 @@ pub(crate) fn gateway_words(body: &[u8], api_key: &str) -> Option<String> {
     Some(line.chars().take(MAX_GATEWAY_WORDS).collect())
 }
 
-/// `reasoningEffort`, `headers`, `extraBody`, `sideModel`, `embeddingModel` and the switches. A hand-edited file that fails
+/// `reasoningEffort`, `headers`, `extraBody`, `sideModel`, `embeddingModel`, the speech-to-text fields and the switches. A hand-edited file that fails
 /// here is repaired from the same fields, since a patch is applied before the profile is checked.
 fn validate_request_options(profile: &Value) -> Result<(), String> {
     let set = |field: &str| profile.get(field).filter(|value| !value.is_null());
@@ -403,6 +407,28 @@ fn validate_request_options(profile: &Value) -> Result<(), String> {
         {
             return Err(
                 "Enter the provider's exact model ID for the embedding model, or clear it.".into(),
+            );
+        }
+    }
+    // The model the composer's microphone sends speech to. Unset means there is no microphone.
+    if let Some(transcription) = set("transcriptionModel") {
+        if !transcription
+            .as_str()
+            .is_some_and(|model| !model.trim().is_empty() && model.len() <= 256)
+        {
+            return Err(
+                "Enter the provider's exact model ID for the speech-to-text model, or clear it."
+                    .into(),
+            );
+        }
+    }
+    // The language spoken into the microphone, as an ISO 639-1 code. Unset means the model hears it.
+    if let Some(language) = set("transcriptionLanguage") {
+        if !language.as_str().is_some_and(|code| {
+            (2..=3).contains(&code.len()) && code.bytes().all(|byte| byte.is_ascii_lowercase())
+        }) {
+            return Err(
+                "The spoken language must be a language code such as tr or en, or unset.".into(),
             );
         }
     }
@@ -1588,6 +1614,32 @@ mod tests {
         let cleared = c.update(&json!({"embeddingModel":null})).unwrap();
         assert!(cleared.get("embeddingModel").is_none());
         assert!(cleared["profiles"][0].get("embeddingModel").is_none());
+    }
+
+    #[test]
+    fn a_speech_to_text_model_and_language_are_saved_refused_and_cleared() {
+        let d = tempfile::tempdir().unwrap();
+        let c = config_with_dir(&d);
+        assert!(c.get().unwrap().get("transcriptionModel").is_none());
+        let saved = c
+            .update(&json!({"transcriptionModel":"whisper-large-v3","transcriptionLanguage":"tr"}))
+            .unwrap();
+        assert_eq!(saved["transcriptionModel"], "whisper-large-v3");
+        assert_eq!(saved["transcriptionLanguage"], "tr");
+        for refused in [
+            json!({"transcriptionModel":" "}),
+            json!({"transcriptionModel":7}),
+            json!({"transcriptionLanguage":"Turkish"}),
+            json!({"transcriptionLanguage":"TR"}),
+            json!({"transcriptionLanguage":""}),
+        ] {
+            assert!(c.update(&refused).is_err(), "{refused}");
+        }
+        let cleared = c
+            .update(&json!({"transcriptionModel":null,"transcriptionLanguage":null}))
+            .unwrap();
+        assert!(cleared.get("transcriptionModel").is_none());
+        assert!(cleared.get("transcriptionLanguage").is_none());
     }
 
     #[test]

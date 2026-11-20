@@ -586,6 +586,113 @@ async fn the_connection_test_says_the_gateways_words_without_the_key() {
     assert!(!message.contains("mock-native-secret"), "{message}");
 }
 
+/// The composer's microphone: a recording goes through the router to the profile's speech-to-text
+/// model beside its chat endpoint, with its key, and the words come back in the answer; a profile
+/// without a model says so and sends nothing.
+#[tokio::test]
+async fn a_recording_through_the_router_comes_back_as_words() {
+    use base64::Engine as _;
+    let rig = TestRig::new();
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+    let record = seen.clone();
+    let task = tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            let mut request = Vec::new();
+            let mut chunk = [0u8; 4096];
+            loop {
+                let read = socket.read(&mut chunk).await.unwrap_or(0);
+                if read == 0 {
+                    break;
+                }
+                request.extend_from_slice(&chunk[..read]);
+                let text = String::from_utf8_lossy(&request).into_owned();
+                if let Some(end) = text.find("\r\n\r\n") {
+                    let length = text[..end]
+                        .lines()
+                        .find_map(|line| {
+                            line.to_ascii_lowercase()
+                                .strip_prefix("content-length:")
+                                .and_then(|value| value.trim().parse::<usize>().ok())
+                        })
+                        .unwrap_or(0);
+                    if request.len() >= end + 4 + length {
+                        break;
+                    }
+                }
+            }
+            record
+                .lock()
+                .unwrap()
+                .push(String::from_utf8_lossy(&request).into_owned());
+            let body = json!({"text":" Merhaba "}).to_string();
+            let _ = socket.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await;
+        }
+    });
+    let audio = base64::engine::general_purpose::STANDARD.encode(b"RIFFfakeWAVE");
+    let ask = |id: &'static str| {
+        let router = rig.router();
+        let audio = audio.clone();
+        async move {
+            router
+                .handle(
+                    "main",
+                    crate::testing::envelope(
+                        crate::MessageType::TRANSCRIBE_AUDIO.as_str(),
+                        Some(id),
+                        json!({"audio": audio, "mimeType": "audio/wav", "language": "tr"}),
+                    ),
+                )
+                .await;
+        }
+    };
+    let answer = |id: &str| {
+        rig.sink
+            .sent_to("main")
+            .into_iter()
+            .find(|envelope| envelope.kind == "ACK" && envelope.request_id.as_deref() == Some(id))
+            .unwrap()
+            .payload
+            .unwrap()
+    };
+    rig.services
+        .native
+        .config
+        .update(&json!({"endpoint":format!("{base}/v1/chat/completions"),"apiKey":"mock-native-secret"}))
+        .unwrap();
+    ask("none").await;
+    let refused = answer("none");
+    assert_eq!(refused["status"], "error", "{refused}");
+    assert!(refused["message"]
+        .as_str()
+        .unwrap()
+        .contains("speech-to-text model"));
+    assert!(seen.lock().unwrap().is_empty());
+
+    rig.services
+        .native
+        .config
+        .update(&json!({"transcriptionModel":"whisper-large-v3"}))
+        .unwrap();
+    ask("words").await;
+    let ack = answer("words");
+    task.abort();
+    assert_eq!(ack["status"], "ok", "{ack}");
+    assert_eq!(ack["text"], "Merhaba");
+    let request = seen.lock().unwrap().remove(0);
+    assert!(
+        request.starts_with("POST /v1/audio/transcriptions "),
+        "{request}"
+    );
+    assert!(request
+        .to_ascii_lowercase()
+        .contains("authorization: bearer mock-native-secret"));
+    assert!(request.contains("whisper-large-v3"));
+    assert!(request.contains("RIFFfakeWAVE"));
+    assert!(request.contains("name=\"language\"\r\n\r\ntr\r\n"));
+}
+
 /// The context label's cache share comes from the provider's own usage, and from nothing else.
 #[tokio::test]
 async fn the_budget_carries_the_cache_share_only_when_the_provider_reports_one() {

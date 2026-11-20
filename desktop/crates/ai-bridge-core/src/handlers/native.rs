@@ -1738,6 +1738,55 @@ pub(super) async fn test(ctx: Ctx, request: Envelope) -> HandlerResult {
     Ok(())
 }
 
+/// One recording into text with a profile's speech-to-text model (`profileId`, else the active one).
+/// The audio lives in memory for this one request; nothing is journaled or kept.
+pub(super) async fn transcribe(ctx: Ctx, request: Envelope) -> HandlerResult {
+    use super::super::native::transcription::{Transcriber, MAX_AUDIO_BYTES};
+    use base64::Engine as _;
+    let result = async {
+        let audio = request
+            .payload_non_empty_str("audio")
+            .ok_or("The recording is empty.")?;
+        if audio.len() > MAX_AUDIO_BYTES.div_ceil(3) * 4 {
+            return Err(
+                "The recording is longer than one speech-to-text request takes (25 MB).".to_owned(),
+            );
+        }
+        let audio = base64::engine::general_purpose::STANDARD
+            .decode(audio)
+            .map_err(|_| "The recording could not be read.".to_owned())?;
+        let mime = request
+            .payload_non_empty_str("mimeType")
+            .unwrap_or("audio/wav");
+        let language = request.payload_non_empty_str("language").filter(|code| {
+            (2..=3).contains(&code.len()) && code.bytes().all(|byte| byte.is_ascii_lowercase())
+        });
+        let profile = ctx
+            .services
+            .native
+            .config
+            .load_profile(request.payload_non_empty_str("profileId"))?;
+        let transcriber = Transcriber::for_profile(&profile)?;
+        let started = std::time::Instant::now();
+        let text = transcriber.transcribe(&audio, mime, language).await;
+        tracing::info!(
+            model = transcriber.model(),
+            bytes = audio.len(),
+            ms = started.elapsed().as_millis() as u64,
+            ok = text.is_ok(),
+            "speech-to-text request"
+        );
+        text
+    }
+    .await;
+    let value = match result {
+        Ok(text) => json!({"status":"ok","text":text}),
+        Err(error) => json!({"status":"error","message":error}),
+    };
+    ctx.ack(&request, value.as_object().unwrap().clone());
+    Ok(())
+}
+
 /// The chat a turn inspector request is about. The journal is read and nothing else, so a child needs
 /// only to name the exact task that owns it (`nativeTask`), not a worktree that is still there.
 fn turn_request(ctx: &Ctx, request: &Envelope) -> Result<(String, String), String> {
