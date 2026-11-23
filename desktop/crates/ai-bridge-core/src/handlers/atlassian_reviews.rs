@@ -6,10 +6,12 @@
 //! number and verdict are the app's own opinion, shown beside Bitbucket's answer on whether the
 //! pull request can be merged.
 //!
-//! * **By itself** (`QUEUE_BITBUCKET_REVIEWS`, sent by the board for the pull requests it lists,
-//!   while the user has not turned automatic review off): the model reads the diff alone. It
-//!   touches no folder: no fetch, no checkout. As many run at a time as the user's "Child agents
-//!   at once" says, in the order they were queued, each pull request once per commit.
+//! * **By itself**, while the user has not turned automatic review off: the app looks at the
+//!   user's open pull requests on Bitbucket itself ([`watch_pull_requests`], every
+//!   [`WATCH_EVERY`], with no window needed), and the board hands over the ones it lists
+//!   (`QUEUE_BITBUCKET_REVIEWS`). The model reads the diff alone. It touches no folder: no fetch,
+//!   no checkout. As many run at a time as the user's "Child agents at once" says, in the order
+//!   they were queued, each pull request once per commit.
 //! * **Asked for** (`REVIEW_BITBUCKET_PULL_REQUEST`): the same, or with `workingDir` naming a
 //!   clone of the repository, the built-in agent reads the branch in a checkout of its own. It
 //!   starts at once, whatever else runs.
@@ -18,7 +20,9 @@
 //! app's own unless a file of that name replaces it), so editing that agent changes how pull
 //! requests are judged. Every change of a review's state is pushed to every window as
 //! `BITBUCKET_REVIEW_CHANGED`: a running review says there what it is waiting for, and a waiting
-//! one its place in the line.
+//! one its place in the line. A review that ends is also an OS notification, so the user hears
+//! of it with no window on the board; a failure is told once, not again while it fails the same
+//! way.
 
 use super::atlassian::answer;
 use super::atlassian_work::{
@@ -37,6 +41,7 @@ use crate::services::Services;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 /// The agent file whose instructions a review follows.
 pub(super) const REVIEWER_AGENT: &str = "code-reviewer";
@@ -44,6 +49,14 @@ pub(super) const REVIEWER_AGENT: &str = "code-reviewer";
 const MAX_QUEUED: usize = 20;
 /// Entries of one request that are looked at, queued or not.
 const MAX_NAMED: usize = 200;
+/// How long after the start the app first looks at Bitbucket by itself: the windows come first.
+const WATCH_FIRST: Duration = Duration::from_secs(30);
+/// How often the app looks at the user's open pull requests by itself.
+pub(crate) const WATCH_EVERY: Duration = Duration::from_secs(5 * 60);
+/// The board's two lists: waiting for the user's review, and opened by the user.
+const WATCHED_ROLES: [&str; 2] = ["REVIEWER", "AUTHOR"];
+/// The longest failure a notification repeats.
+const NOTIFIED_ERROR: usize = 200;
 
 /// The reviewing agent, when the user has it on.
 fn reviewer(services: &Services) -> Option<AgentFile> {
@@ -280,7 +293,79 @@ async fn run(
         }
     };
     changed(services, key);
+    notify(services, key, &result).await;
     result
+}
+
+/// Whether the user reads the app in English. Anything else, a missing setting included, is
+/// Turkish, as the windows are.
+async fn english(services: &Services) -> bool {
+    services
+        .settings
+        .read_file()
+        .await
+        .get("uiLanguage")
+        .and_then(Value::as_str)
+        == Some("english")
+}
+
+/// The OS notification of a review that ended: its title and body.
+fn notification(key: &str, result: &Result<Value, String>, english: bool) -> (String, String) {
+    match result {
+        Ok(record) => {
+            let name = match record["title"].as_str().map(str::trim) {
+                Some(title) if !title.is_empty() => format!("{key} \u{b7} {title}"),
+                _ => key.to_owned(),
+            };
+            let verdict = match (record["verdict"].as_str(), english) {
+                (Some("ready"), true) => "ready to merge",
+                (Some("ready"), false) => "birleştirmeye hazır",
+                (Some("blocked"), true) => "not ready",
+                (Some("blocked"), false) => "hazır değil",
+                (_, true) => "changes suggested",
+                (_, false) => "değişiklik öneriliyor",
+            };
+            let score = record["score"]
+                .as_u64()
+                .map_or_else(String::new, |score| format!("{score}/100, "));
+            let title = if english {
+                "Pull request reviewed"
+            } else {
+                "Pull request incelendi"
+            };
+            (title.to_owned(), format!("{name}\n{score}{verdict}"))
+        }
+        Err(error) => {
+            let mut error = error.trim().to_owned();
+            if error.chars().count() > NOTIFIED_ERROR {
+                error = error.chars().take(NOTIFIED_ERROR).collect::<String>() + "\u{2026}";
+            }
+            let title = if english {
+                "Pull request review did not finish"
+            } else {
+                "Pull request incelemesi bitmedi"
+            };
+            (title.to_owned(), format!("{key}\n{error}"))
+        }
+    }
+}
+
+/// Tell the user, in an OS notification, how a review ended. A failure that was told already for
+/// this pull request is not told again, so a review the app keeps starting does not repeat itself.
+async fn notify(services: &Services, key: &str, result: &Result<Value, String>) {
+    let reviews = &services.atlassian_reviews;
+    match result {
+        Ok(_) => reviews.forget_failure(key),
+        Err(error) => {
+            if !reviews.tell_failure(key, error) {
+                return;
+            }
+        }
+    }
+    let (title, body) = notification(key, result, english(services).await);
+    if let Err(error) = services.host.show_notification(&title, &body, None).await {
+        tracing::debug!(%error, pull_request = %key, "could not tell of a review that ended");
+    }
 }
 
 /// `GET_BITBUCKET_REVIEWS`: every review the app has, saved or under way, whether it reviews by
@@ -302,12 +387,17 @@ pub(super) async fn get_reviews(ctx: Ctx, request: Envelope) -> HandlerResult {
 
 /// `SET_BITBUCKET_AUTO_REVIEW { enabled }`: the user's choice about reviews the app starts.
 pub(super) async fn set_auto_review(ctx: Ctx, request: Envelope) -> HandlerResult {
-    let result = match request.payload_value("enabled").and_then(Value::as_bool) {
+    let enabled = request.payload_value("enabled").and_then(Value::as_bool);
+    let result = match enabled {
         Some(enabled) => ctx.services.atlassian.set_auto_review(enabled),
         None => Err("enabled must be true or false".to_owned()),
     };
     // Turned off: the reviews that wait leave the line now, not when their turn would have come.
     ctx.services.atlassian_reviews.wake();
+    // Turned on: the app looks at Bitbucket now, not at its next round.
+    if enabled == Some(true) && result.is_ok() {
+        ctx.services.atlassian_reviews.look_now();
+    }
     answer(&ctx, &request, result);
     Ok(())
 }
@@ -342,6 +432,91 @@ async fn automatic(services: Arc<Services>, repo: Repo, id: u64, key: String) {
     }
 }
 
+/// Put one pull request in the line of automatic reviews when it has no review at its commit and
+/// none waits or runs. The answer is its key when it was queued.
+fn enqueue(services: &Arc<Services>, repo: Repo, id: u64, commit: Option<&str>) -> Option<String> {
+    let key = reviews::key(&repo, id);
+    let reviews = &services.atlassian_reviews;
+    if !reviews.wants(&key, commit) || !reviews.queue(&key, &crate::time::iso_now()) {
+        return None;
+    }
+    changed(services, &key);
+    tokio::spawn(automatic(Arc::clone(services), repo, id, key.clone()));
+    Some(key)
+}
+
+/// The open pull requests of one dashboard page, as the board's rows name them: repository,
+/// number and the commit the branch is at. A row that names no repository is left out.
+fn listed(page: &Value) -> Vec<(Repo, u64, Option<String>)> {
+    page["values"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| row["state"].as_str().is_none_or(|state| state == "OPEN"))
+        .filter_map(|row| {
+            let repository = &row["toRef"]["repository"];
+            let repo = Repo::new(
+                repository["project"]["key"].as_str()?,
+                repository["slug"].as_str()?,
+            )
+            .ok()?;
+            let id = row["id"].as_u64().filter(|id| *id > 0)?;
+            let commit = row["fromRef"]["latestCommit"].as_str().map(str::to_owned);
+            Some((repo, id, commit))
+        })
+        .collect()
+}
+
+/// The app's own look at Bitbucket: the user's open pull requests in the board's two lists (the
+/// first page of each, as the board shows), each put in the line when it has no review at its
+/// commit. The answer is the keys that were queued. Nothing is asked of Bitbucket while automatic
+/// review is off, and nothing while it is not connected.
+pub(crate) async fn look(services: &Arc<Services>) -> Result<Vec<String>, String> {
+    if !services.atlassian.auto_review() {
+        return Ok(Vec::new());
+    }
+    let server = services.atlassian.server(Product::Bitbucket)?;
+    let mut seen = std::collections::HashSet::new();
+    let mut queued = Vec::new();
+    for role in WATCHED_ROLES {
+        let page = bitbucket::dashboard(&server, role, 0).await?;
+        for (repo, id, commit) in listed(&page) {
+            if queued.len() == MAX_QUEUED {
+                return Ok(queued);
+            }
+            if !seen.insert(reviews::key(&repo, id)) {
+                continue;
+            }
+            queued.extend(enqueue(services, repo, id, commit.as_deref()));
+        }
+    }
+    Ok(queued)
+}
+
+/// Review the user's open pull requests with no window open: look at Bitbucket a little after the
+/// start, then every [`WATCH_EVERY`], and at once when automatic review is turned on or the
+/// connection changes. Runs for as long as the app does.
+pub(crate) async fn watch_pull_requests(services: Arc<Services>) {
+    tokio::select! {
+        () = tokio::time::sleep(WATCH_FIRST) => {}
+        () = services.atlassian_reviews.asked_to_look() => {}
+    }
+    loop {
+        match look(&services).await {
+            Ok(queued) if !queued.is_empty() => {
+                tracing::info!(count = queued.len(), "pull requests queued for a review");
+            }
+            Ok(_) => {}
+            // Not connected, or the server could not be reached: the next round tries again.
+            Err(error) => tracing::debug!(%error, "could not look at the pull requests"),
+        }
+        tokio::select! {
+            () = tokio::time::sleep(WATCH_EVERY) => {}
+            () = services.atlassian_reviews.asked_to_look() => {}
+        }
+    }
+}
+
 /// `QUEUE_BITBUCKET_REVIEWS { pullRequests: [{ projectKey, slug, id, commit? }] }`: the board lists
 /// these pull requests; review the ones that have no review at their commit. Answers at once with
 /// the keys that were put in the line; the reviews follow as `BITBUCKET_REVIEW_CHANGED`. With
@@ -371,16 +546,9 @@ pub(super) async fn queue_reviews(ctx: Ctx, request: Envelope) -> HandlerResult 
                 .as_u64()
                 .filter(|id| *id > 0)
                 .ok_or("id is required")?;
-            let key = reviews::key(&repo, id);
-            let reviews = &services.atlassian_reviews;
-            if !reviews.wants(&key, entry["commit"].as_str())
-                || !reviews.queue(&key, &crate::time::iso_now())
-            {
-                continue;
+            if let Some(key) = enqueue(services, repo, id, entry["commit"].as_str()) {
+                queued.push(json!(key));
             }
-            changed(services, &key);
-            queued.push(json!(key));
-            tokio::spawn(automatic(Arc::clone(services), repo, id, key));
         }
         Ok(json!({"status":"ok","autoReview":true,"queued":queued}))
     })();
@@ -453,7 +621,7 @@ pub(super) async fn delete_review_drafts(ctx: Ctx, request: Envelope) -> Handler
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{envelope, TestRig};
+    use crate::testing::{envelope, HostCall, TestRig};
 
     async fn request(rig: &TestRig, kind: MessageType, payload: Value) -> Envelope {
         let before = rig.sink.sent_to("main").len();
@@ -690,6 +858,19 @@ mod tests {
                         counted.fetch_add(1, Ordering::SeqCst);
                         let _ = released.wait_for(|released| *released).await;
                         ("text/event-stream", stream())
+                    } else if path.contains("/dashboard/pull-requests") {
+                        // Both lists name pull request 2; a merged one is not reviewed.
+                        let row = |id: u64, state: &str| {
+                            json!({"id":id,"state":state,"title":"T",
+                                "fromRef":{"latestCommit":"abc1234"},
+                                "toRef":{"repository":{"slug":"app","project":{"key":"PRJ"}}}})
+                        };
+                        let values = if path.contains("role=REVIEWER") {
+                            json!([row(1, "OPEN"), row(2, "OPEN"), row(3, "MERGED")])
+                        } else {
+                            json!([row(2, "OPEN")])
+                        };
+                        ("application/json", json!({"values":values}).to_string())
                     } else if path.contains("/diff") {
                         ("application/json", sample_diff().to_string())
                     } else if path.ends_with("/merge") {
@@ -782,6 +963,118 @@ mod tests {
             .filter_map(|envelope| envelope.payload)
             .filter(|view| view["key"] == key)
             .collect()
+    }
+
+    #[tokio::test]
+    async fn the_app_looks_at_bitbucket_by_itself_and_tells_when_each_review_ended() {
+        let fake = fake().await;
+        let rig = rig_with(&fake).await;
+        let reviews = &rig.services.atlassian_reviews;
+        fake.release.send(true).unwrap();
+
+        // No window asked: the app's own look finds the open pull requests of both lists, once each.
+        let queued = look(&rig.services).await.unwrap();
+        assert_eq!(queued, ["PRJ/app/1", "PRJ/app/2"]);
+        until(|| {
+            ["PRJ/app/1", "PRJ/app/2"]
+                .iter()
+                .all(|key| reviews.view(key)["state"] == "done")
+        })
+        .await;
+        let told = || -> Vec<(String, String)> {
+            let mut told: Vec<_> = rig
+                .host
+                .calls()
+                .into_iter()
+                .filter_map(|call| match call {
+                    HostCall::ShowNotification(title, body, session) => {
+                        assert_eq!(session, None);
+                        Some((title, body))
+                    }
+                    _ => None,
+                })
+                .collect();
+            told.sort();
+            told
+        };
+        until(|| told().len() == 2).await;
+        let told = told();
+        assert_eq!(
+            told,
+            [
+                (
+                    "Pull request incelendi".to_owned(),
+                    "PRJ/app/1 \u{b7} T\n90/100, birleştirmeye hazır".to_owned()
+                ),
+                (
+                    "Pull request incelendi".to_owned(),
+                    "PRJ/app/2 \u{b7} T\n90/100, birleştirmeye hazır".to_owned()
+                ),
+            ]
+        );
+
+        // Reviewed at their commit: the next look queues nothing.
+        assert!(look(&rig.services).await.unwrap().is_empty());
+        // Turned off: nothing is asked of Bitbucket at all.
+        rig.services.atlassian.set_auto_review(false).unwrap();
+        assert!(look(&rig.services).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn without_a_connection_the_look_says_so_and_queues_nothing() {
+        let rig = TestRig::new();
+        assert!(look(&rig.services).await.is_err());
+        assert!(rig.services.atlassian_reviews.queued().is_empty());
+    }
+
+    #[test]
+    fn a_notification_names_the_pull_request_and_the_verdict_or_the_failure() {
+        let record = json!({"title":"  Fix login ","score":42,"verdict":"blocked"});
+        assert_eq!(
+            notification("PRJ/app/7", &Ok(record), true),
+            (
+                "Pull request reviewed".to_owned(),
+                "PRJ/app/7 \u{b7} Fix login\n42/100, not ready".to_owned()
+            )
+        );
+        let untitled = json!({"verdict":"changes"});
+        assert_eq!(
+            notification("PRJ/app/7", &Ok(untitled), false).1,
+            "PRJ/app/7\ndeğişiklik öneriliyor"
+        );
+        let long = "x".repeat(500);
+        let (title, body) = notification("PRJ/app/7", &Err(long), true);
+        assert_eq!(title, "Pull request review did not finish");
+        assert_eq!(body.chars().count(), "PRJ/app/7\n".chars().count() + 201);
+        assert!(body.ends_with('\u{2026}'));
+    }
+
+    #[test]
+    fn a_failure_is_told_once_until_a_review_saves() {
+        let reviews = reviews::Reviews::at(std::path::Path::new("unused.json"));
+        assert!(reviews.tell_failure("PRJ/app/1", "down"));
+        assert!(!reviews.tell_failure("PRJ/app/1", "down"));
+        assert!(reviews.tell_failure("PRJ/app/1", "refused"));
+        assert!(reviews.tell_failure("PRJ/app/2", "down"));
+        reviews.forget_failure("PRJ/app/1");
+        assert!(reviews.tell_failure("PRJ/app/1", "refused"));
+    }
+
+    #[tokio::test]
+    async fn turning_automatic_review_on_asks_for_a_look_now() {
+        let rig = TestRig::new();
+        request(
+            &rig,
+            MessageType::SET_BITBUCKET_AUTO_REVIEW,
+            json!({"enabled": true}),
+        )
+        .await;
+        tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            rig.services.atlassian_reviews.asked_to_look(),
+        )
+        .await
+        .expect("a look was asked for");
     }
 
     #[tokio::test]

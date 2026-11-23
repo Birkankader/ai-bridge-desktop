@@ -446,6 +446,19 @@
     },
     "team": {
       "chip": "Ekip: {{name}}"
+    },
+    "atlassian": {
+      "create": "{{product}} içinde oluşturulsun mu: {{target}}?",
+      "update": "{{product}} içinde değiştirilsin mi: {{target}}?",
+      "delete": "{{product}} içinde silinsin mi: {{target}}?",
+      "transition": "{{product}} içinde {{target}} başka bir duruma taşınsın mı?",
+      "merge": "{{product}} içinde {{target}} birleştirilsin mi?",
+      "decline": "{{product}} içinde {{target}} reddedilsin mi?",
+      "review": "{{product}} içinde {{target}} için değerlendirmeniz kaydedilsin mi?",
+      "sent": "Bu, sizin adınıza {{server}} sunucusuna gönderilir ve uygulama geri alamaz.",
+      "everyTime": "Bu tür bir değişiklik her seferinde sorulur.",
+      "arguments": "Gönderilecekler",
+      "allowSession": "Bu {{product}} değişikliğine bu sohbette izin ver"
     }
   },
   "starters": {

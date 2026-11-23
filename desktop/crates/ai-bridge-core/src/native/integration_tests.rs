@@ -3,6 +3,8 @@
 mod agent_file_tests;
 #[path = "anthropic_tests.rs"]
 mod anthropic_tests;
+#[path = "atlassian_tests.rs"]
+mod atlassian_tests;
 #[path = "cache_tests.rs"]
 mod cache_tests;
 #[path = "mcp/code_mode_tests.rs"]

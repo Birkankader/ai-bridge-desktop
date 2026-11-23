@@ -66,6 +66,18 @@ and context path) or `ssh://git@<server host>[:port]/<PROJECT>/<repo>.git`. The 
 not sent to the page, since it may carry a user name. With a token, the server's own description of
 that repository rides along.
 
+## The agent's tools
+
+A connected product also gives every built-in chat tools that read and change it with the same
+connection: issues, comments, transitions and worklogs on Jira; pull requests, their comments and
+your verdict on Bitbucket. Each change asks on a card first. The list and the rules are in
+[Scheduled tasks](../158-scheduled_tasks/en.md#jira-and-bitbucket-tools-for-the-built-in-agent); the
+code is `atlassian/agent_tools.rs` (reads) and `atlassian/agent_changes.rs` (changes).
+
+MCP servers always leave room for all of these tools (`Reserve::later` in `native/mcp/mod.rs`), so
+connecting a product never pushes a chat past the tool limits: a server that would not fit is left
+out of the turn with a notice, as before.
+
 ## Messages
 
 `GET_ATLASSIAN_CONNECTIONS`, `UPDATE_ATLASSIAN_CONNECTION`, `SET_ATLASSIAN_TOKEN`,

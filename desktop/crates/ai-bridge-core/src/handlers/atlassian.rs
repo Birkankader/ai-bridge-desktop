@@ -23,6 +23,14 @@ fn product_of(request: &Envelope) -> Result<Product, String> {
         .ok_or_else(|| "product must be jira or bitbucket".to_owned())
 }
 
+/// A Bitbucket address or token was saved: the app's own look for pull requests to review comes
+/// now, not at its next round.
+fn bitbucket_changed(ctx: &Ctx, product: Product, result: &Result<Value, String>) {
+    if product == Product::Bitbucket && result.is_ok() {
+        ctx.services.atlassian_reviews.look_now();
+    }
+}
+
 pub(super) async fn get_connections(ctx: Ctx, request: Envelope) -> HandlerResult {
     answer(&ctx, &request, Ok(ctx.services.atlassian.view()));
     Ok(())
@@ -37,7 +45,9 @@ pub(super) async fn update_connection(ctx: Ctx, request: Envelope) -> HandlerRes
             Some(Value::Null) | None => None,
             _ => return Err("url must be a string or null".to_owned()),
         };
-        ctx.services.atlassian.update(product, url)
+        let result = ctx.services.atlassian.update(product, url);
+        bitbucket_changed(&ctx, product, &result);
+        result
     })();
     answer(&ctx, &request, result);
     Ok(())
@@ -52,7 +62,9 @@ pub(super) async fn set_token(ctx: Ctx, request: Envelope) -> HandlerResult {
             Some(Value::Null) | None => None,
             _ => return Err("token must be a string or null".to_owned()),
         };
-        ctx.services.atlassian.set_token(product, token)
+        let result = ctx.services.atlassian.set_token(product, token);
+        bitbucket_changed(&ctx, product, &result);
+        result
     })();
     answer(&ctx, &request, result);
     Ok(())

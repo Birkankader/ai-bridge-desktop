@@ -436,6 +436,8 @@ struct SessionGrants {
     git: HashSet<String>,
     web: HashSet<String>,
     searches: HashSet<String>,
+    /// Jira and Bitbucket change tools allowed for the rest of the chat, by tool name.
+    atlassian: HashSet<String>,
     rules: Vec<policy::CommandRule>,
 }
 pub(crate) enum GrantKind<'a> {
@@ -446,6 +448,8 @@ pub(crate) enum GrantKind<'a> {
     Web(&'a str),
     /// Web search for one named provider; switching provider is a new approval.
     WebSearch(&'a str),
+    /// One Jira or Bitbucket change tool (a create or an update; a delete is never kept).
+    Atlassian(&'a str),
 }
 impl SessionGrants {
     fn view(&self) -> Value {
@@ -461,6 +465,7 @@ impl SessionGrants {
             "webHosts": hosts,
             "webSearches": self.searches.len(),
             "mcp": self.mcp.len(),
+            "atlassian": self.atlassian.len(),
             "rules": prefixes,
         })
     }
@@ -475,6 +480,7 @@ impl SessionGrants {
             GrantKind::Git(key) => self.git.contains(*key),
             GrantKind::Web(key) => self.web.contains(*key),
             GrantKind::WebSearch(key) => self.searches.contains(*key),
+            GrantKind::Atlassian(key) => self.atlassian.contains(*key),
         }
     }
     fn allow(&mut self, kind: &GrantKind<'_>, roots: &[PathBuf]) {
@@ -500,6 +506,9 @@ impl SessionGrants {
             }
             GrantKind::WebSearch(key) => {
                 self.searches.insert((*key).to_owned());
+            }
+            GrantKind::Atlassian(key) => {
+                self.atlassian.insert((*key).to_owned());
             }
         }
     }
@@ -2639,8 +2648,8 @@ impl NativeRuntime {
                     }
                 }
             }
-            // The Jira and Bitbucket tools, for the products that are connected now. They read with
-            // the user's own token, which stays here, and the one that writes only leaves a draft.
+            // The Jira and Bitbucket tools, for the products that are connected now. They use the
+            // user's own token, which stays here; each one that changes something asks on a card.
             if let Some((atlassian, _)) = self.atlassian.get() {
                 clients.snapshot.definitions.extend(crate::atlassian::agent_tools::definitions(atlassian));
             }
@@ -3638,6 +3647,89 @@ impl NativeRuntime {
                         None,
                     )?;
                     let session = lock(journal).session_id.clone();
+                    // A change of Jira or Bitbucket is the user's to approve, in every mode: it
+                    // reaches the company's servers and the app cannot undo it.
+                    if crate::atlassian::agent_tools::is_change(name) {
+                        let preview = match self.atlassian.get() {
+                            _ if run.plan_mode() => {
+                                Err("Plan mode permits read-only tools only".to_owned())
+                            }
+                            Some((atlassian, _)) if run.child.is_none() => {
+                                crate::atlassian::agent_tools::change_preview(atlassian, name, &args)
+                            }
+                            _ => Err("Jira and Bitbucket are not available to this chat.".to_owned()),
+                        };
+                        let preview = match preview {
+                            Ok(preview) => preview,
+                            Err(error) => {
+                                emit(
+                                    json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":error},"isError":true,"outcome":"not_started"}),
+                                    None,
+                                )?;
+                                continue;
+                            }
+                        };
+                        let every_time = crate::atlassian::agent_tools::asks_every_time(name);
+                        let grant = GrantKind::Atlassian(name);
+                        let request = uuid::Uuid::new_v4().to_string();
+                        let (approved, reason) = if !every_time
+                            && self.granted(&turn.session_id, &grant, &turn.roots)
+                        {
+                            emit(
+                                json!({"type":"permission_granted","requestId":request,"toolCallId":id,"name":name,"preview":preview,"scope":"session"}),
+                                None,
+                            )?;
+                            (true, None)
+                        } else {
+                            let (tx, rx) = oneshot::channel();
+                            *lock(&run.pending) = Some(Pending {
+                                request: request.clone(),
+                                call: id.into(),
+                                sender: tx,
+                                command: None,
+                                secret: false,
+                                saved: None,
+                            });
+                            emit(
+                                json!({"type":"permission_requested","requestId":request,"toolCallId":id,"name":name,"arguments":args,"preview":preview}),
+                                None,
+                            )?;
+                            let decision = tokio::select! {_ = provider::cancelled(&run.cancel)=>None,decision=rx=>decision.ok()};
+                            lock(&run.pending).take();
+                            let approved = decision.as_ref().is_some_and(|answer| answer.approved);
+                            if approved
+                                && !every_time
+                                && decision.as_ref().is_some_and(|answer| answer.session)
+                            {
+                                self.remember(&turn.session_id, &grant, &turn.roots);
+                            }
+                            emit(
+                                json!({"type":"permission_resolved","requestId":request,"toolCallId":id,"approved":approved,"network":false,"cancelled":run.cancel.load(Ordering::SeqCst)}),
+                                None,
+                            )?;
+                            (approved, decision.and_then(|answer| answer.reason))
+                        };
+                        cancelled(run)?;
+                        if !approved {
+                            let error = match reason.filter(|reason| !reason.trim().is_empty()) {
+                                Some(reason) => format!("The user declined this tool action and said: {reason}"),
+                                None => "The user declined this tool action.".into(),
+                            };
+                            emit(
+                                json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":error},"isError":true,"outcome":"not_started"}),
+                                None,
+                            )?;
+                            continue;
+                        }
+                        // The chat moved to plan mode while the card was open.
+                        if let Some(content) = stale_approval(true, &[]).filter(|_| run.plan_mode()) {
+                            emit(
+                                json!({"type":"tool_result","toolCallId":id,"name":name,"content":content,"isError":true,"outcome":"not_started"}),
+                                None,
+                            )?;
+                            continue;
+                        }
+                    }
                     let outcome = match self.atlassian.get() {
                         // Offered to a root chat only; this holds if a child's model calls it anyway.
                         Some((atlassian, work)) if run.child.is_none() => {

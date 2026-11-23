@@ -3,6 +3,7 @@ import { useQueries } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { ArrowTopRightOnSquareIcon, CheckIcon, ExclamationTriangleIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { getAdapter } from '@/adapters';
+import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
 import { Dialog } from '@/components/Dialog';
 import { Select, type SelectOption } from '@/components/Select';
 import { useBridge } from '@/hooks/useBridge';
@@ -17,12 +18,15 @@ import { reviewKey } from './readiness';
 import { AgentPresence, Avatar, BranchPair, ScoreRing } from './ReviewMarks';
 import { ReviewProgress, usualDurations, useReviewedWords } from './ReviewProgress';
 import { clearReview, removeDraft, seedReview, setReview, updateDraft, useReview, type Draft } from './reviewDrafts';
+import { rememberedFolders, rememberFolder } from './reviewFolders';
 import { useReviews } from './useReviews';
 import { messageOf, usePullRequest, useWorkActions, type PullRequestRef } from './useWork';
 
 type Tab = 'changes' | 'activity' | 'review';
 const QUIET = 'board-verdict inline-flex items-center gap-1 rounded-md border border-border-default px-2 py-1 text-xs text-text-primary hover:bg-surface-hover disabled:opacity-50';
 const NO_FOLDER = '';
+/** The picker's last entry: not a folder, it opens the folder dialog. */
+const CHOOSE_FOLDER = '\u0000choose';
 
 function when(value: number | undefined, language: string): string {
   return value ? new Date(value).toLocaleString(language) : '';
@@ -78,18 +82,31 @@ function useCloneOptions(ref: PullRequestRef, projects: Project[], names: (proje
     .map(project => ({ value: project.path, label: `${names(project)} · ${project.path}` }));
 }
 
-/** Where the review runs: a clone of the repository (the agent reads the branch), or the diff alone. */
-function ClonePicker({ pullRequest, projects, names, value, onChange }: {
-  pullRequest: PullRequestRef; projects: Project[]; names: (project: Project) => string; value: string; onChange: (value: string) => void;
+/**
+ * Where the review runs: a clone of the repository (the agent reads the branch), or the diff alone.
+ * Beside the project folders that are clones, the folders chosen by hand before, and a last entry
+ * that opens the system's folder dialog.
+ */
+function ClonePicker({ pullRequest, projects, names, picked, value, onChange, onChoose }: {
+  pullRequest: PullRequestRef; projects: Project[]; names: (project: Project) => string; picked: string[];
+  value: string; onChange: (value: string) => void; onChoose: () => void;
 }) {
   const { t } = useTranslation('board');
   const clones = useCloneOptions(pullRequest, projects, names);
-  const options: SelectOption[] = [{ value: NO_FOLDER, label: t('review.diffOnly'), italic: true }, ...clones];
+  const chosen = picked
+    .filter(path => !clones.some(option => option.value === path))
+    .map(path => ({ value: path, label: path }));
+  const options: SelectOption[] = [
+    { value: NO_FOLDER, label: t('review.diffOnly'), italic: true },
+    ...clones,
+    ...chosen,
+    { value: CHOOSE_FOLDER, label: t('review.chooseFolder'), italic: true },
+  ];
   return (
     <Select
       value={options.some(option => option.value === value) ? value : NO_FOLDER}
       options={options}
-      onChange={onChange}
+      onChange={next => (next === CHOOSE_FOLDER ? onChoose() : onChange(next))}
       ariaLabel={t('review.folder')}
       className="min-w-[220px] rounded-md border border-border-default bg-surface-overlay px-2 py-1 text-xs text-text-primary"
     />
@@ -141,7 +158,9 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
   const review = useReview(pullRequest);
   const { projects, projectMeta } = useProjectsList();
   const [tab, setTab] = useState<Tab>('changes');
+  const { send } = useBridge();
   const [folder, setFolder] = useState(NO_FOLDER);
+  const [picked, setPicked] = useState(() => rememberedFolders(pullRequest));
   const [asked, setAsked] = useState(false);
   const [posting, setPosting] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -173,6 +192,25 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
     setBusy(true);
     setError('');
     try { await work(); } catch (caught) { setError(messageOf(caught)); } finally { setBusy(false); }
+  };
+  // A folder outside the project list: it is taken only when it is a clone of this repository, so
+  // the review does not fail on it later.
+  const chooseFolder = async () => {
+    setError('');
+    try {
+      const answer = await send<{ path?: string | null }>(MessageType.OPEN_FOLDER_DIALOG, {}, { timeout: DIALOG_REQUEST_TIMEOUT_MS });
+      const path = answer?.path;
+      if (!path) return;
+      const found = await send<BitbucketRepositoryAnswer>(MessageType.GET_BITBUCKET_REPOSITORY, { workingDir: path });
+      if (found?.repository?.projectKey !== pullRequest.projectKey || found.repository.slug !== pullRequest.slug) {
+        setError(t('review.notAClone', { path, repository: `${pullRequest.projectKey}/${pullRequest.slug}` }));
+        return;
+      }
+      setPicked(rememberFolder(pullRequest, path));
+      setFolder(path);
+    } catch (caught) {
+      setError(messageOf(caught));
+    }
   };
   const startReview = async () => {
     setAsked(true);
@@ -320,7 +358,7 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
                 <p className="text-xs text-text-secondary">{t('review.hint')}</p>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-medium text-text-secondary">{t('review.folder')}</span>
-                  <ClonePicker pullRequest={pullRequest} projects={projects} names={project => displayNameOf(project, projectMeta)} value={folder} onChange={setFolder} />
+                  <ClonePicker pullRequest={pullRequest} projects={projects} names={project => displayNameOf(project, projectMeta)} picked={picked} value={folder} onChange={setFolder} onChoose={() => void chooseFolder()} />
                   <button type="button" onClick={() => void startReview()} disabled={reviewing} className="rounded-md bg-accent-primary px-3 py-1 text-xs text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50">
                     {reviewing ? t('review.reviewing') : review ? t('review.again') : t('review.start')}
                   </button>

@@ -42,6 +42,11 @@ On the **Review drafts** tab:
      at the pull request's commit, and runs the agent there in read-only (plan) mode, as a separate
      process. It reads the diff and the files around each change. Your folder, its branch and its
      changes are not touched, and the checkout is removed when the review ends.
+   - **Choose a folder...**, the last entry: the system's folder dialog, for a clone that is not
+     in your project list. The folder is taken only when its Git remote is the pull request's
+     repository; otherwise the tab says so and the choice stays where it was. A folder chosen this
+     way is offered again on every pull request of that repository (kept in this window's storage,
+     the last five per repository), and the app checks it again when the review starts.
    - **The diff only**: with no clone, the model reads the diff alone. It says so above the drafts.
 2. **Review with the agent**. A review in a checkout can take several minutes.
 3. The result is a short summary and a list of **drafts**. Each has the place it is about

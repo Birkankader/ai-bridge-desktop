@@ -446,6 +446,19 @@
     },
     "team": {
       "chip": "Team: {{name}}"
+    },
+    "atlassian": {
+      "create": "Create in {{product}}: {{target}}?",
+      "update": "Change in {{product}}: {{target}}?",
+      "delete": "Delete in {{product}}: {{target}}?",
+      "transition": "Move {{target}} to another status in {{product}}?",
+      "merge": "Merge {{target}} in {{product}}?",
+      "decline": "Decline {{target}} in {{product}}?",
+      "review": "Set your review of {{target}} in {{product}}?",
+      "sent": "This is sent to {{server}} as you, and the app cannot undo it.",
+      "everyTime": "A change of this kind is asked every time.",
+      "arguments": "What is sent",
+      "allowSession": "Allow this {{product}} change for this chat"
     }
   },
   "starters": {

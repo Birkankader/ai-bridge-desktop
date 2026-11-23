@@ -1212,6 +1212,19 @@ fn install_routes_adds_every_tool_or_none() {
     assert_eq!(turn.snapshot.definitions.len(), before.len() + 1);
 }
 
+#[test]
+fn the_app_s_own_tools_jira_and_bitbucket_included_leave_room_for_mcp_servers() {
+    let builtins = ToolsetSnapshot::builtins(TURN).definitions;
+    let reserve = Reserve::later();
+    let tools = builtins.len() + reserve.tools;
+    let bytes = json!(builtins).to_string().len() + reserve.bytes;
+    assert!(tools + 32 <= MAX_TOOLS, "{tools} of {MAX_TOOLS} tools");
+    assert!(
+        bytes * 2 <= MAX_CATALOGUE,
+        "{bytes} of {MAX_CATALOGUE} bytes"
+    );
+}
+
 #[tokio::test]
 async fn tools_reach_the_model_by_name_while_the_records_keep_the_servers_order() {
     let rig = crate::testing::TestRig::new();

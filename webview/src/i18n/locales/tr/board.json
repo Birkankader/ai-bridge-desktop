@@ -210,6 +210,8 @@
     "hint": "İnceleme Bitbucket'a hiçbir şey yazmaz. Yorumlar burada taslaktır: düzenle, istediklerini işaretle ve onları gönder.",
     "folder": "İnceleme yeri",
     "diffOnly": "Yalnızca diff (klasör yok)",
+    "chooseFolder": "Klasör seç...",
+    "notAClone": "{{path}}, {{repository}} deposunun bir kopyası değil. Git remote'u bu depo olan bir klasör seç.",
     "start": "Ajana incelet",
     "again": "Yeniden incelet",
     "reviewing": "İnceleniyor...",
@@ -263,7 +265,7 @@
   "lane": {
     "label": "Otomatik inceleme",
     "title": "Otomatik inceleme",
-    "idle": "Açık her pull request, her commit için bir kez diff'inden incelenir. Bitbucket'a hiçbir şey gönderilmez.",
+    "idle": "Açık her pull request, her commit için bir kez diff'inden incelenir; Board kapalıyken de. Bitince bir bildirim gelir. Bitbucket'a hiçbir şey gönderilmez.",
     "off": "Kapalı. Bir pull request yalnızca sen isteyince incelenir.",
     "auto": "Kendiliğinden incele",
     "count": {

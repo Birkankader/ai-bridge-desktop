@@ -240,8 +240,8 @@ function ReviewLane({ pullRequests, reviews, autoReview, atOnce, known, asking, 
 
 /**
  * The user's open pull requests on the Bitbucket server: those waiting for their review and those
- * they opened. Each is reviewed by the app as it is listed (unless the user turned that off), and
- * its row shows the agent's score and whether it looks ready to merge. A row opens the pull
+ * they opened. Each is reviewed by the app (unless the user turned that off): the core looks them
+ * up by itself every few minutes, and the list hands over what it shows too. Each row shows the agent's score and whether it looks ready to merge. A row opens the pull
  * request for reading, commenting, a verdict and a review.
  */
 export function PullRequestsTab({ connected, url }: { connected: boolean; url: string | null }) {

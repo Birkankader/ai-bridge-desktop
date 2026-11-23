@@ -1,11 +1,14 @@
 //! The built-in agent's tools for Jira and Bitbucket: what a chat (a scheduled one included) needs
 //! to answer "what is new on my pull requests?" or "which days have no worklog?".
 //!
-//! Every tool here reads, except `jira_propose_worklog`, which writes nothing to Jira: it leaves a
-//! draft the user confirms on the Board page, as a review's comments are drafts until posted. The
-//! tools are offered only while the product has an address and a token, and only to a root chat.
-//! The token never reaches the model: requests are made here, with the user's own connection.
+//! The tools here read, and `jira_propose_worklog` writes nothing to Jira: it leaves a draft the
+//! user confirms on the Board page. The tools that change something (create, update, delete) are
+//! in [`agent_changes`](super::agent_changes) and each needs the user's approval on a card first
+//! ([`is_change`], [`change_preview`]). The tools are offered only while the product has an address
+//! and a token, and only to a root chat. The token never reaches the model: requests are made
+//! here, with the user's own connection.
 
+use super::agent_changes;
 use super::bitbucket::{self, Repo};
 use super::work::Work;
 use super::{client, jira, Atlassian, Product, Server};
@@ -20,18 +23,57 @@ const SEARCH_FIELDS: &str =
     "summary,status,assignee,priority,issuetype,updated,timetracking,project";
 const ISSUE_FIELDS: &str = "summary,status,description,assignee,reporter,priority,issuetype,labels,comment,timetracking,updated,project";
 
-const NAMES: [&str; 6] = [
+const NAMES: [&str; 14] = [
     "jira_search",
     "jira_issue",
     "jira_worklogs",
     "jira_propose_worklog",
+    "jira_projects",
+    "jira_create_fields",
+    "jira_transitions",
+    "jira_issue_worklogs",
     "bitbucket_pull_requests",
     "bitbucket_pull_request_activity",
+    "bitbucket_pull_request",
+    "bitbucket_pull_request_diff",
+    "bitbucket_repositories",
+    "bitbucket_branches",
 ];
 
-/// Whether `name` is one of these tools, which the native runtime runs itself.
+/// Whether `name` is one of these tools or the change tools, which the native runtime runs itself.
 pub fn is_tool(name: &str) -> bool {
-    NAMES.contains(&name)
+    NAMES.contains(&name) || agent_changes::is_change(name)
+}
+
+pub use agent_changes::{asks_every_time, is_change};
+
+/// The approval card's preview of a change tool's call, or why it is refused before anything is
+/// asked (a wrong argument, the product not connected).
+pub fn change_preview(atlassian: &Atlassian, name: &str, args: &Value) -> Result<Value, String> {
+    let allowed = agent_changes::allowed(name).ok_or_else(|| format!("Unknown tool: {name}"))?;
+    check_arguments(name, allowed, args)?;
+    let server = connected_or_error(atlassian, agent_changes::product_of(name))?;
+    agent_changes::preview(&server, name, args)
+}
+
+fn check_arguments(name: &str, allowed: &[&str], args: &Value) -> Result<(), String> {
+    let object: &Map<String, Value> = args.as_object().ok_or("Tool arguments must be an object")?;
+    if let Some(key) = object.keys().find(|key| !allowed.contains(&key.as_str())) {
+        return Err(format!(
+            "Unknown tool argument `{key}` for {name}. Its arguments are: {}.",
+            allowed.join(", ")
+        ));
+    }
+    Ok(())
+}
+
+fn connected_or_error(atlassian: &Atlassian, product: Product) -> Result<Server, String> {
+    connected(atlassian, product).ok_or_else(|| {
+        format!(
+            "{} is not connected: the user adds its address and a token in Settings › Integrations.",
+            product.name()
+        )
+    })
 }
 
 fn connected(atlassian: &Atlassian, product: Product) -> Option<Server> {
@@ -51,8 +93,21 @@ fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> 
 
 /// The tools of the products that are connected now; none when neither is.
 pub fn definitions(atlassian: &Atlassian) -> Vec<Value> {
+    definitions_of(
+        connected(atlassian, Product::Jira).is_some(),
+        connected(atlassian, Product::Bitbucket).is_some(),
+    )
+}
+
+/// Every tool of both products, whether connected or not: the room MCP servers leave for them,
+/// so connecting Jira later never pushes a turn past the catalogue bounds.
+pub fn every_definition() -> Vec<Value> {
+    definitions_of(true, true)
+}
+
+fn definitions_of(jira: bool, bitbucket: bool) -> Vec<Value> {
     let mut out = Vec::new();
-    if connected(atlassian, Product::Jira).is_some() {
+    if jira {
         out.push(tool(
             "jira_search",
             "Search the user's Jira Data Center with JQL, as the user (their own permissions). Returns Jira's search answer with each issue's summary, status, assignee, priority, type, time tracking and last update. Use `currentUser()` for the user. Read-only.",
@@ -77,8 +132,33 @@ pub fn definitions(atlassian: &Atlassian) -> Vec<Value> {
             json!({"key":{"type":"string","minLength":3,"maxLength":80},"timeSpent":{"type":"string","minLength":2,"maxLength":32},"date":{"type":"string","pattern":"^\\d{4}-\\d{2}-\\d{2}$"},"comment":{"type":"string","maxLength":2000}}),
             &["key", "timeSpent", "date"],
         ));
+        out.push(tool(
+            "jira_projects",
+            "The Jira projects the user can see: each with its key, name and lead. Read-only.",
+            json!({}),
+            &[],
+        ));
+        out.push(tool(
+            "jira_create_fields",
+            "What a new issue in a project needs. Without issueTypeId: the project's issue types (id, name). With it: that type's fields, which are required and their allowed values. Read-only.",
+            json!({"projectKey":{"type":"string","minLength":1,"maxLength":64},"issueTypeId":{"type":"string","pattern":"^\\d{1,20}$"}}),
+            &["projectKey"],
+        ));
+        out.push(tool(
+            "jira_transitions",
+            "The transitions a Jira issue can take now (id, name, the status it leads to and the fields its screen asks for), for jira_transition_issue. Read-only.",
+            json!({"key":{"type":"string","minLength":3,"maxLength":80}}),
+            &["key"],
+        ));
+        out.push(tool(
+            "jira_issue_worklogs",
+            "Every worklog of one Jira issue, with its id, author, start and time spent. Read-only.",
+            json!({"key":{"type":"string","minLength":3,"maxLength":80}}),
+            &["key"],
+        ));
+        out.extend(agent_changes::definitions(Product::Jira));
     }
-    if connected(atlassian, Product::Bitbucket).is_some() {
+    if bitbucket {
         out.push(tool(
             "bitbucket_pull_requests",
             "The user's open pull requests on their Bitbucket Data Center: `AUTHOR` for the ones they opened, `REVIEWER` for the ones waiting for their review. Returns Bitbucket's own list, each with its repository (`toRef.repository.project.key`, `toRef.repository.slug`), id, title, reviewers and comment count. Read-only.",
@@ -91,6 +171,32 @@ pub fn definitions(atlassian: &Atlassian) -> Vec<Value> {
             json!({"projectKey":{"type":"string","minLength":1,"maxLength":128},"slug":{"type":"string","minLength":1,"maxLength":128},"id":{"type":"integer","minimum":1},"start":{"type":"integer","minimum":0}}),
             &["projectKey", "slug", "id"],
         ));
+        let pr = json!({"projectKey":{"type":"string","minLength":1,"maxLength":128},"slug":{"type":"string","minLength":1,"maxLength":128},"id":{"type":"integer","minimum":1}});
+        out.push(tool(
+            "bitbucket_pull_request",
+            "One pull request as Bitbucket keeps it (title, description, state, branches, reviewers, `version` for a change) and Bitbucket's own merge check (`canMerge`, `conflicted`, `vetoes`). Read-only.",
+            pr.clone(),
+            &["projectKey", "slug", "id"],
+        ));
+        out.push(tool(
+            "bitbucket_pull_request_diff",
+            "The diff of one pull request as text: one block per file, every line with the number a comment on it is anchored at (`+` added, `-` removed, a space unchanged). Read-only.",
+            pr,
+            &["projectKey", "slug", "id"],
+        ));
+        out.push(tool(
+            "bitbucket_repositories",
+            "Repositories the user can see: of one project (projectKey), or by name across projects. Each with its project key and slug. Read-only.",
+            json!({"projectKey":{"type":"string","minLength":1,"maxLength":128},"name":{"type":"string","minLength":1,"maxLength":255},"start":{"type":"integer","minimum":0}}),
+            &[],
+        ));
+        out.push(tool(
+            "bitbucket_branches",
+            "A repository's branches, newest change first, optionally narrowed by text. Read-only.",
+            json!({"projectKey":{"type":"string","minLength":1,"maxLength":128},"slug":{"type":"string","minLength":1,"maxLength":128},"filter":{"type":"string","maxLength":255}}),
+            &["projectKey", "slug"],
+        ));
+        out.extend(agent_changes::definitions(Product::Bitbucket));
     }
     out
 }
@@ -183,7 +289,7 @@ async fn worklogs(server: &Server, from: &str, to: &str) -> Result<Value, String
 }
 
 /// Run one tool for a chat. `session_id` is kept with a proposed worklog, so the Board can say
-/// which chat proposed it.
+/// which chat proposed it. A change tool is run only after the user approved its card.
 pub async fn run(
     atlassian: &Atlassian,
     work: &Work,
@@ -198,27 +304,108 @@ pub async fn run(
         "jira_propose_worklog" => &["key", "timeSpent", "date", "comment"],
         "bitbucket_pull_requests" => &["role"],
         "bitbucket_pull_request_activity" => &["projectKey", "slug", "id", "start"],
-        _ => return Err(format!("Unknown tool: {name}")),
+        "jira_projects" => &[],
+        "jira_create_fields" => &["projectKey", "issueTypeId"],
+        "jira_transitions" | "jira_issue_worklogs" => &["key"],
+        "bitbucket_pull_request" | "bitbucket_pull_request_diff" => &["projectKey", "slug", "id"],
+        "bitbucket_repositories" => &["projectKey", "name", "start"],
+        "bitbucket_branches" => &["projectKey", "slug", "filter"],
+        _ => match agent_changes::allowed(name) {
+            Some(allowed) => allowed,
+            None => return Err(format!("Unknown tool: {name}")),
+        },
     };
-    let object: &Map<String, Value> = args.as_object().ok_or("Tool arguments must be an object")?;
-    if let Some(key) = object.keys().find(|key| !allowed.contains(&key.as_str())) {
-        return Err(format!(
-            "Unknown tool argument `{key}` for {name}. Its arguments are: {}.",
-            allowed.join(", ")
-        ));
+    check_arguments(name, allowed, args)?;
+    let product = agent_changes::product_of(name);
+    let server = connected_or_error(atlassian, product)?;
+    if agent_changes::is_change(name) {
+        return Ok(bounded(agent_changes::run(&server, name, args).await?));
     }
-    let product = if name.starts_with("jira_") {
-        Product::Jira
-    } else {
-        Product::Bitbucket
+    let pull_request = || -> Result<(Repo, u64), String> {
+        let repo = Repo::new(text(args, "projectKey")?, text(args, "slug")?)?;
+        let id = args["id"]
+            .as_u64()
+            .filter(|id| *id > 0)
+            .ok_or("id is required")?;
+        Ok((repo, id))
     };
-    let server = connected(atlassian, product).ok_or_else(|| {
-        format!(
-            "{} is not connected: the user adds its address and a token in Settings › Integrations.",
-            product.name()
-        )
-    })?;
     match name {
+        "jira_projects" => Ok(bounded(
+            client::get(&server, "/rest/api/2/project").await?.body,
+        )),
+        "jira_create_fields" => {
+            let key = text(args, "projectKey")?;
+            if key.len() > 64 || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+                return Err("Not a project key.".into());
+            }
+            let mut path = format!("/rest/api/2/issue/createmeta/{key}/issuetypes");
+            match &args["issueTypeId"] {
+                Value::Null => {}
+                Value::String(id)
+                    if !id.is_empty()
+                        && id.len() <= 20
+                        && id.bytes().all(|b| b.is_ascii_digit()) =>
+                {
+                    path.push_str(&format!("/{id}"));
+                }
+                _ => return Err("issueTypeId must be a number.".into()),
+            }
+            Ok(bounded(client::get(&server, &path).await?.body))
+        }
+        "jira_transitions" => Ok(bounded(
+            jira::transitions(&server, text(args, "key")?).await?,
+        )),
+        "jira_issue_worklogs" => Ok(bounded(jira::worklogs(&server, text(args, "key")?).await?)),
+        "bitbucket_pull_request" => {
+            let (repo, id) = pull_request()?;
+            let pull_request = bitbucket::pull_request(&server, &repo, id).await?;
+            // The merge check is the server's own words; one it cannot give does not hide the rest.
+            let merge = bitbucket::merge_check(&server, &repo, id)
+                .await
+                .unwrap_or_else(|error| json!({"error": error}));
+            Ok(bounded(
+                json!({"pullRequest": pull_request, "mergeCheck": merge}),
+            ))
+        }
+        "bitbucket_pull_request_diff" => {
+            let (repo, id) = pull_request()?;
+            let diff = bitbucket::diff(&server, &repo, id).await?;
+            Ok(bounded(json!({"diff": bitbucket::diff_text(&diff)})))
+        }
+        "bitbucket_repositories" => {
+            let start = args["start"].as_u64().unwrap_or(0);
+            let path = match args["projectKey"].as_str().map(str::trim) {
+                Some(key) if !key.is_empty() => {
+                    let mut path = format!(
+                        "/rest/api/1.0/projects/{}/repos?limit=50&start={start}",
+                        bitbucket::segment(key)
+                    );
+                    if let Some(name) = args["name"]
+                        .as_str()
+                        .map(str::trim)
+                        .filter(|n| !n.is_empty())
+                    {
+                        path.push_str(&format!("&name={}", client::query_value(name)));
+                    }
+                    path
+                }
+                _ => {
+                    let name = args["name"].as_str().map(str::trim).unwrap_or("");
+                    format!(
+                        "/rest/api/1.0/repos?limit=50&start={start}&name={}",
+                        client::query_value(name)
+                    )
+                }
+            };
+            Ok(bounded(client::get(&server, &path).await?.body))
+        }
+        "bitbucket_branches" => {
+            let repo = Repo::new(text(args, "projectKey")?, text(args, "slug")?)?;
+            Ok(bounded(
+                bitbucket::branches(&server, &repo, args["filter"].as_str()).await?,
+            ))
+        }
+
         "jira_search" => {
             let jql = jira::jql_or_default(Some(text(args, "jql")?))?;
             let start = args["startAt"].as_u64().unwrap_or(0);

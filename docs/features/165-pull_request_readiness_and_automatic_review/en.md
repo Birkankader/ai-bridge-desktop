@@ -1,7 +1,7 @@
 # Pull request readiness, automatic review and the Board's new look
 
 The Board now tells you, before you read a line of a pull request, whether it looks ready to merge.
-It reviews your open pull requests by itself as it lists them, gives each a score from 0 to 100,
+The app reviews your open pull requests by itself, with the Board open or not, gives each a score from 0 to 100,
 and opens a pull request with a panel that puts Bitbucket's own answer and the agent's opinion side
 by side. The issues board, the pull request lists and their dialogs were redrawn with it.
 
@@ -10,8 +10,12 @@ This builds on [Pull request review](../157-pull_request_review/en.md) and on
 
 ## The review that starts by itself
 
-Open **Board › Pull requests**. Every open pull request in the two lists (waiting for your review,
-opened by you) that has no review at its current commit is put in a line, and the app reviews
+You do not need to open anything. A little after the app starts, and then every 5 minutes, it
+looks at your open pull requests on Bitbucket itself, the same two lists **Board › Pull requests**
+shows (waiting for your review, opened by you; the first 50 of each). Turning **Review by itself**
+on, or saving the Bitbucket address or token, makes it look at once. Opening the Board also hands
+its lists over, as before. Every open pull request in the two lists that has no review at its
+current commit is put in a line, and the app reviews
 several at the same time, one reviewer per pull request: as many as **Child agents at once** in
 Settings (3 unless you changed it, 1 to 8). With three pull requests, three reviewers work side by
 side; a fourth waits its turn and starts by itself when one finishes. A review you ask for by hand
@@ -25,12 +29,17 @@ starts at once, whatever the line.
   is a review saved on this computer: a summary, a score, and drafts of comments that you may edit,
   post or discard.
 - **How often.** Once per pull request and commit. A pull request that gets a new commit is
-  reviewed again the next time the list is loaded; one that did not change is not. At most 20 are
-  queued per load.
+  reviewed again at the app's next look (or when the Board loads its list); one that did not
+  change is not. At most 20 are queued per look.
+- **When it is done.** Every review that ends, automatic or asked for, is an OS notification:
+  "Pull request reviewed" with the pull request, its title, the score and the verdict, or "Pull
+  request review did not finish" with the reason. A failure is told once: the same pull request
+  failing the same way again stays quiet until a review of it saves. The texts follow the app's
+  language (Turkish unless you chose English).
 - **Where it goes.** The diff is sent to the provider your chats use, like the files a chat reads.
   The Privacy text in Settings says so.
 - **The switch.** **Review by itself**, in the lane above the lists. Off means a pull request is
-  reviewed only when you ask. It is on until you turn it off, and the choice is kept
+  reviewed only when you ask, and the app asks nothing of Bitbucket by itself. It is on until you turn it off, and the choice is kept
   (`autoReview` in `~/.ai-bridge/atlassian.json`).
 
 ### What a review is doing

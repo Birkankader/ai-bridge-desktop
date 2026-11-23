@@ -454,6 +454,9 @@ impl Services {
                 services.resume_goals().await;
             });
         }
+        // The user's open pull requests are reviewed by the app whether or not a window shows the
+        // board (it asks nothing of Bitbucket while automatic review is off or not connected).
+        tokio::spawn(crate::handlers::watch_pull_requests(Arc::clone(self)));
         // The one automatic update check of this run (it does nothing when the setting is off or
         // the build has no update feed).
         self.app_updates.spawn_startup_check(STARTUP_CHECK_DELAY);

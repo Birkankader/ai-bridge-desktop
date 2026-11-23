@@ -1743,8 +1743,9 @@ fn the_agent_gets_the_tools_of_the_products_that_are_connected() {
         .set_token(Product::Jira, Some("secret-token-xyz"))
         .unwrap();
     let jira = definitions(&atlassian);
+    let jira_names = names(&jira);
     assert_eq!(
-        names(&jira),
+        jira_names[..4],
         [
             "jira_search",
             "jira_issue",
@@ -1752,14 +1753,44 @@ fn the_agent_gets_the_tools_of_the_products_that_are_connected() {
             "jira_propose_worklog"
         ]
     );
+    // Reading, and creating, changing and deleting issues, comments, transitions and worklogs.
+    for name in [
+        "jira_projects",
+        "jira_create_fields",
+        "jira_transitions",
+        "jira_issue_worklogs",
+        "jira_create_issue",
+        "jira_update_issue",
+        "jira_delete_issue",
+        "jira_add_comment",
+        "jira_update_comment",
+        "jira_delete_comment",
+        "jira_transition_issue",
+        "jira_add_worklog",
+        "jira_delete_worklog",
+    ] {
+        assert!(jira_names.iter().any(|n| n == name), "{name}");
+    }
+    assert!(jira_names.iter().all(|name| name.starts_with("jira_")));
     assert!(!json!(jira).to_string().contains("secret-token-xyz"));
     atlassian
         .update(Product::Bitbucket, Some("https://bitbucket.example.com"))
         .unwrap();
     atlassian.set_token(Product::Bitbucket, Some("t")).unwrap();
     let both = names(&definitions(&atlassian));
-    assert_eq!(both.len(), 6);
+    assert_eq!(both.len(), 31);
     assert!(both.iter().all(|name| is_tool(name)));
+    // Every name is offered once, and every change asks first.
+    let mut unique = both.clone();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), both.len());
+    assert_eq!(
+        both.iter()
+            .filter(|name| super::agent_tools::is_change(name))
+            .count(),
+        17
+    );
     assert!(!is_tool("read_file"));
     assert!(super::agent_tools::test_date("2026-11-30"));
     for bad in ["2026-13-01", "2026-1-1", "20261101", "2026-11-00", "x"] {
@@ -2017,4 +2048,384 @@ async fn only_mine_narrows_the_sprint_and_the_board_and_never_the_search() {
             search_path.as_str(),
         ]
     );
+}
+
+#[tokio::test]
+async fn a_change_is_checked_and_shown_before_anything_is_sent_and_then_made_as_jira_documents() {
+    use super::agent_tools::{asks_every_time, change_preview, run};
+    use super::work::Work;
+    let (canned, _, requests) = canned_with_requests(vec![
+        (
+            "POST /rest/api/2/issue",
+            201,
+            "application/json",
+            "",
+            json!({"id":"10001","key":"PRJ-7"}).to_string(),
+        ),
+        (
+            "PUT /rest/api/2/issue/PRJ-7",
+            204,
+            "application/json",
+            "",
+            String::new(),
+        ),
+        (
+            "DELETE /rest/api/2/issue/PRJ-7?deleteSubtasks=false",
+            204,
+            "application/json",
+            "",
+            String::new(),
+        ),
+        (
+            "POST /rest/api/2/issue/PRJ-7/comment",
+            201,
+            "application/json",
+            "",
+            json!({"id":"5"}).to_string(),
+        ),
+        (
+            "PUT /rest/api/2/issue/PRJ-7/comment/5",
+            200,
+            "application/json",
+            "",
+            json!({"id":"5"}).to_string(),
+        ),
+        (
+            "DELETE /rest/api/2/issue/PRJ-7/comment/5",
+            204,
+            "application/json",
+            "",
+            String::new(),
+        ),
+        (
+            "POST /rest/api/2/issue/PRJ-7/transitions",
+            204,
+            "application/json",
+            "",
+            String::new(),
+        ),
+        (
+            "DELETE /rest/api/2/issue/PRJ-7/worklog/9",
+            204,
+            "application/json",
+            "",
+            String::new(),
+        ),
+    ]);
+    let base = serve(canned).await;
+    let dir = tempfile::tempdir().unwrap();
+    let (atlassian, _) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
+    atlassian.update(Product::Jira, Some(&base)).unwrap();
+    atlassian.set_token(Product::Jira, Some("t")).unwrap();
+    let work = Work::at(&dir.path().join("atlassian-work.json"));
+
+    let create = json!({"projectKey":"PRJ","issueType":"Bug","summary":" Login fails ","description":"Steps","fields":{"labels":["x"]}});
+    let preview = change_preview(&atlassian, "jira_create_issue", &create).unwrap();
+    assert_eq!(preview["tool"], "atlassian");
+    assert_eq!(preview["product"], "Jira");
+    assert_eq!(preview["operation"], "create");
+    assert_eq!(preview["target"], "PRJ");
+    assert_eq!(preview["server"], "127.0.0.1");
+    assert_eq!(preview["everyTime"], false);
+    assert_eq!(preview["arguments"], create);
+    // A preview asks the server nothing.
+    assert!(requests.lock().unwrap().is_empty());
+
+    assert_eq!(
+        run(&atlassian, &work, "jira_create_issue", &create, "s1")
+            .await
+            .unwrap()["key"],
+        "PRJ-7"
+    );
+    let update = json!({"key":"PRJ-7","summary":"New","update":{"labels":[{"add":"y"}]}});
+    assert_eq!(
+        change_preview(&atlassian, "jira_update_issue", &update).unwrap()["operation"],
+        "update"
+    );
+    assert_eq!(
+        run(&atlassian, &work, "jira_update_issue", &update, "s1")
+            .await
+            .unwrap(),
+        json!({"status":"done"})
+    );
+    for (name, args) in [
+        (
+            "jira_add_comment",
+            json!({"key":"PRJ-7","body":"Looks good"}),
+        ),
+        (
+            "jira_update_comment",
+            json!({"key":"PRJ-7","commentId":"5","body":"Better"}),
+        ),
+        ("jira_delete_comment", json!({"key":"PRJ-7","commentId":5})),
+        (
+            "jira_transition_issue",
+            json!({"key":"PRJ-7","transitionId":"31","fields":{"resolution":{"name":"Done"}},"comment":"Fixed"}),
+        ),
+        (
+            "jira_delete_worklog",
+            json!({"key":"PRJ-7","worklogId":"9"}),
+        ),
+        ("jira_delete_issue", json!({"key":"PRJ-7"})),
+    ] {
+        change_preview(&atlassian, name, &args).unwrap();
+        run(&atlassian, &work, name, &args, "s1").await.unwrap();
+    }
+    let sent = requests.lock().unwrap().clone();
+    let body = |method: &str, path: &str| -> Value {
+        let request = sent
+            .iter()
+            .find(|request| request.0 == method && request.1 == path)
+            .unwrap_or_else(|| panic!("{method} {path}"));
+        serde_json::from_str(&request.3).unwrap_or(Value::Null)
+    };
+    assert_eq!(
+        body("POST", "/rest/api/2/issue"),
+        json!({"fields":{"labels":["x"],"project":{"key":"PRJ"},"issuetype":{"name":"Bug"},"summary":"Login fails","description":"Steps"}})
+    );
+    assert_eq!(
+        body("PUT", "/rest/api/2/issue/PRJ-7"),
+        json!({"fields":{"summary":"New"},"update":{"labels":[{"add":"y"}]}})
+    );
+    assert_eq!(
+        body("POST", "/rest/api/2/issue/PRJ-7/transitions"),
+        json!({"transition":{"id":"31"},"fields":{"resolution":{"name":"Done"}},"update":{"comment":[{"add":{"body":"Fixed"}}]}})
+    );
+    assert_eq!(
+        body("PUT", "/rest/api/2/issue/PRJ-7/comment/5"),
+        json!({"body":"Better"})
+    );
+    // Every write says it is not a browser form.
+    assert!(sent
+        .iter()
+        .filter(|request| request.0 != "GET")
+        .all(|request| request
+            .2
+            .to_ascii_lowercase()
+            .contains("x-atlassian-token: no-check")));
+
+    // A delete is asked every time; a create can be kept for the chat.
+    assert!(asks_every_time("jira_delete_issue"));
+    assert!(asks_every_time("bitbucket_merge_pull_request"));
+    assert!(!asks_every_time("jira_create_issue"));
+
+    // What would go into a path or a body is checked before any card.
+    let before = requests.lock().unwrap().len();
+    for (name, args) in [
+        ("jira_update_issue", json!({"key":"PRJ-7"})),
+        ("jira_update_issue", json!({"key":"../PRJ-7","summary":"x"})),
+        (
+            "jira_delete_comment",
+            json!({"key":"PRJ-7","commentId":"5/../../x"}),
+        ),
+        (
+            "jira_create_issue",
+            json!({"projectKey":"PRJ/x","issueType":"Bug","summary":"s"}),
+        ),
+        (
+            "jira_create_issue",
+            json!({"projectKey":"PRJ","issueType":"Bug","summary":"s","fields":"x"}),
+        ),
+        (
+            "jira_add_worklog",
+            json!({"key":"PRJ-7","timeSpent":"lots","date":"2026-11-05"}),
+        ),
+        (
+            "jira_delete_issue",
+            json!({"key":"PRJ-7","deleteSubtasks":"yes"}),
+        ),
+        (
+            "jira_add_comment",
+            json!({"key":"PRJ-7","body":"x","extra":1}),
+        ),
+        (
+            "bitbucket_merge_pull_request",
+            json!({"projectKey":"P","slug":"r","id":1,"version":0}),
+        ),
+    ] {
+        assert!(
+            change_preview(&atlassian, name, &args).is_err(),
+            "{name} {args}"
+        );
+        assert!(
+            run(&atlassian, &work, name, &args, "s1").await.is_err(),
+            "{name} {args}"
+        );
+    }
+    assert_eq!(requests.lock().unwrap().len(), before);
+}
+
+#[tokio::test]
+async fn a_pull_request_change_names_its_version_and_keeps_what_it_does_not_change() {
+    use super::agent_tools::{change_preview, run};
+    use super::work::Work;
+    let pr = "/rest/api/1.0/projects/PRJ/repos/app/pull-requests/12";
+    let current = json!({"id":12,"version":3,"title":"Old","description":"Keep","reviewers":[{"user":{"name":"ali"}}]});
+    let (canned, _, requests) = canned_with_requests(vec![
+        (pr, 200, "application/json", "", current.to_string()),
+        (
+            "PUT /rest/api/1.0/projects/PRJ/repos/app/pull-requests/12",
+            200,
+            "application/json",
+            "",
+            json!({"id":12,"version":4}).to_string(),
+        ),
+        (
+            "POST /rest/api/1.0/projects/PRJ/repos/app/pull-requests/12/merge?version=4",
+            200,
+            "application/json",
+            "",
+            json!({"state":"MERGED"}).to_string(),
+        ),
+        (
+            "POST /rest/api/1.0/projects/PRJ/repos/app/pull-requests/12/decline?version=4",
+            200,
+            "application/json",
+            "",
+            json!({"state":"DECLINED"}).to_string(),
+        ),
+        (
+            "PUT /rest/api/1.0/projects/PRJ/repos/app/pull-requests/12/comments/7",
+            200,
+            "application/json",
+            "",
+            json!({"id":7,"version":2}).to_string(),
+        ),
+        (
+            "DELETE /rest/api/1.0/projects/PRJ/repos/app/pull-requests/12/comments/7?version=2",
+            204,
+            "application/json",
+            "",
+            String::new(),
+        ),
+        (
+            "POST /rest/api/1.0/projects/PRJ/repos/app/pull-requests/12/comments",
+            201,
+            "application/json",
+            "",
+            json!({"id":8}).to_string(),
+        ),
+    ]);
+    let base = serve(canned).await;
+    let dir = tempfile::tempdir().unwrap();
+    let (atlassian, _) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
+    atlassian.update(Product::Bitbucket, Some(&base)).unwrap();
+    atlassian.set_token(Product::Bitbucket, Some("t")).unwrap();
+    let work = Work::at(&dir.path().join("atlassian-work.json"));
+
+    let update = json!({"projectKey":"PRJ","slug":"app","id":12,"version":3,"title":"New"});
+    let preview = change_preview(&atlassian, "bitbucket_update_pull_request", &update).unwrap();
+    assert_eq!(preview["product"], "Bitbucket");
+    assert_eq!(preview["target"], "PRJ/app #12");
+    run(
+        &atlassian,
+        &work,
+        "bitbucket_update_pull_request",
+        &update,
+        "s1",
+    )
+    .await
+    .unwrap();
+    let put = requests
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|request| request.0 == "PUT")
+        .cloned()
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&put.3).unwrap(),
+        json!({"version":3,"title":"New","description":"Keep","reviewers":[{"user":{"name":"ali"}}]})
+    );
+    // A version the server has moved past is refused before the write.
+    let stale = json!({"projectKey":"PRJ","slug":"app","id":12,"version":2,"title":"New"});
+    let error = run(
+        &atlassian,
+        &work,
+        "bitbucket_update_pull_request",
+        &stale,
+        "s1",
+    )
+    .await
+    .unwrap_err();
+    assert!(error.contains("changed since it was read"), "{error}");
+
+    for (name, args, operation) in [
+        (
+            "bitbucket_merge_pull_request",
+            json!({"projectKey":"PRJ","slug":"app","id":12,"version":4}),
+            "merge",
+        ),
+        (
+            "bitbucket_decline_pull_request",
+            json!({"projectKey":"PRJ","slug":"app","id":12,"version":4}),
+            "decline",
+        ),
+        (
+            "bitbucket_update_comment",
+            json!({"projectKey":"PRJ","slug":"app","id":12,"commentId":7,"version":1,"text":"Fixed"}),
+            "update",
+        ),
+        (
+            "bitbucket_delete_comment",
+            json!({"projectKey":"PRJ","slug":"app","id":12,"commentId":7,"version":2}),
+            "delete",
+        ),
+        (
+            "bitbucket_add_comment",
+            json!({"projectKey":"PRJ","slug":"app","id":12,"text":"Here","path":"src/a.rs","line":4}),
+            "create",
+        ),
+    ] {
+        assert_eq!(
+            change_preview(&atlassian, name, &args).unwrap()["operation"],
+            operation,
+            "{name}"
+        );
+        run(&atlassian, &work, name, &args, "s1").await.unwrap();
+    }
+    let sent = requests.lock().unwrap().clone();
+    let comment = sent
+        .iter()
+        .find(|request| request.0 == "POST" && request.1.ends_with("/comments"))
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&comment.3).unwrap()["anchor"],
+        json!({"path":"src/a.rs","diffType":"EFFECTIVE","line":4,"lineType":"ADDED","fileType":"TO"})
+    );
+    for (name, args) in [
+        (
+            "bitbucket_add_comment",
+            json!({"projectKey":"PRJ","slug":"app","id":12,"text":"x","line":4}),
+        ),
+        (
+            "bitbucket_add_comment",
+            json!({"projectKey":"PRJ","slug":"app","id":12,"text":"x","path":"a","parentId":3}),
+        ),
+        (
+            "bitbucket_update_pull_request",
+            json!({"projectKey":"PRJ","slug":"app","id":12,"version":3}),
+        ),
+        (
+            "bitbucket_update_pull_request",
+            json!({"projectKey":"PRJ","slug":"app","id":12,"title":"x"}),
+        ),
+        (
+            "bitbucket_set_review_status",
+            json!({"projectKey":"PRJ","slug":"app","id":12,"status":"LOVE"}),
+        ),
+        (
+            "bitbucket_create_pull_request",
+            json!({"projectKey":"PRJ","slug":"app","title":"t","fromBranch":"a","toBranch":"a"}),
+        ),
+        (
+            "bitbucket_delete_comment",
+            json!({"projectKey":"../x","slug":"app","id":12,"commentId":7,"version":2}),
+        ),
+    ] {
+        assert!(
+            change_preview(&atlassian, name, &args).is_err(),
+            "{name} {args}"
+        );
+    }
 }

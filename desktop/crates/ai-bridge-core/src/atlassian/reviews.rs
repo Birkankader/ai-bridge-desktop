@@ -145,6 +145,12 @@ pub struct Reviews {
     next_seq: AtomicU64,
     /// Told whenever a waiting review could have a place: one ended or left the line.
     turn: Notify,
+    /// Told when the pull requests should be looked at again now, not at the next round of the
+    /// app's own look (automatic review was turned on, the Bitbucket connection changed).
+    look: Notify,
+    /// The failure of each pull request the user was last told about in a notification, so a
+    /// review that fails the same way again is not told again.
+    told: Mutex<HashMap<String, String>>,
 }
 
 /// The file as read, and whether it was there but unreadable.
@@ -176,6 +182,8 @@ impl Reviews {
             live: Mutex::new(HashMap::new()),
             next_seq: AtomicU64::new(1),
             turn: Notify::new(),
+            look: Notify::new(),
+            told: Mutex::new(HashMap::new()),
         }
     }
 
@@ -189,6 +197,33 @@ impl Reviews {
     /// off): the waiting reviews look again.
     pub fn wake(&self) {
         self.turn.notify_waiters();
+    }
+
+    /// Ask the app's own look at Bitbucket to come now. Kept until it is next waited for, so a
+    /// call while a look runs is not lost.
+    pub fn look_now(&self) {
+        self.look.notify_one();
+    }
+
+    /// The next [`Reviews::look_now`].
+    pub fn asked_to_look(&self) -> Notified<'_> {
+        self.look.notified()
+    }
+
+    /// Whether a failure of this pull request is news: true unless the user was already told of
+    /// this very failure. A review that saved forgets what was told.
+    pub fn tell_failure(&self, key: &str, error: &str) -> bool {
+        let mut told = lock(&self.told);
+        if told.get(key).is_some_and(|last| last == error) {
+            return false;
+        }
+        told.insert(key.to_owned(), error.to_owned());
+        true
+    }
+
+    /// A review of this pull request saved: a later failure is news again.
+    pub fn forget_failure(&self, key: &str) {
+        lock(&self.told).remove(key);
     }
 
     fn read(&self) -> Read {

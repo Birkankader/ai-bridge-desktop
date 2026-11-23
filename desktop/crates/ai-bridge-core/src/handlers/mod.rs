@@ -45,6 +45,7 @@ use crate::protocol::MessageType;
 use crate::router::{Ctx, Router};
 use serde_json::{Map, Value};
 
+pub(crate) use atlassian_reviews::watch_pull_requests;
 pub(crate) use scheduled::scheduled_sender;
 
 /// Register every handler this build has. Mirrors the `switch` of `handlers/index.ts`.

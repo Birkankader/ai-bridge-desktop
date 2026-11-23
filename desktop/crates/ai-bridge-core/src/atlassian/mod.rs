@@ -17,6 +17,7 @@
 //! board's own, absent for the search), `sprintId` (the sprint picked among the board's active
 //! ones, absent for the first) and `queries` (the saved questions: `id`, `name`, `jql`).
 
+pub mod agent_changes;
 pub mod agent_tools;
 pub mod attachments;
 pub mod bitbucket;

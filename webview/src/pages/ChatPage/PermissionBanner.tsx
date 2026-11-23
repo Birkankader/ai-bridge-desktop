@@ -42,6 +42,9 @@ interface Props {
 /** What each numbered answer does. Kept beside the label so neither can drift. */
 type Answer = 'approve' | 'session' | 'always' | 'rule' | 'deny';
 
+/** What a Jira or Bitbucket change card can be titled. */
+const ATLASSIAN_OPERATIONS = ['create', 'update', 'delete', 'transition', 'merge', 'decline', 'review'] as const;
+
 /** How the user's tool approval settings change this card (`approvalMode` of its preview). */
 type ApprovalMode = 'ask' | 'chat' | 'always';
 const APPROVAL_MODES: readonly string[] = ['ask', 'chat', 'always'];
@@ -305,7 +308,16 @@ export function PermissionBanner(props: Props) {
   const nativePatchTitle = !!permission.runId && nativeProposal?.tool === 'apply_patch' && Array.isArray(nativeProposal.files)
     ? t('native.applyPatch.title', { count: nativeProposal.files.length })
     : undefined;
-  const nativeTitle = nativeSamplingTitle ?? nativeMcpTitle ?? nativeResourceTitle ?? nativeSearchTitle ?? nativeApplyTitle ?? nativePatchTitle;
+  // A change of Jira or Bitbucket names what it does and to what.
+  const atlassianChange = !!permission.runId && nativeProposal?.tool === 'atlassian';
+  const atlassianOperation = ATLASSIAN_OPERATIONS.find(operation => operation === nativeProposal?.operation);
+  const nativeAtlassianTitle = atlassianChange && atlassianOperation
+    ? t(`native.atlassian.${atlassianOperation}`, {
+      product: String(nativeProposal.product ?? ''),
+      target: String(nativeProposal.target ?? ''),
+    })
+    : undefined;
+  const nativeTitle = nativeSamplingTitle ?? nativeMcpTitle ?? nativeResourceTitle ?? nativeSearchTitle ?? nativeApplyTitle ?? nativePatchTitle ?? nativeAtlassianTitle;
   const chatWorkspace = useChatWorkspace();
   // In a workspace the card says which project the request acts in.
   const place = useMemo(
@@ -380,7 +392,8 @@ export function PermissionBanner(props: Props) {
     || permission.toolName === 'web_fetch'
     || permission.toolName === 'web_search'
     || ['git_add', 'git_commit', 'git_create_branch', 'git_switch'].includes(permission.toolName)
-    || (permission.toolName.startsWith('mcp_') && permission.toolName !== 'mcp_sampling'));
+    || (permission.toolName.startsWith('mcp_') && permission.toolName !== 'mcp_sampling')
+    || (nativeProposal?.tool === 'atlassian' && nativeProposal.everyTime !== true));
   const sessionGrantLabel = inChildChat ? t('native.allowForTask')
     : permission.toolName === 'edit_file' || permission.toolName === 'write_file' || permission.toolName === 'apply_patch' || permission.toolName === 'apply_task_result'
     ? t('native.allowSessionEdits')
@@ -389,6 +402,7 @@ export function PermissionBanner(props: Props) {
     : permission.toolName === 'web_fetch' ? t('native.allowSessionDomain', { host: String(nativeProposal?.host ?? '') })
     : permission.toolName === 'web_search' ? t('native.allowSessionWebSearch', { provider: String(nativeProposal?.provider ?? '') })
     : ['git_add', 'git_commit', 'git_create_branch', 'git_switch'].includes(permission.toolName) ? t('native.allowSessionGit')
+    : nativeProposal?.tool === 'atlassian' ? t('native.atlassian.allowSession', { product: String(nativeProposal.product ?? '') })
     : t('native.allowSessionMcp');
   // A prefix rule is offered only for a native command the core judged a single simple command.
   // A background process never offers one: it outlives the turn, which a command rule does not cover.

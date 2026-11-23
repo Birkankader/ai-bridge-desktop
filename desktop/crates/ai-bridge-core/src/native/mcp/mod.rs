@@ -347,6 +347,7 @@ impl Reserve {
             .into_iter()
             .chain(resource_definitions())
             .chain(super::memory::definitions())
+            .chain(crate::atlassian::agent_tools::every_definition())
             .collect::<Vec<_>>();
         Self {
             tools: later.len(),

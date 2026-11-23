@@ -179,6 +179,12 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
       <p className="break-all font-mono">{String(proposal.transport)} · <VisibleText text={String(proposal.endpointOrCommand)} />{proposal.cwd ? <> · cwd: <VisibleText text={String(proposal.cwd)} /></> : null}</p>
       <p className="break-all">{t('native.mcpVersion', { version: String(proposal.protocolVersion), revision: String(proposal.configRevision) })}</p>
     </>}
+    {proposal.tool === 'atlassian' && <>
+      <p className="break-all font-medium">{String(proposal.product)} · <VisibleText text={String(proposal.target ?? '')} /></p>
+      <p className="text-state-warning-fg">{t('native.atlassian.sent', { server: String(proposal.server ?? '') })}</p>
+      {proposal.everyTime === true && <p className="text-text-secondary">{t('native.atlassian.everyTime')}</p>}
+      <details open><summary>{t('native.atlassian.arguments')}</summary><pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all"><VisibleText text={JSON.stringify(proposal.arguments, null, 2) ?? ""} /></pre></details>
+    </>}
     {webFetch && <>
       <p className="break-all font-mono" dir="ltr"><VisibleText text={String(proposal.url)} /></p>
       <p className="text-state-warning-fg">{t('native.webFetchUntrusted')}</p>

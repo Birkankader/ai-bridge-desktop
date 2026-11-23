@@ -253,6 +253,52 @@ describe('reviewing a pull request', () => {
     expect(screen.getByText('Posted')).toBeTruthy();
   }, 10_000);
 
+  it('reviews in a folder chosen in the dialog, once it is a clone of the repository, and offers it again', async () => {
+    localStorage.removeItem('aibridge:reviewFolders');
+    let chosen = 'E:/other/web';
+    answers((type, payload) => {
+      if (type === MessageType.OPEN_FOLDER_DIALOG) return { path: chosen };
+      if (type === MessageType.REVIEW_BITBUCKET_PULL_REQUEST) {
+        expect(payload).toMatchObject({ projectKey: 'PRJ', slug: 'app', id: 7, workingDir: 'E:/elsewhere/app' });
+        return { status: 'ok', source: 'agent', summary: 'Read in the checkout.', drafts: [] };
+      }
+      return undefined;
+    });
+    const answer = send.getMockImplementation()!;
+    // E:/other/web is a clone of another repository; E:/elsewhere/app is one of this one.
+    send.mockImplementation(async (type: string, payload?: Record<string, unknown>) => (
+      type === MessageType.GET_BITBUCKET_REPOSITORY && payload?.workingDir === 'E:/other/web'
+        ? { repository: { projectKey: 'WEB', slug: 'site', remote: 'origin' } }
+        : answer(type, payload)));
+    const view = renderWith(<PullRequestsTab connected url="https://bitbucket.example.com" />);
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Review drafts/ }));
+    const picker = await screen.findByRole('button', { name: /Review in/ });
+
+    fireEvent.click(picker);
+    fireEvent.click(await screen.findByRole('option', { name: 'Choose a folder...' }));
+    expect(await screen.findByText('E:/other/web is not a clone of PRJ/app. Choose a folder whose Git remote is that repository.')).toBeTruthy();
+    expect(picker.textContent).toContain('The diff only (no folder)');
+
+    chosen = 'E:/elsewhere/app';
+    fireEvent.click(picker);
+    fireEvent.click(await screen.findByRole('option', { name: 'Choose a folder...' }));
+    await waitFor(() => expect(picker.textContent).toContain('E:/elsewhere/app'));
+    expect(screen.queryByText(/is not a clone of/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Review with the agent' }));
+    expect(await screen.findByText('Read in the checkout.')).toBeTruthy();
+    expect(send).toHaveBeenCalledWith(MessageType.OPEN_FOLDER_DIALOG, {}, expect.objectContaining({ timeout: expect.any(Number) }));
+
+    // The next time a pull request of this repository opens, the folder is offered without the dialog.
+    view.unmount();
+    renderWith(<PullRequestsTab connected url="https://bitbucket.example.com" />);
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Review drafts/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Review in/ }));
+    expect(await screen.findByRole('option', { name: 'E:/elsewhere/app' })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: 'E:/other/web' })).toBeNull();
+  }, 10_000);
+
   it('sends a verdict only on its button', async () => {
     answers(type => (type === MessageType.SET_BITBUCKET_PULL_REQUEST_STATUS ? { status: 'ok', participant: {} } : undefined));
     renderWith(<PullRequestsTab connected url="https://bitbucket.example.com" />);

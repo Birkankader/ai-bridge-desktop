@@ -286,6 +286,26 @@ describe('native approval review', () => {
     expect(screen.queryByText(/Always allow/)).toBeNull();
     expect(screen.getByPlaceholderText('Tell AI Bridge what to do instead')).toBeInTheDocument();
   });
+  it('says what a Jira change sends and where, and keeps a delete to one answer at a time', () => {
+    const change = (preview: Record<string, unknown>): PendingPermission => ({ ...mockPermission, runId: 'native-run',
+      toolName: String(preview.action), input: preview.arguments as Record<string, unknown>,
+      nativePreview: { tool: 'atlassian', product: 'Jira', server: 'gojira.example', ...preview } });
+    const { unmount } = render(<PermissionBanner permission={change({ action: 'jira_create_issue', operation: 'create',
+      target: 'PRJ', everyTime: false, arguments: { projectKey: 'PRJ', issueType: 'Bug', summary: 'Login fails' } })}
+      onApprove={vi.fn()} onApproveForSession={vi.fn()} onDeny={vi.fn()} />);
+    expect(screen.getByRole('heading', { name: 'Create in Jira: PRJ?' })).toBeInTheDocument();
+    expect(screen.getByText(/sent to gojira\.example as you/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Login fails/).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /Allow this Jira change for this chat/ })).toBeInTheDocument();
+    unmount();
+    render(<PermissionBanner permission={change({ action: 'jira_delete_issue', operation: 'delete',
+      target: 'PRJ-7', everyTime: true, arguments: { key: 'PRJ-7' } })}
+      onApprove={vi.fn()} onApproveForSession={vi.fn()} onDeny={vi.fn()} />);
+    expect(screen.getByRole('heading', { name: 'Delete in Jira: PRJ-7?' })).toBeInTheDocument();
+    expect(screen.getByText('A change of this kind is asked every time.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /for this chat/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Allow once/ })).toBeInTheDocument();
+  });
   it('names the provider the query leaves for and says whether a key is used', () => {
     const approve = vi.fn(); const session = vi.fn(); const deny = vi.fn();
     render(<PermissionBanner permission={{ ...mockPermission, runId: 'native-run', toolName: 'web_search',

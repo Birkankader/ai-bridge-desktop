@@ -210,6 +210,8 @@
     "hint": "A review writes nothing to Bitbucket. Its comments are drafts here: edit them, tick the ones you want, and post those.",
     "folder": "Review in",
     "diffOnly": "The diff only (no folder)",
+    "chooseFolder": "Choose a folder...",
+    "notAClone": "{{path}} is not a clone of {{repository}}. Choose a folder whose Git remote is that repository.",
     "start": "Review with the agent",
     "again": "Review again",
     "reviewing": "Reviewing...",
@@ -263,7 +265,7 @@
   "lane": {
     "label": "Automatic review",
     "title": "Automatic review",
-    "idle": "Each open pull request is reviewed once per commit, from its diff. Nothing is posted to Bitbucket.",
+    "idle": "Each open pull request is reviewed once per commit, from its diff, also while the Board is closed, and a notification says when it is done. Nothing is posted to Bitbucket.",
     "off": "Off. A pull request is reviewed only when you ask.",
     "auto": "Review by itself",
     "count": {
