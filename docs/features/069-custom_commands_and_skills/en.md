@@ -74,8 +74,9 @@ it). The choice is global and
 kept in `~/.ai-bridge/native-skills.json`; if that file cannot be read, no skill is enabled and the
 page says so rather than guessing.
 
-The transcript shows **Skills loaded: release** next to the project rules, so you can see what
-reached the model.
+The transcript says next to the project rules how many skills the agent was offered. Only their
+names and descriptions reach the model; a skill's text is read only when a task needs it, and that
+read shows as a `read_skill` call, so a greeting reads no skill.
 
 ## What a skill and a command cannot do
 

@@ -263,7 +263,7 @@
     "rulesLoaded": "Project rules loaded: {{files}}",
     "rulesSkipped": "Project rules skipped: {{files}}",
     "ruleTruncated": "truncated",
-    "skillsLoaded": "Skills loaded: {{files}}",
+    "skillsListed": "The agent was given only the name and description of {{number}} skills; a skill's text is read only when a task needs it.",
     "skillsSkipped": "Skills not listed: {{files}}",
     "allowOnce": "Allow once",
     "deny": "Deny",

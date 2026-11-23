@@ -545,7 +545,9 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       const text = [
         loaded.length ? i18n.t('native.rulesLoaded', { ns: 'chat', files: loaded.join(', ') }) : '',
         skipped.length ? i18n.t('native.rulesSkipped', { ns: 'chat', files: skipped.join(', ') }) : '',
-        skills.length ? i18n.t('native.skillsLoaded', { ns: 'chat', files: skills.map(skill => skill.name).join(', ') }) : '',
+        // Only the catalogue reached the model, not the skills' text: a count, never a list of
+        // every name that reads as if each one had been loaded. A skill read shows as its tool call.
+        skills.length ? i18n.t('native.skillsListed', { ns: 'chat', number: skills.length }) : '',
         skippedSkills.length ? i18n.t('native.skillsSkipped', { ns: 'chat', files: skippedSkills.map(skill => skill.name).join(', ') }) : '',
       ].filter(Boolean).join('\n');
       upsert('native-rules', LoadedMessageType.System, text);

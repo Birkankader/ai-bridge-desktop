@@ -1055,7 +1055,9 @@ or off; the choice is stored globally in `native-skills.json` (written atomicall
 cannot be read enables **nothing** with a notice, and is never rewritten from the broken read.
 
 `prompt_context` now carries `skills` (the listed ones) and `skippedSkills` (with the reason), so the
-transcript shows **Skills loaded: …** beside the project rules.
+transcript says beside the project rules how many skills were listed. Only a skill's name and description
+reach the prompt; its text reaches the model only through a `read_skill` call, which the transcript shows
+as a tool call. The prompt tells the model to read only what the task needs, and never for a greeting.
 
 ### Editable system prompt
 

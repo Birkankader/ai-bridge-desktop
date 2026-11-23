@@ -58,7 +58,8 @@ describe('native resilience projection', () => {
     expect(text).toContain(i18n.t('native.budgetExhausted', { ns: 'chat' }));
     expect(text).toContain('/workspace/AGENTS.md');
     expect(text).toContain('symbolic links are not followed');
-    expect(text).toContain(i18n.t('native.skillsLoaded', { ns: 'chat', files: 'release' }));
+    expect(text).toContain(i18n.t('native.skillsListed', { ns: 'chat', number: 1 }));
+    expect(text).not.toContain('release');
     expect(text).toContain(i18n.t('native.skillsSkipped', { ns: 'chat', files: 'huge' }));
   });
 

@@ -263,7 +263,7 @@
     "rulesLoaded": "Yüklenen proje kuralları: {{files}}",
     "rulesSkipped": "Atlanan proje kuralları: {{files}}",
     "ruleTruncated": "kesildi",
-    "skillsLoaded": "Yüklenen beceriler: {{files}}",
+    "skillsListed": "Ajana {{number}} becerinin yalnızca adı ve açıklaması verildi; bir becerinin metni yalnızca bir iş ona ihtiyaç duyduğunda okunur.",
     "skillsSkipped": "Listelenmeyen beceriler: {{files}}",
     "allowOnce": "Bir kez izin ver",
     "deny": "Reddet",
