@@ -3701,7 +3701,7 @@ impl NativeRuntime {
                                 continue;
                             }
                         };
-                        let every_time = crate::atlassian::agent_tools::asks_every_time(name);
+                        let every_time = crate::atlassian::agent_tools::asks_every_time(name, &args);
                         let grant = GrantKind::Atlassian(name);
                         let request = uuid::Uuid::new_v4().to_string();
                         let (approved, reason) = if !every_time

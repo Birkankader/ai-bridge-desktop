@@ -1768,6 +1768,9 @@ fn the_agent_gets_the_tools_of_the_products_that_are_connected() {
         "jira_transition_issue",
         "jira_add_worklog",
         "jira_delete_worklog",
+        "jira_link_types",
+        "jira_link_issues",
+        "jira_delete_issue_link",
     ] {
         assert!(jira_names.iter().any(|n| n == name), "{name}");
     }
@@ -1778,7 +1781,7 @@ fn the_agent_gets_the_tools_of_the_products_that_are_connected() {
         .unwrap();
     atlassian.set_token(Product::Bitbucket, Some("t")).unwrap();
     let both = names(&definitions(&atlassian));
-    assert_eq!(both.len(), 31);
+    assert_eq!(both.len(), 34);
     assert!(both.iter().all(|name| is_tool(name)));
     // Every name is offered once, and every change asks first.
     let mut unique = both.clone();
@@ -1789,7 +1792,7 @@ fn the_agent_gets_the_tools_of_the_products_that_are_connected() {
         both.iter()
             .filter(|name| super::agent_tools::is_change(name))
             .count(),
-        17
+        19
     );
     assert!(!is_tool("read_file"));
     assert!(super::agent_tools::test_date("2026-11-30"));
@@ -2205,9 +2208,9 @@ async fn a_change_is_checked_and_shown_before_anything_is_sent_and_then_made_as_
             .contains("x-atlassian-token: no-check")));
 
     // A delete is asked every time; a create can be kept for the chat.
-    assert!(asks_every_time("jira_delete_issue"));
-    assert!(asks_every_time("bitbucket_merge_pull_request"));
-    assert!(!asks_every_time("jira_create_issue"));
+    assert!(asks_every_time("jira_delete_issue", &json!({})));
+    assert!(asks_every_time("bitbucket_merge_pull_request", &json!({})));
+    assert!(!asks_every_time("jira_create_issue", &json!({})));
 
     // What would go into a path or a body is checked before any card.
     let before = requests.lock().unwrap().len();
@@ -2428,4 +2431,173 @@ async fn a_pull_request_change_names_its_version_and_keeps_what_it_does_not_chan
             "{name} {args}"
         );
     }
+}
+
+#[test]
+fn a_link_s_words_name_its_type_and_the_side_the_issue_is_on() {
+    use super::agent_changes::test_link_side;
+    let types = json!({"issueLinkTypes":[
+        {"id":"10000","name":"Blocks","inward":"is blocked by","outward":"blocks"},
+        {"id":"10100","name":"Hierarchy","inward":"is child of","outward":"is parent of"},
+        {"id":"10200","name":"Relates","inward":"relates to","outward":"relates to"},
+    ]});
+    assert_eq!(test_link_side(&types, "is child of").unwrap(), "inward");
+    assert_eq!(test_link_side(&types, " Is Parent Of ").unwrap(), "outward");
+    assert_eq!(test_link_side(&types, "Blocks").unwrap(), "outward");
+    assert_eq!(test_link_side(&types, "relates to").unwrap(), "either");
+    assert_eq!(test_link_side(&types, "Relates").unwrap(), "either");
+    let unknown = test_link_side(&types, "duplicates").unwrap_err();
+    assert!(
+        unknown.contains("Hierarchy (is parent of / is child of)"),
+        "{unknown}"
+    );
+}
+
+#[tokio::test]
+async fn a_link_that_replaces_another_is_asked_every_time_and_deletes_the_old_one_once_the_new_one_is_there(
+) {
+    use super::agent_tools::{asks_every_time, change_preview, run};
+    use super::work::Work;
+    let types = json!({"issueLinkTypes":[
+        {"id":"10100","name":"Hierarchy","inward":"is child of","outward":"is parent of"},
+    ]});
+    // PRJ-5 is already a child of PRJ-2 (link 200) and still of PRJ-1 (link 100).
+    let issue = json!({"key":"PRJ-5","fields":{"issuelinks":[
+        {"id":"100","type":{"id":"10100","name":"Hierarchy","inward":"is child of","outward":"is parent of"},"inwardIssue":{"key":"PRJ-1"}},
+        {"id":"200","type":{"id":"10100","name":"Hierarchy","inward":"is child of","outward":"is parent of"},"inwardIssue":{"key":"PRJ-2"}},
+        {"id":"300","type":{"id":"10100","name":"Hierarchy","inward":"is child of","outward":"is parent of"},"outwardIssue":{"key":"PRJ-9"}},
+    ]}});
+    let (canned, _, requests) = canned_with_requests(vec![
+        (
+            "GET /rest/api/2/issueLinkType",
+            200,
+            "application/json",
+            "",
+            types.to_string(),
+        ),
+        (
+            "GET /rest/api/2/issue/PRJ-5?fields=issuelinks",
+            200,
+            "application/json",
+            "",
+            issue.to_string(),
+        ),
+        (
+            "DELETE /rest/api/2/issueLink/100",
+            204,
+            "application/json",
+            "",
+            String::new(),
+        ),
+        (
+            "GET /rest/api/2/issueLink/300",
+            200,
+            "application/json",
+            "",
+            json!({"id":"300","inwardIssue":{"key":"PRJ-5"},"outwardIssue":{"key":"PRJ-9"}})
+                .to_string(),
+        ),
+        (
+            "GET /rest/api/2/issueLink/400",
+            200,
+            "application/json",
+            "",
+            json!({"id":"400","inwardIssue":{"key":"OTH-1"},"outwardIssue":{"key":"OTH-2"}})
+                .to_string(),
+        ),
+        (
+            "DELETE /rest/api/2/issueLink/300",
+            204,
+            "application/json",
+            "",
+            String::new(),
+        ),
+    ]);
+    let base = serve(canned).await;
+    let dir = tempfile::tempdir().unwrap();
+    let (atlassian, _) = store_at(dir.path(), CredentialStoreKind::WindowsCredentialManager);
+    atlassian.update(Product::Jira, Some(&base)).unwrap();
+    atlassian.set_token(Product::Jira, Some("t")).unwrap();
+    let work = Work::at(&dir.path().join("atlassian-work.json"));
+
+    let plain = json!({"key":"PRJ-5","linkType":"is child of","otherKey":"PRJ-2"});
+    let replace =
+        json!({"key":"PRJ-5","linkType":"is child of","otherKey":"PRJ-2","replaceLinkId":"100"});
+    assert!(!asks_every_time("jira_link_issues", &plain));
+    assert!(asks_every_time("jira_link_issues", &replace));
+    assert!(asks_every_time("jira_delete_issue_link", &json!({})));
+    let preview = change_preview(&atlassian, "jira_link_issues", &replace).unwrap();
+    assert_eq!(preview["operation"], "update");
+    assert_eq!(
+        preview["target"],
+        "PRJ-5 is child of PRJ-2 · replaces link 100"
+    );
+    assert_eq!(preview["everyTime"], true);
+    assert_eq!(
+        change_preview(&atlassian, "jira_link_issues", &plain).unwrap()["operation"],
+        "create"
+    );
+    for args in [
+        json!({"key":"PRJ-5","linkType":"is child of","otherKey":"PRJ-5"}),
+        json!({"key":"PRJ-5","linkType":"is child of","otherKey":"../x"}),
+        json!({"key":"PRJ-5","linkType":"is child of","otherKey":"PRJ-2","replaceLinkId":"1/2"}),
+        json!({"key":"PRJ-5","linkType":"is child of","otherKey":"PRJ-2","parent":"x"}),
+    ] {
+        assert!(
+            change_preview(&atlassian, "jira_link_issues", &args).is_err(),
+            "{args}"
+        );
+    }
+    assert!(requests.lock().unwrap().is_empty());
+
+    // The link is there already: nothing is made twice, and only then is the old one deleted.
+    let answer = run(&atlassian, &work, "jira_link_issues", &replace, "s1")
+        .await
+        .unwrap();
+    assert_eq!(answer["status"], "already linked");
+    assert_eq!(answer["link"]["id"], "200");
+    assert_eq!(answer["replaced"], json!({"id":"100","status":"deleted"}));
+    assert_eq!(
+        paths(&requests),
+        [
+            "/rest/api/2/issueLinkType",
+            "/rest/api/2/issue/PRJ-5?fields=issuelinks",
+            "/rest/api/2/issueLink/100",
+        ]
+    );
+    assert!(!requests
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|request| request.0 == "POST"));
+
+    // A link of another issue is refused, not deleted; one of the issue is deleted.
+    requests.lock().unwrap().clear();
+    let refused = run(
+        &atlassian,
+        &work,
+        "jira_delete_issue_link",
+        &json!({"key":"PRJ-5","linkId":"400"}),
+        "s1",
+    )
+    .await
+    .unwrap_err();
+    assert!(refused.contains("not a link of PRJ-5"), "{refused}");
+    run(
+        &atlassian,
+        &work,
+        "jira_delete_issue_link",
+        &json!({"key":"PRJ-5","linkId":"300"}),
+        "s1",
+    )
+    .await
+    .unwrap();
+    let deletes: Vec<String> = requests
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|request| request.0 == "DELETE")
+        .map(|request| request.1.clone())
+        .collect();
+    assert_eq!(deletes, ["/rest/api/2/issueLink/300"]);
 }

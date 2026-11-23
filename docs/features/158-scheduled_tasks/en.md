@@ -69,13 +69,14 @@ not, has these tools. They use your own connection and token; the token never re
 | Tool | What it does |
 |------|------|
 | `jira_search` | Search with JQL, as you. |
-| `jira_issue` | One issue with its description and comments. |
+| `jira_issue` | One issue with its description, comments, links to other issues (each with its id), parent and sub-tasks. |
 | `jira_worklogs` | Your own worklogs between two dates, and the seconds logged per day. |
 | `jira_propose_worklog` | **Proposes** one worklog. Nothing is written to Jira. |
 | `bitbucket_pull_requests` | Your open pull requests, as author or as reviewer. |
 | `bitbucket_pull_request_activity` | One pull request's comments, approvals and updates. |
 | `jira_projects`, `jira_create_fields` | The projects you can see; an issue type's fields and which are required. |
 | `jira_transitions`, `jira_issue_worklogs` | An issue's transitions now; every worklog of an issue with its id. |
+| `jira_link_types` | The kinds of link between issues, with the words each side shows (`is parent of` / `is child of`). |
 | `bitbucket_pull_request`, `bitbucket_pull_request_diff` | One pull request with its `version` and Bitbucket's merge check; its diff with line numbers. |
 | `bitbucket_repositories`, `bitbucket_branches` | Repositories of a project or by name; a repository's branches. |
 
@@ -93,13 +94,15 @@ is sent before you answer, and nothing when you decline.
 | `jira_add_comment`, `jira_update_comment`, `jira_delete_comment` | An issue's comments. |
 | `jira_transition_issue` | Move an issue with one of its transitions, with the fields its screen asks for. |
 | `jira_add_worklog`, `jira_delete_worklog` | Log work now, or delete a worklog. |
+| `jira_link_issues`, `jira_delete_issue_link` | Link two issues as Jira shows it (`PRJ-5` *is child of* `PRJ-1`), optionally in place of an old link, which is deleted once the new one is there; or remove a link. |
 | `bitbucket_create_pull_request`, `bitbucket_update_pull_request` | Open a pull request; change its title, description or reviewers. |
 | `bitbucket_merge_pull_request`, `bitbucket_decline_pull_request` | Merge or decline one. |
 | `bitbucket_add_comment`, `bitbucket_update_comment`, `bitbucket_delete_comment` | Its comments: on the whole, on a file or a line of its diff, or as a reply. |
 | `bitbucket_set_review_status` | Your verdict: approved, needs work, or taken back. |
 
 - A create or a change may be allowed **for this chat** on its card; the next call of that tool then
-  goes without one. A delete, a merge and a decline are asked **every time**.
+  goes without one. A delete, a merge, a decline and a link that replaces another are asked
+  **every time**.
 - A Bitbucket change names the pull request's or comment's `version`; one the server has moved past
   is refused, so a change made meanwhile is not overwritten.
 - They are refused in Read only (plan) mode. A delegated child task has none of these tools.

@@ -173,6 +173,15 @@
       "DECLINED": "declined"
     }
   },
+  "merge": {
+    "merge": "Merge",
+    "merging": "Merging...",
+    "confirmTitle": "Merge pull request #{{id}}?",
+    "confirmMessage": "{{from}} is merged into {{to}} on Bitbucket, with the repository's default merge strategy. This cannot be undone from the app.",
+    "merged": "Pull request #{{id}} is merged into {{to}}.",
+    "conflicted": "The branch has conflicts with its target.",
+    "vetoed": "Bitbucket's merge checks do not allow a merge yet."
+  },
   "prs": {
     "toReview": "Waiting for my review",
     "mine": "Opened by me",

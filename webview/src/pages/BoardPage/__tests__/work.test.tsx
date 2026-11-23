@@ -308,4 +308,43 @@ describe('reviewing a pull request', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Needs work' }));
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.SET_BITBUCKET_PULL_REQUEST_STATUS, { projectKey: 'PRJ', slug: 'app', id: 7, status: 'NEEDS_WORK' }));
   }, 10_000);
+
+  it('merges only after the confirmation, at the version the page shows', async () => {
+    const versioned = { ...pullRequest, version: 3 };
+    send.mockImplementation(async (type: string, payload?: Record<string, unknown>) => {
+      switch (type) {
+        case MessageType.GET_BITBUCKET_PULL_REQUESTS:
+          return { pullRequests: { values: payload?.role === 'REVIEWER' ? [versioned] : [] } };
+        case MessageType.GET_BITBUCKET_PULL_REQUEST:
+          return { pullRequest: versioned, diff, activities: { values: [] }, merge: { canMerge: true, conflicted: false, vetoes: [] } };
+        case MessageType.MERGE_BITBUCKET_PULL_REQUEST: return { status: 'ok', pullRequest: { ...versioned, state: 'MERGED' } };
+        default: return {};
+      }
+    });
+    renderWith(<PullRequestsTab connected url="https://bitbucket.example.com" />);
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Merge' }));
+    expect(await screen.findByText(/feature\/PRJ-1-x is merged into main/)).toBeTruthy();
+    expect(send.mock.calls.some(call => call[0] === MessageType.MERGE_BITBUCKET_PULL_REQUEST)).toBe(false);
+    const buttons = screen.getAllByRole('button', { name: 'Merge' });
+    fireEvent.click(buttons[buttons.length - 1]);
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.MERGE_BITBUCKET_PULL_REQUEST, { projectKey: 'PRJ', slug: 'app', id: 7, version: 3 }, { timeout: 120_000 }));
+  }, 10_000);
+
+  it('keeps Merge off while Bitbucket vetoes it', async () => {
+    send.mockImplementation(async (type: string, payload?: Record<string, unknown>) => {
+      switch (type) {
+        case MessageType.GET_BITBUCKET_PULL_REQUESTS:
+          return { pullRequests: { values: payload?.role === 'REVIEWER' ? [pullRequest] : [] } };
+        case MessageType.GET_BITBUCKET_PULL_REQUEST:
+          return { pullRequest: { ...pullRequest, version: 1 }, diff, activities: { values: [] }, merge: { canMerge: false, conflicted: false, vetoes: [{ summaryMessage: 'Requires 2 approvals' }] } };
+        default: return {};
+      }
+    });
+    renderWith(<PullRequestsTab connected url="https://bitbucket.example.com" />);
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    const merge = await screen.findByRole('button', { name: 'Merge' });
+    expect(merge).toBeDisabled();
+    expect(merge.getAttribute('title')).toBe('Requires 2 approvals');
+  }, 10_000);
 });

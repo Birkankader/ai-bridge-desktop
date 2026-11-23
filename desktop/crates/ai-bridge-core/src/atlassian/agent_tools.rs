@@ -21,9 +21,9 @@ const RESULT_LIMIT: usize = 96 * 1024;
 const WORKLOG_ISSUES: u64 = 50;
 const SEARCH_FIELDS: &str =
     "summary,status,assignee,priority,issuetype,updated,timetracking,project";
-const ISSUE_FIELDS: &str = "summary,status,description,assignee,reporter,priority,issuetype,labels,comment,timetracking,updated,project";
+const ISSUE_FIELDS: &str = "summary,status,description,assignee,reporter,priority,issuetype,labels,comment,timetracking,updated,project,issuelinks,parent,subtasks";
 
-const NAMES: [&str; 14] = [
+const NAMES: [&str; 15] = [
     "jira_search",
     "jira_issue",
     "jira_worklogs",
@@ -32,6 +32,7 @@ const NAMES: [&str; 14] = [
     "jira_create_fields",
     "jira_transitions",
     "jira_issue_worklogs",
+    "jira_link_types",
     "bitbucket_pull_requests",
     "bitbucket_pull_request_activity",
     "bitbucket_pull_request",
@@ -116,7 +117,7 @@ fn definitions_of(jira: bool, bitbucket: bool) -> Vec<Value> {
         ));
         out.push(tool(
             "jira_issue",
-            "Read one Jira issue by key (PRJ-123): its fields, description and comments, as Jira keeps them. Read-only.",
+            "Read one Jira issue by key (PRJ-123): its fields, description, comments, links to other issues (`issuelinks`, each with its id, its type's `inward`/`outward` words and the other issue), parent and sub-tasks, as Jira keeps them. Read-only.",
             json!({"key":{"type":"string","minLength":3,"maxLength":80}}),
             &["key"],
         ));
@@ -155,6 +156,12 @@ fn definitions_of(jira: bool, bitbucket: bool) -> Vec<Value> {
             "Every worklog of one Jira issue, with its id, author, start and time spent. Read-only.",
             json!({"key":{"type":"string","minLength":3,"maxLength":80}}),
             &["key"],
+        ));
+        out.push(tool(
+            "jira_link_types",
+            "The kinds of link between Jira issues on this server: each with its id, name and the words Jira shows on each side (`outward`, e.g. \"is parent of\"; `inward`, e.g. \"is child of\"), for jira_link_issues. Read-only.",
+            json!({}),
+            &[],
         ));
         out.extend(agent_changes::definitions(Product::Jira));
     }
@@ -304,7 +311,7 @@ pub async fn run(
         "jira_propose_worklog" => &["key", "timeSpent", "date", "comment"],
         "bitbucket_pull_requests" => &["role"],
         "bitbucket_pull_request_activity" => &["projectKey", "slug", "id", "start"],
-        "jira_projects" => &[],
+        "jira_projects" | "jira_link_types" => &[],
         "jira_create_fields" => &["projectKey", "issueTypeId"],
         "jira_transitions" | "jira_issue_worklogs" => &["key"],
         "bitbucket_pull_request" | "bitbucket_pull_request_diff" => &["projectKey", "slug", "id"],
@@ -332,6 +339,11 @@ pub async fn run(
     match name {
         "jira_projects" => Ok(bounded(
             client::get(&server, "/rest/api/2/project").await?.body,
+        )),
+        "jira_link_types" => Ok(bounded(
+            client::get(&server, "/rest/api/2/issueLinkType")
+                .await?
+                .body,
         )),
         "jira_create_fields" => {
             let key = text(args, "projectKey")?;

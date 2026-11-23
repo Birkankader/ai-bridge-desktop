@@ -146,6 +146,14 @@ export function useWorkActions() {
       await client.invalidateQueries({ queryKey: pullRequestKey(ref) });
       void client.invalidateQueries({ queryKey: [MessageType.GET_BITBUCKET_PULL_REQUESTS] });
     },
+    /** Merge at the version the window shows; Bitbucket refuses one that moved or a check vetoes. */
+    async merge(ref: PullRequestRef, version: number) {
+      const answer = await send<{ pullRequest: BitbucketPullRequest }>(MessageType.MERGE_BITBUCKET_PULL_REQUEST, { ...ref, version }, { timeout: 2 * 60_000 });
+      await client.invalidateQueries({ queryKey: pullRequestKey(ref) });
+      void client.invalidateQueries({ queryKey: [MessageType.GET_BITBUCKET_PULL_REQUESTS] });
+      void client.invalidateQueries({ queryKey: [MessageType.GET_BITBUCKET_BRANCH_PULL_REQUESTS] });
+      return answer.pullRequest;
+    },
     /** A review can take the agent many minutes: no request timeout shorter than the core's own. */
     review(ref: PullRequestRef, workingDir: string | null) {
       return send<BitbucketReviewAnswer>(MessageType.REVIEW_BITBUCKET_PULL_REQUEST, { ...ref, workingDir }, { timeout: 25 * 60_000 });

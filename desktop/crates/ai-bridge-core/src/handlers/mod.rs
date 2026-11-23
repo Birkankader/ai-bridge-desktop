@@ -418,6 +418,10 @@ pub fn register_all(router: &mut Router) {
             atlassian_work::set_pull_request_status,
         )
         .register(
+            MessageType::MERGE_BITBUCKET_PULL_REQUEST,
+            atlassian_work::merge_pull_request,
+        )
+        .register(
             MessageType::REVIEW_BITBUCKET_PULL_REQUEST,
             atlassian_reviews::review_pull_request,
         )

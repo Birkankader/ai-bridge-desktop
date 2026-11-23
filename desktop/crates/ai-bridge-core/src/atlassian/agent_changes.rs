@@ -14,7 +14,7 @@ use serde_json::{json, Map, Value};
 /// The most text one comment, description or field set may have.
 const MAX_TEXT: usize = 32 * 1024;
 
-pub(super) const NAMES: [&str; 17] = [
+pub(super) const NAMES: [&str; 19] = [
     "jira_create_issue",
     "jira_update_issue",
     "jira_delete_issue",
@@ -24,6 +24,8 @@ pub(super) const NAMES: [&str; 17] = [
     "jira_transition_issue",
     "jira_add_worklog",
     "jira_delete_worklog",
+    "jira_link_issues",
+    "jira_delete_issue_link",
     "bitbucket_create_pull_request",
     "bitbucket_update_pull_request",
     "bitbucket_decline_pull_request",
@@ -39,17 +41,20 @@ pub fn is_change(name: &str) -> bool {
     NAMES.contains(&name)
 }
 
-/// A change the chat never remembers as allowed: each one is a card of its own.
-pub fn asks_every_time(name: &str) -> bool {
-    matches!(
-        name,
-        "jira_delete_issue"
-            | "jira_delete_comment"
-            | "jira_delete_worklog"
-            | "bitbucket_decline_pull_request"
-            | "bitbucket_merge_pull_request"
-            | "bitbucket_delete_comment"
-    )
+/// A change the chat never remembers as allowed: each one is a card of its own. A link that
+/// replaces another deletes that one, so it is asked every time too.
+pub fn asks_every_time(name: &str, args: &Value) -> bool {
+    (name == "jira_link_issues" && !args["replaceLinkId"].is_null())
+        || matches!(
+            name,
+            "jira_delete_issue"
+                | "jira_delete_comment"
+                | "jira_delete_worklog"
+                | "jira_delete_issue_link"
+                | "bitbucket_decline_pull_request"
+                | "bitbucket_merge_pull_request"
+                | "bitbucket_delete_comment"
+        )
 }
 
 /// The arguments each tool takes.
@@ -70,6 +75,8 @@ pub(super) fn allowed(name: &str) -> Option<&'static [&'static str]> {
         "jira_transition_issue" => &["key", "transitionId", "fields", "comment"],
         "jira_add_worklog" => &["key", "timeSpent", "date", "comment"],
         "jira_delete_worklog" => &["key", "worklogId"],
+        "jira_link_issues" => &["key", "linkType", "otherKey", "replaceLinkId"],
+        "jira_delete_issue_link" => &["key", "linkId"],
         "bitbucket_create_pull_request" => &[
             "projectKey",
             "slug",
@@ -181,6 +188,18 @@ pub(super) fn definitions(product: Product) -> Vec<Value> {
                 json!({"key":key,"worklogId":id}),
                 &["key", "worklogId"],
             ),
+            tool(
+                "jira_link_issues",
+                &format!("Link two Jira issues so that `key` <linkType> `otherKey` reads as Jira shows it on `key`, e.g. key PRJ-5, linkType \"is child of\", otherKey PRJ-1. linkType is a link type's `inward` or `outward` words or its name (jira_link_types lists them). To move an issue under another parent, or change any existing link, give replaceLinkId: the id of the old link from jira_issue's `issuelinks`, deleted once the new link is there. A link that already exists is not made twice.{ASKS}"),
+                json!({"key":key,"linkType":{"type":"string","minLength":1,"maxLength":128},"otherKey":key,"replaceLinkId":id}),
+                &["key", "linkType", "otherKey"],
+            ),
+            tool(
+                "jira_delete_issue_link",
+                &format!("Remove one link between issues (its id from jira_issue's `issuelinks`; `key` is one of the two issues). The issues stay.{ASKS}"),
+                json!({"key":key,"linkId":id}),
+                &["key", "linkId"],
+            ),
         ];
     }
     let repo = |extra: Value| {
@@ -283,6 +302,16 @@ enum Change {
         comment: String,
     },
     DeleteWorklog {
+        key: String,
+        id: String,
+    },
+    LinkIssues {
+        key: String,
+        link_type: String,
+        other: String,
+        replace: Option<String>,
+    },
+    DeleteIssueLink {
         key: String,
         id: String,
     },
@@ -535,6 +564,32 @@ fn parse(name: &str, args: &Value) -> Result<Change, String> {
             key: issue_key(args)?,
             id: numeric_id(args, "worklogId")?,
         },
+        "jira_link_issues" => {
+            let key = issue_key(args)?;
+            let other = jira::issue_key(text(args, "otherKey")?)
+                .ok_or("otherKey is not an issue key.")?
+                .to_owned();
+            if other.eq_ignore_ascii_case(&key) {
+                return Err("An issue is not linked to itself.".into());
+            }
+            let link_type = text(args, "linkType")?;
+            if link_type.len() > 128 {
+                return Err("linkType is too long.".into());
+            }
+            Change::LinkIssues {
+                key,
+                link_type: link_type.to_owned(),
+                other,
+                replace: match &args["replaceLinkId"] {
+                    Value::Null => None,
+                    _ => Some(numeric_id(args, "replaceLinkId")?),
+                },
+            }
+        }
+        "jira_delete_issue_link" => Change::DeleteIssueLink {
+            key: issue_key(args)?,
+            id: numeric_id(args, "linkId")?,
+        },
         "bitbucket_create_pull_request" => {
             let new = NewPullRequest {
                 title: text(args, "title")?.to_owned(),
@@ -657,7 +712,9 @@ impl Change {
             | Change::AddComment { .. }
             | Change::AddWorklog { .. }
             | Change::CreatePullRequest { .. }
-            | Change::AddPullRequestComment { .. } => "create",
+            | Change::AddPullRequestComment { .. }
+            | Change::LinkIssues { replace: None, .. } => "create",
+            Change::LinkIssues { .. } => "update",
             Change::UpdateIssue { .. }
             | Change::UpdateComment { .. }
             | Change::UpdatePullRequest { .. }
@@ -665,6 +722,7 @@ impl Change {
             Change::DeleteIssue { .. }
             | Change::DeleteComment { .. }
             | Change::DeleteWorklog { .. }
+            | Change::DeleteIssueLink { .. }
             | Change::DeletePullRequestComment { .. } => "delete",
             Change::Transition { .. } => "transition",
             Change::DeclinePullRequest { .. } => "decline",
@@ -689,6 +747,16 @@ impl Change {
                 format!("{key} · comment {id}")
             }
             Change::DeleteWorklog { key, id } => format!("{key} · worklog {id}"),
+            Change::LinkIssues {
+                key,
+                link_type,
+                other,
+                replace,
+            } => match replace {
+                Some(id) => format!("{key} {link_type} {other} · replaces link {id}"),
+                None => format!("{key} {link_type} {other}"),
+            },
+            Change::DeleteIssueLink { key, id } => format!("{key} · link {id}"),
             Change::CreatePullRequest { repo, new } => format!(
                 "{}/{} · {} → {}",
                 repo.project_key, repo.slug, new.from_branch, new.to_branch
@@ -723,7 +791,7 @@ pub(super) fn preview(server: &Server, name: &str, args: &Value) -> Result<Value
         "server": host,
         "operation": change.operation(),
         "target": change.target(),
-        "everyTime": asks_every_time(name),
+        "everyTime": asks_every_time(name, args),
         "arguments": args,
     }))
 }
@@ -795,6 +863,29 @@ pub(super) async fn run(server: &Server, name: &str, args: &Value) -> Result<Val
                 .await?
                 .body
         }
+        Change::LinkIssues {
+            key,
+            link_type,
+            other,
+            replace,
+        } => link_issues(server, &key, &link_type, &other, replace.as_deref()).await?,
+        Change::DeleteIssueLink { key, id } => {
+            // Only a link of the issue named: an id from another issue is refused, not deleted.
+            let link = client::get(server, &format!("/rest/api/2/issueLink/{id}"))
+                .await?
+                .body;
+            let of = |side: &str| link[side]["key"].as_str().unwrap_or_default().to_owned();
+            if !of("inwardIssue").eq_ignore_ascii_case(&key)
+                && !of("outwardIssue").eq_ignore_ascii_case(&key)
+            {
+                return Err(format!(
+                    "Link {id} is not a link of {key}. Read the issue's `issuelinks` with jira_issue."
+                ));
+            }
+            client::delete(server, &format!("/rest/api/2/issueLink/{id}"))
+                .await?
+                .body
+        }
         Change::CreatePullRequest { repo, new } => {
             bitbucket::create_pull_request(server, &repo, &new).await?
         }
@@ -847,13 +938,7 @@ pub(super) async fn run(server: &Server, name: &str, args: &Value) -> Result<Val
             .body
         }
         Change::MergePullRequest { repo, id, version } => {
-            client::post(
-                server,
-                &format!("{}/merge?version={version}", pull_request_path(&repo, id)),
-                &json!({}),
-            )
-            .await?
-            .body
+            bitbucket::merge(server, &repo, id, version).await?
         }
         Change::AddPullRequestComment {
             repo,
@@ -898,6 +983,194 @@ pub(super) async fn run(server: &Server, name: &str, args: &Value) -> Result<Val
         }
     };
     Ok(answered(body))
+}
+
+/// Which side of a link type its words name, read from `key`: `Outward` when `key` is the link's
+/// source (Jira shows the type's `outward` words on it), `Inward` when it is the target, `Either`
+/// when both sides read the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Side {
+    Outward,
+    Inward,
+    Either,
+}
+
+/// The link type `words` names among Jira's link types, and the side `key` is on.
+fn link_type_of(types: &Value, words: &str) -> Result<(Value, Side), String> {
+    let list = types["issueLinkTypes"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let same = |value: &Value| {
+        value
+            .as_str()
+            .is_some_and(|text| text.trim().eq_ignore_ascii_case(words.trim()))
+    };
+    let found = list
+        .iter()
+        .find(|kind| same(&kind["outward"]) || same(&kind["inward"]))
+        .or_else(|| list.iter().find(|kind| same(&kind["name"])));
+    let Some(kind) = found else {
+        let known: Vec<String> = list
+            .iter()
+            .map(|kind| {
+                format!(
+                    "{} ({} / {})",
+                    kind["name"].as_str().unwrap_or_default(),
+                    kind["outward"].as_str().unwrap_or_default(),
+                    kind["inward"].as_str().unwrap_or_default()
+                )
+            })
+            .collect();
+        return Err(format!(
+            "No link type reads \"{words}\" on this server. Its link types: {}.",
+            known.join("; ")
+        ));
+    };
+    let side = match (same(&kind["outward"]), same(&kind["inward"])) {
+        (true, true) => Side::Either,
+        (false, true) => Side::Inward,
+        _ if kind["outward"] == kind["inward"] => Side::Either,
+        _ => Side::Outward,
+    };
+    Ok((kind.clone(), side))
+}
+
+/// The links of one type between `key` and `other`, as Jira lists them on `key`: `outwardIssue`
+/// on a link `key` is the source of, `inwardIssue` on one it is the target of.
+fn links_to(issue: &Value, type_id: &Value, other: &str) -> Vec<(Value, Side)> {
+    issue["fields"]["issuelinks"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|link| link["type"]["id"] == *type_id)
+        .filter_map(|link| {
+            let is = |side: &str| {
+                link[side]["key"]
+                    .as_str()
+                    .is_some_and(|key| key.eq_ignore_ascii_case(other))
+            };
+            if is("outwardIssue") {
+                Some((link.clone(), Side::Outward))
+            } else if is("inwardIssue") {
+                Some((link.clone(), Side::Inward))
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+/// The link of `issue` that reads as `side` towards `other`.
+fn wanted_link(issue: &Value, type_id: &Value, other: &str, side: Side) -> Option<Value> {
+    links_to(issue, type_id, other)
+        .into_iter()
+        .find(|(_, found)| side == Side::Either || *found == side)
+        .map(|(link, _)| link)
+}
+
+async fn post_link(
+    server: &Server,
+    type_id: &Value,
+    source: &str,
+    target: &str,
+) -> Result<(), String> {
+    let body = json!({
+        "type": {"id": type_id},
+        "inwardIssue": {"key": source},
+        "outwardIssue": {"key": target},
+    });
+    client::post(server, "/rest/api/2/issueLink", &body).await?;
+    Ok(())
+}
+
+/// Make the link `key` <words> `other` and, once it is there, delete the link it replaces. The
+/// link answered is read back from the issue, so it is the one Jira shows; a link Jira made the
+/// other way round is taken back and made again with the sides swapped.
+async fn link_issues(
+    server: &Server,
+    key: &str,
+    words: &str,
+    other: &str,
+    replace: Option<&str>,
+) -> Result<Value, String> {
+    let types = client::get(server, "/rest/api/2/issueLinkType").await?.body;
+    let (kind, side) = link_type_of(&types, words)?;
+    let type_id = kind["id"].clone();
+    let issue_path = format!("/rest/api/2/issue/{key}?fields=issuelinks");
+    let before = client::get(server, &issue_path).await?.body;
+    let had: Vec<Value> = links_to(&before, &type_id, other)
+        .into_iter()
+        .map(|(link, _)| link["id"].clone())
+        .collect();
+    let made = wanted_link(&before, &type_id, other, side).is_none();
+    let link = match wanted_link(&before, &type_id, other, side) {
+        Some(link) => link,
+        None => {
+            // The source of a link is the issue Jira shows the `outward` words on.
+            let (source, target) = if side == Side::Inward {
+                (other, key)
+            } else {
+                (key, other)
+            };
+            post_link(server, &type_id, source, target).await?;
+            let after = client::get(server, &issue_path).await?.body;
+            match wanted_link(&after, &type_id, other, side) {
+                Some(link) => link,
+                None => {
+                    // Jira took the sides the other way round: take that link back and swap them.
+                    let reversed = links_to(&after, &type_id, other)
+                        .into_iter()
+                        .map(|(link, _)| link)
+                        .find(|link| !had.contains(&link["id"]));
+                    let Some(id) = reversed.as_ref().and_then(|link| link["id"].as_str()) else {
+                        return Err(format!(
+                            "Jira took the link but {key} does not list it. Read {key} with jira_issue."
+                        ));
+                    };
+                    client::delete(server, &format!("/rest/api/2/issueLink/{id}")).await?;
+                    post_link(server, &type_id, target, source).await?;
+                    let again = client::get(server, &issue_path).await?.body;
+                    wanted_link(&again, &type_id, other, side).ok_or_else(|| {
+                        format!("Jira took the link but {key} does not list it as \"{words}\" {other}. Read {key} with jira_issue.")
+                    })?
+                }
+            }
+        }
+    };
+    let mut answer = json!({
+        "status": if made { "linked" } else { "already linked" },
+        "link": link,
+    });
+    if let Some(old) = replace.filter(|old| link["id"].as_str() != Some(*old)) {
+        let listed = before["fields"]["issuelinks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|each| each["id"].as_str() == Some(old));
+        answer["replaced"] = if !listed {
+            json!({"id": old, "error": format!(
+                "Link {old} is not a link of {key}, so it was left as it is; the new link is there."
+            )})
+        } else {
+            match client::delete(server, &format!("/rest/api/2/issueLink/{old}")).await {
+                Ok(_) => json!({"id": old, "status": "deleted"}),
+                Err(error) => json!({"id": old, "error": format!(
+                    "The new link is there, but the old one could not be deleted: {error}"
+                )}),
+            }
+        };
+    }
+    Ok(answer)
+}
+
+#[cfg(test)]
+pub(super) fn test_link_side(types: &Value, words: &str) -> Result<&'static str, String> {
+    link_type_of(types, words).map(|(_, side)| match side {
+        Side::Outward => "outward",
+        Side::Inward => "inward",
+        Side::Either => "either",
+    })
 }
 
 fn pull_request_path(repo: &Repo, id: u64) -> String {

@@ -391,6 +391,14 @@ pub async fn set_status(
         .body)
 }
 
+/// Merge a pull request at the `version` the caller saw, as the repository's merge settings say
+/// (its default strategy). Bitbucket refuses a pull request that moved since (a newer version) or
+/// that a merge check vetoes, and answers the merged pull request.
+pub async fn merge(server: &Server, repo: &Repo, id: u64, version: u64) -> Result<Value, String> {
+    let path = format!("{}/merge?version={version}", pull_request_base(repo, id)?);
+    Ok(client::post(server, &path, &json!({})).await?.body)
+}
+
 // --- a review's drafts ---------------------------------------------------------------------------
 
 /// The path a diff entry is about: the file after the change, or before it for a deleted file.

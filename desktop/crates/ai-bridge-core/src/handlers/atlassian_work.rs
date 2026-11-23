@@ -696,6 +696,24 @@ pub(super) async fn set_pull_request_status(ctx: Ctx, request: Envelope) -> Hand
     Ok(())
 }
 
+/// `MERGE_BITBUCKET_PULL_REQUEST`: merge a pull request at the version the window showed. The
+/// user clicked Merge and confirmed it; Bitbucket's own merge checks still decide.
+pub(super) async fn merge_pull_request(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let (repo, id) = named_pull_request(&request)?;
+        let version = request
+            .payload_value("version")
+            .and_then(Value::as_u64)
+            .ok_or("version is required")?;
+        let server = ctx.services.atlassian.server(Product::Bitbucket)?;
+        let pull_request = bitbucket::merge(&server, &repo, id, version).await?;
+        Ok(json!({"status":"ok","pullRequest":pull_request}))
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
+
 /// What the reviewer is told about the pull request itself.
 pub(super) fn review_brief(pull_request: &Value) -> String {
     let said = |value: &Value| value.as_str().unwrap_or("").trim().to_owned();
@@ -924,6 +942,10 @@ mod tests {
             (
                 MessageType::SET_BITBUCKET_PULL_REQUEST_STATUS,
                 json!({"projectKey":"PRJ","slug":"app","id":1,"status":"APPROVED"}),
+            ),
+            (
+                MessageType::MERGE_BITBUCKET_PULL_REQUEST,
+                json!({"projectKey":"PRJ","slug":"app","id":1,"version":0}),
             ),
         ] {
             assert_eq!(request(&rig, kind, body).await.kind, "ERROR", "{kind:?}");

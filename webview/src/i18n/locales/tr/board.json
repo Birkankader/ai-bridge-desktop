@@ -173,6 +173,15 @@
       "DECLINED": "reddedildi"
     }
   },
+  "merge": {
+    "merge": "Birleştir",
+    "merging": "Birleştiriliyor...",
+    "confirmTitle": "#{{id}} numaralı pull request birleştirilsin mi?",
+    "confirmMessage": "{{from}}, Bitbucket'ta deponun varsayılan birleştirme stratejisiyle {{to}} dalına birleştirilir. Bu uygulamadan geri alınamaz.",
+    "merged": "#{{id}} numaralı pull request {{to}} dalına birleştirildi.",
+    "conflicted": "Dalın hedefiyle çakışmaları var.",
+    "vetoed": "Bitbucket'ın birleştirme kontrolleri henüz birleştirmeye izin vermiyor."
+  },
   "prs": {
     "toReview": "İncelememi bekleyenler",
     "mine": "Benim açtıklarım",

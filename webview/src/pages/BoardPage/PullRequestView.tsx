@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { ArrowTopRightOnSquareIcon, CheckIcon, ExclamationTriangleIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ArrowTopRightOnSquareIcon, ArrowsPointingInIcon, CheckIcon, ExclamationTriangleIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { getAdapter } from '@/adapters';
 import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
+import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { Dialog } from '@/components/Dialog';
 import { Select, type SelectOption } from '@/components/Select';
 import { useBridge } from '@/hooks/useBridge';
@@ -15,6 +16,7 @@ import { GrowingTextarea } from './GrowingTextarea';
 import { MergeReadiness } from './MergeReadiness';
 import { pullRequestUrl } from './PullRequestDialog';
 import { reviewKey } from './readiness';
+import { BTN_PRIMARY } from './boardLook';
 import { AgentPresence, Avatar, BranchPair, ScoreRing } from './ReviewMarks';
 import { ReviewProgress, usualDurations, useReviewedWords } from './ReviewProgress';
 import { clearReview, removeDraft, seedReview, setReview, updateDraft, useReview, type Draft } from './reviewDrafts';
@@ -166,6 +168,8 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
   const [busy, setBusy] = useState(false);
   const [general, setGeneral] = useState('');
   const [error, setError] = useState('');
+  const [merging, setMerging] = useState(false);
+  const { confirm, confirmDialog } = useConfirmDialog();
   const data = query.data;
   const url = data ? pullRequestUrl(data.pullRequest) : null;
   // Where the review stands now: the list every window keeps current, or what this answer carried.
@@ -239,6 +243,32 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
     setPosting(false);
     if (posted > 0) toast.success(t('review.postedCount', { posted }));
   };
+  // Bitbucket's merge check decides; the button only says up front what it already answered.
+  const open = data?.pullRequest.state === 'OPEN';
+  const version = data?.pullRequest.version;
+  const vetoed = data?.merge?.conflicted === true || data?.merge?.canMerge === false;
+  const mergeHint = data?.merge?.conflicted
+    ? t('merge.conflicted')
+    : (data?.merge?.vetoes ?? []).map(veto => veto.summaryMessage).filter(Boolean).join('\n') || (vetoed ? t('merge.vetoed') : '');
+  const mergeNow = async () => {
+    if (!data || typeof version !== 'number') return;
+    const confirmed = await confirm({
+      title: t('merge.confirmTitle', { id: pullRequest.id }),
+      message: t('merge.confirmMessage', { from: data.pullRequest.fromRef.displayId, to: data.pullRequest.toRef.displayId }),
+      confirmLabel: t('merge.merge'),
+    });
+    if (!confirmed) return;
+    setMerging(true);
+    setError('');
+    try {
+      await actions.merge(pullRequest, version);
+      toast.success(t('merge.merged', { id: pullRequest.id, to: data.pullRequest.toRef.displayId }));
+    } catch (caught) {
+      setError(messageOf(caught));
+    } finally {
+      setMerging(false);
+    }
+  };
   const discard = (draft: Draft) => {
     removeDraft(pullRequest, draft.id);
     if (draft.draftId !== undefined) void actions.discardDrafts(pullRequest, [draft.draftId]);
@@ -283,6 +313,12 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
               </div>
             )}
           </div>
+          {open && (
+            <button type="button" onClick={() => void mergeNow()} disabled={merging || busy || vetoed || typeof version !== 'number'} title={mergeHint || undefined} className={BTN_PRIMARY}>
+              <ArrowsPointingInIcon width={14} height={14} aria-hidden="true" />
+              {merging ? t('merge.merging') : t('merge.merge')}
+            </button>
+          )}
           {url && (
             <button type="button" onClick={() => { void getAdapter().openUrl(url).catch(() => undefined); }} className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary">
               <ArrowTopRightOnSquareIcon width={14} height={14} />
@@ -415,6 +451,7 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
           </div>
         </div>
       </div>
+      {confirmDialog}
     </Dialog>
   );
 }

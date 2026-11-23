@@ -172,6 +172,17 @@ It shows the reviewer, what it is doing now ("code-reviewer is reading. In progr
 3"), how many of the listed pull requests look **ready to merge**, are **to look at** or are **not
 ready**, the **Review by itself** switch and a refresh button.
 
+## Merge from the page
+
+An open pull request has a **Merge** button at the top of its page, beside **Open in Bitbucket**.
+It asks once (which branch goes into which, and that the app cannot undo it), then merges on
+Bitbucket with the repository's default merge strategy, as the version the page shows
+(`MERGE_BITBUCKET_PULL_REQUEST`). Bitbucket's own merge checks decide: the button is off while
+Bitbucket says the branch conflicts or a check vetoes the merge (its words are the button's
+tooltip), and a pull request that changed since the page loaded, or a check that fails at that
+moment, comes back as Bitbucket's error under the tabs. After the merge the page and the lists
+load again, so the state chip says *merged*. Merging from a paired device works the same way.
+
 ## The new look
 
 - **Pull request rows** are cards with the score ring at the start, a tag that says where the pull

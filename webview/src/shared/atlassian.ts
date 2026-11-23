@@ -373,6 +373,8 @@ export interface BitbucketPullRequest {
   title: string;
   description?: string;
   state: 'OPEN' | 'MERGED' | 'DECLINED' | string;
+  /** Bitbucket's version of the pull request, which a merge or a decline names. */
+  version?: number;
   createdDate?: number;
   updatedDate?: number;
   fromRef: BitbucketRef;
