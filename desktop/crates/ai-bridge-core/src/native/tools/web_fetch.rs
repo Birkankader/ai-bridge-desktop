@@ -7,7 +7,8 @@
 //!   CGNAT, documentation and cloud-metadata ranges are refused, and the connection is pinned to
 //!   the exact checked address (`reqwest::ClientBuilder::resolve`), so a resolver that answers
 //!   differently on the second lookup (DNS rebinding) cannot redirect the request;
-//! * redirects are followed by hand, at most five, and every hop is checked the same way;
+//! * redirects are followed by hand, at most five, and every hop is checked the same way; a redirect
+//!   to another host is refused, because the approval was for the first host;
 //! * the body is bounded (2 MiB) and the whole fetch is bounded (20 s), and only text-like content
 //!   is converted to text; anything else is refused without being shown;
 //! * an HTML page reaches the model as readable text with its links: scripts, styles, comments and
@@ -212,8 +213,11 @@ fn text_like(content_type: &str) -> bool {
 
 /// The redirect loop, with the resolver and the transport injected so both failure paths can be
 /// proven without a network. A redirect is followed only after the next hop passes the same check.
+/// `approved_host` is the host the user's approval (or a saved grant) was for: another host is not
+/// followed, because nobody approved it.
 pub(crate) async fn run<F, Fut, H, HF>(
     start: Url,
+    approved_host: Option<&str>,
     mut resolve: F,
     fetch: H,
 ) -> Result<Fetched, String>
@@ -252,9 +256,18 @@ where
             if hop == MAX_REDIRECTS {
                 return Err("Too many redirects".into());
             }
-            url = url_now
+            let next = url_now
                 .join(&location)
                 .map_err(|_| "The redirect target is not a valid URL".to_string())?;
+            if let Some(granted) = approved_host {
+                let next_host = bare_host(next.host_str().ok_or("url must name a host")?);
+                if !next_host.eq_ignore_ascii_case(granted) {
+                    return Err(format!(
+                        "The page redirects to another host: {next}. Fetch that address with web_fetch to follow it; it is asked about on its own."
+                    ));
+                }
+            }
+            url = next;
             continue;
         }
         if !(200..300).contains(&reply.status) {
@@ -1087,7 +1100,7 @@ fn page_value(context: &ToolContext, fetched: Fetched) -> Result<Value, String> 
 /// page is read: JSON, XML and the like are refused, since they are not a result's prose.
 pub(super) async fn read_page(raw: String) -> Result<String, String> {
     let start = parse(&raw)?;
-    let fetched = run(start, system_resolve, transport).await?;
+    let fetched = run(start, None, system_resolve, transport).await?;
     let mime = fetched
         .content_type
         .split(';')
@@ -1115,7 +1128,7 @@ pub(super) async fn execute(
     let start = parse(&prepared.url)?;
     let fetched = tokio::select! {
         _ = super::super::provider::cancelled(&context.cancelled) => return Err("Tool cancelled".into()),
-        result = run(start, system_resolve, transport) => result?,
+        result = run(start, Some(&prepared.host), system_resolve, transport) => result?,
     };
     page_value(context, fetched)
 }
@@ -1247,6 +1260,7 @@ mod tests {
         let counter = asked.clone();
         let result = run(
             parse("https://public.test/start").unwrap(),
+            None,
             |_host, _port| ready(Ok(vec!["93.184.216.34".parse().unwrap()])),
             move |_url: Url, _address: SocketAddr| {
                 let counter = counter.clone();
@@ -1273,6 +1287,7 @@ mod tests {
         let counter = hop.clone();
         let result = run(
             parse("https://public.test/start").unwrap(),
+            None,
             |_, _| ready(Ok(vec!["93.184.216.34".parse().unwrap()])),
             move |_url, _address| {
                 let counter = counter.clone();
@@ -1296,6 +1311,7 @@ mod tests {
 
         let refused = run(
             parse("https://public.test/start").unwrap(),
+            None,
             |_, _| ready(Ok(vec!["93.184.216.34".parse().unwrap()])),
             |_url, _address| async {
                 Ok(Reply {
@@ -1309,6 +1325,96 @@ mod tests {
         )
         .await;
         assert!(refused.is_err());
+    }
+
+    /// The approval, or the saved grant, is for one host. A redirect to another one is not followed:
+    /// the model is told the new address and asks about it on its own.
+    #[tokio::test]
+    async fn an_approved_host_does_not_follow_a_redirect_to_another_host() {
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let seen = asked.clone();
+        let result = run(
+            parse("https://granted.test/start").unwrap(),
+            Some("granted.test"),
+            |_, _| ready(Ok(vec!["93.184.216.34".parse().unwrap()])),
+            move |url: Url, _address| {
+                let seen = seen.clone();
+                async move {
+                    seen.lock()
+                        .unwrap()
+                        .push(url.host_str().unwrap_or("").to_owned());
+                    Ok(Reply {
+                        status: 302,
+                        location: Some("https://other.test/elsewhere".into()),
+                        content_type: Some("text/plain".into()),
+                        body: Vec::new(),
+                        truncated: false,
+                    })
+                }
+            },
+        )
+        .await;
+        let error = result.expect_err("a redirect to another host is refused");
+        assert!(error.contains("https://other.test/elsewhere"), "{error}");
+        assert!(error.contains("another host"), "{error}");
+        assert_eq!(*asked.lock().unwrap(), vec!["granted.test".to_owned()]);
+    }
+
+    /// A redirect inside the approved host is followed, http to https included.
+    #[tokio::test]
+    async fn an_approved_host_follows_a_redirect_within_itself() {
+        let hop = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = hop.clone();
+        let result = run(
+            parse("http://granted.test/start").unwrap(),
+            Some("granted.test"),
+            |_, _| ready(Ok(vec!["93.184.216.34".parse().unwrap()])),
+            move |_url: Url, _address| {
+                let counter = counter.clone();
+                async move {
+                    let hop = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+                    Ok(Reply {
+                        status: if hop == 1 { 301 } else { 200 },
+                        location: (hop == 1).then(|| "https://granted.test/next".to_owned()),
+                        content_type: Some("text/plain".into()),
+                        body: b"body".to_vec(),
+                        truncated: false,
+                    })
+                }
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(result.url.as_str(), "https://granted.test/next");
+        assert_eq!(hop.load(std::sync::atomic::Ordering::SeqCst), 2);
+    }
+
+    /// The built-in page reader of `web_search` passes no host, and keeps following as before.
+    #[tokio::test]
+    async fn without_an_approved_host_a_cross_host_redirect_is_followed() {
+        let hop = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = hop.clone();
+        let result = run(
+            parse("https://granted.test/start").unwrap(),
+            None,
+            |_, _| ready(Ok(vec!["93.184.216.34".parse().unwrap()])),
+            move |_url: Url, _address| {
+                let counter = counter.clone();
+                async move {
+                    let hop = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+                    Ok(Reply {
+                        status: if hop == 1 { 302 } else { 200 },
+                        location: (hop == 1).then(|| "https://other.test/page".to_owned()),
+                        content_type: Some("text/plain".into()),
+                        body: b"body".to_vec(),
+                        truncated: false,
+                    })
+                }
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(result.url.as_str(), "https://other.test/page");
     }
 
     #[test]
@@ -1366,6 +1472,7 @@ mod tests {
     async fn a_hanging_resolver_is_bounded_by_the_hop_budget() {
         let result = run(
             parse("https://slow.test/start").unwrap(),
+            None,
             |_host: String, _port| std::future::pending(),
             |_url, _address| async {
                 Err("the fetch must not start while the resolver hangs".to_string())

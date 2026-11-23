@@ -607,16 +607,25 @@ impl Drop for OAuthFixture {
 }
 impl OAuthFixture {
     pub async fn new() -> Self {
+        Self::with_metadata(None).await
+    }
+    /// A fixture whose authorization-server document names an issuer it was not looked up from.
+    pub async fn with_a_wrong_issuer() -> Self {
+        Self::with_metadata(Some("https://other.example")).await
+    }
+    async fn with_metadata(wrong_issuer: Option<&str>) -> Self {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let headers = Arc::new(Mutex::new(vec![]));
         let seen = headers.clone();
         let base = url.clone();
+        let wrong_issuer = wrong_issuer.map(str::to_owned);
         let task = tokio::spawn(async move {
             loop {
                 let (mut socket, _) = listener.accept().await.unwrap();
                 let seen = seen.clone();
                 let base = base.clone();
+                let wrong_issuer = wrong_issuer.clone();
                 tokio::spawn(async move {
                     let mut b = vec![];
                     let mut chunk = [0u8; 4096];
@@ -683,8 +692,8 @@ impl OAuthFixture {
                                 }
                             }
                         }
-                        ("GET", "/.well-known/oauth-protected-resource") => respond("200 OK", "application/json", "", json!({"authorization_servers":[base]}).to_string()),
-                        ("GET", "/.well-known/oauth-authorization-server") => respond("200 OK", "application/json", "", json!({"authorization_endpoint":format!("{base}/authorize"),"token_endpoint":format!("{base}/token"),"registration_endpoint":format!("{base}/register"),"code_challenge_methods_supported":["S256"]}).to_string()),
+                        ("GET", "/.well-known/oauth-protected-resource") => respond("200 OK", "application/json", "", json!({"resource":format!("{base}/mcp"),"authorization_servers":[base]}).to_string()),
+                        ("GET", "/.well-known/oauth-authorization-server") => respond("200 OK", "application/json", "", json!({"issuer":wrong_issuer.clone().unwrap_or_else(|| base.clone()),"authorization_endpoint":format!("{base}/authorize"),"token_endpoint":format!("{base}/token"),"registration_endpoint":format!("{base}/register"),"code_challenge_methods_supported":["S256"]}).to_string()),
                         ("POST", "/register") => respond("200 OK", "application/json", "", json!({"client_id":"test-client"}).to_string()),
                         ("POST", "/token") => {
                             let form: BTreeMap<String, String> = url::form_urlencoded::parse(body.as_bytes()).into_owned().collect();
@@ -775,6 +784,24 @@ async fn native_mcp_oauth_sign_in_pkce_tokens_refresh_and_cancel() {
     let pending = service.begin_auth(id).await.unwrap();
     service.cancel_auth(id);
     assert!(pending.result.await.unwrap().is_err());
+}
+
+/// A metadata document that names another issuer than the one it was looked up from is refused:
+/// otherwise another server's endpoints would take the user's sign-in.
+#[tokio::test]
+async fn native_mcp_oauth_refuses_metadata_that_names_another_issuer() {
+    let fixture = OAuthFixture::with_a_wrong_issuer().await;
+    let home = tempfile::tempdir().unwrap();
+    let service = NativeMcp::new(&Paths::new(home.path()));
+    let s = create(&service, &format!("{}/mcp", fixture.url));
+    enable(&service, &s);
+    let id = s["id"].as_str().unwrap();
+    let error = match service.begin_auth(id).await {
+        Err(error) => error,
+        Ok(_) => panic!("a wrong issuer must not start a sign-in"),
+    };
+    assert!(error.contains("different issuer"), "{error}");
+    assert!(error.contains("https://other.example"), "{error}");
 }
 
 /// A stdio server that asks for sampling while a `tools/call` is pending. `mode` picks the

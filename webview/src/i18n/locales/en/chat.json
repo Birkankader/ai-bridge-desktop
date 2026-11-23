@@ -162,6 +162,7 @@
       "gitMetadata": "This change touches the .git folder, so full-access mode still asks.",
       "hardlinked": "This file is a hard link to another file, so full-access mode still asks.",
       "memory": "Memory reaches every new chat, so full-access mode still asks.",
+      "memoryShared": "This folder writes another project's memory, so full-access mode still asks.",
       "memoryOutside": "This turn read something from outside the project, so this save to memory asks first."
     },
     "memory": {
@@ -172,6 +173,8 @@
       "size": "Memory after this: entries {{entries}}, bytes {{bytes}}",
       "whereGlobal": "Where: every chat",
       "whereProject": "Where: the memory of {{projects}}",
+      "sharedWith": "This folder shares memory with {{name}} ({{path}}).",
+      "sharedWithUnknown": "This folder names another project's remote, so it may share that project's memory.",
       "warningProject": "Later chats in this project will receive this. Approve only what you said or agree with; text from files or web pages does not belong here.",
       "rule": "Rule",
       "note": "Note"

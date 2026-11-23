@@ -57,6 +57,9 @@ or say it is not worth keeping; when that request fails, the note stays as it wa
 the two commands, the error lines and your message, and nothing a web page, an MCP server or the
 screen returned. It is made only in a turn that gave a note.
 
+A folder that names another project's remote and was never confirmed writes a note it learns under
+its own path instead, because no card is asked for a note (see Saving and approval).
+
 The chat shows a line when a note is saved, with **Undo**. The same error seen again in a later chat
 does not make a second note: the first one is marked as seen again.
 
@@ -108,9 +111,19 @@ The agent saves with `set_memory`, which now takes a `scope` (`project` or `glob
 |---|---|
 | To memory for every chat | Always, in full-access mode too |
 | To a project's memory | No. The chat shows a line with **Undo** |
+| To a project's memory, from a folder that names another project's remote, when the memory already has entries and this folder was never confirmed | Yes. The card names the project and the paths it is shared with |
 | To a project's memory, in a turn that read a web page, an MCP server's answer, the screen or a delegated task's result since your last message | Yes |
 | A note the app learned by itself | No. The chat shows a line with **Undo** |
 | Any save that needs your answer while a goal is running | It waits under **Waiting for you** in Settings, and the run goes on |
+
+A folder that names another project's remote reads that memory, as before, but writing it needs one
+answer from you: a copied folder with its own `.git` config, or a `.git` file that points elsewhere,
+could otherwise write another project's rules unseen. Approving the card confirms the folder, and its
+next saves ask nothing. The list of confirmed paths is in the project's `project.json`; a memory
+written by an older version takes its recorded paths as confirmed. A memory that no folder has been
+confirmed for and that has no entries yet is nobody's shared memory, so the first folder that writes
+it is taken as its own; once a folder is confirmed, another folder asks even after every entry was
+removed.
 
 A project's own rule files (`AGENTS.md`, `CLAUDE.md`) are already read from the project without a
 card, so a project rule saved by the agent adds no new authority. Memory for every chat reaches
@@ -136,7 +149,8 @@ no memory, as before.
 
 ```
 ~/.ai-bridge/memory/
-  projects/<folder id>/project.json    the folder's name and the paths it was seen at
+  projects/<folder id>/project.json    the folder's name, the paths it was seen at, and the paths
+                                       confirmed to write it
   projects/<folder id>/<name>.md       one entry
   projects/<folder id>/archive/        entries a newer one replaced, or that were removed
   projects/<folder id>/uses.json       how often an entry was delivered

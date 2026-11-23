@@ -143,6 +143,26 @@ describe('the memory card', () => {
     expect(draw(card()).container.querySelector('[data-memory-where]')).toBeNull();
   });
 
+  it('says when the folder shares another project\'s memory, naming it and the first path', () => {
+    const { container } = draw(card({
+      scope: 'project', folders: ['acme-copy'], type: 'rule', entries: null, bytes: null,
+      sharedWith: { name: 'acme', paths: ['/work/acme', '/work/acme-copy'] },
+    }));
+    const shared = container.querySelector('[data-memory-shared]');
+    expect(shared).toHaveTextContent('This folder shares memory with \u2068acme\u2069 (\u2068/work/acme\u2069).');
+    expect(shared?.textContent).not.toContain('/work/acme-copy');
+
+    const own = draw(card({ scope: 'project', folders: ['acme'], type: 'rule', entries: null, bytes: null }));
+    expect(own.container.querySelector('[data-memory-shared]')).toBeNull();
+
+    const unknown = draw(card({
+      scope: 'project', folders: ['acme-copy'], type: 'rule', entries: null, bytes: null,
+      sharedWith: { name: null, paths: [] },
+    }));
+    expect(unknown.container.querySelector('[data-memory-shared]'))
+      .toHaveTextContent('This folder names another project\'s remote, so it may share that project\'s memory.');
+  });
+
   it('asks to remove an entry and shows the text going away', () => {
     const { container } = draw({ ...card(), toolName: 'delete_memory', input: { key: 'tone' },
       nativePreview: { tool: 'delete_memory', key: 'tone', text: null, before: 'Be verbose.', entries: 1, bytes: 10 } });

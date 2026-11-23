@@ -109,6 +109,11 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
   const memoryText = typeof proposal.text === 'string' ? proposal.text : '';
   const memoryBefore = typeof proposal.before === 'string' ? proposal.before : '';
   const memoryFolders = Array.isArray(proposal.folders) ? proposal.folders.map(String) : [];
+  const shared = proposal.sharedWith && typeof proposal.sharedWith === 'object'
+    ? proposal.sharedWith as { name?: unknown; paths?: unknown }
+    : null;
+  const sharedPaths = shared && Array.isArray(shared.paths) ? shared.paths.map(String) : [];
+  const sharedPath = sharedPaths[0] ?? '';
   const sandbox = windowsSandbox(proposal.sandbox);
   const cwd = typeof proposal.cwd === 'string' ? proposal.cwd : '';
   const where = escapeHiddenChars(displayWorkingDir(cwd, workingDirectory, homeDirectory) || cwd);
@@ -199,6 +204,15 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
           ? t('native.memory.whereProject', { projects: memoryFolders.map(name => `\u2068${escapeHiddenChars(name)}\u2069`).join(', ') })
           : t('native.memory.whereGlobal')}
         {(proposal.type === 'rule' || proposal.type === 'lesson') && ` \u00b7 ${t(proposal.type === 'rule' ? 'native.memory.rule' : 'native.memory.note')}`}
+      </p>}
+      {/* The write identity belongs to another project: say what this answer shares. */}
+      {shared && <p data-memory-shared className="text-state-warning-fg">
+        {sharedPath !== ''
+          ? t('native.memory.sharedWith', {
+            name: `\u2068${escapeHiddenChars(String(shared.name ?? ''))}\u2069`,
+            path: `\u2068${escapeHiddenChars(sharedPath)}\u2069`,
+          })
+          : t('native.memory.sharedWithUnknown')}
       </p>}
       {proposal.tool === 'set_memory'
         ? <pre data-memory-text className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded border border-border-subtle bg-surface-hover p-2"><VisibleText text={memoryText} /></pre>

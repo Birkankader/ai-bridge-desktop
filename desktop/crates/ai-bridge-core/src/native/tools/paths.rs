@@ -115,15 +115,17 @@ fn is_task_tree(data_dir: &Path, root: &Path) -> bool {
 
 /// The app's own files that hold a credential, a sign-in or the key that signs the user's grants,
 /// by the name before the first dot, so a `.bad` copy or a temporary file of a save counts too:
-/// provider keys and sign-ins, MCP sign-ins, web search keys, the grant key, the paired devices and
-/// the Claude accounts and launcher secret older releases left. See `is_app_secret_file`.
-const APP_SECRET_FILES: [&str; 8] = [
+/// provider keys and sign-ins, MCP sign-ins, web search keys, the grant key, the paired devices, the
+/// Jira and Bitbucket connections and the Claude accounts and launcher secret older releases left.
+/// See `is_app_secret_file`.
+const APP_SECRET_FILES: [&str; 9] = [
     "native-provider",
     "native-provider-oauth",
     "native-mcp-oauth",
     "native-web-search",
     "grant-key",
     "remote-access",
+    "atlassian",
     "accounts",
     "auth-secret",
 ];
@@ -153,12 +155,13 @@ pub(crate) fn is_app_secret_file(path: &Path) -> bool {
         let stem = name.split('.').next().unwrap_or("");
         return APP_SECRET_FILES.contains(&stem);
     }
-    // `accounts/<id>.json`: a saved Claude login of a plugin-era release.
+    // `accounts/<id>.json`: a saved Claude login of a plugin-era release. `browser-tabs/<code>`:
+    // the authentication keys of the browser extension's native messaging host.
     parent.is_some_and(|folder| {
-        folder
-            .file_name()
-            .is_some_and(|name| name.eq_ignore_ascii_case("accounts"))
-            && is_data_folder(folder.parent())
+        folder.file_name().is_some_and(|name| {
+            let name = name.to_string_lossy();
+            name.eq_ignore_ascii_case("accounts") || name.eq_ignore_ascii_case("browser-tabs")
+        }) && is_data_folder(folder.parent())
     })
 }
 
@@ -193,7 +196,8 @@ pub(super) fn roots(context: &ToolContext) -> Result<Vec<PathBuf>, String> {
 }
 
 /// Whether this file's name says it holds secrets: `read_file` asks before returning its bytes and
-/// `search_files` does not open it. A fixed list on the final name, compared without case because
+/// `search_files` does not open it. A fixed list on the final name, and for two tool logins also on
+/// the folder: `config.json` in `.docker`, `config` in `.kube`. Compared without case because
 /// Windows compares that way, and read from the resolved path so a short name cannot slip past.
 /// AI Bridge's own credential files count too (`is_app_secret_file`); `read_file` refuses those
 /// outright instead of asking.
@@ -208,10 +212,27 @@ pub(crate) fn is_secret_file(path: &Path) -> bool {
     if name == ".env" || name.starts_with(".env.") {
         return !name.ends_with(".example") && !name.ends_with(".sample");
     }
-    name.ends_with(".pem")
+    if name.ends_with(".pem")
         || name.ends_with(".key")
-        || matches!(name.as_str(), "id_rsa" | "id_ed25519" | ".npmrc" | ".netrc")
+        || name.ends_with(".pfx")
+        || name.ends_with(".p12")
+        || matches!(
+            name.as_str(),
+            "id_rsa" | "id_ed25519" | ".npmrc" | ".netrc" | ".git-credentials" | ".pypirc"
+        )
         || credentials_file(name.strip_prefix('.').unwrap_or(&name))
+    {
+        return true;
+    }
+    // A tool's own login: Docker's `config.json` and Kubernetes' `config` beside their folders.
+    let folder = path
+        .parent()
+        .and_then(Path::file_name)
+        .map(|folder| folder.to_string_lossy().to_ascii_lowercase());
+    matches!(
+        (name.as_str(), folder.as_deref()),
+        ("config.json", Some(".docker")) | ("config", Some(".kube"))
+    )
 }
 /// `credentials.json`, `credentials` and Claude Code's `.credentials.json` (the caller strips one
 /// leading dot), but not source code that only handles credentials.

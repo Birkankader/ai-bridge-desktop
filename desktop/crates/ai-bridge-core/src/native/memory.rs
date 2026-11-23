@@ -609,12 +609,25 @@ impl Memory {
     /// Keep a save that needs the user's answer for when they are there. `preview` is what the card
     /// would have shown.
     pub(crate) fn wait_for_user(&self, preview: &Value, session_id: &str) -> Result<Value, String> {
-        let folders: Vec<Value> = preview["folderIds"]
-            .as_array()
+        // The folder's path goes with its id when the preview has one: an approved save confirms the
+        // path that writes it. A record made before the paths existed keeps its ids and names.
+        let ids = preview["folderIds"].as_array();
+        let names = preview["folders"].as_array();
+        let paths = preview["folderPaths"].as_array();
+        let folders: Vec<Value> = ids
             .into_iter()
             .flatten()
-            .zip(preview["folders"].as_array().into_iter().flatten())
-            .map(|(id, name)| json!({"id":id,"name":name}))
+            .enumerate()
+            .map(|(at, id)| {
+                let pick = |list: Option<&[Value]>| {
+                    list.and_then(|list| list.get(at))
+                        .cloned()
+                        .unwrap_or(Value::Null)
+                };
+                let name = pick(names.map(Vec::as_slice));
+                let path = pick(paths.map(Vec::as_slice));
+                json!({"id":id,"name":name,"path":path})
+            })
             .collect();
         self.store.add_pending(json!({
             "tool": preview["tool"],
@@ -664,6 +677,15 @@ impl Memory {
                     self.store.save(id, draft, &store::Expected::Anything)?;
                 } else if self.store.find(id, &key).is_some() {
                     self.store.remove(id, &key, &store::Expected::Anything)?;
+                }
+                // The user approved this save or removal here, so the folder that writes memory is
+                // confirmed like one approved on a card.
+                if let Some(path) = folder["path"].as_str() {
+                    self.store.confirm_path(&folder::Folder {
+                        ids: vec![id.to_owned()],
+                        name: folder["name"].as_str().unwrap_or("").to_owned(),
+                        path: std::path::PathBuf::from(path),
+                    });
                 }
             }
             return Ok(());
@@ -855,10 +877,19 @@ const LOCAL_TOOLS: &[&str] = &[
 ];
 
 /// Whether the turn has read something from outside the project since the user's last message.
+/// Only a turn a person started opens the window: the `origin` member is absent, or is `headless`
+/// (the user's own console prompt). A goal's automatic continuation writes its own `turn_started`,
+/// and what was read in the turn before it stays outside the project.
 pub(crate) fn tainted(records: &[Value]) -> bool {
     let from = records
         .iter()
-        .rposition(|record| record["event"]["type"] == "turn_started")
+        .rposition(|record| {
+            let event = &record["event"];
+            event["type"] == "turn_started"
+                && event
+                    .get("origin")
+                    .is_none_or(|origin| origin.as_str() == Some("headless"))
+        })
         .unwrap_or(0);
     records[from..].iter().any(|record| {
         let event = &record["event"];
@@ -900,6 +931,8 @@ pub(crate) struct PreparedMemory {
     before: Option<String>,
     session_id: String,
     target: Target,
+    /// What a project card says when a folder's write identity belongs to another project.
+    shared: Option<Value>,
 }
 
 /// Check one `set_memory` or `delete_memory` call. Memory off or unreadable is an error the model
@@ -972,6 +1005,7 @@ pub(crate) fn prepare(
                 entries: after.len(),
                 bytes: bytes_of(&after),
             },
+            shared: None,
         });
     }
     let key = store::check_key(&key)?;
@@ -979,6 +1013,12 @@ pub(crate) fn prepare(
     let key = in_project
         .first()
         .map_or(key, |(_, entry)| entry.key.clone());
+    // A folder whose write identity belongs to another project says so on its card, so the user
+    // knows what this answer shares.
+    let shared = scope
+        .folders
+        .iter()
+        .find_map(|folder| memory.store.shared_with(folder));
     let writes = match op {
         Op::Set => scope
             .folders
@@ -1018,6 +1058,7 @@ pub(crate) fn prepare(
                 .map_or(kind, |(_, entry)| entry.kind),
             writes,
         },
+        shared,
     })
 }
 
@@ -1051,8 +1092,15 @@ impl PreparedMemory {
                     .iter()
                     .map(folder::Folder::write_id)
                     .collect::<Vec<_>>());
+                summary["folderPaths"] = json!(folders
+                    .iter()
+                    .map(|folder| folder.path.to_string_lossy())
+                    .collect::<Vec<_>>());
                 summary["entries"] = Value::Null;
                 summary["bytes"] = Value::Null;
+                if let Some(shared) = &self.shared {
+                    summary["sharedWith"] = shared.clone();
+                }
             }
         }
         summary
@@ -1115,6 +1163,8 @@ impl PreparedMemory {
                 }
                 for folder in &folders {
                     memory.store.note_folder(folder);
+                    // The user's answer to the card confirms this folder for later writes too.
+                    memory.store.confirm_path(folder);
                 }
                 Ok(
                     json!({"status":"saved","key":self.key,"scope":"project","type":kind.name(),"folders":names,"saved":saved}),
@@ -1123,6 +1173,9 @@ impl PreparedMemory {
             (Op::Delete, _) => {
                 for (id, expected) in &writes {
                     memory.store.remove(id, &self.key, expected)?;
+                }
+                for folder in &folders {
+                    memory.store.confirm_path(folder);
                 }
                 Ok(json!({"status":"removed","key":self.key,"scope":"project","folders":names}))
             }
@@ -1177,13 +1230,34 @@ impl super::NativeRuntime {
                 .map(|entry| entry.summary)
                 .take(5)
                 .collect();
-            match self
-                .memory
-                .store
-                .save(folder.write_id(), draft, &store::Expected::Absent)
-            {
+            // A folder that names another project's remote writes its own notes under its own path
+            // until the user has confirmed that it shares that memory: no card is asked here, so it
+            // may not write another project's memory unseen.
+            let confirmed = self.memory.store.is_confirmed(folder);
+            let id = if confirmed {
+                folder.write_id().to_owned()
+            } else {
+                folder
+                    .ids
+                    .last()
+                    .cloned()
+                    .unwrap_or_else(|| folder.write_id().to_owned())
+            };
+            match self.memory.store.save(&id, draft, &store::Expected::Absent) {
                 Ok(entry) => {
-                    self.memory.store.note_folder(folder);
+                    if confirmed {
+                        self.memory.store.note_folder(folder);
+                        // The first folder that writes an identity nobody holds takes it as its own.
+                        self.memory.store.confirm_path(folder);
+                    } else {
+                        // Recorded under the identity the note went to, never under the remote one
+                        // this path has not been confirmed for.
+                        self.memory.store.note_folder(&folder::Folder {
+                            ids: vec![id.clone()],
+                            name: folder.name.clone(),
+                            path: folder.path.clone(),
+                        });
+                    }
                     saved.push(json!({
                         "folder": entry.folder,
                         "folderName": folder.name,
@@ -1609,5 +1683,155 @@ mod tests {
             .map(|definition| definition["function"]["name"].as_str().unwrap().to_owned())
             .collect::<Vec<_>>();
         assert_eq!(names, ["set_memory", "delete_memory"]);
+    }
+
+    /// What a turn read from outside the project keeps the window open until a message a person sent:
+    /// a goal's own continuation writes another `turn_started`, and it must not close the window.
+    #[test]
+    fn a_goal_turn_does_not_reset_the_taint_window() {
+        let sent = || json!({"event":{"type":"turn_started","messageId":"u1","content":"do it"}});
+        let read = || json!({"event":{"type":"tool_result","name":"web_fetch","content":"a page"}});
+        let goal = || json!({"event":{"type":"turn_started","origin":"goal","content":"go on"}});
+        // The page was read before the goal's continuation: still outside the project.
+        assert!(tainted(&[sent(), read(), goal()]));
+        // A person's message after the goal starts a new window with nothing read in it.
+        assert!(!tainted(&[goal(), read(), sent()]));
+        // A console prompt is the user's own too and starts the window.
+        assert!(tainted(&[
+            json!({"event":{"type":"turn_started","origin":"headless","content":"do it"}}),
+            read()
+        ]));
+        // A run that read only the project is not tainted.
+        assert!(!tainted(&[
+            sent(),
+            json!({"event":{"type":"tool_result","name":"read_file","content":"a file"}}),
+            json!({"event":{"type":"tool_result","name":"git_status","content":"clean"}}),
+        ]));
+    }
+
+    fn repo(dir: &Path, address: &str) {
+        std::fs::create_dir_all(dir.join(".git")).unwrap();
+        std::fs::write(
+            dir.join(".git").join("config"),
+            format!("[remote \"origin\"]\n\turl = {address}\n"),
+        )
+        .unwrap();
+    }
+
+    fn rule_draft(key: &str) -> store::Draft {
+        store::Draft {
+            key: key.into(),
+            kind: store::Kind::Rule,
+            summary: "Be brief.".into(),
+            body: String::new(),
+            trigger: None,
+            command: None,
+            paths: vec![],
+            source: "user".into(),
+            session_id: None,
+        }
+    }
+
+    /// A folder that names another project's remote reads that project's memory, but writing it asks
+    /// once: the card says what is shared, and the user's answer confirms the folder.
+    #[test]
+    fn a_folder_that_shares_another_projects_remote_asks_once() {
+        let home = tempfile::tempdir().unwrap();
+        let data = crate::Paths::new(home.path()).data_dir();
+        let (a, b) = (
+            home.path().join("a/acme"),
+            home.path().join("b/acme-copy"),
+        );
+        repo(&a, "https://git.example.com/scm/team/acme.git");
+        repo(&b, "git@git.example.com:team/acme.git");
+        let (a_folder, b_folder) = (folder::of(&a), folder::of(&b));
+        assert_eq!(a_folder.write_id(), b_folder.write_id());
+        let memory = Memory::at(&data);
+        // A fresh identity is nobody's shared memory: the first folder that writes needs no card.
+        assert!(memory.store.shared_with(&b_folder).is_none());
+
+        let save = |session: &str, root: &Path| {
+            prepare(
+                &data,
+                "set_memory",
+                &json!({"key":"tone","text":"Be brief.","scope":"project"}),
+                session,
+                &[root.to_path_buf()],
+            )
+            .unwrap()
+        };
+        let first = save("s1", &a);
+        assert!(first.summary()["sharedWith"].is_null());
+        first.execute(&data).unwrap();
+        assert!(memory.store.is_confirmed(&a_folder));
+
+        // B names the same remote but is another folder: its save says what it would share.
+        let second = save("s2", &b);
+        let preview = second.summary();
+        assert_eq!(preview["sharedWith"]["name"], "acme");
+        assert!(preview["sharedWith"]["paths"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|path| path.as_str().unwrap().contains("acme")));
+        assert!(!memory.store.is_confirmed(&b_folder));
+        // The answer to the card confirms B, and the next save asks nothing.
+        second.execute(&data).unwrap();
+        assert!(memory.store.is_confirmed(&b_folder));
+        assert!(save("s3", &b).summary()["sharedWith"].is_null());
+    }
+
+    /// A record written before the confirmed list existed keeps writing: the paths it already holds
+    /// are the confirmed ones, and a folder it does not hold is not.
+    #[test]
+    fn a_record_without_the_confirmed_list_takes_over_its_paths() {
+        let home = tempfile::tempdir().unwrap();
+        let data = crate::Paths::new(home.path()).data_dir();
+        let (a, b) = (home.path().join("a/acme"), home.path().join("b/copy"));
+        repo(&a, "https://git.example.com/scm/team/acme.git");
+        repo(&b, "https://git.example.com/scm/team/acme.git");
+        let memory = Memory::at(&data);
+        let (a_folder, b_folder) = (folder::of(&a), folder::of(&b));
+        memory
+            .store
+            .save(
+                a_folder.write_id(),
+                rule_draft("tone"),
+                &store::Expected::Absent,
+            )
+            .unwrap();
+        let dir = data.join("memory/projects").join(a_folder.write_id());
+        std::fs::write(
+            dir.join("project.json"),
+            json!({
+                "schemaVersion": 1,
+                "name": "acme",
+                "paths": [a.to_string_lossy()],
+            })
+            .to_string(),
+        )
+        .unwrap();
+        assert!(memory.store.is_confirmed(&a_folder));
+        assert!(!memory.store.is_confirmed(&b_folder));
+    }
+
+    /// Once a path is confirmed, an identity whose entries were all removed is still that path's:
+    /// another folder that names the remote asks, and the card names whose memory it is.
+    #[test]
+    fn an_emptied_identity_still_asks_another_folder() {
+        let home = tempfile::tempdir().unwrap();
+        let data = crate::Paths::new(home.path()).data_dir();
+        let (a, b) = (home.path().join("a/acme"), home.path().join("b/copy"));
+        repo(&a, "https://git.example.com/scm/team/acme.git");
+        repo(&b, "https://git.example.com/scm/team/acme.git");
+        let memory = Memory::at(&data);
+        let (a_folder, b_folder) = (folder::of(&a), folder::of(&b));
+        memory.store.confirm_path(&a_folder);
+        assert!(memory.store.load(a_folder.write_id()).0.is_empty());
+        assert!(memory.store.is_confirmed(&a_folder));
+        assert!(!memory.store.is_confirmed(&b_folder));
+        let shared = memory.store.shared_with(&b_folder).unwrap();
+        assert_eq!(shared["name"], json!(a_folder.name));
+        assert_eq!(shared["paths"].as_array().unwrap().len(), 1);
     }
 }

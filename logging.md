@@ -93,6 +93,8 @@ The timestamp is the page's own, the level is the console's (`LOG`, `INFO`, `WAR
 {ISO timestamp}  INFO {module path}: AI Bridge Desktop starting version=… dir=…
 ```
 
+A page message is redacted before it is written: a PEM private key block, `Bearer`/`Basic` credentials, the value of a key such as `apiKey`, `password`, `token` or `authorization`, and well-known token shapes (`sk-…`, `ghp_…`, `github_pat_…`, `xoxb-…`, `AKIA…`, `AIza…`, a JWT) become `[redacted]`. Redaction runs before the 32,768-character cut, so a token cannot survive as a fragment at the boundary. Ordinary text, paths and numbers are written as they came.
+
 ## Levels
 
 - **The Rust side** logs at `info` by default. Set the environment variable `AI_BRIDGE_LOG` before the app starts to change it: `AI_BRIDGE_LOG=debug`, or per module `AI_BRIDGE_LOG=ai_bridge_core=trace,info` (the syntax of `tracing`'s `EnvFilter`). A value that cannot be read falls back to `info`.

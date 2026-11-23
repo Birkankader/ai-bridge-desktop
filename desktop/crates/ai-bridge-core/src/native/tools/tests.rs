@@ -582,6 +582,74 @@ async fn edit_errors_say_which_match_failed_and_ask_for_no_approval() {
     assert!(same.contains("same text"), "{same}");
 }
 
+/// A file `paths::is_secret_file` marks as secret needs a read card for its bytes, so a failed edit
+/// may not say whether the guess is in the file, how often or where. Both tools give one answer.
+#[tokio::test]
+async fn a_secret_files_failed_edit_says_nothing_about_its_text() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    std::fs::write(root.path().join(".env"), "TOKEN=abc\n").unwrap();
+    std::fs::write(root.path().join(".env.local"), "A=1\nB=1\n").unwrap();
+    std::fs::write(root.path().join("file.txt"), "A=1\nB=1\n").unwrap();
+    let executor = ToolExecutor::new();
+    let fixed = "old_string does not match exactly one place in this file; no edit was prepared. Read the file again before preparing a new edit.";
+
+    // `new_string` is already in the file, which the old error said back.
+    let applied = edit_error(
+        executor
+            .prepare(
+                &ctx,
+                "edit_file",
+                &json!({"path":".env","old_string":"TOKEN=zzz","new_string":"TOKEN=a"}),
+            )
+            .await,
+    );
+    assert_eq!(applied, fixed);
+    assert!(!applied.contains("already in the file"), "{applied}");
+
+    let several = edit_error(
+        executor
+            .prepare(
+                &ctx,
+                "edit_file",
+                &json!({"path":".env.local","old_string":"=1","new_string":"=2"}),
+            )
+            .await,
+    );
+    assert_eq!(several, fixed);
+    assert!(!several.contains("times"), "{several}");
+    assert!(!several.contains("lines"), "{several}");
+
+    // The same through `apply_patch`, whose second edit of a file goes through the same check.
+    let patch = executor
+        .prepare(
+            &ctx,
+            "apply_patch",
+            &json!({"edits":[{"path":".env.local","old_string":"=1","new_string":"=2"}]}),
+        )
+        .await;
+    let error = match patch {
+        Err(error) => error,
+        Ok(_) => panic!("a failed patch must not prepare anything to approve"),
+    };
+    assert!(error.contains(fixed), "{error}");
+    assert!(!error.contains("times"), "{error}");
+
+    // A file that is not a secret keeps the count and the line numbers.
+    let ordinary = edit_error(
+        executor
+            .prepare(
+                &ctx,
+                "edit_file",
+                &json!({"path":"file.txt","old_string":"=1","new_string":"=2"}),
+            )
+            .await,
+    );
+    assert!(ordinary.contains("matches 2 times"), "{ordinary}");
+    assert!(ordinary.contains("lines 1, 2"), "{ordinary}");
+}
+
 #[tokio::test]
 async fn replace_all_replaces_every_match_after_the_same_approval() {
     let root = tempfile::tempdir().unwrap();
@@ -1591,6 +1659,10 @@ fn secret_file_names_follow_the_fixed_list() {
         "id_ed25519",
         ".npmrc",
         ".netrc",
+        ".git-credentials",
+        ".pypirc",
+        "client.pfx",
+        "bundle.P12",
         "credentials",
         "credentials.json",
         "credentials.yaml",
@@ -1604,6 +1676,9 @@ fn secret_file_names_follow_the_fixed_list() {
             "{name}"
         );
     }
+    // A tool's own login is told by its folder.
+    assert!(paths::is_secret_file(Path::new("home/.docker/config.json")));
+    assert!(paths::is_secret_file(Path::new("home/.kube/config")));
     for name in [
         ".env.example",
         ".env.sample",
@@ -1616,8 +1691,36 @@ fn secret_file_names_follow_the_fixed_list() {
         "id_rsa.pub",
         "my_credentials.txt",
         ".credentials.rs",
+        // Only the folder makes these two a secret.
+        "config.json",
+        "config",
+        "project/config.json",
+        "project/config",
     ] {
         assert!(!paths::is_secret_file(Path::new(name)), "{name}");
+    }
+}
+
+/// The app's data folder holds two more credential files: the Jira and Bitbucket connections, and
+/// the browser extension's per-tab keys. Saves beside them that only share a word are ordinary.
+#[test]
+fn the_apps_atlassian_and_browser_tab_files_are_secrets() {
+    for name in [
+        "home/.ai-bridge/atlassian.json",
+        "home/.ai-bridge/atlassian.json.bad",
+        "home/.claude-code-for-acme/Atlassian.json",
+        "home/.ai-bridge/browser-tabs/abc123",
+    ] {
+        assert!(paths::is_app_secret_file(Path::new(name)), "{name}");
+    }
+    for name in [
+        "home/.ai-bridge/atlassian-work.json",
+        "home/.ai-bridge/atlassian-reviews.json",
+        "home/.ai-bridge/settings.js",
+        // The folder is only special inside the app's data folder.
+        "project/browser-tabs/abc123",
+    ] {
+        assert!(!paths::is_app_secret_file(Path::new(name)), "{name}");
     }
 }
 
@@ -1663,7 +1766,10 @@ async fn a_secret_file_is_read_only_after_its_approval_even_in_plan_mode() {
             )
             .await,
     );
-    assert!(error.contains("not found"), "{error}");
+    assert!(
+        error.contains("does not match exactly one place"),
+        "{error}"
+    );
     assert!(!error.contains("abc"), "{error}");
 }
 

@@ -6,8 +6,8 @@
 //! them:
 //!
 //! * `LIST_PROJECT_FILES` always answers `ACK { files }` (an empty list when anything fails);
-//! * `OPEN_FILE` always answers `ACK { ok }` (`ok: false` with `reason` `not-found` or
-//!   `open-failed`);
+//! * `OPEN_FILE` always answers `ACK { ok }` (`ok: false` with `reason` `not-found`,
+//!   `network-path` or `open-failed`);
 //! * `GET_AVAILABLE_EDITORS` / `GET_AVAILABLE_TERMINALS` answer `ACK { editors }` / `ACK { terminals }`;
 //! * `LIST_SYSTEM_SOUNDS` / `PLAY_SYSTEM_SOUND` answer `ACK { status: 'ok' }` or
 //!   `ACK { status: 'error', error }`, and never leak the sound's file path.
@@ -320,6 +320,13 @@ pub(super) async fn open_file(ctx: Ctx, request: Envelope) -> HandlerResult {
     let working_dir = request.payload_str("workingDir");
 
     if let Some(file_path) = request.payload_non_empty_str("filePath") {
+        // A path the model chose can name a network share or a device, and touching one may contact
+        // another machine. It does not reach the file system at all, and the log line names it not.
+        if crate::files::is_network_or_device_path(file_path) {
+            tracing::error!("Open file: a network or device path was refused");
+            ack_open_file(&ctx, &request, false, Some("network-path"));
+            return Ok(());
+        }
         // Fail fast with feedback when the target does not exist: a clicked reference to a path
         // that is not on disk (a made-up `src/app.ts:1`) otherwise opens nothing, silently.
         if tokio::fs::metadata(file_path).await.is_err() {
@@ -910,6 +917,27 @@ mod tests {
             payload,
             json!({ "requestId": "r", "ok": false, "reason": "not-found" })
         );
+        assert!(rig.host.calls().is_empty());
+    }
+
+    /// A path the model chose may name a share or a device, and asking whether it exists would
+    /// already contact another machine. Nothing is looked up and nothing is opened.
+    #[tokio::test]
+    async fn open_file_refuses_a_network_or_device_path_before_it_touches_the_disk() {
+        let rig = TestRig::new();
+        for file in [
+            r"\\host\share\a.md",
+            "//host/share/a.md",
+            r"\\?\UNC\host\share\a",
+            r"\\.\pipe\a",
+        ] {
+            let payload = ask(&rig, "OPEN_FILE", json!({ "filePath": file })).await;
+            assert_eq!(
+                payload,
+                json!({ "requestId": "r", "ok": false, "reason": "network-path" }),
+                "{file}"
+            );
+        }
         assert!(rig.host.calls().is_empty());
     }
 

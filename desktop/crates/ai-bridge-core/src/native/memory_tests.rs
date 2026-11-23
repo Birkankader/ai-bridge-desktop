@@ -701,6 +701,80 @@ async fn a_project_save_asks_once_the_turn_has_read_something_from_outside() {
     assert!(of_kind(&rig, "memory_saved").is_empty());
 }
 
+/// A folder that names another project's remote asks once before writing that project's memory, and
+/// the answer confirms it so the next save asks nothing.
+#[tokio::test]
+async fn a_project_save_from_a_folder_that_shares_another_projects_remote_asks_once() {
+    use crate::native::memory::{folder, store};
+
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("memory-shared-copy");
+    let dir = std::path::Path::new(&cwd);
+    std::fs::create_dir_all(dir.join(".git")).unwrap();
+    std::fs::write(
+        dir.join(".git/config"),
+        "[remote \"origin\"]\n\turl = https://git.example.com/scm/team/acme.git\n",
+    )
+    .unwrap();
+    let shared = folder::of(dir);
+    // The identity already holds an entry, confirmed for another clone only.
+    let draft = store::Draft {
+        key: "old".into(),
+        kind: store::Kind::Rule,
+        summary: "An entry from the other clone.".into(),
+        body: String::new(),
+        trigger: None,
+        command: None,
+        paths: vec![],
+        source: "user".into(),
+        session_id: None,
+    };
+    rig.services
+        .native
+        .memory
+        .store
+        .save(shared.write_id(), draft, &store::Expected::Absent)
+        .unwrap();
+    rig.services
+        .native
+        .memory
+        .store
+        .confirm_path(&folder::Folder {
+            ids: shared.ids.clone(),
+            name: "acme".into(),
+            path: std::path::PathBuf::from("/elsewhere/acme"),
+        });
+    assert!(!rig.services.native.memory.store.is_confirmed(&shared));
+
+    let gateway = Gateway::new(vec![
+        project_call("save", "tests", "Run the tests through build.sh."),
+        Reply::final_text("saved"),
+        project_call("again", "style", "Spaces."),
+        Reply::final_text("saved again"),
+    ])
+    .await;
+    configure(&rig, &gateway, "shared", &cwd);
+    let session = "shared";
+    let native = rig.services.native.clone();
+    let request = bypass_turn(session, &cwd, "remember this");
+    let running = tokio::spawn(async move { native.execute(request, "memory").await });
+    let card = wait_for(&rig, "save").await;
+    assert_eq!(card["event"]["preview"]["scope"], "project");
+    assert_eq!(card["event"]["preview"]["sharedWith"]["name"], "acme");
+    assert_eq!(card["event"]["preview"]["askReason"], "memoryShared");
+    answer(&rig.services.native, &card, true).unwrap();
+    running.await.unwrap().unwrap();
+    assert!(rig.services.native.memory.store.is_confirmed(&shared));
+
+    // The next save from the same folder asks nothing.
+    rig.services
+        .native
+        .execute(bypass_turn(session, &cwd, "and this"), "memory")
+        .await
+        .unwrap();
+    assert_eq!(of_kind(&rig, "permission_requested").len(), 1);
+}
+
 /// The app learns a note from a command that failed and the one that then worked, with no request
 /// of its own, and the next chat is reminded of it when the same command fails there.
 #[tokio::test]
@@ -768,6 +842,64 @@ async fn a_failed_command_that_was_fixed_becomes_a_note_and_comes_back_when_it_f
             .len(),
         1
     );
+}
+
+/// A folder that names another project's remote learns its notes under its own path until the user
+/// has confirmed that it shares that memory: no card is asked for a learned note.
+#[tokio::test]
+async fn a_note_from_an_unconfirmed_copy_stays_under_its_own_path() {
+    use crate::native::memory::{folder, store};
+
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("memory-copy");
+    let dir = std::path::Path::new(&cwd);
+    std::fs::create_dir_all(dir.join(".git")).unwrap();
+    std::fs::write(
+        dir.join(".git/config"),
+        "[remote \"origin\"]\n\turl = https://git.example.com/scm/team/acme.git\n",
+    )
+    .unwrap();
+    let shared = folder::of(dir);
+    assert_eq!(shared.ids.len(), 2, "{}", shared.ids[0]);
+    let memory = &rig.services.native.memory;
+    // The identity already holds an entry, confirmed for another clone only.
+    let draft = store::Draft {
+        key: "old".into(),
+        kind: store::Kind::Rule,
+        summary: "An entry from the other clone.".into(),
+        body: String::new(),
+        trigger: None,
+        command: None,
+        paths: vec![],
+        source: "user".into(),
+        session_id: None,
+    };
+    memory
+        .store
+        .save(shared.write_id(), draft, &store::Expected::Absent)
+        .unwrap();
+    memory.store.confirm_path(&folder::Folder {
+        ids: shared.ids.clone(),
+        name: "acme".into(),
+        path: std::path::PathBuf::from("/elsewhere/acme"),
+    });
+    assert!(!memory.store.is_confirmed(&shared));
+
+    let (failing, working) = failing_and_working();
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("fail", "run_command", json!({"command":failing}))]),
+        Reply::tools(vec![("work", "run_command", json!({"command":working}))]),
+        Reply::final_text("it works now"),
+    ])
+    .await;
+    configure(&rig, &gateway, "copy", &cwd);
+    rig.services
+        .native
+        .execute(bypass_turn("copy", &cwd, "build it"), "memory")
+        .await
+        .unwrap();
+    let saved = &of_kind(&rig, "memory_saved")[0]["event"]["entries"][0];
+    assert_eq!(saved["folder"], shared.ids[1], "{saved}");
 }
 
 #[tokio::test]

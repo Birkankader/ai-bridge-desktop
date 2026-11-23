@@ -2,7 +2,8 @@
 //!
 //! ```text
 //! ~/.ai-bridge/memory/
-//!   projects/<folder id>/project.json   the name and the paths this identity was seen at
+//!   projects/<folder id>/project.json   the name, the paths it was seen at and the paths confirmed
+//!                                       to write it
 //!   projects/<folder id>/<key>.md       one entry
 //!   projects/<folder id>/archive/       entries a newer one replaced or the user removed
 //!   projects/<folder id>/uses.json      how often an entry was delivered (lossy)
@@ -193,6 +194,30 @@ fn parse_paths(value: &str) -> Vec<String> {
         .collect::<Vec<_>>()
 }
 
+/// The paths confirmed for an identity. A record written before `confirmedPaths` existed takes the
+/// `paths` it already holds, which is how an install from before the list keeps writing its own
+/// memory; a list that is not a list confirms nothing.
+fn confirmed_paths(document: &Value) -> Vec<String> {
+    let listed = match document.get("confirmedPaths") {
+        Some(listed) => listed,
+        None => &document["paths"],
+    };
+    listed
+        .as_array()
+        .map(|paths| {
+            paths
+                .iter()
+                .filter_map(|path| path.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Two spellings of one folder.
+fn same_path(known: &str, path: &Path) -> bool {
+    super::folder::normalized(Path::new(known)) == super::folder::normalized(path)
+}
+
 /// An entry from its file's text. A file without frontmatter is a rule whose first line is the rule,
 /// so a note the user wrote by hand works.
 fn parse(folder: &str, key: &str, text: &str) -> Result<Entry, String> {
@@ -379,6 +404,85 @@ impl Store {
         self.dir.join(PROJECTS).join(id)
     }
 
+    /// The identity's own record: the name and the paths it was seen at. A missing or unreadable file
+    /// is `None`, which confirms nothing.
+    fn project_document(&self, id: &str) -> Option<Value> {
+        if check_folder_id(id).is_err() {
+            return None;
+        }
+        std::fs::read(self.folder_dir(id).join(PROJECT_FILE))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .filter(Value::is_object)
+    }
+
+    /// Whether this folder's own path may write the memory of the identity it writes without a card.
+    /// A folder that names another project's remote, or a copy of one, has to be confirmed once by the
+    /// user. An identity that no path has been confirmed for and that holds no entries is nobody's
+    /// shared memory yet: the first folder that writes it is taken as its own. Once a path is
+    /// confirmed, another path asks even after every entry was removed.
+    pub fn is_confirmed(&self, folder: &Folder) -> bool {
+        let confirmed = self
+            .project_document(folder.write_id())
+            .map(|document| confirmed_paths(&document))
+            .unwrap_or_default();
+        if confirmed.is_empty() {
+            return self.load(folder.write_id()).0.is_empty();
+        }
+        confirmed.iter().any(|known| same_path(known, &folder.path))
+    }
+
+    /// Confirm this folder's path for the identity it writes, so its later saves and removals need no
+    /// card. A record without a name takes the folder's, and the path joins the paths it was seen at;
+    /// the rest of the record stays as it is.
+    pub fn confirm_path(&self, folder: &Folder) {
+        let id = folder.write_id();
+        if check_folder_id(id).is_err() {
+            return;
+        }
+        let mut document = self
+            .project_document(id)
+            .unwrap_or_else(|| json!({"schemaVersion":1}));
+        let mut confirmed = confirmed_paths(&document);
+        let known = confirmed.iter().any(|known| same_path(known, &folder.path));
+        if !known {
+            confirmed.push(folder.path.to_string_lossy().into_owned());
+        }
+        document["confirmedPaths"] = json!(confirmed);
+        if !document["name"].is_string() && !folder.name.is_empty() {
+            document["name"] = json!(folder.name);
+        }
+        let mut paths: Vec<Value> = document["paths"].as_array().cloned().unwrap_or_default();
+        let seen = paths
+            .iter()
+            .filter_map(Value::as_str)
+            .any(|known| same_path(known, &folder.path));
+        if !seen {
+            paths.push(json!(folder.path.to_string_lossy()));
+        }
+        document["paths"] = json!(paths);
+        let file = self.folder_dir(id).join(PROJECT_FILE);
+        if let Ok(bytes) = serde_json::to_vec_pretty(&document) {
+            let _ = write_private(&file, &bytes);
+        }
+    }
+
+    /// What a project-memory card must say when this folder's write identity belongs to another
+    /// project: its recorded name and the paths confirmed for it, either of which may be unknown when
+    /// its record cannot be read. `None` when this folder's path is confirmed, or the identity is
+    /// nobody else's.
+    pub fn shared_with(&self, folder: &Folder) -> Option<Value> {
+        if folder.ids.len() < 2 || self.is_confirmed(folder) {
+            return None;
+        }
+        let document = self.project_document(folder.write_id());
+        let name = document
+            .as_ref()
+            .map_or(Value::Null, |document| document["name"].clone());
+        let paths = document.as_ref().map(confirmed_paths).unwrap_or_default();
+        Some(json!({"name": name, "paths": paths}))
+    }
+
     /// The entries of one folder identity and the files that gave none. A folder that does not exist
     /// is empty.
     pub fn load(&self, id: &str) -> (Arc<Vec<Entry>>, Arc<Vec<Problem>>) {
@@ -465,13 +569,12 @@ impl Store {
     }
 
     /// Keep the name and the paths a folder identity was seen at, for Settings. Best effort: memory
-    /// works without it.
+    /// works without it. Nothing is confirmed here: a path that writes another project's memory is
+    /// confirmed by the user's answer to its card.
     pub fn note_folder(&self, folder: &Folder) {
         let file = self.folder_dir(folder.write_id()).join(PROJECT_FILE);
-        let mut document = std::fs::read(&file)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-            .filter(Value::is_object)
+        let mut document = self
+            .project_document(folder.write_id())
             .unwrap_or_else(|| json!({"schemaVersion":1}));
         let path = folder.path.to_string_lossy().into_owned();
         let mut paths: Vec<String> = document["paths"]
@@ -483,10 +586,18 @@ impl Store {
                     .collect()
             })
             .unwrap_or_default();
-        let known = paths.iter().any(|known| {
-            super::folder::normalized(Path::new(known)) == super::folder::normalized(&folder.path)
-        });
-        if known && document["name"] == json!(folder.name) && document["ids"] == json!(folder.ids) {
+        let known = paths.iter().any(|known| same_path(known, &folder.path));
+        // A record written before the list existed takes over the paths it already holds: those are
+        // the ones its user has been writing.
+        let had_list = document.get("confirmedPaths").is_some();
+        if !had_list {
+            document["confirmedPaths"] = json!(paths);
+        }
+        if had_list
+            && known
+            && document["name"] == json!(folder.name)
+            && document["ids"] == json!(folder.ids)
+        {
             return;
         }
         if !known {

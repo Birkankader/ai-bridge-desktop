@@ -8,10 +8,11 @@
 //!
 //! `REVEAL_PATH` is the one that needs a rule of its own. Showing a file in
 //! Explorer is harmless, but the path comes from the page, so it is checked
-//! here: a relative path is joined to the project the request names and must
-//! land inside it, and an absolute path is allowed as it is (it is a path the
-//! transcript already shows). No shell is involved either way: the host passes
-//! the path as one argument ([`crate::apps::open::reveal_launch`]).
+//! here: a network share or a device is refused, a relative path is joined to
+//! the project the request names and must land inside it, and an absolute path
+//! is allowed as it is (it is a path the transcript already shows). No shell is
+//! involved either way: the host passes the path as one argument
+//! ([`crate::apps::open::reveal_launch`]).
 
 use super::fields;
 use super::host_actions::{finish, finish_quietly};
@@ -153,6 +154,10 @@ pub fn reveal_target(path: &str, working_dir: Option<&str>) -> Result<String, St
     let path = path.trim();
     if path.is_empty() {
         return Err("path is required".to_owned());
+    }
+    // A share or a device can reach another machine, so it is not shown at all.
+    if crate::files::is_network_or_device_path(path) {
+        return Err("the path cannot be shown".to_owned());
     }
     if path.chars().any(char::is_control) {
         return Err("the path cannot be shown".to_owned());
@@ -380,5 +385,13 @@ mod tests {
         assert!(reveal_target("a.txt", None).is_err());
         assert!(reveal_target(" ", Some("/work/app")).is_err());
         assert!(reveal_target("a\u{0}b", Some("/work/app")).is_err());
+        // A share or a device reaches another machine, so it is never shown.
+        for path in [r"\\host\share\a.md", "//host/share/a.md", r"\\.\pipe\a"] {
+            assert_eq!(
+                reveal_target(path, Some("/work/app")).unwrap_err(),
+                "the path cannot be shown",
+                "{path}"
+            );
+        }
     }
 }

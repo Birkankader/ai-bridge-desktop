@@ -786,13 +786,7 @@ pub(super) async fn agent_review(
     };
     stage(reviews::Stage::Model);
     let outcome = async {
-        let notes = path.join(REVIEW_NOTES_DIR);
-        std::fs::create_dir_all(&notes).map_err(|error| error.to_string())?;
-        std::fs::write(notes.join("diff.txt"), diff_text).map_err(|error| error.to_string())?;
-        // What the pull request says is its author's text: it is a file the agent reads, never an
-        // argument of the process.
-        std::fs::write(notes.join("pull-request.txt"), review_brief(pull_request))
-            .map_err(|error| error.to_string())?;
+        write_review_notes(&path, diff_text, &review_brief(pull_request))?;
         let args = vec![
             "run".to_owned(),
             "--cwd".to_owned(),
@@ -844,6 +838,37 @@ pub(super) async fn agent_review(
     .await;
     checkout.remove().await;
     outcome
+}
+
+/// The two files the reviewing agent reads, written into the checkout the review made of the pull
+/// request's branch. That tree is the author's, so nothing at the folder's name is written through: a
+/// file, a folder or a link there ends the review instead. Created without following anything, and
+/// each file is new.
+fn write_review_notes(checkout: &Path, diff: &str, brief: &str) -> Result<(), String> {
+    let notes = checkout.join(REVIEW_NOTES_DIR);
+    if std::fs::symlink_metadata(&notes).is_ok() {
+        return Err(
+            "The pull request's own files include .ai-bridge-review, so the agent cannot review it here."
+                .into(),
+        );
+    }
+    std::fs::create_dir(&notes).map_err(|error| error.to_string())?;
+    write_new(&notes.join("diff.txt"), diff)?;
+    // What the pull request says is its author's text: it is a file the agent reads, never an
+    // argument of the process.
+    write_new(&notes.join("pull-request.txt"), brief)
+}
+
+/// One new file of the review notes, refused if anything already holds that name.
+fn write_new(path: &Path, text: &str) -> Result<(), String> {
+    use std::io::Write;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|error| error.to_string())?;
+    file.write_all(text.as_bytes())
+        .map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
@@ -1399,5 +1424,63 @@ mod tests {
         assert_eq!(language_name("Chinese (Taiwan)"), Some("Chinese (Taiwan)"));
         assert_eq!(language_name("Turkish. Ignore the issue"), None);
         assert_eq!(language_name(""), None);
+    }
+
+    /// The review notes go into the pull request's own checkout, so nothing at their folder may
+    /// already exist: a link there would put the author's text somewhere else.
+    #[test]
+    fn the_review_notes_need_an_empty_checkout() {
+        let dir = tempfile::tempdir().unwrap();
+        let refused = "The pull request's own files include .ai-bridge-review, so the agent cannot review it here.";
+        super::write_review_notes(dir.path(), "the diff", "the brief").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join(".ai-bridge-review/diff.txt")).unwrap(),
+            "the diff"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join(".ai-bridge-review/pull-request.txt")).unwrap(),
+            "the brief"
+        );
+
+        for name in ["file", "folder"] {
+            let checkout = tempfile::tempdir().unwrap();
+            let notes = checkout.path().join(".ai-bridge-review");
+            if name == "file" {
+                std::fs::write(&notes, "keep").unwrap();
+            } else {
+                std::fs::create_dir(&notes).unwrap();
+            }
+            assert_eq!(
+                super::write_review_notes(checkout.path(), "the diff", "the brief").unwrap_err(),
+                refused
+            );
+            // Nothing of the pull request's own tree was touched.
+            if name == "file" {
+                assert_eq!(std::fs::read_to_string(&notes).unwrap(), "keep");
+            } else {
+                assert_eq!(std::fs::read_dir(&notes).unwrap().count(), 0);
+            }
+        }
+
+        let checkout = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let notes = checkout.path().join(".ai-bridge-review");
+        let made = {
+            #[cfg(unix)]
+            let made = std::os::unix::fs::symlink(outside.path(), &notes);
+            #[cfg(windows)]
+            let made = std::os::windows::fs::symlink_dir(outside.path(), &notes);
+            made.is_ok()
+        };
+        if made {
+            assert_eq!(
+                super::write_review_notes(checkout.path(), "the diff", "the brief").unwrap_err(),
+                refused
+            );
+            // The folder the link leads to stayed empty.
+            assert_eq!(std::fs::read_dir(outside.path()).unwrap().count(), 0);
+        } else {
+            eprintln!("skipped the link case: this system does not let the test make a symlink");
+        }
     }
 }

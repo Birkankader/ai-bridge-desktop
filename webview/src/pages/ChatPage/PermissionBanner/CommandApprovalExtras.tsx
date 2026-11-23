@@ -3,7 +3,7 @@ import { useTranslation } from '@/i18n';
 import { unsandboxedWarning, windowsSandbox } from './NativePermissionPreview';
 
 /** Why a card still asks in full-access mode (`policy::bypass_card_reason`). */
-const ASK_REASONS = ['hook', 'gitMetadata', 'hardlinked', 'memory', 'memoryOutside'];
+const ASK_REASONS = ['hook', 'gitMetadata', 'hardlinked', 'memory', 'memoryOutside', 'memoryShared'];
 
 /**
  * The command card's fixed controls: its one-command network switch, the safety warning when the

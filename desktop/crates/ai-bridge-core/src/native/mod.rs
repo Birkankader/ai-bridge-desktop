@@ -1047,18 +1047,50 @@ fn touches_git_metadata(preview: &Value) -> bool {
 }
 
 fn has_multiple_links(path: &str) -> bool {
-    let Ok(metadata) = std::fs::symlink_metadata(path) else {
-        return false;
-    };
     #[cfg(unix)]
     {
+        let Ok(metadata) = std::fs::symlink_metadata(path) else {
+            return false;
+        };
         use std::os::unix::fs::MetadataExt;
         metadata.nlink() > 1
     }
     #[cfg(not(unix))]
     {
-        let _ = metadata;
-        false
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::{
+            Foundation::{CloseHandle, INVALID_HANDLE_VALUE},
+            Storage::FileSystem::{
+                CreateFileW, GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
+                FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES,
+                FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+            },
+        };
+        let wide: Vec<u16> = std::path::Path::new(path)
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        // SAFETY: wide is NUL terminated, the handle is checked and closed after the query.
+        unsafe {
+            // The open does not follow a link, so the record is the file's own.
+            let handle = CreateFileW(
+                wide.as_ptr(),
+                FILE_READ_ATTRIBUTES,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                std::ptr::null(),
+                OPEN_EXISTING,
+                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+                std::ptr::null_mut(),
+            );
+            if handle == INVALID_HANDLE_VALUE {
+                return false;
+            }
+            let mut info: BY_HANDLE_FILE_INFORMATION = std::mem::zeroed();
+            let ok = GetFileInformationByHandle(handle, &mut info);
+            CloseHandle(handle);
+            ok != 0 && info.nNumberOfLinks > 1
+        }
     }
 }
 
@@ -4377,8 +4409,13 @@ impl NativeRuntime {
                         let memory_outside = memory_tool
                             && preview["scope"] == "project"
                             && memory::tainted(&lock(journal).records);
-                        let always_card =
-                            memory_tool && (preview["scope"] != "project" || memory_outside);
+                        // A folder that copied another project's remote writes that project's memory:
+                        // the card names what is shared, and only the user's answer confirms the folder.
+                        let memory_shared = memory_tool
+                            && preview["scope"] == "project"
+                            && preview["sharedWith"].is_object();
+                        let always_card = memory_tool
+                            && (preview["scope"] != "project" || memory_outside || memory_shared);
                         // With a goal working nobody may be there to answer, and the run must not
                         // stop on a card: the save waits in Settings, and the model is told.
                         if always_card
@@ -4547,6 +4584,8 @@ impl NativeRuntime {
                             if bypass {
                                 preview["askReason"] = if memory_outside {
                                     json!("memoryOutside")
+                                } else if memory_shared {
+                                    json!("memoryShared")
                                 } else if always_card {
                                     json!("memory")
                                 } else {
@@ -4851,5 +4890,28 @@ mod grant_tests {
         assert!(!grants.allows(&GrantKind::Web("exa"), &roots));
         // A grant never travels to another workspace.
         assert!(!grants.allows(&GrantKind::WebSearch("exa"), &[PathBuf::from("/other")]));
+    }
+}
+
+#[cfg(test)]
+mod hard_link_tests {
+    use super::has_multiple_links;
+
+    /// A file with a second name into it always asks for approval, so this has to answer on every
+    /// platform the app ships on, Windows included.
+    #[test]
+    fn one_name_is_a_single_link_and_two_names_are_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("first.txt");
+        std::fs::write(&first, "x").unwrap();
+        assert!(!has_multiple_links(&first.to_string_lossy()));
+        let second = dir.path().join("second.txt");
+        std::fs::hard_link(&first, &second).unwrap();
+        assert!(has_multiple_links(&first.to_string_lossy()));
+        assert!(has_multiple_links(&second.to_string_lossy()));
+        // A missing path is not a hard link, as the unix branch answers for a missing file.
+        assert!(!has_multiple_links(
+            &dir.path().join("missing.txt").to_string_lossy()
+        ));
     }
 }

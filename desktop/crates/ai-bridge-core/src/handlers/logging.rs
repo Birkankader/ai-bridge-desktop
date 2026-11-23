@@ -33,6 +33,65 @@ fn clip(message: &str) -> String {
     }
 }
 
+/// Credential-shaped text a page logged, and what each shape becomes. The page's console lines can
+/// carry a key or a token (its own transcript, a request it shows), and `webview.log` is a file the
+/// user shares when something goes wrong. Ordinary words, paths and numbers are left alone.
+static REDACTIONS: std::sync::LazyLock<Vec<(regex::Regex, &'static str)>> =
+    std::sync::LazyLock::new(|| {
+        const KEYS: &str = r#"(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|secret|token|authorization|x-api-key)"#;
+        let one = |pattern: &str, replacement: &'static str| {
+            (
+                regex::Regex::new(pattern).expect("literal pattern"),
+                replacement,
+            )
+        };
+        let pair = |value: &str, replacement: &'static str| {
+            one(
+                &format!(r#"(?i)("?{KEYS}"?\s*[:=]\s*){value}"#),
+                replacement,
+            )
+        };
+        vec![
+            // A PEM private key block, which can span lines.
+            one(
+                r"(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
+                "[redacted]",
+            ),
+            // The token after the scheme, before the pair rule below could take only the word.
+            one(
+                r"(?i)\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]+",
+                "[redacted]",
+            ),
+            // `"apiKey": "…"`, `api_key=…` and the like: the key stays, the value goes. A bare value
+            // is taken first, because it stops at a quote and cannot eat the end of a redacted one.
+            pair(r#"([^\s"',;&}]+)"#, "$1[redacted]"),
+            pair(r#""([^"]*)""#, r#"$1"[redacted]""#),
+            pair(r"'([^']*)'", "$1'[redacted]'"),
+            // Well-known token shapes.
+            one(r"\bsk-[A-Za-z0-9_-]{16,}", "[redacted]"),
+            one(r"\bgh[pousr]_[A-Za-z0-9]{20,}", "[redacted]"),
+            one(r"\bgithub_pat_[A-Za-z0-9_]{20,}", "[redacted]"),
+            one(r"\bxox[abprs]-[A-Za-z0-9-]{10,}", "[redacted]"),
+            one(r"\bAKIA[0-9A-Z]{16}\b", "[redacted]"),
+            one(r"\bAIza[0-9A-Za-z_-]{35}", "[redacted]"),
+            // A JWT: three base64url parts, the first a `{"…` header.
+            one(
+                r"\beyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+",
+                "[redacted]",
+            ),
+        ]
+    });
+
+/// One message with every credential-shaped piece replaced. It runs before [`clip`], so a token cut
+/// at the clip boundary cannot survive as a fragment.
+fn redact(message: &str) -> String {
+    let mut text = message.to_owned();
+    for (pattern, replacement) in REDACTIONS.iter() {
+        text = pattern.replace_all(&text, *replacement).into_owned();
+    }
+    text
+}
+
 /// The level word of a console level, as `Logger.formatLine` printed it for the page's entries
 /// (upper case). `trace` and `warning` are not levels the webview's console has; they are mapped
 /// like their `tracing` neighbours, and anything unknown reads as `INFO`.
@@ -50,7 +109,7 @@ fn console_level(level: &str) -> &'static str {
 /// info); `webview.log` takes every level regardless of `AI_BRIDGE_LOG`.
 fn write_entry(entry: &serde_json::Map<String, Value>) {
     let text = |key: &str| entry.get(key).and_then(Value::as_str).unwrap_or("");
-    let message = clip(text("message"));
+    let message = clip(&redact(text("message")));
     let source = text("source");
     let session = text("sessionId");
     let client_ts = entry.get("timestamp").and_then(Value::as_i64).unwrap_or(0);
@@ -141,6 +200,10 @@ mod tests {
     fn written(entries: Value) -> Captured {
         let capture = std::sync::Arc::new(Capture::default());
         tracing::subscriber::with_default(Recorder(capture.clone()), || {
+            // Another test's thread may have registered `write_entry`'s callsites while no recorder
+            // existed, and `tracing` caches that it is never wanted. Asking again with this recorder
+            // in place makes the capture independent of which test ran first.
+            tracing::callsite::rebuild_interest_cache();
             for entry in entries.as_array().unwrap() {
                 write_entry(entry.as_object().unwrap());
             }
@@ -215,6 +278,62 @@ mod tests {
         assert_eq!(console_level("debug"), "DEBUG");
         assert_eq!(console_level("trace"), "DEBUG");
         assert_eq!(console_level(""), "INFO");
+    }
+
+    /// A page can log its own requests and its own transcript, and `webview.log` is a file the user
+    /// shares. Each credential shape is written as `[redacted]` and the words around it stay.
+    #[test]
+    fn credentials_in_a_page_message_are_written_as_redacted() {
+        let google = "AIzaSyA1234567890abcdefghijklmnopqrstuv";
+        let message = format!(
+            "POST with Bearer abcDEF123.-_ and basic Zm9vOmJhcg==\n\
+             key -----BEGIN RSA PRIVATE KEY-----\nMIIEow\n-----END RSA PRIVATE KEY-----\n\
+             {{\"apiKey\":\"sk-abcdefghijklmnop1234\",\"password\":\"hunter2\"}} api_key=SECRETVALUE\n\
+             seen ghp_abcdefghijklmnopqrstuvwxyz github_pat_11ABCDEFG0123456789abcdef xoxb-123456789012 AKIAIOSFODNN7EXAMPLE\n\
+             jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abcdefghij and {google}"
+        );
+        let events = written(json!([{ "level": "log", "message": message }]));
+        let (_, _, fields) = &events[0];
+        let text = field(fields, "message");
+        for expected in [
+            "POST with [redacted] and [redacted]",
+            "key [redacted]",
+            r#"{"apiKey":"[redacted]","password":"[redacted]"}"#,
+            "api_key=[redacted]",
+            "seen [redacted] [redacted] [redacted] [redacted]",
+            "jwt [redacted] and [redacted]",
+        ] {
+            assert!(
+                text.contains(expected),
+                "{expected} is missing from:\n{text}"
+            );
+        }
+        for secret in [
+            "abcDEF123.-_",
+            "Zm9vOmJhcg==",
+            "MIIEow",
+            "sk-abcdefghijklmnop1234",
+            "hunter2",
+            "SECRETVALUE",
+            "ghp_abcdefghijklmnopqrstuvwxyz",
+            "github_pat_11ABCDEFG0123456789abcdef",
+            "xoxb-123456789012",
+            "AKIAIOSFODNN7EXAMPLE",
+            "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abcdefghij",
+            google,
+        ] {
+            assert!(!text.contains(secret), "{secret} survived:\n{text}");
+        }
+    }
+
+    /// Ordinary text, a path and numbers are written byte for byte.
+    #[test]
+    fn a_message_without_a_secret_is_written_unchanged() {
+        let message = "GET /src/lib.rs 200 in 12 ms; 3 files, 1024 tokens, tokenizer ready";
+        let events = written(json!([{ "level": "log", "message": message }]));
+        let (_, _, fields) = &events[0];
+        assert_eq!(field(fields, "message"), message);
+        assert_eq!(redact(message), message);
     }
 
     #[test]

@@ -40,7 +40,9 @@ What it refuses is the point: URLs with credentials, anything that is not `http`
 private, link-local, multicast, CGNAT and cloud-metadata addresses (every address the name resolves
 to must be public), and non-text content. The connection is pinned to the checked address, so a
 resolver that answers differently on a second lookup cannot redirect it; redirects are followed by
-hand, at most five, and every hop is checked the same way. Bodies are bounded to 2 MiB and the fetch
+hand, at most five, and every hop is checked the same way, while a redirect to another host is
+refused: the approval, or the chat's grant, was for the first host, and the model reads the new
+address in the error and asks about it on its own. Bodies are bounded to 2 MiB and the fetch
 to 20 seconds. What the model sees is wrapped as untrusted web content with its source URL.
 
 Web search is a separate feature now: see [Web search for the built-in agent](../071-web_search/en.md).

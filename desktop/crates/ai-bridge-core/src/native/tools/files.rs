@@ -320,6 +320,19 @@ fn check_match(
         );
     }
     let matches = text.match_indices(old).collect::<Vec<_>>();
+    // A secret file's bytes need a card, so a guess may not learn whether, how often or where it
+    // matches: one answer for every miss and every repeat.
+    let refused = if replace_all {
+        matches.is_empty()
+    } else {
+        matches.len() != 1
+    };
+    if refused && paths::is_secret_file(path) {
+        return Err(
+            "old_string does not match exactly one place in this file; no edit was prepared. Read the file again before preparing a new edit."
+                .into(),
+        );
+    }
     match matches.len() {
         0 => Err(no_match(text, old, new, path)),
         1 => Ok(()),

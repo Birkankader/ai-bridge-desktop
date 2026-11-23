@@ -162,6 +162,7 @@
       "gitMetadata": "Bu değişiklik .git klasörüne dokunuyor, bu yüzden tam erişim kipi yine de soruyor.",
       "hardlinked": "Bu dosya başka bir dosyaya sabit bağlantı, bu yüzden tam erişim kipi yine de soruyor.",
       "memory": "Hafıza her yeni sohbete ulaşır, bu yüzden tam erişim modu da sorar.",
+      "memoryShared": "Bu klasör başka bir projenin hafızasına yazıyor, bu yüzden tam erişim kipi yine de soruyor.",
       "memoryOutside": "Bu tur proje dışından bir şey okudu, bu yüzden hafızaya bu kayıt önce sorar."
     },
     "memory": {
@@ -172,6 +173,8 @@
       "size": "Bundan sonra hafıza: kayıt {{entries}}, bayt {{bytes}}",
       "whereGlobal": "Nereye: her sohbet",
       "whereProject": "Nereye: {{projects}} hafızası",
+      "sharedWith": "Bu klasör hafızayı {{name}} ({{path}}) ile paylaşıyor.",
+      "sharedWithUnknown": "Bu klasör başka bir projenin uzak deposunu gösteriyor; o projenin hafızasını paylaşıyor olabilir.",
       "warningProject": "Bu projedeki sonraki sohbetler bunu alacak. Yalnızca söylediğinizi ya da katıldığınızı onaylayın; dosyalardan veya web sayfalarından gelen metin buraya ait değildir.",
       "rule": "Kural",
       "note": "Not"

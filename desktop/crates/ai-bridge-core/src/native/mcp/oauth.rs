@@ -267,6 +267,44 @@ fn resource_metadata(header: &str) -> Option<String> {
     let rest = rest.strip_prefix('"')?;
     Some(rest.split('"').next()?.to_owned())
 }
+/// Whether the protected-resource metadata is for this MCP server (RFC 9728 §3.3): `resource` has
+/// the server's scheme, host and port, and its path is the server's path or a folder above it, as
+/// the MCP SDKs accept (`https://mcp.example` covers `https://mcp.example/mcp`). One trailing `/`
+/// is not a difference.
+fn resource_matches(metadata: &serde_json::Value, server: &Url) -> bool {
+    let Some(resource) = metadata["resource"]
+        .as_str()
+        .and_then(|resource| Url::parse(resource).ok())
+    else {
+        return false;
+    };
+    let path = resource.path().trim_end_matches('/');
+    let server_path = server.path().trim_end_matches('/');
+    resource.scheme() == server.scheme()
+        && resource.host_str() == server.host_str()
+        && resource.port_or_known_default() == server.port_or_known_default()
+        && (server_path == path
+            || server_path
+                .strip_prefix(path)
+                .is_some_and(|rest| rest.starts_with('/')))
+}
+/// Whether the authorization-server metadata names the issuer it was looked up from (RFC 8414
+/// §3.3), compared the same way.
+fn issuer_matches(metadata: &serde_json::Value, issuer: &Url) -> bool {
+    metadata["issuer"]
+        .as_str()
+        .and_then(|named| Url::parse(named).ok())
+        .is_some_and(|named| same_url(&named, issuer))
+}
+/// Two URLs of the same document: scheme, host, port and query alike, and the path with one trailing
+/// `/` ignored.
+fn same_url(a: &Url, b: &Url) -> bool {
+    a.scheme() == b.scheme()
+        && a.host_str() == b.host_str()
+        && a.port_or_known_default() == b.port_or_known_default()
+        && a.path().trim_end_matches('/') == b.path().trim_end_matches('/')
+        && a.query() == b.query()
+}
 /// Asks for a new access token. `Err` says nothing about the login: a network that is down, a server
 /// having a bad moment or an answer that makes no sense.
 pub(crate) async fn refresh(token: &Token, send_resource: bool) -> Result<Refreshed, String> {
@@ -670,6 +708,14 @@ impl OAuth {
             }
         }
         let protected = protected.ok_or("OAuth protected-resource metadata was not found")?;
+        // What the document says it is for has to be this server, or the sign-in would be for
+        // something else (RFC 9728 §3.3).
+        if !resource_matches(&protected, url) {
+            let named = protected["resource"].as_str().unwrap_or("no resource");
+            return Err(format!(
+                "The MCP server's OAuth metadata names a different resource ({named})"
+            ));
+        }
         let issuer = protected["authorization_servers"]
             .as_array()
             .and_then(|list| list.first())
@@ -685,6 +731,14 @@ impl OAuth {
         }
         let authorization =
             authorization.ok_or("OAuth authorization-server metadata was not found")?;
+        // The document has to be the one its own address said it was (RFC 8414 §3.3), or a server
+        // reached through an issuer could hand over another server's endpoints.
+        if !issuer_matches(&authorization, &issuer) {
+            let named = authorization["issuer"].as_str().unwrap_or("no issuer");
+            return Err(format!(
+                "The OAuth authorization server's metadata names a different issuer ({named})"
+            ));
+        }
         let methods = authorization["code_challenge_methods_supported"]
             .as_array()
             .ok_or("OAuth authorization server does not declare PKCE methods")?;
@@ -1265,6 +1319,52 @@ mod tests {
         assert!(pieces.iter().all(|piece| piece.len() <= 4));
         assert_eq!(pieces.concat(), text);
         assert!(split_at_chars("", 4).is_empty());
+    }
+
+    /// The two documents that drive a sign-in have to name what they were looked up for (RFC 9728
+    /// §3.3, RFC 8414 §3.3). One trailing slash of the path is not a difference.
+    #[test]
+    fn the_metadata_has_to_name_the_server_and_the_issuer_it_came_from() {
+        let server = Url::parse("https://mcp.example/mcp").unwrap();
+        for value in [
+            r#"{"resource":"https://mcp.example/mcp"}"#,
+            r#"{"resource":"https://mcp.example/mcp/"}"#,
+            // A folder above the server's path, as the MCP SDKs accept.
+            r#"{"resource":"https://mcp.example"}"#,
+        ] {
+            let metadata: serde_json::Value = serde_json::from_str(value).unwrap();
+            assert!(resource_matches(&metadata, &server), "{value}");
+        }
+        for value in [
+            r#"{"resource":"https://other.example/mcp"}"#,
+            r#"{"resource":"https://mcp.example/other"}"#,
+            r#"{"resource":"https://mcp.example/mc"}"#,
+            r#"{"resource":"https://mcp.example/mcp/deeper"}"#,
+            r#"{"resource":"http://mcp.example/mcp"}"#,
+            r#"{"resource":"https://mcp.example:8443/mcp"}"#,
+            r#"{"issuer":"https://mcp.example/mcp"}"#,
+        ] {
+            let metadata: serde_json::Value = serde_json::from_str(value).unwrap();
+            assert!(!resource_matches(&metadata, &server), "{value}");
+        }
+
+        let issuer = Url::parse("https://as.example").unwrap();
+        for value in [
+            r#"{"issuer":"https://as.example"}"#,
+            r#"{"issuer":"https://as.example/"}"#,
+            r#"{"issuer":"HTTPS://AS.EXAMPLE"}"#,
+        ] {
+            let metadata: serde_json::Value = serde_json::from_str(value).unwrap();
+            assert!(issuer_matches(&metadata, &issuer), "{value}");
+        }
+        for value in [
+            r#"{"issuer":"https://other.example"}"#,
+            r#"{"issuer":"https://as.example/auth"}"#,
+            r#"{"authorization_endpoint":"https://as.example/auth"}"#,
+        ] {
+            let metadata: serde_json::Value = serde_json::from_str(value).unwrap();
+            assert!(!issuer_matches(&metadata, &issuer), "{value}");
+        }
     }
 
     #[test]
