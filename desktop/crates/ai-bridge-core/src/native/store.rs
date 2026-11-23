@@ -484,28 +484,110 @@ impl Index {
         }
     }
     fn write(&self, dir: &Path) {
+        // The chat's writer and every list that brings the row up to date write it, at the same
+        // time too: each from a file of its own, so a rename never moves another's half.
+        static WRITES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let Ok(bytes) = serde_json::to_vec(self) else {
             return;
         };
-        let temp = dir.join(".index.json.tmp");
-        if std::fs::write(&temp, bytes).is_ok() {
-            let _ = std::fs::rename(&temp, dir.join("index.json"));
+        let temp = dir.join(format!(
+            ".index.json.{}-{}.tmp",
+            std::process::id(),
+            WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        if std::fs::write(&temp, bytes).is_err()
+            || std::fs::rename(&temp, dir.join("index.json")).is_err()
+        {
+            let _ = std::fs::remove_file(&temp);
         }
     }
-    /// The cached row, only when it describes the journal bytes currently on disk.
+    /// The cached row of the journal bytes currently on disk, or `None` when only the whole journal
+    /// can say. A row the journal has grown past since it was written is brought up to it from the
+    /// lines added since, as long as the bytes it was built from are still the start of the file, and
+    /// written back. The writer leaves the row behind on every record the list does not show (a
+    /// background process that ends, the stream of a turn that was cut off), and reading a journal of
+    /// hundreds of MB whole for one row of the list held the list up for half a minute.
     fn read(dir: &Path, session: &str, journal: &Path) -> Option<Self> {
         let mut file = std::fs::File::open(journal).ok()?;
         let len = file.metadata().ok()?.len();
-        let index: Self =
+        let mut index: Self =
             serde_json::from_slice(&std::fs::read(dir.join("index.json")).ok()?).ok()?;
-        if index.schema_version != 1 || index.session_id != session || index.journal_bytes != len {
+        if index.schema_version != 1
+            || index.session_id != session
+            || index.journal_bytes > len
+            // The row of an empty journal has no first record to date the chat from.
+            || (index.journal_bytes == 0 && len > 0)
+        {
             return None;
         }
-        file.seek(SeekFrom::Start(len.saturating_sub(INDEX_TAIL as u64)))
+        let start = index.journal_bytes;
+        file.seek(SeekFrom::Start(start.saturating_sub(INDEX_TAIL as u64)))
             .ok()?;
-        let mut tail = Vec::new();
-        file.read_to_end(&mut tail).ok()?;
-        (tail_hash(&tail) == index.tail_sha256).then_some(index)
+        let mut tail = vec![0; start.min(INDEX_TAIL as u64) as usize];
+        file.read_exact(&mut tail).ok()?;
+        if tail_hash(&tail) != index.tail_sha256 {
+            return None;
+        }
+        if start == len {
+            return Some(index);
+        }
+        index.catch_up(&file, len, tail)?;
+        index.write(dir);
+        Some(index)
+    }
+    /// Count the complete lines from `journal_bytes` up to `len` into the row, reading each without
+    /// keeping it. `file` is at `journal_bytes`, and `tail` holds the bytes that end there. A
+    /// half-written last line waits until it is complete; a line that cannot be read is `None`, and
+    /// the whole journal decides what it means.
+    fn catch_up(&mut self, file: &std::fs::File, len: u64, mut tail: Vec<u8>) -> Option<()> {
+        use std::io::BufRead;
+        #[derive(serde::Deserialize)]
+        struct Line {
+            #[serde(default)]
+            timestamp: Value,
+            event: LineEvent,
+        }
+        #[derive(serde::Deserialize)]
+        struct LineEvent {
+            #[serde(rename = "type")]
+            kind: String,
+            #[serde(default)]
+            content: Value,
+        }
+        let mut reader =
+            std::io::BufReader::with_capacity(1 << 20, file.take(len - self.journal_bytes));
+        let mut line = Vec::new();
+        loop {
+            line.clear();
+            let read = reader.read_until(b'\n', &mut line).ok()?;
+            if read == 0 || line.last() != Some(&b'\n') {
+                break;
+            }
+            if !line.iter().all(u8::is_ascii_whitespace) {
+                let record: Line = serde_json::from_slice(&line).ok()?;
+                if matches!(
+                    record.event.kind.as_str(),
+                    "turn_started" | "assistant_message"
+                ) {
+                    // A row that counted nothing yet has not seen the turn its title comes from.
+                    if self.message_count == 0 && record.event.kind == "turn_started" {
+                        if let Some(content) = record.event.content.as_str() {
+                            self.title = content.chars().take(100).collect();
+                        }
+                    }
+                    self.message_count += 1;
+                }
+                self.last_timestamp = record.timestamp;
+            }
+            tail.extend_from_slice(&line);
+            if tail.len() > INDEX_TAIL {
+                let drain = tail.len() - INDEX_TAIL;
+                tail.drain(..drain);
+            }
+            self.journal_bytes += read as u64;
+        }
+        self.tail_sha256 = tail_hash(&tail);
+        Some(())
     }
     fn row(&self, id: &str, cwd: &str, title: String) -> Value {
         json!({"sessionId":id,"sessionDir":cwd,"cwd":cwd,"title":title,"createdAt":self.created_at,"lastTimestamp":self.last_timestamp,"messageCount":self.message_count,"isSidechain":false,"harness":"native","runtimeId":"native"})
@@ -2237,6 +2319,87 @@ mod tests {
                 None,
             )
             .unwrap()
+    }
+
+    /// A record the writer does not rewrite the list's row for (here a background process that ended
+    /// as the app quit, the last record of a journal of 398 MB that then held the list up for 26 s)
+    /// leaves the row behind. The list reads only the lines after it, and keeps the row it brought up
+    /// to date: what came before is not read again.
+    #[test]
+    fn the_list_counts_only_the_lines_its_row_has_not_seen() {
+        let home = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_str().unwrap();
+        let store = Store::new(&Paths::new(home.path()));
+        let mut journal = store.open(cwd, "grown").unwrap();
+        turn(&mut journal, "first");
+        // Enough after the first turn that its line is not in the tail the row checks.
+        turn(&mut journal, &"later ".repeat(60));
+        let dir = journal.dir.clone();
+        let file = dir.join("journal.jsonl");
+        let row_bytes = std::fs::metadata(&file).unwrap().len();
+        journal
+            .append(
+                "run",
+                json!({"type":"text_delta","messageId":"a","text":"partial"}),
+                None,
+            )
+            .unwrap();
+        journal
+            .append(
+                "run",
+                json!({"type":"process_ended","processId":"p","command":"keep awake","exitCode":1,"stopped":true,"bytes":0,"cleanupErrors":[]}),
+                None,
+            )
+            .unwrap();
+        drop(journal);
+        let index: Index =
+            serde_json::from_slice(&std::fs::read(dir.join("index.json")).unwrap()).unwrap();
+        assert_eq!(
+            index.journal_bytes, row_bytes,
+            "the writer left the row behind"
+        );
+
+        // The old bytes are not read again: a title changed in them (the same length, outside the
+        // tail the row checks) is not seen, as it would be by reading the whole journal.
+        let mut bytes = std::fs::read(&file).unwrap();
+        let at = bytes
+            .windows(b"\"content\":\"first\"".len())
+            .position(|window| window == b"\"content\":\"first\"")
+            .unwrap();
+        assert!(at + 20 < row_bytes as usize - INDEX_TAIL);
+        bytes[at + 11..at + 16].copy_from_slice(b"FIRST");
+        std::fs::write(&file, &bytes).unwrap();
+
+        let rows = store.list(cwd).unwrap();
+        assert_eq!(rows[0]["title"], "first");
+        assert_eq!(rows[0]["messageCount"], 2);
+        let last = parse_records(&bytes, "grown").unwrap().pop().unwrap();
+        assert_eq!(rows[0]["lastTimestamp"], last["timestamp"]);
+        let index: Index =
+            serde_json::from_slice(&std::fs::read(dir.join("index.json")).unwrap()).unwrap();
+        assert_eq!(index.journal_bytes, bytes.len() as u64);
+        assert_eq!(index.tail_sha256, tail_hash(&bytes));
+        assert!(Index::read(&dir, "grown", &file).is_some());
+
+        // A half-written line waits for its end, and a new turn is counted when it has one.
+        let mut more = bytes.clone();
+        more.extend_from_slice(br#"{"schemaVersion":1,"runtimeId":"native","sessionId":"grown","runId":"r","seq":4,"timestamp":"2030-01-01T00:00:00.000Z","event":{"type":"turn_started","messageId":"x","content":"second"}}"#);
+        std::fs::write(&file, &more).unwrap();
+        assert_eq!(store.list(cwd).unwrap()[0]["messageCount"], 2);
+        more.push(b'\n');
+        std::fs::write(&file, &more).unwrap();
+        let rows = store.list(cwd).unwrap();
+        assert_eq!(rows[0]["messageCount"], 3);
+        assert_eq!(rows[0]["title"], "first");
+        assert_eq!(rows[0]["lastTimestamp"], "2030-01-01T00:00:00.000Z");
+
+        // Bytes that are no longer the start of the file mean the whole journal again.
+        let mut changed = more.clone();
+        let near_end = changed.len() - 10;
+        changed[near_end] = b'_';
+        std::fs::write(&file, &changed).unwrap();
+        assert!(Index::read(&dir, "grown", &file).is_none());
     }
 
     /// The disk refuses for a while: nothing fails, nothing is lost or written twice, and the journal
