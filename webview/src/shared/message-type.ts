@@ -637,6 +637,14 @@ export enum MessageType {
    * inbound webview→backend.
    */
   WRITE_GIT_COMMIT_MESSAGE = 'WRITE_GIT_COMMIT_MESSAGE',
+  /**
+   * One model request through the chat's provider profile that reviews the working tree's tracked
+   * changes against HEAD (staged or not), as the Board reviews a pull request; nothing is saved:
+   * `{ workingDir, sessionId? }` → ACK `{ status, review: { score, verdict, summary, drafts, files,
+   * withheld, durationMs } }`, or `{ status: 'error', error, reason? }`.
+   * inbound webview→backend.
+   */
+  REVIEW_GIT_CHANGES = 'REVIEW_GIT_CHANGES',
   /** Resolve the on-disk output path of a background task. */
   FIND_BG_TASK_OUTPUT_PATH = 'FIND_BG_TASK_OUTPUT_PATH',
 

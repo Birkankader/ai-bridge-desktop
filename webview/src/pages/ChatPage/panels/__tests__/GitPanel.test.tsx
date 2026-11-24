@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { gitDiffSides, MessageType } from '@/shared';
 
 const bridge = vi.hoisted(() => ({
@@ -204,5 +204,60 @@ describe('the Git panel', () => {
 
     expect(await screen.findByText('fatal: not a git repository')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Commit' })).toBeNull();
+  });
+
+  it('reviews the changes in one request: the score, the verdict, the comments with bugs first', async () => {
+    bridge.send.mockResolvedValue({
+      status: 'ok',
+      review: {
+        score: 55,
+        verdict: 'changes',
+        summary: 'Mostly fine.',
+        files: 3,
+        withheld: ['.env'],
+        durationMs: 10,
+        drafts: [
+          { text: 'Rename this.', severity: 'nit', anchor: { path: 'new.ts' } },
+          { text: 'Off by one.', severity: 'bug', anchor: { path: 'both.ts', line: 4, lineType: 'ADDED' } },
+          { text: 'On the whole change.' },
+        ],
+      },
+    });
+    await openPanel();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+
+    const review = await screen.findByRole('region', { name: 'Review of the changes' });
+    expect(bridge.send).toHaveBeenCalledTimes(1);
+    expect(bridge.send).toHaveBeenCalledWith(
+      MessageType.REVIEW_GIT_CHANGES,
+      { workingDir: '/repo', sessionId: 'session-1' },
+      expect.anything(),
+    );
+    expect(within(review).getByRole('img', { name: 'Score 55 of 100' })).toBeInTheDocument();
+    expect(within(review).getByText('Worth a look first')).toBeInTheDocument();
+    expect(within(review).getByText('Mostly fine.')).toBeInTheDocument();
+    const items = within(review).getAllByRole('listitem').map((item) => item.textContent ?? '');
+    expect(items[0]).toContain('Off by one.');
+    expect(within(review).getByText(/1 file was left out/)).toBeInTheDocument();
+
+    fireEvent.click(within(review).getByRole('button', { name: 'both.ts:4' }));
+    await waitFor(() => {
+      const opened = screen.getAllByRole('button', { name: 'both.ts' });
+      expect(opened.every((button) => button.getAttribute('aria-current') === 'true')).toBe(true);
+    });
+
+    fireEvent.click(within(review).getByRole('button', { name: 'Close the review' }));
+    expect(screen.queryByRole('region', { name: 'Review of the changes' })).toBeNull();
+  });
+
+  it('shows why a review could not be made, and no review', async () => {
+    bridge.send.mockResolvedValue({ status: 'error', error: 'The provider did not answer in time.' });
+    await openPanel();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe('The provider did not answer in time.');
+    expect(screen.queryByRole('region', { name: 'Review of the changes' })).toBeNull();
   });
 });

@@ -1232,6 +1232,29 @@
     "failed": "Önizleme yanıt vermedi."
   },
   "git": {
+    "review": "İncele",
+    "reviewing": "İnceleniyor…",
+    "reviewHint": "Sohbetin modeline, kaydedilmemiş değişiklikleri Pano'nun bir çekme isteğini incelediği gibi inceletir",
+    "reviewRunning": "Model değişiklikleri okuyor. Büyük bir değişiklik birkaç dakika sürebilir.",
+    "reviewTitle": "Değişikliklerin incelemesi",
+    "reviewScore": "Puan 100 üzerinden {{score}}",
+    "reviewOf_one": "{{count}} değişen dosya incelendi · kaydedilmedi",
+    "reviewOf_other": "{{count}} değişen dosya incelendi · kaydedilmedi",
+    "reviewClose": "İncelemeyi kapat",
+    "reviewNoComments": "İnceleyen değişecek bir şey bulmadı.",
+    "reviewOpenFile": "{{path}} farkını aç",
+    "reviewWithheld_one": "{{count}} dosya dışarıda bırakıldı: adı gizli bilgi taşıdığını söylüyor ya da ajan onu okuyamaz.",
+    "reviewWithheld_other": "{{count}} dosya dışarıda bırakıldı: adları gizli bilgi taşıdıklarını söylüyor ya da ajan onları okuyamaz.",
+    "verdict": {
+      "ready": "Kaydetmeye hazır",
+      "changes": "Önce bir bakılmalı",
+      "blocked": "Hazır değil"
+    },
+    "severity": {
+      "bug": "Hata",
+      "risk": "Risk",
+      "nit": "Küçük"
+    },
     "title": "Git",
     "refresh": "Yenile",
     "loading": "Depo okunuyor…",

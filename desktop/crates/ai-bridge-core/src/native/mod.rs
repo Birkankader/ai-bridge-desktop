@@ -41,7 +41,7 @@ mod question;
 pub mod queue_file;
 mod rate_gate;
 mod read_batch;
-mod read_deny;
+pub(crate) mod read_deny;
 mod repeat_guard;
 mod revert;
 pub(crate) mod sandbox;

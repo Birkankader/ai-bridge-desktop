@@ -874,7 +874,8 @@ pub fn register_all(router: &mut Router) {
         .register(
             MessageType::WRITE_GIT_COMMIT_MESSAGE,
             git::write_commit_message,
-        );
+        )
+        .register(MessageType::REVIEW_GIT_CHANGES, git::review_changes);
 }
 
 /// A JSON object from `(key, value)` pairs, in order.

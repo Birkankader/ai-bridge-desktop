@@ -2641,3 +2641,41 @@ async fn a_link_that_replaces_another_is_asked_every_time_and_deletes_the_old_on
         .collect();
     assert_eq!(deletes, ["/rest/api/2/issueLink/300"]);
 }
+
+/// A local `git diff` is read into Bitbucket's shape: each file by its path, a new file with no
+/// source and a removed one with no destination, every line with the numbers a comment anchors at,
+/// and a removed line that starts with `--` read as a line, not as a header.
+#[test]
+fn a_local_diff_is_read_in_the_shape_of_a_pull_requests() {
+    let text = "diff --git a/src/a.rs b/src/a.rs\nindex 1..2 100644\n--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1,3 +1,3 @@\n fn main() {\n---x;\n+    run();\n }\n\\ No newline at end of file\ndiff --git a/new.txt b/new.txt\nnew file mode 100644\n--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1 @@\n+hello\ndiff --git a/gone.txt b/gone.txt\ndeleted file mode 100644\n--- a/gone.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-bye\ndiff --git a/logo.png b/logo.png\nBinary files a/logo.png and b/logo.png differ\n";
+    let diff = bitbucket::diff_from_unified(text);
+    let files = diff["diffs"].as_array().unwrap();
+    assert_eq!(files.len(), 4);
+    let paths: Vec<_> = files
+        .iter()
+        .map(|file| bitbucket::diff_entry_path(file).unwrap())
+        .collect();
+    assert_eq!(paths, ["src/a.rs", "new.txt", "gone.txt", "logo.png"]);
+    assert!(files[1]["source"].is_null());
+    assert!(files[2]["destination"].is_null());
+    assert_eq!(files[3]["binary"], true);
+    let segments = files[0]["hunks"][0]["segments"].as_array().unwrap();
+    let kinds: Vec<_> = segments
+        .iter()
+        .map(|s| s["type"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["CONTEXT", "REMOVED", "ADDED", "CONTEXT"]);
+    assert_eq!(segments[1]["lines"][0]["line"], "--x;");
+    assert_eq!(segments[1]["lines"][0]["source"], 2);
+    assert_eq!(segments[2]["lines"][0]["destination"], 2);
+    let shown = bitbucket::diff_text(&diff);
+    assert!(shown.contains("=== src/a.rs"), "{shown}");
+    assert!(shown.contains("+     2 |     run();"), "{shown}");
+    assert!(shown.contains("-     2 | --x;"), "{shown}");
+    // A comment the reviewer anchors at an added line lands on it.
+    let reply = r#"{"summary":"ok","score":70,"comments":[{"path":"src/a.rs","line":2,"lineType":"ADDED","severity":"risk","text":"Check run()."}]}"#;
+    let read = bitbucket::review_drafts(reply, &diff).unwrap();
+    assert_eq!(read["drafts"][0]["anchor"]["path"], "src/a.rs");
+    assert_eq!(read["drafts"][0]["anchor"]["line"], 2);
+    assert_eq!(read["drafts"][0]["anchor"]["lineType"], "ADDED");
+}

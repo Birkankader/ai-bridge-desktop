@@ -58,6 +58,42 @@ export interface GitCommitMessageAnswer {
   error?: string;
 }
 
+/** One comment of a review of the working tree, as the core read the reviewer's reply. */
+export interface GitReviewDraft {
+  text: string;
+  /** `bug`, `risk` or `nit`, as the reviewer wrote it. */
+  severity?: string;
+  /** Where in the diff: a changed file and, when the diff shows it, a line on one side. */
+  anchor?: {
+    path: string;
+    line?: number;
+    lineType?: 'ADDED' | 'REMOVED' | 'CONTEXT';
+    fileType?: 'TO' | 'FROM';
+  };
+}
+
+/** `REVIEW_GIT_CHANGES`'s review: scored and judged as the Board scores a pull request. */
+export interface GitReview {
+  /** 0 to 100: how ready the change is. */
+  score: number;
+  verdict: 'ready' | 'changes' | 'blocked';
+  summary: string;
+  drafts: GitReviewDraft[];
+  /** How many changed files the reviewer was shown. */
+  files: number;
+  /** Changed files left out: their names say they hold secrets, or the agent may not read them. */
+  withheld: string[];
+  durationMs: number;
+}
+
+export interface GitReviewAnswer {
+  status: 'ok' | 'error';
+  review?: GitReview;
+  /** `git_missing` when git is not on PATH. */
+  reason?: string;
+  error?: string;
+}
+
 /** The sides of [file] that have a diff of their own. */
 export function gitDiffSides(file: GitFileStatus): GitDiffSide[] {
   if (file.kind === 'untracked') return ['untracked'];

@@ -12,7 +12,10 @@ import {
   type GitActionAnswer,
   type GitCommitMessageAnswer,
   type GitFileStatus,
+  type GitReview,
+  type GitReviewAnswer,
 } from '@/shared';
+import { GitReviewResult } from './GitReviewResult';
 import { PanelChrome } from './PanelChrome';
 import { readPanelHeight, setPanelOpen, usePanelOpen } from './panelState';
 
@@ -23,8 +26,10 @@ const GitFileDiff = lazy(() => import('@/components/ReviewSheet/GitFileDiff').th
 const ACTION_TIMEOUT = 610_000;
 /** The core gives the model two minutes. */
 const MESSAGE_TIMEOUT = 125_000;
+/** The core gives a review five minutes. */
+const REVIEW_TIMEOUT = 310_000;
 
-type Action = 'stage' | 'unstage' | 'commit' | 'push' | 'pr' | 'message';
+type Action = 'stage' | 'unstage' | 'commit' | 'push' | 'pr' | 'message' | 'review';
 
 /** The files as `git status` splits them: what the next commit holds, and everything else. */
 export function splitGitFiles(files: readonly GitFileStatus[]): { staged: GitFileStatus[]; unstaged: GitFileStatus[] } {
@@ -66,6 +71,7 @@ export function GitPanel() {
   const [prTitle, setPrTitle] = useState('');
   const [prBody, setPrBody] = useState('');
   const [prUrl, setPrUrl] = useState<string | null>(null);
+  const [review, setReview] = useState<GitReview | null>(null);
 
   // A chat in another project starts over; a commit message written for one is not for the other.
   useEffect(() => {
@@ -75,12 +81,14 @@ export function GitPanel() {
     setViewing(null);
     setOutput(null);
     setPrUrl(null);
+    setReview(null);
   }, [folder]);
 
   const root = answer?.status === 'ok' && answer.repository ? answer.root ?? null : null;
   const files = useMemo(() => (root ? answer?.files ?? [] : []), [answer, root]);
   const { staged, unstaged } = useMemo(() => splitGitFiles(files), [files]);
   const viewed = files.find((file) => file.path === viewing) ?? null;
+  const changedPaths = useMemo(() => new Set(files.map((file) => file.path)), [files]);
 
   const refresh = useCallback(async () => {
     setDiffVersion((value) => value + 1);
@@ -137,6 +145,26 @@ export function GitPanel() {
       setBusy(null);
     }
   }, [busy, root, send, sessionId, t]);
+
+  /** The chat's model reviews what is not committed yet; the answer replaces the last review. */
+  const reviewChanges = useCallback(async () => {
+    if (!root || busy) return;
+    setBusy('review');
+    setOutput(null);
+    try {
+      const result = await send<GitReviewAnswer>(
+        MessageType.REVIEW_GIT_CHANGES,
+        { workingDir: root, ...(sessionId ? { sessionId } : {}) },
+        { timeout: REVIEW_TIMEOUT },
+      );
+      if (result.status === 'ok' && result.review) setReview(result.review);
+      else setOutput({ text: failure(result), failed: true });
+    } catch (reason) {
+      setOutput({ text: reason instanceof Error ? reason.message : String(reason), failed: true });
+    } finally {
+      setBusy(null);
+    }
+  }, [busy, failure, root, send, sessionId]);
 
   const commit = useCallback(async () => {
     const result = await run('commit', MessageType.CREATE_GIT_COMMIT, { message });
@@ -222,6 +250,9 @@ export function GitPanel() {
                 <button type="button" className={buttonClass} disabled={busy !== null} aria-expanded={prOpen} onClick={() => setPrOpen((value) => !value)}>
                   {t('git.createPr')}
                 </button>
+                <button type="button" className={buttonClass} disabled={busy !== null || files.length === 0} title={t('git.reviewHint')} onClick={() => void reviewChanges()}>
+                  {busy === 'review' ? t('git.reviewing') : t('git.review')}
+                </button>
                 <button type="button" className={`${buttonClass} ms-auto w-[26px] px-0`} disabled={busy !== null} aria-label={t('git.refresh')} title={t('git.refresh')} onClick={() => void refresh()}>
                   <ArrowPathIcon className="h-3.5 w-3.5" aria-hidden />
                 </button>
@@ -254,7 +285,8 @@ export function GitPanel() {
                 </div>
               )}
 
-              {busy && busy !== 'message' && <p role="status" className="m-0 text-caption text-text-secondary">{t('git.running')}</p>}
+              {busy && busy !== 'message' && busy !== 'review' && <p role="status" className="m-0 text-caption text-text-secondary">{t('git.running')}</p>}
+              {busy === 'review' && <p role="status" className="m-0 text-caption text-text-secondary">{t('git.reviewRunning')}</p>}
               {output && (
                 <pre
                   role={output.failed ? 'alert' : 'status'}
@@ -263,6 +295,14 @@ export function GitPanel() {
                 >
                   {output.text}
                 </pre>
+              )}
+              {review && (
+                <GitReviewResult
+                  review={review}
+                  files={changedPaths}
+                  onOpen={setViewing}
+                  onClose={() => setReview(null)}
+                />
               )}
               {prUrl && (
                 <button

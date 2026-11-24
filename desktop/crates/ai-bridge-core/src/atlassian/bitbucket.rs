@@ -558,6 +558,143 @@ fn draft_anchor(
     Some(anchor)
 }
 
+/// One side of a `diff --git` header or a `---`/`+++` line, without its `a/` or `b/` and the
+/// quotes Git puts around an unusual name. `None` for `/dev/null`: the file is new or gone.
+fn unified_side(text: &str) -> Option<String> {
+    let text = text.trim_end_matches(['\r', '\n']);
+    let text = text.split('\t').next().unwrap_or(text);
+    if text == "/dev/null" {
+        return None;
+    }
+    let text = text
+        .strip_prefix('"')
+        .and_then(|inner| inner.strip_suffix('"'))
+        .unwrap_or(text);
+    let text = text
+        .strip_prefix("a/")
+        .or_else(|| text.strip_prefix("b/"))
+        .unwrap_or(text);
+    Some(text.to_owned())
+}
+
+/// `@@ -12,3 +12,4 @@`: where a hunk starts on each side and how many lines it has there.
+fn unified_hunk(line: &str) -> Option<(u64, u64, u64, u64)> {
+    let ranges = line.strip_prefix("@@ ")?.split(" @@").next()?;
+    let (before, after) = ranges.split_once(' ')?;
+    let range = |text: &str, sign: char| -> Option<(u64, u64)> {
+        let text = text.strip_prefix(sign)?;
+        Some(match text.split_once(',') {
+            Some((start, span)) => (start.parse().ok()?, span.parse().ok()?),
+            None => (text.parse().ok()?, 1),
+        })
+    };
+    let (source, source_span) = range(before, '-')?;
+    let (destination, destination_span) = range(after, '+')?;
+    Some((source, source_span, destination, destination_span))
+}
+
+/// A `git diff` in the shape of Bitbucket's diff JSON, so a change that is not a pull request is
+/// shown to a reviewer, and its comments anchored, the way a pull request's are ([`diff_text`],
+/// [`review_drafts`]): per file `source` and `destination` (`toString`, `null` for a side that is
+/// `/dev/null`), `binary`, and `hunks` of `segments` (`ADDED`, `REMOVED`, `CONTEXT`) whose `lines`
+/// carry their `source` and `destination` numbers and their `line`.
+pub fn diff_from_unified(text: &str) -> Value {
+    let mut diffs: Vec<Value> = Vec::new();
+    // The lines left in the hunk that is being read, before and after the change.
+    let (mut left_before, mut left_after) = (0u64, 0u64);
+    let (mut source, mut destination) = (0u64, 0u64);
+    for line in text.lines() {
+        let in_hunk = left_before > 0 || left_after > 0;
+        if !in_hunk {
+            if let Some(header) = line.strip_prefix("diff --git ") {
+                let split = header.rfind(" b/").or_else(|| header.rfind(" \"b/"));
+                let (old, new) = match split {
+                    Some(at) => (&header[..at], &header[at + 1..]),
+                    None => (header, header),
+                };
+                diffs.push(json!({
+                    "source": unified_side(old).map(|path| json!({"toString": path})),
+                    "destination": unified_side(new).map(|path| json!({"toString": path})),
+                    "hunks": [],
+                }));
+                continue;
+            }
+            let Some(file) = diffs.last_mut() else {
+                continue;
+            };
+            if let Some(old) = line.strip_prefix("--- ") {
+                file["source"] =
+                    unified_side(old).map_or(Value::Null, |path| json!({"toString": path}));
+            } else if let Some(new) = line.strip_prefix("+++ ") {
+                file["destination"] =
+                    unified_side(new).map_or(Value::Null, |path| json!({"toString": path}));
+            } else if line.starts_with("Binary files ") || line == "GIT binary patch" {
+                file["binary"] = json!(true);
+            } else if let Some((before, before_span, after, after_span)) = unified_hunk(line) {
+                (source, destination) = (before, after);
+                (left_before, left_after) = (before_span, after_span);
+                if let Some(hunks) = file["hunks"].as_array_mut() {
+                    hunks.push(json!({
+                        "sourceLine": before,
+                        "sourceSpan": before_span,
+                        "destinationLine": after,
+                        "destinationSpan": after_span,
+                        "segments": [],
+                    }));
+                }
+            }
+            continue;
+        }
+        let (kind, entry) = match line.chars().next() {
+            Some('+') => {
+                let entry = json!({"destination": destination, "line": &line[1..]});
+                destination += 1;
+                left_after = left_after.saturating_sub(1);
+                ("ADDED", entry)
+            }
+            Some('-') => {
+                let entry = json!({"source": source, "line": &line[1..]});
+                source += 1;
+                left_before = left_before.saturating_sub(1);
+                ("REMOVED", entry)
+            }
+            // "\ No newline at end of file" belongs to the line before it.
+            Some('\\') => continue,
+            _ => {
+                let text = line.strip_prefix(' ').unwrap_or(line);
+                let entry = json!({"source": source, "destination": destination, "line": text});
+                source += 1;
+                destination += 1;
+                left_before = left_before.saturating_sub(1);
+                left_after = left_after.saturating_sub(1);
+                ("CONTEXT", entry)
+            }
+        };
+        let Some(segments) = diffs
+            .last_mut()
+            .and_then(|file| file["hunks"].as_array_mut())
+            .and_then(|hunks| hunks.last_mut())
+            .and_then(|hunk| hunk["segments"].as_array_mut())
+        else {
+            continue;
+        };
+        match segments.last_mut() {
+            Some(segment) if segment["type"] == kind => {
+                if let Some(lines) = segment["lines"].as_array_mut() {
+                    lines.push(entry);
+                }
+            }
+            _ => segments.push(json!({"type": kind, "lines": [entry]})),
+        }
+    }
+    json!({"diffs": diffs})
+}
+
+/// The path a file of [`diff_from_unified`] (or of Bitbucket's diff) is known by.
+pub fn diff_entry_path(entry: &Value) -> Option<&str> {
+    diff_path(entry)
+}
+
 /// The reviewer's reply as drafts: `{ summary, drafts: [{ text, severity?, anchor? }] }`. The reply
 /// is the JSON object the reviewer was asked for, possibly inside prose or a code fence. Every
 /// anchor is checked against the diff, so a draft the user posts lands where Bitbucket accepts it.
