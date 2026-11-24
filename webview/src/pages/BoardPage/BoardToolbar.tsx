@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
-import { ArrowPathIcon, FunnelIcon, MagnifyingGlassIcon, UserIcon, ViewColumnsIcon } from '@heroicons/react/24/outline';
+import { ArrowPathIcon, FunnelIcon, MagnifyingGlassIcon, UserIcon, ViewColumnsIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { Select, type SelectOption } from '@/components/Select';
 import { useTranslation } from '@/i18n';
 import type { JiraIssueSource, JiraSavedQuery } from '@/shared';
 import { BTN_ICON, BTN_QUIET } from './boardLook';
+import { useSlashToFocus } from './boardFilter';
 import { SavedQueries } from './SavedQueries';
 import { useBoardActions, useBoards } from './useBoard';
 
@@ -21,9 +22,10 @@ function messageOf(error: unknown): string {
  * own frame), the choice between what the JQL finds and the chosen board's own issues, and the
  * Jira Software board, which gives the columns and, as the source, the issues too. With the board
  * as the source the JQL only narrows the board's issues and may be empty, and a switch narrows
- * them to the user's own.
+ * them to the user's own. Beside them the quick filter narrows the cards already on screen, asks
+ * Jira nothing and is saved nowhere; `/` goes to it and Escape empties it.
  */
-export function BoardToolbar({ jql, boardId, source, onlyMine, queries, ranJql, onRefresh, refreshing, found }: {
+export function BoardToolbar({ jql, boardId, source, onlyMine, queries, ranJql, onRefresh, refreshing, found, filter, onFilter, matched }: {
   jql: string | null; boardId: number | null;
   /** Where the issues come from now. */
   source: JiraIssueSource;
@@ -33,6 +35,11 @@ export function BoardToolbar({ jql, boardId, source, onlyMine, queries, ranJql, 
   ranJql?: string; onRefresh: () => void; refreshing: boolean;
   /** What the question found ("8 of 20 issues"), shown at the end of the field it was asked in. */
   found?: ReactNode;
+  /** The quick filter's text, and what to do when the user changes it. */
+  filter: string;
+  onFilter: (text: string) => void;
+  /** How many cards the quick filter keeps ("3 of 8"), while it has text. */
+  matched?: ReactNode;
 }) {
   const { t } = useTranslation('board');
   const actions = useBoardActions();
@@ -40,6 +47,8 @@ export function BoardToolbar({ jql, boardId, source, onlyMine, queries, ranJql, 
   const [saving, setSaving] = useState(false);
   useEffect(() => { setDraft(jql ?? ''); }, [jql]);
   const boards = useBoards(true, '');
+  const filterField = useRef<HTMLInputElement>(null);
+  useSlashToFocus(filterField);
   const ofBoard = source === 'board';
 
   const options = useMemo<SelectOption[]>(() => {
@@ -118,6 +127,30 @@ export function BoardToolbar({ jql, boardId, source, onlyMine, queries, ranJql, 
         {found && <span className="board-query__count" data-board-found="">{found}</span>}
       </form>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+        <div className="board-query flex h-[34px] w-[220px] min-w-[150px] items-center gap-1.5 pe-1 ps-2.5" data-board-filter="" title={t('filter.hint')}>
+          <input
+            ref={filterField}
+            value={filter}
+            onChange={event => onFilter(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'Escape' && filter) { event.preventDefault(); onFilter(''); }
+            }}
+            aria-label={t('filter.label')}
+            placeholder={t('filter.placeholder')}
+            spellCheck={false}
+            className="h-full min-w-0 flex-1 border-0 bg-transparent px-0.5 text-label text-text-primary outline-none placeholder:text-text-tertiary"
+          />
+          {filter
+            ? (
+              <>
+                {matched && <span className="board-query__count" data-board-matched="">{matched}</span>}
+                <button type="button" onClick={() => { onFilter(''); filterField.current?.focus(); }} aria-label={t('filter.clear')} title={t('filter.clear')} className={`${BTN_ICON} !h-6 !w-6 !rounded-md`}>
+                  <XMarkIcon width={14} height={14} aria-hidden="true" />
+                </button>
+              </>
+            )
+            : <kbd className="board-query__label" aria-hidden="true">/</kbd>}
+        </div>
         <div role="radiogroup" aria-label={t('source.label')} className="board-seg" onKeyDown={onSourceKey}>
           {SOURCES.map(each => {
             const Mark = SOURCE_ICON[each];

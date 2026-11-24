@@ -9,6 +9,8 @@ import type { JiraIssue, JiraIssueSource, JiraTransition, JiraWork } from '@/sha
 import { openSettingsAt } from '@/utils/openSettingsAt';
 import { BoardSkeleton, LaneSkeleton, LanesSkeleton, LoadingStatus } from './BoardSkeletons';
 import { BoardToolbar } from './BoardToolbar';
+import { issueMatches, wordsOf } from './boardFilter';
+import { moveCardFocus } from './cardKeys';
 import { BTN_LINE, BTN_PRIMARY } from './boardLook';
 import { OTHER_COLUMN, columnOf, columnsOf, placeIssues, requiredFields, transitionsInto, type BoardColumn } from './columns';
 import { ISSUE_DRAG_TYPE, IssueCard } from './IssueCard';
@@ -17,7 +19,8 @@ import { PullRequestDialog } from './PullRequestDialog';
 import { SprintStrip } from './SprintStrip';
 import { StartWorkDialog } from './StartWorkDialog';
 import { WorklogDrafts } from './WorklogDrafts';
-import { issuesOf, useAtlassianConnections, useBoardActions, useBoardConfiguration, useBoardIssues } from './useBoard';
+import { ISSUES_QUERY_KEY, issuesOf, useAtlassianConnections, useBoardActions, useBoardConfiguration, useBoardIssues } from './useBoard';
+import { useRefreshOnReturn } from './useRefreshOnReturn';
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -28,6 +31,9 @@ function categoryOf(cards: JiraIssue[]): string | undefined {
   const categories = new Set(cards.map(card => card.fields?.status?.statusCategory?.key));
   return categories.size === 1 ? [...categories][0] : undefined;
 }
+
+/** What the board asks again when the user comes back to the window. */
+const ASKED_ON_RETURN = [ISSUES_QUERY_KEY];
 
 /** The widest a lane gets: the well is never wider than its lanes at that width. */
 const LANE_MAX = 440;
@@ -45,7 +51,9 @@ interface MoveMenu {
  * default) or, when the user chose the board as the source, the chosen board's own issues (its
  * active sprint's, named in a strip under the bar), in the columns of that Jira Software board or
  * by status category. Moving a card runs one of the issue's own Jira transitions; the board then
- * asks Jira again where the issue is.
+ * asks Jira again where the issue is. The quick filter narrows the cards on screen without asking
+ * Jira, the arrow keys go from card to card, and the issues are asked for again when the user comes
+ * back to the window after a while.
  */
 export function IssuesBoard() {
   const { t } = useTranslation('board');
@@ -66,15 +74,21 @@ export function IssuesBoard() {
   const [starting, setStarting] = useState<string | null>(null);
   const [pullRequest, setPullRequest] = useState<{ key: string; workingDir: string } | null>(null);
   const [picking, setPicking] = useState(false);
+  const [filter, setFilter] = useState('');
+  useRefreshOnReturn(ASKED_ON_RETURN, ready);
   // The board is the source only while one is chosen, as the core has it.
   const source: JiraIssueSource = jira?.issueSource === 'board' && typeof jira.boardId === 'number' ? 'board' : 'query';
 
   const columns = useMemo(() => columnsOf(jira?.boardId ? configuration.data?.configuration : null), [jira?.boardId, configuration.data]);
   const all = useMemo(() => issuesOf(issues.data?.pages), [issues.data]);
-  const placed = useMemo(() => placeIssues(columns, all), [columns, all]);
+  const words = useMemo(() => wordsOf(filter), [filter]);
+  const visible = useMemo(() => (words.length > 0 ? all.filter(issue => issueMatches(issue, words)) : all), [all, words]);
+  // The lanes are those of every issue, so a filter never makes one come or go.
+  const placedAll = useMemo(() => placeIssues(columns, all), [columns, all]);
+  const placed = useMemo(() => (visible === all ? placedAll : placeIssues(columns, visible)), [columns, all, visible, placedAll]);
   const shown: BoardColumn[] = useMemo(() => (
-    (placed.get(OTHER_COLUMN)?.length ?? 0) > 0 ? [...columns, { id: OTHER_COLUMN, name: null }] : columns
-  ), [columns, placed]);
+    (placedAll.get(OTHER_COLUMN)?.length ?? 0) > 0 ? [...columns, { id: OTHER_COLUMN, name: null }] : columns
+  ), [columns, placedAll]);
   const pages = issues.data?.pages ?? [];
   const total = pages.length > 0 ? pages[pages.length - 1].search.total : 0;
   const ranJql = pages[0]?.jql ?? undefined;
@@ -213,6 +227,9 @@ export function IssuesBoard() {
         refreshing={issues.isFetching}
         // The board's own issues are counted in the strip that names where they come from.
         found={source === 'board' ? undefined : found}
+        filter={filter}
+        onFilter={setFilter}
+        matched={words.length > 0 ? t('filter.count', { matched: visible.length, shown: all.length }) : undefined}
       />
       {source === 'board' && (
         <SprintStrip
@@ -236,8 +253,12 @@ export function IssuesBoard() {
         className="board-well mx-4 mb-4 flex min-h-0 flex-1 overflow-x-auto"
         style={{ maxInlineSize: (lanesLoading ? 4 : shown.length) * LANE_MAX }}
         onDragEnd={() => { setDragging(null); setDropTarget(null); }}
+        onKeyDown={moveCardFocus}
       >
         {all.length === 0 && !loading && !issues.error && <p className="board-well__note px-6 text-base">{nothing}</p>}
+        {all.length > 0 && visible.length === 0 && !loading && (
+          <p className="board-well__note px-6 text-base" data-filter-empty="">{t('filter.none', { text: filter.trim() })}</p>
+        )}
         {lanesLoading && <LanesSkeleton lanes={4} />}
         {!lanesLoading && shown.map((column, lane) => {
           const cards = placed.get(column.id) ?? [];

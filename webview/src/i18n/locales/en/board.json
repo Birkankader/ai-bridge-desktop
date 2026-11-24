@@ -24,6 +24,14 @@
     "filterPlaceholder": "Narrow the board's issues (may stay empty)",
     "clearFilter": "Clear the filter"
   },
+  "filter": {
+    "label": "Filter the cards on the board",
+    "placeholder": "Filter cards",
+    "hint": "Narrows the cards on screen by key, summary, assignee, type, priority or status. Jira is not asked. Press / to come here, Escape to empty it.",
+    "count": "{{matched}} of {{shown}}",
+    "none": "No card on the board matches “{{text}}”.",
+    "clear": "Clear the filter"
+  },
   "boardPicker": {
     "label": "Columns",
     "board": "Board",
@@ -267,7 +275,20 @@
     "comments": "Comments: {{comments}}",
     "setupTitle": "Connect Bitbucket to see your pull requests",
     "noAddress": "Add your Bitbucket Data Center address and a personal access token in Settings.",
-    "reading": "{{reviewer}} is reading"
+    "reading": "{{reviewer}} is reading",
+    "noMatch": "No pull request here matches the search.",
+    "countFiltered": "{{shown}} of {{total}}",
+    "search": {
+      "label": "Search the pull requests",
+      "placeholder": "Search title, repository, branch or person",
+      "clear": "Clear the search"
+    },
+    "sort": {
+      "label": "Order",
+      "updated": "Recently updated",
+      "created": "Waiting longest",
+      "score": "Lowest score first"
+    }
   },
   "review": {
     "label": "Pull request #{{id}}",

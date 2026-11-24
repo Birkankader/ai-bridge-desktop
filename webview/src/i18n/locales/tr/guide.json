@@ -116,7 +116,7 @@
     "board": {
       "title": "Jira işlerinden çalış ve pull request'leri incele",
       "body": "Jira ve Bitbucket Data Center bağlıyken Pano, işlerini sütunlar halinde ve açık pull request'lerini gösterir. Bir işten, kendi dalında bir sohbet başlatılabilir; her pull request ajandan bir inceleme ve bir puan alır. Sen göndermedikçe hiçbir şey gönderilmez.",
-      "how": "Önce Ayarlar › Entegrasyonlar'da her birine bir adres ve kişisel erişim belirteci ver. Sonra kenar çubuğunun altındaki kullanıcı menüsünden Pano'yu aç.",
+      "how": "Önce Ayarlar › Entegrasyonlar'da her birine bir adres ve kişisel erişim belirteci ver. Sonra kenar çubuğunun altındaki kullanıcı menüsünden Pano'yu aç. Orada / tuşu kartların süzgecine ya da pull request aramasına götürür.",
       "try": "Pano'yu aç"
     },
     "web": {

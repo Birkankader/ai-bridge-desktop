@@ -24,6 +24,14 @@
     "filterPlaceholder": "Panonun işlerini daralt (boş kalabilir)",
     "clearFilter": "Filtreyi temizle"
   },
+  "filter": {
+    "label": "Panodaki kartları süz",
+    "placeholder": "Kartları süz",
+    "hint": "Ekrandaki kartları anahtar, özet, atanan kişi, tür, öncelik ya da duruma göre daraltır. Jira'ya sorulmaz. Buraya gelmek için / tuşuna, boşaltmak için Escape'e basın.",
+    "count": "{{shown}} karttan {{matched}}",
+    "none": "Panoda “{{text}}” ile eşleşen kart yok.",
+    "clear": "Süzgeci temizle"
+  },
   "boardPicker": {
     "label": "Sütunlar",
     "board": "Pano",
@@ -267,7 +275,20 @@
     "comments": "Yorum: {{comments}}",
     "setupTitle": "Pull request'lerini görmek için Bitbucket'ı bağla",
     "noAddress": "Ayarlar'da Bitbucket Data Center adresini ve bir kişisel erişim belirtecini ekle.",
-    "reading": "{{reviewer}} okuyor"
+    "reading": "{{reviewer}} okuyor",
+    "noMatch": "Burada aramayla eşleşen pull request yok.",
+    "countFiltered": "{{total}} içinden {{shown}}",
+    "search": {
+      "label": "Pull request'lerde ara",
+      "placeholder": "Başlık, depo, dal ya da kişi ara",
+      "clear": "Aramayı temizle"
+    },
+    "sort": {
+      "label": "Sıra",
+      "updated": "Son güncellenen",
+      "created": "En uzun bekleyen",
+      "score": "En düşük puan önce"
+    }
   },
   "review": {
     "label": "Pull request #{{id}}",

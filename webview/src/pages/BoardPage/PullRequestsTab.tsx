@@ -1,26 +1,42 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { ArrowPathIcon, ChatBubbleLeftIcon } from '@heroicons/react/24/outline';
+import { ArrowPathIcon, ChatBubbleLeftIcon, MagnifyingGlassIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { AgentMark } from '@/components/Identity';
+import { Select } from '@/components/Select';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { useTranslation } from '@/i18n';
 import { MessageType, type BitbucketPullRequest, type BitbucketReviewView } from '@/shared';
 import { Route } from '@/router/routes';
 import { openSettingsAt } from '@/utils/openSettingsAt';
 import { CountSkeleton, LoadingStatus, PullRequestListSkeleton } from './BoardSkeletons';
+import { BTN_ICON } from './boardLook';
+import {
+  PULL_REQUEST_SORTS,
+  pullRequestMatches,
+  readPullRequestSort,
+  scoreFrom,
+  sortPullRequests,
+  useSlashToFocus,
+  wordsOf,
+  writePullRequestSort,
+  type PullRequestSort,
+} from './boardFilter';
 import { ReadinessTag, scoreOf, scoreTone } from './MergeReadiness';
 import { PullRequestView } from './PullRequestView';
 import { readinessOf, reviewIsCurrent, reviewKey, type Readiness } from './readiness';
 import { Avatar, BranchPair, ScoreRing, ago } from './ReviewMarks';
 import { ReviewProgress, usualDurations, useReviewClock, useStageWords, type UsualDurations } from './ReviewProgress';
-import { refOf, useAutoReview, useReviews, useSetAutoReview } from './useReviews';
+import { REVIEWS_QUERY_KEY, refOf, useAutoReview, useReviews, useSetAutoReview } from './useReviews';
+import { useRefreshOnReturn } from './useRefreshOnReturn';
 import { messageOf, usePullRequests, type PullRequestRef } from './useWork';
 
 export { refOf };
 
 type Reviews = Record<string, BitbucketReviewView> | undefined;
 const SHOWN_REVIEWERS = 4;
+/** What the tab asks again when the user comes back to the window: both lists and the reviews. */
+const ASKED_ON_RETURN = [[MessageType.GET_BITBUCKET_PULL_REQUESTS], REVIEWS_QUERY_KEY];
 
 function nameOf(user: { displayName?: string; name: string } | undefined): string {
   return user?.displayName ?? user?.name ?? '';
@@ -95,22 +111,32 @@ function Row({ pullRequest, view, onOpen, language, usual }: {
   );
 }
 
-function List({ title, query, reviews, onOpen, usual, rows }: {
-  title: string; query: ReturnType<typeof usePullRequests>; reviews: Reviews; onOpen: (ref: PullRequestRef) => void; usual: UsualDurations;
+function List({ title, query, values, filtering, reviews, onOpen, usual, rows }: {
+  title: string; query: ReturnType<typeof usePullRequests>;
+  /** The list's pull requests as the search and the order leave them. */
+  values: BitbucketPullRequest[];
+  /** The search has text: the count says how many of the list it kept. */
+  filtering: boolean;
+  reviews: Reviews; onOpen: (ref: PullRequestRef) => void; usual: UsualDurations;
   /** How many rows stand in for the list while it loads. */
   rows: number;
 }) {
   const { t, i18n } = useTranslation('board');
-  const values = query.data?.values ?? [];
+  const total = query.data?.values?.length ?? 0;
   return (
     <section aria-label={title} className="min-w-0 flex-1 basis-[360px]">
       <h2 className="mb-2.5 flex items-center gap-2 text-body font-semibold text-text-primary">
         {title}
-        {query.data && <span className="board-column__count text-caption font-normal text-text-secondary">{values.length}</span>}
+        {query.data && (
+          <span className="board-column__count text-caption font-normal text-text-secondary">
+            {filtering && values.length !== total ? t('prs.countFiltered', { shown: values.length, total }) : total}
+          </span>
+        )}
       </h2>
       {query.isLoading && <><LoadingStatus text={t('prs.loading')} /><PullRequestListSkeleton rows={rows} /></>}
       {query.error && <p role="alert" className="whitespace-pre-wrap text-sm text-state-error-fg">{messageOf(query.error)}</p>}
-      {query.data && values.length === 0 && <p className="board-column__empty px-3 py-6 text-center text-sm">{t('prs.none')}</p>}
+      {query.data && total === 0 && <p className="board-column__empty px-3 py-6 text-center text-sm">{t('prs.none')}</p>}
+      {query.data && total > 0 && values.length === 0 && <p className="board-column__empty px-3 py-6 text-center text-sm" data-search-empty="">{t('prs.noMatch')}</p>}
       <ul className="space-y-2.5">
         {values.map(pullRequest => {
           const ref = refOf(pullRequest);
@@ -242,12 +268,19 @@ function ReviewLane({ pullRequests, reviews, autoReview, atOnce, known, asking, 
  * The user's open pull requests on the Bitbucket server: those waiting for their review and those
  * they opened. Each is reviewed by the app (unless the user turned that off): the core looks them
  * up by itself every few minutes, and the list hands over what it shows too. Each row shows the agent's score and whether it looks ready to merge. A row opens the pull
- * request for reading, commenting, a verdict and a review.
+ * request for reading, commenting, a verdict and a review. A search narrows both lists by what their
+ * rows show, the order is the user's choice (kept for the next visit), and the lists are asked for
+ * again when the user comes back to the window after a while.
  */
 export function PullRequestsTab({ connected, url }: { connected: boolean; url: string | null }) {
   const { t } = useTranslation('board');
   const client = useQueryClient();
   const [open, setOpen] = useState<PullRequestRef | null>(null);
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<PullRequestSort>(readPullRequestSort);
+  const searchField = useRef<HTMLInputElement>(null);
+  useSlashToFocus(searchField, connected);
+  useRefreshOnReturn(ASKED_ON_RETURN, connected);
   const toReview = usePullRequests('REVIEWER', connected);
   const mine = usePullRequests('AUTHOR', connected);
   const reviews = useReviews(connected);
@@ -265,6 +298,21 @@ export function PullRequestsTab({ connected, url }: { connected: boolean; url: s
   const autoReview = reviews.data?.autoReview ?? false;
   const usual = useMemo(() => usualDurations(reviews.data?.reviews), [reviews.data?.reviews]);
   useAutoReview(listed, connected && reviews.data !== undefined && autoReview);
+  const words = useMemo(() => wordsOf(search), [search]);
+  const reviewed = reviews.data?.reviews;
+  const arrange = useMemo(() => (list: BitbucketPullRequest[] | undefined) => sortPullRequests(
+    (list ?? []).filter(pullRequest => pullRequestMatches(pullRequest, words)),
+    sort,
+    pullRequest => { const ref = refOf(pullRequest); return scoreFrom(reviewed, ref ? reviewKey(ref) : null); },
+  ), [words, sort, reviewed]);
+  const toReviewShown = useMemo(() => arrange(toReview.data?.values), [arrange, toReview.data]);
+  const mineShown = useMemo(() => arrange(mine.data?.values), [arrange, mine.data]);
+  const sortOptions = useMemo(() => PULL_REQUEST_SORTS.map(each => ({ value: each, label: t(`prs.sort.${each}`) })), [t]);
+  const pickSort = (next: string) => {
+    const chosen = PULL_REQUEST_SORTS.find(each => each === next) ?? 'updated';
+    setSort(chosen);
+    writePullRequestSort(chosen);
+  };
 
   if (!connected) {
     return (
@@ -292,9 +340,43 @@ export function PullRequestsTab({ connected, url }: { connected: boolean; url: s
         refreshing={toReview.isFetching || mine.isFetching}
         onRefresh={() => { void client.invalidateQueries({ queryKey: [MessageType.GET_BITBUCKET_PULL_REQUESTS] }); }}
       />
+      <div className="flex shrink-0 flex-wrap items-center gap-2 px-4 pt-3" data-pr-tools="">
+        <div className="board-query flex h-[34px] min-w-[min(100%,240px)] max-w-[480px] flex-1 items-center gap-1.5 pe-1 ps-2.5" data-pr-search="">
+          <MagnifyingGlassIcon width={14} height={14} className="shrink-0 text-text-tertiary" aria-hidden="true" />
+          <input
+            ref={searchField}
+            value={search}
+            onChange={event => setSearch(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'Escape' && search) { event.preventDefault(); setSearch(''); }
+            }}
+            aria-label={t('prs.search.label')}
+            placeholder={t('prs.search.placeholder')}
+            spellCheck={false}
+            className="h-full min-w-0 flex-1 border-0 bg-transparent px-0.5 text-label text-text-primary outline-none placeholder:text-text-tertiary"
+          />
+          {search
+            ? (
+              <button type="button" onClick={() => { setSearch(''); searchField.current?.focus(); }} aria-label={t('prs.search.clear')} title={t('prs.search.clear')} className={`${BTN_ICON} !h-6 !w-6 !rounded-md`}>
+                <XMarkIcon width={14} height={14} aria-hidden="true" />
+              </button>
+            )
+            : <kbd className="board-query__label" aria-hidden="true">/</kbd>}
+        </div>
+        <div className="flex items-center gap-1.5">
+          <span className="ps-1 text-label text-text-secondary">{t('prs.sort.label')}</span>
+          <Select
+            value={sort}
+            options={sortOptions}
+            onChange={pickSort}
+            ariaLabel={t('prs.sort.label')}
+            className="board-query h-[34px] min-w-[170px] px-2.5 text-label text-text-primary"
+          />
+        </div>
+      </div>
       <div className="flex min-h-0 flex-1 flex-wrap content-start gap-x-5 gap-y-6 overflow-y-auto px-4 py-4">
-        <List title={t('prs.toReview')} query={toReview} reviews={reviews.data?.reviews} onOpen={setOpen} usual={usual} rows={3} />
-        <List title={t('prs.mine')} query={mine} reviews={reviews.data?.reviews} onOpen={setOpen} usual={usual} rows={2} />
+        <List title={t('prs.toReview')} query={toReview} values={toReviewShown} filtering={words.length > 0} reviews={reviewed} onOpen={setOpen} usual={usual} rows={3} />
+        <List title={t('prs.mine')} query={mine} values={mineShown} filtering={words.length > 0} reviews={reviewed} onOpen={setOpen} usual={usual} rows={2} />
         {open && <PullRequestView pullRequest={open} onClose={() => setOpen(null)} />}
       </div>
     </>
