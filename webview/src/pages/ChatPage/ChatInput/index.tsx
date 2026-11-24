@@ -1192,7 +1192,7 @@ export const ChatInput = memo(function ChatInput() {
                   paletteWasOpenRef.current = false;
                 }}>
                 {/* The key that opens the panel, rather than a settings glyph. */}
-                <span aria-hidden="true" className="flex h-4 w-4 shrink-0 items-center justify-center font-mono text-[15px] font-semibold leading-none">/</span>
+                <span aria-hidden="true" className="flex h-4 w-4 shrink-0 items-center justify-center font-mono text-heading font-semibold leading-none">/</span>
               </button>
             </Tooltip>
             <ContextWindowTag />
