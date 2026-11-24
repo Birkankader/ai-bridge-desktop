@@ -19,7 +19,12 @@ vi.mock('@/contexts/SessionContext', () => ({
 vi.mock('@/contexts/CliConfigContext', () => ({ useCliConfig: () => ({ controlResponse: { response: { response: { capabilities: { attachments: capabilities.attachments } } } } }) }));
 vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => ({ appendMessage: vi.fn() }) }));
 vi.mock('@/router', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/router')>()), Route: { SETTINGS_MODEL: 'settings/model' } }));
-vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt: vi.fn() }));
+const openSettingsAt = vi.hoisted(() => vi.fn());
+vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt }));
+vi.mock('../NativeSetupWizard', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../NativeSetupWizard')>()),
+  NativeSetupWizard: ({ onClose }: { onClose: () => void }) => <button type="button" onClick={onClose}>Setup wizard</button>,
+}));
 const openGuide = vi.hoisted(() => vi.fn());
 vi.mock('@/utils/openGuide', () => ({ openGuide }));
 
@@ -71,6 +76,33 @@ describe('the welcome screen', () => {
     expect(setup.className).toContain('bg-accent-primary');
     expect(setup.className).toContain('px-5');
     provider.value = { hasApiKey: true, endpoint: 'http://x', model: 'm' };
+  });
+
+  it('opens the setup wizard again after it was closed, for the built-in agent only', () => {
+    provider.value = { hasApiKey: false, endpoint: '', model: '' };
+    settings.isLoading = false;
+    (settings.settings as Record<string, unknown>).nativeSetupClosed = true;
+    try {
+      mount();
+      expect(screen.queryByRole('button', { name: 'Setup wizard' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Set up the built-in agent' }));
+      expect(screen.getByRole('button', { name: 'Setup wizard' })).toBeInTheDocument();
+      expect(openSettingsAt).not.toHaveBeenCalled();
+      cleanup();
+      // The first getting-started step leads to the same place.
+      mount();
+      fireEvent.click(screen.getByRole('button', { name: /^Next: / }));
+      expect(screen.getByRole('button', { name: 'Setup wizard' })).toBeInTheDocument();
+      cleanup();
+      // Another agent's chat has no wizard: Settings is where its connection is made.
+      mount('claude');
+      fireEvent.click(screen.getByRole('button', { name: 'Set up the built-in agent' }));
+      expect(openSettingsAt).toHaveBeenCalledWith('settings/model');
+    } finally {
+      provider.value = { hasApiKey: true, endpoint: 'http://x', model: 'm' };
+      settings.settings = {};
+      openSettingsAt.mockClear();
+    }
   });
 
   it('asks for nothing once the agent is connected', () => {

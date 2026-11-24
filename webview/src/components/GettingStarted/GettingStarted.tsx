@@ -25,6 +25,8 @@ interface Props {
   inPlanMode: boolean;
   /** Put the chat into plan mode; absent where the mode cannot be picked. */
   onPlanMode?: () => void;
+  /** Open the setup wizard for the connect step; absent opens Settings › Agents & models. */
+  onConnect?: () => void;
 }
 
 /**
@@ -37,7 +39,7 @@ interface Props {
  * and what cannot be read later (a mode once picked, a team once chosen) is remembered by
  * {@link markGettingStarted} where it happens.
  */
-export function GettingStarted({ connected, inProject, hasChats, inPlanMode, onPlanMode }: Props) {
+export function GettingStarted({ connected, inProject, hasChats, inPlanMode, onPlanMode, onConnect }: Props) {
   const { t } = useTranslation('chat');
   const { done, hidden } = useGettingStarted();
   const [open, setOpen] = useState(false);
@@ -61,7 +63,7 @@ export function GettingStarted({ connected, inProject, hasChats, inPlanMode, onP
   if (hidden || finished) return null;
 
   const run: Record<GettingStartedStep, () => void> = {
-    connect: () => { void openSettingsAt(Route.SETTINGS_MODEL); },
+    connect: () => { if (onConnect) onConnect(); else void openSettingsAt(Route.SETTINGS_MODEL); },
     folder: () => { window.dispatchEvent(new CustomEvent(OPEN_FOLDER_EVENT)); },
     // Words to send, put into the box and left for the user: the list sends nothing.
     message: () => insertIntoComposer(t(inProject ? 'starters.explain.prompt' : 'gettingStarted.steps.message.draft')),

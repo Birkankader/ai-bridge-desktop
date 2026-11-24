@@ -45,6 +45,12 @@ export const EmptyState = () => {
   };
   const needsSetup = provider !== undefined
     && (!provider.hasApiKey || !provider.endpoint || !provider.model);
+  // Closing the wizard once must not lose it: a chat on the built-in agent that still has no
+  // connection opens it again from the setup button and the first getting-started step.
+  const setUp = () => {
+    if (harness === 'native') setWizardOpen(true);
+    else void openSettingsAt(Route.SETTINGS_MODEL);
+  };
   const mode = INPUT_MODES[inputMode];
   const danger = inputMode === InputModeValues.BYPASS || inputMode === InputModeValues.AUTO;
   if (wizardOpen) {
@@ -71,7 +77,7 @@ export const EmptyState = () => {
       {/* Nothing works before the agent has a connection, so that is the one
           action this screen asks for. */}
       {needsSetup && (
-        <button type="button" onClick={() => { void openSettingsAt(Route.SETTINGS_MODEL); }}
+        <button type="button" onClick={setUp}
           className="mt-4 rounded-lg bg-accent-primary px-5 py-2.5 text-sm font-semibold text-text-inverse shadow-token-md transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus">
           {t('emptyState.setupAgent')}
         </button>
@@ -105,6 +111,7 @@ export const EmptyState = () => {
           hasChats={sessions.length > 0}
           inPlanMode={inputMode === InputModeValues.PLAN}
           onPlanMode={availableModes.includes(InputModeValues.PLAN) ? () => setInputMode(InputModeValues.PLAN) : undefined}
+          onConnect={setUp}
         />
       )}
       {/* The way to everything this screen does not name: the guide, by the job to be done. */}
