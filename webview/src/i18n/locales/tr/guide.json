@@ -143,6 +143,12 @@
       "how": "Ayarlar › Hakkında ve tanılama'da Başka bir cihazdan erişim'in yanındaki Yönet'e bas. Diğer cihazları dinle'yi aç, sonra Eşleştirme kodu oluştur'a bas ve gösterilen adresi diğer cihazda aç.",
       "try": "Hakkında ve tanılama'yı aç"
     },
+    "dictation": {
+      "title": "Her programa sesle yaz",
+      "body": "Windows'ta AI Bridge söylediklerini yalnızca kendi mesaj kutusuna değil, herhangi bir programa yazabilir: bir e-postaya, bir belgeye ya da başka bir uygulamanın sohbetine.",
+      "how": "AI Bridge açıkken herhangi bir programda Ctrl+Alt+Space'e bas. Ekranın altında küçük bir pencere açılır; konuş, her cümle imlecin olduğu yere yazılır. Durdurmak için tuşlara yeniden ya da pencerenin X'ine bas. Ayarlar › Ajanlar ve modeller'deki etkin profilin konuşmadan yazıya modeliyle dinler.",
+      "try": "Ajanlar ve modeller'i aç"
+    },
     "updates": {
       "title": "Güncellemeleri ve yenilikleri erken al",
       "body": "Uygulama açılışta yeni sürüm olup olmadığına bakabilir; sen yüklemeyi seçmeden hiçbir şey indirilmez. Beta kanalı yeni sürümleri daha erken alır ve daha çok hata içerebilirler.",

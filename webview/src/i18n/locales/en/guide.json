@@ -143,6 +143,12 @@
       "how": "In Settings › About & diagnostics, press Manage beside Access from another device. Turn on Listen for other devices, then Create pairing code, and open the address it shows on the other device.",
       "try": "Open About & diagnostics"
     },
+    "dictation": {
+      "title": "Dictate into any program",
+      "body": "On Windows, AI Bridge can type what you say into any program, not only its own message box: an email, a document or another app's chat.",
+      "how": "While AI Bridge runs, press Ctrl+Alt+Space in any program. A small window opens at the foot of the screen; speak, and each phrase is typed where the cursor is. Press the keys again or the window's X to stop. It listens with the speech-to-text model of the active profile in Settings › Agents & models.",
+      "try": "Open Agents & models"
+    },
     "updates": {
       "title": "Get updates, and new things early",
       "body": "The app can look for a new version when it starts; nothing is downloaded until you choose to install it. The beta channel gets new versions earlier, and they may have more bugs.",

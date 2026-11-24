@@ -55,7 +55,7 @@ export const SHORTCUTS: ReadonlyArray<{ id: ShortcutId; combo: string }> = [
   { id: 'clear-conversation', combo: 'Mod+Shift+C' },
 ];
 
-export type FixedShortcutId = 'cycle-mode' | 'interrupt-send' | 'find-next' | 'zoom' | 'review-accept' | 'review-reject' | 'review-next' | 'review-previous';
+export type FixedShortcutId = 'cycle-mode' | 'interrupt-send' | 'find-next' | 'zoom' | 'review-accept' | 'review-reject' | 'review-next' | 'review-previous' | 'system-dictation';
 
 /**
  * Keys with a fixed meaning. Settings lists them so the list is the whole truth, and they cannot be
@@ -70,6 +70,8 @@ export const FIXED_SHORTCUTS: ReadonlyArray<{ id: FixedShortcutId; combos: reado
   { id: 'review-reject', combos: ['Mod+Backspace'] },
   { id: 'review-next', combos: ['Alt+ArrowDown'] },
   { id: 'review-previous', combos: ['Alt+ArrowUp'] },
+  // The dictation window's key, registered with Windows for every program while the app runs.
+  { id: 'system-dictation', combos: ['Mod+Alt+Space'] },
 ];
 
 /**

@@ -924,7 +924,8 @@
       "review-accept": "İncelemede kabul et",
       "review-reject": "İncelemede reddet",
       "review-next": "İncelemede sonraki dosya",
-      "review-previous": "İncelemede önceki dosya"
+      "review-previous": "İncelemede önceki dosya",
+      "system-dictation": "Herhangi bir programa sesle yaz (Windows)"
     }
   },
   "monitor": {

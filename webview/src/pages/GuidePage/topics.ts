@@ -12,6 +12,7 @@ import {
   GlobeAltIcon,
   LightBulbIcon,
   ListBulletIcon,
+  MicrophoneIcon,
   MagnifyingGlassIcon,
   PaperClipIcon,
   PuzzlePieceIcon,
@@ -80,5 +81,6 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
   { id: 'mcp', section: 'more', icon: PuzzlePieceIcon, action: { kind: 'settings', route: Route.SETTINGS_MCP } },
   { id: 'hooks', section: 'more', icon: BoltIcon, action: { kind: 'settings', route: Route.SETTINGS_PLUGINS } },
   { id: 'otherDevice', section: 'more', icon: DevicePhoneMobileIcon, action: { kind: 'settings', route: Route.SETTINGS_ABOUT } },
+  { id: 'dictation', section: 'more', icon: MicrophoneIcon, action: { kind: 'settings', route: Route.SETTINGS_MODEL } },
   { id: 'updates', section: 'more', icon: ArrowPathIcon, action: { kind: 'settings', route: Route.SETTINGS_ABOUT } },
 ];

@@ -924,7 +924,8 @@
       "review-accept": "Accept in a review",
       "review-reject": "Reject in a review",
       "review-next": "Next file in a review",
-      "review-previous": "Previous file in a review"
+      "review-previous": "Previous file in a review",
+      "system-dictation": "Dictate into any program (Windows)"
     }
   },
   "monitor": {
