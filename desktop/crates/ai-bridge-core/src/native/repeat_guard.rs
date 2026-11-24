@@ -74,7 +74,8 @@ fn canonical(value: &Value) -> Value {
     }
 }
 
-fn arguments(raw: &Value) -> String {
+/// The arguments of a call as one string, the same for the same arguments sent in another order.
+pub(super) fn arguments(raw: &Value) -> String {
     match raw.as_str() {
         Some(text) => serde_json::from_str::<Value>(text)
             .map(|value| canonical(&value).to_string())

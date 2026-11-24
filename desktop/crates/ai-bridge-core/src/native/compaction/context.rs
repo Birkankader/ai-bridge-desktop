@@ -598,6 +598,17 @@ fn view(
             .sum(),
     );
     let mut screenshots_seen = 0;
+    // What a chat turn sends of each tool result, stale ones left out (`stale`). Taken over the whole
+    // view, as the screenshots are, so a shorter view repeats the same bytes.
+    let mut sent_texts = if turn.is_some() {
+        super::stale::texts(after(end).iter().filter(|r| {
+            r["runId"]
+                .as_str()
+                .is_none_or(|run| !withdrawn.contains(run))
+        }))
+    } else {
+        HashMap::new()
+    };
     if summary.id.is_some() {
         out.push(json!({"role":"assistant","content":format!("{}{}",super::super::context_parts::SUMMARY_PREFIX,summary.text)}));
     }
@@ -750,7 +761,9 @@ fn view(
                     // `project` is hashed for committed summaries, so its bytes stay the JSON text;
                     // the model reads the plain text.
                     let text = if turn.is_some() {
-                        super::super::tools::tool_text(&e["content"])
+                        sent_texts
+                            .remove(&seq(r))
+                            .unwrap_or_else(|| super::super::tools::tool_text(&e["content"]))
                     } else {
                         e["content"].to_string()
                     };

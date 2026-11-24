@@ -47,6 +47,8 @@ mod resilience_tests;
 mod secrets_tests;
 #[path = "simulate_tests.rs"]
 mod simulate_tests;
+#[path = "stale_output_tests.rs"]
+mod stale_output_tests;
 #[path = "stop_tests.rs"]
 mod stop_tests;
 #[path = "syntax_check_tests.rs"]

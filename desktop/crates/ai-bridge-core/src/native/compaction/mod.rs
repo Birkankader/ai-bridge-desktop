@@ -1,5 +1,6 @@
 //! Explicit, budgeted, append-only manual context compaction. No tool execution or retries.
 pub mod context;
+mod stale;
 #[cfg(test)]
 mod tests;
 use super::{checkpoints::OperationGuard, config, prompt, provider, store, NativeRuntime};
