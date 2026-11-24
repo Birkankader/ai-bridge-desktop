@@ -513,6 +513,7 @@
   },
   "journalHeld": "The disk is refusing this chat's journal ({{message}}). {{records}} records wait in memory and the chat goes on; they are saved when the disk works again.",
   "journalHeldStopped": "This chat stopped while the disk was refusing its journal ({{message}}). {{records}} records were not saved yet; they are kept in a file of their own and come back when the chat is opened again.",
+  "journalLowSpace": "Only {{free}} is free on the disk that holds this chat ({{journal}} of journal so far). Free some space: if the disk fills up, the chat's records wait in memory until there is room again.",
   "inputBanner": {
     "close": "Close"
   },

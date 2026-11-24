@@ -247,14 +247,38 @@ struct JournalWatch {
     sessions: Arc<LiveSessions>,
     session: String,
 }
+/// Below this much free space on the disk that holds a chat, its windows are told while it works,
+/// before the disk refuses a write.
+const LOW_SPACE: u64 = 1024 * 1024 * 1024;
+
+/// Little room is left on the disk that holds a chat: what is free, and how large its journal is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct LowSpace {
+    free: u64,
+    journal: u64,
+}
+
+/// `Some` while less than [`LOW_SPACE`] is free. A disk the system cannot measure says nothing.
+fn low_space(free: Option<u64>, journal: u64) -> Option<LowSpace> {
+    free.filter(|free| *free < LOW_SPACE)
+        .map(|free| LowSpace { free, journal })
+}
+
+/// The free space of the disk that holds the chat folder `dir`, and the size of its journal.
+fn look_at_space(dir: &std::path::Path) -> Option<LowSpace> {
+    let journal = std::fs::metadata(dir.join("journal.jsonl")).map_or(0, |meta| meta.len());
+    low_space(crate::files::free_space(dir), journal)
+}
+
 /// `stopped`: the work that was writing ended while records still wait (Stop's grace ran out); they
-/// go to a file of their own when the journal closes, and the next open takes them back.
-fn publish_journal_status(
-    sessions: &LiveSessions,
+/// go to a file of their own when the journal closes, and the next open takes them back. `low`: the
+/// disk is nearly full, said before it refuses anything.
+fn journal_status_payload(
     session: &str,
     status: Option<&store::HeldStatus>,
+    low: Option<LowSpace>,
     stopped: bool,
-) {
+) -> serde_json::Map<String, Value> {
     let mut payload = serde_json::Map::new();
     payload.insert("sessionId".into(), json!(session));
     payload.insert("holding".into(), json!(status.is_some()));
@@ -266,12 +290,29 @@ fn publish_journal_status(
             payload.insert("stopped".into(), json!(true));
         }
     }
+    if let Some(low) = low {
+        payload.insert("lowSpace".into(), json!(true));
+        payload.insert("freeBytes".into(), json!(low.free));
+        payload.insert("journalBytes".into(), json!(low.journal));
+    }
+    payload
+}
+fn publish_journal_status(
+    sessions: &LiveSessions,
+    session: &str,
+    status: Option<&store::HeldStatus>,
+    low: Option<LowSpace>,
+    stopped: bool,
+) {
+    let payload = journal_status_payload(session, status, low, stopped);
     sessions.broadcast_to_session(session, MessageType::NATIVE_JOURNAL_STATUS, payload, None);
 }
 impl JournalWatch {
     const LOOK: std::time::Duration = std::time::Duration::from_millis(250);
     /// A window opened meanwhile hears about it within this time.
     const REPEAT: std::time::Duration = std::time::Duration::from_secs(5);
+    /// How often the free space of the chat's disk is looked at.
+    const SPACE_EVERY: std::time::Duration = std::time::Duration::from_secs(30);
     /// Holds the journal weakly: an aborted task goes away later than the turn, and the handle has to
     /// close with the turn so the next one takes over what it had in memory.
     fn start(
@@ -284,6 +325,9 @@ impl JournalWatch {
             let (sessions, session, shown) = (sessions.clone(), session.clone(), shown.clone());
             async move {
                 let mut said = None;
+                let mut said_low = false;
+                let mut low = None;
+                let mut space_at: Option<std::time::Instant> = None;
                 // The first look always says what is true: an earlier work of the chat that was
                 // stopped may have left its held records on the line.
                 let mut first = true;
@@ -293,20 +337,27 @@ impl JournalWatch {
                     let Some(journal) = journal.upgrade() else {
                         break;
                     };
-                    let status = {
+                    let due = space_at.is_none_or(|at| at.elapsed() >= Self::SPACE_EVERY);
+                    let (status, dir) = {
                         let mut journal = lock(&journal);
                         journal.retry();
-                        journal.held_status()
+                        (journal.held_status(), due.then(|| journal.dir.clone()))
                     };
+                    if let Some(dir) = dir {
+                        space_at = Some(std::time::Instant::now());
+                        low = look_at_space(&dir);
+                    }
                     let error = status.as_ref().map(|status| status.error.clone());
                     if first
                         || error != said
-                        || (status.is_some() && since.elapsed() >= Self::REPEAT)
+                        || low.is_some() != said_low
+                        || ((status.is_some() || low.is_some()) && since.elapsed() >= Self::REPEAT)
                     {
                         first = false;
-                        publish_journal_status(&sessions, &session, status.as_ref(), false);
-                        shown.store(status.is_some(), Ordering::SeqCst);
+                        publish_journal_status(&sessions, &session, status.as_ref(), low, false);
+                        shown.store(status.is_some() || low.is_some(), Ordering::SeqCst);
                         said = error;
+                        said_low = low.is_some();
                         since = std::time::Instant::now();
                     }
                 }
@@ -326,7 +377,7 @@ impl JournalWatch {
         self.task.abort();
         if let Some(status) = lock(journal).held_status() {
             self.shown.store(false, Ordering::SeqCst);
-            publish_journal_status(&self.sessions, &self.session, Some(&status), true);
+            publish_journal_status(&self.sessions, &self.session, Some(&status), None, true);
         }
     }
 }
@@ -334,7 +385,7 @@ impl Drop for JournalWatch {
     fn drop(&mut self) {
         self.task.abort();
         if self.shown.load(Ordering::SeqCst) {
-            publish_journal_status(&self.sessions, &self.session, None, false);
+            publish_journal_status(&self.sessions, &self.session, None, None, false);
         }
     }
 }
@@ -4938,6 +4989,45 @@ impl NativeRuntime {
 #[cfg(test)]
 mod grant_tests {
     use super::*;
+
+    /// The journal line speaks of the disk below a gibibyte free, and the refusal keeps its fields.
+    #[test]
+    fn the_journal_watch_speaks_of_the_disk_only_when_it_is_nearly_full() {
+        assert_eq!(low_space(Some(LOW_SPACE), 5), None);
+        assert_eq!(low_space(None, 5), None);
+        let low = low_space(Some(LOW_SPACE - 1), 5);
+        assert_eq!(
+            low,
+            Some(LowSpace {
+                free: LOW_SPACE - 1,
+                journal: 5
+            })
+        );
+
+        let payload = journal_status_payload("chat", None, low, false);
+        assert_eq!(payload["holding"], false);
+        assert_eq!(payload["lowSpace"], true);
+        assert_eq!(payload["freeBytes"], LOW_SPACE - 1);
+        assert_eq!(payload["journalBytes"], 5);
+
+        let held = store::HeldStatus {
+            records: 2,
+            bytes: 10,
+            error: Some("disk full".into()),
+        };
+        let payload = journal_status_payload("chat", Some(&held), None, true);
+        assert_eq!(payload["holding"], true);
+        assert_eq!(payload["records"], 2);
+        assert_eq!(payload["stopped"], true);
+        assert!(!payload.contains_key("lowSpace"));
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("journal.jsonl"), "{}\n").unwrap();
+        // This machine's disk decides whether it is low; when it is, the journal's size is right.
+        if let Some(low) = look_at_space(dir.path()) {
+            assert_eq!(low.journal, 3);
+        }
+    }
 
     /// D10: the temporary folders of a branch or an import, and a snapshot's index, that a crash left
     /// were never removed.

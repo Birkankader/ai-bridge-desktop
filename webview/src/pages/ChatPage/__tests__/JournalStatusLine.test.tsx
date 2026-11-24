@@ -47,6 +47,17 @@ describe('JournalStatusLine', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
+  it('warns while little room is left on the disk, and the refusal outranks it', () => {
+    render(<JournalStatusLine />);
+    push({ sessionId: 'this-chat', holding: false, lowSpace: true, freeBytes: 300 * 1024 * 1024, journalBytes: 42 * 1024 * 1024 });
+    expect(screen.getByRole('status')).toHaveTextContent('Only 300 MB is free');
+    expect(screen.getByRole('status')).toHaveTextContent('42 MB of journal');
+    push({ sessionId: 'this-chat', holding: true, records: 2, message: 'disk full', lowSpace: true, freeBytes: 0, journalBytes: 1 });
+    expect(screen.getByRole('status')).toHaveTextContent('2 records wait in memory');
+    push({ sessionId: 'this-chat', holding: false });
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('does not show another chat\'s journal', () => {
     render(<JournalStatusLine />);
     push({ sessionId: 'another-chat', holding: true, records: 3, message: 'disk full' });

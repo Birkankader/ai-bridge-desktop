@@ -1126,7 +1126,7 @@ export enum MessageType {
   UPDATE_NATIVE_SYSTEM_PROMPT = 'UPDATE_NATIVE_SYSTEM_PROMPT',
   /** Inbound webview→core: delete the edited system prompt so the built-in agent returns to its default. */
   DELETE_NATIVE_SYSTEM_PROMPT = 'DELETE_NATIVE_SYSTEM_PROMPT',
-  /** Outbound host→webview: this chat's journal waits for the disk, or has stopped waiting. Payload: `sessionId`, `holding`, and while holding `records`, `bytes`, `message` and, when the turn or summary ended (Stop) with records still waiting, `stopped: true`. */
+  /** Outbound host→webview: this chat's journal waits for the disk, or has stopped waiting. Payload: `sessionId`, `holding`, and while holding `records`, `bytes`, `message` and, when the turn or summary ended (Stop) with records still waiting, `stopped: true`; while a turn runs with less than 1 GiB free on the disk that holds the chat, also `lowSpace: true`, `freeBytes` and `journalBytes`. */
   NATIVE_JOURNAL_STATUS = 'NATIVE_JOURNAL_STATUS',
   /** Inbound webview→core: read the optional formatter after an edit from the global settings. */
   GET_NATIVE_FORMATTER = 'GET_NATIVE_FORMATTER',

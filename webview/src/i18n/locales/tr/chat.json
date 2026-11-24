@@ -516,6 +516,7 @@
   },
   "journalHeld": "Disk bu sohbetin günlüğünü kabul etmiyor ({{message}}). {{records}} kayıt bellekte bekliyor ve sohbet sürüyor; disk yeniden çalışınca kaydedilecekler.",
   "journalHeldStopped": "Bu sohbet, disk günlüğünü kabul etmezken durdu ({{message}}). {{records}} kayıt henüz kaydedilmedi; ayrı bir dosyada tutuluyorlar ve sohbet yeniden açılınca geri gelecekler.",
+  "journalLowSpace": "Bu sohbetin tutulduğu diskte yalnızca {{free}} boş yer kaldı (günlüğü şimdiye kadar {{journal}}). Biraz yer açın: disk dolarsa sohbetin kayıtları yer açılana kadar bellekte bekler.",
   "inputBanner": {
     "close": "Kapat"
   },

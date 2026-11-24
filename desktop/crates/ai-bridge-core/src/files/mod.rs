@@ -8,11 +8,13 @@
 //! | [`suggestion_trust`] | none: the user's trust of a project's own `fileSuggestion` command |
 //! | [`watch`] | `bridge/browser-bridge.ts` `watchFile` |
 //! | [`native_drop`] | `core/handlers/nativeDropFlush.ts`, `ws/connection-manager.ts` (the drop stash) |
+//! | [`space`] | none: the free space the built-in agent's journal watch looks at |
 
 pub mod content_search;
 pub mod index;
 pub mod native_drop;
 pub mod rank;
+pub(crate) mod space;
 pub mod suggestion;
 pub mod suggestion_trust;
 pub mod tree;
@@ -20,6 +22,7 @@ pub mod watch;
 
 pub use index::{FileIndex, FilesAndDirs};
 pub use rank::{rank_files, EntryKind, FileEntry};
+pub(crate) use space::free_space;
 
 /// Whether a path names a network share or a device instead of a local file: `\\host\share\x`,
 /// `//host/share/x`, `\\?\UNC\host\share`, `\\.\pipe\x`, `\??\C:\x`. Touching one of these can
