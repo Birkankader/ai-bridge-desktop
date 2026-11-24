@@ -17,6 +17,7 @@ import { useChatInputState } from '@/contexts/ChatInputStateContext';
 import { useBackgroundTaskActions } from '@/hooks/useBackgroundTaskActions';
 import { EscapeStreak } from './hooks/escapeStreak';
 import { useBridgeContext } from '@/contexts/BridgeContext';
+import { useNativeTasks } from '@/contexts/NativeTasksContext';
 import { useAttachments } from './hooks/useAttachments';
 import { useDraftAttachments } from './hooks/useDraftAttachments';
 import { isLargePaste, useLargePaste } from './hooks/useLargePaste';
@@ -97,6 +98,10 @@ export const ChatInput = memo(function ChatInput() {
   const { currentSessionId, isNewlyCreatedSession, sessionState, workingDirectory, inputMode: mode, cycleInputMode: cycleMode, setInputMode, availableModes, autoFallbackNotice, dismissAutoFallback } = useSessionContext();
   const chatStream = useChatStreamContext();
   const { handleSubmit: onSubmit, isStreaming, isBusy, stop: onStop } = chatStream;
+  // A built-in chat's Stop ends the children its turn started too, and says so.
+  const nativeGroup = useNativeTasks()?.group;
+  const stopLabel = t(nativeGroup && !['completed', 'failed', 'cancelled', 'interrupted'].includes(nativeGroup.status)
+    ? 'delegation.stopAll' : 'chatInput.actionButtons.stopGenerating');
   const { input: value, setInput: onChange } = useChatInputState();
   const valueRef = useRef(value);
   valueRef.current = value;
@@ -954,7 +959,7 @@ export const ChatInput = memo(function ChatInput() {
           <ChevronUpIcon className="w-4 h-4 ms-auto shrink-0" />
         </button>
         {isActive && <button type="button" className="workbench-composer-control text-state-error-fg"
-          title={t('chatInput.actionButtons.stopGenerating')} onClick={onStop}>
+          title={stopLabel} aria-label={stopLabel} onClick={onStop}>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1" /></svg>
         </button>}
       </div>}
@@ -1200,6 +1205,7 @@ export const ChatInput = memo(function ChatInput() {
               hasValue={hasValue}
               onSubmit={() => { void submitDraft(); }}
               onStop={onStop}
+              stopLabel={stopLabel}
             />
           </div>
         </div>

@@ -499,7 +499,6 @@
     "openBackground": "{{count}} arka plan işi",
     "openBackground_one": "{{count}} arka plan işi",
     "openBackground_other": "{{count}} arka plan işi",
-    "stopReply": "Bu yanıtı durdur",
     "stopBackground": "Arka plan işlerini durdur",
     "stopAll": "Yanıtı ve arka plan işlerini durdur",
     "stopAllConfirm": "Bu sohbetteki yanıt durdurulsun ve {{count}} arka plan işi için iptal istensin mi? Kuyruktaki mesajlar ayrı yönetilir.",

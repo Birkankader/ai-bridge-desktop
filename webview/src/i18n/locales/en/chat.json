@@ -498,7 +498,6 @@
     "background": "The response ended; background work is still running",
     "openBackground_one": "{{count}} background task",
     "openBackground_other": "{{count}} background tasks",
-    "stopReply": "Stop this response",
     "stopBackground": "Stop background tasks",
     "stopAll": "Stop response and background tasks",
     "stopAllConfirm_one": "Stop the current response and request cancellation of {{count}} background task in this conversation? Queued messages are managed separately.",

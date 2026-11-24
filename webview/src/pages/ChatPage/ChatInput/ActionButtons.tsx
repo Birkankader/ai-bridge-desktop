@@ -6,6 +6,8 @@ interface Props {
   hasValue: boolean;
   onSubmit: () => void;
   onStop?: () => void;
+  /** What Stop stops, when it is more than the reply (a built-in chat's children). */
+  stopLabel?: string;
 }
 
 /**
@@ -19,6 +21,7 @@ interface Props {
 export function ActionButtons(props: Props) {
   const { isActive, disabled, hasValue, onSubmit, onStop } = props;
   const { t } = useTranslation('chat');
+  const stopLabel = props.stopLabel ?? t('chatInput.actionButtons.stopGenerating');
   const sendLabel = t(isActive ? 'chatInput.actionButtons.queue' : 'chatInput.actionButtons.sendMessage');
 
   return (
@@ -28,8 +31,8 @@ export function ActionButtons(props: Props) {
           type="button"
           onClick={onStop}
           className="workbench-send flex h-8 w-8 items-center justify-center rounded-[10px] bg-text-primary text-surface-base transition-opacity hover:opacity-85"
-          title={t('chatInput.actionButtons.stopGenerating')}
-          aria-label={t('chatInput.actionButtons.stopGenerating')}
+          title={stopLabel}
+          aria-label={stopLabel}
         >
           <svg className="h-3 w-3" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
             <rect x="1.5" y="1.5" width="9" height="9" rx="1.5" />

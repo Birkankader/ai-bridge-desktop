@@ -50,12 +50,28 @@ describe('ChatActivityStatus stop confirmation', () => {
     await waitFor(() => expect(cancelAllRunning).toHaveBeenCalledTimes(1));
     expect(stop).toHaveBeenCalledTimes(1);
   });
-  it('routes native Stop to the root tree and never sends legacy background cancellation', () => {
-    stream = { isStreaming: true, isBusy: true };
+  it('routes native Stop to the root tree and never sends legacy background cancellation', async () => {
     native = { isNative: true, runningCount: 2, group: {} };
     render(<ChatActivityStatus waitingPermission={false} />);
     fireEvent.click(screen.getByRole('button', { name: 'Stop response and all children' }));
-    expect(stop).toHaveBeenCalledOnce(); expect(cancelAllRunning).not.toHaveBeenCalled();
+
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stop response and all children' }));
+    await waitFor(() => expect(stop).toHaveBeenCalledOnce());
+    expect(cancelAllRunning).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Stop response and background tasks' })).not.toBeInTheDocument();
+  });
+
+  it('leaves the reply\'s own Stop to the composer', () => {
+    stream = { isStreaming: true, isBusy: true };
+    native = { isNative: true, runningCount: 2, group: {} };
+    const { unmount } = render(<ChatActivityStatus waitingPermission={false} />);
+    expect(screen.queryAllByRole('button', { name: /stop/i })).toHaveLength(0);
+    expect(screen.getByRole('button', { name: /2 background/i })).toBeInTheDocument();
+    unmount();
+
+    native = { isNative: true, runningCount: 0, group: {} };
+    render(<ChatActivityStatus waitingPermission={false} />);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 });

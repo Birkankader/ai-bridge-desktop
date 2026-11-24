@@ -7,7 +7,11 @@ import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { useTranslation } from '@/i18n';
 import { resolveActivityStatus } from './activityStatus';
 
-/** Stable phase text, never a live region for token/elapsed-time updates. */
+/**
+ * Stable phase text, never a live region for token/elapsed-time updates. The reply's own Stop is
+ * the composer's (the child chat bar's in a child chat), so this line never repeats it: it only
+ * offers what that button does not, the background tasks.
+ */
 export function ChatActivityStatus({ waitingPermission }: { waitingPermission: boolean }) {
   const { t } = useTranslation('chat');
   const { isConnected } = useBridgeContext();
@@ -44,9 +48,6 @@ export function ChatActivityStatus({ waitingPermission }: { waitingPermission: b
         {stopLabel}
       </button>}
     </>}
-    {active && <button type="button" className="min-h-8 disabled:opacity-50" disabled={!isConnected} onClick={() => stop()}>
-      {t(native?.group && !['completed', 'failed', 'cancelled', 'interrupted'].includes(native.group.status) ? 'delegation.stopAll' : 'activityStatus.stopReply')}
-    </button>}
     {confirmDialog}
   </div>;
 }

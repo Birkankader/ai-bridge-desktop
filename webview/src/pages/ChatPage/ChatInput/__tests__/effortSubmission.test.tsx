@@ -16,7 +16,7 @@ import { ChatHarnessContext } from '@/hooks/useChatHarness';
 
 const mocks = vi.hoisted(() => ({
   send: vi.fn(), subscribe: vi.fn(() => () => {}), inputRef: { current: '' },
-  active: false, stop: vi.fn(), noop: vi.fn(), saveClaude: vi.fn(), refreshClaude: vi.fn(), prewarm: vi.fn(), openPalette: vi.fn(),
+  active: false, native: null as { group: { status: string } } | null, stop: vi.fn(), noop: vi.fn(), saveClaude: vi.fn(), refreshClaude: vi.fn(), prewarm: vi.fn(), openPalette: vi.fn(),
 }));
 vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ send: mocks.send, subscribe: mocks.subscribe, isConnected: true }) }));
 vi.mock('@/contexts/WorkingDirContext', () => ({ useWorkingDir: () => ({ workingDirectory: '/project' }) }));
@@ -42,6 +42,7 @@ vi.mock('@/commandPalette/hooks/useCommandPalette', () => ({ useCommandPalette: 
 vi.mock('../hooks/useMention', () => ({ useMention: () => ({ isActive: false, detectMention: mocks.noop }) }));
 vi.mock('../hooks/useInputHistory', () => ({ useInputHistory: () => ({ pushToHistory: mocks.noop, navigateUp: mocks.noop, navigateDown: mocks.noop, resetHistory: mocks.noop }) }));
 vi.mock('@/hooks/useEditorContext', () => ({ useEditorContext: () => {} }));
+vi.mock('@/contexts/NativeTasksContext', () => ({ useNativeTasks: () => mocks.native }));
 vi.mock('@/hooks/useBackgroundTaskActions', () => ({ useBackgroundTaskActions: () => ({ runningCount: 0, cancelAllRunning: mocks.noop }) }));
 vi.mock('@/components/ConfirmDialog/useConfirmDialog', () => ({ useConfirmDialog: () => ({ confirmDialog: null, confirm: mocks.noop }) }));
 vi.mock('../ContextWindowTag', () => ({ ContextWindowTag: () => null }));
@@ -57,7 +58,7 @@ const sentEfforts: string[] = [];
 const sendCalls = () => mocks.send.mock.calls.filter(([type]) => type === MessageType.SEND_MESSAGE);
 
 beforeEach(() => {
-  vi.clearAllMocks(); mocks.active = false; localStorage.clear(); mocks.inputRef.current = '';
+  vi.clearAllMocks(); mocks.active = false; mocks.native = null; localStorage.clear(); mocks.inputRef.current = '';
   stored = 'low'; sentEfforts.length = 0;
   const pending = new Promise<void>((resolve, reject) => { releaseSave = resolve; rejectSave = reject; });
   mocks.refreshClaude.mockResolvedValue(undefined);
@@ -197,6 +198,12 @@ describe('active composer controls', () => {
     expect(screen.getByTitle('Stop generating')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Add to queue' })).toBeVisible();
     fireEvent.click(screen.getByTitle('Stop generating'));
+    expect(mocks.stop).toHaveBeenCalledOnce();
+  });
+
+  it('names the children on Stop while a built-in turn has them running', () => {
+    mocks.active = true; mocks.native = { group: { status: 'running' } }; mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop response and all children' }));
     expect(mocks.stop).toHaveBeenCalledOnce();
   });
 
