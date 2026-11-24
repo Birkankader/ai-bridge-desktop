@@ -43,7 +43,7 @@ export function McpMarketplace(props: Props) {
       <div className="flex items-center gap-2 px-4 pt-4 pb-2 flex-shrink-0">
         <button
           onClick={onBack}
-          className="w-8 h-8 flex items-center justify-center rounded text-gray-400 hover:bg-gray-500/50 transition-colors flex-shrink-0"
+          className="w-8 h-8 flex items-center justify-center rounded text-text-tertiary hover:bg-surface-hover hover:text-text-primary transition-colors flex-shrink-0"
           title={t('mcpModal.marketplace.back')}
         >
           <ArrowLeftIcon className="w-5 h-5 rtl:-scale-x-100" />
@@ -129,7 +129,7 @@ function McpRegistryCard(props: { server: McpRegistryServer; onPick: (s: McpRegi
       <button
         disabled={!installable}
         onClick={() => onPick(server)}
-        className="flex-shrink-0 text-md px-3 py-1.5 rounded bg-accent-primary text-white hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+        className="flex-shrink-0 text-md px-3 py-1.5 rounded bg-accent-primary text-accent-primary-fg hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
         title={installable ? t('mcpModal.marketplace.configureAdd') : t('mcpModal.marketplace.noInstallInfo')}
       >
         {t('mcpModal.marketplace.add')}

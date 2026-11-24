@@ -80,7 +80,7 @@ export function McpServerList(props: Props) {
         return (
         <div key={scope} className="mb-3">
           <div className="flex items-baseline justify-between gap-2 py-1.5">
-            <span className="text-sm font-semibold text-gray-400 flex-shrink-0">
+            <span className="text-sm font-semibold text-text-tertiary flex-shrink-0">
               {t(`mcpModal.list.scope.${scope}`, { defaultValue: scope })} ({group.length})
             </span>
             {src && (

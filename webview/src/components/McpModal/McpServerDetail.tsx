@@ -277,7 +277,7 @@ export function McpServerDetail(props: Props) {
                     {tools.map((tool) => (
                       <li key={tool.name} className="list-disc">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-gray-400">{tool.name}</span>
+                          <span className="font-mono text-text-tertiary">{tool.name}</span>
                           {tool.annotations?.readOnly && (
                             <span className="px-1 py-0.5 rounded bg-surface-hover text-text-tertiary">{t('mcpModal.detail.readOnly')}</span>
                           )}

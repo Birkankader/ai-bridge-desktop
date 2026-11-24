@@ -280,8 +280,6 @@ html.modern-technical [data-streamdown='code-block-body'] > code > span > span {
 .modern-technical .workbench-mcp-status[data-status='connected'] { color: var(--state-success-fg); background: var(--state-success-bg); border-color: var(--state-success-border); }
 .modern-technical .workbench-mcp-status[data-status='failed'] { color: var(--state-error-fg); background: var(--state-error-bg); border-color: var(--state-error-border); }
 .modern-technical .workbench-mcp-status[data-status='needs-auth'] { color: var(--state-warning-fg); background: var(--state-warning-bg); border-color: var(--state-warning-border); }
-.modern-technical .workbench-mcp .text-gray-400 { color: var(--text-tertiary); }
-.modern-technical .workbench-mcp .bg-accent-primary { color: var(--accent-primary-fg); }
 
 .workbench-mcp.workbench-mcp-embedded { max-width: none; }
 

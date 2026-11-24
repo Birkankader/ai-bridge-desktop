@@ -69,7 +69,7 @@ export function McpAddForm(props: Props) {
             type="button"
             onClick={onCancel}
             disabled={busy}
-            className="w-8 h-8 flex items-center justify-center rounded text-gray-400 hover:bg-gray-500/50 transition-colors flex-shrink-0 disabled:opacity-50"
+            className="w-8 h-8 flex items-center justify-center rounded text-text-tertiary hover:bg-surface-hover hover:text-text-primary transition-colors flex-shrink-0 disabled:opacity-50"
             title={t('mcpModal.form.back')}
           >
             <ArrowLeftIcon className="w-5 h-5 rtl:-scale-x-100" />
@@ -134,7 +134,7 @@ export function McpAddForm(props: Props) {
         <button
           type="submit"
           disabled={busy}
-          className={`text-md py-2 rounded bg-accent-primary text-white hover:opacity-90 transition-opacity disabled:opacity-50 flex items-center justify-center ${busy ? 'w-full' : 'flex-1'}`}
+          className={`text-md py-2 rounded bg-accent-primary text-accent-primary-fg hover:opacity-90 transition-opacity disabled:opacity-50 flex items-center justify-center ${busy ? 'w-full' : 'flex-1'}`}
         >
           {busy ? (
             <ArrowPathIcon className="w-5 h-5 animate-spin" aria-label={isEdit ? t('mcpModal.form.saving') : t('mcpModal.form.adding')} />

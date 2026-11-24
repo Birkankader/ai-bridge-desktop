@@ -131,7 +131,7 @@ export function AgentTranscriptModal(props: Props) {
               </h2>
               <button
                 onClick={onClose}
-                className="w-8 h-8 flex items-center justify-center rounded text-gray-400 hover:bg-gray-500/50 transition-colors shrink-0"
+                className="w-8 h-8 flex items-center justify-center rounded text-text-tertiary hover:bg-surface-hover hover:text-text-primary transition-colors shrink-0"
                 title={t('backgroundTasks.close')}
               >
                 <XMarkIcon className="w-5 h-5" />

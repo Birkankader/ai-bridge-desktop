@@ -83,7 +83,7 @@ export function AgentTranscriptBody(props: Props) {
   }
 
   if (isError) {
-    return <div className="flex-1 flex items-center justify-center text-red-500 text-label">{t('backgroundTasks.transcriptModal.error')}</div>;
+    return <div className="flex-1 flex items-center justify-center text-state-error-fg text-label">{t('backgroundTasks.transcriptModal.error')}</div>;
   }
 
   if (messages.length === 0) {

@@ -22,17 +22,17 @@ const STATUS_CONFIG: Record<string, BadgeConfig> = {
   [McpServerStatus.CONNECTED]: {
     labelKey: 'mcpModal.status.connected',
     icon: '✓',
-    pill: 'bg-green-600 text-white',
+    pill: 'border border-state-success-border bg-state-success-bg text-state-success-fg',
   },
   [McpServerStatus.FAILED]: {
     labelKey: 'mcpModal.status.failed',
     icon: '✕',
-    pill: 'bg-red-600 text-white',
+    pill: 'border border-state-error-border bg-state-error-bg text-state-error-fg',
   },
   [McpServerStatus.NEEDS_AUTH]: {
     labelKey: 'mcpModal.status.needsAuth',
     icon: '!',
-    pill: 'bg-yellow-500 text-white',
+    pill: 'border border-state-warning-border bg-state-warning-bg text-state-warning-fg',
   },
   [McpServerStatus.PENDING]: {
     labelKey: 'mcpModal.status.connecting',

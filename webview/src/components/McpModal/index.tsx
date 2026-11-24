@@ -148,7 +148,7 @@ export function McpModal(props: Props) {
                   <button
                     onClick={() => void fetch()}
                     disabled={refreshing}
-                    className="w-8 h-8 flex items-center justify-center rounded text-gray-400 hover:bg-gray-500/50 transition-colors disabled:hover:bg-transparent"
+                    className="w-8 h-8 flex items-center justify-center rounded text-text-tertiary hover:bg-surface-hover hover:text-text-primary transition-colors disabled:hover:bg-transparent"
                     title={t('mcpModal.refreshServers')}
                   >
                     <ArrowPathIcon className={`w-5 h-5 ${refreshing ? 'animate-spin' : ''}`} />
@@ -157,7 +157,7 @@ export function McpModal(props: Props) {
                 {!embedded && view.kind === 'list' && (
                   <button
                     onClick={() => setView({ kind: 'marketplace' })}
-                    className="w-8 h-8 flex items-center justify-center rounded text-gray-400 hover:bg-gray-500/50 transition-colors"
+                    className="w-8 h-8 flex items-center justify-center rounded text-text-tertiary hover:bg-surface-hover hover:text-text-primary transition-colors"
                     title={t('mcpModal.browseRegistry')}
                   >
                     <MagnifyingGlassIcon className="w-5 h-5" />
@@ -177,7 +177,7 @@ export function McpModal(props: Props) {
                     onClick={close}
                     disabled={formBusy}
                     aria-label={t('common:confirmDialog.close')}
-                    className="w-8 h-8 flex items-center justify-center rounded text-gray-400 hover:bg-gray-500/50 transition-colors"
+                    className="w-8 h-8 flex items-center justify-center rounded text-text-tertiary hover:bg-surface-hover hover:text-text-primary transition-colors"
                   >
                   <XMarkIcon className="w-5 h-5" />
                 </button>}

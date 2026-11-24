@@ -21,7 +21,7 @@ export function ActionButton(props: ActionButtonProps) {
   const disabledCls = (anyBusy && !isActive) || disabled ? 'opacity-50 pointer-events-none' : '';
   const cls =
     variant === 'primary'
-      ? `${base} bg-accent-primary text-white hover:opacity-90 ${disabledCls}`
+      ? `${base} bg-accent-primary text-accent-primary-fg hover:opacity-90 ${disabledCls}`
       : `${base} bg-surface-hover text-text-primary hover:bg-surface-raised ${disabledCls}`;
   return (
     // type="button": the panel's buttons sit inside a form, where the default would submit it.
