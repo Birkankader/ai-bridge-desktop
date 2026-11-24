@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useId, KeyboardEvent, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent } from 'react';
-import { AdjustmentsHorizontalIcon, ChevronUpIcon, MinusIcon, PencilSquareIcon } from '@heroicons/react/20/solid';
+import { ChevronUpIcon, MinusIcon, PencilSquareIcon } from '@heroicons/react/20/solid';
 import { useComposerLabels } from './composerLabels';
 import { CommandPalettePanel } from '@/commandPalette/ui/CommandPalettePanel';
 import { useCommandPalette } from '@/commandPalette/hooks/useCommandPalette';
@@ -1191,7 +1191,8 @@ export const ChatInput = memo(function ChatInput() {
                   if (!paletteWasOpenRef.current) palette.handleSlashButtonClick();
                   paletteWasOpenRef.current = false;
                 }}>
-                <AdjustmentsHorizontalIcon className="w-4 h-4 shrink-0" />
+                {/* The key that opens the panel, rather than a settings glyph. */}
+                <span aria-hidden="true" className="flex h-4 w-4 shrink-0 items-center justify-center font-mono text-[15px] font-semibold leading-none">/</span>
               </button>
             </Tooltip>
             <ContextWindowTag />
