@@ -7,6 +7,7 @@ pub mod config;
 pub mod context_parts;
 pub mod delegation;
 pub mod draft;
+mod early_stop;
 mod folder_notice;
 mod fork;
 pub mod formatter;
@@ -2805,6 +2806,10 @@ impl NativeRuntime {
         lock(&run.touched_dirs).extend(prompt::delivered_dirs(&lock(journal).records));
         let mut stop_blocks = 0u8;
         let mut report_reminders = 0u32;
+        // Replies that would have ended the turn too early (`early_stop`): calls written as text,
+        // and whether the turn was already shown its open plan steps.
+        let mut tool_text_nudges = 0u32;
+        let mut plan_nudged = false;
         let mut title_pending = new_chat && run.child.is_none();
         let mut recovery = turn_recovery::TurnRecovery::new(self, &turn.session_id);
         // Set when a reply broke off again and the next request is to say so: the tool it was calling.
@@ -3457,6 +3462,48 @@ impl NativeRuntime {
                         report_reminders += 1;
                         emit(
                             json!({"type":"auto_continue","messageId":uuid::Uuid::new_v4().to_string(),"content":delegation::report::reminder(&missing),"reason":"report","attempt":report_reminders,"maxAttempts":delegation::report::MAX_REMINDERS}),
+                            None,
+                        )?;
+                        continue;
+                    }
+                }
+                // A tool call written as text ran nothing. The model is told so and asked again, at
+                // most twice a turn and, for a child, only while it has requests left.
+                let reply_text = delegation::report::text_of(&message);
+                if tool_text_nudges < early_stop::MAX_TOOL_TEXT_NUDGES
+                    && run
+                        .child
+                        .as_ref()
+                        .is_none_or(|(group, child)| group.requests_left(child))
+                {
+                    let is_tool = |name: &str| {
+                        clients
+                            .snapshot
+                            .definitions
+                            .iter()
+                            .any(|definition| definition["function"]["name"] == name)
+                    };
+                    if let Some(what) = early_stop::tool_call_text(&reply_text, &is_tool) {
+                        tool_text_nudges += 1;
+                        emit(
+                            json!({"type":"auto_continue","messageId":uuid::Uuid::new_v4().to_string(),"content":early_stop::tool_text_note(&what),"reason":"tool_text","attempt":tool_text_nudges,"maxAttempts":early_stop::MAX_TOOL_TEXT_NUDGES}),
+                            None,
+                        )?;
+                        continue;
+                    }
+                }
+                // A turn that stops with open steps of its own plan is shown them once, unless it
+                // ends by asking the user; never in plan mode and never for a delegated task.
+                if run.child.is_none()
+                    && !plan_nudged
+                    && !run.plan_mode()
+                    && !early_stop::asks_the_user(&reply_text)
+                {
+                    let open = early_stop::open_steps(lock(journal).records.iter(), &run.id);
+                    if !open.is_empty() {
+                        plan_nudged = true;
+                        emit(
+                            json!({"type":"auto_continue","messageId":uuid::Uuid::new_v4().to_string(),"content":early_stop::open_plan_note(&open),"reason":"open_plan","attempt":1,"maxAttempts":1}),
                             None,
                         )?;
                         continue;

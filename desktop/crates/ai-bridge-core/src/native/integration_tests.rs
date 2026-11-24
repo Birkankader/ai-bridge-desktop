@@ -15,6 +15,8 @@ mod code_search_tests;
 mod computer_use_tests;
 #[path = "delegation_tests.rs"]
 mod delegation_tests;
+#[path = "early_stop_tests.rs"]
+mod early_stop_tests;
 #[path = "goal_tests.rs"]
 mod goal_tests;
 #[path = "hooks_tests.rs"]
@@ -2779,6 +2781,8 @@ async fn a_plan_sent_as_a_json_string_is_read_as_the_plan() {
             json!({"steps": r#"[{"step":"Apply the fix","status":"in_progress"}]"#}),
         )]),
         Reply::final_text("plan recorded"),
+        // The open step is shown to the model once, and it answers again.
+        Reply::final_text("plan recorded"),
     ])
     .await;
     configure(&rig, &gateway, session, &cwd);
@@ -2808,6 +2812,8 @@ async fn native_update_plan_records_steps_without_approval() {
                 {"step":"Apply the fix","status":"in_progress"}
             ]}),
         )]),
+        Reply::final_text("plan recorded"),
+        // The open step is shown to the model once, and it answers again.
         Reply::final_text("plan recorded"),
     ])
     .await;

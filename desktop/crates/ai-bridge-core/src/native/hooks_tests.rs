@@ -652,7 +652,7 @@ async fn every_tool_path_fires_pre_and_post() {
             (
                 "plan",
                 "update_plan",
-                json!({"steps":[{"step":"Inspect","status":"in_progress"}]}),
+                json!({"steps":[{"step":"Inspect","status":"done"}]}),
             ),
             ("list", "list_files", json!({"path":"."})),
             ("read", "read_file", json!({"path":"existing.txt"})),

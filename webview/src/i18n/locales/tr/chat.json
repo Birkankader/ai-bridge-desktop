@@ -1581,7 +1581,9 @@
         "cut": "yanıt art arda yarıda kesildi",
         "filter": "yanıt filtrelendi",
         "output": "yanıt yarıda kesildi",
-        "report": "bir yardımcının raporu eksikti"
+        "report": "bir yardımcının raporu eksikti",
+        "tool_text": "bir araç çağrısı metin olarak yazıldı",
+        "open_plan": "planda açık adımlar vardı"
       },
       "delegation_results": {
         "merge": "birleştirildi",

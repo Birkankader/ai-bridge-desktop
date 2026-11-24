@@ -1578,7 +1578,9 @@
         "cut": "the reply kept breaking off",
         "filter": "the reply was filtered",
         "output": "the reply was cut off",
-        "report": "a helper's report was missing"
+        "report": "a helper's report was missing",
+        "tool_text": "a tool call was written as text",
+        "open_plan": "the plan still had open steps"
       },
       "delegation_results": {
         "merge": "merged",
