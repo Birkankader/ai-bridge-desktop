@@ -42,7 +42,7 @@ export function NativeHookNotice({ hook }: { hook: HookRun }) {
           ? t('native.hook.ignoredSessionStart')
           : blocked && hook.hookEvent === 'PostToolUse'
             ? t('native.hook.feedback', { reason: given })
-            : blocked && hook.hookEvent === 'Stop'
+            : blocked && (hook.hookEvent === 'Stop' || hook.hookEvent === 'SubagentStop')
               ? t('native.hook.continue', { reason: given })
               : blocked
                 ? t('native.hook.blocked', { event: hook.hookEvent, reason: given })

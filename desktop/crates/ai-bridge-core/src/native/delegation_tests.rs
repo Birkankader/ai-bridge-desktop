@@ -2244,6 +2244,41 @@ async fn a_childs_tool_call_fires_pre_and_post_hooks() {
     }));
 }
 
+/// A delegated task's turn ends with `SubagentStop` in the child's own journal, never `Stop`; the
+/// root's turn ends with `Stop` and never `SubagentStop`.
+#[tokio::test]
+async fn a_childs_turn_ends_with_subagent_stop_and_the_roots_with_stop() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("delegation-hooks-subagent-stop");
+    install_hooks(
+        &rig,
+        json!({"hooks":{
+            "Stop":[{"hooks":[{"type":"command","command":quiet()}]}],
+            "SubagentStop":[{"hooks":[{"type":"command","command":quiet()}]}]
+        }}),
+    );
+    let group = child_turn(&rig, &cwd, "list_files", "subagent-stop").await;
+    let child = &group["tasks"][0];
+    assert_eq!(child["status"], "completed", "{group}");
+    let child_id = child["childSessionId"].as_str().unwrap();
+    let count = |records: &[Value], event: &str| {
+        records
+            .iter()
+            .filter(|r| r["event"]["type"] == "hook_run" && r["event"]["hookEvent"] == event)
+            .count()
+    };
+    let child_records = rig.services.native.store.read(&cwd, child_id).unwrap();
+    assert_eq!(
+        count(&child_records, "SubagentStop"),
+        1,
+        "{child_records:?}"
+    );
+    assert_eq!(count(&child_records, "Stop"), 0, "{child_records:?}");
+    let root_records = rig.services.native.store.read(&cwd, "root").unwrap();
+    assert_eq!(count(&root_records, "Stop"), 1, "{root_records:?}");
+    assert_eq!(count(&root_records, "SubagentStop"), 0, "{root_records:?}");
+}
+
 #[tokio::test]
 async fn a_childs_pre_deny_stops_the_childs_tool() {
     let rig = TestRig::new();

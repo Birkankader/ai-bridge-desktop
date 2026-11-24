@@ -374,7 +374,7 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     keywords: 'eklenti eklentiler plugin plugins plugin.json native-plugins.json kur install command komut skill agent ajan hook kanca mcp ~/.ai-bridge/plugins' },
   { id: 'hooks', category: 'plugins', kind: 'panel', component: HooksPanel,
     label: 'hooks.title', description: 'hooks.description',
-    keywords: 'kanca kancalar hook hooks native-hooks.json PreToolUse PostToolUse SessionStart UserPromptSubmit Stop matcher komut command zaman aşımı timeout ~/.ai-bridge/native-hooks.json' },
+    keywords: 'kanca kancalar hook hooks native-hooks.json PreToolUse PostToolUse SessionStart UserPromptSubmit Stop SubagentStop alt ajan subagent matcher komut command zaman aşımı timeout ~/.ai-bridge/native-hooks.json' },
 
   // MCP servers
   { id: 'mcp-servers', category: 'mcp', kind: 'panel', component: McpServersPanel,

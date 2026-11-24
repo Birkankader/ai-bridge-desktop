@@ -1173,9 +1173,10 @@ second chat of the same file is told too. `SessionStart` is only consumed when a
 so enabling hooks mid-session still fires it for that chat.
 
 Events: `SessionStart` (the first turn of a chat in this app run, `startup` or `resume`),
-`UserPromptSubmit` (before the turn's first model request), `PreToolUse`, `PostToolUse` and `Stop`.
-Pre and post run for delegated children's calls too, so delegating cannot bypass a guard; the other
-three are root-only. `PreToolUse` fires **before `executor.prepare`**, because a read-only tool
+`UserPromptSubmit` (before the turn's first model request), `PreToolUse`, `PostToolUse`, `Stop` and
+`SubagentStop`. Pre and post run for delegated children's calls too, so delegating cannot bypass a
+guard; `SubagentStop` runs where `Stop` would when the turn is a delegated child's (the same site in
+the loop, so a child never runs `Stop`); the other three are root-only. `PreToolUse` fires **before `executor.prepare`**, because a read-only tool
 produces its whole result inside it, and it fires on every path that runs a tool: `update_plan`, the
 process tools, the delegation tools, `list_mcp_resources`, `read_mcp_resource`, MCP calls and the
 main prepared path. A call refused for malformed arguments or absence from the snapshot fires
@@ -1215,7 +1216,8 @@ recorded as ignored and never applied; a `SessionStart` block has no effect and 
 warning ("A SessionStart hook cannot block; its result was ignored."). A denied call answers the
 model through the normal `tool_result` with `isError:true` and `outcome:"not_started"`, and a
 `PostToolUse` block leaves the result intact and adds feedback. A blocking `Stop` becomes one more
-step and `stop_hook_active` is true on the next `Stop`. The hook is asked again after the eighth
+step and `stop_hook_active` is true on the next `Stop`; a blocking `SubagentStop` does the same for
+the child's turn, under the child's own request budget. The hook is asked again after the eighth
 block of a turn; only a ninth block ends the turn, with a visible notice, so a hook that has stopped
 blocking is honoured. Each extra step counts against the request budget.
 
@@ -1236,7 +1238,10 @@ Settings › Plugins & hooks › **Hooks** holds the panel; `native-hooks.json` 
 `native-hooks-grant.json` are in the data-directory table in `CLAUDE.md`/`AGENTS.md`. The feature is
 documented in `docs/features/072-hooks/en.md`.
 
-Limits: only `command` handlers, only these five events, no matcher aliases, no live reload inside a
+Limits: only `command` handlers, only these six events (no `PreCompact`: a manual summary is
+admitted synchronously under its lock and has no run to hang a hook on, and the journal is never cut
+by a summary, which is what such a hook usually guards; no `Notification`: approval cards are written
+from seven places, and a card that waits while the user is away is already an OS notification), no matcher aliases, no live reload inside a
 turn, and the file is read once per turn start. Not verified for this delivery: the tests and lints
 were not run here, the panel was not opened in the real app, and the Windows PowerShell path was not
 exercised on a real machine.

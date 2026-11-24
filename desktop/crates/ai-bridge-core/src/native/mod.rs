@@ -3521,11 +3521,16 @@ impl NativeRuntime {
                         continue;
                     }
                 }
-                // `Stop` runs when the turn is about to end, root-only. A block is one more step
-                // until eight have been spent in this turn.
-                if run.child.is_none() {
+                // `Stop` runs when a root turn is about to end and `SubagentStop` when a delegated
+                // task's turn is. A block is one more step until eight have been spent in this turn.
+                {
+                    let event = if run.child.is_none() {
+                        "Stop"
+                    } else {
+                        "SubagentStop"
+                    };
                     let blocked = self
-                        .hook_stop(&hook_context, stop_blocks > 0)
+                        .hook_stop(&hook_context, event, stop_blocks > 0)
                         .await;
                     cancelled(run)?;
                     if let Some(reason) = blocked {
@@ -3533,13 +3538,13 @@ impl NativeRuntime {
                         // counter reaching eight.
                         if stop_blocks >= hooks::apply::MAX_STOP_BLOCKS {
                             emit(
-                                json!({"type":"hook_notice","message":"A Stop hook asked the agent to continue after 8 Stop blocks in this turn; the turn ended."}),
+                                json!({"type":"hook_notice","message":format!("A {event} hook asked the agent to continue after 8 {event} blocks in this turn; the turn ended.")}),
                                 None,
                             )?;
                             return Ok(());
                         }
                         stop_blocks += 1;
-                        self.emit_hook_context(&hook_context, "Stop", &reason)?;
+                        self.emit_hook_context(&hook_context, event, &reason)?;
                         continue;
                     }
                 }

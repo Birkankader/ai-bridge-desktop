@@ -2,12 +2,13 @@
 use regex::Regex;
 
 /// The events this runtime fires. Every other name in the file is skipped, not an error.
-pub const EVENTS: [&str; 5] = [
+pub const EVENTS: [&str; 6] = [
     "SessionStart",
     "UserPromptSubmit",
     "PreToolUse",
     "PostToolUse",
     "Stop",
+    "SubagentStop",
 ];
 
 /// One hook file may not be larger than this.

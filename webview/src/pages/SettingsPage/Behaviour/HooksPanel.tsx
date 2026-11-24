@@ -8,7 +8,7 @@ import { SettingSection } from '../common';
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:border-border-focus';
 const FIELD = `w-full rounded-md border border-border-control bg-surface-base px-2 py-1.5 text-sm text-text-primary ${FOCUS}`;
 
-const EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop'] as const;
+const EVENTS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'Stop', 'SubagentStop'] as const;
 
 // Both default shells (PowerShell and sh) emit the quoted JSON unchanged.
 const ASK_COMMAND = `echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask"}}'`;

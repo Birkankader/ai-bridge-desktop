@@ -376,14 +376,16 @@ impl NativeRuntime {
             .await;
     }
 
-    /// `Stop`: the turn is about to end. `Some` is the reason the model takes one more step.
+    /// `Stop` (a root turn) or `SubagentStop` (a delegated task's turn): the turn is about to end.
+    /// `Some` is the reason the model takes one more step.
     pub(crate) async fn hook_stop(
         self: &Arc<Self>,
         context: &HookContext<'_>,
+        event: &str,
         active: bool,
     ) -> Option<String> {
         let merged = self
-            .fire_hooks(context, "Stop", None, json!({"stop_hook_active": active}))
+            .fire_hooks(context, event, None, json!({"stop_hook_active": active}))
             .await;
         matches!(
             merged.decision,
@@ -392,7 +394,7 @@ impl NativeRuntime {
         .then(|| {
             merged
                 .reason
-                .unwrap_or_else(|| "A Stop hook asked for one more step.".into())
+                .unwrap_or_else(|| format!("A {event} hook asked for one more step."))
         })
     }
 }

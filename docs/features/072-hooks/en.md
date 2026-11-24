@@ -78,9 +78,11 @@ them up.
 | `PreToolUse` | after a tool call's arguments are known, before anything is prepared or run | deny the call, or ask for approval |
 | `PostToolUse` | after a tool finished | block and feed the model a reason (the result itself stays), or add context |
 | `Stop` | when the turn is about to end | block with a reason, which gives the model one more step, at most eight blocks per turn |
+| `SubagentStop` | when a delegated task's turn is about to end (in place of `Stop`, which a task never runs) | the same as `Stop`, for the task's turn |
 
 Tool hooks also run for delegated child tasks, so delegating cannot bypass a guard. `SessionStart`,
-`UserPromptSubmit` and `Stop` are root-only. `SubagentStart` and `SubagentStop` are not built.
+`UserPromptSubmit` and `Stop` are root-only, and `SubagentStop` runs only in a delegated task.
+`SubagentStart`, `PreCompact` and `Notification` are not built.
 
 `Stop` may block at most **eight times in one turn**. The hook is asked again after the eighth, and
 only if it blocks then does the turn end, with a visible notice — a hook that stops blocking is
@@ -110,7 +112,8 @@ One JSON object arrives on stdin and then the stream closes:
 ```
 
 `UserPromptSubmit` carries `prompt`, `SessionStart` carries `source`, `PostToolUse` adds
-`tool_response` (the tool's own result, unedited) and `Stop` carries `stop_hook_active`.
+`tool_response` (the tool's own result, unedited) and `Stop` and `SubagentStop` carry
+`stop_hook_active`.
 
 ### What your hook says back
 
@@ -170,7 +173,7 @@ it:
 
 - `PreToolUse` and `UserPromptSubmit`: **Hook blocked this: …**
 - `PostToolUse`: **A hook gave the agent feedback: …** (the tool already ran; the result is intact)
-- `Stop`: **A hook asked the agent to continue: …**
+- `Stop` and `SubagentStop`: **A hook asked the agent to continue: …**
 - `ask`: **A hook asked for your approval: …**
 - any failure, including a timeout: **A hook failed (Event): …** in one sentence, with the exit code
   and stderr, and nothing repeated underneath
@@ -272,8 +275,8 @@ are no aliases: `Bash` and `Edit` never match.
 - A pattern of letters, digits, `_` and `|` only is an exact list: `run_command|edit_file`.
 - Anything else is a regular expression, unanchored: `^git_`.
 
-`SessionStart` matches its `source`. `UserPromptSubmit` and `Stop` have no subject, so their
-matchers are ignored.
+`SessionStart` matches its `source`. `UserPromptSubmit`, `Stop` and `SubagentStop` have no subject,
+so their matchers are ignored.
 
 ## Settings
 

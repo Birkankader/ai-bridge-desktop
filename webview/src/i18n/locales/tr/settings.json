@@ -45,7 +45,7 @@
     "unsupportedTitle": "Burada desteklenmiyor",
     "unsupportedRow": "{{event}} · {{type}}",
     "toolNames": "Eşleştiriciler için araç adları",
-    "toolNamesNote": "Yalnızca bu yerleşik adlar eşleşir. MCP araçları istekteki araç adını kullanır. Konusu olmayan olaylarda (UserPromptSubmit, Stop ve source dışında SessionStart) eşleştiriciler yok sayılır.",
+    "toolNamesNote": "Yalnızca bu yerleşik adlar eşleşir. MCP araçları istekteki araç adını kullanır. Konusu olmayan olaylarda (UserPromptSubmit, Stop, SubagentStop ve source dışında SessionStart) eşleştiriciler yok sayılır.",
     "addTitle": "Kanca ekle",
     "event": "Olay",
     "matcher": "Eşleştirici",

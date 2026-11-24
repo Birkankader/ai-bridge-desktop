@@ -45,7 +45,7 @@
     "unsupportedTitle": "Not supported here",
     "unsupportedRow": "{{event}} · {{type}}",
     "toolNames": "Tool names for matchers",
-    "toolNamesNote": "Only these built-in names match. MCP tools use the tool name in the request. Matchers on events without a subject (UserPromptSubmit, Stop, and SessionStart except source) are ignored.",
+    "toolNamesNote": "Only these built-in names match. MCP tools use the tool name in the request. Matchers on events without a subject (UserPromptSubmit, Stop, SubagentStop, and SessionStart except source) are ignored.",
     "addTitle": "Add a hook",
     "event": "Event",
     "matcher": "Matcher",
