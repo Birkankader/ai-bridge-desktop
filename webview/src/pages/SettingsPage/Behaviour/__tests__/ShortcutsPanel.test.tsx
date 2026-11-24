@@ -43,9 +43,9 @@ describe('the keyboard shortcuts settings', () => {
     render(<ShortcutsPanel />);
     fireEvent.click(rebindButton('New chat'));
     expect(rebindButton('New chat')).toHaveTextContent('Press the keys');
-    press({ key: 'j', ctrlKey: true });
+    press({ key: 'i', ctrlKey: true });
     await waitFor(() => expect(context.updateSettingWithScope).toHaveBeenCalledTimes(1));
-    expect(context.updateSettingWithScope).toHaveBeenCalledWith(SettingKey.SHORTCUTS, { 'new-chat': 'Mod+J' }, 'global', { throwOnError: true });
+    expect(context.updateSettingWithScope).toHaveBeenCalledWith(SettingKey.SHORTCUTS, { 'new-chat': 'Mod+I' }, 'global', { throwOnError: true });
     await waitFor(() => expect(rebindButton('New chat')).toHaveTextContent('Ctrl+N'));
   });
 
@@ -87,17 +87,17 @@ describe('the keyboard shortcuts settings', () => {
   });
 
   it('resets one key and all of them', async () => {
-    context.settings = { [SettingKey.SHORTCUTS]: { 'new-chat': 'Mod+J', 'toggle-rail': 'Mod+L' } };
+    context.settings = { [SettingKey.SHORTCUTS]: { 'new-chat': 'Mod+I', 'toggle-rail': 'Mod+Shift+O' } };
     render(<ShortcutsPanel />);
-    expect(rebindButton('New chat')).toHaveTextContent('Ctrl+J');
+    expect(rebindButton('New chat')).toHaveTextContent('Ctrl+I');
     fireEvent.click(screen.getByRole('button', { name: 'Reset New chat' }));
-    await waitFor(() => expect(context.updateSettingWithScope).toHaveBeenCalledWith(SettingKey.SHORTCUTS, { 'toggle-rail': 'Mod+L' }, 'global', { throwOnError: true }));
+    await waitFor(() => expect(context.updateSettingWithScope).toHaveBeenCalledWith(SettingKey.SHORTCUTS, { 'toggle-rail': 'Mod+Shift+O' }, 'global', { throwOnError: true }));
     fireEvent.click(screen.getByRole('button', { name: 'Reset all' }));
     await waitFor(() => expect(context.updateSettingWithScope).toHaveBeenLastCalledWith(SettingKey.SHORTCUTS, {}, 'global', { throwOnError: true }));
   });
 
   it('will not reset to a default another action has since taken', () => {
-    context.settings = { [SettingKey.SHORTCUTS]: { 'new-chat': 'Mod+J', 'toggle-rail': 'Mod+N' } };
+    context.settings = { [SettingKey.SHORTCUTS]: { 'new-chat': 'Mod+I', 'toggle-rail': 'Mod+N' } };
     render(<ShortcutsPanel />);
     fireEvent.click(screen.getByRole('button', { name: 'Reset New chat' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Show or hide the session rail');
@@ -108,7 +108,7 @@ describe('the keyboard shortcuts settings', () => {
     context.updateSettingWithScope.mockRejectedValue(new Error('disk full'));
     render(<ShortcutsPanel />);
     fireEvent.click(rebindButton('New chat'));
-    press({ key: 'j', ctrlKey: true });
+    press({ key: 'i', ctrlKey: true });
     expect(await screen.findByRole('alert')).toHaveTextContent('disk full');
   });
 });

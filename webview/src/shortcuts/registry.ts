@@ -19,6 +19,11 @@ export type ShortcutId =
   | 'find-in-chat'
   | 'toggle-terminal'
   | 'toggle-task-board'
+  | 'focus-composer'
+  | 'toggle-changes'
+  | 'toggle-panels'
+  | 'previous-chat'
+  | 'next-chat'
   | 'send-terminal-selection'
   | 'mention-file'
   | 'command-panel'
@@ -37,6 +42,11 @@ export const SHORTCUTS: ReadonlyArray<{ id: ShortcutId; combo: string }> = [
   { id: 'find-in-chat', combo: 'Mod+F' },
   { id: 'toggle-terminal', combo: 'Mod+`' },
   { id: 'toggle-task-board', combo: 'Mod+Alt+B' },
+  { id: 'focus-composer', combo: 'Mod+L' },
+  { id: 'toggle-changes', combo: 'Mod+Shift+D' },
+  { id: 'toggle-panels', combo: 'Mod+J' },
+  { id: 'previous-chat', combo: 'Mod+PageUp' },
+  { id: 'next-chat', combo: 'Mod+PageDown' },
   { id: 'send-terminal-selection', combo: 'Mod+Shift+L' },
   { id: 'mention-file', combo: 'Mod+P' },
   { id: 'command-panel', combo: 'Mod+Shift+P' },

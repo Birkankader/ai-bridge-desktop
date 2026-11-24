@@ -229,6 +229,29 @@ describe('SessionRail — the current project\'s chats', () => {
     expect(first).toHaveFocus();
   });
 
+  it('opens the chat above or below the open one on the previous and next chat keys', () => {
+    renderRail();
+    fireEvent.keyDown(window, { key: 'PageDown', ctrlKey: true });
+    // A plain click, though Ctrl is held: the key moves this window, it opens no other.
+    expect(switchSession).toHaveBeenLastCalledWith('s3');
+    expect(openSession).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: 'PageUp', ctrlKey: true });
+    expect(switchSession).toHaveBeenLastCalledWith('s1');
+  });
+
+  it('stays at the ends of the rail and leaves the terminal panel its keys', () => {
+    sessionCtx = { ...sessionCtx, currentSessionId: 's1' };
+    renderRail();
+    fireEvent.keyDown(window, { key: 'PageUp', ctrlKey: true });
+    expect(switchSession).not.toHaveBeenCalled();
+    const shell = document.createElement('div');
+    shell.setAttribute('data-terminal-panel', '');
+    document.body.appendChild(shell);
+    fireEvent.keyDown(shell, { key: 'PageDown', ctrlKey: true });
+    expect(switchSession).not.toHaveBeenCalled();
+    shell.remove();
+  });
+
   it('says it is loading before it says there are no chats', () => {
     sessionCtx.sessions = [];
     sessionCtx.isLoading = true;

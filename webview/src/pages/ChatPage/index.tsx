@@ -68,7 +68,8 @@ import { markHistoryCommitted } from '@/performance/startupDiagnostics';
 import { usePublishSessionWaiting } from '@/components/AppShell/AppShellContext';
 import { useTaskbarState } from '@/hooks/useTaskbarState';
 import { BottomPanelHost, CHAT_MIN_PX } from './panels/BottomPanelHost';
-import { togglePanel, useSideDockWidth } from './panels/panelState';
+import { toggleLastPanel, togglePanel, useSideDockWidth } from './panels/panelState';
+import { isTerminalTarget } from '@/utils/browserGuard';
 import { shortcutMatches } from '@/shortcuts/registry';
 import { JournalStatusLine } from './JournalStatusLine';
 import { NativeProcessesBar } from './NativeProcessesBar';
@@ -460,6 +461,22 @@ function ChatPageContent() {
     window.addEventListener('keydown', handler, true);
     return () => window.removeEventListener('keydown', handler, true);
   }, []);
+
+  // The message box, the Changes tab and the panels, from anywhere but the terminal panel, whose
+  // shell owns Ctrl+L (clear) and Ctrl+J (a new line).
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (isTerminalTarget(event.target)) return;
+      if (shortcutMatches('focus-composer', event)) focusInput();
+      else if (shortcutMatches('toggle-changes', event)) togglePanel('changes');
+      else if (shortcutMatches('toggle-panels', event)) toggleLastPanel();
+      else return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener('keydown', handler, true);
+    return () => window.removeEventListener('keydown', handler, true);
+  }, [focusInput]);
 
   // The task board's key, wherever focus is. A chat on another agent has no board to show.
   useEffect(() => {

@@ -46,6 +46,12 @@ describe('matching a key', () => {
     expect(shortcutMatches('toggle-rail', key({ key: 'x', code: 'KeyB', ctrlKey: true }))).toBe(false);
   });
 
+  it('names a key that is not a character by its own name', () => {
+    expect(shortcutMatches('next-chat', key({ key: 'PageDown', ctrlKey: true }))).toBe(true);
+    expect(shortcutMatches('previous-chat', key({ key: 'PageDown', ctrlKey: true }))).toBe(false);
+    expect(shortcutMatches('focus-composer', key({ key: 'l', ctrlKey: true }))).toBe(true);
+  });
+
   it('never answers AltGr typing a character or an input method composing one', () => {
     const altGr = key({ key: 'k', ctrlKey: true, altKey: true });
     Object.defineProperty(altGr, 'getModifierState', { value: (name: string) => name === 'AltGraph' });
@@ -59,10 +65,10 @@ describe('matching a key', () => {
 describe('rebinding', () => {
   it('moves the binding, frees the old key and changes what is written on screen', () => {
     expect(shortcutMatches('command-palette', key({ key: 'k', ctrlKey: true }))).toBe(true);
-    setShortcutOverrides({ 'command-palette': 'Mod+J' });
+    setShortcutOverrides({ 'command-palette': 'Mod+I' });
     expect(shortcutMatches('command-palette', key({ key: 'k', ctrlKey: true }))).toBe(false);
-    expect(shortcutMatches('command-palette', key({ key: 'j', ctrlKey: true }))).toBe(true);
-    expect(shortcutLabel('command-palette')).toBe('Ctrl+J');
+    expect(shortcutMatches('command-palette', key({ key: 'i', ctrlKey: true }))).toBe(true);
+    expect(shortcutLabel('command-palette')).toBe('Ctrl+I');
     expect(isDefaultCombo('command-palette')).toBe(false);
     setShortcutOverrides({});
     expect(shortcutCombo('command-palette')).toBe('Mod+K');

@@ -41,6 +41,8 @@ import {
   type RailView,
 } from './railView';
 import { useRailContentSearch } from './useRailContentSearch';
+import { shortcutMatches } from '@/shortcuts/registry';
+import { isTerminalTarget } from '@/utils/browserGuard';
 import { useRunningSessions } from './useRunningSessions';
 import { pinPlace, useSessionMarks, type PinPlace } from './useSessionMarks';
 import { RailPinnedChats } from './RailPinnedChats';
@@ -376,6 +378,27 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
       : Math.max(0, at - 1);
     rows[next].focus();
   };
+
+  // The previous and next chat keys open the row above or below the open chat, in the rail's own
+  // order (pinned chats first). With no chat open they open the first row, or the last. The
+  // terminal panel's shell keeps its keys.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const step = shortcutMatches('previous-chat', e) ? -1 : shortcutMatches('next-chat', e) ? 1 : 0;
+      if (step === 0 || isTerminalTarget(e.target)) return;
+      const rows = Array.from(listRef.current?.querySelectorAll<HTMLElement>('[data-rail-session]') ?? []);
+      if (!rows.length) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const at = rows.findIndex((row) => row.getAttribute('aria-current') === 'page');
+      const next = at === -1 ? (step > 0 ? 0 : rows.length - 1) : at + step;
+      if (next < 0 || next >= rows.length) return;
+      rows[next].click();
+      rows[next].scrollIntoView?.({ block: 'nearest' });
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
 
   const currentRows = GROUP_ORDER.flatMap((key) => groupedSessions[key]);
   const searching = searchQuery.trim() !== '';
