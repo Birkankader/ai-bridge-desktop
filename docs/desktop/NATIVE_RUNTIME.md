@@ -1504,8 +1504,10 @@ Claude Code asks, when a message is a new task that builds on nothing in the ses
 - a delegated child (it is also left out of the child toolset in `mcp/mod.rs`);
 - a turn with an `origin` (a goal's next turn) or a process with nobody to answer cards (`set_unattended`, headless);
 - the chat's first request: no `turn_ended` with status `completed` from another run;
-- a call after a `tool_call` of this run;
+- a call after a `tool_call` of this run that may have changed something: every tool except the reading ones (`only_reads`: the file, search, symbol and `git_status`/`git_diff`/`git_log` reads, `read_plan`, `read_skill`, and the Jira and Bitbucket reads other than `jira_propose_worklog`), so the model can read a Jira issue before it decides (2026-11-24);
 - a call that is not the only one of its reply; the other calls still run.
+
+A message that names Jira issue keys none of the chat's earlier messages named, while they named others, carries a note after it in the provider view (`new_chat::jira_hints`, placed by `compaction::context::view` when `TurnStyle::offers_new_chat`, which a root chat's turn and its in-place summary set): it names the keys and asks the model to offer a new chat unless the message plainly builds on the chat's work, reading the issue first if needed. Only for a turn the refusal rules would let ask (no `origin`, a completed earlier turn); blocked and withdrawn runs count for nothing; `UTF-8`-like words are not keys. It is derived from the journal at every request and never written, so the cached prefix does not move. Added 2026-11-24 after a chat moved from `ACMEJ-1311` to `ACMEW-6141` without being asked: the model read the issue first, after which the old rule refused any offer.
 
 A call that passes goes through `PreToolUse`, records its `tool_call`, and waits like `ask_user`: a `Pending` on the run, a `permission_requested` whose preview carries the title, the first 2000 characters of the message and the number of attachments, and an entry in `offers` keyed by the request id. That entry holds the message as it was sent (`content`, `attachments` exactly as received, and the chat's stored `nativeModel` choice when it has one), so nothing of it is journaled twice. The wait selects on cancel, the answer and `window_gone`. A working goal with no window gets `unattended_decline` and a tool error at once.
 

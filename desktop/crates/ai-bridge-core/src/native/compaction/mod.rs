@@ -539,6 +539,10 @@ impl Compactions {
         }
         let (messages, session) = {
             let journal = lock(journal);
+            // As the chat's own turn requests are built, so the cache holds what this one reads.
+            let child = lock(&runtime.runs)
+                .get(&journal.session_id)
+                .is_some_and(|run| run.child.is_some());
             let mut messages = context::messages_through(
                 &journal.records,
                 &journal.dir,
@@ -547,6 +551,7 @@ impl Compactions {
                 profile.public["imageInput"] == true,
                 context::TurnStyle {
                     replay_reasoning: true,
+                    offers_new_chat: !child,
                 },
             );
             if let Some(text) = runtime.system_prompt.custom() {

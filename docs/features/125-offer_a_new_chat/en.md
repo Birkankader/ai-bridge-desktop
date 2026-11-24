@@ -31,6 +31,21 @@ chat, and the agent carries on with it as if it had not asked.
 If you switch the window to another folder before the new chat opens, the message is not sent
 anywhere new. It is still in the chat it came from.
 
+## Another Jira issue
+
+A message that names a Jira issue key (`ACME-2541`) when every earlier message of the chat
+named only other keys is most often other work, and on a branch made for the first issue its
+commits would mix into that issue's pull request. Left to itself a model that is told to stay
+quiet when unsure kept such a message here. So the request of that turn carries a short note
+after your message, from the app and marked as such: it names the new key and the earlier ones,
+and asks the model to offer a new chat unless the message plainly builds on this chat's work,
+reading the issue first when it cannot tell. The note is there only when the app would let the
+model ask (you sent the message from a window, and an earlier turn completed), only in a chat of
+your own (never a delegated task), and never when the message also names a key this chat named
+before. Upper-case words such as `UTF-8` or `SHA-256` do not count as keys. Nothing is written
+for it: it is read from the chat's history at every request, so later requests carry it at the
+same place. Whether to ask is still the model's call, and the choice is still yours.
+
 ## When it never asks
 
 The model decides when to ask. Its rule is in the tool's own description rather than in the
@@ -38,7 +53,10 @@ system prompt, so a system prompt you edited does not lose it. The app refuses a
 does not allow, and the model then carries on here:
 
 - the chat's first message, because there is nothing for it to be unrelated to;
-- after any other tool already ran for the message, because it is too late to move it;
+- after a tool that may have changed something already ran for the message (an edit, a command,
+  a Git change, a Jira change, a web request, an MCP tool), because it is too late to move it.
+  Reading tools may run first: reading the files, searching, Git status, diff and log, and Jira
+  and Bitbucket reads, so the model can read an issue before it decides;
 - a call beside other calls in the same reply; the other calls still run;
 - a turn you did not send from a window, such as the next turn of a goal, and a headless run;
 - a delegated task, which never has the tool.

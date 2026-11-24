@@ -137,6 +137,76 @@ async fn keeping_the_message_here_lets_the_model_carry_on() {
 }
 
 #[tokio::test]
+async fn another_jira_issue_carries_the_hint_and_may_be_read_before_the_offer() {
+    let gateway = Gateway::new(vec![
+        Reply::final_text("Fixed."),
+        Reply::tools(vec![("look", "list_files", json!({"path":"."}))]),
+        offering(),
+        Reply::final_text("Here is what it asks."),
+    ])
+    .await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-offer-jira");
+    let session = "native-offer-jira";
+    configure(&rig, &gateway, session, &cwd);
+    rig.services
+        .native
+        .execute(
+            turn(session, &cwd, "ACMEJ-1311 numaralı issue'yu çöz"),
+            "offer-first",
+        )
+        .await
+        .unwrap();
+    let task = start(
+        &rig,
+        turn(session, &cwd, "ACMEW-6141 numaralı issuya bakar mısın"),
+    );
+    let card = wait_named_permission(&rig, "offer_new_chat").await;
+    assert_eq!(choose(&rig, &card, false).unwrap().unwrap(), None);
+    tokio::time::timeout(Duration::from_secs(20), task)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(
+        offer_result(&rig, &cwd, session)["content"]["choice"],
+        "here"
+    );
+    let requests = gateway.requests.lock().unwrap().clone();
+    assert_eq!(requests.len(), 4);
+    let hints = |request: &Value| {
+        request["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|message| message.to_string().contains("A note from the app"))
+            .count()
+    };
+    assert_eq!(hints(&requests[0]), 0, "the first issue gets no note");
+    for request in &requests[1..] {
+        assert_eq!(
+            hints(request),
+            1,
+            "every request of the turn carries it once"
+        );
+    }
+    // Right after the user's message, at the same place in every request.
+    let messages = requests[1]["messages"].as_array().unwrap();
+    let at = messages
+        .iter()
+        .position(|message| message.to_string().contains("A note from the app"))
+        .unwrap();
+    assert!(messages[at - 1]
+        .to_string()
+        .contains("ACMEW-6141 numaralı"));
+    assert_eq!(
+        requests[3]["messages"][at], messages[at],
+        "the note does not move as the turn goes on"
+    );
+}
+
+#[tokio::test]
 async fn a_chats_first_message_and_an_offer_beside_other_calls_are_refused() {
     let gateway = Gateway::new(vec![
         offering(),

@@ -353,6 +353,10 @@ pub struct TurnStyle {
     /// Send the model's earlier thinking back with its messages. A chat turn always does: the
     /// gateways that send it read it, and one that refuses it gets the request without it.
     pub replay_reasoning: bool,
+    /// The chat's model has `offer_new_chat` (a root chat), so a message that names only Jira
+    /// issues this chat never named carries the note that asks it to consider a new chat
+    /// (`new_chat::jira_hints`).
+    pub offers_new_chat: bool,
 }
 
 /// Provider history cannot carry malformed argument strings. The journal keeps the original;
@@ -641,12 +645,25 @@ fn view(
     // estimates of `kept_bytes` and `plan_within_turn` may still count it: they only overestimate.
     // A summary that ends inside a turn is followed by the rest of that turn, so what the turn is
     // answering stays word for word and the provider still sees a user message first.
+    let jira_hints = if turn.is_some_and(|turn| turn.offers_new_chat) {
+        let left_out = blocked.union(&withdrawn).copied().collect();
+        crate::native::new_chat::jira_hints(records, &left_out)
+    } else {
+        HashMap::new()
+    };
+    let jira_hint = |start: &Value| {
+        start["runId"]
+            .as_str()
+            .and_then(|run| jira_hints.get(run))
+            .map(|text| json!({"role":"system","content":text}))
+    };
     if let Some(start) = cut_turn.filter(|start| {
         start["runId"]
             .as_str()
             .is_none_or(|run| !blocked.contains(run) && !withdrawn.contains(run))
     }) {
         out.push(json!({"role":"user","content":user_content(&start["event"], images)}));
+        out.extend(jira_hint(start));
     }
     for r in after(shown).iter().filter(|r| {
         r["runId"]
@@ -670,6 +687,7 @@ fn view(
                 unsafe_group = false;
                 if !run_blocked(r) {
                     out.push(json!({"role":"user","content":user_content(e, images)}));
+                    out.extend(jira_hint(r));
                 }
             }
             Some("provider_message") => {

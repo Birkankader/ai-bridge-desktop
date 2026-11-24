@@ -3017,6 +3017,7 @@ impl NativeRuntime {
                     profile.public["imageInput"] == true,
                     compaction::context::TurnStyle {
                         replay_reasoning: true,
+                        offers_new_chat: run.child.is_none(),
                     },
                 )?
             };
