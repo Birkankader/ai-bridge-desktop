@@ -10,6 +10,7 @@ import { MessageType } from '@/shared';
 import { SettingKey, type ReasoningEffort } from '@/types/settings';
 import { EFFORT_AUTO, type EffortLevelDef, ULTRACODE_EFFORT, getEffortDef, getModelEffortConfig, isUltracodeAvailable, nextEffortStep, parseEffortLevel } from '@/types/effort';
 import { beginEffortSave, finishEffortSave, useEffortSaveState } from './effortSaveState';
+import { checked } from '@/utils/checked';
 
 export interface UseEffortReturn {
   supportsEffort: boolean;
@@ -63,7 +64,7 @@ export function useEffort(): UseEffortReturn {
         rollback.push(async () => {
           if (scope === 'project' && !app.overrides.includes(SettingKey.REASONING_EFFORT)) {
             const response = await send<{ status?: string; error?: string }>(MessageType.SAVE_SETTINGS, { key: SettingKey.REASONING_EFFORT, value: null, scope, workingDir: workingDirectory });
-            if (response?.status === 'error') throw new Error(response.error || 'Save failed');
+            checked(response, 'saveFailed');
           } else {
             await app.updateSettingWithScope(SettingKey.REASONING_EFFORT, savedEffort, scope, strict);
           }

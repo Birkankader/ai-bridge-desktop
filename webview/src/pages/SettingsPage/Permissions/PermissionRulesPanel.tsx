@@ -3,6 +3,7 @@ import { useBridge } from '@/hooks/useBridge';
 import { MessageType } from '@/shared';
 import { useTranslation } from '@/i18n';
 import { SettingSection } from '../common';
+import { checked } from '@/utils/checked';
 
 interface CommandRule {
   id: string;
@@ -20,12 +21,6 @@ interface DenyRule {
   prefix: string;
 }
 
-/** Some handlers report refusal in an ACK; keep that distinct from a list. */
-function checked<T>(response: T): T {
-  const value = response as T & { status?: string; error?: string };
-  if (value?.status === 'error') throw new Error(value.error || 'Permission rules request failed');
-  return response;
-}
 
 /** The `busy` value while a deny rule is being added: a rule's id is a UUID, so it cannot clash. */
 const DENY_ADD = 'add-deny';

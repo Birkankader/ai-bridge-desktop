@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { MessageType, NATIVE_MCP_AUTH_TIMEOUT_MS, NATIVE_MCP_DISCOVERY_TIMEOUT_MS, type NativeMcpServer, type NativeMcpServerConfig, type NativeMcpServersResult } from '@/shared';
-
-function checked<T>(value: T): T {
-  const response = value as T & { status?: string; error?: string };
-  if (response?.status === 'error') throw new Error(response.error || 'Native MCP request failed');
-  return value;
-}
+import { checked } from '@/utils/checked';
 
 /** Native MCP owns its config and lifecycle; no Claude commands, probes, auth or registry hooks. */
 export function useNativeMcpServers() {

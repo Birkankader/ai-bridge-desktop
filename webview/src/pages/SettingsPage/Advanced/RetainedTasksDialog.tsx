@@ -4,6 +4,7 @@ import { useTranslation } from '@/i18n';
 import { MessageType, type RetainedTaskPackage, type RetainedTasks } from '@/shared';
 import { ConversationDialog } from '@/components/ConversationTools/ConversationDialog';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
+import { checked } from '@/utils/checked';
 
 function size(bytes: number): string {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
@@ -12,12 +13,6 @@ function size(bytes: number): string {
   return `${bytes} B`;
 }
 
-/** Some handlers report refusal in an ACK; keep that distinct from a list. */
-function checked<T>(response: T): T {
-  const value = response as T & { status?: string; error?: string };
-  if (value?.status === 'error') throw new Error(value.error || 'Retention request failed');
-  return response;
-}
 
 /**
  * Explicit, previewable deletion of retained child worktree packages.

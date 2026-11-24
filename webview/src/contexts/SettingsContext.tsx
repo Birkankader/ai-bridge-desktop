@@ -12,6 +12,7 @@ import toast from 'react-hot-toast';
 import { i18n } from '@/i18n';
 import { paletteTokens, readPalette, themeBase } from '@/theme/customTheme';
 import { applyDensity } from '@/utils/density';
+import { checked } from '@/utils/checked';
 
 interface SettingsContextValue {
   chatWithoutFolder: boolean;
@@ -324,7 +325,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
       try {
         if (!isConnected) throw new Error('Not connected');
         const response = await send<SettingsResponse>(MessageType.SAVE_SETTINGS, { key, value, scope: targetScope, workingDir: workingDirectory });
-        if (response?.status === 'error') throw new Error(response.error || 'Save failed');
+        checked(response, 'saveFailed');
         // SETTINGS_CHANGED, sent before this ACK, already put the merged view in
         // the cache. Only the scope that was written needs reading again.
         await queryClient.invalidateQueries({ queryKey: [MessageType.GET_SETTINGS, targetScope, workingDirectory], exact: true });
@@ -355,7 +356,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
     }
     try {
       const response = await send<SettingsResponse>(MessageType.SAVE_SETTINGS, { key, value: null, scope: 'project', workingDir: workingDirectory });
-      if (response?.status === 'error') throw new Error(response.error || 'Save failed');
+      checked(response, 'saveFailed');
       // The merged view arrived with SETTINGS_CHANGED; re-read the project layer.
       void queryClient.invalidateQueries({ queryKey: [MessageType.GET_SETTINGS, 'project', workingDirectory], exact: true });
     } catch (error) {

@@ -205,5 +205,13 @@
     "selectMessage": "Select message",
     "copied": "Copied",
     "pasteUnavailable": "Could not read the clipboard. Paste with {{shortcut}}."
+  },
+  "refused": {
+    "requestFailed": "The request failed.",
+    "saveFailed": "Could not save.",
+    "loadSettingsFailed": "Settings could not be loaded.",
+    "deleteConversationFailed": "Could not delete the conversation.",
+    "renameConversationFailed": "Could not rename the conversation.",
+    "answerFailed": "Your answer could not be delivered."
   }
 }

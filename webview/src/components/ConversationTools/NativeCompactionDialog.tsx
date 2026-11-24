@@ -5,13 +5,9 @@ import { useTranslation } from '@/i18n';
 import { isEngineEventEnvelope, MessageType, type NativeCompactionOperation, type NativeCompactionPreview, type NativeCompactionState } from '@/shared';
 import { ConversationDialog } from './ConversationDialog';
 import { readableSize } from '@/utils/displayPath';
+import { checked } from '@/utils/checked';
 const buttonClass = 'rounded-md border border-border-default px-3 py-2 text-sm disabled:opacity-50';
 const active = (operation: NativeCompactionOperation | null) => operation?.status === 'queued' || operation?.status === 'running';
-function checked<T>(response: T): T {
-  const value = response as T & { status?: string; error?: string };
-  if (value?.status === 'error') throw new Error(value.error || 'Compaction request failed');
-  return response;
-}
 
 export function NativeCompactionDialog({ onClose }: { onClose: () => void }) {
   const { currentSessionId, workingDirectory } = useSessionContext();

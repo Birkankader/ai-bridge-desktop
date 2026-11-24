@@ -3,6 +3,7 @@ import { BridgeClient } from '../bridge/BridgeClient';
 import { SessionMetaDto } from '../../dto';
 import type { ApiConfig } from '../ClaudeCodeApi';
 import { MessageType } from '@/shared';
+import { checked } from '@/utils/checked';
 
 /**
  * A non-fatal reason the backend could not list sessions for this working dir.
@@ -154,7 +155,7 @@ export class SessionsApi {
   async destroy(sessionId: string, workingDir?: string): Promise<void> {
     const dir = workingDir ?? this.getConfig().workingDir;
     const result = await this.bridge.request<{ status?: string; error?: string }>(MessageType.DELETE_SESSION, { sessionId, workingDir: dir });
-    if (result?.status === 'error') throw new Error(result.error || 'Could not delete the conversation');
+    checked(result, 'deleteConversationFailed');
   }
 
   /**
@@ -164,7 +165,7 @@ export class SessionsApi {
   async rename(sessionId: string, title: string, workingDir?: string): Promise<void> {
     const dir = workingDir ?? this.getConfig().workingDir;
     const result = await this.bridge.request<{ status?: string; error?: string }>(MessageType.RENAME_SESSION, { sessionId, title, workingDir: dir });
-    if (result?.status === 'error') throw new Error(result.error || 'Could not rename the conversation');
+    checked(result, 'renameConversationFailed');
   }
 
   /**

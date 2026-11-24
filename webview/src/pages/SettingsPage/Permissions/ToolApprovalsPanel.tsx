@@ -3,6 +3,7 @@ import { useBridge } from '@/hooks/useBridge';
 import { MessageType } from '@/shared';
 import { useTranslation } from '@/i18n';
 import { SettingSection } from '../common';
+import { checked } from '@/utils/checked';
 
 /** The kinds of tool the built-in agent can be told to ask about differently, in the order shown. */
 const GROUPS = ['edits', 'commands', 'git', 'webFetch', 'webSearch', 'mcp'] as const;
@@ -25,12 +26,6 @@ interface SavedGrant {
   createdAt: string;
 }
 
-/** Some handlers report refusal in an ACK; keep that distinct from a list. */
-function checked<T>(response: T): T {
-  const value = response as T & { status?: string; error?: string };
-  if (value?.status === 'error') throw new Error(value.error || 'Tool approvals request failed');
-  return response;
-}
 
 const isGroup = (value: string): value is Group => (GROUPS as readonly string[]).includes(value);
 const isMode = (value: unknown): value is Exclude<Mode, 'default'> => value === 'ask' || value === 'chat' || value === 'always';

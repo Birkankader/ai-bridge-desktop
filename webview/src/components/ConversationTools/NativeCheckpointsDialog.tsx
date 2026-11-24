@@ -10,15 +10,10 @@ import { useNativeTasks } from '@/contexts/NativeTasksContext';
 import { useWorkflowStateOrNull } from '@/contexts/WorkflowStateContext';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { projectRelativePath } from '@/pages/ChatPage/message-renderers/stepSummary';
+import { checked } from '@/utils/checked';
 
 const buttonClass = 'rounded-md border border-border-default px-3 py-2 text-sm disabled:opacity-50';
 
-/** Some handlers report refusal in an ACK; keep that distinct from a preview or result. */
-function checked<T>(response: T): T {
-  const value = response as T & { status?: string; error?: string };
-  if (value?.status === 'error') throw new Error(value.error || 'Checkpoint request failed');
-  return response;
-}
 
 /**
  * One file of the restore preview: the path as the project names it (the whole

@@ -205,5 +205,13 @@
     "selectMessage": "Mesajı seç",
     "copied": "Kopyalandı",
     "pasteUnavailable": "Pano okunamadı. {{shortcut}} ile yapıştırın."
+  },
+  "refused": {
+    "requestFailed": "İstek başarısız oldu.",
+    "saveFailed": "Kaydedilemedi.",
+    "loadSettingsFailed": "Ayarlar yüklenemedi.",
+    "deleteConversationFailed": "Sohbet silinemedi.",
+    "renameConversationFailed": "Sohbetin adı değiştirilemedi.",
+    "answerFailed": "Yanıtınız iletilemedi."
   }
 }

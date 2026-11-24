@@ -1,5 +1,6 @@
 import { BridgeClient } from '../bridge/BridgeClient';
 import { MessageType, buildSessionPermissionUpdate, type Hunk, type AcceptedRange } from '@/shared';
+import { checked } from '@/utils/checked';
 
 export interface PermissionResponse { status: 'resolved' | 'held' }
 
@@ -63,7 +64,7 @@ export class ToolsApi {
 
   private async answer(payload: Record<string, unknown>): Promise<PermissionResponse> {
     const response = await this.bridge.request<{ status?: string; error?: string }>(MessageType.TOOL_RESPONSE, payload);
-    if (response?.status === 'error') throw new Error(response.error || 'Permission response failed');
+    checked(response, 'answerFailed');
     return { status: response?.status === 'held' ? 'held' : 'resolved' };
   }
 

@@ -4,6 +4,7 @@ import { ClaudeSettingsState, DEFAULT_CLAUDE_SETTINGS } from '@/types/claude-set
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useWorkingDir } from '@/contexts/WorkingDirContext';
 import { MessageType } from '@/shared';
+import { checked } from '@/utils/checked';
 
 interface ClaudeSettingsContextValue {
   settings: ClaudeSettingsState;
@@ -216,7 +217,7 @@ export function ClaudeSettingsProvider({ children }: ClaudeSettingsProviderProps
             const response = await send<ClaudeSettingsResponse>(MessageType.SAVE_CLAUDE_SETTINGS, {
               key, value, scope: targetScope, workingDir,
             });
-            if (response?.status === 'error') throw new Error(response.error || 'Save failed');
+            checked(response, 'saveFailed');
           },
         });
       });
@@ -235,7 +236,7 @@ export function ClaudeSettingsProvider({ children }: ClaudeSettingsProviderProps
             const cached = queryClient.getQueryData<ClaudeSettingsResponse>(cacheKey(view));
             if (cached && !queryClient.getQueryState(cacheKey(view))?.isInvalidated) return cached;
             const response = await send<ClaudeSettingsResponse>(MessageType.GET_CLAUDE_SETTINGS, { workingDir, scope: view });
-            if (response?.status === 'error') throw new Error(response.error || 'Settings could not be loaded');
+            checked(response, 'loadSettingsFailed');
             const next = preservePending(response, view, workingDir);
             queryClient.setQueryData(cacheKey(view), next);
             return next;
