@@ -7,7 +7,7 @@ members = ["crates/ai-bridge-core", "crates/ai-bridge-agent-tools", "src-tauri"]
 # reads the app crate's version because tauri.conf.json has none. `bash ./scripts/build.sh
 # desktop-version` copies it into desktop/package.json and webview/package.json; the other
 # desktop-* commands check that those copies match.
-version = "0.48.0"
+version = "0.49.0"
 edition = "2021"
 rust-version = "1.88"
 license = "AGPL-3.0-only"
