@@ -650,6 +650,87 @@ async fn a_secret_files_failed_edit_says_nothing_about_its_text() {
     assert!(ordinary.contains("lines 1, 2"), "{ordinary}");
 }
 
+/// An `old_string` that differs from the file only in whitespace is found at its one place,
+/// `new_string` takes the file's indentation, and the result says how it matched: in `edit_file`
+/// and in a patch's later edit of a file. A secret file and `replace_all` still match exactly.
+#[tokio::test]
+async fn an_edit_off_only_in_whitespace_is_made_and_says_how_it_matched() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    let file = root.path().join("app.py");
+    std::fs::write(&file, "class A:\n    def a(self):  \n        return 1\n").unwrap();
+    let proposal = action(
+        &ctx,
+        "edit_file",
+        json!({"path":"app.py","old_string":"def a(self):\n    return 1","new_string":"def a(self):\n    return 2"}),
+    )
+    .await;
+    let after = "class A:\n    def a(self):\n        return 2\n";
+    // The card shows the change that will be made, not the one the model wrote.
+    assert_eq!(proposal.summary()["after"], after);
+    let result = ToolExecutor::new().execute(&ctx, proposal).await.unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), after);
+    let note = result["looseMatch"]["notes"][0].as_str().unwrap();
+    assert!(
+        note.starts_with("old_string did not match exactly; it matched lines 2 to 3 of the file ignoring indentation"),
+        "{note}"
+    );
+    let text = tool_text(&result);
+    assert!(text.starts_with("Wrote "), "{text}");
+    assert!(text.contains(note), "{text}");
+    assert!(!text.contains("looseMatch"), "{text}");
+
+    std::fs::write(root.path().join("b.txt"), "one  \ntwo\n").unwrap();
+    let patch = action(
+        &ctx,
+        "apply_patch",
+        json!({"edits":[
+            {"path":"b.txt","old_string":"two","new_string":"TWO"},
+            {"path":"b.txt","old_string":"one\nTWO","new_string":"ONE\nTWO"},
+        ]}),
+    )
+    .await;
+    let result = ToolExecutor::new().execute(&ctx, patch).await.unwrap();
+    assert_eq!(
+        std::fs::read_to_string(root.path().join("b.txt")).unwrap(),
+        "ONE\nTWO\n"
+    );
+    let notes = result["files"][0]["looseMatch"]["notes"]
+        .as_array()
+        .unwrap();
+    assert_eq!(notes.len(), 1, "{result}");
+    assert!(notes[0]
+        .as_str()
+        .unwrap()
+        .contains("lines 1 to 2 of the file ignoring whitespace at the ends of lines"));
+
+    std::fs::write(root.path().join(".env"), "A=1  \nB=2\n").unwrap();
+    let secret = edit_error(
+        ToolExecutor::new()
+            .prepare(
+                &ctx,
+                "edit_file",
+                &json!({"path":".env","old_string":"A=1\nB=2","new_string":"A=3\nB=2"}),
+            )
+            .await,
+    );
+    assert!(
+        secret.starts_with("old_string does not match exactly one place"),
+        "{secret}"
+    );
+    let every = edit_error(
+        ToolExecutor::new()
+            .prepare(
+                &ctx,
+                "edit_file",
+                &json!({"path":"b.txt","old_string":"ONE  \nTWO","new_string":"x","replace_all":true}),
+            )
+            .await,
+    );
+    assert!(every.contains("not found"), "{every}");
+}
+
 #[tokio::test]
 async fn replace_all_replaces_every_match_after_the_same_approval() {
     let root = tempfile::tempdir().unwrap();

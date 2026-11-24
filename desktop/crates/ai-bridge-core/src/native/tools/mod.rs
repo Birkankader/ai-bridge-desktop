@@ -4,6 +4,7 @@
 pub(crate) mod code_search;
 pub(crate) mod command;
 pub(crate) mod edit_lock;
+mod edit_match;
 pub(crate) mod files;
 pub(crate) mod git;
 mod grammars;
@@ -672,7 +673,18 @@ pub(crate) fn tool_text(content: &Value) -> String {
             rest.remove(key);
         }
         parts.push(format!("Wrote {bytes} bytes to {path}."));
-        // What the syntax check found is a sentence for the model, not a JSON field.
+        // How an inexact old_string was matched, and what the syntax check found, are sentences
+        // for the model, not JSON fields.
+        if let Some(notes) = rest.remove("looseMatch") {
+            parts.extend(
+                notes["notes"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned),
+            );
+        }
         if let Some(note) = rest
             .get("syntax")
             .and_then(|syntax| syntax["note"].as_str())

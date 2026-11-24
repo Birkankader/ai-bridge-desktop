@@ -168,6 +168,8 @@ pub(super) struct PreparedFile {
     after: Vec<u8>,
     before_text: String,
     after_text: String,
+    /// How an `old_string` that matched nowhere exactly was found (`loose_edit`), one per edit.
+    loose_notes: Vec<String>,
 }
 
 impl PreparedFile {
@@ -194,16 +196,24 @@ impl PreparedFile {
         };
         let old = newlines(old, &self.before_text);
         let new = newlines(new, &self.before_text);
-        check_match(&self.after_text, &old, &new, false, &self.path)?;
-        let after_text = crate::review::proposed_edit::apply_edit_operation(
-            &self.after_text,
-            crate::review::proposed_edit::EditOperation {
-                old_string: Some(&old),
-                new_string: Some(&new),
-                replace_all: false,
-            },
-        )
-        .ok_or("Edit has no matching base")?;
+        let mut note = None;
+        let after_text = match check_match(&self.after_text, &old, &new, false, &self.path) {
+            Ok(()) => crate::review::proposed_edit::apply_edit_operation(
+                &self.after_text,
+                crate::review::proposed_edit::EditOperation {
+                    old_string: Some(&old),
+                    new_string: Some(&new),
+                    replace_all: false,
+                },
+            )
+            .ok_or("Edit has no matching base")?,
+            Err(error) => {
+                let (after_text, how) =
+                    loose_edit(&self.after_text, &old, &new, false, &self.path).ok_or(error)?;
+                note = Some(how);
+                after_text
+            }
+        };
         let after = encode(&after_text, encoding);
         if after.len() > MAX_FILE {
             return Err("Proposed file exceeds 2 MiB text limit".into());
@@ -211,6 +221,7 @@ impl PreparedFile {
         decode(&after)?;
         self.after = after;
         self.after_text = after_text;
+        self.loose_notes.extend(note);
         Ok(())
     }
     /// The same stale-base check `execute` makes, without writing, so a patch can check every file
@@ -253,6 +264,7 @@ pub(super) fn prepare(
     } else {
         (String::new(), Encoding::Utf8)
     };
+    let mut loose_notes = Vec::new();
     let after_text = if name == "edit_file" {
         if before.is_none() {
             return Err("Edit requires an existing file".into());
@@ -265,17 +277,24 @@ pub(super) fn prepare(
         let old = newlines(string(args, "old_string")?, &before_text);
         let new = newlines(string(args, "new_string")?, &before_text);
         // Everything below stops before an action exists, so a failed edit never asks for approval.
-        check_match(&before_text, &old, &new, replace_all, &path)?;
-        // Reuse the existing review algorithm after the stricter unique-match guard.
-        crate::review::proposed_edit::apply_edit_operation(
-            &before_text,
-            crate::review::proposed_edit::EditOperation {
-                old_string: Some(&old),
-                new_string: Some(&new),
-                replace_all,
-            },
-        )
-        .ok_or("Edit has no matching base")?
+        match check_match(&before_text, &old, &new, replace_all, &path) {
+            // Reuse the existing review algorithm after the stricter unique-match guard.
+            Ok(()) => crate::review::proposed_edit::apply_edit_operation(
+                &before_text,
+                crate::review::proposed_edit::EditOperation {
+                    old_string: Some(&old),
+                    new_string: Some(&new),
+                    replace_all,
+                },
+            )
+            .ok_or("Edit has no matching base")?,
+            Err(error) => {
+                let (after_text, how) =
+                    loose_edit(&before_text, &old, &new, replace_all, &path).ok_or(error)?;
+                loose_notes.push(how);
+                after_text
+            }
+        }
     } else {
         let content = string(args, "content")?;
         if before.is_some() {
@@ -297,11 +316,55 @@ pub(super) fn prepare(
         after,
         before_text,
         after_text,
+        loose_notes,
     })
 }
 
 fn line_of(text: &str, at: usize) -> usize {
     text[..at].matches('\n').count() + 1
+}
+
+/// The file's text after an edit whose `old` is nowhere in `text` exactly but matches one place
+/// once whitespace is set aside (`edit_match`), and the note that says how. Never with
+/// `replace_all`, never in a secret file, whose misses all get one answer, and never when `new` is
+/// in the file already, which `no_match` reports as an edit made before.
+fn loose_edit(
+    text: &str,
+    old: &str,
+    new: &str,
+    replace_all: bool,
+    path: &Path,
+) -> Option<(String, String)> {
+    if replace_all
+        || old.is_empty()
+        || old == new
+        || text.contains(old)
+        || (!new.is_empty() && text.contains(new))
+        || paths::is_secret_file(path)
+    {
+        return None;
+    }
+    let found = super::edit_match::find(text, old, new)?;
+    let after = format!(
+        "{}{}{}",
+        &text[..found.start],
+        found.replacement,
+        &text[found.end..]
+    );
+    if after == text {
+        return None;
+    }
+    let lines = match (found.first_line, found.last_line) {
+        (first, last) if first == last => format!("line {first}"),
+        (first, last) => format!("lines {first} to {last}"),
+    };
+    Some((
+        after,
+        format!(
+            "old_string did not match exactly; it matched {lines} of the file {}. Read those lines if the result is not what you meant.",
+            found.how
+        ),
+    ))
 }
 
 fn check_match(
@@ -535,6 +598,9 @@ pub(super) async fn execute(
     })();
     let mut receipt = result?;
     let mut value = json!({"path":file.path,"writtenBytes":file.after.len(),"sha256":hash(&file.after),"checkpointMutationId":receipt.as_ref().map(|r|r.mutation_id.clone())});
+    if !file.loose_notes.is_empty() {
+        value["looseMatch"] = json!({"notes": file.loose_notes});
+    }
     let mut formatted = None;
     if let Some(rule) = context
         .formatter
