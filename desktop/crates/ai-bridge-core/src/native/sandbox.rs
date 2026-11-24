@@ -60,6 +60,35 @@ pub fn enabled(data_dir: &Path) -> bool {
     enabled_in(source.as_deref())
 }
 
+/// The global setting that keeps the network from the commands full access runs without a card.
+pub const FULL_ACCESS_NETWORK: &str = "fullAccessNetwork";
+
+/// Whether full access gives the network to the sandboxed commands it runs without a card, from the
+/// text of the user's global settings file. On by default, so a missing key keeps it on; a missing
+/// file, one that cannot be parsed or a value that is not a boolean turns it off, so a broken file
+/// never widens a command's reach.
+pub fn full_access_network_in(settings_source: Option<&str>) -> bool {
+    let Some(source) = settings_source else {
+        return false;
+    };
+    match crate::settings::app::parse_settings_source(source) {
+        Ok(settings) => match settings.get(FULL_ACCESS_NETWORK) {
+            None => true,
+            Some(Value::Bool(on)) => *on,
+            Some(_) => false,
+        },
+        Err(_) => false,
+    }
+}
+
+/// [`full_access_network_in`] of the settings file in the app's data directory.
+pub fn full_access_network(data_dir: &Path) -> bool {
+    let source = std::fs::read(data_dir.join("settings.js"))
+        .ok()
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+    full_access_network_in(source.as_deref())
+}
+
 /// Whether a command runs in an AppContainer: on Windows, unless the setting turned it off.
 fn contained(sandboxed: bool) -> bool {
     cfg!(windows) && sandboxed
@@ -615,6 +644,28 @@ mod tests {
         )
         .unwrap();
         assert!(!enabled(home.path()));
+    }
+
+    /// Full access gives the network unless the user turned that off; anything the app cannot read
+    /// keeps the network away.
+    #[test]
+    fn full_access_has_the_network_by_default_and_not_when_unreadable() {
+        assert!(full_access_network_in(Some("export default {};")));
+        assert!(full_access_network_in(Some(
+            "export default { fullAccessNetwork: true };"
+        )));
+        assert!(!full_access_network_in(Some(
+            "export default { fullAccessNetwork: false };"
+        )));
+        assert!(!full_access_network_in(Some(
+            "export default { fullAccessNetwork: \"true\" };"
+        )));
+        assert!(!full_access_network_in(Some("this is not a settings file")));
+        assert!(!full_access_network_in(None));
+        let home = tempfile::tempdir().unwrap();
+        assert!(!full_access_network(home.path()), "no file means off");
+        std::fs::write(home.path().join("settings.js"), "export default {};").unwrap();
+        assert!(full_access_network(home.path()));
     }
 
     /// With the sandbox off, the card, the tool texts and the prompt all say the command has the

@@ -26,6 +26,7 @@ pub use embed::Embedder;
 use super::{
     edit_lock, files, outline, paths, project_symbols, result_text, search_files, ToolContext,
 };
+use crate::native::read_deny::ReadDeny;
 use globset::GlobMatcher;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -417,6 +418,9 @@ fn list(project: &Project, root: &Root, writer: bool) -> Result<Listing, String>
         &root.path,
         None,
         search_files::threads(),
+        // The index is `<data dir>/code-index/<id>`. A file the user keeps from the agent is never
+        // cut or embedded, and one already in the manifest leaves it.
+        ReadDeny::load(project.dir.parent().and_then(Path::parent)),
     )?;
     let old = read(&root.manifest).clone();
     let vectors = read(&project.vectors);
@@ -951,6 +955,10 @@ pub(super) async fn run(
     let base = paths::resolve(roots, input, false)
         .map_err(|error| paths::missing_hint(roots, input).unwrap_or(error))?;
     paths::record_touched(context, roots, &base);
+    let deny = ReadDeny::load(context.data_dir.as_deref());
+    if deny.denies(roots, &base) {
+        return Err(ReadDeny::refusal(input));
+    }
     let (position, root) = roots
         .iter()
         .enumerate()
@@ -1012,11 +1020,19 @@ pub(super) async fn run(
     let mut text = String::new();
     let mut shown = 0;
     let mut unshown = 0;
-    for (place, hit) in ranked.hits.iter().enumerate() {
-        let path = hit
-            .file
-            .split('/')
-            .fold(root.clone(), |path, part| path.join(part));
+    let hits = ranked
+        .hits
+        .iter()
+        .map(|hit| {
+            let path = hit
+                .file
+                .split('/')
+                .fold(root.clone(), |path, part| path.join(part));
+            (hit, path)
+        })
+        // A file put on the user's list after the last pass of the index.
+        .filter(|(_, path)| !deny.denies(roots, path));
+    for (place, (hit, path)) in hits.enumerate() {
         let mut about = Vec::new();
         if !hit.inside.is_empty() {
             about.push(format!("in {}", hit.inside));

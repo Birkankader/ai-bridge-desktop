@@ -44,6 +44,12 @@ export enum SettingKey {
   // Windows: false runs the built-in agent's commands outside the AppContainer, with the user's
   // own access. Global only.
   COMMAND_SANDBOX = 'commandSandbox',
+  // Windows: whether full access gives the network to the sandboxed commands it runs without a
+  // card. Global only.
+  FULL_ACCESS_NETWORK = 'fullAccessNetwork',
+  // Patterns of files the built-in agent's file tools never read, list, search, index or edit.
+  // Global only.
+  NATIVE_READ_DENY = 'nativeReadDeny',
   // How many child agents of one built-in chat's run work at once (1 to 8). Global only.
   NATIVE_CHILD_CONCURRENCY = 'nativeChildConcurrency',
   // The built-in agent names a new chat with one short provider request. Global only.
@@ -193,6 +199,8 @@ export interface SettingsState {
   [SettingKey.COMPUTER_USE]: boolean;
   [SettingKey.COMPUTER_USE_FULL_CONTROL]: boolean;
   [SettingKey.COMMAND_SANDBOX]: boolean;
+  [SettingKey.FULL_ACCESS_NETWORK]: boolean;
+  [SettingKey.NATIVE_READ_DENY]: string[];
   [SettingKey.NATIVE_CHILD_CONCURRENCY]: number;
   [SettingKey.GENERATE_CHAT_TITLES]: boolean;
   [SettingKey.WEB_TOOLS]: boolean;
@@ -243,6 +251,8 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.COMPUTER_USE]: true,
   [SettingKey.COMPUTER_USE_FULL_CONTROL]: true,
   [SettingKey.COMMAND_SANDBOX]: false,
+  [SettingKey.FULL_ACCESS_NETWORK]: true,
+  [SettingKey.NATIVE_READ_DENY]: [],
   [SettingKey.NATIVE_CHILD_CONCURRENCY]: 3,
   [SettingKey.GENERATE_CHAT_TITLES]: true,
   [SettingKey.WEB_TOOLS]: false,

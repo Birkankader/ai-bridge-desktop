@@ -41,6 +41,7 @@ mod question;
 pub mod queue_file;
 mod rate_gate;
 mod read_batch;
+mod read_deny;
 mod repeat_guard;
 mod revert;
 pub(crate) mod sandbox;
@@ -3075,13 +3076,19 @@ impl NativeRuntime {
                     self.mcp.computer_use_handed_over(),
                 ));
             }
-            later.push(prompt::mode_message(if run.plan_mode() {
-                "plan"
-            } else if run.bypass() {
-                "bypass"
-            } else {
-                "ask_before_edit"
-            }));
+            later.push(prompt::mode_message(
+                if run.plan_mode() {
+                    "plan"
+                } else if run.bypass() {
+                    "bypass"
+                } else {
+                    "ask_before_edit"
+                },
+                // Only a sandboxed Windows command can be kept from the network.
+                !cfg!(windows)
+                    || !command_sandbox
+                    || crate::native::sandbox::full_access_network(&self.data_dir),
+            ));
             if run.child.is_none() {
                 let active = goal::current(lock(journal).of_kinds(goal::KINDS))
                     .filter(goal::Goal::working);
@@ -4614,8 +4621,11 @@ impl NativeRuntime {
                                     granted["scope"] = json!("mode");
                                 }
                                 // The card's network checkbox is the only other way to allow it,
-                                // and with no card a build that needs it could never run.
-                                network = cfg!(windows) && is_command;
+                                // and with no card a build that needs it could never run, unless
+                                // the user turned that off (`fullAccessNetwork`).
+                                network = cfg!(windows)
+                                    && is_command
+                                    && crate::native::sandbox::full_access_network(&self.data_dir);
                                 granted["network"] = json!(network);
                             }
                             emit(granted, None)?;

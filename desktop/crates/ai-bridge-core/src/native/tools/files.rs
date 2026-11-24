@@ -1,4 +1,5 @@
 use super::{bounded, edit_lock, paths, result_text, string, ToolContext};
+use crate::native::read_deny::ReadDeny;
 use crate::search::fs::{stamp_file, FileStamp};
 use globset::GlobMatcher;
 use serde_json::{json, Value};
@@ -240,6 +241,9 @@ pub(super) fn prepare(
     context.check_cancelled()?;
     let path = paths::resolve(roots, string(args, "path")?, name == "write_file")?;
     paths::reject_app_data(context.data_dir.as_deref(), roots, &path)?;
+    if ReadDeny::load(context.data_dir.as_deref()).denies(roots, &path) {
+        return Err(ReadDeny::refusal(string(args, "path")?));
+    }
     paths::record_touched(context, roots, &path);
     if context.isolated_worktree {
         paths::reject_git_metadata(&path.to_string_lossy())?;
@@ -853,6 +857,7 @@ fn collect(
     recursive: bool,
     depth: usize,
     glob: Option<&GlobMatcher>,
+    deny: ReadDeny,
     entries: &mut Vec<PathBuf>,
     visited: &mut usize,
 ) -> Result<bool, String> {
@@ -871,12 +876,14 @@ fn collect(
         .require_git(false)
         .threads(1)
         .max_depth(Some(if recursive { depth.clamp(1, 64) } else { 1 }));
-    builder.filter_entry(|entry| {
+    let kept_roots = roots.to_vec();
+    builder.filter_entry(move |entry| {
         !entry
             .file_name()
             .to_string_lossy()
             .eq_ignore_ascii_case(".git")
             && paths::reject_link(entry.path()).is_ok()
+            && !deny.denies(&kept_roots, entry.path())
     });
     let mut limited = false;
     let mut found = Vec::new();
@@ -1334,10 +1341,17 @@ impl PreparedSecretRead {
 
 /// `Some` when this `read_file` call names a secret file. Every other outcome, errors too, is left
 /// for `read_tool` to report as it always does.
-pub(super) fn prepare_secret_read(roots: &[PathBuf], args: &Value) -> Option<PreparedSecretRead> {
+pub(super) fn prepare_secret_read(
+    context: &ToolContext,
+    roots: &[PathBuf],
+    args: &Value,
+) -> Option<PreparedSecretRead> {
     let path = paths::resolve(roots, args.get("path")?.as_str()?, false).ok()?;
-    // AI Bridge's own credentials are never read, so they get no card: `read_tool` refuses them.
-    if paths::is_app_secret_file(&path) {
+    // AI Bridge's own credentials and the files the user keeps from the agent are never read, so
+    // they get no card: `read_tool` refuses them.
+    if paths::is_app_secret_file(&path)
+        || ReadDeny::load(context.data_dir.as_deref()).denies(roots, &path)
+    {
         return None;
     }
     (path.is_file() && paths::is_secret_file(&path)).then(|| PreparedSecretRead {
@@ -1399,6 +1413,10 @@ pub(super) fn read_tool(
     if !saved_output && paths::is_app_secret_file(&path) {
         return Err(APP_SECRET.into());
     }
+    let deny = ReadDeny::load(context.data_dir.as_deref());
+    if !saved_output && deny.denies(roots, &path) {
+        return Err(ReadDeny::refusal(path_input));
+    }
     if name == "read_file" {
         if !path.is_file() {
             return Err("Target is not a regular file".into());
@@ -1451,6 +1469,7 @@ pub(super) fn read_tool(
             recursive,
             depth,
             glob.as_ref(),
+            deny,
             &mut entries,
             &mut visited,
         )?

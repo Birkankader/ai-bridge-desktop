@@ -4,6 +4,7 @@
 //! shadow one. There is no push, reset, rebase, force, config write or `--no-verify`.
 use super::{paths, result_text, string, ToolContext};
 use crate::cli::command::CommandErrorKind;
+use crate::native::read_deny::ReadDeny;
 use crate::vcs::safe_git::{GitError, Limits, SafeGit};
 use serde_json::{json, Value};
 use std::{
@@ -245,7 +246,10 @@ pub(super) async fn read(
         };
     let mut withheld = Vec::new();
     if name == "git_diff" {
-        (text, withheld) = withhold_secret_diffs(&text);
+        // `--relative`: the sides are paths from the first root.
+        let deny = ReadDeny::load(context.data_dir.as_deref());
+        let top = Path::new(&working_dir);
+        (text, withheld) = withhold_secret_diffs(&text, |side| deny.denies(roots, &top.join(side)));
     }
     let mut value = result_text(context, &text)?;
     if !withheld.is_empty() {
@@ -262,8 +266,9 @@ pub(super) async fn read(
 
 /// The lines `read_file` asks for before it returns them must not reach the model through a diff: a
 /// tracked `.env.production` or `.npmrc` that changed is shown by name only, and its changes are left
-/// out. The same names as `read_file` (`paths::is_secret_file`), on either side of a rename.
-fn withhold_secret_diffs(diff: &str) -> (String, Vec<String>) {
+/// out. The same names as `read_file` (`paths::is_secret_file`), on either side of a rename, and the
+/// files the user keeps from the agent (`denied`, asked of a side without its `a/` or `b/`).
+fn withhold_secret_diffs(diff: &str, denied: impl Fn(&Path) -> bool) -> (String, Vec<String>) {
     let mut out = String::with_capacity(diff.len());
     let mut withheld = Vec::new();
     let mut skipping = false;
@@ -278,17 +283,28 @@ fn withhold_secret_diffs(diff: &str) -> (String, Vec<String>) {
             };
             // The whole side, not only its name: AI Bridge's own credential files are known by
             // their folder too.
-            skipping = sides
+            let secret = sides
                 .iter()
                 .any(|side| paths::is_secret_file(Path::new(side.trim_matches('"'))));
+            let kept = sides.iter().any(|side| {
+                let side = side.trim_matches('"');
+                let side = side
+                    .strip_prefix("a/")
+                    .or_else(|| side.strip_prefix("b/"))
+                    .unwrap_or(side);
+                denied(Path::new(side))
+            });
+            skipping = secret || kept;
             out.push_str(line);
             if skipping {
                 let shown = sides[1].trim_matches('"');
                 let shown = shown.strip_prefix("b/").unwrap_or(shown);
                 withheld.push(shown.to_owned());
-                out.push_str(
-                    "# AI Bridge: the changes of this file are not shown, because its name says it holds secrets. read_file shows it after the user approves, unless it is one of AI Bridge's own credential files.\n",
-                );
+                out.push_str(if kept {
+                    "# AI Bridge: the changes of this file are not shown, because the user keeps it from the agent (Settings › Permissions › Files the agent never reads).\n"
+                } else {
+                    "# AI Bridge: the changes of this file are not shown, because its name says it holds secrets. read_file shows it after the user approves, unless it is one of AI Bridge's own credential files.\n"
+                });
             }
             continue;
         }
@@ -1070,6 +1086,18 @@ mod tests {
 
     /// D1: the original path of a rename has no status in front of it. Read as one, a name such as
     /// `öğrenci.txt` was cut inside a letter and the turn ended in a panic.
+    #[test]
+    fn a_diff_of_a_file_the_user_keeps_from_the_agent_is_withheld() {
+        let diff = "diff --git a/private/notes.md b/private/notes.md\n--- a/private/notes.md\n+++ b/private/notes.md\n@@ -1 +1 @@\n-old\n+secret plan\ndiff --git a/src/a.rs b/src/a.rs\n+open change\n";
+        let (text, withheld) = withhold_secret_diffs(diff, |side| side.starts_with("private"));
+        assert!(!text.contains("secret plan"), "{text}");
+        assert!(text.contains("+open change"));
+        assert!(text.contains("Files the agent never reads"));
+        assert_eq!(withheld, vec!["private/notes.md".to_owned()]);
+        let (text, withheld) = withhold_secret_diffs(diff, |_| false);
+        assert!(text.contains("secret plan") && withheld.is_empty());
+    }
+
     #[test]
     fn a_renamed_files_original_path_is_read_whole() {
         assert_eq!(

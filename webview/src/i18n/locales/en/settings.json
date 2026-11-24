@@ -608,6 +608,17 @@
     "inactive": "Inactive"
   },
   "permissions": {
+    "fullAccessNetwork": {
+      "label": "Network in full access (Windows)",
+      "description": "Commands that full access runs without asking get the network.",
+      "off": "Off: commands that full access runs without asking have no network.",
+      "noSandbox": "Only matters while the command sandbox is on."
+    },
+    "readDeny": {
+      "label": "Files the agent never reads",
+      "description": "Patterns like .gitignore lines; the built-in agent's file tools refuse and skip them.",
+      "placeholder": ".env, *.pem, secrets/**, ~/.ssh"
+    },
     "notSet": "Not set (use global)",
     "defaultMode": {
       "label": "Default input mode",

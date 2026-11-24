@@ -45,6 +45,8 @@ import { FileSuggestionRow } from './Chat/FileSuggestionRow';
 import { ComputerUseRow } from './Chat/ComputerUseRow';
 import { BrowserBridgeSetupRow } from './Chat/BrowserBridgeSetupRow';
 import { CommandSandboxRow } from './Chat/CommandSandboxRow';
+import { FullAccessNetworkRow } from './Permissions/FullAccessNetworkRow';
+import { ReadDenyRow } from './Permissions/ReadDenyRow';
 import { ComputerUseFullControlRow } from './Chat/ComputerUseFullControlRow';
 import { GenerateChatTitlesRow } from './Chat/GenerateChatTitlesRow';
 import { WebToolsRow } from './Chat/WebToolsRow';
@@ -323,6 +325,12 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'command-sandbox', category: 'permissions', kind: 'row', component: CommandSandboxRow,
     group: 'groups.permissions', label: 'general.commandSandbox.label', description: 'general.commandSandbox.description',
     keywords: 'sandbox kum havuzu appcontainer izole isolation ağ network erişim access denied windows komut command commandSandbox' },
+  { id: 'full-access-network', category: 'permissions', kind: 'row', component: FullAccessNetworkRow,
+    group: 'groups.permissions', label: 'permissions.fullAccessNetwork.label', description: 'permissions.fullAccessNetwork.description',
+    keywords: 'tam erişim full access bypass ağ network internet indirme download sandbox windows komut command fullAccessNetwork' },
+  { id: 'read-deny', category: 'permissions', kind: 'row', component: ReadDenyRow,
+    group: 'groups.permissions', label: 'permissions.readDeny.label', description: 'permissions.readDeny.description',
+    keywords: 'deny read yasak okuma gizli secret env pem anahtar key dosya file pattern desen gitignore nativeReadDeny' },
   { id: 'computer-use', category: 'permissions', kind: 'row', component: ComputerUseRow, scoped: true,
     group: 'groups.agentTools', label: 'general.computerUse.label', description: 'general.computerUse.description',
     keywords: 'computer use bilgisayar ekran screen' },

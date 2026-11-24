@@ -608,6 +608,17 @@
     "inactive": "Etkin değil"
   },
   "permissions": {
+    "fullAccessNetwork": {
+      "label": "Tam erişimde ağ (Windows)",
+      "description": "Tam erişimin sormadan çalıştırdığı komutlar ağa çıkabilir.",
+      "off": "Kapalı: tam erişimin sormadan çalıştırdığı komutların ağı yok.",
+      "noSandbox": "Yalnızca komut sandbox'ı açıkken önemlidir."
+    },
+    "readDeny": {
+      "label": "Ajanın hiç okumadığı dosyalar",
+      "description": ".gitignore satırları gibi desenler; yerleşik ajanın dosya araçları bunları reddeder ve atlar.",
+      "placeholder": ".env, *.pem, secrets/**, ~/.ssh"
+    },
     "notSet": "Belirtilmedi (genel ayarı kullan)",
     "defaultMode": {
       "label": "Varsayılan giriş modu",

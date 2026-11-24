@@ -137,7 +137,7 @@ describe('settings catalog', () => {
       'notification-sound',
     ]);
     expect(ids(entriesOf('permissions'))).toEqual([
-      'default-mode', 'command-sandbox',
+      'default-mode', 'command-sandbox', 'full-access-network', 'read-deny',
       'computer-use', 'browser-bridge', 'computer-use-full-control', 'web-tools',
       'tool-approvals', 'permission-rules',
     ]);

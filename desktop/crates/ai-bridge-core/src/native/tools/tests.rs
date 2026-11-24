@@ -73,6 +73,73 @@ async fn isolated_child_hides_git_metadata_from_direct_and_walked_file_tools() {
     assert!(!content.to_ascii_lowercase().contains(".git"));
 }
 
+/// The files the user keeps from the agent (`nativeReadDeny`) are refused when named, edits of them
+/// too, and left out of every walk; without the list they are there.
+#[tokio::test]
+async fn files_the_user_keeps_from_the_agent_are_refused_and_skipped() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    std::fs::write(
+        data.path().join("settings.js"),
+        "export default {\"nativeReadDeny\":[\".env\",\"private\",\"keys/*.txt\"]};\n",
+    )
+    .unwrap();
+    for folder in ["private", "keys", "src"] {
+        std::fs::create_dir_all(root.path().join(folder)).unwrap();
+    }
+    std::fs::write(root.path().join(".env"), "TOKEN=hidden-word").unwrap();
+    std::fs::write(root.path().join("private/notes.md"), "hidden-word plans").unwrap();
+    std::fs::write(root.path().join("keys/a.txt"), "hidden-word").unwrap();
+    std::fs::write(
+        root.path().join("src/main.rs"),
+        "// hidden-word in the open",
+    )
+    .unwrap();
+    let mut ctx = context(root.path(), output.path());
+    ctx.data_dir = Some(data.path().to_path_buf());
+    let executor = ToolExecutor::new();
+    for (name, args) in [
+        ("read_file", json!({"path":".env"})),
+        ("read_file", json!({"path":"private/notes.md"})),
+        ("list_files", json!({"path":"private"})),
+        (
+            "search_files",
+            json!({"path":"keys/a.txt","query":"hidden"}),
+        ),
+        (
+            "edit_file",
+            json!({"path":".env","old_string":"TOKEN","new_string":"KEY"}),
+        ),
+        ("write_file", json!({"path":"private/new.md","content":"x"})),
+    ] {
+        let error = match executor.prepare(&ctx, name, &args).await {
+            Err(error) => error,
+            Ok(_) => panic!("{name} {args} was not refused"),
+        };
+        assert!(
+            error.contains("Files the agent never reads"),
+            "{name}: {error}"
+        );
+    }
+    let listing = read(&ctx, "list_files", json!({"path":".","recursive":true})).await;
+    let listed = listing["content"].as_str().unwrap();
+    assert!(listed.contains("main.rs"), "{listed}");
+    for hidden in [".env", "private", "a.txt"] {
+        assert!(!listed.contains(hidden), "{hidden} in {listed}");
+    }
+    let found = read(&ctx, "search_files", json!({"query":"hidden-word"}))
+        .await
+        .to_string();
+    assert!(found.contains("main.rs"), "{found}");
+    for hidden in [".env", "notes.md", "a.txt"] {
+        assert!(!found.contains(hidden), "{hidden} in {found}");
+    }
+    ctx.data_dir = None;
+    let listing = read(&ctx, "list_files", json!({"path":".","recursive":true})).await;
+    assert!(listing["content"].as_str().unwrap().contains("notes.md"));
+}
+
 #[tokio::test]
 async fn prepares_without_writing_and_rejects_changed_review_base() {
     let root = tempfile::tempdir().unwrap();

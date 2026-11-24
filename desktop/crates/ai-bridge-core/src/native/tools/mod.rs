@@ -408,7 +408,7 @@ impl ToolExecutor {
         // Before anything reads it, and in plan mode too. Everything else about the call stays with
         // `read_tool`.
         if name == "read_file" {
-            if let Some(read) = files::prepare_secret_read(&roots, args) {
+            if let Some(read) = files::prepare_secret_read(context, &roots, args) {
                 return Self::finish(context, roots, Action::SecretRead(read));
             }
         }

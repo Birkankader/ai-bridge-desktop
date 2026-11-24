@@ -436,11 +436,18 @@ pub fn date_message(roots: &[PathBuf]) -> Value {
     json!({"role":"system","content":text})
 }
 
-pub fn mode_message(mode: &str) -> Value {
+/// `network`: whether the commands bypass runs without a card reach the network. On Windows with
+/// the sandbox on, that is the user's `fullAccessNetwork` choice.
+pub fn mode_message(mode: &str, network: bool) -> Value {
     if mode == "plan" {
         json!({"role":"system","content":"Current mode: plan (read-only). Do not edit files or run commands; inspect and read, and research the web with web_fetch or web_search after the approval each one shows. Explain what you would change, save the full plan with write_plan, and finish by recording its steps with update_plan."})
     } else if mode == "bypass" {
-        json!({"role":"system","content":"Current mode: bypass. The user turned approvals off for this chat: edits, commands and MCP calls run at once, except changes under .git and to hard-linked files. Commands still run in the sandbox where the system has one, with network access. Do only what the user asked, and call the tool directly. Looking things up on the web and delegating parts of the work are part of doing it and need no permission."})
+        let network = if network {
+            "with network access"
+        } else {
+            "without network access: a command that needs the network fails, and only the user can allow it, in Settings › Permissions › Network in full access"
+        };
+        json!({"role":"system","content":format!("Current mode: bypass. The user turned approvals off for this chat: edits, commands and MCP calls run at once, except changes under .git and to hard-linked files. Commands still run in the sandbox where the system has one, {network}. Do only what the user asked, and call the tool directly. Looking things up on the web and delegating parts of the work are part of doing it and need no permission.")})
     } else {
         json!({"role":"system","content":"Current mode: ask_before_edit. The harness asks for an exact approval on each edit, command and MCP call unless a grant the user gave earlier in this conversation covers it. Call the tool directly; a denied call must not be repeated unchanged."})
     }

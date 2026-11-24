@@ -13,6 +13,7 @@
 //! that silently finds nothing costs them a turn and a guess.
 
 use super::{bounded, files, paths, result_text, string, ToolContext};
+use crate::native::read_deny::ReadDeny;
 use globset::GlobMatcher;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
@@ -448,16 +449,19 @@ pub(super) fn walk(
     glob: Option<&GlobMatcher>,
     threads: usize,
 ) -> Result<(Vec<PathBuf>, bool), String> {
-    walk_until(&context.cancelled, roots, base, glob, threads)
+    let deny = ReadDeny::load(context.data_dir.as_deref());
+    walk_until(&context.cancelled, roots, base, glob, threads, deny)
 }
 
-/// [`walk`] for work that belongs to no tool call: it ends when `cancelled` is set.
+/// [`walk`] for work that belongs to no tool call: it ends when `cancelled` is set. A file or folder
+/// `deny` names is left out, with everything under it.
 pub(super) fn walk_until(
     cancelled: &AtomicBool,
     roots: &[PathBuf],
     base: &Path,
     glob: Option<&GlobMatcher>,
     threads: usize,
+    deny: ReadDeny,
 ) -> Result<(Vec<PathBuf>, bool), String> {
     let check_cancelled = || {
         if cancelled.load(Ordering::SeqCst) {
@@ -480,12 +484,14 @@ pub(super) fn walk_until(
         .require_git(false)
         .threads(threads)
         .max_depth(Some(64));
-    builder.filter_entry(|entry| {
+    let kept_roots = roots.to_vec();
+    builder.filter_entry(move |entry| {
         !entry
             .file_name()
             .to_string_lossy()
             .eq_ignore_ascii_case(".git")
             && paths::reject_link(entry.path()).is_ok()
+            && !deny.denies(&kept_roots, entry.path())
     });
     let visited = AtomicUsize::new(0);
     let limited = AtomicBool::new(false);
