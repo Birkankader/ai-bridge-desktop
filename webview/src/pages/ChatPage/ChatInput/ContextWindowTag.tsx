@@ -3,20 +3,22 @@ import { useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { calculateContextWindowPercent } from '@/utils/contextWindow';
 import { useTranslation } from '@/i18n';
 import type { ContextBreakdown } from '@/hooks/chatStream/types';
+import { requestConversationTool, useConversationTools } from '@/components/ConversationTools/ConversationToolsHost';
 
 /**
- * How full the context window is. A reading, not a control: it used to compact
- * the conversation on click, which was tolerable only while it hid behind the
- * toolbar's options toggle. Always on show, a stray click would compact;
- * `/compact` does that on purpose.
+ * How full the context window is. The gauge itself never compacts: it used to on click, and a
+ * stray click would. Its details open on hover and on focus, so a keyboard reaches them too, and in
+ * a built-in chat they hold "Summarize now", which opens the compaction preview; `/compact` does it
+ * from the composer.
  */
 export function ContextWindowTag() {
   const { t } = useTranslation('chat');
   const { contextWindowUsage } = useChatStreamContext();
+  const { compaction } = useConversationTools();
 
   if (!contextWindowUsage) return null;
 
-  const { totalTokens, contextWindow, maxOutputTokens, cachedPromptTokens, breakdown, turnsLeft } = contextWindowUsage;
+  const { totalTokens, contextWindow, maxOutputTokens, cachedPromptTokens, breakdown, turnsLeft, compactAt } = contextWindowUsage;
   // Until the real contextWindow has arrived (right after session load, before the first result),
   // draw no gauge rather than show an inaccurate usage against an arbitrary baseline (same behavior as Cursor).
   if (contextWindow <= 0) return null;
@@ -28,16 +30,21 @@ export function ContextWindowTag() {
     ? Math.min(100, Math.round((cachedPromptTokens / totalTokens) * 100))
     : null;
   const usedLabel = t('chatInput.contextWindow.used', { percent });
+  // Where the summary starts, when the core said: the working budget or 75% of the window.
+  const towardSummary = compactAt ? Math.max(0, Math.min(100, Math.round((totalTokens / compactAt) * 100))) : null;
 
   return (
     <Tippy
       placement="top"
+      interactive
       render={(attrs) => (
         <div
           className="bg-surface-overlay border border-border-default rounded-md px-3 py-2 text-xs text-text-primary shadow-lg max-w-[280px]"
           {...attrs}
         >
-          <p>{t('chatInput.contextWindow.remaining', { percent: remaining })}</p>
+          <p>{compactAt && towardSummary !== null
+            ? t('chatInput.contextWindow.summaryAt', { tokens: compactAt.toLocaleString(), percent: towardSummary })
+            : t('chatInput.contextWindow.remaining', { percent: remaining })}</p>
           {turnsLeft !== undefined && (
             <p className="mt-1">
               {turnsLeft === 0
@@ -54,25 +61,34 @@ export function ContextWindowTag() {
             </p>
           )}
           {breakdown && <ContextParts breakdown={breakdown} />}
-          <p className="text-text-secondary mt-1 text-2xs">{t('chatInput.contextWindow.compactHint')}</p>
+          {compaction
+            ? (
+              <button type="button" onClick={() => requestConversationTool('compaction')}
+                className="mt-2 rounded border border-border-default px-2 py-1 text-2xs text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus">
+                {t('chatInput.contextWindow.summarizeNow')}
+              </button>
+            )
+            : <p className="text-text-secondary mt-1 text-2xs">{t('chatInput.contextWindow.compactHint')}</p>}
         </div>
       )}
     >
-      <div
-        role="img"
+      {/* A button so the keyboard can reach the details; pressing it only shows them. */}
+      <button
+        type="button"
         aria-label={cachePercent === null
           ? usedLabel
           : `${usedLabel}, ${t('chatInput.contextWindow.cacheShort', { percent: cachePercent })}`}
-        className="flex h-7 items-center gap-1.5 whitespace-nowrap px-2 text-body-sm tabular-nums text-text-secondary max-xs:hidden"
+        className="flex h-7 items-center gap-1.5 whitespace-nowrap rounded px-2 text-body-sm tabular-nums text-text-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
       >
         <ContextRing percent={percent} />
         <span aria-hidden="true">{`${percent}%`}</span>
         {cachePercent !== null && (
-          <span aria-hidden="true" className="text-caption text-text-tertiary">
+          // A narrow composer keeps the gauge and drops only this.
+          <span aria-hidden="true" className="text-caption text-text-tertiary max-xs:hidden">
             {t('chatInput.contextWindow.cacheShort', { percent: cachePercent })}
           </span>
         )}
-      </div>
+      </button>
     </Tippy>
   );
 }

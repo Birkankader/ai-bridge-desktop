@@ -36,6 +36,7 @@ export function handleContextBudget(rt: ChatStreamRuntime, message: IPCMessage):
     ...(typeof budget.cachedPromptTokens === 'number' ? { cachedPromptTokens: budget.cachedPromptTokens } : {}),
     ...readBreakdown(budget.breakdown),
     ...(typeof budget.turnsLeft === 'number' && budget.turnsLeft >= 0 ? { turnsLeft: budget.turnsLeft } : {}),
+    ...(typeof budget.compactAt === 'number' && budget.compactAt > 0 ? { compactAt: budget.compactAt } : {}),
   });
 }
 

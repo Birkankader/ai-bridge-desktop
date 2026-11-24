@@ -41,6 +41,8 @@ export interface ContextWindowUsage {
   breakdown?: ContextBreakdown;
   /** How many more turns like the recent ones fit before the chat is summarized; absent when unknown. */
   turnsLeft?: number;
+  /** The prompt size at which the chat is summarized; absent when the core sets none. */
+  compactAt?: number;
 }
 
 /** One part of a request, as the core measured it. */

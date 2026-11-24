@@ -572,6 +572,8 @@
       "tokensUsed": "{{tokens}} token kullanıldı",
       "used": "%{{percent}} kullanıldı",
       "compactHint": "Şimdi özetlemek için /compact yazın.",
+      "summaryAt": "Yaklaşık {{tokens}} tokende özetlenir; yolun %{{percent}} kadarı geride kaldı.",
+      "summarizeNow": "Şimdi özetle…",
       "cacheShare": "Son istemin %{{percent}} kadarı sağlayıcının önbelleğinden geldi.",
       "cacheShort": "%{{percent}} önbellek",
       "turnsLeft_one": "Son turlar gibi yaklaşık {{count}} tur daha sığar, sonra özetlenir.",

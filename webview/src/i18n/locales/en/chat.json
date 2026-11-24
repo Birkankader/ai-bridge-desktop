@@ -569,6 +569,8 @@
       "tokensUsed": "{{tokens}} tokens used",
       "used": "{{percent}}% used",
       "compactHint": "Type /compact to compact it now.",
+      "summaryAt": "It is summarized at about {{tokens}} tokens; {{percent}}% of the way there.",
+      "summarizeNow": "Summarize now…",
       "cacheShare": "{{percent}}% of the last prompt came from the provider's cache.",
       "cacheShort": "{{percent}}% cache",
       "turnsLeft_one": "About {{count}} more turn like the recent ones, then it is summarized.",

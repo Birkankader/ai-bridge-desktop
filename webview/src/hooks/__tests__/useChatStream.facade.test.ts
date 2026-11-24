@@ -42,6 +42,7 @@ describe('useChatStream facade', () => {
           images: number;
         };
         turnsLeft?: number;
+        compactAt?: number;
       } | null
     >();
     expectTypeOf<ApiRecoveryStatus>().toEqualTypeOf<{
