@@ -33,7 +33,7 @@
   },
   "scheduleSend": {
     "title": "Mesaj planla",
-    "editTitle": "Planlanmış mesajı düzenle",
+    "editTitle": "Zamanlanmış mesajı düzenle",
     "close": "Kapat",
     "messageLabel": "Mesaj",
     "messagePlaceholder": "Daha sonra gönderilecek mesaj",
