@@ -485,6 +485,20 @@ export interface BitbucketMergeCheck {
   [field: string]: unknown;
 }
 
+/**
+ * What a build server reported for a commit, as Bitbucket keeps it (the latest of each `key`).
+ * Bitbucket Data Center knows SUCCESSFUL, FAILED and INPROGRESS; any other word is shown as it came.
+ */
+export interface BitbucketBuildStatus {
+  state?: string;
+  key?: string;
+  name?: string;
+  url?: string;
+  description?: string;
+  dateAdded?: number;
+  [field: string]: unknown;
+}
+
 export interface BitbucketPullRequestAnswer {
   pullRequest: BitbucketPullRequest;
   diff: BitbucketDiff;
@@ -492,6 +506,9 @@ export interface BitbucketPullRequestAnswer {
   /** Null when the server did not say; `mergeError` then has its words. */
   merge?: BitbucketMergeCheck | null;
   mergeError?: string | null;
+  /** The builds of the branch's latest commit. Null when the server did not say; `buildsError` then has its words. */
+  builds?: BitbucketPage<BitbucketBuildStatus> | null;
+  buildsError?: string | null;
   /** The app's review of this pull request, saved or under way. */
   review?: BitbucketReviewView;
 }

@@ -239,8 +239,15 @@
       "severity": "Severity: {{severity}}",
       "reply": "A reply in a thread",
       "replies": "Replies:",
-      "note": "My note"
-    }
+      "note": "My note",
+      "introBuilds": "Make the failed builds below pass on pull request {{repository}} #{{id}}, \"{{title}}\" ({{from}} into {{to}}).",
+      "introBoth": "Make the failed builds below pass and fix the review comments under them on pull request {{repository}} #{{id}}, \"{{title}}\" ({{from}} into {{to}}).",
+      "howBuilds": "For each failed build, find out why it failed: read its page when it is linked and you can reach it, or run the same build or tests here. Fix the cause in the code, then run them again here to show they pass. Do not commit, push or write on Bitbucket unless I ask. When you are done, say in a line per build what failed and what you changed.",
+      "buildsHeading": "Failed builds ({{n}})",
+      "buildPage": "Build page: {{url}}"
+    },
+    "titleBuilds": "Fix the failed builds in a chat",
+    "buildsGroup": "Failed builds"
   },
   "merge": {
     "merge": "Merge",
@@ -381,7 +388,8 @@
       "conflicts": "conflicts",
       "checks": "merge check",
       "reviewers": "reviewers",
-      "agent": "agent review"
+      "agent": "agent review",
+      "builds": "builds"
     },
     "reason": {
       "ready": "Bitbucket allows the merge and the review found nothing to change.",
@@ -408,6 +416,11 @@
         "none": "No review yet. Start one on the Review drafts tab.",
         "failed": "The last review failed. Start it again on the Review drafts tab.",
         "stale": "The branch changed since the review, which scored {{score}}% at the older commit."
+      },
+      "builds": {
+        "failed": "A build of the branch's latest commit failed.",
+        "running": "A build of the branch's latest commit is still running.",
+        "other": "A build reported a state that is neither passed nor failed."
       }
     },
     "gate": {
@@ -442,6 +455,15 @@
         "none": "Not reviewed",
         "failed": "Failed",
         "stale": "{{score}}% at an older commit"
+      },
+      "builds": {
+        "name": "Builds",
+        "passed": "Passed: {{count}}",
+        "failed": "Failed: {{count}} of {{total}}",
+        "running": "Running: {{count}} of {{total}}",
+        "other": "Passed: {{passed}} of {{total}}",
+        "none": "None reported",
+        "unknown": "No answer"
       }
     },
     "score": {
@@ -555,6 +577,22 @@
       "queued": "The review waits for its turn and starts by itself.",
       "queuedAgain": "A new review waits for its turn. What is shown here is from the one before.",
       "open": "Open the review drafts"
+    },
+    "builds": {
+      "passed": "Every build reported for the branch's latest commit passed.",
+      "failed": "A build of the branch's latest commit failed. Its page on the build server says why, and Fix in a chat hands it to a new chat on the pull request's branch.",
+      "running": "A build of the branch's latest commit is still running.",
+      "other": "A build reported a state that is neither passed nor failed. It is shown as it came.",
+      "none": "No build server reported a build for the branch's latest commit.",
+      "unknown": "Bitbucket has not said which builds ran.",
+      "unnamed": "A build",
+      "open": "Open the build",
+      "fix": "Fix in a chat",
+      "state": {
+        "SUCCESSFUL": "passed",
+        "FAILED": "failed",
+        "INPROGRESS": "running"
+      }
     }
   }
 }

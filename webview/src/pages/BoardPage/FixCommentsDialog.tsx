@@ -35,16 +35,18 @@ interface SwitchAnswer {
 const CHOOSE_FOLDER = '\u0000choose';
 
 /**
- * Tick the pull request's comments (Bitbucket's, replies included, and the review's drafts as this
- * window holds them) and fix them in a new chat: pick a clone of the repository, put it on the pull
- * request's branch, and the chat starts at once with the ticked comments as its first message.
- * Nothing goes to Bitbucket; the chat commits and pushes nothing unless the user asks it to.
+ * Tick the pull request's failed builds and comments (Bitbucket's, replies included, and the
+ * review's drafts as this window holds them) and fix them in a new chat: pick a clone of the
+ * repository, put it on the pull request's branch, and the chat starts at once with the ticked
+ * ones as its first message. Nothing goes to Bitbucket; the chat commits and pushes nothing unless
+ * the user asks it to. Opened from the builds gate (`focus`), only the builds are ticked at first.
  */
-export function FixCommentsDialog({ pullRequestRef, pullRequest, url, entries, onClose }: {
+export function FixCommentsDialog({ pullRequestRef, pullRequest, url, entries, focus, onClose }: {
   pullRequestRef: PullRequestRef;
   pullRequest: BitbucketPullRequest;
   url: string | null;
   entries: ExportEntry[];
+  focus?: 'builds';
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation('board');
@@ -56,9 +58,10 @@ export function FixCommentsDialog({ pullRequestRef, pullRequest, url, entries, o
   const [folder, setFolder] = useState('');
   const [useBranch, setUseBranch] = useState(true);
   const [note, setNote] = useState('');
-  const [chosen, setChosen] = useState<Set<string>>(() => fixDefaults(entries));
+  const [chosen, setChosen] = useState<Set<string>>(() => fixDefaults(entries, focus));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const builds = useMemo(() => entries.filter(entry => entry.kind === 'build'), [entries]);
   const comments = useMemo(() => entries.filter(entry => entry.kind === 'comment'), [entries]);
   const drafts = useMemo(() => entries.filter(entry => entry.kind === 'draft'), [entries]);
   const count = entries.filter(entry => chosen.has(entry.id)).length;
@@ -133,6 +136,7 @@ export function FixCommentsDialog({ pullRequestRef, pullRequest, url, entries, o
     }
   };
 
+  const title = focus === 'builds' ? 'fix.titleBuilds' : 'fix.title';
   const group = (heading: string, list: ExportEntry[]) => list.length > 0 && (
     <section aria-label={heading}>
       <h3 className="board-label mb-1">{heading}</h3>
@@ -143,11 +147,11 @@ export function FixCommentsDialog({ pullRequestRef, pullRequest, url, entries, o
   );
 
   return (
-    <Dialog label={t('fix.title')} onClose={onClose} className="flex !max-h-full w-[min(640px,100%)] flex-col">
+    <Dialog label={t(title)} onClose={onClose} className="flex !max-h-full w-[min(640px,100%)] flex-col">
       <div className="board-dialog">
         <div className="board-dialog__head">
           <div className="min-w-0 flex-1">
-            <h2 className="board-dialog__title">{t('fix.title')}</h2>
+            <h2 className="board-dialog__title">{t(title)}</h2>
             <p className="mt-1 text-caption text-text-secondary">{t('fix.hint')}</p>
           </div>
         </div>
@@ -186,6 +190,7 @@ export function FixCommentsDialog({ pullRequestRef, pullRequest, url, entries, o
               <span className="text-caption text-text-tertiary" aria-live="polite">{t('export.chosenCount', { n: count, total: entries.length })}</span>
             </div>
           )}
+          {group(t('fix.buildsGroup'), builds)}
           {group(t('export.commentsGroup'), comments)}
           {group(t('export.draftsGroup'), drafts)}
           <div className="space-y-1.5">

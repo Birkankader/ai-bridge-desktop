@@ -625,7 +625,9 @@ pub(super) fn named_pull_request(request: &Envelope) -> Result<(Repo, u64), Stri
 
 /// `GET_BITBUCKET_PULL_REQUEST`: one pull request, its diff and the first page of its activities,
 /// Bitbucket's own answer on whether it can be merged (`merge`, null with `mergeError` when the
-/// server did not say) and the app's review of it (`review`, as `Reviews::view` shows one).
+/// server did not say), the builds reported for its latest commit (`builds`, Bitbucket's page as it
+/// came, null with `buildsError` when the server did not say) and the app's review of it (`review`,
+/// as `Reviews::view` shows one).
 pub(super) async fn get_pull_request(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = async {
         let (repo, id) = named_pull_request(&request)?;
@@ -633,11 +635,17 @@ pub(super) async fn get_pull_request(ctx: Ctx, request: Envelope) -> HandlerResu
         let pull_request = bitbucket::pull_request(&server, &repo, id).await?;
         let diff = bitbucket::diff(&server, &repo, id).await?;
         let activities = bitbucket::activities(&server, &repo, id, 0).await?;
-        // The pull request is shown whatever the merge check says, or fails to say.
-        let (merge, merge_error) = match bitbucket::merge_check(&server, &repo, id).await {
-            Ok(merge) => (merge, Value::Null),
+        // The pull request is shown whatever the merge check and the builds say, or fail to say.
+        let (merge, builds) = tokio::join!(
+            bitbucket::merge_check(&server, &repo, id),
+            bitbucket::pull_request_builds(&server, &pull_request),
+        );
+        let said = |answer: Result<Value, String>| match answer {
+            Ok(value) => (value, Value::Null),
             Err(error) => (Value::Null, json!(error)),
         };
+        let (merge, merge_error) = said(merge);
+        let (builds, builds_error) = said(builds);
         let review = ctx
             .services
             .atlassian_reviews
@@ -648,6 +656,8 @@ pub(super) async fn get_pull_request(ctx: Ctx, request: Envelope) -> HandlerResu
             "activities": activities,
             "merge": merge,
             "mergeError": merge_error,
+            "builds": builds,
+            "buildsError": builds_error,
             "review": review,
         }))
     }

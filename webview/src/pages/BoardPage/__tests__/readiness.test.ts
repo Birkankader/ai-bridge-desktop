@@ -26,7 +26,7 @@ describe('how ready a pull request is to merge', () => {
     expect(readiness.headline).toBe('ready');
     expect(readiness.blocker).toBeNull();
     // Nobody was asked to review: that gate waits, and does not hold a mergeable change back.
-    expect(tones(readiness)).toEqual(['conflicts:ready:clean', 'checks:ready:passed', 'reviewers:pending:none', 'agent:ready:ready']);
+    expect(tones(readiness)).toEqual(['conflicts:ready:clean', 'checks:ready:passed', 'builds:pending:unknown', 'reviewers:pending:none', 'agent:ready:ready']);
   });
 
   it('is blocked by a conflict or a merge check whatever the agent scored, in Bitbucket\'s own words', () => {
@@ -57,7 +57,7 @@ describe('how ready a pull request is to merge', () => {
     // While the agent reads, the panel says so first: the approvals do not hold the review up.
     const running = readinessOf({ pullRequest: pullRequest(), merge: approvals, review: { key: 'k', state: 'reviewing', review: null } });
     expect(running).toMatchObject({ tone: 'pending', headline: 'reviewing', blocker: { id: 'agent', text: 'reviewing' } });
-    expect(tones(running)).toEqual(['conflicts:ready:clean', 'checks:pending:approvals', 'reviewers:pending:none', 'agent:pending:reviewing']);
+    expect(tones(running)).toEqual(['conflicts:ready:clean', 'checks:pending:approvals', 'builds:pending:unknown', 'reviewers:pending:none', 'agent:pending:reviewing']);
 
     // What the agent found still counts as before.
     expect(readinessOf({ pullRequest: pullRequest(), merge: approvals, review: reviewed(35, 'blocked') }).blocker).toMatchObject({ id: 'agent', text: 'blocked' });
@@ -93,7 +93,7 @@ describe('how ready a pull request is to merge', () => {
       review: reviewed(93, 'ready'),
     });
     expect(approved.tone).toBe('ready');
-    expect(approved.gates[2]).toMatchObject({ text: 'approved', values: { approved: 1, total: 2 } });
+    expect(approved.gates[3]).toMatchObject({ text: 'approved', values: { approved: 1, total: 2 } });
   });
 
   it('waits while something has not answered: no merge check, no review, a review under way, an older commit', () => {
@@ -107,14 +107,40 @@ describe('how ready a pull request is to merge', () => {
     // A review that is running shows as such even though an older one is saved.
     const running = readinessOf({ pullRequest: pullRequest(), merge: clean, review: { ...reviewed(91, 'ready'), state: 'reviewing', agent: 'code-reviewer' } });
     expect(running).toMatchObject({ tone: 'pending', headline: 'reviewing' });
-    expect(running.gates[3]).toMatchObject({ text: 'reviewing', working: true });
-    expect(readinessOf({ pullRequest: pullRequest(), merge: clean, review: { key: 'k', state: 'queued', review: null } }).gates[3].text).toBe('queued');
+    expect(running.gates[4]).toMatchObject({ text: 'reviewing', working: true });
+    expect(readinessOf({ pullRequest: pullRequest(), merge: clean, review: { key: 'k', state: 'queued', review: null } }).gates[4].text).toBe('queued');
 
     // The branch moved on: the old score is shown as old and counts for nothing.
     const stale = reviewed(91, 'ready', 'old');
     expect(reviewIsCurrent(pullRequest(), stale)).toBe(false);
     expect(readinessOf({ pullRequest: pullRequest(), merge: clean, review: stale }))
       .toMatchObject({ tone: 'pending', blocker: { id: 'agent', text: 'stale', values: { score: 91 } } });
+  });
+
+  it('is blocked by a failed build, waits for a running one, and is held by none it does not know', () => {
+    const ready = reviewed(91, 'ready');
+    const failed = readinessOf({
+      pullRequest: pullRequest(), merge: clean, review: ready,
+      builds: [{ state: 'FAILED', key: 'ci', name: 'CI #41' }, { state: 'SUCCESSFUL', key: 'lint', name: 'Lint' }, { state: 'FAILED', key: 'e2e' }],
+    });
+    expect(failed).toMatchObject({ tone: 'blocked', blocker: { id: 'builds', text: 'failed', values: { count: 2, total: 3 }, details: ['CI #41', 'e2e'] } });
+    expect(gateToOpen(failed)).toBe('builds');
+
+    const running = readinessOf({ pullRequest: pullRequest(), merge: clean, review: ready, builds: [{ state: 'INPROGRESS', key: 'ci' }, { state: 'SUCCESSFUL', key: 'lint' }] });
+    expect(running).toMatchObject({ tone: 'pending', headline: 'pending', blocker: { id: 'builds', text: 'running', values: { count: 1, total: 2 } } });
+    expect(gateToOpen(running)).toBeNull();
+
+    // A state this does not know is never read as passed.
+    expect(readinessOf({ pullRequest: pullRequest(), merge: clean, review: ready, builds: [{ state: 'CANCELLED', key: 'ci' }] }).blocker)
+      .toMatchObject({ id: 'builds', text: 'other', values: { passed: 0, total: 1 } });
+
+    const passed = readinessOf({ pullRequest: pullRequest(), merge: clean, review: ready, builds: [{ state: 'SUCCESSFUL', key: 'ci' }] });
+    expect(passed.tone).toBe('ready');
+    expect(passed.gates[2]).toMatchObject({ id: 'builds', tone: 'ready', text: 'passed', values: { count: 1 } });
+    // No build server reported, or the server did not say: ready as before, and nothing waits on it.
+    expect(readinessOf({ pullRequest: pullRequest(), merge: clean, review: ready, builds: [] })).toMatchObject({ tone: 'ready' });
+    expect(readinessOf({ pullRequest: pullRequest(), merge: clean, review: ready, builds: null })).toMatchObject({ tone: 'ready' });
+    expect(readinessOf({ pullRequest: pullRequest(), merge: clean, review: null, builds: [] }).blocker).toMatchObject({ id: 'agent', text: 'none' });
   });
 
   it('has nothing to judge once the pull request is merged or declined', () => {

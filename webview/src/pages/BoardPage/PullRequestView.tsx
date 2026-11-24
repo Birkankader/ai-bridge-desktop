@@ -13,6 +13,7 @@ import { useTranslation } from '@/i18n';
 import { MessageType, type BitbucketActivity, type BitbucketAnchor, type BitbucketComment, type BitbucketParticipant, type BitbucketRepositoryAnswer, type BitbucketReviewView } from '@/shared';
 import { useCloneOptions } from './cloneOptions';
 import { exportEntries } from './commentExport';
+import { buildEntries } from './commentFix';
 import { DiffView, anchorLabel } from './DiffView';
 import { ExportCommentsDialog } from './ExportCommentsDialog';
 import { FixCommentsDialog } from './FixCommentsDialog';
@@ -154,7 +155,8 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
   const [error, setError] = useState('');
   const [merging, setMerging] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [fixing, setFixing] = useState(false);
+  // Fixing in a chat: the comments and builds, or the failed builds only (from the builds gate).
+  const [fixing, setFixing] = useState<false | 'all' | 'builds'>(false);
   const { confirm, confirmDialog } = useConfirmDialog();
   const data = query.data;
   const url = data ? pullRequestUrl(data.pullRequest) : null;
@@ -183,6 +185,8 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
     () => exportEntries(data?.activities?.values ?? [], review, reviewer),
     [data, review, reviewer],
   );
+  // The fix in a chat also offers each failed build of the branch's latest commit, first.
+  const fixEntries = useMemo(() => [...buildEntries(data?.builds?.values), ...entries], [data, entries]);
 
   const act = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -315,9 +319,9 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
           {open && (
             <button
               type="button"
-              onClick={() => setFixing(true)}
-              disabled={entries.length === 0}
-              title={entries.length === 0 ? t('fix.none') : t('fix.openHint')}
+              onClick={() => setFixing('all')}
+              disabled={fixEntries.length === 0}
+              title={fixEntries.length === 0 ? t('fix.none') : t('fix.openHint')}
               className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
             >
               <WrenchScrewdriverIcon width={14} height={14} aria-hidden="true" />
@@ -354,11 +358,14 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
                 pullRequest={data.pullRequest}
                 merge={data.merge}
                 mergeError={data.mergeError}
+                builds={data.builds?.values ?? null}
+                buildsError={data.buildsError}
                 review={live}
                 language={i18n.language}
                 usual={usual}
                 showSummary={tab !== 'review'}
                 onOpenReview={() => setTab('review')}
+                onFixBuilds={open ? () => setFixing('builds') : undefined}
               />
             </div>
           )}
@@ -475,7 +482,8 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
           pullRequestRef={pullRequest}
           pullRequest={data.pullRequest}
           url={url}
-          entries={entries}
+          entries={fixEntries}
+          focus={fixing === 'builds' ? 'builds' : undefined}
           onClose={() => setFixing(false)}
         />
       )}

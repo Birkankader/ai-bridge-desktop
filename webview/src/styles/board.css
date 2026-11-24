@@ -242,7 +242,7 @@ textarea.board-field { display: block; resize: vertical; }
 .board-span {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--gate-count, 4), minmax(0, 1fr));
 }
 .board-gate { position: relative; min-width: 0; padding-inline-end: 12px; }
 /* The deck from this pier to the next. */
@@ -265,6 +265,7 @@ textarea.board-field { display: block; resize: vertical; }
 .board-gate:nth-child(2) .board-gate__deck { animation-delay: 0.12s; }
 .board-gate:nth-child(3) .board-gate__deck { animation-delay: 0.24s; }
 .board-gate:nth-child(4) .board-gate__deck { animation-delay: 0.36s; }
+.board-gate:nth-child(5) .board-gate__deck { animation-delay: 0.48s; }
 @keyframes board-cross { from { transform: scaleX(0); opacity: 0.2; } }
 
 .board-gate__pier {

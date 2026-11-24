@@ -239,8 +239,15 @@
       "severity": "Ciddiyet: {{severity}}",
       "reply": "Bir konuşmadaki yanıt",
       "replies": "Yanıtlar:",
-      "note": "Notum"
-    }
+      "note": "Notum",
+      "introBuilds": "{{repository}} #{{id}} pull request'indeki (\"{{title}}\", {{from}} → {{to}}) aşağıdaki başarısız build'leri geçir.",
+      "introBoth": "{{repository}} #{{id}} pull request'indeki (\"{{title}}\", {{from}} → {{to}}) aşağıdaki başarısız build'leri geçir ve altlarındaki inceleme yorumlarını düzelt.",
+      "howBuilds": "Her başarısız build için neden başarısız olduğunu bul: bağlantısı varsa ve erişebiliyorsan sayfasını oku, yoksa aynı build'i ya da testleri burada çalıştır. Nedeni kodda düzelt, sonra geçtiklerini göstermek için onları burada yeniden çalıştır. Ben istemedikçe commit etme, push etme, Bitbucket'a bir şey yazma. Bitirince her build için neyin başarısız olduğunu ve neyi değiştirdiğini bir satırda söyle.",
+      "buildsHeading": "Başarısız build'ler ({{n}})",
+      "buildPage": "Build sayfası: {{url}}"
+    },
+    "titleBuilds": "Başarısız build'leri chat'te düzelt",
+    "buildsGroup": "Başarısız build'ler"
   },
   "merge": {
     "merge": "Birleştir",
@@ -381,7 +388,8 @@
       "conflicts": "çakışma",
       "checks": "merge kontrolü",
       "reviewers": "gözden geçirenler",
-      "agent": "ajan incelemesi"
+      "agent": "ajan incelemesi",
+      "builds": "build"
     },
     "reason": {
       "ready": "Bitbucket merge'e izin veriyor ve inceleme değişmesi gereken bir şey bulmadı.",
@@ -408,6 +416,11 @@
         "none": "Henüz inceleme yok. İnceleme taslakları sekmesinden başlat.",
         "failed": "Son inceleme başarısız oldu. İnceleme taslakları sekmesinden yeniden başlat.",
         "stale": "İncelemeden sonra dal değişti; eski commit'te puanı %{{score}} idi."
+      },
+      "builds": {
+        "failed": "Dalın son commit'inin bir build'i başarısız oldu.",
+        "running": "Dalın son commit'inin bir build'i hâlâ çalışıyor.",
+        "other": "Bir build ne geçti ne de başarısız oldu diyen bir durum bildirdi."
       }
     },
     "gate": {
@@ -442,6 +455,15 @@
         "none": "İncelenmedi",
         "failed": "Başarısız",
         "stale": "Eski commit'te %{{score}}"
+      },
+      "builds": {
+        "name": "Build'ler",
+        "passed": "Geçti: {{count}}",
+        "failed": "Başarısız: {{count}}/{{total}}",
+        "running": "Çalışıyor: {{count}}/{{total}}",
+        "other": "Geçen: {{passed}}/{{total}}",
+        "none": "Bildirilen yok",
+        "unknown": "Yanıt yok"
       }
     },
     "score": {
@@ -555,6 +577,22 @@
       "queued": "İnceleme sırasını bekliyor ve kendiliğinden başlar.",
       "queuedAgain": "Yeni bir inceleme sırasını bekliyor. Burada görünenler bir öncekine ait.",
       "open": "İnceleme taslaklarını aç"
+    },
+    "builds": {
+      "passed": "Dalın son commit'i için bildirilen bütün build'ler geçti.",
+      "failed": "Dalın son commit'inin bir build'i başarısız oldu. Nedenini build sunucusundaki sayfası söyler; Chat'te düzelt onu pull request'in dalında yeni bir chat'e verir.",
+      "running": "Dalın son commit'inin bir build'i hâlâ çalışıyor.",
+      "other": "Bir build ne geçti ne de başarısız oldu diyen bir durum bildirdi. Geldiği gibi gösteriliyor.",
+      "none": "Dalın son commit'i için hiçbir build sunucusu build bildirmedi.",
+      "unknown": "Bitbucket hangi build'lerin çalıştığını söylemedi.",
+      "unnamed": "Bir build",
+      "open": "Build'i aç",
+      "fix": "Chat'te düzelt",
+      "state": {
+        "SUCCESSFUL": "geçti",
+        "FAILED": "başarısız",
+        "INPROGRESS": "çalışıyor"
+      }
     }
   }
 }

@@ -1,14 +1,35 @@
 import type { TFunction } from 'i18next';
-import type { BitbucketPullRequest } from '@/shared';
+import type { BitbucketBuildStatus, BitbucketPullRequest } from '@/shared';
 import { severityLabel, type ExportEntry } from './commentExport';
+import { isFailedBuild } from './readiness';
 import type { PullRequestRef } from './useWork';
 
+/** Each failed build of the branch's latest commit, as an entry the fix dialog can tick. */
+export function buildEntries(builds: BitbucketBuildStatus[] | null | undefined): ExportEntry[] {
+  return (builds ?? []).filter(isFailedBuild).map((build, index) => {
+    const id = `build:${build.key || index}`;
+    return {
+      id,
+      kind: 'build',
+      author: build.name || build.key || '',
+      date: build.dateAdded,
+      url: build.url,
+      text: build.description ?? '',
+      depth: 0,
+      thread: id,
+    };
+  });
+}
+
 /**
- * What the fix dialog ticks at first: every comment and reply of a thread that is still open, and
- * every draft not yet posted (a posted draft is a Bitbucket comment now, listed there).
+ * What the fix dialog ticks at first: every failed build, every comment and reply of a thread that
+ * is still open, and every draft not yet posted (a posted draft is a Bitbucket comment now, listed
+ * there). Opened from the builds gate, only the builds.
  */
-export function fixDefaults(entries: ExportEntry[]): Set<string> {
-  return new Set(entries.filter(entry => !entry.resolved && !entry.posted).map(entry => entry.id));
+export function fixDefaults(entries: ExportEntry[], focus?: 'builds'): Set<string> {
+  return new Set(entries
+    .filter(entry => (focus === 'builds' ? entry.kind === 'build' : !entry.resolved && !entry.posted))
+    .map(entry => entry.id));
 }
 
 /** One line per line of [text], as a Markdown quote. */
@@ -48,10 +69,12 @@ export interface FixBranch {
 }
 
 /**
- * The first message of a chat that fixes the chosen comments, in the user's language: which pull
- * request and branch, how to go about it (decide each comment, change the code, commit and push
- * nothing unasked, say at the end what was done), each comment with its place, author and replies,
- * and the user's own note. `branch` is where the folder was put, or null when it was not moved.
+ * The first message of a chat that fixes the chosen comments and builds, in the user's language:
+ * which pull request and branch, how to go about it (find why each build failed and make it pass,
+ * decide each comment, change the code, commit and push nothing unasked, say at the end what was
+ * done), each failed build with its page and Bitbucket's words for it, each comment with its place,
+ * author and replies, and the user's own note. `branch` is where the folder was put, or null when it
+ * was not moved.
  */
 export function fixMessage(options: {
   t: TFunction;
@@ -65,9 +88,12 @@ export function fixMessage(options: {
 }): string {
   const { t, ref, pullRequest, url, entries, chosen, note, branch } = options;
   const from = pullRequest.fromRef.displayId;
-  const items = itemsOf(entries, chosen);
+  const chosenItems = itemsOf(entries, chosen);
+  const builds = chosenItems.filter(item => item.entry.kind === 'build');
+  const items = chosenItems.filter(item => item.entry.kind !== 'build');
   const parts: string[] = [];
-  parts.push(t('fix.message.intro', {
+  const intro = builds.length > 0 ? (items.length > 0 ? 'introBoth' : 'introBuilds') : 'intro';
+  parts.push(t(`fix.message.${intro}`, {
     repository: `${ref.projectKey}/${ref.slug}`, id: ref.id, title: pullRequest.title, from, to: pullRequest.toRef.displayId,
   }));
   if (!branch) {
@@ -79,8 +105,18 @@ export function fixMessage(options: {
     parts.push(t('fix.message.onBranch', { branch: branch.name }));
   }
   if (url) parts.push(t('fix.message.link', { url }));
-  parts.push(t('fix.message.how'));
-  parts.push(`## ${t('fix.message.heading', { n: items.length })}`);
+  if (builds.length > 0) parts.push(t('fix.message.howBuilds'));
+  if (items.length > 0) parts.push(t('fix.message.how'));
+  if (builds.length > 0) {
+    parts.push(`## ${t('fix.message.buildsHeading', { n: builds.length })}`);
+    builds.forEach(({ entry }, index) => {
+      const lines = [`### ${index + 1}. ${entry.author || t('gateDetail.builds.unnamed')}`];
+      if (entry.url) lines.push(t('fix.message.buildPage', { url: entry.url }));
+      if (entry.text.trim()) lines.push(quoted(entry.text));
+      parts.push(lines.join('\n'));
+    });
+  }
+  if (items.length > 0) parts.push(`## ${t('fix.message.heading', { n: items.length })}`);
   items.forEach(({ entry, replies }, index) => {
     const place = entry.path
       ? (entry.line ? `${entry.path}:${entry.line}` : entry.path)

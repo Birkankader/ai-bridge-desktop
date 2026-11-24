@@ -121,12 +121,13 @@ Click a pull request. Its page opens with one panel:
   *Being reviewed*, *Waiting for approvals*, or *Readiness is not known yet*, and one sentence with
   the reason. While the agent reads, the headline says so, whatever Bitbucket still waits for.
 - The **score** as a ring, and **who reviewed** and when.
-- The **crossing**: four gates in a row, from the branch to its target.
+- The **crossing**: five gates in a row, from the branch to its target.
 
 | Gate | Who says it | What it shows |
 |---|---|---|
 | Conflicts | Bitbucket | Whether the branch conflicts with its target |
 | Merge checks | Bitbucket | The repository's merge checks that are not passed yet, in Bitbucket's own words (for example "Requires 2 approvals") |
+| Builds | The build servers, through Bitbucket | Which builds of the branch's latest commit passed, failed or still run ([182](../182-build_status_in_pull_request_readiness/en.md)) |
 | Reviewers | Bitbucket | How many approved, and whether anyone asked for changes |
 | Agent review | The app | The score and what it means |
 
@@ -141,7 +142,7 @@ and long message as they came, and **Open in Bitbucket**; for **Conflicts** what
 same link; for **Reviewers** each reviewer with their verdict; for **Agent review** the score, the
 counts by severity, the summary, when and how long, and a button to the Review drafts tab. The
 first gate that blocks or cautions is already open when the page appears, so the reason is on
-screen without a click. The four sources are never added up into one number:
+screen without a click. The sources are never added up into one number:
 Bitbucket's answer is Bitbucket's and the agent's is the agent's.
 
 *Ready to merge* means Bitbucket allows the merge and the agent found nothing to change. Reviewers

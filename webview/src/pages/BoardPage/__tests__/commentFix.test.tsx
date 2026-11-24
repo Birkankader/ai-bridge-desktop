@@ -16,7 +16,7 @@ vi.mock('react-hot-toast', () => ({ default: toasts }));
 
 import { takePendingFirstMessage } from '@/pages/ChatPage/ChatInput/composerEvents';
 import { exportEntries } from '../commentExport';
-import { fixDefaults, fixMessage } from '../commentFix';
+import { buildEntries, fixDefaults, fixMessage } from '../commentFix';
 import { PullRequestView } from '../PullRequestView';
 import { resetReviews, type Review } from '../reviewDrafts';
 
@@ -42,6 +42,8 @@ const activities: BitbucketActivity[] = [
   },
   { id: 3, action: 'COMMENTED', comment: { id: 30, text: 'Genel bir not.', author: { name: 'can' } } },
 ];
+const failedBuild = { state: 'FAILED', key: 'ci', name: 'CI #41', url: 'https://ci.example.com/41', description: '2 tests failed\nOdemeTest' };
+const builds = [failedBuild, { state: 'SUCCESSFUL', key: 'lint', name: 'Lint' }, { state: 'INPROGRESS', key: 'e2e', name: 'E2E' }];
 const review: Review = {
   source: 'model', agent: null, summary: 'İki sorun.', score: 64, verdict: 'changes', reviewedAt: '2026-11-21T08:00:00Z',
   drafts: [
@@ -88,6 +90,28 @@ describe('what the fix in a chat offers and writes', () => {
     expect(text).not.toContain('Genel bir not.');
   });
 
+  it('offers each failed build, ticks it, and writes it before the comments with its page and words', () => {
+    const t = i18n.getFixedT('en', 'board');
+    const entries = [...buildEntries(builds), ...exportEntries(activities, null, 'AI Bridge review')];
+    expect(entries[0]).toMatchObject({ id: 'build:ci', kind: 'build', author: 'CI #41', url: 'https://ci.example.com/41' });
+    expect(entries.filter(entry => entry.kind === 'build')).toHaveLength(1);
+    expect([...fixDefaults(entries)]).toEqual(['build:ci', 'comment:10', 'comment:11', 'comment:30']);
+    expect([...fixDefaults(entries, 'builds')]).toEqual(['build:ci']);
+
+    const base = { t, ref, pullRequest, url: null, entries, note: '', branch: { name: 'feature/şube', ahead: 0, behind: 0 } };
+    const only = fixMessage({ ...base, chosen: new Set(['build:ci']) });
+    expect(only.startsWith('Make the failed builds below pass on pull request PAY/odeme #42')).toBe(true);
+    expect(only).toContain('run the same build or tests here');
+    expect(only).toContain('## Failed builds (1)\n\n### 1. CI #41\nBuild page: https://ci.example.com/41\n> 2 tests failed\n> OdemeTest');
+    expect(only).not.toContain('## Comments');
+    expect(only).not.toContain('For each comment');
+
+    const both = fixMessage({ ...base, chosen: new Set(['build:ci', 'comment:30']) });
+    expect(both).toContain('and fix the review comments under them');
+    expect(both.indexOf('## Failed builds (1)')).toBeLessThan(both.indexOf('## Comments (1)'));
+    expect(both).toContain('### 1. On the pull request · can');
+  });
+
   it('says when the folder was not moved, or when its branch went apart from Bitbucket\'s', () => {
     const t = i18n.getFixedT('en', 'board');
     const entries = exportEntries(activities, null, 'AI Bridge review');
@@ -103,10 +127,11 @@ describe('what the fix in a chat offers and writes', () => {
 });
 
 describe('fixing from the pull request page', () => {
-  function answers(switched: () => unknown) {
+  function answers(switched: () => unknown, buildsPage: unknown = null) {
     send.mockImplementation(async (type: string, payload: { workingDir?: string }) => {
       switch (type) {
-        case MessageType.GET_BITBUCKET_PULL_REQUEST: return { pullRequest, diff, activities: { values: activities }, review: { key: 'PAY/odeme/42', state: 'done', review } };
+        case MessageType.GET_BITBUCKET_PULL_REQUEST:
+          return { pullRequest, diff, activities: { values: activities }, builds: buildsPage, review: { key: 'PAY/odeme/42', state: 'done', review } };
         case MessageType.GET_BITBUCKET_REVIEWS: return { reviews: {} };
         case MessageType.GET_BITBUCKET_REPOSITORY:
           return { repository: payload.workingDir === 'C:/src/odeme' ? { projectKey: 'PAY', slug: 'odeme' } : { projectKey: 'WEB', slug: 'web' } };
@@ -161,6 +186,23 @@ describe('fixing from the pull request page', () => {
     expect(first.text).toContain('> Hata yutuluyor.');
     expect(first.text).not.toContain('Genel bir not.');
     expect(first.text).toContain('## My note\nKeep the API.');
+  }, 10_000);
+
+  it('opens from a failed build with only the builds ticked, and the chat starts on them', async () => {
+    answers(() => ({ status: 'ok', branch: 'feature/şube', switched: 'current', updated: false, ahead: 0, behind: 0 }), { values: builds });
+    open();
+    const gate = await screen.findByRole('region', { name: 'Builds: details' });
+    fireEvent.click(within(gate).getByRole('button', { name: 'Fix in a chat' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Fix the failed builds in a chat' });
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Clone of the repository' }).textContent).toContain('C:/src/odeme'));
+    expect(within(dialog).getByRole('region', { name: 'Failed builds' })).toBeTruthy();
+    expect(within(dialog).getByText('1 of 8 chosen')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Start chat (1)' }));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toContain('/sessions/new'));
+    const first = takePendingFirstMessage('C:/src/odeme')!;
+    expect(first.text).toContain('## Failed builds (1)');
+    expect(first.text).toContain('Build page: https://ci.example.com/41');
+    expect(first.text).not.toContain('## Comments');
   }, 10_000);
 
   it('stays open with git\'s words when the switch is refused, and can start without moving the folder', async () => {

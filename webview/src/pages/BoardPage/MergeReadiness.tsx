@@ -1,10 +1,10 @@
 import { useId, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowTopRightOnSquareIcon, CheckIcon, ChevronDownIcon, ClockIcon, ExclamationTriangleIcon, XMarkIcon } from '@heroicons/react/16/solid';
+import { ArrowTopRightOnSquareIcon, CheckIcon, ChevronDownIcon, ClockIcon, ExclamationTriangleIcon, QuestionMarkCircleIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/react/16/solid';
 import { getAdapter } from '@/adapters';
 import { useTranslation } from '@/i18n';
-import type { BitbucketMergeCheck, BitbucketParticipant, BitbucketPullRequest, BitbucketReviewView } from '@/shared';
+import type { BitbucketBuildStatus, BitbucketMergeCheck, BitbucketParticipant, BitbucketPullRequest, BitbucketReviewView } from '@/shared';
 import { pullRequestUrl } from './PullRequestDialog';
-import { gateToOpen, isApprovalVeto, readinessOf, reviewIsCurrent, type Gate, type GateId, type Readiness, type Tone } from './readiness';
+import { gateToOpen, isApprovalVeto, isFailedBuild, readinessOf, reviewIsCurrent, type Gate, type GateId, type Readiness, type Tone } from './readiness';
 import { AgentPresence, Avatar, ScoreRing, useReviewerName } from './ReviewMarks';
 import { ReviewProgress, reviewNeedsWords, useReviewedWords, type UsualDurations } from './ReviewProgress';
 
@@ -19,11 +19,16 @@ const SUMMARY_LINES = 3;
 
 /**
  * A gate lets the light through when it found nothing, or when it only waits for people to
- * approve: reviewers who have not answered, or a merge check that asks for their approvals.
+ * approve: reviewers who have not answered, or a merge check that asks for their approvals. Builds
+ * no build server reported, or that Bitbucket did not say, stand in nobody's way either.
  */
 function open(gate: Gate): boolean {
   return gate.tone === 'ready'
-    || (gate.tone === 'pending' && (gate.id === 'reviewers' || (gate.id === 'checks' && gate.text === 'approvals')));
+    || (gate.tone === 'pending' && (
+      gate.id === 'reviewers'
+      || (gate.id === 'checks' && gate.text === 'approvals')
+      || (gate.id === 'builds' && (gate.text === 'none' || gate.text === 'unknown'))
+    ));
 }
 
 /** The number a ring shows for a review: the saved score, also while a newer review runs. */
@@ -111,6 +116,58 @@ function ChecksDetail({ gate, merge, mergeError, url }: { gate: Gate; merge?: Bi
       })}
       {gate.text === 'unknown' && <MissingAnswer error={mergeError} />}
       <OpenInBitbucket url={url} />
+    </>
+  );
+}
+
+const BUILD: Record<string, { tone: Tone; Icon: typeof CheckIcon }> = {
+  SUCCESSFUL: { tone: 'ready', Icon: CheckIcon },
+  FAILED: { tone: 'blocked', Icon: XMarkIcon },
+  INPROGRESS: { tone: 'pending', Icon: ClockIcon },
+};
+
+/** A build server's page, opened only when it is a web address. */
+function webAddress(url: string | undefined): string | null {
+  return url && /^https?:\/\//i.test(url.trim()) ? url.trim() : null;
+}
+
+/** Every build the build servers reported for the branch's latest commit, failed ones first. */
+function BuildsDetail({ gate, builds, buildsError, onFix }: {
+  gate: Gate; builds?: BitbucketBuildStatus[] | null; buildsError?: string | null; onFix?: () => void;
+}) {
+  const { t } = useTranslation('board');
+  const list = [...(builds ?? [])].sort((a, b) => Number(isFailedBuild(b)) - Number(isFailedBuild(a)));
+  return (
+    <>
+      <p className="board-gate-detail__text">{t(`gateDetail.builds.${gate.text}`)}</p>
+      {list.map((build, index) => {
+        const { tone, Icon } = BUILD[build.state ?? ''] ?? { tone: 'pending' as Tone, Icon: QuestionMarkCircleIcon };
+        const url = webAddress(build.url);
+        const name = build.name || build.key || t('gateDetail.builds.unnamed');
+        return (
+          <div key={`${index}:${build.key ?? name}`} className="board-gate-detail__block" data-build={build.key ?? ''} data-tone={tone}>
+            <p className="board-gate-detail__title">
+              <Icon width={12} height={12} aria-hidden="true" />
+              <span className="min-w-0 break-words">{name}</span>
+              <span className="text-caption font-normal text-text-tertiary">{t(`gateDetail.builds.state.${build.state ?? ''}`, { defaultValue: build.state ?? '' })}</span>
+            </p>
+            {build.description && <p className="mt-0.5 whitespace-pre-wrap break-words text-label text-text-secondary">{build.description}</p>}
+            {url && (
+              <button type="button" className={`${ACTION} mt-1`} onClick={() => { void getAdapter().openUrl(url).catch(() => undefined); }}>
+                <ArrowTopRightOnSquareIcon width={12} height={12} aria-hidden="true" />
+                {t('gateDetail.builds.open')}
+              </button>
+            )}
+          </div>
+        );
+      })}
+      {gate.text === 'unknown' && <MissingAnswer error={buildsError} />}
+      {gate.text === 'failed' && onFix && (
+        <button type="button" className={ACTION} onClick={onFix} data-fix-builds="">
+          <WrenchScrewdriverIcon width={12} height={12} aria-hidden="true" />
+          {t('gateDetail.builds.fix')}
+        </button>
+      )}
     </>
   );
 }
@@ -203,17 +260,21 @@ function AgentDetail({ pullRequest, view, language, showSummary, onOpenReview }:
 /**
  * Whether a pull request can be merged, as one panel at the top of its page: the verdict in
  * words, the agent's score, what a running review is doing, and the crossing from the branch to
- * its target with one pier per gate. Bitbucket's own answers (conflicts, merge checks, reviewers)
- * and the agent's opinion are four separate gates, so the user always sees who says what.
+ * its target with one pier per gate. Bitbucket's own answers (conflicts, merge checks, the builds
+ * reported to it, reviewers) and the agent's opinion are five separate gates, so the user always
+ * sees who says what.
  *
- * Every gate opens: its detail (Bitbucket's own words for a check, each reviewer's verdict, what
+ * Every gate opens: its detail (Bitbucket's own words for a check, each build, each reviewer's verdict, what
  * the review found) appears under the crossing, one at a time. The first gate that blocks or
  * cautions is open when the panel arrives.
  */
-export function MergeReadiness({ pullRequest, merge, mergeError, review, language, usual, showSummary = true, onOpenReview }: {
+export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsError, review, language, usual, showSummary = true, onOpenReview, onFixBuilds }: {
   pullRequest: BitbucketPullRequest;
   merge?: BitbucketMergeCheck | null;
   mergeError?: string | null;
+  /** The builds of the branch's latest commit; null when Bitbucket did not say (`buildsError`). */
+  builds?: BitbucketBuildStatus[] | null;
+  buildsError?: string | null;
   review: BitbucketReviewView | null;
   language: string;
   /** What a review usually takes, from the saved ones. */
@@ -222,9 +283,11 @@ export function MergeReadiness({ pullRequest, merge, mergeError, review, languag
   showSummary?: boolean;
   /** Takes the user to the Review drafts tab. */
   onOpenReview?: () => void;
+  /** Opens a new chat that fixes the failed builds. */
+  onFixBuilds?: () => void;
 }) {
   const { t } = useTranslation('board');
-  const readiness = readinessOf({ pullRequest, merge, review });
+  const readiness = readinessOf({ pullRequest, merge, builds, review });
   const reviewer = useReviewerName(review);
   const reviewedWords = useReviewedWords();
   const detailId = useId();
@@ -255,11 +318,18 @@ export function MergeReadiness({ pullRequest, merge, mergeError, review, languag
   let detail: ReactNode = null;
   if (openGate?.id === 'conflicts') detail = <ConflictsDetail gate={openGate} mergeError={merge ? null : mergeError} url={url} />;
   if (openGate?.id === 'checks') detail = <ChecksDetail gate={openGate} merge={merge} mergeError={merge ? null : mergeError} url={url} />;
+  if (openGate?.id === 'builds') detail = <BuildsDetail gate={openGate} builds={builds} buildsError={builds ? null : buildsError} onFix={onFixBuilds} />;
   if (openGate?.id === 'reviewers') detail = <ReviewersDetail reviewers={pullRequest.reviewers ?? []} />;
   if (openGate?.id === 'agent') detail = <AgentDetail pullRequest={pullRequest} view={review} language={language} showSummary={showSummary} onOpenReview={onOpenReview} />;
 
   return (
-    <section aria-label={t('ready.label')} data-tone={readiness.tone} data-merge-readiness={readiness.tone} className="board-ready shrink-0">
+    <section
+      aria-label={t('ready.label')}
+      data-tone={readiness.tone}
+      data-merge-readiness={readiness.tone}
+      className="board-ready shrink-0"
+      style={{ ['--gate-count' as string]: readiness.gates.length } as CSSProperties}
+    >
       <div className="relative flex flex-wrap items-center gap-x-4 gap-y-3 px-4 pt-3.5">
         <ScoreRing
           score={score}

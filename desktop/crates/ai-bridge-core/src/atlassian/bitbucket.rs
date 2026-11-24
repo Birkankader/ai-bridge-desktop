@@ -260,6 +260,29 @@ pub async fn merge_check(server: &Server, repo: &Repo, id: u64) -> Result<Value,
     Ok(client::get(server, &path).await?.body)
 }
 
+/// A commit id as Bitbucket names one: 7 to 64 hex digits. It goes into a path.
+pub fn commit_id(text: &str) -> Option<&str> {
+    let id = text.trim();
+    (id.len() >= 7 && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_hexdigit())).then_some(id)
+}
+
+/// What the build servers reported for one commit, as Bitbucket keeps it: a page of
+/// `{ state: SUCCESSFUL | FAILED | INPROGRESS, key, name, url, description, dateAdded }`, the
+/// latest of each build key. The address every Bitbucket Server and Data Center release answers.
+pub async fn builds(server: &Server, commit: &str) -> Result<Value, String> {
+    let commit = commit_id(commit).ok_or("Not a commit id.")?;
+    let path = format!("/rest/build-status/1.0/commits/{commit}?limit={PAGE}");
+    Ok(client::get(server, &path).await?.body)
+}
+
+/// The builds of the commit a pull request's branch is at: `Null` when Bitbucket names no commit.
+pub async fn pull_request_builds(server: &Server, pull_request: &Value) -> Result<Value, String> {
+    match pull_request["fromRef"]["latestCommit"].as_str() {
+        Some(commit) => builds(server, commit).await,
+        None => Ok(Value::Null),
+    }
+}
+
 /// One page of the pull request's activities: comments, approvals, updates.
 pub async fn activities(
     server: &Server,

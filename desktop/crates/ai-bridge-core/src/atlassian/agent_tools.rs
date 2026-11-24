@@ -181,7 +181,7 @@ fn definitions_of(jira: bool, bitbucket: bool) -> Vec<Value> {
         let pr = json!({"projectKey":{"type":"string","minLength":1,"maxLength":128},"slug":{"type":"string","minLength":1,"maxLength":128},"id":{"type":"integer","minimum":1}});
         out.push(tool(
             "bitbucket_pull_request",
-            "One pull request as Bitbucket keeps it (title, description, state, branches, reviewers, `version` for a change) and Bitbucket's own merge check (`canMerge`, `conflicted`, `vetoes`). Read-only.",
+            "One pull request as Bitbucket keeps it (title, description, state, branches, reviewers, `version` for a change) Bitbucket's own merge check (`canMerge`, `conflicted`, `vetoes`) and the builds reported for its latest commit (`builds.values[]`: `state` SUCCESSFUL, FAILED or INPROGRESS, `name`, `url`, `description`). Read-only.",
             pr.clone(),
             &["projectKey", "slug", "id"],
         ));
@@ -375,8 +375,11 @@ pub async fn run(
             let merge = bitbucket::merge_check(&server, &repo, id)
                 .await
                 .unwrap_or_else(|error| json!({"error": error}));
+            let builds = bitbucket::pull_request_builds(&server, &pull_request)
+                .await
+                .unwrap_or_else(|error| json!({"error": error}));
             Ok(bounded(
-                json!({"pullRequest": pull_request, "mergeCheck": merge}),
+                json!({"pullRequest": pull_request, "mergeCheck": merge, "builds": builds}),
             ))
         }
         "bitbucket_pull_request_diff" => {

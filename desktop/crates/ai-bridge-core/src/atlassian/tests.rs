@@ -1375,6 +1375,46 @@ fn a_repository_and_a_branch_are_checked_before_they_are_sent() {
 }
 
 #[tokio::test]
+async fn the_builds_of_a_pull_request_are_its_latest_commits_as_bitbucket_keeps_them() {
+    use super::bitbucket::{self, commit_id};
+    let commit = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567";
+    let page = json!({"size":2,"isLastPage":true,"values":[
+        {"state":"FAILED","key":"ci","name":"CI #41","url":"https://ci/41","description":"2 tests failed","dateAdded":1,"extra":"kept"},
+        {"state":"SUCCESSFUL","key":"lint","name":"Lint","url":"https://ci/l","dateAdded":2}
+    ]});
+    let (canned, _, requests) = canned_with_requests(vec![(
+        "/rest/build-status/1.0/commits/0a1b2c3d4e5f60718293a4b5c6d7e8f901234567?limit=50",
+        200,
+        "application/json",
+        "",
+        page.to_string(),
+    )]);
+    let server = bitbucket(serve(canned).await);
+    let pull_request = json!({"fromRef":{"latestCommit":commit}});
+    // Every field the server sent is passed on as it came.
+    assert_eq!(
+        bitbucket::pull_request_builds(&server, &pull_request)
+            .await
+            .unwrap(),
+        page
+    );
+    // No commit named: nothing is asked.
+    assert_eq!(
+        bitbucket::pull_request_builds(&server, &json!({"fromRef":{}}))
+            .await
+            .unwrap(),
+        Value::Null
+    );
+    // A commit id goes into a path, so anything else is refused before a request.
+    for bad in ["", "abc", "0a1b2c3d/../x", "0a1b2c3?x=1", &"a".repeat(65)] {
+        assert_eq!(commit_id(bad), None, "{bad}");
+        assert!(bitbucket::builds(&server, bad).await.is_err(), "{bad}");
+    }
+    assert_eq!(commit_id(" 0a1b2c3 "), Some("0a1b2c3"));
+    assert_eq!(requests.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn a_pull_request_is_opened_with_both_refs_in_the_same_repository() {
     use super::bitbucket::{self, NewPullRequest, Repo};
     let made = json!({"id":12,"title":"PRJ-1: T","state":"OPEN","links":{"self":[{"href":"https://b/pr/12"}]}});

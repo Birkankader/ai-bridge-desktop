@@ -272,7 +272,7 @@
   content: '';
   position: absolute;
   top: -6px;
-  inset-inline-start: calc(8px + (100% - 8px) / 4 * var(--gate-index, 0));
+  inset-inline-start: calc(8px + (100% - 8px) / var(--gate-count, 4) * var(--gate-index, 0));
   width: 10px;
   height: 10px;
   border-top: 1px solid rgb(var(--border-default-rgb));

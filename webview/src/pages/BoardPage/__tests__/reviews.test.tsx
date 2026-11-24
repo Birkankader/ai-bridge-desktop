@@ -71,6 +71,9 @@ interface State {
   atOnce?: number;
   merge?: unknown;
   mergeError?: string | null;
+  /** The builds page of the branch's latest commit; one build that passed when left out. */
+  builds?: unknown;
+  buildsError?: string | null;
   /** The pull requests waiting for the user's review; the one above when left out. */
   pullRequests?: BitbucketPullRequest[];
 }
@@ -88,6 +91,8 @@ function answers(state: State, extra: (type: string, payload?: Record<string, un
           pullRequest, diff, activities: { values: [] },
           merge: state.merge === undefined ? { canMerge: true, conflicted: false, vetoes: [] } : state.merge,
           mergeError: state.mergeError ?? null,
+          builds: state.builds === undefined ? { values: [{ state: 'SUCCESSFUL', key: 'ci', name: 'CI #40' }] } : state.builds,
+          buildsError: state.buildsError ?? null,
           review: state.reviews?.['PRJ/app/7'],
         };
       default: {
@@ -168,7 +173,7 @@ describe('a pull request with a saved review', () => {
     expect(within(panel).getByRole('img', { name: 'code-reviewer scores this 91 out of 100' })).toBeTruthy();
     const gates = within(panel).getAllByRole('listitem');
     expect(gates.map(gate => `${gate.getAttribute('data-gate')}:${gate.getAttribute('data-tone')}`))
-      .toEqual(['conflicts:ready', 'checks:ready', 'reviewers:ready', 'agent:ready']);
+      .toEqual(['conflicts:ready', 'checks:ready', 'builds:ready', 'reviewers:ready', 'agent:ready']);
     // The light crosses every gate.
     expect(gates.every(gate => gate.hasAttribute('data-lit'))).toBe(true);
     expect(within(panel).getByText('91%, nothing to change')).toBeTruthy();
@@ -184,7 +189,7 @@ describe('a pull request with a saved review', () => {
     expect(within(panel).getByRole('heading', { name: 'Not ready to merge' })).toBeTruthy();
     expect(within(panel).getByText('Requires a successful build')).toBeTruthy();
     const lit = within(panel).getAllByRole('listitem').map(gate => gate.hasAttribute('data-lit'));
-    expect(lit).toEqual([true, false, false, false]);
+    expect(lit).toEqual([true, false, false, false, false]);
   }, 10_000);
 
   it('names the gate that holds a well-scored pull request back on its row', async () => {
@@ -216,7 +221,7 @@ describe('a pull request with a saved review', () => {
     expect(within(panel).getByText('Bitbucket allows the merge once enough reviewers approve. Nothing in the change holds it back.')).toBeTruthy();
     const gates = within(panel).getAllByRole('listitem');
     expect(gates.map(gate => `${gate.getAttribute('data-gate')}:${gate.getAttribute('data-tone')}`))
-      .toEqual(['conflicts:ready', 'checks:pending', 'reviewers:ready', 'agent:ready']);
+      .toEqual(['conflicts:ready', 'checks:pending', 'builds:ready', 'reviewers:ready', 'agent:ready']);
     expect(gates.every(gate => gate.hasAttribute('data-lit'))).toBe(true);
     // Its words are a click away, drawn as waiting.
     fireEvent.click(within(panel).getByRole('button', { name: /^Merge checks/ }));
@@ -440,8 +445,38 @@ describe('gates that open', () => {
     answers({ reviews: { 'PRJ/app/7': done } });
     renderTab();
     panel = await openPullRequest();
-    expect(within(panel).getAllByRole('button', { name: /Details$/ }).map(each => each.getAttribute('aria-expanded'))).toEqual(['false', 'false', 'false', 'false']);
+    expect(within(panel).getAllByRole('button', { name: /Details$/ }).map(each => each.getAttribute('aria-expanded'))).toEqual(['false', 'false', 'false', 'false', 'false']);
     expect(within(panel).queryByRole('region', { name: /details$/ })).toBeNull();
+  }, 10_000);
+
+  it('stops the light at a failed build, opens it with its page, and lets a build server that reported nothing pass', async () => {
+    answers({ reviews: { 'PRJ/app/7': done }, builds: { values: [
+      { state: 'SUCCESSFUL', key: 'lint', name: 'Lint' },
+      { state: 'FAILED', key: 'ci', name: 'CI #41', url: 'https://ci.example.com/41', description: '2 tests failed' },
+      { state: 'FAILED', key: 'js', name: 'Script', url: 'javascript:alert(1)' },
+    ] } });
+    const first = renderTab();
+    let panel = await openPullRequest();
+    expect(panel.getAttribute('data-merge-readiness')).toBe('blocked');
+    expect(within(panel).getByText('Failed: 2 of 3')).toBeTruthy();
+    expect(within(panel).getAllByRole('listitem').map(gate => gate.hasAttribute('data-lit'))).toEqual([true, true, false, false, false]);
+    const builds = within(panel).getByRole('region', { name: 'Builds: details' });
+    // The failed ones first, each with Bitbucket's words for it.
+    expect([...builds.querySelectorAll('[data-build]')].map(each => each.getAttribute('data-build'))).toEqual(['ci', 'js', 'lint']);
+    expect(within(builds).getByText('2 tests failed')).toBeTruthy();
+    // Only a web address is opened.
+    const opens = within(builds).getAllByRole('button', { name: 'Open the build' });
+    expect(opens).toHaveLength(1);
+    fireEvent.click(opens[0]);
+    expect(openUrl).toHaveBeenCalledWith('https://ci.example.com/41');
+    first.unmount();
+
+    answers({ reviews: { 'PRJ/app/7': done }, builds: { values: [] } });
+    renderTab();
+    panel = await openPullRequest();
+    expect(panel.getAttribute('data-merge-readiness')).toBe('ready');
+    expect(within(panel).getByText('None reported')).toBeTruthy();
+    expect(within(panel).getAllByRole('listitem').every(gate => gate.hasAttribute('data-lit'))).toBe(true);
   }, 10_000);
 
   it('says so when Bitbucket refuses without naming a check', async () => {

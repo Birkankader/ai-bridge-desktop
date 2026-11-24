@@ -5,13 +5,17 @@ import type { PullRequestRef } from './useWork';
 
 /**
  * One comment the user can tick for the PDF: a Bitbucket comment or reply as the activity gave it,
- * or a draft of the app's review as the window holds it (its edits included).
+ * or a draft of the app's review as the window holds it (its edits included). The fix in a chat
+ * also offers each failed build of the branch's latest commit, as a `build` entry.
  */
 export interface ExportEntry {
-  /** `comment:<Bitbucket id>` or `draft:<the window's number>`. */
+  /** `comment:<Bitbucket id>`, `draft:<the window's number>` or `build:<the build's key>`. */
   id: string;
-  kind: 'comment' | 'draft';
+  kind: 'comment' | 'draft' | 'build';
+  /** A build's name. */
   author: string;
+  /** A build's page on its build server, as Bitbucket gave it. */
+  url?: string;
   /** Milliseconds, as Bitbucket gives them, or the review's ISO time. */
   date?: number | string;
   path?: string;
