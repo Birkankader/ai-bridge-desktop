@@ -880,7 +880,7 @@
   },
   "diffPage": {
     "workingCopy": "Çalışma kopyası",
-    "proposal": "Claude önerisi",
+    "proposal": "Ajan önerisi",
     "confirm": "Onayla",
     "cancel": "İptal et",
     "close": "Kapat",
@@ -893,7 +893,7 @@
       "deny": "Reddet",
       "reset": "Sıfırla",
       "back": "Geri",
-      "resetHint": "Buradaki düzenlemelerinizi atıp Claude'un önerisine dönün",
+      "resetHint": "Buradaki düzenlemelerinizi atıp ajanın önerisine dönün",
       "backHint": "Düzenlemelerinizi koruyarak bu değişiklik bloğunu yeniden açın",
       "remaining": "İncelenecek {{count}} blok kaldı",
       "selectAll": "Tümünü seç"
@@ -909,7 +909,7 @@
     },
     "allowAllEdits": "Tüm düzenlemelere izin ver",
     "resolveFailed": "Kararınız gönderilemedi. İstek hâlâ bekliyor; yeniden deneyin.",
-    "answerNotDelivered": "Yanıtınız Claude’a iletilemedi. Yeniden deneyin."
+    "answerNotDelivered": "Yanıtınız ajana iletilemedi. Yeniden deneyin."
   },
   "apiRecovery": {
     "waiting": {
@@ -927,7 +927,7 @@
       "server": "Model sağlayıcısı hâlâ yanıt vermiyor; otomatik denemeler durduruldu.",
       "rate": "İstek sınırı sürüyor; otomatik denemeler durduruldu.",
       "context": "Otomatik kurtarma durduruldu.",
-      "output": "Claude'un yanıtı hâlâ çıktı token sınırını aşıyor; otomatik kurtarma durduruldu."
+      "output": "Modelin yanıtı hâlâ çıktı token sınırını aşıyor; otomatik kurtarma durduruldu."
     },
     "stoppedHint": "Konuşmanız korunuyor. Bağlantı düzelince kaldığı yerden devam edebilirsiniz.",
     "stoppedHintOutput": "Konuşmanız korunuyor. {{agent}} işi daha küçük adımlarla yapsın diye isteyin ya da kaldığı yerden devam edin.",
@@ -944,10 +944,10 @@
   },
   "apiError": {
     "network": "Bağlantı kesildi (geçici ağ hatası)",
-    "server": "Claude geçici olarak yanıt veremedi",
+    "server": "Model geçici olarak yanıt veremedi",
     "rate": "İstek sınırına ulaşıldı",
     "context": "Konuşma, modelin bağlam sınırını aştı",
-    "output": "Claude'un yanıtı çıktı token sınırını aştı",
+    "output": "Modelin yanıtı çıktı token sınırını aştı",
     "attempts": "{{count}} deneme",
     "showDetails": "Ayrıntılar",
     "hideDetails": "Gizle"
@@ -1005,7 +1005,11 @@
     "waiting": "{{count}} bekliyor",
     "pending": "Seni bekliyor",
     "review": "İncele",
-    "reviewLabel": "Bu sohbetteki değişiklikleri incele"
+    "reviewLabel": "Bu sohbetteki değişiklikleri incele",
+    "partial": "Yalnızca yüklenmiş mesajlardan sayıldı. Daha eski mesajlar başka dosyaları da değiştirmiş olabilir.",
+    "loadOlder": "Eski mesajları yükle",
+    "loadingOlder": "Eski mesajlar yükleniyor…",
+    "loadOlderFailed": "Eski mesajlar yüklenemedi: {{error}}"
   },
   "emptyState": {
     "chatHint": "Ne hakkında konuşmak istersin?",

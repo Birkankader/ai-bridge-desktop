@@ -51,7 +51,7 @@ describe('API error entries', () => {
 
   it('summarizes provider failures and keeps actionable errors in full', () => {
     const server = render(<AssistantMessageRenderer message={apiError('API Error: Server error mid-response. The response above may be incomplete.', { error: 'server_error' })} />);
-    expect(screen.getByText('Claude was temporarily unavailable')).toBeInTheDocument();
+    expect(screen.getByText('The model was temporarily unavailable')).toBeInTheDocument();
     server.unmount();
     const billing = 'Credit balance is too low';
     render(<AssistantMessageRenderer message={apiError(billing, { error: 'billing_error' })} />);

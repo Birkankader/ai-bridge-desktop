@@ -12,7 +12,7 @@ A built-in chat that has worked for days keeps every record it ever received in 
 ## What to keep in mind
 
 - **The last turn always comes whole.** A single turn that ran for days with no message in between is as big as it is, and that one turn is still read completely.
-- **The Changes bar and the review sheet describe the turns that are loaded**, as they do for a long Claude Code chat. Scroll up to bring older edits in.
+- **The Changes bar and the review sheet describe the turns that are loaded**, as they do for a long Claude Code chat. While older turns are not loaded, the bar says its count covers the loaded messages only, and **Load earlier messages** on it brings every older page in, as exporting the chat does; scrolling up brings them in too.
 - **AI Bridge event records** in the conversation tools show the loaded records too, and say so when older ones are not loaded yet.
 - **The first time you open a long chat** the app reads the journal once to note where each turn starts, in a small `journal-pages.json` next to it. That file is only a cache: it follows the journal, it is rebuilt if it no longer matches, and deleting it costs one more slow opening. Chats of less than 1 MiB do not get one.
 - **Settings › Paginate chat history off** loads the complete journal at once, as before.

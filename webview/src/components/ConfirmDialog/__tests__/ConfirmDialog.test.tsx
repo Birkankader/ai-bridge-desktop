@@ -73,6 +73,20 @@ describe('ConfirmDialog', () => {
     expect(screen.getByRole('button', { name: 'Confirm' })).toHaveFocus();
   });
 
+  it('starts a destructive question on Cancel, so a reflexive Enter deletes nothing', () => {
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+    render(<ConfirmDialog {...baseProps} variant="danger" confirmLabel="Delete" onConfirm={onConfirm} onCancel={onCancel} />);
+
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    expect(cancel).toHaveFocus();
+    // Enter on a focused button is its click.
+    fireEvent.click(document.activeElement as HTMLElement);
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
   it('restores focus to the opener (e.g. chat input) when the dialog closes', () => {
     const opener = document.createElement('button');
     document.body.appendChild(opener);

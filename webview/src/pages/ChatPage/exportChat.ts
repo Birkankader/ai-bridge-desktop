@@ -7,6 +7,7 @@ import { useTranslation } from '@/i18n';
 import { MessageType } from '@/shared';
 import type { LoadedMessageDto } from '@/types';
 import { parseUserContent } from './message-renderers/utils/parseUserContent';
+import { useLoadEverything, type OlderPages } from './loadEverything';
 
 export interface ExportLabels {
   user: string;
@@ -102,17 +103,9 @@ export function requestChatExport(): void {
   window.dispatchEvent(new Event(EXPORT_CHAT_EVENT));
 }
 
-/** How long a page of older messages gets to arrive before the export stops waiting for it. */
-const PAGE_WAIT_POLL_MS = 20;
-const PAGE_WAIT_POLLS = 100;
-
-interface ExportParams {
-  sessionId: string | null;
+interface ExportParams extends OlderPages {
   title: string;
   messages: readonly LoadedMessageDto[];
-  hasMoreOlder: boolean;
-  oldestLoadedUuid: string | null;
-  loadOlder: (sessionId: string, beforeUuid: string) => Promise<void>;
 }
 
 interface ExportAnswer {
@@ -130,19 +123,7 @@ export function useExportChat(params: ExportParams): void {
   const latest = useRef(params);
   latest.current = params;
   const exporting = useRef(false);
-
-  const loadEverything = useCallback(async () => {
-    const sessionId = latest.current.sessionId;
-    while (latest.current.sessionId === sessionId && latest.current.hasMoreOlder && latest.current.oldestLoadedUuid && sessionId) {
-      const cursor = latest.current.oldestLoadedUuid;
-      await latest.current.loadOlder(sessionId, cursor);
-      // The page reaches the state a moment after the request's answer.
-      for (let poll = 0; poll < PAGE_WAIT_POLLS && latest.current.oldestLoadedUuid === cursor && latest.current.hasMoreOlder; poll++) {
-        await new Promise(resolve => setTimeout(resolve, PAGE_WAIT_POLL_MS));
-      }
-      if (latest.current.oldestLoadedUuid === cursor) throw new Error('an older page did not arrive');
-    }
-  }, []);
+  const loadEverything = useLoadEverything(params);
 
   const run = useCallback(async () => {
     const { sessionId } = latest.current;

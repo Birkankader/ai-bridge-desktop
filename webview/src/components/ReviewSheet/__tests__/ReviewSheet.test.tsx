@@ -415,7 +415,7 @@ describe('rejecting with an explanation', () => {
     fireEvent.click(row);
     const listbox = row.closest('[role="listbox"]') as HTMLElement;
     fireEvent.keyDown(listbox, { key: 'Enter' });
-    const field = await screen.findByRole('textbox', { name: /Note to Claude/ });
+    const field = await screen.findByRole('textbox', { name: /Note to the agent/ });
     fireEvent.change(field, { target: { value: note } });
     fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true });
   }
@@ -425,7 +425,7 @@ describe('rejecting with an explanation', () => {
     open(() => useReviewSheet().openProposal('toolu_1'));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Reject and explain' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'Tell Claude why' }), { target: { value: 'Use the shorter label.' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Tell the agent why' }), { target: { value: 'Use the shorter label.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
 
     await waitFor(() => expect(deny).toHaveBeenCalledTimes(1));
@@ -442,7 +442,7 @@ describe('rejecting with an explanation', () => {
     expect(await screen.findByTestId('review-note')).toHaveTextContent('Keep this name.');
     fireEvent.click(screen.getByRole('button', { name: 'Reject and explain' }));
     expect(screen.getByText('1 line note is sent with this.')).toBeInTheDocument();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Tell Claude why' }), { target: { value: 'Mostly fine.' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Tell the agent why' }), { target: { value: 'Mostly fine.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
 
     await waitFor(() => expect(deny).toHaveBeenCalled());

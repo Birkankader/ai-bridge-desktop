@@ -10,6 +10,7 @@ import { AwaitingApprovalToolContext } from './message-renderers/ToolRenderers/c
 import { PromptDock } from './PromptDock';
 import { ChangesBar } from './changes/ChangesBar';
 import { useExportChat } from './exportChat';
+import { useLoadEverything } from './loadEverything';
 import { useNativeChatTransfer } from './SessionHeader/nativeChatTransfer';
 import { useSessionChanges } from './changes/useSessionChanges';
 import { hasCommandCalls } from './changes/sessionChanges';
@@ -234,6 +235,13 @@ function ChatPageContent() {
   // The files changed so far, for the bar above the composer. Nothing is running
   // or waiting once the stream has stopped, so an unanswered call is then a dead one.
   const sessionChanges = useSessionChanges(mergedMessages, !isStreaming);
+  // Older pages that are not loaded hold edits the bar cannot count; it says so and loads them.
+  const loadOlderPages = useLoadEverything({
+    sessionId: currentSessionId,
+    hasMoreOlder,
+    oldestLoadedUuid,
+    loadOlder: loadOlderForExport,
+  });
   // A command's effects are in no tool call, so once such a turn is over the bar asks git.
   const askGitForChanges = useMemo(() => !isStreaming && hasCommandCalls(mergedMessages), [isStreaming, mergedMessages]);
   // While a native run is going or waiting and its plan has unfinished steps, a
@@ -611,7 +619,7 @@ function ChatPageContent() {
             {harness === 'native' && <PlanStatusLine plan={plan} active={isStreaming || waitingForUser} />}
             {harness === 'native' && <JournalStatusLine />}
             {harness === 'native' && <NativeProcessesBar />}
-            <ChangesBar changes={sessionChanges} askGit={askGitForChanges} />
+            <ChangesBar changes={sessionChanges} askGit={askGitForChanges} partial={hasMoreOlder} loadOlder={loadOlderPages} />
             {/* Right above the composer: these are its own sends, waiting their turn. */}
             <QueueStatusBanner key={currentSessionId} />
           </div>

@@ -15,6 +15,7 @@ import {
 import { RailToggleButton } from '@/components/AppShell/RailToggleButton';
 import { WindowControls } from '@/components/AppShell/WindowControls';
 import { useAppShellOrNull } from '@/components/AppShell/AppShellContext';
+import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { Select, type SelectOption } from '@/components/Select';
 import { useStaticDocumentTitle } from '@/hooks';
 import { useBridge } from '@/hooks/useBridge';
@@ -243,6 +244,8 @@ function TaskRow({ task }: { task: ScheduledTask }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
+  const { confirm, confirmDialog } = useConfirmDialog();
+  const name = task.title || task.message.split('\n')[0].slice(0, 80);
   const act = async (type: MessageType, payload: Record<string, unknown> = {}, timeout?: number) => {
     setBusy(true);
     setError('');
@@ -254,6 +257,17 @@ function TaskRow({ task }: { task: ScheduledTask }) {
       setBusy(false);
       void client.invalidateQueries({ queryKey: QUERY_KEY });
     }
+  };
+  // A repeating task deleted by a slip would be gone with its schedule, so it asks first, as
+  // deleting a team, an agent or a workspace does.
+  const remove = async () => {
+    const sure = await confirm({
+      title: t('row.deleteConfirm.title', { name }),
+      message: t('row.deleteConfirm.message'),
+      confirmLabel: t('row.deleteConfirm.confirm'),
+      variant: 'danger',
+    });
+    if (sure) void act(MessageType.CANCEL_SCHEDULED_MESSAGE);
   };
   const ran = Boolean(task.lastRunAt);
   if (editing) {
@@ -269,7 +283,7 @@ function TaskRow({ task }: { task: ScheduledTask }) {
       </span>
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <h3 className="min-w-0 flex-1 break-words text-sm font-semibold text-text-primary">{task.title || task.message.split('\n')[0].slice(0, 80)}</h3>
+          <h3 className="min-w-0 flex-1 break-words text-sm font-semibold text-text-primary">{name}</h3>
           {task.paused && <span className="rounded-full bg-state-warning-bg px-2 py-0.5 text-caption font-medium text-state-warning-fg">{t('row.paused')}</span>}
         </div>
         {task.title && <p className="line-clamp-2 whitespace-pre-wrap text-xs leading-relaxed text-text-secondary" title={task.message}>{task.message}</p>}
@@ -302,10 +316,11 @@ function TaskRow({ task }: { task: ScheduledTask }) {
               <ChatBubbleLeftRightIcon className={ICON} aria-hidden="true" />{t('row.open')}
             </button>
           )}
-          <button type="button" className={`${QUIET} ms-auto hover:bg-state-error-bg hover:text-state-error-fg`} disabled={busy} onClick={() => void act(MessageType.CANCEL_SCHEDULED_MESSAGE)}>
+          <button type="button" className={`${QUIET} ms-auto hover:bg-state-error-bg hover:text-state-error-fg`} disabled={busy} onClick={() => void remove()}>
             <TrashIcon className={ICON} aria-hidden="true" />{t('row.delete')}
           </button>
         </div>
+        {confirmDialog}
       </div>
     </li>
   );

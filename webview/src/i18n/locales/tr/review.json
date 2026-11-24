@@ -5,7 +5,7 @@
     "restore": "İnceleme boyutunu geri al",
     "label": "Değişiklikleri incele",
     "close": "İncelemeyi kapat",
-    "kickerProposal": "Claude'un önerisi, henüz uygulanmadı",
+    "kickerProposal": "Ajanın önerisi, henüz uygulanmadı",
     "loading": "Değişiklik yükleniyor..."
   },
   "unavailable": {
@@ -64,10 +64,10 @@
   },
   "note": {
     "add": "{{line}}. satıra not ekle",
-    "title": "Claude'a not, satır {{line}}",
-    "titleRemoved": "Claude'a not, silinen satır {{line}}",
-    "placeholder": "Claude burada neyi değiştirsin?",
-    "hint": "Notlar “Reddet ve açıkla” ile Claude'a gider.",
+    "title": "Ajana not, satır {{line}}",
+    "titleRemoved": "Ajana not, silinen satır {{line}}",
+    "placeholder": "Ajan burada neyi değiştirsin?",
+    "hint": "Notlar “Reddet ve açıkla” ile ajana gider.",
     "save": "Notu ekle",
     "update": "Notu güncelle",
     "cancel": "Vazgeç",
@@ -75,8 +75,8 @@
     "remove": "Kaldır"
   },
   "explain": {
-    "title": "Claude'a nedenini söyle",
-    "placeholder": "Claude neyi farklı yapmalı?",
+    "title": "Ajana nedenini söyle",
+    "placeholder": "Ajan neyi farklı yapmalı?",
     "withNotes_one": "{{count}} satır notu bununla birlikte gider.",
     "withNotes_other": "{{count}} satır notu bununla birlikte gider.",
     "noNotes": "Henüz satır notu yok. Farkın herhangi bir satırına ekleyebilirsin.",
@@ -181,9 +181,9 @@
     },
     "notLoaded": "Bu düzenlemelerin kaydı sohbette henüz yüklenmedi. Önceki iletileri yüklemek için sohbette yukarı kaydır.",
     "unavailable": "Sohbetin kaydettiği bilgiyle bu değişiklik fark olarak gösterilemiyor.",
-    "newFile": "Claude bu dosyayı oluşturdu.",
+    "newFile": "Ajan bu dosyayı oluşturdu.",
     "noLineNumbers": "Bu düzenlemenin dosyadaki yeri kaydedilmediği için satır numaraları gösterilmiyor.",
-    "writeUnknownPrevious": "Claude bu dosyayı baştan yazdı ve yerine geçtiği sürüm kaydedilmedi, bu yüzden gösterilecek bir fark yok. Yazdığı metin işaretsiz olarak aşağıda.",
-    "notebookCell": "Claude bu not defteri hücresini yazdı. Yerine geçtiği hücre kaydedilmediği için yeni kaynak farksız gösteriliyor."
+    "writeUnknownPrevious": "Ajan bu dosyayı baştan yazdı ve yerine geçtiği sürüm kaydedilmedi, bu yüzden gösterilecek bir fark yok. Yazdığı metin işaretsiz olarak aşağıda.",
+    "notebookCell": "Ajan bu not defteri hücresini yazdı. Yerine geçtiği hücre kaydedilmediği için yeni kaynak farksız gösteriliyor."
   }
 }

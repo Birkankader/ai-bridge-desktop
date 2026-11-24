@@ -35,7 +35,8 @@ yesterday.
 Every message you scheduled is listed, the ones you scheduled from inside a chat included; named
 tasks come first. Each shows how it repeats, its next run, its folder, its mode, and what became
 of its last run. **Run now**, **Pause** / **Resume**, **Edit**, **Open its chat** (once it has
-run) and **Delete**.
+run) and **Delete**. Delete asks first, and the question starts on Cancel, so a stray Enter keeps
+the task; its chat and what earlier runs wrote stay either way.
 
 ## Editing a task
 

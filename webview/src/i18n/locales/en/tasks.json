@@ -59,6 +59,11 @@
     "resume": "Resume",
     "open": "Open its chat",
     "delete": "Delete",
+    "deleteConfirm": {
+      "title": "Delete the task {{name}}?",
+      "message": "It will not run again. Its chat and what earlier runs wrote stay.",
+      "confirm": "Delete"
+    },
     "edit": "Edit"
   }
 }

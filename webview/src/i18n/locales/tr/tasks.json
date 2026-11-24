@@ -59,6 +59,11 @@
     "resume": "Sürdür",
     "open": "Sohbetini aç",
     "delete": "Sil",
+    "deleteConfirm": {
+      "title": "{{name}} görevi silinsin mi?",
+      "message": "Görev bir daha çalışmaz. Sohbeti ve önceki çalışmaların yazdıkları kalır.",
+      "confirm": "Sil"
+    },
     "edit": "Düzenle"
   }
 }

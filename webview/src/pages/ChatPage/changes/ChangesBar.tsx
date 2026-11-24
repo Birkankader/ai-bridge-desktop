@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
 import { ChevronDownIcon, DocumentPlusIcon } from '@heroicons/react/20/solid';
 import { useReviewSheet } from '@/components/ReviewSheet';
 import { syncSessionChanges } from '@/components/ReviewSheet/reviewSheetStore';
@@ -21,6 +22,45 @@ interface Props {
    * `git status` what else differs. The read cannot start a repository's programs (`handlers/git.rs`).
    */
   askGit?: boolean;
+  /**
+   * True while older pages of the chat are not loaded: `changes` is worked out from the loaded
+   * messages only, so the bar says so and offers to load the rest.
+   */
+  partial?: boolean;
+  /** Loads every older page, after which `changes` covers the whole conversation. */
+  loadOlder?: () => Promise<void>;
+}
+
+/** The note under the bar's first row while older pages are out, with the button that brings them. */
+function PartialRow({ loadOlder }: { loadOlder?: () => Promise<void> }) {
+  const { t } = useTranslation('chat');
+  const [loading, setLoading] = useState(false);
+  const load = async () => {
+    if (!loadOlder || loading) return;
+    setLoading(true);
+    try {
+      await loadOlder();
+    } catch (error) {
+      toast.error(t('changes.loadOlderFailed', { error: error instanceof Error ? error.message : String(error) }));
+    } finally {
+      setLoading(false);
+    }
+  };
+  return (
+    <div data-changes-partial className="flex min-h-[28px] items-center gap-[10px] border-t border-border-subtle px-[12px] py-[4px] text-body-sm text-text-secondary">
+      <span className="min-w-0 flex-1">{t('changes.partial')}</span>
+      {loadOlder && (
+        <button
+          type="button"
+          onClick={() => void load()}
+          disabled={loading}
+          className="shrink-0 rounded-md px-[6px] text-text-link hover:bg-surface-hover disabled:text-text-tertiary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+        >
+          {loading ? t('changes.loadingOlder') : t('changes.loadOlder')}
+        </button>
+      )}
+    </div>
+  );
 }
 
 function Stat({ added, removed, label }: { added: number; removed: number; label: string }) {
@@ -44,9 +84,12 @@ function Stat({ added, removed, label }: { added: number; removed: number; label
  * Under it, when a command ran, what else the working tree says differs: those files were never a
  * tool call, so only git knows them.
  *
+ * In a long chat whose older pages are not loaded, the count covers the loaded messages only, so a
+ * row says so and loads the rest, as the export does; it never passes a part off as the whole.
+ *
  * Draws nothing until the agent has changed (or proposed to change) a file, or git lists one.
  */
-export function ChangesBar({ changes, askGit = false }: Props) {
+export function ChangesBar({ changes, askGit = false, partial = false, loadOlder }: Props) {
   const { t } = useTranslation('chat');
   const { t: tw } = useTranslation('workspaces');
   const sheet = useReviewSheet();
@@ -106,6 +149,7 @@ export function ChangesBar({ changes, askGit = false }: Props) {
     return (
       <div data-changes-bar className="mb-[8px] overflow-hidden rounded-[9px] border border-border-default bg-surface-raised text-body">
         {workingTreeRow}
+        {partial && <PartialRow loadOlder={loadOlder} />}
       </div>
     );
   }
@@ -163,6 +207,7 @@ export function ChangesBar({ changes, askGit = false }: Props) {
           {t('changes.review')}
         </button>
       </div>
+      {partial && <PartialRow loadOlder={loadOlder} />}
       {open && (
         <ul id={listId} className="m-0 max-h-[160px] list-none overflow-y-auto border-t border-border-subtle p-0">
           {files.map(change => {

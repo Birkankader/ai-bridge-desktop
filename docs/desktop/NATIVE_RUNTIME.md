@@ -1287,7 +1287,7 @@ Not added, on purpose: the CLI's refusal before sending a message larger than th
 | `requestBudget` 1–300 per turn, then `turn_budget_exhausted` | The loop has no bound. The setting row is gone; a stored value stays in the profile and limits nothing. Old journals still show their `turn_budget_exhausted` and `budget_exhausted` |
 | Network 8, server 6, rate 4 attempts, then `SERVICE_ERROR` | `provider_recovery` repeats with the same delays and no `maxAttempts`. `provider.rs` keeps its own four attempts inside each request |
 | An error was retried only if listed | Everything is retried except `REFUSED` (400, 401, 404, 405, 413, 415, 422) and redirects, which a wait cannot change. Any other `Provider …` error counts as an outage, except context overflow and a response that broke a request's own rules |
-| 300 s total request timeout | No total timeout; a stream that sends nothing for 300 s is a broken stream |
+| 300 s total request timeout | No total timeout; a stream that sends nothing for 900 s (15 minutes, `read_timeout` in `provider.rs`) is a broken stream |
 | 3 output-limit continuations, then `response_truncated` | `auto_continue` repeats. Old journals still show the notice |
 | Four invalid tool calls ended the turn | The model gets the error each time |
 | A repeated tool call ID ended the turn | The next provider message gets `call_<uuid>`; `provider.raw` keeps what was sent |

@@ -41,6 +41,11 @@ export function ConfirmDialog(props: Props) {
   const close = onDismiss ?? onCancel;
 
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
+  const cancelButtonRef = useRef<HTMLButtonElement>(null);
+  // Focus lands inside the dialog so Enter answers it, not the chat input behind it.
+  // A destructive question starts on Cancel, so a reflexive Enter keeps what it was
+  // about to delete; the user reaches the destructive button on purpose.
+  const initialFocus = variant === 'danger' ? cancelButtonRef : confirmButtonRef;
 
   const confirmButtonClass =
     variant === 'danger'
@@ -48,7 +53,7 @@ export function ConfirmDialog(props: Props) {
       : 'px-4 py-2 rounded-lg text-sm font-medium bg-accent-primary-hover hover:bg-accent-primary text-text-primary transition-colors';
 
   return (
-    <Dialog label={title} onClose={close} initialFocus={confirmButtonRef}
+    <Dialog label={title} onClose={close} initialFocus={initialFocus}
       backdropTestId="confirm-dialog-backdrop"
       className="relative bg-surface-raised border border-border-default rounded-xl shadow-2xl w-full max-w-md p-6 flex flex-col gap-4 overflow-y-auto">
           {/* Only where leaving without answering is its own outcome. A plain
@@ -71,6 +76,7 @@ export function ConfirmDialog(props: Props) {
           <p className="text-sm text-text-secondary whitespace-pre-line">{message}</p>
           <div className="flex justify-end gap-2 mt-2">
             <button
+              ref={cancelButtonRef}
               className="px-4 py-2 rounded-lg text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-surface-tooltip transition-colors"
               onClick={onCancel}
             >

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { MessageType, ScheduledMessageKind, ScheduledRepeatFrequency } from '@/shared';
 import { createTestQueryClient, makeQueryWrapper } from '@/hooks/queries/__tests__/testQueryClient';
@@ -163,7 +163,15 @@ describe('scheduled tasks', () => {
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_SCHEDULED_MESSAGE, { sessionId: 's1', id: 't1', paused: true }, undefined));
     fireEvent.click(screen.getByRole('button', { name: 'Run now' }));
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.RUN_SCHEDULED_MESSAGE, { sessionId: 's1', id: 't1' }, { timeout: 120_000 }));
+    // Delete asks first, and Cancel keeps the task.
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Delete the task PR comments?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(send.mock.calls.some(call => call[0] === MessageType.CANCEL_SCHEDULED_MESSAGE)).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    dialog = await screen.findByRole('dialog', { name: 'Delete the task PR comments?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.CANCEL_SCHEDULED_MESSAGE, { sessionId: 's1', id: 't1' }, undefined));
     fireEvent.click(screen.getByRole('button', { name: 'Open its chat' }));
     expect(screen.getByTestId('where').textContent).toBe(`/sessions/s1?workingDir=${encodeURIComponent('D:/code/app')}`);

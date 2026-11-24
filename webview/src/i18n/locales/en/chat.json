@@ -877,7 +877,7 @@
   },
   "diffPage": {
     "workingCopy": "Working copy",
-    "proposal": "Claude proposal",
+    "proposal": "Agent proposal",
     "confirm": "Confirm",
     "cancel": "Cancel",
     "close": "Close",
@@ -890,7 +890,7 @@
       "deny": "Deny",
       "reset": "Reset",
       "back": "Back",
-      "resetHint": "Discard your edits here and restore Claude's proposal",
+      "resetHint": "Discard your edits here and restore the agent's proposal",
       "backHint": "Reopen this hunk, keeping your edits",
       "remaining": "{{count}} left to review",
       "selectAll": "Select all"
@@ -906,7 +906,7 @@
     },
     "allowAllEdits": "Allow all edits",
     "resolveFailed": "Your decision could not be sent. The request is still waiting; try again.",
-    "answerNotDelivered": "Your answer could not be delivered to Claude. Try again."
+    "answerNotDelivered": "Your answer could not be delivered to the agent. Try again."
   },
   "apiRecovery": {
     "waiting": {
@@ -924,7 +924,7 @@
       "server": "The model provider is still unavailable; automatic retries stopped.",
       "rate": "The rate limit persists; automatic retries stopped.",
       "context": "Automatic recovery stopped.",
-      "output": "Claude's reply still exceeds the output token limit; automatic recovery stopped."
+      "output": "The model's reply still exceeds the output token limit; automatic recovery stopped."
     },
     "stoppedHint": "Your conversation is preserved. Continue where it left off once the connection is back.",
     "stoppedHintOutput": "Your conversation is preserved. Ask {{agent}} to work in smaller steps, or continue where it left off.",
@@ -941,10 +941,10 @@
   },
   "apiError": {
     "network": "Connection dropped (temporary network error)",
-    "server": "Claude was temporarily unavailable",
+    "server": "The model was temporarily unavailable",
     "rate": "Rate limit reached",
     "context": "The conversation exceeded the model's context limit",
-    "output": "Claude's reply exceeded the output token limit",
+    "output": "The model's reply exceeded the output token limit",
     "attempts": "{{count}} attempts",
     "showDetails": "Details",
     "hideDetails": "Hide"
@@ -1002,7 +1002,11 @@
     "waiting": "{{count}} waiting",
     "pending": "Waiting for you",
     "review": "Review",
-    "reviewLabel": "Review the changes in this conversation"
+    "reviewLabel": "Review the changes in this conversation",
+    "partial": "Counted from the loaded messages only. Earlier messages may have changed more files.",
+    "loadOlder": "Load earlier messages",
+    "loadingOlder": "Loading earlier messages…",
+    "loadOlderFailed": "Earlier messages could not be loaded: {{error}}"
   },
   "emptyState": {
     "chatHint": "What would you like to talk about?",

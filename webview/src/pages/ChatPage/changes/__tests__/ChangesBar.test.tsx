@@ -41,6 +41,30 @@ describe('ChangesBar', () => {
     expect(screen.getByText('1 waiting')).toBeInTheDocument();
   });
 
+  it('says the count is partial while older pages are out, and loads them on request', async () => {
+    let finish: () => void = () => {};
+    const loadOlder = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+    const { rerender } = render(<ChangesBar changes={[applied]} partial loadOlder={loadOlder} />);
+    expect(screen.getByText(/Counted from the loaded messages only/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load earlier messages' }));
+    expect(loadOlder).toHaveBeenCalledTimes(1);
+    const busy = screen.getByRole('button', { name: 'Loading earlier messages…' });
+    expect(busy).toBeDisabled();
+    fireEvent.click(busy);
+    expect(loadOlder).toHaveBeenCalledTimes(1);
+    await act(async () => { finish(); });
+
+    // Every page is in: the note goes away.
+    rerender(<ChangesBar changes={[applied, written]} partial={false} loadOlder={loadOlder} />);
+    expect(screen.queryByText(/Counted from the loaded messages only/)).not.toBeInTheDocument();
+  });
+
+  it('says nothing about older pages when the whole chat is loaded', () => {
+    render(<ChangesBar changes={[applied]} loadOlder={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Load earlier messages' })).not.toBeInTheDocument();
+  });
+
   it('uses the singular for one file', () => {
     render(<ChangesBar changes={[applied]} />);
     expect(screen.getByText('1 file changed')).toBeInTheDocument();
