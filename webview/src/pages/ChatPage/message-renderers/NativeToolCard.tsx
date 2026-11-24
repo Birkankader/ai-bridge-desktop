@@ -16,6 +16,28 @@ import { NativeImageAttachments } from './components/NativeImageAttachments';
 import { NativeOutputPane } from './components/NativeOutputPane';
 import { NativeProcessOutput } from './components/NativeProcessOutput';
 import { hasWebSearchResult, WebSearchResult } from './WebSearchResult';
+import { CheckIcon, ClipboardDocumentIcon, DocumentMagnifyingGlassIcon } from '@heroicons/react/20/solid';
+import { useCopyToClipboard } from './hooks/useCopyToClipboard';
+import { showChangesInDock } from '../changes/changesDock';
+
+const CARD_ACTION = 'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-body-sm text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
+
+/** A command as it ran, with a button that copies it, so it can be run again in a terminal. */
+function CommandBlock({ command }: { command: string }) {
+  const { t } = useTranslation('chat');
+  const { copied, copy } = useCopyToClipboard();
+  return (
+    <div className="relative">
+      <pre className="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded border border-border-subtle bg-surface-base p-2 pe-9 font-mono">
+        {command}
+      </pre>
+      <button type="button" onClick={() => void copy(command)} aria-label={t(copied ? 'native.commandCopied' : 'native.copyCommand')}
+        title={t(copied ? 'native.commandCopied' : 'native.copyCommand')} className={cn(CARD_ACTION, 'absolute end-1 top-1')}>
+        {copied ? <CheckIcon className="h-3.5 w-3.5" aria-hidden="true" /> : <ClipboardDocumentIcon className="h-3.5 w-3.5" aria-hidden="true" />}
+      </button>
+    </div>
+  );
+}
 
 const STATUS_CLASS: Record<NativeToolProjection['status'], string> = {
   running: 'bg-state-pending-bg text-state-pending-fg',
@@ -138,14 +160,18 @@ export function NativeToolCard({ tool, timestamp, sessionId }: { tool: NativeToo
             {t(`native.toolStatus.${tool.status}`)}
           </span>
         </p>
+        {/* An edit that landed is one of the conversation's changes: the Changes tab shows it with
+            the rest, where it can be reviewed and reverted. */}
+        {diff.length > 0 && path && tool.status === 'done' && (
+          <button type="button" onClick={() => showChangesInDock({ focusPath: path })} className={CARD_ACTION}>
+            <DocumentMagnifyingGlassIcon className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('native.openInChanges')}
+          </button>
+        )}
         {diff.length > 0 && (path ? <CommentableDiffCards cards={diff} filePath={path} numbered /> : <DiffCards cards={diff} numbered />)}
         {screenshots.length > 0 && <NativeImageAttachments images={screenshots} sessionId={sessionId} />}
         {searchResult && <WebSearchResult result={searchResult} />}
-        {command && (
-          <pre className="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded border border-border-subtle bg-surface-base p-2 font-mono">
-            {command}
-          </pre>
-        )}
+        {command && <CommandBlock command={command} />}
         {output ? (
           <>
             {output.stdout && <NativeOutputPane text={output.stdout} label={t('native.commandStdout')} />}

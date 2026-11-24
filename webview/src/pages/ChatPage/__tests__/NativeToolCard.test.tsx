@@ -77,6 +77,40 @@ describe('native tool card', () => {
     expect(screen.getByText('Failed')).toBeVisible();
   });
 
+  it('copies the command, and opens an edit that landed in the Changes tab', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const { unmount } = render(<NativeToolCard tool={{
+      toolCallId: 'call', name: 'run_command', status: 'error',
+      arguments: { command: 'cargo test --workspace' },
+      result: { exitCode: 1, stderr: 'test failed' },
+      isError: true,
+    }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy the command' }));
+    expect(writeText).toHaveBeenCalledWith('cargo test --workspace');
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
+    unmount();
+
+    const { resetChangesDock, changesDockRequest } = await import('../changes/changesDock');
+    resetChangesDock();
+    const edit = (status: 'done' | 'declined') => render(<NativeToolCard tool={{
+      toolCallId: `edit-${status}`, name: 'edit_file', status,
+      arguments: { path: '/repo/src/a.ts' },
+      preview: { path: '/repo/src/a.ts', before: 'one\n', after: 'two\n', createsFile: false },
+      result: status === 'done' ? { path: '/repo/src/a.ts' } : { error: 'declined' },
+      isError: status !== 'done',
+    }} />);
+    // A declined edit opens by itself, diff and all, and is no change of the conversation.
+    const declined = edit('declined');
+    expect(screen.getByRole('button', { expanded: true })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open in Changes' })).toBeNull();
+    declined.unmount();
+    edit('done');
+    fireEvent.click(screen.getByRole('button', { expanded: false }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Changes' }));
+    expect(changesDockRequest()).toMatchObject({ focusPath: '/repo/src/a.ts' });
+  });
+
   it('names the rule that allowed a command in the row\'s technical details', () => {
     render(<NativeToolCard tool={{
       toolCallId: 'call', name: 'run_command', status: 'done',
