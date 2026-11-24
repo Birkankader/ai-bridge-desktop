@@ -535,17 +535,35 @@ pub(super) async fn execute(
     })();
     let mut receipt = result?;
     let mut value = json!({"path":file.path,"writtenBytes":file.after.len(),"sha256":hash(&file.after),"checkpointMutationId":receipt.as_ref().map(|r|r.mutation_id.clone())});
+    let mut formatted = None;
     if let Some(rule) = context
         .formatter
         .as_ref()
         .filter(|rule| rule.applies_to(&file.path))
     {
         let outcome = run_formatter(context, roots, rule, &file, receipt.as_mut()).await;
-        if let Some((bytes, sha256)) = &outcome.written {
-            value["writtenBytes"] = json!(bytes);
-            value["sha256"] = json!(sha256);
-        }
         value["formatter"] = outcome.report();
+        if let Some(bytes) = outcome.written {
+            value["writtenBytes"] = json!(bytes.len());
+            value["sha256"] = json!(hash(&bytes));
+            formatted = Some(bytes);
+        }
+    }
+    // The file is written: other edits of it need not wait for the parse.
+    drop(_guard);
+    let PreparedFile {
+        path,
+        before,
+        after,
+        ..
+    } = file;
+    let after = formatted.unwrap_or(after);
+    let checked = tokio::task::spawn_blocking(move || {
+        super::syntax_check::check(&path, before.as_deref(), &after)
+    })
+    .await;
+    if let Ok(Some(syntax)) = checked {
+        value["syntax"] = syntax;
     }
     Ok(value)
 }
@@ -553,7 +571,8 @@ pub(super) async fn execute(
 struct FormatterOutcome {
     status: &'static str,
     note: Option<String>,
-    written: Option<(usize, String)>,
+    /// What the formatter left in the file, when it differs from the edit.
+    written: Option<Vec<u8>>,
 }
 impl FormatterOutcome {
     fn report(&self) -> Value {
@@ -666,7 +685,7 @@ async fn run_formatter(
     FormatterOutcome {
         status,
         note,
-        written: Some((bytes.len(), hash(&bytes))),
+        written: Some(bytes),
     }
 }
 

@@ -438,6 +438,8 @@
       "failed": "Failed",
       "applied": "Applied",
       "appliedAt": "Applied {{time}}",
+      "syntaxErrors_one": "Applied · {{count}} new syntax error",
+      "syntaxErrors_other": "Applied · {{count}} new syntax errors",
       "lines": "lines {{from}}–{{to}}",
       "todoProgress": "{{done}} / {{total}} done",
       "lineCount_one": "{{count}} line",

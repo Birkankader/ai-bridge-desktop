@@ -49,6 +49,8 @@ mod secrets_tests;
 mod simulate_tests;
 #[path = "stop_tests.rs"]
 mod stop_tests;
+#[path = "syntax_check_tests.rs"]
+mod syntax_check_tests;
 #[path = "task_plan_tests.rs"]
 mod task_plan_tests;
 #[path = "team_stage0_tests.rs"]

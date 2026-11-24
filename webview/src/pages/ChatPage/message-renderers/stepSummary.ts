@@ -353,6 +353,17 @@ function numberOf(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+/** How many syntax errors the core's check after an edit says the edit added to one file. */
+function addedSyntaxErrors(result: unknown): number {
+  const syntax = field(result, 'syntax');
+  return Math.max((numberOf(field(syntax, 'errors')) ?? 0) - (numberOf(field(syntax, 'errorsBefore')) ?? 0), 0);
+}
+
+/** An applied edit, or how many syntax errors it added when the check after it found some. */
+function editResult(count: number, clock: string | null): StepResult {
+  return count > 0 ? { kind: 'text', key: 'syntaxErrors', values: { count } } : { kind: 'applied', time: clock };
+}
+
 /** The absolute path a native call names, from its arguments or its preview. */
 export function nativeToolPath(tool: NativeToolProjection): string {
   const preview = tool.preview ?? {};
@@ -556,7 +567,7 @@ export function describeNativeToolStep(options: DescribeNativeStepOptions): Step
         sentence: sentence(name === 'write_file' ? 'write' : 'edit'),
         target: shownPath || basenameOf(path),
         stat: counts && status === 'success' ? counts : null,
-        result: status === 'success' ? { kind: 'applied', time: clock } : outcome(),
+        result: status === 'success' ? editResult(addedSyntaxErrors(tool.result), clock) : outcome(),
       });
     }
     case 'run_command': {
@@ -712,13 +723,15 @@ export function describeNativeToolStep(options: DescribeNativeStepOptions): Step
           : null;
         return one ? { added: total.added + one.added, removed: total.removed + one.removed } : total;
       }, { added: 0, removed: 0 });
+      const written = field(tool.result, 'files');
+      const patchSyntaxErrors = Array.isArray(written) ? written.reduce<number>((sum, file) => sum + addedSyntaxErrors(file), 0) : 0;
       return base({
         icon: 'pencil',
         sentence: sentence('edit'),
         // The names say it in every language; a long list ends in how many more.
         target: names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : ''),
         stat: files.length > 0 && status === 'success' ? counts : null,
-        result: status === 'success' ? { kind: 'applied', time: clock } : outcome(),
+        result: status === 'success' ? editResult(patchSyntaxErrors, clock) : outcome(),
       });
     }
     case 'ask_user': {

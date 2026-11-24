@@ -326,6 +326,8 @@
       "failed": "Başarısız",
       "applied": "Uygulandı",
       "appliedAt": "Uygulandı {{time}}",
+      "syntaxErrors_one": "Uygulandı · {{count}} yeni sözdizimi hatası",
+      "syntaxErrors_other": "Uygulandı · {{count}} yeni sözdizimi hatası",
       "lines": "satır {{from}}–{{to}}",
       "todoProgress": "{{done}} / {{total}} tamam",
       "lineCount_one": "{{count}} satır",

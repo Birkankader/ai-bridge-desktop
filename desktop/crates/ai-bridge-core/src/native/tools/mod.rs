@@ -16,6 +16,7 @@ mod project_symbols;
 mod search_files;
 mod symbol_index;
 mod symbols;
+mod syntax_check;
 #[cfg(test)]
 mod tests;
 mod web_fetch;
@@ -671,6 +672,15 @@ pub(crate) fn tool_text(content: &Value) -> String {
             rest.remove(key);
         }
         parts.push(format!("Wrote {bytes} bytes to {path}."));
+        // What the syntax check found is a sentence for the model, not a JSON field.
+        if let Some(note) = rest
+            .get("syntax")
+            .and_then(|syntax| syntax["note"].as_str())
+            .map(str::to_owned)
+        {
+            rest.remove("syntax");
+            parts.push(note);
+        }
     } else {
         return content.to_string();
     }
