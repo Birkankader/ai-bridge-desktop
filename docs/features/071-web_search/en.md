@@ -61,7 +61,7 @@ Plan mode offers the search too, after the same approval. Delegated child tasks 
 
 ## Settings
 
-Settings › Agents & models › **Web search**:
+Settings › Tools › **Web search**:
 
 - **Provider**: Serper (Google results, needs a key), Exa (works without a key on its shared free
   tier), Tavily (also keyless on its free tier), SearXNG (your own instance) or Off. Off removes the
@@ -88,7 +88,7 @@ know, means Off with a notice, and is not rewritten until you choose.
 
 ## Errors you may see
 
-- **Serper needs an API key in Settings › Agents & models › Web search.** Serper was chosen without
+- **Serper needs an API key in Settings › Tools › Web search.** Serper was chosen without
   a key and no other provider could take the query.
 - **X is rate limited (HTTP 429).**, **X refused the request (HTTP 401); check its key.**, **X has no
   credits left (HTTP 402).**, **X failed (HTTP n).** The service is named.

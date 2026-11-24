@@ -217,6 +217,8 @@
     "presetCustom": "Özel",
     "presetKeyNote": "Bu profilin API anahtarı korunur. Başka bir sağlayıcıya aitse değiştirin.",
     "capabilitiesTitle": "Model yetenekleri",
+    "helperModelsTitle": "Yardımcı modeller",
+    "helperModelsDescription": "Etkin profilin ana modelin yanında küçük işler, kod arama ve konuşma için kullandığı modeller.",
     "executionTitle": "Yürütme",
     "endpoint": "Uç nokta URL’si",
     "endpointDescription": "Tüm projeler için tam OpenAI Chat Completions URL’si.",
@@ -362,9 +364,11 @@
   },
   "nav": {
     "model": "Ajanlar ve modeller",
+    "tools": "Araçlar",
     "chat": "Sohbet",
     "permissions": "İzinler",
     "commands": "Komutlar ve beceriler",
+    "memory": "Hafıza",
     "plugins": "Eklentiler ve kancalar",
     "mcp": "MCP sunucuları",
     "shortcuts": "Klavye kısayolları",
@@ -372,7 +376,12 @@
     "editor": "Düzenleyici ve diff",
     "integrations": "Entegrasyonlar",
     "usage": "Kullanım",
+    "system": "Cihazlar ve sistem",
     "about": "Hakkında ve tanılama"
+  },
+  "navSection": {
+    "agent": "Ajan",
+    "app": "Uygulama"
   },
   "groups": {
     "permissions": "İzinler",
@@ -843,7 +852,7 @@
     },
     "pair": {
       "title": "Bu cihazı eşleştir",
-      "description": "Bilgisayarda Ayarlar'ı, ardından Başka bir cihazdan erişim'i açın ve bir eşleştirme kodu oluşturun.",
+      "description": "Bilgisayarda Ayarlar › Cihazlar ve sistem › Başka bir cihazdan erişim'i açın ve bir eşleştirme kodu oluşturun.",
       "code": "Eşleştirme kodu",
       "submit": "Eşleştir",
       "wait": "{{seconds}} sn sonra yeniden deneyin",

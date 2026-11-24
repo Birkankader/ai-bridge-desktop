@@ -16,6 +16,9 @@ import {
   KeyIcon,
   ChartBarIcon,
   LinkIcon,
+  WrenchScrewdriverIcon,
+  LightBulbIcon,
+  ComputerDesktopIcon,
 } from '@heroicons/react/24/outline';
 import type { ComponentType, SVGProps } from 'react';
 // Imported from the parameter module rather than WorkingDirContext: that
@@ -45,6 +48,9 @@ export enum IconName {
   KEY = 'KeyIcon',
   CHART_BAR = 'ChartBarIcon',
   LINK = 'LinkIcon',
+  WRENCH = 'WrenchScrewdriverIcon',
+  LIGHT_BULB = 'LightBulbIcon',
+  COMPUTER_DESKTOP = 'ComputerDesktopIcon',
 }
 
 /**
@@ -84,9 +90,11 @@ export enum Route {
   SETTINGS_GENERAL = 'settings/general',
   // One route per settings category, in the order of the settings catalog.
   SETTINGS_MODEL = 'settings/model',
+  SETTINGS_TOOLS = 'settings/tools',
   SETTINGS_CHAT = 'settings/chat',
   SETTINGS_PERMISSIONS = 'settings/permissions',
   SETTINGS_COMMANDS = 'settings/commands',
+  SETTINGS_MEMORY = 'settings/memory',
   SETTINGS_PLUGINS = 'settings/plugins',
   SETTINGS_MCP = 'settings/mcp',
   SETTINGS_SHORTCUTS = 'settings/shortcuts',
@@ -94,6 +102,7 @@ export enum Route {
   SETTINGS_EDITOR = 'settings/editor',
   SETTINGS_INTEGRATIONS = 'settings/integrations',
   SETTINGS_USAGE = 'settings/usage',
+  SETTINGS_SYSTEM = 'settings/system',
   SETTINGS_ABOUT = 'settings/about',
   // Retired category routes. A window restored from desktop-state.json can
   // still name one, so they stay resolvable and redirect (see
@@ -297,6 +306,21 @@ export const ROUTE_META: Record<Route, RouteMeta> = {
     label: 'Advanced',
     icon: IconName.ADJUSTMENTS,
   },
+  [Route.SETTINGS_TOOLS]: {
+    path: '/settings/tools',
+    label: 'Tools',
+    icon: IconName.WRENCH,
+  },
+  [Route.SETTINGS_MEMORY]: {
+    path: '/settings/memory',
+    label: 'Memory',
+    icon: IconName.LIGHT_BULB,
+  },
+  [Route.SETTINGS_SYSTEM]: {
+    path: '/settings/system',
+    label: 'Devices & system',
+    icon: IconName.COMPUTER_DESKTOP,
+  },
   [Route.SETTINGS_ABOUT]: {
     path: '/settings/about',
     label: 'About',
@@ -325,6 +349,9 @@ export const ICON_COMPONENTS: Record<IconName, ComponentType<SVGProps<SVGSVGElem
   [IconName.KEY]: KeyIcon,
   [IconName.CHART_BAR]: ChartBarIcon,
   [IconName.LINK]: LinkIcon,
+  [IconName.WRENCH]: WrenchScrewdriverIcon,
+  [IconName.LIGHT_BULB]: LightBulbIcon,
+  [IconName.COMPUTER_DESKTOP]: ComputerDesktopIcon,
 };
 
 /**

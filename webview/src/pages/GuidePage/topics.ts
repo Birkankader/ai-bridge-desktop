@@ -69,7 +69,7 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
   { id: 'panels', section: 'daily', icon: RectangleGroupIcon },
   { id: 'palette', section: 'daily', icon: MagnifyingGlassIcon, action: { kind: 'palette' } },
   { id: 'skills', section: 'daily', icon: CommandLineIcon, action: { kind: 'teams', tab: 'skills' } },
-  { id: 'memory', section: 'daily', icon: LightBulbIcon, action: { kind: 'settings', route: Route.SETTINGS_COMMANDS } },
+  { id: 'memory', section: 'daily', icon: LightBulbIcon, action: { kind: 'settings', route: Route.SETTINGS_MEMORY } },
   { id: 'longChats', section: 'daily', icon: ChatBubbleLeftRightIcon },
 
   { id: 'agents', section: 'more', icon: SparklesIcon, action: { kind: 'teams', tab: 'agents' } },
@@ -77,10 +77,10 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
   { id: 'goal', section: 'more', icon: FlagIcon },
   { id: 'scheduled', section: 'more', icon: ClockIcon, action: { kind: 'scheduled' } },
   { id: 'board', section: 'more', icon: ViewColumnsIcon, action: { kind: 'board' } },
-  { id: 'web', section: 'more', icon: GlobeAltIcon, action: { kind: 'settings', route: Route.SETTINGS_MODEL } },
+  { id: 'web', section: 'more', icon: GlobeAltIcon, action: { kind: 'settings', route: Route.SETTINGS_TOOLS } },
   { id: 'mcp', section: 'more', icon: PuzzlePieceIcon, action: { kind: 'settings', route: Route.SETTINGS_MCP } },
   { id: 'hooks', section: 'more', icon: BoltIcon, action: { kind: 'settings', route: Route.SETTINGS_PLUGINS } },
-  { id: 'otherDevice', section: 'more', icon: DevicePhoneMobileIcon, action: { kind: 'settings', route: Route.SETTINGS_ABOUT } },
+  { id: 'otherDevice', section: 'more', icon: DevicePhoneMobileIcon, action: { kind: 'settings', route: Route.SETTINGS_SYSTEM } },
   { id: 'dictation', section: 'more', icon: MicrophoneIcon, action: { kind: 'settings', route: Route.SETTINGS_MODEL } },
   { id: 'updates', section: 'more', icon: ArrowPathIcon, action: { kind: 'settings', route: Route.SETTINGS_ABOUT } },
 ];

@@ -25,9 +25,17 @@ const SHARED_BUILDING_BLOCKS = new Set(['SettingRow', 'MessageColorRow', 'PathSe
 describe('settings catalog', () => {
   it('has the categories in order, each on its own route', () => {
     expect(SETTINGS_CATEGORIES.map((c) => c.id)).toEqual([
-      'model', 'chat', 'permissions', 'commands', 'plugins', 'mcp', 'shortcuts',
-      'appearance', 'editor', 'integrations', 'usage', 'about',
+      'model', 'tools', 'chat', 'permissions', 'commands', 'memory', 'plugins', 'mcp',
+      'shortcuts', 'appearance', 'editor', 'integrations', 'usage', 'system', 'about',
     ]);
+    // Two headings in the navigation: what the agent does first, then the app.
+    expect(SETTINGS_CATEGORIES.filter((c) => c.section === 'agent').map((c) => c.id)).toEqual([
+      'model', 'tools', 'chat', 'permissions', 'commands', 'memory', 'plugins', 'mcp',
+    ]);
+    expect(SETTINGS_CATEGORIES.findIndex((c) => c.section === 'app'))
+      .toBe(SETTINGS_CATEGORIES.filter((c) => c.section === 'agent').length);
+    expect(en('navSection.agent')).toBe('Agent');
+    expect(en('navSection.app')).toBe('App');
     const routes = SETTINGS_CATEGORIES.map((c) => c.route);
     expect(new Set(routes).size).toBe(routes.length);
     for (const category of SETTINGS_CATEGORIES) {
@@ -97,7 +105,6 @@ describe('settings catalog', () => {
       'native-context-window', 'native-compact-at', 'native-image-input', 'native-reasoning-effort',
       'native-command-env', 'native-system-prompt', 'native-child-concurrency',
       'native-headers', 'native-extra-body', 'native-prompt-cache-key',
-      'native-formatter', 'web-search',
     ]);
     expect(ofAgent('claude')).toEqual([
       'claude-status',
@@ -124,10 +131,35 @@ describe('settings catalog', () => {
       .filter((entry) => entry.kind === 'row' && entry.group === 'native.connectionTitle');
     expect(connection.map((entry) => entry.id)).toEqual([
       'native-preset', 'native-protocol', 'native-endpoint', 'native-api-key', 'native-sign-in', 'native-model', 'native-test',
-      'native-side-model', 'native-summary-model', 'native-embedding-model', 'native-transcription-model',
     ]);
     expect(connection.filter((entry) => entry.groupTitle)).toHaveLength(1);
     expect(connection.filter((entry) => entry.groupTitle)[0].groupTitle).toBe(NativeConnectionTitle);
+  });
+
+  it('keeps the models beside the main one in a box of their own, right under the connection', () => {
+    const rows = entriesOf('model').filter((entry) => entry.kind === 'row');
+    const helpers = rows.filter((entry) => entry.group === 'native.helperModelsTitle');
+    expect(ids(helpers)).toEqual([
+      'native-side-model', 'native-summary-model', 'native-embedding-model', 'native-transcription-model',
+    ]);
+    // One box: consecutive rows, described once, straight after the connection's last row.
+    const first = rows.indexOf(helpers[0]);
+    expect(rows.slice(first, first + helpers.length)).toEqual(helpers);
+    expect(rows[first - 1].id).toBe('native-test');
+    expect(helpers.filter((entry) => entry.groupDescription)).toHaveLength(1);
+    expect(en('native.helperModelsTitle')).toBe('Helper models');
+  });
+
+  it('gives the tools, the memory and this computer a page each', () => {
+    expect(ids(entriesOf('tools'))).toEqual(['web-search', 'native-formatter']);
+    expect(ids(entriesOf('memory'))).toEqual(['memory']);
+    expect(ids(entriesOf('system'))).toEqual(['keep-awake', 'remote-access', 'aib-command']);
+    // One box of rows each, so none takes a group of its own.
+    expect(entriesOf('system').filter((entry) => entry.group)).toEqual([]);
+    expect(ids(entriesOf('about'))).toEqual([
+      'update-version', 'check-updates-on-start', 'update-channel', 'check-for-updates',
+      'dev-tools', 'retained-tasks', 'environment', 'about-app', 'privacy',
+    ]);
   });
 
   it('splits what was Behaviour & permissions into pages of one subject each', () => {
@@ -141,7 +173,7 @@ describe('settings catalog', () => {
       'computer-use', 'browser-bridge', 'computer-use-full-control', 'web-tools',
       'tool-approvals', 'permission-rules',
     ]);
-    expect(ids(entriesOf('commands'))).toEqual(['commands', 'skills', 'agents', 'teams', 'memory']);
+    expect(ids(entriesOf('commands'))).toEqual(['commands', 'skills', 'agents', 'teams']);
     expect(ids(entriesOf('plugins'))).toEqual(['plugins', 'hooks']);
     expect(ids(entriesOf('shortcuts'))).toEqual(['shortcuts']);
     // A panel brings its own box, so only the rows take a group.
@@ -205,6 +237,12 @@ describe('findSettings', () => {
     expect(pageOf('cli-version').id).toBe('model');
     expect(pageOf('low-resource').id).toBe('appearance');
     expect(pageOf('harness').id).toBe('model');
+    expect(pageOf('web-search').id).toBe('tools');
+    expect(pageOf('native-formatter').id).toBe('tools');
+    expect(pageOf('memory').id).toBe('memory');
+    expect(pageOf('remote-access').id).toBe('system');
+    expect(pageOf('keep-awake').id).toBe('system');
+    expect(pageOf('aib-command').id).toBe('system');
   });
 
   it('puts the setting named after the query first', () => {

@@ -82,8 +82,8 @@
     "memory": {
       "title": "Bir kez söyle, hatırlasın",
       "body": "Yerleşik ajan, her sohbet için kısa notlar (yanıtları nasıl sevdiğin, ekibinin neye ne dediği) ve her proje klasörü için kurallar tutar. Bir komut başarısız olup sonra düzeltildiğinde kendiliğinden de not alır.",
-      "how": "Sohbette \"şunu hatırla: …\" de; her sohbet için geçerli olacak bir not önce mutlaka bir kartla sana sorulur. Hatırladıklarını okumak, eklemek ya da silmek için Ayarlar › Komutlar ve beceriler › Hafıza'yı aç.",
-      "try": "Komutlar ve beceriler'i aç"
+      "how": "Sohbette \"şunu hatırla: …\" de; her sohbet için geçerli olacak bir not önce mutlaka bir kartla sana sorulur. Hatırladıklarını okumak, eklemek ya da silmek için Ayarlar › Hafıza'yı aç.",
+      "try": "Hafıza'yı aç"
     },
     "longChats": {
       "title": "Uzun bir sohbeti sürdür",
@@ -105,7 +105,7 @@
     "goal": {
       "title": "Bir şey doğru olana kadar çalışsın",
       "body": "Yerleşik ajana görev yerine bir koşul ver, örneğin \"bütün testler geçiyor\"; ayrı bir denetim koşulun sağlandığını söyleyene kadar tur atmaya devam eder. Tur sınırı yoktur ve hedef yeniden başlatmadan sonra geri gelir.",
-      "how": "/goal yazıp ardından koşulu yaz. Mesaj kutusunun üstündeki satır o ana kadarki turları gösterir; Duraklat, Sürdür ve Kaldır oradadır. Uzun bir çalışma için Ayarlar › Hakkında ve tanılama'daki Bilgisayarı uyanık tut ayarına bak."
+      "how": "/goal yazıp ardından koşulu yaz. Mesaj kutusunun üstündeki satır o ana kadarki turları gösterir; Duraklat, Sürdür ve Kaldır oradadır. Uzun bir çalışma için Ayarlar › Cihazlar ve sistem'deki Bilgisayarı uyanık tut ayarına bak."
     },
     "scheduled": {
       "title": "Bir işi her sabah yaptır",
@@ -122,8 +122,8 @@
     "web": {
       "title": "Web'de araştırsın",
       "body": "Yerleşik ajan web'de arama yapıp sayfaları okuyabilir ve yanıtında neyi kullandığını kaynak gösterir. Başka bir hizmet seçene ya da kapatana kadar arama Exa'yı kullanır.",
-      "how": "Güncel bilgi gerektiren bir soru sor. Arama hizmeti, sayfa okuyucu ve anahtarları Ayarlar › Ajanlar ve modeller › Web araması'ndadır.",
-      "try": "Ajanlar ve modeller'i aç"
+      "how": "Güncel bilgi gerektiren bir soru sor. Arama hizmeti, sayfa okuyucu ve anahtarları Ayarlar › Araçlar › Web araması'ndadır.",
+      "try": "Araçlar'ı aç"
     },
     "mcp": {
       "title": "MCP sunucularıyla ajana daha çok araç ver",
@@ -140,8 +140,8 @@
     "otherDevice": {
       "title": "Telefonundan devam et",
       "body": "Telefonundaki ya da başka bir bilgisayardaki tarayıcı aynı uygulamayı gösterebilir ve ajanın onay kartlarını yanıtlayabilir; iş bu bilgisayarda çalışmaya devam eder. Sen açana kadar kapalıdır ve bağlantı şifreli değildir, bu yüzden Tailscale gibi özel bir ağ üzerinden kullan.",
-      "how": "Ayarlar › Hakkında ve tanılama'da Başka bir cihazdan erişim'in yanındaki Yönet'e bas. Diğer cihazları dinle'yi aç, sonra Eşleştirme kodu oluştur'a bas ve gösterilen adresi diğer cihazda aç.",
-      "try": "Hakkında ve tanılama'yı aç"
+      "how": "Ayarlar › Cihazlar ve sistem'de Başka bir cihazdan erişim'in yanındaki Yönet'e bas. Diğer cihazları dinle'yi aç, sonra Eşleştirme kodu oluştur'a bas ve gösterilen adresi diğer cihazda aç.",
+      "try": "Cihazlar ve sistem'i aç"
     },
     "dictation": {
       "title": "Her programa sesle yaz",

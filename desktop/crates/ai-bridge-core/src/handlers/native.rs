@@ -1058,7 +1058,7 @@ pub(super) async fn test_web_search(ctx: Ctx, request: Envelope) -> HandlerResul
             .native
             .web_search
             .search()
-            .ok_or("Web search is off in Settings › Agents & models › Web search")?;
+            .ok_or("Web search is off in Settings › Tools › Web search")?;
         let mut outcome = crate::native::tools::web_search::test(&config).await?;
         outcome["status"] = json!("ok");
         Ok(outcome)

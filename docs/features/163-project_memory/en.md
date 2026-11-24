@@ -63,7 +63,7 @@ its own path instead, because no card is asked for a note (see Saving and approv
 The chat shows a line when a note is saved, with **Undo**. The same error seen again in a later chat
 does not make a second note: the first one is marked as seen again.
 
-Two switches in **Settings › Commands & skills › Memory** turn this off: **Save notes automatically**,
+Two switches in **Settings › Memory** turn this off: **Save notes automatically**,
 and **Let the side model word them**.
 
 ## When a note is delivered
@@ -134,7 +134,7 @@ A delegated task reads the rules, is reminded of a note when its own command fai
 for memory; no note is learned from what a delegated task ran. A console run (`aib`) reads and writes
 no memory, as before.
 
-## Settings › Commands & skills › Memory
+## Settings › Memory
 
 - The list **for every chat**, as before.
 - **Save notes automatically**, **Let the side model word them**, and the size of what a chat carries

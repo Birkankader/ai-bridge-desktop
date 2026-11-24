@@ -10,7 +10,7 @@ This page is about the list **for every chat**. Each project folder also has a m
 
 ## Turning it off
 
-**Settings › Commands & skills › Memory.** The switch at the top of the box is **Use memory**, and it
+**Settings › Memory.** The switch at the top of the box is **Use memory**, and it
 is on in a new install: a missing `native-memory.json`, or one that does not say, means on. Until
 2026-11-12 memory was off until turned on; a file in which you switched it off stays off. While
 it is off nothing is added to a chat that starts afterwards and the agent has no tool to save

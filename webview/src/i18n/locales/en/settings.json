@@ -217,6 +217,8 @@
     "presetCustom": "Custom",
     "presetKeyNote": "This profile's API key stays. Replace it if it belongs to another provider.",
     "capabilitiesTitle": "Model capabilities",
+    "helperModelsTitle": "Helper models",
+    "helperModelsDescription": "Models the active profile uses beside its main one, for small jobs, code search and speech.",
     "executionTitle": "Execution",
     "endpoint": "Endpoint URL",
     "endpointDescription": "Exact OpenAI Chat Completions URL, for all projects.",
@@ -362,9 +364,11 @@
   },
   "nav": {
     "model": "Agents & models",
+    "tools": "Tools",
     "chat": "Chat",
     "permissions": "Permissions",
     "commands": "Commands & skills",
+    "memory": "Memory",
     "plugins": "Plugins & hooks",
     "mcp": "MCP servers",
     "shortcuts": "Keyboard shortcuts",
@@ -372,7 +376,12 @@
     "editor": "Editor & diff",
     "integrations": "Integrations",
     "usage": "Usage",
+    "system": "Devices & system",
     "about": "About & diagnostics"
+  },
+  "navSection": {
+    "agent": "Agent",
+    "app": "App"
   },
   "groups": {
     "permissions": "Permissions",
@@ -843,7 +852,7 @@
     },
     "pair": {
       "title": "Pair this device",
-      "description": "On the computer, open Settings, then Access from another device, and create a pairing code.",
+      "description": "On the computer, open Settings › Devices & system › Access from another device and create a pairing code.",
       "code": "Pairing code",
       "submit": "Pair",
       "wait": "Try again in {{seconds}} s",

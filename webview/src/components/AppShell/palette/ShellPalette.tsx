@@ -98,9 +98,11 @@ function usePaletteItems(): PaletteItem[] {
       // The settings pages in the order of the settings catalog. Listed here rather than read
       // from it: the catalog brings every settings row with it, and Settings loads on demand.
       ['model', Route.SETTINGS_MODEL, 'nav.model'],
+      ['tools', Route.SETTINGS_TOOLS, 'nav.tools'],
       ['chat', Route.SETTINGS_CHAT, 'nav.chat'],
       ['permissions', Route.SETTINGS_PERMISSIONS, 'nav.permissions'],
       ['commands', Route.SETTINGS_COMMANDS, 'nav.commands'],
+      ['memory', Route.SETTINGS_MEMORY, 'nav.memory'],
       ['plugins', Route.SETTINGS_PLUGINS, 'nav.plugins'],
       ['mcp', Route.SETTINGS_MCP, 'nav.mcp'],
       ['shortcuts', Route.SETTINGS_SHORTCUTS, 'nav.shortcuts'],
@@ -108,6 +110,7 @@ function usePaletteItems(): PaletteItem[] {
       ['editor', Route.SETTINGS_EDITOR, 'nav.editor'],
       ['integrations', Route.SETTINGS_INTEGRATIONS, 'nav.integrations'],
       ['usage', Route.SETTINGS_USAGE, 'nav.usage'],
+      ['system', Route.SETTINGS_SYSTEM, 'nav.system'],
       ['about', Route.SETTINGS_ABOUT, 'nav.about'],
     ] as const) {
       list.push({ id: `settings-${id}`, group: settings, label: t(`settings:${key}`), run: () => openSettingsAt(page) });

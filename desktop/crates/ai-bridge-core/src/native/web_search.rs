@@ -259,10 +259,10 @@ impl Search {
     pub fn unusable(&self, provider: Provider) -> Option<String> {
         match provider {
             Provider::Serper if self.key(Service::Serper).is_none() => {
-                Some("Serper needs an API key in Settings › Agents & models › Web search.".into())
+                Some("Serper needs an API key in Settings › Tools › Web search.".into())
             }
             Provider::Searxng if self.searxng_url.is_none() => {
-                Some("SearXNG needs its address in Settings › Agents & models › Web search.".into())
+                Some("SearXNG needs its address in Settings › Tools › Web search.".into())
             }
             _ => None,
         }

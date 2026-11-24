@@ -14,7 +14,7 @@ vi.mock('../CategoryPage', () => ({ CategoryPage: () => <div data-testid="settin
 vi.mock('../ScopeTabs', () => ({ ScopeTabs: () => null }));
 vi.mock('@/components/AppUpdate/UpdateBanner', () => ({ UpdateBanner: () => null }));
 
-const category: SettingsCategory = { id: 'model', route: Route.SETTINGS_MODEL, label: 'nav.model', scoped: true };
+const category: SettingsCategory = { id: 'model', route: Route.SETTINGS_MODEL, label: 'nav.model', section: 'agent', scoped: true };
 
 describe('SettingsHeader', () => {
   it('puts the rail toggle at the inline start, before the title, while the rail is away', () => {

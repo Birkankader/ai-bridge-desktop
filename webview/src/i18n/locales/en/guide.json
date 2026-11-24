@@ -82,8 +82,8 @@
     "memory": {
       "title": "Say it once, and have it remembered",
       "body": "The built-in agent keeps short notes for every chat (how you like your answers, what your team calls things) and rules for each project folder. It also learns a note by itself when a command fails and is then fixed.",
-      "how": "Say \"remember that …\" in a chat; a note meant for every chat always asks you first on a card. To read, add or delete what it remembers, open Settings › Commands & skills › Memory.",
-      "try": "Open Commands & skills"
+      "how": "Say \"remember that …\" in a chat; a note meant for every chat always asks you first on a card. To read, add or delete what it remembers, open Settings › Memory.",
+      "try": "Open Memory"
     },
     "longChats": {
       "title": "Keep a long chat going",
@@ -105,7 +105,7 @@
     "goal": {
       "title": "Let it work until something is true",
       "body": "Give the built-in agent a condition instead of a task, such as \"all tests pass\", and it keeps taking turns until a separate check says the condition holds. There is no limit on turns, and a goal comes back after a restart.",
-      "how": "Type /goal followed by the condition. A line above the message box shows the turns so far, with Pause, Resume and Clear. For a long run, see Keep the computer awake in Settings › About & diagnostics."
+      "how": "Type /goal followed by the condition. A line above the message box shows the turns so far, with Pause, Resume and Clear. For a long run, see Keep the computer awake in Settings › Devices & system."
     },
     "scheduled": {
       "title": "Have something done every morning",
@@ -122,8 +122,8 @@
     "web": {
       "title": "Let it look things up on the web",
       "body": "The built-in agent can search the web and read pages, and its reply cites what it used. Search uses Exa until you choose another service or turn it off.",
-      "how": "Ask a question that needs current information. The search service, the page reader and their keys are in Settings › Agents & models › Web search.",
-      "try": "Open Agents & models"
+      "how": "Ask a question that needs current information. The search service, the page reader and their keys are in Settings › Tools › Web search.",
+      "try": "Open Tools"
     },
     "mcp": {
       "title": "Give the agent more tools with MCP servers",
@@ -140,8 +140,8 @@
     "otherDevice": {
       "title": "Carry on from your phone",
       "body": "A browser on your phone or another computer can show the same app and answer the agent's approval cards, while the work runs on this computer. It is off until you turn it on, and the connection is not encrypted, so use it over a private network such as Tailscale.",
-      "how": "In Settings › About & diagnostics, press Manage beside Access from another device. Turn on Listen for other devices, then Create pairing code, and open the address it shows on the other device.",
-      "try": "Open About & diagnostics"
+      "how": "In Settings › Devices & system, press Manage beside Access from another device. Turn on Listen for other devices, then Create pairing code, and open the address it shows on the other device.",
+      "try": "Open Devices & system"
     },
     "dictation": {
       "title": "Dictate into any program",

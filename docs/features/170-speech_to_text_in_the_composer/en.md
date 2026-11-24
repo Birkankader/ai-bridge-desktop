@@ -13,7 +13,7 @@ gateway and needs no Claude login.
 
 ## Turning it on
 
-Settings › Agents & models › AI Bridge › **Speech-to-text model**. Type the model's exact ID or pick it from the
+Settings › Agents & models › AI Bridge › Helper models › **Speech-to-text model**. Type the model's exact ID or pick it from the
 provider's list with Refresh, for example `whisper-large-v3`. Like the embedding model, the field belongs to the
 provider profile: the request goes to the same server as the chat's own requests (`…/v1/audio/transcriptions` beside
 `…/v1/chat/completions`, the model named in the form and again as `?model=` in the address, which

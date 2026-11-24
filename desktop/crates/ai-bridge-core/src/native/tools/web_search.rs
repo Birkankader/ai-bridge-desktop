@@ -31,7 +31,7 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 pub(super) const NO_RESULTS: &str = "No search results found. Try a different query.";
-const OFF: &str = "Web search is off in Settings › Agents & models › Web search.";
+const OFF: &str = "Web search is off in Settings › Tools › Web search.";
 const MAX_QUERY: usize = 400;
 /// At most this many web results and news results reach the model.
 const MAX_RESULTS: usize = 8;

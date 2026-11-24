@@ -107,14 +107,19 @@ import { PrivacySection } from './About/PrivacySection';
  */
 
 export type CategoryId =
-  | 'model' | 'chat' | 'permissions' | 'commands' | 'plugins' | 'mcp' | 'shortcuts'
-  | 'appearance' | 'editor' | 'integrations' | 'usage' | 'about';
+  | 'model' | 'tools' | 'chat' | 'permissions' | 'commands' | 'memory' | 'plugins' | 'mcp'
+  | 'shortcuts' | 'appearance' | 'editor' | 'integrations' | 'usage' | 'system' | 'about';
+
+/** The heading a page sits under in the settings navigation: what the agent does, or the app. */
+export type CategorySection = 'agent' | 'app';
 
 export interface SettingsCategory {
   id: CategoryId;
   route: Route;
   /** Its name, `nav.<id>` in the settings namespace. */
   label: string;
+  /** The navigation's heading it is listed under, `navSection.<id>`. */
+  section: CategorySection;
   /**
    * The page holds at least one row that saves per project, so it shows the
    * All projects / This project tabs. catalog.test.ts keeps this equal to
@@ -163,18 +168,21 @@ export interface SettingEntry {
 }
 
 export const SETTINGS_CATEGORIES: SettingsCategory[] = [
-  { id: 'model', route: Route.SETTINGS_MODEL, label: 'nav.model', scoped: true },
-  { id: 'chat', route: Route.SETTINGS_CHAT, label: 'nav.chat', scoped: true },
-  { id: 'permissions', route: Route.SETTINGS_PERMISSIONS, label: 'nav.permissions', scoped: true },
-  { id: 'commands', route: Route.SETTINGS_COMMANDS, label: 'nav.commands', scoped: false },
-  { id: 'plugins', route: Route.SETTINGS_PLUGINS, label: 'nav.plugins', scoped: false },
-  { id: 'mcp', route: Route.SETTINGS_MCP, label: 'nav.mcp', scoped: false },
-  { id: 'shortcuts', route: Route.SETTINGS_SHORTCUTS, label: 'nav.shortcuts', scoped: false },
-  { id: 'appearance', route: Route.SETTINGS_APPEARANCE, label: 'nav.appearance', scoped: true },
-  { id: 'editor', route: Route.SETTINGS_EDITOR, label: 'nav.editor', scoped: true },
-  { id: 'integrations', route: Route.SETTINGS_INTEGRATIONS, label: 'nav.integrations', scoped: false },
-  { id: 'usage', route: Route.SETTINGS_USAGE, label: 'nav.usage', scoped: false },
-  { id: 'about', route: Route.SETTINGS_ABOUT, label: 'nav.about', scoped: false },
+  { id: 'model', route: Route.SETTINGS_MODEL, label: 'nav.model', section: 'agent', scoped: true },
+  { id: 'tools', route: Route.SETTINGS_TOOLS, label: 'nav.tools', section: 'agent', scoped: false },
+  { id: 'chat', route: Route.SETTINGS_CHAT, label: 'nav.chat', section: 'agent', scoped: true },
+  { id: 'permissions', route: Route.SETTINGS_PERMISSIONS, label: 'nav.permissions', section: 'agent', scoped: true },
+  { id: 'commands', route: Route.SETTINGS_COMMANDS, label: 'nav.commands', section: 'agent', scoped: false },
+  { id: 'memory', route: Route.SETTINGS_MEMORY, label: 'nav.memory', section: 'agent', scoped: false },
+  { id: 'plugins', route: Route.SETTINGS_PLUGINS, label: 'nav.plugins', section: 'agent', scoped: false },
+  { id: 'mcp', route: Route.SETTINGS_MCP, label: 'nav.mcp', section: 'agent', scoped: false },
+  { id: 'shortcuts', route: Route.SETTINGS_SHORTCUTS, label: 'nav.shortcuts', section: 'app', scoped: false },
+  { id: 'appearance', route: Route.SETTINGS_APPEARANCE, label: 'nav.appearance', section: 'app', scoped: true },
+  { id: 'editor', route: Route.SETTINGS_EDITOR, label: 'nav.editor', section: 'app', scoped: true },
+  { id: 'integrations', route: Route.SETTINGS_INTEGRATIONS, label: 'nav.integrations', section: 'app', scoped: false },
+  { id: 'usage', route: Route.SETTINGS_USAGE, label: 'nav.usage', section: 'app', scoped: false },
+  { id: 'system', route: Route.SETTINGS_SYSTEM, label: 'nav.system', section: 'app', scoped: false },
+  { id: 'about', route: Route.SETTINGS_ABOUT, label: 'nav.about', section: 'app', scoped: false },
 ];
 
 export const SETTINGS_ENTRIES: SettingEntry[] = [
@@ -208,16 +216,16 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     group: 'native.connectionTitle', label: 'native.test', description: 'native.testDescription',
     keywords: 'native test bağlantı connection doğrula verify global' },
   { id: 'native-side-model', category: 'model', agent: 'native', kind: 'row', component: NativeSideModelRow,
-    group: 'native.connectionTitle', label: 'native.sideModel', description: 'native.sideModelDescription',
+    group: 'native.helperModelsTitle', groupDescription: 'native.helperModelsDescription', label: 'native.sideModel', description: 'native.sideModelDescription',
     keywords: 'native side model yan model ucuz cheap title başlık commit message mesaj sideModel' },
   { id: 'native-summary-model', category: 'model', agent: 'native', kind: 'row', component: NativeSummaryModelRow,
-    group: 'native.connectionTitle', label: 'native.summariesUseSideModel', description: 'native.summariesUseSideModelDescription',
+    group: 'native.helperModelsTitle', label: 'native.summariesUseSideModel', description: 'native.summariesUseSideModelDescription',
     keywords: 'native side model yan model summary özet compaction sıkıştırma cheap ucuz summariesUseSideModel' },
   { id: 'native-embedding-model', category: 'model', agent: 'native', kind: 'row', component: NativeEmbeddingModelRow,
-    group: 'native.connectionTitle', label: 'native.embeddingModel', description: 'native.embeddingModelDescription',
+    group: 'native.helperModelsTitle', label: 'native.embeddingModel', description: 'native.embeddingModelDescription',
     keywords: 'native embedding vektör vector semantic anlamsal search_code code index dizin embeddingModel' },
   { id: 'native-transcription-model', category: 'model', agent: 'native', kind: 'row', component: NativeTranscriptionModelRow,
-    group: 'native.connectionTitle', label: 'native.transcriptionModel', description: 'native.transcriptionModelDescription',
+    group: 'native.helperModelsTitle', label: 'native.transcriptionModel', description: 'native.transcriptionModelDescription',
     keywords: 'native speech to text konuşma ses sesle yazma dikte dictation voice microphone mikrofon whisper transcription transkripsiyon transcriptionModel' },
   { id: 'native-context-window', category: 'model', agent: 'native', kind: 'row', component: NativeContextWindowRow,
     group: 'native.capabilitiesTitle', label: 'native.contextWindow', description: 'native.contextWindowDescription',
@@ -249,12 +257,13 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'native-prompt-cache-key', category: 'model', agent: 'native', kind: 'row', component: NativePromptCacheKeyRow,
     group: 'native.advancedTitle', label: 'native.promptCacheKey', description: 'native.promptCacheKeyDescription',
     keywords: 'native prompt_cache_key promptCacheKey önbellek cache anahtar key session oturum x-session-affinity başlık gelişmiş advanced' },
-  { id: 'native-formatter', category: 'model', agent: 'native', kind: 'panel', component: FormatterPanel,
-    label: 'formatter.title', description: 'formatter.description',
-    keywords: 'formatter biçimlendirici format biçimlendir prettier rustfmt gofmt black edit_file write_file düzenleme ~/.ai-bridge/native-formatter.json' },
-  { id: 'web-search', category: 'model', agent: 'native', kind: 'panel', component: WebSearchPanel,
+  // Tools: what the built-in agent's own tools reach and run, beside the model it talks to.
+  { id: 'web-search', category: 'tools', kind: 'panel', component: WebSearchPanel,
     label: 'webSearch.title', description: 'webSearch.description',
     keywords: 'web search arama internet serper google exa tavily searxng firecrawl jina cohere provider sağlayıcı fallback yedek scrape sayfa okuma page reading rerank ranking sıralama citation alıntı kaynak key anahtar api ~/.ai-bridge/native-web-search.json web_search' },
+  { id: 'native-formatter', category: 'tools', kind: 'panel', component: FormatterPanel,
+    label: 'formatter.title', description: 'formatter.description',
+    keywords: 'formatter biçimlendirici format biçimlendir prettier rustfmt gofmt black edit_file write_file düzenleme ~/.ai-bridge/native-formatter.json' },
   { id: 'claude-status', category: 'model', agent: 'claude', kind: 'panel', component: ClaudeStatusPanel,
     label: 'harnesses.title', description: 'harnesses.description',
     keywords: 'agent ajan harness claude code kurulu installed durum status' },
@@ -364,7 +373,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'teams', category: 'commands', kind: 'row', component: TeamsRow,
     group: 'groups.library', label: 'teams.title', description: 'teams.description',
     keywords: 'ekip ekipler takım şablon şablonlar ekip şablonu team teams template templates plan iskelet skeleton propose_task_plan native-team-templates' },
-  { id: 'memory', category: 'commands', kind: 'panel', component: MemoryPanel,
+
+  // Memory: what the built-in agent keeps for every chat and for each project folder.
+  { id: 'memory', category: 'memory', kind: 'panel', component: MemoryPanel,
     label: 'memory.title', description: 'memory.description',
     keywords: 'hafıza bellek hatırla hatırlat anı memory remember remembered preference tercih set_memory delete_memory native-memory ~/.ai-bridge/native-memory.json proje project kural rule not note ders lesson arşiv archive otomatik automatic promptBytes capture refine ~/.ai-bridge/memory' },
 
@@ -451,6 +462,17 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     label: 'monitor.title', description: 'monitor.description',
     keywords: 'izleme monitör monitor durum status canlı live çalışan running tekrar retry bekleme wait önbellek cache mcp işlem process günlük journal hata error' },
 
+  // Devices & system: this computer while the app runs, other devices, and the console command.
+  { id: 'keep-awake', category: 'system', kind: 'row', component: KeepAwakeRow,
+    label: 'general.keepAwake.label', description: 'general.keepAwake.description',
+    keywords: 'uyku uyut uyanık sleep awake bekleme standby güç power enerji energy keepAwake' },
+  { id: 'remote-access', category: 'system', kind: 'row', component: RemoteAccessRow,
+    label: 'remote.title', description: 'remote.description',
+    keywords: 'remote access uzaktan erişim telefon phone device cihaz pairing eşleştirme tailscale network ağ port server sunucu' },
+  { id: 'aib-command', category: 'system', kind: 'row', component: AibCommandRow,
+    label: 'aibCommand.label', description: 'aibCommand.description',
+    keywords: 'aib cli komut satırı command line terminal konsol console headless claude -p print path yol kur install shell kabuk betik script' },
+
   // About & diagnostics
   { id: 'update-version', category: 'about', group: 'aibridge:updates.title', kind: 'row', component: UpdateVersionRow,
     label: 'aibridge:updates.version',
@@ -470,15 +492,6 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'retained-tasks', category: 'about', group: 'groups.diagnostics', kind: 'row', component: RetainedTasksRow,
     label: 'retention.title', description: 'retention.description',
     keywords: 'retention saklama worktree retained disk temizlik cleanup sil delete görev task dosya files blobs depolama storage' },
-  { id: 'keep-awake', category: 'about', group: 'groups.diagnostics', kind: 'row', component: KeepAwakeRow,
-    label: 'general.keepAwake.label', description: 'general.keepAwake.description',
-    keywords: 'uyku uyut uyanık sleep awake bekleme standby güç power enerji energy keepAwake' },
-  { id: 'remote-access', category: 'about', group: 'groups.diagnostics', kind: 'row', component: RemoteAccessRow,
-    label: 'remote.title', description: 'remote.description',
-    keywords: 'remote access uzaktan erişim telefon phone device cihaz pairing eşleştirme tailscale network ağ port server sunucu' },
-  { id: 'aib-command', category: 'about', group: 'groups.diagnostics', kind: 'row', component: AibCommandRow,
-    label: 'aibCommand.label', description: 'aibCommand.description',
-    keywords: 'aib cli komut satırı command line terminal konsol console headless claude -p print path yol kur install shell kabuk betik script' },
   { id: 'environment', category: 'about', group: 'groups.diagnostics', kind: 'row', component: EnvironmentRow,
     label: 'about.versionInfo.environment',
     keywords: 'webview web view sürüm version işletim sistemi os platform environment ortam' },

@@ -3,7 +3,7 @@ import { ArrowLeftIcon } from '@heroicons/react/24/outline';
 import { ROUTE_META, ICON_COMPONENTS } from '@/router/routes';
 import { useRouter } from '@/router';
 import { useTranslation } from '@/i18n';
-import { availableCategories, type SettingsCategory } from './catalog';
+import { availableCategories, type CategorySection, type SettingsCategory } from './catalog';
 import { SettingsSearchInput, useSettingsSearch } from './SettingsSearch';
 import { useCloseSettings } from './useCloseSettings';
 
@@ -21,6 +21,9 @@ export function SettingsNavigation({ current }: { current: SettingsCategory }) {
   const currentRef = useRef<HTMLButtonElement>(null);
   // A search replaces the page, so no page is marked while results are shown.
   const searching = query.trim() !== '';
+  const categories = availableCategories();
+  // The pages under two headings, what the agent does and the app, in the catalog's order.
+  const sections: CategorySection[] = [...new Set(categories.map((category) => category.section))];
 
   // In a narrow window the rail is a drawer whose list scrolls: keep the page
   // on screen in view, e.g. after a search result opened it.
@@ -42,36 +45,46 @@ export function SettingsNavigation({ current }: { current: SettingsCategory }) {
       <SettingsSearchInput />
 
       <div className="shell-rail-list -mx-1 min-h-0 flex-1 overflow-y-auto px-1">
-        <ul className="flex flex-col gap-0.5">
-          {availableCategories().map((category) => {
-            const icon = ROUTE_META[category.route].icon;
-            const Icon = icon ? ICON_COMPONENTS[icon] : null;
-            const isActive = !searching && current.id === category.id;
-            return (
-              <li key={category.id}>
-                <button
-                  ref={isActive ? currentRef : undefined}
-                  type="button"
-                  aria-current={isActive ? 'page' : undefined}
-                  onClick={() => {
-                    clear();
-                    if (!isActive) navigate(category.route);
-                  }}
-                  className={[
-                    'flex h-[32px] w-full items-center gap-2.5 rounded-[8px] px-2.5 text-start text-title transition-colors',
-                    'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus',
-                    isActive
-                      ? 'bg-surface-pressed font-semibold text-text-primary'
-                      : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary',
-                  ].join(' ')}
-                >
-                  {Icon && <Icon className="h-4 w-4 shrink-0" aria-hidden />}
-                  <span className="truncate">{t(category.label)}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        {sections.map((section, index) => (
+          <div key={section} role="group" aria-labelledby={`settings-nav-${section}`}>
+            <p
+              id={`settings-nav-${section}`}
+              className={`${index === 0 ? '' : 'mt-3 '}mb-1 px-2.5 text-caption font-semibold text-text-tertiary`}
+            >
+              {t(`navSection.${section}`)}
+            </p>
+            <ul className="flex flex-col gap-0.5">
+              {categories.filter((category) => category.section === section).map((category) => {
+                const icon = ROUTE_META[category.route].icon;
+                const Icon = icon ? ICON_COMPONENTS[icon] : null;
+                const isActive = !searching && current.id === category.id;
+                return (
+                  <li key={category.id}>
+                    <button
+                      ref={isActive ? currentRef : undefined}
+                      type="button"
+                      aria-current={isActive ? 'page' : undefined}
+                      onClick={() => {
+                        clear();
+                        if (!isActive) navigate(category.route);
+                      }}
+                      className={[
+                        'flex h-[32px] w-full items-center gap-2.5 rounded-[8px] px-2.5 text-start text-title transition-colors',
+                        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus',
+                        isActive
+                          ? 'bg-surface-pressed font-semibold text-text-primary'
+                          : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary',
+                      ].join(' ')}
+                    >
+                      {Icon && <Icon className="h-4 w-4 shrink-0" aria-hidden />}
+                      <span className="truncate">{t(category.label)}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
       </div>
     </div>
   );
