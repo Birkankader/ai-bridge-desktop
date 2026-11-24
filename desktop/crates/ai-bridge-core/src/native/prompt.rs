@@ -17,6 +17,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub mod facts;
+
 pub const BASE: &str = include_str!("prompt/base.md");
 /// A single rule file is read up to this many bytes; the model is told how to read the rest.
 pub const MAX_RULE_FILE: usize = 48 * 1024;
@@ -382,8 +384,11 @@ pub fn build_with_skills(
         .collect::<Vec<_>>()
         .join("\n");
     let sandbox = crate::native::sandbox::prompt_line(command_sandbox);
+    let build_files = facts::build_line(roots)
+        .map(|line| format!("\n{line}"))
+        .unwrap_or_default();
     messages.push(json!({"role":"system","content":format!(
-        "Workspace environment:\n- OS: {}\n- Default command shell: {shell}\n- Workspace roots:\n{roots_text}\n- Model: {model}\n- Response language: {response_language}. Write your replies in it unless the user asks for another language.\n\nCommand boundary:\n{sandbox}",
+        "Workspace environment:\n- OS: {}\n- Default command shell: {shell}\n- Workspace roots:\n{roots_text}{build_files}\n- Model: {model}\n- Response language: {response_language}. Write your replies in it unless the user asks for another language.\n\nCommand boundary:\n{sandbox}",
         std::env::consts::OS,
     )}));
     Built {
@@ -418,9 +423,17 @@ pub fn changed_message(changed: &[Value]) -> Value {
     json!({"role":"system","content":format!("These instructions were added or changed since this conversation's prompt was set; where they differ, they replace the earlier text:\n{text}")})
 }
 
-pub fn date_message() -> Value {
+/// The day, and the Git branch of each root that is in a repository: both change while a chat runs,
+/// so they are rebuilt for every request behind the history. A chat without a project passes no
+/// roots.
+pub fn date_message(roots: &[PathBuf]) -> Value {
     let date = crate::time::iso_now();
-    json!({"role":"system","content":format!("Date: {}", &date[..date.len().min(10)])})
+    let mut text = format!("Date: {}", &date[..date.len().min(10)]);
+    if let Some(git) = facts::git_line(roots) {
+        text.push('\n');
+        text.push_str(&git);
+    }
+    json!({"role":"system","content":text})
 }
 
 pub fn mode_message(mode: &str) -> Value {

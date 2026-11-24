@@ -3046,7 +3046,11 @@ impl NativeRuntime {
                 .filter(|message| !frozen.contains(message))
                 .cloned()
                 .collect::<Vec<_>>();
-            let mut later = vec![prompt::date_message()];
+            let mut later = vec![prompt::date_message(if folderless {
+                &[]
+            } else {
+                &turn.roots
+            })];
             if !changed.is_empty() {
                 later.push(prompt::changed_message(&changed));
             }
