@@ -3,7 +3,7 @@
   "dialog": {
     "createTitle": "Yeni ortam",
     "editTitle": "Ortamı düzenle",
-    "purpose": "Birbirine bağlı projeleri tek sohbette çalıştır. Claude hepsini aynı bağlamda okur ve düzenler.",
+    "purpose": "Birbirine bağlı projeleri tek sohbette çalıştır. Ajan hepsini aynı bağlamda okur ve düzenler.",
     "editPurpose": "Adını değiştir, bağlı projeleri düzenle ya da CLAUDE.md anahtarını aç veya kapat.",
     "close": "Kapat",
     "nameLabel": "Ad",
@@ -78,7 +78,7 @@
     "notLinked": "bu sohbete bağlı değil",
     "linkAndAdd": "Bağla ve ekle",
     "linking": "Bağlanıyor…",
-    "explain": "{{project}} projesini bağlarsan bu sohbete eklenir. Claude oradaki dosyaları da okuyup düzenleyebilir; sohbet bir sonraki mesajdan itibaren bağlı projeyle sürer.",
+    "explain": "{{project}} projesini bağlarsan bu sohbete eklenir. Ajan oradaki dosyaları da okuyup düzenleyebilir; sohbet bir sonraki mesajdan itibaren bağlı projeyle sürer.",
     "cli": "Komut satırında:",
     "saveAsWorkspace": "Çalışma alanı olarak kaydet",
     "linkFailed": "Proje bağlanamadı: {{error}}",

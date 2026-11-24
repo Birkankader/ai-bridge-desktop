@@ -3,7 +3,7 @@
   "dialog": {
     "createTitle": "New environment",
     "editTitle": "Edit environment",
-    "purpose": "Work on connected projects in one chat. Claude reads and edits all of them in the same context.",
+    "purpose": "Work on connected projects in one chat. The agent reads and edits all of them in the same context.",
     "editPurpose": "Rename it, change the linked projects, or turn the CLAUDE.md switch on or off.",
     "close": "Close",
     "nameLabel": "Name",
@@ -78,7 +78,7 @@
     "notLinked": "not linked to this chat",
     "linkAndAdd": "Link and add",
     "linking": "Linking…",
-    "explain": "If you link {{project}}, it is added to this chat. Claude can read and edit its files too; the chat continues with the linked project from the next message.",
+    "explain": "If you link {{project}}, it is added to this chat. The agent can read and edit its files too; the chat continues with the linked project from the next message.",
     "cli": "On the command line:",
     "saveAsWorkspace": "Save as a workspace",
     "linkFailed": "Couldn't link the project: {{error}}",
