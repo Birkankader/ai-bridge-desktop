@@ -106,6 +106,8 @@ export type EngineEvent =
   | { type: 'memory_saved'; source: 'chat' | 'harness'; entries: NativeMemorySavedEntry[] }
   /** Entries of memory the app delivered to the model because they match what is happening. */
   | { type: 'memory_recall'; reasons: string[]; entries: NativeMemoryRecalledEntry[] }
+  /** The same call, or cycle of calls, came back `times` times in a row with the same results; the app noted it to the model. */
+  | { type: 'repeated_calls'; names: string[]; times: number; toolCallIds: string[]; notice: number }
   /** This chat was made from an exported file; the records before this one came from there. */
   | { type: 'chat_imported'; sourceSessionId: string; exportedAt: string | null }
   /** A `UserPromptSubmit` hook blocked this turn's prompt; the turn is left out of the model's view. */

@@ -236,6 +236,8 @@
       "unreachable": "The network or the host is unreachable."
     },
     "signInNeeded": "Waiting for you to sign in to this provider again in Settings. The turn goes on from here after the sign-in.",
+    "repeatedCalls_one": "The agent made the same call ({{names}}) {{times}} times in a row and got the same result each time. The app told it to change its approach.",
+    "repeatedCalls_other": "The agent went round the same {{count}} calls ({{names}}) {{times}} times in a row and got the same results each time. The app told it to change its approach.",
     "contextTrimmed": "The context window is full and could not be summarized, so this turn sends long tool results shortened. The chat keeps them whole.",
     "journalRepaired": "This chat's history was repaired: an older version of AI Bridge had saved records under numbers already in use, which kept the chat from opening. Records left out: {{count}}. The history as it was is kept in the chat's folder as {{file}}.",
     "heldRecordsKept": "Some records an earlier run of this chat could not save were set aside, and part of that file could not be read or did not continue the chat. Records taken back: {{count}}. The file as it was is kept in the chat's folder as {{file}}.",

@@ -393,6 +393,14 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
     case 'hook_notice':
       upsert(`native-hook-notice:${envelope.seq}`, LoadedMessageType.System, event.message);
       break;
+    // The app told the model it keeps getting the same answers: one quiet line, so the user sees why.
+    case 'repeated_calls': {
+      const names = Array.isArray(event.names) ? event.names : [];
+      if (names.length === 0) break;
+      upsert(`native-repeated-calls:${envelope.seq}`, LoadedMessageType.System,
+        i18n.t('native.repeatedCalls', { ns: 'chat', count: names.length, names: names.join(' → '), times: event.times }));
+      break;
+    }
     case 'context_trimmed':
       upsert(`native-context-trimmed:${envelope.seq}`, LoadedMessageType.System, i18n.t('native.contextTrimmed', { ns: 'chat' }));
       break;

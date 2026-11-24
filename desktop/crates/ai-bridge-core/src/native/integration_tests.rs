@@ -37,6 +37,8 @@ mod question_tests;
 mod queue_send_tests;
 #[path = "recovery_tests.rs"]
 mod recovery_tests;
+#[path = "repeat_guard_tests.rs"]
+mod repeat_guard_tests;
 #[path = "replay_tests.rs"]
 mod replay_tests;
 #[path = "mcp/resilience_tests.rs"]

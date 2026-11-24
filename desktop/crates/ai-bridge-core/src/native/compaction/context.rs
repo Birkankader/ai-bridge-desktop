@@ -828,6 +828,19 @@ fn view(
                     out.push(json!({"role":"system","content":block}));
                 }
             }
+            // The app's note that the same calls came back with the same results again and again,
+            // written at a step boundary; like memory it waits for an open tool group to close.
+            Some(crate::native::repeat_guard::KIND) => {
+                if run_blocked(r) {
+                    continue;
+                }
+                let block = crate::native::repeat_guard::text(e);
+                if pending.is_some() || unsafe_group {
+                    hook_context.push(block);
+                } else {
+                    out.push(json!({"role":"system","content":block}));
+                }
+            }
             _ => {}
         }
     }

@@ -39,6 +39,7 @@ pub mod provider_oauth;
 mod question;
 pub mod queue_file;
 mod read_batch;
+mod repeat_guard;
 mod revert;
 pub(crate) mod sandbox;
 pub(crate) mod search;
@@ -3009,6 +3010,12 @@ impl NativeRuntime {
                         .count_uses(&memory::recall::delivered_keys(&event));
                     emit(event, None)?;
                 }
+            }
+            // The same calls coming back with the same results again and again: one note, written
+            // before this request so it stays at its place in every later one.
+            let repeated = repeat_guard::due(&lock(journal).records, &run.id);
+            if let Some(event) = repeated {
+                emit(event, None)?;
             }
             let mut messages = {
                 let journal = lock(journal);
