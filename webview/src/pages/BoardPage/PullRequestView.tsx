@@ -1,17 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { ArrowTopRightOnSquareIcon, ArrowsPointingInIcon, CheckIcon, ExclamationTriangleIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ArrowTopRightOnSquareIcon, ArrowsPointingInIcon, CheckIcon, DocumentArrowDownIcon, ExclamationTriangleIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { getAdapter } from '@/adapters';
 import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { Dialog } from '@/components/Dialog';
 import { Select, type SelectOption } from '@/components/Select';
+import { isRemotePage } from '@/config/environment';
 import { useBridge } from '@/hooks/useBridge';
 import { displayNameOf, useProjectsList, type Project } from '@/hooks/useProjectsList';
 import { useTranslation } from '@/i18n';
 import { MessageType, type BitbucketActivity, type BitbucketAnchor, type BitbucketComment, type BitbucketParticipant, type BitbucketRepositoryAnswer, type BitbucketReviewView } from '@/shared';
+import { exportEntries } from './commentExport';
 import { DiffView, anchorLabel } from './DiffView';
+import { ExportCommentsDialog } from './ExportCommentsDialog';
 import { GrowingTextarea } from './GrowingTextarea';
 import { MergeReadiness } from './MergeReadiness';
 import { pullRequestUrl } from './PullRequestDialog';
@@ -169,6 +172,7 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
   const [general, setGeneral] = useState('');
   const [error, setError] = useState('');
   const [merging, setMerging] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const { confirm, confirmDialog } = useConfirmDialog();
   const data = query.data;
   const url = data ? pullRequestUrl(data.pullRequest) : null;
@@ -191,6 +195,12 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
   const comments = useMemo(() => (data?.activities?.values ?? []).filter((activity): activity is BitbucketActivity & { comment: BitbucketComment } => (
     activity.action === 'COMMENTED' && Boolean(activity.comment))), [data]);
   const chosen = (review?.drafts ?? []).filter(draft => draft.selected && !draft.posted && draft.text.trim());
+  // What the PDF export offers: every comment and reply, then the drafts as this window holds them.
+  const reviewer = review?.agent ? t('export.reviewerAgent', { agent: review.agent }) : t('export.reviewer');
+  const entries = useMemo(
+    () => exportEntries(data?.activities?.values ?? [], review, reviewer),
+    [data, review, reviewer],
+  );
 
   const act = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -317,6 +327,19 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
             <button type="button" onClick={() => void mergeNow()} disabled={merging || busy || vetoed || typeof version !== 'number'} title={mergeHint || undefined} className={BTN_PRIMARY}>
               <ArrowsPointingInIcon width={14} height={14} aria-hidden="true" />
               {merging ? t('merge.merging') : t('merge.merge')}
+            </button>
+          )}
+          {/* The save dialog opens on the computer, so a paired device is not offered the export. */}
+          {data && !isRemotePage() && (
+            <button
+              type="button"
+              onClick={() => setExporting(true)}
+              disabled={entries.length === 0}
+              title={entries.length === 0 ? t('export.none') : undefined}
+              className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+            >
+              <DocumentArrowDownIcon width={14} height={14} aria-hidden="true" />
+              {t('export.open')}
             </button>
           )}
           {url && (
@@ -452,6 +475,16 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
         </div>
       </div>
       {confirmDialog}
+      {exporting && data && (
+        <ExportCommentsDialog
+          pullRequestRef={pullRequest}
+          pullRequest={data.pullRequest}
+          url={url}
+          review={review}
+          entries={entries}
+          onClose={() => setExporting(false)}
+        />
+      )}
     </Dialog>
   );
 }

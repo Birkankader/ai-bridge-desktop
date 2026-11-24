@@ -1194,6 +1194,16 @@ export enum MessageType {
   SET_BITBUCKET_PULL_REQUEST_STATUS = 'SET_BITBUCKET_PULL_REQUEST_STATUS',
   /** Inbound webview→core: merge a pull request (`projectKey`, `slug`, `id`, `version`: the pull request's `version` the window showed) with the repository's default merge strategy → ACK `{ status, pullRequest }`, the merged pull request as Bitbucket answered it. An ERROR, with Bitbucket's words, when the pull request changed since that version or a merge check vetoes it. */
   MERGE_BITBUCKET_PULL_REQUEST = 'MERGE_BITBUCKET_PULL_REQUEST',
+  /**
+   * Inbound webview→core: write the pull request comments the user ticked as one PDF, at the path the
+   * OS save dialog answers: `{ fileName, document: { title, facts: [{ label, value }], sections:
+   * [{ heading, items: [{ author, details: string[], text, depth }] }], pageLabel } }`, every word
+   * already in the user's language (`{page}` and `{pages}` in `pageLabel`). Waits on the user, so the
+   * request uses the dialog timeout. ACK `{ status: 'saved', path }`, `{ status: 'cancelled' }` or
+   * `{ status: 'error', error }`; an ERROR for a document that is missing or not valid. Refused from a
+   * paired device (it opens a dialog on the computer).
+   */
+  EXPORT_BITBUCKET_PULL_REQUEST_COMMENTS = 'EXPORT_BITBUCKET_PULL_REQUEST_COMMENTS',
   /** Inbound webview→core: review a pull request now and answer the saved review, posting nothing → ACK `{ status, source: 'agent' | 'model', agent, score, verdict, counts, summary, drafts: [{ id, text, severity?, anchor? }], merge, commit, reviewedAt, durationMs }` (`durationMs`: how long the review took, from its start to the save). With `workingDir` (a clone of its repository) the built-in agent reads the branch in a checkout of its own; without, the model reads the diff alone. Both follow the `code-reviewer` agent's instructions when that agent is on. It starts at once and takes none of the places of the reviews the app starts by itself; while it runs, BITBUCKET_REVIEW_CHANGED says what it is waiting for. An ERROR when a review of that pull request is running. */
   REVIEW_BITBUCKET_PULL_REQUEST = 'REVIEW_BITBUCKET_PULL_REQUEST',
   /** Inbound webview→core: every review of a pull request the app has, saved or under way → ACK `{ reviews: { '<projectKey>/<slug>/<id>': <as BITBUCKET_REVIEW_CHANGED> }, autoReview, atOnce }`. `atOnce` is how many of the reviews the app starts by itself run at the same time: the setting `nativeChildConcurrency` (1 to 8, 3 when it cannot be read), read each time a review could start. */

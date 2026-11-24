@@ -743,6 +743,7 @@ const REFUSED: &[(&[MessageType], &str, &str)] = &[
             MessageType::PICK_FILES,
             MessageType::EXPORT_CHAT,
             MessageType::EXPORT_NATIVE_CHAT,
+            MessageType::EXPORT_BITBUCKET_PULL_REQUEST_COMMENTS,
             MessageType::IMPORT_NATIVE_CHAT,
             MessageType::INSTALL_NATIVE_PLUGIN,
             MessageType::IMPORT_NATIVE_AGENT,
@@ -1101,6 +1102,11 @@ mod tests {
         }
         assert_eq!(refusal("WINDOW_CLOSE").unwrap().0, "window");
         assert_eq!(refusal("PICK_FILES").unwrap().0, "dialog");
+        assert_eq!(
+            refusal("EXPORT_BITBUCKET_PULL_REQUEST_COMMENTS").unwrap().0,
+            "dialog",
+            "the PDF export opens the computer's save dialog"
+        );
         assert_eq!(refusal("OPEN_SESSION").unwrap().0, "desktop");
         assert_eq!(refusal("UPDATE_REMOTE_ACCESS").unwrap().0, "manage");
         assert!(refusal("NOT_A_TYPE").is_none());

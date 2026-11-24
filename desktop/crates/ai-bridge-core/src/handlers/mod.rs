@@ -422,6 +422,10 @@ pub fn register_all(router: &mut Router) {
             atlassian_work::merge_pull_request,
         )
         .register(
+            MessageType::EXPORT_BITBUCKET_PULL_REQUEST_COMMENTS,
+            atlassian_work::export_pull_request_comments,
+        )
+        .register(
             MessageType::REVIEW_BITBUCKET_PULL_REQUEST,
             atlassian_reviews::review_pull_request,
         )

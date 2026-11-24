@@ -51,6 +51,7 @@ pub mod images;
 pub mod mcp;
 pub mod native;
 pub mod paths;
+pub mod pdf;
 pub mod powershell;
 pub mod preview;
 pub mod projects;

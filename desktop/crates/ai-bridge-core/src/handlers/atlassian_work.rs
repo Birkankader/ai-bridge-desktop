@@ -12,6 +12,7 @@ use crate::atlassian::bitbucket::{self, Anchor, NewPullRequest, Repo};
 use crate::atlassian::{attachments, jira, remote, reviews, Product, Server};
 use crate::cli::command::{Command, CommandOptions};
 use crate::cli::env::Env;
+use crate::pdf;
 use crate::protocol::Envelope;
 use crate::router::{Ctx, HandlerResult};
 use crate::services::Services;
@@ -714,6 +715,84 @@ pub(super) async fn merge_pull_request(ctx: Ctx, request: Envelope) -> HandlerRe
     Ok(())
 }
 
+/// `EXPORT_BITBUCKET_PULL_REQUEST_COMMENTS`: the comments the user ticked, as one PDF at the path
+/// the Host's save dialog answers. The webview sends the document already in the user's language
+/// (`{ fileName, document }`, see [`pdf::Document`]): the comments as Bitbucket gave them and the
+/// review's drafts as the window holds them, edits included. Nothing is sent anywhere.
+pub(super) async fn export_pull_request_comments(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let document = match request
+        .payload_value("document")
+        .cloned()
+        .map(serde_json::from_value::<pdf::Document>)
+    {
+        Some(Ok(document)) => document,
+        Some(Err(error)) => {
+            ctx.error(&request, format!("document is not valid: {error}"));
+            return Ok(());
+        }
+        None => {
+            ctx.error(&request, "document is required");
+            return Ok(());
+        }
+    };
+    if document.text_bytes() > pdf::MAX_TEXT_BYTES {
+        ctx.error(&request, "the comments are too long to export at once");
+        return Ok(());
+    }
+    let file_name = pdf_file_name(request.payload_non_empty_str("fileName"));
+    let result = async {
+        let picked = ctx
+            .services
+            .host
+            .pick_save_path(&file_name)
+            .await
+            .map_err(|error| error.to_string())?;
+        let Some(path) = picked else {
+            return Ok(json!({"status":"cancelled"}));
+        };
+        // Reading the system font and laying out pages is file and CPU work: off the runtime.
+        let target = PathBuf::from(&path);
+        tokio::task::spawn_blocking(move || {
+            let bytes = pdf::render(&document, &mut pdf::font::Fonts::system());
+            std::fs::write(&target, bytes)
+        })
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())?;
+        Ok::<_, String>(json!({"status":"saved","path":path}))
+    }
+    .await;
+    let answer = result.unwrap_or_else(|error| json!({"status":"error","error":error}));
+    if let Value::Object(fields) = answer {
+        ctx.ack(&request, fields);
+    }
+    Ok(())
+}
+
+/// The name the save dialog starts on: the webview's, without path separators, ending in `.pdf`.
+fn pdf_file_name(asked: Option<&str>) -> String {
+    let name: String = asked
+        .unwrap_or("")
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '-',
+            c if c.is_control() => '-',
+            c => c,
+        })
+        .collect();
+    let name = name.trim().trim_matches('.');
+    let stem = name
+        .strip_suffix(".pdf")
+        .or_else(|| name.strip_suffix(".PDF"))
+        .unwrap_or(name)
+        .trim();
+    if stem.is_empty() {
+        "pull-request-comments.pdf".into()
+    } else {
+        format!("{stem}.pdf")
+    }
+}
+
 /// What the reviewer is told about the pull request itself.
 pub(super) fn review_brief(pull_request: &Value) -> String {
     let said = |value: &Value| value.as_str().unwrap_or("").trim().to_owned();
@@ -907,6 +986,92 @@ mod tests {
             .into_iter()
             .find(|e| e.kind != "BRIDGE_READY")
             .expect("an answer")
+    }
+
+    fn comments_export() -> Value {
+        json!({
+            "fileName": "PR-42 ödeme/yorumları",
+            "document": {
+                "title": "Ödeme akışı: İş kuralı düzeltmesi",
+                "facts": [{"label": "Proje / depo", "value": "PAY/ödeme #42"}],
+                "sections": [{
+                    "heading": "İnceleme taslakları",
+                    "items": [{
+                        "author": "AI Bridge",
+                        "details": ["src/ödeme.rs:12", "Ciddiyet: Önemli"],
+                        "text": "Şu satırda ığdır değişkeni boş kalabilir.",
+                    }],
+                }],
+                "pageLabel": "Sayfa {page} / {pages}",
+            },
+        })
+    }
+
+    #[tokio::test]
+    async fn chosen_comments_are_written_as_a_pdf_where_the_save_dialog_says() {
+        let rig = TestRig::new();
+        let target = rig.paths.home().join("yorumlar.pdf");
+        rig.host
+            .set_picked(vec![target.to_string_lossy().into_owned()]);
+        let answer = request(
+            &rig,
+            MessageType::EXPORT_BITBUCKET_PULL_REQUEST_COMMENTS,
+            comments_export(),
+        )
+        .await;
+        let payload = answer.payload.unwrap();
+        assert_eq!(payload["status"], "saved", "{payload}");
+        assert_eq!(
+            rig.host.calls(),
+            vec![crate::testing::HostCall::PickSavePath(
+                "PR-42 ödeme-yorumları.pdf".into()
+            )]
+        );
+        let bytes = std::fs::read(&target).unwrap();
+        assert!(bytes.starts_with(b"%PDF-"));
+        let text: String = pdf_extract::extract_text_from_mem(&bytes)
+            .unwrap()
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
+        assert!(
+            text.contains("Şusatırdaığdırdeğişkeniboşkalabilir."),
+            "{text}"
+        );
+        assert!(text.contains("Ciddiyet:Önemli"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_dialog_writes_nothing_and_a_bad_request_opens_none() {
+        let rig = TestRig::new();
+        let answer = request(
+            &rig,
+            MessageType::EXPORT_BITBUCKET_PULL_REQUEST_COMMENTS,
+            comments_export(),
+        )
+        .await;
+        assert_eq!(answer.payload.unwrap()["status"], "cancelled");
+
+        let rig = TestRig::new();
+        for payload in [json!({}), json!({"document": {"sections": []}})] {
+            let answer = request(
+                &rig,
+                MessageType::EXPORT_BITBUCKET_PULL_REQUEST_COMMENTS,
+                payload,
+            )
+            .await;
+            assert_eq!(answer.kind, "ERROR");
+        }
+        assert!(rig.host.calls().is_empty(), "no dialog for a bad request");
+    }
+
+    #[test]
+    fn the_save_dialog_starts_on_a_pdf_name() {
+        use super::pdf_file_name;
+        assert_eq!(pdf_file_name(Some("PR-7.pdf")), "PR-7.pdf");
+        assert_eq!(pdf_file_name(Some("a/b\\c:d")), "a-b-c-d.pdf");
+        assert_eq!(pdf_file_name(Some("  ..  ")), "pull-request-comments.pdf");
+        assert_eq!(pdf_file_name(None), "pull-request-comments.pdf");
     }
 
     #[tokio::test]

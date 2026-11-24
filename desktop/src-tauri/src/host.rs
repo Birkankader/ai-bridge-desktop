@@ -178,6 +178,22 @@ fn beta_feed(stable: &tauri::Url) -> Option<tauri::Url> {
     Some(beta)
 }
 
+/// The save dialog's file type, from the extension of the name it starts on: a Markdown chat, a
+/// PDF of comments, a chat file. A name without one offers every file.
+fn save_filter(file_name: &str) -> Option<(&'static str, String)> {
+    let extension = std::path::Path::new(file_name)
+        .extension()?
+        .to_str()?
+        .to_ascii_lowercase();
+    let name = match extension.as_str() {
+        "md" => "Markdown",
+        "pdf" => "PDF",
+        "json" => "JSON",
+        _ => "File",
+    };
+    Some((name, extension))
+}
+
 /// What a check found, as the core reports it. The date is the feed's own `pub_date` text.
 fn update_info(update: &Update) -> UpdateInfo {
     UpdateInfo {
@@ -478,15 +494,17 @@ impl Host for DesktopHost {
             Some(parent) => dialog.set_parent(&parent),
             None => dialog,
         };
-        dialog
-            .set_file_name(file_name)
-            .add_filter("Markdown", &["md"])
-            .save_file(move |picked| {
-                let path = picked
-                    .and_then(|path| path.into_path().ok())
-                    .map(|path| path.to_string_lossy().into_owned());
-                let _ = tx.send(path);
-            });
+        let dialog = dialog.set_file_name(file_name);
+        let dialog = match save_filter(file_name) {
+            Some((name, extension)) => dialog.add_filter(name, &[extension.as_str()]),
+            None => dialog,
+        };
+        dialog.save_file(move |picked| {
+            let path = picked
+                .and_then(|path| path.into_path().ok())
+                .map(|path| path.to_string_lossy().into_owned());
+            let _ = tx.send(path);
+        });
         rx.await
             .map_err(|_| HostError::Failed("the dialog closed without an answer".into()))
     }
@@ -741,6 +759,20 @@ fn restart_after_install(_app: &AppHandle) -> Result<(), (HostError, Vec<u8>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_save_dialog_offers_the_type_of_the_name_it_starts_on() {
+        assert_eq!(save_filter("chat.md"), Some(("Markdown", "md".into())));
+        assert_eq!(
+            save_filter("PR-42 yorumlar.PDF"),
+            Some(("PDF", "pdf".into()))
+        );
+        assert_eq!(
+            save_filter("chat.aibchat"),
+            Some(("File", "aibchat".into()))
+        );
+        assert_eq!(save_filter("notes"), None);
+    }
 
     /// The public feed is a contract: stable asks it as the build names it, and beta is the feed of
     /// the `beta` release of the same repository.

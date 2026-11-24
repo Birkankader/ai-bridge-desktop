@@ -121,6 +121,7 @@ dependencies = [
  "tree-sitter-python",
  "tree-sitter-rust",
  "tree-sitter-typescript",
+ "ttf-parser",
  "url",
  "uuid",
  "windows",
