@@ -316,7 +316,7 @@ export const ChatInput = memo(function ChatInput() {
   }, []);
 
   // Hook up the command palette "Resume conversation" item: clears the `/resume` text from the input.
-  // (Opening and focusing the dropdown is handled by SessionDropdown, which listens to the same event.)
+  // (The session rail listens to the same event: it comes up with the keyboard in its search.)
   useEffect(() => {
     const handleResumeFromPalette = () => onChange('');
     window.addEventListener(OPEN_SESSION_DROPDOWN_EVENT, handleResumeFromPalette);

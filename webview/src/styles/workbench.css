@@ -1,23 +1,6 @@
 /* Shared layout and typography. Every color comes from the selected palette. */
 .workbench-mark { display: block; flex-shrink: 0; width: 28px; height: 28px; }
 
-.workbench-session-header { height: 100%; border-bottom: 1px solid var(--border-default); }
-.workbench-session-toolbar {
-  height: 40px; display: flex; align-items: center; justify-content: space-between;
-  gap: 8px; padding: 0 12px; background: var(--surface-raised);
-}
-.workbench-session-identity { min-width: 0; display: flex; align-items: center; gap: 8px; }
-.workbench-session-name { font-size: var(--font-body); font-weight: 600; letter-spacing: -.02em; }
-.workbench-session-identity > button { border-inline-start: 1px solid var(--border-default); border-radius: 0; }
-.workbench-session-context {
-  height: 35px; display: flex; align-items: center; gap: 4px;
-  padding: 0 10px; background: var(--surface-sunken);
-}
-.workbench-session-picker { min-width: 36px; flex: 1; }
-.workbench-session-context > button { flex-shrink: 0; }
-.workbench-session-context > button[aria-pressed] { max-width: 42%; border: 1px solid var(--border-default); border-radius: 5px; }
-.workbench-session-context > button[aria-pressed='true'] { color: var(--text-secondary); background: var(--surface-overlay); }
-
 .workbench-user-message { padding-top: 20px; padding-bottom: 20px; }
 /* The user's own messages sit on the end side and hug their text; the agent's run from the start. */
 .workbench-user-row { justify-content: flex-end; }
@@ -266,17 +249,13 @@
   .workbench-setting-section-body { padding-inline: 16px; }
 }
 @media (max-width: 440px) {
-  .workbench-session-toolbar { padding-inline: 8px; gap: 4px; }
-  .workbench-session-identity { gap: 4px; }
-  .workbench-session-name { display: none; }
-  .workbench-session-identity .workbench-mark { width: 24px; height: 24px; }
   .workbench-user-row { padding-inline-start: 12px; }
   .workbench-user-row > div { max-width: 96%; }
   .workbench-diff-actions { gap: 6px; padding: 10px; }
   .workbench-diff-actions button { padding-inline: 8px; font-size: var(--font-label); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .workbench-settings *, .workbench-composer *, .workbench-session-header *, .workbench-shell-header * { scroll-behavior: auto; transition-duration: 0s; }
+  .workbench-settings *, .workbench-composer *, .workbench-shell-header * { scroll-behavior: auto; transition-duration: 0s; }
 }
 /* No hover on a touch screen (a paired phone's drawer): the row actions that appear on hover stay visible. */
 @media (hover: none) {

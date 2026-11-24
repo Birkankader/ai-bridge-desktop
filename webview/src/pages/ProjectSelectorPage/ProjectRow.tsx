@@ -107,8 +107,7 @@ export function ProjectRow(props: Props) {
                 closes the outer one the moment it sees the inner tag — so
                 inline controls next to the name use a role="button" span (the
                 star) or, here, a plain focusable span (the tooltip anchor)
-                instead. Same reasoning as SessionItem's inline rename/delete
-                actions.
+                instead.
               */}
               {description && (
                 <Tooltip content={description}>

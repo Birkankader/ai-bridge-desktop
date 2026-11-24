@@ -45,18 +45,6 @@
     "delete": "Sil",
     "deleteLabel": "{{name}} çalışma alanını sil"
   },
-  "picker": {
-    "heading": "Çalışma alanları",
-    "projects": "Projeler",
-    "search": "Alan veya proje ara",
-    "noMatches": "Eşleşen alan ya da proje yok.",
-    "membership_one": "Alan: {{names}}",
-    "membership_other": "Alanlar: {{names}}",
-    "chats_one": "{{count}} sohbet",
-    "chats_other": "{{count}} sohbet",
-    "membershipChats": "{{membership}}, {{chats}}",
-    "note": "Bir proje birden çok çalışma alanında olabilir. Sohbetler başladıkları alanda listelenir; projeyi tek başına açınca yalnızca kendi sohbetleri görünür."
-  },
   "header": {
     "workspace": "Çalışma alanı"
   },

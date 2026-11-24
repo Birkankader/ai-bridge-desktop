@@ -8,9 +8,8 @@ import { SHELL_HEADER_HEIGHT, CHAT_HEADER_HEIGHT, useChatHeaderHeight } from '..
 /**
  * SessionHeader inside the app shell is the quiet row of board 2A: the session's
  * title, a chip naming the project, and the controls the top bar already had.
- * What the rail owns (the session dropdown, the project switcher, new chat, the
- * brand) is not drawn. Outside a shell it is the old toolbar; that is
- * SessionHeader.test.tsx's business.
+ * What the rail owns (the chats, the project switcher, new chat, the brand) is
+ * not drawn. Outside a shell it draws nothing.
  */
 
 let sessionCtx: { currentSession: { title: string } | null; currentSessionId: string | null };
@@ -26,10 +25,6 @@ vi.mock('@/hooks/useChatHarness', () => ({ agentName: () => 'Claude', useChatHar
 vi.mock('../ChatInput/ModelTag', () => ({ ModelTag: () => <span data-testid="model-tag" /> }));
 vi.mock('../SessionHeader/MoreMenu', () => ({ MoreMenu: () => <span data-testid="more" /> }));
 vi.mock('../SessionHeader/TaskBoardButton', () => ({ TaskBoardButton: () => <span data-testid="board" /> }));
-// What the toolbar draws and the shell header must not.
-vi.mock('../SessionHeader/SessionDropdown', () => ({ SessionDropdown: () => <div data-testid="session-dropdown" /> }));
-vi.mock('../SessionHeader/WorkingDirDropdown', () => ({ WorkingDirDropdown: () => <div data-testid="working-dir-dropdown" /> }));
-vi.mock('../SessionHeader/NewTabButton', () => ({ NewTabButton: () => <div data-testid="new-tab-button" /> }));
 
 import { SessionHeader } from '../SessionHeader';
 
@@ -81,12 +76,12 @@ describe('SessionHeader inside the app shell', () => {
     expect(screen.queryByText('Project:', { exact: false })).not.toBeInTheDocument();
   });
 
-  it('does not draw what the rail owns: the dropdown, the project switcher, new tab, the brand', () => {
+  it('does not draw the brand, and draws nothing outside a shell', () => {
     inShell(<SessionHeader />);
-    expect(screen.queryByTestId('session-dropdown')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('working-dir-dropdown')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('new-tab-button')).not.toBeInTheDocument();
     expect(screen.queryByText('Claude')).not.toBeInTheDocument();
+    document.body.innerHTML = '';
+    const { container } = render(<SessionHeader />);
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('keeps two controls at its end, the task board and ⋮, and leaves the model to the composer', () => {

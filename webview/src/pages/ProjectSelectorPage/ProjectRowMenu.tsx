@@ -39,7 +39,7 @@ export function ProjectRowMenu(props: Props) {
   const ref = useRef<HTMLDivElement>(null);
 
   // Close on outside click, matching every other menu in the app
-  // (SponsorManageMenu, OverflowMenu, SessionDropdown).
+  // (SponsorManageMenu, OverflowMenu).
   useEffect(() => {
     if (!open) return;
     const onMouseDown = (e: MouseEvent) => {

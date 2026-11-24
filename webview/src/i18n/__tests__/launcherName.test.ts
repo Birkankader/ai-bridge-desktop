@@ -43,13 +43,4 @@ describe('launcher name in user-facing strings', () => {
 
     expect(offenders).toEqual([]);
   });
-
-  it.each(locales)('%s has one WSL hint, and it names no launcher', (locale) => {
-    const hints = stringsOf(locale).filter((entry) => entry.path.endsWith('wslHostMismatch'));
-
-    expect(hints).toHaveLength(1);
-    for (const hint of hints) {
-      expect(hint.value, hint.path).not.toMatch(/`(ccg|ai-bridge)`/);
-    }
-  });
 });

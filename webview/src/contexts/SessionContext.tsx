@@ -9,7 +9,6 @@ import { useWorkingDir } from './WorkingDirContext';
 import { useSettingsOrNull } from './SettingsContext';
 import { SettingKey } from '@/types/settings';
 import { useClaudeSettings } from './ClaudeSettingsContext';
-import { getAdapter } from '../adapters';
 import { getLogForwarder } from '../api/logging';
 import { toTitle } from '../mappers/sessionTransformer';
 import { Route, routeToPath, sessionToPath, parseSessionIdFromPath, withWorkingDir, withRootDir, withWorkspace } from '../router/routes';
@@ -82,7 +81,6 @@ interface SessionContextValue {
   /** Sessions exist beyond the ones loaded. */
   hasMoreSessions: boolean;
   resetToNewSession: () => void;
-  openNewTab: () => void;
   switchSession: (sessionId: string) => void;
   deleteSession: (sessionId: string) => Promise<void>;
   renameSession: (sessionId: string, title: string) => Promise<void>;
@@ -572,12 +570,6 @@ export function SessionProvider({ children }: SessionProviderProps) {
     });
   }, [api.sessions, navigateToNewSession, workspaceId]);
 
-  const openNewTab = useCallback(() => {
-    getAdapter().openNewTab().catch(error => {
-      console.error('[SessionContext] Failed to open new tab:', error);
-    });
-  }, []);
-
   const switchSession = useCallback((sessionId: string) => {
     console.log('[SessionContext] switchSession called with:', sessionId);
 
@@ -696,7 +688,6 @@ export function SessionProvider({ children }: SessionProviderProps) {
     loadAllSessions,
     hasMoreSessions: nextSessionOffset !== null,
     resetToNewSession,
-    openNewTab,
     switchSession,
     deleteSession,
     renameSession,

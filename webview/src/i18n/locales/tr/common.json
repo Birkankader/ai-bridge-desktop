@@ -145,7 +145,6 @@
   "sessionList": {
     "searchPlaceholder": "Oturumlarda ara…",
     "loadingSessions": "Oturumlar yükleniyor…",
-    "refreshSessions": "Oturumları yenile",
     "renameSession": "Oturumu yeniden adlandır",
     "deleteSession": "Oturumu sil",
     "groups": {

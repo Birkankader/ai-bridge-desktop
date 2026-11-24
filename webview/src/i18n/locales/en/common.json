@@ -145,7 +145,6 @@
   "sessionList": {
     "searchPlaceholder": "Search sessions...",
     "loadingSessions": "Loading sessions...",
-    "refreshSessions": "Refresh sessions",
     "renameSession": "Rename session",
     "deleteSession": "Delete session",
     "groups": {

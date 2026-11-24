@@ -51,8 +51,8 @@ export const getContextItems = (): StaticItem[] => [
       services.session.resetToNewSession();
     },
   }),
-  // Search-only: surfaces when the user types `/resume`. Opens the session
-  // dropdown so past conversations can be browsed and resumed (issue #28).
+  // Search-only: surfaces when the user types `/resume`. Brings up the session
+  // rail with the keyboard in its search, so past conversations can be found and resumed (issue #28).
   new StaticItem('resume-conversation', i18n.t('commandPalette:context.resumeConversation'), {
     keywords: [enKeyword('commandPalette:context.resumeConversation'), 'resume'],
     disabled: false,

@@ -630,31 +630,7 @@
     "autoModeFallback": "Otomatik mod burada kullanılamıyor; varsayılan izin modu kullanılıyor."
   },
   "sessionHeader": {
-    "more": "Diğer",
-    "newTab": {
-      "title": "Yeni sekme aç"
-    },
-    "sessionDropdown": {
-      "pastConversations": "Önceki konuşmalar",
-      "newChat": "Yeni konuşma",
-      "noMatchingSessions": "Eşleşen oturum yok",
-      "noSessionsYet": "Henüz oturum yok",
-      "wslHostMismatch": "Bu proje WSL içinde olduğu için Windows uygulaması önceki konuşmalarını gösteremez. Projeyi bir Windows sürücüsünden açın veya WSL kabuğunuzda Claude Code’u kullanın."
-    },
-    "workingDir": {
-      "switchDisabledTitle": "Etkin oturum varken çalışma dizini değiştirilemez",
-      "switchTitle": "Çalışma dizinini değiştir",
-      "draftBadge": "Taslak",
-      "draftBadgeTitle": "Yeni ekle ile seçildi. Burada oturum başlattığınızda kalıcı çalışma dizini olur.",
-      "loading": "Yükleniyor…",
-      "noWorkingDirectoriesFound": "Çalışma dizini bulunamadı",
-      "browseAll": "Tümüne göz at…",
-      "addNew": "+ Yeni ekle",
-      "collapseSubtree": "{{name}} altını daralt",
-      "expandSubtree": "{{name}} altını genişlet",
-      "refreshTitle": "Listeyi yenile",
-      "includeNested": "Alt dizinleri dahil et"
-    }
+    "more": "Diğer"
   },
   "acceptPlan": {
     "title": "Bu plan kabul edilsin mi?",

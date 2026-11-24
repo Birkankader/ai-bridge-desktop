@@ -21,7 +21,6 @@ vi.mock('@/contexts/WorkingDirContext', () => ({
   useWorkingDirOrNull: () => windowDir.value,
 }));
 
-import { WorkspacePickerSection } from '../WorkspacePickerSection';
 import { WorkspacesSection } from '../WorkspacesSection';
 
 const openCreateDialog = vi.fn();
@@ -55,90 +54,6 @@ const all = [
   ws({ id: 'w2', name: 'Hidden link', linkedProjects: ['D:\\Projects\\postkit'], hidden: true }),
   ws({ id: 'w3', name: 'Site and postkit', mainProject: 'D:\\Projects\\site', linkedProjects: ['D:\\Projects\\postkit'] }),
 ];
-
-describe('WorkspacePickerSection (board 2G)', () => {
-  it('lists the workspaces above the projects and never a hidden one', () => {
-    provide(all);
-    render(withRouter(<WorkspacePickerSection onNavigate={vi.fn()} />));
-    const section = screen.getByRole('region', { name: 'Workspaces' });
-    expect(within(section).getByText('AI Bridge and site')).toBeInTheDocument();
-    expect(within(section).getByText('Site and postkit')).toBeInTheDocument();
-    expect(within(section).queryByText('Hidden link')).not.toBeInTheDocument();
-    // The heading of the project list that follows closes the section.
-    expect(within(section).getByRole('heading', { name: 'Projects' })).toBeInTheDocument();
-  });
-
-  it('shows each workspace\'s projects as tags', () => {
-    provide([all[0]]);
-    render(withRouter(<WorkspacePickerSection onNavigate={vi.fn()} />));
-    expect(screen.getByText('ai-bridge').closest('[data-project-tag]')).toBeInTheDocument();
-    expect(screen.getByText('site').closest('[data-project-tag]')).toBeInTheDocument();
-  });
-
-  it('a workspace row leads to a new chat in its main project, in the workspace', () => {
-    provide([all[0]]);
-    const onNavigate = vi.fn();
-    render(withRouter(<WorkspacePickerSection onNavigate={onNavigate} />));
-    const link = screen.getByRole('link', { name: /AI Bridge and site/ });
-    expect(link).toHaveAttribute('href', '/sessions/new?workingDir=D%3A%5CProjects%5Cai-bridge&workspace=w1');
-    fireEvent.click(link);
-    expect(onNavigate).toHaveBeenCalled();
-  });
-
-  it('marks the workspace this window is in', () => {
-    provide(all, {}, all[2]);
-    render(withRouter(<WorkspacePickerSection onNavigate={vi.fn()} />));
-    expect(screen.getByRole('link', { name: /Site and postkit/ })).toHaveAttribute('aria-current', 'true');
-    expect(screen.getByRole('link', { name: /AI Bridge and site/ })).not.toHaveAttribute('aria-current');
-  });
-
-  it('opens the dialog to create one or to edit one, closing the menu around it', () => {
-    provide(all);
-    const onNavigate = vi.fn();
-    render(withRouter(<WorkspacePickerSection onNavigate={onNavigate} />));
-    fireEvent.click(screen.getByRole('button', { name: 'New workspace' }));
-    expect(openCreateDialog).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit workspace Site and postkit' }));
-    expect(openEditDialog).toHaveBeenCalledWith('w3');
-    expect(onNavigate).toHaveBeenCalledTimes(2);
-  });
-
-  it('starts the new workspace from the project of the window, as its main project', () => {
-    provide(all);
-    windowDir.value = { workingDirectory: 'D:\\Projects\\postkit' };
-    render(withRouter(<WorkspacePickerSection onNavigate={vi.fn()} />));
-    fireEvent.click(screen.getByRole('button', { name: 'New workspace' }));
-    expect(openCreateDialog).toHaveBeenCalledTimes(1);
-    expect(openCreateDialog).toHaveBeenCalledWith('D:\\Projects\\postkit');
-  });
-
-  it('starts from the main project of the workspace when the window is in one', () => {
-    provide(all, {}, all[2]);
-    windowDir.value = { workingDirectory: 'D:\\Projects\\site', workspaceId: 'w3' };
-    render(withRouter(<WorkspacePickerSection onNavigate={vi.fn()} />));
-    fireEvent.click(screen.getByRole('button', { name: 'New workspace' }));
-    expect(openCreateDialog).toHaveBeenCalledWith('D:\\Projects\\site');
-  });
-
-  it('starts from no project where the window has none', () => {
-    provide(all);
-    windowDir.value = { workingDirectory: null };
-    render(withRouter(<WorkspacePickerSection onNavigate={vi.fn()} />));
-    fireEvent.click(screen.getByRole('button', { name: 'New workspace' }));
-    expect(openCreateDialog).toHaveBeenCalledWith(null);
-  });
-
-  it('draws nothing without workspaces: no provider, an unsupported backend, or one still answering', () => {
-    const { container, rerender } = render(withRouter(<WorkspacePickerSection onNavigate={vi.fn()} />));
-    expect(container).toBeEmptyDOMElement();
-    provide(all, { status: 'unavailable', visible: [] });
-    rerender(withRouter(<WorkspacePickerSection onNavigate={vi.fn()} />));
-    expect(container).toBeEmptyDOMElement();
-    provide(all, { status: 'loading', visible: [] });
-    rerender(withRouter(<WorkspacePickerSection onNavigate={vi.fn()} />));
-    expect(container).toBeEmptyDOMElement();
-  });
-});
 
 describe('WorkspacesSection (the Projects page)', () => {
   it('lists the visible workspaces with their projects and hides the hidden ones', () => {

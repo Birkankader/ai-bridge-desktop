@@ -627,31 +627,7 @@
     "autoModeFallback": "Auto mode isn't available here — using the default permission mode instead."
   },
   "sessionHeader": {
-    "more": "More",
-    "newTab": {
-      "title": "Open New Tab"
-    },
-    "sessionDropdown": {
-      "pastConversations": "Past Conversations",
-      "newChat": "New Chat",
-      "noMatchingSessions": "No matching sessions",
-      "noSessionsYet": "No sessions yet",
-      "wslHostMismatch": "This project is in WSL, so the Windows app cannot show its past conversations. Open the project from a Windows drive, or use Claude Code in your WSL shell."
-    },
-    "workingDir": {
-      "switchDisabledTitle": "Cannot switch working directory while a session is active",
-      "switchTitle": "Switch working directory",
-      "draftBadge": "Draft",
-      "draftBadgeTitle": "Picked via Add new — becomes a permanent working directory once you start a session here.",
-      "loading": "Loading…",
-      "noWorkingDirectoriesFound": "No working directories found",
-      "browseAll": "Browse all…",
-      "addNew": "+ Add new",
-      "collapseSubtree": "Collapse {{name}}",
-      "expandSubtree": "Expand {{name}}",
-      "refreshTitle": "Refresh the list",
-      "includeNested": "Include nested"
-    }
+    "more": "More"
   },
   "acceptPlan": {
     "title": "Accept this plan?",

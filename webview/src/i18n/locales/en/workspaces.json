@@ -45,18 +45,6 @@
     "delete": "Delete",
     "deleteLabel": "Delete workspace {{name}}"
   },
-  "picker": {
-    "heading": "Workspaces",
-    "projects": "Projects",
-    "search": "Search workspaces or projects",
-    "noMatches": "No workspace or project matches.",
-    "membership_one": "Workspace: {{names}}",
-    "membership_other": "Workspaces: {{names}}",
-    "chats_one": "{{count}} chat",
-    "chats_other": "{{count}} chats",
-    "membershipChats": "{{membership}}, {{chats}}",
-    "note": "A project can be in several workspaces. Chats are listed in the workspace they started in; opening a project on its own shows only its own chats."
-  },
   "header": {
     "workspace": "Workspace"
   },
