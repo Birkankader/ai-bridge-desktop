@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ChatMessageArea } from '../ChatMessageArea';
 import type { LoadedMessageDto } from '../../../types';
@@ -144,6 +144,40 @@ describe('Regenerate the last reply', () => {
   ])('is not offered %s', (_name, draw) => {
     draw();
     expect(screen.queryByRole('button', { name: REGENERATE })).not.toBeInTheDocument();
+  });
+});
+
+describe('Copy the last reply', () => {
+  const COPY = i18n.t('lastReply.copyLabel', { ns: 'chat' });
+  const clipboard = (writeText = vi.fn().mockResolvedValue(undefined)) => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    return writeText;
+  };
+
+  it('copies the last text the agent wrote, in a built-in chat and in another agent\'s', async () => {
+    const writeText = clipboard();
+    const { unmount } = renderArea(chat());
+    expect(screen.getAllByRole('button', { name: COPY })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: COPY }));
+    expect(writeText).toHaveBeenCalledWith('second answer');
+    expect(await screen.findByText(i18n.t('lastReply.copied', { ns: 'chat' }))).toBeInTheDocument();
+    unmount();
+    // Another agent's chat has no Regenerate, but its reply can still be copied.
+    mockSessionContext.currentSessionHarness = 'claude';
+    renderArea([send('u1', 'hello', false), reply('r1', 'hi there', false)]);
+    expect(screen.queryByRole('button', { name: REGENERATE })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: COPY }));
+    expect(writeText).toHaveBeenLastCalledWith('hi there');
+  });
+
+  it('is not offered while a turn streams, nor for a send with no reply text yet', () => {
+    clipboard();
+    const { unmount } = renderArea(chat(), true);
+    expect(screen.queryByRole('button', { name: COPY })).not.toBeInTheDocument();
+    unmount();
+    mockSessionContext.currentSessionHarness = 'claude';
+    renderArea([send('u1', 'hello', false)]);
+    expect(screen.queryByRole('button', { name: COPY })).not.toBeInTheDocument();
   });
 });
 

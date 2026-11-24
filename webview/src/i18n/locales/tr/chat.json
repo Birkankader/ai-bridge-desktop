@@ -1272,6 +1272,11 @@
     "button": "Bu turu geri al",
     "forkFailed": "Dosyalar geri yüklendi ama konuşma geri alınamadı. Bu mesajda Konuşmayı çatalla seçeneğini kullanın."
   },
+  "lastReply": {
+    "copy": "Kopyala",
+    "copyLabel": "Son yanıtı kopyala",
+    "copied": "Kopyalandı"
+  },
   "regenerate": {
     "button": "Yeniden oluştur",
     "buttonLabel": "Son yanıtı yeniden oluştur",

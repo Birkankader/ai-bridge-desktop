@@ -128,6 +128,17 @@ export function ChatMessageArea(props: Props) {
       : citationsToMarkdown(raw, citation => findSource(webSearchSources, citation));
     return text.trim() ? text.trim() : null;
   }), [mergedMessages, webSearchSources]);
+  // The answer of the last turn for its Copy button: the last text the agent wrote in it, as the
+  // context menu would copy it.
+  const lastReply = useMemo(() => {
+    const body = sections[sections.length - 1]?.body ?? [];
+    for (let index = body.length - 1; index >= 0; index--) {
+      if (body[index].type !== LoadedMessageType.Assistant) continue;
+      const raw = getTextContent(body[index]).trim();
+      if (raw) return citationsToMarkdown(raw, citation => findSource(webSearchSources, citation)).trim();
+    }
+    return undefined;
+  }, [sections, webSearchSources]);
 
   const isEmpty = mergedMessages.length === 0;
 
@@ -245,8 +256,12 @@ export function ChatMessageArea(props: Props) {
       </SectionFoldContext.Provider>
       </WebSearchSourcesContext.Provider>
       </OpenStateChatContext.Provider>
-      {!isStreaming && !sendActions?.editing && sections.length > 0 && sendActions?.canRegenerate?.(sections[sections.length - 1].key) && (
-        <LastReplyActions onRegenerate={() => sendActions?.regenerate?.(sections[sections.length - 1].key)} />
+      {!isStreaming && !sendActions?.editing && sections.length > 0 && (
+        <LastReplyActions
+          text={lastReply}
+          onRegenerate={sendActions?.canRegenerate?.(sections[sections.length - 1].key)
+            ? () => sendActions?.regenerate?.(sections[sections.length - 1].key)
+            : undefined} />
       )}
       {isStreaming
         ? <ApiRetryIndicator retry={apiRetry} lowResource={lowResource}

@@ -1269,6 +1269,11 @@
     "button": "Undo this turn",
     "forkFailed": "The files were restored, but the conversation was not taken back. Use Fork conversation on this message."
   },
+  "lastReply": {
+    "copy": "Copy",
+    "copyLabel": "Copy the last reply",
+    "copied": "Copied"
+  },
   "regenerate": {
     "button": "Regenerate",
     "buttonLabel": "Regenerate the last reply",
