@@ -126,7 +126,9 @@ function RequestBody({ step, format }: { step: NativeTurnRequestStep; format: Tu
   if (step.retries.length) {
     lines.push(
       t('turnInspector.summary.retries', { count: step.retries.length }) + ': ' + step.retries.map((retry) => t('turnInspector.retryDetail', {
-        what: retry.status !== null && retry.status !== undefined ? t('turnInspector.retryHttp', { status: retry.status }) : t('turnInspector.retryConnection'),
+        what: retry.reason === 'shared'
+          ? t('turnInspector.retryShared', { status: retry.status ?? 429 })
+          : retry.status !== null && retry.status !== undefined ? t('turnInspector.retryHttp', { status: retry.status }) : t('turnInspector.retryConnection'),
         duration: duration((retry.delaySeconds ?? 0) * 1000),
       })).join('; '),
     );

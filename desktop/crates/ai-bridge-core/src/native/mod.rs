@@ -39,6 +39,7 @@ pub mod provider;
 pub mod provider_oauth;
 mod question;
 pub mod queue_file;
+mod rate_gate;
 mod read_batch;
 mod repeat_guard;
 mod revert;

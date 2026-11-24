@@ -229,6 +229,7 @@
     },
     "retryNotice": "Sağlayıcı {{status}} · {{seconds}} sn sonra yeniden denenecek (deneme {{attempt}}).",
     "retryConnection": "Sağlayıcı bağlantısı kurulamadı · {{seconds}} sn sonra yeniden denenecek (deneme {{attempt}}).",
+    "retryShared": "Sağlayıcı başka bir isteğe {{status}} döndü · bu istek gönderilmeden önce {{seconds}} sn bekleyecek.",
     "connectionCause": {
       "dns": "Ana makine adı çözülemedi.",
       "refused": "Adres bağlantıyı reddetti.",
@@ -1530,6 +1531,7 @@
     "firstToken": "ilk token {{duration}} sonra",
     "retryHttp": "HTTP {{status}}",
     "retryConnection": "bağlantı kurulamadı",
+    "retryShared": "başka bir isteğe HTTP {{status}}",
     "retryDetail": "{{what}}, {{duration}} beklendi",
     "tokens": "{{prompt}} giriş ({{cached}} önbellekten) · {{completion}} çıkış",
     "tokensNoCache": "{{prompt}} giriş · {{completion}} çıkış",

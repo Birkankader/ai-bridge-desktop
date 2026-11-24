@@ -31,7 +31,8 @@ export type EngineEvent =
   | { type: 'computer_use_timing'; requestId: string | null; modelMs: number; firstFrameMs: number | null; ok: boolean }
   | { type: 'provider_request'; requestId: string; purpose: 'chat' | 'compaction' | 'sampling'; protocol?: NativeProviderProtocol; model: string; messageCount: number; contextJsonBytes: number; toolsetId?: string }
   /** `cause` says why a connection failed, when the core could tell: `dns`, `refused`, `timeout`, `certificate`, `tls`, `closed` or `unreachable`. */
-  | { type: 'provider_retry'; requestId: string; purpose: string; attempt: number; delaySeconds: number; status: number | null; reason: 'http' | 'connection'; cause?: string | null }
+  /** `shared`: the request has not gone yet; another request to the gateway got HTTP 429, and `attempt` is the one about to go. */
+  | { type: 'provider_retry'; requestId: string; purpose: string; attempt: number; delaySeconds: number; status: number | null; reason: 'http' | 'connection' | 'shared'; cause?: string | null }
   /** Something a gateway did that the reply survived. On record only; `provider.raw` holds a frame that could not be read. */
   | { type: 'provider_anomaly'; requestId: string; purpose: string; kind: string }
   /** Automatic recovery from a failure the provider's own retries gave up on, or a stream that broke off. `messageId` is the reply whose partial text was discarded. */

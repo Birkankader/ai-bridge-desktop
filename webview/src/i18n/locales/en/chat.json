@@ -229,6 +229,7 @@
     },
     "retryNotice": "Provider {{status}} · retrying in {{seconds}} s (attempt {{attempt}}).",
     "retryConnection": "Provider connection failed · retrying in {{seconds}} s (attempt {{attempt}}).",
+    "retryShared": "Provider {{status}} to another request · this one waits {{seconds}} s before it goes.",
     "connectionCause": {
       "dns": "The host name could not be resolved.",
       "refused": "The address refused the connection.",
@@ -1527,6 +1528,7 @@
     "firstToken": "first token after {{duration}}",
     "retryHttp": "HTTP {{status}}",
     "retryConnection": "connection failed",
+    "retryShared": "HTTP {{status}} to another request",
     "retryDetail": "{{what}}, waited {{duration}}",
     "tokens": "{{prompt}} in ({{cached}} cached) · {{completion}} out",
     "tokensNoCache": "{{prompt}} in · {{completion}} out",

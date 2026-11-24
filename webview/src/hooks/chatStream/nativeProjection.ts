@@ -447,7 +447,9 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       const text = event.reason === 'connection'
         ? [i18n.t('native.retryConnection', { ns: 'chat', seconds: String(event.delaySeconds), attempt: String(event.attempt) }), connectionCause(event.cause)]
           .filter(Boolean).join(' ')
-        : i18n.t('native.retryNotice', { ns: 'chat', status: String(event.status), seconds: String(event.delaySeconds), attempt: String(event.attempt) });
+        : event.reason === 'shared'
+          ? i18n.t('native.retryShared', { ns: 'chat', status: String(event.status ?? 429), seconds: String(event.delaySeconds) })
+          : i18n.t('native.retryNotice', { ns: 'chat', status: String(event.status), seconds: String(event.delaySeconds), attempt: String(event.attempt) });
       clearWaitNotice();
       upsert(WAIT_NOTICE, LoadedMessageType.System, text);
       break;

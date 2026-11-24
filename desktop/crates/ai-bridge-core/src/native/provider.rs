@@ -959,6 +959,11 @@ async fn stream_with(
         None,
     )?;
     let endpoint = profile.public["endpoint"].as_str().unwrap_or("");
+    // A 429 to any request to this gateway holds this one too (see `rate_gate`). A script keeps its own clock.
+    let gate = profile
+        .simulation
+        .is_none()
+        .then(|| super::rate_gate::key(endpoint, &profile.id));
     // A summary or a sampling request is sent once, so a marker on it only pays for the write, unless
     // it reads what the chat already cached.
     let mut cache_markers = wire.marks_cache(profile)
@@ -1005,6 +1010,19 @@ async fn stream_with(
                 .await?;
             refused_token = None;
         }
+        if let Some(gate) = &gate {
+            if let Some(wait) = super::rate_gate::turn(gate, std::time::Instant::now()) {
+                // A wait under a second is the spacing between requests after a 429, not worth a line.
+                if wait >= Duration::from_secs(1) {
+                    emit(
+                        json!({"type":"provider_retry","requestId":request_identity,"purpose":purpose,"attempt":attempt,"delaySeconds":(wait.as_millis() as u64).div_ceil(1000),"status":429,"reason":"shared"}),
+                        None,
+                    )?;
+                }
+                retry_wait(profile, wait, &cancel).await?;
+            }
+        }
+        let sent_at = std::time::Instant::now();
         let candidate = if let Some(simulation) = &profile.simulation {
             simulation
                 .exchange(purpose)
@@ -1046,6 +1064,9 @@ async fn stream_with(
         };
         match candidate {
             Ok(candidate) if (200..300).contains(&candidate.status()) => {
+                if let Some(gate) = &gate {
+                    super::rate_gate::answered(gate);
+                }
                 if let Some(refusals) = last_dropped {
                     super::lock(refusals).insert(endpoint.to_owned(), std::time::Instant::now());
                 }
@@ -1070,6 +1091,16 @@ async fn stream_with(
                 }
                 let text = String::from_utf8_lossy(&error_body).into_owned();
                 let detail = body_detail(&text, &api_key);
+                // Every request to this gateway waits now, this one's own retry included.
+                let shared_wait = match &gate {
+                    Some(gate) if status == 429 => Some(super::rate_gate::limited(
+                        gate,
+                        sent_at,
+                        std::time::Instant::now(),
+                        explicit_retry_seconds(Some(&headers), &text),
+                    )),
+                    _ => None,
+                };
                 // The provider refused an access token that looked good. Renew it once; a new one it
                 // refuses as well means this login is over, and the next attempt waits for a sign-in.
                 if status == 401 && attempt < max_attempts {
@@ -1160,7 +1191,8 @@ async fn stream_with(
                         detail,
                     ));
                 }
-                let delay = retry_delay(Some(&headers), &text, attempt);
+                let delay = retry_delay(Some(&headers), &text, attempt)
+                    .max(shared_wait.unwrap_or_default());
                 emit(
                     json!({"type":"provider_retry","requestId":request_identity,"purpose":purpose,"attempt":attempt,"delaySeconds":(delay.as_millis() as u64).div_ceil(1000),"status":status,"reason":"http"}),
                     None,

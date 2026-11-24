@@ -88,6 +88,11 @@ describe('native resilience projection', () => {
     expect(retried(null)).toBe(retry);
     expect(retried('toString')).toBe(retry);
 
+    // A request that waits for another request's 429 has not gone yet: no attempt is named.
+    expect(notice(projectNativeEvent([], frame(1, {
+      type: 'provider_retry', requestId: 'request', purpose: 'chat', attempt: 1, delaySeconds: 3, status: 429, reason: 'shared',
+    })))).toBe('Provider 429 to another request · this one waits 3 s before it goes.');
+
     const waiting = i18n.t('native.recoveryNotice', { ns: 'chat', seconds: '4', attempt: '3' });
     const waited = (message: string, cause?: string | null) => notice(projectNativeEvent([], frame(1, {
       type: 'provider_recovery', phase: 'waiting', purpose: 'chat', messageId: null, kind: 'network',

@@ -4495,6 +4495,65 @@ async fn native_mcp_sampling_makes_exactly_one_provider_attempt_per_failure() {
 }
 
 #[tokio::test]
+async fn a_429_to_one_request_holds_the_next_request_to_that_gateway_until_its_wait_ends() {
+    let gateway = Gateway::new(vec![
+        Reply::error(429, "rate limited; retry after 2 seconds"),
+        Reply::final_text("after the wait"),
+        Reply::final_text("at once"),
+    ])
+    .await;
+    let id = format!("gate-{}", uuid::Uuid::new_v4());
+    let profile = || super::config::Profile {
+        id: id.clone(),
+        public: json!({
+            "id": "gate",
+            "name": "mock",
+            "protocol": "openai_chat_completions",
+            "endpoint": gateway.endpoint,
+            "model": "mock-native"
+        }),
+        api_key: "mock-native-secret".into(),
+        simulation: None,
+        oauth: None,
+    };
+    let ask = |profile: super::config::Profile| async move {
+        let mut events = Vec::new();
+        let started = std::time::Instant::now();
+        let result = super::provider::sampling(
+            &profile,
+            vec![json!({"role": "user", "content": "summarize"})],
+            64,
+            Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            |event, _| {
+                events.push(event);
+                Ok(())
+            },
+        )
+        .await;
+        (result, events, started.elapsed())
+    };
+    // A sampling request goes once: the 429 ends it, and the gateway's wait is kept for the next one.
+    let (first, _, _) = ask(profile()).await;
+    assert!(first.is_err());
+    let (second, events, took) = ask(profile()).await;
+    assert!(second.is_ok(), "{second:?}");
+    assert!(took >= std::time::Duration::from_millis(1500), "{took:?}");
+    let waited = events
+        .iter()
+        .find(|event| event["type"] == "provider_retry")
+        .expect("the wait is recorded");
+    assert_eq!(waited["reason"], "shared");
+    assert_eq!(waited["status"], 429);
+    assert_eq!(waited["attempt"], 1);
+    assert_eq!(gateway.requests.lock().unwrap().len(), 2);
+    // The answer opened the gate: the next request goes at once.
+    let (third, events, took) = ask(profile()).await;
+    assert!(third.is_ok(), "{third:?}");
+    assert!(took < std::time::Duration::from_secs(1), "{took:?}");
+    assert!(!events.iter().any(|event| event["type"] == "provider_retry"));
+}
+
+#[tokio::test]
 async fn a_sampling_reply_cut_at_its_token_limit_says_so() {
     // A thinking model that spent the budget on its reasoning: some reasoning, no answer, `length`.
     let gateway = Gateway::new(vec![Reply::frames(vec![
