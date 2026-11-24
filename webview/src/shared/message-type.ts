@@ -1195,6 +1195,18 @@ export enum MessageType {
   /** Inbound webview→core: merge a pull request (`projectKey`, `slug`, `id`, `version`: the pull request's `version` the window showed) with the repository's default merge strategy → ACK `{ status, pullRequest }`, the merged pull request as Bitbucket answered it. An ERROR, with Bitbucket's words, when the pull request changed since that version or a merge check vetoes it. */
   MERGE_BITBUCKET_PULL_REQUEST = 'MERGE_BITBUCKET_PULL_REQUEST',
   /**
+   * Inbound webview→core: put a clone of the pull request's repository (`workingDir`) on the pull
+   * request's own branch (`projectKey`, `slug`, `id`), so a chat started there can fix the comments
+   * the user chose. The user's own git: a fetch of that branch from the clone's remote, `git switch`
+   * onto it (made to track the remote's copy when the clone has none), then a fast-forward when the
+   * branch is only behind. Changes not committed come along; nothing is discarded, merged or pushed.
+   * → ACK `{ status, branch, switched: 'current' | 'switched' | 'created', updated, ahead, behind,
+   * updateError? }` (`ahead`/`behind`: the branch against the remote's copy). An ERROR, in git's or
+   * Bitbucket's words, when the folder is not a clone of that repository, the pull request comes from
+   * a fork, or git refuses the fetch or the switch.
+   */
+  SWITCH_TO_BITBUCKET_PULL_REQUEST_BRANCH = 'SWITCH_TO_BITBUCKET_PULL_REQUEST_BRANCH',
+  /**
    * Inbound webview→core: write the pull request comments the user ticked as one PDF, at the path the
    * OS save dialog answers: `{ fileName, document: { title, facts: [{ label, value }], sections:
    * [{ heading, items: [{ author, details: string[], text, depth }] }], pageLabel } }`, every word

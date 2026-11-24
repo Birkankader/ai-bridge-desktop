@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useQueries } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { ArrowTopRightOnSquareIcon, ArrowsPointingInIcon, CheckIcon, DocumentArrowDownIcon, ExclamationTriangleIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ArrowTopRightOnSquareIcon, ArrowsPointingInIcon, CheckIcon, DocumentArrowDownIcon, ExclamationTriangleIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { getAdapter } from '@/adapters';
 import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
@@ -12,9 +11,11 @@ import { useBridge } from '@/hooks/useBridge';
 import { displayNameOf, useProjectsList, type Project } from '@/hooks/useProjectsList';
 import { useTranslation } from '@/i18n';
 import { MessageType, type BitbucketActivity, type BitbucketAnchor, type BitbucketComment, type BitbucketParticipant, type BitbucketRepositoryAnswer, type BitbucketReviewView } from '@/shared';
+import { useCloneOptions } from './cloneOptions';
 import { exportEntries } from './commentExport';
 import { DiffView, anchorLabel } from './DiffView';
 import { ExportCommentsDialog } from './ExportCommentsDialog';
+import { FixCommentsDialog } from './FixCommentsDialog';
 import { GrowingTextarea } from './GrowingTextarea';
 import { MergeReadiness } from './MergeReadiness';
 import { pullRequestUrl } from './PullRequestDialog';
@@ -65,26 +66,6 @@ function CommentBlock({ comment, place, language }: { comment: BitbucketComment;
       )}
     </div>
   );
-}
-
-/** The project folders that are clones of the pull request's repository, by their git remotes. */
-function useCloneOptions(ref: PullRequestRef, projects: Project[], names: (project: Project) => string): SelectOption[] {
-  const { send, isConnected } = useBridge();
-  const answers = useQueries({
-    queries: projects.map(project => ({
-      queryKey: [MessageType.GET_BITBUCKET_REPOSITORY, 'board', project.path],
-      enabled: isConnected,
-      retry: false,
-      staleTime: 5 * 60_000,
-      queryFn: () => send<BitbucketRepositoryAnswer>(MessageType.GET_BITBUCKET_REPOSITORY, { workingDir: project.path }),
-    })),
-  });
-  return projects
-    .filter((_, index) => {
-      const repository = answers[index]?.data?.repository;
-      return repository?.projectKey === ref.projectKey && repository?.slug === ref.slug;
-    })
-    .map(project => ({ value: project.path, label: `${names(project)} · ${project.path}` }));
 }
 
 /**
@@ -173,6 +154,7 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
   const [error, setError] = useState('');
   const [merging, setMerging] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [fixing, setFixing] = useState(false);
   const { confirm, confirmDialog } = useConfirmDialog();
   const data = query.data;
   const url = data ? pullRequestUrl(data.pullRequest) : null;
@@ -329,6 +311,19 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
               {merging ? t('merge.merging') : t('merge.merge')}
             </button>
           )}
+          {/* The chosen comments go to a new chat in a clone, on the pull request's branch. */}
+          {open && (
+            <button
+              type="button"
+              onClick={() => setFixing(true)}
+              disabled={entries.length === 0}
+              title={entries.length === 0 ? t('fix.none') : t('fix.openHint')}
+              className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+            >
+              <WrenchScrewdriverIcon width={14} height={14} aria-hidden="true" />
+              {t('fix.open')}
+            </button>
+          )}
           {/* The save dialog opens on the computer, so a paired device is not offered the export. */}
           {data && !isRemotePage() && (
             <button
@@ -475,6 +470,15 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
         </div>
       </div>
       {confirmDialog}
+      {fixing && data && (
+        <FixCommentsDialog
+          pullRequestRef={pullRequest}
+          pullRequest={data.pullRequest}
+          url={url}
+          entries={entries}
+          onClose={() => setFixing(false)}
+        />
+      )}
       {exporting && data && (
         <ExportCommentsDialog
           pullRequestRef={pullRequest}

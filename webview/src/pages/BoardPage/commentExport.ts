@@ -23,6 +23,10 @@ export interface ExportEntry {
   depth: number;
   /** The draft was posted to Bitbucket from this window. */
   posted?: boolean;
+  /** The comment's thread was resolved on Bitbucket (its `state` or `threadResolved`). */
+  resolved?: boolean;
+  /** The id of the entry the thread starts with: its own for a comment or a draft. */
+  thread: string;
 }
 
 /** The document `EXPORT_BITBUCKET_PULL_REQUEST_COMMENTS` lays out as a PDF. */
@@ -43,7 +47,7 @@ function nameOf(user: { displayName?: string; name: string } | undefined): strin
  */
 export function exportEntries(activities: BitbucketActivity[], review: Review | null, reviewer: string): ExportEntry[] {
   const entries: ExportEntry[] = [];
-  const thread = (comment: BitbucketComment, depth: number, path?: string, line?: number) => {
+  const thread = (comment: BitbucketComment, depth: number, root: string, resolved: boolean, path?: string, line?: number) => {
     entries.push({
       id: `comment:${comment.id}`,
       kind: 'comment',
@@ -53,16 +57,24 @@ export function exportEntries(activities: BitbucketActivity[], review: Review | 
       line,
       text: comment.text ?? '',
       depth,
+      resolved: resolved || undefined,
+      thread: root,
     });
-    for (const reply of comment.comments ?? []) thread(reply, depth + 1, path, line);
+    for (const reply of comment.comments ?? []) thread(reply, depth + 1, root, resolved, path, line);
   };
   for (const activity of activities) {
     if (activity.action !== 'COMMENTED' || !activity.comment) continue;
     const anchor = activity.commentAnchor;
-    thread(activity.comment, 0, anchor?.path || undefined, anchor?.path ? anchor.line : undefined);
+    const comment = activity.comment;
+    thread(comment, 0, `comment:${comment.id}`, isResolved(comment), anchor?.path || undefined, anchor?.path ? anchor.line : undefined);
   }
   for (const draft of review?.drafts ?? []) entries.push(draftEntry(draft, review, reviewer));
   return entries;
+}
+
+/** Bitbucket Data Center says a thread is resolved on its first comment, in one of two words. */
+function isResolved(comment: BitbucketComment): boolean {
+  return comment.state === 'RESOLVED' || comment.threadResolved === true;
 }
 
 function draftEntry(draft: Draft, review: Review | null, reviewer: string): ExportEntry {
@@ -77,6 +89,7 @@ function draftEntry(draft: Draft, review: Review | null, reviewer: string): Expo
     text: draft.text,
     depth: 0,
     posted: draft.posted,
+    thread: `draft:${draft.id}`,
   };
 }
 

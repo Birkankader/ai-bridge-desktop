@@ -12,7 +12,8 @@ import { messageOf, type PullRequestRef } from './useWork';
 
 type ExportAnswer = { status: 'saved'; path: string } | { status: 'cancelled' } | { status: 'error'; error?: string };
 
-function EntryRow({ entry, checked, onChange, language }: { entry: ExportEntry; checked: boolean; onChange: (checked: boolean) => void; language: string }) {
+/** One comment, reply or draft with its tick box, in the export and the fix dialogs. */
+export function EntryRow({ entry, checked, onChange, language }: { entry: ExportEntry; checked: boolean; onChange: (checked: boolean) => void; language: string }) {
   const { t } = useTranslation('board');
   const place = entry.path ? (entry.line ? `${entry.path}:${entry.line}` : entry.path) : null;
   return (
@@ -26,6 +27,7 @@ function EntryRow({ entry, checked, onChange, language }: { entry: ExportEntry; 
             {place && <span className="font-mono" dir="ltr">{place}</span>}
             {entry.severity && <span className="board-chip text-caption">{severityLabel(t, entry.severity)}</span>}
             {entry.posted && <span className="text-state-success-fg">{t('review.posted')}</span>}
+            {entry.resolved && entry.depth === 0 && <span className="board-chip text-caption">{t('fix.resolved')}</span>}
           </span>
           <span className="mt-0.5 line-clamp-3 block whitespace-pre-wrap break-words text-sm text-text-primary">{entry.text}</span>
         </span>

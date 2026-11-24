@@ -715,6 +715,145 @@ pub(super) async fn merge_pull_request(ctx: Ctx, request: Envelope) -> HandlerRe
     Ok(())
 }
 
+// --- fix a pull request's comments in a chat -----------------------------------------------------
+
+/// `SWITCH_TO_BITBUCKET_PULL_REQUEST_BRANCH`: put a clone of the pull request's repository on the
+/// pull request's own branch, so a chat started there can fix the comments the user chose. The
+/// user's own git: a fetch of that branch from the clone's remote, then `git switch` onto it (made
+/// to track the remote's copy when the clone has no such branch), then a fast-forward when the
+/// branch is only behind the remote's. Changes that are not committed come along, as `git switch`
+/// does; nothing is discarded, merged or pushed. A branch that went its own way is left as it is,
+/// and the answer says how far apart the two are.
+pub(super) async fn switch_to_pull_request_branch(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let (repo, id) = named_pull_request(&request)?;
+        let working_dir = folder(&request)?;
+        if !git::git_installed() {
+            return Err("git was not found on PATH.".to_owned());
+        }
+        let (server, found_repo, found) = repository_of(&ctx, working_dir).await?;
+        if !same_repository(&found_repo, &repo) {
+            return Err(format!(
+                "This folder is a clone of {}/{}, not of {}/{}.",
+                found_repo.project_key, found_repo.slug, repo.project_key, repo.slug
+            ));
+        }
+        let pull_request = bitbucket::pull_request(&server, &repo, id).await?;
+        let branch = pull_request_branch(&pull_request, &repo)?;
+        let remote = remote_name(&found)?;
+        let mut answer = switch_to_branch(working_dir, remote, branch).await?;
+        answer.insert("status".into(), json!("ok"));
+        answer.insert("branch".into(), json!(branch));
+        Ok(Value::Object(answer))
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
+
+/// A folder's remote names the project in the case its address has (`/scm/prj/app.git`).
+fn same_repository(a: &Repo, b: &Repo) -> bool {
+    a.project_key.eq_ignore_ascii_case(&b.project_key) && a.slug.eq_ignore_ascii_case(&b.slug)
+}
+
+/// The pull request's own branch, when it lives in the repository itself. A pull request from a
+/// fork has its branch in another repository, which this clone does not fetch.
+fn pull_request_branch<'a>(pull_request: &'a Value, repo: &Repo) -> Result<&'a str, String> {
+    let from = &pull_request["fromRef"];
+    let source = &from["repository"];
+    let key = source["project"]["key"].as_str().unwrap_or("");
+    let slug = source["slug"].as_str().unwrap_or("");
+    if !key.is_empty() && !slug.is_empty() {
+        let same =
+            key.eq_ignore_ascii_case(&repo.project_key) && slug.eq_ignore_ascii_case(&repo.slug);
+        if !same {
+            return Err(format!(
+                "The pull request's branch is in another repository ({key}/{slug}). Fix it in a clone of that one."
+            ));
+        }
+    }
+    bitbucket::branch_name(from["id"].as_str().unwrap_or(""))
+        .ok_or_else(|| "Bitbucket did not name the pull request's branch.".to_owned())
+}
+
+/// `git rev-list --left-right --count`'s two numbers: what the left side has, then the right.
+fn left_right(text: &str) -> Option<(u64, u64)> {
+    let mut parts = text.split_whitespace().map(str::parse::<u64>);
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some(Ok(left)), Some(Ok(right)), None) => Some((left, right)),
+        _ => None,
+    }
+}
+
+/// See [`switch_to_pull_request_branch`]. `remote` and `branch` were checked as names git takes.
+/// Answers `switched` (`current`, `switched`, `created`), `updated` (fast-forwarded to the remote's
+/// copy), `ahead` and `behind` (the branch against the remote's copy, after the fast-forward) and,
+/// when a fast-forward git refused left the branch behind, `updateError` in git's words.
+pub(super) async fn switch_to_branch(
+    working_dir: &str,
+    remote: &str,
+    branch: &str,
+) -> Result<serde_json::Map<String, Value>, String> {
+    let tracking = format!("refs/remotes/{remote}/{branch}");
+    git::user_git(
+        working_dir,
+        vec![
+            "fetch".into(),
+            "--no-tags".into(),
+            remote.to_owned(),
+            format!("+refs/heads/{branch}:{tracking}"),
+        ],
+    )
+    .await?;
+    let switched = if git::current_branch(working_dir).await.as_deref() == Some(branch) {
+        "current"
+    } else if git::branch_exists(working_dir, branch).await {
+        git::switch_branch(working_dir, branch, false).await?;
+        "switched"
+    } else {
+        git::user_git(
+            working_dir,
+            vec![
+                "switch".into(),
+                "--track".into(),
+                "-c".into(),
+                branch.to_owned(),
+                tracking.clone(),
+            ],
+        )
+        .await?;
+        "created"
+    };
+    let count = |text: Result<String, String>| text.ok().as_deref().and_then(left_right);
+    let range = format!("refs/heads/{branch}...{tracking}");
+    let args = ["rev-list", "--left-right", "--count", range.as_str()];
+    let (mut ahead, mut behind) = count(git::read_text(working_dir, &args).await).unwrap_or((0, 0));
+    let mut answer = serde_json::Map::new();
+    let mut updated = false;
+    if behind > 0 && ahead == 0 {
+        match git::user_git(
+            working_dir,
+            vec!["merge".into(), "--ff-only".into(), tracking.clone()],
+        )
+        .await
+        {
+            Ok(_) => {
+                updated = true;
+                (ahead, behind) = count(git::read_text(working_dir, &args).await).unwrap_or((0, 0));
+            }
+            // The folder is on the branch; only the fast-forward was refused, in git's words.
+            Err(error) => {
+                answer.insert("updateError".into(), json!(error));
+            }
+        }
+    }
+    answer.insert("switched".into(), json!(switched));
+    answer.insert("updated".into(), json!(updated));
+    answer.insert("ahead".into(), json!(ahead));
+    answer.insert("behind".into(), json!(behind));
+    Ok(answer)
+}
+
 /// `EXPORT_BITBUCKET_PULL_REQUEST_COMMENTS`: the comments the user ticked, as one PDF at the path
 /// the Host's save dialog answers. The webview sends the document already in the user's language
 /// (`{ fileName, document }`, see [`pdf::Document`]): the comments as Bitbucket gave them and the
@@ -1669,5 +1808,207 @@ mod tests {
         } else {
             eprintln!("skipped the link case: this system does not let the test make a symlink");
         }
+    }
+
+    fn have_git() -> bool {
+        std::process::Command::new("git")
+            .arg("--version")
+            .output()
+            .is_ok_and(|done| done.status.success())
+    }
+
+    fn git(cwd: &std::path::Path, args: &[&str]) -> String {
+        let done = std::process::Command::new("git")
+            .args(args)
+            .current_dir(cwd)
+            .output()
+            .expect("git runs");
+        assert!(
+            done.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+        String::from_utf8_lossy(&done.stdout).trim().to_owned()
+    }
+
+    fn identify(dir: &std::path::Path) {
+        git(dir, &["config", "user.email", "test@example.com"]);
+        git(dir, &["config", "user.name", "test"]);
+        git(dir, &["config", "commit.gpgsign", "false"]);
+    }
+
+    fn commit(dir: &std::path::Path, file: &str, text: &str) {
+        std::fs::write(dir.join(file), text).unwrap();
+        git(dir, &["add", "-A"]);
+        git(dir, &["commit", "-q", "-m", text]);
+    }
+
+    #[tokio::test]
+    async fn a_clone_is_put_on_the_pull_requests_branch_and_brought_up_to_it() {
+        if !have_git() {
+            eprintln!("skipped: git is not installed");
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let bare = root.path().join("origin.git");
+        std::fs::create_dir(&bare).unwrap();
+        git(&bare, &["init", "-q", "--bare", "-b", "main"]);
+        let url = bare.to_string_lossy().into_owned();
+        // The author's clone: main, and the pull request's branch with one more commit.
+        let author = root.path().join("author");
+        git(root.path(), &["clone", "-q", &url, "author"]);
+        identify(&author);
+        git(&author, &["symbolic-ref", "HEAD", "refs/heads/main"]);
+        commit(&author, "a.txt", "one");
+        git(&author, &["push", "-q", "origin", "main"]);
+        git(&author, &["switch", "-q", "-c", "feature/PRJ-1-fix"]);
+        commit(&author, "b.txt", "two");
+        git(&author, &["push", "-q", "origin", "feature/PRJ-1-fix"]);
+        // The user's clone was made before the branch existed, and is on main.
+        let work = root.path().join("work");
+        git(root.path(), &["clone", "-q", "-b", "main", &url, "work"]);
+        identify(&work);
+        let dir = work.to_string_lossy().into_owned();
+
+        let first = super::switch_to_branch(&dir, "origin", "feature/PRJ-1-fix")
+            .await
+            .unwrap();
+        assert_eq!(first["switched"], "created");
+        assert_eq!(first["updated"], false);
+        assert_eq!(
+            (first["ahead"].as_u64(), first["behind"].as_u64()),
+            (Some(0), Some(0))
+        );
+        assert_eq!(
+            git(&work, &["branch", "--show-current"]),
+            "feature/PRJ-1-fix"
+        );
+        assert!(work.join("b.txt").is_file());
+        // It tracks the remote's copy, as `git switch` onto a remote branch does.
+        assert_eq!(
+            git(&work, &["rev-parse", "--abbrev-ref", "@{upstream}"]),
+            "origin/feature/PRJ-1-fix"
+        );
+
+        // The author pushed again: the clone, on the branch, is brought up to it.
+        commit(&author, "c.txt", "three");
+        git(&author, &["push", "-q", "origin", "feature/PRJ-1-fix"]);
+        let again = super::switch_to_branch(&dir, "origin", "feature/PRJ-1-fix")
+            .await
+            .unwrap();
+        assert_eq!(again["switched"], "current");
+        assert_eq!(again["updated"], true);
+        assert_eq!(again["behind"], 0);
+        assert!(work.join("c.txt").is_file());
+
+        // From main, with a change not committed: it comes along. The branch went its own way
+        // here and on the remote, so it is left as it is and the answer says how far apart.
+        commit(&work, "local.txt", "mine");
+        git(&work, &["switch", "-q", "main"]);
+        std::fs::write(work.join("draft.txt"), "not committed").unwrap();
+        commit(&author, "d.txt", "four");
+        git(&author, &["push", "-q", "origin", "feature/PRJ-1-fix"]);
+        let apart = super::switch_to_branch(&dir, "origin", "feature/PRJ-1-fix")
+            .await
+            .unwrap();
+        assert_eq!(apart["switched"], "switched");
+        assert_eq!(apart["updated"], false);
+        assert_eq!(
+            (apart["ahead"].as_u64(), apart["behind"].as_u64()),
+            (Some(1), Some(1))
+        );
+        assert!(apart.get("updateError").is_none());
+        assert_eq!(
+            git(&work, &["branch", "--show-current"]),
+            "feature/PRJ-1-fix"
+        );
+        assert_eq!(
+            std::fs::read_to_string(work.join("draft.txt")).unwrap(),
+            "not committed"
+        );
+        assert!(!work.join("d.txt").exists());
+
+        // A branch the remote does not have is git's refusal, and the folder stays where it was.
+        assert!(super::switch_to_branch(&dir, "origin", "feature/gone")
+            .await
+            .is_err());
+        assert_eq!(
+            git(&work, &["branch", "--show-current"]),
+            "feature/PRJ-1-fix"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_pull_requests_branch_is_taken_only_into_a_clone_of_its_own_repository() {
+        let rig = TestRig::new();
+        let folder = rig.project_dir("clone");
+        let switch = |body: Value| {
+            let rig = &rig;
+            async move {
+                request(
+                    rig,
+                    MessageType::SWITCH_TO_BITBUCKET_PULL_REQUEST_BRANCH,
+                    body,
+                )
+                .await
+            }
+        };
+        // Without a connection, or with a name that is not one, nothing is asked.
+        assert_eq!(
+            switch(json!({"projectKey":"PRJ","slug":"app","id":7,"workingDir":folder}))
+                .await
+                .kind,
+            "ERROR"
+        );
+        if !have_git() {
+            eprintln!("skipped the rest: git is not installed");
+            return;
+        }
+        let fork = json!({
+            "id": 7,
+            "fromRef": {"id":"refs/heads/feature/x","displayId":"feature/x",
+                "repository":{"slug":"app","project":{"key":"~JDOE"}}},
+            "toRef": {"id":"refs/heads/main","displayId":"main",
+                "repository":{"slug":"app","project":{"key":"PRJ"}}},
+        });
+        let (base, asked) = jira(vec![(
+            "GET /rest/api/1.0/projects/PRJ/repos/app/pull-requests/7",
+            200,
+            fork,
+        )])
+        .await;
+        request(
+            &rig,
+            MessageType::UPDATE_ATLASSIAN_CONNECTION,
+            json!({"product":"bitbucket","url":base}),
+        )
+        .await;
+        let dir = std::path::Path::new(&folder);
+        git(dir, &["init", "-q"]);
+        git(
+            dir,
+            &[
+                "remote",
+                "add",
+                "origin",
+                &format!("{base}/scm/prj/app.git"),
+            ],
+        );
+
+        // A clone of another repository is refused before Bitbucket is asked.
+        let other =
+            switch(json!({"projectKey":"PRJ","slug":"web","id":7,"workingDir":folder})).await;
+        assert_eq!(other.kind, "ERROR");
+        let words = other.payload.unwrap().to_string();
+        assert!(words.contains("not of PRJ/web"), "{words}");
+        assert!(asked.lock().unwrap().is_empty());
+
+        // A pull request from a fork has its branch elsewhere: nothing is fetched or switched.
+        let forked =
+            switch(json!({"projectKey":"PRJ","slug":"app","id":7,"workingDir":folder})).await;
+        assert_eq!(forked.kind, "ERROR");
+        let words = forked.payload.unwrap().to_string();
+        assert!(words.contains("another repository (~JDOE/app)"), "{words}");
+        assert_eq!(asked.lock().unwrap().len(), 1);
     }
 }

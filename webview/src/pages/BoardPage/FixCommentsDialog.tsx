@@ -1,0 +1,214 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
+import { Dialog } from '@/components/Dialog';
+import { Select, type SelectOption } from '@/components/Select';
+import { isRemotePage } from '@/config/environment';
+import { useBridge } from '@/hooks/useBridge';
+import { displayNameOf, useProjectsList } from '@/hooks/useProjectsList';
+import { useTranslation } from '@/i18n';
+import { setPendingFirstMessage } from '@/pages/ChatPage/ChatInput/composerEvents';
+import { Route, routeToPath, withWorkingDir } from '@/router/routes';
+import { MessageType, type BitbucketPullRequest, type BitbucketRepositoryAnswer } from '@/shared';
+import { LoadingStatus } from './BoardSkeletons';
+import { GrowingTextarea } from './GrowingTextarea';
+import { BTN_PRIMARY, BTN_QUIET, FIELD } from './boardLook';
+import { useCloneOptions } from './cloneOptions';
+import type { ExportEntry } from './commentExport';
+import { fixDefaults, fixMessage, type FixBranch } from './commentFix';
+import { EntryRow } from './ExportCommentsDialog';
+import { rememberedFolders, rememberFolder } from './reviewFolders';
+import { messageOf, type PullRequestRef } from './useWork';
+
+/** SWITCH_TO_BITBUCKET_PULL_REQUEST_BRANCH's answer. */
+interface SwitchAnswer {
+  status: 'ok';
+  branch: string;
+  switched: 'current' | 'switched' | 'created';
+  updated: boolean;
+  ahead: number;
+  behind: number;
+  updateError?: string;
+}
+
+/** The picker's last entry: not a folder, it opens the folder dialog. */
+const CHOOSE_FOLDER = '\u0000choose';
+
+/**
+ * Tick the pull request's comments (Bitbucket's, replies included, and the review's drafts as this
+ * window holds them) and fix them in a new chat: pick a clone of the repository, put it on the pull
+ * request's branch, and the chat starts at once with the ticked comments as its first message.
+ * Nothing goes to Bitbucket; the chat commits and pushes nothing unless the user asks it to.
+ */
+export function FixCommentsDialog({ pullRequestRef, pullRequest, url, entries, onClose }: {
+  pullRequestRef: PullRequestRef;
+  pullRequest: BitbucketPullRequest;
+  url: string | null;
+  entries: ExportEntry[];
+  onClose: () => void;
+}) {
+  const { t, i18n } = useTranslation('board');
+  const { send } = useBridge();
+  const navigate = useNavigate();
+  const { projects, projectMeta, isLoading } = useProjectsList();
+  const clones = useCloneOptions(pullRequestRef, projects, project => displayNameOf(project, projectMeta));
+  const [picked, setPicked] = useState(() => rememberedFolders(pullRequestRef));
+  const [folder, setFolder] = useState('');
+  const [useBranch, setUseBranch] = useState(true);
+  const [note, setNote] = useState('');
+  const [chosen, setChosen] = useState<Set<string>>(() => fixDefaults(entries));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const comments = useMemo(() => entries.filter(entry => entry.kind === 'comment'), [entries]);
+  const drafts = useMemo(() => entries.filter(entry => entry.kind === 'draft'), [entries]);
+  const count = entries.filter(entry => chosen.has(entry.id)).length;
+  const branch = pullRequest.fromRef.displayId;
+  const remote = isRemotePage();
+
+  // The project folders that are clones, then the folders chosen by hand before, then the dialog.
+  const options = useMemo<SelectOption[]>(() => {
+    const chosenByHand = picked
+      .filter(path => !clones.some(option => option.value === path))
+      .map(path => ({ value: path, label: path }));
+    const list: SelectOption[] = [...clones, ...chosenByHand];
+    // No clone known yet: the trigger asks for one instead of showing nothing.
+    if (list.length === 0) list.push({ value: '', label: t('fix.pickFolder'), italic: true });
+    // The folder dialog opens on the computer, so a paired device is not offered it.
+    if (!remote) list.push({ value: CHOOSE_FOLDER, label: t('review.chooseFolder'), italic: true });
+    return list;
+  }, [clones, picked, remote, t]);
+  const folders = options.filter(option => option.value !== CHOOSE_FOLDER && option.value !== '');
+  useEffect(() => {
+    if (!folder && folders.length > 0) setFolder(folders[0].value);
+  }, [folder, folders]);
+
+  const toggle = (id: string, on: boolean) => setChosen(current => {
+    const next = new Set(current);
+    if (on) next.add(id); else next.delete(id);
+    return next;
+  });
+
+  // A folder outside the list is taken only when it is a clone of this repository.
+  const chooseFolder = async () => {
+    setError('');
+    try {
+      const answer = await send<{ path?: string | null }>(MessageType.OPEN_FOLDER_DIALOG, {}, { timeout: DIALOG_REQUEST_TIMEOUT_MS });
+      const path = answer?.path;
+      if (!path) return;
+      const found = await send<BitbucketRepositoryAnswer>(MessageType.GET_BITBUCKET_REPOSITORY, { workingDir: path });
+      if (found?.repository?.projectKey !== pullRequestRef.projectKey || found.repository.slug !== pullRequestRef.slug) {
+        setError(t('review.notAClone', { path, repository: `${pullRequestRef.projectKey}/${pullRequestRef.slug}` }));
+        return;
+      }
+      setPicked(rememberFolder(pullRequestRef, path));
+      setFolder(path);
+    } catch (caught) {
+      setError(messageOf(caught));
+    }
+  };
+
+  const start = async () => {
+    if (!folder || busy || count === 0) return;
+    setBusy(true);
+    setError('');
+    try {
+      let on: FixBranch | null = null;
+      if (useBranch) {
+        // A fetch first: no request timeout shorter than a slow remote takes.
+        const answer = await send<SwitchAnswer>(
+          MessageType.SWITCH_TO_BITBUCKET_PULL_REQUEST_BRANCH,
+          { ...pullRequestRef, workingDir: folder },
+          { timeout: 10 * 60_000 },
+        );
+        on = { name: answer.branch, ahead: answer.ahead, behind: answer.behind };
+      }
+      const text = fixMessage({ t, ref: pullRequestRef, pullRequest, url, entries, chosen, note, branch: on });
+      // The new chat's composer sends it once its own draft has loaded.
+      setPendingFirstMessage({ workingDir: folder, text, images: [], files: [] });
+      navigate(withWorkingDir(routeToPath(Route.NEW_SESSION), folder));
+      onClose();
+    } catch (caught) {
+      setError(messageOf(caught));
+      setBusy(false);
+    }
+  };
+
+  const group = (heading: string, list: ExportEntry[]) => list.length > 0 && (
+    <section aria-label={heading}>
+      <h3 className="board-label mb-1">{heading}</h3>
+      <ul className="space-y-0.5">
+        {list.map(entry => <EntryRow key={entry.id} entry={entry} checked={chosen.has(entry.id)} onChange={on => toggle(entry.id, on)} language={i18n.language} />)}
+      </ul>
+    </section>
+  );
+
+  return (
+    <Dialog label={t('fix.title')} onClose={onClose} className="flex !max-h-full w-[min(640px,100%)] flex-col">
+      <div className="board-dialog">
+        <div className="board-dialog__head">
+          <div className="min-w-0 flex-1">
+            <h2 className="board-dialog__title">{t('fix.title')}</h2>
+            <p className="mt-1 text-caption text-text-secondary">{t('fix.hint')}</p>
+          </div>
+        </div>
+        <div className="board-dialog__body space-y-4">
+          <div className="space-y-1.5">
+            <span className="board-label block">{t('fix.folder')}</span>
+            {folders.length === 0 && remote
+              ? isLoading
+                ? <LoadingStatus text={t('loading')} />
+                : <p className="text-base text-text-tertiary">{t('fix.noClone', { repository: `${pullRequestRef.projectKey}/${pullRequestRef.slug}` })}</p>
+              : (
+                <Select
+                  value={folders.some(option => option.value === folder) ? folder : ''}
+                  options={options}
+                  onChange={next => (next === CHOOSE_FOLDER ? void chooseFolder() : setFolder(next))}
+                  ariaLabel={t('fix.folder')}
+                  className={`${FIELD} text-start`}
+                />
+              )}
+            {folders.length === 0 && !remote && !isLoading && (
+              <p className="board-hint">{t('fix.noClone', { repository: `${pullRequestRef.projectKey}/${pullRequestRef.slug}` })}</p>
+            )}
+          </div>
+          <div className="space-y-1">
+            <label className="board-label flex items-center gap-2">
+              <input type="checkbox" className="board-check" checked={useBranch} disabled={busy} onChange={event => setUseBranch(event.target.checked)} />
+              {t('fix.useBranch', { branch })}
+            </label>
+            <p className="board-hint">{t('fix.branchHint')}</p>
+          </div>
+          {entries.length === 0 && <p className="text-sm text-text-tertiary">{t('fix.none')}</p>}
+          {entries.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className={BTN_QUIET} onClick={() => setChosen(new Set(entries.map(entry => entry.id)))} disabled={count === entries.length}>{t('export.all')}</button>
+              <button type="button" className={BTN_QUIET} onClick={() => setChosen(new Set())} disabled={count === 0}>{t('export.noneChosen')}</button>
+              <span className="text-caption text-text-tertiary" aria-live="polite">{t('export.chosenCount', { n: count, total: entries.length })}</span>
+            </div>
+          )}
+          {group(t('export.commentsGroup'), comments)}
+          {group(t('export.draftsGroup'), drafts)}
+          <div className="space-y-1.5">
+            <span className="board-label block">{t('fix.note')}</span>
+            <GrowingTextarea
+              value={note}
+              onChange={event => setNote(event.target.value)}
+              minRows={2}
+              aria-label={t('fix.note')}
+              placeholder={t('fix.notePlaceholder')}
+              className="w-full rounded-lg border border-border-control bg-surface-overlay px-2 py-1.5 text-sm text-text-primary"
+            />
+          </div>
+          {busy && useBranch && <LoadingStatus text={t('fix.switching', { branch })} />}
+          {error && <p role="alert" className="board-note whitespace-pre-wrap px-3 py-2 text-base" data-tone="blocked">{error}</p>}
+        </div>
+        <div className="board-dialog__foot justify-end">
+          <button type="button" onClick={onClose} className={BTN_QUIET} data-size="lg">{t('cancel')}</button>
+          <button type="button" onClick={() => void start()} disabled={busy || count === 0 || !folder} className={BTN_PRIMARY} data-size="lg">
+            {busy ? t('fix.starting') : t('fix.start', { n: count })}
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
