@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { XMarkIcon, StopCircleIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
-import { Portal } from '@/components/Portal';
+import { Dialog } from '@/components/Dialog';
 import type { WorkflowTask } from '@/shared';
 import { useBackgroundTaskActions } from '@/hooks/useBackgroundTaskActions';
 import { useNow } from '@/hooks/useNow';
@@ -12,7 +12,6 @@ import { AgentTabList } from './AgentTabList';
 import { AgentTranscriptBody } from './AgentTranscriptBody';
 import { AgentOutputTranscriptBody } from './AgentOutputTranscriptBody';
 import { BackgroundTaskOutputBody } from './BackgroundTaskOutputBody';
-import { useEscapeLayer } from '@/components/escapeLayer';
 
 interface Props {
   task: WorkflowTask;
@@ -41,9 +40,7 @@ export function AgentTranscriptModal(props: Props) {
   const { task, onClose } = props;
   const { t } = useTranslation('chat');
   const [selectedAgentId, setSelectedAgentId] = useState<string | undefined>(task.agents[0]?.agentId);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  // It closes on Escape itself; a question waiting in the stream leaves the key to it.
-  useEscapeLayer(true);
+  const panelRef = useRef<HTMLDivElement>(null);
   const isRunning = task.status === 'running';
   const now = useNow(isRunning);
   const { cancelTask } = useBackgroundTaskActions();
@@ -61,39 +58,6 @@ export function AgentTranscriptModal(props: Props) {
     }
   }, [selectedAgentId, task.agents]);
 
-  // Focus trap, mirroring McpModal: without it, clicking inside this modal
-  // yanks focus back to the chat composer's auto-focus timers.
-  useEffect(() => {
-    const previouslyFocused = document.activeElement as HTMLElement | null;
-    dialogRef.current?.focus();
-
-    const handleFocusIn = (e: FocusEvent) => {
-      const dialog = dialogRef.current;
-      if (dialog && e.target instanceof Node && !dialog.contains(e.target)) {
-        dialog.focus();
-      }
-    };
-    document.addEventListener('focusin', handleFocusIn);
-
-    return () => {
-      document.removeEventListener('focusin', handleFocusIn);
-      if (previouslyFocused?.isConnected) {
-        previouslyFocused.focus();
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [onClose]);
-
   const selectedAgent = task.agents.find((a) => a.agentId === selectedAgentId);
   // A plain background Bash task (task_type 'local_bash') or a single
   // backgrounded Agent/Task call (task_type 'local_agent') has no agents
@@ -107,21 +71,24 @@ export function AgentTranscriptModal(props: Props) {
   const isAgentTask = task.taskType === 'local_agent';
   const resolvedOutputFile = useResolvedTaskOutputFile(task);
 
+  // The shared dialog keeps the focus inside (the chat composer's focus timers would
+  // otherwise take it back), owns Escape and gives the focus back on close.
   return (
-    <Portal>
-      <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-overlay-scrim"
-        onClick={(e) => {
-          // A resize drag that ends off the thin handle lands on this overlay
-          // and looks identical to a real outside-click — skip the very next
-          // one so finishing a resize doesn't close the modal it just resized.
-          if (wasJustResizing()) return;
-          if (e.target === e.currentTarget) onClose();
-        }}
-      >
-        <div className="relative w-full max-w-2xl" style={{ height: `calc(60vh + ${heightOffset}px)` }}>
+    <Dialog
+      label={t('backgroundTasks.transcriptModal.title', { name: task.name })}
+      onEscape={onClose}
+      onClose={() => {
+        // A resize drag that ends off the thin handle lands on the backdrop
+        // and looks identical to a real outside-click — skip the very next
+        // one so finishing a resize doesn't close the modal it just resized.
+        if (!wasJustResizing()) onClose();
+      }}
+      initialFocus={panelRef}
+      className="w-full max-w-2xl"
+    >
+        <div className="relative w-full" style={{ height: `calc(60vh + ${heightOffset}px)` }}>
           <div
-            ref={dialogRef}
+            ref={panelRef}
             tabIndex={-1}
             className="h-full bg-surface-raised border border-border-default rounded-xl shadow-2xl overflow-hidden flex flex-col focus:outline-none"
           >
@@ -180,7 +147,6 @@ export function AgentTranscriptModal(props: Props) {
             <div className="w-10 h-1 rounded-full bg-border-default group-hover:bg-text-tertiary transition-colors" />
           </div>
         </div>
-      </div>
-    </Portal>
+    </Dialog>
   );
 }

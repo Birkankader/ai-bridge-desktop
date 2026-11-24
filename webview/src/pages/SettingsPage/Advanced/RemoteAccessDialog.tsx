@@ -4,6 +4,7 @@ import { useTranslation } from '@/i18n';
 import { MessageType } from '@/shared';
 import { ConversationDialog } from '@/components/ConversationTools/ConversationDialog';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
+import { ToggleSwitch } from '@/components/ToggleSwitch';
 
 interface RemoteAddress {
   address: string;
@@ -160,12 +161,7 @@ export function RemoteAccessDialog({ onClose }: { onClose: () => void }) {
         {view && (
           <>
             <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                role="switch"
-                checked={view.enabled}
-                onChange={(event) => void toggle(event.target.checked)}
-              />
+              <ToggleSwitch checked={view.enabled} onChange={(enabled) => void toggle(enabled)} />
               {t('remote.enabled')}
             </label>
 

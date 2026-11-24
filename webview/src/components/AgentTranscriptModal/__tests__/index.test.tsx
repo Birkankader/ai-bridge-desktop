@@ -102,6 +102,15 @@ describe('AgentTranscriptModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('is a labelled modal dialog that holds the focus', () => {
+    sendMock.mockResolvedValue({ status: 'ok', entries: [], truncated: false });
+    renderModal(makeTask());
+
+    const dialog = screen.getByRole('dialog', { name: 'demo-workflow' });
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+
   it('calls onClose on Escape', async () => {
     sendMock.mockResolvedValue({ status: 'ok', entries: [], truncated: false });
     const { onClose } = renderModal(makeTask());

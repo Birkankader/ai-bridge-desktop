@@ -77,7 +77,7 @@ describe('RemoteAccessDialog', () => {
     expect(note).toMatch(/running commands on this computer/);
     expect(note).toMatch(/not encrypted/);
     expect(note).toMatch(/Tailscale/);
-    expect((screen.getByRole('switch') as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByRole('switch', { name: 'Listen for other devices' }).getAttribute('aria-checked')).toBe('false');
   });
 
   it('turning it on at the computer’s own address asks nothing further', async () => {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Portal } from '@/components/Portal';
+import { Dialog } from '@/components/Dialog';
 import { useTranslation } from '@/i18n';
 
 interface Props {
@@ -25,54 +25,18 @@ export function ProjectMetaDialog(props: Props) {
   const { t } = useTranslation('projectSelector');
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
-  const dialogRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
 
+  // The dialog puts the focus in the name field; its whole text is selected so typing replaces it.
   useEffect(() => {
-    const previouslyFocused = document.activeElement as HTMLElement | null;
-    nameRef.current?.focus();
     nameRef.current?.select();
-
-    const handleFocusIn = (e: FocusEvent) => {
-      if (dialogRef.current && e.target instanceof Node && !dialogRef.current.contains(e.target)) {
-        nameRef.current?.focus();
-      }
-    };
-    document.addEventListener('focusin', handleFocusIn);
-
-    return () => {
-      document.removeEventListener('focusin', handleFocusIn);
-      if (previouslyFocused?.isConnected) previouslyFocused.focus();
-    };
   }, []);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        onCancel();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown, true);
-    return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [onCancel]);
 
   const commit = () => onConfirm(name.trim(), description.trim());
 
   return (
-    <Portal>
-      <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-overlay-scrim"
-        onClick={(e) => {
-          if (e.target === e.currentTarget) onCancel();
-        }}
-      >
-        <div
-          ref={dialogRef}
-          role="dialog"
-          className="relative flex w-full max-w-md flex-col gap-4 rounded-xl border border-border-default bg-surface-raised p-6 shadow-2xl"
-        >
+    <Dialog label={t('editDialog.title')} onClose={onCancel} initialFocus={nameRef}
+      className="relative flex w-full max-w-md flex-col gap-4 rounded-xl border border-border-default bg-surface-raised p-6 shadow-2xl">
           <div>
             <h2 className="text-md font-semibold text-text-primary">{t('editDialog.title')}</h2>
             <p className="mt-1 truncate text-xs text-text-tertiary">{realName}</p>
@@ -116,20 +80,20 @@ export function ProjectMetaDialog(props: Props) {
 
           <div className="flex justify-end gap-2">
             <button
+              type="button"
               className="rounded-lg px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-surface-tooltip hover:text-text-primary"
               onClick={onCancel}
             >
               {t('editDialog.cancel')}
             </button>
             <button
+              type="button"
               className="rounded-lg bg-accent-primary-hover px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-accent-primary"
               onClick={commit}
             >
               {t('editDialog.save')}
             </button>
           </div>
-        </div>
-      </div>
-    </Portal>
+    </Dialog>
   );
 }
