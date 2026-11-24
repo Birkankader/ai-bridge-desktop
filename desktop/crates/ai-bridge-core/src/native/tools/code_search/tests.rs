@@ -236,6 +236,7 @@ fn context(root: &Path, output: &Path, search: Option<Search>) -> ToolContext {
         skills_dir: output.join("skills"),
         data_dir: None,
         touched_dirs: Default::default(),
+        read_files: None,
         checkpoint: None,
         processes: None,
         journal_emitter: None,

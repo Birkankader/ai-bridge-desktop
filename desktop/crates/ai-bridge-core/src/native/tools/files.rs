@@ -255,6 +255,18 @@ pub(super) fn prepare(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(e.to_string()),
     };
+    // A whole file replaces what is there only once the chat has seen it (`read_first`).
+    if name == "write_file" && snapshot.is_some() {
+        if let Some(read) = &context.read_files {
+            if !read
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .contains(&path)
+            {
+                return Err(super::read_first::NOT_READ.into());
+            }
+        }
+    }
     let (before, before_stamp) = match snapshot {
         Some((bytes, stamp)) => (Some(bytes), Some(stamp)),
         None => (None, None),

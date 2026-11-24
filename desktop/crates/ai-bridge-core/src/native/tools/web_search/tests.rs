@@ -840,6 +840,7 @@ fn context(dir: &std::path::Path, config: Search) -> ToolContext {
         skills_dir: dir.join("skills"),
         data_dir: None,
         touched_dirs: Default::default(),
+        read_files: None,
         checkpoint: Some(crate::native::checkpoints::MutationContext {
             dir: dir.join("journal"),
             session_id: "session".into(),

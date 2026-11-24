@@ -563,6 +563,9 @@ pub struct Run {
     /// Directories the model has read, listed, searched, edited or run a command in this turn.
     /// Nested project rules are loaded only for these directories.
     touched_dirs: Arc<Mutex<HashSet<PathBuf>>>,
+    /// The files the chat has read or written, taken from its journal as each call is prepared;
+    /// `write_file` replaces only those (`tools::read_first`).
+    read_files: Arc<Mutex<tools::read_first::ReadFiles>>,
     /// The merge worktree `merge_task_results` opened in this turn, one of the lead's folders from
     /// then on. A later turn finds it in the chat's merge record.
     merge_root: Mutex<Option<PathBuf>>,
@@ -2189,6 +2192,7 @@ impl NativeRuntime {
                 rule_notice: AtomicBool::new(false),
                 secrets: secrets::Vault::default(),
                 touched_dirs: Arc::new(Mutex::new(HashSet::new())),
+                read_files: Arc::default(),
                 merge_root: Mutex::new(None),
                 opening: checkpoints::workspace::Opening::default(),
             });
@@ -3879,6 +3883,12 @@ impl NativeRuntime {
                     json!({"type":"tool_call","toolCallId":id,"name":name,"arguments":args}),
                     None,
                 )?;
+                // What earlier calls read is in the journal by now; only its new records are read.
+                // Before the context, whose own `lock(journal)` lasts to the end of its statement.
+                {
+                    let journal = lock(journal);
+                    lock(&run.read_files).update(&journal.records);
+                }
                 let mut context = ToolContext {
                     roots: {
                         let mut roots = turn.roots.clone();
@@ -3906,6 +3916,7 @@ impl NativeRuntime {
                     skills_dir: self.skills.folder(),
                     data_dir: Some(self.data_dir.clone()),
                     touched_dirs: Arc::clone(&run.touched_dirs),
+                    read_files: Some(Arc::clone(&run.read_files)),
                     checkpoint: None,
                     processes: Some(Arc::clone(&self.processes)),
                     web_search: self.web_search.search(),

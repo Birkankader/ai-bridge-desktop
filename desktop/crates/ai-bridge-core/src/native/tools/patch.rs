@@ -287,6 +287,7 @@ mod tests {
             skills_dir: root.join("skills"),
             data_dir: None,
             touched_dirs: Arc::new(Mutex::new(HashSet::new())),
+            read_files: None,
             checkpoint: None,
             processes: None,
             journal_emitter: None,

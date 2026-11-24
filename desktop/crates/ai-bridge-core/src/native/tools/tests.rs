@@ -18,6 +18,7 @@ fn context(root: &Path, output: &Path) -> ToolContext {
         skills_dir: output.join("skills"),
         data_dir: None,
         touched_dirs: Default::default(),
+        read_files: None,
         checkpoint: None,
         processes: None,
         journal_emitter: None,
@@ -321,6 +322,70 @@ async fn approved_edit_preserves_utf16_bom_and_crlf() {
     .unwrap();
     assert_eq!(text, "one\r\nüç\r\nfour\r\n");
     assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
+}
+
+#[tokio::test]
+async fn write_file_replaces_only_a_file_the_chat_has_read_or_written() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    std::fs::create_dir(root.path().join("src")).unwrap();
+    std::fs::write(root.path().join("src").join("a.rs"), "fn a() {}\n").unwrap();
+    std::fs::write(root.path().join("b.rs"), "fn b() {}\n").unwrap();
+    let read_files = Arc::new(Mutex::new(read_first::ReadFiles::default()));
+    let mut ctx = context(root.path(), output.path());
+    ctx.read_files = Some(Arc::clone(&read_files));
+    let refused = |error: String| assert!(error.contains("has not read it"), "{error}");
+    refused(
+        ToolExecutor::new()
+            .prepare(
+                &ctx,
+                "write_file",
+                &json!({"path":"src/a.rs","content":"x"}),
+            )
+            .await
+            .err()
+            .unwrap(),
+    );
+    // A whole-file entry of a patch is the same write, and nothing of the patch is prepared.
+    let patch = ToolExecutor::new()
+        .prepare(
+            &ctx,
+            "apply_patch",
+            &json!({"edits":[{"path":"b.rs","content":"y"}]}),
+        )
+        .await
+        .err()
+        .unwrap();
+    assert!(
+        patch.contains("b.rs: This file exists and this chat has not read it"),
+        "{patch}"
+    );
+    // A new file, and an edit whose old_string must match, need no read.
+    action(
+        &ctx,
+        "write_file",
+        json!({"path":"new.rs","content":"fn n() {}\n"}),
+    )
+    .await;
+    action(
+        &ctx,
+        "edit_file",
+        json!({"path":"b.rs","old_string":"fn b","new_string":"fn c"}),
+    )
+    .await;
+    // Once the journal holds a read of the file, written with the other separator, it may be replaced.
+    let read = read(&ctx, "read_file", json!({"path":"src/a.rs"})).await;
+    let spelled = read["path"].as_str().unwrap().replace('\\', "/");
+    read_files.lock().unwrap().update(&[json!({"seq":1,"event":{"type":"tool_result","name":"read_file","isError":false,"content":{"path":spelled}}})]);
+    action(
+        &ctx,
+        "write_file",
+        json!({"path":"src/a.rs","content":"fn a2() {}\n"}),
+    )
+    .await;
+    // With no chat behind the call nothing is checked.
+    ctx.read_files = None;
+    action(&ctx, "write_file", json!({"path":"b.rs","content":"y"})).await;
 }
 
 #[tokio::test]

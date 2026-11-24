@@ -35,6 +35,8 @@ mod provider_profiles_tests;
 mod question_tests;
 #[path = "queue_send_tests.rs"]
 mod queue_send_tests;
+#[path = "read_first_tests.rs"]
+mod read_first_tests;
 #[path = "recovery_tests.rs"]
 mod recovery_tests;
 #[path = "repeat_guard_tests.rs"]
@@ -784,8 +786,8 @@ async fn native_checkpoint_post_install_failure_aborts_remaining_tools_and_provi
     let gateway = Gateway::new(vec![Reply::tools(vec![
         (
             "first",
-            "write_file",
-            json!({"path":"file","content":"native"}),
+            "edit_file",
+            json!({"path":"file","old_string":"dirty","new_string":"native"}),
         ),
         (
             "must-not-run",

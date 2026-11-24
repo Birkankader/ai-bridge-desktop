@@ -90,6 +90,7 @@ impl Fixture {
             skills_dir: self.dir().join("skills"),
             data_dir: None,
             touched_dirs: Default::default(),
+            read_files: None,
             checkpoint: Some(MutationContext {
                 dir: self.dir(),
                 session_id: "session".into(),

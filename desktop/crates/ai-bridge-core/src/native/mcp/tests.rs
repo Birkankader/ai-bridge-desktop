@@ -484,6 +484,7 @@ fn native_mcp_projection_preserves_structured_errors_and_truncates_saved_utf8() 
         skills_dir: directory.path().join("skills"),
         data_dir: None,
         touched_dirs: Default::default(),
+        read_files: None,
         checkpoint: None,
         processes: None,
         journal_emitter: None,

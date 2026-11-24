@@ -19,6 +19,7 @@
 //! result, and the view a summary is hashed from is not touched. What is left out depends only on
 //! the records, in their order, so every request of a turn, and the summary request that reads the
 //! same history, sends the same bytes.
+use crate::native::tools::read_first::{path_key, written};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 
@@ -45,35 +46,6 @@ impl Reason {
                 "[Left out to keep the context small: {path} was written after this read, so this text is out of date. Read the file again for its current text.]"
             ),
         }
-    }
-}
-
-/// One spelling of a path for comparison: these systems compare paths without case.
-fn path_key(path: &str) -> String {
-    if cfg!(any(windows, target_os = "macos")) {
-        path.to_lowercase()
-    } else {
-        path.to_owned()
-    }
-}
-
-/// The files a successful write result says it wrote.
-fn written<'a>(name: &str, content: &'a Value) -> Vec<&'a str> {
-    fn wrote(result: &Value) -> Option<&str> {
-        result
-            .get("writtenBytes")
-            .and(result["path"].as_str())
-            .filter(|_| result.get("error").is_none())
-    }
-    match name {
-        "write_file" | "edit_file" => wrote(content).into_iter().collect(),
-        "apply_patch" => content["files"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(wrote)
-            .collect(),
-        _ => vec![],
     }
 }
 

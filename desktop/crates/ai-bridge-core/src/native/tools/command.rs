@@ -2445,6 +2445,7 @@ mod tests {
             skills_dir: output.join("skills"),
             data_dir: None,
             touched_dirs: Arc::new(Mutex::new(std::collections::HashSet::new())),
+            read_files: None,
             checkpoint: None,
             processes: None,
             journal_emitter: Some(Arc::new(move |event| {
@@ -2695,6 +2696,7 @@ mod tests {
             skills_dir: output.join("skills"),
             data_dir: None,
             touched_dirs: Arc::new(std::sync::Mutex::new(std::collections::HashSet::new())),
+            read_files: None,
             checkpoint: None,
             processes: None,
             journal_emitter: None,

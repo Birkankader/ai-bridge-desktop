@@ -53,12 +53,20 @@ async fn merge_gateway() -> Gateway {
                         json!({"path":path,"content":content}),
                     )])
                 };
+                // A file that exists is read before it is replaced: two results for one reply.
+                let read_id = |id: &str| format!("{id}-read");
+                let rewrite = |id: &str, path: &str, content: &str| {
+                    Reply::tools(vec![
+                        (read_id(id).as_str(), "read_file", json!({ "path": path })),
+                        (id, "write_file", json!({"path":path,"content":content})),
+                    ])
+                };
                 let reply = if seed.contains("independent child coding task") {
                     match (results.len(), ["TASK_ALPHA", "TASK_BETA", "TASK_GAMMA"].iter().position(|name| seed.contains(name))) {
-                        (0, Some(0)) => write("alpha", "shared.txt", ALPHA),
-                        (0, Some(1)) => write("beta", "shared.txt", BETA),
-                        (1, Some(1)) => write("beta-new", "beta.txt", "beta"),
-                        (0, Some(2)) => write("gamma", "shared.txt", GAMMA),
+                        (0, Some(0)) => rewrite("alpha", "shared.txt", ALPHA),
+                        (0, Some(1)) => rewrite("beta", "shared.txt", BETA),
+                        (2, Some(1)) => write("beta-new", "beta.txt", "beta"),
+                        (0, Some(2)) => rewrite("gamma", "shared.txt", GAMMA),
                         _ => Reply::final_text("What changed\nshared.txt\nWhy this approach\nAsked\nHow it was verified\nRead back\nRisks and open questions\nNone"),
                     }
                 } else {
@@ -120,7 +128,7 @@ async fn merge_gateway() -> Gateway {
                                     "apply_task_result",
                                     json!({"merge_id":merge_id()}),
                                 )]),
-                                6 => write("resolve", &tree("shared.txt"), RESOLVED),
+                                6 => rewrite("resolve", &tree("shared.txt"), RESOLVED),
                                 _ => Reply::final_text("MERGED"),
                             }
                         }

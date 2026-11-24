@@ -1669,6 +1669,7 @@ mod tests {
             skills_dir: output.path().join("skills"),
             data_dir: None,
             touched_dirs: Default::default(),
+            read_files: None,
             checkpoint: None,
             processes: None,
             journal_emitter: None,

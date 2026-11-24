@@ -14,6 +14,7 @@ pub(crate) mod patch;
 pub(crate) mod paths;
 pub(crate) mod pdf;
 mod project_symbols;
+pub(crate) mod read_first;
 mod search_files;
 mod symbol_index;
 mod symbols;
@@ -60,6 +61,9 @@ pub struct ToolContext {
     pub data_dir: Option<PathBuf>,
     /// Directories touched this turn; nested project rules load from them.
     pub touched_dirs: Arc<Mutex<HashSet<PathBuf>>>,
+    /// The files this chat has read or written, from its journal (`read_first`). `write_file`
+    /// replaces only those; `None` checks nothing (a unit test with no chat).
+    pub read_files: Option<Arc<Mutex<read_first::ReadFiles>>>,
     pub checkpoint: Option<crate::native::checkpoints::MutationContext>,
     /// The chat's supervised background processes. `None` where the tool cannot
     /// start one (a unit test with no runtime).
@@ -246,8 +250,8 @@ impl ToolExecutor {
             ("find_references", "Find where a name is used across the project's source files: calls, `new`, type and Rust macro uses, grouped by file, each with its line, the definition it is in and the line's text, after the places that define the name. Uses are matched by name alone, so a different symbol with the same name is listed too. path narrows it to a folder or a file and glob to files (`*.java`). limit is how many uses one page lists (1–500, default 100) and offset skips that many; a page that is not the last names the offset of the next one. Reads the languages list_symbols reads.", json!({"name":{"type":"string","minLength":1},"path":{"type":"string"},"glob":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":500},"offset":{"type":"integer","minimum":0}}), vec!["name"]),
             ("map_project", "Map a project's source files, the ones the rest of the project uses most first (PageRank over which file uses a name another file defines, matched by name), each with its classes, functions and methods and their lines, and how many files use each. Use it to find the core of an unfamiliar codebase before reading files. path narrows it to a folder and glob to files (`*.java`); limit is how many files it lists (1–200, default 30). Reads the languages list_symbols reads.", json!({"path":{"type":"string"},"glob":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":200}}), vec![]),
             ("edit_file", "Propose one exact text replacement after reading the file: old_string must match once, or set replace_all to replace every match. Do not copy read_file's line numbers into it. Requires approval and an unchanged base file. If the match fails, the error says why; prepare a new edit from it.", json!({"path":{"type":"string"},"old_string":{"type":"string"},"new_string":{"type":"string"},"replace_all":{"type":"boolean"}}), vec!["path","old_string","new_string"]),
-            ("write_file", "Propose replacing or creating one text file. Existing encoding and newline style are preserved. Parent must exist.", json!({"path":{"type":"string"},"content":{"type":"string"}}), vec!["path","content"]),
-            ("apply_patch", "Propose edits across several files on one approval. Each entry is path with old_string and new_string (exact text that must match once, read first), or path with content to write the whole file. Entries for one path apply in order. Every entry is checked first: one that does not match writes nothing and the error names it. Parents must exist.", json!({"edits":{"type":"array","minItems":1,"maxItems":64,"items":{"type":"object","properties":{"path":{"type":"string"},"old_string":{"type":"string"},"new_string":{"type":"string"},"content":{"type":"string"}},"required":["path"],"additionalProperties":false}}}), vec!["edits"]),
+            ("write_file", "Propose replacing or creating one text file. Read an existing file with read_file in this chat first. Existing encoding and newline style are preserved. Parent must exist.", json!({"path":{"type":"string"},"content":{"type":"string"}}), vec!["path","content"]),
+            ("apply_patch", "Propose edits across several files on one approval. Each entry is path with old_string and new_string (exact text that must match once, read first), or path with content to write the whole file (an existing one read first). Entries for one path apply in order. Every entry is checked first: one that does not match writes nothing and the error names it. Parents must exist.", json!({"edits":{"type":"array","minItems":1,"maxItems":64,"items":{"type":"object","properties":{"path":{"type":"string"},"old_string":{"type":"string"},"new_string":{"type":"string"},"content":{"type":"string"}},"required":["path"],"additionalProperties":false}}}), vec!["edits"]),
             ("run_command", command_description.as_str(), json!({"command":{"type":"string"},"cwd":{"type":"string"},"shell":{"type":"string"},"timeout_ms":{"type":"integer","minimum":1,"maximum":1800000},"secrets":{"type":"array","maxItems":8,"items":{"type":"string"},"description":"References returned by request_secret. Each one fills its environment variable for this one command."}}), vec!["command"]),
             ("start_process", background_description.as_str(), json!({"command":{"type":"string"},"cwd":{"type":"string"},"shell":{"type":"string"}}), vec!["command"]),
             ("read_process_output", "Read one of this chat's supervised background processes' saved output from a byte cursor. Returns the next chunk (at most 32 KiB), the new cursor and whether more waits; output beyond the 8 MiB cap is dropped.", json!({"processId":{"type":"string"},"cursor":{"type":"integer","minimum":0}}), vec!["processId"]),
