@@ -170,6 +170,30 @@ fn command_line_fits(program: &Path, command: &str) -> bool {
         <= LIMIT
 }
 
+/// Git for Windows' own `bash.exe` (Git Bash), where its installer puts it: for every user under
+/// `ProgramFiles` (`ProgramW6432` too, for a 32-bit process), or for one user under
+/// `LOCALAPPDATA\Programs`. Never from PATH, the working folder or a repository. Its launcher puts
+/// Git's `/usr/bin` and `/mingw64/bin` first on the command's PATH.
+#[cfg(windows)]
+pub(crate) fn git_bash() -> Option<PathBuf> {
+    ["ProgramFiles", "ProgramW6432"]
+        .iter()
+        .filter_map(|name| std::env::var_os(name).map(PathBuf::from))
+        .chain(std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join("Programs")))
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join("Git").join("bin").join("bash.exe"))
+        .find(|path| path.is_file())
+}
+
+/// Why `shell: "bash"` is refused on Windows while the command sandbox is on.
+pub(crate) const GIT_BASH_SANDBOXED: &str = "shell bash (Git Bash) cannot start inside the Windows command sandbox; use powershell or cmd. Only the user can turn the sandbox off, in Settings › Permissions › Command sandbox";
+
+/// Unix has its own `bash`; only Windows looks for Git's.
+#[cfg(not(windows))]
+pub(crate) fn git_bash() -> Option<PathBuf> {
+    None
+}
+
 pub(crate) fn trusted_shell(name: &str, roots: &[PathBuf]) -> Result<PathBuf, String> {
     #[cfg(windows)]
     let candidate = {
@@ -181,7 +205,15 @@ pub(crate) fn trusted_shell(name: &str, roots: &[PathBuf]) -> Result<PathBuf, St
         match name {
             "powershell" => system.join("System32/WindowsPowerShell/v1.0/powershell.exe"),
             "cmd" => system.join("System32/cmd.exe"),
-            _ => return Err("shell must be powershell or cmd on Windows".into()),
+            "bash" => git_bash().ok_or(
+                "shell bash on Windows is Git Bash, and Git for Windows is not installed here; use powershell or cmd",
+            )?,
+            _ => {
+                return Err(
+                    "shell must be powershell or cmd on Windows, or bash where Git for Windows is installed"
+                        .into(),
+                )
+            }
         }
     };
     #[cfg(not(windows))]
@@ -295,6 +327,11 @@ pub(super) fn prepare(
         Some(v) => v.as_str().ok_or("shell must be a string")?,
     };
     let shell = trusted_shell(shell_name, roots)?;
+    // Git Bash's runtime (`msys-2.0.dll`) cannot start inside the AppContainer: the process ends
+    // with STATUS_DLL_INIT_FAILED before it runs anything, so it is refused before the card.
+    if cfg!(windows) && shell_name == "bash" && context.command_sandbox {
+        return Err(GIT_BASH_SANDBOXED.into());
+    }
     let cwd = paths::resolve(
         roots,
         match args.get("cwd") {
@@ -2817,6 +2854,42 @@ mod tests {
         assert!(
             !root.join("Microsoft").exists(),
             "the module analysis cache landed in the project"
+        );
+    }
+
+    /// Git Bash, where Git for Windows is installed: `shell: "bash"` runs the command with Git's
+    /// bash in the approved folder, its Unix tools on the PATH, while the sandbox is off; with the
+    /// sandbox on it is refused before the card, because it cannot start in the AppContainer.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn git_bash_runs_a_command_in_the_approved_folder() {
+        assert!(trusted_shell("zsh", &[]).is_err());
+        if git_bash().is_none() {
+            assert!(trusted_shell("bash", &[]).is_err());
+            return;
+        }
+        let fixture = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        let root =
+            crate::native::sandbox::plain_canonical(std::fs::canonicalize(fixture.path()).unwrap());
+        std::fs::write(root.join("probe.txt"), "from the project\n").unwrap();
+        let mut context = sandbox_context(&root, output.path());
+        let roots = std::slice::from_ref(&root);
+        let args =
+            json!({"command": "cat probe.txt && echo 'two words' | tr a-z A-Z", "shell": "bash"});
+        assert_eq!(
+            prepare(&context, roots, &args).err().as_deref(),
+            Some(GIT_BASH_SANDBOXED)
+        );
+
+        context.command_sandbox = false;
+        let command = prepare(&context, roots, &args).unwrap();
+        let result = execute(&context, roots, command).await.unwrap();
+        let stdout = result["stdout"].as_str().unwrap_or_default();
+        assert_eq!(result["exitCode"], 0, "{result}");
+        assert!(
+            stdout.contains("from the project") && stdout.contains("TWO WORDS"),
+            "{result}"
         );
     }
 
