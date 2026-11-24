@@ -2784,6 +2784,7 @@ impl NativeRuntime {
         }
         let limits = self.config.model_limits(profile);
         budget.report_limits(limits.context_window, limits.max_output);
+        budget.set_working_budget(Some(config::working_budget(&profile.public)));
         self.sessions.broadcast_to_session(
             &turn.session_id,
             MessageType::CONTEXT_BUDGET,

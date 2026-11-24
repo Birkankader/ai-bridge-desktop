@@ -11,6 +11,7 @@ import { NativeConnectionTitle } from './Model/NativeConnectionTitle';
 import { NativeModelRow } from './Model/NativeModelRow';
 import { NativeProtocolRow } from './Model/NativeProtocolRow';
 import { NativeProfilesPanel } from './Model/NativeProfilesPanel';
+import { NativeCompactAtRow } from './Model/NativeCompactAtRow';
 import { NativeContextWindowRow } from './Model/NativeContextWindowRow';
 import { NativeImageInputRow } from './Model/NativeImageInputRow';
 import { NativeCommandEnvRow } from './Model/NativeCommandEnvRow';
@@ -219,6 +220,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'native-context-window', category: 'model', agent: 'native', kind: 'row', component: NativeContextWindowRow,
     group: 'native.capabilitiesTitle', label: 'native.contextWindow', description: 'native.contextWindowDescription',
     keywords: 'native context bağlam window pencere token kapasite capacity limit' },
+  { id: 'native-compact-at', category: 'model', agent: 'native', kind: 'row', component: NativeCompactAtRow,
+    group: 'native.capabilitiesTitle', label: 'native.compactAt', description: 'native.compactAtDescription',
+    keywords: 'native working budget çalışma bütçesi compaction özet summary sıkıştırma token compactAt context bağlam' },
   { id: 'native-image-input', category: 'model', agent: 'native', kind: 'row', component: NativeImageInputRow,
     group: 'native.capabilitiesTitle', label: 'native.imageInput', description: 'native.imageInputDescription',
     keywords: 'native image görsel vision multimodal input girdi yetenek capability' },

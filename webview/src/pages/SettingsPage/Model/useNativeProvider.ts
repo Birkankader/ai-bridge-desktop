@@ -10,7 +10,7 @@ import {
 
 export type NativeProviderPatch =
   Partial<Pick<NativeProviderProfile,
-    'name' | 'protocol' | 'endpoint' | 'model' | 'requestBudget' | 'contextWindow'
+    'name' | 'protocol' | 'endpoint' | 'model' | 'requestBudget' | 'contextWindow' | 'compactAt'
     | 'imageInput' | 'commandEnv' | 'credentialSource' | 'environmentVariable' | 'oauth'>>
   & {
     apiKey?: string | null;

@@ -200,6 +200,10 @@ export interface NativeProviderProfile {
   requestBudget?: number | null;
   /** The user's own number. The window in use is `effectiveContextWindow`. */
   contextWindow?: number | null;
+  /** The working budget the user set: the automatic summary starts there at the latest. Absent or null means `effectiveCompactAt`'s default. */
+  compactAt?: number | null;
+  /** The working budget in use: `compactAt`, else the core's default. */
+  effectiveCompactAt?: number;
   imageInput: boolean;
   /** Names of process environment variables passed to approved commands; values are never stored. */
   commandEnv: string[];

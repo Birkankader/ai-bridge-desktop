@@ -185,6 +185,9 @@ pub struct ContextBudget {
     limits: HashMap<String, i64>,
     configured_window: Option<i64>,
     configured_output: Option<i64>,
+    /// Where a native profile wants the automatic summary at the latest (`compactAt`), however
+    /// large the window is. `None` for the CLI, whose compaction the CLI runs.
+    working_budget: Option<i64>,
     env: Map<String, Value>,
     cache_file: PathBuf,
     gateway: bool,
@@ -265,6 +268,7 @@ impl ContextBudget {
             limits: HashMap::new(),
             configured_window,
             configured_output,
+            working_budget: None,
             cache_file: data_dir
                 .join("context-limits")
                 .join(format!("{scope}.json")),
@@ -295,6 +299,7 @@ impl ContextBudget {
             limits: HashMap::new(),
             configured_window: configured_window.filter(|window| *window > 0),
             configured_output: None,
+            working_budget: None,
             env: Map::new(),
             cache_file: data_dir
                 .join("context-limits")
@@ -618,19 +623,32 @@ impl ContextBudget {
         }
     }
 
-    /// The token count at which the conversation should be compacted, 0 when the window is
-    /// unknown.
+    /// A native profile's working budget: the automatic summary starts there at the latest. It is
+    /// the user's choice of how much a request may carry, not a guess at the window, so it holds
+    /// with an unknown window too.
+    pub fn set_working_budget(&mut self, tokens: Option<i64>) {
+        self.working_budget = tokens.filter(|tokens| *tokens > 0);
+    }
+
+    /// The token count at which the conversation should be compacted: the lower of the window's
+    /// point and the working budget, 0 when neither is known.
     pub fn compact_at(&self) -> i64 {
         let window = self.effective_window();
-        if window == 0 {
-            return 0;
+        let by_window = if window == 0 {
+            0
+        } else {
+            let safety = SAFETY_TOKENS.min(window / 8).max(256);
+            let reserved = self
+                .max_output()
+                .saturating_add(safety)
+                .min(window.saturating_sub(1));
+            1.max((window * COMPACT_PERCENT / 100).min(window.saturating_sub(reserved)))
+        };
+        match (by_window, self.working_budget) {
+            (0, Some(budget)) => budget,
+            (at, Some(budget)) => at.min(budget),
+            (at, None) => at,
         }
-        let safety = SAFETY_TOKENS.min(window / 8).max(256);
-        let reserved = self
-            .max_output()
-            .saturating_add(safety)
-            .min(window.saturating_sub(1));
-        1.max((window * COMPACT_PERCENT / 100).min(window.saturating_sub(reserved)))
     }
 
     pub fn should_compact(&self, extra_tokens: i64) -> bool {
@@ -1051,6 +1069,38 @@ mod tests {
         learned.report_limits(Some(1_000_000), None);
         learned.learn_error("maximum context length is 126000 tokens");
         assert_eq!(learned.window(), 126_000);
+    }
+
+    #[test]
+    fn a_working_budget_brings_the_summary_forward_and_holds_without_a_window() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut budget =
+            ContextBudget::native("model-x", "https://gateway.example/v1", dir.path(), None);
+        budget.report_limits(Some(1_000_000), None);
+        budget.set_working_budget(Some(200_000));
+        assert_eq!(budget.compact_at(), 200_000);
+        assert_eq!(budget.view().context_window, 1_000_000);
+        // A small window's own point comes first.
+        let mut small = ContextBudget::native(
+            "model-x",
+            "https://gateway.example/v1",
+            dir.path(),
+            Some(128_000),
+        );
+        small.set_working_budget(Some(200_000));
+        assert_eq!(small.compact_at(), 96_000);
+        // An unknown window still summarizes at the budget the user chose.
+        let mut unknown =
+            ContextBudget::native("model-x", "https://gateway.example/v1", dir.path(), None);
+        assert_eq!(unknown.compact_at(), 0);
+        unknown.set_working_budget(Some(150_000));
+        assert_eq!(unknown.compact_at(), 150_000);
+        unknown.input_tokens = 149_000;
+        unknown.has_usage = true;
+        assert!(!unknown.should_compact(0));
+        assert!(unknown.should_compact(1_000));
+        unknown.set_working_budget(None);
+        assert_eq!(unknown.compact_at(), 0);
     }
 
     #[test]

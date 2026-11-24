@@ -23,7 +23,7 @@ const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(10);
 /// The secret-store target of one profile's key: app-owned, never a path.
 const CREDENTIAL_PREFIX: &str = "ai-bridge/native-provider/";
 /// The fields a patch may set on one profile. Anything else is ignored, never deleted.
-const FIELDS: [&str; 21] = [
+const FIELDS: [&str; 22] = [
     "name",
     "protocol",
     "endpoint",
@@ -33,6 +33,7 @@ const FIELDS: [&str; 21] = [
     "apiKey",
     "requestBudget",
     "contextWindow",
+    "compactAt",
     "imageInput",
     "commandEnv",
     "reasoningEffort",
@@ -86,6 +87,12 @@ const DEFAULT_TRANSCRIPTION_MODEL: &str = "Whisper-Large-v3";
 const DEFAULT_TRANSCRIPTION_LANGUAGE: &str = "tr";
 /// The context window of [`DEFAULT_MODEL`], used only when neither the user nor the gateway names one.
 const DEFAULT_MODEL_WINDOW: i64 = 1_000_000;
+/// Where the automatic summary starts at the latest when a profile names no `compactAt`. A model
+/// reads a long history worse long before its window is full, and every request carries all of it,
+/// so a 1M window must not mean 750k tokens a request.
+pub const DEFAULT_COMPACT_AT: i64 = 200_000;
+/// The working budgets a profile may name.
+const COMPACT_AT_RANGE: std::ops::RangeInclusive<u64> = 16_000..=2_000_000;
 /// What `reasoning_effort` may be set to; unset means the provider's own default.
 const REASONING_EFFORTS: [&str; 3] = ["low", "high", "max"];
 /// The bound of each of `headers` and `extraBody`, as serialized JSON.
@@ -459,6 +466,15 @@ fn validate_request_options(profile: &Value) -> Result<(), String> {
 /// `imageInput:false` into every new profile, so only a saved choice can turn images off.
 const IMAGE_INPUT_CHOSEN: &str = "imageInputChosen";
 
+/// The working budget of a profile: its `compactAt`, else [`DEFAULT_COMPACT_AT`]. A stored value
+/// out of range is the default too, never a refusal at turn time.
+pub fn working_budget(profile: &Value) -> i64 {
+    profile["compactAt"]
+        .as_u64()
+        .filter(|value| COMPACT_AT_RANGE.contains(value))
+        .map_or(DEFAULT_COMPACT_AT, |value| value as i64)
+}
+
 fn image_input(profile: &Value) -> bool {
     profile.get(IMAGE_INPUT_CHOSEN).and_then(Value::as_bool) != Some(true)
         || profile.get("imageInput").and_then(Value::as_bool) == Some(true)
@@ -623,6 +639,15 @@ fn validate_profile(profile: &Value, require_complete: bool) -> Result<(), Strin
                 .is_some_and(|value| (1..=2_000_000).contains(&value))
         {
             return Err("The context window must be between 1 and 2000000 tokens.".into());
+        }
+    }
+    if let Some(at) = profile.get("compactAt") {
+        if !at.is_null()
+            && !at
+                .as_u64()
+                .is_some_and(|value| COMPACT_AT_RANGE.contains(&value))
+        {
+            return Err("The working budget must be between 16000 and 2000000 tokens.".into());
         }
     }
     if let Some(image_input) = profile.get("imageInput") {
@@ -856,6 +881,10 @@ impl ProviderConfig {
         if let Some(window) = profile.get("contextWindow") {
             public["contextWindow"] = window.clone();
         }
+        if let Some(at) = profile.get("compactAt") {
+            public["compactAt"] = at.clone();
+        }
+        public["effectiveCompactAt"] = json!(working_budget(profile));
         // The issuer's public details. The tokens are in the sign-in store and never come here.
         if let Some(oauth) = profile.get("oauth").filter(|oauth| oauth.is_object()) {
             public["oauth"] = oauth.clone();
@@ -961,6 +990,7 @@ impl ProviderConfig {
             "effectiveContextWindow",
             "contextWindowSource",
             "modelCapabilities",
+            "effectiveCompactAt",
         ] {
             if let Some(field_value) = selected.get(field) {
                 public[field] = field_value.clone();
@@ -2324,6 +2354,27 @@ mod tests {
             .update(&json!({"contextWindow":null,"model":DEFAULT_MODEL}))
             .unwrap();
         assert_eq!(cleared["contextWindowSource"], "default");
+    }
+
+    #[test]
+    fn a_working_budget_is_the_default_until_the_user_names_one_in_range() {
+        let d = tempfile::tempdir().unwrap();
+        let c = ProviderConfig::new(&Paths::new(d.path()));
+        let public = c.get().unwrap();
+        assert_eq!(public["effectiveCompactAt"], DEFAULT_COMPACT_AT);
+        assert!(public.get("compactAt").is_none());
+        let mine = c.update(&json!({"compactAt":150_000})).unwrap();
+        assert_eq!(mine["compactAt"], 150_000);
+        assert_eq!(mine["effectiveCompactAt"], 150_000);
+        assert_eq!(mine["profiles"][0]["effectiveCompactAt"], 150_000);
+        for wrong in [json!(1000), json!(3_000_000), json!("big"), json!(-5)] {
+            let error = c.update(&json!({ "compactAt": wrong })).unwrap_err();
+            assert!(error.contains("working budget"), "{error}");
+        }
+        let cleared = c.update(&json!({"compactAt":null})).unwrap();
+        assert_eq!(cleared["effectiveCompactAt"], DEFAULT_COMPACT_AT);
+        // A value written by hand out of range is the default, never a failed turn.
+        assert_eq!(working_budget(&json!({"compactAt":5})), DEFAULT_COMPACT_AT);
     }
 
     #[test]
