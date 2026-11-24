@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RuntimeMcpModal } from '@/components/McpModal/RuntimeMcpModal';
@@ -36,14 +36,13 @@ describe('native MCP route', () => {
   it('mounts native config without any Claude hook or discovery and offers the settings runtime selector', async () => {
     render(<McpServersPanel />);
     expect(await screen.findByText('Local service')).toBeVisible();
-    const runtime = screen.getByRole('button', { name: 'Agent runtime' });
-    expect(runtime).toHaveTextContent('AI Bridge');
+    const runtime = screen.getByRole('group', { name: 'Agent runtime' });
+    expect(within(runtime).getByRole('button', { name: 'AI Bridge' })).toHaveAttribute('aria-pressed', 'true');
     expect(state.send.mock.calls.map(([type]) => type)).toEqual([MessageType.GET_NATIVE_MCP_SERVERS]);
     expect(state.claude).not.toHaveBeenCalled();
     expect(screen.getByText(/2026-only servers/)).toBeVisible();
     const user = userEvent.setup();
-    await user.click(runtime);
-    await user.click(screen.getByRole('option', { name: 'Claude Code' }));
+    await user.click(within(runtime).getByRole('button', { name: 'Claude Code' }));
     expect(screen.getByText('Claude MCP route')).toBeVisible();
     expect(state.claude).toHaveBeenCalled();
   });
