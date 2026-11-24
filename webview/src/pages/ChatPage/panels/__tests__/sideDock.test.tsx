@@ -10,7 +10,7 @@ vi.mock('../GitPanel', () => ({ GitPanel: () => <div data-testid="git" /> }));
 vi.mock('../PreviewPanel', () => ({ PreviewPanel: () => <div data-testid="preview" /> }));
 vi.mock('../ChangesPanel', () => ({ ChangesPanel: () => <div data-testid="changes" /> }));
 
-import { BottomPanelHost } from '../BottomPanelHost';
+import { BottomPanelHost, tabAfterKey } from '../BottomPanelHost';
 import { PanelChrome } from '../PanelChrome';
 import {
   SIDE_DEFAULT_PX,
@@ -52,6 +52,45 @@ describe('the side dock of the panels', () => {
     expect(openPanel()).toBe('git');
     expect(isPanelOpen('terminal')).toBe(false);
     expect(screen.getByRole('tab', { name: 'Git' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('is one stop of the Tab key, whose arrows move the focus and whose Enter opens the panel', () => {
+    render(<BottomPanelHost />);
+    act(() => setPanelOpen('files', true));
+    const tab = (name: string) => screen.getByRole('tab', { name });
+    // Only the open panel's tab is in the Tab order, and each tab names the panel it controls.
+    expect(screen.getAllByRole('tab').map(each => each.tabIndex)).toEqual([-1, -1, 0, -1, -1]);
+    expect(tab('Files').getAttribute('aria-controls')).toBe('side-dock-panel-files');
+
+    tab('Files').focus();
+    fireEvent.keyDown(tab('Files'), { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(tab('Git'));
+    // Moving the focus opens nothing: a panel's first opening starts its work.
+    expect(openPanel()).toBe('files');
+    fireEvent.keyDown(tab('Git'), { key: 'End' });
+    expect(document.activeElement).toBe(tab('Preview'));
+    fireEvent.keyDown(tab('Preview'), { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(screen.getAllByRole('tab')[0]);
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(tab('Preview'));
+    fireEvent.keyDown(tab('Preview'), { key: 'Home' });
+    expect(document.activeElement).toBe(screen.getAllByRole('tab')[0]);
+
+    // A button's Enter and Space are its click.
+    fireEvent.keyDown(tab('Terminal'), { key: 'ArrowLeft' });
+    fireEvent.click(tab('Terminal'));
+    expect(openPanel()).toBe('terminal');
+    expect(tab('Terminal').tabIndex).toBe(0);
+  });
+
+  it('moves along the row with the reading direction', () => {
+    expect(tabAfterKey('ArrowRight', 0, 5, false)).toBe(1);
+    expect(tabAfterKey('ArrowLeft', 0, 5, false)).toBe(4);
+    expect(tabAfterKey('ArrowRight', 0, 5, true)).toBe(4);
+    expect(tabAfterKey('ArrowLeft', 4, 5, true)).toBe(0);
+    expect(tabAfterKey('Home', 3, 5, true)).toBe(0);
+    expect(tabAfterKey('End', 0, 5, false)).toBe(4);
+    expect(tabAfterKey('ArrowDown', 0, 5, false)).toBeNull();
   });
 
   it('keeps the panels mounted when it is closed, and when it moves to the bottom and back', () => {
@@ -107,7 +146,8 @@ describe('the side dock of the panels', () => {
 
   it('gives a panel its own grip and close only at the bottom', () => {
     const { rerender } = render(<PanelChrome id="git" title="Git" height={260} onHeight={() => {}} onClose={() => {}} footer={<span>branch</span>}>content</PanelChrome>);
-    // On the side the dock has the grip and the close button.
+    // On the side it is its tab's panel, and the dock has the grip and the close button.
+    expect(screen.getByRole('tabpanel', { name: 'Git' }).id).toBe('side-dock-panel-git');
     expect(screen.queryByRole('separator')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Close panel' })).toBeNull();
     expect(screen.getByText('branch')).toBeTruthy();
@@ -115,6 +155,7 @@ describe('the side dock of the panels', () => {
     act(() => setPanelDock('bottom'));
     rerender(<PanelChrome id="git" title="Git" height={260} onHeight={() => {}} onClose={() => {}} footer={<span>branch</span>}>content</PanelChrome>);
     expect(screen.getByRole('separator', { name: 'Resize panel' })).toBeTruthy();
+    expect(screen.queryByRole('tabpanel')).toBeNull();
     expect(screen.getByRole('button', { name: 'Close panel' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Dock the panels on the side' }));
     expect(panelDock()).toBe('right');

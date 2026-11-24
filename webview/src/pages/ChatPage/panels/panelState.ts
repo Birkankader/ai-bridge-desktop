@@ -51,6 +51,10 @@ export function setPanelOpen(id: BottomPanelId, value: boolean): void {
 /** The panels, in the order of the side dock's tabs: what the conversation changed comes first. */
 export const PANEL_IDS: BottomPanelId[] = ['changes', 'terminal', 'files', 'git', 'preview'];
 
+/** The element ids that tie a side dock tab to its panel (`aria-controls`); a document has one chat page. */
+export const sideDockTabId = (id: BottomPanelId): string => `side-dock-tab-${id}`;
+export const sideDockPanelId = (id: BottomPanelId): string => `side-dock-panel-${id}`;
+
 /** The panel that was open last, which the header's panel button opens again. */
 let lastOpened: BottomPanelId = 'terminal';
 

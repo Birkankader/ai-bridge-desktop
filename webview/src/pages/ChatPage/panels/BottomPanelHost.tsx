@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { ArrowDownOnSquareIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import { summarizeSessionChanges, type SessionFileChange } from '../changes/sessionChanges';
@@ -14,6 +14,8 @@ import {
   setPanelDock,
   setPanelOpen,
   setSidePanelWidth,
+  sideDockPanelId,
+  sideDockTabId,
   sidePanelWidth,
   useOpenPanel,
   usePanelDock,
@@ -42,7 +44,25 @@ const TAB_KEY: Partial<Record<BottomPanelId, string>> = {
 
 const ICON_BUTTON = 'grid h-[26px] w-[26px] shrink-0 place-items-center rounded-[6px] text-text-tertiary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
 
-/** The side dock's own row: a tab for each panel, then where to dock and close. */
+/**
+ * The tab an arrow key, Home or End moves the focus to, or null for another key. The arrows follow
+ * the reading direction and wrap around.
+ */
+export function tabAfterKey(key: string, current: number, count: number, rtl: boolean): number | null {
+  if (key === 'Home') return 0;
+  if (key === 'End') return count - 1;
+  if (key !== 'ArrowLeft' && key !== 'ArrowRight') return null;
+  const forward = (key === 'ArrowRight') !== rtl;
+  return (current + (forward ? 1 : count - 1)) % count;
+}
+
+/**
+ * The side dock's own row: a tab for each panel, then where to dock and close.
+ *
+ * The tabs are one stop of the Tab key: the open panel's tab takes the focus, the arrow keys (Home,
+ * End) move it along the row, and Enter or Space opens the focused panel. Moving the focus opens
+ * nothing, because a panel's first opening starts its work (a shell, a `git status`).
+ */
 function SideDockTabs({ open, changes }: { open: BottomPanelId | null; changes: readonly SessionFileChange[] }) {
   const { t } = useTranslation('chat');
   const summary = useMemo(() => summarizeSessionChanges(changes), [changes]);
@@ -57,15 +77,28 @@ function SideDockTabs({ open, changes }: { open: BottomPanelId | null; changes: 
       {summary.pending > 0 ? summary.pending : summary.files}
     </span>
   );
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'));
+    const current = tabs.indexOf(document.activeElement as HTMLElement);
+    if (current < 0) return;
+    const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+    const next = tabAfterKey(event.key, current, tabs.length, rtl);
+    if (next === null) return;
+    event.preventDefault();
+    tabs[next].focus();
+  };
   return (
     <div className="flex h-[36px] shrink-0 items-center gap-1 border-b border-border-default bg-surface-sunken px-1.5">
-      <div role="tablist" aria-label={t('panels.tabs')} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div role="tablist" aria-label={t('panels.tabs')} onKeyDown={onKeyDown} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {PANEL_IDS.map((id) => (
           <button
             key={id}
+            id={sideDockTabId(id)}
             type="button"
             role="tab"
             aria-selected={open === id}
+            aria-controls={sideDockPanelId(id)}
+            tabIndex={open === id ? 0 : -1}
             data-panel-tab={id}
             title={TAB_KEY[id] ? t(TITLE_KEY[id]) : undefined}
             onClick={() => setPanelOpen(id, true)}

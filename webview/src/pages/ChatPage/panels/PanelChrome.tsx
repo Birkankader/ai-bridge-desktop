@@ -1,7 +1,7 @@
 import { useCallback, useRef, type ReactNode } from 'react';
 import { ArrowRightOnRectangleIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
-import { clampPanelHeight, PANEL_DEFAULT_PX, persistPanelHeight, setPanelDock, usePanelDock, type BottomPanelId } from './panelState';
+import { clampPanelHeight, PANEL_DEFAULT_PX, persistPanelHeight, setPanelDock, sideDockPanelId, usePanelDock, type BottomPanelId } from './panelState';
 import './panels.css';
 
 /**
@@ -9,8 +9,8 @@ import './panels.css';
  * the panel's own content. The grip drags upward to grow the panel; the height is
  * kept per window (see panelState).
  *
- * Docked on the side the panel fills the dock under its tabs: the dock has the grip and the close
- * button, so the frame keeps only the row of the panel's own controls.
+ * Docked on the side the panel fills the dock under its tabs, as the panel of its tab: the dock has
+ * the grip and the close button, so the frame keeps only the row of the panel's own controls.
  */
 export function PanelChrome({
   id,
@@ -59,7 +59,7 @@ export function PanelChrome({
   const side = usePanelDock() === 'right';
   if (side) {
     return (
-      <section data-bottom-panel={id} data-panel-dock="right" aria-label={title} className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-base">
+      <section id={sideDockPanelId(id)} role="tabpanel" data-bottom-panel={id} data-panel-dock="right" aria-label={title} className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-base">
         {footer && <header className="flex shrink-0 items-center gap-2 border-b border-border-subtle px-3 py-1"><div className="min-w-0 flex-1">{footer}</div></header>}
         <div className="flex min-h-0 flex-1">{children}</div>
       </section>
