@@ -14,6 +14,7 @@ import {
   type NativeProviderProfile,
   type NativeReasoningEffort,
 } from '@/shared';
+import { Button } from '@/components/Button';
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
 const EFFORTS = ['default', 'low', 'high', 'max'] as const;
@@ -191,15 +192,13 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
       <div className="mx-1 my-1 border-t border-border-subtle" />
       <div className="flex items-center justify-between px-3 py-1">
         <span className="text-caption text-text-tertiary">{t('native.modelPickerModels')}</span>
-        <button
-          type="button"
+        <Button variant="line" size="sm"
           disabled={!profileId || listing}
           onClick={() => void list(true)}
-          className={`inline-flex items-center gap-1 rounded border border-border-default px-2 py-0.5 text-2xs disabled:opacity-45 ${FOCUS}`}
         >
           <ArrowPathIcon className={`h-3.5 w-3.5 ${listing ? 'animate-spin' : ''}`} aria-hidden="true" />
           {listing ? t('native.modelPickerRefreshing') : t('native.modelPickerRefresh')}
-        </button>
+        </Button>
       </div>
       {listError && (
         <p role="alert" className="mx-3 mb-1 text-2xs text-state-error-fg">{listError}</p>
@@ -236,13 +235,12 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
             className={`mt-0.5 w-full rounded border border-border-control bg-surface-overlay px-2 py-1 text-label text-text-primary ${FOCUS}`}
           />
         </label>
-        <button
+        <Button variant="line" size="sm"
           type="submit"
           disabled={busy || !typed.trim()}
-          className={`rounded border border-border-default px-2 py-1 text-2xs disabled:opacity-45 ${FOCUS}`}
         >
           {t('native.modelPickerUse')}
-        </button>
+        </Button>
       </form>
       {profile?.protocol === 'openai_chat_completions' && (
         <>
@@ -271,9 +269,9 @@ export function NativeModelPicker({ onClose }: NativeModelPickerProps) {
       )}
       {error && <p role="alert" className="mx-3 mb-1 text-2xs text-state-error-fg">{error}</p>}
       <div className="flex justify-end px-3 py-1">
-        <button type="button" onClick={onClose} className={`rounded border border-border-default px-2 py-0.5 text-2xs ${FOCUS}`}>
+        <Button variant="line" size="sm" onClick={onClose}>
           {t('native.modelPickerClose')}
-        </button>
+        </Button>
       </div>
     </div>
   );

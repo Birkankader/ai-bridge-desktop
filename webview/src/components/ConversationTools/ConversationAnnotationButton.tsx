@@ -5,6 +5,7 @@ import { useSessionContext } from '@/contexts/SessionContext';
 import { useTranslation } from '@/i18n';
 import { MessageType, type ConversationAnnotation, type ConversationAnnotationPage, type ConversationTarget } from '@/shared';
 import { ConversationDialog } from './ConversationDialog';
+import { Button } from '@/components/Button';
 
 export const CONVERSATION_ANNOTATIONS_CHANGED = 'conversation-annotations-changed';
 
@@ -103,7 +104,7 @@ export function ConversationAnnotationEditor({ target, onClose }: { target: Conv
       </label>
       <p className="text-xs text-text-tertiary">{t('conversationTools.noteHint', { defaultValue: 'Saved separately from the conversation. Leave both fields empty to remove it.' })}</p>
       {error && <p role="alert" className="text-sm text-state-error-fg">{error}</p>}
-      <button type="submit" disabled={!loaded || loading || saving} className="rounded-lg bg-accent-primary px-4 py-2 text-sm text-text-inverse disabled:opacity-50">{loading ? t('conversationTools.loading', { defaultValue: 'Loading…' }) : saving ? t('conversationTools.saving', { defaultValue: 'Saving…' }) : t('conversationTools.save', { defaultValue: 'Save' })}</button>
+      <Button variant="primary" size="lg" type="submit" disabled={!loaded || loading || saving}>{loading ? t('conversationTools.loading', { defaultValue: 'Loading…' }) : saving ? t('conversationTools.saving', { defaultValue: 'Saving…' }) : t('conversationTools.save', { defaultValue: 'Save' })}</Button>
     </form>
   </ConversationDialog>;
 }

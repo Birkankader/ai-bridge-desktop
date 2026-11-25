@@ -8,6 +8,7 @@ import { MessageType } from '@/shared';
 import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
 import { useTranslation } from '@/i18n';
 import { useIsOverriddenByProject } from '@/utils/settingsScope';
+import { Button } from '@/components/Button';
 
 /** A detected editor as returned by GET_AVAILABLE_EDITORS. */
 interface EditorInfo {
@@ -118,14 +119,12 @@ export function OpenFilesWithRow() {
                   placeholder={t('cli.openFilesWith.pathPlaceholder')}
                   className={`flex-1 ${inputClass}`}
                 />
-                <button
-                  type="button"
+                <Button variant="line" className="shrink-0"
                   onClick={handleChoose}
                   disabled={readOnly}
-                  className="shrink-0 rounded-lg border border-border-default bg-surface-overlay px-3 py-1.5 text-sm text-text-primary hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-surface-overlay"
                 >
                   {t('cli.openFilesWith.choose')}
-                </button>
+                </Button>
               </div>
               <input
                 type="text"

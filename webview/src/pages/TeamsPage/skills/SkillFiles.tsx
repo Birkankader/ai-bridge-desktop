@@ -13,13 +13,13 @@ import {
   type NativeSkillFilesAdded,
 } from '@/shared';
 import { kib, utf8Bytes } from '../fileNames';
-import { field, fieldError, fieldHint, fieldLabel, primaryButton, quietButton } from '../styles';
+import { field, fieldError, fieldHint, fieldLabel } from '../styles';
 import { skillFileCloseQuestion, skillFileDeleteQuestion } from './skillQuestions';
 import { BUNDLE_FOLDERS, DEFAULT_SKILL_LIMITS, baseName, fileTree, sizeOf, type BundleFolder, type FileFolder } from './skillRules';
 import type { Skills } from './useSkills';
+import { Button } from '@/components/Button';
 
 const messageOf = (caught: unknown) => (caught instanceof Error ? caught.message : String(caught));
-const smallButton = 'rounded-md border border-border-default px-2 py-0.5 text-xs text-text-primary hover:bg-surface-hover disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus';
 const smallDanger = 'rounded-md border border-state-error-border px-2 py-0.5 text-xs text-state-error-fg hover:bg-state-error-bg disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus';
 
 interface OpenFile {
@@ -240,22 +240,20 @@ export function SkillFiles({ detail, send, onChange, onDirtyChange }: Props) {
             : !file.text && <span className="shrink-0 text-xs text-text-tertiary">{t('skills.ownFiles.notText')}</span>}
           <span className="ms-auto flex shrink-0 flex-wrap gap-1">
             {openable && (
-              <button type="button" disabled={busy} onClick={() => { void openFile(file); }} aria-label={t('skills.ownFiles.openNamed', { path: file.path })} className={smallButton}>
+              <Button variant="line" size="sm" disabled={busy} onClick={() => { void openFile(file); }} aria-label={t('skills.ownFiles.openNamed', { path: file.path })}>
                 {t('skills.ownFiles.open')}
-              </button>
+              </Button>
             )}
             {editable && (
               <>
-                <button
-                  type="button"
+                <Button variant="line" size="sm"
                   disabled={busy}
                   onClick={() => { setMoving(isMoving ? null : { path: file.path, to: file.path }); setMoveError(''); }}
                   aria-expanded={isMoving}
                   aria-label={t('skills.ownFiles.moveNamed', { path: file.path })}
-                  className={smallButton}
                 >
                   {t('skills.ownFiles.move')}
-                </button>
+                </Button>
                 <button type="button" disabled={busy} onClick={() => { void deleteFile(file); }} aria-label={t('skills.ownFiles.deleteNamed', { path: file.path })} className={smallDanger}>
                   {t('skills.ownFiles.delete.button')}
                 </button>
@@ -281,8 +279,8 @@ export function SkillFiles({ detail, send, onChange, onDirtyChange }: Props) {
                 }}
                 className={`${field} min-w-0 flex-1 basis-48 font-mono text-caption`}
               />
-              <button type="button" disabled={busy || !moving.to.trim()} onClick={() => { void moveFile(file); }} className={quietButton}>{t('skills.ownFiles.moveSave')}</button>
-              <button type="button" onClick={() => setMoving(null)} className={quietButton}>{t('skills.ownFiles.cancel')}</button>
+              <Button variant="line" disabled={busy || !moving.to.trim()} onClick={() => { void moveFile(file); }}>{t('skills.ownFiles.moveSave')}</Button>
+              <Button variant="line" onClick={() => setMoving(null)}>{t('skills.ownFiles.cancel')}</Button>
             </div>
             <p id={`${ids}-move-hint`} className={fieldHint}>{t('skills.ownFiles.pathHint', { depth: limits.depth })}</p>
             {moveError && <p id={`${ids}-move-error`} role="status" data-field-error="path" className={fieldError}>{moveError}</p>}
@@ -331,10 +329,10 @@ export function SkillFiles({ detail, send, onChange, onDirtyChange }: Props) {
                   {BUNDLE_FOLDERS.map(root => <option key={root} value={root}>{root}/</option>)}
                 </select>
               </div>
-              <button type="button" disabled={busy} onClick={() => { setCreating(creating === null ? '' : null); setCreateError(''); }} aria-expanded={creating !== null} className={quietButton}>
+              <Button variant="line" disabled={busy} onClick={() => { setCreating(creating === null ? '' : null); setCreateError(''); }} aria-expanded={creating !== null}>
                 {t('skills.ownFiles.new')}
-              </button>
-              <button type="button" disabled={busy} onClick={() => { void addFiles(); }} className={quietButton}>{t('skills.ownFiles.add')}</button>
+              </Button>
+              <Button variant="line" disabled={busy} onClick={() => { void addFiles(); }}>{t('skills.ownFiles.add')}</Button>
             </div>
           )}
 
@@ -357,8 +355,8 @@ export function SkillFiles({ detail, send, onChange, onDirtyChange }: Props) {
                   }}
                   className={`${field} min-w-0 flex-1 basis-48 font-mono text-caption`}
                 />
-                <button type="button" disabled={busy || !creating.trim()} onClick={() => { void createFile(); }} className={quietButton}>{t('skills.ownFiles.create')}</button>
-                <button type="button" onClick={() => setCreating(null)} className={quietButton}>{t('skills.ownFiles.cancel')}</button>
+                <Button variant="line" disabled={busy || !creating.trim()} onClick={() => { void createFile(); }}>{t('skills.ownFiles.create')}</Button>
+                <Button variant="line" onClick={() => setCreating(null)}>{t('skills.ownFiles.cancel')}</Button>
               </div>
               <p id={`${ids}-new-hint`} className={fieldHint}>{t('skills.ownFiles.nameHint', { depth: limits.depth })}</p>
               {createError && <p id={`${ids}-new-error`} role="status" data-field-error="path" className={fieldError}>{createError}</p>}
@@ -391,7 +389,7 @@ export function SkillFiles({ detail, send, onChange, onDirtyChange }: Props) {
           {error && (
             <div role="status" data-skill-files-error className="flex flex-wrap items-center gap-2">
               <p className="m-0 min-w-0 flex-1 basis-48 text-sm text-state-error-fg">{error}</p>
-              <button type="button" disabled={busy} onClick={() => { void reloadList(); }} className={quietButton}>{t('skills.ownFiles.reloadList')}</button>
+              <Button variant="line" disabled={busy} onClick={() => { void reloadList(); }}>{t('skills.ownFiles.reloadList')}</Button>
             </div>
           )}
 
@@ -399,7 +397,7 @@ export function SkillFiles({ detail, send, onChange, onDirtyChange }: Props) {
             <div data-skill-file-editor={opened.path} className="space-y-2 rounded-md border border-border-default p-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 <h4 dir="ltr" title={opened.path} className="m-0 min-w-0 flex-1 truncate text-start font-mono text-caption font-medium text-text-primary">{opened.path}</h4>
-                <button type="button" onClick={() => { void closeFile(); }} className={smallButton}>{t('skills.ownFiles.close.button')}</button>
+                <Button variant="line" size="sm" onClick={() => { void closeFile(); }}>{t('skills.ownFiles.close.button')}</Button>
               </div>
               <label htmlFor={`${ids}-text`} className="sr-only">{t('skills.ownFiles.textOf', { path: opened.path })}</label>
               <textarea
@@ -424,18 +422,18 @@ export function SkillFiles({ detail, send, onChange, onDirtyChange }: Props) {
               {fileStale && (
                 <div data-skill-file-stale role="status" className="flex flex-wrap items-center gap-2 rounded-md border border-state-warning-border bg-state-warning-bg p-2">
                   <p className="m-0 min-w-0 flex-1 basis-48 text-sm text-text-primary">{t('skills.ownFiles.stale')}</p>
-                  <button type="button" disabled={busy} onClick={() => { void reloadFile(); }} className={quietButton}>{t('skills.editor.reload')}</button>
+                  <Button variant="line" disabled={busy} onClick={() => { void reloadFile(); }}>{t('skills.editor.reload')}</Button>
                 </div>
               )}
               {fileError && <p role="status" className="m-0 text-sm text-state-error-fg">{fileError}</p>}
               {fileNote && <p role="status" className="m-0 text-sm text-state-success-fg">{fileNote}</p>}
               {editable && (
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" disabled={busy || !dirty} onClick={() => { void saveFile(); }} className={primaryButton}>{t('skills.ownFiles.save')}</button>
+                  <Button variant="primary" disabled={busy || !dirty} onClick={() => { void saveFile(); }}>{t('skills.ownFiles.save')}</Button>
                   {dirty && (
-                    <button type="button" disabled={busy} onClick={() => setOpened(current => (current ? { ...current, text: current.saved } : current))} className={quietButton}>
+                    <Button variant="line" disabled={busy} onClick={() => setOpened(current => (current ? { ...current, text: current.saved } : current))}>
                       {t('skills.editor.discard')}
-                    </button>
+                    </Button>
                   )}
                 </div>
               )}

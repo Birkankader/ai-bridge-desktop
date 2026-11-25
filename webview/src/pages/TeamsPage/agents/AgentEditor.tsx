@@ -15,7 +15,7 @@ import {
 import { DraftBox } from '../DraftBox';
 import { draftReplaceQuestion, fillFromDraft } from '../draftFill';
 import { mayLeave, setLeaveGuard } from '../leaveGuard';
-import { dangerButton, field, fieldError, fieldHint, fieldLabel, primaryButton, quietButton } from '../styles';
+import { dangerButton, field, fieldError, fieldHint, fieldLabel } from '../styles';
 import { sourceOf } from './AgentCard';
 import {
   MAX_DESCRIPTION,
@@ -37,6 +37,7 @@ import { ModelField } from './ModelField';
 import { deleteQuestion, leaveQuestion, renameQuestion } from './questions';
 import { ToolsField } from './ToolsField';
 import type { Agents } from './useAgents';
+import { Button } from '@/components/Button';
 
 const messageOf = (caught: unknown) => (caught instanceof Error ? caught.message : String(caught));
 const kib = (bytes: number) => (Math.round((bytes / 1024) * 10) / 10).toString();
@@ -344,10 +345,10 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
   };
 
   const backButton = (
-    <button type="button" onClick={() => { void back(); }} className={`${quietButton} inline-flex items-center gap-1.5`}>
+    <Button variant="line" onClick={() => { void back(); }}>
       <ArrowLeftIcon aria-hidden="true" className="h-4 w-4 rtl:-scale-x-100" />
       {t('agents.editor.back')}
-    </button>
+    </Button>
   );
 
   if (name !== null && !detail) {
@@ -395,20 +396,20 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
       {restored && (
         <div data-agent-restored-draft role="status" className="flex flex-wrap items-center gap-2 rounded-[10px] border border-border-subtle bg-surface-raised p-3">
           <p className="m-0 min-w-0 flex-1 basis-48 text-sm text-text-primary">{t('agents.editor.draftBack')}</p>
-          <button type="button" onClick={discard} className={quietButton}>{t('agents.editor.discard')}</button>
+          <Button variant="line" onClick={discard}>{t('agents.editor.discard')}</Button>
         </div>
       )}
 
       {detail && source === 'app' && (
         <div data-agent-source="app" className="space-y-2 rounded-[10px] border border-border-subtle bg-surface-raised p-3">
           <p className="m-0 text-sm text-text-primary">{t('agents.editor.appNote')}</p>
-          <button type="button" disabled={saving} onClick={() => { void customize(); }} className={primaryButton}>{t('agents.editor.customize')}</button>
+          <Button variant="primary" disabled={saving} onClick={() => { void customize(); }}>{t('agents.editor.customize')}</Button>
         </div>
       )}
       {detail && source === 'plugin' && (
         <div data-agent-source="plugin" className="space-y-2 rounded-[10px] border border-border-subtle bg-surface-raised p-3">
           <p className="m-0 text-sm text-text-primary">{t('agents.editor.pluginNote', { plugin: detail.plugin ?? '' })}</p>
-          <button type="button" disabled={saving} onClick={() => { void duplicate(); }} className={primaryButton}>{t('agents.editor.duplicateOwn')}</button>
+          <Button variant="primary" disabled={saving} onClick={() => { void duplicate(); }}>{t('agents.editor.duplicateOwn')}</Button>
         </div>
       )}
       {detail && source === 'user' && detail.replaces && (
@@ -419,7 +420,7 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
               : t('agents.editor.replacesPlugin', { plugin: detail.replaces.plugin })}
           </p>
           {detail.replaces.source === 'app' && (
-            <button type="button" disabled={saving} onClick={() => { void remove(); }} className={quietButton}>{t('agents.editor.restore')}</button>
+            <Button variant="line" disabled={saving} onClick={() => { void remove(); }}>{t('agents.editor.restore')}</Button>
           )}
         </div>
       )}
@@ -573,8 +574,8 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
             <div className="space-y-1.5">
               <p dir="ltr" className="m-0 break-all text-start font-mono text-xs text-text-secondary">{detail.path}</p>
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => openFile(MessageType.OPEN_FILE, { filePath: detail.path })} className={quietButton}>{t('agents.editor.openFile')}</button>
-                <button type="button" onClick={() => openFile(MessageType.REVEAL_PATH, { path: detail.path })} className={quietButton}>{t('agents.editor.reveal')}</button>
+                <Button variant="line" onClick={() => openFile(MessageType.OPEN_FILE, { filePath: detail.path })}>{t('agents.editor.openFile')}</Button>
+                <Button variant="line" onClick={() => openFile(MessageType.REVEAL_PATH, { path: detail.path })}>{t('agents.editor.reveal')}</Button>
               </div>
             </div>
           )}
@@ -594,7 +595,7 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
       {stale && (
         <div data-agent-stale role="status" className="flex flex-wrap items-center gap-2 rounded-[10px] border border-state-warning-border bg-state-warning-bg p-3">
           <p className="m-0 min-w-0 flex-1 basis-48 text-sm text-text-primary">{t('agents.editor.stale')}</p>
-          <button type="button" disabled={saving} onClick={() => { void reload(); }} className={quietButton}>{t('agents.editor.reload')}</button>
+          <Button variant="line" disabled={saving} onClick={() => { void reload(); }}>{t('agents.editor.reload')}</Button>
         </div>
       )}
       {error && <p role="status" data-agent-error className="m-0 text-sm text-state-error-fg">{error}</p>}
@@ -602,20 +603,20 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
 
       <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle pt-3">
         {editable && !unreadable && (
-          <button type="button" disabled={saving || (detail !== null && !dirty)} onClick={() => { void save(); }} className={primaryButton}>
+          <Button variant="primary" disabled={saving || (detail !== null && !dirty)} onClick={() => { void save(); }}>
             {saving ? t('agents.editor.saving') : detail === null ? t('agents.editor.create') : t('agents.editor.save')}
-          </button>
+          </Button>
         )}
         {editable && dirty && (
-          <button type="button" disabled={saving} onClick={discard} className={quietButton}>{t('agents.editor.discard')}</button>
+          <Button variant="line" disabled={saving} onClick={discard}>{t('agents.editor.discard')}</Button>
         )}
         {detail && editable && !broken && detail.text !== null && (
           textMode
-            ? <button type="button" disabled={saving || dirty} title={dirty ? t('agents.editor.toFormBlocked') : undefined} onClick={() => setRaw(null)} className={quietButton}>{t('agents.editor.toForm')}</button>
-            : <button type="button" disabled={saving || dirty} title={dirty ? t('agents.editor.toTextBlocked') : undefined} onClick={() => setRaw(detail.text)} className={quietButton}>{t('agents.editor.toText')}</button>
+            ? <Button variant="line" disabled={saving || dirty} title={dirty ? t('agents.editor.toFormBlocked') : undefined} onClick={() => setRaw(null)}>{t('agents.editor.toForm')}</Button>
+            : <Button variant="line" disabled={saving || dirty} title={dirty ? t('agents.editor.toTextBlocked') : undefined} onClick={() => setRaw(detail.text)}>{t('agents.editor.toText')}</Button>
         )}
         {detail && editable && !broken && (
-          <button type="button" disabled={saving} onClick={() => { void duplicate(); }} className={quietButton}>{t('agents.editor.duplicate')}</button>
+          <Button variant="line" disabled={saving} onClick={() => { void duplicate(); }}>{t('agents.editor.duplicate')}</Button>
         )}
         {detail && editable && detail.replaces?.source !== 'app' && (
           <button type="button" disabled={saving} onClick={() => { void remove(); }} className={dangerButton}>{t('agents.editor.delete')}</button>

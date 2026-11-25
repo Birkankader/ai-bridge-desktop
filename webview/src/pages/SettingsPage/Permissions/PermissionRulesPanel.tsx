@@ -4,6 +4,7 @@ import { MessageType } from '@/shared';
 import { useTranslation } from '@/i18n';
 import { SettingSection } from '../common';
 import { checked } from '@/utils/checked';
+import { Button } from '@/components/Button';
 
 interface CommandRule {
   id: string;
@@ -119,14 +120,12 @@ export function PermissionRulesPanel() {
                   {rule.roots.length > 0 && ` · ${t('permissionRules.project')}: ${folderName(rule.roots[0])}`}
                 </p>
               </div>
-              <button
-                type="button"
+              <Button variant="line"
                 disabled={busy === rule.id}
                 onClick={() => { void remove(rule.id); }}
-                className="rounded-md border border-border-default px-3 py-1.5 text-sm text-text-primary hover:bg-surface-overlay disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
               >
                 {t('permissionRules.delete')}
-              </button>
+              </Button>
             </li>
           ))}
         </ul>}
@@ -139,14 +138,12 @@ export function PermissionRulesPanel() {
             {deny.map((rule) => (
               <li key={rule.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <p dir="ltr" className="m-0 min-w-0 flex-1 basis-48 break-all font-mono text-sm text-text-primary">{rule.prefix}</p>
-                <button
-                  type="button"
+                <Button variant="line"
                   disabled={busy === rule.id}
                   onClick={() => { void remove(rule.id); }}
-                  className="rounded-md border border-border-default px-3 py-1.5 text-sm text-text-primary hover:bg-surface-overlay disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
                 >
                   {t('permissionRules.delete')}
-                </button>
+                </Button>
               </li>
             ))}
           </ul>}
@@ -162,13 +159,12 @@ export function PermissionRulesPanel() {
             placeholder={t('permissionRules.denyPlaceholder')}
             className="min-w-0 flex-1 basis-48 rounded-md border border-border-control bg-transparent px-3 py-1.5 font-mono text-sm text-text-primary focus:border-border-focus focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
           />
-          <button
+          <Button variant="line"
             type="submit"
             disabled={busy === DENY_ADD || !denyDraft.trim()}
-            className="rounded-md border border-border-default px-3 py-1.5 text-sm text-text-primary hover:bg-surface-overlay disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
           >
             {t('permissionRules.denyAdd')}
-          </button>
+          </Button>
         </form>
       </div>}
     </SettingSection>

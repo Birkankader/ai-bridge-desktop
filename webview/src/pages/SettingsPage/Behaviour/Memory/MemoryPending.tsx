@@ -1,6 +1,7 @@
 import { MessageType, type NativeMemoryPending } from '@/shared';
 import { useTranslation } from '@/i18n';
-import { button, heading, keyChip, quietButton, type RunMemory } from './shared';
+import { heading, keyChip, type RunMemory } from './shared';
+import { Button } from '@/components/Button';
 
 interface Props {
   pending: NativeMemoryPending[];
@@ -39,24 +40,20 @@ export function MemoryPending({ pending, busy, run }: Props) {
                 : <p className="m-0 mt-1 break-words text-sm leading-relaxed text-text-primary">{item.text}</p>}
               {item.before && <p className="m-0 mt-1 break-words text-xs text-text-tertiary line-through">{item.before}</p>}
               <div className="mt-2 flex justify-end gap-2">
-                <button
-                  type="button"
+                <Button variant="quiet"
                   disabled={busy}
                   aria-label={`${t('memory.discard')}: ${item.key}`}
                   onClick={() => resolve(item.id, false)}
-                  className={quietButton}
                 >
                   {t('memory.discard')}
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button variant="line"
                   disabled={busy}
                   aria-label={`${t('memory.approve')}: ${item.key}`}
                   onClick={() => resolve(item.id, true)}
-                  className={button}
                 >
                   {t('memory.approve')}
-                </button>
+                </Button>
               </div>
             </li>
           );

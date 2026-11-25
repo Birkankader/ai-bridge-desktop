@@ -4,12 +4,13 @@ import { useBridge } from '@/hooks/useBridge';
 import { MessageType, type NativeMemoryEntry, type NativeMemoryView } from '@/shared';
 import { useTranslation } from '@/i18n';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
+import { Button } from '@/components/Button';
 import { SettingSection } from '../common';
 import { AddEntryForm } from './Memory/AddEntryForm';
 import { MemoryOptions } from './Memory/MemoryOptions';
 import { MemoryPending } from './Memory/MemoryPending';
 import { MemoryProjects } from './Memory/MemoryProjects';
-import { button, heading, iconButton, inlineText, keyChip, shortDate, type RunMemory } from './Memory/shared';
+import { heading, iconButton, inlineText, keyChip, shortDate, type RunMemory } from './Memory/shared';
 
 interface RowProps {
   entry: NativeMemoryEntry;
@@ -168,10 +169,10 @@ export function MemoryPanel() {
                   )}
                 </div>
                 {!adding && (
-                  <button ref={addRef} type="button" disabled={busy} onClick={() => setAdding(true)} className={button}>
+                  <Button variant="line" ref={addRef} disabled={busy} onClick={() => setAdding(true)}>
                     <PlusIcon aria-hidden className="h-4 w-4" />
                     {t('memory.add')}
-                  </button>
+                  </Button>
                 )}
               </div>
               {adding && (

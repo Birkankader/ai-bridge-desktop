@@ -1,5 +1,6 @@
 import { useTranslation } from '@/i18n';
 import { EscToCancelHint } from '../PromptPanelChrome';
+import { Button } from '@/components/Button';
 
 interface Props {
   showSubmitButton: boolean;
@@ -22,13 +23,12 @@ export const Footer = (props: Props) => {
       />
 
       {showSubmitButton && (
-        <button
+        <Button variant="primary" size="lg"
           onClick={onSubmit}
           disabled={!canSubmit}
-          className="h-8 rounded-[9px] bg-accent-primary px-4 text-label font-medium text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
           {isLastTab ? t('askUserQuestion.submit') : t('askUserQuestion.next')}
-        </button>
+        </Button>
       )}
     </div>
   );

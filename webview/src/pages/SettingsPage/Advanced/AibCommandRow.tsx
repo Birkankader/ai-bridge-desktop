@@ -4,6 +4,7 @@ import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useTranslation } from '@/i18n';
 import { isRemotePage } from '@/config/environment';
 import { MessageType } from '@/shared';
+import { Button } from '@/components/Button';
 
 /** GET_AIB_COMMAND, and the answer of the two that change it. */
 interface AibCommand {
@@ -14,8 +15,6 @@ interface AibCommand {
   /** Elsewhere than Windows: the link's folder is not on PATH, which only the shell profile changes. */
   folderMissingFromPath: boolean;
 }
-
-const BUTTON = 'rounded-md border border-border-default px-3 py-2 text-sm hover:bg-surface-overlay disabled:opacity-50';
 
 const reason = (caught: unknown) => (caught instanceof Error ? caught.message : String(caught));
 
@@ -80,14 +79,12 @@ export function AibCommandRow() {
         </>
       )}
     >
-      <button
-        type="button"
+      <Button variant="line" size="lg"
         disabled={remote || busy || !state || (!state.available && !state.installed)}
         onClick={() => void change()}
-        className={BUTTON}
       >
         {state?.installed ? t('aibCommand.uninstall') : t('aibCommand.install')}
-      </button>
+      </Button>
     </SettingRow>
   );
 }

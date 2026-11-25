@@ -4,6 +4,7 @@ import { useSessionContext } from '@/contexts/SessionContext';
 import { useTranslation } from '@/i18n';
 import { MessageType } from '@/shared';
 import type { NativeGoal } from '@/types';
+import { Button } from '@/components/Button';
 
 /** The latest state a native conversation recorded for its goal, or undefined when it has none. */
 export function latestGoalOf(messages: readonly { nativeGoal?: NativeGoal }[]): NativeGoal | undefined {
@@ -29,7 +30,6 @@ export function GoalStatusLine({ goal }: { goal: NativeGoal | undefined }) {
     void Promise.resolve(send(MessageType.UPDATE_NATIVE_GOAL, { workingDir: workingDirectory, sessionId: currentSessionId, status }))
       .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : String(caught)));
   };
-  const buttonClass = 'shrink-0 rounded px-1.5 text-label text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
   return (
     <div data-goal-line className="py-1 text-title">
       <div className="flex min-h-[28px] items-center gap-2 px-2 text-text-secondary">
@@ -38,10 +38,10 @@ export function GoalStatusLine({ goal }: { goal: NativeGoal | undefined }) {
         <span className="min-w-0 flex-1 truncate" title={goal.objective}>{goal.objective}</span>
         <span className="shrink-0 text-label text-text-tertiary">{t('goal.turns', { used: goal.turnsUsed })}</span>
         {(goal.status === 'active' || goal.status === 'waiting')
-          && <button type="button" className={buttonClass} onClick={() => update('paused')}>{t('goal.pause')}</button>}
+          && <Button variant="quiet" size="sm" onClick={() => update('paused')}>{t('goal.pause')}</Button>}
         {goal.status !== 'active'
-          && <button type="button" className={buttonClass} onClick={() => update('active')}>{t('goal.resume')}</button>}
-        <button type="button" className={buttonClass} onClick={() => update('cleared')}>{t('goal.clear')}</button>
+          && <Button variant="quiet" size="sm" onClick={() => update('active')}>{t('goal.resume')}</Button>}
+        <Button variant="quiet" size="sm" onClick={() => update('cleared')}>{t('goal.clear')}</Button>
       </div>
       {goal.reason && goal.status !== 'active' && <p className="m-0 px-2 text-label text-text-tertiary">{goal.reason}</p>}
       {error && <p role="alert" className="m-0 px-2 text-label text-state-error-fg">{error}</p>}

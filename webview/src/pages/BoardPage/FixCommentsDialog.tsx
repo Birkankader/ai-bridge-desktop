@@ -12,13 +12,14 @@ import { Route, routeToPath, withWorkingDir } from '@/router/routes';
 import { MessageType, type BitbucketPullRequest, type BitbucketRepositoryAnswer } from '@/shared';
 import { LoadingStatus } from './BoardSkeletons';
 import { GrowingTextarea } from './GrowingTextarea';
-import { BTN_PRIMARY, BTN_QUIET, FIELD } from './boardLook';
+import { FIELD } from './boardLook';
 import { useCloneOptions } from './cloneOptions';
 import type { ExportEntry } from './commentExport';
 import { fixDefaults, fixMessage, type FixBranch } from './commentFix';
 import { EntryRow } from './ExportCommentsDialog';
 import { rememberedFolders, rememberFolder } from './reviewFolders';
 import { messageOf, type PullRequestRef } from './useWork';
+import { Button } from '@/components/Button';
 
 /** SWITCH_TO_BITBUCKET_PULL_REQUEST_BRANCH's answer. */
 interface SwitchAnswer {
@@ -185,8 +186,8 @@ export function FixCommentsDialog({ pullRequestRef, pullRequest, url, entries, f
           {entries.length === 0 && <p className="text-sm text-text-tertiary">{t('fix.none')}</p>}
           {entries.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
-              <button type="button" className={BTN_QUIET} onClick={() => setChosen(new Set(entries.map(entry => entry.id)))} disabled={count === entries.length}>{t('export.all')}</button>
-              <button type="button" className={BTN_QUIET} onClick={() => setChosen(new Set())} disabled={count === 0}>{t('export.noneChosen')}</button>
+              <Button variant="quiet" onClick={() => setChosen(new Set(entries.map(entry => entry.id)))} disabled={count === entries.length}>{t('export.all')}</Button>
+              <Button variant="quiet" onClick={() => setChosen(new Set())} disabled={count === 0}>{t('export.noneChosen')}</Button>
               <span className="text-caption text-text-tertiary" aria-live="polite">{t('export.chosenCount', { n: count, total: entries.length })}</span>
             </div>
           )}
@@ -208,10 +209,10 @@ export function FixCommentsDialog({ pullRequestRef, pullRequest, url, entries, f
           {error && <p role="alert" className="board-note whitespace-pre-wrap px-3 py-2 text-base" data-tone="blocked">{error}</p>}
         </div>
         <div className="board-dialog__foot justify-end">
-          <button type="button" onClick={onClose} className={BTN_QUIET} data-size="lg">{t('cancel')}</button>
-          <button type="button" onClick={() => void start()} disabled={busy || count === 0 || !folder} className={BTN_PRIMARY} data-size="lg">
+          <Button variant="quiet" size="lg" onClick={onClose}>{t('cancel')}</Button>
+          <Button variant="primary" size="lg" onClick={() => void start()} disabled={busy || count === 0 || !folder}>
             {busy ? t('fix.starting') : t('fix.start', { n: count })}
-          </button>
+          </Button>
         </div>
       </div>
     </Dialog>

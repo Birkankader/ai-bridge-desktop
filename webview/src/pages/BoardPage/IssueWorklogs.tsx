@@ -3,10 +3,11 @@ import toast from 'react-hot-toast';
 import { useTranslation } from '@/i18n';
 import type { JiraTimeTracking, JiraWorklog } from '@/shared';
 import { LoadingStatus } from './BoardSkeletons';
-import { BTN_LINE, BTN_PRIMARY, BTN_QUIET, FIELD } from './boardLook';
+import { FIELD } from './boardLook';
 import { GrowingTextarea } from './GrowingTextarea';
 import { Avatar } from './ReviewMarks';
 import { useBoardActions, useWorklogs } from './useBoard';
+import { Button } from '@/components/Button';
 
 /**
  * Jira's own duration text, as the core takes it: one to four parts of a whole number and `w`,
@@ -105,9 +106,9 @@ export function IssueWorklogs({ issueKey, timetracking }: { issueKey: string; ti
         {tracking.length > 0 && <span className="text-caption tabular-nums text-text-tertiary">{tracking.join(' · ')}</span>}
         <span className="flex-1" />
         {!open && (
-          <button type="button" onClick={() => setOpen(true)} className={BTN_LINE} data-shape="pill">
+          <Button variant="line" shape="pill" onClick={() => setOpen(true)}>
             {t('log.logWork')}
-          </button>
+          </Button>
         )}
       </div>
 
@@ -153,10 +154,10 @@ export function IssueWorklogs({ issueKey, timetracking }: { issueKey: string; ti
           </div>
           {error && <p role="alert" className="text-base text-state-error-fg">{error}</p>}
           <div className="flex items-center justify-end gap-2">
-            <button type="button" onClick={close} disabled={sending} className={BTN_QUIET}>{t('cancel')}</button>
-            <button type="submit" disabled={!canSend} className={BTN_PRIMARY}>
+            <Button variant="quiet" onClick={close} disabled={sending}>{t('cancel')}</Button>
+            <Button variant="primary" type="submit" disabled={!canSend}>
               {sending ? t('log.adding') : t('log.add')}
-            </button>
+            </Button>
           </div>
         </form>
       )}

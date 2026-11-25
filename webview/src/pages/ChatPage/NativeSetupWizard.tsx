@@ -3,10 +3,9 @@ import { useTranslation } from '@/i18n';
 import { useNativeProvider } from '@/pages/SettingsPage/Model/useNativeProvider';
 import { PROVIDER_PRESETS } from '@/pages/SettingsPage/Model/providerPresets';
 import type { HarnessId, NativeProviderFile } from '@/shared';
+import { Button } from '@/components/Button';
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus';
-const SECONDARY = `rounded-md border border-border-default px-3 py-1.5 text-sm text-text-primary hover:bg-surface-hover disabled:opacity-60 ${FOCUS}`;
-const PRIMARY = `rounded-md bg-accent-primary px-3 py-1.5 text-sm font-semibold text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-60 ${FOCUS}`;
 const FIELD = 'mt-1 w-full rounded border border-border-control bg-surface-overlay px-3 py-1.5 text-sm text-text-primary';
 
 /**
@@ -178,10 +177,9 @@ export function NativeSetupWizard({ onClose }: { onClose: () => void }) {
           <p id={hintId} className="m-0 mt-1 text-xs text-text-secondary">{t('setupWizard.endpointHint')}</p>
           <div className="mt-2 flex flex-wrap items-center gap-1" role="group" aria-label={t('setupWizard.presets')}>
             {PROVIDER_PRESETS.map((preset) => (
-              <button key={preset.id} type="button" onClick={() => setEndpoint(preset.endpoint)}
-                className={`rounded border border-border-default px-2 py-0.5 text-xs text-text-secondary hover:bg-surface-hover ${FOCUS}`}>
+              <Button variant="line" size="sm" key={preset.id} onClick={() => setEndpoint(preset.endpoint)}>
                 {preset.label}
-              </button>
+              </Button>
             ))}
           </div>
         </div>
@@ -224,9 +222,9 @@ export function NativeSetupWizard({ onClose }: { onClose: () => void }) {
             </ul>
           )}
           <div className="mt-2">
-            <button type="button" disabled={testing || !model.trim()} onClick={() => void runTest()} className={SECONDARY}>
+            <Button variant="line" disabled={testing || !model.trim()} onClick={() => void runTest()}>
               {testing ? t('setupWizard.testing') : t('setupWizard.test')}
-            </button>
+            </Button>
             {result && (
               <p role={result.ok ? 'status' : 'alert'}
                 className={`m-0 mt-1 break-words text-xs ${result.ok ? 'text-text-secondary' : 'text-state-error-fg'}`}>
@@ -247,14 +245,14 @@ export function NativeSetupWizard({ onClose }: { onClose: () => void }) {
         </button>
         <div className="flex gap-2">
           {step > 1 && (
-            <button type="button" disabled={saving} className={SECONDARY}
+            <Button variant="line" disabled={saving}
               onClick={() => { setError(''); setStep(step === 3 ? 2 : 1); }}>
               {t('setupWizard.back')}
-            </button>
+            </Button>
           )}
-          <button type="submit" disabled={!canAdvance || saving} className={PRIMARY}>
+          <Button variant="primary" type="submit" disabled={!canAdvance || saving}>
             {step === 3 ? t('setupWizard.done') : t('setupWizard.next')}
-          </button>
+          </Button>
         </div>
       </div>
     </form>

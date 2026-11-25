@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '@/i18n';
+import { Button } from '@/components/Button';
 
 interface Props {
   initialText: string;
   onSend: (text: string) => void;
   onCancel: () => void;
 }
-
-const buttonClass = 'rounded-md border border-border-default px-3 py-1.5 text-sm disabled:opacity-50';
 
 /**
  * The user bubble of the built-in chat's last send turned into an editor (Edit and resend). Send runs
@@ -63,10 +62,10 @@ export function InlineMessageEditor({ initialText, onSend, onCancel }: Props) {
       />
       <p className="m-0 text-xs text-text-secondary">{t('editLast.hint')}</p>
       <div className="flex justify-end gap-2">
-        <button type="button" className={buttonClass} onClick={onCancel}>{t('editLast.cancel')}</button>
-        <button type="button" disabled={!canSend} className={`${buttonClass} bg-accent-primary text-text-inverse`} onClick={() => onSend(text)}>
+        <Button variant="line" onClick={onCancel}>{t('editLast.cancel')}</Button>
+        <Button variant="primary" disabled={!canSend} onClick={() => onSend(text)}>
           {t('editLast.send')}
-        </button>
+        </Button>
       </div>
     </div>
   );

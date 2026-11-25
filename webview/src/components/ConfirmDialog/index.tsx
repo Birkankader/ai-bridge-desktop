@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import { Dialog } from '../Dialog';
+import { Button } from '@/components/Button';
 
 interface Props {
   title: string;
@@ -47,11 +48,6 @@ export function ConfirmDialog(props: Props) {
   // about to delete; the user reaches the destructive button on purpose.
   const initialFocus = variant === 'danger' ? cancelButtonRef : confirmButtonRef;
 
-  const confirmButtonClass =
-    variant === 'danger'
-      ? 'px-4 py-2 rounded-lg text-sm font-medium bg-state-error-fg hover:bg-state-error-fg text-text-inverse transition-colors'
-      : 'px-4 py-2 rounded-lg text-sm font-medium bg-accent-primary-hover hover:bg-accent-primary text-text-primary transition-colors';
-
   return (
     <Dialog label={title} onClose={close} initialFocus={initialFocus}
       backdropTestId="confirm-dialog-backdrop"
@@ -75,20 +71,12 @@ export function ConfirmDialog(props: Props) {
               space — one wall of text where two were intended. */}
           <p className="text-sm text-text-secondary whitespace-pre-line">{message}</p>
           <div className="flex justify-end gap-2 mt-2">
-            <button
-              ref={cancelButtonRef}
-              className="px-4 py-2 rounded-lg text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-surface-tooltip transition-colors"
-              onClick={onCancel}
-            >
+            <Button variant="quiet" size="lg" ref={cancelButtonRef} onClick={onCancel}>
               {cancelLabel}
-            </button>
-            <button
-              ref={confirmButtonRef}
-              className={confirmButtonClass}
-              onClick={onConfirm}
-            >
+            </Button>
+            <Button variant={variant === 'danger' ? 'danger' : 'primary'} size="lg" ref={confirmButtonRef} onClick={onConfirm}>
               {confirmLabel}
-            </button>
+            </Button>
           </div>
     </Dialog>
   );

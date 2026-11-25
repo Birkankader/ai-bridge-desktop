@@ -3,6 +3,7 @@ import { useTranslation } from '@/i18n';
 import { SettingRow, SettingSaveStatus } from '../common';
 import { useNativeProvider } from './useNativeProvider';
 import { useProviderSave } from './useProviderSave';
+import { Button } from '@/components/Button';
 
 /**
  * The provider credential. Never shown, only sent: where it really lives is stated in words, and
@@ -44,16 +45,14 @@ export function NativeApiKeyRow() {
         placeholder={data?.hasApiKey ? t('native.keyStored') : t('native.keyMissing')}
         className="min-w-0 flex-1 rounded border border-border-control bg-surface-overlay px-3 py-1.5 text-sm"
         onChange={event => setDraft(event.target.value)} onBlur={() => { if (draft) commit(draft); }} />
-      <button type="button" disabled={!data?.hasApiKey} onClick={() => commit(null)}
-        className="rounded border border-border-default px-2 py-1 text-xs disabled:opacity-45">{t('native.clearKey')}</button>
+      <Button variant="line" size="sm" disabled={!data?.hasApiKey} onClick={() => commit(null)}>{t('native.clearKey')}</Button>
     </div>
     {data?.credentialSource === 'environment' ? <p className="text-xs text-text-tertiary">
       {t('native.environmentKey', { variable: data.environmentVariable ?? '' })}</p>
       : data?.hasApiKey ? <p className="text-xs text-text-tertiary">
         {t(`native.credentialLocation.${location}`)}</p> : null}
-    {data?.canMoveKeyToStore && <button type="button" disabled={moving} onClick={() => { void move(); }}
-      className="rounded border border-border-default px-2 py-1 text-xs disabled:opacity-45">
-      {moving ? t('native.movingKey') : t('native.moveKeyToStore')}</button>}
+    {data?.canMoveKeyToStore && <Button variant="line" size="sm" disabled={moving} onClick={() => { void move(); }}>
+      {moving ? t('native.movingKey') : t('native.moveKeyToStore')}</Button>}
     {moveError && <p role="alert" className="text-xs text-state-error-fg">{t('native.moveKeyFailed', { error: moveError })}</p>}
     <SettingSaveStatus state={save.state} detail={save.detail} label={t('native.apiKey')} onRetry={save.retry} />
     </div>

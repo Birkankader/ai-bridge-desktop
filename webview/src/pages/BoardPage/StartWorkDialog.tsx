@@ -9,9 +9,10 @@ import { setPendingFirstMessage, type PendingFirstMessage } from '@/pages/ChatPa
 import { Route, routeToPath, withWorkingDir } from '@/router/routes';
 import type { JiraIssuePromptAnswer } from '@/shared';
 import { LoadingStatus } from './BoardSkeletons';
-import { BTN_PRIMARY, BTN_QUIET, FIELD } from './boardLook';
+import { FIELD } from './boardLook';
 import { useIssue } from './useBoard';
 import { messageOf, useWorkActions } from './useWork';
+import { Button } from '@/components/Button';
 
 /** The language the model writes the task in: the one the app is shown in. */
 export function languageOf(locale: string | undefined): string | null {
@@ -181,16 +182,16 @@ export function StartWorkDialog({ issueKey, onClose }: { issueKey: string; onClo
           {error && <p role="alert" className="board-note whitespace-pre-wrap px-3 py-2 text-base" data-tone="blocked">{error}</p>}
         </div>
         <div className="board-dialog__foot justify-end">
-          <button type="button" onClick={onClose} className={BTN_QUIET} data-size="lg">{t('cancel')}</button>
+          <Button variant="quiet" size="lg" onClick={onClose}>{t('cancel')}</Button>
           {unwritten ? (
             <>
-              <button type="button" onClick={() => open(folder, unwritten)} className={BTN_QUIET} data-size="lg">{t('start.useIssueText')}</button>
-              <button type="button" onClick={() => { void tryAgain(); }} className={BTN_PRIMARY} data-size="lg">{t('start.tryAgain')}</button>
+              <Button variant="quiet" size="lg" onClick={() => open(folder, unwritten)}>{t('start.useIssueText')}</Button>
+              <Button variant="primary" size="lg" onClick={() => { void tryAgain(); }}>{t('start.tryAgain')}</Button>
             </>
           ) : (
-            <button type="submit" disabled={!folder || busy || !issue.data} className={BTN_PRIMARY} data-size="lg">
+            <Button variant="primary" size="lg" type="submit" disabled={!folder || busy || !issue.data}>
               {busy ? progress : t('start.start')}
-            </button>
+            </Button>
           )}
         </div>
       </form>

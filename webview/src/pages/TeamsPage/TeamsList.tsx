@@ -2,7 +2,7 @@ import type { TeamStartBlock } from '@/hooks/useStartTeamChat';
 import { useTranslation } from '@/i18n';
 import type { NativeAgent, NativeTeamTemplate } from '@/shared';
 import { TeamCard } from './TeamCard';
-import { primaryButton } from './styles';
+import { Button } from '@/components/Button';
 
 interface Props {
   templates: NativeTeamTemplate[];
@@ -22,7 +22,7 @@ interface Props {
 export function TeamsList({ templates, enabled, agents, busy, onCreate, onEdit, onDuplicate, onDelete, onStart, startBlock }: Props) {
   const { t } = useTranslation('teams');
   const create = (
-    <button type="button" disabled={busy} onClick={onCreate} className={primaryButton}>{t('new')}</button>
+    <Button variant="primary" disabled={busy} onClick={onCreate}>{t('new')}</Button>
   );
   if (templates.length === 0) {
     return (

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from '@/i18n';
 import type { NativeMcpServer } from '@/shared';
+import { Button } from '@/components/Button';
 
 interface Props {
   server: NativeMcpServer; busy: boolean; discoveryId?: string; authenticating?: boolean;
@@ -8,8 +9,6 @@ interface Props {
   onAuthenticate: () => void; onCancelAuth: () => void;
   onEdit: () => void; onDelete: () => void;
 }
-
-const buttonClass = 'rounded border border-border-default px-3 py-1.5 text-xs disabled:opacity-50';
 
 export function NativeMcpServerCard({ server, busy, discoveryId, authenticating = false, onEnable, onDiscover, onCancel, onAuthenticate, onCancelAuth, onEdit, onDelete }: Props) {
   const { t } = useTranslation('settings');
@@ -26,22 +25,22 @@ export function NativeMcpServerCard({ server, busy, discoveryId, authenticating 
     {server.error && <p role="alert" className="text-xs text-state-error-fg">{server.error}</p>}
     {authenticating && <div role="status" className="space-y-1 rounded border border-border-default p-2">
       <p className="text-xs">{t('nativeMcp.signingIn')}</p>
-      <button type="button" className={buttonClass} onClick={onCancelAuth}>{t('nativeMcp.cancelSignIn')}</button>
+      <Button variant="line" size="sm" onClick={onCancelAuth}>{t('nativeMcp.cancelSignIn')}</Button>
     </div>}
     <div className="flex flex-wrap gap-2">
-      {server.enabled ? <button className={buttonClass} disabled={busy} onClick={() => onEnable(false)}>{t('nativeMcp.disable')}</button>
-        : <button className={buttonClass} disabled={busy || discovering} onClick={() => setConfirmEnable(true)}>{t('nativeMcp.enable')}</button>}
-      {server.enabled && server.status === 'needs-auth' && !authenticating && <button className={buttonClass} disabled={busy} onClick={onAuthenticate}>{t('nativeMcp.signIn')}</button>}
-      <button className={buttonClass} disabled={busy || !server.enabled || discovering} onClick={onDiscover}>{t('nativeMcp.discover')}</button>
-      {operation && <button className={buttonClass} onClick={() => onCancel(operation)}>{t('nativeMcp.cancelDiscovery')}</button>}
-      <button className={buttonClass} disabled={busy || discovering} onClick={onEdit}>{t('nativeMcp.edit')}</button>
-      <button className={buttonClass} disabled={busy} onClick={onDelete}>{t('nativeMcp.delete')}</button>
+      {server.enabled ? <Button variant="line" size="sm" disabled={busy} onClick={() => onEnable(false)}>{t('nativeMcp.disable')}</Button>
+        : <Button variant="line" size="sm" disabled={busy || discovering} onClick={() => setConfirmEnable(true)}>{t('nativeMcp.enable')}</Button>}
+      {server.enabled && server.status === 'needs-auth' && !authenticating && <Button variant="line" size="sm" disabled={busy} onClick={onAuthenticate}>{t('nativeMcp.signIn')}</Button>}
+      <Button variant="line" size="sm" disabled={busy || !server.enabled || discovering} onClick={onDiscover}>{t('nativeMcp.discover')}</Button>
+      {operation && <Button variant="line" size="sm" onClick={() => onCancel(operation)}>{t('nativeMcp.cancelDiscovery')}</Button>}
+      <Button variant="line" size="sm" disabled={busy || discovering} onClick={onEdit}>{t('nativeMcp.edit')}</Button>
+      <Button variant="line" size="sm" disabled={busy} onClick={onDelete}>{t('nativeMcp.delete')}</Button>
     </div>
     {confirmEnable && !server.enabled && <section className="space-y-2 rounded border border-border-default p-3">
       <p className="text-xs">{t('nativeMcp.enableMeaning')}</p>
       <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all text-xs">{JSON.stringify(server.config, null, 2)}</pre>
-      <button className={buttonClass} disabled={busy} onClick={() => { setConfirmEnable(false); onEnable(true); }}>{t('nativeMcp.enableExact')}</button>
-      <button className={buttonClass} disabled={busy} onClick={() => setConfirmEnable(false)}>{t('nativeMcp.cancel')}</button>
+      <Button variant="line" size="sm" disabled={busy} onClick={() => { setConfirmEnable(false); onEnable(true); }}>{t('nativeMcp.enableExact')}</Button>
+      <Button variant="line" size="sm" disabled={busy} onClick={() => setConfirmEnable(false)}>{t('nativeMcp.cancel')}</Button>
     </section>}
     {server.tools && <details><summary className="cursor-pointer text-xs">{t('nativeMcp.tools', { count: server.tools.length })}</summary>
       {server.exposedTools?.map(tool => <p key={tool.modelName} className="break-all text-xs">{tool.originalName}{tool.unavailableReason ? ` — ${tool.unavailableReason}` : ''}</p>)}

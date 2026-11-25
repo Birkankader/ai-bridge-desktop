@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from '@/i18n';
 import { pairDevice, remoteDeviceName, type PairingRefusal } from '@/api/bridge/remoteSession';
+import { Button } from '@/components/Button';
 
 /** The first thing a device with no key sees: where to get a code, and a box to type it into. */
 export function RemotePairPage({
@@ -60,13 +61,12 @@ export function RemotePairPage({
             {t(`remote.pair.refused.${refusal.error}`, { attempts: refusal.attemptsLeft ?? 0 })}
           </p>
         )}
-        <button
+        <Button variant="primary" size="lg"
           type="submit"
           disabled={busy || waitMs > 0 || !code.trim()}
-          className="rounded-md bg-accent-primary px-3 py-2 text-sm font-medium text-[var(--accent-primary-fg)] disabled:opacity-50"
         >
           {waitMs > 0 ? t('remote.pair.wait', { seconds: Math.ceil(waitMs / 1000) }) : t('remote.pair.submit')}
-        </button>
+        </Button>
       </form>
     </div>
   );

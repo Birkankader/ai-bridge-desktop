@@ -18,6 +18,7 @@ import {
 import { GitReviewResult } from './GitReviewResult';
 import { PanelChrome } from './PanelChrome';
 import { readPanelHeight, setPanelOpen, usePanelOpen } from './panelState';
+import { Button } from '@/components/Button';
 
 /** The diff brings the review's diff model; a chat that opens the panel to commit may never need it. */
 const GitFileDiff = lazy(() => import('@/components/ReviewSheet/GitFileDiff').then((module) => ({ default: module.GitFileDiff })));
@@ -39,7 +40,6 @@ export function splitGitFiles(files: readonly GitFileStatus[]): { staged: GitFil
   };
 }
 
-const buttonClass = 'inline-flex h-[26px] items-center justify-center rounded-md border border-border-default px-2 text-caption text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:opacity-50 disabled:hover:bg-transparent';
 const fieldClass = 'w-full rounded-md border border-border-default bg-surface-raised px-2 py-1 text-label text-text-primary outline-none focus:border-border-focus';
 
 /**
@@ -238,24 +238,24 @@ export function GitPanel() {
                 className={`${fieldClass} shrink-0 resize-y`}
               />
               <div className="flex flex-wrap items-center gap-1.5">
-                <button type="button" className={buttonClass} disabled={busy !== null} title={t('git.writeMessageTitle')} onClick={() => void writeMessage()}>
+                <Button variant="line" size="sm" disabled={busy !== null} title={t('git.writeMessageTitle')} onClick={() => void writeMessage()}>
                   {busy === 'message' ? t('git.writingMessage') : t('git.writeMessage')}
-                </button>
-                <button type="button" className={`${buttonClass} border-accent-primary bg-accent-primary text-accent-primary-fg hover:bg-accent-primary-hover`} disabled={!canCommit} title={staged.length === 0 ? t('git.commitHint') : undefined} onClick={() => void commit()}>
+                </Button>
+                <Button variant="primary" disabled={!canCommit} title={staged.length === 0 ? t('git.commitHint') : undefined} onClick={() => void commit()}>
                   {t('git.commit')}
-                </button>
-                <button type="button" className={buttonClass} disabled={busy !== null} onClick={() => void run('push', MessageType.PUSH_GIT_BRANCH, {})}>
+                </Button>
+                <Button variant="line" size="sm" disabled={busy !== null} onClick={() => void run('push', MessageType.PUSH_GIT_BRANCH, {})}>
                   {t('git.push')}
-                </button>
-                <button type="button" className={buttonClass} disabled={busy !== null} aria-expanded={prOpen} onClick={() => setPrOpen((value) => !value)}>
+                </Button>
+                <Button variant="line" size="sm" disabled={busy !== null} aria-expanded={prOpen} onClick={() => setPrOpen((value) => !value)}>
                   {t('git.createPr')}
-                </button>
-                <button type="button" className={buttonClass} disabled={busy !== null || files.length === 0} title={t('git.reviewHint')} onClick={() => void reviewChanges()}>
+                </Button>
+                <Button variant="line" size="sm" disabled={busy !== null || files.length === 0} title={t('git.reviewHint')} onClick={() => void reviewChanges()}>
                   {busy === 'review' ? t('git.reviewing') : t('git.review')}
-                </button>
-                <button type="button" className={`${buttonClass} ms-auto w-[26px] px-0`} disabled={busy !== null} aria-label={t('git.refresh')} title={t('git.refresh')} onClick={() => void refresh()}>
+                </Button>
+                <Button variant="line" size="sm" className="ms-auto w-6 !px-0" disabled={busy !== null} aria-label={t('git.refresh')} title={t('git.refresh')} onClick={() => void refresh()}>
                   <ArrowPathIcon className="h-3.5 w-3.5" aria-hidden />
-                </button>
+                </Button>
               </div>
 
               {prOpen && (
@@ -279,9 +279,9 @@ export function GitPanel() {
                       className={`${fieldClass} resize-y`}
                     />
                   )}
-                  <button type="button" className={`${buttonClass} self-start`} disabled={busy !== null} onClick={() => void createPullRequest()}>
+                  <Button variant="line" size="sm" className="self-start" disabled={busy !== null} onClick={() => void createPullRequest()}>
                     {t('git.prCreate')}
-                  </button>
+                  </Button>
                 </div>
               )}
 

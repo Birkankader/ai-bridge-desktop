@@ -186,7 +186,7 @@ describe('ConfirmDialog', () => {
 
     const confirmButton = screen.getByRole('button', { name: 'Confirm' });
 
-    expect(confirmButton).toHaveClass('bg-state-error-fg');
+    expect(confirmButton).toHaveClass('app-button--danger');
   });
 
   it('does not apply danger style classes to the Confirm button when variant is default', () => {
@@ -194,7 +194,8 @@ describe('ConfirmDialog', () => {
 
     const confirmButton = screen.getByRole('button', { name: 'Confirm' });
 
-    expect(confirmButton).not.toHaveClass('bg-state-error-fg');
+    expect(confirmButton).not.toHaveClass('app-button--danger');
+    expect(confirmButton).toHaveClass('bg-accent-primary');
   });
 
   it('renders into document.body via Portal', () => {

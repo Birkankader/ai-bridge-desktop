@@ -5,10 +5,10 @@ import { Dialog } from '@/components/Dialog';
 import { useBridge } from '@/hooks/useBridge';
 import { useTranslation } from '@/i18n';
 import { MessageType, type BitbucketPullRequest } from '@/shared';
-import { BTN_PRIMARY, BTN_QUIET } from './boardLook';
 import { commentDocument, entryDate, severityLabel, type ExportEntry } from './commentExport';
 import type { Review } from './reviewDrafts';
 import { messageOf, type PullRequestRef } from './useWork';
+import { Button } from '@/components/Button';
 
 type ExportAnswer = { status: 'saved'; path: string } | { status: 'cancelled' } | { status: 'error'; error?: string };
 
@@ -104,8 +104,8 @@ export function ExportCommentsDialog({ pullRequestRef, pullRequest, url, review,
           {entries.length === 0 && <p className="text-sm text-text-tertiary">{t('export.none')}</p>}
           {entries.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
-              <button type="button" className={BTN_QUIET} onClick={() => setChosen(new Set(entries.map(entry => entry.id)))} disabled={count === entries.length}>{t('export.all')}</button>
-              <button type="button" className={BTN_QUIET} onClick={() => setChosen(new Set())} disabled={count === 0}>{t('export.noneChosen')}</button>
+              <Button variant="quiet" onClick={() => setChosen(new Set(entries.map(entry => entry.id)))} disabled={count === entries.length}>{t('export.all')}</Button>
+              <Button variant="quiet" onClick={() => setChosen(new Set())} disabled={count === 0}>{t('export.noneChosen')}</Button>
               <span className="text-caption text-text-tertiary" aria-live="polite">{t('export.chosenCount', { n: count, total: entries.length })}</span>
             </div>
           )}
@@ -114,10 +114,10 @@ export function ExportCommentsDialog({ pullRequestRef, pullRequest, url, review,
           {error && <p role="alert" className="board-note whitespace-pre-wrap px-3 py-2 text-base" data-tone="blocked">{error}</p>}
         </div>
         <div className="board-dialog__foot justify-end">
-          <button type="button" onClick={onClose} className={BTN_QUIET} data-size="lg">{t('cancel')}</button>
-          <button type="button" onClick={() => void exportChosen()} disabled={busy || count === 0} className={BTN_PRIMARY} data-size="lg">
+          <Button variant="quiet" size="lg" onClick={onClose}>{t('cancel')}</Button>
+          <Button variant="primary" size="lg" onClick={() => void exportChosen()} disabled={busy || count === 0}>
             {busy ? t('export.exporting') : t('export.export', { n: count })}
-          </button>
+          </Button>
         </div>
       </div>
     </Dialog>

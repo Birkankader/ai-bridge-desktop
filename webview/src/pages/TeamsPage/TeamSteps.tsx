@@ -4,7 +4,7 @@ import { TaskPlanStepsEditor, addStep, copyPlan, type PlanAgent } from '@/compon
 import { useTranslation } from '@/i18n';
 import { parseTeamStepError, type NativeTaskPlan, type NativeTeamTemplate } from '@/shared';
 import type { TeamTemplates } from './useTeamTemplates';
-import { primaryButton, quietButton } from './styles';
+import { Button } from '@/components/Button';
 
 /** The plan with nothing but one empty step, which is what Add steps starts a team from. */
 const firstSteps = (): NativeTaskPlan => addStep({ goal: '', steps: [] });
@@ -81,10 +81,10 @@ export function TeamSteps({ template, agents, teams }: {
         <div className="space-y-2">
           <p className="m-0 text-sm text-text-primary">{t('editor.noSteps')}</p>
           <p className="m-0 text-xs text-text-secondary">{t('editor.noStepsHint')}</p>
-          <button type="button" onClick={() => edit(firstSteps())} className={`${quietButton} inline-flex items-center gap-1.5`}>
+          <Button variant="line" onClick={() => edit(firstSteps())}>
             <PlusIcon aria-hidden="true" className="h-4 w-4" />
             {t('editor.addSteps')}
-          </button>
+          </Button>
         </div>
       ) : (
         <>
@@ -112,9 +112,9 @@ export function TeamSteps({ template, agents, teams }: {
         <p role="status" data-team-steps-error className="m-0 text-sm text-state-error-fg">{refusal.message}</p>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" disabled={!dirty || saving} onClick={() => { void save(); }} className={primaryButton}>
+        <Button variant="primary" disabled={!dirty || saving} onClick={() => { void save(); }}>
           {t('editor.saveSteps')}
-        </button>
+        </Button>
         {saved && !dirty && <p role="status" className="m-0 text-xs text-text-secondary">{t('editor.stepsSaved')}</p>}
       </div>
     </section>

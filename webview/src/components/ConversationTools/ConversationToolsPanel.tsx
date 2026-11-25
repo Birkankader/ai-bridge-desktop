@@ -6,6 +6,7 @@ import { useTranslation } from '@/i18n';
 import { MessageType, type ConversationAnnotationPage, type ConversationSearchPage, type ConversationTarget } from '@/shared';
 import { ConversationDialog } from './ConversationDialog';
 import { CONVERSATION_ANNOTATIONS_CHANGED, ConversationAnnotationEditor } from './ConversationAnnotationButton';
+import { Button } from '@/components/Button';
 
 export function ConversationToolsPanel({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation('aibridge');
@@ -107,7 +108,7 @@ export function ConversationToolsPanel({ onClose }: { onClose: () => void }) {
       <label className="flex items-center gap-2 text-xs text-text-secondary"><input type="checkbox" checked={allProjects} onChange={(event) => { cancel(); setPage(null); setAnnotations(null); setAnnotationOffset(0); setAllProjects(event.target.checked); }} />{t('conversationTools.allProjects', { defaultValue: 'All projects' })}</label>
       {tab === 'search' && <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); void search(); }}>
         <input value={query} maxLength={300} onChange={(event) => { cancel(); setPage(null); setQuery(event.target.value); }} aria-label={t('conversationTools.query', { defaultValue: 'Search messages, commands and outputs' })} placeholder={t('conversationTools.query', { defaultValue: 'Search messages, commands and outputs' })} className="min-w-0 flex-1 rounded-lg border border-border-control bg-surface-base px-3 py-2 text-sm" />
-        {busy ? <button type="button" onClick={cancel} className="rounded-lg border border-border-default px-3 py-2 text-sm">{t('conversationTools.cancel', { defaultValue: 'Cancel' })}</button> : <button type="submit" disabled={!workingDirectory || query.trim().length < 2} className="rounded-lg bg-accent-primary px-3 py-2 text-sm text-text-inverse disabled:opacity-50">{t('conversationTools.find', { defaultValue: 'Search' })}</button>}
+        {busy ? <Button variant="line" size="lg" onClick={cancel}>{t('conversationTools.cancel', { defaultValue: 'Cancel' })}</Button> : <Button variant="primary" size="lg" type="submit" disabled={!workingDirectory || query.trim().length < 2}>{t('conversationTools.find', { defaultValue: 'Search' })}</Button>}
       </form>}
       {tab === 'search' && <p className="text-xs text-text-tertiary">{t('conversationTools.searchHint', { defaultValue: 'Exact phrase, ignoring case. Searches conversation text, tool commands and outputs on demand.' })}</p>}
     </div>
@@ -137,7 +138,7 @@ export function ConversationToolsPanel({ onClose }: { onClose: () => void }) {
           <button type="button" onClick={() => setEditing(annotation)} className="mt-2 text-xs text-text-link">{t('conversationTools.editNote', { defaultValue: 'Edit bookmark or note' })}</button>
         </div>)}
         {!busy && annotations?.annotations.length === 0 && <p className="p-2 text-sm text-text-secondary">{t('conversationTools.noBookmarks', { defaultValue: 'No saved messages yet. Use the bookmark action beside a message.' })}</p>}
-        <div className="flex gap-2">{annotationOffset > 0 && <button type="button" onClick={() => setAnnotationOffset(Math.max(0, annotationOffset - 30))} className="rounded border border-border-default px-3 py-2 text-sm">{t('conversationTools.previous', { defaultValue: 'Previous' })}</button>}{annotations?.nextOffset != null && <button type="button" onClick={() => setAnnotationOffset(annotations.nextOffset!)} className="rounded border border-border-default px-3 py-2 text-sm">{t('conversationTools.nextResults', { defaultValue: 'Next results' })}</button>}</div>
+        <div className="flex gap-2">{annotationOffset > 0 && <Button variant="line" size="lg" onClick={() => setAnnotationOffset(Math.max(0, annotationOffset - 30))}>{t('conversationTools.previous', { defaultValue: 'Previous' })}</Button>}{annotations?.nextOffset != null && <Button variant="line" size="lg" onClick={() => setAnnotationOffset(annotations.nextOffset!)}>{t('conversationTools.nextResults', { defaultValue: 'Next results' })}</Button>}</div>
       </>}
     </div>
   </ConversationDialog>;

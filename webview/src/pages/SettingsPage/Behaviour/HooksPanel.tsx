@@ -4,6 +4,7 @@ import { MessageType, type NativeHookList, type NativeHookState } from '@/shared
 import { useTranslation } from '@/i18n';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { SettingSection } from '../common';
+import { Button } from '@/components/Button';
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:border-border-focus';
 const FIELD = `w-full rounded-md border border-border-control bg-surface-base px-2 py-1.5 text-sm text-text-primary ${FOCUS}`;
@@ -123,11 +124,10 @@ export function HooksPanel() {
     <SettingSection
       title={t('hooks.title')}
       description={t('hooks.description')}
-      titleAction={<button type="button" disabled={!isConnected || busy}
-        onClick={() => { void openFolder(); }}
-        className={`rounded-md border border-border-default px-3 py-1.5 text-sm text-text-primary hover:bg-surface-overlay disabled:opacity-60 ${FOCUS}`}>
+      titleAction={<Button variant="line" disabled={!isConnected || busy}
+        onClick={() => { void openFolder(); }}>
         {t('hooks.openFolder')}
-      </button>}
+      </Button>}
     >
       {error && <p role="alert" className="pb-2 text-sm text-state-error-fg">{error}</p>}
       {appHooks.length > 0 && (<>
@@ -166,11 +166,10 @@ export function HooksPanel() {
             <p className="m-0 text-sm text-state-warning-fg">{t('hooks.brokenReason', { reason: list.notice })}</p>
           )}
           {(shown === 'changed' || shown === 'notEnabled') && (
-            <button type="button" disabled={busy}
-              onClick={() => { void enable(); }}
-              className={`rounded-md border border-border-default px-3 py-1.5 text-sm text-text-primary hover:bg-surface-overlay disabled:opacity-60 ${FOCUS}`}>
+            <Button variant="line" disabled={busy}
+              onClick={() => { void enable(); }}>
               {t('hooks.enable')}
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -187,11 +186,10 @@ export function HooksPanel() {
                 </p>
                 <p dir="ltr" className="m-0 whitespace-pre-wrap break-all font-mono text-sm text-text-primary">{hook.command}</p>
               </div>
-              <button type="button" disabled={busy}
-                onClick={() => { void apply(MessageType.DELETE_NATIVE_HOOK, { id: hook.id }); }}
-                className={`rounded-md border border-border-default px-3 py-1 text-sm text-text-primary hover:bg-surface-overlay disabled:opacity-60 ${FOCUS}`}>
+              <Button variant="line" disabled={busy}
+                onClick={() => { void apply(MessageType.DELETE_NATIVE_HOOK, { id: hook.id }); }}>
                 {t('hooks.delete')}
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
@@ -210,18 +208,16 @@ export function HooksPanel() {
         <fieldset className="flex flex-wrap gap-2 pb-3">
           <legend className="mb-1 text-sm text-text-secondary">{t('hooks.presets')}</legend>
           {PRESETS.map(({ label, ...preset }) => (
-            <button key={label} type="button" disabled={busy}
-              className={`rounded-md border border-border-default px-2.5 py-1 text-sm text-text-primary hover:bg-surface-hover ${FOCUS}`}
+            <Button variant="line" key={label} disabled={busy}
               onClick={() => { setForm({ ...emptyForm(), ...preset }); setAdding(true); }}>
               {t(label)}
-            </button>
+            </Button>
           ))}
         </fieldset>
-        <button type="button" aria-expanded={adding}
-          onClick={() => setAdding(value => !value)}
-          className={`rounded-md border border-border-default px-3 py-1.5 text-sm text-text-primary hover:bg-surface-overlay ${FOCUS}`}>
+        <Button variant="line" aria-expanded={adding}
+          onClick={() => setAdding(value => !value)}>
           {t('hooks.addTitle')}
-        </button>
+        </Button>
         {adding && <div className="mt-3 space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-sm text-text-secondary">
@@ -258,11 +254,10 @@ export function HooksPanel() {
                 onChange={event => setForm(current => ({ ...current, shell: event.target.value }))} />
             </label>
           </div>
-          <button type="button" disabled={busy || !isConnected || form.command.trim() === ''}
-            onClick={() => { void add(); }}
-            className={`rounded-md border border-border-default px-3 py-1.5 text-sm text-text-primary hover:bg-surface-overlay disabled:opacity-60 ${FOCUS}`}>
+          <Button variant="line" disabled={busy || !isConnected || form.command.trim() === ''}
+            onClick={() => { void add(); }}>
             {t('hooks.add')}
-          </button>
+          </Button>
           <div>
             <button type="button" aria-expanded={showTools}
               onClick={() => setShowTools(value => !value)}

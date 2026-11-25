@@ -2,9 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from '@/i18n';
 import { SettingSection } from '../common';
 import { useNativeProvider } from './useNativeProvider';
-
-const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus';
-const BUTTON = `rounded-md border border-border-default px-2 py-1 text-xs text-text-primary hover:bg-surface-overlay disabled:opacity-60 ${FOCUS}`;
+import { Button } from '@/components/Button';
 
 /**
  * The named provider profiles: add, rename, duplicate, delete, choose the one new chats start
@@ -87,41 +85,40 @@ export function NativeProfilesPanel() {
                     {t('native.profilesActive')}
                   </span>
                 ) : (
-                  <button type="button" disabled={busy !== null} className={BUTTON}
+                  <Button variant="line" size="sm" disabled={busy !== null}
                     onClick={() => void run(profile.id, () => update({ activeProfileId: profile.id }).then(() => undefined))}>
                     {t('native.profilesSetActive')}
-                  </button>
+                  </Button>
                 )}
-                <button type="button" disabled={busy !== null} className={BUTTON}
+                <Button variant="line" size="sm" disabled={busy !== null}
                   onClick={() => void run(profile.id, async () => {
                     const result = await test(profile.id);
                     setMessage(result.message);
                   })}>
                   {t('native.test')}
-                </button>
-                <button type="button" disabled={busy !== null} className={BUTTON}
+                </Button>
+                <Button variant="line" size="sm" disabled={busy !== null}
                   onClick={() => void run(profile.id, () => create(`${profile.name} ${t('native.profilesCopySuffix')}`, profile.id).then(() => undefined))}>
                   {t('native.profilesDuplicate')}
-                </button>
+                </Button>
                 {confirming === profile.id ? (
                   <>
-                    <button type="button" disabled={busy !== null}
-                      className={`${BUTTON} text-state-error-fg`}
+                    <Button variant="line" size="sm" disabled={busy !== null}
                       onClick={() => void run(profile.id, async () => {
                         await remove(profile.id);
                         setConfirming(null);
                       })}>
                       {t('native.profilesDeleteConfirm')}
-                    </button>
-                    <button type="button" className={BUTTON} onClick={() => setConfirming(null)}>
+                    </Button>
+                    <Button variant="line" size="sm" onClick={() => setConfirming(null)}>
                       {t('native.profilesCancel')}
-                    </button>
+                    </Button>
                   </>
                 ) : (
-                  <button type="button" disabled={busy !== null || profiles.length <= 1} className={BUTTON}
+                  <Button variant="line" size="sm" disabled={busy !== null || profiles.length <= 1}
                     onClick={() => setConfirming(profile.id)}>
                     {t('native.profilesDelete')}
-                  </button>
+                  </Button>
                 )}
               </div>
             </li>
@@ -135,9 +132,9 @@ export function NativeProfilesPanel() {
           <input value={name} onChange={event => setName(event.target.value)}
             className="mt-0.5 w-full rounded border border-border-control bg-surface-overlay px-2 py-1 text-sm text-text-primary" />
         </label>
-        <button type="submit" disabled={busy !== null || !name.trim()} className={BUTTON}>
+        <Button variant="line" size="sm" type="submit" disabled={busy !== null || !name.trim()}>
           {t('native.profilesAdd')}
-        </button>
+        </Button>
       </form>
       <p className="m-0 pt-2 text-xs text-text-tertiary">{t('native.profilesDuplicateNote')}</p>
     </SettingSection>

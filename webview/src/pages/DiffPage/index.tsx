@@ -14,6 +14,7 @@ import { useCloseDiffWindow } from './useCloseDiffWindow';
 import { BaseChangedBanner } from './BaseChangedBanner';
 import { CollapseToggle } from '../ChatPage/PromptPanelChrome/CollapseToggle';
 import { useCollapsiblePanel } from '../ChatPage/PromptPanelChrome/useCollapsiblePanel';
+import { Button } from '@/components/Button';
 
 /**
  * Loaded lazily because the renderer is large and most sessions never open this
@@ -300,14 +301,12 @@ export function DiffPage(props: Props) {
             nothing is ticked would read as "allow everything" and send a
             refusal.
           */}
-          <button
-            type="button"
-            className="rounded border border-border-default px-3 py-1.5 text-sm text-text-secondary hover:bg-surface-hover disabled:opacity-50"
+          <Button variant="line"
             disabled={resolving || (canPickHunks && decisions.keptCount === 0)}
             onClick={() => void resolve(true, true)}
           >
             {t('diffPage.allowAllEdits')}
-          </button>
+          </Button>
           <span className="mx-1 h-4 w-px bg-border-default" aria-hidden />
           <button
             type="button"

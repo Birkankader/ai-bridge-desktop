@@ -4,9 +4,7 @@ import { MessageType, type NativePlugin, type NativePluginList } from '@/shared'
 import { useTranslation } from '@/i18n';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { SettingSection } from '../common';
-
-const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:border-border-focus';
-const BUTTON = `rounded-md border border-border-default px-3 py-1 text-sm text-text-primary hover:bg-surface-overlay disabled:opacity-45 ${FOCUS}`;
+import { Button } from '@/components/Button';
 
 const STATE_KEY = {
   on: 'plugins.stateOn', off: 'plugins.stateOff', changed: 'plugins.stateChanged', broken: 'plugins.stateBroken',
@@ -78,10 +76,10 @@ export function PluginsPanel() {
         {plugin.state !== 'broken' && <ToggleSwitch checked={plugin.state === 'on'} disabled={busy}
           ariaLabel={plugin.name}
           onChange={enabled => { void apply(MessageType.SET_NATIVE_PLUGIN_ENABLED, { name: plugin.name, enabled, sha256: plugin.sha256 }); }} />}
-        {!fromApp && <button type="button" disabled={busy} className={BUTTON}
+        {!fromApp && <Button variant="line" disabled={busy}
           onClick={() => { void apply(MessageType.DELETE_NATIVE_PLUGIN, { name: plugin.name }); }}>
           {t('plugins.delete')}
-        </button>}
+        </Button>}
       </div>
       {plugin.problem && <p className="m-0 text-sm text-state-warning-fg">{plugin.problem}</p>}
       <Names title={t('plugins.commands')} names={plugin.commands} />
@@ -95,10 +93,10 @@ export function PluginsPanel() {
         </ul>
         {plugin.state === 'on' && (plugin.hooksEnabled
           ? <p className="m-0 text-xs text-text-tertiary">{t('plugins.hooksEnabled')}</p>
-          : <button type="button" disabled={busy} className={BUTTON}
+          : <Button variant="line" disabled={busy}
             onClick={() => { void apply(MessageType.ENABLE_NATIVE_PLUGIN_HOOKS, { name: plugin.name, sha256: plugin.sha256 }); }}>
             {t('plugins.enableHooks')}
-          </button>)}
+          </Button>)}
       </div>}
       {Boolean(plugin.servers?.length) && <div>
         <p className="m-0 text-xs text-text-secondary">{t('plugins.servers')}</p>
@@ -117,13 +115,13 @@ export function PluginsPanel() {
       title={t('plugins.title')}
       description={t('plugins.description')}
       titleAction={<div className="flex gap-2">
-        <button type="button" disabled={!isConnected || busy} className={BUTTON}
+        <Button variant="line" disabled={!isConnected || busy}
           onClick={() => { void apply(MessageType.INSTALL_NATIVE_PLUGIN, {}); }}>
           {t('plugins.install')}
-        </button>
-        <button type="button" disabled={!isConnected} className={BUTTON} onClick={() => { void openFolder(); }}>
+        </Button>
+        <Button variant="line" disabled={!isConnected} onClick={() => { void openFolder(); }}>
           {t('plugins.openFolder')}
-        </button>
+        </Button>
       </div>}
     >
       {error && <p role="alert" className="pb-2 text-sm text-state-error-fg">{error}</p>}

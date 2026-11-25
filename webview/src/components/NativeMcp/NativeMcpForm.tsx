@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from '@/i18n';
 import type { NativeMcpServer, NativeMcpServerConfig } from '@/shared';
+import { Button } from '@/components/Button';
 
 interface Props {
   server?: NativeMcpServer;
@@ -50,7 +51,7 @@ export function NativeMcpForm({ server, busy, onSave, onCancel }: Props) {
       <pre className="overflow-auto whitespace-pre-wrap break-all text-xs">{'"env": { "TOKEN": { "source": "environment", "environmentVariable": "MCP_TOKEN" } }'}</pre></>}
     <p className="text-xs text-text-secondary">{t('nativeMcp.saveInert')}</p>
     {error && <p role="alert" className="text-sm text-state-error-fg">{error}</p>}
-    <div className="flex gap-2"><button type="submit" disabled={busy} className="rounded border border-border-default px-3 py-2 text-sm disabled:opacity-50">{t('nativeMcp.save')}</button>
+    <div className="flex gap-2"><Button variant="line" size="lg" type="submit" disabled={busy}>{t('nativeMcp.save')}</Button>
       <button type="button" disabled={busy} className="px-3 py-2 text-sm" onClick={onCancel}>{t('nativeMcp.cancel')}</button></div>
   </form>;
 }

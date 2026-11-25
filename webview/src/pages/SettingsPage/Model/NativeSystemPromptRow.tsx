@@ -4,6 +4,7 @@ import { useBridge } from '@/hooks/useBridge';
 import { MessageType, type NativeSystemPromptFile } from '@/shared';
 import { useTranslation } from '@/i18n';
 import { SettingRow } from '../common';
+import { Button } from '@/components/Button';
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -57,14 +58,12 @@ export function NativeSystemPromptRow() {
         onBlur={commit}
       />
       {error && <p role="alert" className="text-xs text-state-error-fg">{error}</p>}
-      <button
-        type="button"
+      <Button variant="line" size="sm"
         disabled={!data?.custom || saving}
         onClick={restore}
-        className="rounded border border-border-default px-2 py-1 text-xs disabled:opacity-45"
       >
         {t('native.systemPromptRestore')}
-      </button>
+      </Button>
     </div>
   </SettingRow>;
 }

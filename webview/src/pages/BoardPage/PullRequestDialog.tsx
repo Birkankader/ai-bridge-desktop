@@ -5,11 +5,12 @@ import { Dialog } from '@/components/Dialog';
 import { useTranslation } from '@/i18n';
 import type { BitbucketPullRequest, BitbucketUser } from '@/shared';
 import { FormSkeleton, LoadingStatus } from './BoardSkeletons';
-import { BTN_LINE, BTN_PRIMARY, BTN_QUIET, FIELD } from './boardLook';
+import { FIELD } from './boardLook';
 import { GrowingTextarea } from './GrowingTextarea';
 import { BranchGlyph } from './IssueMarks';
 import { Avatar } from './ReviewMarks';
 import { messageOf, usePullRequestDraft, useWorkActions } from './useWork';
+import { Button } from '@/components/Button';
 
 export function pullRequestUrl(pullRequest: Pick<BitbucketPullRequest, 'links'>): string | null {
   return pullRequest.links?.self?.[0]?.href ?? null;
@@ -103,7 +104,7 @@ export function PullRequestDialog({ workingDir, issueKey, onClose }: { workingDi
                 <CheckCircleIcon width={16} height={16} className="shrink-0 text-state-success-fg" aria-hidden="true" />
                 {t('pr.made', { id: made.id })}
               </p>
-              {pullRequestUrl(made) && <button type="button" className={BTN_LINE} onClick={() => openUrl(pullRequestUrl(made)!)}>{t('pr.openInBitbucket')}</button>}
+              {pullRequestUrl(made) && <Button variant="line" onClick={() => openUrl(pullRequestUrl(made)!)}>{t('pr.openInBitbucket')}</Button>}
             </div>
           )}
           {data && !made && (
@@ -121,9 +122,9 @@ export function PullRequestDialog({ workingDir, issueKey, onClose }: { workingDi
               {unpushed && (
                 <div className="board-note flex items-center gap-2 py-1.5 pe-1.5 ps-3 text-label">
                   <span className="min-w-0 flex-1">{data.upstream === null ? t('pr.neverPushed') : t('pr.ahead', { ahead: data.ahead })}</span>
-                  <button type="button" className={BTN_LINE} disabled={busy !== null} onClick={() => void run('push', () => actions.push(workingDir))}>
+                  <Button variant="line" disabled={busy !== null} onClick={() => void run('push', () => actions.push(workingDir))}>
                     {busy === 'push' ? t('pr.pushing') : t('pr.push')}
-                  </button>
+                  </Button>
                 </div>
               )}
               <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,200px)]">
@@ -139,14 +140,12 @@ export function PullRequestDialog({ workingDir, issueKey, onClose }: { workingDi
               <div className="space-y-1.5">
                 <div className="flex items-end gap-2">
                   <label htmlFor="pr-description" className="board-label flex-1">{t('pr.description')}</label>
-                  <button
-                    type="button"
-                    className={`${BTN_QUIET} !min-h-[22px] !px-2`}
+                  <Button variant="quiet" size="sm"
                     disabled={busy !== null || !target.trim()}
                     onClick={() => void run('write', async () => setDescription(await actions.writeDescription(workingDir, target.trim(), issueKey)))}
                   >
                     {busy === 'write' ? t('pr.writing') : t('pr.write')}
-                  </button>
+                  </Button>
                 </div>
                 <GrowingTextarea id="pr-description" value={description} onChange={event => setDescription(event.target.value)} minRows={8} maxHeight={560} className={FIELD} data-code="" />
               </div>
@@ -155,11 +154,11 @@ export function PullRequestDialog({ workingDir, issueKey, onClose }: { workingDi
                 {reviewers.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
                     {reviewers.map(user => (
-                      <button key={user.name} type="button" title={t('pr.removeReviewer', { name: user.displayName ?? user.name })} onClick={() => setReviewers(list => list.filter(each => each.name !== user.name))} className={`${BTN_LINE} !gap-1.5 !pe-2 !ps-1`} data-shape="pill">
+                      <Button variant="line" shape="pill" className="!gap-1.5 !pe-2 !ps-1" key={user.name} title={t('pr.removeReviewer', { name: user.displayName ?? user.name })} onClick={() => setReviewers(list => list.filter(each => each.name !== user.name))}>
                         <Avatar name={user.displayName ?? user.name} size={18} />
                         {user.displayName ?? user.name}
                         <XMarkIcon width={12} height={12} className="text-text-tertiary" aria-hidden="true" />
-                      </button>
+                      </Button>
                     ))}
                   </div>
                 )}
@@ -183,11 +182,11 @@ export function PullRequestDialog({ workingDir, issueKey, onClose }: { workingDi
           {error && <p role="alert" className="board-note whitespace-pre-wrap px-3 py-2 text-base" data-tone="blocked">{error}</p>}
         </div>
         <div className="board-dialog__foot justify-end">
-          <button type="button" onClick={onClose} className={BTN_QUIET} data-size="lg">{made ? t('detail.close') : t('cancel')}</button>
+          <Button variant="quiet" size="lg" onClick={onClose}>{made ? t('detail.close') : t('cancel')}</Button>
           {data && !made && (
-            <button type="submit" disabled={busy !== null || !title.trim() || !target.trim() || data.upstream === null} className={BTN_PRIMARY} data-size="lg">
+            <Button variant="primary" size="lg" type="submit" disabled={busy !== null || !title.trim() || !target.trim() || data.upstream === null}>
               {busy === 'create' ? t('pr.creating') : t('pr.create')}
-            </button>
+            </Button>
           )}
         </div>
       </form>

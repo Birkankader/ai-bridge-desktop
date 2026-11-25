@@ -5,8 +5,9 @@ import { layerZIndex, useDismissableLayer } from '@/components/Dialog';
 import { Portal } from '@/components/Portal';
 import { useTranslation } from '@/i18n';
 import type { JiraSavedQuery } from '@/shared';
-import { BTN_ICON, BTN_LINE, BTN_PRIMARY, BTN_QUIET, FIELD } from './boardLook';
+import { FIELD } from './boardLook';
 import { useBoardActions } from './useBoard';
+import { Button, ICON_BUTTON_CLASS } from '@/components/Button';
 
 /** The longest name the core keeps for a saved query. */
 const NAME_MAX = 80;
@@ -233,10 +234,10 @@ function Panel({ trigger, queries, current, draft, onChoose, onClose }: {
                   <li key={query.id} data-saved-query={query.id} role="group" aria-label={t('saved.deleteAsk', { name: query.name })} className="board-saved-row" data-confirming="">
                     <span className="min-w-0 flex-1 truncate ps-2 text-body text-text-primary" title={query.name}>{t('saved.deleteAsk', { name: query.name })}</span>
                     {/* Cancel sits where the bin was, so a double click on the bin lands on it. */}
-                    <button type="button" data-saved-confirm="" disabled={busy} onClick={() => void remove(query)} className={`${BTN_LINE} board-saved-row__delete`}>
+                    <Button variant="line" className="board-saved-row__delete" data-saved-confirm="" disabled={busy} onClick={() => void remove(query)}>
                       {t('saved.delete')}
-                    </button>
-                    <button type="button" onClick={() => { setConfirming(null); setFocusOn(query.id); }} className={BTN_QUIET}>{t('cancel')}</button>
+                    </Button>
+                    <Button variant="quiet" onClick={() => { setConfirming(null); setFocusOn(query.id); }}>{t('cancel')}</Button>
                   </li>
                 );
               }
@@ -257,7 +258,7 @@ function Panel({ trigger, queries, current, draft, onChoose, onClose }: {
                     onClick={() => { setError(''); setConfirming(query.id); }}
                     aria-label={t('saved.deleteNamed', { name: query.name })}
                     title={t('saved.deleteNamed', { name: query.name })}
-                    className={`${BTN_ICON} board-saved-row__bin`}
+                    className={`${ICON_BUTTON_CLASS} board-saved-row__bin`}
                   >
                     <TrashIcon width={14} height={14} aria-hidden="true" />
                   </button>
@@ -287,19 +288,19 @@ function Panel({ trigger, queries, current, draft, onChoose, onClose }: {
               {replaces && <p id="board-saved-replaces" className="board-note px-2.5 py-1.5 text-caption leading-snug" data-tone="caution">{t('saved.replaces', { name: replaces.name })}</p>}
               {error && <p role="alert" className="board-note whitespace-pre-wrap px-2.5 py-1.5 text-caption leading-snug" data-tone="blocked">{error}</p>}
               <div className="flex justify-end gap-1.5 pt-0.5">
-                <button type="button" onClick={() => { setForm(false); setError(''); setFocusOn(''); }} className={BTN_QUIET}>{t('cancel')}</button>
-                <button type="submit" disabled={!name.trim() || busy} className={BTN_PRIMARY}>
+                <Button variant="quiet" onClick={() => { setForm(false); setError(''); setFocusOn(''); }}>{t('cancel')}</Button>
+                <Button variant="primary" type="submit" disabled={!name.trim() || busy}>
                   {replaces ? t('saved.replace') : t('saved.saveAction')}
-                </button>
+                </Button>
               </div>
             </form>
           ) : (
             <>
               {error && <p role="alert" className="board-note mb-2 whitespace-pre-wrap px-2.5 py-1.5 text-caption leading-snug" data-tone="blocked">{error}</p>}
-              <button type="button" onClick={openForm} disabled={!canSave} className={`${BTN_LINE} w-full`} data-saved-open-form="">
+              <Button variant="line" className="w-full" onClick={openForm} disabled={!canSave} data-saved-open-form="">
                 <PlusIcon width={14} height={14} aria-hidden="true" />
                 {t('saved.save')}
-              </button>
+              </Button>
               {!canSave && <p className="board-hint mt-1.5 text-center">{t('saved.needsJql')}</p>}
             </>
           )}

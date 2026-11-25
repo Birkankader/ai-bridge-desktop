@@ -9,6 +9,7 @@ import { PanelChrome } from './PanelChrome';
 import { readPanelHeight, setPanelOpen, usePanelOpen } from './panelState';
 import { formatPreviewPick, type PreviewPick } from './previewPick';
 import { usePreviewPlacement } from './previewPlacement';
+import { Button } from '@/components/Button';
 
 const DEFAULT_ADDRESS = 'http://localhost:3000';
 
@@ -26,7 +27,6 @@ interface Answer extends PreviewState {
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
 const addressBarClass = 'flex items-center gap-2 rounded-[10px] border border-border-subtle bg-surface-raised py-1 pe-1 ps-2.5 shadow-token-sm transition-colors focus-within:border-border-focus';
-const primaryClass = `inline-flex h-[28px] shrink-0 items-center justify-center rounded-[8px] bg-accent-primary px-3 text-label font-medium text-accent-primary-fg transition-colors hover:bg-accent-primary-hover ${FOCUS} focus-visible:outline-offset-1`;
 const iconClass = `inline-flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[8px] text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary ${FOCUS} disabled:opacity-45 disabled:hover:bg-transparent disabled:hover:text-text-secondary`;
 const chipClass =`inline-flex h-[24px] items-center justify-center rounded-full bg-surface-sunken px-2.5 font-mono text-caption text-text-primary transition-colors hover:bg-surface-hover ${FOCUS}`;
 
@@ -133,7 +133,7 @@ export function PreviewPanel() {
                   aria-label={t('preview.address')}
                   placeholder={DEFAULT_ADDRESS}
                 />
-                <button type="submit" className={primaryClass}>{t('preview.open')}</button>
+                <Button variant="primary" type="submit">{t('preview.open')}</Button>
               </form>
               <button
                 type="button"

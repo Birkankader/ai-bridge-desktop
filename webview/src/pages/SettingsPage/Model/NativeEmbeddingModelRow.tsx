@@ -7,6 +7,7 @@ import { SettingRow, SettingSaveStatus } from '../common';
 import { ModelIdField } from './ModelIdField';
 import { useNativeProvider } from './useNativeProvider';
 import { useProviderSave } from './useProviderSave';
+import { Button } from '@/components/Button';
 
 /**
  * The model the built-in agent's `search_code` indexes a project with. An empty box clears it,
@@ -50,10 +51,9 @@ export function NativeEmbeddingModelRow() {
       <SettingSaveStatus state={save.state} detail={save.detail} label={t('native.embeddingModel')} onRetry={save.retry} />
       {count > 0 && <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-text-secondary">
         <span>{t('native.codeIndexes', { projects: count, size })}</span>
-        <button type="button" disabled={busy} onClick={() => void remove()}
-          className="rounded border border-border-default px-2 py-1 text-xs disabled:opacity-45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus">
+        <Button variant="line" size="sm" disabled={busy} onClick={() => void remove()}>
           {t('native.deleteCodeIndexes')}
-        </button>
+        </Button>
       </div>}
       {error && <p role="alert" className="mt-1 text-xs text-state-error-fg">{error}</p>}
     </div>

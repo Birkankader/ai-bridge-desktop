@@ -83,7 +83,7 @@ export function IssueCard({ issue, busy, work, showPullRequest, dragging, onDrag
             aria-label={t('card.move', { key: issue.key })}
             title={t('card.move', { key: issue.key })}
             aria-haspopup="menu"
-            className="board-icon-btn board-card__move !h-5 !w-5 !rounded-md"
+            className="app-icon-button board-card__move !h-5 !w-5 !rounded-md"
           >
             <EllipsisHorizontalIcon width={16} height={16} />
           </button>

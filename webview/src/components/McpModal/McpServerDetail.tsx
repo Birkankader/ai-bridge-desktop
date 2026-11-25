@@ -7,6 +7,7 @@ import { useTranslation } from '@/i18n';
 import { ActionButton } from './ActionButton';
 import { McpAuthPanel } from './McpAuthPanel';
 import { McpStatusBadge } from './McpStatusBadge';
+import { Button } from '@/components/Button';
 
 /** Scopes a server can live in that the CLI `add`/`remove` commands can manage. */
 const EDITABLE_SCOPES = ['user', 'project', 'local'];
@@ -142,14 +143,12 @@ export function McpServerDetail(props: Props) {
             <McpStatusBadge status={server.status} />
             {/* Edit chip — badge shape, but button background/border (see onEdit) */}
             {canEdit && (
-              <button
-                type="button"
+              <Button variant="line" className="flex-shrink-0"
                 onClick={() => onEdit(server)}
                 disabled={busy}
-                className="inline-flex items-center gap-1 text-sm font-medium px-2.5 py-1.5 rounded-md flex-shrink-0 border border-border-default bg-surface-hover text-text-primary hover:bg-surface-raised transition-colors disabled:opacity-50"
               >
                 {t('mcpModal.detail.edit')}
-              </button>
+              </Button>
             )}
           </div>
         </div>

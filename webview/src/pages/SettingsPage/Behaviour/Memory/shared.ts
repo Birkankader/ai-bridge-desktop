@@ -4,8 +4,6 @@ export const MAX_KEY = 64;
 
 export const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus';
 export const field = 'w-full rounded-lg border border-border-control bg-transparent px-2.5 py-1.5 text-sm text-text-primary focus:border-border-focus focus:outline-none';
-export const button = `inline-flex items-center gap-1.5 rounded-lg border border-border-default bg-surface-overlay px-3 py-1.5 text-sm text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-50 ${FOCUS}`;
-export const quietButton = `rounded-lg px-3 py-1.5 text-sm text-text-secondary transition-colors hover:bg-surface-hover disabled:opacity-50 ${FOCUS}`;
 export const iconButton = `shrink-0 rounded-md p-1.5 text-text-tertiary transition-colors hover:bg-surface-hover hover:text-state-error-fg disabled:opacity-50 ${FOCUS}`;
 export const keyChip = 'min-w-0 break-all rounded-md bg-surface-hover px-1.5 py-0.5 font-mono text-xs text-text-primary';
 /** A text that reads as text until it is pointed at or edited, and grows with what it holds. */

@@ -31,6 +31,7 @@ import {
   type ScheduledRepeatWeekday,
 } from '@/shared';
 import { openChatWithoutFolder } from '@/utils/openChatWithoutFolder';
+import { Button } from '@/components/Button';
 
 /** A scheduled message as stored, with the name a task was given. */
 export type ScheduledTask = ScheduledMessage & { title?: string };
@@ -40,9 +41,7 @@ const NO_FOLDER = '';
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus';
 const FIELD = 'w-full rounded-[8px] border border-border-control bg-surface-overlay px-2.5 py-1.5 text-sm text-text-primary outline-none transition-colors placeholder:text-text-tertiary hover:border-text-tertiary focus:border-border-focus';
 /** A row's action: no frame of its own, so five of them read as one quiet line. */
-const QUIET = `inline-flex h-[28px] items-center gap-1.5 rounded-[8px] px-2 text-xs text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary disabled:opacity-50 disabled:hover:bg-transparent ${FOCUS}`;
 const CHIP = `inline-flex h-[26px] items-center rounded-full bg-surface-sunken px-3 text-xs text-text-primary transition-colors hover:bg-surface-hover ${FOCUS}`;
-const PRIMARY = `inline-flex h-[32px] shrink-0 items-center gap-1.5 rounded-[8px] bg-accent-primary px-3.5 text-sm font-medium text-accent-primary-fg transition-colors hover:bg-accent-primary-hover disabled:opacity-50 ${FOCUS}`;
 const CARD = 'rounded-[12px] border border-border-subtle bg-surface-raised shadow-token-sm';
 const LABEL = 'block text-xs font-medium text-text-secondary';
 const ICON = 'h-3.5 w-3.5 shrink-0';
@@ -226,8 +225,8 @@ function TaskForm({ task, example, onDone }: { task?: ScheduledTask; example?: E
       </div>
       {error && <p role="alert" className="whitespace-pre-wrap text-sm text-state-error-fg">{error}</p>}
       <div className="flex justify-end gap-2 border-t border-border-subtle pt-4">
-        <button type="button" onClick={onDone} className={`inline-flex h-[32px] items-center rounded-[8px] px-3.5 text-sm text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary ${FOCUS}`}>{t('form.cancel')}</button>
-        <button type="submit" disabled={!valid || busy} className={PRIMARY}>{task ? t('form.save') : t('form.create')}</button>
+        <Button variant="quiet" size="lg" onClick={onDone}>{t('form.cancel')}</Button>
+        <Button variant="primary" size="lg" type="submit" disabled={!valid || busy}>{task ? t('form.save') : t('form.create')}</Button>
       </div>
     </form>
   );
@@ -294,29 +293,29 @@ function TaskRow({ task }: { task: ScheduledTask }) {
         </p>
         {error && <p role="alert" className="rounded-[8px] bg-state-error-bg px-2.5 py-1.5 text-xs text-state-error-fg">{error}</p>}
         <div className="-ms-2 flex flex-wrap gap-0.5">
-          <button type="button" className={QUIET} disabled={busy} onClick={() => void act(MessageType.RUN_SCHEDULED_MESSAGE, {}, 120_000)}>
+          <Button variant="quiet" disabled={busy} onClick={() => void act(MessageType.RUN_SCHEDULED_MESSAGE, {}, 120_000)}>
             <PlayIcon className={ICON} aria-hidden="true" />{t('row.runNow')}
-          </button>
+          </Button>
           {task.repeat && (
-            <button type="button" className={QUIET} disabled={busy} onClick={() => void act(MessageType.UPDATE_SCHEDULED_MESSAGE, { paused: !task.paused })}>
+            <Button variant="quiet" disabled={busy} onClick={() => void act(MessageType.UPDATE_SCHEDULED_MESSAGE, { paused: !task.paused })}>
               {task.paused ? <PlayIcon className={ICON} aria-hidden="true" /> : <PauseIcon className={ICON} aria-hidden="true" />}
               {task.paused ? t('row.resume') : t('row.pause')}
-            </button>
+            </Button>
           )}
           {/* A message scheduled once is edited in its own chat, where its time is picked. */}
           {task.repeat && (
-            <button type="button" className={QUIET} disabled={busy} onClick={() => setEditing(true)}>
+            <Button variant="quiet" disabled={busy} onClick={() => setEditing(true)}>
               <PencilSquareIcon className={ICON} aria-hidden="true" />{t('row.edit')}
-            </button>
+            </Button>
           )}
           {ran && task.workingDir && (
-            <button type="button" className={QUIET} onClick={() => navigate(withWorkingDir(sessionToPath(task.sessionId), task.workingDir))}>
+            <Button variant="quiet" onClick={() => navigate(withWorkingDir(sessionToPath(task.sessionId), task.workingDir))}>
               <ChatBubbleLeftRightIcon className={ICON} aria-hidden="true" />{t('row.open')}
-            </button>
+            </Button>
           )}
-          <button type="button" className={`${QUIET} ms-auto hover:bg-state-error-bg hover:text-state-error-fg`} disabled={busy} onClick={() => void remove()}>
+          <Button variant="quiet" className="ms-auto" disabled={busy} onClick={() => void remove()}>
             <TrashIcon className={ICON} aria-hidden="true" />{t('row.delete')}
-          </button>
+          </Button>
         </div>
         {confirmDialog}
       </div>
@@ -355,9 +354,9 @@ export function ScheduledTasksPage() {
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
             <p className="min-w-[240px] max-w-[60ch] flex-1 text-sm leading-relaxed text-text-secondary">{t('intro')}</p>
             {!adding && !empty && (
-              <button type="button" onClick={() => setAdding(true)} className={PRIMARY}>
+              <Button variant="primary" size="lg" onClick={() => setAdding(true)}>
                 <PlusIcon className="h-4 w-4" strokeWidth={2} aria-hidden="true" />{t('new')}
-              </button>
+              </Button>
             )}
           </div>
           {adding && <TaskForm example={adding === true ? undefined : adding} onDone={() => setAdding(false)} />}
@@ -370,13 +369,12 @@ export function ScheduledTasksPage() {
               <p className="m-0 text-body font-medium text-text-primary">{t('none')}</p>
               <p className="m-0 max-w-[48ch] text-sm text-text-secondary">{t('emptyExample')}</p>
               <div className="mt-1 flex flex-wrap justify-center gap-2">
-                <button type="button" onClick={() => setAdding(true)} className={PRIMARY}>
+                <Button variant="primary" size="lg" onClick={() => setAdding(true)}>
                   <PlusIcon className="h-4 w-4" strokeWidth={2} aria-hidden="true" />{t('new')}
-                </button>
-                <button type="button" onClick={() => setAdding('dailyChanges')}
-                  className={`inline-flex h-[32px] items-center rounded-[8px] border border-border-default px-3.5 text-sm text-text-primary transition-colors hover:bg-surface-hover ${FOCUS}`}>
+                </Button>
+                <Button variant="line" size="lg" onClick={() => setAdding('dailyChanges')}>
                   {t('useExample')}
-                </button>
+                </Button>
               </div>
             </div>
           )}

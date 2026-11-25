@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowPathIcon } from '@heroicons/react/16/solid';
 import { useTranslation } from '@/i18n';
 import { useNativeProvider } from './useNativeProvider';
+import { Button } from '@/components/Button';
 
 interface Props {
   label: string;
@@ -42,11 +43,10 @@ export function ModelIdField({ label, value, onSave }: Props) {
           if (!data || draft === value) return;
           onSave(draft);
         }} />
-      <button type="button" disabled={busy || !data?.endpoint} onClick={() => void refresh()}
-        className="inline-flex items-center gap-1 rounded border border-border-default px-2 py-1 text-xs disabled:opacity-45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus">
+      <Button variant="line" size="sm" disabled={busy || !data?.endpoint} onClick={() => void refresh()}>
         <ArrowPathIcon className={`h-3.5 w-3.5 ${busy ? 'animate-spin' : ''}`} aria-hidden="true" />
         {busy ? t('native.refreshingModels') : t('native.refreshModels')}
-      </button>
+      </Button>
     </div>
     {error && <p role="alert" className="mt-1 text-xs text-state-error-fg">{error}</p>}
     {listed && listed.length > 0 && <ul className="m-0 mt-1 max-h-40 list-none overflow-y-auto p-0">

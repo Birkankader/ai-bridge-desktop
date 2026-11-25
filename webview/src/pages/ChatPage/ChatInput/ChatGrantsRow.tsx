@@ -4,6 +4,7 @@ import { useBridge } from '@/hooks/useBridge';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { MessageType } from '@/shared';
 import { useTranslation } from '@/i18n';
+import { Button } from '@/components/Button';
 
 /** What one built-in chat remembers as allowed. Held in memory by the core; command keys are only counted. */
 interface ChatGrants {
@@ -99,13 +100,11 @@ export function ChatGrantsRow() {
             <span className="min-w-0 flex-1 text-2xs text-text-secondary" title={parts.join(' · ')}>
               {t('native.chatGrants.summary', { count })}
             </span>
-            <button
-              type="button"
+            <Button variant="line" size="sm"
               onClick={() => { void forget(); }}
-              className="rounded border border-border-default px-2 py-0.5 text-2xs text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
             >
               {t('native.chatGrants.forget')}
-            </button>
+            </Button>
           </>}
         {/* The tooltip is not reachable by touch or on a paired device, so the same list is text too. */}
         {parts.length > 0 && !(forgotten && count === 0) && <p className="m-0 basis-full break-words text-2xs text-text-tertiary" data-testid="chat-grants-detail">{parts.join(' · ')}</p>}

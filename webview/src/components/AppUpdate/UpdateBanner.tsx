@@ -2,6 +2,7 @@ import { ArrowDownTrayIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useAppUpdateOrNull } from '@/contexts/AppUpdateContext';
 import { useTranslation } from '@/i18n';
 import { canInstallAnyway, downloadPercent, installStatusText, isInstalling } from './installStatus';
+import { Button } from '@/components/Button';
 
 /**
  * The top banner that offers a newer AI Bridge: "AI Bridge 0.14.0 is available", with "Install and
@@ -46,13 +47,11 @@ export function UpdateBanner() {
         />
       )}
       {!installing && (
-        <button
-          type="button"
+        <Button variant="primary" size="sm" className="shrink-0"
           onClick={() => void installAndRestart(anyway ? { allowBackgroundTasks: true } : undefined)}
-          className="shrink-0 rounded px-2 py-0.5 text-xs font-medium bg-accent-primary-hover hover:bg-accent-primary text-text-primary transition-colors"
         >
           {anyway ? t('updates.installAnyway') : t('updates.install')}
-        </button>
+        </Button>
       )}
       {!installing && (
         <button

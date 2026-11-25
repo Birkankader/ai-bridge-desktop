@@ -4,7 +4,7 @@ import toast from 'react-hot-toast';
 import { useBridge } from '@/hooks/useBridge';
 import { useTranslation } from '@/i18n';
 import { MessageType } from '@/shared';
-import { BTN_LINE, BTN_QUIET } from './boardLook';
+import { Button } from '@/components/Button';
 
 /** A worklog a chat proposed with `jira_propose_worklog`. It is not in Jira. */
 export interface WorklogDraft {
@@ -66,12 +66,12 @@ export function WorklogDrafts() {
             <span className="text-label text-text-secondary">{draft.date}</span>
             <span className="min-w-0 flex-1 truncate text-text-secondary" title={draft.comment}>{draft.comment}</span>
             <span className="flex shrink-0 items-center gap-1">
-              <button type="button" className={BTN_LINE} disabled={busy !== null} onClick={() => void act(MessageType.CREATE_JIRA_WORKLOG, draft, t('worklogs.added', { key: draft.key, timeSpent: draft.timeSpent }))}>
+              <Button variant="line" disabled={busy !== null} onClick={() => void act(MessageType.CREATE_JIRA_WORKLOG, draft, t('worklogs.added', { key: draft.key, timeSpent: draft.timeSpent }))}>
                 {t('worklogs.add')}
-              </button>
-              <button type="button" className={BTN_QUIET} disabled={busy !== null} onClick={() => void act(MessageType.DELETE_JIRA_WORKLOG_DRAFT, draft)}>
+              </Button>
+              <Button variant="quiet" disabled={busy !== null} onClick={() => void act(MessageType.DELETE_JIRA_WORKLOG_DRAFT, draft)}>
                 {t('worklogs.discard')}
-              </button>
+              </Button>
             </span>
           </li>
         ))}

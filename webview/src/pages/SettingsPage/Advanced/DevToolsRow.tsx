@@ -1,6 +1,7 @@
 import { SettingRow } from '../common';
 import { getAdapter } from '@/adapters';
 import { useTranslation } from '@/i18n';
+import { Button } from '@/components/Button';
 
 /**
  * An action, not a setting: the only way to reach the webview's DevTools. No key
@@ -15,18 +16,16 @@ export function DevToolsRow() {
       label={t('ide.devTools.label')}
       description={t('ide.devTools.description')}
     >
-      <button
-        type="button"
+      <Button variant="line"
         aria-label={t('ide.devTools.label')}
         onClick={() => {
           getAdapter()
             .openDevTools()
             .catch((error) => console.error('[DevToolsRow] openDevTools failed', error));
         }}
-        className="rounded-lg border border-border-default bg-surface-overlay px-3 py-1.5 text-sm text-text-primary transition-colors hover:bg-surface-hover"
       >
         {t('ide.devTools.action')}
-      </button>
+      </Button>
     </SettingRow>
   );
 }

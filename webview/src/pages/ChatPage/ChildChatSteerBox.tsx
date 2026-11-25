@@ -3,6 +3,7 @@ import { useBridge } from '@/hooks/useBridge';
 import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useTranslation } from '@/i18n';
 import { MessageType, type SessionParent } from '@/shared';
+import { Button } from '@/components/Button';
 
 interface WaitingMessage {
   messageId: string;
@@ -21,8 +22,6 @@ interface Props {
   /** The task is running or waiting on an answer; otherwise only a message that came back is shown. */
   active: boolean;
 }
-
-const buttonClass = 'rounded-md border border-border-default px-2 py-1 text-label text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:cursor-default disabled:opacity-50';
 
 const after = (existing: string, added: string) => (existing ? `${existing}\n\n${added}` : added);
 
@@ -106,9 +105,9 @@ export function ChildChatSteerBox({ parent, workingDir, active }: Props) {
           onKeyDown={onKeyDown}
           className="min-w-0 flex-1 resize-none rounded-md border border-border-control bg-surface-base px-2 py-1 text-start text-body-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
         />
-        <button type="button" className={buttonClass} disabled={!active || !text.trim() || sending} onClick={submit}>
+        <Button variant="line" size="sm" disabled={!active || !text.trim() || sending} onClick={submit}>
           {t('childChat.steerSend')}
-        </button>
+        </Button>
       </div>
       {/* Once the task is over nothing will read a message, so the promise goes with it. */}
       {active && <p id="child-chat-steer-hint" className="m-0 text-caption text-text-tertiary">{t('childChat.steerHint')}</p>}
@@ -120,7 +119,7 @@ export function ChildChatSteerBox({ parent, workingDir, active }: Props) {
               <span className="min-w-0 flex-1 text-label text-text-secondary">
                 <span dir="auto" title={item.content} className="line-clamp-2 whitespace-pre-wrap break-words">{item.content}</span>
               </span>
-              <button type="button" className={buttonClass} onClick={() => withdraw(item)}>{t('childChat.steerWithdraw')}</button>
+              <Button variant="line" size="sm" onClick={() => withdraw(item)}>{t('childChat.steerWithdraw')}</Button>
             </li>
           ))}
         </ul>

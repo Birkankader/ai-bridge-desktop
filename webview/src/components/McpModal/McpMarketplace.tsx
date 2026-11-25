@@ -3,6 +3,7 @@ import { ArrowLeftIcon, ArrowTopRightOnSquareIcon, MagnifyingGlassIcon } from '@
 import { McpRegistryServer } from '@/shared';
 import { useMcpRegistry } from '@/hooks/useMcpRegistry';
 import { useTranslation } from '@/i18n';
+import { Button } from '@/components/Button';
 
 interface Props {
   onPick: (server: McpRegistryServer) => void;
@@ -126,14 +127,13 @@ function McpRegistryCard(props: { server: McpRegistryServer; onPick: (s: McpRegi
           </p>
         )}
       </div>
-      <button
+      <Button variant="primary" className="flex-shrink-0"
         disabled={!installable}
         onClick={() => onPick(server)}
-        className="flex-shrink-0 text-md px-3 py-1.5 rounded bg-accent-primary text-accent-primary-fg hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
         title={installable ? t('mcpModal.marketplace.configureAdd') : t('mcpModal.marketplace.noInstallInfo')}
       >
         {t('mcpModal.marketplace.add')}
-      </button>
+      </Button>
     </div>
   );
 }

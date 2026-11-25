@@ -3,6 +3,7 @@ import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useWorkingDir } from '@/contexts/WorkingDirContext';
 import { useTranslation } from '@/i18n';
 import { MessageType } from '@/shared';
+import { Button } from '@/components/Button';
 
 interface ProjectCommand {
   command: string;
@@ -74,14 +75,12 @@ export function ProjectFileSuggestionTrust() {
           </div>
           <code className="block break-all rounded-md bg-surface-overlay px-2 py-1 font-mono text-text-primary">{project.command}</code>
           <div>
-            <button
-              type="button"
+            <Button variant="line"
               disabled={busy}
               onClick={() => { void update(!project.trusted); }}
-              className="rounded-md border border-border-default px-2.5 py-1 text-text-primary hover:bg-surface-hover disabled:opacity-50"
             >
               {t(project.trusted ? 'general.fileSuggestion.project.stopTrusting' : 'general.fileSuggestion.project.trust')}
-            </button>
+            </Button>
           </div>
         </>
       )}

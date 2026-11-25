@@ -4,7 +4,8 @@ import { MessageType, type NativeMemoryProject, type NativeProjectMemoryEntry } 
 import { useTranslation } from '@/i18n';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { AddEntryForm } from './AddEntryForm';
-import { FOCUS, button, heading, iconButton, inlineText, keyChip, quietButton, shortDate, type RunMemory } from './shared';
+import { FOCUS, heading, iconButton, inlineText, keyChip, shortDate, type RunMemory } from './shared';
+import { Button } from '@/components/Button';
 
 interface EntryProps {
   entry: NativeProjectMemoryEntry;
@@ -144,16 +145,16 @@ function ProjectGroup({ project, busy, revision, run }: GroupProps) {
             <p className="m-0 flex flex-wrap items-center gap-2 text-xs text-text-tertiary">
               {project.archived > 0 && <>
                 <span>{t('memory.archived', { count: project.archived })}</span>
-                <button type="button" disabled={busy} onClick={() => void deleteArchive()} className={`${quietButton} px-2 py-1 text-xs`}>
+                <Button variant="quiet" disabled={busy} onClick={() => void deleteArchive()}>
                   {t('memory.deleteArchive')}
-                </button>
+                </Button>
               </>}
             </p>
             {!adding && (
-              <button ref={addRef} type="button" disabled={busy} onClick={() => setAdding(true)} className={button}>
+              <Button variant="line" ref={addRef} disabled={busy} onClick={() => setAdding(true)}>
                 <PlusIcon aria-hidden className="h-4 w-4" />
                 {t('memory.addRule')}
-              </button>
+              </Button>
             )}
           </div>
           {adding && (

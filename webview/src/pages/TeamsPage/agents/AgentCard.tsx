@@ -5,7 +5,7 @@ import { AgentMark } from '@/components/Identity';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { useTranslation } from '@/i18n';
 import type { NativeAgent, NativeItemSource, NativeTeamRef } from '@/shared';
-import { quietButton } from '../styles';
+import { Button } from '@/components/Button';
 
 /** Where a listed agent comes from; a list of an older core says only `bundled`. */
 export function sourceOf(agent: Pick<NativeAgent, 'source' | 'bundled'>): NativeItemSource {
@@ -88,9 +88,9 @@ export function AgentCard({ agent, teams, toggling, busy, onToggle, onEdit, onDu
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2 pt-1">
-        <button type="button" disabled={busy} onClick={onEdit} className={quietButton}>
+        <Button variant="line" disabled={busy} onClick={onEdit}>
           {agent.problem && source === 'user' ? t('agents.card.fix') : source === 'user' ? t('agents.card.edit') : t('agents.card.open')}
-        </button>
+        </Button>
       </div>
       {menu && (
         <RailMenu

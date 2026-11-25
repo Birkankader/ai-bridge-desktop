@@ -71,54 +71,7 @@
 [data-tone='pending'], [data-tone='closed'] { --tone-rgb: var(--text-secondary-rgb); }
 [data-tone='info'] { --tone-rgb: var(--state-info-fg-rgb); }
 
-/* ---------- Controls of the page: one button in three weights, one field ---------- */
-
-.board-btn {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 28px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 0 11px;
-  font-size: var(--font-label);
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
-  transition: background-color 0.12s var(--ease-out), border-color 0.12s var(--ease-out), color 0.12s var(--ease-out), box-shadow 0.15s var(--ease-out);
-}
-.board-btn:focus-visible,
-.board-icon-btn:focus-visible { outline: 2px solid rgb(var(--border-focus-rgb)); outline-offset: 2px; }
-.board-btn:disabled { opacity: 0.5; }
-.board-btn[data-size='lg'] { min-height: 32px; padding: 0 14px; font-size: var(--font-body); }
-.board-btn[data-shape='pill'] { border-radius: 999px; }
-/* The second weight: a line around it, on the surface it sits on. */
-.board-btn--line {
-  color: rgb(var(--text-primary-rgb));
-  border-color: rgb(var(--border-default-rgb));
-  background-color: rgb(var(--surface-raised-rgb));
-  box-shadow: var(--shadow-sm), var(--edge-light);
-}
-.board-btn--line:hover:not(:disabled) { border-color: rgb(var(--border-strong-rgb)); background-color: rgb(var(--surface-hover-rgb)); }
-/* The third: words alone until the pointer comes. */
-.board-btn--quiet { color: rgb(var(--text-secondary-rgb)); }
-.board-btn--quiet:hover:not(:disabled) { background-color: rgb(var(--surface-hover-rgb)); color: rgb(var(--text-primary-rgb)); }
-.board-btn span[data-dim] { color: rgb(var(--text-tertiary-rgb)); font-weight: 400; }
-
-.board-icon-btn {
-  display: inline-grid;
-  flex-shrink: 0;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  color: rgb(var(--text-secondary-rgb));
-  transition: background-color 0.12s var(--ease-out), color 0.12s var(--ease-out), opacity 0.12s var(--ease-out);
-}
-.board-icon-btn:hover:not(:disabled) { background-color: rgb(var(--surface-hover-rgb)); color: rgb(var(--text-primary-rgb)); }
-.board-icon-btn:disabled { opacity: 0.5; }
+/* ---------- Controls of the page: one field (the buttons are the app's, `components/Button.tsx`) ---------- */
 
 /* A field on a raised surface is a small well: what is typed goes in. */
 .board-field {

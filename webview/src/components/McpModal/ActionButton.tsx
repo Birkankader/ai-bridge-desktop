@@ -1,3 +1,5 @@
+import { Button } from '@/components/Button';
+
 interface ActionButtonProps {
   label: string;
   busyLabel?: string;
@@ -17,16 +19,17 @@ interface ActionButtonProps {
 export function ActionButton(props: ActionButtonProps) {
   const { label, busyLabel, anyBusy = false, activeAction, busyAction = null, disabled = false, onClick, variant = 'secondary' } = props;
   const isActive = activeAction !== undefined && busyAction === activeAction;
-  const base = 'text-md py-2.5 rounded border border-border-default transition-colors';
-  const disabledCls = (anyBusy && !isActive) || disabled ? 'opacity-50 pointer-events-none' : '';
-  const cls =
-    variant === 'primary'
-      ? `${base} bg-accent-primary text-accent-primary-fg hover:opacity-90 ${disabledCls}`
-      : `${base} bg-surface-hover text-text-primary hover:bg-surface-raised ${disabledCls}`;
   return (
-    // type="button": the panel's buttons sit inside a form, where the default would submit it.
-    <button type="button" className={cls} disabled={anyBusy || disabled} onClick={onClick}>
+    // Button is type="button": the panel's buttons sit inside a form, where the default would submit it.
+    // The running one keeps its full strength while the others dim.
+    <Button
+      variant={variant === 'primary' ? 'primary' : 'line'}
+      size="lg"
+      className={isActive ? 'disabled:!opacity-100' : undefined}
+      disabled={anyBusy || disabled}
+      onClick={onClick}
+    >
       {isActive ? (busyLabel ?? label) : label}
-    </button>
+    </Button>
   );
 }

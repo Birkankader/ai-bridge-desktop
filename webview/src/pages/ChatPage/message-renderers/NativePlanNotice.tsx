@@ -4,6 +4,7 @@ import { InputModeValues } from '@/types/chatInput';
 import type { EngineEvent } from '@/shared';
 import { ArrowPathIcon, CheckCircleIcon, ClockIcon } from '@heroicons/react/24/outline';
 import { EntryFrame } from '../EntryFrame';
+import { Button } from '@/components/Button';
 
 type PlanStep = Extract<EngineEvent, { type: 'plan_updated' }>['steps'][number];
 
@@ -50,8 +51,8 @@ export function NativePlanNotice({ plan }: { plan: Extract<EngineEvent, { type: 
       <ol className="m-0 space-y-1 list-none p-0">
         {plan.steps.map((step, index) => <PlanStepRow key={index} step={step} />)}
       </ol>
-      {canApply && <button type="button" className="rounded border border-border-default px-3 py-1.5 text-xs"
-        onClick={() => session?.setInputMode(InputModeValues.ASK_BEFORE_EDIT)}>{t('native.plan.apply')}</button>}
+      {canApply && <Button variant="line" size="sm"
+        onClick={() => session?.setInputMode(InputModeValues.ASK_BEFORE_EDIT)}>{t('native.plan.apply')}</Button>}
     </div>
   </EntryFrame>;
 }

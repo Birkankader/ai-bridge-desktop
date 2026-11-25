@@ -13,11 +13,7 @@ import { useCliUpdate } from '@/hooks/queries/useCliUpdate';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { compareVersions } from '@/utils/compareVersions';
 import { useTranslation } from '@/i18n';
-
-const BUTTON_CLASS =
-  'flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded ' +
-  'bg-accent-primary-hover hover:bg-accent-primary text-text-primary ' +
-  'disabled:opacity-50 disabled:cursor-not-allowed transition-colors';
+import { Button } from '@/components/Button';
 
 /**
  * One channel row in the dropdown. Its state is relative to the installed version:
@@ -108,10 +104,10 @@ export function CliUpdateControl() {
   if (info.updateMode === UpdateMode.SIMPLE) {
     return (
       <>
-        <button className={BUTTON_CLASS} disabled={updating} onClick={() => runUpdate(null, info.latest)}>
+        <Button variant="primary" size="sm" disabled={updating} onClick={() => runUpdate(null, info.latest)}>
           {updating ? spinner : null}
           {updating ? t('about.cliUpdate.updating') : t('about.cliUpdate.update')}
-        </button>
+        </Button>
         {confirmDialog}
       </>
     );
@@ -151,8 +147,7 @@ export function CliUpdateControl() {
           </div>
         )}
       >
-        <button
-          className={BUTTON_CLASS}
+        <Button variant="primary" size="sm"
           disabled={updating}
           onClick={() => setMenuOpen((o) => !o)}
           aria-haspopup="menu"
@@ -161,7 +156,7 @@ export function CliUpdateControl() {
           {updating ? spinner : null}
           {updating ? t('about.cliUpdate.updating') : t('about.cliUpdate.update')}
           {!updating && <ChevronDownIcon className="w-3 h-3" />}
-        </button>
+        </Button>
       </Tippy>
       {confirmDialog}
     </>

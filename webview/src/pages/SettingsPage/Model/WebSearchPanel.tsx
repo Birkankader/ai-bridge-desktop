@@ -12,6 +12,7 @@ import {
 } from '@/shared';
 import { useTranslation } from '@/i18n';
 import { SettingRow, SettingSection, TestConnectionButton } from '../common';
+import { Button } from '@/components/Button';
 
 const PROVIDERS: NativeWebSearchProvider[] = ['serper', 'exa', 'tavily', 'searxng'];
 const SCRAPERS: NativeWebSearchScraper[] = ['builtin', 'firecrawl', 'tavily', 'serper', 'off'];
@@ -228,14 +229,12 @@ export function WebSearchPanel() {
                 onChange={(event) => setDrafts(current => ({ ...current, [service]: event.target.value }))}
                 onBlur={() => { if (draft) saveKey(service, draft); }}
               />
-              <button
-                type="button"
+              <Button variant="line" size="sm"
                 disabled={!stored || saving}
                 onClick={() => saveKey(service, null)}
-                className="rounded border border-border-default px-2 py-1 text-xs disabled:opacity-45"
               >
                 {t('webSearch.clearKey')}
-              </button>
+              </Button>
             </div>
           </SettingRow>;
         })}

@@ -4,7 +4,7 @@ import { RailMenu, type RailMenuItem } from '@/components/AppShell/RailMenu';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { useTranslation } from '@/i18n';
 import type { NativeItemSource, NativeSkill } from '@/shared';
-import { quietButton } from '../styles';
+import { Button } from '@/components/Button';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -99,9 +99,9 @@ export function SkillCard({ skill, toggling, busy, onToggle, onEdit, onDuplicate
       )}
       {skill.overBudget && <p className="m-0 text-xs text-state-warning-fg">{t('skills.card.overBudget')}</p>}
       <div className="flex flex-wrap items-center gap-2 pt-1">
-        <button type="button" disabled={busy} onClick={onEdit} className={quietButton}>
+        <Button variant="line" disabled={busy} onClick={onEdit}>
           {skill.problem && source === 'user' ? t('skills.card.fix') : source === 'user' ? t('skills.card.edit') : t('skills.card.open')}
-        </button>
+        </Button>
       </div>
       {menu && (
         <RailMenu

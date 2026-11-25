@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import { cn } from '@/utils/cn';
+import { Button } from '@/components/Button';
 
 /**
  * What a part of the app shows when it failed to draw: what happened, what the
@@ -53,21 +54,17 @@ export function ErrorNotice({ variant, title, explanation, error, retryLabel, on
             </code>
           )}
           <div className={cn('mt-2 flex flex-wrap gap-2', page && 'justify-center')}>
-            <button
-              type="button"
+            <Button variant="primary"
               onClick={onRetry}
-              className="rounded-md bg-accent-primary px-3 py-1.5 text-label font-medium text-accent-primary-fg hover:bg-accent-primary-hover"
             >
               {retryLabel}
-            </button>
+            </Button>
             {details && (
-              <button
-                type="button"
+              <Button variant="line"
                 onClick={copy}
-                className="rounded-md border border-border-default px-3 py-1.5 text-label text-text-primary hover:bg-surface-hover"
               >
                 {copied ? t('errorBoundary.copied') : t('errorBoundary.copyDetails')}
-              </button>
+              </Button>
             )}
           </div>
         </div>

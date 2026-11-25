@@ -5,16 +5,10 @@ import { useAppUpdate, type CheckOutcome } from '@/contexts/AppUpdateContext';
 import { canInstallAnyway, installStatusText, isInstalling } from '@/components/AppUpdate/installStatus';
 import { useVersionInfo } from '@/hooks/useVersionInfo';
 import { useTranslation } from '@/i18n';
+import { Button } from '@/components/Button';
 
 // Checking is a secondary action: an outline button. Installing is the one
 // primary action this row offers, so only that one is filled with the accent.
-const CHECK_BUTTON_CLASS =
-  'flex items-center gap-1 text-sm px-3 py-1.5 rounded border border-border-default text-text-primary ' +
-  'hover:bg-surface-hover disabled:opacity-45 disabled:cursor-not-allowed transition-colors';
-const INSTALL_BUTTON_CLASS =
-  'flex items-center gap-1 text-sm font-medium px-3 py-1.5 rounded ' +
-  'bg-accent-primary-hover hover:bg-accent-primary text-text-primary ' +
-  'disabled:opacity-50 disabled:cursor-not-allowed transition-colors';
 
 type Shown = 'checking' | CheckOutcome | null;
 
@@ -71,23 +65,19 @@ export function CheckForUpdatesRow() {
     >
       <div className="flex items-center gap-2">
         {canInstall && (
-          <button
-            type="button"
-            className={INSTALL_BUTTON_CLASS}
+          <Button variant="primary"
             onClick={() => void installAndRestart(anyway ? { allowBackgroundTasks: true } : undefined)}
           >
             {anyway ? t('updates.installAnyway') : t('updates.install')}
-          </button>
+          </Button>
         )}
-        <button
-          type="button"
-          className={CHECK_BUTTON_CLASS}
+        <Button variant="line"
           disabled={checking || installing || unavailable}
           onClick={() => void runCheck()}
         >
           {checking && <ArrowPathIcon className="w-3 h-3 animate-spin" aria-hidden="true" />}
           {checking ? t('updates.checking') : t('updates.checkNow')}
-        </button>
+        </Button>
       </div>
     </SettingRow>
   );

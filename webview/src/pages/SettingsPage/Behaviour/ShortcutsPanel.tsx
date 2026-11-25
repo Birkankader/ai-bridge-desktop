@@ -14,9 +14,8 @@ import {
 } from '@/shortcuts/registry';
 import { SettingKey } from '@/types/settings';
 import { SettingSection } from '../common';
+import { Button } from '@/components/Button';
 
-const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus';
-const BUTTON = `rounded border border-border-default bg-surface-raised px-2 py-1 text-caption text-text-primary hover:bg-surface-hover disabled:opacity-50 ${FOCUS}`;
 const KBD = 'rounded border border-border-subtle bg-surface-raised px-1.5 py-0.5 font-mono text-caption text-text-secondary';
 
 /** The app's keys, one row each: click a key and press the new one. Refused keys leave the binding alone. */
@@ -98,9 +97,9 @@ export function ShortcutsPanel() {
       title={t('shortcuts.title')}
       description={t('shortcuts.description')}
       titleAction={
-        <button type="button" className={BUTTON} disabled={!hasOverrides} onClick={() => { setCapturing(null); void save({}); }}>
+        <Button variant="line" size="sm" disabled={!hasOverrides} onClick={() => { setCapturing(null); void save({}); }}>
           {t('shortcuts.resetAll')}
-        </button>
+        </Button>
       }
     >
       {problem && <p role="alert" className="py-2 text-caption text-state-error-fg">{problem}</p>}
@@ -111,9 +110,7 @@ export function ShortcutsPanel() {
           return (
             <li key={id} className="flex flex-wrap items-center justify-between gap-2 py-2">
               <span className="min-w-0 flex-1 text-text-primary">{t(`shortcuts.actions.${id}`)}</span>
-              <button
-                type="button"
-                className={`${BUTTON} font-mono`}
+              <Button variant="line" size="sm"
                 aria-pressed={waiting}
                 aria-label={t('shortcuts.rebind', { name: t(`shortcuts.actions.${id}`), key: comboLabel(combo) })}
                 onClick={() => {
@@ -122,10 +119,8 @@ export function ShortcutsPanel() {
                 }}
               >
                 {waiting ? t('shortcuts.pressKeys') : comboLabel(combo)}
-              </button>
-              <button
-                type="button"
-                className={BUTTON}
+              </Button>
+              <Button variant="line" size="sm"
                 disabled={combo === fallback}
                 aria-label={t('shortcuts.resetOne', { name: t(`shortcuts.actions.${id}`) })}
                 onClick={() => {
@@ -134,7 +129,7 @@ export function ShortcutsPanel() {
                 }}
               >
                 {t('shortcuts.reset')}
-              </button>
+              </Button>
             </li>
           );
         })}

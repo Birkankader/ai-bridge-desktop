@@ -4,10 +4,10 @@ import { ArrowPathIcon, FunnelIcon, MagnifyingGlassIcon, UserIcon, ViewColumnsIc
 import { Select, type SelectOption } from '@/components/Select';
 import { useTranslation } from '@/i18n';
 import type { JiraIssueSource, JiraSavedQuery } from '@/shared';
-import { BTN_ICON, BTN_QUIET } from './boardLook';
 import { useSlashToFocus } from './boardFilter';
 import { SavedQueries } from './SavedQueries';
 import { useBoardActions, useBoards } from './useBoard';
+import { Button, ICON_BUTTON_CLASS } from '@/components/Button';
 
 const NO_BOARD = '';
 const SOURCES: JiraIssueSource[] = ['query', 'board'];
@@ -114,14 +114,12 @@ export function BoardToolbar({ jql, boardId, source, onlyMine, queries, ranJql, 
           className="h-full min-w-0 flex-1 border-0 bg-transparent px-0.5 font-mono text-label text-text-primary outline-none placeholder:font-sans placeholder:text-text-tertiary"
         />
         {jql !== null && (
-          <button
-            type="button"
+          <Button variant="quiet" size="sm" className="board-query__reset"
             onClick={() => { setDraft(''); void save({ jql: null }); }}
             disabled={saving}
-            className={`${BTN_QUIET} board-query__reset !min-h-[24px] !px-2`}
           >
             {t(ofBoard ? 'query.clearFilter' : 'query.reset')}
-          </button>
+          </Button>
         )}
         <SavedQueries queries={queries} jql={jql} draft={draft} onChoose={query => void save({ jql: query.jql })} />
         {found && <span className="board-query__count" data-board-found="">{found}</span>}
@@ -144,7 +142,7 @@ export function BoardToolbar({ jql, boardId, source, onlyMine, queries, ranJql, 
             ? (
               <>
                 {matched && <span className="board-query__count" data-board-matched="">{matched}</span>}
-                <button type="button" onClick={() => { onFilter(''); filterField.current?.focus(); }} aria-label={t('filter.clear')} title={t('filter.clear')} className={`${BTN_ICON} !h-6 !w-6 !rounded-md`}>
+                <button type="button" onClick={() => { onFilter(''); filterField.current?.focus(); }} aria-label={t('filter.clear')} title={t('filter.clear')} className={`${ICON_BUTTON_CLASS} !h-6 !w-6 !rounded-md`}>
                   <XMarkIcon width={14} height={14} aria-hidden="true" />
                 </button>
               </>
@@ -206,7 +204,7 @@ export function BoardToolbar({ jql, boardId, source, onlyMine, queries, ranJql, 
             disabled={refreshing}
             title={t('refresh')}
             aria-label={t('refresh')}
-            className={`${BTN_ICON} !h-[34px] !w-[34px] !rounded-[10px]`}
+            className={`${ICON_BUTTON_CLASS} !h-[34px] !w-[34px] !rounded-[10px]`}
           >
             <ArrowPathIcon width={16} height={16} className={refreshing ? 'animate-spin' : undefined} />
           </button>

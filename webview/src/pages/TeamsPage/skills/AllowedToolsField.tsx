@@ -1,8 +1,9 @@
 import { useId, useState } from 'react';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
-import { field, fieldError, fieldHint, fieldLabel, quietButton } from '../styles';
+import { field, fieldError, fieldHint, fieldLabel } from '../styles';
 import { MAX_ALLOWED_TOOL, MAX_ALLOWED_TOOLS, hasControlChars } from './skillRules';
+import { Button } from '@/components/Button';
 
 interface Props {
   value: string[];
@@ -77,7 +78,7 @@ export function AllowedToolsField({ value, onChange, disabled = false, error }: 
               onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); add(); } }}
               className={`${field} min-w-0 flex-1 basis-48 font-mono text-caption`}
             />
-            <button type="button" onClick={add} disabled={!adding.trim()} className={quietButton}>{t('skills.editor.allowedToolsAddButton')}</button>
+            <Button variant="line" onClick={add} disabled={!adding.trim()}>{t('skills.editor.allowedToolsAddButton')}</Button>
           </div>
           {addError && <p role="status" className="m-0 text-xs text-state-error-fg">{addError}</p>}
         </div>

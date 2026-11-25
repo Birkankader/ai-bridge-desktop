@@ -6,9 +6,9 @@ import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { SettingRow, SettingSaveStatus } from '../common';
 import { useNativeProvider } from './useNativeProvider';
 import { useProviderSave } from './useProviderSave';
+import { Button } from '@/components/Button';
 
 const FIELD = 'min-w-0 w-full rounded border border-border-control bg-surface-overlay px-3 py-1.5 text-sm';
-const BUTTON = 'rounded border border-border-default px-2 py-1 text-xs disabled:opacity-45';
 
 const FIELDS = [
   ['authorizationUrl', 'native.signIn.authorizationUrl'],
@@ -95,14 +95,12 @@ export function NativeSignInRow() {
         <p role="status" className="m-0 text-xs text-text-tertiary">
           {data?.hasApiKey ? t('native.signIn.signedIn') : t('native.signIn.notSignedIn')}</p>
         <div className="flex flex-wrap gap-2">
-          {saved?.authorizationUrl && <button type="button" disabled={waiting || !complete || edited}
-            className={BUTTON} onClick={() => { void start('browser'); }}>{t('native.signIn.browser')}</button>}
-          {saved?.deviceAuthorizationUrl && <button type="button" disabled={waiting || !complete || edited}
-            className={BUTTON} onClick={() => { void start('device'); }}>{t('native.signIn.device')}</button>}
-          {waiting && <button type="button" className={BUTTON}
-            onClick={() => { void act(() => cancelSignIn(profileId)); }}>{t('native.signIn.cancel')}</button>}
-          {data?.hasApiKey && !waiting && <button type="button" className={BUTTON}
-            onClick={() => { void act(() => signOut(profileId)); }}>{t('native.signIn.signOut')}</button>}
+          {saved?.authorizationUrl && <Button variant="line" size="sm" disabled={waiting || !complete || edited} onClick={() => { void start('browser'); }}>{t('native.signIn.browser')}</Button>}
+          {saved?.deviceAuthorizationUrl && <Button variant="line" size="sm" disabled={waiting || !complete || edited} onClick={() => { void start('device'); }}>{t('native.signIn.device')}</Button>}
+          {waiting && <Button variant="line" size="sm"
+            onClick={() => { void act(() => cancelSignIn(profileId)); }}>{t('native.signIn.cancel')}</Button>}
+          {data?.hasApiKey && !waiting && <Button variant="line" size="sm"
+            onClick={() => { void act(() => signOut(profileId)); }}>{t('native.signIn.signOut')}</Button>}
         </div>
         {waiting && <p className="m-0 text-xs text-text-tertiary">{t('native.signIn.waiting')}</p>}
         {device && <p className="m-0 text-xs text-text-secondary">

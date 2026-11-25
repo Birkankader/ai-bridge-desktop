@@ -36,6 +36,7 @@ import {
   repeatDraftFrom,
   supportedTimeZones,
 } from './repeat';
+import { Button } from '@/components/Button';
 
 interface Props {
   /** Close the popover (Esc, backdrop, X, or a successful schedule). */
@@ -439,14 +440,12 @@ export function ScheduleSendPopover(props: Props) {
       )}
 
       {/* Submit the reservation once its session, message and time are valid. */}
-      <button
-        type="button"
+      <Button variant="primary" size="sm"
         onClick={() => void handleSubmit()}
         disabled={!canSubmit || submitting}
-        className="rounded-md bg-accent-primary px-3 py-1.5 text-caption font-medium text-accent-primary-fg transition-colors hover:bg-accent-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
       >
         {t(isEdit ? 'scheduleSend.updateSubmit' : 'scheduleSend.submit')}
-      </button>
+      </Button>
     </div>
   );
 }

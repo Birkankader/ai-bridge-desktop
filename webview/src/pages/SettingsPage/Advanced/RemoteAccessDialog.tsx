@@ -5,6 +5,7 @@ import { MessageType } from '@/shared';
 import { ConversationDialog } from '@/components/ConversationTools/ConversationDialog';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
+import { Button } from '@/components/Button';
 
 interface RemoteAddress {
   address: string;
@@ -33,7 +34,6 @@ interface RemoteAccess {
 
 const OTHER = 'other';
 const INPUT = 'rounded-md border border-border-control bg-surface-base px-2 py-1.5 text-sm';
-const BUTTON = 'rounded-md border border-border-default px-3 py-1.5 text-sm hover:bg-surface-overlay disabled:opacity-50';
 
 const isLoopback = (address: string) => address === '127.0.0.1' || address === '::1';
 
@@ -236,9 +236,9 @@ export function RemoteAccessDialog({ onClose }: { onClose: () => void }) {
             )}
 
             <div className="flex flex-wrap items-center gap-3">
-              <button type="button" className={BUTTON} disabled={!view.enabled || !view.listening} onClick={() => void createCode()}>
+              <Button variant="line" disabled={!view.enabled || !view.listening} onClick={() => void createCode()}>
                 {t('remote.createCode')}
-              </button>
+              </Button>
               {code && secondsLeft > 0 && (
                 <span>
                   <span className="select-all font-mono text-lg tracking-widest">{code.code}</span>{' '}
@@ -260,9 +260,9 @@ export function RemoteAccessDialog({ onClose }: { onClose: () => void }) {
                       })}
                     </p>
                   </div>
-                  <button type="button" className={BUTTON} onClick={() => void removeDevice(device)}>
+                  <Button variant="line" onClick={() => void removeDevice(device)}>
                     {t('remote.remove')}
-                  </button>
+                  </Button>
                 </div>
               ))}
             </section>

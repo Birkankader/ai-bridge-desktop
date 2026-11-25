@@ -8,7 +8,8 @@ import { DEFAULT_SETTINGS, SettingKey } from '@/types/settings';
 import { TeamSteps } from './TeamSteps';
 import { MOST_AT_ONCE } from './teamNames';
 import type { TeamPatch, TeamTemplates } from './useTeamTemplates';
-import { field, fieldLabel, quietButton } from './styles';
+import { field, fieldLabel } from './styles';
+import { Button } from '@/components/Button';
 
 /** The number of tasks Settings lets work at once, the default the page names when a team sets none. */
 function useSettingsAtOnce(): number {
@@ -83,10 +84,10 @@ export function TeamEditor({ template, teams, onBack }: {
 
   return (
     <div data-team-editor={template.id} className="space-y-5">
-      <button type="button" onClick={onBack} className={`${quietButton} inline-flex items-center gap-1.5`}>
+      <Button variant="line" onClick={onBack}>
         <ArrowLeftIcon aria-hidden="true" className="h-4 w-4 rtl:-scale-x-100" />
         {t('editor.back')}
-      </button>
+      </Button>
       <div className="space-y-3">
         <label className={fieldLabel}>
           {t('editor.name')}

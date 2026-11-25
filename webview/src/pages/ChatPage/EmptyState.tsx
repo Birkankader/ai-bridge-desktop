@@ -18,6 +18,7 @@ import { useEngineCapabilities } from '@/hooks/useEngineCapabilities';
 import { agentName, useChatHarness } from '@/hooks/useChatHarness';
 import { NativeSetupWizard, offersNativeSetup } from './NativeSetupWizard';
 import { WelcomeSpan } from './WelcomeSpan';
+import { Button } from '@/components/Button';
 
 export const EmptyState = () => {
   const { t } = useTranslation('chat');
@@ -77,10 +78,9 @@ export const EmptyState = () => {
       {/* Nothing works before the agent has a connection, so that is the one
           action this screen asks for. */}
       {needsSetup && (
-        <button type="button" onClick={setUp}
-          className="mt-4 rounded-lg bg-accent-primary px-5 py-2.5 text-sm font-semibold text-text-inverse shadow-token-md transition-opacity hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus">
+        <Button variant="primary" size="lg" className="mt-4" onClick={setUp}>
           {t('emptyState.setupAgent')}
-        </button>
+        </Button>
       )}
       {!folderless && (
         <>

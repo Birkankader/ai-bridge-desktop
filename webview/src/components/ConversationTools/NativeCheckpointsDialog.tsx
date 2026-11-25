@@ -11,8 +11,7 @@ import { useWorkflowStateOrNull } from '@/contexts/WorkflowStateContext';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { projectRelativePath } from '@/pages/ChatPage/message-renderers/stepSummary';
 import { checked } from '@/utils/checked';
-
-const buttonClass = 'rounded-md border border-border-default px-3 py-2 text-sm disabled:opacity-50';
+import { Button } from '@/components/Button';
 
 
 /**
@@ -254,7 +253,7 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope, onUnd
       <p className="text-sm">{t('checkpoints.restoring')}</p>
       <p className="text-xs text-text-secondary">{t('checkpoints.closeHint')}</p>
       {active.files.map(file => <p key={file.path} className="break-all text-xs">{file.path}: {file.status}{file.error ? ` · ${file.error}` : ''}</p>)}
-      <button type="button" disabled={cancelling} className={buttonClass} onClick={() => void cancel()}>{t(cancelling ? 'checkpoints.cancelling' : 'checkpoints.cancel')}</button>
+      <Button variant="line" size="lg" disabled={cancelling} onClick={() => void cancel()}>{t(cancelling ? 'checkpoints.cancelling' : 'checkpoints.cancel')}</Button>
     </div>}
     {result && <div role="status" className="space-y-1 rounded-lg border border-border-default p-3">
       <p className="text-sm">{t(`checkpoints.result.${result.status}`)}</p>
@@ -266,11 +265,11 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope, onUnd
       {recovery.error && <p className="text-sm">{recovery.error}</p>}
       {recovery.files.map(file => <p key={file.path} className="break-all text-xs">{file.path}: {file.status}{file.error ? ` · ${file.error}` : ''}</p>)}
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={!!busy || !!active} onClick={() => void restore('rollback')} className={buttonClass}>{t('checkpoints.rollback')}</button>
-        <button type="button" disabled={!!busy || !!active} onClick={() => void restore('keep_current')} className={buttonClass}>{t('checkpoints.keepCurrent')}</button>
+        <Button variant="line" size="lg" disabled={!!busy || !!active} onClick={() => void restore('rollback')}>{t('checkpoints.rollback')}</Button>
+        <Button variant="line" size="lg" disabled={!!busy || !!active} onClick={() => void restore('keep_current')}>{t('checkpoints.keepCurrent')}</Button>
       </div><p className="text-xs text-text-secondary">{t('checkpoints.keepHint')}</p>
     </div>}
-    <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-medium">{t('checkpoints.turns')}</h3><button type="button" disabled={!!busy} onClick={() => { setPreview(null); previewGeneration.current++; void load(); }} className={buttonClass}>{t('checkpoints.refresh')}</button></div>
+    <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-medium">{t('checkpoints.turns')}</h3><Button variant="line" size="lg" disabled={!!busy} onClick={() => { setPreview(null); previewGeneration.current++; void load(); }}>{t('checkpoints.refresh')}</Button></div>
     {page?.checkpoints.length === 0 && <p className="text-sm text-text-secondary">{t('checkpoints.empty')}</p>}
     {/* One row per turn with one action: see what restoring would write, then
         answer the confirmation. The whole row is not the button, so the two
@@ -288,16 +287,16 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope, onUnd
             {checkpoint.status && checkpoint.status !== 'recorded' ? ` · ${t('checkpoints.stateNeedsAttention')}` : ''}
           </p>
         </div>
-        <button type="button" disabled={blocked} onClick={() => void showPreview(checkpoint.checkpointId)}
-          aria-pressed={selected === checkpoint.checkpointId} className={buttonClass}>
+        <Button variant="line" size="lg" disabled={blocked} onClick={() => void showPreview(checkpoint.checkpointId)}
+          aria-pressed={selected === checkpoint.checkpointId}>
           {t('checkpoints.previewThisTurn')}
-        </button>
+        </Button>
       </div>
     </div>)}
     {busy === 'preview' && <p role="status" className="text-sm">{t('checkpoints.previewing')}</p>}
     {nothingToRestore && !regenerating && <section className="space-y-3">
       <p className="text-sm text-text-secondary">{t('undoTurn.noFiles')}</p>
-      <button type="button" onClick={() => void undoConversationOnly()} className={`${buttonClass} bg-accent-primary text-text-inverse`}>{t('undoTurn.button')}</button>
+      <Button variant="primary" onClick={() => void undoConversationOnly()}>{t('undoTurn.button')}</Button>
     </section>}
     {preview && !nothingToRestore && <section className="space-y-3" aria-label={t('checkpoints.preview')}>
       <h3 className="text-sm font-medium">{t('checkpoints.preview')}</h3>
@@ -313,7 +312,7 @@ function CheckpointContent({ sessionId, workingDir, messageId, childScope, onUnd
       {preview.conflicts.map((conflict, index) => <p role="alert" key={`${conflict.path}:${index}`} className="break-all text-sm text-state-error-fg">{conflict.path}: {conflict.reason}</p>)}
       {preview.files.map(file => <FilePreview key={file.path} file={file} workingDir={workingDir} />)}
       {!preview.canRestore && <p role="alert" className="text-sm text-state-warning-fg">{t('checkpoints.blocked')}</p>}
-      <button type="button" disabled={blocked || !preview.canRestore || !!preview.conflicts.length || preview.files.some(file => !!file.conflict)} onClick={() => void restoreAfterConfirm()} className={`${buttonClass} bg-accent-primary text-text-inverse`}>{t(onUndone ? (regenerating ? 'regenerate.confirmButton' : 'undoTurn.button') : 'checkpoints.restore')}</button>
+      <Button variant="primary" disabled={blocked || !preview.canRestore || !!preview.conflicts.length || preview.files.some(file => !!file.conflict)} onClick={() => void restoreAfterConfirm()}>{t(onUndone ? (regenerating ? 'regenerate.confirmButton' : 'undoTurn.button') : 'checkpoints.restore')}</Button>
     </section>}
     {confirmDialog}
   </div>;

@@ -3,8 +3,9 @@ import { ChevronDownIcon } from '@heroicons/react/24/outline';
 import { ChatBubbleLeftIcon } from '@heroicons/react/16/solid';
 import { useTranslation } from '@/i18n';
 import type { BitbucketAnchor, BitbucketDiff, BitbucketDiffFile, BitbucketDiffLine, BitbucketDiffSegment } from '@/shared';
-import { BTN_PRIMARY, BTN_QUIET, FIELD } from './boardLook';
+import { FIELD } from './boardLook';
 import { GrowingTextarea } from './GrowingTextarea';
+import { Button } from '@/components/Button';
 
 /** The path a diff entry is about: the file after the change, or before it when it was deleted. */
 export function diffPath(file: BitbucketDiffFile): string {
@@ -64,8 +65,8 @@ function LineComment({ onPost, onCancel }: { onPost: (text: string) => Promise<v
       <GrowingTextarea autoFocus value={text} onChange={event => setText(event.target.value)} minRows={3} aria-label={t('review.commentBox')} className={`${FIELD} !bg-surface-raised`} />
       {error && <p role="alert" className="text-label text-state-error-fg">{error}</p>}
       <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className={BTN_QUIET}>{t('cancel')}</button>
-        <button type="button" onClick={() => void post()} disabled={!text.trim() || busy} className={BTN_PRIMARY}>{t('review.post')}</button>
+        <Button variant="quiet" onClick={onCancel}>{t('cancel')}</Button>
+        <Button variant="primary" onClick={() => void post()} disabled={!text.trim() || busy}>{t('review.post')}</Button>
       </div>
     </div>
   );

@@ -8,6 +8,7 @@ import { DiffCards } from './DiffCards';
 import { composeRejection, useLineNotes } from './lineNotes';
 import { REVIEW_SHEET_COMMAND_EVENT, reviewShortcutLabel, type ReviewSheetCommand } from './reviewShortcuts';
 import { SheetHeader, SheetSubBar, useSheet, type SheetNav } from './SheetParts';
+import { Button } from '@/components/Button';
 
 /**
  * The editable renderer, loaded the first time someone chooses to edit. The
@@ -251,14 +252,12 @@ export function ProposalPane({ toolUseId, nav, active, onResolved, fallback }: P
             >
               {t('explain.cancel')}
             </button>
-            <button
-              type="button"
+            <Button variant="line" size="lg"
               disabled={resolving}
-              className="h-[32px] rounded-lg border border-border-default bg-surface-raised px-[12px] text-body font-semibold text-text-primary hover:bg-surface-hover disabled:opacity-50"
               onClick={sendRejection}
             >
               {t('explain.submit')}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -284,28 +283,24 @@ export function ProposalPane({ toolUseId, nav, active, onResolved, fallback }: P
           {t('footer.allowAll')}
         </label>
         <span className="flex-1" />
-        <button
-          type="button"
+        <Button variant="line" size="lg"
           disabled={resolving}
           aria-expanded={explaining}
           title={reviewShortcutLabel('reject')}
-          className="h-[38px] rounded-[9px] border border-border-default bg-surface-raised px-[16px] text-title font-semibold text-text-primary hover:bg-surface-hover disabled:opacity-50"
           onClick={openExplain}
         >
           {t('footer.reject')}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button variant="primary" size="lg"
           disabled={resolving || nothingKept}
           title={nothingKept ? t('footer.acceptNone') : undefined}
-          className="inline-flex h-[38px] items-center gap-[10px] rounded-[9px] bg-accent-primary px-[16px] text-title font-semibold text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50"
           onClick={accept}
         >
           {t('footer.accept')}
           <kbd className="rounded border border-current px-[6px] py-px font-mono text-caption font-normal opacity-80">
             {reviewShortcutLabel('accept')}
           </kbd>
-        </button>
+        </Button>
       </footer>
     </div>
   );
@@ -318,13 +313,11 @@ function Unavailable({ onClose, titleId }: { onClose: () => void; titleId?: stri
       <div className="flex max-w-md flex-col items-center gap-[16px] text-center">
         <h2 id={titleId} className="m-0 text-heading-lg font-semibold text-text-primary">{t('unavailable.title')}</h2>
         <p className="m-0 text-title text-text-secondary">{t('unavailable.description')}</p>
-        <button
-          type="button"
+        <Button variant="line" size="lg"
           onClick={onClose}
-          className="h-[36px] rounded-lg border border-border-default bg-surface-raised px-[16px] text-title font-semibold text-text-primary hover:bg-surface-hover"
         >
           {t('sheet.close')}
-        </button>
+        </Button>
       </div>
     </div>
   );

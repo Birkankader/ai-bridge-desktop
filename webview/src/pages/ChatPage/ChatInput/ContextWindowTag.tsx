@@ -4,6 +4,7 @@ import { calculateContextWindowPercent } from '@/utils/contextWindow';
 import { useTranslation } from '@/i18n';
 import type { ContextBreakdown } from '@/hooks/chatStream/types';
 import { requestConversationTool, useConversationTools } from '@/components/ConversationTools/ConversationToolsHost';
+import { Button } from '@/components/Button';
 
 /**
  * How full the context window is. The gauge itself never compacts: it used to on click, and a
@@ -63,10 +64,9 @@ export function ContextWindowTag() {
           {breakdown && <ContextParts breakdown={breakdown} />}
           {compaction
             ? (
-              <button type="button" onClick={() => requestConversationTool('compaction')}
-                className="mt-2 rounded border border-border-default px-2 py-1 text-2xs text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus">
+              <Button variant="line" size="sm" className="mt-2" onClick={() => requestConversationTool('compaction')}>
                 {t('chatInput.contextWindow.summarizeNow')}
-              </button>
+              </Button>
             )
             : <p className="text-text-secondary mt-1 text-2xs">{t('chatInput.contextWindow.compactHint')}</p>}
         </div>

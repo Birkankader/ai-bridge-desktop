@@ -15,7 +15,7 @@ import { DraftBox } from '../DraftBox';
 import { draftReplaceQuestion, fillFromDraft } from '../draftFill';
 import { badNameChars, freeFileName, kib, utf8Bytes } from '../fileNames';
 import { mayLeave, setLeaveGuard } from '../leaveGuard';
-import { dangerButton, field, fieldError, fieldHint, fieldLabel, primaryButton, quietButton } from '../styles';
+import { dangerButton, field, fieldError, fieldHint, fieldLabel } from '../styles';
 import { AllowedToolsField } from './AllowedToolsField';
 import { skillSource } from './SkillCard';
 import { SkillFiles } from './SkillFiles';
@@ -47,6 +47,7 @@ import {
   takeSkillDraft,
 } from './skillMemory';
 import type { Skills } from './useSkills';
+import { Button } from '@/components/Button';
 
 const messageOf = (caught: unknown) => (caught instanceof Error ? caught.message : String(caught));
 
@@ -352,10 +353,10 @@ export function SkillEditor({ name, skills, onBack, onOpen }: Props) {
   }, []);
 
   const backButton = (
-    <button type="button" onClick={() => { void back(); }} className={`${quietButton} inline-flex items-center gap-1.5`}>
+    <Button variant="line" onClick={() => { void back(); }}>
       <ArrowLeftIcon aria-hidden="true" className="h-4 w-4 rtl:-scale-x-100" />
       {t('skills.editor.back')}
-    </button>
+    </Button>
   );
 
   if (name !== null && !detail) {
@@ -413,15 +414,13 @@ export function SkillEditor({ name, skills, onBack, onOpen }: Props) {
               {detail && !detail.enabled && !broken && ` · ${t('skills.editor.off')}`}
             </p>
           </div>
-          <button
-            type="button"
+          <Button variant="line"
             disabled={tryBlock !== null || saving}
             aria-describedby={tryBlock ? `${ids}-try-reason` : `${ids}-try-hint`}
             onClick={() => { if (detail) startChat(detail.name); }}
-            className={quietButton}
           >
             {t('skills.editor.try')}
-          </button>
+          </Button>
         </div>
         {tryBlock
           ? (
@@ -435,20 +434,20 @@ export function SkillEditor({ name, skills, onBack, onOpen }: Props) {
       {restored && (
         <div data-skill-restored-draft role="status" className="flex flex-wrap items-center gap-2 rounded-[10px] border border-border-subtle bg-surface-raised p-3">
           <p className="m-0 min-w-0 flex-1 basis-48 text-sm text-text-primary">{t('skills.editor.draftBack')}</p>
-          <button type="button" onClick={discard} className={quietButton}>{t('skills.editor.discard')}</button>
+          <Button variant="line" onClick={discard}>{t('skills.editor.discard')}</Button>
         </div>
       )}
 
       {detail && source === 'app' && (
         <div data-skill-source="app" className="space-y-2 rounded-[10px] border border-border-subtle bg-surface-raised p-3">
           <p className="m-0 text-sm text-text-primary">{t('skills.editor.appNote')}</p>
-          <button type="button" disabled={saving} onClick={() => { void customize(); }} className={primaryButton}>{t('skills.editor.customize')}</button>
+          <Button variant="primary" disabled={saving} onClick={() => { void customize(); }}>{t('skills.editor.customize')}</Button>
         </div>
       )}
       {detail && source === 'plugin' && (
         <div data-skill-source="plugin" className="space-y-2 rounded-[10px] border border-border-subtle bg-surface-raised p-3">
           <p className="m-0 text-sm text-text-primary">{t('skills.editor.pluginNote', { plugin: detail.plugin ?? '' })}</p>
-          <button type="button" disabled={saving} onClick={() => { void duplicate(); }} className={primaryButton}>{t('skills.editor.duplicateOwn')}</button>
+          <Button variant="primary" disabled={saving} onClick={() => { void duplicate(); }}>{t('skills.editor.duplicateOwn')}</Button>
         </div>
       )}
       {detail && source === 'user' && detail.replaces && (
@@ -459,7 +458,7 @@ export function SkillEditor({ name, skills, onBack, onOpen }: Props) {
               : t('skills.editor.replacesPlugin', { plugin: detail.replaces.plugin })}
           </p>
           {detail.replaces.source === 'app' && (
-            <button type="button" disabled={saving} onClick={() => { void remove(); }} className={quietButton}>{t('skills.editor.restore')}</button>
+            <Button variant="line" disabled={saving} onClick={() => { void remove(); }}>{t('skills.editor.restore')}</Button>
           )}
         </div>
       )}
@@ -647,8 +646,8 @@ export function SkillEditor({ name, skills, onBack, onOpen }: Props) {
             <div className="space-y-1.5">
               <p dir="ltr" className="m-0 break-all text-start font-mono text-xs text-text-secondary">{detail.path}</p>
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => openPath(MessageType.OPEN_FILE, { filePath: skillFilePath(detail.path ?? '') })} className={quietButton}>{t('skills.editor.openFile')}</button>
-                <button type="button" onClick={() => openPath(MessageType.REVEAL_PATH, { path: detail.path })} className={quietButton}>{t('skills.editor.reveal')}</button>
+                <Button variant="line" onClick={() => openPath(MessageType.OPEN_FILE, { filePath: skillFilePath(detail.path ?? '') })}>{t('skills.editor.openFile')}</Button>
+                <Button variant="line" onClick={() => openPath(MessageType.REVEAL_PATH, { path: detail.path })}>{t('skills.editor.reveal')}</Button>
               </div>
             </div>
           )}
@@ -668,7 +667,7 @@ export function SkillEditor({ name, skills, onBack, onOpen }: Props) {
       {stale && (
         <div data-skill-stale role="status" className="flex flex-wrap items-center gap-2 rounded-[10px] border border-state-warning-border bg-state-warning-bg p-3">
           <p className="m-0 min-w-0 flex-1 basis-48 text-sm text-text-primary">{t('skills.editor.stale')}</p>
-          <button type="button" disabled={saving} onClick={() => { void reload(); }} className={quietButton}>{t('skills.editor.reload')}</button>
+          <Button variant="line" disabled={saving} onClick={() => { void reload(); }}>{t('skills.editor.reload')}</Button>
         </div>
       )}
       {error && <p role="status" data-skill-error className="m-0 text-sm text-state-error-fg">{error}</p>}
@@ -676,20 +675,20 @@ export function SkillEditor({ name, skills, onBack, onOpen }: Props) {
 
       <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle pt-3">
         {editable && !unreadable && (
-          <button type="button" disabled={saving || (detail !== null && !dirty)} onClick={() => { void save(); }} className={primaryButton}>
+          <Button variant="primary" disabled={saving || (detail !== null && !dirty)} onClick={() => { void save(); }}>
             {saving ? t('skills.editor.saving') : detail === null ? t('skills.editor.create') : t('skills.editor.save')}
-          </button>
+          </Button>
         )}
         {editable && dirty && (
-          <button type="button" disabled={saving} onClick={discard} className={quietButton}>{t('skills.editor.discard')}</button>
+          <Button variant="line" disabled={saving} onClick={discard}>{t('skills.editor.discard')}</Button>
         )}
         {detail && editable && !broken && detail.text !== null && (
           textMode
-            ? <button type="button" disabled={saving || dirty} title={dirty ? t('skills.editor.toFormBlocked') : undefined} onClick={() => setRaw(null)} className={quietButton}>{t('skills.editor.toForm')}</button>
-            : <button type="button" disabled={saving || dirty} title={dirty ? t('skills.editor.toTextBlocked') : undefined} onClick={() => setRaw(detail.text)} className={quietButton}>{t('skills.editor.toText')}</button>
+            ? <Button variant="line" disabled={saving || dirty} title={dirty ? t('skills.editor.toFormBlocked') : undefined} onClick={() => setRaw(null)}>{t('skills.editor.toForm')}</Button>
+            : <Button variant="line" disabled={saving || dirty} title={dirty ? t('skills.editor.toTextBlocked') : undefined} onClick={() => setRaw(detail.text)}>{t('skills.editor.toText')}</Button>
         )}
         {detail && editable && !broken && (
-          <button type="button" disabled={saving} onClick={() => { void duplicate(); }} className={quietButton}>{t('skills.editor.duplicate')}</button>
+          <Button variant="line" disabled={saving} onClick={() => { void duplicate(); }}>{t('skills.editor.duplicate')}</Button>
         )}
         {detail && editable && detail.replaces?.source !== 'app' && (
           <button type="button" disabled={saving} onClick={() => { void remove(); }} className={dangerButton}>{t('skills.editor.delete')}</button>

@@ -21,13 +21,13 @@ import { GrowingTextarea } from './GrowingTextarea';
 import { MergeReadiness } from './MergeReadiness';
 import { pullRequestUrl } from './PullRequestDialog';
 import { reviewKey } from './readiness';
-import { BTN_PRIMARY } from './boardLook';
 import { AgentPresence, Avatar, BranchPair, ScoreRing } from './ReviewMarks';
 import { ReviewProgress, usualDurations, useReviewedWords } from './ReviewProgress';
 import { clearReview, removeDraft, seedReview, setReview, updateDraft, useReview, type Draft } from './reviewDrafts';
 import { rememberedFolders, rememberFolder } from './reviewFolders';
 import { useReviews } from './useReviews';
 import { messageOf, usePullRequest, useWorkActions, type PullRequestRef } from './useWork';
+import { Button } from '@/components/Button';
 
 type Tab = 'changes' | 'activity' | 'review';
 const QUIET = 'board-verdict inline-flex items-center gap-1 rounded-md border border-border-default px-2 py-1 text-xs text-text-primary hover:bg-surface-hover disabled:opacity-50';
@@ -310,10 +310,10 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
             )}
           </div>
           {open && (
-            <button type="button" onClick={() => void mergeNow()} disabled={merging || busy || vetoed || typeof version !== 'number'} title={mergeHint || undefined} className={BTN_PRIMARY}>
+            <Button variant="primary" onClick={() => void mergeNow()} disabled={merging || busy || vetoed || typeof version !== 'number'} title={mergeHint || undefined}>
               <ArrowsPointingInIcon width={14} height={14} aria-hidden="true" />
               {merging ? t('merge.merging') : t('merge.merge')}
-            </button>
+            </Button>
           )}
           {/* The chosen comments go to a new chat in a clone, on the pull request's branch. */}
           {open && (
@@ -409,7 +409,7 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
                 <div className="space-y-1">
                   <GrowingTextarea value={general} onChange={event => setGeneral(event.target.value)} minRows={3} aria-label={t('review.commentBox')} placeholder={t('review.generalPlaceholder')} className="w-full rounded-lg border border-border-control bg-surface-overlay px-2 py-1.5 text-sm text-text-primary" />
                   <div className="flex justify-end">
-                    <button type="button" disabled={busy || !general.trim()} onClick={() => void act(async () => { await actions.comment(pullRequest, general.trim()); setGeneral(''); })} className="rounded-md bg-accent-primary px-2.5 py-1 text-xs text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50">{t('review.post')}</button>
+                    <Button variant="primary" size="sm" disabled={busy || !general.trim()} onClick={() => void act(async () => { await actions.comment(pullRequest, general.trim()); setGeneral(''); })}>{t('review.post')}</Button>
                   </div>
                 </div>
               </>
@@ -420,9 +420,9 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-medium text-text-secondary">{t('review.folder')}</span>
                   <ClonePicker pullRequest={pullRequest} projects={projects} names={project => displayNameOf(project, projectMeta)} picked={picked} value={folder} onChange={setFolder} onChoose={() => void chooseFolder()} />
-                  <button type="button" onClick={() => void startReview()} disabled={reviewing} className="rounded-md bg-accent-primary px-3 py-1 text-xs text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50">
+                  <Button variant="primary" size="sm" onClick={() => void startReview()} disabled={reviewing}>
                     {reviewing ? t('review.reviewing') : review ? t('review.again') : t('review.start')}
-                  </button>
+                  </Button>
                   {review && <button type="button" className={QUIET} onClick={discardAll}>{t('review.clear')}</button>}
                 </div>
                 {running && (
@@ -464,9 +464,9 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
                     </ul>
                     {review.drafts.some(draft => !draft.posted) && (
                       <div className="flex justify-end">
-                        <button type="button" onClick={() => void postChosen()} disabled={posting || chosen.length === 0} className="rounded-md bg-accent-primary px-3 py-1.5 text-sm text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50">
+                        <Button variant="primary" onClick={() => void postChosen()} disabled={posting || chosen.length === 0}>
                           {posting ? t('review.posting') : t('review.postChosen', { chosen: chosen.length })}
-                        </button>
+                        </Button>
                       </div>
                     )}
                   </>

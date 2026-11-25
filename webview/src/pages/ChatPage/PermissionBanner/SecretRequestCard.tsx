@@ -3,6 +3,7 @@ import { KeyIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import { ApprovalPanel } from '../ApprovalPanel';
 import type { PendingPermission } from '../../../hooks/usePendingPermissions';
+import { Button } from '@/components/Button';
 
 /**
  * The built-in agent asks for a secret. The value goes to the core with the answer and to nothing
@@ -65,21 +66,18 @@ export function SecretRequestCard({ permission, onSubmit, onDeny }: {
           </label>
           <p className="m-0 text-xs text-text-secondary">{t('native.secret.note')}</p>
           <div className="flex gap-2">
-            <button
+            <Button variant="primary"
               type="submit"
               disabled={busy || !value}
-              className="rounded-md bg-accent-primary px-3 py-1.5 text-body-sm font-medium text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
             >
               {t('native.secret.submit')}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button variant="line"
               disabled={busy}
               onClick={() => { void onDeny(); }}
-              className="rounded-md border border-border-default px-3 py-1.5 text-body-sm text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
             >
               {t('native.secret.cancel')}
-            </button>
+            </Button>
           </div>
         </form>
       )}

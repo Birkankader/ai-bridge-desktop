@@ -10,6 +10,7 @@ import {
 } from '@/shared';
 import { useTranslation } from '@/i18n';
 import { SettingRow, SettingSection, TestConnectionButton } from '../common';
+import { Button } from '@/components/Button';
 
 /** Brand names are not translated. */
 const NAMES: Record<AtlassianProduct, string> = { jira: 'Jira', bitbucket: 'Bitbucket' };
@@ -122,14 +123,12 @@ export function AtlassianConnectionPanel({ product }: { product: AtlassianProduc
             onChange={(event) => setToken(event.target.value)}
             onBlur={() => { if (token.trim()) saveToken(token); }}
           />
-          <button
-            type="button"
+          <Button variant="line" size="sm"
             disabled={!hasToken || saving}
             onClick={() => saveToken(null)}
-            className="rounded border border-border-default px-2 py-1 text-xs disabled:opacity-45"
           >
             {t('integrations.clearToken')}
-          </button>
+          </Button>
         </div>
       </SettingRow>
       {hasToken && data && <p className="pb-2 text-xs text-text-tertiary">

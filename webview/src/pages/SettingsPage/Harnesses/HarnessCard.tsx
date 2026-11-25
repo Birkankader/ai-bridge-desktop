@@ -2,6 +2,7 @@ import { ArrowDownTrayIcon, ArrowPathIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import { HARNESS_LABELS, HARNESS_NPM_PACKAGES, isAcpHarness, type HarnessId, type HarnessStatus } from '@/shared';
 import { HarnessLocationField } from './HarnessLocationField';
+import { Button } from '@/components/Button';
 
 interface HarnessCardProps {
   harness: HarnessId;
@@ -52,15 +53,13 @@ export function HarnessCard({ harness, status, checking, inUse, installing, inst
           {status?.error && <p className="mt-1 text-xs text-state-error-fg whitespace-pre-wrap break-words">{status.error}</p>}
         </div>
         {canInstall && (
-          <button
-            type="button"
+          <Button variant="primary"
             onClick={onInstall}
             disabled={installing}
-            className="inline-flex items-center justify-center gap-2 rounded px-3 py-1.5 text-sm font-medium bg-accent-primary text-[var(--accent-primary-fg)] hover:opacity-90 disabled:opacity-45"
           >
             {installing ? <ArrowPathIcon className="w-4 h-4 animate-spin" /> : <ArrowDownTrayIcon className="w-4 h-4" />}
             {found ? t('harnesses.update') : t('harnesses.install')}
-          </button>
+          </Button>
         )}
       </div>
       {isAcpHarness(harness) && (

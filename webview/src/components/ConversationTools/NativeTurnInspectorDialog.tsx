@@ -6,8 +6,7 @@ import { useTranslation } from '@/i18n';
 import { MessageType, type NativeTurnList, type NativeTurnTrace } from '@/shared';
 import { ConversationDialog } from './ConversationDialog';
 import { makeTurnFormat, OriginalRecords, TurnStepRow, type TurnFormat, type TurnScope } from './NativeTurnInspectorSteps';
-
-const buttonClass = 'rounded-md border border-border-default px-3 py-1.5 text-sm disabled:opacity-50';
+import { Button } from '@/components/Button';
 
 /** A refusal can come as an error or as an answer that carries one; both are shown the same way. */
 function checked<T>(response: T): T {
@@ -118,7 +117,7 @@ function InspectorContent({ sessionId, workingDir }: { sessionId: string; workin
             </option>
           ))}
         </select>
-        <button type="button" className={buttonClass} disabled={busy} onClick={() => void load(selected)}>{t('turnInspector.refresh')}</button>
+        <Button variant="line" disabled={busy} onClick={() => void load(selected)}>{t('turnInspector.refresh')}</Button>
       </div>
       {omitted > 0 && <p className="text-xs text-text-secondary">{t('turnInspector.turnsOmitted', { count: turns.length })}</p>}
       {error && <p role="alert" className="text-sm text-state-error-fg">{error}</p>}

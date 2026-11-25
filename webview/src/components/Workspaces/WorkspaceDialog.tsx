@@ -13,6 +13,7 @@ import type { WorkspaceProject } from '@/workspaces/types';
 import { useGitStates } from '@/workspaces/useGitStates';
 import { ProjectTag } from './ProjectTag';
 import { WorkspaceGlyph } from './WorkspaceGlyph';
+import { Button } from '@/components/Button';
 
 interface Props {
   request: WorkspaceDialogRequest;
@@ -323,23 +324,19 @@ export function WorkspaceDialog({ request, onClose }: Props) {
               </p>
             </div>
             <div className="flex justify-end gap-2">
-              <button
+              <Button variant="line" size="lg"
                 ref={cancelDeleteRef}
-                type="button"
                 autoFocus
                 onClick={() => setConfirmingDelete(false)}
-                className="h-[34px] rounded-[9px] border border-border-default bg-surface-raised px-3.5 text-body font-semibold hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
               >
                 {t('dialog.deleteCancel')}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button variant="danger" size="lg"
                 disabled={busy}
                 onClick={() => void remove()}
-                className="h-[34px] rounded-[9px] bg-state-error-fg px-3.5 text-body font-semibold text-text-inverse hover:opacity-90 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
               >
                 {t('dialog.deleteConfirm')}
-              </button>
+              </Button>
             </div>
           </div>
         ) : (
@@ -358,21 +355,18 @@ export function WorkspaceDialog({ request, onClose }: Props) {
               </span>
             )}
             <span className="flex-1" />
-            <button
-              type="button"
+            <Button variant="line" size="lg"
               onClick={onClose}
-              className="h-[34px] rounded-[9px] border border-border-default bg-surface-raised px-3.5 text-body font-semibold hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
             >
               {t('dialog.cancel')}
-            </button>
-            <button
+            </Button>
+            <Button variant="primary" size="lg"
               type="submit"
               disabled={busy || problem !== null}
               title={problem ?? undefined}
-              className="h-[34px] rounded-[9px] bg-accent-primary px-3.5 text-body font-semibold text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
             >
               {editing ? t('dialog.save') : t('dialog.create')}
-            </button>
+            </Button>
           </div>
         )}
       </form>

@@ -5,8 +5,7 @@ import { useTranslation } from '@/i18n';
 import { openGuide } from '@/utils/openGuide';
 import { ReleaseNotes } from './ReleaseNotes';
 import type { WhatsNewEntry } from './whatsNewStore';
-
-const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus';
+import { Button } from '@/components/Button';
 
 /** The day a version was published, in the interface language; null for a date that cannot be read. */
 export function publishedOn(date: string | undefined, locale: string | undefined): string | null {
@@ -48,14 +47,12 @@ export function WhatsNewDialog({ entry, onClose }: { entry: WhatsNewEntry; onClo
         {/* Said only where it explains something: the rest of the window is in another language. */}
       </div>
       <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border-subtle px-5 py-3">
-        <button type="button" onClick={() => { onClose(); openGuide(); }}
-          className={`inline-flex h-[32px] items-center rounded-[8px] px-3.5 text-sm text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary ${FOCUS}`}>
+        <Button variant="quiet" size="lg" onClick={() => { onClose(); openGuide(); }}>
           {t('whatsNew.openGuide')}
-        </button>
-        <button ref={done} type="button" onClick={onClose}
-          className={`inline-flex h-[32px] items-center rounded-[8px] bg-accent-primary px-3.5 text-sm font-medium text-accent-primary-fg transition-colors hover:bg-accent-primary-hover ${FOCUS}`}>
+        </Button>
+        <Button variant="primary" size="lg" ref={done} onClick={onClose}>
           {t('whatsNew.close')}
-        </button>
+        </Button>
       </footer>
     </Dialog>
   );

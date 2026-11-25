@@ -4,6 +4,7 @@ import { useTranslation } from '@/i18n';
 import { HARNESS_LABELS } from '@/shared';
 import { categoryById, labelOf, type SettingEntry } from './catalog';
 import { useSettingsSearch } from './SettingsSearch';
+import { Button } from '@/components/Button';
 
 /**
  * Search results in place of the page. A row shows up as itself, so it can be
@@ -34,13 +35,11 @@ export function SearchResults({ results }: { results: SettingEntry[] }) {
               </button>
               {entry.kind === 'row' ? <Row /> : (
                 <SettingRow label={labelOf(entry, t)} description={entry.description && t(entry.description)}>
-                  <button
-                    type="button"
+                  <Button variant="line"
                     onClick={() => openEntry(entry)}
-                    className="rounded-lg border border-border-default bg-surface-overlay px-3 py-1.5 text-sm text-text-primary transition-colors hover:bg-surface-hover"
                   >
                     {t('search.open')}
-                  </button>
+                  </Button>
                 </SettingRow>
               )}
             </div>

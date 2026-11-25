@@ -7,6 +7,7 @@ import { openTeams } from '@/utils/openTeams';
 import { TaskPlanStepsEditor, copyPlan, type PlanAgent } from '@/components/TaskPlanSteps';
 import { ApprovalPanel } from '../ApprovalPanel';
 import type { PendingPermission } from '../../../hooks/usePendingPermissions';
+import { Button } from '@/components/Button';
 
 interface Preview {
   plan?: NativeTaskPlan;
@@ -64,9 +65,9 @@ function SaveAsTemplate({ plan }: { plan: NativeTaskPlan }) {
             }}
             className={`${field} min-w-0 flex-1 basis-40`}
           />
-          <button type="button" disabled={!name.trim()} onClick={() => { void save(); }} className="rounded-md border border-border-default px-2 py-1 text-sm text-text-primary hover:bg-surface-hover disabled:opacity-40">
+          <Button variant="line" disabled={!name.trim()} onClick={() => { void save(); }}>
             {t('native.taskPlan.templateSave')}
-          </button>
+          </Button>
           <button type="button" onClick={() => setNaming(false)} className="rounded-md px-2 py-1 text-sm text-text-secondary hover:bg-surface-hover">
             {t('native.taskPlan.templateCancel')}
           </button>

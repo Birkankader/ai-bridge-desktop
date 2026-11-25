@@ -11,7 +11,6 @@ import { BoardSkeleton, LaneSkeleton, LanesSkeleton, LoadingStatus } from './Boa
 import { BoardToolbar } from './BoardToolbar';
 import { issueMatches, wordsOf } from './boardFilter';
 import { moveCardFocus } from './cardKeys';
-import { BTN_LINE, BTN_PRIMARY } from './boardLook';
 import { OTHER_COLUMN, columnOf, columnsOf, placeIssues, requiredFields, transitionsInto, type BoardColumn } from './columns';
 import { ISSUE_DRAG_TYPE, IssueCard } from './IssueCard';
 import { IssueDetail } from './IssueDetail';
@@ -21,6 +20,7 @@ import { StartWorkDialog } from './StartWorkDialog';
 import { WorklogDrafts } from './WorklogDrafts';
 import { ISSUES_QUERY_KEY, issuesOf, useAtlassianConnections, useBoardActions, useBoardConfiguration, useBoardIssues } from './useBoard';
 import { useRefreshOnReturn } from './useRefreshOnReturn';
+import { Button } from '@/components/Button';
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -181,9 +181,9 @@ export function IssuesBoard() {
         </span>
         <h2 className="board-dialog__title mt-4">{t('setup.title')}</h2>
         <p className="mt-1.5 text-base leading-relaxed text-text-secondary">{jira?.url ? t('setup.noToken', { url: jira.url }) : t('setup.noAddress')}</p>
-        <button type="button" onClick={() => void openSettingsAt(Route.SETTINGS_INTEGRATIONS)} className={`${BTN_PRIMARY} mt-4`} data-size="lg">
+        <Button variant="primary" size="lg" className="mt-4" onClick={() => void openSettingsAt(Route.SETTINGS_INTEGRATIONS)}>
           {t('setup.open')}
-        </button>
+        </Button>
       </div>
     );
   }
@@ -317,10 +317,10 @@ export function IssuesBoard() {
       </div>
       {issues.hasNextPage && (
         <div className="-mt-1.5 px-4 pb-3">
-          <button type="button" onClick={() => void issues.fetchNextPage()} disabled={issues.isFetchingNextPage} className={BTN_LINE}>
+          <Button variant="line" onClick={() => void issues.fetchNextPage()} disabled={issues.isFetchingNextPage}>
             {issues.isFetchingNextPage && <ArrowPathIcon width={12} height={12} className="animate-spin" aria-hidden="true" />}
             {t('loadMore')}
-          </button>
+          </Button>
         </div>
       )}
       {menu && (

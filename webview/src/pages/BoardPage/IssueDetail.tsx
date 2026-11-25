@@ -5,13 +5,13 @@ import { Dialog } from '@/components/Dialog';
 import { useTranslation } from '@/i18n';
 import type { JiraIssue, JiraTransition } from '@/shared';
 import { DetailSkeleton, LoadingStatus, PillsSkeleton } from './BoardSkeletons';
-import { BTN_ICON, BTN_LINE, BTN_PRIMARY, BTN_QUIET } from './boardLook';
 import { issueUrl, requiredFields } from './columns';
 import { BranchGlyph, IssuePriority, IssueType } from './IssueMarks';
 import { IssueWorklogs } from './IssueWorklogs';
 import { Avatar } from './ReviewMarks';
 import { useBoardActions, useIssue } from './useBoard';
 import { useWorkActions } from './useWork';
+import { Button, ICON_BUTTON_CLASS } from '@/components/Button';
 
 function when(value: unknown, language: string): string | null {
   if (typeof value !== 'string') return null;
@@ -99,11 +99,11 @@ export function IssueDetail({ issueKey, summary, jiraUrl, busy, onClose, onTrans
             </div>
             <h2 className="board-dialog__title mt-2">{fields.summary ?? summary ?? issueKey}</h2>
           </div>
-          <button type="button" onClick={open} className={BTN_QUIET}>
+          <Button variant="quiet" onClick={open}>
             <ArrowTopRightOnSquareIcon width={14} height={14} aria-hidden="true" />
             {t('detail.openInJira')}
-          </button>
-          <button type="button" onClick={onClose} aria-label={t('detail.close')} className={BTN_ICON}>
+          </Button>
+          <button type="button" onClick={onClose} aria-label={t('detail.close')} className={ICON_BUTTON_CLASS}>
             <XMarkIcon width={16} height={16} />
           </button>
         </div>
@@ -168,18 +168,15 @@ export function IssueDetail({ issueKey, summary, jiraUrl, busy, onClose, onTrans
                 {(transitions ?? []).map(transition => {
                   const needs = requiredFields(transition);
                   return (
-                    <button
+                    <Button variant="line" shape="pill"
                       key={transition.id}
-                      type="button"
                       disabled={busy}
                       onClick={() => onTransition(transition)}
                       title={needs.length > 0 ? t('move.needsFields', { fields: needs.join(', ') }) : transition.to?.name}
-                      className={BTN_LINE}
-                      data-shape="pill"
                     >
                       {transition.name}
                       {transition.to?.name && transition.to.name !== transition.name && <span data-dim=""> → {transition.to.name}</span>}
-                    </button>
+                    </Button>
                   );
                 })}
               </div>
@@ -225,24 +222,24 @@ export function IssueDetail({ issueKey, summary, jiraUrl, busy, onClose, onTrans
         </div>
         <div className="board-dialog__foot">
           {work && (
-            <button type="button" onClick={() => void workActions.forgetWork(issueKey)} title={t('work.forgetHint')} className={BTN_QUIET} data-size="lg">
+            <Button variant="quiet" size="lg" onClick={() => void workActions.forgetWork(issueKey)} title={t('work.forgetHint')}>
               {t('work.forget')}
-            </button>
+            </Button>
           )}
           <span className="flex-1" />
           {work?.pullRequest?.url && (
-            <button type="button" onClick={() => { void getAdapter().openUrl(work.pullRequest!.url!).catch(() => undefined); }} className={BTN_LINE} data-size="lg">
+            <Button variant="line" size="lg" onClick={() => { void getAdapter().openUrl(work.pullRequest!.url!).catch(() => undefined); }}>
               {t('pr.openInBitbucket')}
-            </button>
+            </Button>
           )}
           {work && bitbucketReady && (
-            <button type="button" onClick={() => onPullRequest(work.workingDir)} className={BTN_LINE} data-size="lg">
+            <Button variant="line" size="lg" onClick={() => onPullRequest(work.workingDir)}>
               {t('work.openPullRequest')}
-            </button>
+            </Button>
           )}
-          <button type="button" onClick={onStart} disabled={!data} className={BTN_PRIMARY} data-size="lg">
+          <Button variant="primary" size="lg" onClick={onStart} disabled={!data}>
             {work ? t('work.startAgain') : t('work.start')}
-          </button>
+          </Button>
         </div>
       </div>
     </Dialog>

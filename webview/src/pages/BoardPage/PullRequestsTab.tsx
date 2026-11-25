@@ -10,7 +10,6 @@ import { MessageType, type BitbucketPullRequest, type BitbucketReviewView } from
 import { Route } from '@/router/routes';
 import { openSettingsAt } from '@/utils/openSettingsAt';
 import { CountSkeleton, LoadingStatus, PullRequestListSkeleton } from './BoardSkeletons';
-import { BTN_ICON } from './boardLook';
 import {
   PULL_REQUEST_SORTS,
   pullRequestMatches,
@@ -30,6 +29,7 @@ import { ReviewProgress, usualDurations, useReviewClock, useStageWords, type Usu
 import { REVIEWS_QUERY_KEY, refOf, useAutoReview, useReviews, useSetAutoReview } from './useReviews';
 import { useRefreshOnReturn } from './useRefreshOnReturn';
 import { messageOf, usePullRequests, type PullRequestRef } from './useWork';
+import { Button, ICON_BUTTON_CLASS } from '@/components/Button';
 
 export { refOf };
 
@@ -319,9 +319,9 @@ export function PullRequestsTab({ connected, url }: { connected: boolean; url: s
       <div className="mx-auto mt-16 max-w-md space-y-3 px-4 text-center">
         <h2 className="text-base font-semibold text-text-primary">{t('prs.setupTitle')}</h2>
         <p className="text-sm text-text-secondary">{url ? t('setup.noToken', { url }) : t('prs.noAddress')}</p>
-        <button type="button" onClick={() => void openSettingsAt(Route.SETTINGS_INTEGRATIONS)} className="rounded-md bg-accent-primary px-3 py-1.5 text-sm text-accent-primary-fg hover:bg-accent-primary-hover">
+        <Button variant="primary" onClick={() => void openSettingsAt(Route.SETTINGS_INTEGRATIONS)}>
           {t('setup.open')}
-        </button>
+        </Button>
       </div>
     );
   }
@@ -357,7 +357,7 @@ export function PullRequestsTab({ connected, url }: { connected: boolean; url: s
           />
           {search
             ? (
-              <button type="button" onClick={() => { setSearch(''); searchField.current?.focus(); }} aria-label={t('prs.search.clear')} title={t('prs.search.clear')} className={`${BTN_ICON} !h-6 !w-6 !rounded-md`}>
+              <button type="button" onClick={() => { setSearch(''); searchField.current?.focus(); }} aria-label={t('prs.search.clear')} title={t('prs.search.clear')} className={`${ICON_BUTTON_CLASS} !h-6 !w-6 !rounded-md`}>
                 <XMarkIcon width={14} height={14} aria-hidden="true" />
               </button>
             )

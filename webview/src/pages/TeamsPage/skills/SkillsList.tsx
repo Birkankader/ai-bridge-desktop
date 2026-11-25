@@ -1,8 +1,8 @@
 import { useTranslation } from '@/i18n';
 import type { NativeBudget, NativeSkill } from '@/shared';
 import { BudgetLine, budgetWords } from '../BudgetLine';
-import { primaryButton, quietButton } from '../styles';
 import { SkillCard, skillSource } from './SkillCard';
+import { Button } from '@/components/Button';
 
 interface Props {
   skills: NativeSkill[];
@@ -22,8 +22,8 @@ export function SkillsList({ skills, budget, toggling, busy, onCreate, onImport,
   const { t } = useTranslation('teams');
   const actions = (
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" disabled={busy} onClick={onCreate} className={primaryButton}>{t('skills.new')}</button>
-      <button type="button" disabled={busy} onClick={onImport} className={quietButton}>{t('skills.import')}</button>
+      <Button variant="primary" disabled={busy} onClick={onCreate}>{t('skills.new')}</Button>
+      <Button variant="line" disabled={busy} onClick={onImport}>{t('skills.import')}</Button>
     </div>
   );
   if (skills.length === 0) {

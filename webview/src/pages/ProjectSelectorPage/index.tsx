@@ -17,6 +17,7 @@ import { WorkbenchMark } from '@/components/WorkbenchMark';
 import { Route } from '@/router/routes';
 import { openChatWithoutFolder } from '@/utils/openChatWithoutFolder';
 import { openSettingsAt } from '@/utils/openSettingsAt';
+import { Button } from '@/components/Button';
 
 /**
  * [projects] ordered by the chosen timestamp, newest first.
@@ -267,11 +268,10 @@ export function ProjectSelectorPage() {
   };
 
   const chatButton = (
-    <button type="button"
-      onClick={() => void openChatWithoutFolder(send, path => setWorkingDirectory(path, { replace: false }))}
-      className="rounded-lg border border-border-default bg-surface-raised px-4 py-2 text-sm font-medium text-text-primary hover:bg-surface-hover focus-visible:outline-border-focus">
+    <Button variant="line" size="lg"
+      onClick={() => void openChatWithoutFolder(send, path => setWorkingDirectory(path, { replace: false }))}>
       {t('common:chatWithoutFolder')}
-    </button>
+    </Button>
   );
 
   if (isLoading) {
@@ -309,25 +309,21 @@ export function ProjectSelectorPage() {
           <WorkbenchMark className="mx-auto mb-4 h-14 w-14" />
           <h1 className="text-2xl font-semibold text-text-primary">{APP_NAME}</h1>
           <p className="mt-2 text-sm text-text-secondary">{t('firstRun.lead')}</p>
-          <button
-            type="button"
+          <Button variant="primary" size="lg" className="mt-6 w-full"
             onClick={() => void handleOpenFolderDialog()}
-            className="mt-6 w-full rounded-lg bg-accent-primary px-5 py-2.5 text-sm font-semibold text-accent-primary-fg transition-colors hover:bg-accent-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
           >
             {t('firstRun.openFolder')}
-          </button>
+          </Button>
           <div className="mt-2">{chatButton}</div>
           {needsAgentSetup && (
             <div className="mt-6 rounded-lg border border-border-default bg-surface-raised p-4 text-start">
               <p className="m-0 text-sm font-semibold text-text-primary">{t('firstRun.connect.title')}</p>
               <p className="mt-1 text-sm text-text-secondary">{t('firstRun.connect.body')}</p>
-              <button
-                type="button"
+              <Button variant="line" className="mt-3"
                 onClick={() => { void openSettingsAt(Route.SETTINGS_MODEL); }}
-                className="mt-3 rounded-md border border-border-default px-3 py-1.5 text-sm font-medium text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
               >
                 {t('firstRun.connect.action')}
-              </button>
+              </Button>
             </div>
           )}
         </div>
@@ -362,20 +358,17 @@ export function ProjectSelectorPage() {
           </div>
           {chatButton}
           <ProjectSortToggle order={sortOrder} onChange={handleSortOrderChange} />
-          <button
+          <Button variant="line" size="lg" className="flex-shrink-0"
             onClick={() => void handleOpenFolderDialog()}
-            className="flex-shrink-0 rounded border border-border-default px-4 py-2 text-sm text-text-secondary transition-colors hover:border-border-strong hover:text-text-primary"
           >
             {t('addProject')}
-          </button>
+          </Button>
           {canCreateWorkspace && (
-            <button
-              type="button"
+            <Button variant="primary" size="lg" className="flex-shrink-0"
               onClick={() => workspaces?.openCreateDialog()}
-              className="flex-shrink-0 rounded border border-accent-primary bg-accent-primary px-4 py-2 text-sm font-semibold text-accent-primary-fg transition-colors hover:bg-accent-primary-hover"
             >
               {tw('newWorkspace')}
-            </button>
+            </Button>
           )}
         </div>
 

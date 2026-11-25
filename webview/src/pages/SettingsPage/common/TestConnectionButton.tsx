@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Button } from '@/components/Button';
 
 /**
  * "Test connection", the same control wherever a connection can be tried: the
@@ -14,14 +15,12 @@ export function TestConnectionButton({ label, busyLabel, busy = false, disabled 
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <Button variant="line"
       disabled={disabled || busy}
       onClick={onClick}
-      className="inline-flex items-center justify-center gap-2 rounded border border-border-default px-3 py-1.5 text-sm text-text-primary transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
     >
       {icon}
       {busy ? busyLabel : label}
-    </button>
+    </Button>
   );
 }

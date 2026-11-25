@@ -1,4 +1,5 @@
 import { useTranslation } from '@/i18n';
+import { Button } from '@/components/Button';
 
 interface Props {
   /** Called when the reviewer dismisses the page. */
@@ -26,13 +27,11 @@ export function DiffUnavailable({ onClose }: Props) {
       <div className="flex max-w-md flex-col items-center gap-4 text-center">
         <p className="text-text-primary text-base">{t('diffPage.unavailable.title')}</p>
         <p className="text-text-tertiary text-sm">{t('diffPage.unavailable.description')}</p>
-        <button
-          type="button"
+        <Button variant="line" size="lg"
           onClick={onClose}
-          className="rounded-lg border border-border-default bg-surface-overlay px-4 py-2 text-sm text-text-primary transition-colors hover:bg-surface-hover"
         >
           {t('diffPage.close')}
-        </button>
+        </Button>
       </div>
     </div>
   );

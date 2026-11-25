@@ -370,6 +370,59 @@
 :is(button, a, [role='button']):is(.bg-accent-primary, .bg-accent-primary-hover):active:not(:disabled) { translate: 0 0; scale: 0.98; }
 :is(button, a, [role='button']):is(.bg-accent-primary, .bg-accent-primary-hover):disabled { box-shadow: none; filter: saturate(0.6); }
 
+/* The app's one button (`components/Button.tsx`), in four weights and three sizes. The primary
+   weight is the filled accent above; the others are drawn here. */
+.app-button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 0 11px;
+  font-size: var(--font-label);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color 0.12s var(--ease-out), border-color 0.12s var(--ease-out), color 0.12s var(--ease-out), box-shadow 0.15s var(--ease-out);
+}
+.app-button:focus-visible,
+.app-icon-button:focus-visible { outline: 2px solid rgb(var(--border-focus-rgb)); outline-offset: 2px; }
+.app-button:disabled { opacity: 0.5; cursor: not-allowed; }
+.app-button[data-size='sm'] { min-height: 24px; gap: 4px; border-radius: 6px; padding: 0 8px; font-size: var(--font-caption); }
+.app-button[data-size='lg'] { min-height: 32px; padding: 0 14px; font-size: var(--font-body); }
+.app-button[data-shape='pill'] { border-radius: 999px; }
+/* A line around it, on the surface it sits on: an action beside the main one. */
+.app-button--line {
+  color: rgb(var(--text-primary-rgb));
+  border-color: rgb(var(--border-default-rgb));
+  background-color: rgb(var(--surface-raised-rgb));
+  box-shadow: var(--shadow-sm), var(--edge-light);
+}
+.app-button--line:hover:not(:disabled) { border-color: rgb(var(--border-strong-rgb)); background-color: rgb(var(--surface-hover-rgb)); }
+/* Words alone until the pointer comes: an action that can wait, such as Cancel. */
+.app-button--quiet { color: rgb(var(--text-secondary-rgb)); }
+.app-button--quiet:hover:not(:disabled) { background-color: rgb(var(--surface-hover-rgb)); color: rgb(var(--text-primary-rgb)); }
+/* Filled in the error colour: an action that cannot be undone. */
+.app-button--danger { color: rgb(var(--text-inverse-rgb)); background-color: rgb(var(--state-error-fg-rgb)); }
+.app-button--danger:hover:not(:disabled) { filter: brightness(1.08); }
+.app-button span[data-dim] { color: rgb(var(--text-tertiary-rgb)); font-weight: 400; }
+
+.app-icon-button {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: rgb(var(--text-secondary-rgb));
+  transition: background-color 0.12s var(--ease-out), color 0.12s var(--ease-out), opacity 0.12s var(--ease-out);
+}
+.app-icon-button:hover:not(:disabled) { background-color: rgb(var(--surface-hover-rgb)); color: rgb(var(--text-primary-rgb)); }
+.app-icon-button:disabled { opacity: 0.5; }
+
 /* A field that draws its own frame glows in the accent when it has the keyboard. The bare fields
    (the rail's search, the palette, a rename in place) carry `outline-none` and are left alone. */
 :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), textarea, select):not(.outline-none) {

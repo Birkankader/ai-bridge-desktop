@@ -4,8 +4,7 @@ import { useBridge } from '@/hooks/useBridge';
 import { MessageType, type NativeCommandList } from '@/shared';
 import { useTranslation } from '@/i18n';
 import { SettingSection } from '../common';
-
-const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus';
+import { Button } from '@/components/Button';
 
 /**
  * The user's own `/commands`, listed from `~/.ai-bridge/commands`. Read-only here: a command is
@@ -50,11 +49,10 @@ export function CommandsPanel() {
     <SettingSection
       title={t('commands.title')}
       description={t('commands.description')}
-      titleAction={<button type="button" disabled={!isConnected || busy} onClick={() => { void openFolder(); }}
-        className={`inline-flex items-center gap-1.5 rounded-lg border border-border-default bg-surface-overlay px-3 py-1.5 text-sm text-text-primary transition-colors hover:bg-surface-hover disabled:opacity-60 ${FOCUS}`}>
+      titleAction={<Button variant="line" disabled={!isConnected || busy} onClick={() => { void openFolder(); }}>
         <FolderOpenIcon aria-hidden className="h-4 w-4" />
         {t('commands.openFolder')}
-      </button>}
+      </Button>}
     >
       <div className="pb-4">
         {error && <p role="alert" className="m-0 pb-2 text-sm text-state-error-fg">{error}</p>}

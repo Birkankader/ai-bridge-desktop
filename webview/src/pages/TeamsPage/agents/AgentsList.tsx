@@ -1,9 +1,9 @@
 import { useTranslation } from '@/i18n';
 import type { NativeAgent, NativeBudget, NativeTeamTemplate } from '@/shared';
 import { BudgetLine, budgetWords } from '../BudgetLine';
-import { primaryButton, quietButton } from '../styles';
 import { AgentCard, sourceOf } from './AgentCard';
 import { teamsNaming } from './agentRules';
+import { Button } from '@/components/Button';
 
 interface Props {
   agents: NativeAgent[];
@@ -24,8 +24,8 @@ export function AgentsList({ agents, teams, budget, toggling, busy, onCreate, on
   const { t } = useTranslation('teams');
   const actions = (
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" disabled={busy} onClick={onCreate} className={primaryButton}>{t('agents.new')}</button>
-      <button type="button" disabled={busy} onClick={onImport} className={quietButton}>{t('agents.import')}</button>
+      <Button variant="primary" disabled={busy} onClick={onCreate}>{t('agents.new')}</Button>
+      <Button variant="line" disabled={busy} onClick={onImport}>{t('agents.import')}</Button>
     </div>
   );
   if (agents.length === 0) {

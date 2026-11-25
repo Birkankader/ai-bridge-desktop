@@ -5,6 +5,7 @@ import { MessageType, type RetainedTaskPackage, type RetainedTasks } from '@/sha
 import { ConversationDialog } from '@/components/ConversationTools/ConversationDialog';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { checked } from '@/utils/checked';
+import { Button } from '@/components/Button';
 
 function size(bytes: number): string {
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
@@ -97,14 +98,12 @@ export function RetainedTasksDialog({ onClose }: { onClose: () => void }) {
         ))}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-default pt-3">
           <span className="text-xs text-text-secondary">{t('retention.selected', { count: chosen.length, size: size(chosenBytes) })}</span>
-          <button
-            type="button"
+          <Button variant="danger" size="lg"
             disabled={!chosen.length || busy}
             onClick={() => void remove()}
-            className="rounded-md bg-state-error-fg px-3 py-2 text-sm font-medium text-text-inverse disabled:opacity-50"
           >
             {busy ? t('retention.deleting') : t('retention.delete')}
-          </button>
+          </Button>
         </div>
       </div>
       {confirmDialog}

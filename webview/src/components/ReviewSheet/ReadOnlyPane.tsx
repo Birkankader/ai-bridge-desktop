@@ -14,6 +14,7 @@ import { buildDiffCards, diffOfTexts } from './diffRows';
 import { aggregateEditChain, rebuildEdit, type EditChain, type EditRecord, type EditStatus, type RebuiltEdit } from './editRecords';
 import { DockIconButton, SheetContext, SheetHeader, SheetSubBar, type SheetNav } from './SheetParts';
 import './reviewSheet.css';
+import { Button } from '@/components/Button';
 
 interface Props {
   file: SessionFileChange;
@@ -192,9 +193,9 @@ function RevertSection({ file, records, onReverted }: {
     <section data-testid="review-revert" className="flex flex-col gap-[8px] border-t border-border-subtle pt-[12px]">
       <h3 className="m-0 text-body font-semibold text-text-primary">{t('session.revertTitle')}</h3>
       <p className="m-0 text-body-sm leading-[1.5] text-text-secondary">{t('session.revertBasis')}</p>
-      {!preview && <button type="button" disabled={busy} onClick={() => { void previewRevert(); }} className="inline-flex min-h-[28px] w-fit items-center rounded border border-border-default px-2 text-body-sm hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:opacity-50">
+      {!preview && <Button variant="line" className="w-fit" disabled={busy} onClick={() => { void previewRevert(); }}>
         {t('session.revertFile')}
-      </button>}
+      </Button>}
       {preview && !preview.canRevert && <Notice>{preview.reason ?? t('session.revertRefused')}</Notice>}
       {preview?.canRevert && <>
         {confirm !== null
@@ -204,13 +205,13 @@ function RevertSection({ file, records, onReverted }: {
               <button type="button" disabled={busy} onClick={() => setConfirm(null)} className="inline-flex min-h-[28px] items-center rounded px-2 text-body-sm hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus">{t('session.revertCancel')}</button>
             </div>
           : <>
-              <button type="button" disabled={busy} onClick={() => ask('file')} className="inline-flex min-h-[28px] w-fit items-center rounded border border-border-default px-2 text-body-sm hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:opacity-50">{t('session.revertWholeFile')}</button>
+              <Button variant="line" className="w-fit" disabled={busy} onClick={() => ask('file')}>{t('session.revertWholeFile')}</Button>
               <ul className="flex flex-col gap-[6px]">
                 {preview.hunks.map((hunk, index) => (
                   <li key={index} className="flex flex-wrap items-center gap-[8px] rounded border border-border-subtle p-[8px]">
                     <span className="font-mono text-label text-text-secondary">{t('session.revertHunkLines', { before: hunk.beforeLines.length, after: hunk.afterLines.length })}</span>
                     <code className="min-w-0 flex-1 truncate font-mono text-label" dir="ltr">{(hunk.beforeLines[0] ?? hunk.afterLines[0] ?? '').replace(/[\r\n]+$/, '')}</code>
-                    <button type="button" disabled={busy} onClick={() => ask(index)} className="inline-flex min-h-[28px] items-center rounded border border-border-default px-2 text-body-sm hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus disabled:opacity-50">{t('session.revertHunk', { number: index + 1 })}</button>
+                    <Button variant="line" disabled={busy} onClick={() => ask(index)}>{t('session.revertHunk', { number: index + 1 })}</Button>
                   </li>
                 ))}
               </ul>

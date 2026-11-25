@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from '@/i18n';
 import { parseFieldError, type MessageType } from '@/shared';
-import { field, fieldError, fieldHint, fieldLabel, quietButton } from './styles';
+import { field, fieldError, fieldHint, fieldLabel } from './styles';
+import { Button } from '@/components/Button';
 
 /** The core gives the model 180 seconds for a draft; the answer gets a little longer to arrive. */
 export const DRAFT_TIMEOUT_MS = 190_000;
@@ -88,10 +89,10 @@ export function DraftBox<Draft>({ type, send, onDrafted, disabled = false }: Pro
           ? (
             <>
               <span role="status" data-draft-busy className="text-sm text-text-secondary">{t('draft.busy')}</span>
-              <button type="button" onClick={cancel} className={quietButton}>{t('draft.cancel')}</button>
+              <Button variant="line" onClick={cancel}>{t('draft.cancel')}</Button>
             </>
           )
-          : <button type="button" disabled={disabled || !text.trim()} onClick={() => { void draft(); }} className={quietButton}>{t('draft.button')}</button>}
+          : <Button variant="line" disabled={disabled || !text.trim()} onClick={() => { void draft(); }}>{t('draft.button')}</Button>}
       </div>
       {error && <p id={`${ids}-error`} role="status" data-draft-error className={fieldError}>{error}</p>}
       {note && <p role="status" data-draft-note className="m-0 text-sm text-state-success-fg">{note}</p>}

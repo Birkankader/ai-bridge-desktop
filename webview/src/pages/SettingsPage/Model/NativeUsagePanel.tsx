@@ -4,8 +4,7 @@ import { useBridge } from '@/hooks/useBridge';
 import { useTranslation } from '@/i18n';
 import { MessageType } from '@/shared';
 import { SettingSection } from '../common';
-
-const BUTTON = 'rounded border border-border-default bg-surface-raised px-2 py-1 text-caption text-text-primary hover:bg-surface-hover disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus';
+import { Button } from '@/components/Button';
 
 interface Totals {
   requests: number;
@@ -113,13 +112,13 @@ export function NativeUsagePanel() {
     <SettingSection title={t('usage.title')} description={t('usage.description')}>
       <div className="flex flex-wrap gap-2 py-2">
         {workingDir && (
-          <button type="button" className={BUTTON} disabled={busy || !isConnected} onClick={() => void read(workingDir)}>
+          <Button variant="line" size="sm" disabled={busy || !isConnected} onClick={() => void read(workingDir)}>
             {t('usage.readProject')}
-          </button>
+          </Button>
         )}
-        <button type="button" className={BUTTON} disabled={busy || !isConnected} onClick={() => void read(null)}>
+        <Button variant="line" size="sm" disabled={busy || !isConnected} onClick={() => void read(null)}>
           {t('usage.readAll')}
-        </button>
+        </Button>
       </div>
       {busy && <p role="status" className="py-1 text-caption text-text-secondary">{t('usage.reading')}</p>}
       {error && <p role="alert" className="py-1 text-caption text-state-error-fg">{error}</p>}

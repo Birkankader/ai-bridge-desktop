@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '@/i18n';
-import { MAX_KEY, button, field, quietButton } from './shared';
+import { MAX_KEY, field } from './shared';
+import { Button } from '@/components/Button';
 
 interface Props {
   busy: boolean;
@@ -56,12 +57,12 @@ export function AddEntryForm({ busy, onAdd, onClose }: Props) {
         />
       </label>
       <div className="flex justify-end gap-2">
-        <button type="button" disabled={busy} onClick={onClose} className={quietButton}>
+        <Button variant="quiet" disabled={busy} onClick={onClose}>
           {t('memory.cancel')}
-        </button>
-        <button type="submit" disabled={busy || !key.trim() || !text.trim()} className={button}>
+        </Button>
+        <Button variant="line" type="submit" disabled={busy || !key.trim() || !text.trim()}>
           {t('memory.save')}
-        </button>
+        </Button>
       </div>
     </form>
   );

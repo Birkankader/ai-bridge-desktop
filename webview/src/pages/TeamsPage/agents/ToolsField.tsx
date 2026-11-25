@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from '@/i18n';
 import type { NativeToolCatalogue } from '@/shared';
-import { field, fieldLabel, quietButton } from '../styles';
+import { field, fieldLabel } from '../styles';
 import { MAX_TOOLS, TOOL_NAME } from './agentRules';
+import { Button } from '@/components/Button';
 
 interface Props {
   /** null: every tool the task has; a list: only these. */
@@ -129,7 +130,7 @@ export function ToolsField({ value, onChange, catalogue, failed = false, disable
                     onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); add(); } }}
                     className={`${field} min-w-0 flex-1 basis-48 font-mono text-caption`}
                   />
-                  <button type="button" onClick={add} disabled={!adding.trim()} className={quietButton}>{t('agents.editor.toolsAddButton')}</button>
+                  <Button variant="line" onClick={add} disabled={!adding.trim()}>{t('agents.editor.toolsAddButton')}</Button>
                 </div>
                 {addError && <p role="status" className="m-0 text-xs text-state-error-fg">{addError}</p>}
               </div>

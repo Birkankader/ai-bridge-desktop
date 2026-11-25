@@ -6,6 +6,7 @@ import { tokenStyle, useRowTokens, type DiffToken } from './diffHighlight';
 import type { DiffCard, DiffRow } from './diffRows';
 import { noteKey, useLineComments, type LineNote, type LineNotes } from './lineNotes';
 import './reviewSheet.css';
+import { Button } from '@/components/Button';
 
 /** How the reviewer's answer for a card is read and changed. */
 export interface CardDecisions {
@@ -307,24 +308,20 @@ function HunkAnswer({ number, decision, disabled, onKeep, onUndo, onReset }: Ans
   if (decision === undefined) {
     return (
       <>
-        <button
-          type="button"
-          className="h-[26px] rounded-md border border-border-default bg-surface-raised px-2.5 text-body-sm font-semibold text-text-primary hover:bg-surface-hover disabled:opacity-50"
+        <Button variant="line" size="sm"
           disabled={disabled}
           aria-label={t('hunk.rejectAria', { number })}
           onClick={onUndo}
         >
           {t('hunk.reject')}
-        </button>
-        <button
-          type="button"
-          className="h-[26px] rounded-md border border-accent-primary bg-accent-primary px-2.5 text-body-sm font-semibold text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50"
+        </Button>
+        <Button variant="primary" size="sm"
           disabled={disabled}
           aria-label={t('hunk.acceptAria', { number })}
           onClick={onKeep}
         >
           {t('hunk.accept')}
-        </button>
+        </Button>
       </>
     );
   }
@@ -339,15 +336,13 @@ function HunkAnswer({ number, decision, disabled, onKeep, onUndo, onReset }: Ans
         {decision === 'keep' && <CheckIcon className="h-3.5 w-3.5" aria-hidden />}
         {decision === 'keep' ? t('hunk.accepted') : t('hunk.rejected')}
       </span>
-      <button
-        type="button"
-        className="h-[26px] rounded-md px-2.5 text-body-sm font-semibold text-text-secondary hover:bg-surface-hover disabled:opacity-50"
+      <Button variant="quiet" size="sm"
         disabled={disabled}
         aria-label={t('hunk.undoAria', { number })}
         onClick={onReset}
       >
         {t('hunk.undo')}
-      </button>
+      </Button>
     </>
   );
 }
@@ -435,14 +430,12 @@ function NoteComposer({ line, removed, initial, notes }: { line: number; removed
         >
           {t('note.cancel')}
         </button>
-        <button
-          type="button"
-          className="min-h-[32px] rounded-md bg-accent-primary px-3 py-1 text-body-sm font-semibold text-accent-primary-fg hover:bg-accent-primary-hover disabled:opacity-50"
+        <Button variant="primary" size="lg"
           disabled={toComposer && !text.trim()}
           onClick={() => notes.saveNote(text)}
         >
           {toComposer ? t('comment.save') : initial ? t('note.update') : t('note.save')}
-        </button>
+        </Button>
       </div>
     </div>
   );

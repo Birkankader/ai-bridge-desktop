@@ -4,6 +4,7 @@ import { MessageType } from '@/shared';
 import { useTranslation } from '@/i18n';
 import { SettingSection } from '../common';
 import { checked } from '@/utils/checked';
+import { Button } from '@/components/Button';
 
 /** The kinds of tool the built-in agent can be told to ask about differently, in the order shown. */
 const GROUPS = ['edits', 'commands', 'git', 'webFetch', 'webSearch', 'mcp'] as const;
@@ -150,15 +151,13 @@ export function ToolApprovalsPanel() {
                     {dateOf(grant.createdAt, i18n.language) && ` · ${t('toolApprovals.saved.created')}: ${dateOf(grant.createdAt, i18n.language)}`}
                   </p>
                 </div>
-                <button
-                  type="button"
+                <Button variant="line"
                   disabled={busy === grant.id}
                   aria-label={`${t('toolApprovals.saved.delete')}: ${grant.label}`}
                   onClick={() => { void remove(grant.id); }}
-                  className="rounded-md border border-border-default px-3 py-1.5 text-sm text-text-primary hover:bg-surface-overlay disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
                 >
                   {t('toolApprovals.saved.delete')}
-                </button>
+                </Button>
               </li>
             ))}
           </ul>}

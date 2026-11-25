@@ -7,7 +7,7 @@ import { useTranslation } from '@/i18n';
 import { Route } from '@/router/routes';
 import { openSettingsAt } from '@/utils/openSettingsAt';
 import type { NativeAgent, NativeTeamTemplate } from '@/shared';
-import { primaryButton, quietButton } from './styles';
+import { Button } from '@/components/Button';
 
 interface Props {
   template: NativeTeamTemplate;
@@ -88,18 +88,16 @@ export function TeamCard({ template, enabled, agents, busy, onEdit, onDuplicate,
       </p>
       <div className="flex flex-wrap items-center gap-2 pt-1">
         {onStart && (
-          <button
-            type="button"
+          <Button variant="primary"
             disabled={busy || startBlock !== null}
             title={reason}
             aria-describedby={startBlock ? reasonId : undefined}
             onClick={() => onStart(template)}
-            className={primaryButton}
           >
             {t('card.start')}
-          </button>
+          </Button>
         )}
-        <button type="button" disabled={busy} onClick={onEdit} className={quietButton}>{t('card.edit')}</button>
+        <Button variant="line" disabled={busy} onClick={onEdit}>{t('card.edit')}</Button>
       </div>
       {onStart && startBlock && (
         <p id={reasonId} data-start-reason className="m-0 text-xs text-text-secondary">

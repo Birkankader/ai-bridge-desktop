@@ -4,6 +4,7 @@ import { useBridgeContext } from '@/contexts/BridgeContext';
 import { useTranslation } from '@/i18n';
 import { MessageType } from '@/shared';
 import { SettingRow } from '../common';
+import { Button } from '@/components/Button';
 
 type Browser = 'chrome' | 'edge';
 type Setup = { folder: string | null; browsers: Browser[] };
@@ -60,9 +61,8 @@ export function BrowserBridgeSetupRow() {
     {error && <span role="alert" className="mt-1 block text-status-error">{error}</span>}
   </>}>
     <div className="flex gap-2">
-      {setup?.browsers.map(browser => <button key={browser} type="button" disabled={busy}
-        className="rounded-md border border-border-default px-3 py-2 text-sm hover:bg-surface-overlay disabled:opacity-50"
-        onClick={() => void open(browser)}>{t(`browserBridge.${browser}`)}</button>)}
+      {setup?.browsers.map(browser => <Button variant="line" size="lg" key={browser} disabled={busy}
+        onClick={() => void open(browser)}>{t(`browserBridge.${browser}`)}</Button>)}
     </div>
   </SettingRow>;
 }

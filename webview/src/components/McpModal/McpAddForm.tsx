@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowPathIcon, ArrowLeftIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import { parseMcpJson, ParsedMcpServer } from '@/utils/parseMcpJson';
+import { Button } from '@/components/Button';
 
 interface Props {
   /** Pre-fill the Name field (used when arriving from the marketplace or editing). */
@@ -123,23 +124,15 @@ export function McpAddForm(props: Props) {
       {/* Footer — while saving, hide Cancel and make the spinner button full-width */}
       <div className="px-4 pb-4 pt-2 flex gap-2">
         {!busy && (
-          <button
-            type="button"
-            onClick={onCancel}
-            className="flex-1 text-md py-2 rounded bg-surface-hover text-text-secondary hover:bg-surface-raised transition-colors"
-          >
+          <Button variant="quiet" size="lg" onClick={onCancel} className="flex-1">
             {t('mcpModal.form.cancel')}
-          </button>
+          </Button>
         )}
-        <button
-          type="submit"
-          disabled={busy}
-          className={`text-md py-2 rounded bg-accent-primary text-accent-primary-fg hover:opacity-90 transition-opacity disabled:opacity-50 flex items-center justify-center ${busy ? 'w-full' : 'flex-1'}`}
-        >
+        <Button variant="primary" size="lg" type="submit" disabled={busy} className={busy ? 'w-full' : 'flex-1'}>
           {busy ? (
             <ArrowPathIcon className="w-5 h-5 animate-spin" aria-label={isEdit ? t('mcpModal.form.saving') : t('mcpModal.form.adding')} />
           ) : isEdit ? t('mcpModal.form.save') : t('mcpModal.form.addButton')}
-        </button>
+        </Button>
       </div>
     </form>
   );

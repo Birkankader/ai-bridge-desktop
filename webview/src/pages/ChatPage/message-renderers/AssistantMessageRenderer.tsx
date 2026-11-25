@@ -17,6 +17,7 @@ import { useInStepGroup } from './ToolRenderers/common/stepContext';
 import { isStepTool } from './stepSummary';
 import { NativeToolCard } from './NativeToolCard';
 import { SWITCH_MODEL_EVENT } from '@/pages/ChatPage/ModelSwitchOverlay';
+import { Button } from '@/components/Button';
 
 /** Claude's prose: the reading face, at the brief's 15px. */
 const PROSE_CLASS = 'streaming-message--prose text-text-primary text-heading';
@@ -48,13 +49,11 @@ export const AssistantMessageRenderer: React.FC<AssistantMessageRendererProps> =
     return (
       <div className="my-3 flex flex-wrap items-start gap-x-3 gap-y-2 rounded-lg border border-border-default/50 bg-surface-hover px-4 py-3 text-label text-text-secondary">
         <p className="min-w-0 flex-1 basis-64 whitespace-pre-wrap break-words">{typeof content === 'string' ? content : ''}</p>
-        <button
-          type="button"
+        <Button variant="line" size="sm" className="shrink-0"
           onClick={() => window.dispatchEvent(new CustomEvent(SWITCH_MODEL_EVENT))}
-          className="shrink-0 rounded border border-border-default px-2 py-1 text-2xs text-text-primary hover:bg-surface-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
         >
           {t('native.switchModelAction')}
-        </button>
+        </Button>
       </div>
     );
   }

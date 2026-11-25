@@ -6,7 +6,7 @@ import { isEngineEventEnvelope, MessageType, type NativeCompactionOperation, typ
 import { ConversationDialog } from './ConversationDialog';
 import { readableSize } from '@/utils/displayPath';
 import { checked } from '@/utils/checked';
-const buttonClass = 'rounded-md border border-border-default px-3 py-2 text-sm disabled:opacity-50';
+import { Button } from '@/components/Button';
 const active = (operation: NativeCompactionOperation | null) => operation?.status === 'queued' || operation?.status === 'running';
 
 export function NativeCompactionDialog({ onClose }: { onClose: () => void }) {
@@ -162,7 +162,7 @@ function CompactionContent({ sessionId, workingDir }: { sessionId: string; worki
       <p className="text-sm font-medium">{t(`compaction.status.${operation.status}`)}</p>
       {active(operation) ? <>
         <p className="text-xs text-text-secondary">{t('compaction.closeHint')}</p>
-        <button type="button" className={buttonClass} disabled={!!busy} onClick={() => void cancel()}>{t(busy === 'cancel' ? 'compaction.cancelling' : 'compaction.cancel')}</button>
+        <Button variant="line" size="lg" disabled={!!busy} onClick={() => void cancel()}>{t(busy === 'cancel' ? 'compaction.cancelling' : 'compaction.cancel')}</Button>
       </> : <>
         {operation.status !== 'completed' && <p className="text-xs text-text-secondary">{t('compaction.priorContextKept')}</p>}
         {operation.error && <p className="text-sm text-state-error-fg">{operation.error}</p>}
@@ -178,16 +178,16 @@ function CompactionContent({ sessionId, workingDir }: { sessionId: string; worki
       {page && !page.canCompact && <p role="status" className="text-sm text-text-secondary">{page.reason || t('compaction.insufficientHistory')}</p>}
       <div className="flex flex-wrap gap-2">
         {page?.canCompact && !page.accounting.toolsetStale && (
-          <button type="button" className={buttonClass} disabled={!!busy} onClick={() => void showPreview()}>{t('compaction.preview')}</button>
+          <Button variant="line" size="lg" disabled={!!busy} onClick={() => void showPreview()}>{t('compaction.preview')}</Button>
         )}
-        <button type="button" className={buttonClass} disabled={!!busy} onClick={() => { setPreview(null); setError(''); setBusy('load'); void load(); }}>{t('compaction.refresh')}</button>
+        <Button variant="line" size="lg" disabled={!!busy} onClick={() => { setPreview(null); setError(''); setBusy('load'); void load(); }}>{t('compaction.refresh')}</Button>
       </div>
     </>}
     {preview && <section aria-label={t('compaction.preview')} className="space-y-3 rounded-lg border border-border-subtle p-3">
       <p className="text-sm">{t('compaction.turnCounts', { compacted: preview.compactedTurnCount, retained: preview.retainedTurnCount })}</p>
       {!preview.canCompact && <p className="text-sm">{preview.reason || t('compaction.insufficientHistory')}</p>}
       <p className="text-xs text-text-secondary">{t('compaction.oneRequest')}</p>
-      <button type="button" className={`${buttonClass} bg-accent-primary text-text-inverse`} disabled={!!busy || !preview.canCompact || !preview.previewId || active(operation) || preview.accounting.toolsetStale} onClick={() => void start()}>{t('compaction.start')}</button>
+      <Button variant="primary" disabled={!!busy || !preview.canCompact || !preview.previewId || active(operation) || preview.accounting.toolsetStale} onClick={() => void start()}>{t('compaction.start')}</Button>
     </section>}
   </div>;
 }

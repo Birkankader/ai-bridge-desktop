@@ -5,6 +5,7 @@ import { useTranslation } from '@/i18n';
 import { MessageType, type NativeMcpPrompt, type NativeMcpPromptResult, type NativeMcpPromptsResult } from '@/shared';
 import { Tooltip } from '@/components/Tooltip';
 import { insertIntoComposer } from './composerEvents';
+import { Button } from '@/components/Button';
 
 /**
  * User-invoked MCP prompts. The catalogue is retained discovery data; the prompt
@@ -158,17 +159,15 @@ export function PromptMenu() {
                 </label>
               ))}
               <div className="flex justify-end gap-2">
-                <button type="button" className="rounded border border-border-default px-2 py-1 text-xs" onClick={() => setSelected(null)}>
+                <Button variant="line" size="sm" onClick={() => setSelected(null)}>
                   {t('mcpPrompts.cancel')}
-                </button>
-                <button
-                  type="button"
-                  className="rounded bg-accent-primary px-2 py-1 text-xs text-text-inverse disabled:opacity-50"
+                </Button>
+                <Button variant="primary" size="sm"
                   disabled={busy === 'insert'}
                   onClick={() => void insert()}
                 >
                   {busy === 'insert' ? t('mcpPrompts.inserting') : t('mcpPrompts.insert')}
-                </button>
+                </Button>
               </div>
             </div>
           )}

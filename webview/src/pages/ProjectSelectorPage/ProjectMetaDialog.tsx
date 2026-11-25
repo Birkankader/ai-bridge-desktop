@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Dialog } from '@/components/Dialog';
 import { useTranslation } from '@/i18n';
+import { Button } from '@/components/Button';
 
 interface Props {
   /** The project's real, unedited folder name — shown as context and as the
@@ -79,13 +80,11 @@ export function ProjectMetaDialog(props: Props) {
           </label>
 
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              className="rounded-lg px-4 py-2 text-sm font-medium text-text-secondary transition-colors hover:bg-surface-tooltip hover:text-text-primary"
+            <Button variant="quiet" size="lg"
               onClick={onCancel}
             >
               {t('editDialog.cancel')}
-            </button>
+            </Button>
             <button
               type="button"
               className="rounded-lg bg-accent-primary-hover px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-accent-primary"

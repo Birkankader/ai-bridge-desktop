@@ -8,7 +8,7 @@ import { TeamEditor } from './TeamEditor';
 import { TeamsList } from './TeamsList';
 import { freeName } from './teamNames';
 import { useTeamTemplates } from './useTeamTemplates';
-import { quietButton } from './styles';
+import { Button } from '@/components/Button';
 
 /**
  * The Teams tab: the list of teams (with New team) and, at `teams/<id>`, one team's editor. Both
@@ -63,7 +63,7 @@ export function TeamsTab() {
     body = (
       <div className="space-y-3">
         <p role="status" className="m-0 text-sm text-text-secondary">{t('editor.missing')}</p>
-        <button type="button" onClick={toList} className={quietButton}>{t('editor.back')}</button>
+        <Button variant="line" onClick={toList}>{t('editor.back')}</Button>
       </div>
     );
   } else if (current) {

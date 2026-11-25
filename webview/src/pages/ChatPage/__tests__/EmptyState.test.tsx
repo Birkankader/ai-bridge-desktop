@@ -74,7 +74,7 @@ describe('the welcome screen', () => {
     const setup = screen.getByRole('button', { name: 'Set up the built-in agent' });
     // The one action this screen asks for is the accent button, not a quiet chip.
     expect(setup.className).toContain('bg-accent-primary');
-    expect(setup.className).toContain('px-5');
+    expect(setup).toHaveAttribute('data-size', 'lg');
     provider.value = { hasApiKey: true, endpoint: 'http://x', model: 'm' };
   });
 
