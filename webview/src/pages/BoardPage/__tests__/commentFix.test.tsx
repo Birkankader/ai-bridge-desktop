@@ -127,11 +127,11 @@ describe('what the fix in a chat offers and writes', () => {
 });
 
 describe('fixing from the pull request page', () => {
-  function answers(switched: () => unknown, buildsPage: unknown = null) {
+  function answers(switched: () => unknown, buildsPage: unknown = null, page: Record<string, unknown> = {}) {
     send.mockImplementation(async (type: string, payload: { workingDir?: string }) => {
       switch (type) {
         case MessageType.GET_BITBUCKET_PULL_REQUEST:
-          return { pullRequest, diff, activities: { values: activities }, builds: buildsPage, review: { key: 'PAY/odeme/42', state: 'done', review } };
+          return { pullRequest, diff, activities: { values: activities }, builds: buildsPage, review: { key: 'PAY/odeme/42', state: 'done', review }, ...page };
         case MessageType.GET_BITBUCKET_REVIEWS: return { reviews: {} };
         case MessageType.GET_BITBUCKET_REPOSITORY:
           return { repository: payload.workingDir === 'C:/src/odeme' ? { projectKey: 'PAY', slug: 'odeme' } : { projectKey: 'WEB', slug: 'web' } };
@@ -163,7 +163,7 @@ describe('fixing from the pull request page', () => {
   it('puts the clone on the branch and opens a new chat there with the chosen comments', async () => {
     answers(() => ({ status: 'ok', branch: 'feature/şube', switched: 'switched', updated: false, ahead: 0, behind: 0 }));
     open();
-    fireEvent.click(await screen.findByRole('button', { name: 'Fix in a chat' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Fix in a chat (4)' }));
     const dialog = await screen.findByRole('dialog', { name: 'Fix comments in a chat' });
     // Only the clone of this repository is offered.
     await waitFor(() => expect(within(dialog).getByRole('combobox', { name: 'Clone of the repository' }).textContent).toContain('C:/src/odeme'));
@@ -208,7 +208,7 @@ describe('fixing from the pull request page', () => {
   it('stays open with git\'s words when the switch is refused, and can start without moving the folder', async () => {
     answers(() => { throw new Error('error: Your local changes would be overwritten by checkout'); });
     open();
-    fireEvent.click(await screen.findByRole('button', { name: 'Fix in a chat' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Fix in a chat (4)' }));
     const dialog = await screen.findByRole('dialog', { name: 'Fix comments in a chat' });
     await waitFor(() => expect(within(dialog).getByRole('combobox', { name: 'Clone of the repository' }).textContent).toContain('C:/src/odeme'));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Start chat (4)' }));
@@ -220,5 +220,53 @@ describe('fixing from the pull request page', () => {
     await waitFor(() => expect(screen.getByTestId('where').textContent).toContain('/sessions/new'));
     expect(send.mock.calls.filter(each => each[0] === MessageType.SWITCH_TO_BITBUCKET_PULL_REQUEST_BRANCH)).toHaveLength(1);
     expect(takePendingFirstMessage('C:/src/odeme')!.text).toContain('check that this folder is on it');
+  }, 10_000);
+
+  it('offers the fix where the feedback is: in the review\'s detail, beside the tabs with its count, and beside Post chosen', async () => {
+    answers(() => ({ status: 'ok' }));
+    open();
+    const panel = await screen.findByRole('region', { name: 'Merge readiness' });
+    // The review asks for changes, so its gate is open on arrival and offers the fix.
+    const agent = within(panel).getByRole('region', { name: 'Agent review: details' });
+    fireEvent.click(within(agent).getByRole('button', { name: 'Fix in a chat' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Fix comments in a chat' });
+    expect(within(dialog).getByText('4 of 7 chosen')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Fix comments in a chat' })).toBeNull());
+    // The row of tabs says how many the dialog ticks at first.
+    const tabsRow = screen.getByRole('button', { name: 'Fix in a chat (4)' });
+    expect(tabsRow).toBeEnabled();
+    expect(tabsRow.getAttribute('title')).toBe("A new chat fixes the comments, review drafts and failed builds you pick, on this pull request's branch");
+
+    // On the Review drafts tab the drafts carry their own way out, and the panel repeats neither it nor the way there.
+    fireEvent.click(screen.getByRole('tab', { name: /^Review drafts/ }));
+    const footer = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[data-fix-drafts]');
+      expect(found).toBeTruthy();
+      return found!;
+    });
+    const detail = within(panel).getByRole('region', { name: 'Agent review: details' });
+    expect(within(detail).queryByRole('button', { name: 'Fix in a chat' })).toBeNull();
+    expect(within(detail).queryByRole('button', { name: 'Open the review drafts' })).toBeNull();
+    fireEvent.click(footer);
+    expect(await screen.findByRole('dialog', { name: 'Fix comments in a chat' })).toBeTruthy();
+  }, 10_000);
+
+  it('keeps the button beside the tabs off when there is nothing to fix', async () => {
+    answers(() => ({ status: 'ok' }), null, { activities: { values: [] }, review: { key: 'PAY/odeme/42', state: 'none', review: null } });
+    open();
+    const button = await screen.findByRole('button', { name: 'Fix in a chat' });
+    expect(button).toBeDisabled();
+    expect(button.getAttribute('title')).toBe('This pull request has no comments or review drafts to fix.');
+    expect(document.querySelector('[data-fix-review]')).toBeNull();
+  }, 10_000);
+
+  it('offers no fix on a pull request that is no longer open', async () => {
+    answers(() => ({ status: 'ok' }), null, { pullRequest: { ...pullRequest, state: 'MERGED' } });
+    open();
+    expect(await screen.findByRole('region', { name: 'Merge readiness' })).toBeTruthy();
+    // The review still asks for changes, and its detail opens, but there is nothing left to fix.
+    fireEvent.click(screen.getByRole('button', { name: /^Agent review/ }));
+    expect(screen.queryByRole('button', { name: /^Fix in a chat/ })).toBeNull();
   }, 10_000);
 });

@@ -204,9 +204,12 @@ function ReviewersDetail({ reviewers }: { reviewers: BitbucketParticipant[] }) {
   );
 }
 
-/** What the app's own review found, short: the full review is on the Review drafts tab. */
-function AgentDetail({ pullRequest, view, language, showSummary, onOpenReview }: {
-  pullRequest: BitbucketPullRequest; view: BitbucketReviewView | null; language: string; showSummary: boolean; onOpenReview?: () => void;
+/**
+ * What the app's own review found, short: the full review is on the Review drafts tab. A review of
+ * the latest commit that asks for changes offers to fix them in a chat, beside the way to its drafts.
+ */
+function AgentDetail({ pullRequest, view, language, showSummary, onOpenReview, onFix }: {
+  pullRequest: BitbucketPullRequest; view: BitbucketReviewView | null; language: string; showSummary: boolean; onOpenReview?: () => void; onFix?: () => void;
 }) {
   const { t } = useTranslation('board');
   const reviewedWords = useReviewedWords();
@@ -216,6 +219,7 @@ function AgentDetail({ pullRequest, view, language, showSummary, onOpenReview }:
   const counts = review?.counts;
   const summary = (review?.summary ?? '').split('\n').map(line => line.trim()).filter(Boolean).slice(0, SUMMARY_LINES).join('\n');
   const reviewed = reviewedWords(review?.reviewedAt, review?.durationMs, language);
+  const fixable = Boolean(onFix && review && review.verdict && review.verdict !== 'ready' && reviewIsCurrent(pullRequest, view));
   return (
     <>
       {state === 'failed' && (
@@ -250,8 +254,18 @@ function AgentDetail({ pullRequest, view, language, showSummary, onOpenReview }:
           </p>
         </>
       )}
-      {onOpenReview && (
-        <button type="button" className={ACTION} onClick={onOpenReview}>{t('gateDetail.agent.open')}</button>
+      {(fixable || onOpenReview) && (
+        <div className="flex flex-wrap gap-2">
+          {fixable && (
+            <button type="button" className={ACTION} onClick={onFix} data-fix-review="">
+              <WrenchScrewdriverIcon width={12} height={12} aria-hidden="true" />
+              {t('gateDetail.agent.fix')}
+            </button>
+          )}
+          {onOpenReview && (
+            <button type="button" className={ACTION} onClick={onOpenReview}>{t('gateDetail.agent.open')}</button>
+          )}
+        </div>
       )}
     </>
   );
@@ -268,7 +282,7 @@ function AgentDetail({ pullRequest, view, language, showSummary, onOpenReview }:
  * the review found) appears under the crossing, one at a time. The first gate that blocks or
  * cautions is open when the panel arrives.
  */
-export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsError, review, language, usual, showSummary = true, onOpenReview, onFixBuilds }: {
+export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsError, review, language, usual, showSummary = true, onOpenReview, onFixBuilds, onFixReview }: {
   pullRequest: BitbucketPullRequest;
   merge?: BitbucketMergeCheck | null;
   mergeError?: string | null;
@@ -285,6 +299,8 @@ export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsE
   onOpenReview?: () => void;
   /** Opens a new chat that fixes the failed builds. */
   onFixBuilds?: () => void;
+  /** Opens a new chat that fixes the comments and drafts, offered while the review asks for changes. */
+  onFixReview?: () => void;
 }) {
   const { t } = useTranslation('board');
   const readiness = readinessOf({ pullRequest, merge, builds, review });
@@ -320,7 +336,7 @@ export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsE
   if (openGate?.id === 'checks') detail = <ChecksDetail gate={openGate} merge={merge} mergeError={merge ? null : mergeError} url={url} />;
   if (openGate?.id === 'builds') detail = <BuildsDetail gate={openGate} builds={builds} buildsError={builds ? null : buildsError} onFix={onFixBuilds} />;
   if (openGate?.id === 'reviewers') detail = <ReviewersDetail reviewers={pullRequest.reviewers ?? []} />;
-  if (openGate?.id === 'agent') detail = <AgentDetail pullRequest={pullRequest} view={review} language={language} showSummary={showSummary} onOpenReview={onOpenReview} />;
+  if (openGate?.id === 'agent') detail = <AgentDetail pullRequest={pullRequest} view={review} language={language} showSummary={showSummary} onOpenReview={onOpenReview} onFix={onFixReview} />;
 
   return (
     <section

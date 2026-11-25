@@ -219,7 +219,8 @@
   },
   "fix": {
     "open": "Chat'te düzelt",
-    "openHint": "Yorumları seç, bu pull request'in dalında yeni bir AI Bridge chat'inde düzelttir",
+    "openCount": "Chat'te düzelt ({{count}})",
+    "openHint": "Seçtiğin yorumları, inceleme taslaklarını ve başarısız build'leri bu pull request'in dalında yeni bir chat düzeltir",
     "title": "Yorumları chat'te düzelt",
     "hint": "Düzeltilecek yorumları işaretle. Deponun bir klonunda yeni bir chat açılır ve bu yorumlarla hemen başlar. Sen istemedikçe commit etmez, push etmez, Bitbucket'a bir şey yazmaz.",
     "folder": "Deponun klonu",
@@ -313,7 +314,7 @@
     "commentBox": "Yorum",
     "generalPlaceholder": "Pull request'e yorum yaz",
     "post": "Gönder",
-    "hint": "İnceleme Bitbucket'a hiçbir şey yazmaz. Yorumlar burada taslaktır: düzenle, istediklerini işaretle ve onları gönder.",
+    "hint": "İnceleme Bitbucket'a hiçbir şey yazmaz. Yorumlar burada taslaktır: düzenle, istediklerini işaretle ve onları gönder ya da bir chat'e düzelttir.",
     "folder": "İnceleme yeri",
     "diffOnly": "Yalnızca diff (klasör yok)",
     "chooseFolder": "Klasör seç...",
@@ -597,7 +598,8 @@
       "runningAgain": "Yeni bir inceleme sürüyor. Burada görünenler bir öncekine ait.",
       "queued": "İnceleme sırasını bekliyor ve kendiliğinden başlar.",
       "queuedAgain": "Yeni bir inceleme sırasını bekliyor. Burada görünenler bir öncekine ait.",
-      "open": "İnceleme taslaklarını aç"
+      "open": "İnceleme taslaklarını aç",
+      "fix": "Chat'te düzelt"
     },
     "builds": {
       "passed": "Dalın son commit'i için bildirilen bütün build'ler geçti.",

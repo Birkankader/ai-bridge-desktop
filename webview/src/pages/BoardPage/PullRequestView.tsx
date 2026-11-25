@@ -13,7 +13,7 @@ import { useTranslation } from '@/i18n';
 import { MessageType, type BitbucketActivity, type BitbucketAnchor, type BitbucketComment, type BitbucketParticipant, type BitbucketRepositoryAnswer, type BitbucketReviewView } from '@/shared';
 import { useCloneOptions } from './cloneOptions';
 import { exportEntries } from './commentExport';
-import { buildEntries } from './commentFix';
+import { buildEntries, fixDefaults } from './commentFix';
 import { DiffView, anchorLabel } from './DiffView';
 import { ExportCommentsDialog } from './ExportCommentsDialog';
 import { FixCommentsDialog } from './FixCommentsDialog';
@@ -188,6 +188,8 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
   );
   // The fix in a chat also offers each failed build of the branch's latest commit, first.
   const fixEntries = useMemo(() => [...buildEntries(data?.builds?.values), ...entries], [data, entries]);
+  // What the fix dialog ticks at first, so the button and its Start chat say the same number.
+  const fixCount = useMemo(() => fixDefaults(fixEntries).size, [fixEntries]);
 
   const act = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -316,19 +318,6 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
               {merging ? t('merge.merging') : t('merge.merge')}
             </Button>
           )}
-          {/* The chosen comments go to a new chat in a clone, on the pull request's branch. */}
-          {open && (
-            <button
-              type="button"
-              onClick={() => setFixing('all')}
-              disabled={fixEntries.length === 0}
-              title={fixEntries.length === 0 ? t('fix.none') : t('fix.openHint')}
-              className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
-            >
-              <WrenchScrewdriverIcon width={14} height={14} aria-hidden="true" />
-              {t('fix.open')}
-            </button>
-          )}
           {/* The save dialog opens on the computer, so a paired device is not offered the export. */}
           {data && !isRemotePage() && (
             <button
@@ -365,14 +354,32 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
                 language={i18n.language}
                 usual={usual}
                 showSummary={tab !== 'review'}
-                onOpenReview={() => setTab('review')}
+                // On the Review drafts tab the drafts and their own fix button are already on the screen.
+                onOpenReview={tab !== 'review' ? () => setTab('review') : undefined}
                 onFixBuilds={open ? () => setFixing('builds') : undefined}
+                onFixReview={open && tab !== 'review' && fixEntries.length > 0 ? () => setFixing('all') : undefined}
               />
             </div>
           )}
           <div className="board-pr-tabs flex flex-wrap items-center gap-2 px-5 py-2">
             <Tabs look="segmented" size="sm" label={t('review.tabs')} value={tab} onSelect={setTab} items={tabs} />
             <span className="flex-1" />
+            {/* The chosen comments, drafts and failed builds go to a new chat in a clone, on the
+                pull request's branch: beside the tabs that hold them, in the row that stays in view. */}
+            {open && (
+              <Button
+                size="sm"
+                onClick={() => setFixing('all')}
+                disabled={fixEntries.length === 0}
+                title={fixEntries.length === 0 ? t('fix.none') : t('fix.openHint')}
+                data-fix-open=""
+              >
+                <WrenchScrewdriverIcon width={14} height={14} aria-hidden="true" />
+                {fixCount > 0 ? t('fix.openCount', { count: fixCount }) : t('fix.open')}
+              </Button>
+            )}
+            {/* Fixing is the author's way, the verdicts the reviewer's: a line keeps them apart. */}
+            {open && <span aria-hidden="true" className="mx-1 h-4 w-px bg-border-default" />}
             <button type="button" className={QUIET} data-verdict="APPROVED" disabled={busy || !data} onClick={() => void act(() => actions.setStatus(pullRequest, 'APPROVED'))}>
               <CheckIcon width={14} height={14} aria-hidden="true" />{t('review.approve')}
             </button>
@@ -458,7 +465,14 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
                       {review.drafts.map(draft => <DraftRow key={draft.id} draft={draft} pullRequest={pullRequest} onDiscard={discard} />)}
                     </ul>
                     {review.drafts.some(draft => !draft.posted) && (
-                      <div className="flex justify-end">
+                      <div className="flex flex-wrap justify-end gap-2">
+                        {/* The other way out for a draft: a chat changes the code instead. */}
+                        {open && (
+                          <Button onClick={() => setFixing('all')} title={t('fix.openHint')} data-fix-drafts="">
+                            <WrenchScrewdriverIcon width={14} height={14} aria-hidden="true" />
+                            {t('fix.open')}
+                          </Button>
+                        )}
                         <Button variant="primary" onClick={() => void postChosen()} disabled={posting || chosen.length === 0}>
                           {posting ? t('review.posting') : t('review.postChosen', { chosen: chosen.length })}
                         </Button>

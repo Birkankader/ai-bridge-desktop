@@ -219,7 +219,8 @@
   },
   "fix": {
     "open": "Fix in a chat",
-    "openHint": "Choose comments and fix them in a new AI Bridge chat on this pull request's branch",
+    "openCount": "Fix in a chat ({{count}})",
+    "openHint": "A new chat fixes the comments, review drafts and failed builds you pick, on this pull request's branch",
     "title": "Fix comments in a chat",
     "hint": "Tick the comments to fix. A new chat opens in a clone of the repository and starts at once with them. It commits, pushes and writes on Bitbucket nothing unless you ask.",
     "folder": "Clone of the repository",
@@ -313,7 +314,7 @@
     "commentBox": "Comment",
     "generalPlaceholder": "Comment on the pull request",
     "post": "Post",
-    "hint": "A review writes nothing to Bitbucket. Its comments are drafts here: edit them, tick the ones you want, and post those.",
+    "hint": "A review writes nothing to Bitbucket. Its comments are drafts here: edit them, tick the ones you want, and post those, or have a chat fix them.",
     "folder": "Review in",
     "diffOnly": "The diff only (no folder)",
     "chooseFolder": "Choose a folder...",
@@ -597,7 +598,8 @@
       "runningAgain": "A new review is running. What is shown here is from the one before.",
       "queued": "The review waits for its turn and starts by itself.",
       "queuedAgain": "A new review waits for its turn. What is shown here is from the one before.",
-      "open": "Open the review drafts"
+      "open": "Open the review drafts",
+      "fix": "Fix in a chat"
     },
     "builds": {
       "passed": "Every build reported for the branch's latest commit passed.",
