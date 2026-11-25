@@ -1,5 +1,6 @@
 //! AI Bridge's in-process model/tool loop. External agent adapters remain independent.
 mod apply;
+mod chat_search;
 pub mod checkpoints;
 pub mod commands;
 pub mod compaction;
@@ -2784,6 +2785,8 @@ impl NativeRuntime {
                 clients.snapshot.definitions.extend(crate::atlassian::agent_tools::definitions(atlassian));
             }
             clients.snapshot.definitions.extend(delegation::definitions_with_agents(&agents));
+            // The project's earlier chats, for a root run only: a child's task comes from its parent.
+            clients.snapshot.definitions.push(chat_search::definition());
             if clients.snapshot.definitions.len()>mcp::MAX_TOOLS || json!(clients.snapshot.definitions).to_string().len()>mcp::MAX_CATALOGUE {return Err("Native toolset exceeds catalogue bounds".into());}
             clients.snapshot.seal();
         }
@@ -3957,6 +3960,47 @@ impl NativeRuntime {
                         Ok(value) => (value, false),
                         Err(error) => (json!({"error":error}), true),
                     };
+                    emit(
+                        json!({"type":"tool_result","toolCallId":id,"name":name,"content":content.clone(),"isError":is_error}),
+                        None,
+                    )?;
+                    self.hook_post_tool(&hook_context, name, &args, id, &content)
+                        .await;
+                    cancelled(run)?;
+                    continue;
+                }
+                // The project's earlier chats: read only, so plan mode has it too. Its result is not
+                // the project's own text, so memory counts it as outside content.
+                if name == chat_search::NAME && run.child.is_none() {
+                    let verdict = self
+                        .hook_pre_tool(&hook_context, name, &args, id)
+                        .await;
+                    cancelled(run)?;
+                    if let Some(reason) = hooks::apply::refusal(verdict, false) {
+                        emit(
+                            json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":reason},"isError":true,"outcome":"not_started"}),
+                            None,
+                        )?;
+                        continue;
+                    }
+                    emit(
+                        json!({"type":"tool_call","toolCallId":id,"name":name,"arguments":args}),
+                        None,
+                    )?;
+                    let (content, is_error) = match chat_search::run(
+                        &self.store,
+                        &self.data_dir,
+                        code_search.as_ref().map(|search| &*search.embedder),
+                        &turn.working_dir,
+                        &turn.session_id,
+                        &args,
+                    )
+                    .await
+                    {
+                        Ok(value) => (value, false),
+                        Err(error) => (json!({"error":error}), true),
+                    };
+                    cancelled(run)?;
                     emit(
                         json!({"type":"tool_result","toolCallId":id,"name":name,"content":content.clone(),"isError":is_error}),
                         None,

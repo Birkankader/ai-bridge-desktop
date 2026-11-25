@@ -3,14 +3,16 @@
 //! - `vectors.bin`: one record a piece, added at the end as pieces are embedded. A piece is known by
 //!   the hash of its text, so the same text in another clone or work tree of the project needs no
 //!   new vector, and a changed file costs only its changed pieces.
+//! - `terms.bin`: the words of each piece for the ranking by words, as 32-bit hashes with how often
+//!   the piece holds each, one record a piece by the same hash, added at the end the same way.
 //! - `files-<digest of the folder's path>.json`: which pieces each file of one folder has, with the
 //!   file's length and modification time, so a later pass reads only the files that changed.
 //! - `index.json`: the embedding source the vectors were made with, and the folder's name for the
 //!   list in Settings.
 //! - `write.lock`: held by the one process that adds to the index.
 //!
-//! None of these holds source text: a vector, a hash, a path, line numbers and the names of
-//! definitions. Everything here can be made again from the project, so a file that cannot be read
+//! None of these holds source text: a vector, a hash (of a piece or of a word), a path, line numbers
+//! and the names of definitions. Everything here can be made again from the project, so a file that cannot be read
 //! is the same as a file that is not there.
 use super::embed::Packed;
 use crate::settings::atomic_json::atomic_write_bytes;
@@ -23,11 +25,42 @@ use std::sync::Arc;
 
 pub(crate) const FOLDER: &str = "code-index";
 const VECTORS: &str = "vectors.bin";
+const TERMS: &str = "terms.bin";
 const META: &str = "index.json";
 pub(super) const LOCK: &str = "write.lock";
 const MAGIC: &[u8; 8] = b"AIBCIDX1";
+const TERMS_MAGIC: &[u8; 8] = b"AIBCTRM1";
 const HEADER: usize = 16;
 pub(super) type Hash = [u8; 16];
+
+/// Writes `bytes` at `at` of the file at `path`, after cutting it there: what lay beyond (half a
+/// record a crash left) is written over. A file shorter than its header is begun with `header`.
+/// Answers the file's new length.
+fn write_at(path: &Path, at: u64, header: &[u8], bytes: &[u8]) -> Result<u64, String> {
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)
+        .map_err(|error| format!("The code index could not be written ({error})."))?;
+    let (at, bytes) = if at < header.len() as u64 {
+        let mut whole = Vec::with_capacity(header.len() + bytes.len());
+        whole.extend_from_slice(header);
+        whole.extend_from_slice(bytes);
+        (0, whole)
+    } else {
+        (at, bytes.to_vec())
+    };
+    let written = (|| -> std::io::Result<()> {
+        file.set_len(at)?;
+        file.seek(SeekFrom::Start(at))?;
+        file.write_all(&bytes)
+    })();
+    written
+        .map(|()| at + bytes.len() as u64)
+        .map_err(|error| format!("The code index could not be written ({error})."))
+}
 
 /// The vectors of a project, in memory.
 #[derive(Default)]
@@ -157,36 +190,12 @@ impl Vectors {
         if out.is_empty() {
             return Ok(());
         }
-        let path = dir.join(VECTORS);
-        let mut file = std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(&path)
-            .map_err(|error| format!("The code index could not be written ({error})."))?;
-        let write = |file: &mut std::fs::File, at: u64, bytes: &[u8]| -> std::io::Result<()> {
-            file.set_len(at)?;
-            file.seek(SeekFrom::Start(at))?;
-            file.write_all(bytes)
-        };
-        let result = if self.file_len < HEADER as u64 {
-            let mut header = Vec::with_capacity(HEADER + out.len());
-            header.extend_from_slice(MAGIC);
-            header.extend_from_slice(&(self.dims as u32).to_le_bytes());
-            header.extend_from_slice(&[0u8; 4]);
-            header.extend_from_slice(&out);
-            write(&mut file, 0, &header).map(|()| header.len() as u64)
-        } else {
-            write(&mut file, self.file_len, &out).map(|()| self.file_len + out.len() as u64)
-        };
-        match result {
-            Ok(len) => {
-                self.file_len = len;
-                Ok(())
-            }
-            Err(error) => Err(format!("The code index could not be written ({error}).")),
-        }
+        let mut header = Vec::with_capacity(HEADER);
+        header.extend_from_slice(MAGIC);
+        header.extend_from_slice(&(self.dims as u32).to_le_bytes());
+        header.extend_from_slice(&[0u8; 4]);
+        self.file_len = write_at(&dir.join(VECTORS), self.file_len, &header, &out)?;
+        Ok(())
     }
 
     /// Writes the file again with only the vectors `live` names, and forgets the rest.
@@ -211,6 +220,181 @@ impl Vectors {
             kept.insert(*hash, &packed);
         }
         atomic_write_bytes(&dir.join(VECTORS), &bytes, true)
+            .map_err(|error| format!("The code index could not be written ({error})."))?;
+        kept.file_len = bytes.len() as u64;
+        *self = kept;
+        Ok(())
+    }
+}
+
+/// The hash a word is kept as: FNV-1a over its bytes. Two words with one hash count as one word,
+/// which over 32 bits is rare enough for a ranking.
+pub(super) fn term(word: &str) -> u32 {
+    word.bytes().fold(0x811c_9dc5u32, |hash, byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+    })
+}
+
+/// The words of one piece: each word's hash and how often the piece holds it (at most 255), sorted
+/// by hash, and how many words it holds in all.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Bag {
+    pub(super) words: Vec<(u32, u8)>,
+    pub(super) total: u16,
+}
+
+impl Bag {
+    /// The words of a piece's text, split as the question is (`project_symbols::words`: lower case,
+    /// and an identifier into its parts), each counted as often as it comes.
+    pub(super) fn of(text: &str) -> Bag {
+        let mut counts: HashMap<u32, u32> = HashMap::new();
+        let mut total = 0u32;
+        for word in crate::native::tools::project_symbols::every_word(text) {
+            *counts.entry(term(&word)).or_default() += 1;
+            total += 1;
+        }
+        let mut words = counts
+            .into_iter()
+            .map(|(hash, count)| (hash, count.min(255) as u8))
+            .collect::<Vec<_>>();
+        words.sort_unstable_by_key(|(hash, _)| *hash);
+        words.truncate(usize::from(u16::MAX));
+        Bag {
+            words,
+            total: total.min(u32::from(u16::MAX)) as u16,
+        }
+    }
+}
+
+/// The words of a project's pieces, in memory: every piece's word hashes in one list, their counts
+/// in another, and where each piece's run starts.
+#[derive(Default)]
+pub(super) struct Terms {
+    /// Per piece: where its words start, how many distinct words and how many in all.
+    rows: HashMap<Hash, (u32, u16, u16)>,
+    hashes: Vec<u32>,
+    counts: Vec<u8>,
+    /// The bytes of `terms.bin` these were read from or have written.
+    pub(super) file_len: u64,
+}
+
+impl Terms {
+    pub(super) fn len(&self) -> usize {
+        self.rows.len()
+    }
+
+    pub(super) fn has(&self, hash: &Hash) -> bool {
+        self.rows.contains_key(hash)
+    }
+
+    /// A piece's word hashes (sorted), their counts, and its number of words in all.
+    pub(super) fn get(&self, hash: &Hash) -> Option<(&[u32], &[u8], u16)> {
+        let (start, distinct, total) = *self.rows.get(hash)?;
+        let (start, end) = (start as usize, start as usize + usize::from(distinct));
+        Some((&self.hashes[start..end], &self.counts[start..end], total))
+    }
+
+    fn insert(&mut self, hash: Hash, bag: &Bag) {
+        if self.rows.contains_key(&hash) {
+            return;
+        }
+        let start = self.hashes.len() as u32;
+        self.rows
+            .insert(hash, (start, bag.words.len() as u16, bag.total));
+        for (word, count) in &bag.words {
+            self.hashes.push(*word);
+            self.counts.push(*count);
+        }
+    }
+
+    fn bytes_of(hash: &Hash, bag: &Bag) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(20 + bag.words.len() * 5);
+        bytes.extend_from_slice(hash);
+        bytes.extend_from_slice(&bag.total.to_le_bytes());
+        bytes.extend_from_slice(&(bag.words.len() as u16).to_le_bytes());
+        for (word, count) in &bag.words {
+            bytes.extend_from_slice(&word.to_le_bytes());
+            bytes.push(*count);
+        }
+        bytes
+    }
+
+    fn header() -> Vec<u8> {
+        let mut header = Vec::with_capacity(HEADER);
+        header.extend_from_slice(TERMS_MAGIC);
+        header.extend_from_slice(&[0u8; 8]);
+        header
+    }
+
+    /// The words a file holds. A file that is missing or is not one of ours gives none; one that
+    /// ends in half a record gives the whole ones, and `file_len` is their end.
+    pub(super) fn load(dir: &Path) -> Terms {
+        let mut terms = Terms::default();
+        let Ok(bytes) = std::fs::read(dir.join(TERMS)) else {
+            return terms;
+        };
+        if bytes.len() < HEADER || &bytes[..8] != TERMS_MAGIC {
+            return terms;
+        }
+        let mut at = HEADER;
+        while at + 20 <= bytes.len() {
+            let distinct = usize::from(u16::from_le_bytes([bytes[at + 18], bytes[at + 19]]));
+            let end = at + 20 + distinct * 5;
+            if end > bytes.len() {
+                break;
+            }
+            let mut hash = [0u8; 16];
+            hash.copy_from_slice(&bytes[at..at + 16]);
+            let total = u16::from_le_bytes([bytes[at + 16], bytes[at + 17]]);
+            let words = bytes[at + 20..end]
+                .chunks_exact(5)
+                .map(|word| {
+                    (
+                        u32::from_le_bytes([word[0], word[1], word[2], word[3]]),
+                        word[4],
+                    )
+                })
+                .collect();
+            terms.insert(hash, &Bag { words, total });
+            at = end;
+        }
+        terms.file_len = at as u64;
+        terms
+    }
+
+    /// Adds the words of pieces to memory and to the end of the file, as [`Vectors::append`] does.
+    pub(super) fn append(&mut self, dir: &Path, added: &[(Hash, Bag)]) -> Result<(), String> {
+        let mut out = Vec::new();
+        for (hash, bag) in added {
+            if self.has(hash) {
+                continue;
+            }
+            self.insert(*hash, bag);
+            out.extend(Self::bytes_of(hash, bag));
+        }
+        if out.is_empty() {
+            return Ok(());
+        }
+        self.file_len = write_at(&dir.join(TERMS), self.file_len, &Self::header(), &out)?;
+        Ok(())
+    }
+
+    /// Writes the file again with only the pieces `live` names, and forgets the rest.
+    pub(super) fn keep_only(&mut self, dir: &Path, live: &HashSet<Hash>) -> Result<(), String> {
+        let mut kept = Terms::default();
+        let mut bytes = Self::header();
+        for hash in live {
+            let Some((hashes, counts, total)) = self.get(hash) else {
+                continue;
+            };
+            let bag = Bag {
+                words: hashes.iter().copied().zip(counts.iter().copied()).collect(),
+                total,
+            };
+            bytes.extend(Self::bytes_of(hash, &bag));
+            kept.insert(*hash, &bag);
+        }
+        atomic_write_bytes(&dir.join(TERMS), &bytes, true)
             .map_err(|error| format!("The code index could not be written ({error})."))?;
         kept.file_len = bytes.len() as u64;
         *self = kept;
@@ -535,6 +719,69 @@ mod tests {
         assert_eq!(Vectors::load(dir.path()).len(), 2);
         std::fs::write(&path, b"not an index at all, whatever it is").unwrap();
         assert_eq!(Vectors::load(dir.path()).len(), 0);
+    }
+
+    #[test]
+    fn the_words_of_pieces_are_kept_as_hashes_and_read_back_the_same() {
+        let dir = tempfile::tempdir().unwrap();
+        let bag = Bag::of(
+            "File: src/TileCache.java\nvoid evictOldest() { tiles.remove(first); tiles.clear(); }",
+        );
+        // An identifier is its parts, lower case; a word twice counts twice.
+        let tiles = bag
+            .words
+            .iter()
+            .find(|(hash, _)| *hash == term("tiles"))
+            .unwrap();
+        assert_eq!(tiles.1, 2);
+        assert!(bag.words.iter().any(|(hash, _)| *hash == term("evict")));
+        assert!(bag.words.windows(2).all(|pair| pair[0].0 < pair[1].0));
+        let mut terms = Terms::default();
+        terms
+            .append(
+                dir.path(),
+                &[([1; 16], bag.clone()), ([2; 16], Bag::of("upload queue"))],
+            )
+            .unwrap();
+        terms
+            .append(dir.path(), &[([1; 16], Bag::of("other"))])
+            .unwrap();
+        assert_eq!(terms.len(), 2);
+        let read = Terms::load(dir.path());
+        assert_eq!(read.len(), 2);
+        assert_eq!(read.file_len, terms.file_len);
+        let (hashes, counts, total) = read.get(&[1; 16]).unwrap();
+        assert_eq!(total, bag.total);
+        assert_eq!(
+            hashes
+                .iter()
+                .copied()
+                .zip(counts.iter().copied())
+                .collect::<Vec<_>>(),
+            bag.words
+        );
+        // No text is kept.
+        let bytes = std::fs::read(dir.path().join(TERMS)).unwrap();
+        assert!(!String::from_utf8_lossy(&bytes).contains("tiles"));
+        // Half a record at the end is written over; a strange file holds nothing.
+        let mut torn = bytes.clone();
+        torn.extend_from_slice(&[7; 30]);
+        std::fs::write(dir.path().join(TERMS), &torn).unwrap();
+        let mut read = Terms::load(dir.path());
+        assert_eq!((read.len(), read.file_len), (2, bytes.len() as u64));
+        read.append(dir.path(), &[([3; 16], Bag::of("retry"))])
+            .unwrap();
+        assert_eq!(Terms::load(dir.path()).len(), 3);
+        let live = [[1u8; 16], [3; 16]].into_iter().collect::<HashSet<_>>();
+        read.keep_only(dir.path(), &live).unwrap();
+        let kept = Terms::load(dir.path());
+        assert!(kept.has(&[1; 16]) && kept.has(&[3; 16]) && !kept.has(&[2; 16]));
+        std::fs::write(
+            dir.path().join(TERMS),
+            b"not an index at all, whatever it is",
+        )
+        .unwrap();
+        assert_eq!(Terms::load(dir.path()).len(), 0);
     }
 
     fn manifest(hashes: &[u8]) -> Manifest {

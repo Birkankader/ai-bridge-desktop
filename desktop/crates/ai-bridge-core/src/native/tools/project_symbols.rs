@@ -104,8 +104,17 @@ struct Wanted {
 /// The words of a name as someone writes it from memory, in lower case: split at spaces and
 /// punctuation, at a capital after a small letter, at the end of a run of capitals and at a digit
 /// after a letter (`UserDefined3DModels` is user, defined, 3d, models). A one-letter word says too
-/// little and is left out unless nothing else is there.
+/// little and is left out unless nothing else is there. Each word once, in the order it first
+/// comes; [`every_word`] keeps the repeats.
 pub(super) fn words(text: &str) -> Vec<String> {
+    let mut words = every_word(text);
+    let mut seen = HashSet::new();
+    words.retain(|word| seen.insert(word.clone()));
+    words
+}
+
+/// The words of a text split as [`words`] splits them, every time each one comes.
+pub(super) fn every_word(text: &str) -> Vec<String> {
     let characters = text.chars().collect::<Vec<_>>();
     let mut words: Vec<String> = Vec::new();
     let mut current = String::new();
@@ -136,8 +145,6 @@ pub(super) fn words(text: &str) -> Vec<String> {
     if words.iter().any(|word| word.chars().count() > 1) {
         words.retain(|word| word.chars().count() > 1);
     }
-    let mut seen = HashSet::new();
-    words.retain(|word| seen.insert(word.clone()));
     words
 }
 

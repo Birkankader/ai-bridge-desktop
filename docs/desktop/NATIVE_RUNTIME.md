@@ -276,6 +276,11 @@ sign-in token) and its custom headers, and to nothing else.
   written over. A manifest per folder path says which pieces each file has, with its length and modification time. A
   manifest is written only after the vectors of its files are, and a file whose pieces lack a vector is read again, so
   a lost write heals itself. `index.json` names the embedding source; another source empties the index.
+  `terms.bin` (from 2026-11-25) holds, by the same piece hash, the piece's words for BM25: the number of words, then
+  each distinct word's FNV-1a 32-bit hash with its count (at most 255), sorted by hash, split as the question is
+  (`project_symbols::every_word`, which keeps the repeats `words` drops). It is added to like `vectors.bin`, and a writer's pass reads a file again when one of
+  its pieces has no words, so an older index gets them without a new embedding request. Orphans go as the vectors'
+  do.
 - **A pass** brings one folder up to date: walk (the file tools' walker), keep the files whose stamp did not change,
   cut the others 32 at a time, embed the pieces whose hash is new, add them, publish the manifest. It holds
   `write.lock`; a process that cannot take it reads what the holder writes and embeds nothing. A pass starts beside a
@@ -287,15 +292,42 @@ sign-in token) and its custom headers, and to nothing else.
 - **A search** starts a pass, asks for the question's vector at the same time, waits for the pass until 20 seconds
   after it began (one second at least; a refused question ends the wait at once) and ranks what the manifest holds
   under `path` and `glob`: by the cosine against every piece (no approximate index;
-  200,000 pieces of 1,024 bytes are compared in a fraction of a second), and by the question's words found in a
-  piece's path and definition names, weighted by how few pieces hold a word. The two rankings are joined by reciprocal
-  rank fusion (k 60, names at half weight); of two overlapping pieces of one file the better stays. Up to 240 lines of
+  200,000 pieces of 1,024 bytes are compared in a fraction of a second), by the question's words found in a
+  piece's path and definition names, weighted by how few pieces hold a word, and by BM25 (k1 1.2, b 0.75) of the
+  question's words over the words `terms.bin` keeps of each piece in the scope. The three rankings are joined by
+  reciprocal rank fusion (k 60, names at half weight, words at full weight); of two overlapping pieces of one file the
+  better stays. Up to 240 lines of
   source follow the hits. The result says when the index is still being built, could not be brought up to date, is
   read-only here, or has pieces without vectors.
 - **A child's work tree** is known by its source folder (`Search::source`): it reads those vectors, embeds what it
   changed, and its manifest stays in memory.
-- **Not measured**: the piece size, the 1,024 numbers, the name weight and both models on a real project. The
+- **Not measured**: the piece size, the 1,024 numbers, the name and word weights and both models on a real project. The
   measurement script is `ignore/embed-eval/embed_eval.py` (local).
+
+### Earlier chats (`search_chats`)
+
+`native/chat_search.rs`, from 2026-11-25. A read-only tool of every root run (console runs included, never a delegated
+child), in plan mode too, with no card: it reads only the app's own journals. It reads the chats of the turn's folder
+in `native-sessions/` (`Store::project_directory`) other than the asking chat and other than a delegated child's
+(`metadata.json` with `delegation`), newest journal first: at most 300 chats, the last 16 MiB of each (the cut first
+line skipped), 128 MiB and five seconds in all, on a blocking thread. A turn is a `turn_started` with `content` and the
+`assistant_message` texts of its run; a run named by a `turn_withdrawn` is left out.
+
+- **Words.** BM25 (k1 1.2, b 0.75) over each turn's user text and replies (its first 8,000 characters), the query's
+  words lower case (letters and digits, 2 to 40 characters, `İ` and `ı` read as `i`). Read again at every call; nothing is
+  stored.
+- **Meaning**, while the profile has an `embeddingModel`: the query through `question_for` and each turn's user text
+  and last reply (its first 2,000 characters) through `documents_for`, both with `Purpose::Notes` and the source
+  `<url>|<model>|notes1`. Vectors are kept in `~/.ai-bridge/chat-index/<project folder>/<chat>.json` by run id with
+  the text's hash, never the text; a turn whose hash changed is embedded again, at most 64 a call in the newest-first
+  order, 30 seconds a request. A likeness under 0.35 is not ranked. A failed request is a note in the result and the
+  words still answer. `Store::delete` removes a chat's file with its folder.
+- **Result.** The two rankings (first 50 of each) are joined by reciprocal rank fusion (k 60); the best `limit` turns
+  (5, at most 10) come back as `{chatId, title, date, match, words?, likeness?, excerpt}`, the excerpt at most 800
+  characters (`User: …` and `Answer: …` around the first query word the replies hold), with `read` (chats, turns) and
+  `notes` naming the cut journals, the chats not read and the ranking left out.
+- **Memory.** `search_chats` is not in `memory::LOCAL_TOOLS`, so a turn that called it is `tainted`: a project save
+  shows its card (`memoryOutside`) and curation writes to `pending/`.
 
 ## Plans and session-scoped approvals
 

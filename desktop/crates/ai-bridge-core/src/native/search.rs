@@ -312,7 +312,10 @@ fn scan_journal(
 
 /// One line, consuming the whole line even when it is larger than `MAX_LINE` (the excess is
 /// discarded so the cursor still points at the next line and memory stays bounded).
-fn next_line(reader: &mut impl BufRead, out: &mut String) -> Result<Option<usize>, String> {
+pub(super) fn next_line(
+    reader: &mut impl BufRead,
+    out: &mut String,
+) -> Result<Option<usize>, String> {
     out.clear();
     let mut consumed = 0usize;
     loop {

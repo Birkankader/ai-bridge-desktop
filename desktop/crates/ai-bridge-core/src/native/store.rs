@@ -1295,7 +1295,18 @@ impl Store {
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .retain(|kept| kept.dir != dir);
-        std::fs::remove_dir_all(dir).map_err(|_| "Could not delete native conversation.".into())
+        std::fs::remove_dir_all(&dir).map_err(|_| "Could not delete native conversation.")?;
+        // The vectors `search_chats` kept of this chat's turns go with it.
+        if let (Some(data), Some(project)) =
+            (self.root.parent(), dir.parent().and_then(Path::file_name))
+        {
+            let _ = std::fs::remove_file(
+                data.join(super::chat_search::INDEX_DIR)
+                    .join(project)
+                    .join(format!("{id}.json")),
+            );
+        }
+        Ok(())
     }
     /// A deletion path is checked as a real directory chain, never just a lexical prefix.
     pub fn validated_delete_directory(&self, cwd: &str, id: &str) -> Result<PathBuf, String> {

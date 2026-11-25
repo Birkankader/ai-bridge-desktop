@@ -30,6 +30,10 @@ With the command sandbox on, a command runs in a Windows AppContainer with no ne
 
 **Network in full access** lets you turn that off. Off, the commands full access runs without asking stay in the sandbox without the network, and the agent is told so: a command that needs the network fails, and the agent says why. It matters only while the command sandbox is on, and only on Windows, where the sandbox exists. It is on by default, as before.
 
+## Saving both rows works (fixed on 2026-11-25)
+
+In 0.50.0 and 0.50.1 neither row could be saved: the app did not list `nativeReadDeny` and `fullAccessNetwork` among its known settings, so a change in Settings was refused as an unknown key and never reached the file. A value written into `~/.ai-bridge/settings.js` by hand was read all along. Both are known settings now, written into the file with a comment like the others.
+
 ## Where this lives
 
 `desktop/crates/ai-bridge-core/src/native/read_deny.rs` and `sandbox::full_access_network`; the rows are `webview/src/pages/SettingsPage/Permissions/`. See [the native runtime notes](../../desktop/NATIVE_RUNTIME.md).

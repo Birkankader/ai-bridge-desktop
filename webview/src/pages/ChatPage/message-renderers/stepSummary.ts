@@ -508,6 +508,15 @@ export function describeNativeToolStep(options: DescribeNativeStepOptions): Step
         result,
       });
     }
+    case 'search_chats': {
+      // The project's earlier chats: "Searched <the query>" and how many turns came back.
+      let result = outcome();
+      if (status === 'success') {
+        const results = field(tool.result, 'results');
+        result = { kind: 'text', key: 'results', values: { count: Array.isArray(results) ? results.length : 0 } };
+      }
+      return base({ icon: 'search', sentence: sentence('grep'), target: str(args.query), result });
+    }
     case 'list_symbols': {
       // One file's outline: "Listed src/Map3D.java", the name it was narrowed to and its count.
       let result = outcome();

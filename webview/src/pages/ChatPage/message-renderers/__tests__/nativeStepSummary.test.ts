@@ -63,6 +63,17 @@ describe('native steps speak human', () => {
       detail: 'src',
       result: { kind: 'text', key: 'results', values: { count: 8 } },
     });
+    // A search of earlier chats names the query and how many turns came back.
+    const chats = describeNativeToolStep({
+      tool: native('search_chats', { query: 'tile cache error' }, { result: { query: 'tile cache error', results: [{ chatId: 'a' }, { chatId: 'b' }], read: { chats: 2, turns: 9 } } }),
+      workingDirectory: PROJECT,
+    });
+    expect(chats).toMatchObject({
+      icon: 'search',
+      sentence: 'grep',
+      target: 'tile cache error',
+      result: { kind: 'text', key: 'results', values: { count: 2 } },
+    });
     const uses = describeNativeToolStep({
       tool: native('find_references', { name: 'render', glob: '*.java' }, { result: { content: '', referenceCount: 9 } }),
       workingDirectory: PROJECT,

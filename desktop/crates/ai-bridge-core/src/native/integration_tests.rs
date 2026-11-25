@@ -587,7 +587,8 @@ async fn native_mcp_denial_config_change_and_plan_mode_do_not_dispatch() {
             assert!(mcp.requests.lock().unwrap().is_empty());
             // Plan mode keeps the read-only file tools (the symbol tools among them) and the two
             // web readers: web_fetch and web_search change nothing on the machine and each still
-            // asks for its own approval. It can also ask the user a question, or offer a new chat.
+            // asks for its own approval. It can also ask the user a question, offer a new chat, or
+            // search the project's earlier chats.
             assert_eq!(
                 gateway.requests.lock().unwrap()[0]["tools"]
                     .as_array()
@@ -595,7 +596,7 @@ async fn native_mcp_denial_config_change_and_plan_mode_do_not_dispatch() {
                     .len(),
                 // Memory is on unless the user turned it off, and plan mode may save to it (a
                 // save touches nothing in the project and always shows its card): its two tools.
-                14 + super::delegation::definitions().len() + super::memory::definitions().len()
+                15 + super::delegation::definitions().len() + super::memory::definitions().len()
             );
         }
     }

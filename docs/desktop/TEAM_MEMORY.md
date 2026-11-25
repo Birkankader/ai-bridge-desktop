@@ -374,6 +374,8 @@ Built on 2026-11-25. Not measured yet: how often the word list finds a correctio
 
 ### L3: past chats and words
 
+Built on 2026-11-25, with two differences from the text below. The words of `search_chats` are BM25 over each turn's text, read from the journals at every search, because the existing scan matches substrings and does not rank; and `chat-index/` keeps only vectors and the hashes of the texts they were made from, no byte offsets, so every search reads the journals again within the bounds (300 chats, 16 MiB each, 128 MiB, five seconds). The tool is offered to console runs too. Not measured yet: the 0.35 likeness floor of `search_chats` and the weight of the word ranking in `search_code`.
+
 - **`search_chats`.**
   - A read-only tool of the built-in agent for root chats.
   - It searches the built-in agent's earlier chats of the same project folder: "how did we fix this last month". The current chat and child chats are left out.

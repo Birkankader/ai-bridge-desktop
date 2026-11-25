@@ -36,6 +36,7 @@ const READ_TOOLS = new Set(['Read', 'NotebookRead', 'read_file']);
 const SEARCH_TOOLS = new Set([
   'Grep', 'Glob', 'WebSearch', 'WebFetch', 'ToolSearch', 'search_files', 'list_files', 'list_symbols', 'git_status', 'git_diff', 'git_log',
   'web_search', 'web_fetch', 'find_definitions', 'find_references', 'map_project', 'search_code',
+  'search_chats',
 ]);
 const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit', 'edit_file', 'write_file']);
 const COMMAND_TOOLS = new Set(['Bash', 'PowerShell', 'run_command', 'start_process']);

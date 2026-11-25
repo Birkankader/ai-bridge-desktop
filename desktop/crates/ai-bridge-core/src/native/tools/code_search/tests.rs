@@ -381,10 +381,11 @@ async fn a_search_finds_the_piece_that_says_what_was_asked_and_shows_its_source(
         assert!(!kept.contains("keySet"), "{names:?}");
     }
     names.sort();
-    assert_eq!(names.len(), 4, "{names:?}");
+    assert_eq!(names.len(), 5, "{names:?}");
     assert_eq!(names[1], "index.json");
-    assert_eq!(names[2], "vectors.bin");
-    assert_eq!(names[3], "write.lock");
+    assert_eq!(names[2], "terms.bin");
+    assert_eq!(names[3], "vectors.bin");
+    assert_eq!(names[4], "write.lock");
     assert!(names[0].starts_with("files-"), "{names:?}");
     // The model reads the text, not the counts beside it.
     let read = crate::native::tools::tool_text(&tiles);
@@ -491,6 +492,7 @@ async fn path_and_glob_narrow_a_search_and_a_name_in_the_question_counts() {
     let named = rank(
         &manifest,
         &Vectors::default(),
+        &Terms::default(),
         &scope,
         &[0.0; DIMS],
         &question_words("where is send with retry"),
@@ -500,6 +502,33 @@ async fn path_and_glob_narrow_a_search_and_a_name_in_the_question_counts() {
     assert_eq!(named.hits.len(), 1);
     assert_eq!(named.hits[0].file, "src/net/Upload.java");
     assert_eq!((named.pieces, named.unembedded), (3, 3));
+    // The ranking by words alone: words only a piece's body holds find it, and words no piece
+    // holds find nothing.
+    let terms = Terms::load(&rig.index_dir());
+    assert_eq!(terms.len(), 3);
+    let worded = rank(
+        &manifest,
+        &Vectors::default(),
+        &terms,
+        &scope,
+        &[0.0; DIMS],
+        &question_words("attempts backoff"),
+        8,
+    )
+    .unwrap();
+    assert_eq!(worded.hits.len(), 1);
+    assert_eq!(worded.hits[0].file, "src/net/Upload.java");
+    let unknown = rank(
+        &manifest,
+        &Vectors::default(),
+        &terms,
+        &scope,
+        &[0.0; DIMS],
+        &question_words("zebra"),
+        8,
+    )
+    .unwrap();
+    assert!(unknown.hits.is_empty());
     for (args, problem) in [
         (json!({}), "query must say"),
         (json!({"query":"  "}), "query must say"),
@@ -520,6 +549,33 @@ async fn path_and_glob_narrow_a_search_and_a_name_in_the_question_counts() {
         let error = ask(&context, args.clone()).await.unwrap_err();
         assert!(error.contains(problem), "{args}: {error}");
     }
+}
+
+/// An index made before the words of pieces were kept gets them at its next pass, from the files
+/// read again, and nothing is embedded again.
+#[tokio::test]
+async fn an_index_without_words_gets_them_without_embedding_again() {
+    let (rig, server) = (Rig::new(), server().await);
+    let search = rig.search(&server, "test-embed");
+    let documents = || lock(&server.seen).documents().len();
+    ask(&rig.context(&search), json!({"query":"tile cache"}))
+        .await
+        .unwrap();
+    assert_eq!(documents(), 3);
+    let terms = rig.index_dir().join("terms.bin");
+    assert!(terms.is_file());
+    std::fs::remove_file(&terms).unwrap();
+    // A process that starts later, as the app does after an update.
+    let later = Search {
+        index: Arc::new(CodeIndex::new(rig.data.path())),
+        ..search.clone()
+    };
+    let found = ask(&rig.context(&later), json!({"query":"attempts backoff"}))
+        .await
+        .unwrap();
+    assert_eq!(documents(), 3);
+    assert_eq!(Terms::load(&rig.index_dir()).len(), 3);
+    assert!(first(&found).contains("Upload.java"), "{}", text(&found));
 }
 
 #[tokio::test]

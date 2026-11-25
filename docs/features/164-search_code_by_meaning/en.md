@@ -31,7 +31,8 @@ An empty field turns the tool off again.
   in a project gets its composer, and when a built-in chat of a project is opened, so the index is usually ready by
   the time the agent searches. A pass starts at most once a minute a folder.
 - **The index is kept on this computer**, under `~/.ai-bridge/code-index/`. It holds vectors, file paths, line
-  numbers and the names of definitions. It does not hold source text.
+  numbers, the names of definitions and, since 2026-11-25, the words of each piece as numbers (a 32-bit hash of each
+  word and how often the piece holds it). It does not hold source text.
 - **Later passes are small.** Only files whose size or modification time changed are read again, and only pieces
   whose text is new are sent. A second clone or a Git work tree of the same repository shares the vectors, so it
   costs only what differs.
@@ -66,6 +67,12 @@ index last read the file.
   `read_file`.
 - Pieces whose path or definition names hold the question's words are mixed into the ranking, so a question that
   half-remembers a name (`send with retry`) also finds it.
+- **Words in the code count too** (new on 2026-11-25). Pieces whose text holds the question's words are a third
+  ranking (BM25, as search engines rank pages: a word few pieces hold counts more than a common one, and a long piece
+  is not favoured for being long). A question that names what is really written in the code (`attempts backoff`,
+  `LinkedHashMap eviction`) finds it even when the embedding model ranks it lower. An identifier is read as its parts,
+  so `sendWithRetry` holds `send`, `with` and `retry`. An index built before this gets the words at its next pass:
+  the files are read and cut again, nothing is sent to the embedding model again.
 - In the chat the call is one line, like the other searches: **Searched** *where tiles are evicted* · *8 results*.
 
 ## What is sent, and what is not
@@ -112,4 +119,4 @@ two models cannot be compared.
 
 How much better the agent finds things with this tool has not been measured on a real project, and neither has either
 of the two embedding models named above. The numbers the app uses (60 lines a piece, 1,024 numbers a vector, the
-weight of name matches) are starting values.
+weight of name matches and of word matches) are starting values.

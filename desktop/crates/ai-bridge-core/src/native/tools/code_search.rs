@@ -3,8 +3,8 @@
 //! The source files of a project folder are cut into pieces (`chunk`), each piece is turned into a
 //! vector by the embedding model of the chat's provider profile (`embed`), and the vectors are kept
 //! under the app's data folder (`store`). A search turns the question into a vector the same way
-//! and lists the pieces most like it, with the pieces whose path and definition names hold the
-//! question's words mixed in.
+//! and lists the pieces most like it, with the pieces whose text holds the question's words (BM25
+//! over the words kept per piece) and whose path and definition names hold them mixed in.
 //!
 //! The index is brought up to date by a pass: it walks the folder, reads only the files whose
 //! length or modification time changed, embeds only the pieces whose text is new, and writes as it
@@ -34,7 +34,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, Instant, UNIX_EPOCH};
-use store::{FileEntry, Hash, Manifest, PieceRef, Vectors};
+use store::{Bag, FileEntry, Hash, Manifest, PieceRef, Terms, Vectors};
 use tokio::sync::watch;
 
 /// Files cut between two looks at the stop flag and two writes of progress.
@@ -70,7 +70,12 @@ const KEEP_LOADED: usize = 3;
 /// What a ranking by names counts for beside the ranking by meaning, and the constant of
 /// reciprocal rank fusion.
 const NAME_WEIGHT: f32 = 0.5;
+/// The weight of the ranking by the words a piece's text holds. Not measured.
+const WORDS_WEIGHT: f32 = 1.0;
 const FUSION: f32 = 60.0;
+/// BM25's constants, as search engines use them.
+const BM25_K1: f32 = 1.2;
+const BM25_B: f32 = 0.75;
 /// Words of a question that name nothing.
 const STOP_WORDS: &[&str] = &[
     "the", "an", "of", "in", "on", "to", "is", "are", "be", "and", "or", "for", "that", "which",
@@ -125,6 +130,8 @@ struct Project {
     source: String,
     model: String,
     vectors: RwLock<Vectors>,
+    /// The words of each piece, for the ranking by words.
+    terms: RwLock<Terms>,
     roots: Mutex<HashMap<PathBuf, Arc<Root>>>,
     /// Set when the index is deleted or replaced: its passes end.
     stop: AtomicBool,
@@ -214,6 +221,7 @@ impl CodeIndex {
         }
         let project = Arc::new(Project {
             vectors: RwLock::new(Vectors::load(&dir)),
+            terms: RwLock::new(Terms::load(&dir)),
             dir,
             name: folder.name,
             source,
@@ -424,6 +432,7 @@ fn list(project: &Project, root: &Root, writer: bool) -> Result<Listing, String>
     )?;
     let old = read(&root.manifest).clone();
     let vectors = read(&project.vectors);
+    let terms = read(&project.terms);
     let mut seen = 0;
     let mut listing = Listing {
         kept: Manifest::new(),
@@ -444,11 +453,16 @@ fn list(project: &Project, root: &Root, writer: bool) -> Result<Listing, String>
         seen += usize::from(old.contains_key(&name));
         match old.get(&name) {
             // A process that only reads has no way to make a missing vector, so it does not look
-            // for one on every pass.
+            // for one on every pass. A piece without its words (an index made before they were
+            // kept) has its file read and cut again, and nothing embedded again.
             Some(entry)
                 if entry.len == len
                     && entry.modified == modified
-                    && (!writer || entry.pieces.iter().all(|piece| vectors.has(&piece.hash))) =>
+                    && (!writer
+                        || entry
+                            .pieces
+                            .iter()
+                            .all(|piece| vectors.has(&piece.hash) && terms.has(&piece.hash))) =>
             {
                 listing.kept.insert(name, entry.clone());
             }
@@ -459,8 +473,9 @@ fn list(project: &Project, root: &Root, writer: bool) -> Result<Listing, String>
     Ok(listing)
 }
 
-/// One file cut into its pieces: what the manifest keeps, and the text of each piece by its hash.
-type Cut = (String, FileEntry, Vec<(Hash, String)>);
+/// One file cut into its pieces: what the manifest keeps, and the text and words of each piece by
+/// its hash.
+type Cut = (String, FileEntry, Vec<(Hash, String, Bag)>);
 
 /// The text of a file the index reads: inside the folder, not too large, text, and written by hand.
 fn text_of(root: &Path, path: &Path, len: u64) -> Option<String> {
@@ -483,7 +498,7 @@ fn cut(root: &Path, path: &Path, stop: &AtomicBool) -> Option<Cut> {
     });
     let texts = pieces
         .iter()
-        .map(|piece| (piece.hash(), piece.text.clone()))
+        .map(|piece| (piece.hash(), piece.text.clone(), Bag::of(&piece.text)))
         .collect();
     let entry = FileEntry {
         len,
@@ -596,6 +611,10 @@ async fn pass(
                 if loaded.len() > read(&project.vectors).len() {
                     *write(&project.vectors) = loaded;
                 }
+                let loaded = Terms::load(&project.dir);
+                if loaded.len() > read(&project.terms).len() {
+                    *write(&project.terms) = loaded;
+                }
             }
             list(&project, &root, writer)
         })
@@ -636,12 +655,17 @@ async fn pass(
             .map_err(blocking)?
         };
         let mut missing = Vec::new();
+        let mut bags = Vec::new();
         let mut entries = Vec::new();
         {
             let vectors = read(&project.vectors);
-            let mut seen = HashSet::new();
+            let terms = read(&project.terms);
+            let (mut seen, mut counted) = (HashSet::new(), HashSet::new());
             for (name, entry, texts) in cuts.into_iter().flatten().flatten() {
-                for (hash, text) in texts {
+                for (hash, text, bag) in texts {
+                    if !terms.has(&hash) && counted.insert(hash) {
+                        bags.push((hash, bag));
+                    }
                     if !vectors.has(&hash) && seen.insert(hash) {
                         missing.push((hash, text));
                     }
@@ -649,19 +673,24 @@ async fn pass(
                 entries.push((name, entry));
             }
         }
-        if writer && !missing.is_empty() {
-            let dims = read(&project.vectors).dims();
-            let added = match embed_pieces(embedder, missing, dims, &project.stop).await {
-                Ok(added) => added,
-                Err(error) => {
-                    failure = Some(error);
-                    break;
+        if writer && (!missing.is_empty() || !bags.is_empty()) {
+            let added = if missing.is_empty() {
+                Vec::new()
+            } else {
+                let dims = read(&project.vectors).dims();
+                match embed_pieces(embedder, missing, dims, &project.stop).await {
+                    Ok(added) => added,
+                    Err(error) => {
+                        failure = Some(error);
+                        break;
+                    }
                 }
             };
             let project = project.clone();
             let written = tokio::task::spawn_blocking(move || {
                 let dir = project.dir.clone();
-                write(&project.vectors).append(&dir, &added)
+                write(&project.vectors).append(&dir, &added)?;
+                write(&project.terms).append(&dir, &bags)
             })
             .await
             .map_err(blocking)?;
@@ -700,6 +729,12 @@ async fn pass(
             let orphans = vectors.len().saturating_sub(live.len());
             if orphans > 1000 && orphans > live.len() {
                 vectors.keep_only(&project.dir, &live)?;
+            }
+            drop(vectors);
+            let mut terms = write(&project.terms);
+            let orphans = terms.len().saturating_sub(live.len());
+            if orphans > 1000 && orphans > live.len() {
+                terms.keep_only(&project.dir, &live)?;
             }
         }
         store::save_meta(
@@ -785,10 +820,68 @@ fn named(text: &str, words: &[String]) -> u32 {
     bits
 }
 
-/// The pieces of a folder most like a question, the ones named by its words mixed in.
+/// One piece's kept words as [`Terms::get`] gives them: hashes, counts, and its words in all.
+type Words<'a> = Option<(&'a [u32], &'a [u8], u16)>;
+
+/// BM25 of each piece that has its words kept: (score, the piece's place in `bags`), best first.
+fn by_words(bags: &[Words], words: &[String]) -> Vec<(f32, usize)> {
+    let mut asked: Vec<u32> = Vec::new();
+    for word in words {
+        let hash = store::term(word);
+        if !asked.contains(&hash) {
+            asked.push(hash);
+        }
+    }
+    let held = bags.iter().flatten().count() as f32;
+    if asked.is_empty() || held == 0.0 {
+        return Vec::new();
+    }
+    let average = (bags
+        .iter()
+        .flatten()
+        .map(|(_, _, total)| f32::from(*total))
+        .sum::<f32>()
+        / held)
+        .max(1.0);
+    let weights = asked
+        .iter()
+        .map(|hash| {
+            let with = bags
+                .iter()
+                .flatten()
+                .filter(|(hashes, _, _)| hashes.binary_search(hash).is_ok())
+                .count() as f32;
+            ((held - with + 0.5) / (with + 0.5) + 1.0).ln()
+        })
+        .collect::<Vec<_>>();
+    let mut scored = Vec::new();
+    for (index, bag) in bags.iter().enumerate() {
+        let Some((hashes, counts, total)) = bag else {
+            continue;
+        };
+        let length = 1.0 - BM25_B + BM25_B * f32::from(*total) / average;
+        let score = asked
+            .iter()
+            .zip(&weights)
+            .filter_map(|(hash, weight)| {
+                let count = f32::from(counts[hashes.binary_search(hash).ok()?]);
+                Some(weight * count * (BM25_K1 + 1.0) / (count + BM25_K1 * length))
+            })
+            .sum::<f32>();
+        if score > 0.0 {
+            scored.push((score, index));
+        }
+    }
+    scored.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+    scored
+}
+
+/// The pieces of a folder most like a question, the ones whose text and names hold its words mixed
+/// in.
 fn rank(
     manifest: &Manifest,
     vectors: &Vectors,
+    terms: &Terms,
     scope: &Scope,
     question: &[f32],
     words: &[String],
@@ -861,12 +954,20 @@ fn rank(
         })
         .collect::<Vec<_>>();
     by_name.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+    let bags = candidates
+        .iter()
+        .map(|(_, piece, _)| terms.get(&piece.hash))
+        .collect::<Vec<_>>();
+    let by_words = by_words(&bags, words);
     let mut fused: HashMap<usize, f32> = HashMap::new();
     for (place, (_, index)) in by_meaning.iter().enumerate() {
         *fused.entry(*index).or_default() += 1.0 / (FUSION + place as f32 + 1.0);
     }
     for (place, (_, index)) in by_name.iter().enumerate() {
         *fused.entry(*index).or_default() += NAME_WEIGHT / (FUSION + place as f32 + 1.0);
+    }
+    for (place, (_, index)) in by_words.iter().enumerate() {
+        *fused.entry(*index).or_default() += WORDS_WEIGHT / (FUSION + place as f32 + 1.0);
     }
     let mut order = fused.into_iter().collect::<Vec<_>>();
     order.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
@@ -1006,12 +1107,13 @@ pub(super) async fn run(
         tokio::task::spawn_blocking(move || {
             let manifest = read(&state.manifest).clone();
             let vectors = read(&project.vectors);
+            let terms = read(&project.terms);
             let scope = Scope {
                 below: &below,
                 whole_file,
                 glob: glob.as_ref(),
             };
-            rank(&manifest, &vectors, &scope, &asked, &words, limit)
+            rank(&manifest, &vectors, &terms, &scope, &asked, &words, limit)
         })
         .await
         .map_err(|error| error.to_string())??
@@ -1094,7 +1196,7 @@ pub(super) async fn run(
     }
     if ranked.unembedded > 0 && !status.running {
         notes.push(format!(
-            "{} of {} pieces here have no vector yet and were matched by their names alone.",
+            "{} of {} pieces here have no vector yet and were matched by their words and names alone.",
             ranked.unembedded, ranked.pieces
         ));
     }

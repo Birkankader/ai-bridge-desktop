@@ -1213,3 +1213,71 @@ async fn a_turn_without_a_signal_or_with_curation_off_asks_nothing_more() {
     assert_eq!(gateway.requests.lock().unwrap().len(), 2);
     assert_eq!(memory.view()["curate"], false);
 }
+
+/// `search_chats` finds a turn of another chat of the project, and what it returns is outside
+/// content: a project save in the same turn asks first.
+#[tokio::test]
+async fn search_chats_finds_an_earlier_chat_and_counts_as_outside_content() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("chat-search");
+    let gateway = Gateway::new(vec![
+        Reply::final_text("The tile cache error was fixed by clearing the cache folder."),
+        Reply::tools(vec![(
+            "look",
+            "search_chats",
+            json!({"query":"tile cache error"}),
+        )]),
+        project_call("save", "cache", "Clear the cache folder."),
+        Reply::final_text("done"),
+    ])
+    .await;
+    configure(&rig, &gateway, "earlier", &cwd);
+    rig.services
+        .native
+        .execute(turn("earlier", &cwd, "the tile cache fails"), "memory")
+        .await
+        .unwrap();
+    configure(&rig, &gateway, "later", &cwd);
+    let native = rig.services.native.clone();
+    let request = bypass_turn("later", &cwd, "how did we fix the tile cache?");
+    let running = tokio::spawn(async move { native.execute(request, "memory").await });
+    let card = wait_for(&rig, "save").await;
+    assert_eq!(card["event"]["preview"]["askReason"], "memoryOutside");
+    answer(&rig.services.native, &card, false).unwrap();
+    running.await.unwrap().unwrap();
+    let names = tool_names(&gateway.requests.lock().unwrap()[1]);
+    assert!(names.iter().any(|name| name == "search_chats"), "{names:?}");
+    let result = of_kind(&rig, "tool_result")
+        .into_iter()
+        .find(|event| event["event"]["name"] == "search_chats")
+        .expect("a search_chats result");
+    let content = &result["event"]["content"];
+    assert_eq!(result["event"]["isError"], false, "{content}");
+    assert_eq!(content["read"]["chats"], 1, "{content}");
+    let hit = &content["results"][0];
+    assert_eq!(hit["chatId"], "earlier");
+    assert_eq!(hit["match"], json!(["words"]));
+    let excerpt = hit["excerpt"].as_str().unwrap();
+    assert!(
+        excerpt.starts_with("User: the tile cache fails"),
+        "{excerpt}"
+    );
+    assert!(excerpt.contains("clearing the cache folder"), "{excerpt}");
+    assert!(content["notes"][0]
+        .as_str()
+        .unwrap()
+        .contains("no embedding model"));
+    // The vectors kept of a chat's turns go when the chat is deleted.
+    let store = &rig.services.native.store;
+    let project = store.project_directory(&cwd).unwrap();
+    let kept = rig
+        .paths
+        .data_dir()
+        .join("chat-index")
+        .join(project.file_name().unwrap())
+        .join("earlier.json");
+    std::fs::create_dir_all(kept.parent().unwrap()).unwrap();
+    std::fs::write(&kept, "{}").unwrap();
+    store.delete(&cwd, "earlier").unwrap();
+    assert!(!kept.exists());
+}
