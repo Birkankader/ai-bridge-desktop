@@ -1,11 +1,13 @@
 import {ReactElement, ReactNode} from "react";
 import Tippy from "@tippyjs/react/headless";
+import {TOOLTIP_CLASS, TOOLTIP_DELAY_MS} from "@/utils/tooltipLayer";
 
 /**
- * Hover tooltip rendered in JS (Tippy headless), NOT the native HTML `title`
- * attribute. Native `title` tooltips do not render in every embedded webview
- * (they never did inside the Chromium-embedded view the old IDE plugin used), so every
- * tooltip goes through this component and looks the same everywhere.
+ * Hover tooltip rendered in JS (Tippy headless), for what a `title` attribute
+ * cannot carry: content that is more than a line of words, or that the pointer
+ * must reach (`interactive`, a link in it). A plain `title` is drawn by the
+ * tooltip layer (`utils/tooltipLayer`) in the same look and after the same delay,
+ * so text-only tooltips stay a `title`.
  *
  * Tippy clones `children` to attach its ref (no wrapper DOM node), so the child's
  * own layout — `truncate`, flex, click handlers — is preserved. `children` must
@@ -32,12 +34,12 @@ export function Tooltip(props: Props) {
         <Tippy
             placement={placement}
             offset={[0, 4]}
-            delay={[200, interactive ? 120 : 0]}
+            delay={[TOOLTIP_DELAY_MS, interactive ? 120 : 0]}
             interactive={interactive}
             appendTo={interactive ? () => document.body : undefined}
             render={(attrs) => (
                 <div
-                    className="max-w-[32rem] whitespace-pre-wrap break-all rounded-md border border-border-default bg-surface-overlay px-2 py-1 text-xs text-text-primary shadow-lg z-50"
+                    className={`${TOOLTIP_CLASS} z-50`}
                     {...attrs}
                 >
                     {content}

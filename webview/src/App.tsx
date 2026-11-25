@@ -26,6 +26,7 @@ import { useWindowDrag } from './hooks/useWindowDrag';
 import { useWindowTheme } from './hooks/useWindowTheme';
 import { useWindowReady } from './hooks/useWindowReady';
 import { installBrowserGuards } from './utils/browserGuard';
+import { installTooltipLayer } from './utils/tooltipLayer';
 import 'katex/dist/katex.min.css';
 
 // Chat is the first-use path. Settings and its editors load only when requested.
@@ -61,6 +62,8 @@ function AppContent() {
   // No browser keys, no browser focus ring on a mouse press, no navigation from
   // a dropped file.
   useEffect(() => installBrowserGuards(), []);
+  // Every `title` is drawn as the theme's tooltip, not the web view's own box.
+  useEffect(() => installTooltipLayer(), []);
   const location = useLocation();
 
   return (
