@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { AdjustmentsHorizontalIcon, ClockIcon, MagnifyingGlassIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { AdjustmentsHorizontalIcon, ClockIcon, MagnifyingGlassIcon, PlusIcon, UserGroupIcon, ViewColumnsIcon } from '@heroicons/react/24/outline';
 import { GROUP_ORDER, getSessionOriginLabel } from '@/components/SessionList/utils';
 import { useSessionList } from '@/components/SessionList/useSessionList';
 import { OPEN_SESSION_DROPDOWN_EVENT } from '@/commandPalette/sections/context/items';
@@ -9,7 +9,7 @@ import { useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { useWorkspacesOrNull } from '@/contexts/WorkspacesContext';
-import { Route, isSettingsRoute, pathToRoute, routeToPath, withWorkingDir } from '@/router/routes';
+import { Route, isSettingsRoute, isTeamsRoute, pathToRoute, routeToPath, withWorkingDir } from '@/router/routes';
 import { WORKSPACE_PARAM_KEY } from '@/contexts/workspaceParam';
 import { getAdapter } from '@/adapters';
 import { APP_NAME } from '@/config/app';
@@ -713,18 +713,29 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
           )}
         </button>
 
-        <button
-          type="button"
-          data-rail-scheduled-tasks
-          onClick={() => { navigate(withWorkingDir(routeToPath(Route.SCHEDULED_TASKS))); closeIfDrawer(); }}
-          aria-current={here === Route.SCHEDULED_TASKS ? 'page' : undefined}
-          className={`flex h-[32px] w-full items-center gap-2.5 rounded-[8px] px-2.5 text-start text-body text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus ${here === Route.SCHEDULED_TASKS ? 'bg-surface-pressed text-text-primary' : ''}`}
-        >
-          <span aria-hidden="true" className="grid w-[24px] shrink-0 place-items-center">
-            <ClockIcon width={16} height={16} />
-          </span>
-          <span className="min-w-0 flex-1 truncate">{t('rail.scheduledTasks')}</span>
-        </button>
+        {/* The pages that belong to no chat, a row each under New chat: the tasks
+            that run on a timer, the Jira board and the Teams area. The Teams row
+            stays current on the area's Agents and Skills tabs and in its editors.
+            Each opens in this window and keeps its project in the query. */}
+        {[
+          { id: 'scheduled-tasks', route: Route.SCHEDULED_TASKS, label: t('rail.scheduledTasks'), Icon: ClockIcon, current: here === Route.SCHEDULED_TASKS },
+          { id: 'board', route: Route.BOARD, label: t('rail.board'), Icon: ViewColumnsIcon, current: here === Route.BOARD },
+          { id: 'teams', route: Route.TEAMS, label: t('rail.teams'), Icon: UserGroupIcon, current: isTeamsRoute(here) },
+        ].map(({ id, route, label, Icon, current }) => (
+          <button
+            key={id}
+            type="button"
+            data-rail-page={id}
+            onClick={() => { navigate(withWorkingDir(routeToPath(route))); closeIfDrawer(); }}
+            aria-current={current ? 'page' : undefined}
+            className={`flex h-[32px] w-full items-center gap-2.5 rounded-[8px] px-2.5 text-start text-body text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus ${current ? 'bg-surface-pressed text-text-primary' : ''}`}
+          >
+            <span aria-hidden="true" className="grid w-[24px] shrink-0 place-items-center">
+              <Icon width={16} height={16} />
+            </span>
+            <span className="min-w-0 flex-1 truncate">{label}</span>
+          </button>
+        ))}
 
         <div className="group/search flex h-[32px] items-center gap-2.5 rounded-[8px] px-2.5 text-text-secondary hover:bg-surface-hover focus-within:bg-surface-raised focus-within:shadow-token-sm">
           {/* A label holds one control; the view button sits beside it, not inside. */}

@@ -99,7 +99,7 @@
     "teams": {
       "title": "Start a job with a team",
       "body": "A team is a saved way of splitting a job: which agents take part and in what steps. The lead agent turns it into a plan, and you approve that plan before anything runs.",
-      "how": "Pick one with the Team button beside the model in the message box, or press Start a chat on a team's card. Teams are made and edited on the Teams page.",
+      "how": "Pick one with the Team button beside the model in the message box, or press Start a chat on a team's card. Teams are made and edited on the Teams page, which the Teams row of the rail opens.",
       "try": "Open Teams"
     },
     "goal": {
@@ -116,7 +116,7 @@
     "board": {
       "title": "Work from Jira issues and review pull requests",
       "body": "With Jira and Bitbucket Data Center connected, the Board shows your issues in columns and your open pull requests. A chat can start from an issue on its own branch, and every pull request gets a review and a score from the agent. Nothing is posted until you post it.",
-      "how": "First give each of them an address and a personal access token in Settings › Integrations. Then open Board from the user menu at the foot of the rail. There, / takes you to the filter of the cards or the search of the pull requests.",
+      "how": "First give each of them an address and a personal access token in Settings › Integrations. Then open Board in the rail, under New chat. There, / takes you to the filter of the cards or the search of the pull requests.",
       "try": "Open the Board"
     },
     "web": {

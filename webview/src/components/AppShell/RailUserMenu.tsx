@@ -1,10 +1,9 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { useLocation } from 'react-router-dom';
-import { BookOpenIcon, ChevronUpDownIcon, Cog6ToothIcon, SparklesIcon, UserGroupIcon, ViewColumnsIcon } from '@heroicons/react/24/outline';
+import { BookOpenIcon, ChevronUpDownIcon, Cog6ToothIcon, SparklesIcon } from '@heroicons/react/24/outline';
 import { Route, pathToRoute } from '@/router/routes';
 import { openSettingsAt } from '@/utils/openSettingsAt';
 import { openTeams } from '@/utils/openTeams';
-import { openBoard } from '@/utils/openBoard';
 import { openGuide } from '@/utils/openGuide';
 import { useScheduledMessagesOrNull } from '@/contexts/ScheduledMessagesContext';
 import { useWorkflowStateOrNull } from '@/contexts/WorkflowStateContext';
@@ -63,9 +62,10 @@ interface Props {
 /**
  * The user menu at the foot of the rail (board 2A): one row that names the user
  * and opens, above itself, the things that belong to the app or to the
- * conversation rather than to one chat: Settings, MCP servers, scheduled
- * messages, background tasks. Settings and MCP servers open with no project, so
- * the project selector has them too.
+ * conversation rather than to one chat: Settings, MCP servers, the agents and
+ * skills, the guide, scheduled messages, background tasks. The first four open
+ * with no project, so the project selector has them too. The board and the
+ * Teams area are rows of the rail itself, under New chat (SessionRail).
  *
  * The scheduled messages and the background tasks say what they have to tell
  * from data the window already holds (their contexts), so the rail asks for
@@ -123,25 +123,12 @@ export function RailUserMenu({ userName, homeDir, onNavigate }: Props) {
       onSelect: () => { void openSettingsAt(Route.SETTINGS_MCP); onNavigate(); },
     },
     {
-      // Teams are global like settings, so the row is always there and always works.
-      id: 'teams',
-      label: t('rail.teams'),
-      icon: <UserGroupIcon width={16} height={16} />,
-      onSelect: () => { openTeams(); onNavigate(); },
-    },
-    {
-      // The other two tabs of the same area: agents first, the skills a tab away.
+      // The Agents and Skills tabs of the Teams area, whose Teams tab is a row of
+      // the rail: agents first, the skills a tab away. Global like settings.
       id: 'agents',
       label: t('rail.agentsAndSkills'),
       icon: <SparklesIcon width={16} height={16} />,
       onSelect: () => { openTeams({ tab: 'agents' }); onNavigate(); },
-    },
-    {
-      // The Jira board is global too; with no Jira connected it says how to connect one.
-      id: 'board',
-      label: t('rail.board'),
-      icon: <ViewColumnsIcon width={16} height={16} />,
-      onSelect: () => { openBoard(); onNavigate(); },
     },
     {
       // The guide is global too: what the app can do, with a way into each thing.

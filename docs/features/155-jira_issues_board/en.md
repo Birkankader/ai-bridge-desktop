@@ -7,7 +7,7 @@ Starting a chat from an issue, opening pull requests and reviewing them come in 
 
 ## Where
 
-- The user menu at the foot of the session rail: **Board**.
+- The session rail, under New chat: **Board**.
 - The command palette (Ctrl+K): **Open the Jira board**.
 
 The board belongs to no project, like Settings and Teams. It opens with no folder open, and a

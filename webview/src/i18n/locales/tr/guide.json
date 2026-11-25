@@ -99,7 +99,7 @@
     "teams": {
       "title": "Bir işe ekiple başla",
       "body": "Ekip, bir işi bölmenin kayıtlı bir yoludur: hangi ajanlar katılır ve hangi adımlarla. Yönetici ajan bunu bir plana çevirir; hiçbir şey çalışmadan önce o planı sen onaylarsın.",
-      "how": "Mesaj kutusunda modelin yanındaki Ekip düğmesiyle birini seç ya da bir ekibin kartındaki Sohbet başlat'a bas. Ekipler, Ekipler sayfasında oluşturulur ve düzenlenir.",
+      "how": "Mesaj kutusunda modelin yanındaki Ekip düğmesiyle birini seç ya da bir ekibin kartındaki Sohbet başlat'a bas. Ekipler, kenar çubuğundaki Ekipler satırının açtığı Ekipler sayfasında oluşturulur ve düzenlenir.",
       "try": "Ekipler'i aç"
     },
     "goal": {
@@ -116,7 +116,7 @@
     "board": {
       "title": "Jira işlerinden çalış ve pull request'leri incele",
       "body": "Jira ve Bitbucket Data Center bağlıyken Pano, işlerini sütunlar halinde ve açık pull request'lerini gösterir. Bir işten, kendi dalında bir sohbet başlatılabilir; her pull request ajandan bir inceleme ve bir puan alır. Sen göndermedikçe hiçbir şey gönderilmez.",
-      "how": "Önce Ayarlar › Entegrasyonlar'da her birine bir adres ve kişisel erişim belirteci ver. Sonra kenar çubuğunun altındaki kullanıcı menüsünden Pano'yu aç. Orada / tuşu kartların süzgecine ya da pull request aramasına götürür.",
+      "how": "Önce Ayarlar › Entegrasyonlar'da her birine bir adres ve kişisel erişim belirteci ver. Sonra kenar çubuğunda Yeni sohbet'in altındaki Pano'yu aç. Orada / tuşu kartların süzgecine ya da pull request aramasına götürür.",
       "try": "Pano'yu aç"
     },
     "web": {

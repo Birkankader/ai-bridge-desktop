@@ -586,10 +586,29 @@ describe('SessionRail — search, shortcuts and the foot of the rail (board 2A)'
     // The two conversation panels are always there; without their contexts
     // (this rail is drawn on its own) they are disabled, with the reason.
     expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
-      'Settings', 'MCP servers', 'Teams', 'Agents & skills', 'Board', 'Guide', 'Scheduled messages', 'Background tasks',
+      'Settings', 'MCP servers', 'Agents & skills', 'Guide', 'Scheduled messages', 'Background tasks',
     ]);
     expect(within(menu).getByRole('menuitem', { name: 'Scheduled messages' })).toBeDisabled();
     expect(within(menu).getByRole('menuitem', { name: 'Background tasks' })).toBeDisabled();
+  });
+
+  it('has a row each under New chat for the scheduled tasks, the board and the Teams area, which open their page', () => {
+    renderRail({}, false, undefined, '/sessions/new');
+    const pages = Array.from(document.querySelectorAll<HTMLElement>('[data-rail-page]'));
+    expect(pages.map((page) => page.textContent)).toEqual(['Scheduled tasks', 'Board', 'Teams']);
+    expect(pages.every((page) => !page.hasAttribute('aria-current'))).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Board' }));
+    expect(screen.getByRole('button', { name: 'Board' })).toHaveAttribute('aria-current', 'page');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Teams' }));
+    expect(screen.getByRole('button', { name: 'Teams' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: 'Board' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('keeps the Teams row current on the Agents and Skills tabs of its area', () => {
+    renderRail({}, false, undefined, '/agents');
+    expect(screen.getByRole('button', { name: 'Teams' })).toHaveAttribute('aria-current', 'page');
   });
 });
 

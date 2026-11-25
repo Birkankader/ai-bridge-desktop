@@ -9,7 +9,7 @@ card like any other, and every approval, the sandbox and your hooks apply as alw
 
 ## The Teams page
 
-Open it from the user menu at the foot of the session rail (**Teams**), from the command palette (Ctrl+K,
+Open it from the session rail (**Teams**, under New chat), from the command palette (Ctrl+K,
 "Teams"), from **Manage teams…** in the composer's team picker, or with **Open Teams** in Settings ›
 Commands & skills. It needs no project, and a window left on it comes back on it at the next start. Since
 0.30.0 it is the first of three tabs, beside **Agents** and **Skills**, where the agents a team names are

@@ -8,7 +8,7 @@ you choose.
 
 ## Where
 
-**Board › Pull requests** (the board is in the user menu and in Ctrl+K). Two lists:
+**Board › Pull requests** (the board is in the session rail and in Ctrl+K). Two lists:
 
 - **Waiting for my review**: open pull requests where you are a reviewer.
 - **Opened by me**: your own open pull requests.
