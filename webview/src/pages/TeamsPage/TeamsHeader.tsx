@@ -1,8 +1,6 @@
 import type { MouseEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { RailToggleButton } from '@/components/AppShell/RailToggleButton';
-import { WindowControls } from '@/components/AppShell/WindowControls';
-import { useAppShellOrNull } from '@/components/AppShell/AppShellContext';
+import { PageHeader } from '@/components/AppShell/PageHeader';
 import { useTranslation } from '@/i18n';
 import { Route, routeToPath, withWorkingDir, type TeamsAreaTab } from '@/router/routes';
 import { mayLeave } from './leaveGuard';
@@ -14,16 +12,13 @@ const TABS: Array<{ id: TeamsAreaTab; route: Route }> = [
 ];
 
 /**
- * The area's own header row, as tall as the chat's shell header and the settings header, and
- * outside the scroller so the scrollbar never runs through the title bar. It holds the tab row:
- * Teams, Agents and Skills, links to their lists, the current one marked. While the rail is away the
- * toggle that brings it back sits at the inline start, where it is on every other page.
+ * The area's own header row, the shell's PageHeader holding the tab row: Teams, Agents and
+ * Skills, links to their lists, the current one marked. It draws no title: the page's body names
+ * the open tab in its `h1`.
  */
 export function TeamsHeader({ tab }: { tab: TeamsAreaTab }) {
   const { t } = useTranslation('teams');
   const navigate = useNavigate();
-  const shell = useAppShellOrNull();
-  const showToggle = shell !== null && (!shell.railVisible || shell.narrow);
 
   const go = (event: MouseEvent<HTMLAnchorElement>, route: Route) => {
     event.preventDefault();
@@ -31,9 +26,8 @@ export function TeamsHeader({ tab }: { tab: TeamsAreaTab }) {
   };
 
   return (
-    <header data-window-drag className="flex h-[44px] shrink-0 items-center gap-2 border-b border-border-default bg-surface-sunken ps-2">
-      {showToggle && <RailToggleButton />}
-      <nav aria-label={t('tabs.label')} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto ps-1">
+    <PageHeader>
+      <nav aria-label={t('tabs.label')} className="flex shrink-0 items-center gap-1">
         {TABS.map(item => {
           const current = item.id === tab;
           return (
@@ -43,14 +37,13 @@ export function TeamsHeader({ tab }: { tab: TeamsAreaTab }) {
               aria-current={current ? 'page' : undefined}
               data-teams-tab={item.id}
               onClick={(event) => go(event, item.route)}
-              className={`shrink-0 rounded-md px-2.5 py-1 text-sm no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus ${current ? 'bg-surface-pressed font-semibold text-text-primary' : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}`}
+              className={`shrink-0 rounded-md px-2.5 py-1 text-body no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus ${current ? 'bg-surface-pressed font-semibold text-text-primary' : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}`}
             >
               {t(`tabs.${item.id}`)}
             </a>
           );
         })}
       </nav>
-      <WindowControls />
-    </header>
+    </PageHeader>
   );
 }

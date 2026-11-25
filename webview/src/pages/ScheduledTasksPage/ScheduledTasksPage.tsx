@@ -12,9 +12,7 @@ import {
   PlusIcon,
   TrashIcon,
 } from '@heroicons/react/24/outline';
-import { RailToggleButton } from '@/components/AppShell/RailToggleButton';
-import { WindowControls } from '@/components/AppShell/WindowControls';
-import { useAppShellOrNull } from '@/components/AppShell/AppShellContext';
+import { PageHeader } from '@/components/AppShell/PageHeader';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { Select, type SelectOption } from '@/components/Select';
 import { useStaticDocumentTitle } from '@/hooks';
@@ -335,8 +333,6 @@ function TaskRow({ task }: { task: ScheduledTask }) {
 export function ScheduledTasksPage() {
   const { t } = useTranslation('tasks');
   useStaticDocumentTitle(t('title'));
-  const shell = useAppShellOrNull();
-  const showToggle = shell !== null && (!shell.railVisible || shell.narrow);
   const { send, isConnected } = useBridge();
   // The form, opened empty (true) or filled from an example.
   const [adding, setAdding] = useState<false | true | Example>(false);
@@ -353,11 +349,7 @@ export function ScheduledTasksPage() {
 
   return (
     <div className="flex h-full flex-col bg-surface-base">
-      <header data-window-drag className="flex h-[44px] shrink-0 items-center gap-2 border-b border-border-default bg-surface-sunken ps-2">
-        {showToggle && <RailToggleButton />}
-        <h1 className="min-w-0 flex-1 truncate ps-1 text-sm font-semibold text-text-primary">{t('title')}</h1>
-        <WindowControls />
-      </header>
+      <PageHeader title={t('title')} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl space-y-5 px-5 py-6">
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">

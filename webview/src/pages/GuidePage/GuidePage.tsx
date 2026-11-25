@@ -3,9 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowRightIcon, MagnifyingGlassIcon, SparklesIcon } from '@heroicons/react/24/outline';
 import { openWhatsNew, useWhatsNew } from '@/components/WhatsNew/whatsNewStore';
 import { useAppUpdateOrNull } from '@/contexts/AppUpdateContext';
-import { RailToggleButton } from '@/components/AppShell/RailToggleButton';
-import { WindowControls } from '@/components/AppShell/WindowControls';
-import { useAppShellOrNull } from '@/components/AppShell/AppShellContext';
+import { PageHeader } from '@/components/AppShell/PageHeader';
 import { TOGGLE_COMMAND_PALETTE_EVENT } from '@/components/AppShell/railState';
 import { useStaticDocumentTitle } from '@/hooks';
 import { useNewBuiltInChat } from '@/hooks/useNewBuiltInChat';
@@ -107,8 +105,6 @@ function TopicCard({ shown, step, tryLabel, disabledWhy, onTry }: {
 export function GuidePage() {
   const { t, i18n } = useTranslation('guide');
   useStaticDocumentTitle(t('title'));
-  const shell = useAppShellOrNull();
-  const showToggle = shell !== null && (!shell.railVisible || shell.narrow);
   const navigate = useNavigate();
   const keys = useKeyLabels();
   // A draft is plain words, so a chat on any agent takes it.
@@ -141,11 +137,7 @@ export function GuidePage() {
 
   return (
     <div className="flex h-full flex-col bg-surface-base">
-      <header data-window-drag className="flex h-[44px] shrink-0 items-center gap-2 border-b border-border-default bg-surface-sunken ps-2">
-        {showToggle && <RailToggleButton />}
-        <h1 className="min-w-0 flex-1 truncate ps-1 text-sm font-semibold text-text-primary">{t('title')}</h1>
-        <WindowControls />
-      </header>
+      <PageHeader title={t('title')} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-4xl space-y-8 px-5 py-8">
           <div className="space-y-4">
