@@ -3,7 +3,7 @@ import { useBridge } from '@/hooks/useBridge';
 import { MessageType, type NativeHookList, type NativeHookState } from '@/shared';
 import { useTranslation } from '@/i18n';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
-import { SettingSection } from '../common';
+import { AppliesTo, SettingSection } from '../common';
 import { Button } from '@/components/Button';
 import { Select } from '@/components/Select';
 
@@ -124,6 +124,7 @@ export function HooksPanel() {
   return (
     <SettingSection
       title={t('hooks.title')}
+      titleBadge={<AppliesTo agents="builtIn" />}
       description={t('hooks.description')}
       titleAction={<Button variant="line" disabled={!isConnected || busy}
         onClick={() => { void openFolder(); }}>

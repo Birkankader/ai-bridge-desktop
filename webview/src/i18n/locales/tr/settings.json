@@ -713,6 +713,14 @@
       "placeholder": "Otomatik algıla"
     }
   },
+  "appliesTo": {
+    "label": "Geçerli olduğu ajan:",
+    "builtIn": "Yerleşik ajan",
+    "every": "Her ajan",
+    "builtInHint": "Bunu yalnızca yerleşik ajandaki sohbetler kullanır.",
+    "everyHint": "Bunu her ajandaki sohbetler kullanır: yerleşik ajan, Claude Code ve diğerleri.",
+    "pluginsHint": "Yerleşik ajandaki sohbetler bir eklentinin tümünü, diğer ajanlardakiler yalnızca becerilerini kullanır."
+  },
   "badges": {
     "claudeNative": "Bu satır bir AI Bridge ayarı değil, Claude Code CLI'ın kendi ayarını düzenler.",
     "claudeNativeLabel": "C",

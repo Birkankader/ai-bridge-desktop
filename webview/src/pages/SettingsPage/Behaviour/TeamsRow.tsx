@@ -1,6 +1,6 @@
 import { useTranslation } from '@/i18n';
 import { openTeams } from '@/utils/openTeams';
-import { SettingRow } from '../common';
+import { AppliesTo, SettingRow } from '../common';
 import { OpenPageButton } from './OpenPageButton';
 
 /**
@@ -10,7 +10,7 @@ import { OpenPageButton } from './OpenPageButton';
 export function TeamsRow() {
   const { t } = useTranslation('settings');
   return (
-    <SettingRow label={t('teams.title')} description={t('teams.description')}>
+    <SettingRow label={t('teams.title')} description={t('teams.description')} badge={<AppliesTo agents="builtIn" />}>
       <OpenPageButton label={t('teams.open')} onClick={() => openTeams()} />
     </SettingRow>
   );

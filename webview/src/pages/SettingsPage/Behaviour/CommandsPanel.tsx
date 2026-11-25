@@ -3,7 +3,7 @@ import { FolderOpenIcon } from '@heroicons/react/24/outline';
 import { useBridge } from '@/hooks/useBridge';
 import { MessageType, type NativeCommandList } from '@/shared';
 import { useTranslation } from '@/i18n';
-import { SettingSection } from '../common';
+import { AppliesTo, SettingSection } from '../common';
 import { Button } from '@/components/Button';
 
 /**
@@ -48,6 +48,7 @@ export function CommandsPanel() {
   return (
     <SettingSection
       title={t('commands.title')}
+      titleBadge={<AppliesTo agents="builtIn" />}
       description={t('commands.description')}
       titleAction={<Button variant="line" disabled={!isConnected || busy} onClick={() => { void openFolder(); }}>
         <FolderOpenIcon aria-hidden className="h-4 w-4" />

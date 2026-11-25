@@ -69,6 +69,20 @@ describe('the user content settings', () => {
     expect(screen.queryByRole('switch')).toBeNull();
   });
 
+  // The page sits above the agent switch, so each part says whose chats use it.
+  it('says which agents each part applies to, beside a heading that keeps its own name', async () => {
+    render(<><CommandsPanel /><SkillsRow /><AgentsRow /></>);
+    expect(await screen.findByRole('heading', { name: 'Your commands' })).toBeInTheDocument();
+    const chips = [...document.querySelectorAll('[data-applies-to]')];
+    expect(chips.map(chip => [chip.textContent, chip.getAttribute('title')])).toEqual([
+      ['Applies to: Built-in agent', 'Only chats on the built-in agent use this.'],
+      ['Applies to: Every agent', 'Chats on every agent use this: the built-in agent, Claude Code and the others.'],
+      ['Applies to: Built-in agent', 'Only chats on the built-in agent use this.'],
+    ]);
+    // Reachable from the keyboard, so the reason shows without a mouse.
+    expect(chips.every(chip => (chip as HTMLElement).tabIndex === 0)).toBe(true);
+  });
+
   it('requests nothing until the bridge is connected', () => {
     bridge.isConnected = false;
     render(<CommandsPanel />);

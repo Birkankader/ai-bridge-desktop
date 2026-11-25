@@ -1,6 +1,6 @@
 import { useTranslation } from '@/i18n';
 import { openTeams } from '@/utils/openTeams';
-import { SettingRow } from '../common';
+import { AppliesTo, SettingRow } from '../common';
 import { OpenPageButton } from './OpenPageButton';
 
 /**
@@ -10,7 +10,7 @@ import { OpenPageButton } from './OpenPageButton';
 export function SkillsRow() {
   const { t } = useTranslation('settings');
   return (
-    <SettingRow label={t('skills.title')} description={t('skills.description')}>
+    <SettingRow label={t('skills.title')} description={t('skills.description')} badge={<AppliesTo agents="every" />}>
       <OpenPageButton label={t('skills.open')} onClick={() => openTeams({ tab: 'skills' })} />
     </SettingRow>
   );

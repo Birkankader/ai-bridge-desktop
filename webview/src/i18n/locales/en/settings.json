@@ -713,6 +713,14 @@
       "placeholder": "Auto-detect"
     }
   },
+  "appliesTo": {
+    "label": "Applies to:",
+    "builtIn": "Built-in agent",
+    "every": "Every agent",
+    "builtInHint": "Only chats on the built-in agent use this.",
+    "everyHint": "Chats on every agent use this: the built-in agent, Claude Code and the others.",
+    "pluginsHint": "Chats on the built-in agent use all of a plugin; chats on other agents use only its skills."
+  },
   "badges": {
     "claudeNative": "This row edits a setting of the Claude Code CLI itself, not an AI Bridge setting.",
     "claudeNativeLabel": "C",

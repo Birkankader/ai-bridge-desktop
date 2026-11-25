@@ -3,7 +3,7 @@ import { useBridge } from '@/hooks/useBridge';
 import { MessageType, type NativePlugin, type NativePluginList } from '@/shared';
 import { useTranslation } from '@/i18n';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
-import { SettingSection } from '../common';
+import { AppliesTo, SettingSection } from '../common';
 import { Button } from '@/components/Button';
 
 const STATE_KEY = {
@@ -113,6 +113,7 @@ export function PluginsPanel() {
   return (
     <SettingSection
       title={t('plugins.title')}
+      titleBadge={<AppliesTo agents="builtIn" hint={t('appliesTo.pluginsHint')} />}
       description={t('plugins.description')}
       titleAction={<div className="flex gap-2">
         <Button variant="line" disabled={!isConnected || busy}

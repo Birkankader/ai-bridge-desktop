@@ -61,6 +61,10 @@ describe('the plugins settings', () => {
     expect(within(row).getByText(/^Git workflows:/)).toBeInTheDocument();
     expect(within(row).queryByText('English description from the core')).not.toBeInTheDocument();
     expect(within(row).getByText('git-commit · git-pull-request')).toBeInTheDocument();
+    // A plugin's skills reach every agent; the rest of it the built-in agent only.
+    expect(screen.getByRole('heading', { name: 'Plugins' })).toBeInTheDocument();
+    expect(document.querySelector('[data-applies-to]')).toHaveAttribute('title',
+      'Chats on the built-in agent use all of a plugin; chats on other agents use only its skills.');
     expect(within(row).queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
     // The user's own plugin keeps its delete and its own description.
     const theirs = screen.getByText('Everything once').closest('li') as HTMLElement;

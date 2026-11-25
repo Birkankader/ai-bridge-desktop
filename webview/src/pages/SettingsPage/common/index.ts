@@ -1,3 +1,4 @@
+export * from './AppliesTo';
 export * from './GlobalOnlyNote';
 export * from './SettingDescription';
 export * from './SettingRow';

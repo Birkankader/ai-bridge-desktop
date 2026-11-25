@@ -15,6 +15,8 @@ interface SettingSectionProps {
    * another setting.
    */
   titleAction?: ReactNode;
+  /** Beside the title, outside the heading so its name stays the title: who the box applies to. */
+  titleBadge?: ReactNode;
   /**
    * Dim the rows and stop them taking input, for a section whose settings
    * cannot take effect yet (a missing dependency, say). The title row stays
@@ -29,6 +31,7 @@ export function SettingSection({
   title,
   description,
   titleAction,
+  titleBadge,
   disabled = false,
   children,
 }: SettingSectionProps) {
@@ -36,11 +39,18 @@ export function SettingSection({
     <section className="workbench-setting-section mb-8">
       {(title || titleAction) && (
         <div className={`workbench-setting-section-heading flex items-center gap-4 mb-4 ${title ? 'justify-between' : 'justify-end'}`}>
-          {title && (
+          {title && (titleBadge ? (
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <h2 className="workbench-section-title font-semibold text-text-primary">
+                {title}
+              </h2>
+              {titleBadge}
+            </div>
+          ) : (
             <h2 className="workbench-section-title font-semibold text-text-primary">
               {title}
             </h2>
-          )}
+          ))}
           {titleAction}
         </div>
       )}
