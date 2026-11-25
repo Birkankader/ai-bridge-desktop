@@ -39,7 +39,7 @@ function FontSizeControl() {
         ...(scope === 'project' ? [{ value: 'inherit', label: t('appearance.theme.colorTheme.notSet') }] : []),
         ...SIZES.map(({ size, label: name }) => ({ value: String(size), label: t(name) })),
         ...(isCustom ? [{ value: saved.value, label: t('appearance.theme.fontSize.custom', { size: saved.value }) }] : []),
-      ]} onChange={saved.change} className="rounded border border-border-default bg-surface-overlay px-3 py-2 text-sm" />
+      ]} onChange={saved.change} />
     <SettingSaveStatus state={saved.state} label={label} onRetry={saved.flush} />
   </SettingRow>;
 }

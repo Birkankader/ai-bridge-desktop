@@ -106,7 +106,6 @@ export function OpenFilesWithRow() {
             ariaLabel={t('cli.openFilesWith.label')}
             disabled={readOnly}
             onChange={handleSelectChange}
-            className="bg-surface-overlay border border-border-default rounded-lg px-3 py-1.5 text-sm text-text-primary"
           />
           {isCustom && (
             <div className="flex w-72 flex-col gap-2">

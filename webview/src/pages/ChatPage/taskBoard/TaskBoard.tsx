@@ -13,6 +13,7 @@ import { readableSize } from '@/utils/displayPath';
 import { limitText, NativeTaskDetailDialog, NativeUsage, TaskPermission, TaskSummary } from '../BackgroundTasksPanel/NativeTasks';
 import { useHistoricalNativeTaskGroup, useNativeTaskRuns } from '../BackgroundTasksPanel/useNativeTaskRuns';
 import { BOARD_MAX_PX, BOARD_MIN_PX, clampBoardWidth, persistBoardWidth, takeBoardFocusRequest } from './boardState';
+import { Select } from '@/components/Select';
 
 const button = 'rounded border border-border-default px-2 py-1 text-xs hover:bg-surface-hover disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
 
@@ -327,10 +328,11 @@ export function TaskBoard({ onClose, goal, width = 360, onWidth, docked = true, 
         <button type="button" className={button} onClick={() => navigateToSession(leadChat.rootSessionId, workingDirectory ?? undefined)}>{t('taskBoard.backToLead')}</button>
       </> : <>
         {runs.length > 1 && <label className="block space-y-1 text-xs text-text-secondary"><span>{t('delegation.taskRuns')}</span>
-          <select className="w-full rounded border border-border-control bg-surface-base p-2" value={inspectionRunId ?? ''} onChange={event => native?.inspectRun(event.target.value || null)}>
-            <option value="">{t('delegation.currentRun')}</option>
-            {runs.filter(run => run.runId !== native?.group?.rootRunId).map(run => <option key={run.runId} value={run.runId}>{t('delegation.historicalRun', { id: run.runId.slice(0, 8), count: run.count, date: run.createdAt ? new Date(run.createdAt).toLocaleString() : '' })}</option>)}
-          </select>
+          <Select className="w-full" ariaLabel={t('delegation.taskRuns')} value={inspectionRunId ?? ''} onChange={value => native?.inspectRun(value || null)}
+            options={[
+              { value: '', label: t('delegation.currentRun') },
+              ...runs.filter(run => run.runId !== native?.group?.rootRunId).map(run => ({ value: run.runId, label: t('delegation.historicalRun', { id: run.runId.slice(0, 8), count: run.count, date: run.createdAt ? new Date(run.createdAt).toLocaleString() : '' }) })),
+            ]} />
         </label>}
         {inspectionRunId && <>
           <p className="text-xs text-text-secondary">{t('delegation.historicalReadOnly')}</p>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from '@/i18n';
 import type { NativeMcpServer, NativeMcpServerConfig } from '@/shared';
 import { Button } from '@/components/Button';
+import { Select } from '@/components/Select';
 
 interface Props {
   server?: NativeMcpServer;
@@ -41,9 +42,9 @@ export function NativeMcpForm({ server, busy, onSave, onCancel }: Props) {
   };
   return <form onSubmit={event => void submit(event)} className="space-y-3 rounded border border-border-default p-3">
     <label className="block text-sm">{t('nativeMcp.name')}<input className={inputClass} value={name} disabled={busy} onChange={event => setName(event.target.value)} /></label>
-    <label className="block text-sm">{t('nativeMcp.transport')}<select className={inputClass} value={kind} disabled={busy} onChange={event => {
-      const type = event.target.value as NativeMcpServerConfig['type']; setKind(type); setJson(JSON.stringify(samples[type], null, 2));
-    }}><option value="http">Streamable HTTP</option><option value="sse">SSE</option><option value="stdio">stdio</option></select></label>
+    <label className="block text-sm">{t('nativeMcp.transport')}<Select className="mt-1 w-full" ariaLabel={t('nativeMcp.transport')} value={kind} disabled={busy} onChange={value => {
+      const type = value as NativeMcpServerConfig['type']; setKind(type); setJson(JSON.stringify(samples[type], null, 2));
+    }} options={[{ value: 'http', label: 'Streamable HTTP' }, { value: 'sse', label: 'SSE' }, { value: 'stdio', label: 'stdio' }]} /></label>
     <label className="block text-sm">{t('nativeMcp.publicConfig')}<textarea className={`${inputClass} min-h-56 font-mono`} value={json} spellCheck={false} disabled={busy} onChange={event => setJson(event.target.value)} /></label>
     <p className="text-xs text-text-secondary">{t('nativeMcp.headerReferences')}</p>
     <pre className="overflow-auto whitespace-pre-wrap break-all text-xs">{'"headers": { "Authorization": { "environmentVariable": "MCP_TOKEN", "prefix": "Bearer " } }'}</pre>

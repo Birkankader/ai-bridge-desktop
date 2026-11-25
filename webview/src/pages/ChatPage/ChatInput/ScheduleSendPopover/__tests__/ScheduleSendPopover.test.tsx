@@ -153,7 +153,7 @@ describe('ScheduleSendPopover', () => {
     ctx.draft = 'continue';
     renderPopover();
     // Open the preset dropdown and pick "after a duration".
-    fireEvent.click(screen.getByRole('button', { name: 'scheduleSend.whenLabel' }));
+    fireEvent.click(screen.getByRole('combobox', { name: 'scheduleSend.whenLabel' }));
     fireEvent.click(screen.getByRole('option', { name: 'scheduleSend.presets.afterDuration' }));
     // All four unit inputs are now present.
     expect(screen.getByLabelText('scheduleSend.duration.days')).toBeInTheDocument();
@@ -165,7 +165,7 @@ describe('ScheduleSendPopover', () => {
   it('after-duration submit sends a sendAt in the future (now + duration)', async () => {
     ctx.draft = 'continue';
     renderPopover();
-    fireEvent.click(screen.getByRole('button', { name: 'scheduleSend.whenLabel' }));
+    fireEvent.click(screen.getByRole('combobox', { name: 'scheduleSend.whenLabel' }));
     fireEvent.click(screen.getByRole('option', { name: 'scheduleSend.presets.afterDuration' }));
     // Dial in 2 minutes (defaults seed hours=1, so this is well in the future).
     fireEvent.change(screen.getByLabelText('scheduleSend.duration.minutes'), { target: { value: '2' } });
@@ -184,7 +184,7 @@ describe('ScheduleSendPopover', () => {
     // document.body — outside the popover's panelRef. A mousedown on an option
     // used to register as an outside click and close the popover mid-selection.
     renderPopover();
-    fireEvent.click(screen.getByRole('button', { name: 'scheduleSend.whenLabel' }));
+    fireEvent.click(screen.getByRole('combobox', { name: 'scheduleSend.whenLabel' }));
     const option = screen.getByRole('option', { name: 'scheduleSend.presets.afterDuration' });
     fireEvent.mouseDown(option);
     expect(onCloseMock).not.toHaveBeenCalled();
@@ -275,14 +275,14 @@ describe('ScheduleSendPopover (edit mode)', () => {
 
 describe('ScheduleSendPopover (repeat)', () => {
   const chooseRepeat = (name: string) => {
-    fireEvent.click(screen.getByRole('button', { name: 'scheduleSend.repeatLabel' }));
+    fireEvent.click(screen.getByRole('combobox', { name: 'scheduleSend.repeatLabel' }));
     fireEvent.click(screen.getByRole('option', { name }));
   };
 
   it('does not repeat by default: the When block shows and no repeat is sent', async () => {
     ctx.draft = 'continue';
     renderPopover();
-    expect(screen.getByRole('button', { name: 'scheduleSend.whenLabel' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'scheduleSend.whenLabel' })).toBeInTheDocument();
     expect(screen.queryByLabelText('scheduleSend.timeZoneLabel')).not.toBeInTheDocument();
     await act(async () => {
       fireEvent.click(screen.getByText('scheduleSend.submit'));
@@ -295,7 +295,7 @@ describe('ScheduleSendPopover (repeat)', () => {
     ctx.draft = 'check CI';
     renderPopover();
     chooseRepeat('scheduleSend.repeat.hourly');
-    expect(screen.queryByRole('button', { name: 'scheduleSend.whenLabel' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'scheduleSend.whenLabel' })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('scheduleSend.minuteLabel'), { target: { value: '15' } });
     await act(async () => {
       fireEvent.click(screen.getByText('scheduleSend.submit'));
@@ -344,7 +344,7 @@ describe('ScheduleSendPopover (repeat)', () => {
   it('the time zone defaults to the computer\'s', () => {
     renderPopover();
     chooseRepeat('scheduleSend.repeat.daily');
-    expect(screen.getByRole('button', { name: 'scheduleSend.timeZoneLabel' })).toHaveTextContent(
+    expect(screen.getByRole('combobox', { name: 'scheduleSend.timeZoneLabel' })).toHaveTextContent(
       systemTimeZone(),
     );
   });
@@ -369,9 +369,9 @@ describe('ScheduleSendPopover (repeat)', () => {
         repeat: { frequency: ScheduledRepeatFrequency.DAILY, time: '07:45', timeZone: 'Europe/Istanbul' },
       },
     });
-    expect(screen.queryByRole('button', { name: 'scheduleSend.whenLabel' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'scheduleSend.whenLabel' })).not.toBeInTheDocument();
     expect(screen.getByLabelText('scheduleSend.timeLabel')).toHaveValue('07:45');
-    expect(screen.getByRole('button', { name: 'scheduleSend.timeZoneLabel' })).toHaveTextContent(
+    expect(screen.getByRole('combobox', { name: 'scheduleSend.timeZoneLabel' })).toHaveTextContent(
       'Europe/Istanbul',
     );
     await act(async () => {

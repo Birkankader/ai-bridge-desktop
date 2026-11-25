@@ -7,6 +7,7 @@ import { MessageType, type NativeTurnList, type NativeTurnTrace } from '@/shared
 import { ConversationDialog } from './ConversationDialog';
 import { makeTurnFormat, OriginalRecords, TurnStepRow, type TurnFormat, type TurnScope } from './NativeTurnInspectorSteps';
 import { Button } from '@/components/Button';
+import { Select } from '@/components/Select';
 
 /** A refusal can come as an error or as an answer that carries one; both are shown the same way. */
 function checked<T>(response: T): T {
@@ -104,19 +105,17 @@ function InspectorContent({ sessionId, workingDir }: { sessionId: string; workin
       <p className="text-xs text-text-tertiary">{t('turnInspector.hint')}</p>
       <div className="flex items-center gap-2">
         <label className="sr-only" htmlFor="turn-inspector-turn">{t('turnInspector.pickerLabel')}</label>
-        <select
+        <Select
           id="turn-inspector-turn"
-          className="min-w-0 flex-1 rounded-md border border-border-control bg-surface-raised px-2 py-1.5 text-sm"
-          value={selected ?? ''}
+          className="min-w-0 flex-1"
+          value={selected === null || selected === undefined ? '' : String(selected)}
           disabled={!turns.length}
-          onChange={(event) => void choose(Number(event.target.value))}
-        >
-          {turns.map((turn, index) => (
-            <option key={turn.seq} value={turn.seq}>
-              {t('turnInspector.turn', { number: omitted + turns.length - index, time: clock(turn.timestamp), preview: turn.preview })}
-            </option>
-          ))}
-        </select>
+          onChange={(value) => void choose(Number(value))}
+          options={turns.map((turn, index) => ({
+            value: String(turn.seq),
+            label: t('turnInspector.turn', { number: omitted + turns.length - index, time: clock(turn.timestamp), preview: turn.preview }),
+          }))}
+        />
         <Button variant="line" disabled={busy} onClick={() => void load(selected)}>{t('turnInspector.refresh')}</Button>
       </div>
       {omitted > 0 && <p className="text-xs text-text-secondary">{t('turnInspector.turnsOmitted', { count: turns.length })}</p>}

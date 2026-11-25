@@ -4,6 +4,7 @@ import { AgentMark } from '@/components/Identity';
 import { useTranslation } from '@/i18n';
 import type { NativeTaskPlan, NativeTaskPlanStep } from '@/shared';
 import { addStep, moveStep, removeStep, toggleDependency, updateStep, type PlanAgent } from './planEdit';
+import { Select } from '@/components/Select';
 
 const field = 'w-full rounded-[7px] border border-border-default bg-transparent px-2.5 py-1.5 text-body-sm text-text-primary focus:border-border-focus focus:outline-none';
 const label = 'block text-xs font-medium text-text-secondary';
@@ -157,14 +158,15 @@ export function TaskPlanStepsEditor({
                     {agent && (agent.color !== undefined || agent.icon !== undefined)
                       ? <AgentMark name={agent.name} color={agent.color ?? null} icon={agent.icon ?? null} />
                       : <AgentMark name={step.agent} />}
-                    <select
+                    <Select
+                      ariaLabel={t('native.taskPlan.agent')}
                       value={step.agent ?? ''}
-                      onChange={(event) => update({ agent: event.target.value || undefined })}
-                      className={`${field} w-auto`}
-                    >
-                      <option value="">{t('native.taskPlan.generalAgent')}</option>
-                      {agents.map(candidate => <option key={candidate.name} value={candidate.name} title={candidate.description}>{candidate.name}</option>)}
-                    </select>
+                      onChange={(value) => update({ agent: value || undefined })}
+                      options={[
+                        { value: '', label: t('native.taskPlan.generalAgent') },
+                        ...agents.map(candidate => ({ value: candidate.name, label: candidate.name, title: candidate.description })),
+                      ]}
+                    />
                   </span>
                 </label>
                 <label className={`${label} flex items-center gap-1.5 pb-1.5`}>
@@ -198,10 +200,16 @@ export function TaskPlanStepsEditor({
               {base && bases.length > 0 && (
                 <label className={label}>
                   {t('native.taskPlan.startsFrom')}
-                  <select value={step.base} onChange={(event) => update({ base: event.target.value })} className={`${field} mt-1 w-auto`}>
-                    <option value="source">{t('native.taskPlan.source')}</option>
-                    {bases.map(other => <option key={other.id} value={other.id}>{t('native.taskPlan.stepResult', { id: other.id })}</option>)}
-                  </select>
+                  <Select
+                    ariaLabel={t('native.taskPlan.startsFrom')}
+                    value={step.base}
+                    onChange={(value) => update({ base: value })}
+                    className="mt-1"
+                    options={[
+                      { value: 'source', label: t('native.taskPlan.source') },
+                      ...bases.map(other => ({ value: other.id, label: t('native.taskPlan.stepResult', { id: other.id }) })),
+                    ]}
+                  />
                 </label>
               )}
               {stepErrors?.[step.id] && (

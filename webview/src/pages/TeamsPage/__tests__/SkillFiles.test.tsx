@@ -4,6 +4,7 @@ import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
 import { MessageType } from '@/shared';
 import { resetEditorMemories } from '../editorMemory';
 import { createSkillsCore, isolated, renderSkills, sentOf, skill, textFile, where, type SkillsCore } from './skillsCore';
+import { chooseValue } from '@/components/Select/__tests__/choose';
 
 const bridge = vi.hoisted(() => ({ send: vi.fn(), subscribe: vi.fn(), isConnected: true }));
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => bridge }));
@@ -75,7 +76,7 @@ describe("a skill's own files", () => {
 
   it('makes a new file in the chosen folder, opens it, and saves its text with the digest it got', async () => {
     await openRelease();
-    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: 'scripts' } });
+    chooseValue(screen.getByLabelText('Folder'), 'scripts');
     fireEvent.click(screen.getByRole('button', { name: 'New file' }));
     fireEvent.change(screen.getByLabelText('File name in scripts/'), { target: { value: 'check.py' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create file' }));

@@ -3,6 +3,7 @@ import { useSaveSetting } from '../common/useSaveSetting';
 import { useSettings } from '@/contexts/SettingsContext';
 import { DEFAULT_SETTINGS, SettingKey, type KeepAwake } from '@/types/settings';
 import { useTranslation } from '@/i18n';
+import { Select } from '@/components/Select';
 
 const OPTIONS: readonly KeepAwake[] = ['whileWorking', 'whileOpen', 'off'];
 
@@ -23,18 +24,12 @@ export function KeepAwakeRow() {
 
   return (
     <SettingRow label={t('general.keepAwake.label')} description={t('general.keepAwake.description')}>
-      <select
-        aria-label={t('general.keepAwake.label')}
+      <Select
+        ariaLabel={t('general.keepAwake.label')}
         value={value}
-        onChange={(event) => void save(SettingKey.KEEP_AWAKE, event.target.value as KeepAwake)}
-        className="rounded border border-border-control bg-surface-raised px-2 py-1 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
-      >
-        {OPTIONS.map((option) => (
-          <option key={option} value={option}>
-            {t(`general.keepAwake.${option}`)}
-          </option>
-        ))}
-      </select>
+        onChange={(next) => void save(SettingKey.KEEP_AWAKE, next as KeepAwake)}
+        options={OPTIONS.map((option) => ({ value: option, label: t(`general.keepAwake.${option}`) }))}
+      />
     </SettingRow>
   );
 }

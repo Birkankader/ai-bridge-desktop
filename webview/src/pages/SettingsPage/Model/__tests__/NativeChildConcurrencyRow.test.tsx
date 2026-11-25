@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { i18n } from '@/i18n';
 import { NativeChildConcurrencyRow } from '../NativeChildConcurrencyRow';
+import { chooseValue, offeredOptions } from '@/components/Select/__tests__/choose';
 
 const state = vi.hoisted(() => ({
   scope: 'global' as 'global' | 'project',
@@ -23,9 +24,9 @@ describe('child agents at once', () => {
     render(<NativeChildConcurrencyRow />);
     const select = screen.getByRole('combobox', { name: 'Child agents at once' });
     expect(select).toHaveValue('3');
-    expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8']);
+    expect(offeredOptions(select).map(option => option.label)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8']);
     expect(screen.getByText(i18n.t('native.childConcurrencyDescription', { ns: 'settings', value: 3 }))).toBeVisible();
-    fireEvent.change(select, { target: { value: '6' } });
+    chooseValue(select, '6');
     expect(state.updateSetting).toHaveBeenCalledWith('nativeChildConcurrency', 6);
   });
 

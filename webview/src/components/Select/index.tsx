@@ -1,8 +1,9 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo, useId } from 'react';
 import { ChevronDownIcon } from '@heroicons/react/20/solid';
-import { SelectMenu } from './SelectMenu';
+import { SelectMenu, optionId } from './SelectMenu';
 import { layerZIndex, useDismissableLayer } from '../Dialog';
 import type { SelectOption } from './types';
+import { useTranslation } from '@/i18n';
 
 export * from './types';
 
@@ -11,9 +12,20 @@ interface Props {
   options: SelectOption[];
   onChange: (value: string) => void;
   disabled?: boolean;
-  /** Styling for the trigger button (background, border, padding, text color). */
+  /**
+   * Where the trigger sits (margins, width) — its look is `.app-select`. A class given here still
+   * wins over that look (it has no weight), for a place with a look of its own such as the Board's
+   * toolbar.
+   */
   className?: string;
   ariaLabel?: string;
+  /** The trigger's id, for a `<label htmlFor>`. */
+  id?: string;
+  /** The trigger's writing direction, e.g. `ltr` for a list of paths. */
+  dir?: 'ltr' | 'rtl';
+  title?: string;
+  /** Whether the list has a filter box; by default only a list longer than twelve has one. */
+  searchable?: boolean;
   /** Placeholder for the filter box, e.g. "Search languages". */
   searchPlaceholder?: string;
   /** Shown in place of the list when the filter matches nothing. */
@@ -30,12 +42,12 @@ interface Props {
 const SEARCHABLE_THRESHOLD = 12;
 
 /**
- * Custom dropdown that replaces the native `<select>`.
+ * The app's one dropdown; no screen uses a native `<select>`.
  *
- * Native `<select>` popups are drawn by the OS as a separate window, which
- * JCEF windowed (non-OSR) rendering positions incorrectly — the list shows up
- * detached from the trigger while the hitbox stays in place (issue #96). This
- * component renders its option list as plain DOM, so it never detaches.
+ * Its list is drawn by the app in the theme, as Cursor and VS Code draw theirs, where a native
+ * `<select>` opens the operating system's own popup; a long list gets a filter box. (It was first
+ * written for the JetBrains plugin, whose JCEF drew native popups detached from the trigger, issue
+ * #96.) The trigger is a combobox that reads out its label and the chosen value.
  *
  * Fully keyboard-operable, like a native select: the trigger opens on
  * Enter/Space/ArrowUp/ArrowDown; once open, Arrow keys move the active option,
@@ -50,9 +62,15 @@ export function Select(props: Props) {
     disabled = false,
     className = '',
     ariaLabel,
+    id,
+    dir,
+    title,
+    searchable: searchableProp,
     searchPlaceholder,
     noMatchLabel,
   } = props;
+  const listId = `${useId().replace(/:/g, '')}-list`;
+  const { t } = useTranslation('common');
   const [isOpen, setIsOpen] = useState(false);
   // The option the keyboard is currently on (highlighted); -1 when none.
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -60,7 +78,7 @@ export function Select(props: Props) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const searchable = options.length > SEARCHABLE_THRESHOLD;
+  const searchable = searchableProp ?? options.length > SEARCHABLE_THRESHOLD;
 
   // Everything below navigates the FILTERED list: with a query applied, the
   // indices the keyboard moves through have to be the ones on screen, or the
@@ -198,10 +216,19 @@ export function Select(props: Props) {
     <>
       <button
         ref={triggerRef}
+        id={id}
+        dir={dir}
+        title={title}
         type="button"
+        role="combobox"
+        // The chosen value, as a native select has one: what a test or an
+        // automation reads, never submitted (the button is type="button").
+        value={value}
         disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
+        aria-controls={isOpen ? listId : undefined}
+        aria-activedescendant={isOpen && !searchable && activeIndex >= 0 ? optionId(listId, activeIndex) : undefined}
         aria-label={ariaLabel}
         onClick={() => {
           if (disabled) return;
@@ -209,18 +236,18 @@ export function Select(props: Props) {
           else open();
         }}
         onKeyDown={handleKeyDown}
-        className={`inline-flex items-center justify-between gap-2 disabled:opacity-50 disabled:cursor-not-allowed ${
-          selected?.italic ? 'italic' : ''
-        } ${className}`}
+        className={`app-select${selected?.italic ? ' italic' : ''}${className ? ` ${className}` : ''}`}
       >
         <span className="truncate">{selected?.label ?? ''}</span>
         <ChevronDownIcon
-          className={`h-4 w-4 flex-shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+          aria-hidden
+          className={`h-4 w-4 flex-shrink-0 text-text-tertiary transition-transform ${isOpen ? 'rotate-180' : ''}`}
         />
       </button>
 
       {isOpen && (
         <SelectMenu
+          listId={listId}
           options={visibleOptions}
           value={value}
           activeIndex={activeIndex}
@@ -234,8 +261,8 @@ export function Select(props: Props) {
           onActivate={setActiveIndex}
           {...(searchable && {
             query,
-            searchPlaceholder,
-            emptyLabel: noMatchLabel,
+            searchPlaceholder: searchPlaceholder ?? t('select.filter'),
+            emptyLabel: noMatchLabel ?? t('select.noMatch'),
             onQueryChange: (next: string) => {
               setQuery(next);
               // The old highlight pointed into the previous result set; leaving

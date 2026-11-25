@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { MessageType, type NativeTaskPlan } from '@/shared';
 import { TaskPlanCard } from '../PermissionBanner/TaskPlanCard';
 import type { PendingPermission } from '../../../hooks/usePendingPermissions';
+import { chooseValue } from '@/components/Select/__tests__/choose';
 
 const bridge = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('@/api/bridge/BridgeClient', async (importOriginal) => ({
@@ -76,7 +77,7 @@ describe('TaskPlanCard', () => {
     const onApprove = vi.fn();
     render(<TaskPlanCard permission={permission()} onApprove={onApprove} onReject={vi.fn()} />);
     fireEvent.change(screen.getByLabelText('Title of step b'), { target: { value: 'Rename the layer' } });
-    fireEvent.change(within(stepOf('b')).getByRole('combobox', { name: 'Agent' }), { target: { value: 'reviewer' } });
+    chooseValue(within(stepOf('b')).getByRole('combobox', { name: 'Agent' }), 'reviewer');
     // A read-only agent's task only reads: the box is ticked and cannot be cleared.
     expect(within(stepOf('b')).getByRole('checkbox', { name: 'Only reads' })).toBeChecked();
     expect(within(stepOf('b')).getByRole('checkbox', { name: 'Only reads' })).toBeDisabled();

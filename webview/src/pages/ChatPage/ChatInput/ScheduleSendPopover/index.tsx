@@ -321,7 +321,6 @@ export function ScheduleSendPopover(props: Props) {
           options={repeatOptions}
           onChange={(v) => updateRepeat({ choice: v as RepeatChoice })}
           ariaLabel={t('scheduleSend.repeatLabel')}
-          className="bg-surface-overlay border border-border-default rounded-md px-2.5 py-1.5 text-caption text-text-primary"
         />
 
         {repeats && (
@@ -356,7 +355,6 @@ export function ScheduleSendPopover(props: Props) {
                   options={weekdayOptions}
                   onChange={(v) => updateRepeat({ weekday: v as ScheduledRepeatWeekday })}
                   ariaLabel={t('scheduleSend.weekdayLabel')}
-                  className="bg-surface-overlay border border-border-default rounded-md px-2.5 py-1 text-caption text-text-primary"
                 />
               </label>
             )}
@@ -385,7 +383,6 @@ export function ScheduleSendPopover(props: Props) {
                 ariaLabel={t('scheduleSend.timeZoneLabel')}
                 searchPlaceholder={t('scheduleSend.timeZoneSearch')}
                 noMatchLabel={t('scheduleSend.timeZoneNoMatch')}
-                className="bg-surface-overlay border border-border-default rounded-md px-2.5 py-1.5 text-caption text-text-primary"
               />
             </div>
           </div>
@@ -402,7 +399,6 @@ export function ScheduleSendPopover(props: Props) {
           options={presetOptions}
           onChange={(v) => setPreset(v as SchedulePresetId)}
           ariaLabel={t('scheduleSend.whenLabel')}
-          className="bg-surface-overlay border border-border-default rounded-md px-2.5 py-1.5 text-caption text-text-primary"
         />
 
         {preset === SchedulePresetId.AfterDuration && (

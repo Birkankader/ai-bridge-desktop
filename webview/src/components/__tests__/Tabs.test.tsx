@@ -72,7 +72,7 @@ describe('Tabs', () => {
   });
 
   it('shares the row in the segmented look, its key placed under the chosen tab', () => {
-    render(<Tabs look="segmented" fill size="sm" label="Mode" className="mb-1" value="b" onSelect={() => {}}
+    render(<Tabs<'a' | 'b'> look="segmented" fill size="sm" label="Mode" className="mb-1" value="b" onSelect={() => {}}
       items={[{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }]} />);
     const row = screen.getByRole('tablist', { name: 'Mode' });
     expect(row.className).toBe('app-tabs app-tabs--segmented mb-1');

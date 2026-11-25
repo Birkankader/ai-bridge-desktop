@@ -16,7 +16,7 @@ vi.mock('../useNativeProvider', () => ({
 }));
 
 const choose = async (label: string, option: string) => {
-  fireEvent.click(screen.getByRole('button', { name: label }));
+  fireEvent.click(screen.getByRole('combobox', { name: label }));
   fireEvent.click(await screen.findByRole('option', { name: option }));
 };
 
@@ -77,7 +77,7 @@ describe('provider', () => {
     render(<NativeProviderPresetRow />);
     await choose('Provider', 'Custom');
     expect(hoisted.update).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Provider' })).toHaveTextContent('Custom');
+    expect(screen.getByRole('combobox', { name: 'Provider' })).toHaveTextContent('Custom');
   });
 
   it('points out that a stored key stays with the profile', async () => {

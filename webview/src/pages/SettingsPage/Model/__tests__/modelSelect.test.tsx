@@ -67,7 +67,7 @@ const CATALOG: ModelInfo[] = [
 
 /** The label the Default Model dropdown currently displays. */
 function modelTriggerLabel(): string {
-  return screen.getByRole('button', { name: 'Default model' }).textContent ?? '';
+  return screen.getByRole('combobox', { name: 'Default model' }).textContent ?? '';
 }
 
 beforeEach(() => {
@@ -122,13 +122,13 @@ describe('Settings > Model — Default Model dropdown', () => {
 describe('Settings > Model — agent harness', () => {
   it('runs the built-in agent by default and keeps the Default Model row', () => {
     render(<ModelSettings />);
-    expect(screen.getByRole('button', { name: 'Default agent for new chats' }).textContent).toContain('AI Bridge');
-    expect(screen.getByRole('button', { name: 'Default model' })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Default agent for new chats' }).textContent).toContain('AI Bridge');
+    expect(screen.getByRole('combobox', { name: 'Default model' })).toBeTruthy();
   });
 
   it('saves the chosen harness', () => {
     render(<ModelSettings />);
-    fireEvent.click(screen.getByRole('button', { name: 'Default agent for new chats' }));
+    fireEvent.click(screen.getByRole('combobox', { name: 'Default agent for new chats' }));
     fireEvent.click(screen.getByRole('option', { name: 'OpenCode' }));
     expect(updateSettingMock).toHaveBeenCalledWith('harness', 'opencode');
   });
@@ -141,7 +141,7 @@ describe('Settings > Model — agent harness', () => {
     mockClaudeSettings = { model: 'opus[1m]' };
     mockModels = [{ value: 'opencode/big-pickle', displayName: 'Big Pickle', description: '' } as ModelInfo];
     render(<ModelSettings />);
-    expect(screen.getByRole('button', { name: 'Default model' })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: 'Default model' })).toBeDisabled();
     expect(modelTriggerLabel()).toContain('opus[1m]');
     expect(screen.getByRole('switch', { name: 'Sync model changes to default' })).toBeDisabled();
     // The reason is said once, by the Claude Code box the rows sit in (catalog.test.ts),

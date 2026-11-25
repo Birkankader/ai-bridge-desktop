@@ -74,7 +74,6 @@ export function TerminalAppRow() {
               if (readOnly) return;
               void updateSetting(SettingKey.TERMINAL_APP, (value === CUSTOM_MARKER ? customInput : value) || null);
             }}
-            className="bg-surface-overlay border border-border-default rounded-lg px-3 py-1.5 text-sm text-text-primary"
           />
           {selectValue === CUSTOM_MARKER && (
             <input

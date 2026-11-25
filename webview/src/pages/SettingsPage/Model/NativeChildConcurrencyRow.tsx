@@ -2,6 +2,7 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { useTranslation } from '@/i18n';
 import { DEFAULT_SETTINGS, SettingKey } from '@/types/settings';
 import { SettingRow } from '../common';
+import { Select } from '@/components/Select';
 
 export const CHILD_CONCURRENCY_MIN = 1;
 export const CHILD_CONCURRENCY_MAX = 8;
@@ -27,15 +28,14 @@ export function NativeChildConcurrencyRow() {
         ? t('native.computerUseGlobalOnly')
         : t('native.childConcurrencyDescription', { value: DEFAULT_SETTINGS[SettingKey.NATIVE_CHILD_CONCURRENCY] })}
     >
-      <select
-        aria-label={label}
-        value={value}
+      <Select
+        ariaLabel={label}
+        value={String(value)}
         disabled={scope === 'project'}
-        onChange={event => { void updateSetting(SettingKey.NATIVE_CHILD_CONCURRENCY, Number(event.target.value)); }}
-        className="w-20 rounded-lg border border-border-control bg-surface-overlay px-3 py-1.5 text-sm text-text-primary disabled:opacity-60"
-      >
-        {CHOICES.map(choice => <option key={choice} value={choice}>{choice}</option>)}
-      </select>
+        onChange={next => { void updateSetting(SettingKey.NATIVE_CHILD_CONCURRENCY, Number(next)); }}
+        className="w-20"
+        options={CHOICES.map(choice => ({ value: String(choice), label: String(choice) }))}
+      />
     </SettingRow>
   );
 }

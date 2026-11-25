@@ -213,5 +213,9 @@
     "deleteConversationFailed": "Could not delete the conversation.",
     "renameConversationFailed": "Could not rename the conversation.",
     "answerFailed": "Your answer could not be delivered."
+  },
+  "select": {
+    "filter": "Filter",
+    "noMatch": "Nothing matches"
   }
 }

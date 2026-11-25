@@ -58,7 +58,6 @@ export function NotificationSoundRow() {
         ariaLabel={t('browser.notifications.sound.ariaLabel')}
         disabled={loading || error !== null}
         onChange={(value) => handleChange(value as SoundSelection)}
-        className="bg-surface-overlay border border-border-default rounded-lg px-3 py-1.5 text-sm text-text-primary"
       />
     </SettingRow>
   );

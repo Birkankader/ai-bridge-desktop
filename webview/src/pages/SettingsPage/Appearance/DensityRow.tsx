@@ -27,7 +27,7 @@ function DensityControl() {
       options={[
         ...(scope === 'project' ? [{ value: 'inherit', label: t('appearance.theme.colorTheme.notSet') }] : []),
         { value: 'compact', label: t('density.compact') }, { value: 'comfortable', label: t('density.comfortable') },
-      ]} onChange={saved.change} className="rounded border border-border-default bg-surface-overlay px-3 py-2 text-sm" />
+      ]} onChange={saved.change} />
     <SettingSaveStatus state={saved.state} label={t('density.label')} onRetry={saved.flush} />
   </SettingRow>;
 }

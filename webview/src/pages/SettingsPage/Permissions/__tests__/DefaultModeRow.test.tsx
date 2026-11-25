@@ -48,7 +48,7 @@ const NO_AUTO_MODEL: ModelInfo = {
  * selected option renders a trailing check marker, so compare on the label only.
  */
 function openDefaultModeOptions(): string[] {
-  fireEvent.click(screen.getByRole('button', { name: /Default Input Mode/i }));
+  fireEvent.click(screen.getByRole('combobox', { name: /Default Input Mode/i }));
   return screen.getAllByRole('option').map((o) => (o.textContent ?? '').replace(/✓/g, '').trim());
 }
 

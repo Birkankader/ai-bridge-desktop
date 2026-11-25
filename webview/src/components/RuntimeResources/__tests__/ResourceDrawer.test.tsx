@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ResourceDrawer from '../ResourceDrawer';
 import { MessageType, type RuntimeResources } from '@/shared';
 import { PANEL_VISIBILITY_EVENT } from '@/pages/ChatPage/performance/usePageActivity';
+import { chooseValue } from '@/components/Select/__tests__/choose';
 
 const mocks = vi.hoisted(() => ({ send: vi.fn(), navigateToSession: vi.fn(), subscribe: vi.fn(() => () => {}) }));
 vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ ...mocks, isConnected: true }) }));
@@ -69,7 +70,7 @@ describe('ResourceDrawer', () => {
   it('saves the concurrency setting and cancels an actual queued task id', async () => {
     mocks.send.mockResolvedValue({ ...snapshot, tasks: [{ id: 'q1', sessionId: 'session', workingDir: '/project', state: 'queued', createdAt: 0 }] });
     render(<ResourceDrawer onClose={vi.fn()} />); await flush();
-    fireEvent.change(screen.getByLabelText('Concurrent tasks'), { target: { value: '1' } }); await flush();
+    chooseValue(screen.getByLabelText('Concurrent tasks'), '1'); await flush();
     expect(mocks.send).toHaveBeenCalledWith(MessageType.SET_TASK_CONCURRENCY, { limit: 1 });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); await flush();
     expect(mocks.send).toHaveBeenCalledWith(MessageType.CANCEL_QUEUED_TASK, { taskId: 'q1' });

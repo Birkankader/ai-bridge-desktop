@@ -7,6 +7,7 @@ import { useRuntimeLabels } from './labels';
 import { isPageActive, usePageActivity } from '@/pages/ChatPage/performance/usePageActivity';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useTranslation } from '@/i18n';
+import { Select } from '@/components/Select';
 
 export function formatMemory(bytes: number | null): string {
   if (bytes === null) return '—';
@@ -136,10 +137,9 @@ export default function ResourceDrawer({ onClose }: { onClose: () => void }) {
           </div>
           <div className="border-t border-border-default pt-4">
             <label className="flex items-center justify-between gap-4 text-sm font-medium">
-              {labels.limit}<select aria-label={labels.limit} value={snapshot.limit} disabled={saving} onChange={(event) => { void changeLimit(Number(event.target.value)); }}
-                className="rounded border border-border-control bg-surface-base px-2 py-1 text-sm">
-                {Array.from({ length: 16 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
-              </select>
+              {labels.limit}<Select ariaLabel={labels.limit} value={String(snapshot.limit)} disabled={saving} searchable={false}
+                onChange={(value) => { void changeLimit(Number(value)); }}
+                options={Array.from({ length: 16 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))} />
             </label>
             <p className="text-caption text-text-tertiary mt-2 leading-relaxed">{labels.limitHint}</p>
           </div>

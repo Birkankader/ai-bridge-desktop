@@ -238,7 +238,7 @@ describe('native provider settings IPC', () => {
     });
     const client = createTestQueryClient();
     render(<NativeReasoningEffortRow />, { wrapper: makeQueryWrapper(client) });
-    const select = screen.getByRole('button', { name: 'Reasoning effort' });
+    const select = screen.getByRole('combobox', { name: 'Reasoning effort' });
     await waitFor(() => expect(select).toHaveTextContent('Max'));
     fireEvent.click(select);
     fireEvent.click(screen.getByRole('option', { name: 'Default' }));

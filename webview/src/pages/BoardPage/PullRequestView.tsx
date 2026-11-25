@@ -96,7 +96,7 @@ function ClonePicker({ pullRequest, projects, names, picked, value, onChange, on
       options={options}
       onChange={next => (next === CHOOSE_FOLDER ? onChoose() : onChange(next))}
       ariaLabel={t('review.folder')}
-      className="min-w-[220px] rounded-md border border-border-default bg-surface-overlay px-2 py-1 text-xs text-text-primary"
+      className="min-w-[220px]"
     />
   );
 }

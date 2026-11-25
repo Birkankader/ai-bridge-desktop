@@ -75,9 +75,7 @@ export function DefaultModeRow() {
           const cliFlag = INPUT_MODE_TO_CLI_FLAG[value as InputMode];
           if (cliFlag) void savePermissionsKey('defaultMode', cliFlag);
         }}
-        className={`bg-surface-overlay border border-border-default rounded-lg px-3 py-1.5 text-sm ${
-          isNotSet ? 'text-text-tertiary' : 'text-text-primary'
-        }`}
+        className={isNotSet ? 'text-text-tertiary' : undefined}
       />
     </SettingRow>
   );

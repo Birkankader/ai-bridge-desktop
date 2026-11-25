@@ -10,6 +10,7 @@ import { MOST_AT_ONCE } from './teamNames';
 import type { TeamPatch, TeamTemplates } from './useTeamTemplates';
 import { field, fieldLabel } from './styles';
 import { Button } from '@/components/Button';
+import { Select } from '@/components/Select';
 
 /** The number of tasks Settings lets work at once, the default the page names when a team sets none. */
 function useSettingsAtOnce(): number {
@@ -144,16 +145,16 @@ export function TeamEditor({ template, teams, onBack }: {
       </fieldset>
       <label className={`${fieldLabel} flex flex-wrap items-center gap-2`}>
         {t('editor.parallel')}
-        <select
-          value={template.maxParallel ?? ''}
-          onChange={(event) => { void update({ maxParallel: event.target.value ? Number(event.target.value) : undefined }); }}
-          className={`${field} w-auto`}
-        >
-          <option value="">{t('editor.parallelDefault', { count: atOnce })}</option>
-          {Array.from({ length: MOST_AT_ONCE }, (_, index) => index + 1).map(count => (
-            <option key={count} value={count}>{count}</option>
-          ))}
-        </select>
+        <Select
+          ariaLabel={t('editor.parallel')}
+          value={template.maxParallel === undefined ? '' : String(template.maxParallel)}
+          onChange={(value) => { void update({ maxParallel: value ? Number(value) : undefined }); }}
+          searchable={false}
+          options={[
+            { value: '', label: t('editor.parallelDefault', { count: atOnce }) },
+            ...Array.from({ length: MOST_AT_ONCE }, (_, index) => index + 1).map(count => ({ value: String(count), label: String(count) })),
+          ]}
+        />
       </label>
       <TeamSteps key={template.id} template={template} agents={stepAgents} teams={teams} />
     </div>

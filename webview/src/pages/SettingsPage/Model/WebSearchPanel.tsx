@@ -13,6 +13,7 @@ import {
 import { useTranslation } from '@/i18n';
 import { SettingRow, SettingSection, TestConnectionButton } from '../common';
 import { Button } from '@/components/Button';
+import { Select } from '@/components/Select';
 
 const PROVIDERS: NativeWebSearchProvider[] = ['serper', 'exa', 'tavily', 'searxng'];
 const SCRAPERS: NativeWebSearchScraper[] = ['builtin', 'firecrawl', 'tavily', 'serper', 'off'];
@@ -36,7 +37,6 @@ const RERANKER_SERVICE: Partial<Record<NativeWebSearchReranker, NativeWebSearchS
   jina: 'jina',
   cohere: 'cohere',
 };
-const SELECT = 'rounded border border-border-default bg-surface-overlay px-3 py-1.5 text-sm';
 const INPUT = 'min-w-0 flex-1 rounded border border-border-control bg-surface-overlay px-3 py-1.5 text-sm';
 
 function messageOf(error: unknown): string {
@@ -142,53 +142,48 @@ export function WebSearchPanel() {
       {data?.notice && <p role="status" className="pb-2 text-sm text-state-warning-fg">{data.notice}</p>}
       {error && <p role="alert" className="pb-2 text-sm text-state-error-fg">{error}</p>}
       <SettingRow label={t('webSearch.provider')} description={providerDescription}>
-        <select
-          aria-label={t('webSearch.provider')}
+        <Select
+          ariaLabel={t('webSearch.provider')}
           value={provider}
           disabled={saving}
-          onChange={(event) => update({ provider: event.target.value })}
-          className={SELECT}
-        >
-          {PROVIDERS.map(id => <option key={id} value={id}>{t(`webSearch.providers.${id}`)}</option>)}
-          <option value="off">{t('webSearch.providers.off')}</option>
-        </select>
+          onChange={(value) => update({ provider: value })}
+          options={[
+            ...PROVIDERS.map(id => ({ value: id, label: t(`webSearch.providers.${id}`) })),
+            { value: 'off', label: t('webSearch.providers.off') },
+          ]}
+        />
       </SettingRow>
       {/* Nothing else does anything while search is off, so nothing else is drawn. */}
       {data && provider !== 'off' && <>
         <SettingRow label={t('webSearch.fallback')} description={t('webSearch.fallbackDescription')}>
-          <select
-            aria-label={t('webSearch.fallback')}
+          <Select
+            ariaLabel={t('webSearch.fallback')}
             value={data.fallback ?? ''}
             disabled={saving}
-            onChange={(event) => update({ fallback: event.target.value || null })}
-            className={SELECT}
-          >
-            <option value="">{t('webSearch.fallbackNone')}</option>
-            {PROVIDERS.filter(id => id !== provider).map(id =>
-              <option key={id} value={id}>{t(`webSearch.providers.${id}`)}</option>)}
-          </select>
+            onChange={(value) => update({ fallback: value || null })}
+            options={[
+              { value: '', label: t('webSearch.fallbackNone') },
+              ...PROVIDERS.filter(id => id !== provider).map(id => ({ value: id, label: t(`webSearch.providers.${id}`) })),
+            ]}
+          />
         </SettingRow>
         <SettingRow label={t('webSearch.scraper')} description={t('webSearch.scraperDescription')}>
-          <select
-            aria-label={t('webSearch.scraper')}
+          <Select
+            ariaLabel={t('webSearch.scraper')}
             value={data.scraper}
             disabled={saving}
-            onChange={(event) => update({ scraper: event.target.value })}
-            className={SELECT}
-          >
-            {SCRAPERS.map(id => <option key={id} value={id}>{t(`webSearch.scrapers.${id}`)}</option>)}
-          </select>
+            onChange={(value) => update({ scraper: value })}
+            options={SCRAPERS.map(id => ({ value: id, label: t(`webSearch.scrapers.${id}`) }))}
+          />
         </SettingRow>
         <SettingRow label={t('webSearch.reranker')} description={t('webSearch.rerankerDescription')}>
-          <select
-            aria-label={t('webSearch.reranker')}
+          <Select
+            ariaLabel={t('webSearch.reranker')}
             value={data.reranker}
             disabled={saving}
-            onChange={(event) => update({ reranker: event.target.value })}
-            className={SELECT}
-          >
-            {RERANKERS.map(id => <option key={id} value={id}>{t(`webSearch.rerankers.${id}`)}</option>)}
-          </select>
+            onChange={(value) => update({ reranker: value })}
+            options={RERANKERS.map(id => ({ value: id, label: t(`webSearch.rerankers.${id}`) }))}
+          />
         </SettingRow>
         {showAddress && <SettingRow stacked label={t('webSearch.searxngUrl')} description={t('webSearch.searxngUrlDescription')}>
           <input

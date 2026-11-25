@@ -166,7 +166,7 @@ describe('fixing from the pull request page', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Fix in a chat' }));
     const dialog = await screen.findByRole('dialog', { name: 'Fix comments in a chat' });
     // Only the clone of this repository is offered.
-    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Clone of the repository' }).textContent).toContain('C:/src/odeme'));
+    await waitFor(() => expect(within(dialog).getByRole('combobox', { name: 'Clone of the repository' }).textContent).toContain('C:/src/odeme'));
     expect(within(dialog).getByText('Resolved')).toBeTruthy();
     expect(within(dialog).getByText('4 of 7 chosen')).toBeTruthy();
     // Untick the general note.
@@ -194,7 +194,7 @@ describe('fixing from the pull request page', () => {
     const gate = await screen.findByRole('region', { name: 'Builds: details' });
     fireEvent.click(within(gate).getByRole('button', { name: 'Fix in a chat' }));
     const dialog = await screen.findByRole('dialog', { name: 'Fix the failed builds in a chat' });
-    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Clone of the repository' }).textContent).toContain('C:/src/odeme'));
+    await waitFor(() => expect(within(dialog).getByRole('combobox', { name: 'Clone of the repository' }).textContent).toContain('C:/src/odeme'));
     expect(within(dialog).getByRole('region', { name: 'Failed builds' })).toBeTruthy();
     expect(within(dialog).getByText('1 of 8 chosen')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Start chat (1)' }));
@@ -210,7 +210,7 @@ describe('fixing from the pull request page', () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: 'Fix in a chat' }));
     const dialog = await screen.findByRole('dialog', { name: 'Fix comments in a chat' });
-    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Clone of the repository' }).textContent).toContain('C:/src/odeme'));
+    await waitFor(() => expect(within(dialog).getByRole('combobox', { name: 'Clone of the repository' }).textContent).toContain('C:/src/odeme'));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Start chat (4)' }));
     expect((await within(dialog).findByRole('alert')).textContent).toContain('would be overwritten');
     expect(takePendingFirstMessage('C:/src/odeme')).toBeNull();

@@ -3,6 +3,7 @@ import { useSaveSetting } from '../common/useSaveSetting';
 import { useSettings } from '@/contexts/SettingsContext';
 import { SettingKey } from '@/types/settings';
 import { useTranslation } from '@/i18n';
+import { Select } from '@/components/Select';
 
 /**
  * Which releases AI Bridge offers: stable (the default) or beta as well. Global only, as a cloned
@@ -17,15 +18,15 @@ export function UpdateChannelRow() {
 
   return (
     <SettingRow label={t('updates.channelLabel')} description={t('updates.channelDescription')}>
-      <select
-        aria-label={t('updates.channelLabel')}
+      <Select
+        ariaLabel={t('updates.channelLabel')}
         value={value}
-        onChange={(event) => void save(SettingKey.UPDATE_CHANNEL, event.target.value === 'beta' ? 'beta' : 'stable')}
-        className="rounded border border-border-control bg-surface-raised px-2 py-1 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
-      >
-        <option value="stable">{t('updates.channelStable')}</option>
-        <option value="beta">{t('updates.channelBeta')}</option>
-      </select>
+        onChange={(next) => void save(SettingKey.UPDATE_CHANNEL, next === 'beta' ? 'beta' : 'stable')}
+        options={[
+          { value: 'stable', label: t('updates.channelStable') },
+          { value: 'beta', label: t('updates.channelBeta') },
+        ]}
+      />
     </SettingRow>
   );
 }

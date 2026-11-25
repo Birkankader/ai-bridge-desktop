@@ -58,7 +58,6 @@ export function MemoryOptions({ view, run }: Props) {
           disabled={saving === 'promptBytes'}
           options={sizes.map(bytes => ({ value: String(bytes), label: kib(bytes) }))}
           onChange={(value) => { if (Number(value) !== promptBytes) save('promptBytes', { promptBytes: Number(value) }); }}
-          className="rounded border border-border-default bg-surface-overlay px-3 py-2 text-sm"
         />
       </SettingRow>
     </div>

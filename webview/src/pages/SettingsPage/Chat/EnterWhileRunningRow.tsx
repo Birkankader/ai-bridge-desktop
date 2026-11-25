@@ -4,6 +4,7 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { SettingKey, type EnterWhileRunning } from '@/types/settings';
 import { useTranslation } from '@/i18n';
 import { useIsOverriddenByProject } from '@/utils/settingsScope';
+import { Select } from '@/components/Select';
 
 const CHOICES: readonly EnterWhileRunning[] = ['queue', 'steer', 'interrupt'];
 
@@ -30,16 +31,12 @@ export function EnterWhileRunningRow() {
       description={t('general.enterWhileRunning.description')}
       isOverridden={isOverridden(SettingKey.ENTER_WHILE_RUNNING)}
     >
-      <select
-        aria-label={label}
+      <Select
+        ariaLabel={label}
         value={choiceOf(scopeSettings[SettingKey.ENTER_WHILE_RUNNING])}
-        onChange={(event) => void save(SettingKey.ENTER_WHILE_RUNNING, choiceOf(event.target.value))}
-        className="rounded border border-border-control bg-surface-raised px-2 py-1 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
-      >
-        {CHOICES.map((choice) => (
-          <option key={choice} value={choice}>{t(`general.enterWhileRunning.options.${choice}`)}</option>
-        ))}
-      </select>
+        onChange={(next) => void save(SettingKey.ENTER_WHILE_RUNNING, choiceOf(next))}
+        options={CHOICES.map((choice) => ({ value: choice, label: t(`general.enterWhileRunning.options.${choice}`) }))}
+      />
     </SettingRow>
   );
 }

@@ -78,7 +78,6 @@ export function DefaultModelRow() {
         disabled={externalHarness}
         ariaLabel={t('cli.model.label')}
         onChange={(value) => void updateClaudeSetting('model', value || null)}
-        className="bg-surface-overlay border border-border-default rounded-lg px-3 py-1.5 text-sm text-text-primary"
       />
     </SettingRow>
   );

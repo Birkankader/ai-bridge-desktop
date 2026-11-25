@@ -3,6 +3,7 @@ import { SettingRow, SettingSaveStatus } from '../common';
 import { ModelIdField } from './ModelIdField';
 import { useNativeProvider } from './useNativeProvider';
 import { useProviderSave } from './useProviderSave';
+import { Select } from '@/components/Select';
 
 /**
  * Languages offered for speech, by ISO 639-1 code (Whisper's own list is longer; these are the ones
@@ -33,16 +34,16 @@ export function NativeTranscriptionModelRow() {
         onSave={model => { void save.save({ transcriptionModel: model.trim() === '' ? null : model.trim() }); }} />
       <label className="mt-2 flex flex-wrap items-center gap-2 text-xs text-text-secondary">
         <span>{t('native.transcriptionLanguage')}</span>
-        <select
-          aria-label={t('native.transcriptionLanguage')}
+        <Select
+          ariaLabel={t('native.transcriptionLanguage')}
           value={language}
-          onChange={event => { void save.save({ transcriptionLanguage: event.target.value === '' ? null : event.target.value }); }}
-          className="rounded-lg border border-border-control bg-surface-overlay px-3 py-1.5 text-sm text-text-primary"
-        >
-          <option value="">{t('native.transcriptionLanguageDetect')}</option>
-          {!known && language && <option value={language}>{language}</option>}
-          {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-        </select>
+          onChange={next => { void save.save({ transcriptionLanguage: next === '' ? null : next }); }}
+          options={[
+            { value: '', label: t('native.transcriptionLanguageDetect') },
+            ...(!known && language ? [{ value: language, label: language }] : []),
+            ...LANGUAGES.map(([code, name]) => ({ value: code, label: name })),
+          ]}
+        />
       </label>
       <SettingSaveStatus state={save.state} detail={save.detail} label={t('native.transcriptionModel')} onRetry={save.retry} />
     </div>

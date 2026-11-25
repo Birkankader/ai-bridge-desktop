@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MessageType } from '@/shared';
 import { createTestQueryClient, makeQueryWrapper } from '@/hooks/queries/__tests__/testQueryClient';
 import { WebSearchPanel } from '../Model/WebSearchPanel';
+import { chooseValue, offeredOptions } from '@/components/Select/__tests__/choose';
 
 const { send } = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => ({ isConnected: true, send }) }));
@@ -35,18 +36,18 @@ describe('web search settings', () => {
     expect(screen.getByLabelText('Ranking')).toHaveValue('local');
     // The fallback offers every provider but the chosen one.
     const fallback = screen.getByLabelText('Fallback provider');
-    expect([...fallback.querySelectorAll('option')].map(option => option.value)).toEqual(['', 'serper', 'tavily', 'searxng']);
+    expect(offeredOptions(fallback).map(option => option.value)).toEqual(['', 'serper', 'tavily', 'searxng']);
 
-    fireEvent.change(fallback, { target: { value: 'tavily' } });
+    chooseValue(fallback, 'tavily');
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_WEB_SEARCH, { fallback: 'tavily' }));
-    fireEvent.change(screen.getByLabelText('Fallback provider'), { target: { value: '' } });
+    chooseValue(screen.getByLabelText('Fallback provider'), '');
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_WEB_SEARCH, { fallback: null }));
-    fireEvent.change(screen.getByLabelText('Page reading'), { target: { value: 'firecrawl' } });
+    chooseValue(screen.getByLabelText('Page reading'), 'firecrawl');
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_WEB_SEARCH, { scraper: 'firecrawl' }));
     // A reader with a key of its own gets its own key row, which says it does nothing without one.
     expect(await screen.findByLabelText('Firecrawl API key')).toBeInTheDocument();
     expect(screen.getByText('Firecrawl needs a key; until it has one it is not used.')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Ranking'), { target: { value: 'cohere' } });
+    chooseValue(screen.getByLabelText('Ranking'), 'cohere');
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_WEB_SEARCH, { reranker: 'cohere' }));
 
     expect(screen.queryByText(/results, 5 pages read/)).toBeNull();

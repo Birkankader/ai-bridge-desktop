@@ -198,7 +198,7 @@ describe('where the board\'s issues come from', () => {
     fireEvent.click(board);
     expect(sent(MessageType.UPDATE_JIRA_BOARD_VIEW)).toHaveLength(0);
     // Without a board the picker is about the columns only.
-    expect(screen.getByRole('button', { name: 'Columns' })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Columns' })).toBeTruthy();
   });
 
   it('switches to the board, asks for its issues from nothing and shows the sprint they are of', async () => {
@@ -220,7 +220,7 @@ describe('where the board\'s issues come from', () => {
     expect(within(strip).getByText('3 of 3 issues')).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'The board' }).getAttribute('aria-checked')).toBe('true');
     // The board is now both the columns and the issues, and the JQL only narrows them.
-    expect(screen.getByRole('button', { name: 'Board' })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Board' })).toBeTruthy();
     expect(screen.getByLabelText('JQL').getAttribute('placeholder')).toBe("Narrow the board's issues (may stay empty)");
     expect(sent(MessageType.GET_JIRA_ISSUES)).toHaveLength(2);
   });
@@ -239,7 +239,7 @@ describe('where the board\'s issues come from', () => {
     renderPage();
     const strip = await screen.findByRole('region', { name: 'Sprint' });
     expect(within(strip).queryByRole('heading')).toBeNull();
-    const picker = within(strip).getByRole('button', { name: 'Active sprint' });
+    const picker = within(strip).getByRole('combobox', { name: 'Active sprint' });
     expect(picker.textContent).toContain('Sprint 42');
     fireEvent.click(picker);
     fireEvent.click(await screen.findByRole('option', { name: /Sprint 42 Platform/ }));

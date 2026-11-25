@@ -11,6 +11,7 @@ const settingsLink = vi.hoisted(() => vi.fn());
 vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt: settingsLink }));
 
 import { TeamsPage } from '../TeamsPage';
+import { chooseValue, offeredOptions } from '@/components/Select/__tests__/choose';
 
 const step = (id: string, patch: Partial<NativeTaskPlan['steps'][number]> = {}) => ({
   id, title: `Step ${id}`, prompt: `Do ${id}`, context: '', scope: [] as string[], read_only: false,
@@ -304,12 +305,12 @@ describe('the editor', () => {
     renderPage('/teams/t1');
     const select = await screen.findByLabelText('Tasks at once');
     expect(select).toHaveValue('2');
-    expect(within(select).getAllByRole('option').map(option => option.textContent)).toEqual(
+    expect(offeredOptions(select).map(option => option.label)).toEqual(
       ['Same as Settings (3)', '1', '2', '3', '4', '5', '6', '7', '8'],
     );
-    fireEvent.change(select, { target: { value: '5' } });
+    chooseValue(select, '5');
     await waitFor(() => expect(lastUpdate().maxParallel).toBe(5));
-    fireEvent.change(await screen.findByLabelText('Tasks at once'), { target: { value: '' } });
+    chooseValue(await screen.findByLabelText('Tasks at once'), '');
     await waitFor(() => expect(lastUpdate().maxParallel).toBeUndefined());
   });
 });

@@ -228,7 +228,7 @@ describe('searching and ordering the pull requests', () => {
     expect(within(screen.getByRole('region', { name: 'Opened by me' })).getByText('None.')).toBeTruthy();
     fireEvent.keyDown(field, { key: 'Escape' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Order' }));
+    fireEvent.click(screen.getByRole('combobox', { name: 'Order' }));
     fireEvent.click(await screen.findByRole('option', { name: 'Lowest score first' }));
     expect(rows()).toEqual(['3', '1', '2']);
     expect(localStorage.getItem('aibridge:board:prSort')).toBe('score');

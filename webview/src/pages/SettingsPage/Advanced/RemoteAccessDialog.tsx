@@ -6,6 +6,7 @@ import { ConversationDialog } from '@/components/ConversationTools/ConversationD
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { Button } from '@/components/Button';
+import { Select } from '@/components/Select';
 
 interface RemoteAddress {
   address: string;
@@ -168,22 +169,18 @@ export function RemoteAccessDialog({ onClose }: { onClose: () => void }) {
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="flex flex-col gap-1">
                 {t('remote.address')}
-                <select
-                  className={INPUT}
+                <Select
+                  ariaLabel={t('remote.address')}
                   value={isOther ? OTHER : view.address}
-                  onChange={(event) => {
-                    const target = event.target.value;
+                  onChange={(target) => {
                     setOtherChosen(target === OTHER);
                     if (target !== OTHER) void chooseAddress(target);
                   }}
-                >
-                  {offered.map((item) => (
-                    <option key={item.address} value={item.address}>
-                      {item.address} ({t(`remote.addressKind.${item.kind}`)})
-                    </option>
-                  ))}
-                  <option value={OTHER}>{t('remote.addressOther')}</option>
-                </select>
+                  options={[
+                    ...offered.map((item) => ({ value: item.address, label: `${item.address} (${t(`remote.addressKind.${item.kind}`)})` })),
+                    { value: OTHER, label: t('remote.addressOther') },
+                  ]}
+                />
                 {isOther && (
                   <input
                     className={INPUT}

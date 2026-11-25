@@ -79,7 +79,7 @@ beforeEach(() => {
   mockWorkingDirectory = '/project-a';
 });
 
-const getTrigger = () => screen.getByRole('button', { name: 'Interface language' }) as HTMLButtonElement;
+const getTrigger = () => screen.getByRole('combobox', { name: 'Interface language' }) as HTMLButtonElement;
 
 function selectLanguage(label: string) {
   fireEvent.click(getTrigger());

@@ -12,6 +12,7 @@ import { SessionFiles, TurnReview, useFileShortcuts, WorkingTreeReview } from '.
 import { SheetContext, splitPath, type SheetContextValue, type SheetNav, type SheetPill } from './SheetParts';
 import { useProposalQueue } from './useProposalQueue';
 import './reviewSheet.css';
+import { Select } from '@/components/Select';
 
 const WIDTH_KEY = 'aibridge:review-panel-width';
 const MIN_WIDTH = 420;
@@ -240,9 +241,12 @@ export default function ReviewSheetFrame({ request }: { request: ReviewSheetRequ
         <div className="review-source">
           <h2 id={view === 'tree' ? titleId : undefined}>{t('views.title')}</h2>
           <label>{t('views.source')}
-            <select value={view} onChange={event => setView(event.target.value as ReviewSessionView)}>
-              {VIEWS.map(candidate => <option key={candidate} value={candidate}>{t(`views.${candidate}`)}</option>)}
-            </select>
+            <Select
+              ariaLabel={t('views.source')}
+              value={view}
+              onChange={value => setView(value as ReviewSessionView)}
+              options={VIEWS.map(candidate => ({ value: candidate, label: t(`views.${candidate}`) }))}
+            />
           </label>
         </div>
       )}

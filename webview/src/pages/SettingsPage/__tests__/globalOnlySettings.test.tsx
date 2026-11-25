@@ -79,13 +79,13 @@ const CASES: Case[] = [
     key: SettingKey.TERMINAL_APP,
     render: () => { render(<TerminalAppRow />); },
     // The picker, and the box for a terminal that is not in the list (the saved one is not).
-    controls: async () => [await screen.findByRole('button', { name: 'Terminal app' }), await screen.findByLabelText('Custom...')],
+    controls: async () => [await screen.findByRole('combobox', { name: 'Terminal app' }), await screen.findByLabelText('Custom...')],
     isReadOnly: (control) => (control.tagName === 'INPUT' ? readOnlyAttr(control) : disabled(control)),
   },
   {
     key: SettingKey.OPEN_FILES_WITH,
     render: () => { render(<OpenFilesWithRow />); },
-    controls: async () => [await screen.findByRole('button', { name: 'Open files with' })],
+    controls: async () => [await screen.findByRole('combobox', { name: 'Open files with' })],
     isReadOnly: disabled,
   },
   {

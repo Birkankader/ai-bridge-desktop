@@ -38,9 +38,7 @@ export function UiLanguageRow() {
             value={currentUiLanguage}
             options={languageOptions}
             ariaLabel={t('general.uiLanguage.label')}
-            className={`bg-surface-overlay border border-border-default rounded-lg px-3 py-1.5 text-sm ${
-              isUiNotSet ? 'text-text-tertiary' : 'text-text-primary'
-            }`}
+            className={isUiNotSet ? 'text-text-tertiary' : undefined}
             onChange={(value) => {
               if (value === NOT_SET_VALUE) {
                 resetToGlobal(SettingKey.UI_LANGUAGE);

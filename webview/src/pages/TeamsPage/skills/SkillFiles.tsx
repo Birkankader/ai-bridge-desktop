@@ -18,6 +18,7 @@ import { skillFileCloseQuestion, skillFileDeleteQuestion } from './skillQuestion
 import { BUNDLE_FOLDERS, DEFAULT_SKILL_LIMITS, baseName, fileTree, sizeOf, type BundleFolder, type FileFolder } from './skillRules';
 import type { Skills } from './useSkills';
 import { Button } from '@/components/Button';
+import { Select } from '@/components/Select';
 
 const messageOf = (caught: unknown) => (caught instanceof Error ? caught.message : String(caught));
 const smallDanger = 'rounded-md border border-state-error-border px-2 py-0.5 text-xs text-state-error-fg hover:bg-state-error-bg disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus';
@@ -319,15 +320,14 @@ export function SkillFiles({ detail, send, onChange, onDirtyChange }: Props) {
             <div className="flex flex-wrap items-end gap-2">
               <div>
                 <label htmlFor={`${ids}-folder`} className={fieldLabel}>{t('skills.ownFiles.folder')}</label>
-                <select
+                <Select
                   id={`${ids}-folder`}
                   dir="ltr"
                   value={folder}
-                  onChange={(event) => setFolder(event.target.value as BundleFolder)}
-                  className={`${field} mt-1 w-auto font-mono text-caption`}
-                >
-                  {BUNDLE_FOLDERS.map(root => <option key={root} value={root}>{root}/</option>)}
-                </select>
+                  onChange={(value) => setFolder(value as BundleFolder)}
+                  className="mt-1 font-mono"
+                  options={BUNDLE_FOLDERS.map(root => ({ value: root, label: `${root}/` }))}
+                />
               </div>
               <Button variant="line" disabled={busy} onClick={() => { setCreating(creating === null ? '' : null); setCreateError(''); }} aria-expanded={creating !== null}>
                 {t('skills.ownFiles.new')}

@@ -64,14 +64,14 @@ describe('memory options', () => {
     const { unmount } = render(<MemoryPanel />);
     expect(await screen.findByRole('switch', { name: 'Save notes automatically' })).toBeChecked();
     expect(screen.getByRole('switch', { name: 'Let the side model word them' })).toBeChecked();
-    expect(screen.getByRole('button', { name: 'Memory at the start of a chat' })).toHaveTextContent('8 KiB');
+    expect(screen.getByRole('combobox', { name: 'Memory at the start of a chat' })).toHaveTextContent('8 KiB');
     expect(screen.getByText('Storage has no limit. This only bounds what every chat carries up front.')).toBeInTheDocument();
     unmount();
 
     bridge.send.mockImplementation(async () => ({ enabled: true, entries: [], bytes: 0 }));
     render(<MemoryPanel />);
     expect(await screen.findByRole('switch', { name: 'Save notes automatically' })).toBeChecked();
-    expect(screen.getByRole('button', { name: 'Memory at the start of a chat' })).toHaveTextContent('8 KiB');
+    expect(screen.getByRole('combobox', { name: 'Memory at the start of a chat' })).toHaveTextContent('8 KiB');
     expect(screen.getByText('No project has memory yet.')).toBeInTheDocument();
     expect(document.querySelector('[data-memory-pending]')).toBeNull();
   });
@@ -86,7 +86,7 @@ describe('memory options', () => {
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Let the side model word them' })).toBeDisabled());
     expect(screen.getByRole('switch', { name: 'Let the side model word them' })).not.toBeChecked();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Memory at the start of a chat' }));
+    fireEvent.click(screen.getByRole('combobox', { name: 'Memory at the start of a chat' }));
     fireEvent.click(await screen.findByRole('option', { name: '32 KiB' }));
     await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_MEMORY, { promptBytes: 32768 }));
   });
@@ -94,7 +94,7 @@ describe('memory options', () => {
   it('lists a ceiling set by hand beside the usual ones', async () => {
     bridge.send.mockImplementation(async () => view({ promptBytes: 12288 }));
     render(<MemoryPanel />);
-    const select = await screen.findByRole('button', { name: 'Memory at the start of a chat' });
+    const select = await screen.findByRole('combobox', { name: 'Memory at the start of a chat' });
     expect(select).toHaveTextContent('12 KiB');
     fireEvent.click(select);
     // The option in force carries a check mark after its label.

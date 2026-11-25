@@ -213,5 +213,9 @@
     "deleteConversationFailed": "Sohbet silinemedi.",
     "renameConversationFailed": "Sohbetin adı değiştirilemedi.",
     "answerFailed": "Yanıtınız iletilemedi."
+  },
+  "select": {
+    "filter": "Süz",
+    "noMatch": "Eşleşen yok"
   }
 }

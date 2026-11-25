@@ -19,6 +19,7 @@ import { GitReviewResult } from './GitReviewResult';
 import { PanelChrome } from './PanelChrome';
 import { readPanelHeight, setPanelOpen, usePanelOpen } from './panelState';
 import { Button } from '@/components/Button';
+import { Select } from '@/components/Select';
 
 /** The diff brings the review's diff model; a chat that opens the panel to commit may never need it. */
 const GitFileDiff = lazy(() => import('@/components/ReviewSheet/GitFileDiff').then((module) => ({ default: module.GitFileDiff })));
@@ -209,13 +210,13 @@ export function GitPanel() {
           {projects.length > 1 && (
             <label className="flex items-center gap-2 text-caption text-text-secondary">
               {t('git.repository')}
-              <select
+              <Select
+                ariaLabel={t('git.repository')}
                 value={folder ?? ''}
-                onChange={(event) => setPicked(event.target.value)}
-                className={`${fieldClass} min-w-0 flex-1`}
-              >
-                {projects.map((project) => <option key={project.path} value={project.path}>{project.name}</option>)}
-              </select>
+                onChange={setPicked}
+                className="min-w-0 flex-1"
+                options={projects.map((project) => ({ value: project.path, label: project.name, title: project.path }))}
+              />
             </label>
           )}
 

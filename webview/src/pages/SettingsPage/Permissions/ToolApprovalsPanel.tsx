@@ -5,6 +5,7 @@ import { useTranslation } from '@/i18n';
 import { SettingSection } from '../common';
 import { checked } from '@/utils/checked';
 import { Button } from '@/components/Button';
+import { Select } from '@/components/Select';
 
 /** The kinds of tool the built-in agent can be told to ask about differently, in the order shown. */
 const GROUPS = ['edits', 'commands', 'git', 'webFetch', 'webSearch', 'mcp'] as const;
@@ -122,17 +123,13 @@ export function ToolApprovalsPanel() {
           return (
             <li key={group} className="flex flex-wrap items-center justify-between gap-2 py-3">
               <span className="min-w-0 flex-1 basis-48 text-sm text-text-primary">{label}</span>
-              <select
-                aria-label={label}
+              <Select
+                ariaLabel={label}
                 value={modes[group] ?? 'default'}
                 disabled={busy === group || !!notice}
-                onChange={(event) => { void setMode(group, event.target.value as Mode); }}
-                className="rounded border border-border-control bg-surface-raised px-2 py-1 text-sm text-text-primary disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
-              >
-                {optionsFor(group).map((mode) => (
-                  <option key={mode} value={mode}>{t(`toolApprovals.modes.${mode}`)}</option>
-                ))}
-              </select>
+                onChange={(value) => { void setMode(group, value as Mode); }}
+                options={optionsFor(group).map((mode) => ({ value: mode, label: t(`toolApprovals.modes.${mode}`) }))}
+              />
             </li>
           );
         })}

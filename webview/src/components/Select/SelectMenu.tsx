@@ -2,8 +2,10 @@ import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
 import { Portal } from '../Portal';
 import type { SelectOption } from './types';
 
-/** Stable id for the active option, wired to the listbox's aria-activedescendant. */
-const OPTION_ID_PREFIX = 'select-option-';
+/** The id of an option of one list: `${listId}-option-${index}`, named by the focused element's aria-activedescendant. */
+export function optionId(listId: string, index: number): string {
+  return `${listId}-option-${index}`;
+}
 
 interface Position {
   left: number;
@@ -12,6 +14,8 @@ interface Position {
 }
 
 interface Props {
+  /** The listbox's id; each option's id is built from it. */
+  listId: string;
   options: SelectOption[];
   value: string;
   /** Index of the keyboard-highlighted option (-1 = none). */
@@ -52,6 +56,7 @@ interface Props {
  */
 export function SelectMenu(props: Props) {
   const {
+    listId,
     options,
     value,
     activeIndex,
@@ -104,17 +109,17 @@ export function SelectMenu(props: Props) {
   // Keep the keyboard-highlighted option in view as Arrow keys move it.
   useEffect(() => {
     if (activeIndex < 0) return;
-    const el = menuRef.current?.querySelector(`#${OPTION_ID_PREFIX}${activeIndex}`) as HTMLElement | null;
+    const el = document.getElementById(optionId(listId, activeIndex));
     // scrollIntoView is unimplemented in jsdom; guard so tests don't throw.
     el?.scrollIntoView?.({ block: 'nearest' });
-  }, [activeIndex, menuRef]);
+  }, [activeIndex, listId]);
 
   return (
     <Portal>
       <div
         ref={menuRef}
+        id={listId}
         role="listbox"
-        aria-activedescendant={activeIndex >= 0 ? `${OPTION_ID_PREFIX}${activeIndex}` : undefined}
         className="fixed max-h-72 overflow-y-auto rounded-xl border border-border-default bg-surface-raised p-1 shadow-token-lg"
         style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, minWidth: pos?.minWidth ?? 0, zIndex }}
       >
@@ -128,6 +133,11 @@ export function SelectMenu(props: Props) {
               autoFocus
               value={query ?? ''}
               placeholder={searchPlaceholder}
+              role="combobox"
+              aria-expanded
+              aria-controls={listId}
+              aria-autocomplete="list"
+              aria-activedescendant={activeIndex >= 0 ? optionId(listId, activeIndex) : undefined}
               onChange={(e) => onQueryChange(e.target.value)}
               onKeyDown={onSearchKeyDown}
               className="w-full rounded-lg border border-border-control bg-surface-base px-2.5 py-1.5 text-sm text-text-primary placeholder-text-tertiary"
@@ -145,10 +155,12 @@ export function SelectMenu(props: Props) {
           return (
             <button
               key={option.value}
-              id={`${OPTION_ID_PREFIX}${index}`}
+              id={optionId(listId, index)}
               type="button"
               role="option"
+              value={option.value}
               aria-selected={isSelected}
+              title={option.title}
               onClick={() => onSelect(option.value)}
               onMouseEnter={() => onActivate(index)}
               className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-start text-sm transition-colors ${

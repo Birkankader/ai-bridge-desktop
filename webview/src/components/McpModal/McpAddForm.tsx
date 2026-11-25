@@ -3,6 +3,7 @@ import { ArrowPathIcon, ArrowLeftIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import { parseMcpJson, ParsedMcpServer } from '@/utils/parseMcpJson';
 import { Button } from '@/components/Button';
+import { Select } from '@/components/Select';
 
 interface Props {
   /** Pre-fill the Name field (used when arriving from the marketplace or editing). */
@@ -95,16 +96,18 @@ export function McpAddForm(props: Props) {
 
         {/* Scope */}
         <Field label={t('mcpModal.form.scopeLabel')}>
-          <select
-            className="w-full text-md bg-surface-hover border border-border-control rounded px-2 py-1.5 text-text-primary focus:outline-none focus:border-accent-primary disabled:opacity-50"
+          <Select
+            className="w-full"
+            ariaLabel={t('mcpModal.form.scopeLabel')}
             value={scope}
-            onChange={(e) => setScope(e.target.value)}
+            onChange={setScope}
             disabled={busy}
-          >
-            <option value="user">{t('mcpModal.form.scopeUser')}</option>
-            <option value="project">{t('mcpModal.form.scopeProject')}</option>
-            <option value="local">{t('mcpModal.form.scopeLocal')}</option>
-          </select>
+            options={[
+              { value: 'user', label: t('mcpModal.form.scopeUser') },
+              { value: 'project', label: t('mcpModal.form.scopeProject') },
+              { value: 'local', label: t('mcpModal.form.scopeLocal') },
+            ]}
+          />
         </Field>
 
         {/* JSON config */}

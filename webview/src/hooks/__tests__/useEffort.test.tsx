@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createTestQueryClient } from '@/hooks/queries/__tests__/testQueryClient';
 import { SettingsProvider } from '@/contexts/SettingsContext';
@@ -8,6 +8,7 @@ import { DEFAULT_SETTINGS, SettingKey } from '@/types/settings';
 import { MessageType } from '@/shared';
 import { useEffort } from '../useEffort';
 import { i18n } from '@/i18n';
+import { chooseValue, offeredOptions } from '@/components/Select/__tests__/choose';
 
 const mocks = vi.hoisted(() => ({
   send: vi.fn(), subscribe: vi.fn(), saveClaude: vi.fn(), refreshClaude: vi.fn(),
@@ -61,7 +62,7 @@ describe('effort choice through the actual settings provider', () => {
     mount();
     const select = await screen.findByRole('combobox', { name: 'Thinking level' });
     await waitFor(() => expect(select).toHaveValue('high'));
-    fireEvent.change(select, { target: { value: 'max' } });
+    chooseValue(select, 'max');
     await waitFor(() => expect(select).toBeEnabled());
     expect(saves()[0][1]).toEqual({ key: SettingKey.REASONING_EFFORT, value: 'max', scope: 'project', workingDir: '/project' });
     expect(select).toHaveValue('max');
@@ -71,7 +72,7 @@ describe('effort choice through the actual settings provider', () => {
   it('persists explicit Auto rather than deleting the project override and revealing global high', async () => {
     mount(); const select = screen.getByRole('combobox');
     await waitFor(() => expect(select).toHaveValue('high'));
-    fireEvent.change(select, { target: { value: 'auto' } });
+    chooseValue(select, 'auto');
     await waitFor(() => expect(select).toBeEnabled());
     expect(saves()[0][1]).toMatchObject({ value: 'auto', scope: 'project' });
     expect(select).toHaveValue('auto');
@@ -81,7 +82,7 @@ describe('effort choice through the actual settings provider', () => {
     mocks.workingDir = null;
     mount(); const select = screen.getByRole('combobox');
     await waitFor(() => expect(select).toHaveValue('high'));
-    fireEvent.change(select, { target: { value: 'low' } });
+    chooseValue(select, 'low');
     await waitFor(() => expect(select).toBeEnabled());
     expect(saves()[0][1]).toMatchObject({ value: 'low', scope: 'global', workingDir: null });
   });
@@ -90,7 +91,7 @@ describe('effort choice through the actual settings provider', () => {
     saveGate = async () => { throw new Error('Permission denied'); };
     mount(); const select = screen.getByRole('combobox');
     await waitFor(() => expect(select).toHaveValue('high'));
-    fireEvent.change(select, { target: { value: 'low' } });
+    chooseValue(select, 'low');
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not save');
     expect(select).toHaveValue('high'); expect(select).toBeEnabled();
   });
@@ -99,7 +100,7 @@ describe('effort choice through the actual settings provider', () => {
     mocks.saveClaude.mockRejectedValue(new Error('Provider settings are read-only'));
     mount(); const select = screen.getByRole('combobox');
     await waitFor(() => expect(select).toHaveValue('high'));
-    fireEvent.change(select, { target: { value: 'ultracode' } });
+    chooseValue(select, 'ultracode');
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not save');
     expect(saves().map((call) => call[1].value)).toEqual(['xhigh', 'high']);
     expect(select).toHaveValue('high');
@@ -110,7 +111,7 @@ describe('effort choice through the actual settings provider', () => {
     saveGate = async () => { throw new Error('Private settings are read-only'); };
     mount(); const select = screen.getByRole('combobox');
     await waitFor(() => expect(select).toHaveValue('ultracode'));
-    fireEvent.change(select, { target: { value: 'auto' } });
+    chooseValue(select, 'auto');
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not save');
     expect(mocks.saveClaude.mock.calls.map((call) => call.slice(0, 3))).toEqual([
       ['ultracode', false, 'project'], ['ultracode', null, 'project'],
@@ -139,16 +140,18 @@ describe('effort choice through the actual settings provider', () => {
     mocks.model = 'opus';
     view.rerender(<QueryClientProvider client={view.client}><SettingsProvider><EffortSelect /><Probe /></SettingsProvider></QueryClientProvider>);
     await waitFor(() => expect(screen.getByRole('combobox')).toBeEnabled());
-    expect(screen.getByRole('option', { name: 'Max' })).toBeInTheDocument();
+    expect(offeredOptions(screen.getByRole('combobox')).map(option => option.label)).toContain('Max');
   });
 
   it('uses Turkish labels without changing the CLI values', async () => {
     await i18n.changeLanguage('tr'); mount();
     const select = screen.getByRole('combobox', { name: 'Düşünme düzeyi' });
-    expect(screen.getByRole('option', { name: 'Otomatik' })).toHaveValue('auto');
-    expect(screen.getByRole('option', { name: 'Çok yüksek' })).toHaveValue('xhigh');
+    expect(offeredOptions(select)).toEqual(expect.arrayContaining([
+      { value: 'auto', label: 'Otomatik' },
+      { value: 'xhigh', label: 'Çok yüksek' },
+    ]));
     await waitFor(() => expect(select).toHaveValue('high'));
-    fireEvent.change(select, { target: { value: 'xhigh' } });
+    chooseValue(select, 'xhigh');
     await waitFor(() => expect(select).toBeEnabled());
     expect(saves()[0][1]).toMatchObject({ value: 'xhigh' });
     expect(captured.def.label).toBe('Çok yüksek');
@@ -157,7 +160,7 @@ describe('effort choice through the actual settings provider', () => {
   it('explicitly disables a globally enabled ultracode flag for a project before setting effort', async () => {
     mocks.ultracode = true; mount();
     await waitFor(() => expect(screen.getByRole('combobox')).toHaveValue('ultracode'));
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'auto' } });
+    chooseValue(screen.getByRole('combobox'), 'auto');
     await waitFor(() => expect(saves()).toHaveLength(1));
     expect(mocks.saveClaude).toHaveBeenCalledWith('ultracode', false, 'project', { throwOnError: true });
     expect(saves()[0][1]).toMatchObject({ value: 'auto' });

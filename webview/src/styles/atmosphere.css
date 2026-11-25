@@ -488,6 +488,32 @@
 .app-tabs--underline .app-tab:hover:not(:disabled) { color: rgb(var(--text-secondary-rgb)); }
 .app-tabs--underline .app-tab[aria-selected='true'] { border-bottom-color: rgb(var(--border-focus-rgb)); color: rgb(var(--text-primary-rgb)); }
 
+/* The dropdown's trigger (components/Select): a field with a chevron. Only as heavy as the `button`
+   reset it has to beat (the class sits in `:where`), so a place with a look of its own (the Board's
+   toolbar) keeps it by naming its classes. */
+button:where(.app-select) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  min-height: 28px;
+  padding-block: 0;
+  padding-inline: 10px 7px;
+  border: 1px solid rgb(var(--border-control-rgb));
+  border-radius: 7px;
+  background-color: rgb(var(--surface-raised-rgb));
+  color: rgb(var(--text-primary-rgb));
+  font-size: var(--font-label);
+  line-height: 1.2;
+  text-align: start;
+  transition: border-color 0.15s var(--ease-out), background-color 0.15s var(--ease-out);
+}
+button:where(.app-select):hover:not(:disabled) { border-color: rgb(var(--text-tertiary-rgb)); }
+button:where(.app-select):focus-visible { outline: 2px solid rgb(var(--border-focus-rgb)); outline-offset: 1px; }
+button:where(.app-select)[aria-expanded='true'] { border-color: rgb(var(--border-focus-rgb) / 0.8); }
+button:where(.app-select):disabled { opacity: 0.5; cursor: not-allowed; }
+
 /* A field that draws its own frame glows in the accent when it has the keyboard. The bare fields
    (the rail's search, the palette, a rename in place) carry `outline-none` and are left alone. */
 :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), textarea, select):not(.outline-none) {

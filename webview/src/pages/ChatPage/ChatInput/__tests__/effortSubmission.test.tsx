@@ -13,6 +13,7 @@ import { ChatInput } from '../index';
 import { insertIntoComposer } from '../composerEvents';
 import { requestComposerPanel, takeComposerPanelRequest } from '../composerPanelRequest';
 import { ChatHarnessContext } from '@/hooks/useChatHarness';
+import { chooseValue } from '@/components/Select/__tests__/choose';
 
 const mocks = vi.hoisted(() => ({
   send: vi.fn(), subscribe: vi.fn(() => () => {}), inputRef: { current: '' },
@@ -95,7 +96,7 @@ describe('composer waits for the chosen effort to finish saving', () => {
     const input = screen.getByRole('textbox');
     const select = screen.getByRole('combobox', { name: 'Thinking level' });
     await waitFor(() => expect(select).toHaveValue('low'));
-    fireEvent.change(select, { target: { value: 'high' } });
+    chooseValue(select, 'high');
     fireEvent.input(input, { target: { textContent: 'Draft edited while saving' } });
     const send = screen.getByTitle('Send message');
     expect(input).toHaveAttribute('contenteditable', 'plaintext-only');
@@ -117,7 +118,7 @@ describe('composer waits for the chosen effort to finish saving', () => {
   it('re-enables sending under the rolled-back level when saving fails and keeps the error visible', async () => {
     mount(); const input = screen.getByRole('textbox');
     await waitFor(() => expect(screen.getByRole('combobox')).toHaveValue('low'));
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'high' } });
+    chooseValue(screen.getByRole('combobox'), 'high');
     fireEvent.input(input, { target: { textContent: 'Keep this draft' } });
     fireEvent.keyDown(input, { key: 'Enter', keyCode: 13 });
     expect(sendCalls()).toHaveLength(0);

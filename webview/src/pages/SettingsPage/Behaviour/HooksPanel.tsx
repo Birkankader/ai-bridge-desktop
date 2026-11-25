@@ -5,6 +5,7 @@ import { useTranslation } from '@/i18n';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { SettingSection } from '../common';
 import { Button } from '@/components/Button';
+import { Select } from '@/components/Select';
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:border-border-focus';
 const FIELD = `w-full rounded-md border border-border-control bg-surface-base px-2 py-1.5 text-sm text-text-primary ${FOCUS}`;
@@ -222,10 +223,9 @@ export function HooksPanel() {
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-sm text-text-secondary">
               {t('hooks.event')}
-              <select className={FIELD} aria-label={t('hooks.event')} value={form.event}
-                onChange={event => setForm(current => ({ ...current, event: event.target.value }))}>
-                {EVENTS.map(name => <option key={name} value={name}>{name}</option>)}
-              </select>
+              <Select className="mt-1 w-full" ariaLabel={t('hooks.event')} value={form.event}
+                onChange={value => setForm(current => ({ ...current, event: value }))}
+                options={EVENTS.map(name => ({ value: name, label: name }))} />
             </label>
             <label className="block text-sm text-text-secondary">
               {t('hooks.matcher')}

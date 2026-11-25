@@ -37,7 +37,7 @@ beforeEach(() => {
 });
 
 const getTrigger = () =>
-  screen.getByRole('button', { name: /Notification Sound/i }) as HTMLButtonElement;
+  screen.getByRole('combobox', { name: /Notification Sound/i }) as HTMLButtonElement;
 
 /** Open the dropdown and return the visible option labels (stripped of the ✓ marker). */
 const openAndGetOptionLabels = () => {

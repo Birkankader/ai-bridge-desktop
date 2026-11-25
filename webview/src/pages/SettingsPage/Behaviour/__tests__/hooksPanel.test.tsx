@@ -6,6 +6,7 @@ const bridge = vi.hoisted(() => ({ send: vi.fn(), isConnected: true }));
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => bridge }));
 
 import { HooksPanel } from '../HooksPanel';
+import { chooseValue } from '@/components/Select/__tests__/choose';
 
 const folder = 'C:\\Users\\someone\\.ai-bridge';
 
@@ -141,7 +142,7 @@ describe('the hooks settings', () => {
     expect(screen.queryByLabelText('Command')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add a hook' }));
     expect(screen.getByRole('button', { name: 'Add a hook' })).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.change(screen.getByLabelText('Event'), { target: { value: 'PostToolUse' } });
+    chooseValue(screen.getByLabelText('Event'), 'PostToolUse');
     fireEvent.change(screen.getByLabelText('Matcher'), { target: { value: 'edit_file' } });
     fireEvent.change(screen.getByLabelText('Command'), { target: { value: 'prettier --write .' } });
     fireEvent.change(screen.getByLabelText('Timeout (seconds)'), { target: { value: '15' } });

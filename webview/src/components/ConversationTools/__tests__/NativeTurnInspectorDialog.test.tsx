@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NativeTurnInspectorDialog } from '../NativeTurnInspectorDialog';
 import { MessageType, type NativeTurnList, type NativeTurnTrace } from '@/shared';
 import type { SessionParent } from '@/shared';
+import { chooseValue, offeredOptions } from '@/components/Select/__tests__/choose';
 
 const state = vi.hoisted(() => ({ send: vi.fn(), parent: null as SessionParent | null, settled: true }));
 vi.mock('@/contexts/BridgeContext', () => ({ useBridgeContext: () => ({ send: state.send }) }));
@@ -66,10 +67,11 @@ describe('the turn inspector', () => {
     expect(await screen.findByRole('list', { name: 'Steps of the turn' })).toBeVisible();
     expect(state.send).toHaveBeenCalledWith(MessageType.GET_NATIVE_TURNS, { sessionId: 's1', workingDir: '/workspace' });
     expect(state.send).toHaveBeenCalledWith(MessageType.GET_NATIVE_TURN_TRACE, { sessionId: 's1', workingDir: '/workspace', turnSeq: 12 });
-    const picker = screen.getByRole('combobox') as HTMLSelectElement;
-    expect(picker.value).toBe('12');
-    expect(within(picker).getAllByRole('option')[0]).toHaveTextContent(/Turn 2 · .* · fix the build/);
-    expect(within(picker).getAllByRole('option')[1]).toHaveTextContent(/Turn 1 · .* · hello/);
+    const picker = screen.getByRole('combobox');
+    expect(picker).toHaveValue('12');
+    const offered = offeredOptions(picker);
+    expect(offered[0].label).toMatch(/Turn 2 · .* · fix the build/);
+    expect(offered[1].label).toMatch(/Turn 1 · .* · hello/);
   });
 
   it('shows the totals and the steps in the order given', async () => {
@@ -147,7 +149,7 @@ describe('the turn inspector', () => {
     const user = userEvent.setup();
     render(<NativeTurnInspectorDialog onClose={vi.fn()} />);
     await screen.findByRole('list', { name: 'Steps of the turn' });
-    await user.selectOptions(screen.getByRole('combobox'), '3');
+    chooseValue(screen.getByRole('combobox'), '3');
     await waitFor(() => expect(state.send).toHaveBeenCalledWith(MessageType.GET_NATIVE_TURN_TRACE, { sessionId: 's1', workingDir: '/workspace', turnSeq: 3 }));
     await user.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(state.send.mock.calls.filter(([type]) => type === MessageType.GET_NATIVE_TURNS)).toHaveLength(2));
@@ -192,14 +194,13 @@ describe('the turn inspector', () => {
   });
 
   it('drops the previous turn while another one is read', async () => {
-    const user = userEvent.setup();
     render(<NativeTurnInspectorDialog onClose={vi.fn()} />);
     await screen.findByRole('list', { name: 'Steps of the turn' });
     let finish: (value: NativeTurnTrace) => void = () => {};
     state.send.mockImplementation((type: string) => type === MessageType.GET_NATIVE_TURN_TRACE
       ? new Promise<NativeTurnTrace>((resolve) => { finish = resolve; })
       : Promise.resolve(list));
-    await user.selectOptions(screen.getByRole('combobox'), '3');
+    chooseValue(screen.getByRole('combobox'), '3');
     expect(screen.queryByRole('list', { name: 'Steps of the turn' })).toBeNull();
     finish(trace);
     await screen.findByRole('list', { name: 'Steps of the turn' });

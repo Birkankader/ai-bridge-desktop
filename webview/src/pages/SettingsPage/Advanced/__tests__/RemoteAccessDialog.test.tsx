@@ -20,6 +20,7 @@ vi.mock('@/components/ConfirmDialog/useConfirmDialog', () => ({
 }));
 
 import { RemoteAccessDialog } from '../RemoteAccessDialog';
+import { chooseValue } from '@/components/Select/__tests__/choose';
 
 const OFF = {
   enabled: false,
@@ -96,16 +97,14 @@ describe('RemoteAccessDialog', () => {
     answerWith(ON);
     await renderDialog();
     confirmAnswer.value = false;
-    await act(async () => {
-      fireEvent.change(screen.getByRole('combobox'), { target: { value: '192.168.1.5' } });
-    });
+    chooseValue(screen.getByRole('combobox'), '192.168.1.5');
+    await act(async () => {});
     expect(confirmAnswer.asked).toBe(1);
     expect(bridge.send).not.toHaveBeenCalledWith(MessageType.UPDATE_REMOTE_ACCESS, expect.anything());
 
     confirmAnswer.value = true;
-    await act(async () => {
-      fireEvent.change(screen.getByRole('combobox'), { target: { value: '192.168.1.5' } });
-    });
+    chooseValue(screen.getByRole('combobox'), '192.168.1.5');
+    await act(async () => {});
     expect(bridge.send).toHaveBeenCalledWith(MessageType.UPDATE_REMOTE_ACCESS, { address: '192.168.1.5' });
   });
 

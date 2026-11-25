@@ -18,6 +18,7 @@ import { REVIEW_SHEET_COMMAND_EVENT, type ReviewSheetCommand } from './reviewSho
 import { FileStepper, SheetContext, splitPath, type SheetNav, type SheetPillGroup } from './SheetParts';
 import { ReviewFilePicker } from './ReviewFilePicker';
 import { useGitStatus } from './useGitStatus';
+import { Select } from '@/components/Select';
 
 /** Step through the files with the keyboard: the shortcut arrives as an event (see reviewShortcuts). */
 export function useFileShortcuts(count: number, index: number, onSelect: (index: number) => void): void {
@@ -251,14 +252,12 @@ export function WorkingTreeReview({ focusPath }: { focusPath?: string }) {
       <div className="flex shrink-0 flex-wrap items-center gap-[8px] border-b border-border-subtle px-[20px] py-[8px]">
         <span className="min-w-0 flex-1 text-body-sm text-text-secondary">{t('tree.basis')}</span>
         {projects.length > 1 && (
-          <select
+          <Select
             value={folder ?? ''}
-            aria-label={t('tree.project')}
-            onChange={(event) => setPicked(event.target.value)}
-            className="h-[28px] rounded border border-border-control bg-surface-raised px-1 text-body-sm text-text-primary"
-          >
-            {projects.map((project) => <option key={project.path} value={project.path}>{project.name}</option>)}
-          </select>
+            ariaLabel={t('tree.project')}
+            onChange={setPicked}
+            options={projects.map((project) => ({ value: project.path, label: project.name, title: project.path }))}
+          />
         )}
         <button
           type="button"

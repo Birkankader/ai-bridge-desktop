@@ -273,7 +273,7 @@ describe('reviewing a pull request', () => {
     const view = renderWith(<PullRequestsTab connected url="https://bitbucket.example.com" />);
     fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
     fireEvent.click(await screen.findByRole('tab', { name: /Review drafts/ }));
-    const picker = await screen.findByRole('button', { name: /Review in/ });
+    const picker = await screen.findByRole('combobox', { name: /Review in/ });
 
     fireEvent.click(picker);
     fireEvent.click(await screen.findByRole('option', { name: 'Choose a folder...' }));
@@ -294,7 +294,7 @@ describe('reviewing a pull request', () => {
     renderWith(<PullRequestsTab connected url="https://bitbucket.example.com" />);
     fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
     fireEvent.click(await screen.findByRole('tab', { name: /Review drafts/ }));
-    fireEvent.click(await screen.findByRole('button', { name: /Review in/ }));
+    fireEvent.click(await screen.findByRole('combobox', { name: /Review in/ }));
     expect(await screen.findByRole('option', { name: 'E:/elsewhere/app' })).toBeTruthy();
     expect(screen.queryByRole('option', { name: 'E:/other/web' })).toBeNull();
   }, 10_000);
