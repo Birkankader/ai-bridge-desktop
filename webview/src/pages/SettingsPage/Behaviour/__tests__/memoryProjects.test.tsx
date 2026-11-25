@@ -80,11 +80,14 @@ describe('memory options', () => {
     render(<MemoryPanel />);
     fireEvent.click(await screen.findByRole('switch', { name: 'Let the side model word them' }));
     await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_MEMORY, { refine: false }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Learn from corrections and struggles' }));
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_MEMORY, { curate: false }));
 
     fireEvent.click(screen.getByRole('switch', { name: 'Save notes automatically' }));
     await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_MEMORY, { capture: false }));
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Let the side model word them' })).toBeDisabled());
     expect(screen.getByRole('switch', { name: 'Let the side model word them' })).not.toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Learn from corrections and struggles' })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('combobox', { name: 'Memory at the start of a chat' }));
     fireEvent.click(await screen.findByRole('option', { name: '32 KiB' }));

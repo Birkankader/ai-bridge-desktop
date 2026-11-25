@@ -119,6 +119,8 @@ export interface NativeMemoryView {
   capture?: boolean;
   /** Let the side model word those notes. On unless turned off. */
   refine?: boolean;
+  /** After a turn that showed a correction or a struggle, let the side model say what it taught. On unless turned off. */
+  curate?: boolean;
   projects?: NativeMemoryProject[];
   pending?: NativeMemoryPending[];
   /** Set when the file could not be read: memory is off, and the file is kept as it is. */

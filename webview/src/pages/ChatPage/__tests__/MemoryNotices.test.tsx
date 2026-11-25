@@ -16,7 +16,7 @@ const frame = (seq: number, event: EngineEvent): EngineEventEnvelope => ({
   schemaVersion: 1, runtimeId: 'native', sessionId: 'chat', runId: 'run', seq,
   timestamp: '2026-11-12T00:00:00.000Z', event,
 });
-const saved = (source: 'chat' | 'harness'): EngineEvent => ({
+const saved = (source: 'chat' | 'harness' | 'curate'): EngineEvent => ({
   type: 'memory_saved', source,
   entries: [
     { folder: J, folderName: 'acme-j', key: 'tests', type: 'rule', summary: 'Run tests through build.sh.', updatedAt: '2026-11-12T10:00:00.000Z' },
@@ -49,6 +49,12 @@ describe('what went into a project\'s memory without a card', () => {
     draw(saved('harness'));
     expect(document.querySelector('[data-memory-saved]')).toHaveTextContent(
       'A command failed and was then fixed, so the app saved what fixed it to this project\'s memory:');
+  });
+
+  it('says so when the app curated it from what a turn taught', () => {
+    draw(saved('curate'));
+    expect(document.querySelector('[data-memory-saved]')).toHaveTextContent(
+      "The app saved what this turn taught to this project's memory:");
   });
 
   it('takes one save back with Undo and shows it as undone', async () => {

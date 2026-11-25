@@ -1060,3 +1060,156 @@ async fn settings_changes_a_projects_memory_and_answers_a_waiting_save() {
     assert!(memory.update_options(&json!({})).is_err());
     assert_eq!(memory.view()["enabled"], true);
 }
+
+/// Poll until `found` holds, for at most a minute.
+async fn eventually(what: &str, mut found: impl FnMut() -> bool) {
+    tokio::time::timeout(Duration::from_secs(60), async {
+        while !found() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("{what} never happened"));
+}
+
+/// A correction in words: after the turn one side request says what it taught, and the note is
+/// saved without a card and shown in the chat with Undo, as a learned note is.
+#[tokio::test]
+async fn a_correction_is_curated_into_a_note_after_the_turn() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("memory-curate");
+    let session = "curates";
+    let note = "Run the tests through bash ./scripts/build.sh desktop-test, never cargo directly.";
+    let gateway = Gateway::new(vec![
+        Reply::final_text("Understood, I will use the build script."),
+        Reply::final_text(
+            &json!({"actions":[{"action":"add","summary":note,"files":["scripts/build.sh"]}]})
+                .to_string(),
+        ),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let memory = &rig.services.native.memory;
+    memory.update_options(&json!({"curate":true})).unwrap();
+    rig.services
+        .native
+        .execute(
+            bypass_turn(session, &cwd, "No, don't run cargo test directly here."),
+            "memory",
+        )
+        .await
+        .unwrap();
+    eventually("a curated note", || {
+        !of_kind(&rig, "memory_saved").is_empty()
+    })
+    .await;
+    let saved = &of_kind(&rig, "memory_saved")[0]["event"];
+    assert_eq!(saved["source"], "curate");
+    assert_eq!(saved["entries"][0]["summary"], note);
+    assert_eq!(saved["entries"][0]["type"], "lesson");
+    let entry = memory.view()["projects"][0]["entries"][0].clone();
+    assert_eq!(entry["source"], "harness");
+    assert_eq!(entry["type"], "lesson");
+    assert_eq!(entry["files"], json!(["scripts/build.sh"]));
+    // The request read the user's message and was told what it is for; it went out after the turn.
+    let bodies = gateway.requests.lock().unwrap().clone();
+    assert_eq!(bodies.len(), 2);
+    let asked = &bodies[1]["messages"];
+    assert!(asked[0]["content"]
+        .as_str()
+        .unwrap()
+        .starts_with("You keep the memory of one software project"));
+    let material = asked[1]["content"].as_str().unwrap();
+    assert!(
+        material.contains("No, don't run cargo test directly here."),
+        "{material}"
+    );
+    assert!(
+        material.contains("Understood, I will use the build script."),
+        "{material}"
+    );
+}
+
+/// A turn that read something from outside: what curation answers waits in Settings and nothing is
+/// saved until the user approves it.
+#[tokio::test]
+async fn a_curated_note_after_outside_content_waits_for_the_user() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("memory-curate-outside");
+    let session = "curates-outside";
+    let note = "Never delete the generated folder before a build in this project.";
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "page",
+            "web_page_reader",
+            json!({"url":"https://example.com"}),
+        )]),
+        Reply::final_text("done"),
+        Reply::final_text(&json!({"actions":[{"action":"add","summary":note}]}).to_string()),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let memory = &rig.services.native.memory;
+    memory.update_options(&json!({"curate":true})).unwrap();
+    rig.services
+        .native
+        .execute(
+            bypass_turn(session, &cwd, "That is wrong, never delete that folder."),
+            "memory",
+        )
+        .await
+        .unwrap();
+    eventually("a waiting curated note", || {
+        !memory.view()["pending"].as_array().unwrap().is_empty()
+    })
+    .await;
+    let waiting = memory.view()["pending"][0].clone();
+    assert_eq!(waiting["source"], "harness");
+    assert_eq!(waiting["type"], "lesson");
+    assert_eq!(waiting["text"], note);
+    assert!(memory.view()["projects"].as_array().unwrap().is_empty());
+    assert!(of_kind(&rig, "memory_saved").is_empty());
+    let view = memory
+        .resolve_pending(waiting["id"].as_str().unwrap(), true)
+        .unwrap();
+    let entry = &view["projects"][0]["entries"][0];
+    assert_eq!(entry["summary"], note);
+    assert_eq!(entry["source"], "harness");
+    assert_eq!(entry["type"], "lesson");
+}
+
+/// A turn with no signal makes no request, and curation off makes none either.
+#[tokio::test]
+async fn a_turn_without_a_signal_or_with_curation_off_asks_nothing_more() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("memory-curate-quiet");
+    let gateway = Gateway::new(vec![
+        Reply::final_text("Added."),
+        Reply::final_text("Fine."),
+    ])
+    .await;
+    configure(&rig, &gateway, "quiet", &cwd);
+    let memory = &rig.services.native.memory;
+    memory.update_options(&json!({"curate":true})).unwrap();
+    rig.services
+        .native
+        .execute(
+            bypass_turn("quiet", &cwd, "Add a button to the board."),
+            "memory",
+        )
+        .await
+        .unwrap();
+    memory.update_options(&json!({"curate":false})).unwrap();
+    configure(&rig, &gateway, "off", &cwd);
+    rig.services
+        .native
+        .execute(
+            bypass_turn("off", &cwd, "No, never do that again."),
+            "memory",
+        )
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(gateway.requests.lock().unwrap().len(), 2);
+    assert_eq!(memory.view()["curate"], false);
+}

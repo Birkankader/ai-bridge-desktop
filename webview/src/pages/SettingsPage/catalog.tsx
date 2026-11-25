@@ -377,7 +377,7 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   // Memory: what the built-in agent keeps for every chat and for each project folder.
   { id: 'memory', category: 'memory', kind: 'panel', component: MemoryPanel,
     label: 'memory.title', description: 'memory.description',
-    keywords: 'hafıza bellek hatırla hatırlat anı memory remember remembered preference tercih set_memory delete_memory native-memory ~/.ai-bridge/native-memory.json proje project kural rule not note ders lesson arşiv archive otomatik automatic promptBytes capture refine ~/.ai-bridge/memory' },
+    keywords: 'hafıza bellek hatırla hatırlat anı memory remember remembered preference tercih set_memory delete_memory native-memory ~/.ai-bridge/native-memory.json proje project kural rule not note ders lesson arşiv archive otomatik automatic promptBytes capture refine curate düzeltme correction ~/.ai-bridge/memory' },
 
   // Plugins & hooks: bundles you install, and your own commands at moments of the work.
   { id: 'plugins', category: 'plugins', kind: 'panel', component: PluginsPanel,

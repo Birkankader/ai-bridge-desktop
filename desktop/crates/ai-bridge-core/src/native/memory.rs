@@ -11,12 +11,14 @@
 //!   known by its Git remote, else its path ([`folder`]); an environment reads the memory of each of
 //!   its folders and no other. The agent saves there without a card (the chat shows the save with
 //!   Undo) unless the turn has read something from outside the project, and the app itself learns
-//!   notes from commands that failed and were fixed ([`capture`]).
+//!   notes from commands that failed and were fixed ([`capture`]) and, after a turn that showed a
+//!   correction or a struggle, from one side request that says what the turn taught ([`curate`]).
 //!
 //! Memory is on unless the user turned it off: a missing file, or one that does not say, means on.
 //! A `native-memory.json` that cannot be read means memory is off with a notice, and it is never
 //! rewritten until the user changes memory in Settings; that save first keeps the old bytes as
-//! `native-memory.json.bad`. The same file keeps the switches (`capture`, `refine`, `promptBytes`).
+//! `native-memory.json.bad`. The same file keeps the switches (`capture`, `refine`, `curate`,
+//! `promptBytes`).
 //!
 //! Memory has no size limit on disk (the user's decision, 2026-11-12). What a request carries has
 //! ceilings instead ([`prefix`], [`recall`]), so its cost does not grow with the store.
@@ -24,6 +26,7 @@
 //! Entries for every chat are kept as the JSON objects the file holds, so a field this version does
 //! not know about survives an edit.
 pub(crate) mod capture;
+pub(crate) mod curate;
 pub mod folder;
 pub mod prefix;
 pub(crate) mod recall;
@@ -74,6 +77,8 @@ pub struct Options {
     pub capture: bool,
     /// Let one side request word such a note.
     pub refine: bool,
+    /// After a turn that showed a correction or a struggle, let one side request say what it taught.
+    pub curate: bool,
 }
 
 impl State {
@@ -97,6 +102,7 @@ impl State {
             // A loopback test scripts every request of its gateway; one that wants this request
             // says so.
             refine: switch("refine", !cfg!(test)),
+            curate: switch("curate", !cfg!(test)),
         }
     }
 }
@@ -111,6 +117,29 @@ impl Scope {
     pub fn is_chat(&self) -> bool {
         self.folders.is_empty()
     }
+}
+
+/// What curation may use of the embedding model: the embedder, the turn message's vector when it
+/// came, and the source the stored vectors must be of.
+pub(crate) struct Curating {
+    pub embedder: std::sync::Arc<crate::native::tools::code_search::Embedder>,
+    pub vector: Option<Vec<f32>>,
+    pub source: String,
+}
+
+/// A curation request ends after this long; the turn has long ended by then.
+const CURATE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// One row of a `memory_saved` record.
+fn saved_row(entry: &store::Entry, folder: &folder::Folder) -> Value {
+    json!({
+        "folder": entry.folder,
+        "folderName": folder.name,
+        "key": entry.key,
+        "type": entry.kind.name(),
+        "summary": entry.summary,
+        "updatedAt": entry.updated_at,
+    })
 }
 
 /// Why the file gave no memory: it is not there (an empty, off state), or it is there and this
@@ -403,6 +432,7 @@ impl Memory {
             "promptBytes": options.prompt_bytes,
             "capture": options.capture,
             "refine": options.refine,
+            "curate": options.curate,
         })
     }
 
@@ -538,7 +568,7 @@ impl Memory {
         self.update_options(&json!({"enabled":enabled}))
     }
 
-    /// Change any of the switches: `enabled`, `capture`, `refine`, `promptBytes`.
+    /// Change any of the switches: `enabled`, `capture`, `refine`, `curate`, `promptBytes`.
     pub fn update_options(&self, payload: &Value) -> Result<Value, String> {
         let guard = lock();
         let mut state = self.for_save()?;
@@ -564,14 +594,14 @@ impl Memory {
             state.top.insert("promptBytes".into(), json!(bytes));
             changed = true;
         }
-        for name in ["capture", "refine"] {
+        for name in ["capture", "refine", "curate"] {
             if let Some(on) = payload[name].as_bool() {
                 state.top.insert(name.into(), json!(on));
                 changed = true;
             }
         }
         if !changed {
-            return Err("enabled, capture, refine or promptBytes is required".into());
+            return Err("enabled, capture, refine, curate or promptBytes is required".into());
         }
         self.write(&state)?;
         drop(guard);
@@ -731,16 +761,40 @@ impl Memory {
             for folder in pending["folders"].as_array().into_iter().flatten() {
                 let id = folder["id"].as_str().unwrap_or("");
                 if set {
+                    // A note the app curated keeps where it came from, and what the note it
+                    // replaces knew besides its line.
+                    let harness = pending["source"] == "harness";
+                    let old = harness.then(|| self.store.find(id, &key)).flatten();
+                    let files: Vec<String> = pending["files"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect();
                     let draft = store::Draft {
                         key: key.clone(),
                         kind: Self::kind_of(pending["type"].as_str())?,
                         summary: text.to_owned(),
-                        body: String::new(),
-                        trigger: None,
-                        command: None,
-                        paths: vec![],
-                        files: vec![],
-                        source: "chat".to_owned(),
+                        body: pending["body"]
+                            .as_str()
+                            .map(str::to_owned)
+                            .or_else(|| old.as_ref().map(|old| old.body.clone()))
+                            .unwrap_or_default(),
+                        trigger: old.as_ref().and_then(|old| old.trigger.clone()),
+                        command: old.as_ref().and_then(|old| old.command.clone()),
+                        paths: old
+                            .as_ref()
+                            .map(|old| old.paths.clone())
+                            .unwrap_or_default(),
+                        files: if files.is_empty() {
+                            old.as_ref()
+                                .map(|old| old.files.clone())
+                                .unwrap_or_default()
+                        } else {
+                            files
+                        },
+                        source: if harness { "harness" } else { "chat" }.to_owned(),
                         session_id: Some(session.to_owned()),
                     };
                     self.store.save(id, draft, &store::Expected::Anything)?;
@@ -1271,6 +1325,16 @@ pub(crate) struct TurnTopics {
 }
 
 impl TurnTopics {
+    /// The message's vector, when it has come; never waits.
+    pub(crate) fn vector(&self) -> Option<Vec<f32>> {
+        self.message.borrow().clone().flatten()
+    }
+
+    /// The embedding source the turn's vectors are of.
+    pub(crate) fn source(&self) -> &str {
+        &self.source
+    }
+
     /// How alike the turn's message and each entry of the snapshot are, for the entries alike
     /// enough. Only the turn's first request (`first`) waits for the vector, and only until two
     /// seconds after the turn began; a vector that is not there means no match by topic.
@@ -1469,42 +1533,9 @@ impl super::NativeRuntime {
                 .map(|entry| entry.summary)
                 .take(5)
                 .collect();
-            // A folder that names another project's remote writes its own notes under its own path
-            // until the user has confirmed that it shares that memory: no card is asked here, so it
-            // may not write another project's memory unseen.
-            let confirmed = self.memory.store.is_confirmed(folder);
-            let id = if confirmed {
-                folder.write_id().to_owned()
-            } else {
-                folder
-                    .ids
-                    .last()
-                    .cloned()
-                    .unwrap_or_else(|| folder.write_id().to_owned())
-            };
-            match self.memory.store.save(&id, draft, &store::Expected::Absent) {
+            match self.save_harness_note(folder, draft, &store::Expected::Absent) {
                 Ok(entry) => {
-                    if confirmed {
-                        self.memory.store.note_folder(folder);
-                        // The first folder that writes an identity nobody holds takes it as its own.
-                        self.memory.store.confirm_path(folder);
-                    } else {
-                        // Recorded under the identity the note went to, never under the remote one
-                        // this path has not been confirmed for.
-                        self.memory.store.note_folder(&folder::Folder {
-                            ids: vec![id.clone()],
-                            name: folder.name.clone(),
-                            path: folder.path.clone(),
-                        });
-                    }
-                    saved.push(json!({
-                        "folder": entry.folder,
-                        "folderName": folder.name,
-                        "key": entry.key,
-                        "type": entry.kind.name(),
-                        "summary": entry.summary,
-                        "updatedAt": entry.updated_at,
-                    }));
+                    saved.push(saved_row(&entry, folder));
                     if options.refine {
                         self.word_note(profile, signal, entry, turn.content.clone(), nearby);
                     }
@@ -1518,6 +1549,328 @@ impl super::NativeRuntime {
 
     fn folder_entries_of(&self, folder: &folder::Folder) -> Vec<store::Entry> {
         self.memory.folder_entries(folder)
+    }
+
+    /// The identity a note the app writes by itself goes to. A folder that names another project's
+    /// remote writes its own notes under its own path until the user has confirmed that it shares
+    /// that memory: no card is asked for such a note, so it may not write another project's memory
+    /// unseen.
+    fn harness_write_id(&self, folder: &folder::Folder) -> (String, bool) {
+        let confirmed = self.memory.store.is_confirmed(folder);
+        let id = if confirmed {
+            folder.write_id().to_owned()
+        } else {
+            folder
+                .ids
+                .last()
+                .cloned()
+                .unwrap_or_else(|| folder.write_id().to_owned())
+        };
+        (id, confirmed)
+    }
+
+    /// Save a note the app wrote by itself (learned from commands or curated) into the folder.
+    fn save_harness_note(
+        &self,
+        folder: &folder::Folder,
+        draft: store::Draft,
+        expected: &store::Expected,
+    ) -> Result<store::Entry, String> {
+        let (id, confirmed) = self.harness_write_id(folder);
+        let entry = self.memory.store.save(&id, draft, expected)?;
+        if confirmed {
+            self.memory.store.note_folder(folder);
+            // The first folder that writes an identity nobody holds takes it as its own.
+            self.memory.store.confirm_path(folder);
+        } else {
+            // Recorded under the identity the note went to, never under the remote one this path
+            // has not been confirmed for.
+            self.memory.store.note_folder(&folder::Folder {
+                ids: vec![id],
+                name: folder.name.clone(),
+                path: folder.path.clone(),
+            });
+        }
+        Ok(entry)
+    }
+
+    /// At the end of a root turn whose message reads as a correction or that struggled: one side
+    /// request says what the turn taught, beside the chat and never part of the turn. What it
+    /// answers is saved as notes like a note learned from commands (no card, a `memory_saved` record
+    /// with Undo), unless the turn read something from outside the project: then every action waits
+    /// in Settings for the user. A note that says nearly what another says (by vector) only marks
+    /// that one as seen again. Never fails a turn; a failure is one log line.
+    pub(super) fn curate_turn(
+        self: &std::sync::Arc<Self>,
+        journal: &std::sync::Arc<Mutex<super::store::Journal>>,
+        run_id: &str,
+        turn: &super::Turn,
+        scope: &Scope,
+        profile: &super::config::Profile,
+        topics: Option<Curating>,
+    ) {
+        let Some(options) = self.memory.options() else {
+            return;
+        };
+        if !options.capture || !options.curate || scope.is_chat() {
+            return;
+        }
+        let (found, outside) = {
+            let journal = super::lock(journal);
+            (
+                curate::read(&journal.records, run_id, &turn.content),
+                tainted(&journal.records),
+            )
+        };
+        let Some(found) = found else {
+            return;
+        };
+        // The folder the last command ran in, else the turn's first.
+        let cwd = found
+            .commands
+            .last()
+            .map(|command| PathBuf::from(&command.cwd));
+        let Some(folder) = cwd
+            .as_deref()
+            .and_then(|cwd| {
+                scope
+                    .folders
+                    .iter()
+                    .filter(|folder| recall::inside(&folder.path, cwd).is_some())
+                    .max_by_key(|folder| folder::normalized(&folder.path).len())
+            })
+            .or(scope.folders.first())
+            .cloned()
+        else {
+            return;
+        };
+        let files: Vec<String> = found
+            .files
+            .iter()
+            .filter_map(|file| recall::relative_file(&folder.path, file))
+            .take(store::MAX_FILES)
+            .collect();
+        let mut lessons: Vec<store::Entry> = self
+            .memory
+            .folder_entries(&folder)
+            .into_iter()
+            .filter(|entry| entry.kind == store::Kind::Lesson)
+            .collect();
+        // The notes closest to the message first, when its vector is there; else the newest.
+        lessons.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        if let Some(Curating {
+            vector: Some(vector),
+            source,
+            ..
+        }) = &topics
+        {
+            let mut scored: Vec<(f32, store::Entry)> = lessons
+                .into_iter()
+                .map(|entry| {
+                    let stored = self.memory.topics.load(&self.memory.store, &entry.folder);
+                    let score = topics::current(&stored, &entry, source)
+                        .map_or(0.0, |topic| topics::likeness(vector, topic));
+                    (score, entry)
+                })
+                .collect();
+            scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+            lessons = scored.into_iter().map(|(_, entry)| entry).collect();
+        }
+        lessons.truncate(curate::MAX_NEARBY);
+        let mut profile = profile.for_side_request();
+        if profile.public["reasoningEffort"].is_string() {
+            profile.public["reasoningEffort"] = json!("low");
+        }
+        let messages = curate::messages(&found, &files, &lessons);
+        let runtime = std::sync::Arc::clone(self);
+        let journal = std::sync::Arc::clone(journal);
+        let run_id = run_id.to_owned();
+        let session_id = turn.session_id.clone();
+        tokio::spawn(async move {
+            let asked = super::provider::stream_for(
+                &profile,
+                messages,
+                vec![],
+                std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                "memory",
+                |_, _| Ok(()),
+            );
+            let answer = match tokio::time::timeout(CURATE_TIMEOUT, asked).await {
+                Ok(Ok(answer)) => answer,
+                Ok(Err(error)) => {
+                    tracing::info!(%error, "the turn was not curated");
+                    return;
+                }
+                Err(_) => {
+                    tracing::info!("the turn was not curated: the request timed out");
+                    return;
+                }
+            };
+            let shown: Vec<String> = lessons.iter().map(|entry| entry.key.clone()).collect();
+            let actions = curate::actions(answer["content"].as_str().unwrap_or(""), &shown);
+            if actions.is_empty() {
+                return;
+            }
+            let saved = runtime
+                .apply_curation(
+                    actions,
+                    &found,
+                    &folder,
+                    files,
+                    &lessons,
+                    outside,
+                    topics.as_ref(),
+                    &session_id,
+                    &run_id,
+                )
+                .await;
+            if saved.is_empty() {
+                return;
+            }
+            if let Err(error) = runtime.emit(
+                &journal,
+                &run_id,
+                json!({"type":"memory_saved","source":"curate","entries":saved}),
+                None,
+            ) {
+                tracing::info!(%error, "a curated note was saved but not shown in its chat");
+            }
+        });
+    }
+
+    /// Carry out what curation answered: save each note (or mark the one it repeats as seen again),
+    /// or, after outside content, let each wait for the user. The rows of what was saved.
+    #[allow(clippy::too_many_arguments)]
+    async fn apply_curation(
+        &self,
+        actions: Vec<curate::Action>,
+        found: &curate::Turn,
+        folder: &folder::Folder,
+        files: Vec<String>,
+        lessons: &[store::Entry],
+        outside: bool,
+        topics: Option<&Curating>,
+        session_id: &str,
+        run_id: &str,
+    ) -> Vec<Value> {
+        let mut saved = vec![];
+        let relative = |list: &[String]| -> Vec<String> {
+            list.iter()
+                .filter_map(|file| recall::relative_file(&folder.path, file))
+                .take(store::MAX_FILES)
+                .collect()
+        };
+        for action in actions {
+            let (draft, expected, before) = match &action {
+                curate::Action::Replace { key, summary } => {
+                    let Some(old) = lessons.iter().find(|entry| entry.key == *key) else {
+                        continue;
+                    };
+                    (
+                        curate::replaced(old, summary, session_id, run_id),
+                        store::Expected::Hash(old.hash()),
+                        Some(old.summary.clone()),
+                    )
+                }
+                curate::Action::Add {
+                    summary,
+                    files: named,
+                } => {
+                    // A note that says nearly what another of the folder says marks that one as
+                    // seen again instead.
+                    if let Some(same) = self.repeated_note(folder, summary, topics).await {
+                        if let Err(error) = self.memory.store.confirm(&same.folder, &same.key) {
+                            tracing::info!(%error, "a curated note's twin was not marked as seen again");
+                        }
+                        continue;
+                    }
+                    let named = relative(named);
+                    let files = if named.is_empty() {
+                        files.clone()
+                    } else {
+                        named
+                    };
+                    (
+                        curate::draft(
+                            summary,
+                            files,
+                            vec![],
+                            curate::body(found, session_id, run_id),
+                            session_id,
+                        ),
+                        store::Expected::Absent,
+                        None,
+                    )
+                }
+            };
+            if outside {
+                let (id, _) = self.harness_write_id(folder);
+                let waiting = json!({
+                    "tool": "set_memory",
+                    "scope": "project",
+                    "folders": [{"id": id, "name": folder.name, "path": folder.path}],
+                    "key": draft.key,
+                    "type": "lesson",
+                    "text": draft.summary,
+                    "before": before,
+                    "sessionId": session_id,
+                    "source": "harness",
+                    "files": draft.files,
+                    "body": draft.body,
+                });
+                if let Err(error) = self.memory.store.add_pending(waiting) {
+                    tracing::info!(%error, "a curated note could not wait for the user");
+                }
+                continue;
+            }
+            match self.save_harness_note(folder, draft, &expected) {
+                Ok(entry) => saved.push(saved_row(&entry, folder)),
+                Err(error) => tracing::info!(%error, "a curated note was not saved"),
+            }
+        }
+        saved
+    }
+
+    /// The note of the folder that says nearly what `summary` says: the same line, or (with vectors)
+    /// a vector at least [`topics::SIMILAR`] like it.
+    async fn repeated_note(
+        &self,
+        folder: &folder::Folder,
+        summary: &str,
+        topics: Option<&Curating>,
+    ) -> Option<store::Entry> {
+        use crate::native::tools::code_search::embed::Purpose;
+        let entries = self.memory.folder_entries(folder);
+        if let Some(same) = entries
+            .iter()
+            .find(|entry| entry.summary.trim().eq_ignore_ascii_case(summary.trim()))
+        {
+            return Some(same.clone());
+        }
+        let topics = topics?;
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let made = tokio::time::timeout(
+            TOPIC_TIMEOUT,
+            topics
+                .embedder
+                .documents_for(&[summary.to_owned()], Purpose::Notes, &cancel),
+        )
+        .await
+        .ok()?
+        .ok()?;
+        let vector = topics::unpacked(made.into_iter().next().flatten().as_ref()?);
+        let mut best: Option<(f32, store::Entry)> = None;
+        for entry in entries {
+            let stored = self.memory.topics.load(&self.memory.store, &entry.folder);
+            let Some(topic) = topics::current(&stored, &entry, &topics.source) else {
+                continue;
+            };
+            let score = topics::likeness(&vector, topic);
+            if score >= topics::SIMILAR && best.as_ref().is_none_or(|(top, _)| score > *top) {
+                best = Some((score, entry));
+            }
+        }
+        best.map(|(_, entry)| entry)
     }
 
     /// One side request that may word a note better or say it is not worth keeping. It is never part
@@ -1594,7 +1947,7 @@ mod tests {
         let memory = open(home.path());
         assert_eq!(
             memory.view(),
-            json!({"enabled":true,"entries":[],"bytes":0,"promptBytes":8192,"capture":true,"refine":false,"projects":[],"pending":[]})
+            json!({"enabled":true,"entries":[],"bytes":0,"promptBytes":8192,"capture":true,"refine":false,"curate":false,"projects":[],"pending":[]})
         );
         assert_eq!(memory.active_state(), Ok(true));
         assert_eq!(memory.active_entries(), Ok(None));

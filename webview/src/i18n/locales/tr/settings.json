@@ -1011,6 +1011,8 @@
     "captureDescription": "Bir komut hata verip sonra düzeltilirse, düzelten şey o projenin notu olarak saklanır.",
     "refine": "Notları yan model yazsın",
     "refineDescription": "Not başına bir kısa istek. Kapalıyken uygulamanın kendi metni kalır.",
+    "curate": "Düzeltmelerden ve zorlanmalardan öğren",
+    "curateDescription": "Ajanı düzelttiğin ya da birkaç komut hata verip sonunda biri geçtiği bir turdan sonra, yan modele giden bir istek turun ne öğrettiğini söyler. En çok iki not kaydeder, asla kural değil; dışarıdan içerik okunduysa notlar burada seni bekler.",
     "promptBytes": "Sohbet başındaki hafıza",
     "promptBytesDescription": "Depolamanın sınırı yok. Bu yalnızca her sohbetin başta taşıdığını sınırlar.",
     "kib": "{{size}} KiB",

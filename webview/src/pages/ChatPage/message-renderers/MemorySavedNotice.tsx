@@ -8,9 +8,17 @@ type State = 'busy' | 'undone' | { error: string };
 
 const rowId = (entry: NativeMemorySavedEntry) => `${entry.folder}:${entry.key}`;
 
+/** The line above the entries, by who saved them. */
+const NOTICE: Record<string, string> = {
+  chat: 'native.memoryNotice.chat',
+  harness: 'native.memoryNotice.harness',
+  curate: 'native.memoryNotice.curate',
+};
+
 /**
- * Entries that went into a project's memory without an approval card: saved by the agent, or learned
- * by the app from a command that failed and was then fixed. Each has an Undo, which takes that one
+ * Entries that went into a project's memory without an approval card: saved by the agent, learned by
+ * the app from a command that failed and was then fixed, or curated by the app after a turn that
+ * showed a correction or a struggle. Each has an Undo, which takes that one
  * save back; the core refuses it with a reason when the entry changed since.
  */
 export function MemorySavedNotice({ event }: { event: Saved }) {
@@ -32,7 +40,7 @@ export function MemorySavedNotice({ event }: { event: Saved }) {
 
   return (
     <div data-memory-saved role="status" className="my-2 rounded-lg border border-border-default/50 bg-surface-hover px-3 py-2 text-xs text-text-secondary">
-      <p className="m-0">{t(event.source === 'harness' ? 'native.memoryNotice.harness' : 'native.memoryNotice.chat')}</p>
+      <p className="m-0">{t(NOTICE[event.source] ?? 'native.memoryNotice.chat')}</p>
       <ul className="m-0 mt-1.5 list-none space-y-1.5 p-0">
         {event.entries.map(entry => {
           const id = rowId(entry);

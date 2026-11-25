@@ -63,8 +63,32 @@ its own path instead, because no card is asked for a note (see Saving and approv
 The chat shows a line when a note is saved, with **Undo**. The same error seen again in a later chat
 does not make a second note: the first one is marked as seen again.
 
-Two switches in **Settings › Memory** turn this off: **Save notes automatically**,
-and **Let the side model word them**.
+### What a turn taught, in words (new on 2026-11-25)
+
+A command can only teach what a command shows. When you correct the agent in words ("no, run the
+tests through the build script"), or a turn struggles through several failed commands before one
+passes, the app asks once, after the turn has ended, what that turn taught:
+
+- It asks only after **a correction or a lasting preference** in your message (words such as
+  *don't*, *never*, *always*, *instead*, *from now on*, *yanlış*, *yapma*, *asla*, *bundan sonra*,
+  *yerine*), or after **a struggle**: at least two failed commands, and the turn's last command
+  passed. Any other turn costs nothing.
+- One request goes to the side model (the chat's own model when the profile has none). It reads your
+  message, the end of the agent's reply before it, the end of this turn's reply, the commands with
+  their exit codes and first error line, the files that were changed, and up to five notes the
+  folder already has (the ones closest to your message first, when there is an embedding model). It
+  answers with at most two actions: add a note, replace one of the notes it was shown (which is also
+  how two notes become one), or skip.
+- What it saves is always a **note**, never a rule: a note is delivered when it matches, while rules
+  stay what you state or approve. A new note that says nearly what a note of the folder already says
+  marks that one as seen again instead.
+- It is saved like a note learned from a command: no card, and a line in the chat with **Undo**.
+  When the turn read a web page, an MCP server's answer, the screen or a delegated task's result,
+  every action waits under **Waiting for you** in Settings instead.
+- The chat is idle while it is asked; the request ends after a minute, and a failure changes nothing.
+
+Three switches in **Settings › Memory** turn this off: **Save notes automatically** (all of it),
+**Let the side model word them**, and **Learn from corrections and struggles**.
 
 ## When a note is delivered
 
@@ -128,6 +152,7 @@ The agent saves with `set_memory`, which now takes a `scope` (`project` or `glob
 | To a project's memory, from a folder that names another project's remote, when the memory already has entries and this folder was never confirmed | Yes. The card names the project and the paths it is shared with |
 | To a project's memory, in a turn that read a web page, an MCP server's answer, the screen or a delegated task's result since your last message | Yes |
 | A note the app learned by itself | No. The chat shows a line with **Undo** |
+| A note the app curated from what a turn taught | No, unless that turn read something from outside the project: then it waits under **Waiting for you** |
 | Any save that needs your answer while a goal is running | It waits under **Waiting for you** in Settings, and the run goes on |
 
 A folder that names another project's remote reads that memory, as before, but writing it needs one
@@ -151,8 +176,8 @@ no memory, as before.
 ## Settings › Memory
 
 - The list **for every chat**, as before.
-- **Save notes automatically**, **Let the side model word them**, and the size of what a chat carries
-  at its start.
+- **Save notes automatically**, **Let the side model word them**, **Learn from corrections and
+  struggles**, and the size of what a chat carries at its start.
 - **Waiting for you**: saves that needed your answer while nobody was there, with Approve and
   Discard.
 - **Projects**: each project that has memory, with its entries. You can add a rule, change an
@@ -193,12 +218,13 @@ written to `~/.claude`.
 
 - Delivery by meaning needs an embedding model on the chat's profile, and a delegated task is not
   reminded by meaning.
-- A note is learned from commands only. A mistake that showed in no command (a wrong edit you
-  corrected in words) becomes memory only when the agent saves it with `set_memory`, which it is
-  told to do when you correct how it works, or when you ask.
+- A correction is found by its words. A correction that uses none of them (a plain "use X") is
+  curated only when the agent saves it with `set_memory`, which it is told to do when you correct
+  how it works, or when you ask.
 - Undo covers a save. A removal by the agent is not undone from the chat; the file is in the
   project's archive.
-- Notes are not merged, and a note is not promoted to a rule or to memory for every chat by the app.
+- Notes are merged only by curation's replace, and a note is not promoted to a rule or to memory for
+  every chat by the app.
 - A delegated task that works in its own worktree is not reminded by folder, only by a failed command
   or by what its task text names.
 - There is no `/remember` command yet: ask the agent to remember something, or add the rule in

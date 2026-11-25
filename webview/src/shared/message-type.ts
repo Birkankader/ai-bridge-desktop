@@ -769,15 +769,15 @@ export enum MessageType {
   /**
    * Inbound webview→core: the built-in agent's memory: the entries for every chat
    * (`~/.ai-bridge/native-memory.json`) and each project's (`~/.ai-bridge/memory/projects/`),
-   * `{enabled, entries, bytes, promptBytes, capture, refine, projects, pending, notice?}`. On unless
+   * `{enabled, entries, bytes, promptBytes, capture, refine, curate, projects, pending, notice?}`. On unless
    * the user turned it off, and without a size limit on what is stored. Never reads a project folder.
    */
   GET_NATIVE_MEMORY = 'GET_NATIVE_MEMORY',
   /**
-   * Inbound webview→core: change memory's own settings, any of `{enabled, promptBytes, capture, refine}`
-   * (on or off; the ceiling of the memory message at the start of a chat, 1024 to 65536 bytes; save a
-   * note when a command failed and was fixed; let the side model word it). Answers the same view as
-   * GET_NATIVE_MEMORY.
+   * Inbound webview→core: change memory's own settings, any of `{enabled, promptBytes, capture, refine,
+   * curate}` (on or off; the ceiling of the memory message at the start of a chat, 1024 to 65536 bytes;
+   * save a note when a command failed and was fixed; let the side model word it; let the side model say
+   * what a turn with a correction or a struggle taught). Answers the same view as GET_NATIVE_MEMORY.
    */
   UPDATE_NATIVE_MEMORY = 'UPDATE_NATIVE_MEMORY',
   /**

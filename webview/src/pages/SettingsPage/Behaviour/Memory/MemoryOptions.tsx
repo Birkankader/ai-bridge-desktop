@@ -16,8 +16,9 @@ interface Props {
 }
 
 /**
- * How memory behaves: whether the app saves a note by itself, whether the side model words it, and how
- * much of memory a chat carries at its start. Each control saves when it changes.
+ * How memory behaves: whether the app saves a note by itself, whether the side model words it, whether
+ * it learns from corrections and struggles, and how much of memory a chat carries at its start. Each
+ * control saves when it changes.
  */
 export function MemoryOptions({ view, run }: Props) {
   const { t } = useTranslation('settings');
@@ -29,6 +30,7 @@ export function MemoryOptions({ view, run }: Props) {
   };
   const capture = view.capture ?? true;
   const refine = view.refine ?? true;
+  const curate = view.curate ?? true;
   const promptBytes = view.promptBytes ?? DEFAULT_PROMPT_BYTES;
   // A ceiling set by hand in the file is listed too, so the select shows what is in force.
   const sizes = CHOICES.includes(promptBytes) ? CHOICES : [...CHOICES, promptBytes].sort((a, b) => a - b);
@@ -49,6 +51,14 @@ export function MemoryOptions({ view, run }: Props) {
           disabled={!capture || saving === 'refine'}
           ariaLabel={t('memory.refine')}
           onChange={(value) => save('refine', { refine: value })}
+        />
+      </SettingRow>
+      <SettingRow label={t('memory.curate')} description={t('memory.curateDescription')}>
+        <ToggleSwitch
+          checked={capture && curate}
+          disabled={!capture || saving === 'curate'}
+          ariaLabel={t('memory.curate')}
+          onChange={(value) => save('curate', { curate: value })}
         />
       </SettingRow>
       <SettingRow label={t('memory.promptBytes')} description={t('memory.promptBytesDescription')}>

@@ -185,6 +185,7 @@
     "memoryNotice": {
       "chat": "Saved to this project's memory:",
       "harness": "A command failed and was then fixed, so the app saved what fixed it to this project's memory:",
+      "curate": "The app saved what this turn taught to this project's memory:",
       "undo": "Undo",
       "undone": "Undone",
       "recalled": "Reminded from memory ({{count}}): {{keys}}"

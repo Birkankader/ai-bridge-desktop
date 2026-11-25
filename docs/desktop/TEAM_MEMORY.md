@@ -348,6 +348,8 @@ Built on 2026-11-25. Not measured yet: the 0.6 and 0.92 thresholds against the g
 
 ### L2: curation of what a turn taught
 
+Built on 2026-11-25. Not measured yet: how often the word list finds a correction in real chats, and what the side model makes of the material.
+
 - **When.** At the end of a root turn of a chat with a project, while memory, `capture` and the new `curate` switch are on (on unless turned off), and the turn shows a signal:
   - the user's message reads as a correction or a lasting preference, by a list of words in Turkish and English;
   - or the turn struggled: at least two failed commands before it ended with a passing one.

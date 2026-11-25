@@ -3662,6 +3662,17 @@ impl NativeRuntime {
                             emit(event, None)?;
                         }
                     }
+                    // A correction in words or a struggle: one side request may say what the turn
+                    // taught. It runs after the turn, so the chat is idle while it is asked.
+                    let curating = code_search.as_ref().map(|search| memory::Curating {
+                        embedder: Arc::clone(&search.embedder),
+                        vector: turn_topics.as_ref().and_then(memory::TurnTopics::vector),
+                        source: turn_topics.as_ref().map_or_else(
+                            || search.embedder.notes_source(),
+                            |topics| topics.source().to_owned(),
+                        ),
+                    });
+                    self.curate_turn(journal, &run.id, turn, &memory_scope, profile, curating);
                 }
                 return Ok(());
             };

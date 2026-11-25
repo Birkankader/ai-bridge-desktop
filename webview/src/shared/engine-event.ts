@@ -104,7 +104,7 @@ export type EngineEvent =
    * (`chat`), or by the app from a command that failed and was then fixed (`harness`). Each can be
    * taken back with UNDO_NATIVE_MEMORY_ENTRY.
    */
-  | { type: 'memory_saved'; source: 'chat' | 'harness'; entries: NativeMemorySavedEntry[] }
+  | { type: 'memory_saved'; source: 'chat' | 'harness' | 'curate'; entries: NativeMemorySavedEntry[] }
   /** Entries of memory the app delivered to the model because they match what is happening. */
   | { type: 'memory_recall'; reasons: string[]; entries: NativeMemoryRecalledEntry[] }
   /** The same call, or cycle of calls, came back `times` times in a row with the same results; the app noted it to the model. */

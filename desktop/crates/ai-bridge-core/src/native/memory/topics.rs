@@ -64,6 +64,15 @@ pub fn current<'a>(
 }
 
 /// How alike a vector of length one and an entry's vector are.
+/// A stored vector as numbers again.
+pub fn unpacked(packed: &Packed) -> Vec<f32> {
+    packed
+        .values
+        .iter()
+        .map(|value| f32::from(*value) * packed.scale)
+        .collect()
+}
+
 pub fn likeness(question: &[f32], topic: &Topic) -> f32 {
     if question.len() != topic.vector.values.len() {
         return 0.0;
@@ -274,14 +283,7 @@ pub fn similar(entries: &[Entry], topics: &HashMap<String, Topic>) -> HashMap<St
             (topic.hash == text_hash(&text(entry))).then_some((entry, topic))
         })
         .collect();
-    let unit = |topic: &Topic| -> Vec<f32> {
-        topic
-            .vector
-            .values
-            .iter()
-            .map(|value| f32::from(*value) * topic.vector.scale)
-            .collect()
-    };
+    let unit = |topic: &Topic| -> Vec<f32> { unpacked(&topic.vector) };
     let mut best: HashMap<String, (f32, String)> = HashMap::new();
     for (at, (entry, topic)) in with.iter().enumerate() {
         let vector = unit(topic);

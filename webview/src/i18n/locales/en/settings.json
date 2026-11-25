@@ -1011,6 +1011,8 @@
     "captureDescription": "When a command fails and is then fixed, the fix is kept as a note for that project.",
     "refine": "Let the side model word them",
     "refineDescription": "One short request per note. Off keeps the app's own wording.",
+    "curate": "Learn from corrections and struggles",
+    "curateDescription": "After a turn where you corrected the agent, or where several commands failed before one passed, one request to the side model says what the turn taught. It saves at most two notes, never rules; after outside content they wait here for you.",
     "promptBytes": "Memory at the start of a chat",
     "promptBytesDescription": "Storage has no limit. This only bounds what every chat carries up front.",
     "kib": "{{size}} KiB",

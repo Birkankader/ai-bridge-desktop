@@ -911,13 +911,13 @@ pub(super) async fn get_memory(ctx: Ctx, request: Envelope) -> HandlerResult {
     answer(&ctx, &request, Ok(ctx.services.native.memory.view()));
     Ok(())
 }
-/// Change memory's switches (`enabled`, `capture`, `refine`, `promptBytes`). Like the changes of the
+/// Change memory's switches (`enabled`, `capture`, `refine`, `curate`, `promptBytes`). Like the changes of the
 /// entries for every chat below, this is the one action that replaces a file this version could
 /// not read, keeping its bytes aside.
 pub(super) async fn update_memory(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = match request.payload.as_ref() {
         Some(payload) => ctx.services.native.memory.update_options(payload),
-        None => Err("enabled, capture, refine or promptBytes is required".into()),
+        None => Err("enabled, capture, refine, curate or promptBytes is required".into()),
     };
     answer(&ctx, &request, result);
     Ok(())

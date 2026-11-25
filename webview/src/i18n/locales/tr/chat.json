@@ -185,6 +185,7 @@
     "memoryNotice": {
       "chat": "Bu projenin hafızasına kaydedildi:",
       "harness": "Bir komut hata verdi ve sonra düzeltildi; uygulama düzelten şeyi bu projenin hafızasına kaydetti:",
+      "curate": "Uygulama bu turun öğrettiğini bu projenin hafızasına kaydetti:",
       "undo": "Geri al",
       "undone": "Geri alındı",
       "recalled": "Hafızadan hatırlatıldı ({{count}}): {{keys}}"
