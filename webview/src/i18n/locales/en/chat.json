@@ -655,7 +655,8 @@
     "submit": "Submit answers",
     "next": "Next",
     "other": "Other",
-    "otherPlaceholder": "Type your answer..."
+    "otherPlaceholder": "Type your answer...",
+    "questions": "Questions"
   },
   "backgroundTasks": {
     "title": "Background tasks",

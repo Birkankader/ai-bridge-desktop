@@ -25,44 +25,6 @@
    rest of the page stays quiet around it. State colours (success, warning, error) say what a gate
    found; they are never decoration. */
 
-/* ---------- Switches of tabs: a raised key for the chosen one ---------- */
-
-[data-board-tabs] {
-  padding: 3px;
-  border-radius: 10px;
-  background-color: rgb(var(--text-primary-rgb) / 0.05);
-}
-[data-board-tabs] [role='tab'] {
-  transition: background-color 0.15s var(--ease-out), color 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out);
-}
-[data-board-tabs] [role='tab'][aria-selected='true'] {
-  background-color: rgb(var(--surface-raised-rgb));
-  box-shadow: var(--shadow-sm), var(--edge-light);
-}
-[data-board-tabs] [role='tab'] svg { transition: color 0.15s var(--ease-out); }
-[data-board-tabs] [role='tab'][aria-selected='true'] svg { color: rgb(var(--accent-primary-rgb)); }
-
-/* The header's switch has two sides of one width, so the key is one thing that slides between
-   them instead of one that goes out here and comes on there. */
-@supports selector(:has(*)) {
-  .board-switch { position: relative; isolation: isolate; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
-  .board-switch::before {
-    content: '';
-    position: absolute;
-    inset-block: 3px;
-    inset-inline-start: 3px;
-    z-index: -1;
-    width: calc((100% - 6px) / 2);
-    border-radius: 7px;
-    background-color: rgb(var(--surface-raised-rgb));
-    box-shadow: var(--shadow-sm), var(--edge-light);
-    transition: translate 0.18s var(--ease-out);
-  }
-  .board-switch:has([role='tab']:last-child[aria-selected='true'])::before { translate: 100% 0; }
-  [dir='rtl'] .board-switch:has([role='tab']:last-child[aria-selected='true'])::before { translate: -100% 0; }
-  .board-switch [role='tab'][aria-selected='true'] { background-color: transparent; box-shadow: none; }
-}
-
 /* ---------- Tones: what a gate, a ring or a card found ---------- */
 
 [data-tone='ready'] { --tone-rgb: var(--state-success-fg-rgb); }

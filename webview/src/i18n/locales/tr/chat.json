@@ -658,7 +658,8 @@
     "submit": "Yanıtları gönder",
     "next": "Sonraki",
     "other": "Diğer",
-    "otherPlaceholder": "Yanıtınızı yazın..."
+    "otherPlaceholder": "Yanıtınızı yazın...",
+    "questions": "Sorular"
   },
   "backgroundTasks": {
     "title": "Arka plan görevleri",

@@ -1,6 +1,7 @@
 import { CodeBracketSquareIcon, ViewColumnsIcon } from '@heroicons/react/24/outline';
 import { PageHeader } from '@/components/AppShell/PageHeader';
 import { useTranslation } from '@/i18n';
+import { Tabs } from '@/components/Tabs';
 
 export type BoardTab = 'issues' | 'pullRequests';
 const TABS: BoardTab[] = ['issues', 'pullRequests'];
@@ -15,25 +16,23 @@ export function BoardHeader({ tab, onTab }: { tab: BoardTab; onTab: (tab: BoardT
 
   return (
     <PageHeader title={t('title')} titleHidden>
-      <div role="tablist" aria-label={t('title')} data-board-tabs className="board-switch flex shrink-0 items-center">
-        {TABS.map(each => {
+      <Tabs
+        look="segmented"
+        fill
+        label={t('title')}
+        className="shrink-0"
+        value={tab}
+        onSelect={onTab}
+        items={TABS.map(each => {
           const Glyph = TAB_ICON[each];
-          return (
-            <button
-              key={each}
-              type="button"
-              role="tab"
-              aria-selected={tab === each}
-              data-board-tab={each}
-              onClick={() => onTab(each)}
-              className={`flex h-[26px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] px-3.5 text-body font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus ${tab === each ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary'}`}
-            >
-              <Glyph width={15} height={15} aria-hidden="true" />
-              {t(`tabs.${each}`)}
-            </button>
-          );
+          return {
+            id: each,
+            icon: <Glyph width={15} height={15} aria-hidden="true" />,
+            label: t(`tabs.${each}`),
+            data: { 'data-board-tab': each },
+          };
         })}
-      </div>
+      />
     </PageHeader>
   );
 }

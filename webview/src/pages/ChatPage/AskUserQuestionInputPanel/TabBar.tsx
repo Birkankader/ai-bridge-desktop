@@ -1,3 +1,5 @@
+import { useTranslation } from '@/i18n';
+import { Tabs } from '@/components/Tabs';
 import { QuestionItem } from './useFormState';
 
 interface Props {
@@ -6,24 +8,19 @@ interface Props {
   onTabClick: (idx: number) => void;
 }
 
+/** The questions of one card, a tab each; the arrow keys move between them. */
 export const TabBar = (props: Props) => {
   const { questions, currentIndex, onTabClick } = props;
+  const { t } = useTranslation('chat');
 
   return (
-    <div className="flex gap-1 overflow-x-auto">
-      {questions.map((q, idx) => (
-        <button
-          key={idx}
-          onClick={() => onTabClick(idx)}
-          className={`p-1 text-label font-medium whitespace-nowrap border-b-2 transition-colors ${
-            idx === currentIndex
-              ? 'text-text-primary border-border-focus'
-              : 'text-text-tertiary border-transparent hover:text-text-secondary'
-          }`}
-        >
-          {q.header || q.question}
-        </button>
-      ))}
-    </div>
+    <Tabs
+      look="underline"
+      label={t('askUserQuestion.questions')}
+      className="overflow-x-auto"
+      value={String(currentIndex)}
+      onSelect={(id) => onTabClick(Number(id))}
+      items={questions.map((q, idx) => ({ id: String(idx), label: q.header || q.question }))}
+    />
   );
 };

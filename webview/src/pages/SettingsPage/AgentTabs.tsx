@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS, SettingKey } from '@/types/settings';
 import { HARNESS_IDS, HARNESS_LABELS, isHarnessId, type HarnessId } from '@/shared';
 import type { SettingEntry } from './catalog';
 import { useSettingsSearch } from './SettingsSearch';
+import { Tabs } from '@/components/Tabs';
 
 /**
  * One control over one page: which agent's settings are on screen. It opens on the
@@ -39,13 +40,14 @@ export function AgentTabs({ entries, children }: {
   const agent = chosen ?? (isHarnessId(configured) ? configured : DEFAULT_SETTINGS[SettingKey.HARNESS]);
   return (
     <>
-      <div className="workbench-settings-scope-group mb-4 flex-wrap" role="group" aria-label={t('agentTabs.label')}>
-        {HARNESS_IDS.map((id) => (
-          <button key={id} type="button" aria-pressed={id === agent} onClick={() => setChosen(id)} className="transition-colors">
-            {HARNESS_LABELS[id]}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        look="segmented"
+        label={t('agentTabs.label')}
+        className="mb-4 flex-wrap"
+        value={agent}
+        onSelect={setChosen}
+        items={HARNESS_IDS.map((id) => ({ id, label: HARNESS_LABELS[id] }))}
+      />
       {children(entries.filter((entry) => entry.agent === agent), agent)}
     </>
   );

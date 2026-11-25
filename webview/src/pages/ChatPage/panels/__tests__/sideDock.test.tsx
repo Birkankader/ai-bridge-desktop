@@ -10,7 +10,7 @@ vi.mock('../GitPanel', () => ({ GitPanel: () => <div data-testid="git" /> }));
 vi.mock('../PreviewPanel', () => ({ PreviewPanel: () => <div data-testid="preview" /> }));
 vi.mock('../ChangesPanel', () => ({ ChangesPanel: () => <div data-testid="changes" /> }));
 
-import { BottomPanelHost, tabAfterKey } from '../BottomPanelHost';
+import { BottomPanelHost } from '../BottomPanelHost';
 import { PanelChrome } from '../PanelChrome';
 import {
   SIDE_DEFAULT_PX,
@@ -81,16 +81,6 @@ describe('the side dock of the panels', () => {
     fireEvent.click(tab('Terminal'));
     expect(openPanel()).toBe('terminal');
     expect(tab('Terminal').tabIndex).toBe(0);
-  });
-
-  it('moves along the row with the reading direction', () => {
-    expect(tabAfterKey('ArrowRight', 0, 5, false)).toBe(1);
-    expect(tabAfterKey('ArrowLeft', 0, 5, false)).toBe(4);
-    expect(tabAfterKey('ArrowRight', 0, 5, true)).toBe(4);
-    expect(tabAfterKey('ArrowLeft', 4, 5, true)).toBe(0);
-    expect(tabAfterKey('Home', 3, 5, true)).toBe(0);
-    expect(tabAfterKey('End', 0, 5, false)).toBe(4);
-    expect(tabAfterKey('ArrowDown', 0, 5, false)).toBeNull();
   });
 
   it('keeps the panels mounted when it is closed, and when it moves to the bottom and back', () => {

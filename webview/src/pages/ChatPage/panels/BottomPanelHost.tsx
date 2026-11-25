@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownOnSquareIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
+import { Tabs } from '@/components/Tabs';
 import { summarizeSessionChanges, type SessionFileChange } from '../changes/sessionChanges';
 import { ChangesPanel } from './ChangesPanel';
 import { TerminalPanel } from './TerminalPanel';
@@ -45,18 +46,6 @@ const TAB_KEY: Partial<Record<BottomPanelId, string>> = {
 const ICON_BUTTON = 'grid h-[26px] w-[26px] shrink-0 place-items-center rounded-[6px] text-text-tertiary hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
 
 /**
- * The tab an arrow key, Home or End moves the focus to, or null for another key. The arrows follow
- * the reading direction and wrap around.
- */
-export function tabAfterKey(key: string, current: number, count: number, rtl: boolean): number | null {
-  if (key === 'Home') return 0;
-  if (key === 'End') return count - 1;
-  if (key !== 'ArrowLeft' && key !== 'ArrowRight') return null;
-  const forward = (key === 'ArrowRight') !== rtl;
-  return (current + (forward ? 1 : count - 1)) % count;
-}
-
-/**
  * The side dock's own row: a tab for each panel, then where to dock and close.
  *
  * The tabs are one stop of the Tab key: the open panel's tab takes the focus, the arrow keys (Home,
@@ -77,38 +66,25 @@ function SideDockTabs({ open, changes }: { open: BottomPanelId | null; changes: 
       {summary.pending > 0 ? summary.pending : summary.files}
     </span>
   );
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'));
-    const current = tabs.indexOf(document.activeElement as HTMLElement);
-    if (current < 0) return;
-    const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
-    const next = tabAfterKey(event.key, current, tabs.length, rtl);
-    if (next === null) return;
-    event.preventDefault();
-    tabs[next].focus();
-  };
   return (
     <div className="flex h-[36px] shrink-0 items-center gap-1 border-b border-border-default bg-surface-sunken px-1.5">
-      <div role="tablist" aria-label={t('panels.tabs')} onKeyDown={onKeyDown} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {PANEL_IDS.map((id) => (
-          <button
-            key={id}
-            id={sideDockTabId(id)}
-            type="button"
-            role="tab"
-            aria-selected={open === id}
-            aria-controls={sideDockPanelId(id)}
-            tabIndex={open === id ? 0 : -1}
-            data-panel-tab={id}
-            title={TAB_KEY[id] ? t(TITLE_KEY[id]) : undefined}
-            onClick={() => setPanelOpen(id, true)}
-            className={`shrink-0 rounded-[6px] px-2 py-1 text-label focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus ${open === id ? 'bg-surface-pressed font-medium text-text-primary' : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}`}
-          >
-            {t(TAB_KEY[id] ?? TITLE_KEY[id])}
-            {id === 'changes' && badge}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        look="pills"
+        size="sm"
+        activation="manual"
+        label={t('panels.tabs')}
+        className="flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        value={open}
+        onSelect={(id) => setPanelOpen(id, true)}
+        items={PANEL_IDS.map((id) => ({
+          id,
+          elementId: sideDockTabId(id),
+          controls: sideDockPanelId(id),
+          title: TAB_KEY[id] ? t(TITLE_KEY[id]) : undefined,
+          label: <>{t(TAB_KEY[id] ?? TITLE_KEY[id])}{id === 'changes' && badge}</>,
+          data: { 'data-panel-tab': id },
+        }))}
+      />
       <button type="button" onClick={() => setPanelDock('bottom')} title={t('panels.dockBottom')} aria-label={t('panels.dockBottom')} className={ICON_BUTTON}>
         <ArrowDownOnSquareIcon width={16} height={16} aria-hidden="true" />
       </button>

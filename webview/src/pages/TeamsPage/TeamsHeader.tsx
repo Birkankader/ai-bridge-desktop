@@ -13,7 +13,8 @@ const TABS: Array<{ id: TeamsAreaTab; route: Route }> = [
 
 /**
  * The area's own header row, the shell's PageHeader holding the tab row: Teams, Agents and
- * Skills, links to their lists, the current one marked. It draws no title: the page's body names
+ * Skills, links to their lists, the current one marked. Links, not tabs, because each is a page of
+ * its own; they wear the app's tab look (`app-tabs--pills`). It draws no title: the page's body names
  * the open tab in its `h1`.
  */
 export function TeamsHeader({ tab }: { tab: TeamsAreaTab }) {
@@ -27,7 +28,7 @@ export function TeamsHeader({ tab }: { tab: TeamsAreaTab }) {
 
   return (
     <PageHeader>
-      <nav aria-label={t('tabs.label')} className="flex shrink-0 items-center gap-1">
+      <nav aria-label={t('tabs.label')} className="app-tabs app-tabs--pills shrink-0">
         {TABS.map(item => {
           const current = item.id === tab;
           return (
@@ -37,7 +38,7 @@ export function TeamsHeader({ tab }: { tab: TeamsAreaTab }) {
               aria-current={current ? 'page' : undefined}
               data-teams-tab={item.id}
               onClick={(event) => go(event, item.route)}
-              className={`shrink-0 rounded-md px-2.5 py-1 text-body no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus ${current ? 'bg-surface-pressed font-semibold text-text-primary' : 'text-text-secondary hover:bg-surface-hover hover:text-text-primary'}`}
+              className="app-tab"
             >
               {t(`tabs.${item.id}`)}
             </a>

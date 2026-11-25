@@ -28,6 +28,7 @@ import { rememberedFolders, rememberFolder } from './reviewFolders';
 import { useReviews } from './useReviews';
 import { messageOf, usePullRequest, useWorkActions, type PullRequestRef } from './useWork';
 import { Button } from '@/components/Button';
+import { Tabs } from '@/components/Tabs';
 
 type Tab = 'changes' | 'activity' | 'review';
 const QUIET = 'board-verdict inline-flex items-center gap-1 rounded-md border border-border-default px-2 py-1 text-xs text-text-primary hover:bg-surface-hover disabled:opacity-50';
@@ -370,13 +371,7 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
             </div>
           )}
           <div className="board-pr-tabs flex flex-wrap items-center gap-2 px-5 py-2">
-            <div role="tablist" aria-label={t('review.tabs')} data-board-tabs className="flex gap-0.5">
-              {tabs.map(each => (
-                <button key={each.id} type="button" role="tab" aria-selected={tab === each.id} onClick={() => setTab(each.id)} className={`rounded-[7px] px-2.5 py-1 text-sm ${tab === each.id ? 'font-semibold text-text-primary' : 'text-text-secondary hover:text-text-primary'}`}>
-                  {each.label}
-                </button>
-              ))}
-            </div>
+            <Tabs look="segmented" size="sm" label={t('review.tabs')} value={tab} onSelect={setTab} items={tabs} />
             <span className="flex-1" />
             <button type="button" className={QUIET} data-verdict="APPROVED" disabled={busy || !data} onClick={() => void act(() => actions.setStatus(pullRequest, 'APPROVED'))}>
               <CheckIcon width={14} height={14} aria-hidden="true" />{t('review.approve')}

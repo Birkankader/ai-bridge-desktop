@@ -423,6 +423,71 @@
 .app-icon-button:hover:not(:disabled) { background-color: rgb(var(--surface-hover-rgb)); color: rgb(var(--text-primary-rgb)); }
 .app-icon-button:disabled { opacity: 0.5; }
 
+/* Tabs (components/Tabs.tsx): a row of choices between views of one place. A link row that
+   names the current page (`aria-current`) wears the same look. */
+.app-tabs { display: flex; align-items: center; min-width: 0; }
+.app-tab {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  color: rgb(var(--text-secondary-rgb));
+  font-size: var(--font-body);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background-color 0.15s var(--ease-out), color 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out), border-color 0.15s var(--ease-out);
+}
+.app-tab:hover:not(:disabled) { color: rgb(var(--text-primary-rgb)); }
+.app-tab:focus-visible { outline: 2px solid rgb(var(--border-focus-rgb)); outline-offset: -2px; }
+.app-tab:disabled { opacity: 0.4; cursor: not-allowed; }
+.app-tab:is([aria-selected='true'], [aria-current='page']) { color: rgb(var(--text-primary-rgb)); }
+.app-tab svg { flex-shrink: 0; transition: color 0.15s var(--ease-out); }
+.app-tabs[data-size='sm'] .app-tab { gap: 4px; font-size: var(--font-label); }
+
+/* A switch: a sunken track, the chosen one raised on it. */
+.app-tabs--segmented { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background-color: rgb(var(--text-primary-rgb) / 0.05); }
+.app-tabs--segmented .app-tab { height: 28px; padding: 0 12px; border-radius: 7px; }
+.app-tabs--segmented[data-size='sm'] .app-tab { height: 24px; padding: 0 9px; border-radius: 6px; }
+.app-tabs--segmented .app-tab[aria-selected='true'] { background-color: rgb(var(--surface-raised-rgb)); box-shadow: var(--shadow-sm), var(--edge-light); }
+.app-tabs--segmented .app-tab[aria-selected='true'] svg { color: rgb(var(--accent-primary-rgb)); }
+/* Sharing the row: one width each, and the key is one thing that slides between them instead of
+   one that goes out here and comes on there. */
+.app-tabs--segmented[data-fill] { position: relative; isolation: isolate; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; }
+.app-tabs--segmented[data-fill] .app-tab { min-width: 0; }
+.app-tabs--segmented[data-fill]::before {
+  content: '';
+  position: absolute;
+  inset-block: 3px;
+  inset-inline-start: 3px;
+  z-index: -1;
+  width: calc((100% - 6px) / var(--tab-count, 1));
+  border-radius: 7px;
+  background-color: rgb(var(--surface-raised-rgb));
+  box-shadow: var(--shadow-sm), var(--edge-light);
+  translate: calc(var(--tab-index, 0) * 100%) 0;
+  transition: translate 0.18s var(--ease-out);
+}
+[dir='rtl'] .app-tabs--segmented[data-fill]::before { translate: calc(var(--tab-index, 0) * -100%) 0; }
+.app-tabs--segmented[data-fill][data-unchosen]::before { opacity: 0; }
+.app-tabs--segmented[data-fill] .app-tab[aria-selected='true'] { background-color: transparent; box-shadow: none; }
+
+/* A row of panels or pages: words on the surface, the chosen one on the pressed surface. */
+.app-tabs--pills { gap: 2px; }
+.app-tabs--pills .app-tab { height: 28px; padding: 0 10px; border-radius: 7px; }
+.app-tabs--pills[data-size='sm'] .app-tab { height: 26px; padding: 0 8px; border-radius: 6px; }
+.app-tabs--pills .app-tab:hover:not(:disabled):not([aria-selected='true'], [aria-current='page']) { background-color: rgb(var(--surface-hover-rgb)); }
+.app-tabs--pills .app-tab:is([aria-selected='true'], [aria-current='page']) { background-color: rgb(var(--surface-pressed-rgb)); }
+
+/* Steps of one form: a line under the chosen one. */
+.app-tabs--underline { gap: 4px; }
+.app-tabs--underline .app-tab { padding: 4px; border-bottom: 2px solid transparent; color: rgb(var(--text-tertiary-rgb)); font-size: var(--font-label); }
+.app-tabs--underline .app-tab:hover:not(:disabled) { color: rgb(var(--text-secondary-rgb)); }
+.app-tabs--underline .app-tab[aria-selected='true'] { border-bottom-color: rgb(var(--border-focus-rgb)); color: rgb(var(--text-primary-rgb)); }
+
 /* A field that draws its own frame glows in the accent when it has the keyboard. The bare fields
    (the rail's search, the palette, a rename in place) carry `outline-none` and are left alone. */
 :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), textarea, select):not(.outline-none) {
@@ -458,8 +523,6 @@
 /* Settings: each section is a card on the page; its heading is the text colour, not the grey of help. */
 .workbench-setting-section { border-radius: 14px; box-shadow: var(--shadow-sm), var(--edge-light); }
 .workbench-section-title { color: rgb(var(--text-primary-rgb)); font-size: var(--font-title); letter-spacing: -0.005em; }
-.workbench-settings-scope-group button { transition: background-color 0.15s var(--ease-out), color 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out); }
-.workbench-settings-scope-group button[aria-pressed='true'] { box-shadow: var(--shadow-sm), var(--edge-light); }
 
 /* ---------- What opens over the window ---------- */
 

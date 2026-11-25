@@ -25,19 +25,19 @@ beforeEach(() => {
 });
 
 describe('ScopeTabs', () => {
-  it('is one named group of two toggle buttons, the current scope pressed', () => {
+  it('is one named row of two tabs, the current scope chosen', () => {
     render(<ScopeTabs />);
 
-    const group = screen.getByRole('group', { name: 'Where changes apply' });
-    expect(group).toContainElement(screen.getByRole('button', { name: 'All projects' }));
-    expect(screen.getByRole('button', { name: 'All projects' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'This project' })).toHaveAttribute('aria-pressed', 'false');
+    const row = screen.getByRole('tablist', { name: 'Where changes apply' });
+    expect(row).toContainElement(screen.getByRole('tab', { name: 'All projects' }));
+    expect(screen.getByRole('tab', { name: 'All projects' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'This project' })).toHaveAttribute('aria-selected', 'false');
   });
 
   it('switches both settings stores together', () => {
     render(<ScopeTabs />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'This project' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'This project' }));
 
     expect(setScope).toHaveBeenCalledWith('project');
     expect(setClaudeScope).toHaveBeenCalledWith('project');
@@ -47,7 +47,7 @@ describe('ScopeTabs', () => {
     workingDirectory = undefined;
     render(<ScopeTabs />);
 
-    const project = screen.getByRole('button', { name: 'This project' });
+    const project = screen.getByRole('tab', { name: 'This project' });
     expect(project).toBeDisabled();
     expect(project).toHaveAttribute('title', 'Open a project to use project settings');
   });

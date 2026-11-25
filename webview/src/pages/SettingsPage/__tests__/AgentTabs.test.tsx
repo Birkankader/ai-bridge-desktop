@@ -26,7 +26,7 @@ const tree = (state?: unknown) => (
     </AgentTabs>
   </MemoryRouter>
 );
-const pressed = () => screen.getAllByRole('button').filter((button) => button.getAttribute('aria-pressed') === 'true').map((button) => button.textContent);
+const pressed = () => screen.getAllByRole('tab').filter((tab) => tab.getAttribute('aria-selected') === 'true').map((tab) => tab.textContent);
 
 beforeEach(() => {
   hoisted.settings = { harness: 'native' };
@@ -43,7 +43,7 @@ describe('AgentTabs', () => {
 
   it('switches what is on screen without changing the default', () => {
     render(tree());
-    fireEvent.click(screen.getByRole('button', { name: 'Claude Code' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Claude Code' }));
     expect(pressed()).toEqual(['Claude Code']);
     expect(screen.getByText('claude-row')).toBeInTheDocument();
     expect(hoisted.settings.harness).toBe('native');
@@ -51,7 +51,7 @@ describe('AgentTabs', () => {
 
   it('follows the default agent when it changes', () => {
     const { rerender } = render(tree());
-    fireEvent.click(screen.getByRole('button', { name: 'OpenCode' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'OpenCode' }));
     hoisted.settings = { harness: 'claude' };
     rerender(tree());
     expect(pressed()).toEqual(['Claude Code']);
