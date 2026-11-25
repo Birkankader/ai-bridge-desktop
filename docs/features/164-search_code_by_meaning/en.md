@@ -27,7 +27,9 @@ An empty field turns the tool off again.
 - **An index is built per project folder.** When a chat in a project starts a turn, the app walks the folder, cuts
   each source file into pieces of at most 60 lines (a piece ends where a method or a class begins, so a method and the
   comment above it stay together), and asks the embedding model for a vector of each piece. This runs beside the
-  turn and never holds it.
+  turn and never holds it. Since 2026-11-25 the pass also starts before the first message: when a new built-in chat
+  in a project gets its composer, and when a built-in chat of a project is opened, so the index is usually ready by
+  the time the agent searches. A pass starts at most once a minute a folder.
 - **The index is kept on this computer**, under `~/.ai-bridge/code-index/`. It holds vectors, file paths, line
   numbers and the names of definitions. It does not hold source text.
 - **Later passes are small.** Only files whose size or modification time changed are read again, and only pieces

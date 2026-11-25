@@ -1,15 +1,17 @@
 //! Delivering the notes that match what is happening, by the harness and never by the model's
 //! initiative: a model that is not asked does not look memory up.
 //!
-//! Three things make a note due. A command failed (a non-zero exit code and no termination reason:
+//! Five things make a note due. A command failed (a non-zero exit code and no termination reason:
 //! a timeout or an output limit is not a failure of the command) and its error lines are like the
-//! line a note was learned from. A folder was touched that a note is about. The user's message
-//! names an entry's key or one of its folders word for word. What is due is written once into the
-//! chat's journal as a `memory_recall` record and read from the provider's cache afterwards.
+//! line a note was learned from. The user's message names an entry's key or one of its folders word
+//! for word. A step read or changed a file a note names. The user's message is about the same topic
+//! as a note, by their vectors ([`super::topics`]). A folder was touched that a note is about. What is
+//! due is written once into the chat's journal as a `memory_recall` record and read from the
+//! provider's cache afterwards.
 //!
-//! Limits: three entries and 1.2 KiB a delivery, 6 KiB between two summaries, and an entry is not
-//! delivered twice before the next summary unless it changed. What the prompt prefix already lists
-//! is not delivered at all.
+//! Limits: three entries and 1.2 KiB a delivery, at most two of them by topic, 6 KiB between two
+//! summaries, and an entry is not delivered twice before the next summary unless it changed. What
+//! the prompt prefix already lists is not delivered at all.
 use super::prefix::Snapshot;
 use super::store::{Entry, Kind};
 use serde_json::{json, Value};
@@ -19,6 +21,10 @@ use std::path::{Path, PathBuf};
 pub const MAX_ENTRIES: usize = 3;
 pub const MAX_DELIVERY: usize = 1200;
 pub const MAX_BETWEEN_SUMMARIES: usize = 6 * 1024;
+/// The entries of one delivery that are due by topic alone.
+pub const MAX_TOPIC: usize = 2;
+/// The tools whose `path` (or `edits[].path`) names a file a step read or changed.
+const FILE_TOOLS: &[&str] = &["read_file", "edit_file", "write_file", "apply_patch"];
 /// How alike an error line and a note's trigger must be (shared words over all words).
 const LIKE: f32 = 0.72;
 /// The same, when the note was learned from another command.
@@ -202,6 +208,86 @@ fn about(entry: &Entry, relative: &str) -> bool {
     })
 }
 
+/// A file a tool named, as a path inside `folder` with `/` between names: an absolute path is
+/// made relative, a relative one is taken as it is. `None` for a path outside the folder.
+pub fn relative_file(folder: &Path, raw: &str) -> Option<String> {
+    let path = raw.trim().replace('\\', "/");
+    let path = path.trim_start_matches("./");
+    if path.is_empty() || path.split('/').any(|part| part == "..") {
+        return None;
+    }
+    let absolute = path.starts_with('/') || path.get(1..2) == Some(":");
+    let relative = if absolute {
+        inside(folder, Path::new(path)).filter(|inside| !inside.is_empty())?
+    } else {
+        path.trim_end_matches('/').to_owned()
+    };
+    Some(relative)
+}
+
+fn same_file(a: &str, b: &str) -> bool {
+    if cfg!(windows) {
+        a.eq_ignore_ascii_case(b)
+    } else {
+        a == b
+    }
+}
+
+/// The files the tool group that just closed read or changed without an error, as the model named
+/// them. Empty when this step was already looked at.
+fn step_files(records: &[Value]) -> Vec<String> {
+    let from = records
+        .iter()
+        .rposition(|record| record["event"]["type"] == "provider_message")
+        .map_or(0, |at| at + 1);
+    let tail = &records[from..];
+    if tail
+        .iter()
+        .any(|record| record["event"]["type"] == "memory_recall")
+    {
+        return vec![];
+    }
+    let mut named: HashMap<&str, Vec<String>> = HashMap::new();
+    let mut files = vec![];
+    for record in tail {
+        let event = &record["event"];
+        let id = event["toolCallId"].as_str().unwrap_or("");
+        if !event["name"]
+            .as_str()
+            .is_some_and(|name| FILE_TOOLS.contains(&name))
+        {
+            continue;
+        }
+        match event["type"].as_str() {
+            Some("tool_intent") => {
+                let arguments = &event["arguments"];
+                let mut paths: Vec<String> = arguments["path"]
+                    .as_str()
+                    .map(str::to_owned)
+                    .into_iter()
+                    .collect();
+                paths.extend(
+                    arguments["edits"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|edit| edit["path"].as_str().map(str::to_owned)),
+                );
+                named.insert(id, paths);
+            }
+            Some("tool_result") if event["isError"] != true => {
+                for path in named.remove(id).unwrap_or_default() {
+                    if !files.contains(&path) {
+                        files.push(path);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    files
+}
+
 /// Whether the message names `needle` as a word of its own.
 fn names(message: &str, needle: &str) -> bool {
     if needle.len() < 4 {
@@ -307,13 +393,15 @@ fn failures(records: &[Value]) -> Vec<(Vec<String>, String)> {
 }
 
 /// The `memory_recall` event that is due now, or `None`. `shown` is what the chat's prompt prefix
-/// lists (id to hash); `message` is the user's text on the first request of a turn.
+/// lists (id to hash); `message` is the user's text on the first request of a turn; `topics` is how
+/// alike the turn's message and each entry are, by entry id, for the entries alike enough.
 pub fn due(
     records: &[Value],
     snapshot: &Snapshot,
     touched: &[PathBuf],
     shown: &HashMap<String, String>,
     message: Option<&str>,
+    topics: &HashMap<String, f32>,
 ) -> Option<Value> {
     if snapshot
         .folders
@@ -327,6 +415,7 @@ pub fn due(
         return None;
     }
     let failures = failures(records);
+    let step_files = step_files(records);
     let mut candidates: Vec<Candidate> = vec![];
     let mut seen: HashSet<(String, String)> = HashSet::new();
     for folder in &snapshot.folders {
@@ -334,6 +423,10 @@ pub fn due(
             .iter()
             .filter_map(|dir| inside(&folder.path, dir))
             .filter(|relative| !relative.is_empty())
+            .collect();
+        let files: Vec<String> = step_files
+            .iter()
+            .filter_map(|raw| relative_file(&folder.path, raw))
             .collect();
         for entry in &folder.entries {
             let id = entry.id();
@@ -362,11 +455,18 @@ pub fn due(
                         .iter()
                         .any(|path| path.contains('/') && names(message, path))
             });
+            let by_file = entry
+                .files
+                .iter()
+                .any(|file| files.iter().any(|named| same_file(named, file)));
+            let by_topic = topics.get(&id).copied();
             let by_folder = relative.iter().any(|relative| about(entry, relative));
-            let (why, score) = match (by_failure, by_message, by_folder) {
+            let (why, score) = match (by_failure, by_message, by_file, by_topic, by_folder) {
                 (Some(score), ..) => ("command", 2.0 + score),
-                (None, true, _) => ("message", 1.5),
-                (None, false, true) => ("folder", 1.0),
+                (None, true, ..) => ("message", 1.5),
+                (None, false, true, ..) => ("file", 1.4),
+                (None, false, false, Some(likeness), _) => ("topic", 1.1 + 0.3 * likeness),
+                (None, false, false, None, true) => ("folder", 1.0),
                 _ => continue,
             };
             // A note about folders that are all gone is about a project that no longer is.
@@ -391,9 +491,13 @@ pub fn due(
     });
     let mut entries: Vec<Value> = vec![];
     let mut reasons: Vec<&str> = vec![];
+    let mut by_topic = 0;
     for candidate in candidates {
         if entries.len() >= MAX_ENTRIES {
             break;
+        }
+        if candidate.why == "topic" && by_topic >= MAX_TOPIC {
+            continue;
         }
         let entry = candidate.entry;
         let fresh = entry.fresh_at();
@@ -423,6 +527,9 @@ pub fn due(
             continue;
         }
         entries = with;
+        if candidate.why == "topic" {
+            by_topic += 1;
+        }
         if !reasons.contains(&candidate.why) {
             reasons.push(candidate.why);
         }
@@ -463,6 +570,7 @@ mod tests {
             trigger: Some(trigger.to_owned()),
             command: Some(command.to_owned()),
             paths: vec![],
+            files: vec![],
             source: "harness".to_owned(),
             session_id: None,
             created_at: Some("2026-11-10T10:00:00.000Z".to_owned()),
@@ -568,7 +676,15 @@ mod tests {
             "cargo test --workspace",
             "LINK : fatal error LNK1104: cannot open file 'D:\\t\\deps\\core-1a2b3c4d5e.exe'\n",
         );
-        let event = due(&records, &snapshot, &[], &HashMap::new(), None).unwrap();
+        let event = due(
+            &records,
+            &snapshot,
+            &[],
+            &HashMap::new(),
+            None,
+            &HashMap::new(),
+        )
+        .unwrap();
         assert_eq!(event["reasons"], json!(["command"]));
         assert_eq!(event["entries"].as_array().unwrap().len(), 1);
         assert_eq!(event["entries"][0]["key"], "lesson-link");
@@ -580,7 +696,15 @@ mod tests {
         // Once delivered it is not delivered again, and the step is not looked at twice.
         let mut later = records.clone();
         later.push(record(5, event));
-        assert!(due(&later, &snapshot, &[], &HashMap::new(), None).is_none());
+        assert!(due(
+            &later,
+            &snapshot,
+            &[],
+            &HashMap::new(),
+            None,
+            &HashMap::new()
+        )
+        .is_none());
         later.extend(
             failed_step(
                 "cargo test --workspace",
@@ -589,7 +713,15 @@ mod tests {
             .into_iter()
             .skip(1),
         );
-        assert!(due(&later, &snapshot, &[], &HashMap::new(), None).is_none());
+        assert!(due(
+            &later,
+            &snapshot,
+            &[],
+            &HashMap::new(),
+            None,
+            &HashMap::new()
+        )
+        .is_none());
         // A summary starts the context over, so the note may be needed again.
         later.push(record(9, json!({"type":"compaction_committed"})));
         later.extend(
@@ -600,7 +732,15 @@ mod tests {
             .into_iter()
             .skip(1),
         );
-        assert!(due(&later, &snapshot, &[], &HashMap::new(), None).is_some());
+        assert!(due(
+            &later,
+            &snapshot,
+            &[],
+            &HashMap::new(),
+            None,
+            &HashMap::new()
+        )
+        .is_some());
     }
 
     #[test]
@@ -617,20 +757,36 @@ mod tests {
             "cargo test",
             "error: could not compile `core` due to 3 previous errors\n",
         );
-        assert!(due(&unrelated, &snapshot, &[], &HashMap::new(), None).is_none());
+        assert!(due(
+            &unrelated,
+            &snapshot,
+            &[],
+            &HashMap::new(),
+            None,
+            &HashMap::new()
+        )
+        .is_none());
         let mut timeout = failed_step(
             "cargo test",
             "LINK : fatal error LNK1104: cannot open file 'x.exe'\n",
         );
         timeout[3]["event"]["content"]["termination"] = json!("timed_out");
-        assert!(due(&timeout, &snapshot, &[], &HashMap::new(), None).is_none());
+        assert!(due(
+            &timeout,
+            &snapshot,
+            &[],
+            &HashMap::new(),
+            None,
+            &HashMap::new()
+        )
+        .is_none());
         let failing = failed_step(
             "cargo test",
             "LINK : fatal error LNK1104: cannot open file 'x.exe'\n",
         );
         let shown = HashMap::from([(note.id(), note.hash())]);
         assert!(
-            due(&failing, &snapshot, &[], &shown, None).is_none(),
+            due(&failing, &snapshot, &[], &shown, None, &HashMap::new()).is_none(),
             "the prefix already lists it"
         );
         // The same error from another command needs a closer match than this one is.
@@ -638,7 +794,15 @@ mod tests {
             "npm run build",
             "LINK : fatal error LNK1104: cannot open the file 'x.exe' now\n",
         );
-        assert!(due(&other, &snapshot, &[], &HashMap::new(), None).is_none());
+        assert!(due(
+            &other,
+            &snapshot,
+            &[],
+            &HashMap::new(),
+            None,
+            &HashMap::new()
+        )
+        .is_none());
     }
 
     #[test]
@@ -668,7 +832,15 @@ mod tests {
             home.path().join("desktop/crates/core"),
             home.path().join("legacy/plugin/src"),
         ];
-        let event = due(&records, &snapshot, &touched, &HashMap::new(), None).unwrap();
+        let event = due(
+            &records,
+            &snapshot,
+            &touched,
+            &HashMap::new(),
+            None,
+            &HashMap::new(),
+        )
+        .unwrap();
         assert_eq!(event["reasons"], json!(["folder"]));
         let keys: Vec<_> = event["entries"]
             .as_array()
@@ -683,7 +855,8 @@ mod tests {
             &snapshot,
             &[home.path().to_path_buf()],
             &HashMap::new(),
-            None
+            None,
+            &HashMap::new()
         )
         .is_none());
         let named = due(
@@ -692,6 +865,7 @@ mod tests {
             &[],
             &HashMap::new(),
             Some("deploy-rule neydi, hatırlat"),
+            &HashMap::new(),
         )
         .unwrap();
         assert_eq!(named["entries"][0]["key"], "deploy-rule");
@@ -702,7 +876,8 @@ mod tests {
             &snapshot,
             &[],
             &HashMap::new(),
-            Some("redeploy-rules and such")
+            Some("redeploy-rules and such"),
+            &HashMap::new()
         )
         .is_none());
     }
@@ -728,7 +903,14 @@ mod tests {
         let mut records = vec![record(1, json!({"type":"turn_started","content":"go"}))];
         let mut spent = 0;
         let mut deliveries = 0;
-        while let Some(event) = due(&records, &snapshot, &touched, &HashMap::new(), None) {
+        while let Some(event) = due(
+            &records,
+            &snapshot,
+            &touched,
+            &HashMap::new(),
+            None,
+            &HashMap::new(),
+        ) {
             assert!(event["entries"].as_array().unwrap().len() <= MAX_ENTRIES);
             let size = text(&event).len();
             assert!(size <= MAX_DELIVERY, "{size}");
@@ -739,5 +921,124 @@ mod tests {
         }
         assert!(spent <= MAX_BETWEEN_SUMMARIES, "{spent}");
         assert!(deliveries >= 3);
+    }
+
+    #[test]
+    fn a_note_about_a_file_is_due_when_a_step_reads_or_changes_it() {
+        let home = tempfile::tempdir().unwrap();
+        let mut about_map = lesson("map3d", "x y", "cargo test", "Map3D caches tiles.");
+        about_map.files = vec!["src/Map3D.java".to_owned()];
+        let mut other = lesson("fonts", "x y", "cargo test", "Fonts live in assets.");
+        other.files = vec!["assets/fonts.txt".to_owned()];
+        let snapshot = memory(home.path(), vec![about_map, other]);
+        let absolute = home.path().join("src").join("Map3D.java");
+        for named in [
+            json!({"path": "src/Map3D.java"}),
+            json!({"path": absolute.to_string_lossy()}),
+            json!({"edits": [{"path": "./src/Map3D.java"}]}),
+        ] {
+            let records = vec![
+                record(1, json!({"type":"turn_started","content":"go"})),
+                record(
+                    2,
+                    json!({"type":"provider_message","message":{"tool_calls":[{"id":"c1"}]}}),
+                ),
+                record(
+                    3,
+                    json!({"type":"tool_intent","toolCallId":"c1","name":"read_file","arguments":named}),
+                ),
+                record(
+                    4,
+                    json!({"type":"tool_result","toolCallId":"c1","name":"read_file","content":"1: class"}),
+                ),
+            ];
+            let event = due(
+                &records,
+                &snapshot,
+                &[],
+                &HashMap::new(),
+                None,
+                &HashMap::new(),
+            )
+            .unwrap_or_else(|| panic!("{named}"));
+            assert_eq!(event["reasons"], json!(["file"]));
+            assert_eq!(event["entries"].as_array().unwrap().len(), 1);
+            assert_eq!(event["entries"][0]["key"], "map3d");
+        }
+        // A read that failed names no file.
+        let records = vec![
+            record(1, json!({"type":"turn_started","content":"go"})),
+            record(
+                2,
+                json!({"type":"provider_message","message":{"tool_calls":[{"id":"c1"}]}}),
+            ),
+            record(
+                3,
+                json!({"type":"tool_intent","toolCallId":"c1","name":"read_file","arguments":{"path":"src/Map3D.java"}}),
+            ),
+            record(
+                4,
+                json!({"type":"tool_result","toolCallId":"c1","name":"read_file","isError":true,"content":"no such file"}),
+            ),
+        ];
+        assert!(due(
+            &records,
+            &snapshot,
+            &[],
+            &HashMap::new(),
+            None,
+            &HashMap::new()
+        )
+        .is_none());
+        assert_eq!(relative_file(home.path(), "../outside.txt"), None);
+    }
+
+    #[test]
+    fn notes_like_the_message_are_due_by_topic_at_most_two_at_a_time() {
+        let home = tempfile::tempdir().unwrap();
+        let entries: Vec<Entry> = ["a-layer", "b-layer", "c-layer"]
+            .iter()
+            .map(|key| lesson(key, "x y", "cargo test", "About map layers."))
+            .collect();
+        let topics: HashMap<String, f32> = entries
+            .iter()
+            .enumerate()
+            .map(|(at, entry)| (entry.id(), 0.9 - at as f32 * 0.1))
+            .collect();
+        let snapshot = memory(home.path(), entries);
+        let records = vec![record(
+            1,
+            json!({"type":"turn_started","content":"add a layer"}),
+        )];
+        let event = due(&records, &snapshot, &[], &HashMap::new(), None, &topics).unwrap();
+        assert_eq!(event["reasons"], json!(["topic"]));
+        let keys: Vec<_> = event["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["key"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(
+            keys,
+            vec!["a-layer", "b-layer"],
+            "the most alike first, two at most"
+        );
+        assert!(event["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|entry| entry["match"] == "topic"));
+        // A note the message names by key still ranks before one that is only alike.
+        let named = due(
+            &records,
+            &snapshot,
+            &[],
+            &HashMap::new(),
+            Some("what did c-layer say"),
+            &topics,
+        )
+        .unwrap();
+        assert_eq!(named["entries"][0]["key"], "c-layer");
+        assert_eq!(named["entries"][0]["match"], "message");
     }
 }

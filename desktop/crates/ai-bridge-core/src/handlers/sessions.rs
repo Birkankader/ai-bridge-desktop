@@ -572,6 +572,12 @@ pub(super) async fn load_session(ctx: Ctx, request: Envelope) -> HandlerResult {
             ctx.error(&request, error);
             return Ok(());
         }
+        // A built-in chat that is opened again brings its `search_code` index up to date before
+        // its next message. An older page of the same chat starts nothing.
+        let older_page = request.kind == MessageType::LOAD_OLDER_MESSAGES.as_str();
+        if !older_page && ctx.services.native.store.exists(working_dir, session_id) {
+            ctx.services.native.warm_code_index(working_dir);
+        }
     }
     ctx.ack(&request, Map::new());
     Ok(())

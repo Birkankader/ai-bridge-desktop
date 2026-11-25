@@ -338,6 +338,7 @@ pub fn draft(signal: &Signal, paths: Vec<String>, session_id: &str) -> Draft {
         trigger: Some(signal.lines[0].clone()),
         command: Some(command_head(&signal.failed_command)).filter(|head| !head.is_empty()),
         paths,
+        files: vec![],
         source: "harness".to_owned(),
         session_id: Some(session_id.to_owned()),
     }

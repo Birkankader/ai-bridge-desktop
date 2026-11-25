@@ -6,7 +6,7 @@ folder has its own, a chat reads the memory of the folders it works in and no ot
 adds to it by itself when a command fails and is then fixed, so the next chat does not make the same
 mistake.
 
-Last updated 2026-11-12.
+Last updated 2026-11-25.
 
 ## Which memory a chat reads
 
@@ -73,15 +73,29 @@ nobody asked it to call. The app delivers a note instead:
 
 - when **a command fails** and its error lines are like the line the note was learned from,
 - when the agent first works in **a folder the note is about**,
-- when **your message names** an entry's name or one of its folders word for word.
+- when **your message names** an entry's name or one of its folders word for word,
+- when the agent **reads or changes a file** the note is about (new on 2026-11-25),
+- when **your message is about the same thing** as the note, by meaning (new on 2026-11-25).
 
 A delivery is at most three entries and 1.2 KiB, a chat receives at most 6 KiB of them between two
 summaries, and an entry is not delivered twice before the next summary unless it changed. The chat
-shows a quiet line naming what the agent was reminded of. A note about folders that no longer exist
-is not delivered.
+shows a quiet line naming what the agent was reminded of, and why. A note about folders that no
+longer exist is not delivered.
 
-A message in Turkish does not find a note written in English by its meaning, and the app does not
-pretend it does: there is no search by meaning in this release.
+**By file.** A note the app learned after files were changed keeps those files (at most twelve,
+relative to the project folder). When a later step reads, edits or writes one of them, the note comes
+with that step's result.
+
+**By meaning.** When the chat's profile has an embedding model (Settings › Agents & models ›
+Embedding model, the same one search by meaning uses), the app turns each entry's summary into a
+vector once and keeps it beside the entries, and turns your message into one at the start of the
+turn. A note whose vector is close enough to the message's (a likeness of 0.6 or more) may be
+delivered, at most two of them a delivery, and always after the reasons above. The model can match a
+Turkish question to a note written in English. Only the first request of a turn waits for the
+message's vector, and for at most two seconds from the start of the turn; a gateway that is slow or
+down means no delivery by meaning in that turn, never a slower turn. Making the vectors spends the
+gateway's quota: one request for your message each turn, and one for each new or changed entry.
+Without an embedding model, delivery works as before.
 
 ## What every chat carries, and what it costs
 
@@ -143,7 +157,13 @@ no memory, as before.
   Discard.
 - **Projects**: each project that has memory, with its entries. You can add a rule, change an
   entry's text, and delete one. Deleting moves the file to the project's archive; **Delete archive**
-  is the one action that removes memory files for good.
+  is the one action that removes memory files for good. A note that names files lists them under its
+  text.
+- **Marks** on an entry that may need a look, each with why in its tooltip: **Gone** (every folder
+  and file it names no longer exists in any place the project was seen at), **Unused** (never
+  delivered to a chat, and older than 30 days) and **Like another** (its vector is nearly the same as
+  another entry's, which is named). A project with marked entries has a **Needs a look** button that
+  lists only those. The marks change nothing: the app never deletes or merges an entry by itself.
 
 ## Where it is kept
 
@@ -154,11 +174,13 @@ no memory, as before.
   projects/<folder id>/<name>.md       one entry
   projects/<folder id>/archive/        entries a newer one replaced, or that were removed
   projects/<folder id>/uses.json       how often an entry was delivered
+  projects/<folder id>/topics.json     one vector for each entry's summary, and the model that made
+                                       it; no text. Made again when missing
   pending/<id>.json                    a save that waits for you
 ```
 
 An entry is a Markdown file you can read and edit: a few lines of frontmatter (`type`, `summary`,
-and for a note the `trigger` error line, the `command` and the `paths` it is about) and a body with
+and for a note the `trigger` error line, the `command`, the `paths` and the `files` it is about) and a body with
 the detail, which is for you and is never sent to a model. A file with no frontmatter is a rule whose
 first line is the rule. A file the app cannot read leaves out that one entry and is named in
 Settings with the reason; it never turns memory off. Lines the app does not know are kept.
@@ -169,8 +191,8 @@ written to `~/.claude`.
 
 ## Limits of this release
 
-- No search by meaning, and so no delivery from a Turkish question to an English note unless the
-  message names the entry or its folder.
+- Delivery by meaning needs an embedding model on the chat's profile, and a delegated task is not
+  reminded by meaning.
 - A note is learned from commands only. A mistake that showed in no command (a wrong edit you
   corrected in words) becomes memory only when the agent saves it with `set_memory`, which it is
   told to do when you correct how it works, or when you ask.

@@ -230,4 +230,34 @@ describe('project memory', () => {
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete archive' }));
     await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.DELETE_NATIVE_MEMORY_ARCHIVE, { folder: J }));
   });
+
+  it('points out the entries that need a look and can show only those', async () => {
+    const [rule, note] = project().entries;
+    const marked = project({
+      entries: [
+        { ...rule, health: [] },
+        { ...note, files: ['src/Map3D.java', 'src/Tiles.java'], health: ['gone', 'similar'], similarTo: 'tests' },
+      ],
+    });
+    bridge.send.mockImplementation(async () => view({ projects: [marked] }));
+    render(<MemoryPanel />);
+    await open(J);
+    const scope = within(group(J));
+    const row = group(J).querySelector('[data-memory-project-entry="note-cargo-test-1a2b3c4d"]') as HTMLElement;
+    expect(within(row).getByText('Gone')).toHaveAttribute('title', 'Every folder and file it names is gone.');
+    expect(within(row).getByText('Same as tests')).toBeInTheDocument();
+    expect(within(row).getByText('Files: src/Map3D.java, src/Tiles.java')).toBeInTheDocument();
+    expect(group(J).querySelectorAll('[data-memory-project-entry]')).toHaveLength(2);
+    fireEvent.click(scope.getByRole('button', { name: 'Needs a look: 1' }));
+    expect(group(J).querySelectorAll('[data-memory-project-entry]')).toHaveLength(1);
+    fireEvent.click(scope.getByRole('button', { name: 'Show all' }));
+    expect(group(J).querySelectorAll('[data-memory-project-entry]')).toHaveLength(2);
+  });
+
+  it('offers no filter when nothing needs a look', async () => {
+    render(<MemoryPanel />);
+    await open(J);
+    expect(group(J).querySelector('[data-memory-needs-look]')).toBeNull();
+    expect(group(J).querySelector('[data-memory-health]')).toBeNull();
+  });
 });

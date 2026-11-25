@@ -11,6 +11,7 @@ AI Bridge is a Tauri desktop app. These documents are its design and the record 
 | [ARCHITECTURE.md](./desktop/ARCHITECTURE.md) | The shape of the app: crates and folders, the IPC transport, the `Host` trait, porting rules, the milestones R0–R6 and what each decided |
 | [PARITY.md](./desktop/PARITY.md) | The checklist of every message the Node backend answered and where it landed in Rust, what was dropped with the plugin, and the behaviour that had to survive |
 | [Odak design boards](./desktop/design/README.md) | The static mockups of the interface the user chose (rail, chat column, review sheet, workspaces) |
+| [TEAM_MEMORY.md](./desktop/TEAM_MEMORY.md) | Memory beyond one chat: the local phases built first (recall by topic, notes linked to files, curation of what a turn taught, search over past chats, words for `search_code`), and the design of a self-hosted team server that shares curated notes and a vector cache, not built |
 
 ## For users
 

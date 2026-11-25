@@ -375,6 +375,7 @@ mod tests {
             trigger: None,
             command: None,
             paths: vec![],
+            files: vec![],
             source: "chat".to_owned(),
             session_id: None,
             created_at: Some(at.to_owned()),

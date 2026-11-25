@@ -32,6 +32,8 @@ export interface NativeProjectMemoryEntry {
   command: string | null;
   /** Folders the entry is about, relative to the project folder. */
   paths: string[];
+  /** Files the entry is about, relative to the project folder: reading or changing one delivers it. */
+  files?: string[];
   /** `user` (typed in Settings), `chat` (the agent's `set_memory`) or `harness` (learned by the app). */
   source: 'user' | 'chat' | 'harness' | string;
   sessionId: string | null;
@@ -40,7 +42,17 @@ export interface NativeProjectMemoryEntry {
   confirmedAt: string | null;
   /** How often the entry was delivered to a chat, when it ever was. */
   uses?: { count: number; lastAt: string } | null;
+  /**
+   * What Settings should point out: `gone` (every folder and file it names is gone), `unused` (never
+   * delivered and older than 30 days), `similar` (another entry says nearly the same, named in `similarTo`).
+   */
+  health?: NativeMemoryHealth[];
+  /** The key of the entry it says nearly the same as, with `similar`. */
+  similarTo?: string;
 }
+
+/** One mark of an entry's health in Settings. */
+export type NativeMemoryHealth = 'gone' | 'unused' | 'similar';
 
 /** A project folder that has memory. */
 export interface NativeMemoryProject {
@@ -90,7 +102,7 @@ export interface NativeMemoryRecalledEntry {
   summary: string;
   hash: string;
   date: string;
-  match: 'command' | 'folder' | 'message';
+  match: 'command' | 'folder' | 'message' | 'file' | 'topic';
 }
 
 /** What `GET_NATIVE_MEMORY` and every change to memory answer. Memory has no size limit. */

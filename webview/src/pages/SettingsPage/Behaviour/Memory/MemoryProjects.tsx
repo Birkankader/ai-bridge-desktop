@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronRightIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
-import { MessageType, type NativeMemoryProject, type NativeProjectMemoryEntry } from '@/shared';
+import { MessageType, type NativeMemoryHealth, type NativeMemoryProject, type NativeProjectMemoryEntry } from '@/shared';
 import { useTranslation } from '@/i18n';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { AddEntryForm } from './AddEntryForm';
@@ -11,6 +11,24 @@ interface EntryProps {
   entry: NativeProjectMemoryEntry;
   busy: boolean;
   run: RunMemory;
+}
+
+const HEALTH_BADGE = 'shrink-0 rounded-md bg-surface-hover px-1.5 py-0.5 text-xs text-state-warning-fg';
+
+/** One mark of what Settings points out about an entry, with why in its tooltip. */
+function HealthBadge({ mark, similarTo }: { mark: NativeMemoryHealth; similarTo?: string }) {
+  const { t } = useTranslation('settings');
+  const [label, hint] = mark === 'gone'
+    ? [t('memory.healthGone'), t('memory.healthGoneHint')]
+    : mark === 'unused'
+      ? [t('memory.healthUnused'), t('memory.healthUnusedHint')]
+      : [t('memory.healthSimilar', { key: similarTo ?? '' }), t('memory.healthSimilarHint')];
+  return <span data-memory-health={mark} title={hint} className={HEALTH_BADGE}>{label}</span>;
+}
+
+/** Whether Settings points anything out about an entry. */
+export function needsLook(entry: NativeProjectMemoryEntry): boolean {
+  return (entry.health?.length ?? 0) > 0;
 }
 
 function ProjectEntryRow({ entry, busy, run }: EntryProps) {
@@ -31,6 +49,7 @@ function ProjectEntryRow({ entry, busy, run }: EntryProps) {
         {entry.source === 'harness' && <span className="shrink-0 text-xs text-text-secondary">{t('memory.fromApp')}</span>}
         {date && <span className="shrink-0 text-xs text-text-tertiary">{t('memory.changed', { date })}</span>}
         {uses > 0 && <span className="shrink-0 text-xs text-text-tertiary">{t('memory.used', { count: uses })}</span>}
+        {(entry.health ?? []).map(mark => <HealthBadge key={mark} mark={mark} similarTo={entry.similarTo} />)}
         <button
           type="button"
           disabled={busy}
@@ -63,6 +82,11 @@ function ProjectEntryRow({ entry, busy, run }: EntryProps) {
         }}
         className={inlineText}
       />
+      {(entry.files?.length ?? 0) > 0 && (
+        <p data-memory-files dir="ltr" title={entry.files!.join('\n')} className="m-0 mt-1 truncate text-start text-xs text-text-tertiary">
+          {t('memory.filesLabel', { files: entry.files!.join(', ') })}
+        </p>
+      )}
     </li>
   );
 }
@@ -79,6 +103,10 @@ function ProjectGroup({ project, busy, revision, run }: GroupProps) {
   const { confirm, confirmDialog } = useConfirmDialog();
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
+  // Only the entries Settings points something out about, while asked for.
+  const [onlyMarked, setOnlyMarked] = useState(false);
+  const marked = project.entries.filter(needsLook).length;
+  const shown = onlyMarked && marked > 0 ? project.entries.filter(needsLook) : project.entries;
   const addRef = useRef<HTMLButtonElement>(null);
   const wasAdding = useRef(false);
   const bodyId = `memory-project-${project.id}`;
@@ -117,9 +145,22 @@ function ProjectGroup({ project, busy, revision, run }: GroupProps) {
       </button>
       {open && (
         <div id={bodyId} className="pb-3 ps-6">
-          {project.entries.length > 0 && (
+          {marked > 0 && (
+            <div className="mb-1 flex justify-end">
+              <Button
+                variant="quiet"
+                size="sm"
+                data-memory-needs-look
+                aria-pressed={onlyMarked}
+                onClick={() => setOnlyMarked(value => !value)}
+              >
+                {onlyMarked ? t('memory.showAll') : t('memory.needsLook', { count: marked })}
+              </Button>
+            </div>
+          )}
+          {shown.length > 0 && (
             <ul className="m-0 list-none divide-y divide-border-subtle p-0">
-              {project.entries.map(entry => (
+              {shown.map(entry => (
                 <ProjectEntryRow
                   key={`${entry.folder}:${entry.key}:${entry.updatedAt ?? ''}:${revision}`}
                   entry={entry}

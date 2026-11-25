@@ -1034,7 +1034,16 @@
     "archived": "Arşivde: {{count}}",
     "deleteArchive": "Arşivi sil",
     "deleteArchiveTitle": "{{name}} arşivi silinsin mi?",
-    "deleteArchiveBody": "Arşivdeki kayıtlar: {{count}}. Kalıcı olarak silinir."
+    "deleteArchiveBody": "Arşivdeki kayıtlar: {{count}}. Kalıcı olarak silinir.",
+    "filesLabel": "Dosyalar: {{files}}",
+    "healthGone": "Yok olmuş",
+    "healthGoneHint": "Andığı her klasör ve dosya artık yok.",
+    "healthUnused": "Kullanılmamış",
+    "healthUnusedHint": "Hiçbir sohbete verilmedi ve 30 günden eski.",
+    "healthSimilar": "{{key}} ile aynı",
+    "healthSimilarHint": "Başka bir kayıt hemen hemen aynısını söylüyor.",
+    "needsLook": "Bakılacak: {{count}}",
+    "showAll": "Hepsini göster"
   },
   "teams": {
     "title": "Ekipler",

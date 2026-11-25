@@ -1034,7 +1034,16 @@
     "archived": "Archived: {{count}}",
     "deleteArchive": "Delete archive",
     "deleteArchiveTitle": "Delete the archive of {{name}}?",
-    "deleteArchiveBody": "Archived entries: {{count}}. They are deleted for good."
+    "deleteArchiveBody": "Archived entries: {{count}}. They are deleted for good.",
+    "filesLabel": "Files: {{files}}",
+    "healthGone": "Gone",
+    "healthGoneHint": "Every folder and file it names is gone.",
+    "healthUnused": "Unused",
+    "healthUnusedHint": "Never given to a chat, and older than 30 days.",
+    "healthSimilar": "Same as {{key}}",
+    "healthSimilarHint": "Another entry says nearly the same.",
+    "needsLook": "Needs a look: {{count}}",
+    "showAll": "Show all"
   },
   "teams": {
     "title": "Teams",

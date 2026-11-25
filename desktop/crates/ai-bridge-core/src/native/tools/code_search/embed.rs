@@ -27,19 +27,38 @@ const RETRY_BASE: Duration = Duration::from_secs(2);
 
 /// What a model wants written before a question and before a piece of a file. Known by the model's
 /// family, read from its name: an unknown model gets the text alone, which every model accepts.
-fn prefixes(model: &str) -> (&'static str, &'static str) {
+fn prefixes(model: &str, purpose: Purpose) -> (&'static str, &'static str) {
     let name = model.to_ascii_lowercase();
-    if name.contains("qwen") {
-        (
+    match purpose {
+        Purpose::Code if name.contains("qwen") => (
             "Instruct: Given a question about a codebase, retrieve the code that answers it\nQuery: ",
             "",
-        )
-    } else if name.contains("gemma") {
-        ("task: code retrieval | query: ", "title: none | text: ")
-    } else {
-        ("", "")
+        ),
+        Purpose::Code if name.contains("gemma") => {
+            ("task: code retrieval | query: ", "title: none | text: ")
+        }
+        Purpose::Notes if name.contains("qwen") => (
+            "Instruct: Given a developer's message to a coding agent, retrieve the notes and earlier conversations about the same topic\nQuery: ",
+            "",
+        ),
+        Purpose::Notes if name.contains("gemma") => {
+            ("task: search result | query: ", "title: none | text: ")
+        }
+        _ => ("", ""),
     }
 }
+
+/// What the texts are for. A model is told differently what to find for a question about code and
+/// for a message whose earlier notes or chats are looked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Purpose {
+    Code,
+    /// Notes of memory and turns of earlier chats, found by a user's message.
+    Notes,
+}
+
+/// Changes when the text sent for a note, a turn or a message changes.
+const NOTES_TEXT_VERSION: u32 = 1;
 
 /// `<base>/embeddings` of a chat endpoint this app knows the shape of.
 pub(crate) fn embeddings_url(endpoint: &str) -> Option<String> {
@@ -177,13 +196,28 @@ impl Embedder {
         format!("{}|{}|{TEXT_VERSION}", self.url, self.model)
     }
 
+    /// The same for the vectors of notes, turns and messages, which are made with other words.
+    pub(crate) fn notes_source(&self) -> String {
+        format!("{}|{}|notes{NOTES_TEXT_VERSION}", self.url, self.model)
+    }
+
     /// The vectors of pieces of files, in the order given.
     pub(crate) async fn documents(
         &self,
         texts: &[String],
         cancel: &AtomicBool,
     ) -> Result<Vec<Option<Packed>>, String> {
-        let prefix = prefixes(&self.model).1;
+        self.documents_for(texts, Purpose::Code, cancel).await
+    }
+
+    /// The vectors of texts of one purpose, in the order given.
+    pub(crate) async fn documents_for(
+        &self,
+        texts: &[String],
+        purpose: Purpose,
+        cancel: &AtomicBool,
+    ) -> Result<Vec<Option<Packed>>, String> {
+        let prefix = prefixes(&self.model, purpose).1;
         let input = texts
             .iter()
             .map(|text| format!("{prefix}{text}"))
@@ -202,7 +236,17 @@ impl Embedder {
         text: &str,
         cancel: &AtomicBool,
     ) -> Result<Vec<f32>, String> {
-        let input = vec![format!("{}{text}", prefixes(&self.model).0)];
+        self.question_for(text, Purpose::Code, cancel).await
+    }
+
+    /// The vector of a question of one purpose, length one.
+    pub(crate) async fn question_for(
+        &self,
+        text: &str,
+        purpose: Purpose,
+        cancel: &AtomicBool,
+    ) -> Result<Vec<f32>, String> {
+        let input = vec![format!("{}{text}", prefixes(&self.model, purpose).0)];
         self.request(&input, cancel)
             .await?
             .first()
@@ -396,13 +440,24 @@ mod tests {
 
     #[test]
     fn a_models_family_decides_what_is_written_before_the_text() {
-        assert!(prefixes("Qwen3-Embedding-8B").0.starts_with("Instruct: "));
-        assert_eq!(prefixes("Qwen3-Embedding-8B").1, "");
-        assert_eq!(
-            prefixes("EmbeddingGemma-2").0,
-            "task: code retrieval | query: "
-        );
-        assert_eq!(prefixes("EmbeddingGemma-2").1, "title: none | text: ");
-        assert_eq!(prefixes("text-embedding-3-small"), ("", ""));
+        let code = |model| prefixes(model, Purpose::Code);
+        assert!(code("Qwen3-Embedding-8B").0.starts_with("Instruct: "));
+        assert_eq!(code("Qwen3-Embedding-8B").1, "");
+        assert_eq!(code("EmbeddingGemma-2").0, "task: code retrieval | query: ");
+        assert_eq!(code("EmbeddingGemma-2").1, "title: none | text: ");
+        assert_eq!(code("text-embedding-3-small"), ("", ""));
+        // Notes and chats are found by a message, not by a question about code.
+        let notes = |model| prefixes(model, Purpose::Notes);
+        assert!(notes("Qwen3-Embedding-8B").0.contains("notes"));
+        assert_eq!(notes("EmbeddingGemma-2").0, "task: search result | query: ");
+        assert_eq!(notes("EmbeddingGemma-2").1, "title: none | text: ");
+        assert_eq!(notes("text-embedding-3-small"), ("", ""));
+    }
+
+    #[test]
+    fn notes_vectors_have_a_source_of_their_own() {
+        let embedder = Embedder::for_test("http://127.0.0.1:9/v1/embeddings", "EmbeddingGemma-2");
+        assert_ne!(embedder.source(), embedder.notes_source());
+        assert!(embedder.notes_source().ends_with("|notes1"));
     }
 }

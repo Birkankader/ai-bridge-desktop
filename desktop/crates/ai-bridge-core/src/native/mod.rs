@@ -1394,6 +1394,31 @@ impl NativeRuntime {
     pub fn active(&self, id: &str) -> bool {
         lock(&self.runs).contains_key(id)
     }
+    /// Bring the `search_code` index of a chat's folder up to date before the chat's next message,
+    /// as a turn's start does, when the active provider profile names an embedding model. Never
+    /// waits and never fails; the folder of the chats without a project has no index.
+    pub fn warm_code_index(&self, working_dir: &str) {
+        let dir = PathBuf::from(working_dir);
+        let folderless = crate::projects::working_dir::is_same_working_dir(
+            working_dir,
+            &self.chat_dir.to_string_lossy(),
+        );
+        if folderless || !dir.is_dir() {
+            return;
+        }
+        let Ok(profile) = self.config.load() else {
+            return;
+        };
+        let Some(embedder) = tools::code_search::Embedder::for_profile(&profile) else {
+            return;
+        };
+        let search = tools::code_search::Search {
+            index: Arc::clone(&self.code_index),
+            embedder: Arc::new(embedder),
+            source: None,
+        };
+        self.code_index.warm(&search, &[dir]);
+    }
     /// The profile a chat's next request uses: its own saved model choice, else the active profile.
     pub(crate) fn profile_for(&self, cwd: &str, session: &str) -> Result<config::Profile, String> {
         let choice = self.store.model_choice(cwd, session)?;
@@ -2654,6 +2679,20 @@ impl NativeRuntime {
             self.memory
                 .scope(source.as_deref().unwrap_or(turn.roots.as_slice()))
         };
+        // Recall by topic: the vectors the turn's folders lack are made beside the turn, and the
+        // user's message gets one embedding request, which only the first request waits for, and
+        // briefly. A delegated child has no message of the user's to match.
+        let turn_topics = code_search
+            .as_ref()
+            .filter(|_| run.child.is_none() && memory_on)
+            .and_then(|search| {
+                self.topics_beside_turn(
+                    &search.embedder,
+                    &memory_scope,
+                    &turn.content,
+                    tokio::time::Instant::now(),
+                )
+            });
         let sampling = mcp::sampling::Context {
             runtime: Arc::clone(self),
             run: Arc::clone(run),
@@ -3060,12 +3099,17 @@ impl NativeRuntime {
                     .unwrap_or_default();
                 let named = (!std::mem::replace(&mut memory_message_read, true))
                     .then_some(turn.content.as_str());
+                let topic_scores = match &turn_topics {
+                    Some(topics) => topics.scores(&self.memory, snapshot, named.is_some()).await,
+                    None => HashMap::new(),
+                };
                 let due = memory::recall::due(
                     &lock(journal).records,
                     snapshot,
                     &touched,
                     &shown,
                     named,
+                    &topic_scores,
                 );
                 if let Some(event) = due {
                     self.memory

@@ -726,6 +726,7 @@ async fn a_project_save_from_a_folder_that_shares_another_projects_remote_asks_o
         trigger: None,
         command: None,
         paths: vec![],
+        files: vec![],
         source: "user".into(),
         session_id: None,
     };
@@ -871,6 +872,7 @@ async fn a_note_from_an_unconfirmed_copy_stays_under_its_own_path() {
         trigger: None,
         command: None,
         paths: vec![],
+        files: vec![],
         source: "user".into(),
         session_id: None,
     };

@@ -33,6 +33,8 @@ const USES_FILE: &str = "uses.json";
 /// A file over this is left out with a reason: an entry is a note, and the listing cache holds
 /// every entry of a folder in memory.
 const MAX_FILE: u64 = 256 * 1024;
+/// The files one entry may name.
+pub const MAX_FILES: usize = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -76,6 +78,9 @@ pub struct Entry {
     pub command: Option<String>,
     /// Folders the entry is about, relative to the project folder, `/` between names.
     pub paths: Vec<String>,
+    /// Files the entry is about, relative to the project folder, `/` between names: reading or
+    /// changing one delivers the entry.
+    pub files: Vec<String>,
     /// `user` (typed in Settings), `chat` (the agent's `set_memory`) or `harness` (learned by the app).
     pub source: String,
     pub session_id: Option<String>,
@@ -128,6 +133,7 @@ impl Entry {
             "trigger": self.trigger,
             "command": self.command,
             "paths": self.paths,
+            "files": self.files,
             "source": self.source,
             "sessionId": self.session_id,
             "createdAt": self.created_at,
@@ -151,6 +157,9 @@ impl Entry {
         field("command", &self.command);
         if !self.paths.is_empty() {
             lines.push(format!("paths: {}", json!(self.paths)));
+        }
+        if !self.files.is_empty() {
+            lines.push(format!("files: {}", json!(self.files)));
         }
         let mut field = |name: &str, value: &Option<String>| {
             if let Some(value) = value.as_deref().filter(|value| !value.is_empty()) {
@@ -194,6 +203,22 @@ fn parse_paths(value: &str) -> Vec<String> {
         .collect::<Vec<_>>()
 }
 
+/// The files an entry names: relative, `/` between names, each once, at most [`MAX_FILES`].
+fn parse_files(value: &str) -> Vec<String> {
+    let mut files: Vec<String> = vec![];
+    for file in parse_paths(value) {
+        let absolute = file.starts_with('/') || file.get(1..2) == Some(":");
+        if file.is_empty() || absolute || files.contains(&file) {
+            continue;
+        }
+        files.push(file);
+        if files.len() >= MAX_FILES {
+            break;
+        }
+    }
+    files
+}
+
 /// The paths confirmed for an identity. A record written before `confirmedPaths` existed takes the
 /// `paths` it already holds, which is how an install from before the list keeps writing its own
 /// memory; a list that is not a list confirms nothing.
@@ -235,6 +260,7 @@ fn parse(folder: &str, key: &str, text: &str) -> Result<Entry, String> {
         trigger: None,
         command: None,
         paths: vec![],
+        files: vec![],
         source: "user".to_owned(),
         session_id: None,
         created_at: None,
@@ -271,6 +297,7 @@ fn parse(folder: &str, key: &str, text: &str) -> Result<Entry, String> {
                 "trigger" => entry.trigger = text(),
                 "command" => entry.command = text(),
                 "paths" => entry.paths = parse_paths(value),
+                "files" => entry.files = parse_files(value),
                 "source" => entry.source = value.to_owned(),
                 "sessionId" => entry.session_id = text(),
                 "createdAt" => entry.created_at = text(),
@@ -360,6 +387,7 @@ pub struct Draft {
     pub trigger: Option<String>,
     pub command: Option<String>,
     pub paths: Vec<String>,
+    pub files: Vec<String>,
     pub source: String,
     pub session_id: Option<String>,
 }
@@ -400,7 +428,7 @@ impl Store {
         }
     }
 
-    fn folder_dir(&self, id: &str) -> PathBuf {
+    pub(super) fn folder_dir(&self, id: &str) -> PathBuf {
         self.dir.join(PROJECTS).join(id)
     }
 
@@ -675,6 +703,7 @@ impl Store {
                 .iter()
                 .flat_map(|path| parse_paths(&json!([path]).to_string()))
                 .collect(),
+            files: parse_files(&json!(draft.files).to_string()),
             source: one_line(&draft.source),
             session_id: draft.session_id.as_deref().map(one_line),
             created_at: existing
@@ -975,6 +1004,7 @@ mod tests {
             trigger: None,
             command: None,
             paths: vec![],
+            files: vec![],
             source: "chat".to_owned(),
             session_id: Some("s1".to_owned()),
         }

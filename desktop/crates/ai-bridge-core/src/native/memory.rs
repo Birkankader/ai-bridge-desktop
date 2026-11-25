@@ -28,6 +28,7 @@ pub mod folder;
 pub mod prefix;
 pub(crate) mod recall;
 pub mod store;
+pub(crate) mod topics;
 
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -41,6 +42,8 @@ const UNREADABLE: &str = "The memory could not be read, so it is off. Changing m
 const NOT_VALID: &str = "The memory is not valid, so it is off. Changing memory in Settings replaces the file and keeps the old one as native-memory.json.bad.";
 const STALE: &str = "Memory changed after this was shown, so nothing was saved. Call set_memory again if it is still right.";
 const STALE_REMOVE: &str = "Memory changed after this was shown, so nothing was removed. Call delete_memory again if it is still right.";
+/// An entry never delivered for this long is marked unused in Settings.
+pub const UNUSED_DAYS: i64 = 30;
 
 /// The Settings handlers and a tool's execution write the same file; one write at a time.
 static WRITE: Mutex<()> = Mutex::new(());
@@ -50,6 +53,8 @@ pub struct Memory {
     /// The folder of the chats without a project: a chat there has no project memory.
     chat_dir: PathBuf,
     pub(crate) store: store::Store,
+    /// The vectors of project entries, for recall by topic.
+    pub(crate) topics: topics::Topics,
 }
 
 struct State {
@@ -214,6 +219,7 @@ impl Memory {
             file: data_dir.join(FILE),
             chat_dir: crate::Paths::new(home).chat_dir(),
             store: store::Store::at(data_dir),
+            topics: topics::Topics::default(),
         }
     }
 
@@ -401,9 +407,69 @@ impl Memory {
     }
 
     fn full(&self, mut view: Value) -> Value {
-        view["projects"] = json!(self.store.folders());
+        let mut projects = self.store.folders();
+        for project in &mut projects {
+            self.mark_health(project);
+        }
+        view["projects"] = json!(projects);
         view["pending"] = json!(self.store.pending());
         view
+    }
+
+    /// What Settings says about each entry of one project of [`store::Store::folders`]: `health`
+    /// lists `gone` (every path and file it names is gone from each place the project is seen at),
+    /// `unused` (never delivered and older than [`UNUSED_DAYS`]) and `similar` (another entry says
+    /// the same, named in `similarTo`). Nothing is removed for it.
+    fn mark_health(&self, project: &mut Value) {
+        let Some(id) = project["id"].as_str().map(str::to_owned) else {
+            return;
+        };
+        let places: Vec<PathBuf> = project["paths"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(PathBuf::from)
+            .filter(|path| path.is_dir())
+            .collect();
+        let entries = self.store.load(&id).0;
+        let similar = topics::similar(&entries, &self.topics.load(&self.store, &id));
+        let now = crate::time::now_millis();
+        let Some(views) = project["entries"].as_array_mut() else {
+            return;
+        };
+        for view in views {
+            let key = view["key"].as_str().unwrap_or("").to_lowercase();
+            let Some(entry) = entries.iter().find(|entry| entry.key.to_lowercase() == key) else {
+                continue;
+            };
+            let mut health = vec![];
+            let named: Vec<&String> = entry.paths.iter().chain(entry.files.iter()).collect();
+            let gone = !named.is_empty()
+                && !places.is_empty()
+                && places
+                    .iter()
+                    .all(|place| named.iter().all(|path| !place.join(path.as_str()).exists()));
+            if gone {
+                health.push("gone");
+            }
+            let delivered = view["uses"]["count"]
+                .as_u64()
+                .is_some_and(|count| count > 0);
+            let old = entry
+                .created_at
+                .as_deref()
+                .and_then(crate::time::millis_from_iso)
+                .is_some_and(|at| now - at > UNUSED_DAYS * 24 * 60 * 60 * 1000);
+            if !delivered && old {
+                health.push("unused");
+            }
+            if let Some(other) = similar.get(&key) {
+                health.push("similar");
+                view["similarTo"] = json!(other);
+            }
+            view["health"] = json!(health);
+        }
     }
 
     /// Whether memory is on and readable, with or without entries. `Err` is the notice of a file this
@@ -536,6 +602,7 @@ impl Memory {
             trigger: None,
             command: None,
             paths: vec![],
+            files: vec![],
             source: "user".to_owned(),
             session_id: None,
         };
@@ -574,6 +641,7 @@ impl Memory {
             trigger: existing.trigger.clone(),
             command: existing.command.clone(),
             paths: existing.paths.clone(),
+            files: existing.files.clone(),
             source: "user".to_owned(),
             session_id: None,
         };
@@ -671,6 +739,7 @@ impl Memory {
                         trigger: None,
                         command: None,
                         paths: vec![],
+                        files: vec![],
                         source: "chat".to_owned(),
                         session_id: Some(session.to_owned()),
                     };
@@ -1148,6 +1217,7 @@ impl PreparedMemory {
                         trigger: None,
                         command: None,
                         paths: vec![],
+                        files: vec![],
                         source: "chat".to_owned(),
                         session_id: Some(self.session_id.clone()),
                     };
@@ -1184,7 +1254,168 @@ impl PreparedMemory {
     }
 }
 
+/// How long the turn's first request waits for the vector of the user's message, counted from the
+/// turn's start.
+const TOPIC_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+/// How long the embedding request of a message may take at all. A vector that comes after the first
+/// request is still used by the turn's later requests.
+const TOPIC_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+/// The characters of a message that are embedded.
+const TOPIC_MESSAGE_CHARS: usize = 2000;
+
+/// What recall by topic of one turn knows: the vector of the user's message, once it is there.
+pub(crate) struct TurnTopics {
+    message: tokio::sync::watch::Receiver<Option<Option<Vec<f32>>>>,
+    deadline: tokio::time::Instant,
+    source: String,
+}
+
+impl TurnTopics {
+    /// How alike the turn's message and each entry of the snapshot are, for the entries alike
+    /// enough. Only the turn's first request (`first`) waits for the vector, and only until two
+    /// seconds after the turn began; a vector that is not there means no match by topic.
+    pub(crate) async fn scores(
+        &self,
+        memory: &Memory,
+        snapshot: &prefix::Snapshot,
+        first: bool,
+    ) -> HashMap<String, f32> {
+        let mut message = self.message.clone();
+        if first {
+            let _ = tokio::time::timeout_at(self.deadline, async {
+                message.wait_for(Option::is_some).await.map(|_| ())
+            })
+            .await;
+        }
+        let vector = message.borrow().clone().flatten();
+        let Some(vector) = vector else {
+            return HashMap::new();
+        };
+        memory.topics.scores(
+            &memory.store,
+            snapshot
+                .folders
+                .iter()
+                .flat_map(|folder| folder.entries.iter()),
+            &vector,
+            &self.source,
+        )
+    }
+}
+
 impl super::NativeRuntime {
+    /// Beside a root turn of a chat with a project: make the vectors its folders' entries lack, and
+    /// start the one embedding request for the user's message. Never waits and never fails a turn;
+    /// `None` when there is nothing to match.
+    pub(super) fn topics_beside_turn(
+        self: &std::sync::Arc<Self>,
+        embedder: &std::sync::Arc<crate::native::tools::code_search::Embedder>,
+        scope: &Scope,
+        message: &str,
+        started: tokio::time::Instant,
+    ) -> Option<TurnTopics> {
+        use crate::native::tools::code_search::embed::Purpose;
+        if scope.is_chat() || self.memory.options().is_none() {
+            return None;
+        }
+        let entries: Vec<store::Entry> = scope
+            .folders
+            .iter()
+            .flat_map(|folder| self.memory.folder_entries(folder))
+            .collect();
+        if entries.is_empty() {
+            return None;
+        }
+        let source = embedder.notes_source();
+        let missing = self
+            .memory
+            .topics
+            .missing(&self.memory.store, &entries, &source);
+        if !missing.is_empty() {
+            if let Some(claim) = self.memory.topics.claim() {
+                let runtime = std::sync::Arc::clone(self);
+                let embedder = std::sync::Arc::clone(embedder);
+                let source = source.clone();
+                tokio::spawn(async move {
+                    let _claim = claim;
+                    runtime.make_topics(&embedder, missing, &source).await;
+                });
+            }
+        }
+        let (send, receive) = tokio::sync::watch::channel(None);
+        let text: String = message.trim().chars().take(TOPIC_MESSAGE_CHARS).collect();
+        if text.chars().count() >= topics::MIN_MESSAGE {
+            let embedder = std::sync::Arc::clone(embedder);
+            tokio::spawn(async move {
+                let cancel = std::sync::atomic::AtomicBool::new(false);
+                let asked = embedder.question_for(&text, Purpose::Notes, &cancel);
+                let vector = match tokio::time::timeout(TOPIC_TIMEOUT, asked).await {
+                    Ok(Ok(vector)) => Some(vector),
+                    Ok(Err(error)) => {
+                        tracing::info!(%error, "no recall by topic for this message");
+                        None
+                    }
+                    Err(_) => {
+                        tracing::info!(
+                            "no recall by topic for this message: the request timed out"
+                        );
+                        None
+                    }
+                };
+                let _ = send.send(Some(vector));
+            });
+        } else {
+            let _ = send.send(Some(None));
+        }
+        Some(TurnTopics {
+            message: receive,
+            deadline: started + TOPIC_WAIT,
+            source,
+        })
+    }
+
+    /// Embed the entries that lack a vector and keep what came back. A failure is one log line; the
+    /// next turn tries again.
+    async fn make_topics(
+        &self,
+        embedder: &crate::native::tools::code_search::Embedder,
+        missing: Vec<store::Entry>,
+        source: &str,
+    ) {
+        use crate::native::tools::code_search::embed::Purpose;
+        let texts: Vec<String> = missing.iter().map(topics::text).collect();
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let vectors = match embedder
+            .documents_for(&texts, Purpose::Notes, &cancel)
+            .await
+        {
+            Ok(vectors) => vectors,
+            Err(error) => {
+                tracing::info!(%error, "memory vectors were not made; the next turn tries again");
+                return;
+            }
+        };
+        let mut by_folder: HashMap<String, HashMap<String, topics::Topic>> = HashMap::new();
+        for (entry, vector) in missing.iter().zip(vectors) {
+            let Some(vector) = vector else {
+                continue;
+            };
+            by_folder.entry(entry.folder.clone()).or_default().insert(
+                entry.key.to_lowercase(),
+                topics::Topic {
+                    hash: topics::text_hash(&topics::text(entry)),
+                    source: source.to_owned(),
+                    vector,
+                },
+            );
+        }
+        for (id, made) in by_folder {
+            if let Err(error) = self.memory.topics.save(&self.memory.store, &id, made) {
+                tracing::warn!(%error, "memory vectors could not be saved");
+            }
+        }
+    }
+
     /// What this turn's commands taught, saved as notes of the folder they ran in; the
     /// `memory_saved` event for the chat when anything new was saved. The same error seen again is
     /// only marked as seen again. Never fails a turn.
@@ -1212,7 +1443,15 @@ impl super::NativeRuntime {
                 continue;
             };
             let relative = recall::inside(&folder.path, cwd).filter(|inside| !inside.is_empty());
-            let draft = capture::draft(&signal, relative.into_iter().collect(), &turn.session_id);
+            let mut draft =
+                capture::draft(&signal, relative.into_iter().collect(), &turn.session_id);
+            // The files that were changed before the command passed are what the note is about.
+            draft.files = signal
+                .edits
+                .iter()
+                .filter_map(|edit| recall::relative_file(&folder.path, edit))
+                .take(store::MAX_FILES)
+                .collect();
             let known = folder
                 .ids
                 .iter()
@@ -1727,6 +1966,7 @@ mod tests {
             trigger: None,
             command: None,
             paths: vec![],
+            files: vec![],
             source: "user".into(),
             session_id: None,
         }
