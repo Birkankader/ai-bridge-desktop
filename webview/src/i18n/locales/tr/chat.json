@@ -3,7 +3,7 @@
     "starting": "Mikrofon açılıyor…",
     "listening": "Dinliyor. Söyledikleriniz yazdığınız yere yazılıyor.",
     "stop": "Durdur (Ctrl+Alt+Boşluk)",
-    "noModel": "Konuşmadan yazıya modeli seçili değil. Ayarlar › Agents & models bölümünden seçin."
+    "noModel": "Konuşmadan yazıya modeli seçili değil. Ayarlar › Ajanlar ve modeller bölümünden seçin."
   },
   "delegation": {
     "applyHeading": "Bu çalışma alanına uygula",
@@ -28,13 +28,13 @@
     "parentBudget": "Üst görev istek bütçesi: {{requests}}/32",
     "groupContextBytes": "Alt görevler toplam bağlamı: {{used}}/{{limit}} bayt",
     "stopAllConfirm": "Üst yanıt durdurulsun ve {{count}} alt görevin tümü iptal edilsin mi? Temizlik bitmeden tur sona ermez.",
-    "rootCheckpointScope": "Bu kontrol noktaları yalnızca üst konuşmanın kendi dosya değişikliklerini kapsar. Her alt görevin ayrı dosya kontrol noktaları ve kurtarma seçenekleri vardır.",
+    "rootCheckpointScope": "Bu kontrol noktaları yalnızca üst sohbetin kendi dosya değişikliklerini kapsar. Her alt görevin ayrı dosya kontrol noktaları ve kurtarma seçenekleri vardır.",
     "title": "Devredilen görevler",
     "usage": "{{requests}} istek · bilinen girdi {{prompt}} / çıktı {{completion}} token",
     "incompleteUsage": "Eksik toplam: {{prompt}} isteğin girdisi, {{completion}} isteğin çıktısı bilinmiyor",
     "budget": "İstek {{requests}}/{{maxRequests}} · araç {{tools}}/{{maxTools}}",
     "contextBytes": "Gönderilen bağlam: toplam {{used}} bayt · istek başına en çok {{limit}} bayt",
-    "parent": "Üst konuşma: {{id}}",
+    "parent": "Üst sohbet: {{id}}",
     "deadline": "Son süre",
     "remaining": "{{seconds}} saniye kaldı",
     "readOnly": "Salt okunur",
@@ -48,7 +48,7 @@
     "reviewRequests": "Alt görev isteklerini incele ({{count}})",
     "cancelChild": "Bu alt görevi iptal et",
     "stopAll": "Yanıtı ve tüm alt görevleri durdur",
-    "lifecycle": "Bu paneli kapatmak görevleri durdurmaz. Konuşmanın son görünümü kapandığında mevcut 30 saniyelik bekleme süresinden sonra işler iptal edilir. Bu sürede dönmek canlı istekleri geri getirir.",
+    "lifecycle": "Bu paneli kapatmak görevleri durdurmaz. Sohbetin son görünümü kapandığında mevcut 30 saniyelik bekleme süresinden sonra işler iptal edilir. Bu sürede dönmek canlı istekleri geri getirir.",
     "sharedWorkspace": "Alt görevlerin model bağlamları bağımsızdır; çalışma alanı ortaktır. Yerel yan etkiler sırayla yürütülür; diğer programlar ve harici adaptörler dosyaları değiştirebilir. Komutlar ve MCP etkileri dosya kontrol noktalarının dışındadır.",
     "deadlineHint": "Alt görev süreleri kuyruk, çalışma alanı ve onay beklemelerini içerir. Grup süresi ilk kabul edilen alt görevden itibaren 30 dakikadır.",
     "groupDeadline": "Grup son süresi",
@@ -56,31 +56,31 @@
     "prompt": "Görevin tam istemi",
     "context": "Üst görevden seçilen bağlam",
     "provider": "Sağlayıcı anlık görüntüsü ve çalışma alanı kökleri",
-    "transcript": "Alt görev konuşması",
+    "transcript": "Alt görev sohbeti",
     "result": "Kaydedilen alt görev sonucu",
     "moreResult": "Kaydedilen sonucun devamını yükle",
     "checkpoints": "Alt görev kontrol noktaları ve kurtarma",
     "checkpointScope": "Bu kontrol noktaları yalnızca bu alt görevin dosya değişikliklerini kapsar. Üst görev kontrol noktası tüm alt görev değişikliklerini, komutları veya MCP etkilerini geri almaz.",
-    "openParent": "Üst konuşmayı aç",
+    "openParent": "Üst sohbeti aç",
     "resourceRoot": "Yerel üst görev {{id}}",
     "resourceChild": "Yerel üst görev {{id}} alt görevi",
-    "workspacePolicy": "Düzenleme yapabilen yeni yerel alt görevler ayrı, saklanan çalışma ağaçları kullanır. Salt okunur alt görevler sohbetin kendi klasörlerini okur ve çalışma ağacı gerektirmez. Çalışma ağacı bilgisi olmayan eski alt görevler ortak bir çalışma alanı kullanıyordu.",
-    "isolatedWorktree": "Ayrı çalışma ağacı",
+    "workspacePolicy": "Düzenleme yapabilen yeni yerel alt görevler ayrı, saklanan worktree'ler kullanır. Salt okunur alt görevler sohbetin kendi klasörlerini okur ve worktree gerektirmez. Worktree bilgisi olmayan eski alt görevler ortak bir çalışma alanı kullanıyordu.",
+    "isolatedWorktree": "Ayrı worktree",
     "legacySharedWorkspace": "Eski ortak çalışma alanı",
     "readOnlyInPlace": "Sohbetin kendi klasörlerini okur",
     "changes": "Değişiklikler",
     "sourceProject": "Kaynak proje",
-    "retainedWorktree": "Saklanan alt görev çalışma ağacı",
+    "retainedWorktree": "Saklanan alt görev worktree'si",
     "sourceHead": "Anlık görüntü sırasında kaynağın HEAD’i",
     "snapshotAt": "Anlık görüntü hazırlandı",
     "snapshotFiles": "{{count}} dosya kopyalandı · {{bytes}} bayt",
     "inheritedDirty": "Kaynakta kaydedilmemiş değişikliği olan {{count}} yol başlangıç durumuna dahil edildi; bunlar alt görevin değişiklikleri değildir.",
-    "ignoredExcluded": "Bu deponun .gitignore veya .git/info/exclude dosyasının yok saydığı izlenmeyen dosyalar anlık görüntüye ve kaydedilen değişiklik listesine alınmaz. Genel Git yok sayma kuralları okunmaz; yalnızca genel olarak yok sayılan dosyalar kopyalanabilir. Canlı çalışma ağacında yok sayılan başka dosyalar da kalabilir.",
+    "ignoredExcluded": "Bu deponun .gitignore veya .git/info/exclude dosyasının yok saydığı izlenmeyen dosyalar anlık görüntüye ve kaydedilen değişiklik listesine alınmaz. Genel Git yok sayma kuralları okunmaz; yalnızca genel olarak yok sayılan dosyalar kopyalanabilir. Canlı worktree'de yok sayılan başka dosyalar da kalabilir.",
     "unapplied": "Alt görevin değişiklikleri ayrı saklanır ve kaynak projeye uygulanmadı. Uygulama içinden uygulama ve birleştirme henüz yok.",
-    "retainedOnDelete": "Saklanan çalışma ağacı ve kaydedilen değişiklikler bu sohbet silinse de kalır.",
+    "retainedOnDelete": "Saklanan worktree ve kaydedilen değişiklikler bu sohbet silinse de kalır.",
     "notSandbox": "Komutlar platformun komut ilkesiyle çalışır; MCP araçları sandbox içinde değildir. İkisi de Git referanslarını ve dış sistemleri hâlâ etkileyebilir.",
-    "permissionWorktree": "Alt görev çalışma ağacı: {{path}} · kaynak: {{source}}.",
-    "openWorktree": "Çalışma ağacı klasörünü aç",
+    "permissionWorktree": "Alt görev worktree'si: {{path}} · kaynak: {{source}}.",
+    "openWorktree": "Worktree klasörünü aç",
     "openSavedChanges": "Kaydedilen değişiklikler klasörünü aç",
     "capturePending": "Değişiklikler henüz kaydedilmedi",
     "childChangeCount": "Alt görevin değiştirdiği {{count}} dosya",
@@ -96,15 +96,15 @@
     "textPreview": "{{encoding}} önizleme · {{bytes}}/{{total}} ham bayt çözüldü. Devamı var.",
     "invalidChangePage": "Kaydedilen değişiklik sayfası bu görevle veya dosyayla eşleşmedi.",
     "worktreeState": {
-      "preparing": "Çalışma ağacı hazırlanıyor",
-      "ready": "Çalışma ağacı hazır",
-      "failed": "Çalışma ağacı hazırlanamadı",
-      "interrupted": "Çalışma ağacının hazırlanması yarıda kaldı"
+      "preparing": "Worktree hazırlanıyor",
+      "ready": "Worktree hazır",
+      "failed": "Worktree hazırlanamadı",
+      "interrupted": "Worktree'nin hazırlanması yarıda kaldı"
     },
     "captureState": {
       "ready": "Kaydedilen değişiklikler hazır",
-      "incomplete": "Değişiklikler eksik kaydedildi; saklanan çalışma ağacına bakın",
-      "unavailable": "Kaydedilen değişikliklere ulaşılamıyor; saklanan çalışma ağacına bakın"
+      "incomplete": "Değişiklikler eksik kaydedildi; saklanan worktree'ye bakın",
+      "unavailable": "Kaydedilen değişikliklere ulaşılamıyor; saklanan worktree'ye bakın"
     },
     "changeType": {
       "added": "Eklendi",
@@ -161,11 +161,11 @@
     "noTextChange": "Metin değişikliği yok.",
     "commandEnvironment": "Aktarılan ortam: {{names}}",
     "askReason": {
-      "hook": "Bu onayı bir hook istedi, bu yüzden tam erişim kipi yine de soruyor.",
-      "gitMetadata": "Bu değişiklik .git klasörüne dokunuyor, bu yüzden tam erişim kipi yine de soruyor.",
-      "hardlinked": "Bu dosya başka bir dosyaya sabit bağlantı, bu yüzden tam erişim kipi yine de soruyor.",
+      "hook": "Bu onayı bir kanca istedi, bu yüzden tam erişim modu yine de soruyor.",
+      "gitMetadata": "Bu değişiklik .git klasörüne dokunuyor, bu yüzden tam erişim modu yine de soruyor.",
+      "hardlinked": "Bu dosya başka bir dosyaya sabit bağlantı, bu yüzden tam erişim modu yine de soruyor.",
       "memory": "Hafıza her yeni sohbete ulaşır, bu yüzden tam erişim modu da sorar.",
-      "memoryShared": "Bu klasör başka bir projenin hafızasına yazıyor, bu yüzden tam erişim kipi yine de soruyor.",
+      "memoryShared": "Bu klasör başka bir projenin hafızasına yazıyor, bu yüzden tam erişim modu yine de soruyor.",
       "memoryOutside": "Bu tur proje dışından bir şey okudu, bu yüzden hafızaya bu kayıt önce sorar."
     },
     "memory": {
@@ -199,14 +199,14 @@
     },
     "newChatOffer": {
       "title": "Bunu yeni bir sohbette mi başlatalım?",
-      "note": "Ajan bu mesajın bu sohbetle ilgisi olmadığını düşünüyor. Yeni sohbet onu bu konuşma olmadan, yalnızca mesajınla başlatır.",
+      "note": "Ajan bu mesajın bu sohbetle ilgisi olmadığını düşünüyor. Yeni sohbet onu bu sohbet olmadan, yalnızca mesajınızla başlatır.",
       "move": "Yeni sohbet",
       "stay": "Burada devam et",
       "attachments": "Ekler: {{count}}"
     },
     "secretVariables": "Gizli değerleri şu değişkenlerle alır: {{names}}",
     "commandUnsandboxed": "Bu komut dosya sistemi veya ağ sandbox'ı içinde değildir; aşağıda gösterilen tam ortamla çalışır.",
-    "commandSandboxOff": "Komut yalıtımı kapalı. Bu komut dosyalara ve ağa senin yetkilerinle erişebilir.",
+    "commandSandboxOff": "Komut yalıtımı kapalı. Bu komut dosyalara ve ağa sizin yetkilerinizle erişebilir.",
     "commandSandboxRequired": "Windows sandbox'ı gerekli. Yalıtım kurulamazsa komut başlatılmaz.",
     "commandSandboxNetworkDenied": "Ağ erişimi: reddedildi.",
     "commandSandboxIncomplete": "Bu komutun Windows sandbox ilkesi eksik veya okunamıyor. Dosya, ağ ve geçici dizin yalıtımı bu onaydan doğrulanamaz.",
@@ -274,7 +274,7 @@
     "skillsSkipped": "Listelenmeyen beceriler: {{files}}",
     "allowOnce": "Bir kez izin ver",
     "deny": "Reddet",
-    "allowSession": "Bu oturum için izin ver",
+    "allowSession": "Bu sohbet için izin ver",
     "allowSessionEdits": "Bu sohbette tüm dosya düzenlemelerini otomatik onayla",
     "allowSessionCommand": "Bu tam komuta bu sohbette izin ver",
     "allowSessionMcp": "Bu aracı bu sohbette kullanmaya izin ver",
@@ -473,7 +473,7 @@
   },
   "starters": {
     "label": "Bir taslakla başla",
-    "editFirst": "Taslağına eklenir; göndermeden önce düzenleyebilirsin.",
+    "editFirst": "Taslağınıza eklenir; göndermeden önce düzenleyebilirsiniz.",
     "explain": {
       "label": "Projeyi açıkla",
       "prompt": "Bu projenin amacını, mimarisini ve temel giriş noktalarını açıkla. Dosyalarda değişiklik yapma."
@@ -491,10 +491,10 @@
     "waiting": "Alt görevler bekleniyor; yürütme yuvası kullanılmıyor",
     "resuming": "Devam etmek için yürütme kapasitesi bekleniyor",
     "unknown": "Bağlantı kesildi; işin durumu doğrulanamıyor",
-    "permission": "Onayın veya yanıtın bekleniyor",
+    "permission": "Onayınız veya yanıtınız bekleniyor",
     "retry": "Sağlayıcı isteği yeniden denemek için bekliyor",
     "queued": "Sırada — boş görev yeri bekleniyor",
-    "sending": "Mesajın gönderiliyor",
+    "sending": "Mesajınız gönderiliyor",
     "streaming": "Yanıt hazırlanıyor",
     "background": "Yanıt bitti; arka plan işleri devam ediyor",
     "openBackground": "{{count}} arka plan işi",
@@ -527,9 +527,9 @@
       "hint": "Bu anahtarların süresi dolmuş veya anahtarlar geçersiz olabilir. Kontrol edip kaldırın ya da yenileyin."
     },
     "sessionConflict": {
-      "message": "Hata: Bu oturum zaten kullanılıyor.",
-      "reclaiming": "Oturum geri alınıyor...",
-      "reclaim": "Oturumu geri al"
+      "message": "Hata: Bu sohbet zaten kullanılıyor.",
+      "reclaiming": "Sohbet geri alınıyor...",
+      "reclaim": "Sohbeti geri al"
     }
   },
   "chatInput": {
@@ -587,7 +587,7 @@
         "rules": "Kurallar, beceriler ve ortam",
         "tools": "Araç tanımları",
         "summary": "Önceki turların özeti",
-        "dialogue": "Konuşma",
+        "dialogue": "Sohbet",
         "reasoning": "Önceki düşünme",
         "toolOutput": "Araç çağrıları ve sonuçları"
       },
@@ -625,7 +625,7 @@
       "setModelNotification": "Model {{model}} olarak ayarlandı"
     },
     "placeholder": {
-      "queueMessage": "Kuyruğa bir mesaj ekle..."
+      "queueMessage": "Kuyruğa bir mesaj ekleyin..."
     },
     "ariaLabel": "{{agent}}'a mesaj yaz",
     "autoModeFallback": "Otomatik mod burada kullanılamıyor; varsayılan izin modu kullanılıyor."
@@ -648,7 +648,7 @@
     "expand": "Genişlet"
   },
   "approvalPanel": {
-    "waiting": "Onayın bekleniyor",
+    "waiting": "Onayınız bekleniyor",
     "otherOptions": "Diğer izin seçenekleri",
     "denyWithReason": "Gerekçeyle reddet",
     "defaultTextareaPlaceholder": "{{agent}} yerine ne yapması gerektiğini yazın",
@@ -693,9 +693,9 @@
     "transcriptModal": {
       "title": "{{name}}",
       "noAgents": "Henüz ajan yok.",
-      "loading": "Konuşma kaydı yükleniyor…",
+      "loading": "Sohbet kaydı yükleniyor…",
       "empty": "Henüz mesaj yok.",
-      "error": "Konuşma kaydı yüklenemedi.",
+      "error": "Sohbet kaydı yüklenemedi.",
       "truncated": "Son {{count}} kayıt gösteriliyor.",
       "starting": "Görev başlatılıyor…",
       "jumpToBottom": "En alta git",
@@ -779,13 +779,13 @@
     "allowWorkflow": "Claude'un {{name}} iş akışını çalıştırmasına izin verilsin mi?",
     "allowTool": "{{tool}} aracına izin verilsin mi?",
     "sessionLabel": {
-      "edit": "Evet, bu oturumdaki tüm düzenlemelere izin ver",
-      "bash": "Evet, bu oturumdaki tüm komutlara izin ver",
-      "delete": "Evet, bu oturumdaki tüm silmelere izin ver",
-      "read": "Evet, bu oturumdaki tüm okumalara izin ver",
-      "workflow": "Evet, bu oturumdaki tüm iş akışlarına izin ver",
-      "mcp": "Evet, bu oturumda tüm {{scope}} işlemlerine izin ver",
-      "default": "Evet, bu oturumda tüm {{tool}} işlemlerine izin ver"
+      "edit": "Evet, bu sohbetteki tüm düzenlemelere izin ver",
+      "bash": "Evet, bu sohbetteki tüm komutlara izin ver",
+      "delete": "Evet, bu sohbetteki tüm silmelere izin ver",
+      "read": "Evet, bu sohbetteki tüm okumalara izin ver",
+      "workflow": "Evet, bu sohbetteki tüm iş akışlarına izin ver",
+      "mcp": "Evet, bu sohbette tüm {{scope}} işlemlerine izin ver",
+      "default": "Evet, bu sohbette tüm {{tool}} işlemlerine izin ver"
     },
     "hiddenChars": "Burada kaçış olarak gösterilen görünmez karakterler içeriyor ({{names}}). Çalışacak olan göründüğü gibi olmayabilir."
   },
@@ -811,10 +811,10 @@
     "collapsedReplyCount_one": "{{count}} yanıt daraltıldı",
     "collapsedReplyCount_other": "{{count}} yanıt daraltıldı",
     "expandReply": "Yanıtı genişlet",
-    "forkAndRewind": "Konuşmayı dallandır ve kodu geri al",
-    "forkConversation": "Konuşmayı buradan dallandır",
-    "forkDone": "Yeni bir oturuma dallandırıldı",
-    "forkFailed": "Konuşma dallandırılamadı",
+    "forkAndRewind": "Sohbeti dallandır ve kodu geri al",
+    "forkConversation": "Sohbeti buradan dallandır",
+    "forkDone": "Yeni bir sohbete dallandırıldı",
+    "forkFailed": "Sohbet dallandırılamadı",
     "menuLabel": "Mesaj işlemleri",
     "rewindCode": "Kodu bu noktaya geri al",
     "rewindDone": "Kod bu noktaya geri alındı",
@@ -833,8 +833,8 @@
     "sections": {
       "mcpTools": "MCP araçları",
       "customAgents": "Özel ajanlar",
-      "memoryFiles": "Bellek dosyaları",
-      "skills": "Yetenekler",
+      "memoryFiles": "Hafıza dosyaları",
+      "skills": "Beceriler",
       "mcpSubtitle": "/mcp (isteğe bağlı yüklenir)"
     },
     "grid": {
@@ -872,7 +872,7 @@
     "close": "Kapat",
     "unavailable": {
       "title": "Bu istek zaten yanıtlandı.",
-      "description": "Konuşma içinden yanıtlanmış veya oturum sona erdiğinde süresi dolmuş olabilir. Burada incelenecek bir şey kalmadı."
+      "description": "Sohbet içinden yanıtlanmış veya sohbet sona erdiğinde süresi dolmuş olabilir. Burada incelenecek bir şey kalmadı."
     },
     "hunk": {
       "accept": "Kabul et",
@@ -904,7 +904,7 @@
       "rate": "İstek sınırına ulaşıldı — {{seconds}} sn içinde otomatik olarak devam edilecek",
       "generic": "Geçici bir hata oluştu — {{seconds}} sn içinde otomatik olarak devam edilecek"
     },
-    "compacting": "Konuşma bağlamı özetleniyor",
+    "compacting": "Sohbet bağlamı özetleniyor",
     "continuing": "Kaldığı yerden devam ediliyor",
     "attempt": "deneme {{attempt}}/{{max}}",
     "resumed": "Yanıt kesildiği yerden sürdürüldü",
@@ -915,8 +915,8 @@
       "context": "Otomatik kurtarma durduruldu.",
       "output": "Modelin yanıtı hâlâ çıktı token sınırını aşıyor; otomatik kurtarma durduruldu."
     },
-    "stoppedHint": "Konuşmanız korunuyor. Bağlantı düzelince kaldığı yerden devam edebilirsiniz.",
-    "stoppedHintOutput": "Konuşmanız korunuyor. {{agent}} işi daha küçük adımlarla yapsın diye isteyin ya da kaldığı yerden devam edin.",
+    "stoppedHint": "Sohbetiniz korunuyor. Bağlantı düzelince kaldığı yerden devam edebilirsiniz.",
+    "stoppedHintOutput": "Sohbetiniz korunuyor. {{agent}} işi daha küçük adımlarla yapsın diye isteyin ya da kaldığı yerden devam edin.",
     "resumeNow": "Kaldığı yerden devam et"
   },
   "apiRetry": {
@@ -932,7 +932,7 @@
     "network": "Bağlantı kesildi (geçici ağ hatası)",
     "server": "Model geçici olarak yanıt veremedi",
     "rate": "İstek sınırına ulaşıldı",
-    "context": "Konuşma, modelin bağlam sınırını aştı",
+    "context": "Sohbet, modelin bağlam sınırını aştı",
     "output": "Modelin yanıtı çıktı token sınırını aştı",
     "attempts": "{{count}} deneme",
     "showDetails": "Ayrıntılar",
@@ -944,8 +944,8 @@
     "dismiss": "Kapat"
   },
   "suggestedCommands": {
-    "placeholder": "{{agent}}’a sor veya komutlar için / yaz…",
-    "welcome": "Görevini anlat, bir dosya ekle veya aşağıdan Komutlar'ı aç.",
+    "placeholder": "{{agent}}’a sorun veya komutlar için / yazın…",
+    "welcome": "Görevinizi anlatın, bir dosya ekleyin veya aşağıdan Komutlar'ı açın.",
     "explain": "Belirttiğim dosyadaki kodun nasıl çalıştığını ve arkasındaki önemli tasarım kararlarını açıkla.",
     "refactor": "Belirttiğim dosyadaki kodu davranışını koruyarak sadeleştir. Yaptığın değişiklikleri açıkla.",
     "test": "Belirttiğim dosyadaki kod için projenin mevcut test altyapısını kullanarak anlamlı testler ekle.",
@@ -989,7 +989,7 @@
     "summary_other": "{{count}} dosya değişti",
     "statLabel": "{{added}} satır eklendi, {{removed}} satır silindi",
     "waiting": "{{count}} bekliyor",
-    "pending": "Seni bekliyor",
+    "pending": "Sizi bekliyor",
     "review": "İncele",
     "reviewLabel": "Bu sohbetteki değişiklikleri incele",
     "partial": "Yalnızca yüklenmiş mesajlardan sayıldı. Daha eski mesajlar başka dosyaları da değiştirmiş olabilir.",
@@ -998,10 +998,10 @@
     "loadOlderFailed": "Eski mesajlar yüklenemedi: {{error}}"
   },
   "emptyState": {
-    "chatHint": "Ne hakkında konuşmak istersin?",
-    "hint": "Görevini anlat, ataçla bir dosya ekle ya da komutlar için / yaz.",
-    "hintNoAttachments": "Görevini anlat ya da komutlar için / yaz.",
-    "guide": "Yeni misin? Rehberi aç",
+    "chatHint": "Ne hakkında konuşmak istersiniz?",
+    "hint": "Görevinizi anlatın, ataçla bir dosya ekleyin ya da komutlar için / yazın.",
+    "hintNoAttachments": "Görevinizi anlatın ya da komutlar için / yazın.",
+    "guide": "Yeni misiniz? Rehberi açın",
     "setupAgent": "Yerleşik ajanı yapılandır"
   },
   "gettingStarted": {
@@ -1022,13 +1022,13 @@
         "hint": "Bir klasör seçer ve orada bir sohbet başlatır."
       },
       "message": {
-        "title": "İlk mesajını gönder",
-        "hint": "Mesaj kutusuna, göndermen için bir örnek koyar.",
+        "title": "İlk mesajınızı gönder",
+        "hint": "Mesaj kutusuna, göndermeniz için bir örnek koyar.",
         "draft": "Bana hangi konularda yardım edebilirsin?"
       },
       "plan": {
         "title": "Bir şey değişmeden önce plan iste",
-        "hint": "Bu sohbeti Plan moduna alır: ajan okur ve önerir, sen onaylayana kadar hiçbir şeyi düzenlemez."
+        "hint": "Bu sohbeti Plan moduna alır: ajan okur ve önerir, siz onaylayana kadar hiçbir şeyi düzenlemez."
       },
       "team": {
         "title": "Bir işe ekiple başla",
@@ -1061,7 +1061,7 @@
     "title": "MCP istemleri",
     "explainer": "İstem metni yalnızca siz eklediğinizde MCP sunucusundan istenir. Sunucu sandbox içinde değildir; siz taslağı gönderene kadar modele hiçbir şey gitmez.",
     "loading": "İstemler okunuyor…",
-    "empty": "MCP istemi yok. Bir sunucuyu etkinleştirip Test & discover çalıştırın.",
+    "empty": "MCP istemi yok. Bir sunucuyu etkinleştirip Test et ve keşfet düğmesine basın.",
     "required": "zorunlu",
     "insert": "İstemi ekle",
     "inserting": "İstem okunuyor…",
@@ -1071,9 +1071,9 @@
   },
   "checkpoints": {
     "title": "Dosya kontrol noktaları",
-    "noSession": "Dosya kontrol noktalarını görmek için kayıtlı bir yerel konuşma açın.",
+    "noSession": "Dosya kontrol noktalarını görmek için kayıtlı bir yerel sohbet açın.",
     "coverage": "Ajanın düzenlediği dosyalar birebir kapsanır. Git çalışma ağacında, komutların değiştirdiği dosyalar da her turun anlık görüntüsüyle kapsanır. Klasör dışındaki etkiler, yok sayılan ve çok büyük dosyalar, çalışan süreçler, veritabanları ve MCP araçları geri yüklenmez.",
-    "historyKept": "Seçili turdan önceki dosyalar, ajanın sonraki düzenlemeleri dahil geri yüklenir. Konuşmanın tamamı korunur.",
+    "historyKept": "Seçili turdan önceki dosyalar, ajanın sonraki düzenlemeleri dahil geri yüklenir. Sohbetin tamamı korunur.",
     "noCheckpoint": "Bu tur için kayıtlı dosya kontrol noktası yok.",
     "restoring": "Dosyalar geri yükleniyor…",
     "closeHint": "Bu pencereyi kapatmak işlemi durdurmaz. Durumu görmek için kontrol noktalarını yeniden açın.",
@@ -1082,7 +1082,7 @@
     "recovery": "Kesintiye uğrayan geri yükleme için yerel çalışma devam etmeden önce bir karar gerekiyor.",
     "rollback": "Kısmi geri yüklemeyi geri al",
     "keepCurrent": "Mevcut dosyaları koru",
-    "keepHint": "Mevcut dosyalar korunduğunda dosyalara yazılmaz. Yedekler tutulur ve modele dosyaların konuşmadan farklı olabileceği bildirilir.",
+    "keepHint": "Mevcut dosyalar korunduğunda dosyalara yazılmaz. Yedekler tutulur ve modele dosyaların sohbetten farklı olabileceği bildirilir.",
     "turns": "Kayıtlı turlar",
     "refresh": "Yenile",
     "empty": "Henüz dosya kontrol noktası yok.",
@@ -1136,7 +1136,7 @@
       }
     },
     "result": {
-      "completed": "Dosyalar geri yüklendi. Konuşma geçmişi korundu.",
+      "completed": "Dosyalar geri yüklendi. Sohbet geçmişi korundu.",
       "cancelled": "Geri yükleme iptal edildi ve uygulanan değişiklikler geri alındı.",
       "failed": "Geri yükleme başarısız. Aşağıdaki dosya durumlarını inceleyin.",
       "recovery_required": "Geri yükleme için kurtarma gerekiyor. Dosyaları inceleyip bir kurtarma işlemi seçin."
@@ -1148,9 +1148,9 @@
     "builtinToolset": "Yerleşik araç kataloğu; bu hesaplama için MCP keşfi yapılmadı.",
     "staleToolset": "Kaydedilmiş araç kataloğu güncel değil. Etkin yapılandırmayı kaydetmek için yeni bir sohbet turu çalıştırın, sonra yenileyip yeniden önizleyin.",
     "title": "Bağlamı özetle",
-    "noSession": "Bağlamını özetlemek için kayıtlı bir yerel konuşmayı açın.",
+    "noSession": "Bağlamını özetlemek için kayıtlı bir yerel sohbeti açın.",
     "explanation": "Sonraki model istekleri için eski turları özetler. Son iki tamamlanmış tur ve çözümlenmemiş işler olduğu gibi korunur.",
-    "historyKept": "Konuşmanın tamamı, özgün sağlayıcı verileri ve dosya kontrol noktaları erişilebilir kalır.",
+    "historyKept": "Sohbetin tamamı, özgün sağlayıcı verileri ve dosya kontrol noktaları erişilebilir kalır.",
     "accounting": "Bağlam ölçümü",
     "contextBytes": "Serileştirilmiş bağlam: {{bytes}} bayt · {{count}} mesaj",
     "unknownLimit": "Modelin bağlam sınırı bilinmiyor. Baytlar token değildir; bağlam yüzdesi tahmin edilmez.",
@@ -1164,7 +1164,7 @@
     "preview": "Eski turları önizle",
     "refresh": "Durumu yenile",
     "refreshHint": "Durumu yenileyin, gerekirse yeni bir önizleme isteyin.",
-    "insufficientHistory": "Henüz özetlenebilecek eski tamamlanmış tur yok. Konuşmaya devam edip yenileyin.",
+    "insufficientHistory": "Henüz özetlenebilecek eski tamamlanmış tur yok. Sohbete devam edip yenileyin.",
     "turnCounts": "{{compacted}} eski tur özetlenecek; {{retained}} yakın tur olduğu gibi korunacak.",
     "oneRequest": "Başlatmak modele bir istek gönderir. Özet yalnızca geçerli ve daha küçükse otomatik kullanılır. Önizleme modele istek göndermez.",
     "start": "Eski turları özetle",
@@ -1212,7 +1212,7 @@
   "git": {
     "review": "İncele",
     "reviewing": "İnceleniyor…",
-    "reviewHint": "Sohbetin modeline, kaydedilmemiş değişiklikleri Pano'nun bir çekme isteğini incelediği gibi inceletir",
+    "reviewHint": "Sohbetin modeline, kaydedilmemiş değişiklikleri Pano'nun bir pull request'i incelediği gibi inceletir",
     "reviewRunning": "Model değişiklikleri okuyor. Büyük bir değişiklik birkaç dakika sürebilir.",
     "reviewTitle": "Değişikliklerin incelemesi",
     "reviewScore": "Puan 100 üzerinden {{score}}",
@@ -1274,10 +1274,10 @@
     "title": "Bu turu geri al",
     "explains": "Dosyaları bu turdan önceki hâline döndürür, ardından hemen öncesinden dallanan yeni bir sohbet açar ve mesajınızı yeniden kutuya koyar. Bu sohbet olduğu gibi kalır.",
     "confirmTitle": "Bu tur geri alınsın mı?",
-    "confirmMessage": "Gösterilen dosyalar yazılır, ardından konuşma yeni bir dalda geri alınır.",
-    "noFiles": "Bu turda geri alınacak dosya düzenlemesi kalmadı. Yalnızca konuşma, yeni bir dalda geri alınır.",
+    "confirmMessage": "Gösterilen dosyalar yazılır, ardından sohbet yeni bir dalda geri alınır.",
+    "noFiles": "Bu turda geri alınacak dosya düzenlemesi kalmadı. Yalnızca sohbet, yeni bir dalda geri alınır.",
     "button": "Bu turu geri al",
-    "forkFailed": "Dosyalar geri yüklendi ama konuşma geri alınamadı. Bu mesajda Konuşmayı çatalla seçeneğini kullanın."
+    "forkFailed": "Dosyalar geri yüklendi ama sohbet geri alınamadı. Bu mesajda Sohbeti buradan dallandır seçeneğini kullanın."
   },
   "lastReply": {
     "copy": "Kopyala",
@@ -1288,7 +1288,7 @@
     "button": "Yeniden oluştur",
     "buttonLabel": "Son yanıtı yeniden oluştur",
     "title": "Son yanıtı yeniden oluştur",
-    "explains": "Bu turun değiştirdiği dosyaları geri koyar, sonra mesajınızı yeniden gönderir. Önceki yanıt modelin gördüğü konuşmadan çıkar; sohbetin günlüğünde kalır.",
+    "explains": "Bu turun değiştirdiği dosyaları geri koyar, sonra mesajınızı yeniden gönderir. Önceki yanıt modelin gördüğü sohbetten çıkar; sohbetin günlüğünde kalır.",
     "confirmTitle": "Son yanıt yeniden oluşturulsun mu?",
     "confirmMessage": "Gösterilen dosyalar yazılır, ardından mesajınız yeniden gönderilir.",
     "confirmButton": "Geri yükle ve yeniden oluştur",
@@ -1404,7 +1404,7 @@
     "notice": "Bu sohbeti başka bir sohbet başlattı ve o yönetiyor. İzleyebilir, sorduklarını yanıtlayabilirsiniz.",
     "stop": "Bu görevi durdur",
     "backToParent": "Üst sohbete dön",
-    "steerPlaceholder": "Bu göreve yaz…",
+    "steerPlaceholder": "Bu göreve yazın…",
     "steerSend": "Gönder",
     "steerHint": "Mesajınızı mevcut adımından sonra okur.",
     "steerWaiting": "Görevin sonraki adımı bekleniyor",
@@ -1567,8 +1567,8 @@
       "context_trimmed": "Uzun araç sonuçları sığması için kısaltıldı",
       "auto_continue": "Uygulama modelden devam etmesini istedi",
       "model_switched": "Model değişti",
-      "hook_context": "Bir hook bağlam ekledi",
-      "prompt_blocked": "Bir hook iletiyi engelledi",
+      "hook_context": "Bir kanca bağlam ekledi",
+      "prompt_blocked": "Bir kanca iletiyi engelledi",
       "error": "Hata",
       "compaction_started": "Özet başladı",
       "compaction_committed": "Özet oluşturuldu",
@@ -1613,7 +1613,7 @@
     "filter": "Ekip bul",
     "none": "Ekip yok",
     "loading": "Ekipler yükleniyor...",
-    "empty": "Henüz ekip yok. Ekipler sayfasında bir tane oluştur.",
+    "empty": "Henüz ekip yok. Ekipler sayfasında bir tane oluşturun.",
     "noMatch": "Eşleşen ekip yok.",
     "generalOnly": "Yalnızca genel ajan",
     "line_one": "{{agents}} · {{count}} adım",
@@ -1623,7 +1623,7 @@
     "previewEmpty": "Bu ekibin adımı yok.",
     "generalAgent": "genel ajan",
     "manage": "Ekipleri yönet…",
-    "hintSteps": "Yönetici ajan, onaylaman için {{name}} ekibinin adımlarından bir plan önerecek.",
-    "hintNoSteps": "İş bölünürse yönetici ajan {{name}} ekibinin ajanlarını kullanacak."
+    "hintSteps": "Ana ajan, onaylamanız için {{name}} ekibinin adımlarından bir plan önerecek.",
+    "hintNoSteps": "İş bölünürse ana ajan {{name}} ekibinin ajanlarını kullanacak."
   }
 }

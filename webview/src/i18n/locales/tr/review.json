@@ -79,14 +79,14 @@
     "placeholder": "Ajan neyi farklı yapmalı?",
     "withNotes_one": "{{count}} satır notu bununla birlikte gider.",
     "withNotes_other": "{{count}} satır notu bununla birlikte gider.",
-    "noNotes": "Henüz satır notu yok. Farkın herhangi bir satırına ekleyebilirsin.",
+    "noNotes": "Henüz satır notu yok. Farkın herhangi bir satırına ekleyebilirsiniz.",
     "cancel": "Vazgeç",
     "submit": "Reddet"
   },
   "footer": {
     "edit": "Öneriyi düzenle",
     "stopEditing": "İncelemeye dön",
-    "allowAll": "Bu oturumda tüm düzenlemelere izin ver",
+    "allowAll": "Bu sohbette tüm düzenlemelere izin ver",
     "reject": "Reddet ve açıkla",
     "accept": "Kabul et",
     "acceptNone": "Tüm parçalar reddedildi, kabul edilecek bir şey yok."
@@ -113,10 +113,10 @@
     "title": "Dosya değişiklikleri",
     "source": "Kaynak",
     "label": "İnceleme görünümleri",
-    "conversation": "Konuşma",
+    "conversation": "Sohbet",
     "turns": "Tura göre",
     "tree": "Çalışma ağacı",
-    "noChanges": "Bu konuşmada kayıtlı dosya değişikliği yok."
+    "noChanges": "Bu sohbette kayıtlı dosya değişikliği yok."
   },
   "turns": {
     "label": "Turlar",
@@ -125,7 +125,7 @@
     "noLabel": "(metin yok)",
     "noFiles": "Bu turda kayıtlı dosya düzenlemesi yok.",
     "commands": "Bu turda çalışan komutlar: {{count}}. Değiştirdikleri burada listelenmez; Çalışma ağacı'na bakın.",
-    "ledger": "Bu turun checkpoint'inde {{count}} dosya var. Yüklü mesajlarda olmayan düzenlemeler (ör. alt ajanınkiler) burada gösterilmez."
+    "ledger": "Bu turun kontrol noktasında {{count}} dosya var. Yüklü mesajlarda olmayan düzenlemeler (ör. alt ajanınkiler) burada gösterilmez."
   },
   "tree": {
     "findFile": "Dosya adı veya yoluyla ara",
@@ -177,9 +177,9 @@
       "applied": "Uygulandı",
       "declined": "Reddedildi",
       "failed": "Başarısız",
-      "pending": "Yanıtını bekliyor"
+      "pending": "Yanıtınızı bekliyor"
     },
-    "notLoaded": "Bu düzenlemelerin kaydı sohbette henüz yüklenmedi. Önceki iletileri yüklemek için sohbette yukarı kaydır.",
+    "notLoaded": "Bu düzenlemelerin kaydı sohbette henüz yüklenmedi. Önceki iletileri yüklemek için sohbette yukarı kaydırın.",
     "unavailable": "Sohbetin kaydettiği bilgiyle bu değişiklik fark olarak gösterilemiyor.",
     "newFile": "Ajan bu dosyayı oluşturdu.",
     "noLineNumbers": "Bu düzenlemenin dosyadaki yeri kaydedilmediği için satır numaraları gösterilmiyor.",

@@ -70,8 +70,8 @@ describe('context usage card text follows the interface language', () => {
 
     expect(screen.getByRole('heading', { name: 'MCP araçları' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Özel ajanlar' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Bellek dosyaları' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Yetenekler' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Hafıza dosyaları' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Beceriler' })).toBeInTheDocument();
     expect(screen.getByText('· /mcp (isteğe bağlı yüklenir)')).toBeInTheDocument();
     expect(screen.getByText('· .claude/agents/')).toBeInTheDocument();
   });

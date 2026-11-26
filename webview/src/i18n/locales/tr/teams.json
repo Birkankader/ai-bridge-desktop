@@ -22,8 +22,8 @@
     "start": "Sohbet başlat",
     "duplicate": "Çoğalt",
     "delete": "Sil",
-    "startNoProject": "Önce bir proje aç.",
-    "startNotBuiltIn": "Ekipler yerleşik sohbetlerde çalışır. Ayarlar › Ajanlar ve modeller bölümünde yerleşik ajanı seç.",
+    "startNoProject": "Önce bir proje açın.",
+    "startNotBuiltIn": "Ekipler yerleşik sohbetlerde çalışır. Ayarlar › Ajanlar ve modeller bölümünde yerleşik ajanı seçin.",
     "openModelSettings": "Ajanlar ve modelleri aç"
   },
   "delete": {
@@ -60,7 +60,7 @@
   "identity": {
     "appearance": "Görünüm",
     "hintAgent": "Ajanın adının yanında, göründüğü her yerde durur. Varsayılan addan gelir.",
-    "hintTeam": "Ekibin adının yanında durur. Ekibi yeniden adlandırsan da varsayılan aynı kalır.",
+    "hintTeam": "Ekibin adının yanında durur. Ekibi yeniden adlandırsanız da varsayılan aynı kalır.",
     "color": "Renk",
     "icon": "Simge",
     "default": "Varsayılan",
@@ -115,7 +115,7 @@
     },
     "source": {
       "app": "Uygulamayla gelir",
-      "user": "Senin",
+      "user": "Sizin",
       "plugin": "{{plugin}} eklentisinden"
     },
     "card": {
@@ -145,7 +145,7 @@
     },
     "restore": {
       "title": "Uygulamanın {{name}} ajanı geri yüklensin mi?",
-      "message": "Kopyan silinir ve uygulamayla gelen ajan yeniden kullanılır.",
+      "message": "Kopyanız silinir ve uygulamayla gelen ajan yeniden kullanılır.",
       "confirm": "Geri yükle"
     },
     "rename": {
@@ -156,7 +156,7 @@
     },
     "leave": {
       "title": "Kaydetmeden çıkılsın mı?",
-      "message": "Bu ajandaki değişikliklerin kaydedilmedi.",
+      "message": "Bu ajandaki değişiklikleriniz kaydedilmedi.",
       "confirm": "Çık",
       "stay": "Kal"
     },
@@ -169,7 +169,7 @@
       "name": "Ad",
       "nameHint": "Dosya adı: harf, rakam, - ve _, en fazla 64.",
       "nameBad": "Adda kullanılamaz: {{chars}}",
-      "nameTaken": "Bu adda bir ajanın zaten var.",
+      "nameTaken": "Bu adda bir ajanınız zaten var.",
       "nameReplacesApp": "Bu adla kaydedilirse uygulamayla gelen ajanın yerini alır.",
       "nameReplacesPlugin": "Bu adla kaydedilirse {{plugin}} eklentisindeki ajanın yerini alır.",
       "description": "Ne zaman kullanılır",
@@ -209,24 +209,24 @@
       "readOnlyHint": "Görevleri plan modunda çalışır: okurlar ve hiçbir şeyi değiştirmezler.",
       "model": "Model",
       "modelPlaceholder": "Sohbetin kendi modeli",
-      "modelHint": "Bu ajanın aldığı görevler, sohbetin sağlayıcısındaki bu modele gider. Sohbetin kendi modelini kullanmak için boş bırak.",
+      "modelHint": "Bu ajanın aldığı görevler, sohbetin sağlayıcısındaki bu modele gider. Sohbetin kendi modelini kullanmak için boş bırakın.",
       "modelUnlisted": "Sağlayıcının listesinde bu model yok. Görev o zaman sohbetin kendi modeliyle çalışır ve bunu söyler.",
       "file": "Dosya",
-      "fileNew": "Dosya kaydettiğinde yazılır.",
-      "fileUnsaved": "Bu, dosyanın şu an kayıtlı hâli; değişikliklerin kaydettiğinde yazılır.",
+      "fileNew": "Dosya kaydettiğinizde yazılır.",
+      "fileUnsaved": "Bu, dosyanın şu an kayıtlı hâli; değişiklikleriniz kaydettiğinizde yazılır.",
       "fileUnavailable": "Dosyanın metni burada gösterilemiyor.",
       "openFile": "Dosyayı aç",
       "reveal": "Klasörde göster",
       "raw": "Dosya metni",
       "rawHint": "Uygulama yüklendiklerini denetledikten sonra tam olarak bu baytlar yazılır.",
-      "problem": "Bu dosya yüklenmiyor: {{problem}}. Aşağıda düzelt.",
-      "appNote": "Bu ajan uygulamayla gelir ve olduğu gibi gösterilir. Özelleştir, aynı adla kendi kopyanı oluşturur; kopya da onun yerini alır.",
+      "problem": "Bu dosya yüklenmiyor: {{problem}}. Aşağıda düzeltin.",
+      "appNote": "Bu ajan uygulamayla gelir ve olduğu gibi gösterilir. Özelleştir, aynı adla kendi kopyanızı oluşturur; kopya da onun yerini alır.",
       "customize": "Özelleştir",
-      "customized": "Kopyan kaydedildi ve uygulamanın ajanının yerini aldı.",
-      "pluginNote": "Bu ajan {{plugin}} eklentisinden gelir ve olduğu gibi gösterilir. Kendi ajanını yapmak için çoğalt.",
-      "duplicateOwn": "Kendi ajanın olarak çoğalt",
-      "replacesApp": "Kopyan uygulamayla gelen ajanın yerini alıyor.",
-      "replacesPlugin": "Ajanın, {{plugin}} eklentisindekinin yerini alıyor.",
+      "customized": "Kopyanız kaydedildi ve uygulamanın ajanının yerini aldı.",
+      "pluginNote": "Bu ajan {{plugin}} eklentisinden gelir ve olduğu gibi gösterilir. Kendi ajanınızı yapmak için çoğaltın.",
+      "duplicateOwn": "Kendi ajanınız olarak çoğalt",
+      "replacesApp": "Kopyanız uygulamayla gelen ajanın yerini alıyor.",
+      "replacesPlugin": "Ajanınız, {{plugin}} eklentisindekinin yerini alıyor.",
       "restore": "Uygulamanın sürümünü geri yükle",
       "restored": "Uygulamayla gelen ajan geri döndü.",
       "save": "Kaydet",
@@ -238,14 +238,14 @@
       "teamsFollowed_one": "{{teams}} ekibi artık {{name}} adını kullanıyor.",
       "teamsFollowed_other": "{{teams}} ekipleri artık {{name}} adını kullanıyor.",
       "discard": "Değişiklikleri at",
-      "draftBack": "Daha önce kaydedilmemiş değişikliklerin geri geldi.",
+      "draftBack": "Daha önce kaydedilmemiş değişiklikleriniz geri geldi.",
       "toText": "Metin olarak düzenle",
       "toForm": "Forma dön",
-      "toTextBlocked": "Önce değişikliklerini kaydet ya da at.",
-      "toFormBlocked": "Önce değişikliklerini kaydet ya da at.",
+      "toTextBlocked": "Önce değişikliklerinizi kaydedin ya da atın.",
+      "toFormBlocked": "Önce değişikliklerinizi kaydedin ya da atın.",
       "duplicate": "Çoğalt",
       "delete": "Sil",
-      "stale": "Bu ajanın dosyası, sen açtığından beri uygulamanın dışında değişti. Hiçbir şey kaydedilmedi.",
+      "stale": "Bu ajanın dosyası, siz açtığınızdan beri uygulamanın dışında değişti. Hiçbir şey kaydedilmedi.",
       "reload": "Yeniden yükle"
     },
     "problem": {
@@ -258,16 +258,16 @@
     }
   },
   "skills": {
-    "intro": "Beceri, bir görev uyduğunda ajanın açtığı ya da senin / komutuyla başlattığın bir talimat kümesidir. İşin nasıl yapıldığını değiştirir, hiçbir şeyi onaylamaz.",
+    "intro": "Beceri, bir görev uyduğunda ajanın açtığı ya da sizin / komutuyla başlattığınız bir talimat kümesidir. İşin nasıl yapıldığını değiştirir, hiçbir şeyi onaylamaz.",
     "loading": "Beceriler yükleniyor...",
     "budget": "Açık beceriler, her sohbetin istemindeki listenin {{max}} KiB içinden {{used}} KiB kullanıyor.",
     "empty": {
       "title": "Henüz beceri yok",
-      "hint": "Veri klasöründeki skills klasörüne içinde SKILL.md olan bir klasör ekle."
+      "hint": "Veri klasöründeki skills klasörüne içinde SKILL.md olan bir klasör ekleyin."
     },
     "source": {
       "app": "Uygulamayla gelir, her ajan için",
-      "user": "Senin",
+      "user": "Sizin",
       "plugin": "{{plugin}} eklentisinden"
     },
     "card": {
@@ -307,7 +307,7 @@
       "too_large": "çok büyük",
       "not_copied": "bir becerinin parçası değil"
     },
-    "copyUnavailable": "Bu beceri yüklenmiyor, bu yüzden kopyalanamaz. Önce onu düzelt.",
+    "copyUnavailable": "Bu beceri yüklenmiyor, bu yüzden kopyalanamaz. Önce onu düzeltin.",
     "copyLeft_one": "{{name}} kaydedildi, ama {{count}} dosya uygulama açmadığı için kopyalanmadı: {{files}}.",
     "copyLeft_other": "{{name}} kaydedildi, ama {{count}} dosya uygulama açmadığı için kopyalanmadı: {{files}}.",
     "delete": {
@@ -320,7 +320,7 @@
     },
     "restore": {
       "title": "Uygulamanın {{name}} becerisi geri getirilsin mi?",
-      "message": "Senin kopyan içindeki her dosyayla birlikte silinir ve uygulamayla gelen beceri yeniden kullanılır:",
+      "message": "Sizin kopyanız içindeki her dosyayla birlikte silinir ve uygulamayla gelen beceri yeniden kullanılır:",
       "confirm": "Geri getir"
     },
     "rename": {
@@ -330,7 +330,7 @@
     },
     "leave": {
       "title": "Kaydetmeden çıkılsın mı?",
-      "message": "Bu becerideki değişikliklerin kaydedilmedi.",
+      "message": "Bu becerideki değişiklikleriniz kaydedilmedi.",
       "confirm": "Çık",
       "stay": "Kal"
     },
@@ -343,7 +343,7 @@
       "name": "Ad",
       "nameHint": "Klasörün adı ve / işaretinden sonraki komut: harf, rakam, - ve _, en çok 64.",
       "nameBad": "Adda izin verilmeyenler: {{chars}}",
-      "nameTaken": "Bu adda bir becerin zaten var.",
+      "nameTaken": "Bu adda bir beceriniz zaten var.",
       "nameReplacesApp": "Bu adla kaydedilirse uygulamayla gelen becerinin yerini alır.",
       "nameReplacesPlugin": "Bu adla kaydedilirse {{plugin}} eklentisinin becerisinin yerini alır.",
       "description": "Açıklama",
@@ -352,13 +352,13 @@
       "instructions": "Talimatlar",
       "instructionsHint": "Ajanın beceriyi kullanırken uyduğu şey. Markdown.",
       "size": "{{used}} / {{max}} KiB",
-      "argumentsHint": "/{{name}} sonrasında yazılan sözcükler, {{placeholder}} yazdığın yere ve ayrıca mesajın sonuna gider.",
+      "argumentsHint": "/{{name}} sonrasında yazılan sözcükler, {{placeholder}} yazdığınız yere ve ayrıca mesajın sonuna gider.",
       "invocation": "Kim başlatabilir",
       "modelInvocable": "Ajan onu kendiliğinden kullanabilir",
       "modelInvocableHint": "Ajan her sohbette adını ve açıklamasını görür ve bir görev uyduğunda onu açar.",
       "userInvocable": "/ komutu olarak göster",
-      "userInvocableHint": "Bir sohbette /{{name}} yazarak başlatabilirsin.",
-      "neither": "İkisi de kapalıyken bu beceriyi kimse başlatamaz. En az birini açık tut.",
+      "userInvocableHint": "Bir sohbette /{{name}} yazarak başlatabilirsiniz.",
+      "neither": "İkisi de kapalıyken bu beceriyi kimse başlatamaz. En az birini açık tutun.",
       "argumentHint": "Argüman ipucu",
       "argumentHintHint": "/{{name}} sonrasında gösterilir ve oraya ne yazılacağını söyler. Tek satır.",
       "argumentHintBad": "Tek satır, sekme gibi denetim karakterleri olmadan.",
@@ -371,21 +371,21 @@
       "allowedToolsRemove": "{{tool}} kaldır",
       "allowedToolsTooMany": "Bir beceri en çok {{max}} araç listeler.",
       "file": "SKILL.md",
-      "fileNew": "Klasör ve SKILL.md dosyası kaydettiğinde yazılır.",
-      "fileUnsaved": "Bu, SKILL.md dosyasının şu an kayıtlı hâli; değişikliklerin kaydettiğinde yazılır.",
+      "fileNew": "Klasör ve SKILL.md dosyası kaydettiğinizde yazılır.",
+      "fileUnsaved": "Bu, SKILL.md dosyasının şu an kayıtlı hâli; değişiklikleriniz kaydettiğinizde yazılır.",
       "fileUnavailable": "Dosyanın metni burada gösterilemiyor.",
       "openFile": "SKILL.md dosyasını aç",
       "reveal": "Klasörde göster",
       "raw": "SKILL.md metni",
       "rawHint": "Uygulama yüklendiklerini denetledikten sonra tam olarak bu baytlar yazılır. İçindeki ad, klasörün adı olmalı.",
-      "problem": "Bu beceri yüklenmiyor. Aşağıda düzelt.",
-      "appNote": "Bu beceri uygulamayla gelir ve olduğu gibi gösterilir. Özelleştir aynı adla kendi kopyanı oluşturur; o da bunun yerini alır.",
+      "problem": "Bu beceri yüklenmiyor. Aşağıda düzeltin.",
+      "appNote": "Bu beceri uygulamayla gelir ve olduğu gibi gösterilir. Özelleştir aynı adla kendi kopyanızı oluşturur; o da bunun yerini alır.",
       "customize": "Özelleştir",
-      "customized": "Kopyan kaydedildi ve uygulamanın becerisinin yerini alıyor.",
-      "pluginNote": "Bu beceri {{plugin}} eklentisinden gelir ve olduğu gibi gösterilir. Kendine ait bir tane için çoğalt.",
-      "duplicateOwn": "Kendi becerin olarak çoğalt",
-      "replacesApp": "Kopyan uygulamayla gelen becerinin yerini alıyor.",
-      "replacesPlugin": "Becerin {{plugin}} eklentisindekinin yerini alıyor.",
+      "customized": "Kopyanız kaydedildi ve uygulamanın becerisinin yerini alıyor.",
+      "pluginNote": "Bu beceri {{plugin}} eklentisinden gelir ve olduğu gibi gösterilir. Kendinize ait bir tane için çoğaltın.",
+      "duplicateOwn": "Kendi beceriniz olarak çoğalt",
+      "replacesApp": "Kopyanız uygulamayla gelen becerinin yerini alıyor.",
+      "replacesPlugin": "Beceriniz {{plugin}} eklentisindekinin yerini alıyor.",
       "restore": "Uygulamanın sürümünü geri getir",
       "restored": "Uygulamayla gelen beceri geri geldi.",
       "save": "Kaydet",
@@ -397,23 +397,23 @@
       "copyLeft_one": "{{count}} dosya uygulama açmadığı için kopyalanmadı: {{files}}.",
       "copyLeft_other": "{{count}} dosya uygulama açmadığı için kopyalanmadı: {{files}}.",
       "discard": "Değişiklikleri at",
-      "draftBack": "Daha önce kaydedilmemiş değişikliklerin geri geldi.",
+      "draftBack": "Daha önce kaydedilmemiş değişiklikleriniz geri geldi.",
       "toText": "Metin olarak düzenle",
       "toForm": "Forma dön",
-      "toTextBlocked": "Önce değişikliklerini kaydet ya da at.",
-      "toFormBlocked": "Önce değişikliklerini kaydet ya da at.",
+      "toTextBlocked": "Önce değişikliklerinizi kaydedin ya da atın.",
+      "toFormBlocked": "Önce değişikliklerinizi kaydedin ya da atın.",
       "duplicate": "Çoğalt",
       "delete": "Sil",
-      "stale": "Bu becerinin SKILL.md dosyası, sen açtığından beri uygulamanın dışında değişti. Hiçbir şey kaydedilmedi.",
+      "stale": "Bu becerinin SKILL.md dosyası, siz açtığınızdan beri uygulamanın dışında değişti. Hiçbir şey kaydedilmedi.",
       "reload": "Yeniden yükle",
       "try": "Dene",
       "tryHint": "Mesaj kutusunda /{{name}} ile yeni bir yerleşik sohbet açar. Hiçbir şey gönderilmez.",
       "tryBlock": {
-        "noProject": "Önce bir proje aç.",
-        "notBuiltIn": "Dene yerleşik bir sohbet açar. Ayarlar › Ajanlar ve modeller bölümünde yerleşik ajanı seç.",
-        "unsaved": "Önce beceriyi kaydet.",
-        "changed": "Önce değişikliklerini kaydet: Dene kayıtlı beceriyi kullanır.",
-        "off": "Önce beceriler listesinde beceriyi aç.",
+        "noProject": "Önce bir proje açın.",
+        "notBuiltIn": "Dene yerleşik bir sohbet açar. Ayarlar › Ajanlar ve modeller bölümünde yerleşik ajanı seçin.",
+        "unsaved": "Önce beceriyi kaydedin.",
+        "changed": "Önce değişikliklerinizi kaydedin: Dene kayıtlı beceriyi kullanır.",
+        "off": "Önce beceriler listesinde beceriyi açın.",
         "noCommand": "Bu becerinin denenecek bir / komutu yok."
       }
     },
@@ -421,7 +421,7 @@
       "title": "Kendi dosyaları",
       "limits": "references/ ve scripts/ altında en çok {{files}} dosya, en çok {{depth}} klasör derinliğinde, her biri {{size}} KiB.",
       "scriptsNote": "Uygulama scripts/ içindeki hiçbir şeyi çalıştırmaz: ajan bu dosyaları yalnızca okuyabilir. Claude Code onları uygulamanın eklentisi üzerinden alır ve bir betiği yalnızca kendi onayından sonra çalıştırır.",
-      "saveFirst": "Önce beceriyi kaydet; sonra ona dosya ekleyebilirsin.",
+      "saveFirst": "Önce beceriyi kaydedin; sonra ona dosya ekleyebilirsiniz.",
       "folder": "Klasör",
       "new": "Yeni dosya",
       "add": "Diskten dosya ekle…",
@@ -430,7 +430,7 @@
       "pathHint": "references/ ya da scripts/ altındaki tam yol, en çok {{depth}} klasör derinliğinde.",
       "create": "Dosya oluştur",
       "cancel": "İptal",
-      "created": "Dosya oluşturuldu. Metnini yaz ve kaydet.",
+      "created": "Dosya oluşturuldu. Metnini yazın ve kaydedin.",
       "saved": "Dosya kaydedildi.",
       "added_one": "{{count}} dosya eklendi.",
       "added_other": "{{count}} dosya eklendi.",
@@ -458,7 +458,7 @@
       "moveNamed": "{{path}} dosyasını yeniden adlandır ya da taşı",
       "moveTo": "Yeni yol",
       "moveSave": "Taşı",
-      "moveUnsaved": "Önce dosyadaki değişiklikleri kaydet ya da at.",
+      "moveUnsaved": "Önce dosyadaki değişiklikleri kaydedin ya da atın.",
       "deleteNamed": "{{path}} dosyasını sil",
       "delete": {
         "button": "Sil",
@@ -469,12 +469,12 @@
       "close": {
         "button": "Kapat",
         "title": "{{path}} kaydedilmeden kapatılsın mı?",
-        "message": "Bu dosyadaki değişikliklerin kaydedilmedi.",
+        "message": "Bu dosyadaki değişiklikleriniz kaydedilmedi.",
         "confirm": "Kapat",
         "stay": "Kal"
       },
       "textOf": "{{path}} metni",
-      "stale": "Bu dosya, sen açtığından beri uygulamanın dışında değişti. Hiçbir şey kaydedilmedi.",
+      "stale": "Bu dosya, siz açtığınızdan beri uygulamanın dışında değişti. Hiçbir şey kaydedilmedi.",
       "save": "Dosyayı kaydet"
     },
     "preview": {
@@ -488,8 +488,8 @@
       "noFiles": "Kendine ait dosyası yok.",
       "allowedTools": "Önerilen araçlar, hiçbir zaman önceden onaylanmaz:",
       "commandTitle": "{{command}} ne gönderir",
-      "commandSends": "Mesaj, talimatlar ve ardından addan sonra yazdıklarındır:",
-      "typed": "‹/{{name}} sonrasında yazdıkların›",
+      "commandSends": "Mesaj, talimatlar ve ardından addan sonra yazdıklarınızdır:",
+      "typed": "‹/{{name}} sonrasında yazdıklarınız›",
       "noCommand": "/ komutu yok: bu beceriyi yalnızca ajan kullanır."
     }
   },
@@ -500,10 +500,10 @@
     "button": "Taslak yaz",
     "busy": "Model bir taslak yazıyor...",
     "cancel": "İptal",
-    "done": "Alanlar taslaktan dolduruldu. Oku, istediğini değiştir, sonra kaydet.",
+    "done": "Alanlar taslaktan dolduruldu. Okuyun, istediğinizi değiştirin, sonra kaydedin.",
     "replace": {
-      "title": "Yazdıkların değiştirilsin mi?",
-      "message": "Taslağın şu alanlar için kendi içeriği var: {{fields}}. Seninkiler taslağınkiyle değiştirilsin mi? Boş bıraktığın alanlar her durumda doldurulur.",
+      "title": "Yazdıklarınız değiştirilsin mi?",
+      "message": "Taslağın şu alanlar için kendi içeriği var: {{fields}}. Sizinkiler taslağınkiyle değiştirilsin mi? Boş bıraktığınız alanlar her durumda doldurulur.",
       "confirm": "Değiştir",
       "keep": "Benimkini koru"
     }

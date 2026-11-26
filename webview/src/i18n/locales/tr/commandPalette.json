@@ -25,8 +25,8 @@
   "context": {
     "attachFile": "Dosya ekle…",
     "mentionFile": "Bu projeden dosya seç…",
-    "clearConversation": "Konuşmayı temizle",
-    "resumeConversation": "Konuşmaya devam et",
+    "clearConversation": "Sohbeti temizle",
+    "resumeConversation": "Sohbete devam et",
     "toggleSidebar": "Kenar çubuğunu aç/kapat",
     "showBackgroundTasks": "İş akışı: Arka plan görevlerini göster",
     "scheduleSend": "Mesaj planla…"
@@ -102,7 +102,7 @@
     }
   },
   "slashCommands": {
-    "clearDescription": "Konuşmayı temizle"
+    "clearDescription": "Sohbeti temizle"
   },
   "panel": {
     "refreshVersion": "Sürümü yenile",

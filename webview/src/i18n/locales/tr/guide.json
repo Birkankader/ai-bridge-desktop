@@ -1,158 +1,158 @@
 {
   "title": "Rehber",
-  "heading": "Ne yapmak istiyorsun?",
-  "intro": "Her kart bir işi adlandırır, AI Bridge'de nasıl yapıldığını söyler ve yapabildiği yerde seni oraya götürür. Aşağıdaki dört adımla başla; gerisi ihtiyaç duyduğunda burada.",
+  "heading": "Ne yapmak istiyorsunuz?",
+  "intro": "Her kart bir işi adlandırır, AI Bridge'de nasıl yapıldığını söyler ve yapabildiği yerde sizi oraya götürür. Aşağıdaki dört adımla başlayın; gerisi ihtiyaç duyduğunuzda burada.",
   "search": "Rehberde ara",
-  "none": "Rehberde eşleşen bir şey yok. Başka bir kelime dene.",
+  "none": "Rehberde eşleşen bir şey yok. Başka bir kelime deneyin.",
   "how": "Nasıl:",
   "needsWindow": "Uygulama bağlanana kadar kullanılamaz.",
   "sections": {
     "start": {
-      "title": "İlk on dakikan",
+      "title": "İlk on dakikanız",
       "hint": "Sırayla dört adım."
     },
     "daily": {
       "title": "Günlük iş",
-      "hint": "Çoğu sohbette kullanacakların."
+      "hint": "Çoğu sohbette kullanacaklarınız."
     },
     "more": {
-      "title": "Daha fazlasını istediğinde",
-      "hint": "Var olduklarını bilmen yeter. Gerektiğinde geri gel."
+      "title": "Daha fazlasını istediğinizde",
+      "hint": "Var olduklarını bilmeniz yeter. Gerektiğinde geri gelin."
     }
   },
   "topics": {
     "connect": {
       "title": "Bir model bağla",
-      "body": "Yerleşik ajan, verdiğin model geçidiyle konuşur. Bir uç noktası, anahtarı ve modeli olana kadar bu rehberdeki hiçbir şey çalışmaz.",
+      "body": "Yerleşik ajan, verdiğiniz model ağ geçidiyle konuşur. Bir uç noktası, anahtarı ve modeli olana kadar bu rehberdeki hiçbir şey çalışmaz.",
       "how": "Yeni kurulumda karşılama ekranı bu üçünü sorar ve bir deneme isteği gönderebilir. Sonrasında Ayarlar › Ajanlar ve modeller sayfasında, AI Bridge bağlantısı kutusundadırlar; yanında Bağlantıyı test et düğmesi var.",
       "try": "Ajanlar ve modeller'i aç"
     },
     "firstChat": {
-      "title": "Bir klasör aç ve ilk mesajını yaz",
-      "body": "Sol kenar çubuğunun en üstündeki Kod bir proje klasöründe çalışır; Sohbet ise projesiz bir konuşmadır ve koda dokunulmaz. Açtığın her klasör kenar çubuğunda bir ortam olur, sohbetleri de altında durur.",
-      "how": "Kod'dayken Ortamlar'ın yanındaki + düğmesine basıp Klasör aç… seç. Sonra Yeni sohbet'e ({{newChatKey}}) bas, ne istediğini yaz ve Enter'a bas."
+      "title": "Bir klasör aç ve ilk mesajı yaz",
+      "body": "Sol kenar çubuğunun en üstündeki Kod bir proje klasöründe çalışır; Sohbet ise projesiz bir sohbettir ve koda dokunulmaz. Açtığınız her klasör kenar çubuğunda bir ortam olur, sohbetleri de altında durur.",
+      "how": "Kod'dayken Ortamlar'ın yanındaki + düğmesine basıp Klasör aç… seçin. Sonra Yeni sohbet'e ({{newChatKey}}) basın, ne istediğinizi yazın ve Enter'a basın."
     },
     "composer": {
       "title": "Ajana dosya, görsel ve komut ver",
-      "body": "Mesaj kutusu yalnızca metin almaz. Dosyayı tarif etmek yerine doğrudan göster, bir ekran görüntüsü ya da belge ekle ya da hazır bir komut çalıştır.",
-      "how": "Dosya seçmek için @ yaz (ya da {{mentionKey}}), komutları ve becerileri görmek için / yaz. Ataç bir görsel ya da dosya ekler; yapıştırabilir ya da sürükleyip bırakabilirsin. Görsel için görsel kabul eden bir model gerekir; yerleşik ajan PDF, Word ve Excel dosyalarını metin olarak okur. Shift+Enter yeni satıra geçer.",
+      "body": "Mesaj kutusu yalnızca metin almaz. Dosyayı tarif etmek yerine doğrudan gösterin, bir ekran görüntüsü ya da belge ekleyin ya da hazır bir komut çalıştırın.",
+      "how": "Dosya seçmek için @ yazın (ya da {{mentionKey}}), komutları ve becerileri görmek için / yazın. Ataç bir görsel ya da dosya ekler; yapıştırabilir ya da sürükleyip bırakabilirsiniz. Görsel için görsel kabul eden bir model gerekir; yerleşik ajan PDF, Word ve Excel dosyalarını metin olarak okur. Shift+Enter yeni satıra geçer.",
       "try": "Yeni sohbete bir örnek koy",
       "draft": "Aşağıdaki dosyanın ne yaptığını ve projenin geri kalanının onu nasıl kullandığını açıkla. Hiçbir şeyi değiştirme.\n\n"
     },
     "modes": {
       "title": "Ajanın sormadan ne kadarını yapacağına karar ver",
-      "body": "Yeni bir sohbet İzinleri atla modunda başlar: ajan, geri alınamayan birkaç şey dışında dosyaları sana sormadan düzenler ve komutları sormadan çalıştırır. Bu hızlıdır, ama seçim senin olmalı.",
-      "how": "Bu sohbet için değiştirmek üzere mesaj kutusundaki moda tıkla ya da {{modeKey}} tuşuna bas. Düzenlemeden önce sor her değişiklikten önce bir kart gösterir; Plan modu yalnızca okur ve önerir. Ayarlar › İzinler'de Araç onayları kartın ne sıklıkla soracağını belirler, Komut kuralları ise her zaman izin verilen ya da her zaman reddedilen komutları tutar.",
+      "body": "Yeni bir sohbet İzinleri atla modunda başlar: ajan, geri alınamayan birkaç şey dışında dosyaları size sormadan düzenler ve komutları sormadan çalıştırır. Bu hızlıdır, ama seçim sizin olmalı.",
+      "how": "Bu sohbet için değiştirmek üzere mesaj kutusundaki moda tıklayın ya da {{modeKey}} tuşuna basın. Düzenlemeden önce sor her değişiklikten önce bir kart gösterir; Plan modu yalnızca okur ve önerir. Ayarlar › İzinler'de Araç onayları kartın ne sıklıkla soracağını belirler, Komut kuralları ise her zaman izin verilen ya da her zaman reddedilen komutları tutar.",
       "try": "İzinler'i aç"
     },
     "plan": {
       "title": "Bir şey değişmeden önce plan iste",
-      "body": "Emin olmadığın bir değişiklikte bırak ajan önce kodu okusun ve ne yapacağını söylesin. Sen onaylayana kadar hiçbir şey düzenlenmez.",
-      "how": "Plan moduna geç ({{modeKey}}) ve değişikliği anlat. Ajan planını bir kartta sunar; Planı onayla ve uygula ile işe başlar. Çalışırken mesaj kutusunun üstündeki Plan satırı hangi adımda olduğunu gösterir.",
+      "body": "Emin olmadığınız bir değişiklikte bırakın ajan önce kodu okusun ve ne yapacağını söylesin. Siz onaylayana kadar hiçbir şey düzenlenmez.",
+      "how": "Plan moduna geçin ({{modeKey}}) ve değişikliği anlatın. Ajan planını bir kartta sunar; Planı onayla ve uygula ile işe başlar. Çalışırken mesaj kutusunun üstündeki Plan satırı hangi adımda olduğunu gösterir.",
       "try": "Yeni sohbete bir örnek koy",
       "draft": "Bu projede bir değişikliği planlamama yardım et. Önce neyi değiştirmek istediğimi sor, sonra kısa bir plan öner. Henüz hiçbir dosyayı düzenleme."
     },
     "review": {
       "title": "Neyin değiştiğini gör ve geri al",
-      "body": "Yerleşik ajanın yaptığı her düzenleme kaydedilir; onu diff olarak okuyabilir ve istersen bütün bir turu birden geri alabilirsin.",
-      "how": "Dosyalar değiştiğinde sohbet kaç dosya olduğunu söyler ve İncele düğmesini sunar; diff'leri tura göre ya da bütün çalışma ağacı için gösterir. Kendi mesajlarından birinin ⋮ menüsünde Dosyaları buraya geri yükle… ve Bu turu geri al… var; son yanıtın altındaki Yeniden oluştur da yanıtı baştan ister."
+      "body": "Yerleşik ajanın yaptığı her düzenleme kaydedilir; onu diff olarak okuyabilir ve isterseniz bütün bir turu birden geri alabilirsiniz.",
+      "how": "Dosyalar değiştiğinde sohbet kaç dosya olduğunu söyler ve İncele düğmesini sunar; diff'leri tura göre ya da bütün çalışma ağacı için gösterir. Kendi mesajlarınızdan birinin ⋮ menüsünde Dosyaları buraya geri yükle… ve Bu turu geri al… var; son yanıtın altındaki Yeniden oluştur da yanıtı baştan ister."
     },
     "whileWorking": {
       "title": "Ajan çalışırken yaz",
-      "body": "Yanıtın bitmesini beklemen gerekmez. O sırada gönderdiklerin sırada bekler; sıradaki mi olacağına yoksa hemen mi gideceğine sen karar verirsin.",
-      "how": "Her zamanki gibi yazıp gönder: mesaj kutunun üstünde Bekleyen mesajlar altında görünür; oradaki Şimdi ilet, ajanın o anki adımı biter bitmez bu mesaja dönmesini sağlar. {{interruptKey}} yanıtı durdurup hemen gönderir, durdur düğmesi de yanıtı bitirir. Başka bir sohbete geçtiğinde bu sohbet çalışmaya devam eder."
+      "body": "Yanıtın bitmesini beklemeniz gerekmez. O sırada gönderdikleriniz sırada bekler; sıradaki mi olacağına yoksa hemen mi gideceğine siz karar verirsiniz.",
+      "how": "Her zamanki gibi yazıp gönderin: mesaj kutunun üstünde Bekleyen mesajlar altında görünür; oradaki Şimdi ilet, ajanın o anki adımı biter bitmez bu mesaja dönmesini sağlar. {{interruptKey}} yanıtı durdurup hemen gönderir, durdur düğmesi de yanıtı bitirir. Başka bir sohbete geçtiğinizde bu sohbet çalışmaya devam eder."
     },
     "panels": {
       "title": "Sohbetin yanında terminal, dosyalar, Git ve tarayıcı kullan",
-      "body": "Sohbetin yanındaki panelde kendi terminalin, projenin dosyaları, çalışma ağacındaki değişiklikler ve bir tarayıcı önizlemesi bulunur; her biri ayrı sekmededir.",
-      "how": "Sohbetin sağ üstündeki paneller düğmesi onu açar; {{terminalKey}} doğrudan terminale gider. Git'te dosyaları hazırlar, Mesaj yaz ile commit mesajını modele yazdırır, sonra commit ve push yaparsın. Önizlemede Öğe seç, sayfanın bir parçasını mesajına koyar."
+      "body": "Sohbetin yanındaki panelde kendi terminaliniz, projenin dosyaları, çalışma ağacındaki değişiklikler ve bir tarayıcı önizlemesi bulunur; her biri ayrı sekmededir.",
+      "how": "Sohbetin sağ üstündeki paneller düğmesi onu açar; {{terminalKey}} doğrudan terminale gider. Git'te dosyaları hazırlar, Mesaj yaz ile commit mesajını modele yazdırır, sonra commit ve push yaparsınız. Önizlemede Öğe seç, sayfanın bir parçasını mesajınıza koyar."
     },
     "palette": {
       "title": "Komut paletiyle her şeyi bul",
-      "body": "Uygulamanın yapabildiklerinin üstünde tek bir arama kutusu: eylemler, ayar sayfaları, paneller, modlar, komutların ve sohbetlerin. Bulamadığın bir şeye giden en kısa yol budur.",
-      "how": "{{paletteKey}} tuşuna bas ve birkaç harf yaz. Bilmeye değer diğer tuşlar: yeni sohbet için {{newChatKey}}, sohbetlerde aramak için {{searchChatsKey}}, kenar çubuğunu gizlemek için {{railKey}}, Ayarlar için {{settingsKey}}. Hepsi Ayarlar › Klavye kısayolları'ndan değiştirilebilir.",
+      "body": "Uygulamanın yapabildiklerinin üstünde tek bir arama kutusu: eylemler, ayar sayfaları, paneller, modlar, komutlarınız ve sohbetleriniz. Bulamadığınız bir şeye giden en kısa yol budur.",
+      "how": "{{paletteKey}} tuşuna basın ve birkaç harf yazın. Bilmeye değer diğer tuşlar: yeni sohbet için {{newChatKey}}, sohbetlerde aramak için {{searchChatsKey}}, kenar çubuğunu gizlemek için {{railKey}}, Ayarlar için {{settingsKey}}. Hepsi Ayarlar › Klavye kısayolları'ndan değiştirilebilir.",
       "try": "Komut paletini aç"
     },
     "skills": {
-      "title": "Hazır bir beceri ya da kendi komutunu çalıştır",
-      "body": "Beceri, belli bir iş türü için talimatlardır: değişiklikleri incelemek, bir hatayı ayıklamak, test yazmak gibi. Birkaçı uygulamayla gelir, kendininkini de yazabilirsin.",
-      "how": "Mesaj kutusuna / yazıp birini seç; örneğin /review-changes ya da /write-tests. Beceriler sekmesi her birini kendi anahtarıyla listeler ve yenileri için bir düzenleyici sunar. Kendi kısa komutların Markdown dosyalarıdır ve Ayarlar › Komutlar ve beceriler'de listelenir.",
+      "title": "Hazır bir beceri ya da kendi komutunuzu çalıştır",
+      "body": "Beceri, belli bir iş türü için talimatlardır: değişiklikleri incelemek, bir hatayı ayıklamak, test yazmak gibi. Birkaçı uygulamayla gelir, kendinizinkini de yazabilirsiniz.",
+      "how": "Mesaj kutusuna / yazıp birini seçin; örneğin /review-changes ya da /write-tests. Beceriler sekmesi her birini kendi anahtarıyla listeler ve yenileri için bir düzenleyici sunar. Kendi kısa komutlarınız Markdown dosyalarıdır ve Ayarlar › Komutlar ve beceriler'de listelenir.",
       "try": "Beceriler'i aç"
     },
     "memory": {
       "title": "Bir kez söyle, hatırlasın",
-      "body": "Yerleşik ajan, her sohbet için kısa notlar (yanıtları nasıl sevdiğin, ekibinin neye ne dediği) ve her proje klasörü için kurallar tutar. Bir komut başarısız olup sonra düzeltildiğinde kendiliğinden de not alır.",
-      "how": "Sohbette \"şunu hatırla: …\" de; her sohbet için geçerli olacak bir not önce mutlaka bir kartla sana sorulur. Hatırladıklarını okumak, eklemek ya da silmek için Ayarlar › Hafıza'yı aç.",
+      "body": "Yerleşik ajan, her sohbet için kısa notlar (yanıtları nasıl sevdiğiniz, ekibinizin neye ne dediği) ve her proje klasörü için kurallar tutar. Bir komut başarısız olup sonra düzeltildiğinde kendiliğinden de not alır.",
+      "how": "Sohbette \"şunu hatırla: …\" deyin; her sohbet için geçerli olacak bir not önce mutlaka bir kartla size sorulur. Hatırladıklarını okumak, eklemek ya da silmek için Ayarlar › Hafıza'yı açın.",
       "try": "Hafıza'yı aç"
     },
     "longChats": {
       "title": "Uzun bir sohbeti sürdür",
       "body": "Modelin bağlamı dolunca sohbet bitmez: yerleşik ajan eski kısmı özetleyip devam eder, sağlayıcı kesintisinde de durmak yerine bekler.",
-      "how": "Bağlamı neyin doldurduğunu ve yaklaşık kaç tur daha sığacağını görmek için gönder düğmesinin yanındaki bağlam göstergesinin üstüne gel. Sohbetin ⋮ menüsünde hemen özetlemek için Bağlamı özetle, bir turun neye mal olduğunu görmek için Tur denetçisi var."
+      "how": "Bağlamı neyin doldurduğunu ve yaklaşık kaç tur daha sığacağını görmek için gönder düğmesinin yanındaki bağlam göstergesinin üstüne gelin. Sohbetin ⋮ menüsünde hemen özetlemek için Bağlamı özetle, bir turun neye mal olduğunu görmek için Tur denetçisi var."
     },
     "agents": {
       "title": "İşin parçalarını başka ajanlara ver",
       "body": "Yerleşik ajan işin bir parçasını bir uzmana verebilir: kod inceleyici, hata ayıklayıcı ya da test yazarı gibi. Uzman kendi sohbetinde çalışır ve sonucu bildirir. Birkaçı aynı anda çalışabilir.",
-      "how": "Sözle iste (\"buna kod inceleyici baksın\") ya da kararı ajana bırak. Sohbetleri kenar çubuğunda seninkinin altında görünür; Görev panosu ({{taskBoardKey}}) her görevi, durumunu ve raporunu gösterir. Ajanlar sekmesi ajanları listeler; kendininkini yazabilir, her birine bir model verebilirsin. Dosya düzenleyen bir ajan için klasörün en az bir commit'i olan bir Git deposu olması gerekir.",
+      "how": "Sözle isteyin (\"buna kod inceleyici baksın\") ya da kararı ajana bırakın. Sohbetleri kenar çubuğunda sizinkinin altında görünür; Görev panosu ({{taskBoardKey}}) her görevi, durumunu ve raporunu gösterir. Ajanlar sekmesi ajanları listeler; kendinizinkini yazabilir, her birine bir model verebilirsiniz. Dosya düzenleyen bir ajan için klasörün en az bir commit'i olan bir Git deposu olması gerekir.",
       "try": "Ajanlar'ı aç"
     },
     "teams": {
       "title": "Bir işe ekiple başla",
-      "body": "Ekip, bir işi bölmenin kayıtlı bir yoludur: hangi ajanlar katılır ve hangi adımlarla. Yönetici ajan bunu bir plana çevirir; hiçbir şey çalışmadan önce o planı sen onaylarsın.",
-      "how": "Mesaj kutusunda modelin yanındaki Ekip düğmesiyle birini seç ya da bir ekibin kartındaki Sohbet başlat'a bas. Ekipler, kenar çubuğundaki Ekipler satırının açtığı Ekipler sayfasında oluşturulur ve düzenlenir.",
+      "body": "Ekip, bir işi bölmenin kayıtlı bir yoludur: hangi ajanlar katılır ve hangi adımlarla. Ana ajan bunu bir plana çevirir; hiçbir şey çalışmadan önce o planı siz onaylarsınız.",
+      "how": "Mesaj kutusunda modelin yanındaki Ekip düğmesiyle birini seçin ya da bir ekibin kartındaki Sohbet başlat'a basın. Ekipler, kenar çubuğundaki Ekipler satırının açtığı Ekipler sayfasında oluşturulur ve düzenlenir.",
       "try": "Ekipler'i aç"
     },
     "goal": {
       "title": "Bir şey doğru olana kadar çalışsın",
-      "body": "Yerleşik ajana görev yerine bir koşul ver, örneğin \"bütün testler geçiyor\"; ayrı bir denetim koşulun sağlandığını söyleyene kadar tur atmaya devam eder. Tur sınırı yoktur ve hedef yeniden başlatmadan sonra geri gelir.",
-      "how": "/goal yazıp ardından koşulu yaz. Mesaj kutusunun üstündeki satır o ana kadarki turları gösterir; Duraklat, Sürdür ve Kaldır oradadır. Uzun bir çalışma için Ayarlar › Cihazlar ve sistem'deki Bilgisayarı uyanık tut ayarına bak."
+      "body": "Yerleşik ajana görev yerine bir koşul verin, örneğin \"bütün testler geçiyor\"; ayrı bir denetim koşulun sağlandığını söyleyene kadar tur atmaya devam eder. Tur sınırı yoktur ve hedef yeniden başlatmadan sonra geri gelir.",
+      "how": "/goal yazıp ardından koşulu yazın. Mesaj kutusunun üstündeki satır o ana kadarki turları gösterir; Duraklat, Sürdür ve Kaldır oradadır. Uzun bir çalışma için Ayarlar › Cihazlar ve sistem'deki Bilgisayarı uyanık tut ayarına bakın."
     },
     "scheduled": {
       "title": "Bir işi her sabah yaptır",
-      "body": "Zamanlanmış görev, uygulama açıkken seçtiğin saatlerde kendi sohbetine bir istem gönderir: pull request'lerimdeki yorumlara bak, hangi worklog'ların eksik olduğunu söyle.",
-      "how": "Kenar çubuğunda Yeni sohbet'in altındaki Zamanlanmış görevler'i aç, sonra Yeni görev: ne yapılacağı, ne zaman tekrarlanacağı, hangi klasörde çalışacağı ve bir şeyi değiştirip değiştiremeyeceği (aksini söylemezsen salt okunur). Bir sohbetten tek bir mesajı sonraya bırakmak için / yazıp Mesaj planla… seç.",
+      "body": "Zamanlanmış görev, uygulama açıkken seçtiğiniz saatlerde kendi sohbetine bir istem gönderir: pull request'lerimdeki yorumlara bak, hangi worklog'ların eksik olduğunu söyle.",
+      "how": "Kenar çubuğunda Yeni sohbet'in altındaki Zamanlanmış görevler'i açın, sonra Yeni görev: ne yapılacağı, ne zaman tekrarlanacağı, hangi klasörde çalışacağı ve bir şeyi değiştirip değiştiremeyeceği (aksini söylemezseniz salt okunur). Bir sohbetten tek bir mesajı sonraya bırakmak için / yazıp Mesaj planla… seçin.",
       "try": "Zamanlanmış görevler'i aç"
     },
     "board": {
       "title": "Jira işlerinden çalış ve pull request'leri incele",
-      "body": "Jira ve Bitbucket Data Center bağlıyken Pano, işlerini sütunlar halinde ve açık pull request'lerini gösterir. Bir işten, kendi dalında bir sohbet başlatılabilir; her pull request ajandan bir inceleme ve bir puan alır. Sen göndermedikçe hiçbir şey gönderilmez.",
-      "how": "Önce Ayarlar › Entegrasyonlar'da her birine bir adres ve kişisel erişim belirteci ver. Sonra kenar çubuğunda Yeni sohbet'in altındaki Pano'yu aç. Orada / tuşu kartların süzgecine ya da pull request aramasına götürür.",
+      "body": "Jira ve Bitbucket Data Center bağlıyken Pano, işlerinizi sütunlar halinde ve açık pull request'lerinizi gösterir. Bir işten, kendi dalında bir sohbet başlatılabilir; her pull request ajandan bir inceleme ve bir puan alır. Siz göndermedikçe hiçbir şey gönderilmez.",
+      "how": "Önce Ayarlar › Entegrasyonlar'da her birine bir adres ve kişisel erişim belirteci verin. Sonra kenar çubuğunda Yeni sohbet'in altındaki Pano'yu açın. Orada / tuşu kartların süzgecine ya da pull request aramasına götürür.",
       "try": "Pano'yu aç"
     },
     "web": {
       "title": "Web'de araştırsın",
       "body": "Yerleşik ajan web'de arama yapıp sayfaları okuyabilir ve yanıtında neyi kullandığını kaynak gösterir. Başka bir hizmet seçene ya da kapatana kadar arama Exa'yı kullanır.",
-      "how": "Güncel bilgi gerektiren bir soru sor. Arama hizmeti, sayfa okuyucu ve anahtarları Ayarlar › Araçlar › Web araması'ndadır.",
+      "how": "Güncel bilgi gerektiren bir soru sorun. Arama hizmeti, sayfa okuyucu ve anahtarları Ayarlar › Araçlar › Web araması'ndadır.",
       "try": "Araçlar'ı aç"
     },
     "mcp": {
       "title": "MCP sunucularıyla ajana daha çok araç ver",
-      "body": "Bir MCP sunucusu ajanın çağırabileceği araçlar ekler: bir veritabanı, şirket içi bir API, bir tarayıcı. Eklediğin bir sunucu, tam o yapılandırmayı etkinleştirene kadar hiçbir şey başlatmaz.",
-      "how": "Ayarlar › MCP sunucuları'nda Sunucu ekle'yi seçip kaydet; sonra Etkinleştir… ve araçlarını görmek için Test et ve keşfet. Sohbetin modu ya da araç onayların aksini söylemedikçe her çağrı bir kartla sorulur.",
+      "body": "Bir MCP sunucusu ajanın çağırabileceği araçlar ekler: bir veritabanı, şirket içi bir API, bir tarayıcı. Eklediğiniz bir sunucu, tam o yapılandırmayı etkinleştirene kadar hiçbir şey başlatmaz.",
+      "how": "Ayarlar › MCP sunucuları'nda Sunucu ekle'yi seçip kaydedin; sonra Etkinleştir… ve araçlarını görmek için Test et ve keşfet. Sohbetin modu ya da araç onaylarınız aksini söylemedikçe her çağrı bir kartla sorulur.",
       "try": "MCP sunucuları'nı aç"
     },
     "hooks": {
-      "title": "Ajanın yaptıklarının çevresine kendi denetimlerini koy",
-      "body": "Kancalar, ajanın işinin belli anlarında çalışır. Uygulamanın kendi kancaları geri alınamayan bir komuttan önce sorar, kilit dosyalarını paket yöneticisine bırakır ve bir dosyaya gizli bir bilgi yazılmadan önce sorar. Kendi komutlarını ekleyebilirsin; bir eklenti de becerileri, ajanları ve kancaları bir arada getirir.",
-      "how": "Ayarlar › Eklentiler ve kancalar hepsini kendi anahtarıyla listeler. Kendi kancan ya da eklentin ancak orada etkinleştirdikten sonra çalışır; dosyaları Ayarlar dışında değişirse yeniden kapanır.",
+      "title": "Ajanın yaptıklarının çevresine kendi denetimlerinizi koy",
+      "body": "Kancalar, ajanın işinin belli anlarında çalışır. Uygulamanın kendi kancaları geri alınamayan bir komuttan önce sorar, kilit dosyalarını paket yöneticisine bırakır ve bir dosyaya gizli bir bilgi yazılmadan önce sorar. Kendi komutlarınızı ekleyebilirsiniz; bir eklenti de becerileri, ajanları ve kancaları bir arada getirir.",
+      "how": "Ayarlar › Eklentiler ve kancalar hepsini kendi anahtarıyla listeler. Kendi kancanız ya da eklentiniz ancak orada etkinleştirdikten sonra çalışır; dosyaları Ayarlar dışında değişirse yeniden kapanır.",
       "try": "Eklentiler ve kancalar'ı aç"
     },
     "otherDevice": {
-      "title": "Telefonundan devam et",
-      "body": "Telefonundaki ya da başka bir bilgisayardaki tarayıcı aynı uygulamayı gösterebilir ve ajanın onay kartlarını yanıtlayabilir; iş bu bilgisayarda çalışmaya devam eder. Sen açana kadar kapalıdır ve bağlantı şifreli değildir, bu yüzden Tailscale gibi özel bir ağ üzerinden kullan.",
-      "how": "Ayarlar › Cihazlar ve sistem'de Başka bir cihazdan erişim'in yanındaki Yönet'e bas. Diğer cihazları dinle'yi aç, sonra Eşleştirme kodu oluştur'a bas ve gösterilen adresi diğer cihazda aç.",
+      "title": "Telefonunuzdan devam et",
+      "body": "Telefonunuzdaki ya da başka bir bilgisayardaki tarayıcı aynı uygulamayı gösterebilir ve ajanın onay kartlarını yanıtlayabilir; iş bu bilgisayarda çalışmaya devam eder. Siz açana kadar kapalıdır ve bağlantı şifreli değildir, bu yüzden Tailscale gibi özel bir ağ üzerinden kullanın.",
+      "how": "Ayarlar › Cihazlar ve sistem'de Başka bir cihazdan erişim'in yanındaki Yönet'e basın. Diğer cihazları dinle'yi açın, sonra Eşleştirme kodu oluştur'a basın ve gösterilen adresi diğer cihazda açın.",
       "try": "Cihazlar ve sistem'i aç"
     },
     "dictation": {
       "title": "Her programa sesle yaz",
-      "body": "Windows'ta AI Bridge söylediklerini yalnızca kendi mesaj kutusuna değil, herhangi bir programa yazabilir: bir e-postaya, bir belgeye ya da başka bir uygulamanın sohbetine.",
-      "how": "AI Bridge açıkken herhangi bir programda Ctrl+Alt+Space'e bas. Ekranın altında küçük bir pencere açılır; konuş, her cümle imlecin olduğu yere yazılır. Durdurmak için tuşlara yeniden ya da pencerenin X'ine bas. Ayarlar › Ajanlar ve modeller'deki etkin profilin konuşmadan yazıya modeliyle dinler.",
+      "body": "Windows'ta AI Bridge söylediklerinizi yalnızca kendi mesaj kutusuna değil, herhangi bir programa yazabilir: bir e-postaya, bir belgeye ya da başka bir uygulamanın sohbetine.",
+      "how": "AI Bridge açıkken herhangi bir programda Ctrl+Alt+Space'e basın. Ekranın altında küçük bir pencere açılır; konuşun, her cümle imlecin olduğu yere yazılır. Durdurmak için tuşlara yeniden ya da pencerenin X'ine basın. Ayarlar › Ajanlar ve modeller'deki etkin profilin konuşmadan yazıya modeliyle dinler.",
       "try": "Ajanlar ve modeller'i aç"
     },
     "updates": {
       "title": "Güncellemeleri ve yenilikleri erken al",
-      "body": "Uygulama açılışta yeni sürüm olup olmadığına bakabilir; sen yüklemeyi seçmeden hiçbir şey indirilmez. Beta kanalı yeni sürümleri daha erken alır ve daha çok hata içerebilirler.",
-      "how": "Ayarlar › Hakkında ve tanılama'da, Sürüm kutusunda Şimdi denetle'ye bas. Oradaki Güncelleme kanalı Kararlı ya da Beta'yı seçer.",
+      "body": "Uygulama açılışta yeni sürüm olup olmadığına bakabilir; siz yüklemeyi seçmeden hiçbir şey indirilmez. Beta kanalı yeni sürümleri daha erken alır ve daha çok hata içerebilirler.",
+      "how": "Ayarlar › Hakkında ve tanılama'da, Sürüm kutusunda Şimdi denetle'ye basın. Oradaki Güncelleme kanalı Kararlı ya da Beta'yı seçer.",
       "try": "Hakkında ve tanılama'yı aç"
     }
   },

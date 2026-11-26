@@ -9,12 +9,12 @@
   "emptySprintFiltered": "Bu sprintin hiçbir işi filtreye uymuyor.",
   "emptyBoard": "Bu panoda iş yok.",
   "emptyBoardFiltered": "Bu panonun hiçbir işi filtreye uymuyor.",
-  "emptySprintMine": "Bu sprintte sana atanmış iş yok.",
-  "emptyBoardMine": "Bu panoda sana atanmış iş yok.",
+  "emptySprintMine": "Bu sprintte size atanmış iş yok.",
+  "emptyBoardMine": "Bu panoda size atanmış iş yok.",
   "setup": {
-    "title": "İşlerini görmek için Jira'yı bağla",
-    "noAddress": "Ayarlar'da Jira Data Center adresini ve bir kişisel erişim belirtecini ekle.",
-    "noToken": "Ayarlar'da {{url}} için bir kişisel erişim belirteci ekle.",
+    "title": "İşlerinizi görmek için Jira'yı bağla",
+    "noAddress": "Ayarlar'da Jira Data Center adresini ve bir kişisel erişim belirtecini ekleyin.",
+    "noToken": "Ayarlar'da {{url}} için bir kişisel erişim belirteci ekleyin.",
     "open": "Entegrasyon ayarlarını aç"
   },
   "query": {
@@ -45,12 +45,12 @@
     "board": "Pano",
     "queryHint": "JQL'in bulduğu işler",
     "boardHint": "Panonun kendi işleri: etkin sprinti, sprinti yoksa hepsi",
-    "needsBoard": "Önce bir pano seç"
+    "needsBoard": "Önce bir pano seçin"
   },
   "mine": {
     "label": "Sadece benimkiler",
-    "onHint": "Yalnızca sana atanmış işler gösteriliyor. Panonun bütün işlerini görmek için tıkla.",
-    "offHint": "Panonun yalnızca sana atanmış işlerini göster"
+    "onHint": "Yalnızca size atanmış işler gösteriliyor. Panonun bütün işlerini görmek için tıklayın.",
+    "offHint": "Panonun yalnızca size atanmış işlerini göster"
   },
   "sprint": {
     "label": "Sprint",
@@ -64,15 +64,15 @@
     "button": "Kayıtlı sorgular",
     "buttonCurrent": "Kayıtlı sorgular. Panonun sorgusu: {{name}}",
     "title": "Kayıtlı sorgular",
-    "empty": "Bir JQL'i adıyla kaydet, sonra iki tıkla ona dön.",
+    "empty": "Bir JQL'i adıyla kaydedin, sonra iki tıkla ona dönün.",
     "current": "panonun şimdiki sorgusu",
     "save": "Bu sorguyu kaydet",
     "name": "Ad",
     "namePlaceholder": "Örneğin: Açık hatalarım",
-    "replaces": "{{name}} adında bir sorgu var. Kaydedersen onun JQL'i bununla değişir.",
+    "replaces": "{{name}} adında bir sorgu var. Kaydederseniz onun JQL'i bununla değişir.",
     "saveAction": "Kaydet",
     "replace": "Değiştir",
-    "needsJql": "Önce alana bir JQL yaz.",
+    "needsJql": "Önce alana bir JQL yazın.",
     "deleteNamed": "{{name}} sorgusunu sil",
     "deleteAsk": "{{name}} silinsin mi?",
     "delete": "Sil"
@@ -84,7 +84,7 @@
     "other": "Bu panoda değil",
     "otherHint": "Durumları panonun hiçbir sütununda yok.",
     "empty": "Burada bir şey yok",
-    "drop": "Buraya bir iş bırak"
+    "drop": "Buraya bir iş bırakın"
   },
   "card": {
     "move": "{{key}} işini taşı",
@@ -125,22 +125,22 @@
     "pullRequests": "Pull request'ler"
   },
   "start": {
-    "label": "{{key}} işinden chat başlat",
-    "title": "{{key}} işinden chat başlat",
-    "hint": "Klasörde yeni bir chat açılır ve hemen başlar. Model işi yorumları ve ekleriyle birlikte okur, görevi ajana kendi sözleriyle yazar; resimler ve metin dosyaları mesajla birlikte gider.",
+    "label": "{{key}} işinden sohbet başlat",
+    "title": "{{key}} işinden sohbet başlat",
+    "hint": "Klasörde yeni bir sohbet açılır ve hemen başlar. Model işi yorumları ve ekleriyle birlikte okur, görevi ajana kendi sözleriyle yazar; resimler ve metin dosyaları mesajla birlikte gider.",
     "folder": "Proje klasörü",
-    "noFolders": "Henüz proje klasörü yok. Önce uygulamada bir klasör aç.",
+    "noFolders": "Henüz proje klasörü yok. Önce uygulamada bir klasör açın.",
     "searchFolders": "Klasör ara",
     "useBranch": "Klasörü bu dala geçir",
     "branch": "Dal adı",
-    "branchHint": "Dal yoksa klasörün şu anki yerinden oluşturulur. Commit etmediğin değişiklikler seninle gelir.",
+    "branchHint": "Dal yoksa klasörün şu anki yerinden oluşturulur. Commit etmediğiniz değişiklikler sizinle gelir.",
     "switching": "Klasör dala geçiriliyor...",
     "writing": "İş okunuyor, görev yazılıyor...",
     "writingHint": "Model işi yorumları ve ekleriyle birlikte okuyor. Bu bir dakika sürebilir.",
     "notWritten": "Model görevi yazamadı: {{error}}",
     "tryAgain": "Yeniden dene",
     "useIssueText": "İşin kendi metniyle başlat",
-    "start": "Chat başlat"
+    "start": "Sohbet başlat"
   },
   "work": {
     "title": "Çalışma",
@@ -148,8 +148,8 @@
     "branch": "Dal",
     "pullRequestLabel": "Pull request",
     "pullRequest": "PR #{{id}}",
-    "start": "Chat başlat",
-    "startAgain": "Yeni bir chat başlat",
+    "start": "Sohbet başlat",
+    "startAgain": "Yeni bir sohbet başlat",
     "openPullRequest": "Pull request aç",
     "forget": "Unut",
     "forgetHint": "Bu klasörü ve dalı panodan kaldırır. Klasör ve dal yerinde kalır."
@@ -161,7 +161,7 @@
     "made": "Pull request #{{id}} açıldı.",
     "openInBitbucket": "Bitbucket'ta aç",
     "alreadyOpen": "Bu dalın zaten açık bir pull request'i var:",
-    "neverPushed": "Bu dal hiç push edilmemiş. Pull request açmadan önce push et.",
+    "neverPushed": "Bu dal hiç push edilmemiş. Pull request açmadan önce push edin.",
     "ahead": "Henüz push edilmemiş commit sayısı: {{ahead}}",
     "push": "Push et",
     "pushing": "Push ediliyor...",
@@ -171,7 +171,7 @@
     "write": "Modele yazdır",
     "writing": "Yazılıyor...",
     "reviewers": "İnceleyenler",
-    "searchReviewers": "İnceleyen eklemek için bir ad yaz",
+    "searchReviewers": "İnceleyen eklemek için bir ad yazın",
     "removeReviewer": "{{name}} kişisini çıkar",
     "create": "Pull request aç",
     "creating": "Açılıyor...",
@@ -218,22 +218,22 @@
     "pageLabel": "Sayfa {page} / {pages}"
   },
   "fix": {
-    "open": "Chat'te düzelt",
-    "openCount": "Chat'te düzelt ({{count}})",
-    "openHint": "Seçtiğin yorumları, inceleme taslaklarını ve başarısız build'leri bu pull request'in dalında yeni bir chat düzeltir",
-    "title": "Yorumları chat'te düzelt",
-    "hint": "Düzeltilecek yorumları işaretle. Deponun bir klonunda yeni bir chat açılır ve bu yorumlarla hemen başlar. Sen istemedikçe commit etmez, push etmez, Bitbucket'a bir şey yazmaz.",
+    "open": "Sohbette düzelt",
+    "openCount": "Sohbette düzelt ({{count}})",
+    "openHint": "Seçtiğiniz yorumları, inceleme taslaklarını ve başarısız build'leri bu pull request'in dalında yeni bir sohbet düzeltir",
+    "title": "Yorumları sohbette düzelt",
+    "hint": "Düzeltilecek yorumları işaretleyin. Deponun bir klonunda yeni bir sohbet açılır ve bu yorumlarla hemen başlar. Siz istemedikçe commit etmez, push etmez, Bitbucket'a bir şey yazmaz.",
     "folder": "Deponun klonu",
     "pickFolder": "Klasör seç",
     "noClone": "Henüz {{repository}} deposunun klonu olan bir proje klasörü yok.",
     "useBranch": "Klasörü pull request'in dalına geçir ({{branch}})",
-    "branchHint": "Önce uzak depodan çekilir. Klasörde yoksa oluşturulur, yalnızca gerideyse Bitbucket'taki haline getirilir. Commit etmediğin değişiklikler seninle gelir.",
+    "branchHint": "Önce uzak depodan çekilir. Klasörde yoksa oluşturulur, yalnızca gerideyse Bitbucket'taki haline getirilir. Commit etmediğiniz değişiklikler sizinle gelir.",
     "none": "Bu pull request'te düzeltilecek yorum ya da inceleme taslağı yok.",
-    "note": "Notun (isteğe bağlı)",
-    "notePlaceholder": "Chat'in bilmesi gereken bir şey, örneğin dokunulmayacak yorumlar",
+    "note": "Notunuz (isteğe bağlı)",
+    "notePlaceholder": "Sohbetin bilmesi gereken bir şey, örneğin dokunulmayacak yorumlar",
     "switching": "Klasör {{branch}} dalına geçiriliyor...",
     "starting": "Başlatılıyor...",
-    "start": "Chat başlat ({{n}})",
+    "start": "Sohbet başlat ({{n}})",
     "resolved": "Çözüldü",
     "message": {
       "intro": "{{repository}} #{{id}} pull request'indeki (\"{{title}}\", {{from}} → {{to}}) aşağıdaki inceleme yorumlarını düzelt.",
@@ -255,7 +255,7 @@
       "buildsHeading": "Başarısız build'ler ({{n}})",
       "buildPage": "Build sayfası: {{url}}"
     },
-    "titleBuilds": "Başarısız build'leri chat'te düzelt",
+    "titleBuilds": "Başarısız build'leri sohbette düzelt",
     "buildsGroup": "Başarısız build'ler"
   },
   "merge": {
@@ -274,8 +274,8 @@
     "none": "Yok.",
     "verdicts": "{{total}} kişiden {{approved}} onay, {{needsWork}} düzeltme isteği",
     "comments": "Yorum: {{comments}}",
-    "setupTitle": "Pull request'lerini görmek için Bitbucket'ı bağla",
-    "noAddress": "Ayarlar'da Bitbucket Data Center adresini ve bir kişisel erişim belirtecini ekle.",
+    "setupTitle": "Pull request'lerinizi görmek için Bitbucket'ı bağla",
+    "noAddress": "Ayarlar'da Bitbucket Data Center adresini ve bir kişisel erişim belirtecini ekleyin.",
     "reading": "{{reviewer}} okuyor",
     "noMatch": "Burada aramayla eşleşen pull request yok.",
     "countFiltered": "{{total}} içinden {{shown}}",
@@ -314,11 +314,11 @@
     "commentBox": "Yorum",
     "generalPlaceholder": "Pull request'e yorum yaz",
     "post": "Gönder",
-    "hint": "İnceleme Bitbucket'a hiçbir şey yazmaz. Yorumlar burada taslaktır: düzenle, istediklerini işaretle ve onları gönder ya da bir chat'e düzelttir.",
+    "hint": "İnceleme Bitbucket'a hiçbir şey yazmaz. Yorumlar burada taslaktır: düzenleyin, istediklerinizi işaretleyin ve onları gönderin ya da bir sohbete düzelttirin.",
     "folder": "İnceleme yeri",
     "diffOnly": "Yalnızca diff (klasör yok)",
     "chooseFolder": "Klasör seç...",
-    "notAClone": "{{path}}, {{repository}} deposunun bir kopyası değil. Git remote'u bu depo olan bir klasör seç.",
+    "notAClone": "{{path}}, {{repository}} deposunun bir kopyası değil. Git remote'u bu depo olan bir klasör seçin.",
     "start": "Ajana incelet",
     "again": "Yeniden incelet",
     "reviewing": "İnceleniyor...",
@@ -344,8 +344,8 @@
     }
   },
   "worklogs": {
-    "title": "Onayını bekleyen worklog'lar",
-    "hint": "Bunları bir sohbet önerdi. Sen ekleyene kadar Jira'da hiçbir şey yok.",
+    "title": "Onayınızı bekleyen worklog'lar",
+    "hint": "Bunları bir sohbet önerdi. Siz ekleyene kadar Jira'da hiçbir şey yok.",
     "add": "Jira'ya ekle",
     "discard": "At",
     "added": "{{key}} işine {{timeSpent}} girildi"
@@ -356,10 +356,10 @@
     "formLabel": "{{key}} işine worklog gir",
     "timeSpent": "Harcanan süre",
     "timeSpentHint": "Jira biçimi: 2h, 1h 30m, 45m, 1d",
-    "timeSpentInvalid": "Jira'nın yazdığı gibi yaz: tam sayı ve w, d, h ya da m, örneğin 1h 30m.",
+    "timeSpentInvalid": "Jira'nın yazdığı gibi yazın: tam sayı ve w, d, h ya da m, örneğin 1h 30m.",
     "date": "Tarih",
     "comment": "Yapılan iş",
-    "commentPlaceholder": "Ne üzerinde çalıştın (isteğe bağlı)",
+    "commentPlaceholder": "Ne üzerinde çalıştınız (isteğe bağlı)",
     "add": "Jira'ya ekle",
     "adding": "Ekleniyor...",
     "loading": "Worklog'lar yükleniyor...",
@@ -372,8 +372,8 @@
   "lane": {
     "label": "Otomatik inceleme",
     "title": "Otomatik inceleme",
-    "idle": "Açık her pull request, her commit için bir kez diff'inden incelenir; Board kapalıyken de. Bitince bir bildirim gelir. Bitbucket'a hiçbir şey gönderilmez.",
-    "off": "Kapalı. Bir pull request yalnızca sen isteyince incelenir.",
+    "idle": "Açık her pull request, her commit için bir kez diff'inden incelenir; Pano kapalıyken de. Bitince bir bildirim gelir. Bitbucket'a hiçbir şey gönderilmez.",
+    "off": "Kapalı. Bir pull request yalnızca siz isteyince incelenir.",
     "auto": "Kendiliğinden incele",
     "count": {
       "ready": "merge edilebilir",
@@ -435,8 +435,8 @@
         "changes": "{{reviewer}} değişiklik öneriyor. Bitbucket tarafında bir engel yok.",
         "reviewing": "{{reviewer}} değişikliği şu an okuyor.",
         "queued": "İnceleme sırasını bekliyor.",
-        "none": "Henüz inceleme yok. İnceleme taslakları sekmesinden başlat.",
-        "failed": "Son inceleme başarısız oldu. İnceleme taslakları sekmesinden yeniden başlat.",
+        "none": "Henüz inceleme yok. İnceleme taslakları sekmesinden başlatın.",
+        "failed": "Son inceleme başarısız oldu. İnceleme taslakları sekmesinden yeniden başlatın.",
         "stale": "İncelemeden sonra dal değişti; eski commit'te puanı %{{score}} idi."
       },
       "builds": {
@@ -555,8 +555,8 @@
       "words": "İnceleme başarısız oldu: {{error}}",
       "reason": "İnceleme neden başarısız oldu: {{error}}",
       "unknown": "İnceleme başarısız oldu ve bir neden bildirmedi.",
-      "again": "Yeniden inceletmek için pull request'i aç.",
-      "againHere": "Yukarıdaki düğmeyle yeniden başlat."
+      "again": "Yeniden inceletmek için pull request'i açın.",
+      "againHere": "Yukarıdaki düğmeyle yeniden başlatın."
     }
   },
   "crew": {
@@ -572,7 +572,7 @@
     "missing": "Yanıt yerine gelen:",
     "conflicts": {
       "clean": "Dal hedefine çakışma olmadan merge edilebiliyor.",
-      "conflicted": "Dal ve hedefi aynı satırları değiştirmiş, bu yüzden Bitbucket ikisini kendi başına birleştiremiyor. Hedefi dala al (merge ya da rebase), çakışmaları çöz ve push et. Hangi dosyaların çakıştığını Bitbucket gösterir.",
+      "conflicted": "Dal ve hedefi aynı satırları değiştirmiş, bu yüzden Bitbucket ikisini kendi başına birleştiremiyor. Hedefi dala alın (merge ya da rebase), çakışmaları çözün ve push edin. Hangi dosyaların çakıştığını Bitbucket gösterir.",
       "unknown": "Bitbucket dalın hedefiyle çakışıp çakışmadığını söylemedi."
     },
     "checks": {
@@ -599,18 +599,18 @@
       "queued": "İnceleme sırasını bekliyor ve kendiliğinden başlar.",
       "queuedAgain": "Yeni bir inceleme sırasını bekliyor. Burada görünenler bir öncekine ait.",
       "open": "İnceleme taslaklarını aç",
-      "fix": "Chat'te düzelt"
+      "fix": "Sohbette düzelt"
     },
     "builds": {
       "passed": "Dalın son commit'i için bildirilen bütün build'ler geçti.",
-      "failed": "Dalın son commit'inin bir build'i başarısız oldu. Nedenini build sunucusundaki sayfası söyler; Chat'te düzelt onu pull request'in dalında yeni bir chat'e verir.",
+      "failed": "Dalın son commit'inin bir build'i başarısız oldu. Nedenini build sunucusundaki sayfası söyler; Sohbette düzelt onu pull request'in dalında yeni bir sohbete verir.",
       "running": "Dalın son commit'inin bir build'i hâlâ çalışıyor.",
       "other": "Bir build ne geçti ne de başarısız oldu diyen bir durum bildirdi. Geldiği gibi gösteriliyor.",
       "none": "Dalın son commit'i için hiçbir build sunucusu build bildirmedi.",
       "unknown": "Bitbucket hangi build'lerin çalıştığını söylemedi.",
       "unnamed": "Bir build",
       "open": "Build'i aç",
-      "fix": "Chat'te düzelt",
+      "fix": "Sohbette düzelt",
       "state": {
         "SUCCESSFUL": "geçti",
         "FAILED": "başarısız",

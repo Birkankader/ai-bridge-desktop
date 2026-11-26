@@ -29,8 +29,8 @@
     }
   },
   "hooks": {
-    "presets": "Hazır hook’lar",
-    "datePreset": "Oturum başında tarihi ekle",
+    "presets": "Hazır kancalar",
+    "datePreset": "Sohbet başında tarihi ekle",
     "commandPreset": "Komutlardan önce onay iste",
     "editPreset": "Dosya düzenlemeden önce onay iste",
     "title": "Kancalar",
@@ -81,7 +81,7 @@
     "runtime": "Ajan çalışma zamanı",
     "description": "Yerleşik AI Bridge ajanı için genel MCP sunucuları.",
     "protocols": "Desteklenen başlatılmış/oturumlu protokoller: {{versions}}.",
-    "unsupported": "Yalnızca 2026 protokolünü kullanan sunucular, elicitation, görevler, kaynak abonelikleri/şablonları ve WebSocket desteklenmez. Sampling yalnızca stdio sunucularında çalışır ve her istek için onay ister. OAuth girişi yalnızca uzak HTTP/SSE sunucuları için geçerlidir. Metin dışı araç içeriği özgün günlükte saklanır, modele girdi olarak gönderilmez.",
+    "unsupported": "Yalnızca 2026 protokolünü kullanan sunucular, elicitation, görevler, kaynak abonelikleri/şablonları ve WebSocket desteklenmez. Sampling yalnızca stdio sunucularında çalışır ve her istek için onay ister. OAuth ile oturum açma yalnızca uzak HTTP/SSE sunucuları için geçerlidir. Metin dışı araç içeriği özgün günlükte saklanır, modele girdi olarak gönderilmez.",
     "readyMeaning": "Hazır, son keşfin başarılı olduğunu gösterir. Sohbet, bağlantılarını turlar arasında açık tutar; 30 dakika boşta kaldığında, silindiğinde ve uygulama kapanırken kapatır.",
     "codeModeLabel": "Kod Modu",
     "codeModeDescription": "Yeni sohbetler, her istekte tüm araç şemalarını taşımak yerine MCP araçlarını arayıp çalıştıran üç küçük araç alır. Büyük sunucularda işe yarar. Sohbet başladığı şekilde devam eder ve her çağrı yine onayınızı ister.",
@@ -103,9 +103,9 @@
     "disable": "Devre dışı bırak",
     "enable": "Etkinleştir…",
     "discover": "Test et ve keşfet",
-    "signIn": "Giriş yap…",
-    "signingIn": "Girişi tarayıcınızda tamamlayıp buraya dönün.",
-    "cancelSignIn": "Girişi iptal et",
+    "signIn": "Oturum aç…",
+    "signingIn": "Oturum açmayı tarayıcınızda tamamlayıp buraya dönün.",
+    "cancelSignIn": "Oturum açmayı iptal et",
     "cancelDiscovery": "Keşfi iptal et",
     "edit": "Düzenle",
     "delete": "Sil",
@@ -136,12 +136,12 @@
   },
   "webSearch": {
     "title": "Web araması",
-    "description": "Yerleşik aracı, burada seçilen servisler üzerinden web'de arar ve en üstteki sayfaları okur. Her arama önce size sorguyu gösterir.",
+    "description": "Yerleşik ajan, burada seçilen servisler üzerinden web'de arar ve en üstteki sayfaları okur. Her arama önce size sorguyu gösterir.",
     "provider": "Sağlayıcı",
     "providerDescription": "Anahtar yoksa aramalar {{provider}} paylaşımlı ücretsiz katmanını kullanır; bu katmanın sınırları vardır.",
     "providerSerperDescription": "Serper üzerinden Google sonuçları. Anahtar gerekir.",
     "providerSearxngDescription": "Aşağıdaki adresteki kendi SearXNG sunucunuz.",
-    "providerOffDescription": "Web araması kapalı: yerleşik aracının web_search aracı yok.",
+    "providerOffDescription": "Web araması kapalı: yerleşik ajanın web_search aracı yok.",
     "providers": {
       "exa": "Exa",
       "tavily": "Tavily",
@@ -213,10 +213,10 @@
     "connectionTitle": "AI Bridge bağlantısı",
     "connectionTitleNamed": "AI Bridge bağlantısı — etkin profil: {{profile}}",
     "preset": "Sağlayıcı",
-    "presetDescription": "Protokolü ve uç noktayı doldurur. Kendininkini girmek için Özel'i seçin.",
+    "presetDescription": "Protokolü ve uç noktayı doldurur. Kendinizinkini girmek için Özel'i seçin.",
     "presetCustom": "Özel",
     "presetKeyNote": "Bu profilin API anahtarı korunur. Başka bir sağlayıcıya aitse değiştirin.",
-    "capabilitiesTitle": "Model yetenekleri",
+    "capabilitiesTitle": "Model özellikleri",
     "helperModelsTitle": "Yardımcı modeller",
     "helperModelsDescription": "Etkin profilin ana modelin yanında küçük işler, kod arama ve konuşma için kullandığı modeller.",
     "executionTitle": "Yürütme",
@@ -261,7 +261,7 @@
     "codeIndexes": "Bu bilgisayardaki arama dizinleri: {{projects}}, {{size}}",
     "deleteCodeIndexes": "Dizinleri sil",
     "promptCacheKey": "Sohbet başına önbellek anahtarı",
-    "promptCacheKeyDescription": "Sohbet başına sabit bir prompt_cache_key ve oturum başlıkları gönderir.",
+    "promptCacheKeyDescription": "Sohbet başına sabit bir prompt_cache_key ve sohbet üstbilgileri gönderir.",
     "contextWindowUnknown": "Bilinmiyor",
     "contextWindowError": "1 ile 2000000 arasında bir tam sayı girin veya boş bırakın.",
     "compactAt": "Çalışma bütçesi (token)",
@@ -275,13 +275,13 @@
     "commandEnvDescription": "Onaylanan komutlara aktarılan ortam değişkeni adları (örneğin CARGO_HOME, JAVA_HOME). Değerler bu uygulamada kalır; proje dosyaları değişken ekleyemez ve sağlayıcı kimlik bilgisi hiçbir zaman aktarılmaz.",
     "commandEnvPlaceholder": "CARGO_HOME, JAVA_HOME",
     "commandEnvError": "Harf, rakam ve alt çizgi içeren, virgülle ayrılmış adlar kullanın; en fazla 32.",
-    "systemPrompt": "Sistem promptu",
+    "systemPrompt": "Sistem istemi",
     "systemPromptDescription": "Yerleşik ajanın talimatları, bir sonraki isteğinden itibaren kullanılır. Onaylar ve korumalı alan geçerliliğini korur.",
     "childConcurrency": "Aynı anda çalışan alt ajan",
     "childConcurrencyDescription": "Bir sohbetin kaç alt ajanı aynı anda çalışır; kalanlar bekler. Varsayılan {{value}}.",
     "systemPromptRestore": "Varsayılana dön",
     "cliOnlySetting": "Bu ayar Claude Code ve ACP ajanları için geçerlidir. Yerleşik AI Bridge ajanı bunun yerine native MCP yapılandırmasını kullanır.",
-    "computerUseGlobalOnly": "Yerleşik AI Bridge ajanı bu ayarı yalnızca genel ayarlardan okur; böylece bir depo bunu açamaz. Genel sekmeden değiştirin.",
+    "computerUseGlobalOnly": "Yerleşik AI Bridge ajanı bu ayarı yalnızca genel ayarlardan okur; böylece bir depo bunu açamaz. Tüm projeler sekmesinden değiştirin.",
     "apiKey": "API anahtarı",
     "apiKeyDescription": "Tüm projeler için kullanılır; mevcut anahtarı korumak için boş bırakın. Nerede saklandığı aşağıda yazar.",
     "keyStored": "API anahtarı ayarlandı",
@@ -307,7 +307,7 @@
     "testError": "Bağlantı testi başarısız oldu.",
     "harnessDescription": "AI Bridge’e dahildir; harici ajan kurulumu gerekmez.",
     "protocol": "Protokol",
-    "protocolDescription": "AI Bridge'in bu sağlayıcıyla konuşma biçimi. Model kimliği bunu seçmez.",
+    "protocolDescription": "AI Bridge'in bu sağlayıcıyla iletişim biçimi. Model kimliği bunu seçmez.",
     "protocolAnthropicNote": "Anthropic Messages protokolü yeni ve henüz gerçek servise karşı çalıştırılmadı.",
     "protocols": {
       "openai_chat_completions": "OpenAI Chat Completions",
@@ -345,7 +345,7 @@
   },
   "density": {
     "label": "Arayüz yoğunluğu",
-    "description": "Rahat görünüm aralıkları ve tıklama hedeflerini büyütür. Okuduğun mesajın konumu korunur.",
+    "description": "Rahat görünüm aralıkları ve tıklama hedeflerini büyütür. Okuduğunuz mesajın konumu korunur.",
     "compact": "Kompakt",
     "comfortable": "Rahat"
   },
@@ -390,7 +390,7 @@
     "notifications": "Bildirimler",
     "language": "Dil",
     "theme": "Tema ve metin",
-    "conversation": "Konuşma",
+    "conversation": "Sohbet",
     "diagnostics": "Tanılama",
     "library": "Beceriler, ajanlar ve ekipler"
   },
@@ -402,12 +402,12 @@
   },
   "agents": {
     "title": "Ajanlar",
-    "description": "Senin ve uygulamanın ajanları; Ajanlar sekmesinde oluşturulur ve düzenlenir.",
+    "description": "Sizin ve uygulamanın ajanları; Ajanlar sekmesinde oluşturulur ve düzenlenir.",
     "open": "Ajanlar'ı aç"
   },
   "skills": {
     "title": "Beceriler",
-    "description": "Senin ve uygulamanın becerileri; Beceriler sekmesinde açılıp kapatılır.",
+    "description": "Sizin ve uygulamanın becerileri; Beceriler sekmesinde açılıp kapatılır.",
     "open": "Beceriler'i aç"
   },
   "scope": {
@@ -452,7 +452,7 @@
     },
     "chatPagination": {
       "label": "Sohbet geçmişini sayfalara böl",
-      "description": "Eski mesajları kaydırdıkça yükler. Kapatıldığında tüm konuşma tek seferde yüklenir."
+      "description": "Eski mesajları kaydırdıkça yükler. Kapatıldığında tüm sohbet tek seferde yüklenir."
     },
     "configDir": {
       "description": "Claude ayarlarının ana klasörü. CLAUDE_CONFIG_DIR ortam değişkeniyle aynıdır.",
@@ -490,13 +490,13 @@
     },
     "computerUseFullControl": {
       "label": "Bilgisayarın tam kontrolü",
-      "description": "Bilgisayar kullanımı her adımda onay istemeden çalışır; işlemleri senin adına yapar ve geri yükleme bunları geri alamaz.",
+      "description": "Bilgisayar kullanımı her adımda onay istemeden çalışır; işlemleri sizin adınıza yapar ve geri yükleme bunları geri alamaz.",
       "builtInOnly": "Bunu yalnızca yerleşik ajan kullanabilir."
     },
     "commandSandbox": {
       "label": "Komut sandbox'ı (Windows)",
       "description": "Komutlar bir AppContainer içinde çalışır: ağ yok, yalnızca projeye yazabilir.",
-      "off": "Kapalı: komutlar kendi dosya ve ağ erişiminle çalışır; her biri yine onay ister.",
+      "off": "Kapalı: komutlar kendi dosya ve ağ erişiminizle çalışır; her biri yine onay ister.",
       "builtInOnly": "Bunu yalnızca yerleşik ajan kullanabilir."
     },
     "webTools": {
@@ -561,12 +561,12 @@
     },
     "messageNavigator": {
       "label": "Mesaj yuvarlakları",
-      "description": "Sohbetin kenarındaki yuvarlaklar mesajlarına götürür."
+      "description": "Sohbetin kenarındaki yuvarlaklar mesajlarınıza götürür."
     },
     "messageColors": {
       "userMessage": {
         "label": "Mesajlarımın rengi",
-        "description": "Sohbette kendi mesajlarının rengi."
+        "description": "Sohbette kendi mesajlarınızın rengi."
       },
       "navigator": {
         "label": "Yuvarlak rengi",
@@ -610,7 +610,7 @@
     "project": "Proje",
     "delete": "Sil",
     "denyTitle": "Yasaklı komutlar",
-    "denyDescription": "Kart gösterilmeden, tam erişim kipinde de, her projede reddedilir.",
+    "denyDescription": "Kart gösterilmeden, tam erişim modunda da, her projede reddedilir.",
     "denyEmpty": "Henüz yasaklı komut yok.",
     "denyAdd": "Ekle",
     "denyPlaceholder": "Bir komut ve ilk sözcükleri, örn. git push",
@@ -631,7 +631,7 @@
     "notSet": "Belirtilmedi (genel ayarı kullan)",
     "defaultMode": {
       "label": "Varsayılan giriş modu",
-      "description": "Yeni oturum açılırken kullanılacak başlangıç izin modu"
+      "description": "Yeni sohbet açılırken kullanılacak başlangıç izin modu"
     }
   },
   "about": {
@@ -647,7 +647,7 @@
     "cliUpdate": {
       "upToDate": "Güncel",
       "confirmTitle": "Claude Code'u güncelle",
-      "confirmMessage": "Güncelleme Claude Code CLI'ı değiştirir ve çalışan oturumları kesintiye uğratabilir. Devam edilsin mi?",
+      "confirmMessage": "Güncelleme Claude Code CLI'ı değiştirir ve çalışan sohbetleri kesintiye uğratabilir. Devam edilsin mi?",
       "update": "Güncelle",
       "updating": "Güncelleniyor…",
       "channel": {
@@ -694,11 +694,11 @@
     },
     "model": {
       "label": "Varsayılan model",
-      "description": "Yeni oturumlarda kullanılacak varsayılan model",
+      "description": "Yeni sohbetlerde kullanılacak varsayılan model",
       "defaultRecommended": "Varsayılan (önerilen)",
       "syncToDefault": {
         "label": "Model değişikliklerini varsayılana da uygula",
-        "description": "Model değiştirildiğinde CLI varsayılanını da günceller; yeni oturumlar aynı modeli kullanır. CLI'daki /model davranışıyla aynıdır. Kapatıldığında değişiklik yalnızca mevcut oturuma uygulanır."
+        "description": "Model değiştirildiğinde CLI varsayılanını da günceller; yeni sohbetler aynı modeli kullanır. CLI'daki /model davranışıyla aynıdır. Kapatıldığında değişiklik yalnızca mevcut sohbete uygulanır."
       }
     },
     "harness": {
@@ -730,12 +730,12 @@
   },
   "browserBridge": {
     "label": "Tarayıcı köprüsü",
-    "description": "Tarayıcını seç. AI Bridge uzantılar sayfasını açar ve kurulum klasörünün yolunu kopyalar.",
+    "description": "Tarayıcınızı seçin. AI Bridge uzantılar sayfasını açar ve kurulum klasörünün yolunu kopyalar.",
     "chrome": "Chrome’da kur",
     "edge": "Edge’de kur",
     "noBrowser": "Bu bilgisayarda Chrome veya Edge bulunamadı.",
-    "copied": "Klasör yolu kopyalandı. Geliştirici modunu aç, “Paketlenmemiş öğe yükle”yi seç ve yolu yapıştır.",
-    "usePath": "Geliştirici modunu aç, “Paketlenmemiş öğe yükle”yi seç ve bu klasör yolunu kullan."
+    "copied": "Klasör yolu kopyalandı. Geliştirici modunu açın, “Paketlenmemiş öğe yükle”yi seçin ve yolu yapıştırın.",
+    "usePath": "Geliştirici modunu açın, “Paketlenmemiş öğe yükle”yi seçin ve bu klasör yolunu kullanın."
   },
   "aibCommand": {
     "label": "aib komutu",
@@ -916,7 +916,7 @@
       "new-chat": "Yeni sohbet",
       "new-window": "Yeni pencere",
       "search-chats": "Sohbetlerde ara",
-      "toggle-rail": "Oturum şeridini göster veya gizle",
+      "toggle-rail": "Kenar çubuğunu göster veya gizle",
       "open-settings": "Ayarları aç",
       "find-in-chat": "Sohbette bul",
       "toggle-terminal": "Terminal paneli",
@@ -1012,7 +1012,7 @@
     "refine": "Notları yan model yazsın",
     "refineDescription": "Not başına bir kısa istek. Kapalıyken uygulamanın kendi metni kalır.",
     "curate": "Düzeltmelerden ve zorlanmalardan öğren",
-    "curateDescription": "Ajanı düzelttiğin ya da birkaç komut hata verip sonunda biri geçtiği bir turdan sonra, yan modele giden bir istek turun ne öğrettiğini söyler. En çok iki not kaydeder, asla kural değil; dışarıdan içerik okunduysa notlar burada seni bekler.",
+    "curateDescription": "Ajanı düzelttiğiniz ya da birkaç komut hata verip sonunda biri geçtiği bir turdan sonra, yan modele giden bir istek turun ne öğrettiğini söyler. En çok iki not kaydeder, asla kural değil; dışarıdan içerik okunduysa notlar burada sizi bekler.",
     "promptBytes": "Sohbet başındaki hafıza",
     "promptBytesDescription": "Depolamanın sınırı yok. Bu yalnızca her sohbetin başta taşıdığını sınırlar.",
     "kib": "{{size}} KiB",

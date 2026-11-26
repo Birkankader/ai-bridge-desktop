@@ -1,5 +1,5 @@
 {
-  "messageAuthor": "Sen",
+  "messageAuthor": "Siz",
   "tool": {
     "in": "GİRDİ",
     "out": "ÇIKTI",
@@ -46,7 +46,7 @@
     "noContent": "[İçerik yok]",
     "status": { "inserted": "Eklendi", "replaced": "Değiştirildi", "deleted": "Silindi", "success": "Başarılı" }
   },
-  "skill": { "fallback": "Yetenek", "expandLabel": "yetenek" },
+  "skill": { "fallback": "Beceri", "expandLabel": "beceri" },
   "askUserQuestion": { "ask": "SORU", "out": "YANIT" },
   "exitPlanMode": {
     "title": "Claude'un planı",
@@ -103,13 +103,13 @@
     "recurring": "tekrarlanan",
     "oneShot": "tek seferlik",
     "durable": "kalıcı",
-    "sessionOnly": "yalnızca bu oturum",
+    "sessionOnly": "yalnızca bu sohbet",
     "id": "kimlik {{id}}"
   },
   "worktree": {
-    "enterName": "yeni çalışma ağacı {{name}}",
+    "enterName": "yeni worktree {{name}}",
     "enterPath": "mevcut {{path}}",
-    "enterGenerated": "yeni çalışma ağacı (otomatik adlandırıldı)",
+    "enterGenerated": "yeni worktree (otomatik adlandırıldı)",
     "keep": "koru",
     "remove": "kaldır",
     "discardChanges": "değişiklikleri at"
@@ -317,7 +317,7 @@
     },
     "result": {
       "awaitingApproval": "Onay bekliyor",
-      "awaitingAnswer": "Yanıtını bekliyor",
+      "awaitingAnswer": "Yanıtınızı bekliyor",
       "unfinished": "Tamamlanmadı",
       "running": "Çalışıyor",
       "noResult": "Sonuç yok",

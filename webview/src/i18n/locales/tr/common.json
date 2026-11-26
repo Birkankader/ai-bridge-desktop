@@ -100,7 +100,7 @@
       "disable": "Devre dışı bırak",
       "loadingTools": "Araçlar yükleniyor…",
       "loadToolsError": "Araçlar yüklenemedi",
-      "loadToolsNeedsChat": "Bu sunucunun oturumu Claude CLI üzerinden açılır. Araç listesi, bu çalışma alanındaki bir sohbet sunucuya bağlandığında görünür.",
+      "loadToolsNeedsChat": "Bu sunucuda oturum Claude CLI üzerinden açılır. Araç listesi, bu çalışma alanındaki bir sohbet sunucuya bağlandığında görünür.",
       "missingVars": "Eksik ortam değişkenleri: {{vars}}",
       "viewTools": "Araçları görüntüle ({{count}})",
       "readOnly": "salt okunur",
@@ -143,10 +143,10 @@
     }
   },
   "sessionList": {
-    "searchPlaceholder": "Oturumlarda ara…",
-    "loadingSessions": "Oturumlar yükleniyor…",
-    "renameSession": "Oturumu yeniden adlandır",
-    "deleteSession": "Oturumu sil",
+    "searchPlaceholder": "Sohbetlerde ara…",
+    "loadingSessions": "Sohbetler yükleniyor…",
+    "renameSession": "Sohbeti yeniden adlandır",
+    "deleteSession": "Sohbeti sil",
     "groups": {
       "today": "Bugün",
       "yesterday": "Dün",
@@ -163,7 +163,7 @@
       "minutes": "{{n}} dk"
     },
     "deleteConfirm": {
-      "message": "\"{{title}}\" oturumunu silmek istediğinizden emin misiniz?",
+      "message": "\"{{title}}\" sohbetini silmek istediğinizden emin misiniz?",
       "confirm": "Sil"
     }
   },

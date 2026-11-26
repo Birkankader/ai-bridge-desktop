@@ -1,6 +1,6 @@
 {
   "title": "Zamanlanmış görevler",
-  "intro": "Bir görev, uygulama çalışırken seçtiğin zamanlarda istemini kendine ait bir sohbete gönderir. O sohbet senden bir şey beklediğinde (bir onay, bir soru), sen açana kadar orada bekler.",
+  "intro": "Bir görev, uygulama çalışırken seçtiğiniz zamanlarda istemini kendine ait bir sohbete gönderir. O sohbet sizden bir şey beklediğinde (bir onay, bir soru), siz açana kadar orada bekler.",
   "new": "Yeni görev",
   "none": "Henüz zamanlanmış görev yok.",
   "emptyExample": "Örneğin bir görev, her iş günü 09:00'da bir projede dünden beri neyin değiştiğini özetleyebilir.",
@@ -40,7 +40,7 @@
     "cancel": "Vazgeç",
     "save": "Kaydet",
     "editLabel": "{{name}} görevini düzenle",
-    "folderFixed": "Görev, sohbetinin bulunduğu klasörde kalır. Başka bir klasör için yeni görev oluştur."
+    "folderFixed": "Görev, sohbetinin bulunduğu klasörde kalır. Başka bir klasör için yeni görev oluşturun."
   },
   "row": {
     "paused": "Duraklatıldı",
