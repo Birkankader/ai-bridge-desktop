@@ -18,6 +18,7 @@ import { WorkspaceDialogHost } from '../Workspaces/WorkspaceDialogHost';
 import { ShellPalette } from './palette/ShellPalette';
 import { UpdateBanner } from '../AppUpdate/UpdateBanner';
 import { WhatsNewHost } from '../WhatsNew/WhatsNewHost';
+import { BugReportHost } from '../BugReport/BugReportHost';
 import {
   NARROW_QUERY,
   TOGGLE_RAIL_EVENT,
@@ -194,6 +195,7 @@ export function AppShell() {
           <WorkspaceDialogHost />
           <ShellPalette />
           <WhatsNewHost />
+          <BugReportHost />
         </div>
       </SessionActivityContext.Provider>
     </AppShellContext.Provider>

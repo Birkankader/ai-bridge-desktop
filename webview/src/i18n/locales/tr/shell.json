@@ -116,6 +116,7 @@
     "groupChats": "Sohbet",
     "board": "Jira panosunu aç",
     "guide": "Rehberi aç",
+    "reportBug": "Hata bildir",
     "whatsNew": "Bu sürümdeki yenilikler",
     "teams": "Ekipler",
     "agents": "Ajanlar",
@@ -123,5 +124,57 @@
     "skills": "Beceriler",
     "startWithTeam": "{{name}} ekibiyle sohbet başlat",
     "newSkill": "Yeni beceri"
+  },
+  "bugReport": {
+    "button": "Hata bildir",
+    "title": "Hata bildir",
+    "subtitle": "Rapor, kurum içi posta sunucusundan e-postayla gider.",
+    "notConfigured": "Raporların gideceği adres henüz ayarlanmamış. Ayarlar › Hakkında ve tanılama sayfasından girin.",
+    "openSettings": "Ayarları aç",
+    "fields": {
+      "title": "Başlık",
+      "titlePlaceholder": "Kısaca ne bozuk?",
+      "description": "Ne oldu?",
+      "descriptionPlaceholder": "Ne yaptınız, ne bekliyordunuz, ne oldu?",
+      "steps": "Nasıl tekrarlanır? (isteğe bağlı)",
+      "stepsPlaceholder": "1. …\n2. …",
+      "severity": "Önem",
+      "reporter": "E-posta adresiniz",
+      "reporterPlaceholder": "ad.soyad@example.com"
+    },
+    "severity": {
+      "low": "Düşük",
+      "medium": "Orta",
+      "high": "Yüksek"
+    },
+    "required": "Bu alan gerekli.",
+    "badAddress": "Geçerli bir e-posta adresi girin.",
+    "addFiles": "Dosya ekle",
+    "pasteHint": "Ekran görüntüsünü buraya yapıştırabilirsiniz.",
+    "files": "Ekler",
+    "removeFile": "{{name}} dosyasını kaldır",
+    "screenshotName": "ekran-goruntusu",
+    "tooManyFiles": "En fazla {{count}} dosya eklenebilir.",
+    "filesTooLarge": "Dosyalar toplam {{size}} sınırını aşıyor.",
+    "fileUnreadable": "Dosya okunamadı.",
+    "includeLogs": "Uygulama loglarını ekle",
+    "includeLogsHint": "desktop.log ve webview.log dosyalarının son 256 KiB'ı. Sohbet içerikleri ve dosya yolları bulunabilir.",
+    "goesTo": "Alıcı: {{to}}",
+    "cancel": "Vazgeç",
+    "send": "Gönder",
+    "sending": "Gönderiliyor…",
+    "close": "Kapat",
+    "sentTitle": "Rapor gönderildi",
+    "sentBody": "Teşekkürler. Rapor {{to}} adresine gitti.",
+    "failure": {
+      "notConfigured": "Raporların gideceği adres ayarlanmamış.",
+      "invalidSetting": "Hata bildirimi ayarları geçersiz; Ayarlar › Hakkında ve tanılama sayfasından düzeltin.",
+      "invalid": "Formda eksik ya da hatalı bir alan var.",
+      "unreachable": "Posta sunucusuna ulaşılamadı. Kurum ağında ya da VPN'de olduğunuzdan emin olun.",
+      "tls": "Posta sunucusuyla güvenli bağlantı kurulamadı.",
+      "rejected": "Posta sunucusu raporu kabul etmedi.",
+      "tooLarge": "Rapor posta sunucusu için çok büyük; dosyaları azaltın ya da logları çıkarın.",
+      "unknown": "Rapor gönderilemedi."
+    }
   }
 }

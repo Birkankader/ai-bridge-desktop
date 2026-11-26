@@ -253,6 +253,15 @@ export enum MessageType {
 
   /** Read the app/host version info. */
   GET_VERSION = 'GET_VERSION',
+  /**
+   * Mail a bug report from the form behind the rail's bug button: { title, description, steps?,
+   * severity: 'low' | 'medium' | 'high', reporter, includeLogs, language: 'tr' | 'en',
+   * context?: { route?, sessionId?, workingDir? }, attachments?: [{ name, type, data (base64) }] }.
+   * The recipients and the mail server come from the global settings only.
+   * inbound webview→host; ACK `{ status: 'ok', recipients }` or `{ status: 'error', reason, detail }`,
+   * reason one of notConfigured, invalidSetting, invalid, unreachable, tls, rejected, tooLarge.
+   */
+  SEND_BUG_REPORT = 'SEND_BUG_REPORT',
   /** Detect the CLI install method + query npm for available versions (stable/latest). inbound webview→backend */
   GET_CLI_UPDATE_INFO = 'GET_CLI_UPDATE_INFO',
   /** Run the install-method-specific update command for the Claude Code CLI. inbound webview→backend */

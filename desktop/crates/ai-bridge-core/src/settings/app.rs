@@ -502,6 +502,28 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
         "showDiffInIde" | "ultracode" | "respectGitignoreForContext" if !is_bool_or_null(value) => {
             format!("{key} must be a boolean or null")
         }
+        crate::bug_report::TO_SETTING => {
+            let Some(text) = value.as_str() else {
+                return Some("bugReportTo must be a string".to_owned());
+            };
+            return crate::bug_report::parse_recipients(text)
+                .err()
+                .map(|error| format!("bugReportTo: {error}"));
+        }
+        crate::bug_report::HOST_SETTING
+            if !value
+                .as_str()
+                .is_some_and(|host| crate::bug_report::is_host(host.trim())) =>
+        {
+            "bugReportSmtpHost must be a host name".to_owned()
+        }
+        crate::bug_report::PORT_SETTING
+            if !value
+                .as_u64()
+                .is_some_and(|port| (1..=65_535).contains(&port)) =>
+        {
+            "bugReportSmtpPort must be a whole number from 1 to 65535".to_owned()
+        }
         "dockLayout" => return validate_dock_layout(value),
         // Shape only, like `dockLayout`: the shortcut ids and what a key combination may be live in
         // the webview's registry, which ignores an entry it does not understand.

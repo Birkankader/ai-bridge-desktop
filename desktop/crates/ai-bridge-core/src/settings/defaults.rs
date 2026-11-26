@@ -49,12 +49,17 @@ pub fn is_launch_key(key: &str) -> bool {
 /// * `nativeSetupClosed`: the first-run setup was finished or skipped on this computer; a project
 ///   cannot bring it back or hide it.
 /// * `keepAwake`: whether this computer may sleep, which is the app's to decide and not a project's.
-pub const APP_WIDE_KEYS: [&str; 5] = [
+/// * `bugReportTo`, `bugReportSmtpHost`, `bugReportSmtpPort`: where a bug report (with the ends of
+///   the logs) is mailed. A cloned repository must not be able to send it somewhere else.
+pub const APP_WIDE_KEYS: [&str; 8] = [
     "checkForUpdatesOnStart",
     "updateChannel",
     "shortcuts",
     "nativeSetupClosed",
     "keepAwake",
+    "bugReportTo",
+    "bugReportSmtpHost",
+    "bugReportSmtpPort",
 ];
 
 /// Whether `key` can only be set in the global settings: a program to launch ([`LAUNCH_KEYS`]) or
@@ -101,6 +106,9 @@ pub(crate) const KNOWN_SETTINGS: &[(&str, &str, &str)] = &[
     ("shortcuts", "{}", r#"Keyboard shortcuts you rebound in Settings, e.g. { "new-chat": "Mod+Alt+N" }. Mod is Ctrl, or Cmd on a Mac. A shortcut not named here keeps its default. Read from this file only, never from a project."#),
     ("harnessPaths", "{}", r#"Where to run each harness from, e.g. { deepseek: "C:/src/deepseek-harness" }: an executable, an npm install folder, or a deepseek-harness source checkout (run like "pnpm dsh"). Unset = the copy AI Bridge installed, then PATH."#),
     ("keepAwake", r#""whileWorking""#, r#"When AI Bridge keeps this computer from going to sleep on its own: "whileWorking" while any agent's turn runs, "whileOpen" while the app is open (for scheduled messages and a paired phone), "off" never. The display may still turn off. Read from this file only, never from a project."#),
+    ("bugReportTo", r#""""#, "Where the bug report form (the bug button at the foot of the rail) mails a report: one address, or up to five separated by commas. Empty = the form cannot send until you name one. Read from this file only, never from a project."),
+    ("bugReportSmtpHost", r#""mail.example.com""#, "The mail server bug reports go through, without a password: it takes mail for the company's own addresses from inside its network. STARTTLS is used when the server offers it. Read from this file only, never from a project."),
+    ("bugReportSmtpPort", "25", "The port of bugReportSmtpHost (1\u{2013}65535). Read from this file only, never from a project."),
     ("nativeSetupClosed", "false", "true once the first-run setup of the built-in agent was finished or skipped, so it is not offered again. Read from this file only, never from a project."),
     ("computerUse", "true", "Experimental. true lets the agent take screenshots and control the mouse and keyboard through a local MCP server. On by default."),
     ("mcpCodeMode", "false", "true gives a new built-in chat three tools to search and run MCP tools instead of every tool's schema in every request. A chat keeps what it started with. Read from this file only, never from a project. Off by default."),

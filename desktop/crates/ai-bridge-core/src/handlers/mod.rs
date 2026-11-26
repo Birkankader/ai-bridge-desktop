@@ -12,6 +12,7 @@ mod atlassian;
 mod atlassian_reviews;
 mod atlassian_work;
 mod background;
+mod bug_report;
 mod chat;
 mod cli_config;
 mod cli_update;
@@ -633,6 +634,7 @@ pub fn register_all(router: &mut Router) {
         )
         // about
         .register(MessageType::GET_VERSION, version::get_version)
+        .register(MessageType::SEND_BUG_REPORT, bug_report::send_bug_report)
         // updating the CLI, and whether the account can still select Fable
         .register(
             MessageType::GET_CLI_UPDATE_INFO,

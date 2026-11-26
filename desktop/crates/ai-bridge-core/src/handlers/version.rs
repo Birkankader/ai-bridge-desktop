@@ -25,16 +25,10 @@ use crate::router::{Ctx, HandlerResult};
 use crate::sysinfo;
 use serde_json::Value;
 
-pub(super) async fn get_version(ctx: Ctx, request: Envelope) -> HandlerResult {
-    let working_dir = request.payload_non_empty_str("workingDir");
-    let cli = ctx.services.cli.context(working_dir).await;
-
-    let (cli_version, os_info) = tokio::join!(
-        ctx.services.cli.cli_version(&cli),
-        sysinfo::os_info(ctx.services.os_probes.as_ref())
-    );
-    let client_info = ctx
-        .services
+/// The engine of the window that asked, from its user agent, else the engine any window reported,
+/// else the app's own words for it. About and a bug report name the same.
+pub(super) fn client_info(ctx: &Ctx) -> Option<String> {
+    ctx.services
         .connections
         .client(&ctx.connection)
         .and_then(|c| c.user_agent)
@@ -44,7 +38,18 @@ pub(super) async fn get_version(ctx: Ctx, request: Envelope) -> HandlerResult {
         .or_else(|| {
             let fallback = ctx.services.app.client_info.trim();
             (!fallback.is_empty()).then(|| fallback.to_owned())
-        });
+        })
+}
+
+pub(super) async fn get_version(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let working_dir = request.payload_non_empty_str("workingDir");
+    let cli = ctx.services.cli.context(working_dir).await;
+
+    let (cli_version, os_info) = tokio::join!(
+        ctx.services.cli.cli_version(&cli),
+        sysinfo::os_info(ctx.services.os_probes.as_ref())
+    );
+    let client_info = client_info(&ctx);
 
     ctx.ack(
         &request,

@@ -11,6 +11,7 @@ import { useNativeTasks } from '@/contexts/NativeTasksContext';
 import { projectInitials } from '@/pages/ProjectSelectorPage/projectBadge';
 import { useTranslation } from '@/i18n';
 import { RailMenu, type RailMenuEntry } from './RailMenu';
+import { BugReportButton } from '../BugReport/BugReportButton';
 
 /**
  * When the next reservation fires, short: the time of day for today, the date
@@ -163,7 +164,7 @@ export function RailUserMenu({ userName, homeDir, onNavigate }: Props) {
   });
 
   return (
-    <div className="border-t border-border-subtle pt-2">
+    <div className="flex items-center gap-1 border-t border-border-subtle pt-2">
       <button
         ref={buttonRef}
         type="button"
@@ -171,7 +172,7 @@ export function RailUserMenu({ userName, homeDir, onNavigate }: Props) {
         onKeyDown={onButtonKeyDown}
         aria-haspopup="menu"
         aria-expanded={menu !== null}
-        className="flex h-[48px] w-full items-center gap-3 rounded-[10px] px-2 text-start hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+        className="flex h-[48px] min-w-0 flex-1 items-center gap-3 rounded-[10px] px-2 text-start hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
       >
         <span
           aria-hidden="true"
@@ -189,6 +190,8 @@ export function RailUserMenu({ userName, homeDir, onNavigate }: Props) {
         {running > 0 && <span className="sr-only"> {t('rail.tasksRunning', { count: running })}</span>}
         <ChevronUpDownIcon width={16} height={16} aria-hidden="true" className="shrink-0 text-text-secondary" />
       </button>
+      {/* Reporting a bug is one click from every page, not a row folded into the menu. */}
+      <BugReportButton onOpen={onNavigate} />
       {menu && (
         <RailMenu
           x={menu.x}

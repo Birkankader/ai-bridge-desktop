@@ -31,6 +31,9 @@ export const GLOBAL_ONLY_SETTING_KEYS: readonly string[] = [
   SettingKey.SHORTCUTS,
   SettingKey.NATIVE_SETUP_CLOSED,
   SettingKey.KEEP_AWAKE,
+  SettingKey.BUG_REPORT_TO,
+  SettingKey.BUG_REPORT_SMTP_HOST,
+  SettingKey.BUG_REPORT_SMTP_PORT,
 ];
 
 /** Whether [key] can only be set globally (see {@link GLOBAL_ONLY_SETTING_KEYS}). */

@@ -91,6 +91,8 @@ import { RetainedTasksRow } from './Advanced/RetainedTasksRow';
 import { RemoteAccessRow } from './Advanced/RemoteAccessRow';
 import { AibCommandRow } from './Advanced/AibCommandRow';
 import { EnvironmentRow } from './About/EnvironmentRow';
+import { BugReportRecipientsRow } from './About/BugReportRecipientsRow';
+import { BugReportServerRow } from './About/BugReportServerRow';
 import { UpdateVersionRow } from './About/UpdateVersionRow';
 import { CheckForUpdatesOnStartRow } from './About/CheckForUpdatesOnStartRow';
 import { UpdateChannelRow } from './About/UpdateChannelRow';
@@ -505,6 +507,12 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'environment', category: 'about', group: 'groups.diagnostics', kind: 'row', component: EnvironmentRow,
     label: 'about.versionInfo.environment',
     keywords: 'webview web view sürüm version işletim sistemi os platform environment ortam' },
+  { id: 'bug-report-to', category: 'about', group: 'groups.bugReport', kind: 'row', component: BugReportRecipientsRow,
+    label: 'bugReport.to.label', description: 'bugReport.to.description',
+    keywords: 'hata bildir bildirim böcek bug report e-posta eposta mail adres address alıcı recipient bugReportTo' },
+  { id: 'bug-report-server', category: 'about', group: 'groups.bugReport', kind: 'row', component: BugReportServerRow,
+    label: 'bugReport.server.label', description: 'bugReport.server.description',
+    keywords: 'hata bildir bug report posta mail sunucu server smtp port relay bugReportSmtpHost bugReportSmtpPort' },
   { id: 'about-app', category: 'about', kind: 'panel', component: AboutAppSection,
     literalLabel: APP_NAME,
     keywords: 'hakkında about lisans license sahip owner yardım help kurulum install agpl' },
