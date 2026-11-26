@@ -2545,6 +2545,14 @@ impl NativeRuntime {
             run,
             journal,
         );
+        if run.child.is_none() {
+            // Every window hears that the chat moved, as at the end of a Claude Code turn: a chat
+            // the core started itself (a scheduled message) is in no window's list until then.
+            self.sessions.broadcast_to_all(
+                MessageType::SESSIONS_UPDATED,
+                crate::sessions::updated::upsert_payload(&turn.session_id, &turn.working_dir),
+            );
+        }
         if run.child.is_none() && !run.plan_mode() && self.config.simulation().is_none() {
             let (dir, seq) = {
                 let j = lock(journal);
