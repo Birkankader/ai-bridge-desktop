@@ -437,7 +437,7 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
         | "mcpCodeMode" | "commandSandbox"
         | "webTools" | "useCtrlEnterToSend" | "focusInputOnEditorContext"
         | "attachEditorContext" | "syncModelToDefault" | "checkForUpdatesOnStart"
-        | "generateChatTitles" | "nativeSetupClosed"
+        | "generateChatTitles" | "promptSuggestionEnabled" | "nativeSetupClosed"
             if !value.is_boolean() =>
         {
             format!("{key} must be a boolean")
@@ -1174,6 +1174,7 @@ mod tests {
             "mcpCodeMode",
             "commandSandbox",
             "generateChatTitles",
+            "promptSuggestionEnabled",
             "nativeSetupClosed",
             "webTools",
             "useCtrlEnterToSend",

@@ -54,6 +54,9 @@ export enum SettingKey {
   NATIVE_CHILD_CONCURRENCY = 'nativeChildConcurrency',
   // The built-in agent names a new chat with one short provider request. Global only.
   GENERATE_CHAT_TITLES = 'generateChatTitles',
+  // The built-in agent suggests the next message after a turn, with one short provider request
+  // (Claude Code's own key). Global only.
+  PROMPT_SUGGESTION_ENABLED = 'promptSuggestionEnabled',
   // Experimental web page and shader tools MCP server.
   WEB_TOOLS = 'webTools',
   // Models that do not read images; their images are sent as a text description.
@@ -203,6 +206,7 @@ export interface SettingsState {
   [SettingKey.NATIVE_READ_DENY]: string[];
   [SettingKey.NATIVE_CHILD_CONCURRENCY]: number;
   [SettingKey.GENERATE_CHAT_TITLES]: boolean;
+  [SettingKey.PROMPT_SUGGESTION_ENABLED]: boolean;
   [SettingKey.WEB_TOOLS]: boolean;
   [SettingKey.TEXT_ONLY_MODELS]: string[];
   [SettingKey.CHAT_COMPLETIONS_IMAGE_MODELS]: string[];
@@ -255,6 +259,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.NATIVE_READ_DENY]: [],
   [SettingKey.NATIVE_CHILD_CONCURRENCY]: 3,
   [SettingKey.GENERATE_CHAT_TITLES]: true,
+  [SettingKey.PROMPT_SUGGESTION_ENABLED]: true,
   [SettingKey.WEB_TOOLS]: false,
   [SettingKey.TEXT_ONLY_MODELS]: [],
   [SettingKey.CHAT_COMPLETIONS_IMAGE_MODELS]: ['GLM-5.3-Flash', 'GLM-5.3-Flash-Low'],

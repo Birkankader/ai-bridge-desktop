@@ -110,6 +110,7 @@ pub(crate) const KNOWN_SETTINGS: &[(&str, &str, &str)] = &[
     ("fullAccessNetwork", "true", "true gives the network to the sandboxed commands the built-in agent runs without a card in full access (bypass permissions); false keeps them offline. Read from this file only, never from a project. On by default."),
     ("nativeReadDeny", "[]", r#"Files the built-in agent never reads, as .gitignore lines, e.g. [".env", "*.pem", "config/prod/*.json", "~/.ssh"]. A name without / matches anywhere in a workspace folder. Read from this file only, never from a project."#),
     ("generateChatTitles", "true", "true lets the built-in agent name a new chat with one short request to its provider, after the first reply. false keeps the first words of the first message. Read from this file only, never from a project."),
+    ("promptSuggestionEnabled", "true", "true lets the built-in agent suggest the message you may send next, with one short request to its provider after a turn ends: the composer shows it greyed out, Tab or the right arrow puts it in the box, and Enter sends it. Claude Code's own key. Not asked for a delegated task, in plan mode or while a goal works. Read from this file only, never from a project."),
     ("webTools", "false", "Experimental. true gives the agent web page and shader tools (open_page, page_layout, page_click, render_shader...) through a local MCP server. They run in a headless Chrome or Edge on this computer, drawing on the CPU. Off by default."),
     ("textOnlyModels", "[]", r#"Models that do not read images, e.g. ["glm-5.3-flash"]. * matches anything ("glm-*", or "*" for every model). Images sent to these models, and computer-use screenshots, go as a text description (OCR text, layout, colors) instead of the image."#),
     ("chatCompletionsImageModels", r#"["GLM-5.3-Flash","GLM-5.3-Flash-Low"]"#, r#"Models whose gateway (ANTHROPIC_BASE_URL) reads images only on its OpenAI-compatible /v1/chat/completions, e.g. ["GLM-5.3-Flash"]. * matches anything. A request to these models that carries an image goes there, translated both ways by a local proxy; every other request goes to /v1/messages unchanged."#),
@@ -182,6 +183,7 @@ mod tests {
         assert_eq!(defaults["computerUseFullControl"], json!(true));
         assert_eq!(defaults["chatPagination"], json!(true));
         assert_eq!(defaults["generateChatTitles"], json!(true));
+        assert_eq!(defaults["promptSuggestionEnabled"], json!(true));
         // Always on, so no longer settings.
         assert!(!is_known_key("autoResumeOnLimit"));
         assert!(!is_known_key("offerNewChat"));

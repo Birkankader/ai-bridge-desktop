@@ -1136,6 +1136,8 @@ export enum MessageType {
   DELETE_NATIVE_SYSTEM_PROMPT = 'DELETE_NATIVE_SYSTEM_PROMPT',
   /** Outbound host→webview: this chat's journal waits for the disk, or has stopped waiting. Payload: `sessionId`, `holding`, and while holding `records`, `bytes`, `message` and, when the turn or summary ended (Stop) with records still waiting, `stopped: true`; while a turn runs with less than 1 GiB free on the disk that holds the chat, also `lowSpace: true`, `freeBytes` and `journalBytes`. */
   NATIVE_JOURNAL_STATUS = 'NATIVE_JOURNAL_STATUS',
+  /** Outbound host→webview: the message the user may send next, after a built-in chat's turn ended (Claude Code's prompt suggestions, `promptSuggestionEnabled`). Payload: `sessionId`, `runId` (the turn it follows) and `suggestion` (one line). Never journaled; the composer shows it greyed out while its box is empty, Tab or the right arrow puts it in the box, and typing dismisses it. Not sent for a delegated task, in plan mode, while a goal works, or once another turn of the chat started. */
+  PROMPT_SUGGESTION = 'PROMPT_SUGGESTION',
   /** Inbound webview→core: read the optional formatter after an edit from the global settings. */
   GET_NATIVE_FORMATTER = 'GET_NATIVE_FORMATTER',
   /** Inbound webview→core: save the optional formatter after an edit (`enabled`, `extensions`, `command`); global only. */

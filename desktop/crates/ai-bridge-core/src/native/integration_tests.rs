@@ -29,6 +29,8 @@ mod merge_tests;
 mod new_chat_tests;
 #[path = "mcp/pool_tests.rs"]
 mod pool_tests;
+#[path = "prompt_suggestion_tests.rs"]
+mod prompt_suggestion_tests;
 #[path = "provider_oauth_tests.rs"]
 mod provider_oauth_tests;
 #[path = "provider_profiles_tests.rs"]

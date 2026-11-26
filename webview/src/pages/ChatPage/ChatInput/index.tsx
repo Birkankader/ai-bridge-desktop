@@ -11,6 +11,7 @@ import { ActionButtons } from './ActionButtons';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { useChatInputFocus } from '../../../contexts/ChatInputFocusContext';
 import { useInputHistory } from './hooks/useInputHistory';
+import { usePromptSuggestion } from './hooks/usePromptSuggestion';
 import { useSessionContext } from '@/contexts/SessionContext';
 import { useChatStreamContext } from '@/contexts/ChatStreamContext';
 import { useChatInputState } from '@/contexts/ChatInputStateContext';
@@ -635,6 +636,21 @@ export const ChatInput = memo(function ChatInput() {
 
   const isActive = isBusy || isStreaming;
 
+  // The message the core suggested after the last turn, greyed out in the empty box. Taking it
+  // only fills the box: Enter still sends, as on the CLI.
+  const { suggestion, dismiss: dismissSuggestion } = usePromptSuggestion({ sessionId: currentSessionId, busy: isActive, value });
+  const acceptSuggestion = useCallback(() => {
+    if (!suggestion) return;
+    dismissSuggestion();
+    onChange(suggestion);
+    requestAnimationFrame(() => {
+      const target = textareaRef.current;
+      if (!target) return;
+      target.focus();
+      setCaretOffset(target, suggestion.length);
+    });
+  }, [suggestion, dismissSuggestion, onChange, textareaRef]);
+
   // Once a draft has settled, start Claude for this chat so the send does not
   // wait for the CLI to boot. A running turn already has its CLI.
   const hasDraft = value.trim().length > 0;
@@ -815,6 +831,16 @@ export const ChatInput = memo(function ChatInput() {
       return;
     }
 
+    // A suggested next message: Tab or the right arrow puts it in the empty box, as on the CLI.
+    // Without one, Tab moves the focus on as it always did.
+    if (suggestion && (e.key === 'Tab' || e.key === 'ArrowRight')
+      && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey
+      && !mention.isActive && !palette.showSlashCommands && !ime.isComposing()) {
+      e.preventDefault();
+      acceptSuggestion();
+      return;
+    }
+
     // Cmd+Arrow is not handled here. useCaretBoundaryKeys claims it at the
     // window in the capture phase, for every text field in the app at once —
     // including this one, and including the history navigation below, which
@@ -913,7 +939,7 @@ export const ChatInput = memo(function ChatInput() {
         if (target) setCaretOffset(target, historyValue.length);
       });
     }
-  }, [disabled, isEffortSaving, value, attachments.length, submitDraft, navigateUp, navigateDown, onChange, palette, mention, cycleMode, appSettings.useCtrlEnterToSend, appSettings.enterWhileRunning, isActive, ime, handleRichChange, textareaRef, dictation.available, toggleDictation]);
+  }, [disabled, isEffortSaving, value, attachments.length, submitDraft, navigateUp, navigateDown, onChange, palette, mention, cycleMode, appSettings.useCtrlEnterToSend, appSettings.enterWhileRunning, isActive, ime, handleRichChange, textareaRef, dictation.available, toggleDictation, suggestion, acceptSuggestion]);
 
   // Wrap the attachment paste handler so images keep their dedicated path while
   // text goes through the browser's own editing pipeline.
@@ -1091,14 +1117,25 @@ export const ChatInput = memo(function ChatInput() {
             onFocus={() => setIsFocused(true)}
             onBlur={() => setIsFocused(false)}
             onPaste={handleRichPaste}
-            placeholder={acrossProjects
+            placeholder={suggestion ?? (acrossProjects
               ? tw(isActive ? 'composer.queuePlaceholder' : 'composer.placeholder', { agent })
-              : isActive ? t('chatInput.placeholder.queueMessage') : t('suggestedCommands.placeholder', { agent })}
+              : isActive ? t('chatInput.placeholder.queueMessage') : t('suggestedCommands.placeholder', { agent }))}
             disabled={disabled}
             ariaLabel={t('chatInput.ariaLabel', { agent })}
             highlightTokens={pathTokens}
           />
         </div>
+        {suggestion && (
+          <p data-prompt-suggestion className="m-0 px-3 pb-1.5 text-xs text-text-tertiary">
+            {/* The key works from the box; the button is for a pointer or a touch screen. */}
+            <button type="button" className="inline-flex items-center gap-1.5 rounded hover:text-text-secondary focus-visible:outline focus-visible:outline-1"
+              aria-label={t('chatInput.promptSuggestion.use', { text: suggestion })}
+              onMouseDown={e => e.preventDefault()} onClick={acceptSuggestion}>
+              <kbd aria-hidden="true" className="rounded border border-current px-[6px] py-px font-mono text-caption font-normal opacity-80">Tab</kbd>
+              <span aria-hidden="true">{t('chatInput.promptSuggestion.hint')}</span>
+            </button>
+          </p>
+        )}
 
         {/* Attachment preview. Automatic API recovery reports in the transcript, where the reply continues. */}
         <AttachmentPreview

@@ -636,6 +636,10 @@
     "placeholder": {
       "queueMessage": "Kuyruğa bir mesaj ekleyin..."
     },
+    "promptSuggestion": {
+      "hint": "ile öneriyi kullanın",
+      "use": "Öneriyi kullanın: {{text}}"
+    },
     "ariaLabel": "{{agent}}'a mesaj yaz",
     "autoModeFallback": "Otomatik mod burada kullanılamıyor; varsayılan izin modu kullanılıyor."
   },

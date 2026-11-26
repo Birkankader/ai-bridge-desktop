@@ -49,6 +49,7 @@ import { FullAccessNetworkRow } from './Permissions/FullAccessNetworkRow';
 import { ReadDenyRow } from './Permissions/ReadDenyRow';
 import { ComputerUseFullControlRow } from './Chat/ComputerUseFullControlRow';
 import { GenerateChatTitlesRow } from './Chat/GenerateChatTitlesRow';
+import { PromptSuggestionsRow } from './Chat/PromptSuggestionsRow';
 import { WebToolsRow } from './Chat/WebToolsRow';
 import { ChatPaginationRow } from './Chat/ChatPaginationRow';
 import { DefaultModeRow } from './Permissions/DefaultModeRow';
@@ -329,6 +330,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'generate-chat-titles', category: 'chat', kind: 'row', component: GenerateChatTitlesRow,
     group: 'groups.chat', label: 'general.generateChatTitles.label', description: 'general.generateChatTitles.description',
     keywords: 'başlık sohbet adı title name chat otomatik automatic generateChatTitles' },
+  { id: 'prompt-suggestions', category: 'chat', kind: 'row', component: PromptSuggestionsRow,
+    group: 'groups.chat', label: 'general.promptSuggestions.label', description: 'general.promptSuggestions.description',
+    keywords: 'öneri önerilen mesaj sonraki istem prompt suggestion next message tab promptSuggestionEnabled' },
   { id: 'notification-sound', category: 'chat', kind: 'row', component: NotificationSoundRow,
     group: 'groups.notifications', label: 'browser.notifications.sound.label', description: 'browser.notifications.sound.description',
     keywords: 'ses bildirim sound notification alarm' },

@@ -36,6 +36,7 @@ pub mod plugins;
 mod policy;
 pub mod processes;
 pub mod prompt;
+mod prompt_suggestion;
 pub mod provider;
 pub mod provider_oauth;
 mod question;
@@ -3741,6 +3742,8 @@ impl NativeRuntime {
                     });
                     self.curate_turn(journal, &run.id, turn, &memory_scope, profile, curating);
                 }
+                // What the user may send next, greyed out in the composer until they take it.
+                self.request_prompt_suggestion(run, journal, turn, profile, &message);
                 return Ok(());
             };
             // The calls run one after another, in the order the model sent them. Only a run of

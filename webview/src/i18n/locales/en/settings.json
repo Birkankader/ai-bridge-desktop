@@ -485,6 +485,11 @@
       "description": "Names a new built-in chat with one short request to its provider, after the first reply.",
       "globalOnly": "Saved for all projects; change it under All projects."
     },
+    "promptSuggestions": {
+      "label": "Prompt suggestions",
+      "description": "Suggests your next message after a built-in chat's reply; Tab puts it in the box.",
+      "globalOnly": "Saved for all projects; change it under All projects."
+    },
     "keepAwake": {
       "label": "Keep the computer awake",
       "description": "Stops the computer from going to sleep on its own; the display may still turn off.",

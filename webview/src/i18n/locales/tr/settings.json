@@ -485,6 +485,11 @@
       "description": "Yeni bir yerleşik sohbeti, ilk yanıttan sonra sağlayıcısına gönderilen kısa bir istekle adlandırır.",
       "globalOnly": "Tüm projeler için kaydedilir; Tüm projeler sekmesinden değiştirin."
     },
+    "promptSuggestions": {
+      "label": "İstem önerileri",
+      "description": "Yerleşik sohbetin yanıtından sonra göndereceğiniz mesajı önerir; Tab onu kutuya koyar.",
+      "globalOnly": "Tüm projeler için kaydedilir; Tüm projeler sekmesinden değiştirin."
+    },
     "keepAwake": {
       "label": "Bilgisayarı uyanık tut",
       "description": "Bilgisayarın kendiliğinden uykuya geçmesini engeller; ekran yine kapanabilir.",

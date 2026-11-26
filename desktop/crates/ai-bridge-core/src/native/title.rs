@@ -23,12 +23,19 @@ const INSTRUCTIONS: &str = "You name chats. Reply with a short title for the cha
 /// Whether the settings file allows the request. A missing file or key means the default; a file
 /// that cannot be parsed means no, since this costs a request nobody asked for by name.
 fn allowed(source: Option<&str>, default: bool) -> bool {
+    side_request_allowed(source, SETTING, default)
+}
+
+/// The same answer for any switch of a side request nobody asks for by name (a title, a suggested
+/// next message): `key` of the global settings file, the default when it is absent, no when the file
+/// cannot be parsed.
+pub(super) fn side_request_allowed(source: Option<&str>, key: &str, default: bool) -> bool {
     let Some(source) = source else {
         return default;
     };
     match parse_settings_source(source) {
         Ok(settings) => settings
-            .get(SETTING)
+            .get(key)
             .and_then(Value::as_bool)
             .unwrap_or(default),
         Err(_) => false,
@@ -75,7 +82,8 @@ fn clean(answer: &str) -> Option<String> {
 
 /// The profile's side model when it has one, asked to think as little as it can. A profile that does
 /// not set the field does not gain it: the gateway may refuse a parameter its model does not take.
-fn title_profile(profile: &config::Profile) -> config::Profile {
+/// A suggested next message is asked the same way.
+pub(super) fn title_profile(profile: &config::Profile) -> config::Profile {
     let mut profile = profile.for_side_request();
     if profile.public["reasoningEffort"].is_string() {
         profile.public["reasoningEffort"] = json!("low");
