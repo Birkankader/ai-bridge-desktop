@@ -16,7 +16,7 @@ import { Route } from '@/router';
 import { useCliConfig } from '@/contexts/CliConfigContext';
 import { useEngineCapabilities } from '@/hooks/useEngineCapabilities';
 import { agentName, useChatHarness } from '@/hooks/useChatHarness';
-import { NativeSetupWizard, offersNativeSetup } from './NativeSetupWizard';
+import { NativeSetupWizard, offersNativeSetup } from '@/components/NativeSetup/NativeSetupWizard';
 import { WelcomeSpan } from './WelcomeSpan';
 import { Button } from '@/components/Button';
 

@@ -803,6 +803,14 @@ export enum MessageType {
    */
   UNDO_NATIVE_MEMORY_ENTRY = 'UNDO_NATIVE_MEMORY_ENTRY',
   /**
+   * Inbound webview→core: the user says in a chat whether a project's entry that memory delivered
+   * helped, `{folder, key, hash, helpful}`. `helpful: false` writes `notHelpfulAt` into the entry's
+   * frontmatter: a note is then not listed at the start of a chat and is delivered only when the user's
+   * message names it; `helpful: true` takes the mark away. Refused with a reason when the entry's `hash`
+   * is no longer the one the chat showed. Answers the same view as GET_NATIVE_MEMORY.
+   */
+  UPDATE_NATIVE_MEMORY_ENTRY_HELPFUL = 'UPDATE_NATIVE_MEMORY_ENTRY_HELPFUL',
+  /**
    * Inbound webview→core: delete a project's archived entries for good, `{folder}`. The one place
    * memory files are deleted. Answers the view.
    */

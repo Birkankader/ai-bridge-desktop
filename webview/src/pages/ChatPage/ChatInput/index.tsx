@@ -32,6 +32,7 @@ import { ModelSwitchOverlay, SWITCH_MODEL_EVENT } from '@/pages/ChatPage/ModelSw
 import { NativeModelPicker } from './NativeModelPicker';
 import { TeamHint, TeamPicker } from './TeamPicker';
 import { ChatAgentNotice } from './ChatAgentNotice';
+import { ChatAgentMissingNotice } from './ChatAgentMissingNotice';
 import { FileSuggestionTrustNotice } from './FileSuggestionTrustNotice';
 import { ModelTag } from './ModelTag';
 import { PromptMenu } from './PromptMenu';
@@ -971,6 +972,7 @@ export const ChatInput = memo(function ChatInput() {
           onClose={dismissAutoFallback}
         />
       )}
+      <ChatAgentMissingNotice />
       <ChatAgentNotice />
       <FileSuggestionTrustNotice />
       {/* A workspace window on a harness: the linked projects are not shared with the agent. */}

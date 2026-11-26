@@ -31,6 +31,18 @@
     "showBackgroundTasks": "Workflow: Show background tasks",
     "scheduleSend": "Schedule a message..."
   },
+  "clearConfirm": {
+    "title": "Stop and start a new chat?",
+    "lead": "This chat is still working.",
+    "reply": "The reply in progress is stopped.",
+    "children_one": "{{count}} child task is cancelled.",
+    "children_other": "{{count}} child tasks are cancelled.",
+    "queued_one": "{{count}} queued message is not sent.",
+    "queued_other": "{{count}} queued messages are not sent.",
+    "goal": "Its goal is paused.",
+    "kept": "The chat stays in the sidebar.",
+    "confirm": "Stop and start new"
+  },
   "scheduleSend": {
     "title": "Schedule a message",
     "editTitle": "Edit scheduled message",

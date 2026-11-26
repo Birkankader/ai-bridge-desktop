@@ -1,5 +1,5 @@
 import type { NativeTeamRecord } from './native-teams';
-import type { NativeMemoryRecalledEntry, NativeMemorySavedEntry } from './native-memory';
+import type { NativeMemoryOutcomeEntry, NativeMemoryRecalledEntry, NativeMemorySavedEntry } from './native-memory';
 import { isAcpHarness } from './harness';
 
 /** AI Bridge owns this protocol. Provider frames remain separate, unmodified data. */
@@ -43,7 +43,7 @@ export type EngineEvent =
   | { type: 'provider_sign_in_finished'; profileId: string }
   /** The app's own request to go on after a reply was cut off by the output limit or stopped by the provider's content filter. */
   /** The app asked the model to go on: after a cut-off or filtered reply, or for the missing sections of a child's report. */
-  | { type: 'auto_continue'; messageId: string; content: string; reason: 'output' | 'filter' | 'report' | 'cut' | 'tool_text' | 'open_plan'; attempt: number; maxAttempts?: number }
+  | { type: 'auto_continue'; messageId: string; content: string; reason: 'output' | 'filter' | 'report' | 'cut' | 'tool_text' | 'open_plan' | 'verify'; attempt: number; maxAttempts?: number }
   // A message the user wrote to a running child, read at its next step.
   | { type: 'steer_message'; messageId: string; content: string }
   /** The prompt this chat set when its context last started over. It stays in front of the history until the next summary. */
@@ -107,6 +107,8 @@ export type EngineEvent =
   | { type: 'memory_saved'; source: 'chat' | 'harness' | 'curate'; entries: NativeMemorySavedEntry[] }
   /** Entries of memory the app delivered to the model because they match what is happening. */
   | { type: 'memory_recall'; reasons: string[]; entries: NativeMemoryRecalledEntry[] }
+  /** How the command recalled notes were given for went when it ran again; counted in `uses.json`, never shown in the chat. */
+  | { type: 'memory_outcome'; entries: NativeMemoryOutcomeEntry[] }
   /** The same call, or cycle of calls, came back `times` times in a row with the same results; the app noted it to the model. */
   | { type: 'repeated_calls'; names: string[]; times: number; toolCallIds: string[]; notice: number }
   /** This chat was made from an exported file; the records before this one came from there. */

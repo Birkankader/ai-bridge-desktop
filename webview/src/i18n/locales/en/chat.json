@@ -188,7 +188,11 @@
       "curate": "The app saved what this turn taught to this project's memory:",
       "undo": "Undo",
       "undone": "Undone",
-      "recalled": "Reminded from memory ({{count}}): {{keys}}"
+      "recalled": "Reminded from memory ({{count}}): {{keys}}",
+      "details": "Details",
+      "notHelpful": "Not helpful",
+      "markedNotHelpful": "Marked not helpful",
+      "notHelpfulHint": "A note marked not helpful is given again only when a message names it. Settings › Memory can take the mark back."
     },
     "secret": {
       "title": "The agent asks for {{name}}",
@@ -608,6 +612,11 @@
     "agentNotice": {
       "message": "This chat runs on {{agent}} and stays on it. New chats use {{next}}.",
       "newChat": "New chat with {{next}}"
+    },
+    "agentMissing": {
+      "message": "This chat runs on {{agent}}, which was not found on this computer.",
+      "setup": "Set up the agent",
+      "newChat": "New chat"
     },
     "fileSuggestionTrust": {
       "message": "The project {{project}} names its own command for the @ file list. It would run as you, outside the sandbox, each time you type after @, so until you trust it the list comes from your own setting or the built-in index.",
@@ -1035,7 +1044,7 @@
   },
   "setupWizard": {
     "title": "Connect the built-in agent",
-    "step": "Step {{step}} of 3",
+    "step": "Step {{step}} of {{total}}",
     "endpointLabel": "Endpoint URL",
     "endpointHint": "Your gateway's full chat URL, ending in /chat/completions (or /messages for the Anthropic API).",
     "presets": "Known providers",
@@ -1051,7 +1060,10 @@
     "skip": "Skip for now",
     "back": "Back",
     "next": "Next",
-    "done": "Done"
+    "done": "Done",
+    "endpointKept": "Gateway: {{host}}",
+    "changeEndpoint": "Change",
+    "loading": "Reading the connection…"
   },
   "mcpPrompts": {
     "button": "MCP prompts",
@@ -1583,7 +1595,8 @@
         "output": "the reply was cut off",
         "report": "a helper's report was missing",
         "tool_text": "a tool call was written as text",
-        "open_plan": "the plan still had open steps"
+        "open_plan": "the plan still had open steps",
+        "verify": "files changed and nothing checked them"
       },
       "delegation_results": {
         "merge": "merged",

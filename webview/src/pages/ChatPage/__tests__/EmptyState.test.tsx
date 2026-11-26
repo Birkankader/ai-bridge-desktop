@@ -21,8 +21,8 @@ vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => ({ 
 vi.mock('@/router', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/router')>()), Route: { SETTINGS_MODEL: 'settings/model' } }));
 const openSettingsAt = vi.hoisted(() => vi.fn());
 vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt }));
-vi.mock('../NativeSetupWizard', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../NativeSetupWizard')>()),
+vi.mock('@/components/NativeSetup/NativeSetupWizard', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/NativeSetup/NativeSetupWizard')>()),
   NativeSetupWizard: ({ onClose }: { onClose: () => void }) => <button type="button" onClick={onClose}>Setup wizard</button>,
 }));
 const openGuide = vi.hoisted(() => vi.fn());

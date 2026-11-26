@@ -6,6 +6,7 @@ import { NativeHookNotice } from './NativeHookNotice';
 import { NativeGoalNotice } from './NativeGoalNotice';
 import { ProjectRulesNotice } from './ProjectRulesNotice';
 import { MemorySavedNotice } from './MemorySavedNotice';
+import { MemoryRecallNotice } from './MemoryRecallNotice';
 
 interface SystemMessageRendererProps {
   message: LoadedMessageDto;
@@ -27,6 +28,9 @@ export const SystemMessageRenderer: React.FC<SystemMessageRendererProps> = ({ me
   }
   if (message.runtimeId === 'native' && message.nativeMemorySaved) {
     return <MemorySavedNotice event={message.nativeMemorySaved} />;
+  }
+  if (message.runtimeId === 'native' && message.nativeMemoryRecall) {
+    return <MemoryRecallNotice event={message.nativeMemoryRecall} />;
   }
   if (message.runtimeId === 'native' && message.nativeCompaction) {
     const event = message.nativeCompaction;

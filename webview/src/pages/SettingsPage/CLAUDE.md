@@ -34,6 +34,12 @@ hooks, MCP servers) and **App** (Keyboard shortcuts, Appearance, Editor & diff, 
 About & diagnostics). There is no catch-all page, and a page that grows into a wall of boxes is split by subject
 (as Behaviour & permissions was) rather than folded behind sections.
 
+- A row only an expert changes (request headers, a working budget, the colour of one element) is marked
+  `advanced: true` with `group: 'groups.advanced'`: it stays on its page, folded with the page's (or the agent's)
+  other such rows in one **Advanced** box under every other box ([SettingFold](./common/SettingFold.tsx)), and search
+  still finds it and opens the box. An expert row is folded, never removed. Only rows are folded, never a panel and
+  nothing on Permissions, and a page or an agent folds two rows or none. What a new install must set stays in sight.
+
 - Pick the page a user would open first when looking for the setting. Ask "what does this change?":
   what one agent connects to or runs from → Agents & models, with `agent` on its entry (the models a profile uses
   beside its main one go in Helper models, not in the connection box); what the built-in agent's own tools reach or

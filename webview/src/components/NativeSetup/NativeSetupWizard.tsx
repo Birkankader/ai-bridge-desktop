@@ -33,18 +33,55 @@ const protocolOf = (endpoint: string) =>
 
 const reason = (failure: unknown) => (failure instanceof Error ? failure.message : String(failure));
 
+/** The host of an address, for a line that names where the key goes; the address itself when it is not one. */
+const hostOf = (endpoint: string) => {
+  try {
+    return new URL(endpoint).host || endpoint;
+  } catch {
+    return endpoint;
+  }
+};
+
+const CARD = 'w-full max-w-md rounded-lg border border-border-default bg-surface-raised p-4 text-start';
+
 /**
- * The short guided setup on the welcome screen: endpoint, key, then a model from the gateway's own
- * list. Endpoint and key are saved together, so there is never a half-made profile, and the key
- * goes the way it goes in Settings: sent once, cleared at once, never rendered back.
+ * The short guided setup: endpoint, key, then a model from the gateway's own list. Inline on the
+ * welcome screen of a built-in chat, and in a dialog from the first screen and the Guide. Endpoint
+ * and key are saved together, so there is never a half-made profile, and the key goes the way it
+ * goes in Settings: sent once, cleared at once, never rendered back.
+ *
+ * It waits for the provider's answer before it draws a step: the step it starts on depends on it.
  */
-export function NativeSetupWizard({ onClose }: { onClose: () => void }) {
+export function NativeSetupWizard({ onClose, className = 'mt-4' }: { onClose: () => void; className?: string }) {
   const { t } = useTranslation('chat');
-  const { data, update, models, test } = useNativeProvider();
-  const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [endpoint, setEndpoint] = useState(data?.endpoint ?? '');
+  const { data } = useNativeProvider();
+  if (!data) {
+    return (
+      <div aria-label={t('setupWizard.title')} role="group" className={`${className} ${CARD}`}>
+        <h2 className="m-0 text-sm font-semibold text-text-primary">{t('setupWizard.title')}</h2>
+        <p role="status" className="m-0 mt-3 text-xs text-text-secondary">{t('setupWizard.loading')}</p>
+        <div className="mt-4">
+          <Button variant="quiet" onClick={onClose}>{t('setupWizard.skip')}</Button>
+        </div>
+      </div>
+    );
+  }
+  return <WizardSteps provider={data} onClose={onClose} className={className} />;
+}
+
+function WizardSteps({ provider, onClose, className }: { provider: NativeProviderFile; onClose: () => void; className: string }) {
+  const { t } = useTranslation('chat');
+  const { data: fresh, update, models, test } = useNativeProvider();
+  const data = fresh ?? provider;
+  // The address a new profile starts on was typed by nobody but is the company's gateway: the setup
+  // keeps it and starts at the key, with a way back to change it.
+  const [prefilled] = useState(() => Boolean(provider.defaultEndpoint) && provider.endpoint === provider.defaultEndpoint);
+  const [endpointEdited, setEndpointEdited] = useState(false);
+  const skipsEndpoint = prefilled && !endpointEdited;
+  const [step, setStep] = useState<1 | 2 | 3>(prefilled ? 2 : 1);
+  const [endpoint, setEndpoint] = useState(provider.endpoint ?? '');
   const [apiKey, setApiKey] = useState('');
-  const [model, setModel] = useState(data?.model ?? '');
+  const [model, setModel] = useState(provider.model ?? '');
   const [listed, setListed] = useState<string[]>([]);
   const [listing, setListing] = useState(false);
   const [listError, setListError] = useState('');
@@ -58,7 +95,7 @@ export function NativeSetupWizard({ onClose }: { onClose: () => void }) {
   const fieldId = useId();
   const hintId = `${fieldId}-hint`;
 
-  const profileId = data?.id;
+  const profileId = data.id;
 
   const listModels = async () => {
     if (!profileId) return;
@@ -106,7 +143,7 @@ export function NativeSetupWizard({ onClose }: { onClose: () => void }) {
   /** The model as typed is what a test asks about and what Done keeps. */
   const saveModel = async () => {
     const chosen = model.trim();
-    if (chosen !== data?.model) await update({ profileId, model: chosen });
+    if (chosen !== data.model) await update({ profileId, model: chosen });
   };
 
   const finish = async () => {
@@ -148,7 +185,7 @@ export function NativeSetupWizard({ onClose }: { onClose: () => void }) {
   const canAdvance = step === 1
     ? endpoint.trim().length > 0
     : step === 2
-      ? apiKey.trim().length > 0 || data?.hasApiKey === true
+      ? apiKey.trim().length > 0 || data.hasApiKey === true
       : model.trim().length > 0;
 
   const submit = (event: FormEvent) => {
@@ -160,12 +197,20 @@ export function NativeSetupWizard({ onClose }: { onClose: () => void }) {
     else void finish();
   };
 
+  // On the path that keeps the address, the key is step 1 of 2; Change puts the address back as step 1 of 3.
+  const total = skipsEndpoint ? 2 : 3;
+  const shownStep = skipsEndpoint ? step - 1 : step;
+  const changeEndpoint = () => {
+    setError('');
+    setEndpointEdited(true);
+    setStep(1);
+  };
+
   return (
-    <form onSubmit={submit} aria-label={t('setupWizard.title')}
-      className="mt-4 w-full max-w-md rounded-lg border border-border-default bg-surface-raised p-4 text-start">
+    <form onSubmit={submit} aria-label={t('setupWizard.title')} className={`${className} ${CARD}`}>
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="m-0 text-sm font-semibold text-text-primary">{t('setupWizard.title')}</h2>
-        <span className="shrink-0 text-xs text-text-tertiary">{t('setupWizard.step', { step })}</span>
+        <span className="shrink-0 text-xs text-text-tertiary">{t('setupWizard.step', { step: shownStep, total })}</span>
       </div>
 
       {step === 1 && (
@@ -187,10 +232,18 @@ export function NativeSetupWizard({ onClose }: { onClose: () => void }) {
 
       {step === 2 && (
         <div className="mt-3">
+          {skipsEndpoint && (
+            <div className="mb-3 flex min-w-0 items-center justify-between gap-2">
+              <p className="m-0 min-w-0 truncate text-xs text-text-secondary" title={endpoint}>
+                {t('setupWizard.endpointKept', { host: hostOf(endpoint) })}
+              </p>
+              <Button variant="quiet" size="sm" onClick={changeEndpoint}>{t('setupWizard.changeEndpoint')}</Button>
+            </div>
+          )}
           <label htmlFor={fieldId} className="block text-sm text-text-primary">{t('setupWizard.keyLabel')}</label>
           <input id={fieldId} type="password" autoFocus autoComplete="new-password" value={apiKey}
             aria-describedby={hintId} className={FIELD}
-            placeholder={data?.hasApiKey ? t('setupWizard.keyStored') : undefined}
+            placeholder={data.hasApiKey ? t('setupWizard.keyStored') : undefined}
             onChange={(event) => setApiKey(event.target.value)} />
           <p id={hintId} className="m-0 mt-1 text-xs text-text-secondary">{t('setupWizard.keyHint')}</p>
         </div>
@@ -239,12 +292,10 @@ export function NativeSetupWizard({ onClose }: { onClose: () => void }) {
 
       <div className="mt-4 flex items-center justify-between gap-2">
         {/* Never disabled: a request that hangs must not hold the chat behind this card. */}
-        <button type="button" onClick={onClose}
-          className={`rounded px-1 py-1 text-sm text-text-secondary hover:text-text-primary ${FOCUS}`}>
-          {t('setupWizard.skip')}
-        </button>
+        <Button variant="quiet" onClick={onClose}>{t('setupWizard.skip')}</Button>
         <div className="flex gap-2">
-          {step > 1 && (
+          {/* The key is the first step while the address is kept: there is nothing behind it. */}
+          {step > 1 && !(step === 2 && skipsEndpoint) && (
             <Button variant="line" disabled={saving}
               onClick={() => { setError(''); setStep(step === 3 ? 2 : 1); }}>
               {t('setupWizard.back')}

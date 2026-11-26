@@ -67,6 +67,15 @@ repeats and at what time, and whether it may change things; **Save** applies it.
 While Jira or Bitbucket is connected (Settings › Integrations), every built-in chat, scheduled or
 not, has these tools. They use your own connection and token; the token never reaches the model.
 
+Since 2026-11-26 the model's tool list carries two tools in their place, `atlassian_tools` and
+`atlassian_run`, so the thirty-odd Jira and Bitbucket tools no longer take room in every request.
+`atlassian_tools` names them all and, searched with words ("log work", "comments on a pull
+request"), shows a tool's parameters; `atlassian_run` calls one. Nothing else changes: a call
+through `atlassian_run` is the tool it names, with the same card, the same "allow for this chat"
+and the same name in the chat and in the turn inspector, and a model that calls a tool by its own
+name, as older chats did, still gets it. A call with a wrong or missing argument is answered with
+the tool's parameters, so the model can put it right in one more step.
+
 | Tool | What it does |
 |------|------|
 | `jira_search` | Search with JQL, as you. |

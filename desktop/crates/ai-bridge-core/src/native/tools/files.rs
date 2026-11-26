@@ -560,10 +560,13 @@ fn check_base(roots: &[PathBuf], file: &PreparedFile) -> Result<(), String> {
     Ok(())
 }
 
+/// Writes one prepared file. `snippet_budget` bounds the bytes of changed lines an edit's result
+/// carries (`edit_snippet`): a whole one for `edit_file`, a share of one for a file of a patch.
 pub(super) async fn execute(
     context: &ToolContext,
     roots: &[PathBuf],
     file: PreparedFile,
+    snippet_budget: usize,
 ) -> Result<Value, String> {
     let lock = lock(&file.path);
     let _guard = lock.lock().await;
@@ -629,6 +632,21 @@ pub(super) async fn execute(
             value["writtenBytes"] = json!(bytes.len());
             value["sha256"] = json!(hash(&bytes));
             formatted = Some(bytes);
+        }
+    }
+    // An edit's result shows the lines around each change in the file as written (after the
+    // formatter, when it changed something). A whole-file write shows none: the model sent it.
+    if file.is_edit() {
+        let decoded = formatted.as_deref().map(decode);
+        let after_text = match &decoded {
+            None => Some(file.after_text.as_str()),
+            Some(Ok((text, _))) => Some(text.as_str()),
+            Some(Err(_)) => None,
+        };
+        if let Some(snippet) = after_text.and_then(|after| {
+            super::edit_snippet::snippet(&file.before_text, after, snippet_budget)
+        }) {
+            value["snippet"] = snippet;
         }
     }
     // The file is written: other edits of it need not wait for the parse.

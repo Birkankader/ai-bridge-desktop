@@ -14,6 +14,8 @@ const MAX_EDITS: usize = 64;
 /// The before and after text one card may carry. The card shows every diff, so a larger patch is
 /// refused instead of being approved unseen.
 const MAX_CARD_TEXT: usize = 4 * 1024 * 1024;
+/// The bytes of changed lines a whole patch's result shows, shared by its edited files.
+const PATCH_SNIPPETS: usize = 6 * 1024;
 
 pub(super) struct PreparedPatch {
     files: Vec<files::PreparedFile>,
@@ -200,10 +202,14 @@ async fn write_all(
 ) -> Result<Value, String> {
     let mut written: Vec<PathBuf> = Vec::new();
     let mut results = Vec::new();
+    // The files' changed lines share what one edit may show and a little more, at least 512
+    // bytes each, so a long patch's result stays readable.
+    let edits = files.iter().filter(|file| file.is_edit()).count().max(1);
+    let snippet_budget = (PATCH_SNIPPETS / edits).clamp(512, super::edit_snippet::MAX_BYTES);
     let mut remaining = files.into_iter();
     while let Some(file) = remaining.next() {
         let path = file.path().to_path_buf();
-        match files::execute(context, roots, file).await {
+        match files::execute(context, roots, file, snippet_budget).await {
             Ok(result) => {
                 if let (Some(mutation), Some(emit)) = (
                     result["checkpointMutationId"].as_str(),

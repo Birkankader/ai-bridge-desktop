@@ -257,6 +257,30 @@ describe('project memory', () => {
     expect(group(J).querySelectorAll('[data-memory-project-entry]')).toHaveLength(2);
   });
 
+  it('says how a note did on reruns, marks one not helpful and takes a mark back with its hash', async () => {
+    const [rule, note] = project().entries;
+    const marked = project({
+      entries: [
+        rule,
+        { ...note, hash: 'feed', notHelpfulAt: '2026-11-20T10:00:00.000Z', health: ['unhelpful'],
+          uses: { count: 3, lastAt: '2026-11-12T09:00:00.000Z', passed: 1, failed: 3 } },
+      ],
+    });
+    bridge.send.mockImplementation(async (type: string) => (type === MessageType.GET_NATIVE_MEMORY ? view({ projects: [marked] }) : view()));
+    render(<MemoryPanel />);
+    await open(J);
+    const row = group(J).querySelector('[data-memory-project-entry="note-cargo-test-1a2b3c4d"]') as HTMLElement;
+    expect(within(row).getByText('Passed on rerun: 1 of 4')).toBeInTheDocument();
+    expect(within(row).getByText('Not helpful')).toHaveAttribute('title', expect.stringContaining('three times'));
+    // A rule nobody marked has neither.
+    const ruleRow = group(J).querySelector('[data-memory-project-entry="tests"]') as HTMLElement;
+    expect(ruleRow.querySelector('[data-memory-reruns]')).toBeNull();
+    expect(within(ruleRow).queryByRole('button', { name: /Helpful again/ })).toBeNull();
+    fireEvent.click(within(row).getByRole('button', { name: 'Helpful again: note-cargo-test-1a2b3c4d' }));
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_MEMORY_ENTRY_HELPFUL,
+      { folder: J, key: 'note-cargo-test-1a2b3c4d', hash: 'feed', helpful: true }));
+  });
+
   it('offers no filter when nothing needs a look', async () => {
     render(<MemoryPanel />);
     await open(J);

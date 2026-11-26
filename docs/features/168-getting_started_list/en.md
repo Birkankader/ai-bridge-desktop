@@ -25,7 +25,7 @@ With the steps opened, the welcome screen scrolls when the window is too short f
 
 | Step | It is done when | The button |
 |---|---|---|
-| Connect a model | the built-in agent has an endpoint, a key and a model | opens Settings › Agents & models |
+| Connect a model | the built-in agent has an endpoint, a key and a model | opens the setup on the welcome screen, starting at the key while the company gateway is still the address ([First-run setup](../111-first_run_setup/en.md)) |
 | Open a project folder | a window has been in a project folder | opens the folder picker, then a chat in that folder |
 | Send your first message | a folder you are in has a chat | puts an example into the message box, unsent |
 | Ask for a plan before anything changes | you have picked Plan mode once | switches this chat to Plan mode |

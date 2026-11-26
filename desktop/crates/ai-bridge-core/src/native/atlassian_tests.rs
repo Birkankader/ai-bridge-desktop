@@ -77,7 +77,12 @@ async fn a_jira_change_waits_for_its_card_a_chat_grant_skips_the_next_and_a_dele
     let create = json!({"projectKey":"PRJ","issueType":"Task","summary":"One"});
     let gateway = Gateway::new(vec![
         Reply::tools(vec![("create-1", "jira_create_issue", create.clone())]),
-        Reply::tools(vec![("create-2", "jira_create_issue", create.clone())]),
+        // The same tool through atlassian_run is the same tool: the chat's grant covers it.
+        Reply::tools(vec![(
+            "create-2",
+            "atlassian_run",
+            json!({"tool":"jira_create_issue","arguments":create.clone()}),
+        )]),
         Reply::tools(vec![(
             "delete-1",
             "jira_delete_issue",
@@ -137,6 +142,7 @@ async fn a_jira_change_waits_for_its_card_a_chat_grant_skips_the_next_and_a_dele
         .find(|r| r["event"]["type"] == "permission_granted")
         .unwrap();
     assert_eq!(granted["event"]["toolCallId"], "create-2");
+    assert_eq!(granted["event"]["name"], "jira_create_issue");
     assert_eq!(granted["event"]["scope"], "session");
     let result = |call: &str| {
         records
@@ -156,4 +162,115 @@ async fn a_jira_change_waits_for_its_card_a_chat_grant_skips_the_next_and_a_dele
     assert!(!json!(gateway.requests.lock().unwrap().clone())
         .to_string()
         .contains("jira-token"));
+}
+
+/// The requests carry two tools in place of the Jira and Bitbucket ones: `atlassian_tools` names
+/// them and finds one with its parameters, and `atlassian_run` with a wrong argument or an unknown
+/// tool says so with the parameters, before anything reaches Jira.
+#[tokio::test]
+async fn the_requests_carry_two_tools_that_find_and_call_the_jira_and_bitbucket_ones() {
+    let (base, seen) = jira().await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-jira-surface");
+    let session = "native-jira-surface".to_string();
+    rig.services
+        .atlassian
+        .update(Product::Jira, Some(&base))
+        .unwrap();
+    rig.services
+        .atlassian
+        .set_token(Product::Jira, Some("jira-token"))
+        .unwrap();
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "find",
+            "atlassian_tools",
+            json!({"query":"add a comment to an issue"}),
+        )]),
+        Reply::tools(vec![
+            (
+                "wrong",
+                "atlassian_run",
+                json!({"tool":"jira_issue","arguments":{"issue":"PRJ-1"}}),
+            ),
+            (
+                "unknown",
+                "atlassian_run",
+                json!({"tool":"bitbucket_branches","arguments":{}}),
+            ),
+        ]),
+        Reply::final_text("Done"),
+    ])
+    .await;
+    configure(&rig, &gateway, &session, &cwd);
+    rig.services
+        .native
+        .execute(turn(&session, &cwd, "comment on PRJ-1"), "jira-surface")
+        .await
+        .unwrap();
+
+    let requests = gateway.requests.lock().unwrap().clone();
+    let tools = requests[0]["tools"].as_array().unwrap();
+    let names = tools
+        .iter()
+        .filter_map(|tool| tool["function"]["name"].as_str())
+        .collect::<Vec<_>>();
+    assert!(names.contains(&"atlassian_tools") && names.contains(&"atlassian_run"));
+    assert!(
+        !names
+            .iter()
+            .any(|name| name.starts_with("jira_") || name.starts_with("bitbucket_")),
+        "{names:?}"
+    );
+    let surface = tools
+        .iter()
+        .filter(|tool| {
+            tool["function"]["name"]
+                .as_str()
+                .is_some_and(|name| name.starts_with("atlassian_"))
+        })
+        .map(|tool| tool.to_string().len())
+        .sum::<usize>();
+    assert!(surface < 3 * 1024, "{surface}");
+    let search = tools
+        .iter()
+        .find(|tool| tool["function"]["name"] == "atlassian_tools")
+        .unwrap();
+    // Only Jira is connected, so only Jira's tools are named.
+    let description = search["function"]["description"].as_str().unwrap();
+    assert!(description.contains("jira_add_comment"), "{description}");
+    assert!(!description.contains("bitbucket_"), "{description}");
+
+    let records = rig.services.native.store.read(&cwd, &session).unwrap();
+    let result = |call: &str| {
+        records
+            .iter()
+            .find(|r| r["event"]["type"] == "tool_result" && r["event"]["toolCallId"] == call)
+            .unwrap_or_else(|| panic!("no result for {call}"))["event"]
+            .clone()
+    };
+    let found = result("find");
+    assert_eq!(found["isError"], false);
+    let first = &found["content"]["tools"][0];
+    assert_eq!(first["name"], "jira_add_comment", "{found}");
+    assert_eq!(first["asksApproval"], true);
+    assert!(first["parameters"]["properties"].is_object());
+    let wrong = result("wrong");
+    assert_eq!(wrong["outcome"], "not_started");
+    let error = wrong["content"]["error"].as_str().unwrap();
+    assert!(
+        error.starts_with(
+            "jira_issue has no argument issue. jira_issue needs key. Its parameters: {"
+        ),
+        "{error}"
+    );
+    let unknown = result("unknown")["content"]["error"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        unknown.contains("No Jira or Bitbucket tool is named bitbucket_branches"),
+        "{unknown}"
+    );
+    assert!(seen.lock().unwrap().is_empty(), "nothing reached Jira");
 }

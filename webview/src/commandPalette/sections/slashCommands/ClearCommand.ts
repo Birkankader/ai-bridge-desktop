@@ -1,6 +1,7 @@
 import { SlashCommand } from '../../types';
 import { i18n } from '@/i18n';
 import { shortcutMatches } from '@/shortcuts/registry';
+import { clearConversation } from '../../clearConversation';
 
 export class ClearCommand extends SlashCommand {
   readonly id = 'cmd-clear';
@@ -11,11 +12,7 @@ export class ClearCommand extends SlashCommand {
   }
 
   async execute(): Promise<void> {
-    const services = this.getServices();
-
-    if (services.chatStream.isStreaming) services.chatStream.stop();
-    services.chatStream.resetForSessionSwitch();
-    services.session.resetToNewSession();
+    await clearConversation(this.getServices());
   }
 
   bindKeyboard(e: KeyboardEvent): boolean {

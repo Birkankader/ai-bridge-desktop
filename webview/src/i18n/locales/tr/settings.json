@@ -219,7 +219,6 @@
     "capabilitiesTitle": "Model özellikleri",
     "helperModelsTitle": "Yardımcı modeller",
     "helperModelsDescription": "Etkin profilin ana modelin yanında küçük işler, kod arama ve konuşma için kullandığı modeller.",
-    "executionTitle": "Yürütme",
     "endpoint": "Uç nokta URL’si",
     "endpointDescription": "Tüm projeler için tam OpenAI Chat Completions URL’si.",
     "endpointDescriptionAnthropic": "Tüm projeler için tam Anthropic Messages URL’si.",
@@ -242,7 +241,6 @@
       "max": "En yüksek"
     },
     "requestOptionOpenAiOnly": "Yalnızca OpenAI uyumlu protokolde kullanılır.",
-    "advancedTitle": "Gelişmiş istek seçenekleri",
     "headers": "İstek başlıkları",
     "headersDescription": "Her istekte HTTP başlığı olarak gönderilen JSON nesnesi; API anahtarı buraya yazılmaz.",
     "extraBody": "Ek istek gövdesi",
@@ -334,7 +332,11 @@
     "profilesCopySuffix": "kopyası"
   },
   "agentTabs": {
-    "label": "Gösterilecek ajan ayarları"
+    "label": "Gösterilecek ajan ayarları",
+    "others": "Diğer ajanlar",
+    "othersHint": "Bu bilgisayarda bulunamayan isteğe bağlı ajanlar.",
+    "showSetup": "Kurulumu göster",
+    "checking": "Denetleniyor…"
   },
   "search": {
     "label": "Ayar bul",
@@ -392,7 +394,10 @@
     "theme": "Tema ve metin",
     "conversation": "Sohbet",
     "diagnostics": "Tanılama",
-    "library": "Beceriler, ajanlar ve ekipler"
+    "library": "Beceriler, ajanlar ve ekipler",
+    "advanced": "Gelişmiş",
+    "advancedCount_one": "{{count}} ayar",
+    "advancedCount_other": "{{count}} ayar"
   },
   "commands": {
     "title": "Komutlarınız",
@@ -705,7 +710,8 @@
       "defaultAgent": "Yeni sohbetlerin varsayılan ajanı",
       "label": "Ajan altyapısı (harness)",
       "description": "Yeni sohbetleri çalıştıran ajan; OpenCode ve DeepSeek Harness için kendi CLI'larının kurulu olması gerekir.",
-      "externalNote": "{{harness}} kendi varsayılan modeliyle başlar; sohbete göre model seçiciden değiştirilebilir."
+      "externalNote": "{{harness}} kendi varsayılan modeliyle başlar; sohbete göre model seçiciden değiştirilebilir.",
+      "notInstalledOption": "{{agent}} (kurulu değil)"
     },
     "path": {
       "label": "CLI yolu",
@@ -1044,6 +1050,10 @@
     "healthUnusedHint": "Hiçbir sohbete verilmedi ve 30 günden eski.",
     "healthSimilar": "{{key}} ile aynı",
     "healthSimilarHint": "Başka bir kayıt hemen hemen aynısını söylüyor.",
+    "reruns": "Yeniden çalıştırmada geçti: {{passed}} / {{total}}",
+    "healthUnhelpful": "İşe yaramadı",
+    "healthUnhelpfulHint": "Bir sohbette işe yaramadı olarak işaretlendi ya da verildiği komut üç kez yeniden hata verdi ve hiç geçmedi. Bir sohbette işaretlenen not, yalnızca bir mesaj onu adıyla andığında verilir.",
+    "helpfulAgain": "Yeniden işe yarar",
     "needsLook": "Bakılacak: {{count}}",
     "showAll": "Hepsini göster"
   },

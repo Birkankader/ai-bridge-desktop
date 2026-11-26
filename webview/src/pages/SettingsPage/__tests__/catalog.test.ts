@@ -120,8 +120,9 @@ describe('settings catalog', () => {
     expect(en('native.connectionTitle')).toBe('AI Bridge connection');
     expect(en('native.connectionTitleNamed')).toBe('AI Bridge connection — active profile: {{profile}}');
     expect(en('native.capabilitiesTitle')).toBe('Model capabilities');
-    expect(en('native.executionTitle')).toBe('Execution');
-    expect(en('native.advancedTitle')).toBe('Advanced request options');
+    // The execution and request-option boxes went into the Advanced box; their titles went with them.
+    expect(i18n.exists('native.executionTitle', { lng: 'en', ns: 'settings' })).toBe(false);
+    expect(i18n.exists('native.advancedTitle', { lng: 'en', ns: 'settings' })).toBe(false);
   });
 
   it('names the active profile in the connection box it heads', () => {
@@ -137,11 +138,10 @@ describe('settings catalog', () => {
   });
 
   it('keeps the models beside the main one in a box of their own, right under the connection', () => {
-    const rows = entriesOf('model').filter((entry) => entry.kind === 'row');
+    // The rows as the page lays them out: the folded ones come after every box.
+    const rows = entriesOf('model').filter((entry) => entry.kind === 'row' && !entry.advanced);
     const helpers = rows.filter((entry) => entry.group === 'native.helperModelsTitle');
-    expect(ids(helpers)).toEqual([
-      'native-side-model', 'native-summary-model', 'native-embedding-model', 'native-transcription-model',
-    ]);
+    expect(ids(helpers)).toEqual(['native-side-model', 'native-transcription-model']);
     // One box: consecutive rows, described once, straight after the connection's last row.
     const first = rows.indexOf(helpers[0]);
     expect(rows.slice(first, first + helpers.length)).toEqual(helpers);
@@ -180,7 +180,7 @@ describe('settings catalog', () => {
     const rowGroups = (category: string) => new Set(entriesOf(category)
       .filter((entry) => entry.kind === 'row')
       .map((entry) => entry.group));
-    expect(rowGroups('chat')).toEqual(new Set(['groups.chat', 'groups.notifications']));
+    expect(rowGroups('chat')).toEqual(new Set(['groups.chat', 'groups.notifications', 'groups.advanced']));
     expect(rowGroups('permissions')).toEqual(new Set(['groups.permissions', 'groups.agentTools']));
     // Skills, agents and teams are three ways to a page of their own: rows of one box, not three boxes.
     expect(rowGroups('commands')).toEqual(new Set(['groups.library']));
@@ -196,6 +196,40 @@ describe('settings catalog', () => {
     expect(ids(entriesOf('appearance'))).toContain('low-resource');
     expect(entriesOf('appearance').find((entry) => entry.id === 'low-resource')?.group).toBe('groups.theme');
     expect(entriesOf('about').map((entry) => entry.id)).not.toContain('low-resource');
+  });
+
+  it('folds the rows for experts into one Advanced box per page and agent, never a panel or a permission', () => {
+    const folded = SETTINGS_ENTRIES.filter((entry) => entry.advanced);
+    expect(ids(folded).sort()).toEqual([
+      'chat-completions-image-models', 'chat-pagination', 'claude-config-dir', 'file-suggestion', 'line-spacing',
+      'native-child-concurrency', 'native-command-env', 'native-compact-at', 'native-embedding-model',
+      'native-extra-body', 'native-headers', 'native-prompt-cache-key', 'native-summary-model',
+      'navigator-color', 'text-only-models', 'user-message-color',
+    ]);
+    for (const entry of folded) {
+      expect(entry.kind, entry.id).toBe('row');
+      expect(entry.group, entry.id).toBe('groups.advanced');
+    }
+    // The box is only for folded rows, and only the folded rows are in it.
+    expect(SETTINGS_ENTRIES.filter((entry) => entry.group === 'groups.advanced' && !entry.advanced)).toEqual([]);
+    expect(folded.filter((entry) => entry.category === 'permissions')).toEqual([]);
+    // A box holds two rows or more: no page, and no agent of a page, folds a single one.
+    const perBox = new Map<string, number>();
+    for (const entry of folded) {
+      const box = entry.agent ? `${entry.category}:${entry.agent}` : entry.category;
+      perBox.set(box, (perBox.get(box) ?? 0) + 1);
+    }
+    for (const [box, count] of perBox) expect(count, box).toBeGreaterThan(1);
+    // What a new user sets first stays in sight.
+    for (const id of ['native-endpoint', 'native-api-key', 'native-model', 'native-test', 'native-protocol', 'native-sign-in',
+      'native-context-window', 'native-image-input', 'native-reasoning-effort', 'native-side-model', 'native-system-prompt', 'cli-path']) {
+      expect(SETTINGS_ENTRIES.find((entry) => entry.id === id)?.advanced, id).toBeUndefined();
+    }
+    expect(en('groups.advanced')).toBe('Advanced');
+    expect(tr('groups.advanced')).toBe('Gelişmiş');
+    expect(en('groups.advancedCount', { count: 1 })).toBe('1 setting');
+    expect(en('groups.advancedCount', { count: 8 })).toBe('8 settings');
+    expect(tr('groups.advancedCount', { count: 8 })).toBe('8 ayar');
   });
 
   it('names every label, description and group with a key that exists in English', () => {
@@ -273,6 +307,16 @@ describe('findSettings', () => {
     expect(find('debugging')).toEqual(['dev-tools']);
     expect(find('hata ayıklama', tr)).toEqual(['dev-tools']);
     expect(find('permissions')).toContain('default-mode');
+  });
+
+  it('finds a folded row like any other, and finds the Advanced box by its name', () => {
+    expect(find('extraBody')).toContain('native-extra-body');
+    expect(find('compactAt')).toContain('native-compact-at');
+    // The box's name in the language on screen, and in English whichever language that is.
+    const folded = ids(SETTINGS_ENTRIES.filter((entry) => entry.advanced));
+    expect(find('gelişmiş', tr)).toEqual(expect.arrayContaining(folded));
+    expect(find('advanced', tr)).toEqual(expect.arrayContaining(folded));
+    expect(find('advanced')).toEqual(expect.arrayContaining(folded));
   });
 
   it('ignores case and Turkish diacritics, and needs every word', () => {

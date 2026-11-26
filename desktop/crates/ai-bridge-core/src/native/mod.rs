@@ -1262,6 +1262,10 @@ pub struct NativeRuntime {
     /// script every reply; the tests of the reminder turn it on.
     #[cfg(test)]
     report_reminders: AtomicBool,
+    /// Whether a turn that changed files and ran nothing after is asked to check them
+    /// (`early_stop::unverified_writes`). Off in tests for the same reason; its tests turn it on.
+    #[cfg(test)]
+    verify_nudges: AtomicBool,
     /// Holds a turn after its queue slot started it and before its run is registered.
     #[cfg(test)]
     before_run_registered: Mutex<HashMap<String, CleanupBarrier>>,
@@ -1381,6 +1385,8 @@ impl NativeRuntime {
             #[cfg(test)]
             report_reminders: AtomicBool::new(false),
             #[cfg(test)]
+            verify_nudges: AtomicBool::new(false),
+            #[cfg(test)]
             before_run_registered: Mutex::new(HashMap::new()),
         })
     }
@@ -1391,6 +1397,14 @@ impl NativeRuntime {
     #[cfg(test)]
     fn reminds_reports(&self) -> bool {
         self.report_reminders.load(Ordering::SeqCst)
+    }
+    #[cfg(not(test))]
+    fn nudges_verification(&self) -> bool {
+        true
+    }
+    #[cfg(test)]
+    fn nudges_verification(&self) -> bool {
+        self.verify_nudges.load(Ordering::SeqCst)
     }
     pub fn active(&self, id: &str) -> bool {
         lock(&self.runs).contains_key(id)
@@ -2781,8 +2795,12 @@ impl NativeRuntime {
             }
             // The Jira and Bitbucket tools, for the products that are connected now. They use the
             // user's own token, which stays here; each one that changes something asks on a card.
+            // Since 2026-11-26 the requests carry two tools that find and call them
+            // (`atlassian_tools`, `atlassian_run`) and the turn keeps the tools themselves.
             if let Some((atlassian, _)) = self.atlassian.get() {
-                clients.snapshot.definitions.extend(crate::atlassian::agent_tools::definitions(atlassian));
+                let catalogue = crate::atlassian::agent_tools::definitions(atlassian);
+                clients.snapshot.definitions.extend(crate::atlassian::agent_tools::surface(&catalogue));
+                clients.snapshot.hidden = catalogue;
             }
             clients.snapshot.definitions.extend(delegation::definitions_with_agents(&agents));
             // The project's earlier chats, for a root run only: a child's task comes from its parent.
@@ -2905,6 +2923,7 @@ impl NativeRuntime {
         // and whether the turn was already shown its open plan steps.
         let mut tool_text_nudges = 0u32;
         let mut plan_nudged = false;
+        let mut verify_nudged = false;
         let mut title_pending = new_chat && run.child.is_none();
         let mut recovery = turn_recovery::TurnRecovery::new(self, &turn.session_id);
         // Set when a reply broke off again and the next request is to say so: the tool it was calling.
@@ -3083,6 +3102,11 @@ impl NativeRuntime {
                         let at = messages.len().saturating_sub(1);
                         messages.insert(at, built.message);
                         ledger = built.ledger;
+                        // What a new prefix lists of a project's memory reached the model: Settings
+                        // does not call it unused.
+                        self.memory
+                            .store
+                            .count_listed(&memory::prefix::listed_keys(&ledger));
                     }
                     emit(
                         json!({"type":"prompt_prefix","messages":messages,"memory":ledger}),
@@ -3114,11 +3138,20 @@ impl NativeRuntime {
                     named,
                     &topic_scores,
                 );
+                // Counted once the record is written, so a failed write is judged again, not
+                // counted twice.
                 if let Some(event) = due {
-                    self.memory
-                        .store
-                        .count_uses(&memory::recall::delivered_keys(&event));
+                    let delivered = memory::recall::delivered_keys(&event);
                     emit(event, None)?;
+                    self.memory.store.count_uses(&delivered);
+                }
+                // A note delivered for a failed command is judged by the command's next run: the
+                // counts rank a note that never helped lower and mark it in Settings.
+                let judged = memory::recall::outcomes(&lock(journal).records);
+                if let Some(event) = judged {
+                    let judged = memory::recall::outcome_keys(&event);
+                    emit(event, None)?;
+                    self.memory.store.count_outcomes(&judged);
                 }
             }
             // The same calls coming back with the same results again and again: one note, written
@@ -3586,12 +3619,22 @@ impl NativeRuntime {
                         .as_ref()
                         .is_none_or(|(group, child)| group.requests_left(child))
                 {
-                    let is_tool = |name: &str| {
+                    let offered = |name: &str| {
                         clients
                             .snapshot
                             .definitions
                             .iter()
                             .any(|definition| definition["function"]["name"] == name)
+                    };
+                    // A Jira or Bitbucket tool behind atlassian_run is a tool of this request too.
+                    let is_tool = |name: &str| {
+                        offered(name)
+                            || (offered(crate::atlassian::agent_tools::RUN)
+                                && clients
+                                    .snapshot
+                                    .hidden
+                                    .iter()
+                                    .any(|definition| definition["function"]["name"] == name))
                     };
                     if let Some(what) = early_stop::tool_call_text(&reply_text, &is_tool) {
                         tool_text_nudges += 1;
@@ -3614,6 +3657,27 @@ impl NativeRuntime {
                         plan_nudged = true;
                         emit(
                             json!({"type":"auto_continue","messageId":uuid::Uuid::new_v4().to_string(),"content":early_stop::open_plan_note(&open),"reason":"open_plan","attempt":1,"maxAttempts":1}),
+                            None,
+                        )?;
+                        continue;
+                    }
+                }
+                // A turn that changed files and ran no command after its last change is asked once
+                // to check it, in a chat with a project and outside plan mode; never for a
+                // delegated task, whose report says how it was verified.
+                if run.child.is_none()
+                    && !verify_nudged
+                    && !folderless
+                    && self.nudges_verification()
+                    && !run.plan_mode()
+                    && !early_stop::asks_the_user(&reply_text)
+                {
+                    let unverified =
+                        early_stop::unverified_writes(lock(journal).records.iter(), &run.id);
+                    if !unverified.is_empty() {
+                        verify_nudged = true;
+                        emit(
+                            json!({"type":"auto_continue","messageId":uuid::Uuid::new_v4().to_string(),"content":early_stop::verify_note(&unverified),"reason":"verify","attempt":1,"maxAttempts":1}),
                             None,
                         )?;
                         continue;
@@ -3722,7 +3786,22 @@ impl NativeRuntime {
                     )?;
                     continue;
                 }
-                if !clients.snapshot.definitions.iter().any(|d|d["function"]["name"]==name) {
+                // A Jira or Bitbucket tool called by its own name, as older chats did, runs while
+                // the chat has `atlassian_run` to reach it.
+                let offered = |wanted: &str| {
+                    clients
+                        .snapshot
+                        .definitions
+                        .iter()
+                        .any(|d| d["function"]["name"] == wanted)
+                };
+                let hidden = clients
+                    .snapshot
+                    .hidden
+                    .iter()
+                    .any(|d| d["function"]["name"] == name)
+                    && offered(crate::atlassian::agent_tools::RUN);
+                if !offered(name) && !hidden {
                     emit(
                         json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":format!("Tool '{name}' is not available in this request snapshot. Use one of the provided tools.")},"isError":true,"outcome":"not_started"}),
                         None,
@@ -3848,6 +3927,57 @@ impl NativeRuntime {
                     }
                     continue;
                 }
+                // `atlassian_tools` reads the turn's catalogue and asks no server.
+                if name == crate::atlassian::agent_tools::SEARCH {
+                    let verdict = self
+                        .hook_pre_tool(&hook_context, name, &args, id)
+                        .await;
+                    cancelled(run)?;
+                    if let Some(reason) = hooks::apply::refusal(verdict, false) {
+                        emit(
+                            json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":reason},"isError":true,"outcome":"not_started"}),
+                            None,
+                        )?;
+                        continue;
+                    }
+                    emit(
+                        json!({"type":"tool_call","toolCallId":id,"name":name,"arguments":args}),
+                        None,
+                    )?;
+                    let (content, is_error) =
+                        match crate::atlassian::agent_tools::search(&clients.snapshot.hidden, &args) {
+                            Ok(found) => (found, false),
+                            Err(error) => (json!({"error":error}), true),
+                        };
+                    emit(
+                        json!({"type":"tool_result","toolCallId":id,"name":name,"content":content.clone(),"isError":is_error}),
+                        None,
+                    )?;
+                    self.hook_post_tool(&hook_context, name, &args, id, &content)
+                        .await;
+                    cancelled(run)?;
+                    continue;
+                }
+                // `atlassian_run` is the tool it names from here on: its hook, its card, its grant
+                // and its records, as when the tool was called by its own name.
+                let routed = if name == crate::atlassian::agent_tools::RUN {
+                    match crate::atlassian::agent_tools::unwrap_run(&clients.snapshot.hidden, &args) {
+                        Ok(routed) => Some(routed),
+                        Err(error) => {
+                            emit(
+                                json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":error},"isError":true,"outcome":"not_started"}),
+                                None,
+                            )?;
+                            continue;
+                        }
+                    }
+                } else {
+                    None
+                };
+                let (name, args) = match &routed {
+                    Some((tool, arguments)) => (tool.as_str(), arguments.clone()),
+                    None => (name, args),
+                };
                 if crate::atlassian::agent_tools::is_tool(name) {
                     let verdict = self
                         .hook_pre_tool(&hook_context, name, &args, id)

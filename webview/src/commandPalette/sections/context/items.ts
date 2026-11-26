@@ -2,6 +2,7 @@ import { IconType } from '@/types/commandPalette';
 import { i18n } from '@/i18n';
 import { StaticItem } from '../../types';
 import { enKeyword } from '../../enKeyword';
+import { clearConversation } from '../../clearConversation';
 import { createToggleSidebarItem } from './ToggleSidebarItem';
 import { MentionShortcutHint } from './MentionShortcutHint';
 
@@ -45,11 +46,8 @@ export const getContextItems = (): StaticItem[] => [
   new StaticItem('clear-conversation', i18n.t('commandPalette:context.clearConversation'), {
     keywords: [enKeyword('commandPalette:context.clearConversation')],
     disabled: false,
-    serviceAction: async (services) => {
-      if (services.chatStream.isStreaming) services.chatStream.stop();
-      services.chatStream.resetForSessionSwitch();
-      services.session.resetToNewSession();
-    },
+    // The same as /clear and its shortcut: a chat that is still working asks first.
+    serviceAction: clearConversation,
   }),
   // Search-only: surfaces when the user types `/resume`. Brings up the session
   // rail with the keyboard in its search, so past conversations can be found and resumed (issue #28).

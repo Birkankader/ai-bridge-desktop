@@ -52,7 +52,7 @@
     "openFolder": "Open a project folder",
     "connect": {
       "title": "Connect the built-in agent",
-      "body": "AI Bridge runs its own agent. Add your model gateway and key in Settings › Agents & models.",
+      "body": "AI Bridge runs its own agent. Enter your key and pick a model; it takes a minute.",
       "action": "Set up the agent"
     }
   },

@@ -31,6 +31,18 @@
     "showBackgroundTasks": "İş akışı: Arka plan görevlerini göster",
     "scheduleSend": "Mesaj planla…"
   },
+  "clearConfirm": {
+    "title": "Durdurulup yeni sohbet başlatılsın mı?",
+    "lead": "Bu sohbet hâlâ çalışıyor.",
+    "reply": "Süren yanıt durdurulur.",
+    "children_one": "{{count}} alt görev iptal edilir.",
+    "children_other": "{{count}} alt görev iptal edilir.",
+    "queued_one": "Kuyruktaki {{count}} mesaj gönderilmez.",
+    "queued_other": "Kuyruktaki {{count}} mesaj gönderilmez.",
+    "goal": "Hedefi duraklatılır.",
+    "kept": "Sohbet kenar çubuğunda kalır.",
+    "confirm": "Durdur ve yeni sohbet başlat"
+  },
   "scheduleSend": {
     "title": "Mesaj planla",
     "editTitle": "Zamanlanmış mesajı düzenle",

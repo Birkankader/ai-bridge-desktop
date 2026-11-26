@@ -273,6 +273,29 @@ impl HeadlessPolicy {
         if let Some(catalogue) = &mut snapshot.code_mode {
             catalogue.retain(|_, tool| !removed.contains(&tool.model));
         }
+        // The Jira and Bitbucket tools behind `atlassian_run`, which then names only the rest.
+        let before = snapshot.hidden.len();
+        snapshot.hidden.retain(|definition| {
+            definition["function"]["name"]
+                .as_str()
+                .is_some_and(|name| !refused(&[name]))
+        });
+        if snapshot.hidden.len() != before {
+            let fresh = crate::atlassian::agent_tools::surface(&snapshot.hidden);
+            snapshot.definitions.retain_mut(|definition| {
+                let name = definition["function"]["name"].as_str().unwrap_or_default();
+                if !crate::atlassian::agent_tools::is_surface(name) {
+                    return true;
+                }
+                match fresh.iter().find(|tool| tool["function"]["name"] == name) {
+                    Some(tool) => {
+                        *definition = tool.clone();
+                        true
+                    }
+                    None => false,
+                }
+            });
+        }
         snapshot.seal();
     }
 
@@ -291,6 +314,11 @@ impl HeadlessPolicy {
         if let Some(catalogue) = &snapshot.code_mode {
             known.extend(catalogue.keys().cloned());
         }
+        known.extend(
+            snapshot.hidden.iter().filter_map(|definition| {
+                definition["function"]["name"].as_str().map(str::to_owned)
+            }),
+        );
         self.allowed_tools
             .iter()
             .chain(&self.disallowed_tools)
@@ -706,6 +734,36 @@ mod tests {
         assert!(!offered(&snapshot, "run_command"));
         assert!(!offered(&snapshot, "write_file"));
         assert!(offered(&snapshot, "read_file") && offered(&snapshot, "start_process"));
+
+        // A Jira tool behind `atlassian_run` is taken out of its catalogue and its name index,
+        // and is a name the command line may use.
+        let catalogue = crate::atlassian::agent_tools::every_definition();
+        snapshot
+            .definitions
+            .extend(crate::atlassian::agent_tools::surface(&catalogue));
+        snapshot.hidden = catalogue;
+        let jira = self::policy("", "jira_delete_issue");
+        assert!(jira.unknown(&snapshot).is_empty());
+        jira.narrow(&mut snapshot);
+        let hidden = |name: &str| {
+            snapshot
+                .hidden
+                .iter()
+                .any(|definition| definition["function"]["name"] == name)
+        };
+        assert!(!hidden("jira_delete_issue") && hidden("jira_issue"));
+        let index = snapshot
+            .definitions
+            .iter()
+            .find(|definition| definition["function"]["name"] == "atlassian_tools")
+            .unwrap()["function"]["description"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(
+            !index.contains("jira_delete_issue,") && index.contains("jira_issue"),
+            "{index}"
+        );
     }
 
     #[test]

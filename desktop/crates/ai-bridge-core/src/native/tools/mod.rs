@@ -5,6 +5,7 @@ pub(crate) mod code_search;
 pub(crate) mod command;
 pub(crate) mod edit_lock;
 mod edit_match;
+mod edit_snippet;
 pub(crate) mod files;
 pub(crate) mod git;
 mod grammars;
@@ -249,9 +250,9 @@ impl ToolExecutor {
             ("find_definitions", "Find where a name is defined across the project's source files: each class, function, method or other definition of that name with its file, first and last line, what it is inside and the line that declares it, and how many places use the name. When at most five match, their source follows each one as numbered lines like read_file's (300 lines in all), so a short definition needs no read_file after it. name is one symbol name; View.render or View::render keeps the definitions inside View. When you are not sure of the exact name, write what you remember or its words (`user defined 3d model`): the names holding every word are listed. path narrows it to a folder or a file and glob to files (`*.java`). Names are matched by text, not by type; when no definition has the exact name, ones that differ only in case are listed, then names containing it, then names holding each of its words. Reads the languages list_symbols reads.", json!({"name":{"type":"string","minLength":1},"path":{"type":"string"},"glob":{"type":"string"}}), vec!["name"]),
             ("find_references", "Find where a name is used across the project's source files: calls, `new`, type and Rust macro uses, grouped by file, each with its line, the definition it is in and the line's text, after the places that define the name. Uses are matched by name alone, so a different symbol with the same name is listed too. path narrows it to a folder or a file and glob to files (`*.java`). limit is how many uses one page lists (1–500, default 100) and offset skips that many; a page that is not the last names the offset of the next one. Reads the languages list_symbols reads.", json!({"name":{"type":"string","minLength":1},"path":{"type":"string"},"glob":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":500},"offset":{"type":"integer","minimum":0}}), vec!["name"]),
             ("map_project", "Map a project's source files, the ones the rest of the project uses most first (PageRank over which file uses a name another file defines, matched by name), each with its classes, functions and methods and their lines, and how many files use each. Use it to find the core of an unfamiliar codebase before reading files. path narrows it to a folder and glob to files (`*.java`); limit is how many files it lists (1–200, default 30). Reads the languages list_symbols reads.", json!({"path":{"type":"string"},"glob":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":200}}), vec![]),
-            ("edit_file", "Propose one exact text replacement after reading the file: old_string must match once, or set replace_all to replace every match. Do not copy read_file's line numbers into it. Requires approval and an unchanged base file. If the match fails, the error says why; prepare a new edit from it.", json!({"path":{"type":"string"},"old_string":{"type":"string"},"new_string":{"type":"string"},"replace_all":{"type":"boolean"}}), vec!["path","old_string","new_string"]),
+            ("edit_file", "Propose one exact text replacement after reading the file: old_string must match once, or set replace_all to replace every match. Do not copy read_file's line numbers into it. Requires approval and an unchanged base file. If the match fails, the error says why; prepare a new edit from it. The result shows the changed lines with four around each, numbered as read_file numbers them, so the file needs no read_file to check the edit.", json!({"path":{"type":"string"},"old_string":{"type":"string"},"new_string":{"type":"string"},"replace_all":{"type":"boolean"}}), vec!["path","old_string","new_string"]),
             ("write_file", "Propose replacing or creating one text file. Read an existing file with read_file in this chat first. Existing encoding and newline style are preserved. Parent must exist.", json!({"path":{"type":"string"},"content":{"type":"string"}}), vec!["path","content"]),
-            ("apply_patch", "Propose edits across several files on one approval. Each entry is path with old_string and new_string (exact text that must match once, read first), or path with content to write the whole file (an existing one read first). Entries for one path apply in order. Every entry is checked first: one that does not match writes nothing and the error names it. Parents must exist.", json!({"edits":{"type":"array","minItems":1,"maxItems":64,"items":{"type":"object","properties":{"path":{"type":"string"},"old_string":{"type":"string"},"new_string":{"type":"string"},"content":{"type":"string"}},"required":["path"],"additionalProperties":false}}}), vec!["edits"]),
+            ("apply_patch", "Propose edits across several files on one approval. Each entry is path with old_string and new_string (exact text that must match once, read first), or path with content to write the whole file (an existing one read first). Entries for one path apply in order. Every entry is checked first: one that does not match writes nothing and the error names it. Parents must exist. The result shows each edited file's changed lines as edit_file's does.", json!({"edits":{"type":"array","minItems":1,"maxItems":64,"items":{"type":"object","properties":{"path":{"type":"string"},"old_string":{"type":"string"},"new_string":{"type":"string"},"content":{"type":"string"}},"required":["path"],"additionalProperties":false}}}), vec!["edits"]),
             ("run_command", command_description.as_str(), json!({"command":{"type":"string"},"cwd":{"type":"string"},"shell":{"type":"string"},"timeout_ms":{"type":"integer","minimum":1,"maximum":1800000},"secrets":{"type":"array","maxItems":8,"items":{"type":"string"},"description":"References returned by request_secret. Each one fills its environment variable for this one command."}}), vec!["command"]),
             ("start_process", background_description.as_str(), json!({"command":{"type":"string"},"cwd":{"type":"string"},"shell":{"type":"string"}}), vec!["command"]),
             ("read_process_output", "Read one of this chat's supervised background processes' saved output from a byte cursor. Returns the next chunk (at most 32 KiB), the new cursor and whether more waits; output beyond the 8 MiB cap is dropped.", json!({"processId":{"type":"string"},"cursor":{"type":"integer","minimum":0}}), vec!["processId"]),
@@ -547,7 +548,9 @@ impl ToolExecutor {
             );
         }
         match action.action {
-            Action::File(file) => files::execute(context, &action.roots, file).await,
+            Action::File(file) => {
+                files::execute(context, &action.roots, file, edit_snippet::MAX_BYTES).await
+            }
             Action::Patch(patch) => patch::execute(context, &action.roots, patch).await,
             Action::Command(command) => command::execute(context, &action.roots, command).await,
             Action::Process(command) => {
@@ -697,6 +700,36 @@ pub(crate) fn tool_text(content: &Value) -> String {
             rest.remove("syntax");
             parts.push(note);
         }
+        // The lines around each change, numbered as `read_file` numbers them (`edit_snippet`), so
+        // the model need not read the file again to see what it now says.
+        if let Some(text) = rest
+            .get("snippet")
+            .and_then(|snippet| snippet["text"].as_str())
+            .map(str::to_owned)
+        {
+            rest.remove("snippet");
+            parts.push(format!("The file now reads:\n{text}"));
+        }
+    } else if let Some(files) = object
+        .get("files")
+        .and_then(Value::as_array)
+        .filter(|files| {
+            object.get("status").and_then(Value::as_str) == Some("applied")
+                && !files.is_empty()
+                && files.iter().all(|file| file.get("writtenBytes").is_some())
+                // A record written before the changed lines were kept reads as it always did.
+                && files.iter().any(|file| file.get("snippet").is_some())
+        })
+    {
+        // A whole patch: each file as one `edit_file` result reads.
+        rest.remove("status");
+        rest.remove("files");
+        parts.push(format!(
+            "Applied the patch to {} file{}.",
+            files.len(),
+            if files.len() == 1 { "" } else { "s" }
+        ));
+        parts.extend(files.iter().map(tool_text));
     } else {
         return content.to_string();
     }

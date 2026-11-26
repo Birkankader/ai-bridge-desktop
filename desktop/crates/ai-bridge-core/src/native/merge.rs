@@ -282,11 +282,65 @@ async fn merge_change(
     }
 }
 
-/// Whether a merged file still carries the markers this merge wrote.
-pub(crate) fn has_markers(bytes: &[u8]) -> bool {
-    String::from_utf8_lossy(bytes).lines().any(|line| {
-        line.starts_with(&format!("<<<<<<< {OURS}")) || line.starts_with(&format!("||||||| {BASE}"))
-    })
+/// The bare line between the two sides of a conflict. Unlike the three labelled marker lines it
+/// can be a file's own text (a Markdown or reStructuredText underline), so it is counted, never
+/// matched on its own.
+const SEPARATOR: &str = "=======";
+
+/// Whether a line is one of the labelled marker lines this merge writes: `<<<<<<< merge worktree`,
+/// `||||||| task start` or `>>>>>>> task …` (every task's label starts with `task `).
+fn labelled_marker(line: &str) -> bool {
+    line.starts_with(&format!("<<<<<<< {OURS}"))
+        || line.starts_with(&format!("||||||| {BASE}"))
+        || line.starts_with(">>>>>>> task ")
+}
+
+/// Whether a merged file still carries the markers this merge wrote. A labelled marker line counts
+/// in any file. A bare `=======` counts only in a file the merge left with markers, and only beyond
+/// `separators`, the file's own bare lines the merge counted there (`own_separators`); with `None`
+/// (a file that merged cleanly, or a record written before the count was kept) only the labelled
+/// lines are looked at, so an underline in a clean file is never taken for a marker.
+#[cfg(test)]
+fn has_markers(bytes: &[u8], separators: Option<u64>) -> bool {
+    marker_line(bytes, separators).is_some()
+}
+
+/// The 1-based line `has_markers` stops at: the first labelled marker line, else the last bare
+/// `=======` once there are more than the file's own. The refusal names it, so a line of the
+/// file's own text that only looks like a marker can be written another way.
+fn marker_line(bytes: &[u8], separators: Option<u64>) -> Option<usize> {
+    let mut bare = 0u64;
+    let mut last_bare = 0;
+    for (at, line) in String::from_utf8_lossy(bytes).lines().enumerate() {
+        if labelled_marker(line) {
+            return Some(at + 1);
+        }
+        if line == SEPARATOR {
+            bare += 1;
+            last_bare = at + 1;
+        }
+    }
+    separators
+        .is_some_and(|own| bare > own)
+        .then_some(last_bare)
+}
+
+/// The bare `=======` lines a file the merge left with markers holds of its own: all of them less
+/// one for each conflict the merge opened in it.
+fn own_separators(bytes: &[u8]) -> u64 {
+    let (bare, opened) =
+        String::from_utf8_lossy(bytes)
+            .lines()
+            .fold((0u64, 0u64), |(bare, opened), line| {
+                if line == SEPARATOR {
+                    (bare + 1, opened)
+                } else if line.starts_with(&format!("<<<<<<< {OURS}")) {
+                    (bare, opened + 1)
+                } else {
+                    (bare, opened)
+                }
+            });
+    bare.saturating_sub(opened)
 }
 
 impl NativeRuntime {
@@ -384,6 +438,19 @@ impl NativeRuntime {
             merged.push(json!({"taskId":task["taskId"],"title":task["title"],"changedFiles":changes.len(),"merged":clean,"already":already,"conflicts":left}));
         }
         let _ = std::fs::remove_dir_all(&scratch);
+        // Each file left with markers, as it is after every task went in: how many bare separator
+        // lines are its own, so the apply can tell a separator left behind from an underline.
+        let mut separators = serde_json::Map::new();
+        for entry in conflicts.iter().filter(|entry| entry["markers"] == true) {
+            let Some(relative) = entry["path"].as_str() else {
+                continue;
+            };
+            if let Ok(bytes) = apply::resolve_recorded(&prepared.tree, relative)
+                .and_then(|path| std::fs::read(path).map_err(|e| e.to_string()))
+            {
+                separators.insert(relative.to_owned(), json!(own_separators(&bytes)));
+            }
+        }
         let tree = prepared.tree.to_string_lossy().into_owned();
         let record = json!({
             "schemaVersion":1,
@@ -397,6 +464,7 @@ impl NativeRuntime {
             "effectRoots":prepared.effect_roots,
             "tasks":merged,
             "conflicts":conflicts,
+            "separators":separators,
             "skipped":skipped,
             "written":written,
             "replaced":replaced,
@@ -460,14 +528,20 @@ impl NativeRuntime {
             .recapture(&intent, cancel.clone(), deadline, &written)
             .await?;
         let changes = self.worktrees.saved_changes(&intent)?;
-        let marked: Vec<&str> = changes
+        let separators = record["separators"].as_object();
+        let marked: Vec<String> = changes
             .iter()
-            .filter(|change| change.after.as_deref().is_some_and(has_markers))
-            .map(|change| change.path.as_str())
+            .filter_map(|change| {
+                let own = separators
+                    .and_then(|counts| counts.get(&change.path))
+                    .and_then(Value::as_u64);
+                let line = marker_line(change.after.as_deref()?, own)?;
+                Some(format!("{} (line {line})", change.path))
+            })
             .collect();
         if !marked.is_empty() {
             return Err(format!(
-                "These files in the merge worktree still carry conflict markers: {}. Resolve them there first.",
+                "These files in the merge worktree still carry conflict markers: {}. Resolve them there first; a line of the file's own text that only looks like a marker (`=======`, `<<<<<<< merge worktree`, `>>>>>>> task ...`) has to be written another way.",
                 marked.join(", ")
             ));
         }
@@ -528,7 +602,25 @@ mod tests {
             panic!("an overlap is a conflict with markers");
         };
         let marked = std::fs::read(&file).unwrap();
-        assert!(has_markers(&marked));
+        assert!(has_markers(&marked, Some(own_separators(&marked))));
+        let first_marker = String::from_utf8_lossy(&marked)
+            .lines()
+            .position(labelled_marker)
+            .unwrap();
+        assert_eq!(marker_line(&marked, None), Some(first_marker + 1));
+        assert_eq!(
+            marker_line(
+                b"a
+=======
+b
+=======
+",
+                Some(1)
+            ),
+            Some(4)
+        );
+        assert!(has_markers(&marked, None));
+        assert_eq!(own_separators(&marked), 0);
         let text = String::from_utf8(marked).unwrap();
         for side in [
             "<<<<<<< merge worktree",
@@ -568,8 +660,33 @@ mod tests {
             }
         );
         assert!(!has_markers(
-            b"<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> other\n"
+            b"<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> other\n",
+            None
         ));
+    }
+
+    #[test]
+    fn a_half_resolved_file_is_caught_and_an_underline_is_not() {
+        let marked = "Title\n=======\n<<<<<<< merge worktree\nours\n||||||| task start\nbase\n=======\ntheirs\n>>>>>>> task Second\nend\n";
+        // The file's own underline is counted apart from the separator the merge wrote.
+        let own = own_separators(marked.as_bytes());
+        assert_eq!(own, 1);
+        assert!(has_markers(marked.as_bytes(), Some(own)));
+        // The opening and base lines taken out, the separator and the closing line left behind.
+        let half = "Title\n=======\nours\n=======\ntheirs\n>>>>>>> task Second\nend\n";
+        assert!(has_markers(half.as_bytes(), Some(own)));
+        assert!(has_markers(half.as_bytes(), None));
+        // Only the bare separator left behind.
+        let separator = "Title\n=======\nours\n=======\nend\n";
+        assert!(has_markers(separator.as_bytes(), Some(own)));
+        // Resolved: the underline alone stays, in CRLF too.
+        assert!(!has_markers(b"Title\n=======\nours\nend\n", Some(own)));
+        assert!(!has_markers(
+            b"Title\r\n=======\r\nours\r\nend\r\n",
+            Some(own)
+        ));
+        // A file that merged cleanly is never judged by its underlines.
+        assert!(!has_markers(b"Title\n=======\n\nSub\n=======\n", None));
     }
 
     #[test]

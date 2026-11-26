@@ -14,9 +14,8 @@ import { WorkspacesSection } from '@/components/Workspaces/WorkspacesSection';
 import { useStaticDocumentTitle } from '@/hooks/useStaticDocumentTitle';
 import { APP_NAME } from '@/config/app';
 import { WorkbenchMark } from '@/components/WorkbenchMark';
-import { Route } from '@/router/routes';
 import { openChatWithoutFolder } from '@/utils/openChatWithoutFolder';
-import { openSettingsAt } from '@/utils/openSettingsAt';
+import { NATIVE_SETUP_CLOSED_EVENT, openNativeSetup } from '@/utils/openNativeSetup';
 import { Button } from '@/components/Button';
 
 /**
@@ -105,8 +104,15 @@ export function ProjectSelectorPage() {
   // The built-in agent needs a connection before it can do anything: the first
   // screen offers that as the second step, not as a tutorial. Read straight from
   // the host instead of the settings cache: this page has no query client of its
-  // own, and a null answer means "not known yet", never "needs setup".
+  // own, and a null answer means "not known yet", never "needs setup". Asked again when the setup
+  // dialog this screen opens has closed, so the card goes once the agent is connected.
   const [agentConnected, setAgentConnected] = useState<boolean | null>(null);
+  const [setupClosed, setSetupClosed] = useState(0);
+  useEffect(() => {
+    const askAgain = () => setSetupClosed((count) => count + 1);
+    window.addEventListener(NATIVE_SETUP_CLOSED_EVENT, askAgain);
+    return () => window.removeEventListener(NATIVE_SETUP_CLOSED_EVENT, askAgain);
+  }, []);
   useEffect(() => {
     let alive = true;
     void (async () => {
@@ -122,7 +128,7 @@ export function ProjectSelectorPage() {
       }
     })();
     return () => { alive = false; };
-  }, [send]);
+  }, [send, setupClosed]);
   const needsAgentSetup = agentConnected === false;
 
   // The host's folder dialog answers on the ACK: { path } is the chosen folder, or
@@ -319,9 +325,9 @@ export function ProjectSelectorPage() {
             <div className="mt-6 rounded-lg border border-border-default bg-surface-raised p-4 text-start">
               <p className="m-0 text-sm font-semibold text-text-primary">{t('firstRun.connect.title')}</p>
               <p className="mt-1 text-sm text-text-secondary">{t('firstRun.connect.body')}</p>
-              <Button variant="line" className="mt-3"
-                onClick={() => { void openSettingsAt(Route.SETTINGS_MODEL); }}
-              >
+              {/* The setup itself, in a dialog over this screen: opening a chat for it would make
+                  the folder of the chats without a project and take the user off this screen. */}
+              <Button variant="line" className="mt-3" onClick={openNativeSetup}>
                 {t('firstRun.connect.action')}
               </Button>
             </div>

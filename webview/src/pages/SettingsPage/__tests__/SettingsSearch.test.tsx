@@ -95,6 +95,19 @@ describe('settings search', () => {
     expect(control.closest('[data-setting-id]')?.className).toContain('workbench-setting-match');
   });
 
+  it('opens the Advanced box for a result folded in it, and lands on its control', async () => {
+    renderSettings();
+    expect(screen.queryByRole('spinbutton', { name: 'Line spacing' })).toBeNull();
+    fireEvent.change(search(), { target: { value: 'line spacing' } });
+    const results = screen.getByRole('region', { name: 'Matching settings' });
+    await act(async () => fireEvent.click(within(results).getByRole('button', { name: 'Appearance › Advanced' })));
+
+    expect(screen.getByRole('button', { name: /^Advanced/ })).toHaveAttribute('aria-expanded', 'true');
+    const control = screen.getByRole('spinbutton', { name: 'Line spacing' });
+    expect(document.activeElement).toBe(control);
+    expect(control.closest('[data-setting-id]')?.className).toContain('workbench-setting-match');
+  });
+
   it('says so when nothing matches', () => {
     renderSettings();
     fireEvent.change(search(), { target: { value: 'zzzz' } });

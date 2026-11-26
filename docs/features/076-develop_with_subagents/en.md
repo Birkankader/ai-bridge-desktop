@@ -49,9 +49,9 @@ On the built-in agent a child's edits stay in its own folder. When it finishes, 
 ## Approvals and limits for longer work
 
 - A child's card now has **Allow for this task**. For edits it covers the rest of that child's edits; for a command, that exact command. It lasts for that child only and never reaches the main chat or another child.
-- **No time limit.** A child runs as long as its work takes, and so does the group: a three-hour task is fine. The old limits also counted the time a child spent waiting for your approval. You can stop a child at any moment, and its requests and tool calls still have limits.
+- **No time limit.** A child runs as long as its work takes, and so does the group: a three-hour task is fine. The old limits also counted the time a child spent waiting for your approval. You can stop a child at any moment.
 - A child has no limit on its requests and tool calls unless the main chat sets one.
-- One turn of the main chat can start up to 1,024 children, up from 4, with no shared limit between them. At most 2 still run at once.
+- One turn of the main chat can start up to 1,024 children, up from 4, with no shared limit between them. At most 3 run at once by default; **Child agents at once** in Settings › Agents & models sets 1 to 8.
 
 ## When a child stops before it finished
 

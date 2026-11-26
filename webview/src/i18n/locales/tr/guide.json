@@ -24,8 +24,8 @@
     "connect": {
       "title": "Bir model bağla",
       "body": "Yerleşik ajan, verdiğiniz model ağ geçidiyle konuşur. Bir uç noktası, anahtarı ve modeli olana kadar bu rehberdeki hiçbir şey çalışmaz.",
-      "how": "Yeni kurulumda karşılama ekranı bu üçünü sorar ve bir deneme isteği gönderebilir. Sonrasında Ayarlar › Ajanlar ve modeller sayfasında, AI Bridge bağlantısı kutusundadırlar; yanında Bağlantıyı test et düğmesi var.",
-      "try": "Ajanlar ve modeller'i aç"
+      "how": "Aşağıdaki düğme kurulumu açar: uç nokta, anahtarınız ve ağ geçidinin listesinden bir model, bir deneme isteğiyle birlikte. Yeni kurulumda adres hazır gelir, bu yüzden kurulum anahtardan başlar. Sonrasında hepsi Ayarlar › Ajanlar ve modeller sayfasında, AI Bridge bağlantısı kutusundadır; yanında Bağlantıyı test et düğmesi var. Yeni sohbetler başka bir ajanla başlıyorsa düğme o sayfayı açar.",
+      "try": "Bağlantıyı kur"
     },
     "firstChat": {
       "title": "Bir klasör aç ve ilk mesajı yaz",

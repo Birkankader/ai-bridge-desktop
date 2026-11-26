@@ -52,7 +52,7 @@
     "openFolder": "Proje klasörü aç",
     "connect": {
       "title": "Yerleşik ajanı bağla",
-      "body": "AI Bridge kendi ajanını çalıştırır. Model ağ geçidini ve anahtarını Ayarlar › Ajanlar ve modeller bölümüne ekleyin.",
+      "body": "AI Bridge kendi ajanını çalıştırır. Anahtarınızı girin ve bir model seçin; bir dakika sürer.",
       "action": "Ajanı ayarla"
     }
   },

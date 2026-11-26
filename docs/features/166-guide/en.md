@@ -40,6 +40,8 @@ texts, and every word you type must be somewhere in a topic.
 A topic's button does one of these, and nothing else:
 
 - opens the settings page the topic is about;
+- opens the setup of the built-in agent in a dialog (**Connect a model**; while new chats start on another agent, it
+  opens Settings › Agents & models instead, see [First-run setup](../111-first_run_setup/en.md));
 - opens the Teams, Agents or Skills tab, the Board or the Scheduled tasks page;
 - opens the command palette;
 - puts an example message into the message box of a new chat. **It is never sent**: you read it,

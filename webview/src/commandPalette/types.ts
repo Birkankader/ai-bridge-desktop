@@ -8,6 +8,24 @@ import { InputMode } from '@/types/chatInput';
 import type { ConfirmOptions } from '@/components/ConfirmDialog/useConfirmDialog';
 
 /**
+ * What the chat on screen is still doing, read when a command runs (a getter, so a command that
+ * waited on a question reads it again afterwards). Legacy Claude Code background tasks are not
+ * here: nothing that clears the chat stops them.
+ */
+export interface RunningWork {
+  /** A turn is streaming, or a runtime task of this chat is queued or running. */
+  busy: boolean;
+  /** A reply is in progress: streaming, or a task of this chat that has left the queue. */
+  replying: boolean;
+  /** Messages of this chat waiting in its queue (not a child task's). */
+  queued: number;
+  /** Child tasks of a built-in chat that are still running. */
+  children: number;
+  /** A built-in chat's goal is active or waiting, so it would start another turn. */
+  goal: boolean;
+}
+
+/**
  * Services injected by CommandPaletteRegistry into commands.
  * Commands access current React state via getServices().
  */
@@ -21,6 +39,10 @@ export interface CommandPaletteServices {
     /** Run a slash command the CLI only accepts as a control_request (#270). Resolves true when it was admitted. */
     runControlRequestCommand: (command: string, inputMode: InputMode) => Promise<boolean>;
     stop: () => void;
+    /** What the chat is still doing, as of now. */
+    readonly runningWork: RunningWork;
+    /** Pause the chat's goal (as the goal line's Pause does), so it starts no further turn. */
+    pauseGoal: () => void;
     continue: () => void;
     clearMessages: () => void;
     resetStreamState: () => void;

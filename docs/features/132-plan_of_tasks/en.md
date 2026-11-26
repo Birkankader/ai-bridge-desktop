@@ -21,7 +21,11 @@ The lead agent calls `propose_task_plan`. It can still launch one task at a time
     project. The task is told to keep to them; nothing enforces it;
   - the steps it **waits for**;
   - what it **starts from**: the project, or the saved changes of a step it waits for, as
-    `continue_from` does for one task. A read-only step saves no changes, so nothing can start from it;
+    `continue_from` does for one task. A read-only step saves no changes, so nothing can start from it.
+    When the lead agent leaves it out and the step waits for exactly one step that writes, it starts
+    from that step's changes, so a tester tests the code its developer wrote (new on 2026-11-26);
+    otherwise it starts from the project. The card always shows what was chosen, and a step you add
+    or change on the card starts from the project unless you pick a step;
   - **locked**, which only you set (below).
 
 ## Checked before you see it
@@ -67,10 +71,13 @@ After you approve:
    chosen number at once. The others wait.
 2. A step whose step it waits for did not complete (it failed, was cancelled, or did not start) does
    not start, with that reason.
-3. The tasks are ordinary child tasks: they appear on the [task board](../130-task_board/en.md),
+3. A step reads the reports of the steps it waited for, with each one's title and whether its
+   changes are in the step's own folder (new on 2026-11-26). Long reports are shortened, their
+   start and end kept, so that together they take at most 24 KiB of the task's context.
+4. The tasks are ordinary child tasks: they appear on the [task board](../130-task_board/en.md),
    which opens by itself, ask for their approvals there, and leave their notes and four-part reports.
-4. The lead agent waits and sends no requests while the plan runs.
-5. When every step has ended or cannot start, the lead agent gets one result: each step with its task
+5. The lead agent waits and sends no requests while the plan runs.
+6. When every step has ended or cannot start, the lead agent gets one result: each step with its task
    and status, every report, and what to do next. When more than one step left changes, that is
    `merge_task_results` with those steps' tasks; with one, `apply_task_result`. A step whose changes a
    later step started from is not named again, because the later step's result already holds them.

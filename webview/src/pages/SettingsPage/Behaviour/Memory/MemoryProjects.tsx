@@ -22,7 +22,9 @@ function HealthBadge({ mark, similarTo }: { mark: NativeMemoryHealth; similarTo?
     ? [t('memory.healthGone'), t('memory.healthGoneHint')]
     : mark === 'unused'
       ? [t('memory.healthUnused'), t('memory.healthUnusedHint')]
-      : [t('memory.healthSimilar', { key: similarTo ?? '' }), t('memory.healthSimilarHint')];
+      : mark === 'unhelpful'
+        ? [t('memory.healthUnhelpful'), t('memory.healthUnhelpfulHint')]
+        : [t('memory.healthSimilar', { key: similarTo ?? '' }), t('memory.healthSimilarHint')];
   return <span data-memory-health={mark} title={hint} className={HEALTH_BADGE}>{label}</span>;
 }
 
@@ -36,6 +38,9 @@ function ProjectEntryRow({ entry, busy, run }: EntryProps) {
   const [summary, setSummary] = useState(entry.summary);
   const date = shortDate(entry.updatedAt ?? entry.createdAt, i18n?.language);
   const uses = entry.uses?.count ?? 0;
+  // How the command a note was given for went when it ran again.
+  const passed = entry.uses?.passed ?? 0;
+  const reruns = passed + (entry.uses?.failed ?? 0);
   return (
     <li data-memory-project-entry={entry.key} className="py-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -49,7 +54,19 @@ function ProjectEntryRow({ entry, busy, run }: EntryProps) {
         {entry.source === 'harness' && <span className="shrink-0 text-xs text-text-secondary">{t('memory.fromApp')}</span>}
         {date && <span className="shrink-0 text-xs text-text-tertiary">{t('memory.changed', { date })}</span>}
         {uses > 0 && <span className="shrink-0 text-xs text-text-tertiary">{t('memory.used', { count: uses })}</span>}
+        {reruns > 0 && <span data-memory-reruns className="shrink-0 text-xs text-text-tertiary">{t('memory.reruns', { passed, total: reruns })}</span>}
         {(entry.health ?? []).map(mark => <HealthBadge key={mark} mark={mark} similarTo={entry.similarTo} />)}
+        {entry.notHelpfulAt && entry.hash && (
+          <Button
+            size="sm"
+            variant="quiet"
+            disabled={busy}
+            aria-label={`${t('memory.helpfulAgain')}: ${entry.key}`}
+            onClick={() => { void run(MessageType.UPDATE_NATIVE_MEMORY_ENTRY_HELPFUL, { folder: entry.folder, key: entry.key, hash: entry.hash, helpful: true }); }}
+          >
+            {t('memory.helpfulAgain')}
+          </Button>
+        )}
         <button
           type="button"
           disabled={busy}

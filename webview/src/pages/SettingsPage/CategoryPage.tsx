@@ -1,5 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SettingSection } from './common';
+import { SettingFold } from './common/SettingFold';
+import { rememberAdvancedOpen, useAdvancedOpen } from './common/advancedFoldStore';
 import { useScopeKey } from './common/useScopeKey';
 import { useTranslation } from '@/i18n';
 import { AgentTabs } from './AgentTabs';
@@ -26,21 +28,40 @@ function blocksOf(entries: SettingEntry[]): Block[] {
 
 const CONTROL = 'input:not([disabled]),select:not([disabled]),textarea:not([disabled]),button:not([disabled])';
 
-/** A run of entries in their boxes. */
-function EntryBlocks({ entries }: { entries: SettingEntry[] }) {
+/**
+ * A run of entries in their boxes, then the rows marked `advanced` in one folded box under them.
+ * `foldId` names that box for what the user left open (`category`, or `category:agent`).
+ */
+function EntryBlocks({ entries, foldId }: { entries: SettingEntry[]; foldId: string }) {
   const { t } = useTranslation('settings');
   const { target } = useSettingsSearch();
   const ref = useRef<HTMLDivElement>(null);
   const shown = entries.map((entry) => entry.id).join(' ');
+  const plain = entries.filter((entry) => !entry.advanced);
+  const advanced = entries.filter((entry) => entry.advanced);
 
-  // Arriving from a search result: bring the setting into view and onto its control.
+  // The user's own choice is remembered; a search result opens the box for this visit only.
+  const remembered = useAdvancedOpen(foldId);
+  const [jumped, setJumped] = useState(false);
+  const open = remembered || jumped;
+  const jump = advanced.some((entry) => entry.id === target?.id);
+  useEffect(() => { if (jump) setJumped(true); }, [target, jump]);
+  const toggle = () => {
+    setJumped(false);
+    rememberAdvancedOpen(foldId, !open);
+  };
+
+  // Arriving from a search result: bring the setting into view and onto its control, once per
+  // visit, so opening the box later does not pull the page back to it.
+  const arrived = useRef<{ id: string } | null>(null);
   useEffect(() => {
-    if (!target) return;
+    if (!target || arrived.current === target) return;
     const frame = ref.current?.querySelector<HTMLElement>(`[data-setting-id="${target.id}"]`);
     if (!frame) return;
+    arrived.current = target;
     frame.scrollIntoView?.({ block: 'center' });
     (frame.querySelector<HTMLElement>(CONTROL) ?? frame).focus({ preventScroll: true });
-  }, [target, shown]);
+  }, [target, shown, open]);
 
   const frame = (entry: SettingEntry) => {
     const Component = entry.component;
@@ -78,12 +99,17 @@ function EntryBlocks({ entries }: { entries: SettingEntry[] }) {
 
   return (
     <div ref={ref}>
-      {blocksOf(entries).map((block) =>
+      {blocksOf(plain).map((block) =>
         block.kind === 'panel' ? frame(block.entry) : (
           <SettingSection key={block.entries[0].id} title={groupTitle(block)}>
             {block.entries.map(frame)}
           </SettingSection>
         ))}
+      {advanced.length > 0 && (
+        <SettingFold count={advanced.length} open={open} onToggle={toggle}>
+          <SettingSection>{advanced.map(frame)}</SettingSection>
+        </SettingFold>
+      )}
     </div>
   );
 }
@@ -103,13 +129,13 @@ export function CategoryPage({ category }: { category: SettingsCategory }) {
     // agent switch sits outside the key, so changing scope keeps the agent on screen.
     <>
       <div key={scopeKey}>
-        <EntryBlocks entries={entries.filter((entry) => !entry.agent)} />
+        <EntryBlocks entries={entries.filter((entry) => !entry.agent)} foldId={category.id} />
       </div>
       {agentEntries.length > 0 && (
         <AgentTabs entries={agentEntries}>
           {(shown, agent) => (
             <div key={`${scopeKey}:${agent}`}>
-              <EntryBlocks entries={shown} />
+              <EntryBlocks entries={shown} foldId={`${category.id}:${agent}`} />
             </div>
           )}
         </AgentTabs>

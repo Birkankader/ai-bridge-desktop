@@ -188,7 +188,11 @@
       "curate": "Uygulama bu turun öğrettiğini bu projenin hafızasına kaydetti:",
       "undo": "Geri al",
       "undone": "Geri alındı",
-      "recalled": "Hafızadan hatırlatıldı ({{count}}): {{keys}}"
+      "recalled": "Hafızadan hatırlatıldı ({{count}}): {{keys}}",
+      "details": "Ayrıntılar",
+      "notHelpful": "İşe yaramadı",
+      "markedNotHelpful": "İşe yaramadı olarak işaretlendi",
+      "notHelpfulHint": "İşe yaramadı olarak işaretlenen bir not, ancak bir mesaj onu adıyla andığında yeniden verilir. İşareti Ayarlar › Hafıza bölümünden kaldırabilirsiniz."
     },
     "secret": {
       "title": "Ajan {{name}} istiyor",
@@ -611,6 +615,11 @@
     "agentNotice": {
       "message": "Bu sohbet {{agent}} ile çalışıyor ve onda kalır. Yeni sohbetler {{next}} kullanır.",
       "newChat": "{{next}} ile yeni sohbet"
+    },
+    "agentMissing": {
+      "message": "Bu sohbet {{agent}} ile çalışıyor; {{agent}} bu bilgisayarda bulunamadı.",
+      "setup": "Ajanı ayarla",
+      "newChat": "Yeni sohbet"
     },
     "fileSuggestionTrust": {
       "message": "{{project}} projesi @ dosya listesi için kendi komutunu belirtiyor. Bu komut @'ten sonra her yazışınızda sizin adınıza ve sandbox dışında çalışır; siz güvenene kadar liste kendi ayarınızdan ya da yerleşik dizinden gelir.",
@@ -1038,7 +1047,7 @@
   },
   "setupWizard": {
     "title": "Yerleşik ajanı bağla",
-    "step": "Adım {{step}} / 3",
+    "step": "Adım {{step}} / {{total}}",
     "endpointLabel": "Uç nokta URL’si",
     "endpointHint": "Ağ geçidinizin tam sohbet URL’si; /chat/completions ile (Anthropic API için /messages ile) biter.",
     "presets": "Bilinen sağlayıcılar",
@@ -1054,7 +1063,10 @@
     "skip": "Şimdilik atla",
     "back": "Geri",
     "next": "İleri",
-    "done": "Bitti"
+    "done": "Bitti",
+    "endpointKept": "Ağ geçidi: {{host}}",
+    "changeEndpoint": "Değiştir",
+    "loading": "Bağlantı okunuyor…"
   },
   "mcpPrompts": {
     "button": "MCP istemleri",
@@ -1586,7 +1598,8 @@
         "output": "yanıt yarıda kesildi",
         "report": "bir yardımcının raporu eksikti",
         "tool_text": "bir araç çağrısı metin olarak yazıldı",
-        "open_plan": "planda açık adımlar vardı"
+        "open_plan": "planda açık adımlar vardı",
+        "verify": "dosyalar değişti ama hiçbir komut denetlemedi"
       },
       "delegation_results": {
         "merge": "birleştirildi",

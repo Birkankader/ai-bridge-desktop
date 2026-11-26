@@ -14,6 +14,7 @@ import { useZoomControls } from './hooks/useZoomControls';
 import { useCaretBoundaryKeys } from './hooks/useCaretBoundaryKeys';
 import { ZoomIndicator } from './components/ZoomIndicator';
 import { ContextMenuHost } from './components/ContextMenu/ContextMenuHost';
+import { NativeSetupHost } from './components/NativeSetup/NativeSetupDialog';
 import { usePanelFocusReporter } from './hooks/usePanelFocusReporter';
 import { useSettingsNavigation } from './hooks/useSettingsNavigation';
 import { useTeamsNavigation } from './hooks/useTeamsNavigation';
@@ -71,6 +72,8 @@ function AppContent() {
       <I18nLocaleSync />
       <ZoomIndicator />
       <ContextMenuHost />
+      {/* The setup of the built-in agent as a dialog, for the first screen and the Guide. */}
+      <NativeSetupHost />
       {isDev() && <div className="fixed w-full top-0 border-t-2 border-t-fuchsia-500 z-50" />}
       <Routes location={location}>
         {/* The chat screens share one shell: the session rail beside whichever of

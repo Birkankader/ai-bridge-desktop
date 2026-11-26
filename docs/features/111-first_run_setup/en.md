@@ -1,6 +1,9 @@
 # First-run setup of the built-in agent
 
-On a clean install the welcome screen of a new chat offers a short setup, so the first thing you meet is not a connection error.
+On a clean install the app offers a short setup, so the first thing you meet is not a connection error. It is on the
+welcome screen of a new chat on the built-in agent, and it opens as a dialog from the first screen and from the Guide.
+
+Last updated 2026-11-26.
 
 ## The steps
 
@@ -10,10 +13,35 @@ On a clean install the welcome screen of a new chat offers a short setup, so the
 
 **Skip for now** is on every step and never waits for a request in progress.
 
-## Who sees it
+## The company gateway is already filled in
 
-Only a chat on the built-in agent, on an install where no profile has a key or an endpoint you typed. A new profile starts on the company gateway (`https://gateway.example.com/api/v1/chat/completions`); that address alone is no setup, so the setup is still offered and shows it in step 1, where only the key is missing. It is not shown to a Claude Code, OpenCode or DeepSeek chat, or to anyone with a profile, even an unfinished one; Settings is the place for those.
+A new profile starts on the company gateway (`https://gateway.example.com/api/v1/chat/completions`).
+When that is still the address, the setup does not ask for it again: it starts at the key, as **Step 1 of 2**, with a
+line that names the gateway (**Gateway: gateway.example.com**) and a **Change** button beside it. The model
+is **Step 2 of 2**.
 
-After **Done** or **Skip for now** it does not come back: `nativeSetupClosed` in `~/.ai-bridge/settings.js` remembers that, and a project's settings file cannot change it. If skipped, the welcome screen keeps its **Set up the built-in agent** button, which opens Settings › Agents & models.
+**Change** shows the endpoint step with the address in it. From then on the setup counts three steps, and **Back** on
+the key goes to the address. An address you typed yourself, or none at all, starts at the endpoint as before.
 
-If you leave during step 3, the endpoint and key are already saved, the profile works with the model shown, and the setup is not offered again.
+## Where it opens
+
+- **The welcome screen of a chat on the built-in agent**, by itself, on an install where no profile has a key or an
+  endpoint you typed. The company gateway's address alone is no setup, so the setup is still offered. It is not shown
+  to a Claude Code, OpenCode or DeepSeek chat, or to anyone with a profile, even an unfinished one.
+- **The first screen** (no project open yet): **Set up the agent** on its **Connect the built-in agent** card opens the
+  setup in a dialog over that screen, so you stay where **Open a project folder** is. When the dialog closes the screen
+  asks again whether the agent is connected, and the card goes once it is.
+- **The Guide**: the **Connect a model** topic's button opens the same dialog. While new chats start on another agent,
+  it opens Settings › Agents & models instead.
+
+The dialog closes with **Done**, **Skip for now**, Escape or a click beside it. The key you typed is never kept.
+
+## It does not come back by itself
+
+After **Done** or **Skip for now**, wherever you were, the welcome screen does not offer it again: `nativeSetupClosed`
+in `~/.ai-bridge/settings.js` remembers that, and a project's settings file cannot change it. If skipped, a chat on the
+built-in agent keeps its **Set up the built-in agent** button and the first getting-started step, which open the setup
+again; the first screen's card and the Guide open it again as well.
+
+If you leave during the model step, the endpoint and key are already saved, the profile works with the model shown,
+and the setup is not offered again.

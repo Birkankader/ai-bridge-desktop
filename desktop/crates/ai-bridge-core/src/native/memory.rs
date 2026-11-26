@@ -296,21 +296,34 @@ impl Memory {
         if !state.enabled {
             return None;
         }
+        let folders: Vec<prefix::FolderMemory> = scope
+            .folders
+            .iter()
+            .map(|folder| prefix::FolderMemory {
+                name: folder.name.clone(),
+                path: folder.path.clone(),
+                entries: self.folder_entries(folder),
+            })
+            .collect();
+        // How the reruns went after a note was delivered for a failed command: recall ranks a
+        // note whose reruns never passed lower.
+        let mut outcomes = HashMap::new();
+        let ids: HashSet<&str> = folders
+            .iter()
+            .flat_map(|folder| folder.entries.iter().map(|entry| entry.folder.as_str()))
+            .collect();
+        for id in ids {
+            for (key, outcome) in self.store.outcomes(id) {
+                outcomes.insert(format!("p:{id}:{key}"), outcome);
+            }
+        }
         Some(prefix::Snapshot {
             global: state
                 .entries
                 .iter()
                 .map(|entry| (key_of(entry).to_owned(), text_of(entry).to_owned()))
                 .collect(),
-            folders: scope
-                .folders
-                .iter()
-                .map(|folder| prefix::FolderMemory {
-                    name: folder.name.clone(),
-                    path: folder.path.clone(),
-                    entries: self.folder_entries(folder),
-                })
-                .collect(),
+            folders,
             global_sessions: state
                 .entries
                 .iter()
@@ -323,6 +336,7 @@ impl Memory {
                 })
                 .collect(),
             last_used: HashMap::new(),
+            outcomes,
             prompt_bytes: state.options().prompt_bytes,
             rules_only,
         })
@@ -448,8 +462,10 @@ impl Memory {
 
     /// What Settings says about each entry of one project of [`store::Store::folders`]: `health`
     /// lists `gone` (every path and file it names is gone from each place the project is seen at),
-    /// `unused` (never delivered and older than [`UNUSED_DAYS`]) and `similar` (another entry says
-    /// the same, named in `similarTo`). Nothing is removed for it.
+    /// `unused` (never delivered or listed up front and older than [`UNUSED_DAYS`]), `similar`
+    /// (another entry says the same, named in `similarTo`) and `unhelpful` (the user said in a chat
+    /// that it did not help, or the commands it was delivered for failed again
+    /// [`recall::UNHELPFUL_FAILURES`] times and never passed). Nothing is removed for it.
     fn mark_health(&self, project: &mut Value) {
         let Some(id) = project["id"].as_str().map(str::to_owned) else {
             return;
@@ -483,9 +499,10 @@ impl Memory {
             if gone {
                 health.push("gone");
             }
-            let delivered = view["uses"]["count"]
-                .as_u64()
-                .is_some_and(|count| count > 0);
+            // A note the prefix listed reached the model as surely as one recall delivered.
+            let delivered = ["count", "listed"]
+                .iter()
+                .any(|field| view["uses"][field].as_u64().is_some_and(|count| count > 0));
             let old = entry
                 .created_at
                 .as_deref()
@@ -497,6 +514,13 @@ impl Memory {
             if let Some(other) = similar.get(&key) {
                 health.push("similar");
                 view["similarTo"] = json!(other);
+            }
+            let reruns = (
+                view["uses"]["passed"].as_u64().unwrap_or(0),
+                view["uses"]["failed"].as_u64().unwrap_or(0),
+            );
+            if entry.not_helpful_at.is_some() || recall::reruns_unhelpful(Some(&reruns)) {
+                health.push("unhelpful");
             }
             view["health"] = json!(health);
         }
@@ -685,6 +709,18 @@ impl Memory {
         self.store
             .remove(folder, key, &store::Expected::Anything)
             .map_err(|_| format!("This project's memory has no entry named \"{key}\"."))?;
+        Ok(self.view())
+    }
+
+    /// The user says in a chat whether a project's entry helped (`hash`: the entry the chat showed).
+    pub fn set_project_entry_helpful(
+        &self,
+        folder: &str,
+        key: &str,
+        hash: &str,
+        helpful: bool,
+    ) -> Result<Value, String> {
+        self.store.set_helpful(folder, key, hash, helpful)?;
         Ok(self.view())
     }
 

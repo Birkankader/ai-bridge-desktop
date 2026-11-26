@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MessageType } from '@/shared';
+import { NATIVE_SETUP_CLOSED_EVENT, OPEN_NATIVE_SETUP_EVENT } from '@/utils/openNativeSetup';
+import { OPEN_SETTINGS_EVENT } from '@/utils/openSettingsAt';
 
 const setWorkingDirectory = vi.fn();
 const send = vi.fn().mockResolvedValue({ hasApiKey: false, endpoint: '', model: '' });
@@ -50,5 +52,31 @@ describe('the first run screen', () => {
     render(<ProjectSelectorPage />);
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.GET_NATIVE_PROVIDER, {}));
     expect(screen.queryByRole('button', { name: 'firstRun.connect.action' })).toBeNull();
+  });
+});
+
+describe('the setup card of the first run screen', () => {
+  it('opens the setup dialog over this screen instead of Settings', async () => {
+    const opened = vi.fn();
+    const settings = vi.fn();
+    window.addEventListener(OPEN_NATIVE_SETUP_EVENT, opened);
+    window.addEventListener(OPEN_SETTINGS_EVENT, settings);
+    try {
+      render(<ProjectSelectorPage />);
+      fireEvent.click(await screen.findByRole('button', { name: 'firstRun.connect.action' }));
+    } finally {
+      window.removeEventListener(OPEN_NATIVE_SETUP_EVENT, opened);
+      window.removeEventListener(OPEN_SETTINGS_EVENT, settings);
+    }
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(settings).not.toHaveBeenCalled();
+  });
+
+  it('asks again once the dialog has closed, and drops the card when the agent is connected', async () => {
+    render(<ProjectSelectorPage />);
+    await screen.findByRole('button', { name: 'firstRun.connect.action' });
+    send.mockResolvedValueOnce({ hasApiKey: true, endpoint: 'https://example.com', model: 'model' });
+    act(() => { window.dispatchEvent(new CustomEvent(NATIVE_SETUP_CLOSED_EVENT)); });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'firstRun.connect.action' })).toBeNull());
   });
 });

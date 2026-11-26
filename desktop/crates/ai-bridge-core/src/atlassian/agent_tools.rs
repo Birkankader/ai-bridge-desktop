@@ -46,6 +46,173 @@ pub fn is_tool(name: &str) -> bool {
     NAMES.contains(&name) || agent_changes::is_change(name)
 }
 
+/// The two tools a chat's requests carry in place of the thirty-odd Jira and Bitbucket tools: one
+/// finds a tool and its parameters, the other calls it. The catalogue they reach is
+/// [`definitions`], kept by the turn outside the request (`ToolsetSnapshot::hidden`). A call of
+/// a catalogue tool by its own name still runs, as it did when every tool was in the list.
+pub const SEARCH: &str = "atlassian_tools";
+pub const RUN: &str = "atlassian_run";
+const DEFAULT_FOUND: usize = 5;
+const MAX_FOUND: usize = 10;
+
+pub fn is_surface(name: &str) -> bool {
+    matches!(name, SEARCH | RUN)
+}
+
+fn name_of(definition: &Value) -> &str {
+    definition["function"]["name"].as_str().unwrap_or_default()
+}
+
+/// The pair for a catalogue, none for an empty one. `atlassian_tools` names every tool of the
+/// catalogue, so the model knows what there is before it searches.
+pub fn surface(catalogue: &[Value]) -> Vec<Value> {
+    if catalogue.is_empty() {
+        return Vec::new();
+    }
+    let names = catalogue.iter().map(name_of).collect::<Vec<_>>().join(", ");
+    vec![
+        json!({"type":"function","function":{"name":SEARCH,"description":format!("Find the user's Jira and Bitbucket tools; they are not in your tool list, and atlassian_run calls one. Search with words for what you want to do (`log work`, `comments on a pull request`), or an empty query for every tool's name and first sentence. Returns each tool's exact name, description and parameters, and whether it asks the user on a card first. Makes no server call. The tools: {names}."),"parameters":{"type":"object","properties":{"query":{"type":"string","maxLength":200},"limit":{"type":"integer","minimum":1,"maximum":MAX_FOUND}},"required":["query"],"additionalProperties":false}}}),
+        json!({"type":"function","function":{"name":RUN,"description":"Call one Jira or Bitbucket tool by its exact name, with arguments that match its parameters (atlassian_tools shows them). A tool that creates, changes or deletes something asks the user on a card first. A wrong or missing argument answers with the tool's parameters.","parameters":{"type":"object","properties":{"tool":{"type":"string","minLength":1,"maxLength":80},"arguments":{"type":"object"}},"required":["tool","arguments"],"additionalProperties":false}}}),
+    ]
+}
+
+/// The surface of both products, connected or not: the room MCP servers leave for it.
+pub fn every_surface() -> Vec<Value> {
+    surface(&every_definition())
+}
+
+fn found(definition: &Value) -> Value {
+    let name = name_of(definition);
+    json!({
+        "name": name,
+        "description": definition["function"]["description"],
+        "parameters": definition["function"]["parameters"],
+        "asksApproval": is_change(name),
+    })
+}
+
+/// What `atlassian_tools` answers: the tools whose name or description has the query's words, the
+/// exact name first and the one with most words next; for an empty query every name with its
+/// description's first sentence.
+pub fn search(catalogue: &[Value], args: &Value) -> Result<Value, String> {
+    let query = args["query"]
+        .as_str()
+        .ok_or("atlassian_tools needs a query; an empty one lists every tool.")?
+        .trim()
+        .to_lowercase();
+    let limit = args["limit"]
+        .as_u64()
+        .map_or(DEFAULT_FOUND, |limit| (limit as usize).clamp(1, MAX_FOUND));
+    if query.is_empty() {
+        let tools = catalogue
+            .iter()
+            .map(|definition| {
+                let description = definition["function"]["description"].as_str().unwrap_or("");
+                let first = description
+                    .split_once(". ")
+                    .map_or(description, |(first, _)| first);
+                json!({"name": name_of(definition), "description": first})
+            })
+            .collect::<Vec<_>>();
+        return Ok(
+            json!({"tools": tools, "note": "Search with words to get a tool's parameters."}),
+        );
+    }
+    let words = query
+        .split(|c: char| !c.is_alphanumeric() && c != '_')
+        .filter(|word| word.len() > 1)
+        .collect::<Vec<_>>();
+    let mut scored = catalogue
+        .iter()
+        .filter_map(|definition| {
+            let name = name_of(definition);
+            let description = definition["function"]["description"]
+                .as_str()
+                .unwrap_or("")
+                .to_lowercase();
+            let mut score = if name == query { 100 } else { 0 };
+            for word in &words {
+                if name.contains(word) {
+                    score += 3;
+                } else if description.contains(word) {
+                    score += 1;
+                }
+            }
+            (score > 0).then_some((score, name, definition))
+        })
+        .collect::<Vec<_>>();
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));
+    let tools = scored
+        .into_iter()
+        .take(limit)
+        .map(|(_, _, definition)| found(definition))
+        .collect::<Vec<_>>();
+    if tools.is_empty() {
+        return Ok(
+            json!({"tools": [], "note": "No tool matched; search with other words, or an empty query for every tool."}),
+        );
+    }
+    Ok(json!({ "tools": tools }))
+}
+
+/// The tool and arguments of an `atlassian_run` call, checked against the tool's parameters. A
+/// wrong call is refused with the parameters, so one more call can get it right.
+pub fn unwrap_run(catalogue: &[Value], args: &Value) -> Result<(String, Value), String> {
+    // A model often sends the inner arguments as a JSON string, or none for a tool that needs
+    // none; the turn loop repairs only the outer arguments, so both are read here.
+    let parsed;
+    let arguments = match &args["arguments"] {
+        Value::Null => {
+            parsed = Value::Object(Default::default());
+            parsed.as_object()
+        }
+        Value::String(text) => {
+            parsed = serde_json::from_str::<Value>(text).unwrap_or(Value::Null);
+            parsed.as_object()
+        }
+        other => other.as_object(),
+    };
+    let (Some(tool), Some(arguments)) = (args["tool"].as_str(), arguments) else {
+        return Err("atlassian_run needs a tool name and an arguments object.".into());
+    };
+    let Some(definition) = catalogue
+        .iter()
+        .find(|definition| name_of(definition) == tool)
+    else {
+        return Err(format!(
+            "No Jira or Bitbucket tool is named {tool} in this chat. Use atlassian_tools to find its exact name."
+        ));
+    };
+    let parameters = &definition["function"]["parameters"];
+    let properties = parameters["properties"].as_object();
+    let unknown = arguments
+        .keys()
+        .filter(|key| !properties.is_some_and(|properties| properties.contains_key(*key)))
+        .cloned()
+        .collect::<Vec<_>>();
+    let missing = parameters["required"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|key| !arguments.contains_key(*key))
+        .collect::<Vec<_>>();
+    let mut problems = Vec::new();
+    if !unknown.is_empty() {
+        problems.push(format!("{tool} has no argument {}.", unknown.join(", ")));
+    }
+    if !missing.is_empty() {
+        problems.push(format!("{tool} needs {}.", missing.join(", ")));
+    }
+    if !problems.is_empty() {
+        return Err(format!(
+            "{} Its parameters: {parameters}",
+            problems.join(" ")
+        ));
+    }
+    Ok((tool.to_owned(), Value::Object(arguments.clone())))
+}
+
 pub use agent_changes::{asks_every_time, is_change};
 
 /// The approval card's preview of a change tool's call, or why it is refused before anything is

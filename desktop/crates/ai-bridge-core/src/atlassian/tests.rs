@@ -2679,3 +2679,54 @@ fn a_local_diff_is_read_in_the_shape_of_a_pull_requests() {
     assert_eq!(read["drafts"][0]["anchor"]["line"], 2);
     assert_eq!(read["drafts"][0]["anchor"]["lineType"], "ADDED");
 }
+
+#[test]
+fn atlassian_tools_finds_a_tool_by_words_and_lists_every_name() {
+    use super::agent_tools::{every_definition, is_surface, search, surface, unwrap_run};
+    let catalogue = every_definition();
+    let pair = surface(&catalogue);
+    assert_eq!(names(&pair), ["atlassian_tools", "atlassian_run"]);
+    assert!(pair
+        .iter()
+        .all(|tool| is_surface(tool["function"]["name"].as_str().unwrap())));
+    assert!(surface(&[]).is_empty());
+    // Words that are in the name count more than words that are only in the description.
+    let found = search(&catalogue, &json!({"query":"pull request diff"})).unwrap();
+    assert_eq!(
+        found["tools"][0]["name"], "bitbucket_pull_request_diff",
+        "{found}"
+    );
+    assert_eq!(found["tools"].as_array().unwrap().len(), 5);
+    assert_eq!(found["tools"][0]["asksApproval"], false);
+    // The exact name comes first, and limit narrows the answer.
+    let exact = search(&catalogue, &json!({"query":"jira_issue","limit":2})).unwrap();
+    assert_eq!(exact["tools"][0]["name"], "jira_issue");
+    assert_eq!(exact["tools"].as_array().unwrap().len(), 2);
+    let every = search(&catalogue, &json!({"query":"  "})).unwrap();
+    assert_eq!(every["tools"].as_array().unwrap().len(), catalogue.len());
+    assert!(every["tools"][0].get("parameters").is_none());
+    let none = search(&catalogue, &json!({"query":"kubernetes"})).unwrap();
+    assert!(none["tools"].as_array().unwrap().is_empty());
+    assert!(search(&catalogue, &json!({})).is_err());
+    // A good call comes back as the tool and its arguments.
+    let (tool, arguments) = unwrap_run(
+        &catalogue,
+        &json!({"tool":"jira_issue","arguments":{"key":"PRJ-1"}}),
+    )
+    .unwrap();
+    assert_eq!(
+        (tool.as_str(), arguments),
+        ("jira_issue", json!({"key":"PRJ-1"}))
+    );
+    // Arguments sent as a JSON string are read; none at all are an empty object, so the answer
+    // names what is missing instead of refusing the shape.
+    let (_, arguments) = unwrap_run(
+        &catalogue,
+        &json!({"tool":"jira_issue","arguments":"{\"key\":\"PRJ-2\"}"}),
+    )
+    .unwrap();
+    assert_eq!(arguments, json!({"key":"PRJ-2"}));
+    let missing = unwrap_run(&catalogue, &json!({"tool":"jira_issue"})).unwrap_err();
+    assert!(missing.contains("jira_issue needs key"), "{missing}");
+    assert!(unwrap_run(&catalogue, &json!({"tool":"jira_issue","arguments":"[1]"})).is_err());
+}

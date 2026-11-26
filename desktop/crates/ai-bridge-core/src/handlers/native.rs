@@ -986,6 +986,24 @@ pub(super) async fn undo_memory_entry(ctx: Ctx, request: Envelope) -> HandlerRes
     answer(&ctx, &request, result);
     Ok(())
 }
+/// The user says in a chat whether a project's entry that memory delivered helped.
+pub(super) async fn update_memory_entry_helpful(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = match (
+        request.payload_non_empty_str("folder"),
+        request.payload_non_empty_str("key"),
+        request.payload_non_empty_str("hash"),
+        request.payload_bool("helpful"),
+    ) {
+        (Some(folder), Some(key), Some(hash), Some(helpful)) => ctx
+            .services
+            .native
+            .memory
+            .set_project_entry_helpful(folder, key, hash, helpful),
+        _ => Err("folder, key, hash and helpful are required".into()),
+    };
+    answer(&ctx, &request, result);
+    Ok(())
+}
 /// Delete a project's archived entries for good: the user's own act, and the one place memory files
 /// are deleted.
 pub(super) async fn delete_memory_archive(ctx: Ctx, request: Envelope) -> HandlerResult {

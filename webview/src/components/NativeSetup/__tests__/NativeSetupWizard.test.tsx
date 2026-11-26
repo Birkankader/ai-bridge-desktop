@@ -28,8 +28,8 @@ vi.mock('@/contexts/CliConfigContext', () => ({ useCliConfig: () => ({ controlRe
 vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => ({ appendMessage: vi.fn() }) }));
 vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt: vi.fn() }));
 
-import { EmptyState } from '../EmptyState';
-import { offersNativeSetup } from '../NativeSetupWizard';
+import { EmptyState } from '@/pages/ChatPage/EmptyState';
+import { NativeSetupWizard, offersNativeSetup } from '../NativeSetupWizard';
 
 const empty = { id: 'default', endpoint: '', model: 'GLM-5.3-Flash', hasApiKey: false, profiles: [{ id: 'default', endpoint: '', hasApiKey: false }] };
 const SECRET = 'test-key-not-real';
@@ -69,13 +69,15 @@ describe('when the first-run setup is offered', () => {
     expect(offersNativeSetup(empty as unknown as NativeProviderFile, 'opencode', false)).toBe(false);
   });
 
-  it('is offered on a new install whose profiles carry only the endpoint they start on, with it filled in', () => {
+  it('is offered on a new install whose profiles carry only the endpoint they start on, which it keeps', () => {
     const start = 'https://gateway.default/api/v1/chat/completions';
     provider.data = { ...empty, endpoint: start, defaultEndpoint: start,
       profiles: [{ id: 'default', endpoint: start, hasApiKey: false }, { id: 'b', endpoint: start, hasApiKey: false }] };
     mount();
     expect(wizard()).toBeInTheDocument();
-    expect((screen.getByLabelText('Endpoint URL') as HTMLInputElement).value).toBe(start);
+    // It starts at the key, naming the gateway the key goes to.
+    expect(screen.getByLabelText('API key')).toBeInTheDocument();
+    expect(screen.getByText('Gateway: gateway.default')).toBeInTheDocument();
   });
 
   it('never reaches a user who has any profile with an endpoint or a key, even an unfinished one', () => {
@@ -241,5 +243,71 @@ describe('the steps', () => {
     mount();
     fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
     expect(wizard()).toBeNull();
+  });
+});
+
+describe('the address a new profile starts on', () => {
+  const start = 'https://gateway.default/api/v1/chat/completions';
+  const prefilled = () => {
+    provider.data = { ...empty, endpoint: start, defaultEndpoint: start,
+      profiles: [{ id: 'default', endpoint: start, hasApiKey: false }] };
+  };
+
+  it('opens on the key as step 1 of 2, with no Back', () => {
+    prefilled();
+    mount();
+    expect(screen.getByText('Step 1 of 2')).toBeInTheDocument();
+    expect(screen.getByLabelText('API key')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Endpoint URL')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+  });
+
+  it('counts the model as step 2 of 2 and saves the kept address with the key', async () => {
+    prefilled();
+    mount();
+    fireEvent.change(screen.getByLabelText('API key'), { target: { value: SECRET } });
+    next();
+    await waitFor(() => expect(provider.update).toHaveBeenCalledWith({
+      profileId: 'default', endpoint: start, protocol: 'openai_chat_completions', apiKey: SECRET,
+    }));
+    await screen.findByLabelText('Model');
+    expect(screen.getByText('Step 2 of 2')).toBeInTheDocument();
+  });
+
+  it('shows the endpoint again with Change, and counts three steps from then on', () => {
+    prefilled();
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    expect((screen.getByLabelText('Endpoint URL') as HTMLInputElement).value).toBe(start);
+    expect(screen.getByText('Step 1 of 3')).toBeInTheDocument();
+    next();
+    expect(screen.getByText('Step 2 of 3')).toBeInTheDocument();
+    expect(screen.queryByText('Gateway: gateway.default')).toBeNull();
+    // Back from the key goes to the address now.
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByLabelText('Endpoint URL')).toBeInTheDocument();
+  });
+
+  it('starts at the endpoint when the address is one the user typed, or there is none', () => {
+    provider.data = { ...empty, endpoint: '', defaultEndpoint: start };
+    const first = mount();
+    expect(screen.getByLabelText('Endpoint URL')).toBeInTheDocument();
+    expect(screen.getByText('Step 1 of 3')).toBeInTheDocument();
+    first.unmount();
+    // A typed one is an existing setup, so the welcome screen offers nothing; the dialog still can.
+    provider.data = { ...empty, endpoint: 'https://mine.example/v1/chat/completions', defaultEndpoint: start };
+    render(<NativeSetupWizard onClose={vi.fn()} />);
+    expect((screen.getByLabelText('Endpoint URL') as HTMLInputElement).value).toBe('https://mine.example/v1/chat/completions');
+    expect(screen.getByText('Step 1 of 3')).toBeInTheDocument();
+  });
+
+  it('waits for the provider before it picks a step, and can be left meanwhile', () => {
+    provider.data = undefined;
+    const onClose = vi.fn();
+    render(<NativeSetupWizard onClose={onClose} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Reading the connection…');
+    expect(screen.queryByLabelText('Endpoint URL')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

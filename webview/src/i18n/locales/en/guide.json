@@ -24,8 +24,8 @@
     "connect": {
       "title": "Connect a model",
       "body": "The built-in agent talks to the model gateway you give it. Until it has an endpoint, a key and a model, nothing else in this guide works.",
-      "how": "On a new install the welcome screen asks for the three and can send a test request. Later they are in Settings › Agents & models, under AI Bridge connection, with Test connection beside them.",
-      "try": "Open Agents & models"
+      "how": "The button below opens the setup: the endpoint, your key and a model from the gateway's list, with a test request. On a new install the address is already filled in, so it starts at the key. Later all of it is in Settings › Agents & models, under AI Bridge connection, with Test connection beside it; while new chats start on another agent, the button opens that page instead.",
+      "try": "Set up the connection"
     },
     "firstChat": {
       "title": "Open a folder and write the first message",

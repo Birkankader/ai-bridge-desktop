@@ -152,3 +152,106 @@ async fn a_question_plan_mode_and_an_earlier_turns_plan_end_the_turn_as_before()
     assert!(nudges(&records, "open_plan").is_empty());
     assert_eq!(gateway.requests.lock().unwrap().len(), 5);
 }
+
+fn nudging(rig: &TestRig) {
+    rig.services
+        .native
+        .verify_nudges
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+#[tokio::test]
+async fn a_turn_that_changed_code_and_ran_nothing_is_asked_once_to_check_it() {
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![(
+            "edit",
+            "edit_file",
+            json!({"path":"lib.rs","old_string":"1","new_string":"2"}),
+        )]),
+        Reply::final_text("Changed it."),
+        Reply::tools(vec![("check", "run_command", json!({"command":"echo ok"}))]),
+        Reply::final_text("It builds."),
+        // The next turn writes again and stops twice: it is asked once, then the turn ends.
+        Reply::tools(vec![(
+            "again",
+            "edit_file",
+            json!({"path":"lib.rs","old_string":"2","new_string":"3"}),
+        )]),
+        Reply::final_text("Changed it again."),
+        Reply::final_text("Nothing here can check it."),
+    ])
+    .await;
+    let rig = TestRig::new();
+    nudging(&rig);
+    let cwd = rig.project_dir("verify-nudge");
+    std::fs::write(
+        std::path::Path::new(&cwd).join("lib.rs"),
+        "const A: u8 = 1;\n",
+    )
+    .unwrap();
+    let session = "verify-nudge";
+    configure(&rig, &gateway, session, &cwd);
+    let bypass = |text: &str| Turn {
+        mode: Some("bypass".into()),
+        ..turn(session, &cwd, text)
+    };
+    let native = &rig.services.native;
+    native.execute(bypass("change it"), "task").await.unwrap();
+
+    let records = native.store.read(&cwd, session).unwrap();
+    let asked = nudges(&records, "verify");
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0]["maxAttempts"], 1);
+    let note = asked[0]["content"].as_str().unwrap();
+    assert!(note.contains("lib.rs)"), "{note}");
+    assert!(gateway.requests.lock().unwrap()[2]["messages"]
+        .to_string()
+        .contains("ran no command after your last change"));
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+
+    native.execute(bypass("again"), "task").await.unwrap();
+    let records = native.store.read(&cwd, session).unwrap();
+    assert_eq!(nudges(&records, "verify").len(), 2, "one a turn");
+    assert_eq!(gateway.requests.lock().unwrap().len(), 7);
+    assert_eq!(records.last().unwrap()["event"]["status"], "completed");
+}
+
+#[tokio::test]
+async fn documentation_and_a_question_end_the_turn_without_the_check() {
+    let edit = |id: &str, path: &str, from: &str, to: &str| {
+        Reply::tools(vec![(
+            id,
+            "edit_file",
+            json!({"path":path,"old_string":from,"new_string":to}),
+        )])
+    };
+    let gateway = Gateway::new(vec![
+        edit("docs", "README.md", "old", "new"),
+        Reply::final_text("Documented."),
+        edit("code", "lib.rs", "1", "2"),
+        Reply::final_text("Should I also change the tests?"),
+    ])
+    .await;
+    let rig = TestRig::new();
+    nudging(&rig);
+    let cwd = rig.project_dir("verify-quiet");
+    std::fs::write(std::path::Path::new(&cwd).join("README.md"), "old\n").unwrap();
+    std::fs::write(
+        std::path::Path::new(&cwd).join("lib.rs"),
+        "const A: u8 = 1;\n",
+    )
+    .unwrap();
+    let session = "verify-quiet";
+    configure(&rig, &gateway, session, &cwd);
+    let bypass = |text: &str| Turn {
+        mode: Some("bypass".into()),
+        ..turn(session, &cwd, text)
+    };
+    let native = &rig.services.native;
+    native.execute(bypass("document it"), "task").await.unwrap();
+    native.execute(bypass("change it"), "task").await.unwrap();
+
+    let records = native.store.read(&cwd, session).unwrap();
+    assert!(nudges(&records, "verify").is_empty());
+    assert_eq!(gateway.requests.lock().unwrap().len(), 4);
+}

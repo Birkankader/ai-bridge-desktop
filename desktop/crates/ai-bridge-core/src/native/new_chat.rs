@@ -72,6 +72,7 @@ fn only_reads(tool: &str) -> bool {
         "read_skill",
     ];
     LOCAL.contains(&tool)
+        || tool == crate::atlassian::agent_tools::SEARCH
         || (crate::atlassian::agent_tools::is_tool(tool)
             && !crate::atlassian::agent_tools::is_change(tool)
             && tool != "jira_propose_worklog")

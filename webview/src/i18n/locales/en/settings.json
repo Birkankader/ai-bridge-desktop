@@ -219,7 +219,6 @@
     "capabilitiesTitle": "Model capabilities",
     "helperModelsTitle": "Helper models",
     "helperModelsDescription": "Models the active profile uses beside its main one, for small jobs, code search and speech.",
-    "executionTitle": "Execution",
     "endpoint": "Endpoint URL",
     "endpointDescription": "Exact OpenAI Chat Completions URL, for all projects.",
     "endpointDescriptionAnthropic": "Exact Anthropic Messages URL, for all projects.",
@@ -242,7 +241,6 @@
       "max": "Max"
     },
     "requestOptionOpenAiOnly": "Used only with the OpenAI-compatible protocol.",
-    "advancedTitle": "Advanced request options",
     "headers": "Request headers",
     "headersDescription": "JSON object sent as HTTP headers on each request; never the API key.",
     "extraBody": "Extra request body",
@@ -334,7 +332,11 @@
     "profilesCopySuffix": "copy"
   },
   "agentTabs": {
-    "label": "Agent settings to show"
+    "label": "Agent settings to show",
+    "others": "Other agents",
+    "othersHint": "Optional agents not found on this computer.",
+    "showSetup": "Show setup",
+    "checking": "Checking…"
   },
   "search": {
     "label": "Find a setting",
@@ -392,7 +394,10 @@
     "theme": "Theme and text",
     "conversation": "Conversation",
     "diagnostics": "Diagnostics",
-    "library": "Skills, agents and teams"
+    "library": "Skills, agents and teams",
+    "advanced": "Advanced",
+    "advancedCount_one": "{{count}} setting",
+    "advancedCount_other": "{{count}} settings"
   },
   "commands": {
     "title": "Your commands",
@@ -705,7 +710,8 @@
       "defaultAgent": "Default agent for new chats",
       "label": "Agent harness",
       "description": "The agent that runs new chats; OpenCode and DeepSeek Harness need their own CLI installed.",
-      "externalNote": "{{harness}} starts on its own default model; switch per chat in the model picker."
+      "externalNote": "{{harness}} starts on its own default model; switch per chat in the model picker.",
+      "notInstalledOption": "{{agent}} (not installed)"
     },
     "path": {
       "label": "CLI path",
@@ -1044,6 +1050,10 @@
     "healthUnusedHint": "Never given to a chat, and older than 30 days.",
     "healthSimilar": "Same as {{key}}",
     "healthSimilarHint": "Another entry says nearly the same.",
+    "reruns": "Passed on rerun: {{passed}} of {{total}}",
+    "healthUnhelpful": "Not helpful",
+    "healthUnhelpfulHint": "Marked not helpful in a chat, or the command it was given for failed again three times and never passed. A note marked in a chat is given only when a message names it.",
+    "helpfulAgain": "Helpful again",
     "needsLook": "Needs a look: {{count}}",
     "showAll": "Show all"
   },

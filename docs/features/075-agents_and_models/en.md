@@ -4,10 +4,10 @@ Settings had two pages for one question. **Model & connection** set up the built
 
 ## One page, one agent at a time
 
-At the top is **Default agent for new chats**. Under it is a switch with every agent: **AI Bridge**, **Claude Code**, **OpenCode** and **DeepSeek Harness**. The page shows the settings of the agent chosen there and nothing else.
+At the top is **Default agent for new chats**. Under it is a switch with the agents: **AI Bridge**, and **Claude Code**, **OpenCode** and **DeepSeek Harness** when they are found on this computer or are your default; **Other agents** after it leads to the rest ([Agents that are not installed](../200-agents_not_installed/en.md)). The page shows the settings of the agent chosen there and nothing else.
 
-- **AI Bridge**: provider profiles, the connection, model capabilities, execution and web search.
-- **Claude Code**: whether it is installed, the default model, model sync, image support, CLI version and path, `CLAUDE_CONFIG_DIR` and the API connection.
+- **AI Bridge**: provider profiles, the connection, helper models, model capabilities and the system prompt, with the request options, the working budget and the other rows for experts folded in an **Advanced** box ([Advanced settings](../199-advanced_settings/en.md)).
+- **Claude Code**: whether it is installed, the default model, model sync, CLI version and path and the API connection, with image support and `CLAUDE_CONFIG_DIR` in its **Advanced** box.
 - **OpenCode** and **DeepSeek Harness**: whether it is installed, where it is, install or update.
 
 The switch opens on your default agent and follows it when you change it. Looking at another agent changes nothing. Search still finds every setting whichever agent is showing, and opening a result goes to that agent.

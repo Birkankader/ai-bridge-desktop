@@ -314,7 +314,7 @@ pub(super) fn prepare(
 ) -> Result<PreparedCommand, String> {
     let command = string(args, "command")?;
     if command.is_empty() || command.len() > 64 * 1024 || command.contains('\0') {
-        return Err("command must contain 1Ã¢â‚¬â€œ65536 bytes and no NUL".into());
+        return Err("command must contain 1 to 65536 bytes and no NUL".into());
     }
     let shell_name = match args.get("shell") {
         None => {

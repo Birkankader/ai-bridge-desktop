@@ -43,6 +43,8 @@ export const GUIDE_SECTIONS: readonly GuideSectionId[] = ['start', 'daily', 'mor
  */
 export type GuideAction =
   | { kind: 'settings'; route: Route }
+  /** The built-in agent's setup dialog; Agents & models when new chats start on another agent. */
+  | { kind: 'setup' }
   | { kind: 'teams'; tab: 'teams' | 'agents' | 'skills' }
   | { kind: 'board' }
   | { kind: 'scheduled' }
@@ -58,7 +60,7 @@ export interface GuideTopic {
 }
 
 export const GUIDE_TOPICS: readonly GuideTopic[] = [
-  { id: 'connect', section: 'start', icon: SignalIcon, action: { kind: 'settings', route: Route.SETTINGS_MODEL } },
+  { id: 'connect', section: 'start', icon: SignalIcon, action: { kind: 'setup' } },
   { id: 'firstChat', section: 'start', icon: FolderOpenIcon },
   { id: 'composer', section: 'start', icon: PaperClipIcon, action: { kind: 'draft' } },
   { id: 'modes', section: 'start', icon: ShieldCheckIcon, action: { kind: 'settings', route: Route.SETTINGS_PERMISSIONS } },

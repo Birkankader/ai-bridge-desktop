@@ -382,12 +382,15 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       positions.set(id, messages.length - 1);
       break;
     }
-    // What the app reminded the model of: one quiet line, so the user can see why it knew.
+    // What the app reminded the model of: one quiet line, so the user can see why it knew, and say
+    // that a note did not help.
     case 'memory_recall': {
       const keys = (Array.isArray(event.entries) ? event.entries : []).map(entry => entry.key);
       if (keys.length === 0) break;
-      upsert(`native-memory-recall:${envelope.seq}`, LoadedMessageType.System,
+      const id = `native-memory-recall:${envelope.seq}`;
+      upsert(id, LoadedMessageType.System,
         i18n.t('native.memoryNotice.recalled', { ns: 'chat', count: keys.length, keys: keys.join(', ') }));
+      messages[positions.get(id)!] = { ...messages[positions.get(id)!], nativeMemoryRecall: event };
       break;
     }
     case 'hook_notice':

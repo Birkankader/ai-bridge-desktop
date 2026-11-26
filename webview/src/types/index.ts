@@ -102,6 +102,8 @@ export class LoadedMessageDto {
   nativeRulesNotice?: string[];
   /** Entries saved to a project's memory without a card, each with an Undo. */
   nativeMemorySaved?: Extract<EngineEvent, { type: 'memory_saved' }>;
+  /** Entries of memory the app reminded the model of, each of which can be marked not helpful. */
+  nativeMemoryRecall?: Extract<EngineEvent, { type: 'memory_recall' }>;
   type!: LoadedMessageType;
   uuid?: string;
   timestamp?: string;

@@ -1,4 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
+
+const clear = vi.hoisted(() => ({ clearConversation: vi.fn(() => Promise.resolve()) }));
+vi.mock('../../../clearConversation', () => clear);
+
 import { getContextItems } from '../items';
 import { TOGGLE_RAIL_EVENT } from '@/components/AppShell/railState';
 import { StaticItem } from '../../../types';
@@ -59,5 +63,16 @@ describe('contextItems — toggle-sidebar', () => {
     }
     expect(heard).toHaveBeenCalledTimes(1);
     expect(sendMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('contextItems — clear-conversation', () => {
+  it('runs the same clear as /clear, which asks before stopping a chat that is working', async () => {
+    const services = { chatStream: {}, session: {} } as unknown as CommandPaletteServices;
+    const item = byId('clear-conversation');
+    item._bind(() => services);
+    await item.execute();
+    expect(clear.clearConversation).toHaveBeenCalledTimes(1);
+    expect(clear.clearConversation).toHaveBeenCalledWith(services);
   });
 });

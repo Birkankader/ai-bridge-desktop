@@ -20,7 +20,8 @@ fn proposal() -> Value {
     json!({"goal":"Build the feature","max_parallel":2,"steps":[
         {"id":"a","title":"Write A","prompt":"TASK_A","scope":["src/**"]},
         {"id":"b","title":"Write B","prompt":"TASK_B","scope":["src/b.txt"]},
-        {"id":"c","title":"Go on from A","prompt":"TASK_C","scope":["src/c.txt"],"depends_on":["a"],"base":"a"},
+        // No base: C waits for one writing step, so it starts from A's saved changes.
+        {"id":"c","title":"Go on from A","prompt":"TASK_C","scope":["src/c.txt"],"depends_on":["a"]},
         {"id":"x","title":"Fail","prompt":"TASK_X","scope":["docs/x.md"]},
         {"id":"y","title":"After the failure","prompt":"TASK_Y","scope":["docs/y.md"],"depends_on":["x"]},
     ]})
@@ -343,6 +344,33 @@ async fn an_approved_plan_runs_in_order_within_its_limit_and_keeps_what_the_user
         of_c.iter().any(|result| result.contains("a bytes")),
         "C did not see A's file: {of_c:?}"
     );
+    // C read A's report in its own seed, and the journal names its base task and the reports.
+    let c_seed = gateway
+        .requests
+        .lock()
+        .unwrap()
+        .iter()
+        .flat_map(|body| body["messages"].as_array().unwrap().clone())
+        .filter(|m| m["role"] == "user")
+        .filter_map(|m| m["content"].as_str().map(str::to_owned))
+        .find(|text| text.contains("TASK_C"))
+        .unwrap();
+    assert!(
+        c_seed.contains("### Step a: Write A (its changes are in your folder)"),
+        "{c_seed}"
+    );
+    assert!(c_seed.contains("How it was verified"), "{c_seed}");
+    let started_event = |step: &str| {
+        of_type(&records, "task_plan_step_started")
+            .into_iter()
+            .find(|record| record["event"]["stepId"] == step)
+            .unwrap()["event"]
+            .clone()
+    };
+    assert_eq!(started_event("c")["base"], started["a"].1);
+    assert_eq!(started_event("c")["reports"], json!(["a"]));
+    assert_eq!(started_event("a")["base"], Value::Null);
+    assert_eq!(started_event("a")["reports"], json!([]));
     // A went on in C: what is left to bring in is B and C.
     let next = content["next"].as_str().unwrap();
     assert!(next.contains("merge_task_results"), "{next}");

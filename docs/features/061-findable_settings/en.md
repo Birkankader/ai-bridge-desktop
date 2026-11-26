@@ -24,7 +24,9 @@ open, so there is no second sidebar and nothing looks like a dialog.
 | **MCP servers** | The MCP server list |
 | **About & diagnostics** | **Version** (the running version, check for updates, check on start), **Diagnostics** (environment, developer tools, retained task files), the app's own About text and Privacy |
 
-Every setting is on its page from the start; nothing is hidden behind a section you have to unfold.
+Every setting is on its page from the start. Since [Advanced settings](../199-advanced_settings/en.md) the rows few
+people change are folded into one **Advanced** box at the foot of their page; search still finds them, and opening such
+a result opens the box.
 
 ### The rail is the settings navigation
 

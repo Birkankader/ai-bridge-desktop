@@ -6,7 +6,7 @@ folder has its own, a chat reads the memory of the folders it works in and no ot
 adds to it by itself when a command fails and is then fixed, so the next chat does not make the same
 mistake.
 
-Last updated 2026-11-25.
+Last updated 2026-11-26.
 
 ## Which memory a chat reads
 
@@ -121,6 +121,24 @@ down means no delivery by meaning in that turn, never a slower turn. Making the 
 gateway's quota: one request for your message each turn, and one for each new or changed entry.
 Without an embedding model, delivery works as before.
 
+### When a note did not help (new on 2026-11-26)
+
+A note is only worth its place when it helps. Two things now tell the app that one does not:
+
+- **You say so.** The quiet line that names what the agent was reminded of has **Details**, which
+  lists each entry with **Not helpful**. A note you mark is no longer put in front of new chats and
+  is delivered only when your message names it; the mark is shown as **Not helpful** in Settings ›
+  Memory. **Undo** on the same line, or **Helpful again** in Settings, takes it back, and saving the
+  entry again (by you, the agent or the app) clears it too. A rule you mark still goes in front of
+  every chat, since you stated it. The app refuses the mark, with the reason, when the entry was
+  changed after the chat was shown it.
+- **The command says so.** A note delivered because a command failed is judged by the next run of a
+  command with the same first words: it passed or it failed. A run that timed out or hit its output
+  limit says nothing. After three failed reruns and not one that passed, the note is ranked below
+  the others and marked **Not helpful** in Settings; it is still delivered, and nothing is deleted.
+  Settings shows each note's count as **Passed on rerun: 1 of 4**. A note whose words change
+  starts counting again.
+
 ## What every chat carries, and what it costs
 
 Memory has no limit on disk: any number of entries of any size, and nothing is refused or deleted.
@@ -186,8 +204,10 @@ no memory, as before.
   text.
 - **Marks** on an entry that may need a look, each with why in its tooltip: **Gone** (every folder
   and file it names no longer exists in any place the project was seen at), **Unused** (never
-  delivered to a chat, and older than 30 days) and **Like another** (its vector is nearly the same as
-  another entry's, which is named). A project with marked entries has a **Needs a look** button that
+  delivered to a chat or listed in front of one, and older than 30 days), **Like another** (its
+  vector is nearly the same as another entry's, which is named) and **Not helpful** (marked so in a
+  chat, or its command failed again three times and never passed, with **Helpful again** beside a
+  mark you made). A project with marked entries has a **Needs a look** button that
   lists only those. The marks change nothing: the app never deletes or merges an entry by itself.
 
 ## Where it is kept
@@ -198,14 +218,16 @@ no memory, as before.
                                        confirmed to write it
   projects/<folder id>/<name>.md       one entry
   projects/<folder id>/archive/        entries a newer one replaced, or that were removed
-  projects/<folder id>/uses.json       how often an entry was delivered
+  projects/<folder id>/uses.json       how often an entry was delivered or listed in front of a
+                                       chat, and how its command went when it ran again
   projects/<folder id>/topics.json     one vector for each entry's summary, and the model that made
                                        it; no text. Made again when missing
   pending/<id>.json                    a save that waits for you
 ```
 
 An entry is a Markdown file you can read and edit: a few lines of frontmatter (`type`, `summary`,
-and for a note the `trigger` error line, the `command`, the `paths` and the `files` it is about) and a body with
+and for a note the `trigger` error line, the `command`, the `paths` and the `files` it is about, and
+`notHelpfulAt` once you marked it not helpful) and a body with
 the detail, which is for you and is never sent to a model. A file with no frontmatter is a rule whose
 first line is the rule. A file the app cannot read leaves out that one entry and is named in
 Settings with the reason; it never turns memory off. Lines the app does not know are kept.

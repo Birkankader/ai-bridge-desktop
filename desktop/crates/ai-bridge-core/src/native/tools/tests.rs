@@ -782,6 +782,73 @@ async fn a_secret_files_failed_edit_says_nothing_about_its_text() {
     assert!(ordinary.contains("lines 1, 2"), "{ordinary}");
 }
 
+/// An edit's result carries the lines around its change, numbered in the file as written, and the
+/// model reads them under "Wrote"; a whole-file write carries none; each edited file of a patch
+/// carries its own, and the patch reads as one sentence per file instead of JSON.
+#[tokio::test]
+async fn an_edit_shows_the_changed_lines_and_a_whole_file_write_does_not() {
+    let root = tempfile::tempdir().unwrap();
+    let output = tempfile::tempdir().unwrap();
+    let ctx = context(root.path(), output.path());
+    let lines: String = (1..=30).map(|n| format!("line {n}\r\n")).collect();
+    std::fs::write(root.path().join("a.txt"), &lines).unwrap();
+    let proposal = action(
+        &ctx,
+        "edit_file",
+        json!({"path":"a.txt","old_string":"line 12\n","new_string":"twelve\nand more\n"}),
+    )
+    .await;
+    let result = ToolExecutor::new().execute(&ctx, proposal).await.unwrap();
+    assert_eq!(result["snippet"]["regions"], 1, "{result}");
+    let shown = result["snippet"]["text"].as_str().unwrap();
+    assert_eq!(
+        shown,
+        "8: line 8\n9: line 9\n10: line 10\n11: line 11\n12: twelve\n13: and more\n14: line 13\n15: line 14\n16: line 15\n17: line 16"
+    );
+    let text = tool_text(&result);
+    assert!(text.starts_with("Wrote "), "{text}");
+    assert!(
+        text.ends_with(&format!("\nThe file now reads:\n{shown}")),
+        "{text}"
+    );
+    assert!(!text.contains("snippet"), "{text}");
+
+    let write = action(
+        &ctx,
+        "write_file",
+        json!({"path":"b.txt","content":"new file\n"}),
+    )
+    .await;
+    let written = ToolExecutor::new().execute(&ctx, write).await.unwrap();
+    assert!(written.get("snippet").is_none(), "{written}");
+
+    std::fs::write(root.path().join("c.txt"), "one\ntwo\nthree\n").unwrap();
+    let patch = action(
+        &ctx,
+        "apply_patch",
+        json!({"edits":[
+            {"path":"a.txt","old_string":"line 29\n","new_string":"twenty-nine\n"},
+            {"path":"c.txt","old_string":"three","new_string":"THREE"},
+        ]}),
+    )
+    .await;
+    let patched = ToolExecutor::new().execute(&ctx, patch).await.unwrap();
+    assert!(patched["files"][0]["snippet"]["text"]
+        .as_str()
+        .unwrap()
+        .contains("30: twenty-nine\n31: line 30"));
+    let text = tool_text(&patched);
+    assert!(
+        text.starts_with("Applied the patch to 2 files.\nWrote "),
+        "{text}"
+    );
+    assert!(
+        text.contains("\nThe file now reads:\n1: one\n2: two\n3: THREE"),
+        "{text}"
+    );
+    assert!(!text.contains("\"files\""), "{text}");
+}
+
 /// An `old_string` that differs from the file only in whitespace is found at its one place,
 /// `new_string` takes the file's indentation, and the result says how it matched: in `edit_file`
 /// and in a patch's later edit of a file. A secret file and `replace_all` still match exactly.
@@ -2046,6 +2113,12 @@ fn tool_text_renders_each_tool_result_plainly() {
         tool_text(&json!({"path":"/w/f","writtenBytes":4,"sha256":"a","checkpointMutationId":"m"})),
         "Wrote 4 bytes to /w/f."
     );
+    // A record of another tool that says "applied" with files reads as it always did.
+    let merged = json!({"status":"applied","taskId":"t","files":[{"path":"a","status":"written"}]});
+    assert_eq!(tool_text(&merged), merged.to_string());
+    // A patch recorded before the changed lines were kept, too: an older chat replays the same bytes.
+    let older = json!({"status":"applied","files":[{"path":"/w/a","writtenBytes":2},{"path":"/w/b","writtenBytes":3}]});
+    assert_eq!(tool_text(&older), older.to_string());
     // Git, on success and on failure.
     assert_eq!(
         tool_text(

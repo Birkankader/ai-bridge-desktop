@@ -4,6 +4,7 @@ import { projectNativeEvent } from '@/hooks/chatStream/nativeProjection';
 import { MessageType, type EngineEvent, type EngineEventEnvelope } from '@/shared';
 import { getTextContent } from '@/types';
 import { SystemMessageRenderer } from '../message-renderers/SystemMessageRenderer';
+import { forgetRecallMarks } from '../message-renderers/MemoryRecallNotice';
 
 const send = vi.hoisted(() => vi.fn());
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => ({ send, isConnected: true }) }));
@@ -32,6 +33,7 @@ const entry = (key: string) => document.querySelector(`[data-memory-saved-entry=
 // A block, not an expression: a function returned from the hook would be called as its cleanup.
 beforeEach(() => {
   send.mockReset();
+  forgetRecallMarks();
 });
 afterEach(cleanup);
 
@@ -100,5 +102,42 @@ describe('what the app reminded the model of', () => {
 
   it('adds no row when nothing was delivered', () => {
     expect(projectNativeEvent([], frame(9, recall([]))).some(message => message.uuid === 'native-memory-recall:9')).toBe(false);
+  });
+
+  const drawRecall = () => {
+    const row = projectNativeEvent([], frame(9, recall(['note-link', 'note-cargo'])))
+      .find(message => message.uuid === 'native-memory-recall:9');
+    render(<SystemMessageRenderer message={row!} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+  };
+  const recalled = (key: string) => document.querySelector(`[data-memory-recall-entry="${key}"]`) as HTMLElement;
+
+  it('marks one note not helpful with the hash the chat was shown, and takes the mark back with Undo', async () => {
+    send.mockResolvedValue({});
+    drawRecall();
+    expect(screen.getByRole('button', { name: 'Details' })).toHaveAttribute('aria-expanded', 'true');
+    expect(recalled('note-link')).toHaveTextContent('A note.');
+    fireEvent.click(screen.getByRole('button', { name: 'Not helpful: note-link' }));
+    expect(send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_MEMORY_ENTRY_HELPFUL,
+      { folder: J, key: 'note-link', hash: 'h', helpful: false });
+    await waitFor(() => expect(within(recalled('note-link')).getByText('Marked not helpful')).toBeInTheDocument());
+    // Drawn again (the chat reopened), the line still shows the mark.
+    cleanup();
+    drawRecall();
+    expect(within(recalled('note-link')).getByText('Marked not helpful')).toBeInTheDocument();
+    // The other note is untouched.
+    expect(screen.getByRole('button', { name: 'Not helpful: note-cargo' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo: note-link' }));
+    expect(send).toHaveBeenLastCalledWith(MessageType.UPDATE_NATIVE_MEMORY_ENTRY_HELPFUL,
+      { folder: J, key: 'note-link', hash: 'h', helpful: true });
+    expect(await screen.findByRole('button', { name: 'Not helpful: note-link' })).toBeEnabled();
+  });
+
+  it("shows the core's reason when the note changed since, and keeps the button", async () => {
+    send.mockRejectedValue(new Error('This entry changed since the chat showed it, so it was left as it is.'));
+    drawRecall();
+    fireEvent.click(screen.getByRole('button', { name: 'Not helpful: note-cargo' }));
+    expect(await within(recalled('note-cargo')).findByRole('alert')).toHaveTextContent('changed since the chat showed it');
+    expect(screen.getByRole('button', { name: 'Not helpful: note-cargo' })).toBeEnabled();
   });
 });

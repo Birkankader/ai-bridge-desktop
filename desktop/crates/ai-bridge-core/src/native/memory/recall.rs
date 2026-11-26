@@ -330,6 +330,8 @@ struct Candidate<'a> {
     entry: &'a Entry,
     why: &'static str,
     score: f32,
+    /// The first words of the failed command a note matched.
+    command: Option<String>,
 }
 
 /// What the journal says was delivered since the context last started over: id to hash, and the
@@ -392,9 +394,20 @@ fn failures(records: &[Value]) -> Vec<(Vec<String>, String)> {
     found
 }
 
+/// A note delivered for a failed command whose reruns failed this often and never passed has not
+/// helped so far: it is ranked lower, and Settings marks it. It is still delivered.
+pub const UNHELPFUL_FAILURES: u64 = 3;
+
+/// Whether reruns say a note has not helped: `(passed, failed)` from [`super::store::Store::outcomes`].
+pub fn reruns_unhelpful(outcome: Option<&(u64, u64)>) -> bool {
+    outcome.is_some_and(|(passed, failed)| *passed == 0 && *failed >= UNHELPFUL_FAILURES)
+}
+
 /// The `memory_recall` event that is due now, or `None`. `shown` is what the chat's prompt prefix
 /// lists (id to hash); `message` is the user's text on the first request of a turn; `topics` is how
-/// alike the turn's message and each entry are, by entry id, for the entries alike enough.
+/// alike the turn's message and each entry are, by entry id, for the entries alike enough;
+/// an entry whose reruns never passed (`Snapshot::outcomes`) is ranked lower. An entry the user
+/// marked as not helpful is delivered only when the message names it.
 pub fn due(
     records: &[Value],
     snapshot: &Snapshot,
@@ -438,13 +451,17 @@ pub fn due(
             if seen.contains(&(entry.key.to_lowercase(), hash.clone())) {
                 continue;
             }
+            // The best match, with the command it was the failure of.
             let by_failure = (entry.kind == Kind::Lesson)
                 .then(|| {
                     failures
                         .iter()
-                        .filter_map(|(lines, head)| matches_failure(entry, lines, head))
-                        .fold(None, |best: Option<f32>, score| {
-                            Some(best.map_or(score, |best| best.max(score)))
+                        .filter_map(|(lines, head)| {
+                            matches_failure(entry, lines, head).map(|score| (score, head))
+                        })
+                        .fold(None, |best: Option<(f32, &String)>, found| match best {
+                            Some(best) if best.0 >= found.0 => Some(best),
+                            _ => Some(found),
                         })
                 })
                 .flatten();
@@ -461,7 +478,9 @@ pub fn due(
                 .any(|file| files.iter().any(|named| same_file(named, file)));
             let by_topic = topics.get(&id).copied();
             let by_folder = relative.iter().any(|relative| about(entry, relative));
-            let (why, score) = match (by_failure, by_message, by_file, by_topic, by_folder) {
+            let command = by_failure.map(|(_, head)| head.clone());
+            let by_failure = by_failure.map(|(score, _)| score);
+            let (why, mut score) = match (by_failure, by_message, by_file, by_topic, by_folder) {
                 (Some(score), ..) => ("command", 2.0 + score),
                 (None, true, ..) => ("message", 1.5),
                 (None, false, true, ..) => ("file", 1.4),
@@ -469,6 +488,13 @@ pub fn due(
                 (None, false, false, None, true) => ("folder", 1.0),
                 _ => continue,
             };
+            // The user said it did not help: only their own words bring it back.
+            if entry.not_helpful_at.is_some() && !by_message {
+                continue;
+            }
+            if reruns_unhelpful(snapshot.outcomes.get(&id)) {
+                score -= 0.5;
+            }
             // A note about folders that are all gone is about a project that no longer is.
             if !entry.paths.is_empty()
                 && entry
@@ -479,7 +505,12 @@ pub fn due(
                 continue;
             }
             seen.insert((entry.key.to_lowercase(), hash));
-            candidates.push(Candidate { entry, why, score });
+            candidates.push(Candidate {
+                entry,
+                why,
+                score,
+                command: command.filter(|_| why == "command"),
+            });
         }
     }
     candidates.sort_by(|a, b| {
@@ -510,7 +541,7 @@ pub fn due(
             summary.truncate(end);
             summary.push_str(" ...");
         }
-        let row = json!({
+        let mut row = json!({
             "id": entry.id(),
             "folder": entry.folder,
             "key": entry.key,
@@ -520,6 +551,10 @@ pub fn due(
             "date": &fresh[..fresh.len().min(10)],
             "match": candidate.why,
         });
+        // The command whose failure the note matched, so its next run tells whether it helped.
+        if let Some(command) = &candidate.command {
+            row["command"] = json!(command);
+        }
         let mut with = entries.clone();
         with.push(row);
         let size = text(&json!({"entries":with})).len();
@@ -538,6 +573,110 @@ pub fn due(
         return None;
     }
     Some(json!({"type":"memory_recall","reasons":reasons,"entries":entries}))
+}
+
+/// How the command a note was delivered for went when it ran again, once per delivery: the next
+/// `run_command` of the chat with the same first words after a `memory_recall` row that matched a
+/// failure (`command`) passed or failed. A run that timed out or hit its output limit says nothing,
+/// and the row waits for the next one. The `memory_outcome` records already written are the ones
+/// judged, so a restart judges nothing twice. Like delivery, it reads from the last summary on: a
+/// rerun after a summary of its delivery is not judged (the counters are lossy by design). `None`
+/// when nothing new was judged.
+pub fn outcomes(records: &[Value]) -> Option<Value> {
+    let from = records
+        .iter()
+        .rposition(|record| record["event"]["type"] == "compaction_committed")
+        .map_or(0, |at| at + 1);
+    let records = &records[from..];
+    let mut judged: HashSet<(String, u64)> = HashSet::new();
+    for record in records {
+        if record["event"]["type"] == "memory_outcome" {
+            for row in record["event"]["entries"].as_array().into_iter().flatten() {
+                if let (Some(id), Some(seq)) = (row["id"].as_str(), row["recallSeq"].as_u64()) {
+                    judged.insert((id.to_owned(), seq));
+                }
+            }
+        }
+    }
+    // `(recall seq, row)` of the deliveries for a failure that wait for a rerun.
+    let mut waiting: Vec<(u64, &Value)> = vec![];
+    let mut commands: HashMap<&str, &str> = HashMap::new();
+    let mut found = vec![];
+    for record in records {
+        let event = &record["event"];
+        match event["type"].as_str() {
+            Some("memory_recall") => {
+                let Some(seq) = record["seq"].as_u64() else {
+                    continue;
+                };
+                for row in event["entries"].as_array().into_iter().flatten() {
+                    let id = row["id"].as_str().unwrap_or("");
+                    if row["match"] == "command"
+                        && row["command"].is_string()
+                        && !judged.contains(&(id.to_owned(), seq))
+                    {
+                        waiting.push((seq, row));
+                    }
+                }
+            }
+            Some("tool_intent") if event["name"] == "run_command" => {
+                if let (Some(id), Some(command)) = (
+                    event["toolCallId"].as_str(),
+                    event["arguments"]["command"].as_str(),
+                ) {
+                    commands.insert(id, command);
+                }
+            }
+            Some("tool_result") if event["name"] == "run_command" && !waiting.is_empty() => {
+                let content = &event["content"];
+                let passed = if succeeded(content) {
+                    true
+                } else if failed(content) {
+                    false
+                } else {
+                    continue;
+                };
+                let call = event["toolCallId"].as_str().unwrap_or("");
+                let Some(command) = commands.get(call) else {
+                    continue;
+                };
+                let head = command_head(command);
+                waiting.retain(|(seq, row)| {
+                    if row["command"].as_str() != Some(head.as_str()) {
+                        return true;
+                    }
+                    found.push(json!({
+                        "id": row["id"],
+                        "folder": row["folder"],
+                        "key": row["key"],
+                        "command": head,
+                        "passed": passed,
+                        "recallSeq": seq,
+                        "toolCallId": call,
+                    }));
+                    false
+                });
+            }
+            _ => {}
+        }
+    }
+    (!found.is_empty()).then(|| json!({"type":"memory_outcome","entries":found}))
+}
+
+/// The `(folder id, key, passed)` of each judged rerun, for the outcome counters.
+pub fn outcome_keys(event: &Value) -> Vec<(String, String, bool)> {
+    event["entries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            Some((
+                entry["folder"].as_str()?.to_owned(),
+                entry["key"].as_str()?.to_owned(),
+                entry["passed"].as_bool()?,
+            ))
+        })
+        .collect()
 }
 
 /// The `(folder id, key)` of each delivered entry, for the use counters.
@@ -577,6 +716,7 @@ mod tests {
             updated_at: Some("2026-11-10T10:00:00.000Z".to_owned()),
             confirmed_at: None,
             replaces: None,
+            not_helpful_at: None,
             other: vec![],
         }
     }
@@ -591,6 +731,7 @@ mod tests {
                 entries,
             }],
             last_used: HashMap::new(),
+            outcomes: HashMap::new(),
             prompt_bytes: 8192,
             rules_only: false,
         }
@@ -1040,5 +1181,163 @@ mod tests {
         .unwrap();
         assert_eq!(named["entries"][0]["key"], "c-layer");
         assert_eq!(named["entries"][0]["match"], "message");
+    }
+
+    #[test]
+    fn the_next_run_of_the_command_says_once_whether_a_note_helped() {
+        let home = tempfile::tempdir().unwrap();
+        let trigger = "link fatal error lnk1104 cannot open file <path>";
+        let snapshot = memory(
+            home.path(),
+            vec![lesson(
+                "lesson-link",
+                trigger,
+                "cargo test",
+                "Wait for the test exe.",
+            )],
+        );
+        let mut records = failed_step(
+            "cargo test --workspace",
+            "LINK : fatal error LNK1104: cannot open file 'D:\\t\\deps\\core-1a2b3c4d5e.exe'\n",
+        );
+        let event = due(
+            &records,
+            &snapshot,
+            &[],
+            &HashMap::new(),
+            None,
+            &HashMap::new(),
+        )
+        .unwrap();
+        assert_eq!(event["entries"][0]["command"], "cargo test");
+        // Nothing to judge before the command runs again.
+        records.push(record(5, event));
+        assert!(outcomes(&records).is_none());
+        let run = |seq: u64, call: &str, command: &str, content: Value| {
+            vec![
+                record(
+                    seq,
+                    json!({"type":"tool_intent","toolCallId":call,"name":"run_command","arguments":{"command":command}}),
+                ),
+                record(
+                    seq + 1,
+                    json!({"type":"tool_result","toolCallId":call,"name":"run_command","content":content,"isError":false}),
+                ),
+            ]
+        };
+        // Another program, and a run that timed out, say nothing; the next `cargo test` does.
+        records.extend(run(
+            6,
+            "c2",
+            "npm test",
+            json!({"exitCode":0,"termination":null}),
+        ));
+        records.extend(run(
+            8,
+            "c3",
+            "cargo test -p core",
+            json!({"exitCode":null,"termination":"timeout"}),
+        ));
+        assert!(outcomes(&records).is_none());
+        records.extend(run(
+            10,
+            "c4",
+            "cargo test -p core",
+            json!({"exitCode":0,"termination":null}),
+        ));
+        let judged = outcomes(&records).unwrap();
+        assert_eq!(judged["type"], "memory_outcome");
+        let row = &judged["entries"][0];
+        assert_eq!(
+            (
+                row["key"].clone(),
+                row["passed"].clone(),
+                row["recallSeq"].clone()
+            ),
+            (json!("lesson-link"), json!(true), json!(5))
+        );
+        assert_eq!(row["toolCallId"], "c4");
+        assert_eq!(
+            outcome_keys(&judged),
+            [(
+                row["folder"].as_str().unwrap().to_owned(),
+                "lesson-link".to_owned(),
+                true
+            )]
+        );
+        // Once written, it is judged.
+        records.push(record(12, judged));
+        records.extend(run(
+            13,
+            "c5",
+            "cargo test",
+            json!({"exitCode":1,"termination":null}),
+        ));
+        assert!(outcomes(&records).is_none());
+    }
+
+    #[test]
+    fn a_note_marked_not_helpful_comes_only_by_name_and_one_whose_reruns_failed_comes_later() {
+        let home = tempfile::tempdir().unwrap();
+        let trigger = "link fatal error lnk1104 cannot open file <path>";
+        let mut marked = lesson("lesson-marked", trigger, "cargo test", "Marked.");
+        marked.not_helpful_at = Some("2026-11-20T10:00:00.000Z".to_owned());
+        let records = failed_step(
+            "cargo test",
+            "LINK : fatal error LNK1104: cannot open file 'D:\\t\\deps\\core-1a2b3c4d5e.exe'\n",
+        );
+        let snapshot = memory(home.path(), vec![marked]);
+        assert!(due(
+            &records,
+            &snapshot,
+            &[],
+            &HashMap::new(),
+            None,
+            &HashMap::new()
+        )
+        .is_none());
+        // Named in the message, it comes, still labelled by the failure it matched.
+        let named = due(
+            &records,
+            &snapshot,
+            &[],
+            &HashMap::new(),
+            Some("see lesson-marked"),
+            &HashMap::new(),
+        )
+        .unwrap();
+        assert_eq!(named["entries"][0]["key"], "lesson-marked");
+
+        let mut snapshot = memory(
+            home.path(),
+            vec![
+                lesson("lesson-a", trigger, "cargo test", "A."),
+                lesson("lesson-b", trigger, "cargo test", "B."),
+            ],
+        );
+        let first = due(
+            &records,
+            &snapshot,
+            &[],
+            &HashMap::new(),
+            None,
+            &HashMap::new(),
+        )
+        .unwrap();
+        assert_eq!(first["entries"][0]["key"], "lesson-a");
+        let id = snapshot.folders[0].entries[0].id();
+        snapshot.outcomes.insert(id, (0, UNHELPFUL_FAILURES));
+        let demoted = due(
+            &records,
+            &snapshot,
+            &[],
+            &HashMap::new(),
+            None,
+            &HashMap::new(),
+        )
+        .unwrap();
+        assert_eq!(demoted["entries"][0]["key"], "lesson-b");
+        assert_eq!(demoted["entries"][1]["key"], "lesson-a", "still delivered");
+        assert!(!reruns_unhelpful(Some(&(1, 5))));
     }
 }

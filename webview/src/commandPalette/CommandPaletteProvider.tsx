@@ -40,7 +40,9 @@ import { PanelItemType, PanelSection } from '@/types/commandPalette';
 import type { SlashCommandInfo } from '@/types/slashCommand';
 import type { NativeCommandList } from '@/shared';
 import { MessageType } from '@/shared';
-import { CommandPaletteServices } from './types';
+import { CommandPaletteServices, type RunningWork } from './types';
+import { runningWorkOf } from './clearConversation';
+import { useNativeTasks } from '@/contexts/NativeTasksContext';
 import { CommandPaletteRegistry } from './CommandPaletteRegistry';
 import { KeyboardRegistry } from './KeyboardRegistry';
 import { applyModelCapabilityFlags } from './applyModelCapabilityFlags';
@@ -147,6 +149,23 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
   const models = controlResponse?.response?.response?.models ?? [];
   const supportsFastMode = resolveModelInfo(models, currentModel)?.supportsFastMode ?? false;
 
+  // What the chat is doing and which chat it is, as of the latest render. `runningWork` and
+  // `pauseGoal` read it when they run, so a command that waited on a question (Clear conversation)
+  // sees the chat as it is then, not as it was when the command started.
+  const nativeTasks = useNativeTasks();
+  const live = useRef({ chatStream, nativeTasks, session });
+  live.current = { chatStream, nativeTasks, session };
+  const readRunningWork = useCallback((): RunningWork => {
+    const { chatStream: chat, nativeTasks: tasks } = live.current;
+    return runningWorkOf({ ...chat, messages: chat.getMessages() }, tasks?.isNative ? tasks.runningCount : 0);
+  }, []);
+  const pauseGoal = useCallback(() => {
+    const { currentSessionId, workingDirectory } = live.current.session;
+    if (!currentSessionId) return;
+    void Promise.resolve(send(MessageType.UPDATE_NATIVE_GOAL, { workingDir: workingDirectory, sessionId: currentSessionId, status: 'paused' }))
+      .catch((error: unknown) => console.error('[CommandPalette] Failed to pause the goal:', error));
+  }, [send]);
+
   // Services ref - always points to current React state
   const servicesRef = useRef<CommandPaletteServices>({
     chatStream: {
@@ -159,6 +178,8 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
       sendMessage: chatStream.sendMessage,
       runControlRequestCommand: chatStream.runControlRequestCommand,
       stop: chatStream.stop,
+      get runningWork() { return readRunningWork(); },
+      pauseGoal,
       continue: chatStream.continue,
       clearMessages: chatStream.clearMessages,
       resetStreamState: chatStream.resetStreamState,
@@ -198,6 +219,8 @@ export function CommandPaletteProvider({ children }: CommandPaletteProviderProps
       sendMessage: chatStream.sendMessage,
       runControlRequestCommand: chatStream.runControlRequestCommand,
       stop: chatStream.stop,
+      get runningWork() { return readRunningWork(); },
+      pauseGoal,
       continue: chatStream.continue,
       clearMessages: chatStream.clearMessages,
       resetStreamState: chatStream.resetStreamState,

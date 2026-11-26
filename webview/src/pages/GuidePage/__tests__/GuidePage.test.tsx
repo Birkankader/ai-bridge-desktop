@@ -27,6 +27,11 @@ vi.mock('@/hooks/useNewBuiltInChat', () => ({
   },
 }));
 
+const harness = vi.hoisted(() => ({ value: 'native' as string | undefined }));
+vi.mock('@/contexts/SettingsContext', () => ({ useSettingsOrNull: () => ({ settings: { harness: harness.value } }) }));
+const openNativeSetup = vi.fn();
+vi.mock('@/utils/openNativeSetup', () => ({ openNativeSetup: () => openNativeSetup() }));
+
 const update = vi.hoisted(() => ({ currentVersion: null as string | null }));
 vi.mock('@/contexts/AppUpdateContext', () => ({ useAppUpdateOrNull: () => ({ currentVersion: update.currentVersion }) }));
 
@@ -51,6 +56,7 @@ const tryButton = (id: string) => within(card(id)).getByRole('button');
 beforeEach(() => {
   vi.clearAllMocks();
   chat.block = null;
+  harness.value = 'native';
   takePendingComposerText();
   update.currentVersion = null;
   localStorage.clear();
@@ -129,7 +135,8 @@ describe('the guide page', () => {
     await screen.findByRole('heading', { name: 'What do you want to do?' });
 
     fireEvent.click(tryButton('connect'));
-    expect(openSettingsAt).toHaveBeenLastCalledWith(Route.SETTINGS_MODEL);
+    expect(openNativeSetup).toHaveBeenCalledTimes(1);
+    expect(openSettingsAt).not.toHaveBeenCalled();
     fireEvent.click(tryButton('modes'));
     expect(openSettingsAt).toHaveBeenLastCalledWith(Route.SETTINGS_PERMISSIONS);
     fireEvent.click(tryButton('skills'));
@@ -191,6 +198,23 @@ describe('the guide page', () => {
     fireEvent.click(await screen.findByRole('button', { name: "What's new in 0.14.0" }));
     window.removeEventListener(OPEN_WHATS_NEW_EVENT, asked);
     expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it('connects the agent new chats start on: the setup for the built-in one, Settings for another', async () => {
+    harness.value = 'claude';
+    const first = renderPage();
+    await screen.findByRole('heading', { name: 'What do you want to do?' });
+    fireEvent.click(tryButton('connect'));
+    expect(openSettingsAt).toHaveBeenLastCalledWith(Route.SETTINGS_MODEL);
+    expect(openNativeSetup).not.toHaveBeenCalled();
+    first.unmount();
+
+    // A settings file that names no agent starts new chats on the built-in one.
+    harness.value = undefined;
+    renderPage();
+    await screen.findByRole('heading', { name: 'What do you want to do?' });
+    fireEvent.click(tryButton('connect'));
+    expect(openNativeSetup).toHaveBeenCalledTimes(1);
   });
 
   it('has no button on a topic that lives inside a chat', async () => {

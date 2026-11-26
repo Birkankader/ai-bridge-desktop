@@ -4,15 +4,17 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { DEFAULT_SETTINGS, SettingKey } from '@/types/settings';
 import { useTranslation } from '@/i18n';
 import { useIsOverriddenByProject } from '@/utils/settingsScope';
-import { HARNESS_IDS, HARNESS_LABELS, isAcpHarness, isHarnessId } from '@/shared';
-
-const HARNESS_OPTIONS: SelectOption[] = HARNESS_IDS.map((id) => ({ value: id, label: HARNESS_LABELS[id] }));
+import { useOfferedAgents } from '@/hooks/useHarnessStatuses';
+import { HARNESS_LABELS, isAcpHarness, isHarnessId } from '@/shared';
 
 /**
  * Which agent runs new chats: the built-in runtime (the default), Claude Code,
  * or a harness the backend drives over ACP (`opencode acp`, `dsh --profile acp`).
  * Existing chats keep the agent they started with — the backend resolves that
  * from where the transcript lives.
+ *
+ * It offers the agents found on this computer. The configured one is always offered, also when
+ * it is not found, and then says so; the setting is never rewritten for it.
  */
 export function HarnessRow() {
   const isOverridden = useIsOverriddenByProject();
@@ -22,6 +24,12 @@ export function HarnessRow() {
   // read (a legacy settings file without the key means Claude Code; a clean
   // install means the built-in agent). Never the webview's own default here.
   const harness = scopeSettings[SettingKey.HARNESS] ?? settings[SettingKey.HARNESS] ?? DEFAULT_SETTINGS[SettingKey.HARNESS];
+  const { offered, statuses } = useOfferedAgents([scopeSettings[SettingKey.HARNESS], settings[SettingKey.HARNESS], harness]);
+  const missing = (id: string) => statuses?.some((status) => status.harness === id && !status.installed) === true;
+  const options: SelectOption[] = offered.map((id) => ({
+    value: id,
+    label: missing(id) ? t('cli.harness.notInstalledOption', { agent: HARNESS_LABELS[id] }) : HARNESS_LABELS[id],
+  }));
 
   return (
     <SettingRow
@@ -33,7 +41,7 @@ export function HarnessRow() {
     >
       <Select
         value={harness}
-        options={HARNESS_OPTIONS}
+        options={options}
         ariaLabel={t('cli.harness.defaultAgent')}
         onChange={(value) => { if (isHarnessId(value)) updateSetting(SettingKey.HARNESS, value); }}
       />

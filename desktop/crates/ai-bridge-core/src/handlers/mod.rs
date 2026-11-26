@@ -325,6 +325,10 @@ pub fn register_all(router: &mut Router) {
             native::undo_memory_entry,
         )
         .register(
+            MessageType::UPDATE_NATIVE_MEMORY_ENTRY_HELPFUL,
+            native::update_memory_entry_helpful,
+        )
+        .register(
             MessageType::DELETE_NATIVE_MEMORY_ARCHIVE,
             native::delete_memory_archive,
         )

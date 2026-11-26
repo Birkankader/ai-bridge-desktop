@@ -1,6 +1,6 @@
 //! A reply that would end the turn too early.
 //!
-//! A reply without tool calls ends the turn. Two kinds of such reply did not mean to:
+//! A reply without tool calls ends the turn. Three kinds of such reply did not mean to:
 //!
 //! - **A tool call written as text.** A model sometimes writes its call in its own markup
 //!   (`<tool_call>`, `<function=…>`, a bare `{"name": …, "arguments": …}`) and the gateway does not
@@ -11,6 +11,13 @@
 //!   It is shown the open steps once a turn and asked to go on, or to say why not. Never in plan
 //!   mode, where a plan's steps are all open by design, never for a delegated task, whose report has
 //!   its own reminder, and never when the reply ends with a question to the user.
+//! - **Files changed and nothing run after them.** A turn that wrote files (`write_file`,
+//!   `edit_file`, `apply_patch`) and ran no `run_command` after its last write has not checked its
+//!   change. It is asked once a turn to run the project's build or tests, or to say in a sentence
+//!   that none applies ([`unverified_writes`], [`verify_note`]). Not in plan mode, not for a
+//!   delegated task (its report says how it was verified), not in a chat without a project, not
+//!   when the reply ends with a question, and not when only documentation (`.md`, `.mdx`, `.txt`,
+//!   `.rst`, `.adoc`) changed. A goal's turns are asked too: nobody watches them.
 //!
 //! Markup inside code (fenced blocks and inline code) is an example, not a call, and is not
 //! counted. Each nudge is an `auto_continue` record, shown in the chat like the other ones.
@@ -117,6 +124,71 @@ pub fn asks_the_user(text: &str) -> bool {
     text.trim_end().ends_with(['?', '？'])
 }
 
+/// Files that only document: a change of them needs no build or test.
+fn documentation(path: &str) -> bool {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let extension = name.rsplit_once('.').map(|(_, extension)| extension);
+    extension.is_some_and(|extension| {
+        ["md", "mdx", "txt", "rst", "adoc"]
+            .iter()
+            .any(|doc| extension.eq_ignore_ascii_case(doc))
+    })
+}
+
+/// The files this run wrote after its last `run_command` (whatever that command's exit code), in
+/// the order they were first written, documentation left out. Empty when every write was checked
+/// by a later command, or when the run wrote nothing.
+pub fn unverified_writes<'a>(
+    records: impl Iterator<Item = &'a Value>,
+    run_id: &str,
+) -> Vec<String> {
+    let mut paths: Vec<String> = Vec::new();
+    for record in records.filter(|record| record["runId"].as_str() == Some(run_id)) {
+        let event = &record["event"];
+        if event["type"] != "tool_result" {
+            continue;
+        }
+        let name = event["name"].as_str().unwrap_or_default();
+        // A command that ran, whatever its exit code, or one the user declined, is the turn's
+        // answer; one that never started (bad arguments, a deny rule, a hook) checked nothing.
+        if name == "run_command" {
+            let declined = event["content"]["error"]
+                .as_str()
+                .is_some_and(|error| error.starts_with("The user declined"));
+            if event["outcome"] != "not_started" || declined {
+                paths.clear();
+            }
+            continue;
+        }
+        if event["isError"] == true {
+            continue;
+        }
+        for path in super::tools::read_first::written(name, &event["content"]) {
+            if !documentation(path) && !paths.iter().any(|known| known == path) {
+                paths.push(path.to_owned());
+            }
+        }
+    }
+    paths
+}
+
+/// The note that asks a turn to check what it changed before it ends.
+pub fn verify_note(paths: &[String]) -> String {
+    const LISTED: usize = 5;
+    let mut list = paths
+        .iter()
+        .take(LISTED)
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(", ");
+    if paths.len() > LISTED {
+        list.push_str(&format!(", and {} more", paths.len() - LISTED));
+    }
+    format!(
+        "You changed files in this turn and ran no command after your last change ({list}). Run the project's build or tests now: the command the project instructions name, or the one for the build files listed in the environment facts. Fix what fails. If no command can check this change, say so in one sentence and finish."
+    )
+}
+
 /// The note that asks a turn to go on with its open plan steps.
 pub fn open_plan_note(steps: &[String]) -> String {
     let list = steps
@@ -219,6 +291,66 @@ mod tests {
         assert!(open_steps(records.iter(), "r3").is_empty());
         let done = [plan("r4", json!([{"step": "a", "status": "done"}]))];
         assert!(open_steps(done.iter(), "r4").is_empty());
+    }
+
+    #[test]
+    fn writes_after_the_last_command_of_this_run_are_unverified() {
+        let result = |run: &str, name: &str, content: Value, is_error: bool| json!({"runId": run, "event": {"type": "tool_result", "name": name, "content": content, "isError": is_error}});
+        let edit = |run: &str, path: &str| {
+            result(
+                run,
+                "edit_file",
+                json!({"path": path, "writtenBytes": 3}),
+                false,
+            )
+        };
+        let command = |run: &str, exit: i64| {
+            result(
+                run,
+                "run_command",
+                json!({"exitCode": exit, "stdout": ""}),
+                exit != 0,
+            )
+        };
+        // A write and then a command, failed or not: checked.
+        let checked = [edit("r", "/w/a.rs"), command("r", 1)];
+        assert!(unverified_writes(checked.iter(), "r").is_empty());
+        // A command that never started (bad arguments, a deny rule) checked nothing.
+        let mut refused = command("r", 1);
+        refused["event"]["outcome"] = json!("not_started");
+        let unchecked = [edit("r", "/w/a.rs"), refused];
+        assert_eq!(unverified_writes(unchecked.iter(), "r"), ["/w/a.rs"]);
+        // One the user declined is the turn's answer: it is not asked to run another.
+        let mut declined = command("r", 1);
+        declined["event"]["outcome"] = json!("not_started");
+        declined["event"]["content"] = json!({"error": "The user declined this tool action."});
+        let answered = [edit("r", "/w/a.rs"), declined];
+        assert!(unverified_writes(answered.iter(), "r").is_empty());
+        // A command and then writes: each file once, in order, a patch's files included.
+        let late = [
+            command("r", 0),
+            edit("r", "/w/a.rs"),
+            result(
+                "r",
+                "apply_patch",
+                json!({"status": "applied", "files": [{"path": "/w/b.rs", "writtenBytes": 1}, {"path": "/w/a.rs", "writtenBytes": 1}]}),
+                false,
+            ),
+        ];
+        assert_eq!(unverified_writes(late.iter(), "r"), ["/w/a.rs", "/w/b.rs"]);
+        // Documentation alone, a failed write and another run's writes need nothing.
+        let docs = [
+            edit("r", "/w/README.md"),
+            edit("r", "C:\\w\\notes.TXT"),
+            result("r", "edit_file", json!({"error": "no match"}), true),
+            edit("other", "/w/c.rs"),
+        ];
+        assert!(unverified_writes(docs.iter(), "r").is_empty());
+        let note = verify_note(&(1..=7).map(|n| format!("/w/{n}.rs")).collect::<Vec<_>>());
+        assert!(
+            note.contains("(/w/1.rs, /w/2.rs, /w/3.rs, /w/4.rs, /w/5.rs, and 2 more)"),
+            "{note}"
+        );
     }
 
     #[test]

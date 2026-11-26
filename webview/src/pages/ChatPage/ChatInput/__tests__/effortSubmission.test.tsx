@@ -47,6 +47,7 @@ vi.mock('@/contexts/NativeTasksContext', () => ({ useNativeTasks: () => mocks.na
 vi.mock('@/hooks/useBackgroundTaskActions', () => ({ useBackgroundTaskActions: () => ({ runningCount: 0, cancelAllRunning: mocks.noop }) }));
 vi.mock('@/components/ConfirmDialog/useConfirmDialog', () => ({ useConfirmDialog: () => ({ confirmDialog: null, confirm: mocks.noop }) }));
 vi.mock('../ContextWindowTag', () => ({ ContextWindowTag: () => null }));
+vi.mock('../ChatAgentMissingNotice', () => ({ ChatAgentMissingNotice: () => null }));
 vi.mock('../IdeSelectionTag', () => ({ IdeSelectionTag: () => null }));
 vi.mock('../ModelTag', () => ({ ModelTag: () => null }));
 vi.mock('../AttachMenu', () => ({ AttachMenu: () => null }));

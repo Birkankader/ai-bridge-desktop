@@ -847,7 +847,7 @@ async fn native_workflow_reads_searches_approves_edits_commands_and_reloads_raw_
             ),
             ("command", "run_command", json!({"command":command})),
         ]),
-        Reply::final_text("Tamam ÃƒÆ’Ã‚Â¢Ãƒâ€¦Ã¢â‚¬Å“ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ"),
+        Reply::final_text("Tamam ✓"),
         Reply::final_text("Inspected restored workspace"),
     ])
     .await;
@@ -900,8 +900,7 @@ async fn native_workflow_reads_searches_approves_edits_commands_and_reloads_raw_
         .any(|r| r["event"]["type"] == "usage" && r["event"]["usage"]["unknown_counter"] == 99));
     assert!(records
         .iter()
-        .any(|r| r["event"]["type"] == "assistant_message"
-            && r["event"]["text"] == "Tamam ÃƒÆ’Ã‚Â¢Ãƒâ€¦Ã¢â‚¬Å“ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ"));
+        .any(|r| r["event"]["type"] == "assistant_message" && r["event"]["text"] == "Tamam ✓"));
     for call in ["edit", "command"] {
         let intent = records
             .iter()

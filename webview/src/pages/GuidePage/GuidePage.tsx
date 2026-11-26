@@ -13,7 +13,11 @@ import { Route, routeToPath, withWorkingDir } from '@/router/routes';
 import { comboLabel, shortcutLabel, useShortcutsVersion } from '@/shortcuts/registry';
 import { openBoard } from '@/utils/openBoard';
 import { openSettingsAt } from '@/utils/openSettingsAt';
+import { openNativeSetup } from '@/utils/openNativeSetup';
 import { openTeams } from '@/utils/openTeams';
+import { useSettingsOrNull } from '@/contexts/SettingsContext';
+import { resolveChatHarness } from '@/hooks/useChatHarness';
+import { SettingKey } from '@/types/settings';
 import { GUIDE_SECTIONS, GUIDE_TOPICS, type GuideTopic } from './topics';
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus';
@@ -111,6 +115,7 @@ export function GuidePage() {
   const { block, startWith } = useNewBuiltInChat(true);
   const [query, setQuery] = useState('');
   const news = useWhatsNew(useAppUpdateOrNull()?.currentVersion ?? null);
+  const newChatHarness = resolveChatHarness(null, useSettingsOrNull()?.settings[SettingKey.HARNESS]);
 
   // Twenty-odd short texts: read and filtered at each draw, with nothing to keep in step.
   const shown = GUIDE_TOPICS
@@ -127,6 +132,12 @@ export function GuidePage() {
     if (!action) return;
     switch (action.kind) {
       case 'settings': void openSettingsAt(action.route); break;
+      // The setup configures the built-in agent; a user whose new chats start on another agent
+      // connects that one in Settings.
+      case 'setup':
+        if (newChatHarness === 'native') openNativeSetup();
+        else void openSettingsAt(Route.SETTINGS_MODEL);
+        break;
       case 'teams': openTeams({ tab: action.tab }); break;
       case 'board': openBoard(); break;
       case 'scheduled': navigate(withWorkingDir(routeToPath(Route.SCHEDULED_TASKS))); break;

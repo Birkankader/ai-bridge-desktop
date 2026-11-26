@@ -90,6 +90,9 @@ pub struct Entry {
     pub confirmed_at: Option<String>,
     /// The archive file this entry took the place of, for Undo.
     pub replaces: Option<String>,
+    /// When the user said in a chat that the entry did not help. Such a note is not listed up front
+    /// and is delivered only when the user's message names it; a later save of the entry clears it.
+    pub not_helpful_at: Option<String>,
     /// Frontmatter lines this version does not know, kept as they are.
     pub other: Vec<String>,
 }
@@ -139,6 +142,9 @@ impl Entry {
             "createdAt": self.created_at,
             "updatedAt": self.updated_at,
             "confirmedAt": self.confirmed_at,
+            "notHelpfulAt": self.not_helpful_at,
+            // What a chat's recall row names, so Settings can take a mark of not helpful back.
+            "hash": self.hash(),
         })
     }
 
@@ -172,6 +178,7 @@ impl Entry {
         field("updatedAt", &self.updated_at);
         field("confirmedAt", &self.confirmed_at);
         field("replaces", &self.replaces);
+        field("notHelpfulAt", &self.not_helpful_at);
         lines.extend(self.other.iter().cloned());
         lines.push("---".to_owned());
         let mut text = lines.join("\n");
@@ -267,6 +274,7 @@ fn parse(folder: &str, key: &str, text: &str) -> Result<Entry, String> {
         updated_at: None,
         confirmed_at: None,
         replaces: None,
+        not_helpful_at: None,
         other: vec![],
     };
     let mut lines = text.lines();
@@ -304,6 +312,7 @@ fn parse(folder: &str, key: &str, text: &str) -> Result<Entry, String> {
                 "updatedAt" => entry.updated_at = text(),
                 "confirmedAt" => entry.confirmed_at = text(),
                 "replaces" => entry.replaces = text(),
+                "notHelpfulAt" => entry.not_helpful_at = text(),
                 _ => entry.other.push(line.to_owned()),
             }
         }
@@ -713,12 +722,28 @@ impl Store {
             updated_at: Some(now.clone()),
             confirmed_at: Some(now),
             replaces,
-            other: existing.map(|existing| existing.other).unwrap_or_default(),
+            // A new save is the entry as it now is: whether it helps is asked again.
+            not_helpful_at: None,
+            other: existing
+                .as_ref()
+                .map(|existing| existing.other.clone())
+                .unwrap_or_default(),
         };
         write_private(
             &self.folder_dir(&id).join(format!("{key}.md")),
             entry.file_text().as_bytes(),
         )?;
+        // New words are a new note: how the old one did on reruns says nothing about them.
+        let reworded = existing.is_some_and(|existing| existing.hash() != entry.hash());
+        drop(_guard);
+        if reworded {
+            self.bump(std::iter::once((id.as_str(), key.as_str())), |row| {
+                if let Some(row) = row.as_object_mut() {
+                    row.remove("passed");
+                    row.remove("failed");
+                }
+            });
+        }
         Ok(entry)
     }
 
@@ -741,6 +766,28 @@ impl Store {
             _ => return Err(STALE.into()),
         }
         entry.summary = summary;
+        write_private(
+            &self.folder_dir(id).join(format!("{}.md", entry.key)),
+            entry.file_text().as_bytes(),
+        )
+    }
+
+    /// The user says in a chat whether an entry helped. Only the mark changes, in place, and only
+    /// while the entry is the one the chat showed (`hash`).
+    pub fn set_helpful(
+        &self,
+        id: &str,
+        key: &str,
+        hash: &str,
+        helpful: bool,
+    ) -> Result<(), String> {
+        check_folder_id(id)?;
+        let _guard = super::lock();
+        let mut entry = self
+            .find(id, key)
+            .filter(|entry| entry.hash() == hash)
+            .ok_or("This entry changed since the chat showed it, so it was left as it is.")?;
+        entry.not_helpful_at = (!helpful).then(crate::time::iso_now);
         write_private(
             &self.folder_dir(id).join(format!("{}.md", entry.key)),
             entry.file_text().as_bytes(),
@@ -894,9 +941,54 @@ impl Store {
     /// else, and two processes may lose one to each other.
     pub fn count_uses(&self, entries: &[(String, String)]) {
         let now = crate::time::iso_now();
+        self.bump(
+            entries.iter().map(|(id, key)| (id.as_str(), key.as_str())),
+            |row| {
+                row["count"] = json!(row["count"].as_u64().unwrap_or(0) + 1);
+                row["lastAt"] = json!(now);
+            },
+        );
+    }
+
+    /// Count that a chat's prompt prefix listed these entries. `lastAt` stays: a listing is not a
+    /// delivery, and an entry kept listed by its own listing would never become dormant.
+    pub fn count_listed(&self, entries: &[(String, String)]) {
+        let now = crate::time::iso_now();
+        self.bump(
+            entries.iter().map(|(id, key)| (id.as_str(), key.as_str())),
+            |row| {
+                row["listed"] = json!(row["listed"].as_u64().unwrap_or(0) + 1);
+                row["listedAt"] = json!(now);
+            },
+        );
+    }
+
+    /// Count how the command a note was delivered for went when it ran again: `(id, key, passed)`.
+    pub fn count_outcomes(&self, outcomes: &[(String, String, bool)]) {
+        for passed in [true, false] {
+            let field = if passed { "passed" } else { "failed" };
+            self.bump(
+                outcomes
+                    .iter()
+                    .filter(|(.., outcome)| *outcome == passed)
+                    .map(|(id, key, _)| (id.as_str(), key.as_str())),
+                |row| row[field] = json!(row[field].as_u64().unwrap_or(0) + 1),
+            );
+        }
+    }
+
+    /// Change the rows of `uses.json` of these entries in place, so each counter keeps the others.
+    fn bump<'a>(
+        &self,
+        entries: impl Iterator<Item = (&'a str, &'a str)>,
+        change: impl Fn(&mut Value),
+    ) {
         let mut by_folder: HashMap<&str, Vec<&str>> = HashMap::new();
         for (id, key) in entries {
-            by_folder.entry(id.as_str()).or_default().push(key.as_str());
+            by_folder.entry(id).or_default().push(key);
+        }
+        if by_folder.is_empty() {
+            return;
         }
         let _guard = super::lock();
         for (id, keys) in by_folder {
@@ -904,15 +996,37 @@ impl Store {
                 continue;
             }
             let mut uses = self.uses(id);
+            if !uses.is_object() {
+                uses = json!({});
+            }
             for key in keys {
-                let key = key.to_lowercase();
-                let count = uses[&key]["count"].as_u64().unwrap_or(0) + 1;
-                uses[&key] = json!({"count":count,"lastAt":now});
+                let row = &mut uses[key.to_lowercase()];
+                if !row.is_object() {
+                    *row = json!({});
+                }
+                change(row);
             }
             if let Ok(bytes) = serde_json::to_vec(&json!({"schemaVersion":1,"uses":uses})) {
                 let _ = write_private(&self.folder_dir(id).join(USES_FILE), &bytes);
             }
         }
+    }
+
+    /// How the reruns of the commands each entry of a folder was delivered for went, by lower-case
+    /// key: `(passed, failed)`.
+    pub fn outcomes(&self, id: &str) -> HashMap<String, (u64, u64)> {
+        self.uses(id)
+            .as_object()
+            .map(|uses| {
+                uses.iter()
+                    .map(|(key, row)| {
+                        let count = |field: &str| row[field].as_u64().unwrap_or(0);
+                        (key.clone(), (count("passed"), count("failed")))
+                    })
+                    .filter(|(_, (passed, failed))| passed + failed > 0)
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     /// When each entry of a folder was last delivered, by lower-case key.
@@ -1271,5 +1385,76 @@ mod tests {
         assert_eq!(store.take_pending(id).unwrap()["key"], "tone");
         assert!(store.take_pending(id).is_err());
         assert!(store.take_pending("../x").is_err());
+    }
+
+    #[test]
+    fn the_counters_keep_each_other_and_a_mark_of_not_helpful_survives_until_the_next_save() {
+        let home = tempfile::tempdir().unwrap();
+        let store = Store::at(home.path());
+        let j = folder("acme-j", 'c');
+        let id = j.write_id().to_owned();
+        let saved = store
+            .save(
+                &id,
+                draft("gradle", Kind::Lesson, "Run gradle with --offline."),
+                &Expected::Absent,
+            )
+            .unwrap();
+        let entry = [(id.clone(), "Gradle".to_owned())];
+        store.count_uses(&entry);
+        store.count_listed(&entry);
+        store.count_listed(&entry);
+        store.count_outcomes(&[
+            (id.clone(), "gradle".to_owned(), false),
+            (id.clone(), "gradle".to_owned(), true),
+            (id.clone(), "gradle".to_owned(), false),
+        ]);
+        store.count_uses(&entry);
+        let uses = &store.folders()[0]["entries"][0]["uses"];
+        assert_eq!(uses["count"], 2, "{uses}");
+        assert_eq!(uses["listed"], 2, "{uses}");
+        assert!(uses["listedAt"].is_string() && uses["lastAt"].is_string());
+        assert_eq!(
+            (uses["passed"].clone(), uses["failed"].clone()),
+            (json!(1), json!(2))
+        );
+        assert_eq!(store.outcomes(&id)["gradle"], (1, 2));
+
+        // Not helpful: only with the hash the chat showed, kept through a reading of the file, and
+        // taken back by Helpful or by the next save.
+        assert!(store.set_helpful(&id, "gradle", "0000", false).is_err());
+        store
+            .set_helpful(&id, "gradle", &saved.hash(), false)
+            .unwrap();
+        let marked = store.find(&id, "gradle").unwrap();
+        assert!(marked.not_helpful_at.is_some());
+        assert_eq!(marked.hash(), saved.hash());
+        assert!(marked.view()["notHelpfulAt"].is_string());
+        store
+            .set_helpful(&id, "gradle", &saved.hash(), true)
+            .unwrap();
+        assert!(store.find(&id, "gradle").unwrap().not_helpful_at.is_none());
+        store
+            .set_helpful(&id, "gradle", &saved.hash(), false)
+            .unwrap();
+        store
+            .save(
+                &id,
+                draft("gradle", Kind::Lesson, "Run gradle offline."),
+                &Expected::Anything,
+            )
+            .unwrap();
+        assert!(store.find(&id, "gradle").unwrap().not_helpful_at.is_none());
+        // New words start the reruns again; the deliveries and listings are still counted.
+        let uses = &store.folders()[0]["entries"][0]["uses"];
+        assert!(
+            uses.get("passed").is_none() && uses.get("failed").is_none(),
+            "{uses}"
+        );
+        assert_eq!(
+            (uses["count"].clone(), uses["listed"].clone()),
+            (json!(2), json!(2))
+        );
+        assert!(!store.outcomes(&id).contains_key("gradle"));
     }
 }

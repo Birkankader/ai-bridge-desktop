@@ -48,6 +48,9 @@ pub struct Snapshot {
     pub folders: Vec<FolderMemory>,
     /// When an entry was last delivered, by [`Entry::id`].
     pub last_used: HashMap<String, String>,
+    /// How the reruns of the commands an entry was delivered for went, `(passed, failed)` by
+    /// [`Entry::id`]; only entries with a judged rerun.
+    pub outcomes: HashMap<String, (u64, u64)>,
     pub prompt_bytes: usize,
     /// A delegated child reads the rules and has no tools for memory.
     pub rules_only: bool,
@@ -172,7 +175,8 @@ pub fn build(snapshot: &Snapshot) -> Option<Prefix> {
         snapshot
             .notes()
             .into_iter()
-            .filter(|(_, entry)| !snapshot.dormant(entry))
+            // A note the user said did not help is not listed; a rule always is.
+            .filter(|(_, entry)| !snapshot.dormant(entry) && entry.not_helpful_at.is_none())
             .collect()
     };
     notes.sort_by(|a, b| {
@@ -348,6 +352,18 @@ pub fn delta(ledger: &[Value], snapshot: Option<&Snapshot>, session_id: &str) ->
 }
 
 /// Ids and hashes of what the prefix already shows, so it is not delivered again.
+/// The `(folder id, key)` of each project entry a prefix's ledger shows, for the listing counters.
+pub fn listed_keys(ledger: &[Value]) -> Vec<(String, String)> {
+    ledger
+        .iter()
+        .filter(|row| row["shown"] == true)
+        .filter_map(|row| {
+            let (folder, key) = row["id"].as_str()?.strip_prefix("p:")?.split_once(':')?;
+            Some((folder.to_owned(), key.to_owned()))
+        })
+        .collect()
+}
+
 pub fn shown(ledger: &[Value]) -> HashMap<String, String> {
     ledger
         .iter()
@@ -382,6 +398,7 @@ mod tests {
             updated_at: Some(at.to_owned()),
             confirmed_at: None,
             replaces: None,
+            not_helpful_at: None,
             other: vec![],
         }
     }
@@ -403,6 +420,7 @@ mod tests {
             }],
             global_sessions: HashMap::new(),
             last_used: HashMap::new(),
+            outcomes: HashMap::new(),
             prompt_bytes: DEFAULT_PROMPT_BYTES,
             rules_only: false,
         }
@@ -516,6 +534,35 @@ mod tests {
         assert!(text(&memory).contains("1 more entries are not listed here"));
         memory.last_used.insert(old.id(), now(2));
         assert!(text(&memory).contains("An old note."));
+        // A note the user said did not help is not listed; a rule they marked still is. The
+        // ledger names only what it shows, for the listing counters.
+        let mut marked = entry('a', "marked", Kind::Lesson, "A marked note.", &now(1));
+        marked.not_helpful_at = Some(now(0));
+        let mut rule = entry('a', "rule", Kind::Rule, "A marked rule.", &now(1));
+        rule.not_helpful_at = Some(now(0));
+        let memory = snapshot(
+            &[],
+            vec![
+                marked,
+                rule,
+                entry('a', "kept", Kind::Lesson, "Kept.", &now(1)),
+            ],
+        );
+        let built = build(&memory).unwrap();
+        let said = built.message["content"].as_str().unwrap();
+        assert!(
+            !said.contains("A marked note.") && said.contains("A marked rule."),
+            "{said}"
+        );
+        let mut listed = listed_keys(&built.ledger);
+        listed.sort();
+        assert_eq!(
+            listed,
+            [
+                ("a".repeat(32), "kept".to_owned()),
+                ("a".repeat(32), "rule".to_owned())
+            ]
+        );
     }
 
     #[test]

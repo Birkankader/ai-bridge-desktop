@@ -21,6 +21,8 @@ function makeServices(input: string) {
       sendMessage,
       runControlRequestCommand: vi.fn(),
       stop: vi.fn(),
+      runningWork: { busy: false, replying: false, queued: 0, children: 0, goal: false },
+      pauseGoal: vi.fn(),
       continue: vi.fn(),
       clearMessages: vi.fn(),
       resetStreamState: vi.fn(),

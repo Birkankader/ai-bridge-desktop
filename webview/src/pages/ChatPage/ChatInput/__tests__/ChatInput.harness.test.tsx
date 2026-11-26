@@ -93,6 +93,7 @@ vi.mock('@/hooks/useEditorContext', () => ({ useEditorContext: () => {} }));
 vi.mock('@/hooks/useBackgroundTaskActions', () => ({ useBackgroundTaskActions: () => ({ runningCount: 0, cancelAllRunning: mocks.noop }) }));
 vi.mock('@/components/ConfirmDialog/useConfirmDialog', () => ({ useConfirmDialog: () => ({ confirmDialog: null, confirm: mocks.noop }) }));
 vi.mock('../ContextWindowTag', () => ({ ContextWindowTag: () => null }));
+vi.mock('../ChatAgentMissingNotice', () => ({ ChatAgentMissingNotice: () => null }));
 vi.mock('../IdeSelectionTag', () => ({ IdeSelectionTag: () => null }));
 vi.mock('../ModelTag', () => ({ ModelTag: () => null }));
 vi.mock('@/pages/ChatPage/ModelSwitchOverlay', () => ({ ModelSwitchOverlay: () => null, SWITCH_MODEL_EVENT: 'switch-model' }));

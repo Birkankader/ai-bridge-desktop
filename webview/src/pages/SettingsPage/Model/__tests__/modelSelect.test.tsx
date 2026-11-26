@@ -34,6 +34,10 @@ vi.mock('@/contexts/CliConfigContext', () => ({
 }));
 vi.mock('@/hooks/useVersionInfo', () => ({ useVersionInfo: () => ({ cliVersion: '2.1.170' }) }));
 vi.mock('@/contexts/WorkingDirContext', () => ({ useWorkingDir: () => ({ workingDirectory: '/tmp' }) }));
+// Every agent is offered here; which ones are installed is HarnessRow.test's subject.
+vi.mock('@/hooks/useHarnessStatuses', () => ({
+  useOfferedAgents: () => ({ offered: ['native', 'claude', 'opencode', 'deepseek'], statuses: null, installed: null, checking: false, error: false, refresh: vi.fn() }),
+}));
 vi.mock('@/contexts/FableProbeContext', () => ({
   useFableProbe: () => ({ probedAvailable: null, probeFableAvailability: vi.fn() }),
   shouldProbeFable: () => false,

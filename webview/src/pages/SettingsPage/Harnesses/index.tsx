@@ -2,15 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { ArrowPathIcon, CpuChipIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import { useBridge } from '@/hooks/useBridge';
+import { useHarnessStatuses } from '@/hooks/useHarnessStatuses';
 import { useSettings } from '@/contexts/SettingsContext';
-import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { SettingKey } from '@/types/settings';
 import { SettingSection } from '../common';
-import { isAcpHarness, MessageType, type AcpHarnessId, type HarnessId, type HarnessStatus } from '@/shared';
+import { isAcpHarness, MessageType, type AcpHarnessId, type HarnessId } from '@/shared';
 import { HarnessCard } from './HarnessCard';
-
-/** `--version` probes start each harness once, which takes a few seconds for a node-based one. */
-const STATUS_TIMEOUT_MS = 90_000;
 
 /**
  * One agent AI Bridge can run, with whether it is found here, where, and which
@@ -22,30 +19,11 @@ export function HarnessStatusSection({ harness: id }: { harness: HarnessId }) {
   const { t } = useTranslation('settings');
   const { send, subscribe } = useBridge();
   const { settings } = useSettings();
-  const workingDir = useWorkingDirOrNull()?.workingDirectory ?? null;
-  const [statuses, setStatuses] = useState<HarnessStatus[] | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+  // The window's one answer, shared with the agent switch and the default agent row; an install
+  // asks again by itself.
+  const { statuses, checking: loading, error: loadError, refresh } = useHarnessStatuses();
   const [installing, setInstalling] = useState<Partial<Record<AcpHarnessId, boolean>>>({});
   const [installErrors, setInstallErrors] = useState<Partial<Record<AcpHarnessId, string>>>({});
-
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setLoadError(false);
-    try {
-      const res = await send<{ status?: string; harnesses?: HarnessStatus[] }>(
-        MessageType.GET_HARNESS_STATUS, { workingDir }, { timeout: STATUS_TIMEOUT_MS },
-      );
-      if (res?.status === 'error' || !Array.isArray(res?.harnesses)) throw new Error('status');
-      setStatuses(res.harnesses);
-    } catch {
-      setLoadError(true);
-    } finally {
-      setLoading(false);
-    }
-  }, [send, workingDir]);
-
-  useEffect(() => { void refresh(); }, [refresh]);
 
   useEffect(() => subscribe(MessageType.HARNESS_INSTALL_STATUS, (msg) => {
     const p = (msg.payload ?? {}) as { harness?: unknown; status?: unknown; error?: unknown };
@@ -53,8 +31,7 @@ export function HarnessStatusSection({ harness: id }: { harness: HarnessId }) {
     const harness = p.harness;
     setInstalling((prev) => ({ ...prev, [harness]: false }));
     setInstallErrors((prev) => ({ ...prev, [harness]: p.status === 'failed' ? String(p.error ?? '') : undefined }));
-    void refresh();
-  }), [subscribe, refresh]);
+  }), [subscribe]);
 
   const install = useCallback(async (harness: AcpHarnessId) => {
     setInstalling((prev) => ({ ...prev, [harness]: true }));
@@ -85,7 +62,7 @@ export function HarnessStatusSection({ harness: id }: { harness: HarnessId }) {
       description={t('harnesses.description')}
       titleAction={refreshButton}
     >
-      {loadError && <p role="alert" className="text-sm text-state-error-fg py-2">{t('harnesses.loadError')}</p>}
+      {loadError && !loading && <p role="alert" className="text-sm text-state-error-fg py-2">{t('harnesses.loadError')}</p>}
       <ul className="py-3">
         <HarnessCard
           harness={id}

@@ -185,6 +185,9 @@
 .workbench-section-title { font-size: var(--font-body); line-height: 1.4; font-weight: 600; color: var(--text-secondary); }
 .workbench-setting-section > p { padding: 0 20px; margin: 0 0 10px; color: var(--text-tertiary); line-height: 1.6; }
 .workbench-setting-section-body { padding: 0 20px; }
+/* The Advanced box folded under a page's boxes: its heading row, then the box while open. */
+.workbench-setting-fold { margin-bottom: 20px; }
+.workbench-setting-fold .workbench-setting-section { margin-top: 8px; margin-bottom: 0; }
 .workbench-setting-row { padding-block: 14px; column-gap: 20px; row-gap: 8px; border-color: var(--border-subtle); }
 .workbench-setting-row:last-child { border-bottom: 0; }
 /* Each setting sits in its own frame (data-setting-id), so its row is always that

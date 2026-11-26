@@ -27,4 +27,6 @@ An entry edited by hand that names an unknown action or a key that cannot be bou
 
 ## What to keep in mind
 
+Clearing the conversation (`Ctrl+Shift+C` by default) asks first while the chat is still working, whichever key you bind to it ([/clear asks before it stops a chat that is still working](../198-clear_asks_first/en.md)).
+
 `Ctrl` and `Cmd` count as one. Inside the terminal panel, keys other than the panel's own go to the shell, so a binding you choose may not answer there.

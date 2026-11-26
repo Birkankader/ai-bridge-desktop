@@ -162,6 +162,9 @@ pub struct ToolsetSnapshot {
     pub generation: String,
     /// Code Mode: the servers' tools by the name the model calls them, outside `definitions`.
     pub code_mode: Option<BTreeMap<String, code_mode::CodeTool>>,
+    /// The Jira and Bitbucket tools, outside `definitions`: the requests carry
+    /// `atlassian_tools` and `atlassian_run` in their place (`atlassian::agent_tools::surface`).
+    pub hidden: Vec<Value>,
 }
 impl ToolsetSnapshot {
     /// The name hooks match a call by: an MCP tool's `mcp__<server>__<tool>`, any other its own.
@@ -236,6 +239,7 @@ impl ToolsetSnapshot {
             resources: Vec::new(),
             generation: String::new(),
             code_mode: None,
+            hidden: Vec::new(),
         }
     }
     pub fn event(&self) -> Value {
@@ -347,7 +351,7 @@ impl Reserve {
             .into_iter()
             .chain(resource_definitions())
             .chain(super::memory::definitions())
-            .chain(crate::atlassian::agent_tools::every_definition())
+            .chain(crate::atlassian::agent_tools::every_surface())
             .collect::<Vec<_>>();
         Self {
             tools: later.len(),

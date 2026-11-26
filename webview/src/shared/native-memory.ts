@@ -40,19 +40,39 @@ export interface NativeProjectMemoryEntry {
   createdAt: string | null;
   updatedAt: string | null;
   confirmedAt: string | null;
-  /** How often the entry was delivered to a chat, when it ever was. */
-  uses?: { count: number; lastAt: string } | null;
+  /**
+   * What `uses.json` counted for the entry, when anything was: how often it was delivered to a chat
+   * (`count`, `lastAt`), listed in a new chat's memory up front (`listed`, `listedAt`), and how the
+   * command it was delivered for went when it ran again (`passed`, `failed`). Lossy, never a record.
+   */
+  uses?: NativeMemoryUses | null;
+  /** When a chat's user said the entry did not help; recall gives it only when a message names it. */
+  notHelpfulAt?: string | null;
+  /** The digest of its type and summary, as a chat's recall row names it. */
+  hash?: string;
   /**
    * What Settings should point out: `gone` (every folder and file it names is gone), `unused` (never
-   * delivered and older than 30 days), `similar` (another entry says nearly the same, named in `similarTo`).
+   * delivered and older than 30 days), `similar` (another entry says nearly the same, named in
+   * `similarTo`), `unhelpful` (marked not helpful in a chat, or the command it was given for failed
+   * again three times and never passed).
    */
   health?: NativeMemoryHealth[];
   /** The key of the entry it says nearly the same as, with `similar`. */
   similarTo?: string;
 }
 
+/** The counts `uses.json` keeps of one entry; any of them may be missing. */
+export interface NativeMemoryUses {
+  count?: number;
+  lastAt?: string;
+  listed?: number;
+  listedAt?: string;
+  passed?: number;
+  failed?: number;
+}
+
 /** One mark of an entry's health in Settings. */
-export type NativeMemoryHealth = 'gone' | 'unused' | 'similar';
+export type NativeMemoryHealth = 'gone' | 'unused' | 'similar' | 'unhelpful';
 
 /** A project folder that has memory. */
 export interface NativeMemoryProject {
@@ -103,6 +123,24 @@ export interface NativeMemoryRecalledEntry {
   hash: string;
   date: string;
   match: 'command' | 'folder' | 'message' | 'file' | 'topic';
+  /** With `command`: the first words of the command whose failure it matched. */
+  command?: string;
+}
+
+/**
+ * How the command a recalled note was given for went when it ran again: one row a `memory_recall`
+ * row, written once, at the next run of a command with the same first words.
+ */
+export interface NativeMemoryOutcomeEntry {
+  id: string;
+  folder: string;
+  key: string;
+  command: string;
+  passed: boolean;
+  /** The `seq` of the `memory_recall` record that delivered it. */
+  recallSeq: number;
+  /** The `run_command` call that judged it. */
+  toolCallId: string;
 }
 
 /** What `GET_NATIVE_MEMORY` and every change to memory answer. Memory has no size limit. */
