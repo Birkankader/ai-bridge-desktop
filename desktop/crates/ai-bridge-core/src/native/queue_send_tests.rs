@@ -18,6 +18,12 @@ async fn native_rig(name: &str, gateway: &Gateway) -> (TestRig, String) {
         .settings
         .save_setting_to_file("harness", &json!("native"))
         .await;
+    // A save writes every default into the file, and a suggested next message after each turn
+    // would take a reply of the gateway's script.
+    rig.services
+        .settings
+        .save_setting_to_file("promptSuggestionEnabled", &json!(false))
+        .await;
     (rig, cwd)
 }
 

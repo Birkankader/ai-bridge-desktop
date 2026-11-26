@@ -13,10 +13,15 @@ async fn rig_with(replies: Vec<Reply>, name: &str) -> (Gateway, TestRig, String)
         .settings
         .save_setting_to_file("harness", &json!("native"))
         .await;
-    // A title request would take a reply of the gateway's script.
+    // A save writes every default into the file, and a title request or a suggested next message
+    // would take a reply of the gateway's script.
     rig.services
         .settings
         .save_setting_to_file("generateChatTitles", &json!(false))
+        .await;
+    rig.services
+        .settings
+        .save_setting_to_file("promptSuggestionEnabled", &json!(false))
         .await;
     rig.services
         .native
