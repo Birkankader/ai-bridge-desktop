@@ -128,9 +128,7 @@
   "bugReport": {
     "button": "Hata bildir",
     "title": "Hata bildir",
-    "subtitle": "Rapor, kurum içi posta sunucusundan e-postayla gider.",
-    "notConfigured": "Raporların gideceği adres henüz ayarlanmamış. Ayarlar › Hakkında ve tanılama sayfasından girin.",
-    "openSettings": "Ayarları aç",
+    "subtitle": "Rapor, kendi Outlook hesabınızdan e-postayla gider.",
     "fields": {
       "title": "Başlık",
       "titlePlaceholder": "Kısaca ne bozuk?",
@@ -138,9 +136,7 @@
       "descriptionPlaceholder": "Ne yaptınız, ne bekliyordunuz, ne oldu?",
       "steps": "Nasıl tekrarlanır? (isteğe bağlı)",
       "stepsPlaceholder": "1. …\n2. …",
-      "severity": "Önem",
-      "reporter": "E-posta adresiniz",
-      "reporterPlaceholder": "ad.soyad@example.com"
+      "severity": "Önem"
     },
     "severity": {
       "low": "Düşük",
@@ -148,7 +144,6 @@
       "high": "Yüksek"
     },
     "required": "Bu alan gerekli.",
-    "badAddress": "Geçerli bir e-posta adresi girin.",
     "addFiles": "Dosya ekle",
     "pasteHint": "Ekran görüntüsünü buraya yapıştırabilirsiniz.",
     "files": "Ekler",
@@ -159,21 +154,20 @@
     "fileUnreadable": "Dosya okunamadı.",
     "includeLogs": "Uygulama loglarını ekle",
     "includeLogsHint": "desktop.log ve webview.log dosyalarının son 256 KiB'ı. Sohbet içerikleri ve dosya yolları bulunabilir.",
-    "goesTo": "Alıcı: {{to}}",
+    "sendsFrom": "Outlook raporu sizin hesabınızdan gönderir ve Gönderilmiş Öğeler'de saklar.",
     "cancel": "Vazgeç",
     "send": "Gönder",
     "sending": "Gönderiliyor…",
     "close": "Kapat",
     "sentTitle": "Rapor gönderildi",
-    "sentBody": "Teşekkürler. Rapor {{to}} adresine gitti.",
+    "sentBody": "Teşekkürler. Outlook raporu {{to}} adresine gönderdi.",
+    "sentQueuedBody": "Teşekkürler. Rapor Outlook'un Giden Kutusu'nda bekliyor; Outlook açık ve bağlı olduğunda {{to}} adresine gidecek.",
     "failure": {
-      "notConfigured": "Raporların gideceği adres ayarlanmamış.",
-      "invalidSetting": "Hata bildirimi ayarları geçersiz; Ayarlar › Hakkında ve tanılama sayfasından düzeltin.",
       "invalid": "Formda eksik ya da hatalı bir alan var.",
-      "unreachable": "Posta sunucusuna ulaşılamadı. Kurum ağında ya da VPN'de olduğunuzdan emin olun.",
-      "tls": "Posta sunucusuyla güvenli bağlantı kurulamadı.",
-      "rejected": "Posta sunucusu raporu kabul etmedi.",
-      "tooLarge": "Rapor posta sunucusu için çok büyük; dosyaları azaltın ya da logları çıkarın.",
+      "tooLarge": "Rapor çok büyük; dosyaları azaltın ya da logları çıkarın.",
+      "unsupported": "Rapor yalnızca Windows'ta, Outlook ile gönderilebilir.",
+      "noOutlook": "Windows için Outlook (klasik) yüklü değil. Yeni Outlook başka uygulamalar adına posta gönderemez.",
+      "outlook": "Outlook raporu göndermedi. Posta hesabınızın Outlook'ta kurulu olduğundan emin olup yeniden deneyin.",
       "unknown": "Rapor gönderilemedi."
     }
   }

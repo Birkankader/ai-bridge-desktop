@@ -49,6 +49,8 @@ pub struct Services {
     pub cli: Arc<CliRuntime>,
     /// How About reads the OS line from the machine; tests replace it with canned output.
     pub os_probes: Arc<dyn OsProbes>,
+    /// How a bug report is mailed (through Outlook); the test rig puts one in that only records.
+    pub bug_report_mailer: Arc<dyn crate::bug_report::Mailer>,
     /// The sessions the app is running: records, subscribers, session-scoped pushes, the CLI slots.
     pub sessions: Arc<LiveSessions>,
     /// Parsed session histories, shared by the paged transcript loader and the prompt history.
@@ -351,6 +353,7 @@ impl Services {
             connections,
             cli,
             os_probes: Arc::new(SystemProbes),
+            bug_report_mailer: Arc::new(crate::bug_report::outlook::OutlookMailer),
             sessions,
             session_history: Arc::new(SessionHistory::new()),
             tasks,

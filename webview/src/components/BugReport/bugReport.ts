@@ -1,6 +1,6 @@
 /**
- * The bug report form's small parts that are not drawing: the event that opens it, the address the
- * user reported from last time, the files it attaches, and the answer of `SEND_BUG_REPORT`.
+ * The bug report form's small parts that are not drawing: the event that opens it, the files it
+ * attaches, and the answer of `SEND_BUG_REPORT`.
  */
 
 /** Dispatched on `window` to open the form; the shell's `BugReportHost` listens. */
@@ -11,47 +11,11 @@ export function openBugReport(): void {
   window.dispatchEvent(new Event(OPEN_BUG_REPORT_EVENT));
 }
 
-/** The reporter's own address, kept on this computer for the next report. */
-const REPORTER_KEY = 'aibridge:bugReportReporter';
-
-export function readReporter(): string {
-  try {
-    return window.localStorage.getItem(REPORTER_KEY) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-export function writeReporter(address: string): void {
-  try {
-    window.localStorage.setItem(REPORTER_KEY, address);
-  } catch {
-    // A full or refused store only means the address is asked again next time.
-  }
-}
-
 /** The core's limits (`bug_report` in the core), checked here first so the form can say so. */
 export const MAX_TITLE_CHARS = 200;
 export const MAX_TEXT_CHARS = 20_000;
 export const MAX_FILES = 5;
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
-
-/**
- * One mail address, as the core checks it: `local@domain` with a dot in the domain and nothing that
- * would make it two addresses or a display name.
- */
-export function isAddress(text: string): boolean {
-  const value = text.trim();
-  if (value.length === 0 || value.length > 254) return false;
-  return /^[^\s<>()[\]\\,;:"@]+@[^\s<>()[\]\\,;:"@]+$/.test(value)
-    && /^[^@]+@[^.@][^@]*\.[^@]*[^.@]$/.test(value)
-    && !value.split('@')[1].includes('..');
-}
-
-/** The recipients the setting names: what the form shows under its send button. */
-export function recipientsOf(setting: string | undefined): string[] {
-  return (setting ?? '').split(/[,;\s]+/).map((part) => part.trim()).filter(Boolean);
-}
 
 export interface BugReportFile {
   /** A key for the list on screen. */
@@ -94,11 +58,15 @@ export function formatSize(bytes: number): string {
 }
 
 /** Why the core did not send a report: the reasons the form has words for. */
-export type BugReportFailure =
-  | 'notConfigured' | 'invalidSetting' | 'invalid' | 'unreachable' | 'tls' | 'rejected' | 'tooLarge';
+export type BugReportFailure = 'invalid' | 'tooLarge' | 'unsupported' | 'noOutlook' | 'outlook';
 
+/**
+ * The core's answer. `to` is where the report went (the core holds the one recipient); `queued`
+ * means it still waits in the Outbox of an Outlook that was not running, and goes when Outlook next
+ * runs.
+ */
 export type BugReportAnswer =
-  | { status: 'ok'; recipients: number }
+  | { status: 'ok'; to: string; queued?: boolean }
   | { status: 'error'; reason: BugReportFailure; detail?: string };
 
 /** The chat the window shows, from its path (`/sessions/<id>`); none for a new chat or a page. */

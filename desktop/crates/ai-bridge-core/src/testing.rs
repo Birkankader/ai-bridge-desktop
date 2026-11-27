@@ -460,13 +460,47 @@ impl Host for RecordingHost {
     }
 }
 
-/// Services over a temporary home directory, with a recording sink and host.
+/// A bug report mailer that keeps every mail it was given and sends none.
+#[derive(Default)]
+pub(crate) struct RecordingMailer {
+    mails: Mutex<Vec<crate::bug_report::Mail>>,
+    failure: Mutex<Option<crate::bug_report::Failure>>,
+}
+
+impl RecordingMailer {
+    /// The mails it was given, oldest first.
+    pub(crate) fn mails(&self) -> Vec<crate::bug_report::Mail> {
+        self.mails.lock().unwrap().clone()
+    }
+
+    /// Answer the next sends with `failure`, as Outlook would when it does not send.
+    pub(crate) fn fail_with(&self, failure: crate::bug_report::Failure) {
+        *self.failure.lock().unwrap() = Some(failure);
+    }
+}
+
+#[async_trait]
+impl crate::bug_report::Mailer for RecordingMailer {
+    async fn send(
+        &self,
+        mail: crate::bug_report::Mail,
+    ) -> Result<crate::bug_report::Sent, crate::bug_report::Failure> {
+        self.mails.lock().unwrap().push(mail);
+        match self.failure.lock().unwrap().clone() {
+            Some(failure) => Err(failure),
+            None => Ok(crate::bug_report::Sent::default()),
+        }
+    }
+}
+
+/// Services over a temporary home directory, with a recording sink, host and bug report mailer.
 pub(crate) struct TestRig {
     _dir: Option<tempfile::TempDir>,
     root: PathBuf,
     pub(crate) paths: Paths,
     pub(crate) sink: Arc<RecordingSink>,
     pub(crate) host: Arc<RecordingHost>,
+    pub(crate) mailer: Arc<RecordingMailer>,
     pub(crate) services: Arc<Services>,
 }
 
@@ -489,7 +523,7 @@ impl TestRig {
         let sink = Arc::new(RecordingSink::default());
         let host = Arc::new(RecordingHost::default());
         // No Windows registry in a test: a restart of the core reads the user environment again.
-        let services = Services::with_user_env(
+        let mut services = Services::with_user_env(
             paths.clone(),
             host.clone(),
             sink.clone(),
@@ -500,12 +534,18 @@ impl TestRig {
             crate::chat::ChatConfig::default(),
             Arc::new(crate::user_env::UserEnv::unsupported()),
         );
+        // Never a real mail from a test: Outlook is replaced before anything can hold the services.
+        let mailer = Arc::new(RecordingMailer::default());
+        Arc::get_mut(&mut services)
+            .expect("services are not shared yet")
+            .bug_report_mailer = mailer.clone();
         Self {
             _dir: None,
             root,
             paths,
             sink,
             host,
+            mailer,
             services,
         }
     }

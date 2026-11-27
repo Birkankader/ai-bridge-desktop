@@ -1,16 +1,18 @@
 //! `SEND_BUG_REPORT`: the bug report form's send ([`crate::bug_report`]).
 //!
-//! ACK `{ status: 'ok', recipients }` once the mail server took the message, or
-//! `{ status: 'error', reason, detail }` with a `reason` the form has words for (`notConfigured`,
-//! `invalidSetting`, `invalid`, `unreachable`, `tls`, `rejected`, `tooLarge`) and the detail as the
-//! server or the check said it. The recipients and the server come from the global settings only.
+//! ACK `{ status: 'ok', to, queued }` once Outlook took the mail, `to` being the one recipient and
+//! `queued` whether it still waits in the Outbox of an Outlook that was not running, or
+//! `{ status: 'error', reason, detail }` with a `reason` the form has words for (`invalid`,
+//! `tooLarge`, `unsupported`, `noOutlook`, `outlook`) and the detail as the check or Outlook said
+//! it. Nothing is read from the settings: the recipient is fixed and the sender is the user's own
+//! Outlook account.
 
 use super::fields;
 use crate::bug_report::{self, Environment, Failure};
 use crate::protocol::Envelope;
 use crate::router::{Ctx, HandlerResult};
 use crate::sysinfo;
-use serde_json::{Map, Value};
+use serde_json::Map;
 
 fn failure(ctx: &Ctx, request: &Envelope, failure: &Failure) {
     tracing::warn!(reason = failure.reason.as_str(), "bug report not sent");
@@ -33,34 +35,28 @@ pub(super) async fn send_bug_report(ctx: Ctx, request: Envelope) -> HandlerResul
             return Ok(());
         }
     };
-    let settings = ctx.services.settings.read_file().await;
-    let config = match bug_report::config(&settings) {
-        Ok(config) => config,
-        Err(error) => {
-            failure(&ctx, &request, &error);
-            return Ok(());
-        }
-    };
     let environment = Environment {
         version: ctx.services.app.version.clone(),
         os: sysinfo::os_info(ctx.services.os_probes.as_ref()).await,
         client: super::version::client_info(&ctx),
         sent_at: crate::time::iso_now(),
     };
-    let logs_dir = ctx.services.paths.logs_dir();
-    match bug_report::send(&config, &report, &environment, &logs_dir).await {
-        Ok(()) => {
+    let mail = bug_report::mail(&report, &environment, &ctx.services.paths.logs_dir()).await;
+    let attachments = mail.attachments.len();
+    match ctx.services.bug_report_mailer.send(mail).await {
+        Ok(sent) => {
             tracing::info!(
-                recipients = config.to.len(),
-                attachments = report.attachments.len(),
+                attachments,
                 logs = report.include_logs,
+                queued = sent.queued,
                 "bug report sent"
             );
             ctx.ack(
                 &request,
                 fields([
                     ("status", "ok".into()),
-                    ("recipients", Value::from(config.to.len())),
+                    ("to", bug_report::RECIPIENT.into()),
+                    ("queued", sent.queued.into()),
                 ]),
             );
         }
@@ -71,61 +67,15 @@ pub(super) async fn send_bug_report(ctx: Ctx, request: Envelope) -> HandlerResul
 
 #[cfg(test)]
 mod tests {
+    use crate::bug_report::{Failure, Reason, RECIPIENT};
     use crate::testing::{envelope, TestRig};
     use serde_json::{json, Value};
-    use std::sync::{Arc, Mutex};
-    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-    use tokio::net::TcpListener;
-
-    /// A mail server that takes one message and keeps every line it read.
-    async fn mail_server() -> (u16, Arc<Mutex<Vec<String>>>) {
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let heard = Arc::new(Mutex::new(Vec::new()));
-        let log = heard.clone();
-        tokio::spawn(async move {
-            let (socket, _) = listener.accept().await.unwrap();
-            let (read, mut write) = socket.into_split();
-            let mut lines = BufReader::new(read).lines();
-            write.write_all(b"220 posta.test ESMTP\r\n").await.unwrap();
-            let mut in_data = false;
-            while let Ok(Some(line)) = lines.next_line().await {
-                log.lock().unwrap().push(line.clone());
-                let reply: &[u8] = if in_data {
-                    if line != "." {
-                        continue;
-                    }
-                    in_data = false;
-                    b"250 queued\r\n"
-                } else if line == "DATA" {
-                    in_data = true;
-                    b"354 go ahead\r\n"
-                } else if line == "QUIT" {
-                    b"221 bye\r\n"
-                } else {
-                    b"250 ok\r\n"
-                };
-                write.write_all(reply).await.unwrap();
-            }
-        });
-        (port, heard)
-    }
-
-    fn write_settings(rig: &TestRig, settings: Value) {
-        std::fs::create_dir_all(rig.paths.data_dir()).unwrap();
-        std::fs::write(
-            rig.paths.settings_file(),
-            format!("export default {settings};\n"),
-        )
-        .unwrap();
-    }
 
     fn form() -> Value {
         json!({
             "title": "The save button does nothing",
             "description": "Pressing Save in Settings does nothing.",
             "severity": "medium",
-            "reporter": "ada@example.com",
             "includeLogs": true,
             "language": "en",
             "context": { "route": "/settings/about" },
@@ -146,25 +96,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn without_a_recipient_nothing_is_sent() {
+    async fn a_report_goes_to_the_one_recipient_with_the_end_of_the_log() {
         let rig = TestRig::new();
-        let ack = answer(&rig, form()).await;
-        assert_eq!(ack["status"], "error");
-        assert_eq!(ack["reason"], "notConfigured");
-    }
-
-    #[tokio::test]
-    async fn a_report_goes_to_the_recipients_with_the_end_of_the_log() {
-        let rig = TestRig::new();
-        let (port, heard) = mail_server().await;
-        write_settings(
-            &rig,
-            json!({
-                "bugReportTo": "dev@example.com",
-                "bugReportSmtpHost": "127.0.0.1",
-                "bugReportSmtpPort": port,
-            }),
-        );
         std::fs::create_dir_all(rig.paths.logs_dir()).unwrap();
         std::fs::write(
             rig.paths.logs_dir().join("desktop.log"),
@@ -174,25 +107,22 @@ mod tests {
 
         let ack = answer(&rig, form()).await;
         assert_eq!(ack["status"], "ok", "{ack}");
-        assert_eq!(ack["recipients"], 1);
+        assert_eq!(ack["to"], RECIPIENT);
+        assert_eq!(ack["queued"], false);
         assert_eq!(ack["requestId"], "r1");
 
-        let heard = heard.lock().unwrap().clone();
-        assert!(heard
-            .iter()
-            .any(|line| line.starts_with("MAIL FROM:<ada@example.com>")));
-        assert!(heard
-            .iter()
-            .any(|line| line == "RCPT TO:<dev@example.com>"));
-        assert!(heard.iter().any(|line| line == "To: dev@example.com"));
-        assert!(heard
-            .iter()
-            .any(|line| line
-                == "Subject: [AI Bridge] Bug report (Medium): The save button does nothing"));
-        assert!(heard
-            .iter()
-            .any(|line| line.contains("filename=\"desktop.log\"")));
-        assert!(!heard.iter().any(|line| line.contains("webview.log")));
+        let mails = rig.mailer.mails();
+        assert_eq!(mails.len(), 1);
+        let mail = &mails[0];
+        assert_eq!(mail.to, "reports@example.com");
+        assert_eq!(
+            mail.subject,
+            "[AI Bridge] Bug report (Medium): The save button does nothing"
+        );
+        assert!(mail.body.contains("Version: 0.0.0-test\n"));
+        assert!(mail.body.contains("Page: /settings/about\n"));
+        let names: Vec<_> = mail.attachments.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["desktop.log"]);
     }
 
     #[tokio::test]
@@ -209,38 +139,30 @@ mod tests {
         let mut payload = form();
         payload["context"]["workingDir"] = json!(project);
         let ack = answer(&rig, payload).await;
-        assert_eq!(ack["reason"], "notConfigured");
+        assert_eq!(ack["status"], "ok", "{ack}");
+        assert_eq!(rig.mailer.mails()[0].to, RECIPIENT);
     }
 
     #[tokio::test]
-    async fn a_server_that_cannot_be_reached_says_so() {
+    async fn what_outlook_said_comes_back_with_its_reason() {
         let rig = TestRig::new();
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
-        drop(listener);
-        write_settings(
-            &rig,
-            json!({
-                "bugReportTo": "dev@example.com",
-                "bugReportSmtpHost": "127.0.0.1",
-                "bugReportSmtpPort": port,
-            }),
-        );
+        rig.mailer.fail_with(Failure::new(
+            Reason::NoOutlook,
+            "80040154 Class not registered",
+        ));
         let ack = answer(&rig, form()).await;
         assert_eq!(ack["status"], "error");
-        assert_eq!(ack["reason"], "unreachable");
-        assert!(ack["detail"]
-            .as_str()
-            .unwrap()
-            .contains("could not be reached"));
+        assert_eq!(ack["reason"], "noOutlook");
+        assert_eq!(ack["detail"], "80040154 Class not registered");
     }
 
     #[tokio::test]
-    async fn a_form_without_a_reporter_is_refused_before_anything_is_sent() {
+    async fn a_form_without_a_title_is_refused_before_anything_is_sent() {
         let rig = TestRig::new();
         let mut payload = form();
-        payload["reporter"] = json!("");
+        payload["title"] = json!(" ");
         let ack = answer(&rig, payload).await;
         assert_eq!(ack["reason"], "invalid");
+        assert!(rig.mailer.mails().is_empty());
     }
 }

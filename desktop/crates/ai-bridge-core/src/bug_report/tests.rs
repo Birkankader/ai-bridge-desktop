@@ -11,7 +11,6 @@ fn report_payload() -> Value {
         "description": "Ayarlar'da Kaydet'e basınca bir şey olmuyor.",
         "steps": "1. Ayarlar'ı açın\n2. Kaydet'e basın",
         "severity": "high",
-        "reporter": "ada@example.com",
         "includeLogs": false,
         "language": "tr",
         "context": { "route": "/settings/about", "sessionId": "", "workingDir": "D:\\Projects\\x" },
@@ -19,70 +18,13 @@ fn report_payload() -> Value {
     })
 }
 
-#[test]
-fn addresses_are_one_address_each() {
-    assert!(is_address("ada.lovelace@example.com"));
-    assert!(is_address("a+b@x.y"));
-    assert!(!is_address("ada@localhost"));
-    assert!(!is_address("ada"));
-    assert!(!is_address("ada@@x.y"));
-    assert!(!is_address("Ada <ada@x.y>"));
-    assert!(!is_address("ada@x.y\r\nRCPT TO:<evil@x.y>"));
-    assert!(!is_address("ada@x..y"));
-    assert!(!is_address(""));
-}
-
-#[test]
-fn recipients_are_split_deduplicated_and_limited() {
-    assert_eq!(
-        parse_recipients(" a@x.y; b@x.y,A@x.y  c@x.y ").unwrap(),
-        vec!["a@x.y", "b@x.y", "c@x.y"]
-    );
-    assert_eq!(parse_recipients("").unwrap(), Vec::<String>::new());
-    assert!(parse_recipients("a@x.y, nope")
-        .unwrap_err()
-        .contains("nope"));
-    assert!(parse_recipients("a@x.y b@x.y c@x.y d@x.y e@x.y f@x.y").is_err());
-}
-
-#[test]
-fn no_recipient_means_not_configured_and_the_server_has_a_default() {
-    let error = config(&object(json!({}))).unwrap_err();
-    assert_eq!(error.reason, Reason::NotConfigured);
-    let error = config(&object(json!({ "bugReportTo": "  " }))).unwrap_err();
-    assert_eq!(error.reason, Reason::NotConfigured);
-
-    let config = config(&object(json!({ "bugReportTo": "dev@example.com" }))).unwrap();
-    assert_eq!(config.to, vec!["dev@example.com"]);
-    assert_eq!(config.server.host, DEFAULT_HOST);
-    assert_eq!(config.server.port, DEFAULT_PORT);
-}
-
-#[test]
-fn a_server_and_port_of_the_settings_are_used_and_checked() {
-    let settings = object(json!({
-        "bugReportTo": "dev@example.com",
-        "bugReportSmtpHost": "relay.example.com",
-        "bugReportSmtpPort": 587,
-    }));
-    let found = config(&settings).unwrap();
-    assert_eq!(found.server.host, "relay.example.com");
-    assert_eq!(found.server.port, 587);
-
-    let bad_port =
-        object(json!({ "bugReportTo": "dev@example.com", "bugReportSmtpPort": 70000 }));
-    assert_eq!(
-        config(&bad_port).unwrap_err().reason,
-        Reason::InvalidSetting
-    );
-    let bad_host =
-        object(json!({ "bugReportTo": "dev@example.com", "bugReportSmtpHost": "a b" }));
-    assert_eq!(
-        config(&bad_host).unwrap_err().reason,
-        Reason::InvalidSetting
-    );
-    let bad_to = object(json!({ "bugReportTo": "not an address" }));
-    assert_eq!(config(&bad_to).unwrap_err().reason, Reason::InvalidSetting);
+fn environment() -> Environment {
+    Environment {
+        version: "0.54.0".into(),
+        os: "Windows 11 Pro (10.0.26300)".into(),
+        client: Some("WebView2 142".into()),
+        sent_at: "2026-11-27T10:00:00.000Z".into(),
+    }
 }
 
 #[test]
@@ -101,7 +43,6 @@ fn the_form_is_read_and_checked() {
         ("title", json!("")),
         ("title", json!("x".repeat(201))),
         ("description", json!("  ")),
-        ("reporter", json!("ada")),
         (
             "attachments",
             json!([{ "name": "x", "data": "not base64!" }]),
@@ -133,20 +74,13 @@ fn the_form_is_read_and_checked() {
 #[test]
 fn the_text_names_everything_in_the_language_of_the_window() {
     let report = parse_report(&object(report_payload())).unwrap();
-    let environment = Environment {
-        version: "0.52.0".into(),
-        os: "Windows 11 Pro (10.0.26300)".into(),
-        client: Some("WebView2 142".into()),
-        sent_at: "2026-11-26T10:00:00.000Z".into(),
-    };
-    let text = body(&report, &environment, &report.attachments);
+    let text = body(&report, &environment(), &report.attachments);
     for expected in [
         "Kaydet düğmesi çalışmıyor\n\n",
-        "Önem: Yüksek\n",
-        "Bildiren: ada@example.com\n",
+        "Önem: Yüksek\n\n",
         "Ne oldu?\nAyarlar'da Kaydet'e basınca bir şey olmuyor.\n",
         "Nasıl tekrarlanır?\n1. Ayarlar'ı açın\n2. Kaydet'e basın\n",
-        "Sürüm: 0.52.0\n",
+        "Sürüm: 0.54.0\n",
         "İşletim sistemi: Windows 11 Pro (10.0.26300)\n",
         "Web görünümü: WebView2 142\n",
         "Sayfa: /settings/about\n",
@@ -166,25 +100,41 @@ fn the_text_names_everything_in_the_language_of_the_window() {
     english.language = Language::English;
     english.severity = Severity::Low;
     english.include_logs = true;
-    let logs = vec![mime::Attachment {
+    let logs = vec![Attachment {
         name: "desktop.log".into(),
-        content_type: "text/plain".into(),
         bytes: b"x".to_vec(),
     }];
-    let text = body(&english, &environment, &logs);
+    let text = body(&english, &environment(), &logs);
     assert!(text.contains("Severity: Low\n"));
     assert!(text.contains("Attachments: desktop.log (last 256 KiB)\n"));
     assert!(!text.contains("Logs were not attached"));
 }
 
-#[test]
-fn mail_dates_are_rfc_5322() {
-    assert_eq!(mail_date(0), "Thu, 1 Jan 1970 00:00:00 +0000");
-    // 2026-11-26T10:00:00Z, a Thursday.
+#[tokio::test]
+async fn the_mail_goes_to_the_recipient_with_the_files_and_the_logs_asked_for() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("desktop.log"), "a line of the log\n").unwrap();
+    let mut report = parse_report(&object(report_payload())).unwrap();
+
+    let without = mail(&report, &environment(), dir.path()).await;
+    assert_eq!(without.to, RECIPIENT);
+    assert_eq!(without.subject, subject(&report));
+    let names: Vec<_> = without
+        .attachments
+        .iter()
+        .map(|a| a.name.as_str())
+        .collect();
+    assert_eq!(names, ["ekran.png"]);
+
+    report.include_logs = true;
+    let with = mail(&report, &environment(), dir.path()).await;
+    let names: Vec<_> = with.attachments.iter().map(|a| a.name.as_str()).collect();
     assert_eq!(
-        mail_date(1_795_687_200_000),
-        "Thu, 26 Nov 2026 10:00:00 +0000"
+        names,
+        ["ekran.png", "desktop.log"],
+        "webview.log is not there"
     );
+    assert!(with.body.contains("desktop.log (son 256 KiB)"));
 }
 
 #[tokio::test]

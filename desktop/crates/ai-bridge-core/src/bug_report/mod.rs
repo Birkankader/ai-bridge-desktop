@@ -1,34 +1,23 @@
-//! Bug reports by mail: what the form in the window sends (`SEND_BUG_REPORT`) becomes one message
-//! to the addresses of the settings, through the company's mail server, with the app's version, the
-//! system and the ends of the logs attached when the user leaves that on.
+//! Bug reports by mail: what the form in the window sends (`SEND_BUG_REPORT`) becomes one mail to
+//! [`RECIPIENT`], sent from the user's own Outlook account, with the app's version, the system and
+//! the ends of the logs attached when the user leaves that on.
 //!
-//! The recipients and the server are global settings (`bugReportTo`, `bugReportSmtpHost`,
-//! `bugReportSmtpPort`), read from `~/.ai-bridge/settings.js` only: a project that came with a
-//! cloned repository cannot send a user's logs somewhere else. There is no default recipient, so
-//! nothing is sent until the user has named one. The server needs no password (see [`smtp`]).
+//! The mail goes out the way the team's `pr-watch` scripts send theirs: through Outlook's COM
+//! object (`Outlook.Application`), so it leaves from the account the user is signed in to, with no
+//! address, server or password to set ([`outlook`]). Nothing here is a setting.
 //!
-//! Nothing of the report is written to disk or to the log; the log says only that a report was
+//! The report is written to disk only for Outlook to read its attachments, in a folder of the
+//! system's temp directory that is removed when the send ends; the log says only that a report was
 //! sent, or why not.
 
-pub mod mime;
-pub mod smtp;
+pub mod outlook;
 
+use async_trait::async_trait;
 use serde_json::{Map, Value};
 use std::path::Path;
 
-/// The settings keys.
-pub const TO_SETTING: &str = "bugReportTo";
-pub const HOST_SETTING: &str = "bugReportSmtpHost";
-pub const PORT_SETTING: &str = "bugReportSmtpPort";
-
-/// The company's mail server (the MX of example.com), on the port mail servers take mail on.
-pub const DEFAULT_HOST: &str = "mail.example.com";
-pub const DEFAULT_PORT: u16 = 25;
-
-/// The most recipients the setting may name.
-pub const MAX_RECIPIENTS: usize = 5;
-/// The longest the recipient setting may be.
-pub const MAX_RECIPIENTS_TEXT: usize = 512;
+/// Where every report goes.
+pub const RECIPIENT: &str = "reports@example.com";
 
 const MAX_TITLE_CHARS: usize = 200;
 const MAX_TEXT_CHARS: usize = 20_000;
@@ -40,116 +29,6 @@ const LOG_TAIL_BYTES: u64 = 256 * 1024;
 /// The logs that go with a report, newest lines last (`logging.md`).
 const LOGS: [&str; 2] = ["desktop.log", "webview.log"];
 
-/// Whether `text` is one mail address: `local@domain`, with no space, angle bracket, comma or
-/// control character, a domain with a dot in it, and at most 254 characters.
-pub fn is_address(text: &str) -> bool {
-    if text.is_empty() || text.len() > 254 {
-        return false;
-    }
-    let Some((local, domain)) = text.rsplit_once('@') else {
-        return false;
-    };
-    let plain = |part: &str| {
-        !part.is_empty()
-            && part.chars().all(|c| {
-                !c.is_control()
-                    && !c.is_whitespace()
-                    && !matches!(
-                        c,
-                        '<' | '>' | '(' | ')' | ',' | ';' | ':' | '"' | '[' | ']' | '\\' | '@'
-                    )
-            })
-    };
-    plain(local)
-        && plain(domain)
-        && domain.contains('.')
-        && !domain.starts_with('.')
-        && !domain.ends_with('.')
-        && !domain.contains("..")
-}
-
-/// The addresses of the recipient setting: separated by commas, semicolons or spaces. `Err` names
-/// what is wrong; an empty text is no recipients.
-pub fn parse_recipients(text: &str) -> Result<Vec<String>, String> {
-    if text.len() > MAX_RECIPIENTS_TEXT {
-        return Err(format!("at most {MAX_RECIPIENTS_TEXT} characters"));
-    }
-    let mut recipients: Vec<String> = Vec::new();
-    for part in text.split([',', ';', ' ', '\t', '\r', '\n']) {
-        let part = part.trim();
-        if part.is_empty() {
-            continue;
-        }
-        if !is_address(part) {
-            return Err(format!("{part} is not a mail address"));
-        }
-        if !recipients
-            .iter()
-            .any(|known| known.eq_ignore_ascii_case(part))
-        {
-            recipients.push(part.to_owned());
-        }
-    }
-    if recipients.len() > MAX_RECIPIENTS {
-        return Err(format!("at most {MAX_RECIPIENTS} addresses"));
-    }
-    Ok(recipients)
-}
-
-/// Whether `text` can be the server's host name or address.
-pub fn is_host(text: &str) -> bool {
-    !text.is_empty()
-        && text.len() <= 253
-        && text
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']'))
-}
-
-/// Where reports go, from the global settings.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Config {
-    pub to: Vec<String>,
-    pub server: smtp::Server,
-}
-
-/// The configuration the global settings give, or why there is none to send with.
-pub fn config(settings: &Map<String, Value>) -> Result<Config, Failure> {
-    let to_text = settings
-        .get(TO_SETTING)
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    let to = parse_recipients(to_text).map_err(Failure::invalid_setting)?;
-    if to.is_empty() {
-        return Err(Failure::new(Reason::NotConfigured, ""));
-    }
-    let host = settings
-        .get(HOST_SETTING)
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|host| !host.is_empty())
-        .unwrap_or(DEFAULT_HOST);
-    if !is_host(host) {
-        return Err(Failure::invalid_setting(format!(
-            "{host} is not a host name"
-        )));
-    }
-    let port = match settings.get(PORT_SETTING) {
-        None | Some(Value::Null) => DEFAULT_PORT,
-        Some(value) => value
-            .as_u64()
-            .and_then(|port| u16::try_from(port).ok())
-            .filter(|port| *port > 0)
-            .ok_or_else(|| Failure::invalid_setting("the port must be 1 to 65535".to_owned()))?,
-    };
-    Ok(Config {
-        to,
-        server: smtp::Server {
-            host: host.trim_matches(['[', ']']).to_owned(),
-            port,
-        },
-    })
-}
-
 /// Why a report was not sent, as the window shows it: a reason it has words for, and the detail.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Failure {
@@ -159,42 +38,36 @@ pub struct Failure {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reason {
-    /// No recipient is set.
-    NotConfigured,
-    /// A setting is there but not valid.
-    InvalidSetting,
-    /// Something the form sent is missing or too large.
+    /// Something the form sent is missing or not valid.
     Invalid,
-    Unreachable,
-    Tls,
-    Rejected,
+    /// The files are larger than the form allows.
     TooLarge,
+    /// This system has no Outlook to send with (not Windows).
+    Unsupported,
+    /// Outlook (the classic desktop app) is not installed, or offers no COM object.
+    NoOutlook,
+    /// Outlook was there but did not send: its own words are the detail.
+    Outlook,
 }
 
 impl Reason {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::NotConfigured => "notConfigured",
-            Self::InvalidSetting => "invalidSetting",
             Self::Invalid => "invalid",
-            Self::Unreachable => "unreachable",
-            Self::Tls => "tls",
-            Self::Rejected => "rejected",
             Self::TooLarge => "tooLarge",
+            Self::Unsupported => "unsupported",
+            Self::NoOutlook => "noOutlook",
+            Self::Outlook => "outlook",
         }
     }
 }
 
 impl Failure {
-    fn new(reason: Reason, detail: impl Into<String>) -> Self {
+    pub fn new(reason: Reason, detail: impl Into<String>) -> Self {
         Self {
             reason,
             detail: detail.into(),
         }
-    }
-
-    fn invalid_setting(detail: String) -> Self {
-        Self::new(Reason::InvalidSetting, detail)
     }
 
     fn invalid(detail: impl Into<String>) -> Self {
@@ -202,16 +75,34 @@ impl Failure {
     }
 }
 
-impl From<smtp::SendError> for Failure {
-    fn from(error: smtp::SendError) -> Self {
-        let reason = match &error {
-            smtp::SendError::Unreachable(_) | smtp::SendError::Protocol(_) => Reason::Unreachable,
-            smtp::SendError::Tls(_) => Reason::Tls,
-            smtp::SendError::Rejected { .. } => Reason::Rejected,
-            smtp::SendError::TooLarge { .. } => Reason::TooLarge,
-        };
-        Self::new(reason, error.to_string())
-    }
+/// A file that goes with the mail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attachment {
+    pub name: String,
+    pub bytes: Vec<u8>,
+}
+
+/// One mail, as it is handed to a [`Mailer`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mail {
+    pub to: String,
+    pub subject: String,
+    pub body: String,
+    pub attachments: Vec<Attachment>,
+}
+
+/// What a send left: whether the mail still waits in Outlook's Outbox (an Outlook that was not
+/// running and could not send it in time sends it when it next runs).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Sent {
+    pub queued: bool,
+}
+
+/// What sends a report. The real one is [`outlook::OutlookMailer`]; the test rig puts a recording
+/// one in its place, so no test ever sends a real mail.
+#[async_trait]
+pub trait Mailer: Send + Sync {
+    async fn send(&self, mail: Mail) -> Result<Sent, Failure>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -235,14 +126,13 @@ pub struct Report {
     pub description: String,
     pub steps: String,
     pub severity: Severity,
-    pub reporter: String,
     pub include_logs: bool,
     pub language: Language,
     /// Where the window was: its page, the chat and its folder, each when it had one.
     pub route: Option<String>,
     pub session_id: Option<String>,
     pub working_dir: Option<String>,
-    pub attachments: Vec<mime::Attachment>,
+    pub attachments: Vec<Attachment>,
 }
 
 fn text_field(payload: &Map<String, Value>, key: &str) -> String {
@@ -265,7 +155,6 @@ pub fn parse_report(payload: &Map<String, Value>) -> Result<Report, Failure> {
     let title = text_field(payload, "title");
     let description = text_field(payload, "description");
     let steps = text_field(payload, "steps");
-    let reporter = text_field(payload, "reporter");
     if title.is_empty() {
         return Err(Failure::invalid("title is empty"));
     }
@@ -281,9 +170,6 @@ pub fn parse_report(payload: &Map<String, Value>) -> Result<Report, Failure> {
         return Err(Failure::invalid(format!(
             "a text is longer than {MAX_TEXT_CHARS} characters"
         )));
-    }
-    if !is_address(&reporter) {
-        return Err(Failure::invalid("reporter is not a mail address"));
     }
     let severity = match payload.get("severity").and_then(Value::as_str) {
         Some("low") => Severity::Low,
@@ -314,11 +200,6 @@ pub fn parse_report(payload: &Map<String, Value>) -> Result<Report, Failure> {
             .unwrap_or("")
             .trim();
         let data = file.get("data").and_then(Value::as_str).unwrap_or("");
-        let content_type = file
-            .get("type")
-            .and_then(Value::as_str)
-            .filter(|kind| !kind.is_empty())
-            .unwrap_or("application/octet-stream");
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(data)
             .map_err(|_| Failure::invalid(format!("{name} is not base64")))?;
@@ -332,13 +213,12 @@ pub fn parse_report(payload: &Map<String, Value>) -> Result<Report, Failure> {
                 ),
             ));
         }
-        attachments.push(mime::Attachment {
+        attachments.push(Attachment {
             name: if name.is_empty() {
                 "attachment".to_owned()
             } else {
                 name.chars().take(200).collect()
             },
-            content_type: content_type.to_owned(),
             bytes,
         });
     }
@@ -348,7 +228,6 @@ pub fn parse_report(payload: &Map<String, Value>) -> Result<Report, Failure> {
         description,
         steps,
         severity,
-        reporter,
         include_logs: payload
             .get("includeLogs")
             .and_then(Value::as_bool)
@@ -377,7 +256,6 @@ struct Labels {
     low: &'static str,
     medium: &'static str,
     high: &'static str,
-    reporter: &'static str,
     description: &'static str,
     steps: &'static str,
     environment: &'static str,
@@ -399,7 +277,6 @@ const TURKISH: Labels = Labels {
     low: "Düşük",
     medium: "Orta",
     high: "Yüksek",
-    reporter: "Bildiren",
     description: "Ne oldu?",
     steps: "Nasıl tekrarlanır?",
     environment: "Ortam",
@@ -421,7 +298,6 @@ const ENGLISH: Labels = Labels {
     low: "Low",
     medium: "Medium",
     high: "High",
-    reporter: "Reported by",
     description: "What happened?",
     steps: "Steps to reproduce",
     environment: "Environment",
@@ -444,37 +320,36 @@ fn labels(language: Language) -> &'static Labels {
     }
 }
 
-/// The subject: the app, the severity and the title.
-pub fn subject(report: &Report) -> String {
+fn severity_word(report: &Report) -> &'static str {
     let words = labels(report.language);
-    let severity = match report.severity {
+    match report.severity {
         Severity::Low => words.low,
         Severity::Medium => words.medium,
         Severity::High => words.high,
-    };
+    }
+}
+
+/// The subject: the app, the severity and the title.
+pub fn subject(report: &Report) -> String {
     format!(
-        "[AI Bridge] {} ({severity}): {}",
-        words.subject, report.title
+        "[AI Bridge] {} ({}): {}",
+        labels(report.language).subject,
+        severity_word(report),
+        report.title
     )
 }
 
-/// The text of the mail.
-pub fn body(
-    report: &Report,
-    environment: &Environment,
-    attachments: &[mime::Attachment],
-) -> String {
+/// The text of the mail. Who reported it is the Outlook account it is sent from.
+pub fn body(report: &Report, environment: &Environment, attachments: &[Attachment]) -> String {
     let words = labels(report.language);
-    let severity = match report.severity {
-        Severity::Low => words.low,
-        Severity::Medium => words.medium,
-        Severity::High => words.high,
-    };
     let mut out = String::new();
     out.push_str(&report.title);
     out.push_str("\n\n");
-    out.push_str(&format!("{}: {severity}\n", words.severity));
-    out.push_str(&format!("{}: {}\n\n", words.reporter, report.reporter));
+    out.push_str(&format!(
+        "{}: {}\n\n",
+        words.severity,
+        severity_word(report)
+    ));
     out.push_str(&format!("{}\n{}\n", words.description, report.description));
     if !report.steps.is_empty() {
         out.push_str(&format!("\n{}\n{}\n", words.steps, report.steps));
@@ -550,13 +425,12 @@ async fn log_tail(path: &Path) -> Option<Vec<u8>> {
 }
 
 /// The ends of the logs that are there, as attachments.
-pub async fn log_attachments(logs_dir: &Path) -> Vec<mime::Attachment> {
+pub async fn log_attachments(logs_dir: &Path) -> Vec<Attachment> {
     let mut attachments = Vec::new();
     for name in LOGS {
         if let Some(bytes) = log_tail(&logs_dir.join(name)).await {
-            attachments.push(mime::Attachment {
+            attachments.push(Attachment {
                 name: name.to_owned(),
-                content_type: "text/plain; charset=UTF-8".to_owned(),
                 bytes,
             });
         }
@@ -564,61 +438,19 @@ pub async fn log_attachments(logs_dir: &Path) -> Vec<mime::Attachment> {
     attachments
 }
 
-/// `Thu, 26 Nov 2026 10:00:00 +0000` for milliseconds since the epoch (RFC 5322, in UTC).
-pub fn mail_date(ms: i64) -> String {
-    const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    let iso = crate::time::iso_from_millis(ms);
-    // `YYYY-MM-DDTHH:MM:SS.mmmZ`
-    let year = &iso[0..4];
-    let month = iso[5..7].parse::<usize>().unwrap_or(1);
-    let day = iso[8..10].trim_start_matches('0');
-    let weekday = DAYS[ms.div_euclid(86_400_000).rem_euclid(7) as usize];
-    format!(
-        "{weekday}, {day} {} {year} {} +0000",
-        MONTHS[month.saturating_sub(1).min(11)],
-        &iso[11..19]
-    )
-}
-
-/// Send `report` with `config`: the text, the user's files and, when asked, the ends of the logs.
-pub async fn send(
-    config: &Config,
-    report: &Report,
-    environment: &Environment,
-    logs_dir: &Path,
-) -> Result<(), Failure> {
+/// The mail `report` becomes: to [`RECIPIENT`], with the user's files and, when asked, the ends
+/// of the logs.
+pub async fn mail(report: &Report, environment: &Environment, logs_dir: &Path) -> Mail {
     let mut attachments = report.attachments.clone();
     if report.include_logs {
         attachments.extend(log_attachments(logs_dir).await);
     }
-    let text = body(report, environment, &attachments);
-    let subject = subject(report);
-    let id = uuid::Uuid::new_v4().simple().to_string();
-    let date = mail_date(crate::time::now_millis());
-    let mailer = format!("AI Bridge {}", environment.version);
-    let data = mime::build(&mime::Message {
-        from: &report.reporter,
-        to: &config.to,
-        subject: &subject,
-        text: &text,
-        attachments: &attachments,
-        date: &date,
-        id: &id,
-        mailer: &mailer,
-    });
-    smtp::send(
-        &config.server,
-        &smtp::Mail {
-            from: report.reporter.clone(),
-            to: config.to.clone(),
-            data,
-        },
-    )
-    .await
-    .map_err(Failure::from)
+    Mail {
+        to: RECIPIENT.to_owned(),
+        subject: subject(report),
+        body: body(report, environment, &attachments),
+        attachments,
+    }
 }
 
 #[cfg(test)]

@@ -37,7 +37,6 @@ const savedScopes = () =>
 describe('global-only settings', () => {
   it('are the five that name a program to launch (the backend LAUNCH_KEYS) and the app-wide switches (APP_WIDE_KEYS)', () => {
     expect([...GLOBAL_ONLY_SETTING_KEYS].sort()).toEqual([
-      'bugReportSmtpHost', 'bugReportSmtpPort', 'bugReportTo',
       'checkForUpdatesOnStart', 'cliPath', 'harnessPaths', 'keepAwake', 'nativeSetupClosed', 'openFilesWith', 'openFilesWithCustom', 'shortcuts', 'terminalApp', 'updateChannel',
     ]);
     expect(isGlobalOnlySetting('cliPath')).toBe(true);

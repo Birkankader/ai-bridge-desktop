@@ -397,22 +397,7 @@
     "library": "Skills, agents and teams",
     "advanced": "Advanced",
     "advancedCount_one": "{{count}} setting",
-    "advancedCount_other": "{{count}} settings",
-    "bugReport": "Bug reports"
-  },
-  "bugReport": {
-    "to": {
-      "label": "Send reports to",
-      "description": "Where reports from the rail's bug button go; separate several addresses with commas.",
-      "placeholder": "name.surname@example.com"
-    },
-    "server": {
-      "label": "Mail server",
-      "description": "The company's SMTP server and port reports go through, without a password.",
-      "host": "Mail server",
-      "port": "Port",
-      "badPort": "The port must be a number from 1 to 65535"
-    }
+    "advancedCount_other": "{{count}} settings"
   },
   "commands": {
     "title": "Your commands",

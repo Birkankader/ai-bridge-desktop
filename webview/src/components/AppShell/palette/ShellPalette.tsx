@@ -21,6 +21,7 @@ import { openTeams } from '@/utils/openTeams';
 import { openBoard } from '@/utils/openBoard';
 import { openGuide } from '@/utils/openGuide';
 import { openBugReport } from '@/components/BugReport/bugReport';
+import { isRemotePage } from '@/config/environment';
 import { useAppUpdateOrNull } from '@/contexts/AppUpdateContext';
 import { openWhatsNew, useWhatsNew } from '@/components/WhatsNew/whatsNewStore';
 import { TOGGLE_COMMAND_PALETTE_EVENT } from '../railState';
@@ -76,8 +77,11 @@ function usePaletteItems(): PaletteItem[] {
       { id: 'new-skill', group: actions, label: t('shell:palette.newSkill'), keywords: 'skill new create make beceri yetenek yeni oluştur yap SKILL.md', run: () => openTeams({ tab: 'skills', newSkill: true }) },
       { id: 'board', group: actions, label: t('shell:palette.board'), keywords: 'jira board issues kanban pano iş işlerim', run: () => openBoard() },
       { id: 'guide', group: actions, label: t('shell:palette.guide'), keywords: 'guide help tutorial how to getting started rehber yardım kılavuz nasıl başlangıç', run: () => openGuide() },
-      { id: 'report-bug', group: actions, label: t('shell:palette.reportBug'), keywords: 'bug report issue problem error mail hata bildir böcek sorun posta', run: () => openBugReport() },
     ];
+    // Outlook on the computer sends a report, so a paired device has no form to open.
+    if (!isRemotePage()) {
+      list.push({ id: 'report-bug', group: actions, label: t('shell:palette.reportBug'), keywords: 'bug report issue problem error mail outlook hata bildir böcek sorun posta', run: () => openBugReport() });
+    }
     // Only while the running version has notes to show: an entry that opens nothing is worse than none.
     if (hasWhatsNew) {
       list.push({ id: 'whats-new', group: actions, label: t('shell:palette.whatsNew'), keywords: 'whats new release notes changes changelog yenilikler sürüm notları değişiklikler', run: () => openWhatsNew() });

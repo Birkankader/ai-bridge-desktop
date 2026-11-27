@@ -2,16 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { MessageType } from '@/shared';
-import { SettingKey } from '@/types/settings';
 
 const send = vi.fn();
-const openSettingsAt = vi.fn();
-let settings: Record<string, unknown>;
 
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => ({ send }) }));
-vi.mock('@/contexts/SettingsContext', () => ({ useSettingsOrNull: () => ({ settings }) }));
 vi.mock('@/contexts/WorkingDirContext', () => ({ useWorkingDirOrNull: () => ({ workingDirectory: 'D:\\Projects\\demo' }) }));
-vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt: (...args: unknown[]) => openSettingsAt(...args) }));
 
 import { BugReportHost } from '../BugReportHost';
 import { BugReportButton } from '../BugReportButton';
@@ -28,50 +23,37 @@ function renderForm(path = '/sessions/chat-42') {
   return screen.getByRole('dialog', { name: 'Report a bug' });
 }
 
-function fill({ title = 'Save does nothing', description = 'Pressing Save does nothing.', reporter = 'ada@example.com' } = {}) {
+function fill({ title = 'Save does nothing', description = 'Pressing Save does nothing.' } = {}) {
   fireEvent.change(screen.getByLabelText('Title'), { target: { value: title } });
   fireEvent.change(screen.getByLabelText('What happened?'), { target: { value: description } });
-  fireEvent.change(screen.getByLabelText('Your email address'), { target: { value: reporter } });
 }
+
+const SENT = { status: 'ok', to: 'reports@example.com', queued: false };
 
 beforeEach(() => {
   send.mockReset();
-  openSettingsAt.mockReset();
-  settings = { [SettingKey.BUG_REPORT_TO]: 'dev@example.com' };
   window.localStorage.clear();
 });
 
 describe('the bug report form', () => {
-  it('opens from the bug button with the focus in the title and names where it goes', () => {
-    renderForm();
+  it('opens from the bug button with the focus in the title, asks for no address and says it goes from Outlook', () => {
+    const dialog = renderForm();
     expect(screen.getByLabelText('Title')).toHaveFocus();
-    expect(screen.getByText('To: dev@example.com')).toBeInTheDocument();
-    expect(screen.queryByTestId('bug-report-not-configured')).toBeNull();
-  });
-
-  it('says where to set an address and cannot send while none is set', () => {
-    settings = { [SettingKey.BUG_REPORT_TO]: '' };
-    renderForm();
-    expect(screen.getByTestId('bug-report-not-configured')).toHaveTextContent('Settings › About & diagnostics');
-    fill();
-    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Open settings' }));
-    expect(openSettingsAt).toHaveBeenCalledWith(expect.stringContaining('about'));
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(send).not.toHaveBeenCalled();
+    expect(screen.getByText('Outlook sends it from your account and keeps it in Sent Items.')).toBeInTheDocument();
+    expect(dialog.querySelector('input[type="email"]')).toBeNull();
+    expect(screen.queryByText(/Settings ›/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
   });
 
   it('names the fields that are missing and sends nothing', () => {
     renderForm();
-    fireEvent.change(screen.getByLabelText('Your email address'), { target: { value: 'ada' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(screen.getAllByText('This field is required.')).toHaveLength(2);
-    expect(screen.getByText('Enter a valid email address.')).toBeInTheDocument();
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('sends the report with where the window was, says it went, and remembers the address', async () => {
-    send.mockResolvedValue({ status: 'ok', recipients: 1 });
+  it('sends the report with where the window was and says where it went', async () => {
+    send.mockResolvedValue(SENT);
     renderForm();
     fill({ title: '  Save does nothing  ' });
     fireEvent.change(screen.getByLabelText('Steps to reproduce (optional)'), { target: { value: '1. Open Settings' } });
@@ -87,37 +69,47 @@ describe('the bug report form', () => {
       description: 'Pressing Save does nothing.',
       steps: '1. Open Settings',
       severity: 'medium',
-      reporter: 'ada@example.com',
       includeLogs: false,
       language: 'en',
       context: { route: '/sessions/chat-42', sessionId: 'chat-42', workingDir: 'D:\\Projects\\demo' },
       attachments: [],
     });
     expect(options.timeout).toBeGreaterThan(120_000);
-    expect(screen.getByText('Thank you. The report went to dev@example.com.')).toBeInTheDocument();
-    expect(window.localStorage.getItem('aibridge:bugReportReporter')).toBe('ada@example.com');
+    expect(screen.getByText('Thank you. Outlook sent the report to reports@example.com.')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
-    // The next report starts with the address filled in.
+    // The next report starts empty.
     act(() => openBugReport());
-    expect(screen.getByLabelText('Your email address')).toHaveValue('ada@example.com');
+    expect(screen.getByLabelText('Title')).toHaveValue('');
   });
 
-  it('says why the server did not take it, with its own words, and keeps the form', async () => {
-    send.mockResolvedValue({ status: 'error', reason: 'unreachable', detail: 'the connection timed out' });
+  it('says so when the report waits in the Outbox of an Outlook that was not open', async () => {
+    send.mockResolvedValue({ ...SENT, queued: true });
+    renderForm();
+    fill();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(
+      await screen.findByText(
+        "Thank you. The report is waiting in Outlook's Outbox and goes to reports@example.com once Outlook is open and connected.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('says why Outlook did not take it, with its own words, and keeps the form', async () => {
+    send.mockResolvedValue({ status: 'error', reason: 'noOutlook', detail: '80040154 Class not registered' });
     renderForm();
     fill();
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The mail server could not be reached. Make sure you are on the company network or VPN. (the connection timed out)',
+      'Outlook for Windows (classic) is not installed. The new Outlook cannot send mail for other apps. (80040154 Class not registered)',
     );
     expect(screen.getByLabelText('Title')).toHaveValue('Save does nothing');
     expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
   });
 
   it('attaches a picked file and a pasted screenshot, and one can be taken away again', async () => {
-    send.mockResolvedValue({ status: 'ok', recipients: 1 });
+    send.mockResolvedValue(SENT);
     renderForm('/settings/about');
     fill();
     const file = new File(['hello'], 'notes.txt', { type: 'text/plain' });

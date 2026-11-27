@@ -35,11 +35,6 @@ export enum SettingKey {
   NATIVE_SETUP_CLOSED = 'nativeSetupClosed',
   // When the computer is kept from sleeping on its own: while an agent works, while the app is open, or never. Global only.
   KEEP_AWAKE = 'keepAwake',
-  // Where the bug report form mails a report (up to five addresses), and the mail server it goes
-  // through without a password. Global only: a project cannot send a report somewhere else.
-  BUG_REPORT_TO = 'bugReportTo',
-  BUG_REPORT_SMTP_HOST = 'bugReportSmtpHost',
-  BUG_REPORT_SMTP_PORT = 'bugReportSmtpPort',
   // A new built-in chat reaches MCP tools through a small search and run surface. Global only.
   MCP_CODE_MODE = 'mcpCodeMode',
   // Experimental local computer-use MCP server.
@@ -203,9 +198,6 @@ export interface SettingsState {
   [SettingKey.HARNESS_PATHS]: Partial<Record<AcpHarnessId, string | null>>;
   [SettingKey.NATIVE_SETUP_CLOSED]: boolean;
   [SettingKey.KEEP_AWAKE]: KeepAwake;
-  [SettingKey.BUG_REPORT_TO]: string;
-  [SettingKey.BUG_REPORT_SMTP_HOST]: string;
-  [SettingKey.BUG_REPORT_SMTP_PORT]: number;
   [SettingKey.MCP_CODE_MODE]: boolean;
   [SettingKey.COMPUTER_USE]: boolean;
   [SettingKey.COMPUTER_USE_FULL_CONTROL]: boolean;
@@ -259,9 +251,6 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.HARNESS_PATHS]: {},
   [SettingKey.NATIVE_SETUP_CLOSED]: false,
   [SettingKey.KEEP_AWAKE]: 'whileWorking',
-  [SettingKey.BUG_REPORT_TO]: '',
-  [SettingKey.BUG_REPORT_SMTP_HOST]: 'mail.example.com',
-  [SettingKey.BUG_REPORT_SMTP_PORT]: 25,
   [SettingKey.MCP_CODE_MODE]: false,
   [SettingKey.COMPUTER_USE]: true,
   [SettingKey.COMPUTER_USE_FULL_CONTROL]: true,

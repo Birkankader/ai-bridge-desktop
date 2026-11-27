@@ -778,6 +778,9 @@ const REFUSED: &[(&[MessageType], &str, &str)] = &[
             MessageType::OPEN_NATIVE_PLUGINS_FOLDER,
             MessageType::AUTHENTICATE_NATIVE_MCP_SERVER,
             MessageType::SIGN_IN_NATIVE_PROVIDER,
+            // Outlook sends the report, and it can stop to ask on the desktop (its account
+            // setup, its prompt about a program sending mail).
+            MessageType::SEND_BUG_REPORT,
         ],
         "desktop",
         "This opens something on the computer running AI Bridge, so it is refused from a paired device.",

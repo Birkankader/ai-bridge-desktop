@@ -4,17 +4,13 @@ import { BugAntIcon, CheckCircleIcon, PaperClipIcon, XMarkIcon } from '@heroicon
 import { Dialog } from '@/components/Dialog';
 import { Button, ICON_BUTTON_CLASS } from '@/components/Button';
 import { Select } from '@/components/Select';
-import { useSettingsOrNull } from '@/contexts/SettingsContext';
 import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { useBridge } from '@/hooks/useBridge';
 import { useTranslation } from '@/i18n';
-import { Route } from '@/router/routes';
 import { MessageType } from '@/shared';
-import { SettingKey } from '@/types/settings';
-import { openSettingsAt } from '@/utils/openSettingsAt';
 import {
   MAX_FILES, MAX_FILE_BYTES, MAX_TEXT_CHARS, MAX_TITLE_CHARS,
-  formatSize, isAddress, readFile, readReporter, recipientsOf, sessionIdOf, writeReporter,
+  formatSize, readFile, sessionIdOf,
   type BugReportAnswer, type BugReportFile,
 } from './bugReport';
 
@@ -24,43 +20,38 @@ const SEVERITIES: readonly Severity[] = ['low', 'medium', 'high'];
 const FIELD = 'mt-1 w-full rounded-lg border border-border-control bg-surface-overlay px-3 py-1.5 text-sm text-text-primary placeholder-text-tertiary';
 const LABEL = 'block text-xs font-medium text-text-secondary';
 
-/** The send can take a while: a mail server scans what it takes. The core gives up first. */
+/** The send can take a while: Outlook may have to start first. The core gives up first. */
 const SEND_TIMEOUT_MS = 240_000;
 
 /**
- * The bug report form: what happened, how to make it happen again, how bad it is, and who is
- * asking, with files (a screenshot can be pasted) and the ends of the app's logs. The core mails it
- * to the addresses of Settings › About & diagnostics through the company's mail server; until an
- * address is set the form says so and does not send.
+ * The bug report form: what happened, how to make it happen again and how bad it is, with files (a
+ * screenshot can be pasted) and the ends of the app's logs. The core mails it from the user's own
+ * Outlook account to the one address it holds; there is nothing to set.
  */
 export function BugReportDialog({ onClose }: { onClose: () => void }) {
   const { t, i18n } = useTranslation('shell');
   const { send } = useBridge();
   const location = useLocation();
   const workingDir = useWorkingDirOrNull()?.workingDirectory ?? null;
-  const recipients = recipientsOf(useSettingsOrNull()?.settings[SettingKey.BUG_REPORT_TO]);
   const titleRef = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [steps, setSteps] = useState('');
   const [severity, setSeverity] = useState<Severity>('medium');
-  const [reporter, setReporter] = useState(readReporter);
   const [includeLogs, setIncludeLogs] = useState(true);
   const [files, setFiles] = useState<BugReportFile[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<{ to: string; queued: boolean } | null>(null);
   const [touched, setTouched] = useState(false);
 
-  const configured = recipients.length > 0;
   const fileBytes = files.reduce((total, file) => total + file.size, 0);
   const problems = {
     title: title.trim() === '' ? t('bugReport.required') : null,
     description: description.trim() === '' ? t('bugReport.required') : null,
-    reporter: !isAddress(reporter) ? t('bugReport.badAddress') : null,
   };
-  const valid = !problems.title && !problems.description && !problems.reporter;
+  const valid = !problems.title && !problems.description;
 
   const addFiles = async (list: File[]) => {
     if (list.length === 0) return;
@@ -98,7 +89,7 @@ export function BugReportDialog({ onClose }: { onClose: () => void }) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setTouched(true);
-    if (!valid || !configured || busy) return;
+    if (!valid || busy) return;
     setBusy(true);
     setError('');
     try {
@@ -107,7 +98,6 @@ export function BugReportDialog({ onClose }: { onClose: () => void }) {
         description: description.trim(),
         steps: steps.trim(),
         severity,
-        reporter: reporter.trim(),
         includeLogs,
         language: i18n.language?.startsWith('en') ? 'en' : 'tr',
         context: {
@@ -117,9 +107,8 @@ export function BugReportDialog({ onClose }: { onClose: () => void }) {
         },
         attachments: files.map(({ name, type, data }) => ({ name, type, data })),
       }, { timeout: SEND_TIMEOUT_MS });
-      writeReporter(reporter.trim());
       if (answer.status === 'ok') {
-        setSent(true);
+        setSent({ to: answer.to, queued: answer.queued === true });
       } else {
         const reason = t(`bugReport.failure.${answer.reason}`, { defaultValue: t('bugReport.failure.unknown') });
         setError(answer.detail ? `${reason} (${answer.detail})` : reason);
@@ -142,7 +131,9 @@ export function BugReportDialog({ onClose }: { onClose: () => void }) {
         <div className="flex flex-col items-center gap-3 px-6 pb-5 pt-7 text-center" role="status">
           <CheckCircleIcon aria-hidden="true" className="h-10 w-10 text-state-success-fg" />
           <h2 className="text-base font-semibold text-text-primary">{t('bugReport.sentTitle')}</h2>
-          <p className="text-sm text-text-secondary">{t('bugReport.sentBody', { to: recipients.join(', ') })}</p>
+          <p className="text-sm text-text-secondary">
+            {t(sent.queued ? 'bugReport.sentQueuedBody' : 'bugReport.sentBody', { to: sent.to })}
+          </p>
         </div>
         <footer className="flex justify-end border-t border-border-subtle px-5 py-3">
           <Button variant="primary" size="lg" autoFocus onClick={onClose}>{t('bugReport.close')}</Button>
@@ -169,16 +160,6 @@ export function BugReportDialog({ onClose }: { onClose: () => void }) {
         </header>
 
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 pb-4" onPaste={onPaste}>
-          {!configured && (
-            <div role="note" data-testid="bug-report-not-configured"
-              className="flex flex-wrap items-center gap-2 rounded-lg border border-state-warning-border bg-state-warning-bg px-3 py-2 text-xs text-text-primary">
-              <span className="min-w-0 flex-1">{t('bugReport.notConfigured')}</span>
-              <Button variant="line" size="sm" onClick={() => { onClose(); void openSettingsAt(Route.SETTINGS_ABOUT); }}>
-                {t('bugReport.openSettings')}
-              </Button>
-            </div>
-          )}
-
           <label className={LABEL}>
             {t('bugReport.fields.title')}
             <input ref={titleRef} type="text" value={title} maxLength={MAX_TITLE_CHARS}
@@ -207,7 +188,7 @@ export function BugReportDialog({ onClose }: { onClose: () => void }) {
               className={`${FIELD} resize-y`} />
           </label>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[10rem_1fr]">
+          <div className="w-40">
             <div className={LABEL}>
               <span id="bug-report-severity">{t('bugReport.fields.severity')}</span>
               <Select
@@ -218,15 +199,6 @@ export function BugReportDialog({ onClose }: { onClose: () => void }) {
                 className="mt-1 w-full"
               />
             </div>
-            <label className={LABEL}>
-              {t('bugReport.fields.reporter')}
-              <input type="email" value={reporter} autoComplete="email" spellCheck={false}
-                onChange={(event) => setReporter(event.target.value)}
-                placeholder={t('bugReport.fields.reporterPlaceholder')}
-                aria-invalid={(touched && !!problems.reporter) || undefined}
-                className={FIELD} />
-              {touched && problems.reporter && <span className="mt-1 block text-state-error-fg">{problems.reporter}</span>}
-            </label>
           </div>
 
           <div>
@@ -272,11 +244,9 @@ export function BugReportDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border-subtle px-5 py-3">
-          <span className="min-w-0 flex-1 truncate text-xs text-text-tertiary" title={recipients.join(', ')}>
-            {configured ? t('bugReport.goesTo', { to: recipients.join(', ') }) : ''}
-          </span>
+          <span className="min-w-0 flex-1 text-xs text-text-tertiary">{t('bugReport.sendsFrom')}</span>
           <Button variant="quiet" size="lg" onClick={close} disabled={busy}>{t('bugReport.cancel')}</Button>
-          <Button variant="primary" size="lg" type="submit" disabled={!configured || busy}>
+          <Button variant="primary" size="lg" type="submit" disabled={busy}>
             {busy ? t('bugReport.sending') : t('bugReport.send')}
           </Button>
         </footer>

@@ -32,11 +32,6 @@ portable-pty = "0.9"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 # The crypto provider reqwest's `rustls-no-provider` asks the process to install (src/mcp/http).
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-# STARTTLS of the bug report's mail (src/bug_report/smtp.rs): the 0.26.6 and 0.7.1 already in
-# Cargo.lock through reqwest, without tokio-rustls's aws-lc-rs default (NASM on Windows); the
-# platform verifier checks the server against the roots the system trusts.
-tokio-rustls = { version = "0.26", default-features = false, features = ["tls12"] }
-rustls-platform-verifier = "0.7"
 # The workflow tracker parses the CLI's task result text and the `<task-notification>` envelope
 # (src/tasks/workflow). Already in Cargo.lock (tracing-subscriber's env-filter), so no new version.
 regex = "1"

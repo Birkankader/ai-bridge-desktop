@@ -397,22 +397,7 @@
     "library": "Beceriler, ajanlar ve ekipler",
     "advanced": "Gelişmiş",
     "advancedCount_one": "{{count}} ayar",
-    "advancedCount_other": "{{count}} ayar",
-    "bugReport": "Hata bildirimi"
-  },
-  "bugReport": {
-    "to": {
-      "label": "Raporların gideceği adres",
-      "description": "Kenar çubuğundaki hata düğmesiyle gönderilen raporlar bu adrese gider; birden çok adresi virgülle ayırın.",
-      "placeholder": "ad.soyad@example.com"
-    },
-    "server": {
-      "label": "Posta sunucusu",
-      "description": "Raporların şifresiz gittiği kurum içi SMTP sunucusu ve portu.",
-      "host": "Posta sunucusu",
-      "port": "Port",
-      "badPort": "Port 1 ile 65535 arasında bir sayı olmalı"
-    }
+    "advancedCount_other": "{{count}} ayar"
   },
   "commands": {
     "title": "Komutlarınız",

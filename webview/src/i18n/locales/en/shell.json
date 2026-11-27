@@ -128,9 +128,7 @@
   "bugReport": {
     "button": "Report a bug",
     "title": "Report a bug",
-    "subtitle": "The report goes by mail, through the company's mail server.",
-    "notConfigured": "No address to send reports to yet. Set one in Settings › About & diagnostics.",
-    "openSettings": "Open settings",
+    "subtitle": "The report goes by mail from your own Outlook account.",
     "fields": {
       "title": "Title",
       "titlePlaceholder": "What is broken, in short?",
@@ -138,9 +136,7 @@
       "descriptionPlaceholder": "What did you do, what did you expect, what happened?",
       "steps": "Steps to reproduce (optional)",
       "stepsPlaceholder": "1. …\n2. …",
-      "severity": "Severity",
-      "reporter": "Your email address",
-      "reporterPlaceholder": "name.surname@example.com"
+      "severity": "Severity"
     },
     "severity": {
       "low": "Low",
@@ -148,7 +144,6 @@
       "high": "High"
     },
     "required": "This field is required.",
-    "badAddress": "Enter a valid email address.",
     "addFiles": "Attach files",
     "pasteHint": "You can paste a screenshot here.",
     "files": "Attachments",
@@ -159,21 +154,20 @@
     "fileUnreadable": "The file could not be read.",
     "includeLogs": "Attach the app's logs",
     "includeLogsHint": "The last 256 KiB of desktop.log and webview.log. They may hold chat text and file paths.",
-    "goesTo": "To: {{to}}",
+    "sendsFrom": "Outlook sends it from your account and keeps it in Sent Items.",
     "cancel": "Cancel",
     "send": "Send",
     "sending": "Sending…",
     "close": "Close",
     "sentTitle": "Report sent",
-    "sentBody": "Thank you. The report went to {{to}}.",
+    "sentBody": "Thank you. Outlook sent the report to {{to}}.",
+    "sentQueuedBody": "Thank you. The report is waiting in Outlook's Outbox and goes to {{to}} once Outlook is open and connected.",
     "failure": {
-      "notConfigured": "No address to send reports to is set.",
-      "invalidSetting": "The bug report settings are not valid; fix them in Settings › About & diagnostics.",
       "invalid": "A field of the form is missing or not valid.",
-      "unreachable": "The mail server could not be reached. Make sure you are on the company network or VPN.",
-      "tls": "A secure connection to the mail server failed.",
-      "rejected": "The mail server did not accept the report.",
-      "tooLarge": "The report is too large for the mail server; attach fewer files or leave the logs out.",
+      "tooLarge": "The report is too large; attach fewer files or leave the logs out.",
+      "unsupported": "Reports can be sent only on Windows, through Outlook.",
+      "noOutlook": "Outlook for Windows (classic) is not installed. The new Outlook cannot send mail for other apps.",
+      "outlook": "Outlook did not send the report. Make sure your mail account is set up in Outlook, then try again.",
       "unknown": "The report could not be sent."
     }
   }
