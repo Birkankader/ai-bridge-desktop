@@ -1,0 +1,10 @@
+{
+  "name": "intellij",
+  "version": "2026.2",
+  "description": "IntelliJ IDEA's own MCP server: the IDE's problems, build, run configurations, rename and reformat for the project open in it. Waits until the IDE runs with its MCP server on.",
+  "source": {
+    "url": "https://www.jetbrains.com/help/idea/mcp-server.html",
+    "package": "built into IntelliJ IDEA 2025.2 and later (checked with 2026.2.2)",
+    "license": "JetBrains (part of the IDE)"
+  }
+}

@@ -259,6 +259,41 @@ fn parse_inline_tools(value: &str) -> Vec<String> {
         .collect()
 }
 
+/// A value that may go on over the more indented lines under its key, as YAML writes a long one: a
+/// folded (`>`) or literal (`|`) block, or a plain value continued on the next lines. It is a
+/// one-line summary, so every run of white space becomes one space.
+fn multi_line<'a>(
+    raw: &str,
+    value: &str,
+    lines: &mut std::iter::Peekable<impl Iterator<Item = &'a str>>,
+) -> String {
+    let block = matches!(raw.chars().next(), Some('>' | '|'))
+        && raw[1..]
+            .chars()
+            .all(|c| matches!(c, '-' | '+') || c.is_ascii_digit());
+    let quoted = raw.starts_with(['"', '\'']);
+    let mut text = if block {
+        String::new()
+    } else {
+        value.to_owned()
+    };
+    if !quoted {
+        while let Some(next) = lines.peek() {
+            let blank = next.trim().is_empty();
+            // A plain or block value goes on while its lines are indented; a block keeps its
+            // blank lines too.
+            let continues = (next.starts_with(char::is_whitespace) && !blank) || (block && blank);
+            if !continues {
+                break;
+            }
+            text.push(' ');
+            text.push_str(next.trim());
+            lines.next();
+        }
+    }
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// The frontmatter of a skill: `name` and `description` are required, the four options are read
 /// when present. `None` for a missing name or description, or a bad value of an option (the
 /// `frontmatter` problem): a skill with an option the app cannot understand is not loaded.
@@ -285,8 +320,9 @@ pub(crate) fn metadata(text: &str) -> Option<SkillMeta> {
         let value = raw.trim_matches(['"', '\'']);
         match key.trim().to_ascii_lowercase().as_str() {
             "name" if top_level && !value.is_empty() => name = Some(value.to_owned()),
-            "description" if top_level && !value.is_empty() => {
-                description = Some(value.to_owned());
+            "description" if top_level => {
+                let text = multi_line(raw, value, &mut lines);
+                description = (!text.is_empty()).then_some(text);
             }
             "disable-model-invocation" if top_level => {
                 meta.model_invocable = !parse_bool(value)?;
@@ -1172,7 +1208,14 @@ mod tests {
         assert_eq!(offered, sorted);
         let listed = skills.list();
         let rows = listed["skills"].as_array().unwrap();
-        assert_eq!(rows.len(), offered.len());
+        // A skill only the user starts (`disable-model-invocation`, Context Mode's doctor and stats) is
+        // listed and not offered.
+        let invocable = rows
+            .iter()
+            .filter(|row| row["modelInvocable"] == json!(true))
+            .count();
+        assert_eq!(invocable, offered.len());
+        assert!(rows.len() > invocable);
         for row in rows {
             assert_eq!(row["enabled"], json!(true), "{row}");
             // Its own, or one of a plugin the app ships: nothing here is the user's.
@@ -1198,7 +1241,13 @@ mod tests {
             .exists());
 
         // With every one turned off nothing is offered, and nothing is generated for Claude Code.
-        for name in &offered {
+        let every = skills.list()["skills"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["name"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>();
+        for name in &every {
             skills.set_enabled(name, false).unwrap();
         }
         assert!(skills.for_prompt().0.is_empty());
@@ -1325,6 +1374,35 @@ mod tests {
             assert!(!description.contains(": "), "{description}");
             assert!(description.chars().count() <= MAX_DESCRIPTION);
             assert!(text.len() <= MAX_SKILL_FILE);
+        }
+    }
+
+    /// A long description written as YAML does over several lines (Ponytail's skills fold theirs) is read
+    /// whole, as one line, and the next key is still read.
+    #[test]
+    fn a_description_over_several_lines_is_read_whole() {
+        for text in [
+            "---\nname: a\ndescription: >\n  Review a change\n  line by line.\n\nuser-invocable: false\n---\nBody\n",
+            "---\nname: a\ndescription: |-\n  Review a change\n  line by line.\nuser-invocable: false\n---\nBody\n",
+            "---\nname: a\ndescription: Review a change\n  line by line.\nuser-invocable: false\n---\nBody\n",
+            "---\r\nname: a\r\ndescription: >\r\n  Review a change\r\n  line by line.\r\nuser-invocable: false\r\n---\r\nBody\r\n",
+        ] {
+            let meta = metadata(text).unwrap();
+            assert_eq!(meta.description, "Review a change line by line.", "{text:?}");
+            assert!(!meta.user_invocable, "{text:?}");
+        }
+        // A block with nothing in it is no description.
+        assert!(metadata("---\nname: a\ndescription: >\nuser-invocable: false\n---\n").is_none());
+        // Every skill of the app's plugins has a description of its own.
+        for (plugin, files) in super::super::plugins::BUNDLED {
+            for (path, text) in files.iter().filter(|(path, _)| path.ends_with(FILE_NAME)) {
+                let meta = metadata(text).unwrap();
+                assert!(
+                    meta.description.len() > 20,
+                    "{plugin}/{path}: {}",
+                    meta.description
+                );
+            }
         }
     }
 

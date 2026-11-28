@@ -118,8 +118,9 @@ fn answer_plugin_change(
     before: Result<String, String>,
     result: Result<Value, String>,
 ) {
+    // The app's own plugins' servers are in no file: one turned off goes here too.
+    ctx.services.native.mcp.retire_removed();
     if before != ctx.services.native.mcp.config.generation() {
-        ctx.services.native.mcp.retire_removed();
         ctx.broadcast(
             crate::MessageType::NATIVE_MCP_SERVERS_UPDATED,
             serde_json::Map::new(),
@@ -193,6 +194,48 @@ pub(super) async fn delete_plugin(ctx: Ctx, request: Envelope) -> HandlerResult 
         None => Err("name is required".to_owned()),
     };
     answer_plugin_change(&ctx, &request, before, result);
+    Ok(())
+}
+/// Explicit user action: look again for what the app's own plugins need (Node.js, a browser) and
+/// start what they install for themselves that has not run yet.
+pub(super) async fn check_plugins(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let native = &ctx.services.native;
+    answer(
+        &ctx,
+        &request,
+        Ok(native.plugins.check_again(&native.mcp.config)),
+    );
+    Ok(())
+}
+/// Explicit user action: install again what one of the app's plugins installs for itself.
+pub(super) async fn reinstall_plugin(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let native = &ctx.services.native;
+    let result = match request.payload_non_empty_str("name") {
+        Some(name) => native.plugins.reinstall(name, &native.mcp.config),
+        None => Err("name is required".to_owned()),
+    };
+    answer(&ctx, &request, result);
+    Ok(())
+}
+/// Explicit user action: save the key one of the app's plugins sends to its own service, or remove
+/// it with an empty value. The answer is the plugins list, which says only whether a key is saved.
+pub(super) async fn set_plugin_key(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let native = &ctx.services.native;
+    let result = match (
+        request.payload_non_empty_str("name"),
+        request.payload_non_empty_str("id"),
+    ) {
+        (Some(name), Some(id)) => native.plugins.set_key(
+            name,
+            id,
+            request.payload_non_empty_str("value"),
+            &native.mcp.config,
+        ),
+        _ => Err("name and id are required".to_owned()),
+    };
+    // A server started with the old key is not what the user asked for now.
+    native.mcp.retire_removed();
+    answer(&ctx, &request, result);
     Ok(())
 }
 /// Explicit user action: show the plugins folder, creating it when it is not there yet.
@@ -2905,7 +2948,11 @@ mod tests {
                 .cloned()
                 .unwrap()
         };
-        assert_eq!(payload["skills"][0]["bundled"], json!(true));
+        assert!(payload["skills"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["bundled"] == json!(true)));
         assert_eq!(release(&payload)["bundled"], json!(false));
         assert_eq!(release(&payload)["enabled"], json!(true));
         let saved = request(

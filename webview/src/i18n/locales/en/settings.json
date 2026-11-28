@@ -6,7 +6,7 @@
   },
   "plugins": {
     "title": "Plugins",
-    "description": "Folders of commands, skills, agents, hooks and MCP servers; each stays off until you enable its exact contents here.",
+    "description": "The app's own plugins are on until turned off. A folder you install stays off until you enable its exact contents here.",
     "install": "Install from a folder",
     "openFolder": "Open folder",
     "empty": "No plugins yet. Install one from a local folder.",
@@ -25,7 +25,52 @@
     "choicesBroken": "The plugin choices file cannot be used, so every plugin is off: {{reason}}",
     "fromApp": "From AI Bridge",
     "app": {
-      "git": "Git workflows: commits in the repository's own style, pull request texts, merge conflicts and release notes."
+      "git": "Git workflows: commits in the repository's own style, pull request texts, merge conflicts and release notes.",
+      "ast-grep": "Structural code search and rewrites with ast-grep, and its outline of a file or folder.",
+      "context-mode": "Keeps large command output, logs and file contents out of the chat: they are indexed on this computer and searched.",
+      "context7": "Current documentation of libraries and APIs from Context7's online service. Without a key it works at a lower limit.",
+      "frontend-design": "A design skill for UI work; the project's own design system comes first.",
+      "playwright-cli": "Opens a web app in a test browser with Playwright CLI and the computer's own Edge.",
+      "ponytail": "The smallest change that fully solves the task: its rules are in every built-in chat once, at the level chosen here.",
+      "serena": "Symbol search, references and edits through language servers in Java and JavaScript/TypeScript projects.",
+      "superpowers": "Systematic debugging, verification before done, and asking for and taking a code review.",
+      "github": "GitHub repositories, issues, pull requests and Actions through GitHub's remote MCP server. It waits for a personal access token.",
+      "intellij": "IntelliJ IDEA's own MCP server: problems, build, run configurations, rename and reformat. It waits for the IDE."
+    },
+    "checkAgain": "Check again",
+    "reinstall": "Install again",
+    "source": "Source",
+    "license": "License",
+    "needs": "Needs",
+    "needsNode": "Node.js {{version}} or later",
+    "needsPython": "{{package}} {{version}}, installed by the app",
+    "appServers": "MCP servers (on while the plugin is on)",
+    "online": "online",
+    "onlyIn": "only in a folder with {{files}}",
+    "key": "Key",
+    "keySaved": "Saved in the credential store",
+    "keyOptional": "Optional: it works without a key.",
+    "keyRequired": "It needs a key to start.",
+    "removeKey": "Remove key",
+    "level": "Level",
+    "levels": {
+      "off": "Off",
+      "lite": "Lite",
+      "full": "Full",
+      "ultra": "Ultra"
+    },
+    "readiness": {
+      "ready": "Ready",
+      "active": "Running",
+      "waiting": "Waiting",
+      "preparing": "Installing",
+      "missing": "Missing a requirement",
+      "unsupported": "Not on this system",
+      "failed": "Failed to start"
+    },
+    "waiting": {
+      "github": "Add a GitHub personal access token below to start it.",
+      "intellij": "Open IntelliJ IDEA and turn on Settings › Tools › MCP Server (Settings › AI › MCP Server in newer versions). It listens on port 64342."
     }
   },
   "hooks": {

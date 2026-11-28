@@ -1,0 +1,10 @@
+{
+  "name": "frontend-design",
+  "version": "1.0.0",
+  "description": "A design skill for web, React and other UI work, read only when a task builds or reshapes an interface; the project's own design system and instructions come first.",
+  "source": {
+    "url": "https://github.com/anthropics/claude-plugins-official/tree/main/plugins/frontend-design",
+    "commit": "0fbfda5a91f4adc311daca25acc99132f40f0b6e",
+    "license": "Apache-2.0"
+  }
+}

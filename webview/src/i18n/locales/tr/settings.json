@@ -6,7 +6,7 @@
   },
   "plugins": {
     "title": "Eklentiler",
-    "description": "Komut, beceri, ajan, kanca ve MCP sunucusu içeren klasörler; her biri, içeriğini burada etkinleştirene kadar kapalı kalır.",
+    "description": "Uygulamayla gelen eklentiler kapatılana kadar açıktır. Kurduğunuz bir klasör, içeriğini burada etkinleştirene kadar kapalı kalır.",
     "install": "Klasörden kur",
     "openFolder": "Klasörü aç",
     "empty": "Henüz eklenti yok. Yerel bir klasörden kurun.",
@@ -25,7 +25,52 @@
     "choicesBroken": "Eklenti seçimleri dosyası kullanılamıyor, bu yüzden tüm eklentiler kapalı: {{reason}}",
     "fromApp": "AI Bridge ile gelir",
     "app": {
-      "git": "Git iş akışları: deponun kendi üslubunda commit, pull request metni, birleştirme çakışmaları ve sürüm notları."
+      "git": "Git iş akışları: deponun kendi üslubunda commit, pull request metni, birleştirme çakışmaları ve sürüm notları.",
+      "ast-grep": "ast-grep ile yapısal kod arama ve dönüştürme, bir dosyanın ya da klasörün ana hatları.",
+      "context-mode": "Büyük komut çıktılarını, günlükleri ve dosya içeriklerini sohbetin dışında tutar: bu bilgisayarda dizinlenir ve aranır.",
+      "context7": "Context7'nin çevrim içi hizmetinden kütüphanelerin ve API'lerin güncel belgeleri. Anahtarsız daha düşük bir sınırla çalışır.",
+      "frontend-design": "Arayüz işleri için bir tasarım becerisi; önce projenin kendi tasarım sistemi gelir.",
+      "playwright-cli": "Bir web uygulamasını Playwright CLI ve bilgisayarın kendi Edge'i ile test tarayıcısında açar.",
+      "ponytail": "İşi tam çözen en küçük değişiklik: kuralları her yerleşik sohbette bir kez, burada seçilen seviyede yer alır.",
+      "serena": "Java ve JavaScript/TypeScript projelerinde dil sunucularıyla sembol arama, başvurular ve düzenleme.",
+      "superpowers": "Sistematik hata ayıklama, bitti demeden önce doğrulama, kod incelemesi isteme ve alma.",
+      "github": "GitHub'ın uzak MCP sunucusuyla depolar, issue'lar, pull request'ler ve Actions. Kişisel erişim belirteci bekler.",
+      "intellij": "IntelliJ IDEA'nın kendi MCP sunucusu: sorunlar, build, çalıştırma yapılandırmaları, yeniden adlandırma ve biçimlendirme. IDE'yi bekler."
+    },
+    "checkAgain": "Yeniden denetle",
+    "reinstall": "Yeniden kur",
+    "source": "Kaynak",
+    "license": "Lisans",
+    "needs": "Gerektirir",
+    "needsNode": "Node.js {{version}} veya üstü",
+    "needsPython": "{{package}} {{version}}, uygulama kurar",
+    "appServers": "MCP sunucuları (eklenti açıkken açık)",
+    "online": "internet",
+    "onlyIn": "yalnızca {{files}} içeren bir klasörde",
+    "key": "Anahtar",
+    "keySaved": "Kimlik bilgisi deposunda kayıtlı",
+    "keyOptional": "İsteğe bağlı: anahtarsız da çalışır.",
+    "keyRequired": "Başlamak için anahtar gerekir.",
+    "removeKey": "Anahtarı kaldır",
+    "level": "Seviye",
+    "levels": {
+      "off": "Kapalı",
+      "lite": "Hafif",
+      "full": "Tam",
+      "ultra": "Ultra"
+    },
+    "readiness": {
+      "ready": "Hazır",
+      "active": "Çalışıyor",
+      "waiting": "Bekliyor",
+      "preparing": "Kuruluyor",
+      "missing": "Bir gereksinimi eksik",
+      "unsupported": "Bu sistemde çalışmaz",
+      "failed": "Başlatılamadı"
+    },
+    "waiting": {
+      "github": "Başlaması için aşağıya bir GitHub kişisel erişim belirteci ekleyin.",
+      "intellij": "IntelliJ IDEA'yı açın ve Settings › Tools › MCP Server'ı (yeni sürümlerde Settings › AI › MCP Server) açın. 64342 numaralı bağlantı noktasını dinler."
     }
   },
   "hooks": {

@@ -1,0 +1,22 @@
+{
+  "servers": [
+    {
+      "name": "plugin_context-mode_context-mode",
+      "tools": "",
+      "config": {
+        "type": "stdio",
+        "command": "node",
+        "args": [
+          "${PLUGIN_ROOT}/server.mjs",
+          "--agent",
+          "claude-code"
+        ],
+        "cwd": "${PLUGIN_ROOT}",
+        "env": {
+          "CLAUDE_PROJECT_DIR": "${WORKSPACE}",
+          "CLAUDE_CODE_SESSION_ID": "${CHAT_ID}"
+        }
+      }
+    }
+  ]
+}

@@ -37,6 +37,8 @@ pub struct Merged {
     pub system_messages: Vec<String>,
     /// Things the hook asked for that this runtime ignores, in one line each.
     pub ignored: Vec<String>,
+    /// The last `updatedToolOutput` a `PostToolUse` hook wrote, as the text the model reads.
+    pub replacement: Option<String>,
 }
 
 pub fn merge(outputs: &[HookOutput]) -> Merged {
@@ -63,6 +65,13 @@ pub fn merge(outputs: &[HookOutput]) -> Merged {
         }
         if let Some(message) = output.system_message.as_ref().filter(|t| !t.is_empty()) {
             merged.system_messages.push(message.clone());
+        }
+        if let Some(text) = output
+            .updated_output
+            .as_ref()
+            .and_then(super::claude::replacement_text)
+        {
+            merged.replacement = Some(text);
         }
         merged.ignored.extend(ignored(output));
     }

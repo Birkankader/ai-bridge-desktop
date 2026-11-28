@@ -412,7 +412,43 @@ export interface NativePlugin {
   agents?: string[];
   hooks?: Array<{ event: string; matcher?: string | null; command: string }>;
   hooksEnabled?: boolean;
-  servers?: Array<{ name: string; config: { command?: string; url?: string }; enabled: boolean }>;
+  servers?: NativePluginServer[];
+  /**
+   * Of one of the app's plugins: where it stands on this computer, or null while it is off. Only
+   * `ready` and `active` mean it works now; the detail says what is missing or what failed.
+   */
+  readiness?: { state: NativePluginReadiness; detail: string | null } | null;
+  /** Of one of the app's plugins: where it comes from, as its manifest pins it. */
+  sourceInfo?: { url?: string; commit?: string; package?: string; license?: string } | null;
+  /** What its own install left to say (a step that failed); empty when nothing. */
+  installNotes?: string[];
+  /** What it needs on this computer. */
+  runtime?: {
+    node: string | null;
+    browser: string | null;
+    python: { package: string; version: string } | null;
+    bin: string[];
+  };
+  /** Ponytail only: the level in effect and the levels there are. */
+  level?: string;
+  levels?: string[];
+}
+
+export type NativePluginReadiness =
+  | 'ready' | 'active' | 'waiting' | 'preparing' | 'missing' | 'unsupported' | 'failed';
+
+/** One MCP server of a plugin. The app's own have an id, and are offered to chats while it is on. */
+export interface NativePluginServer {
+  name: string;
+  config?: { command?: string; url?: string };
+  enabled: boolean;
+  id?: string;
+  /** It reaches a service on the internet. */
+  online?: boolean;
+  /** The files one of a chat's folders must hold for it to start there. */
+  when?: string[];
+  /** The key it sends to its own service; only whether one is saved, never the key. */
+  credential?: { id: string; optional: boolean; saved: boolean };
 }
 
 export interface NativePluginList {

@@ -1,0 +1,11 @@
+{
+  "name": "ai-bridge-plugin-pack",
+  "private": true,
+  "description": "The runtime files of AI Bridge's default plugin pack, installed by scripts/plugin-pack.sh into desktop/src-tauri/plugin-pack. Exact versions only; update them with the steps in docs/desktop/PLUGIN_PACK.md.",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@ast-grep/cli": "0.51.3",
+    "@playwright/cli": "0.1.25",
+    "context-mode": "2.2.4"
+  }
+}

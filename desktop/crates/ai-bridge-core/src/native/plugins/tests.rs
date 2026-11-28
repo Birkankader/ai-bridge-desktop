@@ -576,38 +576,178 @@ fn shipped() -> (tempfile::TempDir, Paths, Plugins, ConfigStore) {
 }
 
 #[test]
-fn the_plugins_the_app_ships_are_readable_and_start_nothing() {
+fn the_plugins_the_app_ships_are_readable_and_their_servers_are_the_apps() {
+    let mut shown = std::collections::BTreeSet::new();
     for (name, files) in BUNDLED {
         let files = files
             .iter()
             .map(|(path, text)| ((*path).to_owned(), text.as_bytes().to_vec()))
             .collect::<BTreeMap<_, _>>();
-        let plugin = read_plugin(&files, Path::new("unused"), Some(name))
+        let plugin = read_plugin_as(&files, Path::new("unused"), Some(name), true)
             .unwrap_or_else(|reason| panic!("{name}: {reason}"));
-        // Nothing of the app's own may need a grant: no command hook and no server.
-        assert!(!files.contains_key(HOOKS) && !files.contains_key(SERVERS));
-        assert!(
-            plugin.hooks.is_none() && plugin.servers.is_empty(),
+        // A server of the app's own is never one the configuration store would hold.
+        assert!(plugin.servers.is_empty(), "{name}");
+        let app = plugin.app.as_ref().expect("an app plugin");
+        assert_eq!(
+            app.servers.is_empty(),
+            !files.contains_key(SERVERS),
             "{name}"
         );
+        if let Some((bytes, _)) = &plugin.hooks {
+            assert!(hook_config::parse(bytes).is_ok(), "{name}");
+            assert!(
+                app.runtime.node.is_some() || app.runtime.root.is_some(),
+                "{name}: a hook runs something of the pack"
+            );
+        }
+        for (target, file) in &app.runtime.seed {
+            assert!(
+                app_file(name, file).is_some(),
+                "{name}: seed {target} from {file}"
+            );
+        }
         assert!(!plugin.description.is_empty() && !plugin.version.is_empty());
         assert!(
-            !plugin.skills.is_empty() || !plugin.agents.is_empty() || !plugin.commands.is_empty()
+            !plugin.skills.is_empty()
+                || !plugin.agents.is_empty()
+                || !plugin.commands.is_empty()
+                || !app.servers.is_empty()
         );
+        if *name != "git" {
+            assert!(
+                app.source["url"].is_string() && app.source["license"].is_string(),
+                "{name}: where it comes from"
+            );
+        }
         for skill in &plugin.skills {
-            // Claude Code reads the description as YAML, where a colon and a space end a plain value.
-            assert!(!skill.meta.description.contains(": "), "{}", skill.name);
-            assert!(skill.name.starts_with(&format!("{name}-")));
+            // Claude Code reads the description as YAML, where a colon and a space end a plain
+            // value; a block (`>`, `|`) or a quoted one may hold them.
+            let plain = skill
+                .text
+                .lines()
+                .find_map(|line| line.strip_prefix("description:"))
+                .map(str::trim)
+                .filter(|value| !value.starts_with(['>', '|', '"', '\'']));
+            assert!(
+                plain.is_none_or(|value| !value.contains(": ")),
+                "{}",
+                skill.name
+            );
+            assert!(skill.meta.description.len() > 20, "{}", skill.name);
+            assert!(
+                skill.name == *name || skill.name.starts_with(&format!("{name}-")),
+                "{}",
+                skill.name
+            );
+            assert!(shown.insert(skill.name.clone()), "{} twice", skill.name);
         }
     }
+    for name in [
+        "ponytail",
+        "ponytail-review",
+        "ponytail-audit",
+        "superpowers-systematic-debugging",
+        "superpowers-verification-before-completion",
+        "superpowers-requesting-code-review",
+        "superpowers-receiving-code-review",
+        "frontend-design",
+        "ast-grep",
+        "ast-grep-outline",
+        "playwright-cli",
+        "context7",
+        "git-commit",
+    ] {
+        assert!(shown.contains(name), "{name} is not shipped: {shown:?}");
+    }
+}
+
+#[test]
+fn an_app_plugin_that_cannot_run_here_starts_nothing() {
+    let (_home, paths, plugins, _servers) = shipped();
+    // A test finds no plugin pack and no installed Serena: Context Mode's hooks, its server and
+    // Serena are not offered, Context7 (an online service with nothing to install) is.
+    assert!(plugins.hooks().is_empty());
+    // GitHub waits for its token and IntelliJ for the IDE, so neither is offered yet.
+    let ide = super::pack::listening(64342);
+    let names = |plugins: &Plugins| {
+        plugins
+            .app_servers()
+            .iter()
+            .map(|server| server.spec.name.clone())
+            .filter(|name| name != "intellij" || !ide)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(&plugins), ["context7"]);
+    let servers = plugins.app_servers();
+    assert!(servers[0].spec.online && servers[0].spec.credential.is_some());
+    assert!(super::pack::is_app_server(&servers[0].id()));
+    let view = plugins.view(&ConfigStore::new(&paths));
+    let row = |name: &str| {
+        view["plugins"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["name"] == name)
+            .cloned()
+            .unwrap()
+    };
+    assert_eq!(row("context7")["readiness"]["state"], "ready");
+    assert_eq!(row("context-mode")["readiness"]["state"], "missing");
+    assert_eq!(row("serena")["readiness"]["state"], "missing");
+    assert_eq!(
+        row("context-mode")["sourceInfo"]["package"],
+        "context-mode@2.2.4"
+    );
+    assert_eq!(row("context7")["servers"][0]["credential"]["saved"], false);
+    assert_eq!(row("github")["readiness"]["state"], "waiting");
+    assert!(row("github")["readiness"]["detail"]
+        .as_str()
+        .unwrap()
+        .contains("waits for its key"));
+    if !ide {
+        assert_eq!(row("intellij")["readiness"]["state"], "waiting");
+        assert!(row("intellij")["readiness"]["detail"]
+            .as_str()
+            .unwrap()
+            .contains("IntelliJ IDEA"));
+    }
+    // With its token saved (a file here: a test has no credential store) GitHub is offered.
+    super::pack::set_credential(plugins.data_dir(), "github", "token", Some("test-token")).unwrap();
+    assert_eq!(names(&plugins), ["context7", "github"]);
+    let view = plugins.view(&ConfigStore::new(&paths));
+    let github = view["plugins"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["name"] == "github")
+        .cloned()
+        .unwrap();
+    assert_eq!(github["readiness"]["state"], "ready");
+    assert_eq!(github["servers"][0]["credential"]["saved"], true);
+    super::pack::set_credential(plugins.data_dir(), "github", "token", None).unwrap();
+    // Off: nothing of it is offered and its state is not looked for.
+    plugins
+        .set_enabled("context7", false, None, &ConfigStore::new(&paths))
+        .unwrap();
+    assert!(names(&plugins).is_empty());
+    assert!(!plugins.app_plugin_on("context7"));
+    assert!(plugins.app_plugin_on("serena"));
 }
 
 #[test]
 fn a_plugin_the_app_ships_is_on_without_a_folder_and_goes_with_its_switch() {
     let (_home, paths, plugins, servers) = shipped();
     let view = plugins.view(&servers);
-    let row = &view["plugins"][0];
-    assert_eq!(row["name"], "git");
+    let git = |view: &Value| {
+        view["plugins"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["name"] == "git")
+            .cloned()
+            .unwrap()
+    };
+    let row = &git(&view);
     assert_eq!(row["source"], "app");
     assert_eq!(row["state"], "on");
     assert_eq!(
@@ -638,11 +778,11 @@ fn a_plugin_the_app_ships_is_on_without_a_folder_and_goes_with_its_switch() {
 
     // Off is the only thing written down, and it needs no digest.
     let view = plugins.set_enabled("git", false, None, &servers).unwrap();
-    assert_eq!(view["plugins"][0]["state"], "off");
+    assert_eq!(git(&view)["state"], "off");
     let state: Value =
         serde_json::from_slice(&std::fs::read(paths.data_dir().join(STATE)).unwrap()).unwrap();
     assert_eq!(state["appOff"], json!(["git"]));
-    assert!(plugins.skills().is_empty());
+    assert!(plugins.skills().iter().all(|skill| skill.plugin != "git"));
     assert!(Skills::new(&paths)
         .for_prompt()
         .0
@@ -651,8 +791,15 @@ fn a_plugin_the_app_ships_is_on_without_a_folder_and_goes_with_its_switch() {
     assert!(Skills::new(&paths).read("git-commit").is_err());
 
     let view = plugins.set_enabled("git", true, None, &servers).unwrap();
-    assert_eq!(view["plugins"][0]["state"], "on");
-    assert_eq!(plugins.skills().len(), 4);
+    assert_eq!(git(&view)["state"], "on");
+    assert_eq!(
+        plugins
+            .skills()
+            .iter()
+            .filter(|skill| skill.plugin == "git")
+            .count(),
+        4
+    );
     let state: Value =
         serde_json::from_slice(&std::fs::read(paths.data_dir().join(STATE)).unwrap()).unwrap();
     assert_eq!(state.get("appOff"), None);
@@ -673,28 +820,41 @@ fn a_folder_of_the_same_name_replaces_a_plugin_the_app_ships() {
         "---\nname: mine\ndescription: My own\n---\nDo it my way.",
     );
     let view = plugins.install(&source, &servers).unwrap();
-    let rows = view["plugins"].as_array().unwrap();
+    let gits = |view: &Value| {
+        view["plugins"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["name"] == "git")
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let git_skills = || {
+        plugins
+            .skills()
+            .into_iter()
+            .filter(|skill| skill.plugin == "git")
+            .map(|skill| skill.name)
+            .collect::<Vec<_>>()
+    };
+    let rows = gits(&view);
     // One row, the user's, and it is off until they turn it on like any plugin they installed.
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["source"], "user");
     assert_eq!(rows[0]["state"], "off");
-    assert!(plugins.skills().is_empty());
+    assert!(git_skills().is_empty());
     let sha256 = rows[0]["sha256"].as_str().unwrap().to_owned();
     plugins
         .set_enabled("git", true, Some(&sha256), &servers)
         .unwrap();
-    let names = plugins
-        .skills()
-        .into_iter()
-        .map(|skill| skill.name)
-        .collect::<Vec<_>>();
-    assert_eq!(names, ["git-mine"]);
+    assert_eq!(git_skills(), ["git-mine"]);
 
     // Deleting the user's copy brings the app's own back.
     let view = plugins.delete("git", &servers).unwrap();
-    assert_eq!(view["plugins"][0]["source"], "app");
-    assert_eq!(view["plugins"][0]["state"], "on");
-    assert_eq!(plugins.skills().len(), 4);
+    let rows = gits(&view);
+    assert_eq!(rows[0]["source"], "app");
+    assert_eq!(rows[0]["state"], "on");
+    assert_eq!(git_skills().len(), 4);
 }
 
 #[test]

@@ -1,0 +1,16 @@
+{
+  "name": "ast-grep",
+  "version": "0.51.3",
+  "description": "Structural code search and rewrites with ast-grep, installed with the app, and its outline map of a file or folder.",
+  "source": {
+    "url": "https://github.com/ast-grep/agent-skill",
+    "commit": "0613dc7f82bbfb3b557380b54726b92f73358460",
+    "package": "@ast-grep/cli@0.51.3",
+    "license": "MIT"
+  },
+  "runtime": {
+    "bin": [
+      "ast-grep"
+    ]
+  }
+}

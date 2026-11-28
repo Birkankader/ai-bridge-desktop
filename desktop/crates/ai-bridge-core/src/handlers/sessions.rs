@@ -701,6 +701,9 @@ pub(super) async fn delete_session(ctx: Ctx, request: Envelope) -> HandlerResult
             Ok(()) => {
                 ctx.services.native.clear_grants(session_id);
                 ctx.services.native.mcp.close_chat(session_id);
+                // The test browser its commands opened goes with it, without holding this answer.
+                let chat = session_id.to_owned();
+                std::thread::spawn(move || crate::native::pack::close_browsers(Some(&chat)));
             }
             Err(error) => {
                 error_ack(&ctx, &request, error);

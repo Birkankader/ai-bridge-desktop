@@ -109,6 +109,10 @@ Desktop (Tauri app, desktop/; Rust backend, UI from webview/):
                    and TAURI_SIGNING_PRIVATE_KEY (the key text or the path of its file; and
                    TAURI_SIGNING_PRIVATE_KEY_PASSWORD) set, the installer is also signed:
                    dist/...-setup.exe.sig. The key is read from the environment only.
+  plugin-pack    Fill desktop/src-tauri/plugin-pack with the runtime files of the default plugin pack
+                   (Context Mode, Playwright CLI, ast-grep, uv) at the exact versions of
+                   scripts/plugin-pack/package-lock.json and scripts/plugin-pack.sh; needs npm, curl
+                   and Python 3. desktop-build runs it; run it once for desktop-dev
   desktop-test   cargo test --workspace + cargo clippy --all-targets -D warnings (extra args go to cargo test)
   desktop-lint   cargo fmt --check + cargo clippy --all-targets -D warnings
   desktop-format Format Rust workspace sources with cargo fmt
@@ -378,6 +382,9 @@ case "${1:-}" in
     # The `aib` command, built with the helper: a resource the installer puts in the install folder's
     # `bin`, the one folder Settings puts on the user's PATH (tauri.bundle.conf.json `resources`).
     cp "$target_dir/release/aib$exe" "$ROOT/desktop/src-tauri/binaries/aib.exe"
+    # The default plugin pack's runtime files, a resource the installer puts next to the app
+    # (tauri.bundle.conf.json `resources`), so nothing of it is downloaded when a chat first uses it.
+    bash "$ROOT/scripts/plugin-pack.sh"
     echo "=== Tauri build (Rust release + NSIS installer) ==="
     # The configurations merged over tauri.conf.json, in order (`tauri build` takes --config more than
     # once). A signature from an earlier build must not be taken for this one's.
@@ -574,6 +581,10 @@ PY
 
   release-desktop)
     release_desktop "$ROOT" "$(desktop_semver)" "${@:2}"
+    ;;
+
+  plugin-pack)
+    bash "$ROOT/scripts/plugin-pack.sh" "${@:2}"
     ;;
 
   # --- Scripts ---

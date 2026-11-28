@@ -27,6 +27,8 @@ desktop/target/
 desktop/node_modules/
 desktop/src-tauri/gen/
 desktop/src-tauri/binaries/
+# The default plugin pack's runtime files, made by scripts/plugin-pack.sh from its pinned lock.
+desktop/src-tauri/plugin-pack/
 
 # Release artifacts (installer, source zip)
 /dist/
@@ -89,6 +91,8 @@ scripts/*
 !scripts/build.sh
 !scripts/resolve-python.sh
 !scripts/release-desktop.sh
+!scripts/plugin-pack.sh
+!scripts/plugin-pack/
 !scripts/test/
 scripts/test/*
 !scripts/test/*.test.sh

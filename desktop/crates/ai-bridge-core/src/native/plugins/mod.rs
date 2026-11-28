@@ -10,15 +10,19 @@
 //! hooks file, and its MCP servers are ordinary servers that start disabled, so the same grants apply. A
 //! broken plugin is left out with a reason in Settings and never breaks a chat.
 //!
-//! The app ships a few plugins of its own ([`BUNDLED`]). They are compiled in, so an update of the app
-//! brings new ones and new contents of the old ones, and they are code of this app: on until the user
-//! turns one off, with no digest to confirm. They hold skills, agents and commands only, never hooks or
-//! MCP servers, so nothing of them runs. Nothing is written into the user's folder, and a folder of the
-//! same name there replaces one.
+//! The app ships plugins of its own ([`BUNDLED`], every folder of `bundled/plugins/`). They are
+//! compiled in, so an update of the app brings new ones and new contents of the old ones, and they are
+//! code of this app: on until the user turns one off, with no digest to confirm. Besides skills, agents
+//! and commands, one may name what it runs (`runtime` in its `plugin.json`: programs of the plugin pack
+//! next to the app, Node.js, a browser, a Python program the pack's `uv` installs), Claude Code shaped
+//! hooks and MCP servers of its own. Those servers are the app's ([`AppServer`]): never written into
+//! `native-mcp.json`, started by the built-in agent's MCP path like the computer use server, and only
+//! while [`super::pack::readiness`] says the plugin can run here. Nothing is written into the user's
+//! folder, and a folder of the same name there replaces one.
 use super::agents::{self, AgentFile};
 use super::hooks::config as hook_config;
 use super::mcp::config::{Config, ConfigStore};
-use super::{commands, skills};
+use super::{commands, pack, skills};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -54,32 +58,215 @@ const CHANGED_AFTER_LOOK: &str =
 /// One plugin the app ships: its name, and its files by their path in the plugin.
 type Bundled = (&'static str, &'static [(&'static str, &'static str)]);
 
-/// The plugins the app ships.
-const BUNDLED: &[Bundled] = &[(
-    "git",
-    &[
-        (
-            "plugin.json",
-            include_str!("../bundled/plugins/git/plugin.json"),
-        ),
-        (
-            "skills/commit/SKILL.md",
-            include_str!("../bundled/plugins/git/skills/commit/SKILL.md"),
-        ),
-        (
-            "skills/pull-request/SKILL.md",
-            include_str!("../bundled/plugins/git/skills/pull-request/SKILL.md"),
-        ),
-        (
-            "skills/release-notes/SKILL.md",
-            include_str!("../bundled/plugins/git/skills/release-notes/SKILL.md"),
-        ),
-        (
-            "skills/resolve-conflicts/SKILL.md",
-            include_str!("../bundled/plugins/git/skills/resolve-conflicts/SKILL.md"),
-        ),
-    ],
-)];
+/// The plugins the app ships: every folder of `bundled/plugins/`, listed by `build.rs`.
+pub(crate) const BUNDLED: &[Bundled] = include!(concat!(env!("OUT_DIR"), "/bundled_plugins.rs"));
+
+/// The text of one file of one of the app's plugins (Ponytail's rules for the prompt).
+pub(crate) fn app_file(plugin: &str, path: &str) -> Option<&'static str> {
+    BUNDLED
+        .iter()
+        .find(|(name, _)| *name == plugin)?
+        .1
+        .iter()
+        .find(|(file, _)| *file == path)
+        .map(|(_, text)| *text)
+}
+
+/// What one of the app's plugins says beyond a user plugin's fields, and its own MCP servers.
+#[derive(Clone, Default)]
+struct AppParts {
+    runtime: pack::Runtime,
+    /// Where it comes from: `url`, `commit`, `package`, `license`, as `plugin.json` says.
+    source: Value,
+    /// Its hooks were written for Claude Code (`"hookShape": "claude-code"`).
+    claude_hooks: bool,
+    servers: Vec<AppServerSpec>,
+}
+
+/// A key one of the app's servers sends, which the user saves in Settings.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CredentialSpec {
+    pub id: String,
+    pub header: String,
+    #[serde(default)]
+    pub prefix: String,
+    /// The server works without it (at a lower limit).
+    #[serde(default)]
+    pub optional: bool,
+}
+
+/// Something outside the app one of its servers needs before it can start: an IDE that listens on
+/// this computer. Until the port answers the plugin waits, and no chat tries the server.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WaitSpec {
+    /// The port on `127.0.0.1` that answers while it runs.
+    pub port: u16,
+    /// What the user does, said in Settings while nothing answers.
+    pub what: String,
+}
+
+/// One MCP server of one of the app's plugins, as its `mcp.json` says.
+#[derive(Clone, Debug)]
+pub(crate) struct AppServerSpec {
+    /// Its name in hook matchers (`mcp__<name>__<tool>`) and in the chat.
+    pub name: String,
+    /// What its tools' names start with for the model (`serena_`); empty keeps the server's own.
+    pub tools: String,
+    /// It reaches a service on the internet.
+    pub online: bool,
+    /// Files one of which marks a project it is for (Serena's `pom.xml`, `package.json`, ...).
+    /// Empty: every chat.
+    pub when: Vec<String>,
+    pub credential: Option<CredentialSpec>,
+    /// Its tools the model is not offered: what the built-in agent's own tools already do.
+    pub exclude: Vec<String>,
+    pub waits: Option<WaitSpec>,
+    /// `stdio` (`command`, `args`, `cwd`, `env`) or `http` (`url`, `headers`), `${...}` not yet
+    /// expanded.
+    pub config: Value,
+}
+
+/// One server of one of the app's plugins that is on and can run here.
+#[derive(Clone, Debug)]
+pub(crate) struct AppServer {
+    pub plugin: String,
+    pub version: String,
+    pub spec: AppServerSpec,
+    pub runtime: pack::Runtime,
+    /// `${PLUGIN_ROOT}`: the plugin's folder in the pack.
+    pub root: PathBuf,
+    /// `${PLUGIN_DATA}`: `~/.ai-bridge/plugin-data/<plugin>`.
+    pub data: PathBuf,
+}
+
+impl AppServer {
+    pub fn id(&self) -> String {
+        pack::app_server_id(&self.plugin, &self.spec.name)
+    }
+    /// The variables its texts may name, besides `${WORKSPACE}`.
+    pub fn vars(&self) -> Vec<(&'static str, String)> {
+        app_vars(&self.root, &self.data)
+    }
+}
+
+/// `${PLUGIN_ROOT}` (and Claude Code's `${CLAUDE_PLUGIN_ROOT}`) and `${PLUGIN_DATA}`, with forward
+/// slashes in `PLUGIN_DATA_URL` style for texts that are not paths of this system (YAML).
+fn app_vars(root: &Path, data: &Path) -> Vec<(&'static str, String)> {
+    let root = root.display().to_string();
+    let data_text = data.display().to_string();
+    vec![
+        ("PLUGIN_ROOT", root.clone()),
+        ("CLAUDE_PLUGIN_ROOT", root),
+        ("PLUGIN_DATA_SLASHED", data_text.replace('\\', "/")),
+        ("PLUGIN_DATA", data_text),
+    ]
+}
+
+fn expand_with(text: &str, vars: &[(&'static str, String)]) -> String {
+    let vars = vars
+        .iter()
+        .map(|(name, value)| (*name, value.as_str()))
+        .collect::<Vec<_>>();
+    pack::expand(text, &vars)
+}
+
+/// The variables a plugin's hooks and servers get from its `runtime.env`, expanded, and
+/// `CLAUDE_PLUGIN_ROOT`, which Claude Code gives every plugin's hooks.
+fn app_env(runtime: &pack::Runtime, root: &Path, data: &Path) -> Vec<(String, String)> {
+    let vars = app_vars(root, data);
+    std::iter::once(("CLAUDE_PLUGIN_ROOT".to_owned(), root.display().to_string()))
+        .chain(
+            runtime
+                .env
+                .iter()
+                .map(|(key, value)| (key.clone(), expand_with(value, &vars))),
+        )
+        .collect()
+}
+
+/// The plugin's folder in the pack: `runtime.root`, else the pack itself.
+fn app_root(runtime: &pack::Runtime) -> Option<PathBuf> {
+    let pack = pack::root()?;
+    Some(match &runtime.root {
+        Some(folder) => pack.join(folder),
+        None => pack,
+    })
+}
+
+fn tools_prefix_ok(prefix: &str) -> bool {
+    prefix.len() <= 24
+        && prefix
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
+}
+
+/// The `mcp.json` of one of the app's plugins: kept as written, expanded when a chat starts one.
+fn app_servers_of(bytes: &[u8]) -> Result<Vec<AppServerSpec>, String> {
+    let document: Value =
+        serde_json::from_slice(bytes).map_err(|_| format!("{SERVERS} is not valid JSON."))?;
+    let servers = document["servers"]
+        .as_array()
+        .ok_or_else(|| format!("{SERVERS} needs a list of servers."))?;
+    servers
+        .iter()
+        .map(|server| {
+            let name = server["name"]
+                .as_str()
+                .filter(|name| valid_name(name, MAX_SHOWN_NAME))
+                .ok_or_else(|| format!("A server in {SERVERS} has no usable name."))?;
+            let tools = server["tools"].as_str().unwrap_or("");
+            if !tools_prefix_ok(tools) {
+                return Err(format!("The server {name} has an unusable tools prefix."));
+            }
+            let config = server["config"].clone();
+            match config["type"].as_str() {
+                Some("stdio") if config["command"].is_string() => {}
+                Some("http") if config["url"].is_string() => {}
+                _ => return Err(format!("The server {name} in {SERVERS} is not valid.")),
+            }
+            let credential = match server.get("credential") {
+                None | Some(Value::Null) => None,
+                Some(value) => Some(
+                    serde_json::from_value::<CredentialSpec>(value.clone())
+                        .map_err(|_| format!("The key of the server {name} is not valid."))?,
+                ),
+            };
+            let waits = match server.get("waits") {
+                None | Some(Value::Null) => None,
+                Some(value) => Some(
+                    serde_json::from_value::<WaitSpec>(value.clone())
+                        .map_err(|_| format!("What the server {name} waits for is not valid."))?,
+                ),
+            };
+            let exclude = server["exclude"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect();
+            Ok(AppServerSpec {
+                name: name.to_owned(),
+                tools: tools.to_owned(),
+                online: server["online"] == true,
+                when: server["when"]["files"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .filter(|file| valid_name(&file.replace('.', "_"), MAX_NAME))
+                    .map(str::to_owned)
+                    .collect(),
+                credential,
+                exclude,
+                waits,
+                config,
+            })
+        })
+        .collect()
+}
 
 fn valid_name(name: &str, limit: usize) -> bool {
     !name.is_empty()
@@ -195,12 +382,25 @@ struct Plugin {
     agents: Vec<PluginAgent>,
     hooks: Option<(Vec<u8>, String)>,
     servers: Vec<(String, Value)>,
+    /// One of the app's own plugins: what it runs, and its servers.
+    app: Option<AppParts>,
 }
 
 fn read_plugin(
     files: &BTreeMap<String, Vec<u8>>,
     root: &Path,
     folder_name: Option<&str>,
+) -> Result<Plugin, String> {
+    read_plugin_as(files, root, folder_name, false)
+}
+
+/// `app`: one of the app's own plugins, whose skills keep their names when they already carry the
+/// plugin's (`ponytail`, `ponytail-review`), and whose `runtime`, hooks and servers are the app's.
+fn read_plugin_as(
+    files: &BTreeMap<String, Vec<u8>>,
+    root: &Path,
+    folder_name: Option<&str>,
+    app: bool,
 ) -> Result<Plugin, String> {
     let manifest = files
         .get(MANIFEST)
@@ -227,7 +427,11 @@ fn read_plugin(
         .collect();
     let version = manifest["version"].as_str().unwrap_or("").to_owned();
     let shown = |item: &str| -> Result<String, String> {
-        let shown = format!("{name}-{item}");
+        let shown = if app && (item == name || item.starts_with(&format!("{name}-"))) {
+            item.to_owned()
+        } else {
+            format!("{name}-{item}")
+        };
         if valid_name(&shown, MAX_SHOWN_NAME) {
             Ok(shown)
         } else {
@@ -244,8 +448,25 @@ fn read_plugin(
         agents: vec![],
         hooks: None,
         servers: vec![],
+        app: None,
         name: name.clone(),
     };
+    if app {
+        let runtime = match manifest.get("runtime") {
+            None | Some(Value::Null) => pack::Runtime::default(),
+            Some(value) => serde_json::from_value(value.clone())
+                .map_err(|_| format!("The runtime in {MANIFEST} is not valid."))?,
+        };
+        plugin.app = Some(AppParts {
+            runtime,
+            source: manifest.get("source").cloned().unwrap_or(Value::Null),
+            claude_hooks: manifest["hookShape"] == "claude-code",
+            servers: match files.get(SERVERS) {
+                Some(bytes) => app_servers_of(bytes)?,
+                None => vec![],
+            },
+        });
+    }
     for (path, bytes) in files {
         if let Some(file) = path
             .strip_prefix("commands/")
@@ -329,7 +550,7 @@ fn read_plugin(
         hook_config::parse(bytes).map_err(|reason| format!("{HOOKS}: {reason}"))?;
         plugin.hooks = Some((bytes.clone(), super::mcp::digest(bytes)));
     }
-    if let Some(bytes) = files.get(SERVERS) {
+    if let Some(bytes) = files.get(SERVERS).filter(|_| !app) {
         let document: Value =
             serde_json::from_slice(bytes).map_err(|_| format!("{SERVERS} is not valid JSON."))?;
         let servers = document["servers"]
@@ -428,12 +649,9 @@ impl Plugins {
             .iter()
             .map(|(path, text)| ((*path).to_owned(), text.as_bytes().to_vec()))
             .collect::<BTreeMap<_, _>>();
-        Some(read_plugin(&files, &root, Some(name)).map(|mut plugin| {
-            // The app's own plugins start nothing: no command hook and no server, whatever a file says.
-            plugin.hooks = None;
-            plugin.servers.clear();
-            plugin
-        }))
+        // Its hooks and servers start only while the plugin can run here ([`Self::hooks`],
+        // [`Self::app_servers`]); no grant is asked for: they are the app's.
+        Some(read_plugin_as(&files, &root, Some(name), true))
     }
     /// The app's own plugins that are on: every one the user did not turn off.
     fn bundled_on(&self, state: &State) -> Vec<Plugin> {
@@ -546,11 +764,15 @@ impl Plugins {
             .flat_map(|(plugin, _)| plugin.agents)
             .collect()
     }
-    /// The hooks that hold their own grant, parsed from the bytes it was checked against.
+    /// The hooks that hold their own grant, parsed from the bytes it was checked against, and the
+    /// hooks of the app's own plugins that can run here.
     pub(crate) fn hooks(&self) -> Vec<PluginHooks> {
         self.on()
             .into_iter()
             .filter_map(|(plugin, enabled)| {
+                if plugin.app.is_some() {
+                    return self.app_hooks(&plugin);
+                }
                 let (bytes, sha256) = plugin.hooks?;
                 if enabled.hooks.as_deref() != Some(sha256.as_str()) {
                     return None;
@@ -564,6 +786,191 @@ impl Plugins {
                     }
                 }
                 Some(parsed)
+            })
+            .collect()
+    }
+    /// One app plugin's hooks, with its folder, its data folder and Node.js filled in, or none while
+    /// it cannot run here.
+    fn app_hooks(&self, plugin: &Plugin) -> Option<PluginHooks> {
+        let app = plugin.app.as_ref()?;
+        let (bytes, _) = plugin.hooks.as_ref()?;
+        if !pack::readiness(self.data_dir(), &plugin.name, &app.runtime).usable() {
+            return None;
+        }
+        let root = app_root(&app.runtime)?;
+        let data = pack::data_dir(self.data_dir(), &plugin.name);
+        let vars = app_vars(&root, &data);
+        let env = app_env(&app.runtime, &root, &data);
+        let node = app.runtime.node.as_ref().and_then(|_| pack::node());
+        let mut parsed = hook_config::parse(bytes).ok()?;
+        for (_, group) in &mut parsed.groups {
+            group.claude_shape = app.claude_hooks;
+            for entry in &mut group.hooks {
+                entry.id = format!("{}:{}", plugin.name, entry.id);
+                let hook = &mut entry.hook;
+                hook.command = expand_with(&hook.command, &vars);
+                // `node` is the Node.js the readiness check found, which a PATH may not hold.
+                if hook.args.is_some() && hook.command == "node" {
+                    if let Some(node) = &node {
+                        hook.command = node.path.display().to_string();
+                    }
+                }
+                if let Some(args) = &mut hook.args {
+                    for arg in args.iter_mut() {
+                        *arg = expand_with(arg, &vars);
+                    }
+                }
+                hook.env.extend(env.iter().cloned());
+                hook.claude_shape = app.claude_hooks;
+            }
+        }
+        Some(parsed)
+    }
+    /// The servers of the app's own plugins that are on and can run here now.
+    pub(crate) fn app_servers(&self) -> Vec<AppServer> {
+        let Ok(state) = self.read_state() else {
+            return vec![];
+        };
+        self.bundled_on(&state)
+            .into_iter()
+            .filter_map(|plugin| {
+                let app = plugin.app?;
+                if app.servers.is_empty()
+                    || !pack::readiness(self.data_dir(), &plugin.name, &app.runtime).usable()
+                {
+                    return None;
+                }
+                let root = app_root(&app.runtime).or_else(|| {
+                    // A plugin whose servers need nothing of the pack (an online service).
+                    (app.runtime.root.is_none() && app.runtime.bin.is_empty())
+                        .then(|| self.data_dir().to_path_buf())
+                })?;
+                let data = pack::data_dir(self.data_dir(), &plugin.name);
+                Some(
+                    app.servers
+                        .into_iter()
+                        .filter(|spec| self.server_waits(&plugin.name, spec).is_none())
+                        .map(|spec| AppServer {
+                            plugin: plugin.name.clone(),
+                            version: plugin.version.clone(),
+                            spec,
+                            runtime: app.runtime.clone(),
+                            root: root.clone(),
+                            data: data.clone(),
+                        })
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .flatten()
+            .collect()
+    }
+    /// Why one of a usable plugin's servers cannot start now: its key is required and not saved, or
+    /// what it waits for does not answer. No chat tries it until then.
+    pub(crate) fn server_waits(&self, plugin: &str, spec: &AppServerSpec) -> Option<String> {
+        if let Some(credential) = spec.credential.as_ref().filter(|c| !c.optional) {
+            if pack::credential(self.data_dir(), plugin, &credential.id).is_none() {
+                return Some(format!("{} waits for its key: add it below.", spec.name));
+            }
+        }
+        let waits = spec.waits.as_ref()?;
+        (!pack::listening(waits.port)).then(|| waits.what.clone())
+    }
+    /// Whether one of the app's plugins is still on: the cheap look a running server's check makes.
+    pub(crate) fn app_plugin_on(&self, name: &str) -> bool {
+        self.bundled.iter().any(|(bundled, _)| *bundled == name)
+            && !self.dir.join(name).exists()
+            && self
+                .read_state()
+                .is_ok_and(|state| !state.app_off.iter().any(|off| off == name))
+    }
+    /// What one of the app's plugins added to its environment, for its servers.
+    pub(crate) fn app_server_env(server: &AppServer) -> Vec<(String, String)> {
+        app_env(&server.runtime, &server.root, &server.data)
+    }
+    /// Starts what the app's plugins that are on install for themselves (Serena, with the pack's
+    /// `uv`), on threads of their own, and writes their seed files. `again`: also what failed before
+    /// (Settings' "Install again").
+    pub fn prepare_runtimes(&self, again: bool) {
+        let Ok(state) = self.read_state() else {
+            return;
+        };
+        for plugin in self.bundled_on(&state) {
+            let Some(app) = &plugin.app else {
+                continue;
+            };
+            let seeds = self.seeds(&plugin.name, &app.runtime);
+            if let Some(python) = &app.runtime.python {
+                if again {
+                    pack::forget_install(self.data_dir(), &plugin.name);
+                }
+                pack::start_provision(self.data_dir(), &plugin.name, python, seeds.clone(), again);
+            }
+            pack::write_seeds(self.data_dir(), &plugin.name, &seeds, true);
+        }
+    }
+    /// Settings' "Check again": Node.js and the browser are looked for again, what has not been
+    /// installed is started, and the list answers with what holds now.
+    pub fn check_again(&self, servers: &ConfigStore) -> Value {
+        pack::forget();
+        self.prepare_runtimes(false);
+        self.view(servers)
+    }
+    /// Settings' "Install again" of one of the app's plugins that installs a program of its own
+    /// (Serena): what its last install left in its data folder is forgotten and it runs again.
+    pub fn reinstall(&self, name: &str, servers: &ConfigStore) -> Result<Value, String> {
+        let plugin = self
+            .bundled(name)
+            .ok_or_else(|| "Unknown plugin.".to_owned())??;
+        let app = plugin.app.as_ref().ok_or("Unknown plugin.")?;
+        let python = app
+            .runtime
+            .python
+            .as_ref()
+            .ok_or("This plugin installs nothing of its own.")?;
+        pack::forget_install(self.data_dir(), name);
+        let seeds = self.seeds(name, &app.runtime);
+        pack::start_provision(self.data_dir(), name, python, seeds, true);
+        Ok(self.view(servers))
+    }
+    /// The key the user gives one of the app's plugins for its own service (Context7's), or `None`
+    /// to remove it. It goes to the credential store, never into a file the app shows.
+    pub fn set_key(
+        &self,
+        name: &str,
+        id: &str,
+        value: Option<&str>,
+        servers: &ConfigStore,
+    ) -> Result<Value, String> {
+        let plugin = self
+            .bundled(name)
+            .ok_or_else(|| "Unknown plugin.".to_owned())??;
+        let takes = plugin.app.as_ref().is_some_and(|app| {
+            app.servers.iter().any(|server| {
+                server
+                    .credential
+                    .as_ref()
+                    .is_some_and(|credential| credential.id == id)
+            })
+        });
+        if !takes {
+            return Err("This plugin takes no such key.".into());
+        }
+        pack::set_credential(self.data_dir(), name, id, value)?;
+        Ok(self.view(servers))
+    }
+    /// A plugin's seed files, by their path in its data folder, with their text expanded.
+    fn seeds(&self, plugin: &str, runtime: &pack::Runtime) -> Vec<(String, String)> {
+        if runtime.seed.is_empty() {
+            return vec![];
+        }
+        let data = self.data_dir().join(pack::DATA_FOLDER).join(plugin);
+        let vars = app_vars(&app_root(runtime).unwrap_or_else(|| data.clone()), &data);
+        runtime
+            .seed
+            .iter()
+            .filter_map(|(target, file)| {
+                let text = app_file(plugin, file)?;
+                Some((target.clone(), expand_with(text, &vars)))
             })
             .collect()
     }
@@ -647,9 +1054,7 @@ impl Plugins {
                     let off = state.app_off.iter().any(|off| off == name);
                     row["state"] = json!(if off { "off" } else { "on" });
                     describe(&mut row, &plugin);
-                    row["hooks"] = json!([]);
-                    row["hooksEnabled"] = json!(false);
-                    row["servers"] = json!([]);
+                    self.describe_app(&mut row, &plugin, off);
                 }
             }
             Some(row)
@@ -705,6 +1110,81 @@ impl Plugins {
         });
         let plugins = app.chain(plugins).collect::<Vec<_>>();
         json!({"folder": self.dir, "plugins": plugins, "notice": notice})
+    }
+    /// What Settings shows of one of the app's plugins: where it comes from, whether it can run
+    /// here and why not, its hooks and servers, and what its install could not prepare.
+    fn describe_app(&self, row: &mut Value, plugin: &Plugin, off: bool) {
+        let Some(app) = &plugin.app else {
+            return;
+        };
+        row["sourceInfo"] = app.source.clone();
+        let root = app_root(&app.runtime)
+            .map(|root| root.display().to_string())
+            .unwrap_or_default();
+        row["hooks"] = json!(plugin
+            .hooks
+            .as_ref()
+            .map(|(bytes, _)| hook_rows(bytes, &root))
+            .unwrap_or_default());
+        row["hooksEnabled"] = json!(!off && plugin.hooks.is_some());
+        let ids = app
+            .servers
+            .iter()
+            .map(|spec| pack::app_server_id(&plugin.name, &spec.name))
+            .collect::<Vec<_>>();
+        row["servers"] = json!(app
+            .servers
+            .iter()
+            .zip(&ids)
+            .map(|(spec, id)| {
+                let mut server = json!({
+                    "name": spec.name,
+                    "id": id,
+                    "online": spec.online,
+                    "when": spec.when,
+                    "enabled": !off,
+                });
+                if let Some(credential) = &spec.credential {
+                    server["credential"] = json!({
+                        "id": credential.id,
+                        "optional": credential.optional,
+                        "saved": pack::credential(self.data_dir(), &plugin.name, &credential.id).is_some(),
+                    });
+                }
+                server
+            })
+            .collect::<Vec<_>>());
+        let readiness = if off {
+            None
+        } else {
+            let base = pack::readiness(self.data_dir(), &plugin.name, &app.runtime);
+            let waits = app
+                .servers
+                .iter()
+                .filter_map(|spec| self.server_waits(&plugin.name, spec))
+                .collect::<Vec<_>>();
+            Some(if base == pack::Readiness::Ready && !waits.is_empty() {
+                pack::Readiness::Waiting(waits.join(" "))
+            } else {
+                pack::with_servers(base, &ids)
+            })
+        };
+        row["readiness"] = readiness.map_or(Value::Null, |readiness| readiness.to_json());
+        let notes = pack::install_notes(self.data_dir(), &plugin.name);
+        if !notes.is_empty() {
+            row["installNotes"] = json!(notes);
+        }
+        if plugin.name == "ponytail" {
+            // The level the core reads, from the global file only, so the row shows what is in effect.
+            row["level"] = json!(pack::ponytail_level(self.data_dir()));
+            row["levels"] = json!(pack::PONYTAIL_LEVELS);
+        }
+        row["runtime"] = json!({
+            "node": app.runtime.node,
+            "browser": app.runtime.browser,
+            "python": app.runtime.python.as_ref().map(|python| json!({"package": python.package, "version": python.version})),
+            "bin": app.runtime.bin,
+        });
     }
     /// A copy of a local folder the user chose, off until they turn it on. The folder is read once and
     /// what was read is what is written, so what was checked is what is installed.

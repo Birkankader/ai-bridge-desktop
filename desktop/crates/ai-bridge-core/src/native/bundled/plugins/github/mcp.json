@@ -1,0 +1,21 @@
+{
+  "servers": [
+    {
+      "name": "github",
+      "tools": "github_",
+      "online": true,
+      "credential": {
+        "id": "token",
+        "header": "Authorization",
+        "prefix": "Bearer "
+      },
+      "config": {
+        "type": "http",
+        "url": "https://api.githubcopilot.com/mcp/",
+        "headers": {
+          "X-MCP-Toolsets": "context,repos,issues,pull_requests,actions"
+        }
+      }
+    }
+  ]
+}

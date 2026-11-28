@@ -1,0 +1,10 @@
+{
+  "name": "context7",
+  "version": "4.0.3",
+  "description": "Current documentation and examples of libraries and APIs from Context7's online service. Works without a key at a lower limit; a key can be added here.",
+  "source": {
+    "url": "https://github.com/upstash/context7",
+    "commit": "17839096a0efe61b4b8a88cc20a8147784234cfa",
+    "license": "MIT"
+  }
+}

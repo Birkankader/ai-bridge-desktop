@@ -325,6 +325,11 @@ impl Services {
         native.config.set_credential_store(host.credential_store());
         // The key that signs the user's grants lives where the host keeps secrets.
         crate::native::grant_key::set_credential_store(&paths.data_dir(), host.credential_store());
+        // The keys of the app's own plugins (Context7's) live there too.
+        crate::native::pack::set_credential_store(&paths.data_dir(), host.credential_store());
+        // The default plugin pack: what an enabled plugin still has to install (Serena) starts now,
+        // in the background, so a chat never waits for it.
+        crate::native::plugins::Plugins::at(&paths.data_dir()).prepare_runtimes(false);
         native
             .web_search
             .set_credential_store(host.credential_store());

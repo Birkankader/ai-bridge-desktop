@@ -1,0 +1,32 @@
+{
+  "name": "serena",
+  "version": "2.1.0",
+  "description": "Symbol-level search, references and edits through language servers in Java and JavaScript/TypeScript projects. Started only in such a project; installed by the app's own uv at the first start.",
+  "source": {
+    "url": "https://github.com/oraios/serena",
+    "package": "serena-agent==2.1.0 (PyPI)",
+    "license": "GPL-3.0-or-later (SolidLSP: MIT)"
+  },
+  "runtime": {
+    "bin": [
+      "uv"
+    ],
+    "python": {
+      "package": "serena-agent",
+      "version": "2.1.0",
+      "python": "3.12",
+      "program": "serena",
+      "prepare": [
+        [
+          "download-ls-dependencies",
+          "java",
+          "typescript"
+        ]
+      ]
+    },
+    "seed": {
+      "home/serena_config.yml": "seed/serena_config.yml",
+      "home/ai-bridge.yml": "seed/ai-bridge.yml"
+    }
+  }
+}

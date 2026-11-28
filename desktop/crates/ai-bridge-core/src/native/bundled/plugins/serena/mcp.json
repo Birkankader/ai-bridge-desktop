@@ -1,0 +1,37 @@
+{
+  "servers": [
+    {
+      "name": "serena",
+      "tools": "serena_",
+      "when": {
+        "files": [
+          "pom.xml",
+          "build.gradle",
+          "build.gradle.kts",
+          "settings.gradle",
+          "settings.gradle.kts",
+          "package.json",
+          "tsconfig.json",
+          "jsconfig.json"
+        ]
+      },
+      "config": {
+        "type": "stdio",
+        "command": "${PYTHON_PROGRAM}",
+        "args": [
+          "start-mcp-server",
+          "--context",
+          "${PLUGIN_DATA}/home/ai-bridge.yml",
+          "--project",
+          "${WORKSPACE}",
+          "--language-backend",
+          "LSP",
+          "--open-web-dashboard",
+          "false"
+        ],
+        "cwd": "${PLUGIN_DATA}",
+        "env": {}
+      }
+    }
+  ]
+}

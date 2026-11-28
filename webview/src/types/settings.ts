@@ -52,6 +52,9 @@ export enum SettingKey {
   NATIVE_READ_DENY = 'nativeReadDeny',
   // How many child agents of one built-in chat's run work at once (1 to 8). Global only.
   NATIVE_CHILD_CONCURRENCY = 'nativeChildConcurrency',
+  // The level of the Ponytail plugin's rules in a built-in chat's prompt: off, lite, full or ultra.
+  // Global only; set on Ponytail's row under Plugins.
+  PONYTAIL_MODE = 'ponytailMode',
   // The built-in agent names a new chat with one short provider request. Global only.
   GENERATE_CHAT_TITLES = 'generateChatTitles',
   // The built-in agent suggests the next message after a turn, with one short provider request
@@ -205,6 +208,7 @@ export interface SettingsState {
   [SettingKey.FULL_ACCESS_NETWORK]: boolean;
   [SettingKey.NATIVE_READ_DENY]: string[];
   [SettingKey.NATIVE_CHILD_CONCURRENCY]: number;
+  [SettingKey.PONYTAIL_MODE]: 'off' | 'lite' | 'full' | 'ultra';
   [SettingKey.GENERATE_CHAT_TITLES]: boolean;
   [SettingKey.PROMPT_SUGGESTION_ENABLED]: boolean;
   [SettingKey.WEB_TOOLS]: boolean;
@@ -258,6 +262,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.FULL_ACCESS_NETWORK]: true,
   [SettingKey.NATIVE_READ_DENY]: [],
   [SettingKey.NATIVE_CHILD_CONCURRENCY]: 3,
+  [SettingKey.PONYTAIL_MODE]: 'full',
   [SettingKey.GENERATE_CHAT_TITLES]: true,
   [SettingKey.PROMPT_SUGGESTION_ENABLED]: true,
   [SettingKey.WEB_TOOLS]: false,

@@ -1,0 +1,10 @@
+{
+  "name": "ponytail",
+  "version": "5.3.3",
+  "description": "Lazy senior developer mode: the smallest change that fully solves the task. Its rules are in every built-in chat's prompt at the level chosen here (full unless changed), once per chat; its review, audit, debt and help skills are in the / menu.",
+  "source": {
+    "url": "https://github.com/DietrichGebert/ponytail",
+    "commit": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+    "license": "MIT"
+  }
+}

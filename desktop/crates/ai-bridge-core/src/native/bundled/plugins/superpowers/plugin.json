@@ -1,0 +1,10 @@
+{
+  "name": "superpowers",
+  "version": "1.0.0",
+  "description": "Four Superpowers skills, fitted to AI Bridge's own agents and tools: systematic debugging, verification before saying work is done, asking for a code review and taking one.",
+  "source": {
+    "url": "https://github.com/obra/superpowers",
+    "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+    "license": "MIT"
+  }
+}

@@ -20,11 +20,40 @@ pub const DEFAULT_TIMEOUT_SECS: u64 = 60;
 pub const MAX_TIMEOUT_SECS: u64 = 600;
 
 /// One command handler, as the file spells it.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct CommandHook {
     pub command: String,
     pub timeout_secs: Option<u64>,
     pub shell: Option<String>,
+    /// `args` in the file: `command` is then a program started with these arguments, with no
+    /// shell in between (a hook that runs at every tool call should not start PowerShell first).
+    pub args: Option<Vec<String>>,
+    /// Variables the app adds for its own plugins' hooks (their data folder, their root).
+    pub env: Vec<(String, String)>,
+    /// The hook was written for Claude Code: it sees Claude Code's tool names, inputs and results
+    /// (`claude_shape`), and its `updatedToolOutput` replaces what the model reads of a result.
+    pub claude_shape: bool,
+}
+
+impl CommandHook {
+    /// The command as Settings and the journal show it: the program and its arguments, quoted
+    /// where they hold a space.
+    pub fn display(&self) -> String {
+        let Some(args) = &self.args else {
+            return self.command.clone();
+        };
+        std::iter::once(&self.command)
+            .chain(args)
+            .map(|part| {
+                if part.contains(' ') {
+                    format!("\"{part}\"")
+                } else {
+                    part.clone()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
 }
 
 /// A matcher and the handlers under it. `entries` keeps each hook's position in the file so a
@@ -32,6 +61,8 @@ pub struct CommandHook {
 pub(crate) struct Group {
     matcher: Matcher,
     pub(crate) hooks: Vec<Entry>,
+    /// Matched against Claude Code's tool names (`Bash`, `Read`, ...) instead of this app's.
+    pub(crate) claude_shape: bool,
 }
 
 pub(crate) struct Entry {
@@ -211,6 +242,21 @@ pub fn parse(bytes: &[u8]) -> Result<Parsed, String> {
                             .to_owned(),
                     ),
                 };
+                let args = match handler.get("args") {
+                    None | Some(serde_json::Value::Null) => None,
+                    Some(serde_json::Value::Array(items)) if items.len() <= 64 => Some(
+                        items
+                            .iter()
+                            .map(|item| {
+                                item.as_str()
+                                    .filter(|text| text.len() <= 16 * 1024 && !text.contains('\0'))
+                                    .map(str::to_owned)
+                            })
+                            .collect::<Option<Vec<_>>>()
+                            .ok_or_else(|| format!("{event} has args that are not text."))?,
+                    ),
+                    Some(_) => return Err(format!("{event} has args that are not a list.")),
+                };
                 entries.push(Entry {
                     id: format!("{event}:{group_index}:{hook_index}"),
                     matcher: pattern.map(str::to_owned),
@@ -218,6 +264,8 @@ pub fn parse(bytes: &[u8]) -> Result<Parsed, String> {
                         command: command.to_owned(),
                         timeout_secs,
                         shell,
+                        args,
+                        ..CommandHook::default()
                     },
                 });
             }
@@ -229,6 +277,7 @@ pub fn parse(bytes: &[u8]) -> Result<Parsed, String> {
                 Group {
                     matcher,
                     hooks: entries,
+                    claude_shape: false,
                 },
             ));
         }
@@ -238,11 +287,13 @@ pub fn parse(bytes: &[u8]) -> Result<Parsed, String> {
 
 impl Group {
     /// Whether this group applies. `None` means the event has no matcher subject, so the matcher
-    /// is ignored and every group applies.
-    pub fn matches(&self, query: Option<&str>) -> bool {
-        match query {
-            None => true,
-            Some(query) => self.matcher.matches(query),
+    /// is ignored and every group applies. A group of Claude Code's shape is matched by the name
+    /// Claude Code gives the tool, `claude_query`.
+    pub fn matches(&self, query: Option<&str>, claude_query: Option<&str>) -> bool {
+        match (query, self.claude_shape) {
+            (None, _) => true,
+            (Some(query), false) => self.matcher.matches(query),
+            (Some(query), true) => self.matcher.matches(claude_query.unwrap_or(query)),
         }
     }
 }

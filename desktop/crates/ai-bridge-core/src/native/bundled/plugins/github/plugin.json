@@ -1,0 +1,10 @@
+{
+  "name": "github",
+  "version": "2.3.0",
+  "description": "GitHub repositories, issues, pull requests and Actions through GitHub's own remote MCP server. Waits for a personal access token, added here.",
+  "source": {
+    "url": "https://github.com/github/github-mcp-server",
+    "package": "remote server https://api.githubcopilot.com/mcp/ (v2.3.0 when added; GitHub runs it)",
+    "license": "MIT"
+  }
+}

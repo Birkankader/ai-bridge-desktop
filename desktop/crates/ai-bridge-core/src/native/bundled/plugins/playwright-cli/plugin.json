@@ -1,0 +1,22 @@
+{
+  "name": "playwright-cli",
+  "version": "0.1.25",
+  "description": "Open a web app in a test browser, click through its flows, take snapshots and screenshots, with Playwright CLI installed with the app and the computer's own Edge.",
+  "source": {
+    "url": "https://github.com/microsoft/playwright-cli",
+    "commit": "dc5f4d5616ab5a28ded12fd7101a4d49bd59a820",
+    "package": "@playwright/cli@0.1.25",
+    "license": "Apache-2.0"
+  },
+  "runtime": {
+    "root": "node_modules/@playwright/cli",
+    "files": [
+      "playwright-cli.js"
+    ],
+    "bin": [
+      "playwright-cli"
+    ],
+    "node": "20.0.0",
+    "browser": "msedge"
+  }
+}

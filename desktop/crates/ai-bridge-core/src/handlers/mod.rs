@@ -248,6 +248,12 @@ pub fn register_all(router: &mut Router) {
             native::enable_plugin_hooks,
         )
         .register(MessageType::DELETE_NATIVE_PLUGIN, native::delete_plugin)
+        .register(MessageType::CHECK_NATIVE_PLUGINS, native::check_plugins)
+        .register(
+            MessageType::REINSTALL_NATIVE_PLUGIN,
+            native::reinstall_plugin,
+        )
+        .register(MessageType::SET_NATIVE_PLUGIN_KEY, native::set_plugin_key)
         .register(
             MessageType::OPEN_NATIVE_PLUGINS_FOLDER,
             native::open_plugins_folder,

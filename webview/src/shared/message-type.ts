@@ -1121,6 +1121,23 @@ export enum MessageType {
   DELETE_NATIVE_PLUGIN = 'DELETE_NATIVE_PLUGIN',
   /** inbound: the user opens the plugins folder. */
   OPEN_NATIVE_PLUGINS_FOLDER = 'OPEN_NATIVE_PLUGINS_FOLDER',
+  /**
+   * Inbound webview→core: Settings' Check again. The core looks again for what the app's own plugins
+   * need (Node.js, a browser), starts what they install for themselves that has not run yet, and
+   * answers the plugins list, as for `GET_NATIVE_PLUGINS`.
+   */
+  CHECK_NATIVE_PLUGINS = 'CHECK_NATIVE_PLUGINS',
+  /**
+   * Inbound webview→core: Settings' Install again of one of the app's plugins that installs a program
+   * of its own (Serena), `{ name }`. Answers the plugins list while the install runs.
+   */
+  REINSTALL_NATIVE_PLUGIN = 'REINSTALL_NATIVE_PLUGIN',
+  /**
+   * Inbound webview→core: the key one of the app's plugins sends to its own service, `{ name, id,
+   * value }`; an empty `value` removes it. The key goes to the credential store. Answers the plugins
+   * list, which says only whether a key is saved, never the key.
+   */
+  SET_NATIVE_PLUGIN_KEY = 'SET_NATIVE_PLUGIN_KEY',
   /** inbound: the user signs in to a provider profile (`profileId`, `flow`: browser or device); answers `{url}` or `{userCode, verificationUri, ...}`, never a token. */
   SIGN_IN_NATIVE_PROVIDER = 'SIGN_IN_NATIVE_PROVIDER',
   /** inbound: the user gives up a sign-in that is under way (`profileId`). */

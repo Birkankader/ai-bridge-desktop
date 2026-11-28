@@ -17,6 +17,7 @@ use std::{
 
 pub(crate) mod apply;
 pub(crate) mod builtin;
+pub(crate) mod claude;
 pub mod codec;
 pub(crate) mod config;
 mod merge;
@@ -61,13 +62,26 @@ impl TurnHooks {
     /// The groups of one event that apply to `subject`. `None` means the event has no matcher
     /// subject, so every group of that event applies.
     pub(crate) fn groups<'a>(&'a self, event: &str, subject: Option<&str>) -> Vec<&'a Group> {
+        self.groups_for(event, subject, &Value::Null)
+    }
+
+    /// [`Self::groups`] for a call with these arguments: a group written for Claude Code is
+    /// matched by the name Claude Code gives the tool, which can depend on them (`Bash` or
+    /// `PowerShell` for one `run_command`).
+    pub(crate) fn groups_for<'a>(
+        &'a self,
+        event: &str,
+        subject: Option<&str>,
+        arguments: &Value,
+    ) -> Vec<&'a Group> {
         if !self.enabled {
             return Vec::new();
         }
+        let claude = subject.map(|name| claude::tool_name(name, arguments));
         self.parsed
             .event(event)
             .into_iter()
-            .filter(|group| group.matches(subject))
+            .filter(|group| group.matches(subject, claude.as_deref()))
             .collect()
     }
 }

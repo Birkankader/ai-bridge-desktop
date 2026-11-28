@@ -387,6 +387,9 @@ pub(super) fn prepare(
     // repository does not rescan it after every status. The agent's command environment only, and
     // a value the user selected is kept.
     let env = with_git_optional_locks_off(env);
+    // The default plugin pack's programs (`ast-grep`, `playwright-cli`) on PATH, and the chat's own
+    // test browser session. App-owned, after the digest, like the switch above.
+    let env = crate::native::pack::with_pack(env, &context.session_id, command);
     // A sandboxed PowerShell keeps a module-analysis cache a while after it starts. Inside the
     // AppContainer its local-app-data folder does not resolve, so the cache lands in the working
     // directory as `Microsoft/Windows/PowerShell/ModuleAnalysisCache`. `NUL` is PowerShell's

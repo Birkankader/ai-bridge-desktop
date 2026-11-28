@@ -38,7 +38,8 @@ not_contains() { [[ "$1" != *"$2"* ]]; }
 new_repo() { # new_repo <name> <.gitignore text>
   local root="$TMP/$1"
   mkdir -p "$root/scripts/test" "$root/desktop/src-tauri" "$root/webview"
-  cp "$REPO/scripts/build.sh" "$REPO/scripts/resolve-python.sh" "$REPO/scripts/release-desktop.sh" "$root/scripts/"
+  cp "$REPO/scripts/build.sh" "$REPO/scripts/resolve-python.sh" "$REPO/scripts/release-desktop.sh" \
+    "$REPO/scripts/plugin-pack.sh" "$root/scripts/"
   cp "$REPO/clear-cache.sh" "$root/clear-cache.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$root/scripts/test/alpha.test.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$root/scripts/test/beta.test.sh"
@@ -101,7 +102,8 @@ run_source_zip "$BAD"
 check "source-zip fails" test "$STATUS" -ne 0
 check "alpha is named" contains "$OUT" "scripts/test/alpha.test.sh (run by script-test)"
 check "beta is named" contains "$OUT" "scripts/test/beta.test.sh (run by script-test)"
-check "resolve-python.sh is named" contains "$OUT" "scripts/resolve-python.sh (named by scripts/build.sh)"
+# build.sh and plugin-pack.sh both source it; the first script found to name it is said.
+check "resolve-python.sh is named" contains "$OUT" "scripts/resolve-python.sh (named by scripts/"
 
 echo "-- every file is there but build.sh does not run in the archive"
 # (The good archive with one script replaced: made in a tree whose own scripts work, so source-zip

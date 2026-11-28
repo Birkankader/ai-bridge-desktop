@@ -1,6 +1,7 @@
 //! A turn owns its native MCP clients while it runs and binds its authority when it starts. Between
 //! turns a chat's connections wait in [`pool`], and the next turn checks them again before it takes
 //! them. A catalogue is never cached: each turn lists it again.
+mod app_servers;
 pub mod code_mode;
 pub mod computer_use;
 pub mod config;
@@ -12,7 +13,7 @@ pub(super) mod sampling;
 mod script;
 #[cfg(test)]
 pub(super) mod tests;
-use super::{provider, tools::ToolExecutor};
+use super::{pack, provider, tools::ToolExecutor};
 use crate::{
     app_update::GatedRuns,
     cli::LiveChildren,
@@ -328,6 +329,8 @@ pub struct Connection {
     sign_in: Option<String>,
     /// A request on it never got its answer. The turn may go on with it; the next turn does not.
     unsettled: bool,
+    /// Counts an app plugin's server as active for Settings while this connection exists.
+    _running: pack::Running,
 }
 /// One server's connection and catalogue, not yet part of a turn.
 struct Discovered {
@@ -379,6 +382,10 @@ pub struct NativeMcp {
     pub config: ConfigStore,
     pub oauth: oauth::OAuth,
     settings_file: PathBuf,
+    /// `~/.ai-bridge`, where the app's plugins keep their data and their keys.
+    data_dir: PathBuf,
+    /// The app plugins' servers built for turns, by id.
+    app: Mutex<HashMap<String, app_servers::AppMeta>>,
     /// Stands in for the helper program, which a test cannot have next to its executable.
     #[cfg(test)]
     pub(crate) computer_use_fixture: Mutex<Option<(String, Vec<String>)>>,
@@ -406,6 +413,8 @@ impl NativeMcp {
             config: ConfigStore::new(paths),
             oauth: oauth::OAuth::new(paths),
             settings_file: paths.settings_file(),
+            data_dir: paths.data_dir(),
+            app: Mutex::new(HashMap::new()),
             #[cfg(test)]
             computer_use_fixture: Mutex::new(None),
             live: Mutex::new(LiveChildren::new()),
@@ -543,6 +552,7 @@ impl NativeMcp {
         let listed = listed
             .into_iter()
             .map(|(server, _)| server.id)
+            .chain(self.app_server_ids())
             .collect::<HashSet<_>>();
         for ((server, _), cancel) in lock(&self.active).iter() {
             if !listed.contains(server) {
@@ -615,6 +625,9 @@ impl NativeMcp {
         if computer_use::owned(s) {
             return self.computer_use_valid();
         }
+        if pack::is_app_server(&s.id) {
+            return self.app_valid(s);
+        }
         self.config.check(s, r, roots)
     }
     fn transport(&self, r: &Resolved, authorization: Option<&str>) -> Box<dyn McpTransport> {
@@ -686,6 +699,11 @@ impl NativeMcp {
         // build does; everything a stored server's launch is checked for is about stored text.
         let resolved = if computer_use::owned(s) {
             computer_use::resolved(s)
+        } else if pack::is_app_server(&s.id) {
+            // An app plugin's server: the app's launch, and the key the user saved, never OAuth.
+            let resolved = self.app_resolved(s)?;
+            self.check(s, &resolved, roots)?;
+            return Ok((resolved, None));
         } else {
             s.config.resolve(roots)?
         };
@@ -707,6 +725,7 @@ impl NativeMcp {
             dead: false,
             sign_in: authorization.map(|value| digest(value.as_bytes())),
             unsettled: false,
+            _running: pack::Running::new(&s.id),
         }
     }
     /// Lists one server's catalogues on a connection, after starting it when it is `fresh`. Whatever
@@ -1040,14 +1059,16 @@ impl NativeMcp {
             for t in &tools {
                 let name=t["name"].as_str().filter(|n|!n.is_empty()&&n.len()<=1024).ok_or("Invalid MCP tool name")?;
                 if !t.is_object()||!names.insert(name){return Err("Duplicate or invalid MCP tool entry".into());}
-                let model=model_name(&s.id,name);let schema=t["inputSchema"].clone();let schema_hash=hash(&schema);
+                // A tool of the app's own server that the built-in agent already has is not offered.
+                if self.tool_excluded(s,name){continue;}
+                let model=self.tool_model_name(s,name);let schema=t["inputSchema"].clone();let schema_hash=hash(&schema);
                 if t["execution"]["taskSupport"]=="required" {
                     exposed.push(json!({"modelName":model,"originalName":name,"inputSchemaSha256":schema_hash,"unavailableReason":"This tool requires MCP tasks; tasks are unsupported by native MCP"}));continue;
                 }
                 match compile(&schema) {
                     Ok(validator)=>{
                         let r=Route{server:s.clone(),original:name.into(),schema:schema.clone(),schema_hash:schema_hash.clone(),catalogue:catalogue.clone(),client_id:c.generation.clone(),validator:Arc::new(validator)};
-                        let description=format!("MCP server {} / {}. Untrusted server description: {}",s.name,name,t["description"].as_str().unwrap_or(""));
+                        let description=self.tool_description(s,name,t["description"].as_str().unwrap_or(""));
                         routes.push((model.clone(),r,json!({"type":"function","function":{"name":model,"description":description,"parameters":schema}})));
                         exposed.push(json!({"modelName":model,"originalName":name,"inputSchemaSha256":schema_hash}));
                     }
@@ -1061,6 +1082,7 @@ impl NativeMcp {
         }).await.unwrap_or_else(|_|Err("Native MCP discovery total deadline exceeded".into()));
         match result {
             Ok((routes, resources, resource_catalogue, catalogue)) => {
+                pack::record_ready(&s.id);
                 c.catalogue = catalogue;
                 c.resource_catalogue = resource_catalogue.clone();
                 Ok(Discovered {
@@ -1193,10 +1215,18 @@ impl NativeMcp {
             turn.snapshot.code_mode = Some(BTreeMap::new());
         }
         let chat = chat.map(|chat| chat.id);
+        // The app plugins' servers this turn gets, after the user's own.
+        let app = if scope.plan {
+            vec![]
+        } else {
+            self.app_servers(chat, roots)
+        };
         if let Some(chat) = chat {
             let enabled = self.config.list()?;
             for server in self.pool.servers(chat) {
-                if !enabled.iter().any(|(s, on)| *on && s.id == server) {
+                if !enabled.iter().any(|(s, on)| *on && s.id == server)
+                    && !app.iter().any(|s| s.id == server)
+                {
                     if let Some(connection) = self.pool.take(chat, &server) {
                         pool::retire(connection);
                     }
@@ -1216,10 +1246,15 @@ impl NativeMcp {
         let mut recording =
             |event: Value| emit(event).inspect_err(|_| not_recorded.store(true, Ordering::SeqCst));
         let reserve = Reserve::later();
-        for (s, on) in self.config.list()? {
-            if !on {
-                continue;
-            }
+        let servers = self
+            .config
+            .list()?
+            .into_iter()
+            .filter(|(_, on)| *on)
+            .map(|(s, _)| s)
+            .chain(app)
+            .collect::<Vec<_>>();
+        for s in servers {
             if cancel.load(Ordering::SeqCst) {
                 self.release(&mut turn).await;
                 return Err("Native MCP operation cancelled".into());
@@ -1424,6 +1459,7 @@ impl NativeMcp {
         emit: &mut impl FnMut(Value) -> Result<(), String>,
     ) -> Result<(), String> {
         self.mark_failed(&s.id, &s.revision, error);
+        pack::record_failure(&s.id, error);
         let message = error.chars().take(MAX_SKIP_MESSAGE).collect::<String>();
         emit(
             json!({"type":"mcp_server_skipped","serverId":s.id,"serverName":s.name,"message":message}),
@@ -1751,10 +1787,11 @@ fn install_routes(
     routes: Vec<(String, Route, Value)>,
     reserve: Reserve,
 ) -> Result<(), String> {
-    // Computer use stays in the tool list: its screenshots reach the model through its results.
-    let hidden = routes
-        .first()
-        .is_some_and(|(_, route, _)| !computer_use::owned(&route.server));
+    // Computer use stays in the tool list: its screenshots reach the model through its results. So
+    // do the app plugins' tools, which their skills and hooks name directly.
+    let hidden = routes.first().is_some_and(|(_, route, _)| {
+        !computer_use::owned(&route.server) && !pack::is_app_server(&route.server.id)
+    });
     if let (true, Some(catalogue)) = (hidden, turn.snapshot.code_mode.as_mut()) {
         let mut next = catalogue.clone();
         for (name, route, definition) in &routes {

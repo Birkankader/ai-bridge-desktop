@@ -451,6 +451,12 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
                 list(&crate::tasks::keep_awake::VALUES)
             )
         }
+        "ponytailMode" if !one_of(value, &crate::native::pack::PONYTAIL_LEVELS) => {
+            format!(
+                "ponytailMode must be one of {}",
+                list(&crate::native::pack::PONYTAIL_LEVELS)
+            )
+        }
         "updateChannel" if !one_of(value, &["stable", "beta"]) => {
             "updateChannel must be one of \"stable\", \"beta\"".to_owned()
         }
@@ -1234,6 +1240,16 @@ mod tests {
         assert!(accepts("nativeChildConcurrency", json!(8)));
         for value in [json!(0), json!(9), json!(2.5), json!("3"), json!(null)] {
             assert!(!accepts("nativeChildConcurrency", value.clone()), "{value}");
+        }
+    }
+
+    #[test]
+    fn ponytail_mode_is_one_of_its_levels() {
+        for level in ["off", "lite", "full", "ultra"] {
+            assert!(accepts("ponytailMode", json!(level)), "{level}");
+        }
+        for value in [json!("loud"), json!(true), json!(null)] {
+            assert!(!accepts("ponytailMode", value.clone()), "{value}");
         }
     }
 

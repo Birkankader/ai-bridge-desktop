@@ -30,6 +30,7 @@ pub mod memory;
 mod merge;
 mod monitor;
 mod new_chat;
+pub mod pack;
 mod permission_rules;
 mod plan_file;
 pub mod plugins;
@@ -1630,6 +1631,8 @@ impl NativeRuntime {
         self.stopping.store(true, Ordering::SeqCst);
         self.stop_goal_outages();
         self.mcp.stop_all();
+        // The test browsers the agent's commands opened end with the app.
+        pack::close_browsers(None);
         self.compaction.stop_all(self);
         self.processes.stop_all();
         for r in lock(&self.runs).values() {
@@ -3036,6 +3039,14 @@ impl NativeRuntime {
                     "content": "The user opened a general conversation without selecting a project. Respond conversationally. The working directory is shared scratch space for these chats. Inspect files or run commands only when the user asks for work that needs them."
                 }));
             }
+            // Ponytail's rules, at the level chosen in Settings. Part of the prefix, which is set
+            // once when the context starts, so they are not repeated with every message.
+            if let Some(rules) = pack::ponytail_prompt(&self.data_dir) {
+                let at = prepared_prompt.messages.len() - 1;
+                prepared_prompt
+                    .messages
+                    .insert(at, json!({"role": "system", "content": rules}));
+            }
             // Memory as this request sees it: nothing for a console run, while memory is off, or
             // while its file cannot be read (the notice is above). A delegated child reads the
             // rules. It is not part of `prepared_prompt`: its message is set once with the prompt
@@ -3101,6 +3112,13 @@ impl NativeRuntime {
             let (frozen, memory_ledger) = match frozen {
                 Some(frozen) => frozen,
                 None => {
+                    // The context starts over after a summary: a hook that keeps what the session
+                    // knew (Context Mode's) puts it back, as Claude Code's `SessionStart` with
+                    // `compact` lets it, before the history of this request is read.
+                    let after_summary = lock(journal).last_of("compaction_committed").is_some();
+                    if after_summary && run.child.is_none() && hookset.enabled {
+                        self.hook_session_start(&hook_context, "compact").await;
+                    }
                     let mut messages = current.clone();
                     let mut ledger = vec![];
                     // Memory goes in front of the environment message, the last of the prefix.

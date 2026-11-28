@@ -55,6 +55,9 @@ pub struct HookOutput {
     pub additional_context: Option<String>,
     /// `updatedInput` was present and is ignored; arguments are never rewritten.
     pub updated_input: bool,
+    /// A `PostToolUse` hook's `updatedToolOutput` (or `updatedMCPToolOutput`): what the model reads
+    /// in place of the result. The journal keeps the result itself.
+    pub updated_output: Option<Value>,
     pub hook_event_name: Option<String>,
 }
 
@@ -146,4 +149,11 @@ fn apply(output: &mut HookOutput, parsed: &serde_json::Map<String, Value>, expec
     }
     output.additional_context = string(specific, "additionalContext");
     output.updated_input = object(specific.get("updatedInput")).is_some();
+    if expected == "PostToolUse" {
+        output.updated_output = specific
+            .get("updatedToolOutput")
+            .or_else(|| specific.get("updatedMCPToolOutput"))
+            .filter(|value| !value.is_null())
+            .cloned();
+    }
 }

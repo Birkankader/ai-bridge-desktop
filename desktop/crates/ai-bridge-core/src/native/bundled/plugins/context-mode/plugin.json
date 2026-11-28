@@ -1,0 +1,24 @@
+{
+  "name": "context-mode",
+  "version": "2.2.4",
+  "description": "Keeps large command output, logs and file contents out of the chat: they are indexed on this computer and the model searches them, with sandboxed scripts that print only what matters.",
+  "source": {
+    "url": "https://github.com/mksglu/context-mode",
+    "commit": "ab4fdc57b93e93991012e2c3196102feaec3972e",
+    "package": "context-mode@2.2.4",
+    "license": "Elastic-2.0"
+  },
+  "runtime": {
+    "root": "node_modules/context-mode",
+    "files": [
+      "server.mjs",
+      "hook.mjs"
+    ],
+    "node": "24.15.0",
+    "env": {
+      "CONTEXT_MODE_DATA_DIR": "${PLUGIN_DATA}",
+      "CLAUDE_CONFIG_DIR": "${PLUGIN_DATA}/claude"
+    }
+  },
+  "hookShape": "claude-code"
+}

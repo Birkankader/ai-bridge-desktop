@@ -51,10 +51,13 @@ impl Reason {
 
 /// The text a chat turn sends for each tool result of `records` (the view after a summary's cut, in
 /// order, the withdrawn runs left out), by the result's `seq`: what the model reads of it, or the
-/// note in its place.
+/// note in its place. A result a `PostToolUse` hook replaced (`tool_output_replaced`, such as
+/// Context Mode's index of a large output) is sent as the hook's text.
 pub(super) fn texts<'a>(records: impl IntoIterator<Item = &'a Value>) -> HashMap<u64, String> {
     let mut calls: HashMap<&str, (&str, &Value)> = HashMap::new();
     let mut texts: HashMap<u64, String> = HashMap::new();
+    // The newest result of each call, which a hook's replacement is for.
+    let mut results: HashMap<&str, u64> = HashMap::new();
     // The newest answered result of each call, and the reads of each file since it was last written.
     let mut latest: HashMap<(&str, String), u64> = HashMap::new();
     let mut reads: HashMap<String, Vec<u64>> = HashMap::new();
@@ -85,6 +88,9 @@ pub(super) fn texts<'a>(records: impl IntoIterator<Item = &'a Value>) -> HashMap
                 let text = crate::native::tools::tool_text(content);
                 sent_bytes += text.len();
                 texts.insert(seq, text);
+                if let Some(id) = event["toolCallId"].as_str() {
+                    results.insert(id, seq);
+                }
                 // A failed call answered nothing newer, and a result with screenshots stays as it
                 // is: its pictures follow it.
                 let failed = event["isError"] == true || content.get("error").is_some();
@@ -128,6 +134,20 @@ pub(super) fn texts<'a>(records: impl IntoIterator<Item = &'a Value>) -> HashMap
                         }
                     }
                     pending_bytes = 0;
+                }
+            }
+            Some("tool_output_replaced") => {
+                let (Some(id), Some(replacement)) =
+                    (event["toolCallId"].as_str(), event["text"].as_str())
+                else {
+                    continue;
+                };
+                if let Some(text) = results.get(id).and_then(|seq| texts.get_mut(seq)) {
+                    // A result already left out as stale stays the note it became.
+                    if !text.starts_with("[Left out to keep the context small") {
+                        sent_bytes = sent_bytes - text.len() + replacement.len();
+                        *text = replacement.to_owned();
+                    }
                 }
             }
             _ => {}

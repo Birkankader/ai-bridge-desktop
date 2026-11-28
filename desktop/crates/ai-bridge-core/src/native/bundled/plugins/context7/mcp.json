@@ -1,0 +1,20 @@
+{
+  "servers": [
+    {
+      "name": "context7",
+      "tools": "context7_",
+      "online": true,
+      "credential": {
+        "id": "context7",
+        "header": "Authorization",
+        "prefix": "Bearer ",
+        "optional": true
+      },
+      "config": {
+        "type": "http",
+        "url": "https://mcp.context7.com/mcp",
+        "headers": {}
+      }
+    }
+  ]
+}

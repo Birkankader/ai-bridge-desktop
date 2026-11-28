@@ -1,0 +1,25 @@
+# Serena's settings for AI Bridge's built-in agent. AI Bridge writes this file at every start, so
+# a change made here is lost; Serena's own options are described in its serena_config.template.yml.
+
+# Language servers on this computer (Java, JavaScript/TypeScript). The JetBrains backend needs
+# Serena's IDE plugin and is not used.
+language_backend: LSP
+
+# Each operation is a tool of its own, which the agent calls by name.
+agent_interface: tools
+
+line_ending: native
+gui_log_window: False
+web_dashboard: False
+web_dashboard_open_on_launch: False
+log_level: 30
+tool_timeout: 240
+
+# A project's caches and notes stay out of the project folder. A project that already has a
+# .serena folder of its own keeps using it.
+project_serena_folder_location: '${PLUGIN_DATA_SLASHED}/projects/$projectFolderName/.serena'
+
+# No project may run its own activation command.
+trusted_project_path_patterns: []
+
+projects: []

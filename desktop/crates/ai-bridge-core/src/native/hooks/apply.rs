@@ -17,6 +17,8 @@ const MAX_SUMMARY: usize = 500;
 const MAX_COMMAND: usize = 4000;
 /// Consecutive `Stop` blocks after which the turn ends with a visible notice.
 pub const MAX_STOP_BLOCKS: u8 = 8;
+/// A hook's replacement of a tool result reaches the model no larger than a tool's own result.
+const MAX_REPLACEMENT: usize = 64 * 1024;
 
 /// What one hook needs from the chat and turn it runs in.
 pub(crate) struct HookContext<'a> {
@@ -65,7 +67,9 @@ impl NativeRuntime {
         subject: Option<&str>,
         extra: Value,
     ) -> Merged {
-        let groups = context.hooks.groups(event, subject);
+        let groups = context
+            .hooks
+            .groups_for(event, subject, &extra["tool_input"]);
         if groups.is_empty() {
             return merge::merge(&[]);
         }
@@ -82,8 +86,26 @@ impl NativeRuntime {
                 object.insert(key.clone(), value.clone());
             }
         }
+        // The same call as Claude Code shows it, for the hooks written for Claude Code.
+        let claude = groups.iter().any(|group| group.claude_shape).then(|| {
+            let mut shaped = base.clone();
+            if let Some(name) = subject.filter(|_| extra.get("tool_name").is_some()) {
+                let arguments = &extra["tool_input"];
+                shaped["tool_name"] = json!(super::claude::tool_name(name, arguments));
+                shaped["tool_input"] =
+                    super::claude::tool_input(name, arguments, context.workspace);
+                if let Some(response) = extra.get("tool_response") {
+                    shaped["tool_response"] = super::claude::tool_response(name, response);
+                }
+            }
+            shaped
+        });
         let mut outputs = Vec::new();
         for group in groups {
+            let payload = match (&claude, group.claude_shape) {
+                (Some(shaped), true) => shaped,
+                _ => &base,
+            };
             for entry in &group.hooks {
                 // A cancelled turn runs no further hook.
                 if run.cancel.load(std::sync::atomic::Ordering::SeqCst) {
@@ -92,7 +114,7 @@ impl NativeRuntime {
                 let outcome = runner::run(
                     event,
                     &entry.hook,
-                    &base,
+                    payload,
                     &RunEnv {
                         cwd: context.workspace,
                         project_dir: context.workspace,
@@ -149,7 +171,7 @@ impl NativeRuntime {
                 let mut record = json!({
                     "type": "hook_run",
                     "hookEvent": event,
-                    "command": bounded(&entry.hook.command, MAX_COMMAND),
+                    "command": bounded(&entry.hook.display(), MAX_COMMAND),
                     "matcher": entry.matcher,
                     "decision": decision,
                     "reason": output.reason.as_deref().map(|text| bounded(text, MAX_SUMMARY)),
@@ -337,6 +359,25 @@ impl NativeRuntime {
                 json!({"tool_name": name, "tool_input": arguments, "tool_use_id": tool_call_id, "tool_response": response}),
             )
             .await;
+        // What the model reads of the result from now on: the journal keeps the result, and the
+        // chat's view sends this text in its place (`compaction::stale::texts`).
+        if let Some(text) = &merged.replacement {
+            let truncated = text.len() > MAX_REPLACEMENT;
+            let mut text = bounded(text, MAX_REPLACEMENT);
+            if truncated {
+                text.push('…');
+            }
+            let record = json!({
+                "type": "tool_output_replaced",
+                "toolCallId": tool_call_id,
+                "name": name,
+                "hookEvent": "PostToolUse",
+                "text": text,
+            });
+            if let Err(error) = self.emit(context.journal, &context.run.id, record, None) {
+                tracing::warn!(%error, "a replaced tool output could not be journaled");
+            }
+        }
         if matches!(
             merged.decision,
             Some(MergedDecision::Deny | MergedDecision::Ask)

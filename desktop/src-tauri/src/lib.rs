@@ -357,7 +357,12 @@ mod tests {
         );
         assert_eq!(
             bundle["bundle"]["resources"],
-            json!({ "binaries/aib.exe": "bin/aib.exe", "browser-bridge/": "browser-bridge/" })
+            // The plugin pack keeps its own programs in `plugin-pack/bin`, never in `bin`.
+            json!({
+                "binaries/aib.exe": "bin/aib.exe",
+                "browser-bridge/": "browser-bridge/",
+                "plugin-pack/": "plugin-pack/"
+            })
         );
         let config: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();

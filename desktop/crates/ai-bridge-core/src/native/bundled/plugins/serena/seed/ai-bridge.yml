@@ -1,0 +1,36 @@
+description: AI Bridge's built-in agent, which reads, writes and edits files and runs commands with its own tools.
+prompt: |
+  You work inside AI Bridge's built-in agent. It reads, writes and edits files, searches text and runs
+  commands with its own tools; Serena adds the project's language servers, so a symbol is found by
+  what it is and not by its text. Read a file's outline with get_symbols_overview before reading it
+  whole, read one symbol with find_symbol and include_body, and find its users with
+  find_referencing_symbols. Edit whole symbols with replace_symbol_body, insert_after_symbol,
+  insert_before_symbol and rename_symbol. For configuration files, plain text and a few lines, the
+  built-in tools are the right ones.
+
+# What the built-in agent already does, and Serena's own memory, which the app's memory replaces.
+excluded_tools:
+  - create_text_file
+  - read_file
+  - execute_shell_command
+  - find_file
+  - list_dir
+  - search_for_pattern
+  - replace_content
+  - write_memory
+  - read_memory
+  - list_memories
+  - delete_memory
+  - rename_memory
+  - edit_memory
+  - onboarding
+  - activate_project
+  - remove_project
+  - get_current_config
+  - open_dashboard
+
+tool_description_overrides: {}
+
+single_project: true
+
+structured_tool_output: false

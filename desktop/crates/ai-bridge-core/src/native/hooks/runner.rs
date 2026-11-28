@@ -94,20 +94,32 @@ pub async fn run(
         cancelled: false,
         error: Some(error),
     };
-    let shell_name = hook
-        .shell
-        .clone()
-        .unwrap_or_else(|| default_shell().to_owned());
-    let Ok(shell) = trusted_shell(&shell_name, &[]) else {
-        return unavailable(format!("The shell `{shell_name}` is not available."));
-    };
     let project = env.project_dir.to_string_lossy().into_owned();
     // Claude Code substitutes this literal in the command text; doing the same means a hook
     // written for that runtime works here unchanged.
     let text = hook.command.replace("${CLAUDE_PROJECT_DIR}", &project);
-    let plan: LaunchPlan = match launch_plan_for(&shell_name, &shell, env.cwd, &text) {
-        Ok(plan) => plan,
-        Err(error) => return unavailable(error),
+    let plan: LaunchPlan = if let Some(args) = &hook.args {
+        // A program and its arguments: no shell parses anything, and none has to start first.
+        let args = args
+            .iter()
+            .map(|arg| arg.replace("${CLAUDE_PROJECT_DIR}", &project))
+            .collect::<Vec<_>>();
+        match crate::cli::spawn::plan_launch(&text, &args, &crate::cli::Env::from_process()) {
+            Ok(plan) => plan,
+            Err(error) => return unavailable(format!("The hook could not start: {error}")),
+        }
+    } else {
+        let shell_name = hook
+            .shell
+            .clone()
+            .unwrap_or_else(|| default_shell().to_owned());
+        let Ok(shell) = trusted_shell(&shell_name, &[]) else {
+            return unavailable(format!("The shell `{shell_name}` is not available."));
+        };
+        match launch_plan_for(&shell_name, &shell, env.cwd, &text) {
+            Ok(plan) => plan,
+            Err(error) => return unavailable(error),
+        }
     };
     let mut environment = command_env_from(
         env.credential_env,
@@ -121,6 +133,9 @@ pub async fn run(
     );
     environment.set("CLAUDE_PROJECT_DIR", project.clone());
     environment.set("AI_BRIDGE_PROJECT_DIR", project);
+    for (key, value) in &hook.env {
+        environment.set(key, value.clone());
+    }
     let mut child = match start(
         &plan,
         &environment,
@@ -267,6 +282,7 @@ mod tests {
             command: command.into(),
             timeout_secs: Some(30),
             shell: Some("cmd".into()),
+            ..CommandHook::default()
         };
         run("Stop", &hook("aibprobe"), &serde_json::json!({}), &env).await;
         assert!(

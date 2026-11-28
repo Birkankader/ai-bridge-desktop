@@ -392,7 +392,7 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   // Plugins & hooks: bundles you install, and your own commands at moments of the work.
   { id: 'plugins', category: 'plugins', kind: 'panel', component: PluginsPanel,
     label: 'plugins.title', description: 'plugins.description',
-    keywords: 'eklenti eklentiler plugin plugins plugin.json native-plugins.json kur install command komut skill agent ajan hook kanca mcp ~/.ai-bridge/plugins' },
+    keywords: 'eklenti eklentiler plugin plugins plugin.json native-plugins.json kur install command komut skill agent ajan hook kanca mcp ~/.ai-bridge/plugins ponytail ponytailMode context-mode context7 serena ast-grep playwright superpowers frontend-design hazır ready node anahtar key' },
   { id: 'hooks', category: 'plugins', kind: 'panel', component: HooksPanel,
     label: 'hooks.title', description: 'hooks.description',
     keywords: 'kanca kancalar hook hooks native-hooks.json PreToolUse PostToolUse SessionStart UserPromptSubmit Stop SubagentStop alt ajan subagent matcher komut command zaman aşımı timeout ~/.ai-bridge/native-hooks.json' },
