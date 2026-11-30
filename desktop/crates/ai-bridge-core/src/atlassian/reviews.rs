@@ -62,8 +62,11 @@ pub enum Stage {
     Fetch,
     /// The checkout being made (a review in a checkout only).
     Checkout,
-    /// The model's reply to the diff, or the agent reading the branch.
+    /// The model's reply to the diff, or the agent's reviewers reading the branch.
     Model,
+    /// The auditor checking the reviewers' reports against the code and merging them into one
+    /// review (a review by the agent).
+    Verify,
     /// The comments being checked against the diff.
     Drafts,
     /// Bitbucket's answer on whether the pull request can be merged.
@@ -78,6 +81,7 @@ impl Stage {
             Self::Fetch => "fetch",
             Self::Checkout => "checkout",
             Self::Model => "model",
+            Self::Verify => "verify",
             Self::Drafts => "drafts",
             Self::Merge => "merge",
         }
@@ -107,6 +111,8 @@ struct Reviewing {
     heard: Option<String>,
     /// When the windows were last told `received`.
     told: Option<Instant>,
+    /// How many of the agent's reviewers are done, of how many, from the moment they started.
+    reviewers: Option<(u64, u64)>,
 }
 
 /// What is happening to one pull request's review right now.
@@ -295,6 +301,9 @@ impl Reviews {
                 view["since"] = json!(reviewing.since);
                 view["stage"] = json!(reviewing.stage.as_str());
                 view["stageSince"] = json!(reviewing.stage_since);
+                if let Some((total, done)) = reviewing.reviewers {
+                    view["reviewers"] = json!({"total": total, "done": done});
+                }
                 if let Some(stats) = reviewing.diff_stats {
                     view["diffStats"] = json!({
                         "files": stats.files,
@@ -330,8 +339,9 @@ impl Reviews {
     /// finished review stays while a new one runs), or null. A waiting review also says since when
     /// it waits and its place in the line (`queuedAt`, `position`: 1 starts next); a running one
     /// says who reviews since when (`source`, `agent`, `since`), what it waits for since when
-    /// (`stage`, `stageSince`), how large the diff is once it was read (`diffStats`), how much
-    /// of the model's reply came so far (`received`) and when the provider last sent anything
+    /// (`stage`, `stageSince`), how many of the agent's reviewers are done once they started
+    /// (`reviewers`: `total`, `done`), how large the diff is once it was read (`diffStats`), how
+    /// much of the model's reply came so far (`received`) and when the provider last sent anything
     /// (`heardAt`).
     pub fn view(&self, key: &str) -> Value {
         let stored = self.stored(key);
@@ -473,6 +483,38 @@ impl Reviews {
         reviewing.received = None;
         reviewing.heard = None;
         reviewing.told = None;
+        true
+    }
+
+    /// A running review of the agent goes on as one of the diff alone: the agent could not
+    /// review. False when it is not running.
+    pub fn read_diff_instead(&self, key: &str, now: &str) -> bool {
+        let mut live = lock(&self.live);
+        let Some(Live::Reviewing(reviewing)) = live.get_mut(key) else {
+            return false;
+        };
+        reviewing.source = "model";
+        reviewing.stage = Stage::Model;
+        reviewing.stage_since = now.to_owned();
+        reviewing.received = None;
+        reviewing.heard = None;
+        reviewing.told = None;
+        reviewing.reviewers = None;
+        true
+    }
+
+    /// `done` of the agent's `total` reviewers have answered. False when the review is not
+    /// running or already said so.
+    pub fn reviewers(&self, key: &str, total: u64, done: u64) -> bool {
+        let mut live = lock(&self.live);
+        let Some(Live::Reviewing(reviewing)) = live.get_mut(key) else {
+            return false;
+        };
+        let now = Some((total, done));
+        if reviewing.reviewers == now {
+            return false;
+        }
+        reviewing.reviewers = now;
         true
     }
 
@@ -621,6 +663,7 @@ fn reviewing(source: &'static str, agent: Option<&str>, now: &str, automatic: bo
         received: None,
         heard: None,
         told: None,
+        reviewers: None,
     })
 }
 
@@ -679,12 +722,24 @@ pub fn judge(said: &Value, drafts: &[Value]) -> (u64, &'static str) {
     (score, verdict)
 }
 
-/// Who reviewed: `source` is `agent` (a checkout of the branch) or `model` (the diff alone), and
-/// `agent` names the agent file whose instructions the reviewer followed, when there was one.
+/// Who reviewed: `source` is `agent` (a checkout of the branch) or `model` (the diff alone),
+/// `agent` names the agent file whose instructions the reviewer followed, when there was one,
+/// `fallback` says why the diff alone was read when the agent was to review, and `team` how the
+/// agent's reviewers and auditor went, for a review of the agent.
 #[derive(Clone, Copy, Debug)]
 pub struct By<'a> {
     pub source: &'a str,
     pub agent: Option<&'a str>,
+    pub fallback: Option<&'a str>,
+    pub team: Option<Team>,
+}
+
+/// The agent's team that reviewed: how many reviewers read the pull request, and whether the
+/// auditor checked their reports (false: they were merged as they were).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Team {
+    pub reviewers: u64,
+    pub audited: bool,
 }
 
 /// What is saved of one finished review. `drafts` is the reviewer's reply as
@@ -707,7 +762,7 @@ pub fn record(
     }
     let (score, verdict) = judge(&drafts["score"], &list);
     let (bugs, risks, nits) = counts(&list);
-    json!({
+    let mut record = json!({
         "projectKey": repo.project_key,
         "slug": repo.slug,
         "id": id,
@@ -722,7 +777,15 @@ pub fn record(
         "drafts": list,
         "merge": merge,
         "reviewedAt": now,
-    })
+    });
+    if let Some(fallback) = by.fallback {
+        record["fallback"] = json!(fallback);
+    }
+    if let Some(team) = by.team {
+        record["reviewers"] = json!(team.reviewers);
+        record["audited"] = json!(team.audited);
+    }
+    record
 }
 
 #[cfg(test)]
@@ -742,6 +805,8 @@ mod tests {
             By {
                 source: "model",
                 agent: Some("code-reviewer"),
+                fallback: None,
+                team: None,
             },
             Some(json!({"canMerge":true,"conflicted":false,"vetoes":[]})),
             at,
@@ -1117,6 +1182,92 @@ mod tests {
         // A second request (the side model failed) counts from the start again, told at once.
         assert!(reviews.stage(key, Stage::Model, "t5"));
         assert!(reviews.received_at(key, 4, after(1001), "h7"));
+    }
+
+    #[test]
+    fn an_agent_that_could_not_review_goes_on_as_a_review_of_the_diff_and_says_why() {
+        let dir = tempfile::tempdir().unwrap();
+        let reviews = Reviews::at(&dir.path().join(FILE_NAME));
+        let key = "PRJ/app/7";
+        assert!(!reviews.read_diff_instead(key, "t"), "nothing runs");
+        reviews
+            .start(key, "agent", Some("code-reviewer"), "t1")
+            .unwrap();
+        assert!(reviews.stage(key, Stage::Fetch, "t2"));
+        assert_eq!(reviews.view(key)["source"], "agent");
+        assert!(reviews.stage(key, Stage::Verify, "t3"));
+        assert_eq!(reviews.view(key)["stage"], "verify");
+        assert!(reviews.read_diff_instead(key, "t4"));
+        let view = reviews.view(key);
+        assert_eq!(view["source"], "model");
+        assert_eq!(view["stage"], "model");
+        assert_eq!(view["stageSince"], "t4");
+        assert_eq!(view["since"], "t1");
+        // The model's reply is counted from here on.
+        assert!(reviews.received(key, 3));
+
+        let saved = record(
+            &repo(),
+            7,
+            &json!({"fromRef":{"latestCommit":"abc"}}),
+            json!({"summary":"S","drafts":[]}),
+            By {
+                source: "model",
+                agent: Some("code-reviewer"),
+                fallback: Some("git fetch failed"),
+                team: None,
+            },
+            None,
+            "t5",
+        );
+        assert_eq!(saved["fallback"], "git fetch failed");
+        assert!(review("abc", "t").get("fallback").is_none());
+        assert!(saved.get("reviewers").is_none());
+    }
+
+    #[test]
+    fn a_review_by_the_agent_s_team_says_how_many_read_it_and_whether_it_was_audited() {
+        let dir = tempfile::tempdir().unwrap();
+        let reviews = Reviews::at(&dir.path().join(FILE_NAME));
+        let key = "PRJ/app/7";
+        assert!(!reviews.reviewers(key, 3, 0), "nothing runs");
+        reviews
+            .start(key, "agent", Some("code-reviewer"), "t1")
+            .unwrap();
+        assert!(reviews.view(key).get("reviewers").is_none());
+        assert!(reviews.stage(key, Stage::Model, "t2"));
+        assert!(reviews.reviewers(key, 3, 0));
+        assert!(!reviews.reviewers(key, 3, 0), "nothing new to tell");
+        assert!(reviews.reviewers(key, 3, 2));
+        assert_eq!(
+            reviews.view(key)["reviewers"],
+            json!({"total": 3, "done": 2})
+        );
+        // The count stays while the auditor works, and goes when the diff is read instead.
+        assert!(reviews.stage(key, Stage::Verify, "t3"));
+        assert_eq!(reviews.view(key)["reviewers"]["done"], 2);
+        assert!(reviews.read_diff_instead(key, "t4"));
+        assert!(reviews.view(key).get("reviewers").is_none());
+
+        let saved = record(
+            &repo(),
+            7,
+            &json!({"fromRef":{"latestCommit":"abc"}}),
+            json!({"summary":"S","drafts":[]}),
+            By {
+                source: "agent",
+                agent: Some("code-reviewer"),
+                fallback: None,
+                team: Some(Team {
+                    reviewers: 3,
+                    audited: false,
+                }),
+            },
+            None,
+            "t5",
+        );
+        assert_eq!(saved["reviewers"], 3);
+        assert_eq!(saved["audited"], false);
     }
 
     #[test]

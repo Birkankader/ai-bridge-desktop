@@ -283,6 +283,15 @@ pub async fn pull_request_builds(server: &Server, pull_request: &Value) -> Resul
     }
 }
 
+/// The pull request's commits, newest first: a page of `{ id, displayId, message, author }`.
+pub async fn pull_request_commits(server: &Server, repo: &Repo, id: u64) -> Result<Value, String> {
+    let path = format!(
+        "{}/commits?withCounts=false&limit={PAGE}",
+        pull_request_base(repo, id)?
+    );
+    Ok(client::get(server, &path).await?.body)
+}
+
 /// One page of the pull request's activities: comments, approvals, updates.
 pub async fn activities(
     server: &Server,
@@ -446,42 +455,180 @@ fn anchor_of(kind: &str, line: &Value) -> Option<(u64, &'static str)> {
 pub fn diff_text(diff: &Value) -> String {
     let mut out = String::new();
     for entry in diff["diffs"].as_array().into_iter().flatten() {
-        let Some(path) = diff_path(entry) else {
-            continue;
-        };
-        out.push_str(&format!("=== {path}\n"));
-        if entry["binary"] == true {
-            out.push_str("(binary file)\n");
-        }
-        for hunk in entry["hunks"].as_array().into_iter().flatten() {
-            out.push_str(&format!(
-                "@@ -{},{} +{},{} @@\n",
-                hunk["sourceLine"].as_u64().unwrap_or(0),
-                hunk["sourceSpan"].as_u64().unwrap_or(0),
-                hunk["destinationLine"].as_u64().unwrap_or(0),
-                hunk["destinationSpan"].as_u64().unwrap_or(0),
-            ));
-            for segment in hunk["segments"].as_array().into_iter().flatten() {
-                let kind = segment["type"].as_str().unwrap_or("CONTEXT");
-                let mark = match kind {
-                    "ADDED" => '+',
-                    "REMOVED" => '-',
-                    _ => ' ',
-                };
-                for line in segment["lines"].as_array().into_iter().flatten() {
-                    let number = anchor_of(kind, line).map_or(0, |(number, _)| number);
-                    out.push_str(&format!(
-                        "{mark}{number:>6} | {}\n",
-                        line["line"].as_str().unwrap_or("")
-                    ));
-                }
-            }
-        }
-        if entry["truncated"] == true {
-            out.push_str("(the rest of this file's diff was cut by the server)\n");
+        if let Some(path) = diff_path(entry) {
+            file_text(&mut out, path, entry);
         }
     }
     out
+}
+
+/// One file of [`diff_text`].
+fn file_text(out: &mut String, path: &str, entry: &Value) {
+    out.push_str(&format!("=== {path}\n"));
+    if entry["binary"] == true {
+        out.push_str("(binary file)\n");
+    }
+    for hunk in entry["hunks"].as_array().into_iter().flatten() {
+        out.push_str(&format!(
+            "@@ -{},{} +{},{} @@\n",
+            hunk["sourceLine"].as_u64().unwrap_or(0),
+            hunk["sourceSpan"].as_u64().unwrap_or(0),
+            hunk["destinationLine"].as_u64().unwrap_or(0),
+            hunk["destinationSpan"].as_u64().unwrap_or(0),
+        ));
+        for segment in hunk["segments"].as_array().into_iter().flatten() {
+            let kind = segment["type"].as_str().unwrap_or("CONTEXT");
+            let mark = match kind {
+                "ADDED" => '+',
+                "REMOVED" => '-',
+                _ => ' ',
+            };
+            for line in segment["lines"].as_array().into_iter().flatten() {
+                let number = anchor_of(kind, line).map_or(0, |(number, _)| number);
+                out.push_str(&format!(
+                    "{mark}{number:>6} | {}\n",
+                    line["line"].as_str().unwrap_or("")
+                ));
+            }
+        }
+    }
+    if entry["truncated"] == true {
+        out.push_str("(the rest of this file's diff was cut by the server)\n");
+    }
+}
+
+/// Files whose changed lines a review leaves out: a package manager writes them, and their lines
+/// would take the room of the code. They stay in the list of files with their counts.
+const LOCK_FILES: [&str; 18] = [
+    "package-lock.json",
+    "npm-shrinkwrap.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "bun.lockb",
+    "Cargo.lock",
+    "poetry.lock",
+    "Pipfile.lock",
+    "uv.lock",
+    "composer.lock",
+    "Gemfile.lock",
+    "go.sum",
+    "packages.lock.json",
+    "gradle.lockfile",
+    "flake.lock",
+    "mix.lock",
+    "pubspec.lock",
+    "Podfile.lock",
+];
+/// Endings of files a build writes: minified code and source maps.
+const GENERATED_ENDINGS: [&str; 4] = [".min.js", ".min.css", ".js.map", ".css.map"];
+
+/// Why a review leaves a file's lines out, when it does.
+pub fn left_out(path: &str) -> Option<&'static str> {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    if LOCK_FILES.contains(&name) {
+        Some("lock file")
+    } else if GENERATED_ENDINGS
+        .iter()
+        .any(|ending| name.to_ascii_lowercase().ends_with(ending))
+    {
+        Some("generated file")
+    } else {
+        None
+    }
+}
+
+/// The lines one file of a diff adds and removes.
+fn file_counts(entry: &Value) -> (u64, u64) {
+    let mut counts = (0, 0);
+    for hunk in entry["hunks"].as_array().into_iter().flatten() {
+        for segment in hunk["segments"].as_array().into_iter().flatten() {
+            let lines = segment["lines"].as_array().map_or(0, Vec::len) as u64;
+            match segment["type"].as_str() {
+                Some("ADDED") => counts.0 += lines,
+                Some("REMOVED") => counts.1 += lines,
+                _ => {}
+            }
+        }
+    }
+    counts
+}
+
+/// What a reviewer reads of a diff: `files`, one line per changed file with the lines it adds and
+/// removes and what kind of change it is, and `text`, the diff as [`diff_text`] writes it with
+/// the lines of lock files and generated files left out (said in their place).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewDiff {
+    pub files: String,
+    pub text: String,
+}
+
+pub fn review_diff(diff: &Value) -> ReviewDiff {
+    let mut files = String::new();
+    let mut text = String::new();
+    for entry in diff["diffs"].as_array().into_iter().flatten() {
+        let Some(path) = diff_path(entry) else {
+            continue;
+        };
+        let (added, removed) = file_counts(entry);
+        let source = entry["source"]["toString"].as_str();
+        let destination = entry["destination"]["toString"].as_str();
+        let mut notes = Vec::new();
+        match (source, destination) {
+            (None, Some(_)) => notes.push("new file".to_owned()),
+            (Some(_), None) => notes.push("deleted".to_owned()),
+            (Some(from), Some(to)) if from != to => notes.push(format!("renamed from {from}")),
+            _ => {}
+        }
+        if entry["binary"] == true {
+            notes.push("binary".to_owned());
+        }
+        let skipped = left_out(path);
+        if let Some(why) = skipped {
+            notes.push(format!("{why}: its lines are left out of the diff"));
+        }
+        if entry["truncated"] == true {
+            notes.push("the server cut the rest of its diff".to_owned());
+        }
+        files.push_str(&format!("{path}  +{added} -{removed}"));
+        if !notes.is_empty() {
+            files.push_str(&format!("  ({})", notes.join("; ")));
+        }
+        files.push('\n');
+        match skipped {
+            Some(why) => text.push_str(&format!(
+                "=== {path}\n({why}: {added} added and {removed} removed lines left out; read the file in the checkout if they matter)\n"
+            )),
+            None => file_text(&mut text, path, entry),
+        }
+    }
+    ReviewDiff { files, text }
+}
+
+/// One changed file of a diff, as a review cuts a pull request into parts: its path, the lines it
+/// adds and removes, and whether a reviewer reads its lines (a lock file, a generated file or a
+/// binary file is only listed).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangedFile {
+    pub path: String,
+    pub lines: u64,
+    pub read: bool,
+}
+
+pub fn changed_files(diff: &Value) -> Vec<ChangedFile> {
+    diff["diffs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            let path = diff_path(entry)?;
+            let (added, removed) = file_counts(entry);
+            Some(ChangedFile {
+                path: path.to_owned(),
+                lines: added + removed,
+                read: entry["binary"] != true && left_out(path).is_none(),
+            })
+        })
+        .collect()
 }
 
 /// How large a diff is: the files it touches and the lines it adds and removes.
@@ -695,21 +842,51 @@ pub fn diff_entry_path(entry: &Value) -> Option<&str> {
     diff_path(entry)
 }
 
+/// An object with any of the keys a review answer has.
+fn is_review(value: &Value) -> bool {
+    value.get("comments").is_some_and(Value::is_array)
+        || value.get("summary").is_some_and(Value::is_string)
+        || value.get("score").is_some_and(Value::is_number)
+}
+
+/// The JSON object of a reviewer's reply. Usually the reply is that object, maybe in a code fence
+/// or after a sentence. When the words around it have braces of their own, or the reply holds
+/// several objects, it is the last object that has a review's keys.
+pub fn review_json(reply: &str) -> Option<Value> {
+    if let (Some(start), Some(end)) = (reply.find('{'), reply.rfind('}')) {
+        if start < end {
+            if let Ok(value) = serde_json::from_str::<Value>(&reply[start..=end]) {
+                if is_review(&value) {
+                    return Some(value);
+                }
+            }
+        }
+    }
+    let mut found = None;
+    let mut from = 0;
+    while let Some(offset) = reply[from..].find('{') {
+        let start = from + offset;
+        let mut values = serde_json::Deserializer::from_str(&reply[start..]).into_iter::<Value>();
+        match values.next() {
+            Some(Ok(value)) if is_review(&value) => {
+                found = Some(value);
+                from = start + values.byte_offset().max(1);
+            }
+            _ => from = start + 1,
+        }
+    }
+    found
+}
+
 /// The reviewer's reply as drafts: `{ summary, drafts: [{ text, severity?, anchor? }] }`. The reply
 /// is the JSON object the reviewer was asked for, possibly inside prose or a code fence. Every
 /// anchor is checked against the diff, so a draft the user posts lands where Bitbucket accepts it.
 pub fn review_drafts(reply: &str, diff: &Value) -> Result<Value, String> {
-    let start = reply
-        .find('{')
-        .ok_or("The reviewer answered with no JSON.")?;
-    let end = reply
-        .rfind('}')
-        .ok_or("The reviewer answered with no JSON.")?;
-    if end < start {
+    if !reply.contains('{') {
         return Err("The reviewer answered with no JSON.".into());
     }
-    let body: Value = serde_json::from_str(&reply[start..=end])
-        .map_err(|_| "The reviewer's answer is not valid JSON.".to_owned())?;
+    let body =
+        review_json(reply).ok_or_else(|| "The reviewer's answer is not valid JSON.".to_owned())?;
     let mut drafts = Vec::new();
     for comment in body["comments"].as_array().into_iter().flatten() {
         let Some(text) = comment["text"]

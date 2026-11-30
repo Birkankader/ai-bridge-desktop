@@ -22,6 +22,12 @@ export interface Draft extends Omit<BitbucketReviewDraft, 'id' | 'posted'> {
 export interface Review {
   source: BitbucketReviewRecord['source'];
   agent?: string | null;
+  /** Why the agent could not review and the diff was read instead; absent when it did not fall back. */
+  fallback?: string | null;
+  /** How many of the agent's reviewers read it; absent for a review of the diff. */
+  reviewers?: number;
+  /** Whether the auditor checked the reviewers' findings (false: merged unchecked). */
+  audited?: boolean;
   summary: string;
   score?: number;
   verdict?: BitbucketReviewRecord['verdict'];
@@ -50,6 +56,9 @@ function fromRecord(record: BitbucketReviewRecord): Review {
   return {
     source: record.source,
     agent: record.agent,
+    fallback: record.fallback,
+    reviewers: record.reviewers,
+    audited: record.audited,
     summary: record.summary,
     score: record.score,
     verdict: record.verdict,

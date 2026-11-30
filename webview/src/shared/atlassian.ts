@@ -536,6 +536,21 @@ export interface BitbucketReviewRecord {
   source: 'agent' | 'model';
   /** The agent file whose instructions the reviewer followed, when there was one. */
   agent?: string | null;
+  /**
+   * Why the diff alone was read when the agent was to read the branch (no git, no helper program,
+   * a fetch the server refused, an agent that gave no review). Absent when it was not so.
+   */
+  fallback?: string | null;
+  /**
+   * A review of the agent: how many of its reviewers read the pull request at the same time (two
+   * to four, by the size of the change). Absent on a review of the diff and on an older record.
+   */
+  reviewers?: number;
+  /**
+   * With `reviewers`: true when the auditor checked their findings and wrote the review, false
+   * when it could not finish and their reports were merged unchecked.
+   */
+  audited?: boolean;
   summary: string;
   drafts: BitbucketReviewDraft[];
   /** 0 to 100: how ready the change is to merge as it stands, in the reviewer's opinion. */
@@ -558,12 +573,14 @@ export interface BitbucketReviewRecord {
 /**
  * What a running review is doing now. `pullRequest`: reading the pull request from Bitbucket.
  * `diff`: reading its diff. `fetch` and `checkout`: only when the agent reads the branch in a
- * checkout (`source: 'agent'`): fetching the branch, making the checkout. `model`: the model is
- * working on the diff (`source: 'model'`), or the agent is reading the branch (`source: 'agent'`).
+ * checkout (`source: 'agent'`): fetching the branch into the app's copy of the repository or the
+ * user's clone, making the checkout. `model`: the model is working on the diff (`source:
+ * 'model'`), or the agent's reviewers are reading the branch (`source: 'agent'`). `verify`: the
+ * auditor is checking the reviewers' findings against the code and merging them into one review.
  * `drafts`: checking the comments against the diff. `merge`: asking Bitbucket whether it can be
  * merged.
  */
-export type BitbucketReviewStage = 'pullRequest' | 'diff' | 'fetch' | 'checkout' | 'model' | 'drafts' | 'merge';
+export type BitbucketReviewStage = 'pullRequest' | 'diff' | 'fetch' | 'checkout' | 'model' | 'verify' | 'drafts' | 'merge';
 
 /** The size of a pull request's diff, as the review counted it. */
 export interface BitbucketReviewDiffStats {
@@ -592,6 +609,11 @@ export interface BitbucketReviewView {
   stage?: BitbucketReviewStage;
   /** While reviewing: the ISO time the current step began. */
   stageSince?: string;
+  /**
+   * While reviewing in a checkout, from the moment the agent's reviewers started: how many there
+   * are and how many have answered. It stays while the auditor works.
+   */
+  reviewers?: { total: number; done: number };
   /** While reviewing: the size of the diff, once it was read. */
   diffStats?: BitbucketReviewDiffStats;
   /**

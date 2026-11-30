@@ -22,6 +22,20 @@ export interface PullRequestRef {
   id: number;
 }
 
+/**
+ * Where a review asked for by hand reads the branch: a clone of the user's (its path), the app's
+ * own copy of the repository (`null`, as automatic reviews do), or the diff alone.
+ */
+export const DIFF_ONLY = '\u0000diff';
+export type ReviewPlace = string | null;
+
+/**
+ * The core sets a review no time limit, and the first one in the app's own copy fetches the whole
+ * repository before the agent reads it, so the page waits as long as a long review can take; the
+ * review goes on in the core even if the page stops waiting, and the list shows where it stands.
+ */
+const REVIEW_TIMEOUT_MS = 2 * 60 * 60_000;
+
 export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -155,8 +169,9 @@ export function useWorkActions() {
       return answer.pullRequest;
     },
     /** A review can take the agent many minutes: no request timeout shorter than the core's own. */
-    review(ref: PullRequestRef, workingDir: string | null) {
-      return send<BitbucketReviewAnswer>(MessageType.REVIEW_BITBUCKET_PULL_REQUEST, { ...ref, workingDir }, { timeout: 25 * 60_000 });
+    review(ref: PullRequestRef, place: ReviewPlace) {
+      const where = place === DIFF_ONLY ? { diffOnly: true } : place ? { workingDir: place } : {};
+      return send<BitbucketReviewAnswer>(MessageType.REVIEW_BITBUCKET_PULL_REQUEST, { ...ref, ...where }, { timeout: REVIEW_TIMEOUT_MS });
     },
   };
 }

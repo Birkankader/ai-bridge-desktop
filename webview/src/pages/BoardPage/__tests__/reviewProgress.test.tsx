@@ -1,15 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen, within } from '@testing-library/react';
 import type { BitbucketReviewView } from '@/shared';
 import { ReviewProgress, clock, durationWords, stepsOf, usualDurations } from '../ReviewProgress';
+import { useSourceWords } from '../ReviewMarks';
 
 const START = Date.parse('2026-11-13T10:00:00Z');
 const at = (seconds: number) => new Date(START + seconds * 1000).toISOString();
 const reviewing = (patch: Partial<BitbucketReviewView> = {}): BitbucketReviewView => ({
   key: 'PRJ/app/7', state: 'reviewing', review: null, source: 'model', agent: 'code-reviewer', since: at(0), ...patch,
 });
-const saved = (source: 'model' | 'agent', durationMs?: number): BitbucketReviewView => ({
-  key: `k${Math.random()}`, state: 'done', review: { source, summary: 'S', drafts: [], durationMs },
+const saved = (source: 'model' | 'agent', durationMs?: number, fallback?: string): BitbucketReviewView => ({
+  key: `k${Math.random()}`, state: 'done', review: { source, summary: 'S', drafts: [], durationMs, fallback },
 });
 const steps = () => screen.getAllByRole('listitem').map(step => `${step.getAttribute('data-stage')}:${step.getAttribute('data-step')}`);
 
@@ -26,7 +27,7 @@ describe('the words and numbers of a review', () => {
   it('knows the steps of each kind of review, in order', () => {
     expect(stepsOf('model')).toEqual(['pullRequest', 'diff', 'model', 'drafts', 'merge']);
     expect(stepsOf(undefined)).toEqual(['pullRequest', 'diff', 'model', 'drafts', 'merge']);
-    expect(stepsOf('agent')).toEqual(['pullRequest', 'diff', 'fetch', 'checkout', 'model', 'drafts', 'merge']);
+    expect(stepsOf('agent')).toEqual(['pullRequest', 'diff', 'fetch', 'checkout', 'model', 'verify', 'drafts', 'merge']);
   });
 
   it('writes a running time as a clock and a finished one in words', () => {
@@ -52,6 +53,10 @@ describe('the words and numbers of a review', () => {
       a: saved('model', 30_000), b: saved('model', 41_000), c: saved('model', 600_000), d: saved('agent', 200_000), e: saved('agent', 240_000),
     })).toEqual({ model: 41_000, agent: null });
     expect(usualDurations({ a: saved('agent', 100_000), b: saved('agent', 200_000), c: saved('agent', 300_000), d: saved('agent', 400_000) }).agent).toBe(250_000);
+    // A review of the diff that a failed attempt of the agent came before is neither kind: it counts for none.
+    expect(usualDurations({
+      a: saved('model', 30_000), b: saved('model', 40_000), c: saved('model', 500_000, 'The agent stopped.'), d: saved('model', 600_000, 'The fetch failed.'),
+    })).toEqual({ model: null, agent: null });
   });
 });
 
@@ -112,11 +117,37 @@ describe('the step line of a running review', () => {
 
   it('has the steps of a checkout when the agent reads the branch', () => {
     render(<ReviewProgress view={reviewing({ source: 'agent', stage: 'checkout', stageSince: at(0) })} variant="full" language="en" />);
-    expect(steps()).toEqual(['pullRequest:done', 'diff:done', 'fetch:done', 'checkout:now', 'model:next', 'drafts:next', 'merge:next']);
+    expect(steps()).toEqual(['pullRequest:done', 'diff:done', 'fetch:done', 'checkout:now', 'model:next', 'verify:next', 'drafts:next', 'merge:next']);
     expect(screen.getByText('Making a checkout of the branch')).toBeTruthy();
-    // The step the model has in a diff review is the agent's here.
-    expect(screen.getByText('Agent')).toBeTruthy();
+    // The step the model has in a diff review is the agent's reviewers' here.
+    expect(screen.getByText('Reviewers')).toBeTruthy();
     expect(screen.queryByText('Model')).toBeNull();
+  });
+
+  it('says how many of the reviewers are done while they read the branch', () => {
+    render(<ReviewProgress view={reviewing({ source: 'agent', stage: 'model', stageSince: at(0), reviewers: { total: 3, done: 1 } })} variant="full" language="en" />);
+    expect(screen.getByText('The reviewers are reading the branch: 1 of 3 done')).toBeTruthy();
+    cleanup();
+    // An older core names no reviewers: the agent reads the branch.
+    render(<ReviewProgress view={reviewing({ source: 'agent', stage: 'model', stageSince: at(0) })} variant="full" language="en" />);
+    expect(screen.getByText('The agent is reading the branch')).toBeTruthy();
+  });
+
+  it('has a step of its own for the auditor who checks and merges the reviewers\' findings', () => {
+    render(<ReviewProgress view={reviewing({ source: 'agent', stage: 'verify', stageSince: at(0), reviewers: { total: 3, done: 3 } })} variant="full" language="en" />);
+    expect(steps()).toEqual(['pullRequest:done', 'diff:done', 'fetch:done', 'checkout:done', 'model:done', 'verify:now', 'drafts:next', 'merge:next']);
+    expect(screen.getByText('Audit')).toBeTruthy();
+    expect(screen.getByText('The auditor is checking the reviewers\' findings against the code and merging them')).toBeTruthy();
+  });
+
+  it('says who reviewed: the team and its auditor, the agent alone, or the diff and why', () => {
+    const { result } = renderHook(() => useSourceWords());
+    const words = result.current;
+    expect(words({ source: 'agent', reviewers: 3, audited: true })).toBe('Reviewed by 3 reviewers of the built-in agent at the same time, in a read-only checkout of the branch. An auditor checked their findings against the code and merged them into this review.');
+    expect(words({ source: 'agent', reviewers: 2, audited: false })).toBe('Reviewed by 2 reviewers of the built-in agent at the same time, in a read-only checkout of the branch. The auditor could not finish, so their findings are merged here unchecked.');
+    // A record from before the team.
+    expect(words({ source: 'agent' })).toBe('Reviewed by the built-in agent, in a read-only checkout of the branch.');
+    expect(words({ source: 'model', fallback: 'No git.' })).toBe('Reviewed from the diff alone, because the agent could not review in a checkout: No git.');
   });
 
   it('runs a clock for the step and one for the review, and stops its interval when it leaves', () => {

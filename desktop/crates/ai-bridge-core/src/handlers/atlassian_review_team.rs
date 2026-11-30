@@ -1,0 +1,719 @@
+//! The team that reviews a pull request in a checkout of its branch: two to four reviewers at the
+//! same time, each over a part of the pull request, then an auditor who reads their reports,
+//! checks each `bug` and `risk` against the code again, merges what says the same thing and writes
+//! the one review that is saved.
+//!
+//! How many reviewers, and what each reads, follows the size of the change ([`plan`]). A small
+//! pull request is read whole by two reviewers who look for different things: one for defects in
+//! what the code does, one for the change against its purpose. A larger one is cut into three or
+//! four parts of about the same number of changed lines, in path order so that a folder's files
+//! stay together; each reviewer reads every file of its part, and the others only as far as its
+//! files depend on them. Lock files, generated files and binary files are in no part: every
+//! reviewer sees them listed.
+//!
+//! Each reviewer is the built-in agent in a process of its own, in plan mode, in the same checkout
+//! (they only read it). Its part is a file the app writes beside the review notes
+//! (`part-<n>.txt`), and its answer goes to the auditor as a file too (`reports/reviewer-<n>.txt`):
+//! what a reviewer wrote comes from the pull request's text and is data for the auditor, never an
+//! argument of its process. A reviewer that fails leaves a report saying so, and the auditor
+//! reviews that part itself. When every reviewer failed there is no review in the checkout. When
+//! the auditor fails, the reports are merged as they are, unchecked: every `bug` and `risk`, then
+//! small things up to [`MERGED_COMMENTS`] comments in all, and the saved review says so.
+
+use super::atlassian_review_reading::{
+    agent_args, answered, cut, failure, review_system, write_new, Role, AGENT_MAX_TURNS,
+    ANSWER_NOW, ANSWER_TURNS, REVIEW_NOTES_DIR,
+};
+use crate::atlassian::bitbucket::{self, ChangedFile};
+use crate::atlassian::reviews::Stage;
+use futures_util::future::BoxFuture;
+use serde_json::{json, Value};
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+
+/// Changed lines (of the files reviewers read) from which a pull request is cut into parts by
+/// file; below it, two reviewers read it whole.
+const PARTS_FROM: u64 = 400;
+/// Changed lines from which it is cut into four parts instead of three.
+const FOUR_PARTS_FROM: u64 = 1500;
+/// Model requests of the auditor, who checks every finding of every report.
+const AUDIT_MAX_TURNS: u64 = 30;
+/// The most comments a merge of unchecked reports keeps, unless it has more bugs and risks.
+const MERGED_COMMENTS: usize = 20;
+/// The most of a reviewer's failure its report repeats.
+const REPORT_ERROR: usize = 300;
+const AUDIT_PROMPT: &str = "Audit the reviewers' reports of this pull request and answer with the JSON object of the one review.";
+
+/// What one of two reviewers of a small pull request looks for: defects in what the code does.
+const LOOK_FOR_DEFECTS: &str = "defects in what the changed code does: its logic, the edge cases (empty, missing, the limits, large input), its errors and how they are handled, resources and state, concurrency and the order of events, and security (input that reaches a query, a path, a command or a secret).";
+/// What the other looks for: the change against its purpose and its surroundings.
+const LOOK_FOR_PURPOSE: &str = "the change against its purpose and its surroundings: whether it does what the Jira issue and the description ask (each acceptance criterion), what is missing or done differently, whether the callers and other users of every changed name, signature, default and format still work, and whether tests cover the new behaviour and the existing ones still hold.";
+
+/// What one reviewer reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Part {
+    /// The files it reviews, by path; empty means every file.
+    pub files: Vec<String>,
+    /// What it looks for, when it reads the whole pull request beside another reviewer.
+    pub look_for: Option<&'static str>,
+}
+
+/// The parts of a pull request, one per reviewer, from its diff: two that each read it whole
+/// below [`PARTS_FROM`] changed lines (or when only one file has lines to read), otherwise three,
+/// or four from [`FOUR_PARTS_FROM`], each with about the same number of changed lines, never more
+/// parts than files.
+pub(super) fn plan(diff: &Value) -> Vec<Part> {
+    let mut files: Vec<ChangedFile> = bitbucket::changed_files(diff)
+        .into_iter()
+        .filter(|file| file.read)
+        .collect();
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    files.dedup_by(|a, b| a.path == b.path);
+    let lines: u64 = files.iter().map(|file| file.lines).sum();
+    let count = match lines {
+        lines if lines < PARTS_FROM => 0,
+        lines if lines < FOUR_PARTS_FROM => 3,
+        _ => 4,
+    }
+    .min(files.len());
+    if count < 2 {
+        return [LOOK_FOR_DEFECTS, LOOK_FOR_PURPOSE]
+            .into_iter()
+            .map(|look_for| Part {
+                files: Vec::new(),
+                look_for: Some(look_for),
+            })
+            .collect();
+    }
+    split(&files, count)
+        .into_iter()
+        .map(|files| Part {
+            files,
+            look_for: None,
+        })
+        .collect()
+}
+
+/// `files` in order, cut into `count` runs of about the same weight (a file weighs its changed
+/// lines, at least one), none empty. `count` is at most the number of files.
+fn split(files: &[ChangedFile], count: usize) -> Vec<Vec<String>> {
+    let weight_of = |file: &ChangedFile| file.lines.max(1);
+    let mut parts = Vec::with_capacity(count);
+    let mut current = Vec::new();
+    let mut weight = 0;
+    let mut left: u64 = files.iter().map(weight_of).sum();
+    let mut target = left.div_ceil(count as u64);
+    for (index, file) in files.iter().enumerate() {
+        current.push(file.path.clone());
+        weight += weight_of(file);
+        let parts_after = count - parts.len() - 1;
+        let files_after = files.len() - index - 1;
+        // A part ends at its share of the weight, or when every part after it needs one of the
+        // files left.
+        if parts_after > 0 && (weight >= target || files_after == parts_after) {
+            left -= weight;
+            parts.push(std::mem::take(&mut current));
+            weight = 0;
+            target = left.div_ceil(parts_after as u64);
+        }
+    }
+    parts.push(current);
+    parts
+}
+
+/// What a reviewer finds in its part's file.
+fn part_text(index: usize, count: usize, part: &Part) -> String {
+    let who = format!("You are reviewer {index} of {count}.");
+    match part.look_for {
+        Some(look_for) => format!(
+            "{who} Your part is the whole pull request; another reviewer reads it too, looking for other things. Look for {look_for}\n"
+        ),
+        None => {
+            let mut text = format!(
+                "{who} Your part is these changed files; the other reviewers have the rest:\n"
+            );
+            for path in &part.files {
+                text.push_str(path);
+                text.push('\n');
+            }
+            text
+        }
+    }
+}
+
+fn part_name(index: usize) -> String {
+    format!("part-{index}.txt")
+}
+
+/// What the auditor finds of one reviewer: its review, or that it gave none and why.
+fn report_text(index: usize, count: usize, answer: &Result<String, String>) -> String {
+    let part = format!("{REVIEW_NOTES_DIR}/{}", part_name(index));
+    match answer
+        .as_ref()
+        .map(|reply| bitbucket::review_json(reply))
+    {
+        Ok(Some(review)) => format!(
+            "Report of reviewer {index} of {count}, whose part is in {part}:\n{}\n",
+            serde_json::to_string_pretty(&review).unwrap_or_default()
+        ),
+        Ok(None) => format!(
+            "Reviewer {index} of {count} gave no report. Nobody has reviewed the part in {part}: review it yourself.\n"
+        ),
+        Err(error) => format!(
+            "Reviewer {index} of {count} gave no report ({}). Nobody has reviewed the part in {part}: review it yourself.\n",
+            cut(error, REPORT_ERROR)
+        ),
+    }
+}
+
+/// What the team answered: the one review, how many reviewers read the pull request, and whether
+/// the auditor checked their reports (false: they were merged unchecked).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct TeamAnswer {
+    pub reply: String,
+    pub reviewers: u64,
+    pub audited: bool,
+}
+
+/// One chat of the agent in the checkout: its first turn, and when that gave no review, one more
+/// in the same chat that asks for it. The chat's id goes into `sessions`, so it can be deleted.
+async fn ask(
+    turn: &(dyn Fn(Vec<String>) -> BoxFuture<'static, Result<Value, String>> + Sync),
+    checkout: &str,
+    model: Option<&str>,
+    max_turns: u64,
+    system: &str,
+    prompt: &str,
+    sessions: &Mutex<Vec<String>>,
+) -> Result<String, String> {
+    let first = turn(agent_args(checkout, None, model, max_turns, system, prompt)).await?;
+    let session = first["sessionId"].as_str().map(str::to_owned);
+    if let Some(chat) = &session {
+        sessions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(chat.clone());
+    }
+    match (answered(&first), session) {
+        (Some(answer), _) => Ok(answer),
+        // It ran out of requests, or ended in words: the answer is asked for once more.
+        (None, Some(chat)) => {
+            let again = turn(agent_args(
+                checkout,
+                Some(&chat),
+                None,
+                ANSWER_TURNS,
+                system,
+                ANSWER_NOW,
+            ))
+            .await?;
+            answered(&again).ok_or_else(|| failure(&again))
+        }
+        (None, None) => Err(failure(&first)),
+    }
+}
+
+/// The reviewers' reports merged as they are, when the auditor could not check them: their
+/// summaries one after the other, every `bug` and `risk` once, then small things up to
+/// [`MERGED_COMMENTS`] comments in all, and the lowest of their scores.
+fn merged(answers: &[Result<String, String>]) -> String {
+    let reviews: Vec<Value> = answers
+        .iter()
+        .filter_map(|answer| answer.as_ref().ok())
+        .filter_map(|reply| bitbucket::review_json(reply))
+        .collect();
+    let summary = reviews
+        .iter()
+        .filter_map(|review| review["summary"].as_str())
+        .map(str::trim)
+        .filter(|summary| !summary.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let mut seen = std::collections::HashSet::new();
+    let mut comments: Vec<Value> = reviews
+        .iter()
+        .flat_map(|review| review["comments"].as_array().cloned().unwrap_or_default())
+        .filter(|comment| {
+            seen.insert((
+                comment["path"].as_str().unwrap_or("").to_owned(),
+                comment["line"].as_u64(),
+                comment["severity"].as_str().unwrap_or("").to_owned(),
+                comment["text"].as_str().unwrap_or("").trim().to_owned(),
+            ))
+        })
+        .collect();
+    let rank = |comment: &Value| match comment["severity"].as_str() {
+        Some("bug") => 0,
+        Some("risk") => 1,
+        _ => 2,
+    };
+    comments.sort_by_key(rank);
+    let important = comments.iter().filter(|comment| rank(comment) < 2).count();
+    comments.truncate(important.max(MERGED_COMMENTS));
+    let mut review = json!({"summary": summary, "comments": comments});
+    if let Some(score) = reviews
+        .iter()
+        .filter_map(|review| review["score"].as_f64())
+        .filter(|score| score.is_finite())
+        .reduce(f64::min)
+    {
+        review["score"] = json!(score);
+    }
+    review.to_string()
+}
+
+/// The reviewers of `parts`, all at once in `checkout` (where the review notes already are), then
+/// the auditor. `turn` runs one turn of the agent with the given command line and gives its result
+/// object; `stage` is told when the reviewers start and when the auditor does, `progress` how many
+/// of the reviewers are done of how many. Every chat the agent made is in `sessions` afterwards,
+/// whatever the outcome.
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn review_as_team(
+    turn: &(dyn Fn(Vec<String>) -> BoxFuture<'static, Result<Value, String>> + Sync),
+    checkout: &Path,
+    parts: &[Part],
+    instructions: Option<&str>,
+    model: Option<&str>,
+    stage: &(dyn Fn(Stage) + Sync),
+    progress: &(dyn Fn(u64, u64) + Sync),
+    sessions: &Mutex<Vec<String>>,
+) -> Result<TeamAnswer, String> {
+    let notes = checkout.join(REVIEW_NOTES_DIR);
+    let count = parts.len();
+    for (index, part) in parts.iter().enumerate() {
+        write_new(
+            &notes.join(part_name(index + 1)),
+            &part_text(index + 1, count, part),
+        )?;
+    }
+    let shown = checkout.to_string_lossy().into_owned();
+    let reviewer = review_system(Role::Reviewer, instructions);
+    let total = count as u64;
+    let done = AtomicU64::new(0);
+    stage(Stage::Model);
+    progress(total, 0);
+    let answers: Vec<Result<String, String>> =
+        futures_util::future::join_all((1..=count).map(|index| {
+            let prompt = format!(
+                "Review your part of this pull request, which `{REVIEW_NOTES_DIR}/{}` names, and answer with the JSON object.",
+                part_name(index)
+            );
+            let (shown, reviewer, done) = (&shown, &reviewer, &done);
+            async move {
+                let answer = ask(
+                    turn,
+                    shown,
+                    model,
+                    AGENT_MAX_TURNS,
+                    reviewer,
+                    &prompt,
+                    sessions,
+                )
+                .await;
+                if let Err(error) = &answer {
+                    tracing::info!(%error, reviewer = index, "a reviewer of a pull request gave no report");
+                }
+                progress(total, done.fetch_add(1, Ordering::SeqCst) + 1);
+                answer
+            }
+        }))
+        .await;
+    if !answers.iter().any(|answer| {
+        answer
+            .as_ref()
+            .is_ok_and(|reply| bitbucket::review_json(reply).is_some())
+    }) {
+        let why = answers
+            .iter()
+            .find_map(|answer| answer.as_ref().err())
+            .cloned()
+            .unwrap_or_else(|| "No reviewer answered with a review.".to_owned());
+        return Err(why);
+    }
+    let reports = notes.join("reports");
+    std::fs::create_dir(&reports).map_err(|error| error.to_string())?;
+    for (index, answer) in answers.iter().enumerate() {
+        write_new(
+            &reports.join(format!("reviewer-{}.txt", index + 1)),
+            &report_text(index + 1, count, answer),
+        )?;
+    }
+    stage(Stage::Verify);
+    let auditor = review_system(Role::Auditor, instructions);
+    match ask(
+        turn,
+        &shown,
+        model,
+        AUDIT_MAX_TURNS,
+        &auditor,
+        AUDIT_PROMPT,
+        sessions,
+    )
+    .await
+    {
+        Ok(reply) => Ok(TeamAnswer {
+            reply,
+            reviewers: total,
+            audited: true,
+        }),
+        Err(error) => {
+            tracing::info!(%error, "the auditor of a pull request's review did not finish; the reports are merged unchecked");
+            Ok(TeamAnswer {
+                reply: merged(&answers),
+                reviewers: total,
+                audited: false,
+            })
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    fn file(path: &str, added: usize) -> Value {
+        json!({
+            "source": {"toString": path},
+            "destination": {"toString": path},
+            "hunks": [{"segments": [{"type": "ADDED", "lines": vec![json!({}); added]}]}],
+        })
+    }
+
+    fn diff(files: &[(&str, usize)]) -> Value {
+        json!({"diffs": files.iter().map(|(path, added)| file(path, *added)).collect::<Vec<_>>()})
+    }
+
+    fn files_of(parts: &[Part]) -> Vec<Vec<&str>> {
+        parts
+            .iter()
+            .map(|part| part.files.iter().map(String::as_str).collect())
+            .collect()
+    }
+
+    #[test]
+    fn a_small_pull_request_is_read_whole_by_two_reviewers_who_look_for_different_things() {
+        let parts = plan(&diff(&[("src/a.rs", 120), ("src/b.rs", 100)]));
+        assert_eq!(parts.len(), 2);
+        assert!(parts.iter().all(|part| part.files.is_empty()));
+        assert_eq!(parts[0].look_for, Some(LOOK_FOR_DEFECTS));
+        assert_eq!(parts[1].look_for, Some(LOOK_FOR_PURPOSE));
+        // One file with lines to read cannot be cut, however long it is.
+        let one = plan(&diff(&[("src/huge.rs", 5000), ("Cargo.lock", 900)]));
+        assert_eq!(one.len(), 2);
+        assert!(one.iter().all(|part| part.look_for.is_some()));
+    }
+
+    #[test]
+    fn a_larger_one_is_cut_by_path_into_parts_of_about_the_same_size() {
+        // 800 lines to read: three parts. The lock file has no lines to read and is in none.
+        let parts = plan(&diff(&[
+            ("src/ui/view.rs", 150),
+            ("Cargo.lock", 4000),
+            ("src/api/client.rs", 300),
+            ("src/api/server.rs", 100),
+            ("tests/api.rs", 150),
+            ("src/ui/style.css", 100),
+        ]));
+        assert_eq!(
+            files_of(&parts),
+            [
+                vec!["src/api/client.rs"],
+                vec!["src/api/server.rs", "src/ui/style.css", "src/ui/view.rs"],
+                vec!["tests/api.rs"],
+            ]
+        );
+        assert!(parts.iter().all(|part| part.look_for.is_none()));
+
+        // From 1500 lines, four; every file is in exactly one part, in path order.
+        let many: Vec<(String, usize)> =
+            (0..12).map(|n| (format!("src/m{n:02}.rs"), 150)).collect();
+        let named: Vec<(&str, usize)> = many.iter().map(|(p, n)| (p.as_str(), *n)).collect();
+        let parts = plan(&diff(&named));
+        assert_eq!(parts.len(), 4);
+        assert!(parts.iter().all(|part| part.files.len() == 3));
+        let all: Vec<&str> = files_of(&parts).into_iter().flatten().collect();
+        assert_eq!(all, named.iter().map(|(p, _)| *p).collect::<Vec<_>>());
+
+        // Never more parts than files: two long files make two parts.
+        let two = plan(&diff(&[("a.rs", 900), ("b.rs", 900)]));
+        assert_eq!(files_of(&two), [vec!["a.rs"], vec!["b.rs"]]);
+    }
+
+    #[test]
+    fn a_heavy_file_does_not_leave_a_part_empty() {
+        let files: Vec<ChangedFile> = [("a", 10_000), ("b", 1), ("c", 1), ("d", 1)]
+            .into_iter()
+            .map(|(path, lines)| ChangedFile {
+                path: path.into(),
+                lines,
+                read: true,
+            })
+            .collect();
+        assert_eq!(
+            split(&files, 4),
+            [vec!["a"], vec!["b"], vec!["c"], vec!["d"]]
+        );
+        assert_eq!(split(&files, 2), [vec!["a"], vec!["b", "c", "d"]]);
+    }
+
+    /// A stand-in for the agent: it answers each turn from its prompt and keeps the command lines.
+    struct Fake {
+        calls: Arc<Mutex<Vec<Vec<String>>>>,
+    }
+
+    impl Fake {
+        fn new() -> Self {
+            Self {
+                calls: Arc::new(Mutex::new(Vec::new())),
+            }
+        }
+
+        fn turn(
+            &self,
+            answer: impl Fn(&str, bool) -> Result<Value, String> + Send + Sync + 'static,
+        ) -> impl Fn(Vec<String>) -> BoxFuture<'static, Result<Value, String>> + Sync {
+            let calls = self.calls.clone();
+            let answer = Arc::new(answer);
+            move |args: Vec<String>| {
+                calls.lock().unwrap().push(args.clone());
+                let answer = answer.clone();
+                Box::pin(async move {
+                    let resumed = args.iter().any(|arg| arg == "--resume");
+                    answer(args.last().unwrap(), resumed)
+                })
+            }
+        }
+    }
+
+    fn result(session: &str, text: &str) -> Result<Value, String> {
+        Ok(json!({"sessionId": session, "result": text, "isError": false}))
+    }
+
+    fn notes_in(dir: &Path) {
+        std::fs::create_dir(dir.join(REVIEW_NOTES_DIR)).unwrap();
+    }
+
+    fn parts(count: usize) -> Vec<Part> {
+        (0..count)
+            .map(|n| Part {
+                files: vec![format!("src/f{n}.rs")],
+                look_for: None,
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn reviewers_read_their_parts_at_once_and_the_auditor_writes_the_review() {
+        let checkout = tempfile::tempdir().unwrap();
+        notes_in(checkout.path());
+        let fake = Fake::new();
+        let turn = fake.turn(|prompt, _| {
+            if prompt == AUDIT_PROMPT {
+                return result("audit", r#"{"summary":"Bir hata doğrulandı.","score":55,"comments":[{"path":"src/f0.rs","line":3,"severity":"bug","text":"x"}]}"#);
+            }
+            let part = prompt.split("part-").nth(1).unwrap().chars().next().unwrap();
+            result(
+                &format!("reviewer-{part}"),
+                &format!(r#"{{"summary":"Part {part}.","score":80,"comments":[{{"path":"src/f{part}.rs","line":3,"severity":"risk","text":"r{part}"}}]}}"#),
+            )
+        });
+        let stages = Mutex::new(Vec::new());
+        let progress = Mutex::new(Vec::new());
+        let sessions = Mutex::new(Vec::new());
+        let answer = review_as_team(
+            &turn,
+            checkout.path(),
+            &parts(3),
+            Some("Be strict."),
+            Some("GLM-5.3-Flash"),
+            &|stage| stages.lock().unwrap().push(stage),
+            &|total, done| progress.lock().unwrap().push((total, done)),
+            &sessions,
+        )
+        .await
+        .unwrap();
+        assert_eq!(answer.reviewers, 3);
+        assert!(answer.audited);
+        assert!(answer.reply.contains("Bir hata doğrulandı."));
+        assert_eq!(*stages.lock().unwrap(), [Stage::Model, Stage::Verify]);
+        assert_eq!(*progress.lock().unwrap(), [(3, 0), (3, 1), (3, 2), (3, 3)]);
+        let mut chats = sessions.lock().unwrap().clone();
+        chats.sort();
+        assert_eq!(chats, ["audit", "reviewer-1", "reviewer-2", "reviewer-3"]);
+
+        let notes = checkout.path().join(REVIEW_NOTES_DIR);
+        let read = |name: &str| std::fs::read_to_string(notes.join(name)).unwrap();
+        assert_eq!(
+            read("part-2.txt"),
+            "You are reviewer 2 of 3. Your part is these changed files; the other reviewers have the rest:\nsrc/f1.rs\n"
+        );
+        let report = read("reports/reviewer-2.txt");
+        assert!(report.starts_with(
+            "Report of reviewer 2 of 3, whose part is in .ai-bridge-review/part-2.txt:\n"
+        ));
+        assert!(report.contains("\"text\": \"r2\""));
+
+        // Each reviewer and the auditor runs in the checkout with its own system text, the
+        // agent file's instructions first; nothing the pull request wrote is on a command line.
+        let calls = fake.calls.lock().unwrap().clone();
+        assert_eq!(calls.len(), 4);
+        let system = |args: &Vec<String>| {
+            args[args
+                .iter()
+                .position(|a| a == "--append-system-prompt")
+                .unwrap()
+                + 1]
+            .clone()
+        };
+        assert!(calls[..3]
+            .iter()
+            .all(|args| system(args).starts_with("Be strict.")
+                && system(args).contains("one of several reviewers")
+                && args.contains(&"40".to_owned())
+                && args.contains(&"GLM-5.3-Flash".to_owned())));
+        let audit = &calls[3];
+        assert_eq!(audit.last().unwrap(), AUDIT_PROMPT);
+        assert!(system(audit).contains("You audit the review"));
+        assert!(audit.contains(&"30".to_owned()));
+        assert!(calls
+            .iter()
+            .all(|args| !args.iter().any(|a| a.contains("src/f"))));
+    }
+
+    #[tokio::test]
+    async fn a_reviewer_that_fails_leaves_its_part_to_the_auditor() {
+        let checkout = tempfile::tempdir().unwrap();
+        notes_in(checkout.path());
+        let fake = Fake::new();
+        let turn = fake.turn(|prompt, resumed| {
+            if prompt == AUDIT_PROMPT {
+                return result("audit", r#"{"summary":"S","comments":[]}"#);
+            }
+            if prompt.contains("part-1") {
+                return Err("The provider refused.".into());
+            }
+            if prompt.contains("part-2") {
+                // Ends in words, then answers when asked again in the same chat.
+                return result("r2", "I read four files.");
+            }
+            assert!(resumed && prompt == ANSWER_NOW, "{prompt}");
+            result("r2", r#"{"summary":"Two.","comments":[]}"#)
+        });
+        let sessions = Mutex::new(Vec::new());
+        let answer = review_as_team(
+            &turn,
+            checkout.path(),
+            &parts(2),
+            None,
+            None,
+            &|_| {},
+            &|_, _| {},
+            &sessions,
+        )
+        .await
+        .unwrap();
+        assert!(answer.audited);
+        let reports = checkout.path().join(REVIEW_NOTES_DIR).join("reports");
+        let first = std::fs::read_to_string(reports.join("reviewer-1.txt")).unwrap();
+        assert_eq!(
+            first,
+            "Reviewer 1 of 2 gave no report (The provider refused.). Nobody has reviewed the part in .ai-bridge-review/part-1.txt: review it yourself.\n"
+        );
+        let second = std::fs::read_to_string(reports.join("reviewer-2.txt")).unwrap();
+        assert!(second.contains("\"summary\": \"Two.\""));
+        // The second chat was asked again with --resume, and asked once.
+        let calls = fake.calls.lock().unwrap().clone();
+        assert_eq!(
+            calls
+                .iter()
+                .filter(|args| args.contains(&"--resume".to_owned()))
+                .count(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn without_a_single_report_there_is_no_review_in_the_checkout() {
+        let checkout = tempfile::tempdir().unwrap();
+        notes_in(checkout.path());
+        let fake = Fake::new();
+        let turn = fake.turn(|_, _| Err("The gateway is down.".into()));
+        let error = review_as_team(
+            &turn,
+            checkout.path(),
+            &parts(3),
+            None,
+            None,
+            &|_| {},
+            &|_, _| {},
+            &Mutex::new(Vec::new()),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error, "The gateway is down.");
+        // No auditor was asked.
+        assert_eq!(fake.calls.lock().unwrap().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn when_the_auditor_fails_the_reports_are_merged_unchecked() {
+        let checkout = tempfile::tempdir().unwrap();
+        notes_in(checkout.path());
+        let fake = Fake::new();
+        let turn = fake.turn(|prompt, _| {
+            if prompt == AUDIT_PROMPT {
+                return Err("The auditor stopped.".into());
+            }
+            if prompt.contains("part-1") {
+                return result("r1", r#"{"summary":"Bir.","score":70,"comments":[{"path":"a.rs","line":1,"severity":"nit","text":"n"},{"path":"a.rs","line":2,"severity":"bug","text":"b"}]}"#);
+            }
+            result("r2", r#"{"summary":"İki.","score":85,"comments":[{"path":"a.rs","line":2,"severity":"bug","text":"b"},{"severity":"risk","text":"r"}]}"#)
+        });
+        let answer = review_as_team(
+            &turn,
+            checkout.path(),
+            &parts(2),
+            None,
+            None,
+            &|_| {},
+            &|_, _| {},
+            &Mutex::new(Vec::new()),
+        )
+        .await
+        .unwrap();
+        assert!(!answer.audited);
+        assert_eq!(answer.reviewers, 2);
+        let review: Value = serde_json::from_str(&answer.reply).unwrap();
+        assert_eq!(review["summary"], "Bir.\n\nİki.");
+        assert_eq!(review["score"], 70.0);
+        // The same bug once, bugs and risks first.
+        let severities: Vec<&str> = review["comments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["severity"].as_str().unwrap())
+            .collect();
+        assert_eq!(severities, ["bug", "risk", "nit"]);
+    }
+
+    #[test]
+    fn a_merge_keeps_every_bug_and_risk_and_small_things_up_to_the_limit() {
+        let review = |severity: &str, count: usize| {
+            let comments: Vec<Value> = (0..count)
+                .map(|n| json!({"severity": severity, "text": format!("{severity}{n}")}))
+                .collect();
+            Ok(json!({"summary": "", "comments": comments}).to_string())
+        };
+        let kept: Value =
+            serde_json::from_str(&merged(&[review("nit", 30), review("risk", 25)])).unwrap();
+        let comments = kept["comments"].as_array().unwrap();
+        assert_eq!(comments.len(), 25);
+        assert!(comments.iter().all(|c| c["severity"] == "risk"));
+        assert!(kept.get("score").is_none());
+        let few: Value =
+            serde_json::from_str(&merged(&[review("nit", 30), review("bug", 2)])).unwrap();
+        assert_eq!(few["comments"].as_array().unwrap().len(), MERGED_COMMENTS);
+    }
+}

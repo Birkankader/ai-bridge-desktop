@@ -21,18 +21,19 @@ import { GrowingTextarea } from './GrowingTextarea';
 import { MergeReadiness } from './MergeReadiness';
 import { pullRequestUrl } from './PullRequestDialog';
 import { reviewKey } from './readiness';
-import { AgentPresence, Avatar, BranchPair, ScoreRing } from './ReviewMarks';
+import { AgentPresence, Avatar, BranchPair, ScoreRing, useSourceWords } from './ReviewMarks';
 import { ReviewProgress, usualDurations, useReviewedWords } from './ReviewProgress';
 import { clearReview, removeDraft, seedReview, setReview, updateDraft, useReview, type Draft } from './reviewDrafts';
 import { rememberedFolders, rememberFolder } from './reviewFolders';
 import { useReviews } from './useReviews';
-import { messageOf, usePullRequest, useWorkActions, type PullRequestRef } from './useWork';
+import { DIFF_ONLY, messageOf, usePullRequest, useWorkActions, type PullRequestRef } from './useWork';
 import { Button } from '@/components/Button';
 import { Tabs } from '@/components/Tabs';
 
 type Tab = 'changes' | 'activity' | 'review';
 const QUIET = 'board-verdict inline-flex items-center gap-1 rounded-md border border-border-default px-2 py-1 text-xs text-text-primary hover:bg-surface-hover disabled:opacity-50';
-const NO_FOLDER = '';
+/** The picker's first entry and its default: the agent reads the branch in the app's own copy of the repository. */
+const APP_COPY = '';
 /** The picker's last entry: not a folder, it opens the folder dialog. */
 const CHOOSE_FOLDER = '\u0000choose';
 
@@ -71,9 +72,10 @@ function CommentBlock({ comment, place, language }: { comment: BitbucketComment;
 }
 
 /**
- * Where the review runs: a clone of the repository (the agent reads the branch), or the diff alone.
- * Beside the project folders that are clones, the folders chosen by hand before, and a last entry
- * that opens the system's folder dialog.
+ * Where the review runs: the agent reads the branch in the app's own copy of the repository (the
+ * default, as automatic reviews do), or in a clone of the user's (the project folders that are
+ * clones, and the folders chosen by hand before), or the model reads the diff alone. A last entry
+ * opens the system's folder dialog.
  */
 function ClonePicker({ pullRequest, projects, names, picked, value, onChange, onChoose }: {
   pullRequest: PullRequestRef; projects: Project[]; names: (project: Project) => string; picked: string[];
@@ -85,14 +87,15 @@ function ClonePicker({ pullRequest, projects, names, picked, value, onChange, on
     .filter(path => !clones.some(option => option.value === path))
     .map(path => ({ value: path, label: path }));
   const options: SelectOption[] = [
-    { value: NO_FOLDER, label: t('review.diffOnly'), italic: true },
+    { value: APP_COPY, label: t('review.appCopy'), italic: true },
     ...clones,
     ...chosen,
+    { value: DIFF_ONLY, label: t('review.diffOnly'), italic: true },
     { value: CHOOSE_FOLDER, label: t('review.chooseFolder'), italic: true },
   ];
   return (
     <Select
-      value={options.some(option => option.value === value) ? value : NO_FOLDER}
+      value={options.some(option => option.value === value) ? value : APP_COPY}
       options={options}
       onChange={next => (next === CHOOSE_FOLDER ? onChoose() : onChange(next))}
       ariaLabel={t('review.folder')}
@@ -142,12 +145,13 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
   const { t, i18n } = useTranslation('board');
   const actions = useWorkActions();
   const reviewedWords = useReviewedWords();
+  const sourceWords = useSourceWords();
   const query = usePullRequest(pullRequest);
   const review = useReview(pullRequest);
   const { projects, projectMeta } = useProjectsList();
   const [tab, setTab] = useState<Tab>('changes');
   const { send } = useBridge();
-  const [folder, setFolder] = useState(NO_FOLDER);
+  const [folder, setFolder] = useState(APP_COPY);
   const [picked, setPicked] = useState(() => rememberedFolders(pullRequest));
   const [asked, setAsked] = useState(false);
   const [posting, setPosting] = useState(false);
@@ -171,7 +175,7 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
   const running: BitbucketReviewView | null = live?.state === 'reviewing' || live?.state === 'queued'
     ? live
     : asked
-      ? { key: reviewKey(pullRequest), state: 'reviewing', review: null, source: folder ? 'agent' : 'model', agent: live?.agent ?? live?.review?.agent ?? null }
+      ? { key: reviewKey(pullRequest), state: 'reviewing', review: null, source: folder === DIFF_ONLY ? 'model' : 'agent', agent: live?.agent ?? live?.review?.agent ?? null }
       : null;
   // The saved review's drafts come into the window once; a newer review brings its own.
   const saved = live?.review ?? null;
@@ -456,7 +460,7 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
                         {review.summary && <p className="whitespace-pre-wrap text-sm text-text-primary">{review.summary}</p>}
                         <p className="mt-1 text-caption text-text-tertiary">
                           {review.reviewedAt && <span className="me-1" data-reviewed="">{reviewedWords(review.reviewedAt, review.durationMs, i18n.language)}.</span>}
-                          {t(`review.source.${review.source}`)}
+                          {sourceWords(review)}
                         </p>
                       </div>
                     </div>

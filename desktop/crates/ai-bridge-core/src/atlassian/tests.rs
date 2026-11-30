@@ -1761,6 +1761,69 @@ fn a_reviewers_reply_becomes_drafts_whose_anchors_the_diff_has() {
     assert_eq!(anchor.file_type.as_deref(), Some("FROM"));
 }
 
+#[test]
+fn the_review_is_found_in_a_reply_whose_words_have_braces_of_their_own() {
+    use super::bitbucket::review_json;
+    // Words with code in them before the answer: the first `{` is not the answer's.
+    let reply = "I read `fn main() {` and the test.\n```json\n{\"summary\":\"S\",\"score\":70,\"comments\":[{\"text\":\"a {b}\"}]}\n```\nDone }";
+    let found = review_json(reply).unwrap();
+    assert_eq!(found["summary"], "S");
+    assert_eq!(found["comments"][0]["text"], "a {b}");
+    // Of several objects, the last one that is a review: a draft first, the answer after it.
+    let twice = "{\"summary\":\"draft\",\"comments\":[]} then, checked: {\"summary\":\"final\",\"comments\":[]}";
+    assert_eq!(review_json(twice).unwrap()["summary"], "final");
+    // An object that is not a review is not one.
+    assert_eq!(review_json("{\"files\": 3}"), None);
+    assert_eq!(review_json("no braces"), None);
+    let drafts = super::bitbucket::review_drafts(reply, &sample_diff()).unwrap();
+    assert_eq!(drafts["score"], 70);
+    assert_eq!(
+        super::bitbucket::review_drafts("{\"files\": 3}", &sample_diff()).unwrap_err(),
+        "The reviewer's answer is not valid JSON."
+    );
+}
+
+#[test]
+fn a_reviewer_reads_every_changed_file_and_the_lines_of_lock_files_are_left_out() {
+    use super::bitbucket::{left_out, review_diff};
+    let mut diff = sample_diff();
+    let lines = |kind: &str, count: u64| json!({"type": kind, "lines": (1..=count).map(|n| json!({"source": n, "destination": n, "line": "x"})).collect::<Vec<_>>()});
+    let more = [
+        json!({"source": null, "destination": {"toString": "web/pnpm-lock.yaml"},
+               "hunks": [{"segments": [lines("ADDED", 4)]}]}),
+        json!({"source": {"toString": "old/b.rs"}, "destination": {"toString": "src/b.rs"},
+               "hunks": [], "truncated": true}),
+        json!({"source": {"toString": "logo.png"}, "destination": {"toString": "logo.png"},
+               "binary": true}),
+        json!({"source": {"toString": "dist/app.min.js"}, "destination": {"toString": "dist/app.min.js"},
+               "hunks": [{"segments": [lines("REMOVED", 2), lines("ADDED", 3)]}]}),
+    ];
+    diff["diffs"].as_array_mut().unwrap().extend(more);
+    let read = review_diff(&diff);
+    assert_eq!(
+        read.files,
+        "src/a.rs  +1 -1\n\
+         gone.txt  +0 -1  (deleted)\n\
+         web/pnpm-lock.yaml  +4 -0  (new file; lock file: its lines are left out of the diff)\n\
+         src/b.rs  +0 -0  (renamed from old/b.rs; the server cut the rest of its diff)\n\
+         logo.png  +0 -0  (binary)\n\
+         dist/app.min.js  +3 -2  (generated file: its lines are left out of the diff)\n"
+    );
+    // The code's lines are as the reviewer always read them; the lock file's are said, not shown.
+    assert!(read
+        .text
+        .starts_with(&super::bitbucket::diff_text(&sample_diff())));
+    assert!(read.text.contains("=== web/pnpm-lock.yaml\n(lock file: 4 added and 0 removed lines left out; read the file in the checkout if they matter)\n"));
+    assert!(read
+        .text
+        .contains("=== dist/app.min.js\n(generated file: 3 added and 2 removed lines left out;"));
+    assert!(read.text.contains("=== logo.png\n(binary file)\n"));
+    assert_eq!(left_out("Cargo.lock"), Some("lock file"));
+    assert_eq!(left_out("a/b/STYLE.MIN.CSS"), Some("generated file"));
+    assert_eq!(left_out("src/lock.rs"), None);
+    assert_eq!(left_out("Cargo.lock.md"), None);
+}
+
 fn names(definitions: &[Value]) -> Vec<String> {
     definitions
         .iter()

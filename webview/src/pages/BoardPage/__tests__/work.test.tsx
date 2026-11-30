@@ -220,7 +220,8 @@ describe('reviewing a pull request', () => {
   it('keeps a review as drafts and posts only the ones the user ticks', async () => {
     answers((type, payload) => {
       if (type === MessageType.REVIEW_BITBUCKET_PULL_REQUEST) {
-        expect(payload).toMatchObject({ projectKey: 'PRJ', slug: 'app', id: 7, workingDir: null });
+        // With no folder chosen the agent reads the branch in the app's own copy: the request names no place.
+        expect(payload).toEqual({ projectKey: 'PRJ', slug: 'app', id: 7 });
         return { status: 'ok', source: 'model', summary: 'One real problem.', drafts: [
           { text: 'new() can fail', severity: 'bug', anchor: { path: 'src/a.rs', line: 2, lineType: 'ADDED', fileType: 'TO' } },
           { text: 'rename this', severity: 'nit' },
@@ -253,6 +254,35 @@ describe('reviewing a pull request', () => {
     expect(screen.getByText('Posted')).toBeTruthy();
   }, 10_000);
 
+  it('says why a review fell back to the diff, and reads the diff alone only when asked', async () => {
+    let asked = 0;
+    answers((type, payload) => {
+      if (type === MessageType.REVIEW_BITBUCKET_PULL_REQUEST) {
+        asked += 1;
+        if (asked === 1) {
+          expect(payload).toEqual({ projectKey: 'PRJ', slug: 'app', id: 7 });
+          return { status: 'ok', source: 'model', fallback: 'The helper program is missing.', summary: 'Fell back.', drafts: [] };
+        }
+        expect(payload).toEqual({ projectKey: 'PRJ', slug: 'app', id: 7, diffOnly: true });
+        return { status: 'ok', source: 'model', summary: 'Read from the diff.', drafts: [] };
+      }
+      return undefined;
+    });
+    renderWith(<PullRequestsTab connected url="https://bitbucket.example.com" />);
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Review drafts/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Review with the agent' }));
+    expect(await screen.findByText('Fell back.')).toBeTruthy();
+    expect(screen.getAllByText('Reviewed from the diff alone, because the agent could not review in a checkout: The helper program is missing.').length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('combobox', { name: /Review in/ }));
+    fireEvent.click(await screen.findByRole('option', { name: 'The diff alone (no checkout)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review again' }));
+    expect(await screen.findByText('Read from the diff.')).toBeTruthy();
+    expect(screen.getAllByText('Reviewed from the diff alone, without the rest of the code.').length).toBeGreaterThan(0);
+    expect(asked).toBe(2);
+  }, 10_000);
+
   it('reviews in a folder chosen in the dialog, once it is a clone of the repository, and offers it again', async () => {
     localStorage.removeItem('aibridge:reviewFolders');
     let chosen = 'E:/other/web';
@@ -278,7 +308,7 @@ describe('reviewing a pull request', () => {
     fireEvent.click(picker);
     fireEvent.click(await screen.findByRole('option', { name: 'Choose a folder...' }));
     expect(await screen.findByText('E:/other/web is not a clone of PRJ/app. Choose a folder whose Git remote is that repository.')).toBeTruthy();
-    expect(picker.textContent).toContain('The diff only (no folder)');
+    expect(picker.textContent).toContain("The app's own copy of the repository");
 
     chosen = 'E:/elsewhere/app';
     fireEvent.click(picker);

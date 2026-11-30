@@ -257,6 +257,16 @@ describe('a pull request with a saved review', () => {
     }));
     await waitFor(() => expect(screen.getAllByText('Posted')).toHaveLength(2));
   }, 10_000);
+
+  it('says on the Review drafts tab that reviewers and an auditor made it', async () => {
+    const team: BitbucketReviewView = { ...done, review: { ...done.review!, source: 'agent', reviewers: 3, audited: true } };
+    answers({ reviews: { 'PRJ/app/7': team } });
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Review drafts (2)' }));
+    expect(await screen.findByText('Small and safe.')).toBeTruthy();
+    expect(screen.getAllByText(/^Reviewed by 3 reviewers of the built-in agent at the same time/).length).toBeGreaterThan(0);
+  });
 });
 
 const openPullRequest = async () => {

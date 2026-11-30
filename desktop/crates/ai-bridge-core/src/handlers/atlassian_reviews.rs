@@ -6,32 +6,41 @@
 //! number and verdict are the app's own opinion, shown beside Bitbucket's answer on whether the
 //! pull request can be merged.
 //!
+//! Every review is the built-in agent's, reading the branch in a checkout of its own
+//! (`atlassian_review_reading`): in the app's own copy of the repository, or in a clone of the
+//! user's when the user picked one. Two to four reviewers read it at the same time, as many as
+//! the size of the change asks for, and an auditor checks and merges their reports into the one
+//! review (`atlassian_review_team`). When the branch cannot be read so (no git, no helper program,
+//! a fetch the server refused) or no reviewer gives a review, the model reads the diff alone, and
+//! the review says why (`fallback`). The user can also ask for a review of the diff alone.
+//!
 //! * **By itself**, while the user has not turned automatic review off: the app looks at the
 //!   user's open pull requests on Bitbucket itself ([`watch_pull_requests`], every
 //!   [`WATCH_EVERY`], with no window needed), and the board hands over the ones it lists
-//!   (`QUEUE_BITBUCKET_REVIEWS`). The model reads the diff alone. It touches no folder: no fetch,
-//!   no checkout. As many run at a time as the user's "Child agents at once" says, in the order
-//!   they were queued, each pull request once per commit.
+//!   (`QUEUE_BITBUCKET_REVIEWS`). These read the app's own copy, never a folder of the user's. As
+//!   many run at a time as the user's "Child agents at once" says, in the order they were queued,
+//!   each pull request once per commit.
 //! * **Asked for** (`REVIEW_BITBUCKET_PULL_REQUEST`): the same, or with `workingDir` naming a
-//!   clone of the repository, the built-in agent reads the branch in a checkout of its own. It
-//!   starts at once, whatever else runs.
+//!   clone of the repository, the agent reads the branch in a checkout of that clone; with
+//!   `diffOnly`, the model reads the diff alone. It starts at once, whatever else runs.
 //!
 //! Both follow the instructions of the user's `code-reviewer` agent when that agent is on (the
 //! app's own unless a file of that name replaces it), so editing that agent changes how pull
-//! requests are judged. Every change of a review's state is pushed to every window as
-//! `BITBUCKET_REVIEW_CHANGED`: a running review says there what it is waiting for, and a waiting
-//! one its place in the line. A review that ends is also an OS notification, so the user hears
-//! of it with no window on the board; a failure is told once, not again while it fails the same
-//! way.
+//! requests are judged, and its `model` is the one that reviews when the gateway has it. Every
+//! change of a review's state is pushed to every window as `BITBUCKET_REVIEW_CHANGED`: a running
+//! review says there what it is waiting for, and a waiting one its place in the line. A review
+//! that ends is also an OS notification, so the user hears of it with no window on the board; a
+//! failure is told once, not again while it fails the same way.
 
 use super::atlassian::answer;
+use super::atlassian_review_reading::{self as reading, Place};
+use super::atlassian_review_team as team;
 use super::atlassian_work::{
-    agent_review, folder, named_pull_request, remote_name, repository_of, review_brief,
-    review_system, REVIEW_DIFF_LIMIT, REVIEW_MAX_TOKENS,
+    folder, named_pull_request, remote_name, repository_of, REVIEW_DIFF_LIMIT, REVIEW_MAX_TOKENS,
 };
 use super::git;
 use crate::atlassian::bitbucket::{self, Repo};
-use crate::atlassian::reviews::{self, By, Claim, Stage};
+use crate::atlassian::reviews::{self, By, Claim, Stage, Team};
 use crate::atlassian::Product;
 use crate::native::agents::AgentFile;
 use crate::native::delegation::concurrency;
@@ -57,6 +66,8 @@ pub(crate) const WATCH_EVERY: Duration = Duration::from_secs(5 * 60);
 const WATCHED_ROLES: [&str; 2] = ["REVIEWER", "AUTHOR"];
 /// The longest failure a notification repeats.
 const NOTIFIED_ERROR: usize = 200;
+/// The longest reason a review keeps for having read the diff alone.
+const FALLBACK_REASON: usize = 500;
 
 /// The reviewing agent, when the user has it on.
 fn reviewer(services: &Services) -> Option<AgentFile> {
@@ -86,6 +97,39 @@ fn at_once(services: &Services) -> usize {
     concurrency::read(&services.paths.data_dir()) as usize
 }
 
+/// How a review reads the pull request.
+#[derive(Clone, Copy)]
+enum Reading<'a> {
+    /// The agent, in a checkout of a clone of the user's.
+    Clone {
+        working_dir: &'a str,
+        remote: &'a str,
+    },
+    /// The agent, in a checkout of the app's own copy of the repository.
+    Copy,
+    /// The model, from the diff alone.
+    Diff,
+}
+
+impl Reading<'_> {
+    /// Who reads, as a running review says it: `agent` or `model`.
+    fn source(self) -> &'static str {
+        match self {
+            Self::Diff => "model",
+            Self::Clone { .. } | Self::Copy => "agent",
+        }
+    }
+}
+
+/// A reason cut to [`FALLBACK_REASON`] characters.
+fn reason(error: &str) -> String {
+    let error = error.trim();
+    if error.chars().count() <= FALLBACK_REASON {
+        return error.to_owned();
+    }
+    error.chars().take(FALLBACK_REASON).collect::<String>() + "\u{2026}"
+}
+
 /// Read one pull request and review it. The answer is the record to save; an error comes with
 /// the commit that was being reviewed, when the pull request was read that far.
 ///
@@ -97,7 +141,7 @@ async fn review(
     repo: &Repo,
     id: u64,
     key: &str,
-    clone: Option<(&str, &str)>,
+    reading: Reading<'_>,
     reviewer: Option<&AgentFile>,
 ) -> Result<Value, (Option<String>, String)> {
     let server = services
@@ -110,10 +154,11 @@ async fn review(
             changed(services, key);
         }
     };
-    // The pull request and its diff are asked for together. The review starts out waiting for
-    // the pull request; when that came and the diff is still out, it waits for the diff.
+    // The pull request and its diff are asked for together, with its commits and comments. The
+    // review starts out waiting for the pull request; when that came and the diff is still out, it
+    // waits for the diff.
     let diff_came = AtomicBool::new(false);
-    let (pull_request, diff) = tokio::join!(
+    let (pull_request, diff, mut context) = tokio::join!(
         async {
             let pull_request = bitbucket::pull_request(&server, repo, id).await;
             if pull_request.is_ok() && !diff_came.load(Ordering::SeqCst) {
@@ -130,7 +175,8 @@ async fn review(
                 }
             }
             diff
-        }
+        },
+        reading::context(&server, repo, id),
     );
     let pull_request = pull_request.map_err(|error| (None, error))?;
     let commit = pull_request["fromRef"]["latestCommit"]
@@ -139,8 +185,9 @@ async fn review(
     let instructions = reviewer.map(|agent| agent.instructions.as_str());
     let outcome = async {
         let diff = diff?;
-        let shown = git::bounded_text(&bitbucket::diff_text(&diff), REVIEW_DIFF_LIMIT);
-        if shown.trim().is_empty() {
+        context.issues = reading::issues(services, repo, id, &pull_request).await;
+        let notes = reading::notes(&pull_request, &context, &diff);
+        if notes.files.trim().is_empty() {
             return Err("The pull request has no diff to review.".to_owned());
         }
         // Bitbucket's own word on merging rides with the review; a server that does not say
@@ -149,71 +196,107 @@ async fn review(
         let merge_check = bitbucket::merge_check(&server, repo, id);
         tokio::pin!(merge_check);
         let mut merge: Option<Option<Value>> = None;
+        // A model the agent file names is used as named, unless the gateway's own list is known
+        // not to have it; then the review is the chat model's, as a child's is.
+        let profile = services.native.config.load();
+        let named = reviewer
+            .and_then(|agent| agent.model.as_deref())
+            .filter(|model| {
+                profile.as_ref().is_ok_and(|profile| {
+                    services.native.config.lists_model(profile, model) != Some(false)
+                })
+            });
         let reviewed = async {
-            match clone {
-                Some((working_dir, remote)) => {
-                    let reply = agent_review(
-                        services,
-                        working_dir,
-                        remote,
-                        &pull_request,
-                        &shown,
-                        instructions,
-                        &stage,
-                    )
-                    .await?;
-                    Ok::<_, String>((reply, "agent"))
-                }
-                None => {
-                    let profile = services.native.config.load()?;
-                    let system = review_system(false, instructions);
-                    let context = format!("{}\nDiff:\n{shown}", review_brief(&pull_request));
-                    // A model the agent file names is used as named, unless the gateway's own
-                    // list is known not to have it; then the review is the chat model's, as a
-                    // child's is.
-                    let named = reviewer
-                        .and_then(|agent| agent.model.as_deref())
-                        .filter(|model| {
-                            services.native.config.lists_model(&profile, model) != Some(false)
-                        });
-                    stage(Stage::Model);
-                    // The reply streams for most of a review's time: the windows are told how
-                    // much of it came, so a long request is seen to be alive.
-                    let received = |chars: u64| {
-                        if reviews.received(key, chars) {
+            let place = match reading {
+                Reading::Clone {
+                    working_dir,
+                    remote,
+                } => Some(Place::Clone {
+                    working_dir,
+                    remote,
+                }),
+                Reading::Copy => Some(Place::Copy),
+                Reading::Diff => None,
+            };
+            let mut fallback = None;
+            if let Some(place) = place {
+                let parts = team::plan(&diff);
+                let progress = |total: u64, done: u64| {
+                    if reviews.reviewers(key, total, done) {
+                        changed(services, key);
+                    }
+                };
+                match reading::agent_review(
+                    services,
+                    &server,
+                    repo,
+                    id,
+                    place,
+                    &pull_request,
+                    &notes,
+                    &parts,
+                    instructions,
+                    named,
+                    &stage,
+                    &progress,
+                )
+                .await
+                {
+                    Ok(answer) => {
+                        let team = Team {
+                            reviewers: answer.reviewers,
+                            audited: answer.audited,
+                        };
+                        return Ok::<_, String>((answer.reply, "agent", None, Some(team)));
+                    }
+                    Err(error) => {
+                        tracing::info!(%error, pull_request = %key, "the agent could not review; reading the diff alone");
+                        if reviews.read_diff_instead(key, &crate::time::iso_now()) {
                             changed(services, key);
                         }
-                    };
-                    let reply = match named {
-                        Some(model) => {
-                            git::ask_model_as_counting(
-                                &profile.for_agent_model(model),
-                                &system,
-                                context,
-                                REVIEW_MAX_TOKENS,
-                                None,
-                                &received,
-                            )
-                            .await?
-                        }
-                        None => {
-                            git::ask_model_counting(
-                                &profile,
-                                &system,
-                                context,
-                                REVIEW_MAX_TOKENS,
-                                None,
-                                &received,
-                            )
-                            .await?
-                        }
-                    };
-                    Ok((reply, "model"))
+                        fallback = Some(reason(&error));
+                    }
                 }
             }
+            let profile = profile.as_ref().map_err(String::clone)?;
+            let system = reading::review_system(reading::Role::Diff, instructions);
+            let context = reading::diff_message(&notes, REVIEW_DIFF_LIMIT);
+            stage(Stage::Model);
+            // The reply streams for most of a review's time: the windows are told how much of
+            // it came, so a long request is seen to be alive.
+            let received = |chars: u64| {
+                if reviews.received(key, chars) {
+                    changed(services, key);
+                }
+            };
+            let reply = match named {
+                Some(model) => {
+                    git::ask_model_as_counting(
+                        &profile.for_agent_model(model),
+                        &system,
+                        context,
+                        REVIEW_MAX_TOKENS,
+                        None,
+                        &received,
+                    )
+                    .await?
+                }
+                None => {
+                    git::ask_model_counting(
+                        profile,
+                        &system,
+                        context,
+                        REVIEW_MAX_TOKENS,
+                        None,
+                        &received,
+                    )
+                    .await?
+                }
+            };
+            Ok((reply, "model", fallback, None))
         };
         tokio::pin!(reviewed);
-        let (reply, source) = loop {
+        let (reply, source, fallback, team) = loop {
             tokio::select! {
                 reviewed = &mut reviewed => break reviewed?,
                 answer = &mut merge_check, if merge.is_none() => merge = Some(answer.ok()),
@@ -237,6 +320,8 @@ async fn review(
             By {
                 source,
                 agent: reviewer.map(|agent| agent.name.as_str()),
+                fallback: fallback.as_deref(),
+                team,
             },
             merge,
             &crate::time::iso_now(),
@@ -272,7 +357,7 @@ async fn run(
     repo: &Repo,
     id: u64,
     key: &str,
-    clone: Option<(&str, &str)>,
+    reading: Reading<'_>,
     reviewer: Option<&AgentFile>,
 ) -> Result<Value, String> {
     changed(services, key);
@@ -281,7 +366,7 @@ async fn run(
         key,
         over: false,
     };
-    let outcome = review(services, repo, id, key, clone, reviewer).await;
+    let outcome = review(services, repo, id, key, reading, reviewer).await;
     running.over = true;
     let result = match outcome {
         Ok(record) => services.atlassian_reviews.finish(key, record),
@@ -418,7 +503,7 @@ async fn automatic(services: Arc<Services>, repo: Repo, id: u64, key: String) {
         let reviewer = reviewer(&services);
         let name = reviewer.as_ref().map(|agent| agent.name.as_str());
         let now = crate::time::iso_now();
-        match reviews.claim(&key, "model", name, &now, at_once(&services)) {
+        match reviews.claim(&key, Reading::Copy.source(), name, &now, at_once(&services)) {
             Claim::Started => break reviewer,
             // The user started one themselves meanwhile: that one runs, this one does not.
             Claim::Gone => return,
@@ -427,7 +512,7 @@ async fn automatic(services: Arc<Services>, repo: Repo, id: u64, key: String) {
     };
     // The ones still waiting are each one place nearer.
     line_moved(&services);
-    if let Err(error) = run(&services, &repo, id, &key, None, reviewer.as_ref()).await {
+    if let Err(error) = run(&services, &repo, id, &key, Reading::Copy, reviewer.as_ref()).await {
         tracing::info!(%error, pull_request = %key, "an automatic review did not finish");
     }
 }
@@ -559,9 +644,10 @@ pub(super) async fn queue_reviews(ctx: Ctx, request: Envelope) -> HandlerResult 
 /// `REVIEW_BITBUCKET_PULL_REQUEST`: the user asked for a review now. Drafts of review comments,
 /// never posted by this request; the answer is the saved review.
 ///
-/// With `workingDir` naming a clone of the pull request's repository, the built-in agent reads
-/// the branch in a checkout of its own (`source: "agent"`). Without one, the model reads the diff
-/// alone (`source: "model"`).
+/// The built-in agent reads the branch (`source: "agent"`): in a checkout of the clone that
+/// `workingDir` names, or without one in the app's own copy of the repository. With `diffOnly`,
+/// the model reads the diff alone (`source: "model"`), as it also does when the agent could not
+/// review (`fallback` says why).
 pub(super) async fn review_pull_request(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = async {
         let services = &ctx.services;
@@ -577,18 +663,25 @@ pub(super) async fn review_pull_request(ctx: Ctx, request: Envelope) -> HandlerR
                 Some((working_dir, remote_name(&found)?.to_owned()))
             }
         };
+        let reading = match &clone {
+            Some((working_dir, remote)) => Reading::Clone {
+                working_dir,
+                remote,
+            },
+            None if request.payload_bool("diffOnly") == Some(true) => Reading::Diff,
+            None => Reading::Copy,
+        };
         let reviewer = reviewer(services);
         let key = reviews::key(&repo, id);
         services.atlassian_reviews.start(
             &key,
-            if clone.is_some() { "agent" } else { "model" },
+            reading.source(),
             reviewer.as_ref().map(|agent| agent.name.as_str()),
             &crate::time::iso_now(),
         )?;
         // If this pull request was waiting in the line, the ones behind it moved up.
         line_moved(services);
-        let clone = clone.as_ref().map(|(dir, remote)| (*dir, remote.as_str()));
-        let mut record = run(services, &repo, id, &key, clone, reviewer.as_ref()).await?;
+        let mut record = run(services, &repo, id, &key, reading, reviewer.as_ref()).await?;
         record["status"] = json!("ok");
         Ok(record)
     }
@@ -731,6 +824,8 @@ mod tests {
             By {
                 source: "model",
                 agent: Some(REVIEWER_AGENT),
+                fallback: None,
+                team: None,
             },
             None,
             "2026-11-13T09:00:00Z",
@@ -1138,7 +1233,15 @@ mod tests {
         for key in keys.iter().chain(["PRJ/app/5"].iter()) {
             let saved = reviews.stored(key).unwrap();
             assert_eq!(saved["score"], 90, "{key}");
+            // The agent was to read the branch, and this test has no helper program for it: the
+            // diff was read instead, and the review says why.
             assert_eq!(saved["source"], "model");
+            assert!(
+                saved["fallback"]
+                    .as_str()
+                    .is_some_and(|why| why.contains("helper program is missing")),
+                "{key}: {saved}"
+            );
             assert_eq!(saved["commit"], "abc1234");
             // Asked for beside the model, and in the record all the same.
             assert_eq!(saved["merge"]["canMerge"], true, "{key}");
@@ -1182,6 +1285,42 @@ mod tests {
         assert_eq!(fourth[0]["position"], 4);
         assert!(fourth.iter().any(|view| view["position"] == 1));
         assert_eq!(fourth.last().unwrap()["state"], "done");
+    }
+
+    #[tokio::test]
+    async fn a_review_of_the_diff_alone_is_asked_for_by_name_and_has_no_fallback() {
+        let fake = fake().await;
+        let rig = rig_with(&fake).await;
+        fake.release.send(true).unwrap();
+        let answer = request(
+            &rig,
+            MessageType::REVIEW_BITBUCKET_PULL_REQUEST,
+            json!({"projectKey":"PRJ","slug":"app","id":6,"diffOnly":true}),
+        )
+        .await
+        .payload
+        .unwrap();
+        assert_eq!(answer["status"], "ok", "{answer}");
+        assert_eq!(answer["source"], "model");
+        assert!(answer.get("fallback").is_none(), "{answer}");
+        let told = pushed(&rig, "PRJ/app/6");
+        assert!(told
+            .iter()
+            .filter(|view| view["state"] == "reviewing")
+            .all(|view| view["source"] == "model"));
+        // Without the name, the agent is to read the branch: the review starts as the agent's.
+        let rig = rig_with(&fake).await;
+        let answer = request(
+            &rig,
+            MessageType::REVIEW_BITBUCKET_PULL_REQUEST,
+            json!({"projectKey":"PRJ","slug":"app","id":7}),
+        )
+        .await
+        .payload
+        .unwrap();
+        assert_eq!(answer["source"], "model");
+        assert!(answer["fallback"].is_string(), "{answer}");
+        assert_eq!(pushed(&rig, "PRJ/app/7")[0]["source"], "agent");
     }
 
     #[tokio::test]
@@ -1292,21 +1431,5 @@ mod tests {
             over: true,
         });
         assert_eq!(reviews.view("PRJ/app/2")["state"], "reviewing");
-    }
-
-    #[test]
-    fn the_reviewer_follows_the_agents_instructions_and_answers_in_the_fixed_shape() {
-        let plain = review_system(false, None);
-        assert!(plain.starts_with("You review a pull request from its diff alone."));
-        assert!(plain.contains("\"score\": number"));
-        // The review is read in Turkish, whatever the pull request or an agent file is written in:
-        // the rule is in the shape of the answer, which comes after an agent's own instructions.
-        assert!(plain.contains("in Turkish"));
-        assert!(review_system(true, None).contains("in Turkish"));
-        let with_agent = review_system(false, Some("# Code reviewer\nBe strict.\n"));
-        assert!(with_agent.starts_with("# Code reviewer\nBe strict."));
-        assert!(with_agent.contains("a fixed shape instead of the one described above"));
-        assert!(with_agent.ends_with(&plain));
-        assert_eq!(review_system(true, Some("  ")), review_system(true, None));
     }
 }

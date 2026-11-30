@@ -9,6 +9,8 @@
 mod aib_command;
 mod app_update;
 mod atlassian;
+mod atlassian_review_reading;
+mod atlassian_review_team;
 mod atlassian_reviews;
 mod atlassian_work;
 mod background;

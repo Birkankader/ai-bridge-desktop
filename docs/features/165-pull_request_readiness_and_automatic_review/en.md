@@ -21,10 +21,11 @@ Settings (3 unless you changed it, 1 to 8). With three pull requests, three revi
 side; a fourth waits its turn and starts by itself when one finishes. A review you ask for by hand
 starts at once, whatever the line.
 
-- **What is read.** The pull request's title, description and diff, by the model, in one request.
-  No folder of yours is touched: no fetch, no checkout. (The deeper review, where the built-in
-  agent reads the whole branch in a checkout of its own, is still the button on the **Review
-  drafts** tab.)
+- **What is read.** The branch, by the built-in agent, in a copy of the repository the app keeps
+  for itself, with the pull request's description, commits, comments and Jira issue. No folder of
+  yours is touched. When the agent cannot review, the model reads the diff alone instead and the
+  review says why. Until [The agent reviews every pull request](../205-agent_reviews_every_pull_request/en.md)
+  an automatic review read the title, description and diff alone, by the model, in one request.
 - **What is written.** Nothing on Bitbucket. No comment, no approval, no "needs work". The result
   is a review saved on this computer: a summary, a score, and drafts of comments that you may edit,
   post or discard.
@@ -36,7 +37,8 @@ starts at once, whatever the line.
   request review did not finish" with the reason. A failure is told once: the same pull request
   failing the same way again stays quiet until a review of it saves. The texts follow the app's
   language (Turkish unless you chose English).
-- **Where it goes.** The diff is sent to the provider your chats use, like the files a chat reads.
+- **Where it goes.** The diff, the files the agent opens and what the pull request says are sent
+  to the provider your chats use, like the files a chat reads.
   The Privacy text in Settings says so.
 - **The switch.** **Review by itself**, in the lane above the lists. Off means a pull request is
   reviewed only when you ask, and the app asks nothing of Bitbucket by itself. It is on until you turn it off, and the choice is kept
@@ -48,7 +50,7 @@ A review takes a while, mostly the model's reading, and the Board says where it 
 
 - **A step line** on the pull request's row, in the readiness panel and on the Review drafts tab:
   the steps in order (pull request, diff, model, checking, merge check; a review in a checkout also
-  fetches the branch and makes the checkout), the finished ones ticked, the current one in words
+  fetches the branch, makes the checkout, runs the agent's reviewers and then its auditor), the finished ones ticked, the current one in words
   with a clock: "The model is reading 12 files (+340 −120)", then "The model is writing its
   reply" with how many characters have arrived (its thinking counts too).
 - **Whether the model is still sending**: while a review waits for the model, a line says when the

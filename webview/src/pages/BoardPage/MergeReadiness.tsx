@@ -5,7 +5,7 @@ import { useTranslation } from '@/i18n';
 import type { BitbucketBuildStatus, BitbucketMergeCheck, BitbucketParticipant, BitbucketPullRequest, BitbucketReviewView } from '@/shared';
 import { pullRequestUrl } from './PullRequestDialog';
 import { gateToOpen, isApprovalVeto, isFailedBuild, readinessOf, reviewIsCurrent, type Gate, type GateId, type Readiness, type Tone } from './readiness';
-import { AgentPresence, Avatar, ScoreRing, useReviewerName } from './ReviewMarks';
+import { AgentPresence, Avatar, ScoreRing, useReviewerName, useSourceWords } from './ReviewMarks';
 import { ReviewProgress, reviewNeedsWords, useReviewedWords, type UsualDurations } from './ReviewProgress';
 
 const PIER: Record<Tone, typeof CheckIcon> = {
@@ -213,6 +213,7 @@ function AgentDetail({ pullRequest, view, language, showSummary, onOpenReview, o
 }) {
   const { t } = useTranslation('board');
   const reviewedWords = useReviewedWords();
+  const sourceWords = useSourceWords();
   const review = view?.review ?? null;
   const state = view?.state ?? 'none';
   const error = view?.error?.trim();
@@ -250,7 +251,7 @@ function AgentDetail({ pullRequest, view, language, showSummary, onOpenReview, o
           {showSummary && summary && <p className="board-gate-detail__summary" data-detail-summary="">{summary}</p>}
           <p className="board-gate-detail__note">
             {reviewed && <span>{reviewed}. </span>}
-            {t(`review.source.${review.source}`, { defaultValue: '' })}
+            {sourceWords(review)}
           </p>
         </>
       )}

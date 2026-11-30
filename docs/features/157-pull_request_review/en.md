@@ -36,18 +36,22 @@ Comments and descriptions are shown as the plain text Bitbucket keeps, never as 
 On the **Review drafts** tab:
 
 1. **Review in**: pick where the review runs.
+   - **The app's own copy of the repository**, the first entry and the default: the agent reads
+     the branch in a copy the app keeps for itself, as the automatic reviews do
+     ([The agent reviews every pull request](../205-agent_reviews_every_pull_request/en.md)).
    - **A project folder** that is a clone of the pull request's repository (the app finds these
      from their git remotes). The built-in agent then reads the pull request's branch **in a
      checkout of its own**: the app fetches the branch with your git, makes a temporary worktree
      at the pull request's commit, and runs the agent there in read-only (plan) mode, as a separate
      process. It reads the diff and the files around each change. Your folder, its branch and its
      changes are not touched, and the checkout is removed when the review ends.
-   - **Choose a folder...**, the last entry: the system's folder dialog, for a clone that is not
+   - **Choose a folder...**: the system's folder dialog, for a clone that is not
      in your project list. The folder is taken only when its Git remote is the pull request's
      repository; otherwise the tab says so and the choice stays where it was. A folder chosen this
      way is offered again on every pull request of that repository (kept in this window's storage,
      the last five per repository), and the app checks it again when the review starts.
-   - **The diff only**: with no clone, the model reads the diff alone. It says so above the drafts.
+   - **The diff alone (no checkout)**: the model reads the diff and what the pull request says,
+     with no checkout. It says so above the drafts.
 2. **Review with the agent**. A review in a checkout can take several minutes.
 3. The result is a short summary and a list of **drafts**. Each has the place it is about
    (`path:line`, a file, or the pull request), a severity (`bug`, `risk`, `nit`) and its text.

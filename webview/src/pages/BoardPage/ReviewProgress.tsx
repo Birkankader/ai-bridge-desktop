@@ -7,7 +7,7 @@ import { ago } from './ReviewMarks';
 type Source = NonNullable<BitbucketReviewView['source']>;
 
 const DIFF_STEPS: readonly BitbucketReviewStage[] = ['pullRequest', 'diff', 'model', 'drafts', 'merge'];
-const CHECKOUT_STEPS: readonly BitbucketReviewStage[] = ['pullRequest', 'diff', 'fetch', 'checkout', 'model', 'drafts', 'merge'];
+const CHECKOUT_STEPS: readonly BitbucketReviewStage[] = ['pullRequest', 'diff', 'fetch', 'checkout', 'model', 'verify', 'drafts', 'merge'];
 
 /** The steps of a review in order: of the diff alone, or with a checkout the agent reads. */
 export function stepsOf(source: BitbucketReviewView['source']): readonly BitbucketReviewStage[] {
@@ -49,13 +49,15 @@ function middleOf(values: number[]): number | null {
 
 /**
  * The middle `durationMs` of the saved reviews, per kind: a review of the diff takes seconds, one
- * in a checkout minutes, so the two are never mixed. With fewer than three known, nothing is said.
+ * in a checkout minutes, so the two are never mixed. A review of the diff that the agent's failed
+ * attempt came before is neither kind and counts for none. With fewer than three known, nothing is
+ * said.
  */
 export function usualDurations(reviews: Record<string, BitbucketReviewView> | undefined): UsualDurations {
   const known: Record<Source, number[]> = { model: [], agent: [] };
   for (const view of Object.values(reviews ?? {})) {
     const review = view.review;
-    if (review && typeof review.durationMs === 'number' && review.durationMs > 0) known[review.source]?.push(review.durationMs);
+    if (review && !review.fallback && typeof review.durationMs === 'number' && review.durationMs > 0) known[review.source]?.push(review.durationMs);
   }
   return { model: middleOf(known.model), agent: middleOf(known.agent) };
 }
@@ -111,6 +113,9 @@ export function useStageWords(): (view: BitbucketReviewView, detail?: boolean) =
       ? { files: number(view.diffStats.files), added: number(view.diffStats.added), removed: number(view.diffStats.removed) }
       : null;
     if (view.stage === 'model') {
+      if (agent && view.reviewers) {
+        return t('progress.now.reviewers', { done: number(view.reviewers.done), total: number(view.reviewers.total) });
+      }
       if (agent) return stats ? t('progress.now.agentFiles', stats) : t('progress.now.agent');
       if (detail && typeof view.received === 'number' && view.received > 0) return t('progress.now.modelWriting', { received: number(view.received) });
       return stats ? t('progress.now.modelFiles', stats) : t('progress.now.model');

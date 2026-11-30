@@ -4,7 +4,7 @@ import { AgentMark } from '@/components/Identity';
 import { IDENTITY_TILE_CLASS } from '@/components/Identity/identityLook';
 import { IDENTITY_COLORS } from '@/shared';
 import { useTranslation } from '@/i18n';
-import type { BitbucketParticipant, BitbucketReviewView } from '@/shared';
+import type { BitbucketParticipant, BitbucketReviewRecord, BitbucketReviewView } from '@/shared';
 import type { Tone } from './readiness';
 
 /** The initials a person is drawn with: the first letters of the first and last word of the name. */
@@ -114,6 +114,22 @@ export function useReviewerName(view: BitbucketReviewView | null | undefined): s
   const { t } = useTranslation('board');
   const agent = view?.state === 'reviewing' || view?.state === 'queued' ? view.agent ?? view.review?.agent : view?.review?.agent ?? view?.agent;
   return agent || t('ready.reviewer.model');
+}
+
+/**
+ * How a saved review read the change, in words: the agent in a checkout of the branch, or the diff
+ * alone; and when the agent could not review and the diff was read instead, why.
+ */
+export function useSourceWords(): (review: Pick<BitbucketReviewRecord, 'source' | 'fallback' | 'reviewers' | 'audited'>) => string {
+  const { t } = useTranslation('board');
+  return review => {
+    if (review.fallback) return t('review.source.fallback', { reason: review.fallback });
+    // A review of the agent's team says how many read it and whether the auditor checked them.
+    if (review.source === 'agent' && typeof review.reviewers === 'number' && review.reviewers > 0) {
+      return t(review.audited === false ? 'review.source.teamUnaudited' : 'review.source.team', { reviewers: review.reviewers });
+    }
+    return t(`review.source.${review.source}`, { defaultValue: '' });
+  };
 }
 
 /**
