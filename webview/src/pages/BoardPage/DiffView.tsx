@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDownIcon } from '@heroicons/react/24/outline';
 import { ChatBubbleLeftIcon } from '@heroicons/react/16/solid';
 import { useTranslation } from '@/i18n';
@@ -27,7 +27,7 @@ export function anchorLabel(anchor: BitbucketAnchor | undefined): string | null 
 const MARK: Record<BitbucketDiffSegment['type'], string> = { ADDED: '+', REMOVED: '−', CONTEXT: ' ' };
 
 /** A path as its folders and its file name, so the name stays whole when the path is cut. */
-function splitPath(path: string): [string, string] {
+export function splitPath(path: string): [string, string] {
   const cut = path.lastIndexOf('/') + 1;
   return [path.slice(0, cut), path.slice(cut)];
 }
@@ -73,20 +73,57 @@ function LineComment({ onPost, onCancel }: { onPost: (text: string) => Promise<v
 }
 
 /**
+ * A place in the diff to bring into view: a file, or one line of it on the side it is numbered
+ * on (a removed line on the old side). `seq` changes when the same place is asked for again.
+ */
+export interface DiffFocus {
+  path: string;
+  line?: number;
+  side?: 'old' | 'new';
+  seq: number;
+}
+
+/** Where a line is numbered, as `focus` names it: `old:12`, `new:14`. */
+function placeOf(type: BitbucketDiffSegment['type'], line: BitbucketDiffLine): string {
+  return type === 'REMOVED' ? `old:${line.source}` : `new:${line.destination}`;
+}
+
+/**
  * A pull request's diff as Bitbucket structures it: a block per file, each line with its number
  * before and after the change in a gutter, and a bar and a sign at the start of a line that was
  * added or removed. The button at the gutter's edge (shown for the line under the pointer, and
  * always reachable with Tab) opens a box for a comment anchored at that line. Lines are drawn as
- * text, never as HTML, and always left to right.
+ * text, never as HTML, and always left to right. `focus` opens a file that was folded and brings
+ * it, or one of its lines, into view, marked for a moment.
  */
-export function DiffView({ diff, onComment }: { diff: BitbucketDiff; onComment: (anchor: BitbucketAnchor, text: string) => Promise<void> }) {
+export function DiffView({ diff, onComment, focus }: {
+  diff: BitbucketDiff;
+  onComment: (anchor: BitbucketAnchor, text: string) => Promise<void>;
+  focus?: DiffFocus | null;
+}) {
   const { t } = useTranslation('board');
   const [open, setOpen] = useState<string | null>(null);
   const [closed, setClosed] = useState<Set<string>>(() => new Set());
+  const root = useRef<HTMLDivElement>(null);
+  const wanted = focus?.line ? `${focus.side ?? 'new'}:${focus.line}` : null;
+  useEffect(() => {
+    if (!focus) return;
+    setClosed(previous => {
+      if (!previous.has(focus.path)) return previous;
+      const next = new Set(previous);
+      next.delete(focus.path);
+      return next;
+    });
+  }, [focus]);
+  useEffect(() => {
+    if (!focus) return;
+    const target = root.current?.querySelector<HTMLElement>('[data-diff-focus]');
+    target?.scrollIntoView?.({ block: 'center' });
+  }, [focus, closed]);
   if ((diff.diffs ?? []).length === 0) return <p className="text-base text-text-tertiary">{t('review.noDiff')}</p>;
 
   return (
-    <div className="space-y-3 [container-type:inline-size]">
+    <div ref={root} className="space-y-3 [container-type:inline-size]">
       {diff.truncated && <p className="board-note px-3 py-2 text-label" data-tone="caution">{t('review.truncated')}</p>}
       {diff.diffs.map((file, fileIndex) => {
         const path = diffPath(file);
@@ -94,7 +131,12 @@ export function DiffView({ diff, onComment }: { diff: BitbucketDiff; onComment: 
         const folded = closed.has(path);
         const counts = lineCounts(file);
         return (
-          <section key={`${path}:${fileIndex}`} className="board-diff-file board-diff" data-diff-file={path}>
+          <section
+            key={`${path}:${fileIndex}`}
+            className="board-diff-file board-diff"
+            data-diff-file={path}
+            data-diff-focus={focus?.path === path && !wanted ? '' : undefined}
+          >
             <button
               type="button"
               aria-expanded={!folded}
@@ -118,9 +160,20 @@ export function DiffView({ diff, onComment }: { diff: BitbucketDiff; onComment: 
                 {hunk.segments.flatMap((segment, segmentIndex) => segment.lines.map((line, lineIndex) => {
                   const id = `${path}:${hunkIndex}:${segmentIndex}:${lineIndex}`;
                   const anchor = lineAnchor(path, segment.type, line);
+                  const place = placeOf(segment.type, line);
+                  // An unchanged line is numbered on both sides, so a draft may name it by either.
+                  const focused = wanted !== null && focus?.path === path
+                    && (place === wanted || (segment.type === 'CONTEXT' && `old:${line.source}` === wanted));
                   return (
                     <div key={id}>
-                      <div className="board-line" data-line={segment.type} dir="ltr">
+                      <div
+                        className="board-line"
+                        data-line={segment.type}
+                        data-at={place}
+                        data-diff-focus={focused ? '' : undefined}
+                        key={focused ? `focus-${focus?.seq}` : undefined}
+                        dir="ltr"
+                      >
                         <span className="board-line__num">{segment.type === 'ADDED' ? '' : line.source}</span>
                         <span className="board-line__num">{segment.type === 'REMOVED' ? '' : line.destination}</span>
                         <button

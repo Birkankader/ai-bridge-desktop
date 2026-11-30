@@ -155,6 +155,25 @@
 .board-progress__heard[data-silent],
 .board-progress__clock[data-silent] { color: rgb(var(--state-warning-fg-rgb)); }
 .board-progress__clock[data-silent] { background-color: rgb(var(--state-warning-fg-rgb) / 0.12); }
+/* A provider failure the review waits out: said in the warning colour, never as a failure, with
+   the clock to the next request. */
+.board-progress__waiting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin-top: 2px;
+  font-size: var(--font-caption);
+  color: rgb(var(--state-warning-fg-rgb));
+}
+.board-progress__waiting .board-progress__icon { align-self: center; }
+.board-progress__waiting .board-progress__words { color: inherit; }
+.board-progress__waiting .board-progress__clock,
+.board-progress__clock[data-clock='waiting'] {
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--state-warning-fg-rgb));
+  background-color: rgb(var(--state-warning-fg-rgb) / 0.12);
+}
 
 /* A row whose pull request is being read: told from the rest by its edge and a faint wash, both
    quieter than the tone bar of a finished one. */

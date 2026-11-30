@@ -314,7 +314,6 @@
     "commentBox": "Comment",
     "generalPlaceholder": "Comment on the pull request",
     "post": "Post",
-    "hint": "A review writes nothing to Bitbucket. Its comments are drafts here: edit them, tick the ones you want, and post those, or have a chat fix them.",
     "folder": "Review in",
     "appCopy": "The app's own copy of the repository",
     "diffOnly": "The diff alone (no checkout)",
@@ -333,12 +332,10 @@
       "teamUnaudited": "Reviewed by {{reviewers}} reviewers of the built-in agent at the same time, in a read-only checkout of the branch. The auditor could not finish, so their findings are merged here unchecked."
     },
     "noDrafts": "The review has no comments.",
-    "select": "Post this draft",
     "general": "On the pull request",
     "posted": "Posted",
     "discard": "Discard",
     "draftText": "Draft comment",
-    "postChosen": "Post chosen ({{chosen}})",
     "posting": "Posting...",
     "postedCount": "Comments posted: {{posted}}",
     "severity": {
@@ -346,6 +343,72 @@
       "risk": "risk",
       "nit": "small thing"
     }
+  },
+  "findings": {
+    "headLabel": "The review",
+    "verdict": {
+      "ready": "Ready to merge",
+      "changes": "Changes are needed",
+      "blocked": "Not ready to merge",
+      "none": "Reviewed",
+      "notYet": "Not reviewed yet"
+    },
+    "notYet": "A review writes nothing to Bitbucket. Its comments wait here as drafts until you post them.",
+    "source": {
+      "agent": "Read the branch",
+      "diff": "Diff only",
+      "team": "{{reviewers}} reviewers",
+      "teamUnaudited": "{{reviewers}} reviewers, unchecked"
+    },
+    "place": {
+      "app": "recommended",
+      "clone": "your clone",
+      "diff": "faster, reads less",
+      "chosen": "Reviews in: {{place}}"
+    },
+    "more": "More review actions",
+    "moreSummary": "Show all",
+    "less": "Show less",
+    "editKeys": "Ctrl+Enter keeps the text, Esc cancels",
+    "done": "Done",
+    "codeLabel": "{{file}}, line {{line}}",
+    "openInChanges": "Open in Changes",
+    "discarded": "Draft discarded.",
+    "undo": "Undo",
+    "select": "Choose this draft",
+    "kind": {
+      "bug": "Bug",
+      "risk": "Risk",
+      "nit": "Small thing",
+      "other": "Other"
+    },
+    "line": "line {{line}}",
+    "lineOld": "old line {{line}}",
+    "lineTitle": "Show {{path}}, line {{line}} in Changes",
+    "edited": "edited",
+    "showCode": "Show code",
+    "hideCode": "Hide code",
+    "edit": "Edit",
+    "filters": "Filter the findings by kind",
+    "all": "All",
+    "count_one": "{{count}} finding",
+    "count_other": "{{count}} findings",
+    "inFiles_one": "in {{count}} file",
+    "inFiles_other": "in {{count}} files",
+    "noneHere": "No findings of this kind.",
+    "postedGroup": "Posted to Bitbucket",
+    "bar": "Chosen drafts",
+    "selectAll": "Choose all drafts",
+    "chosen": "{{chosen}} of {{total}} chosen",
+    "clearChoice": "Clear the choice",
+    "private": "Only you see the drafts until you post them",
+    "post": "Post to Bitbucket",
+    "postCount": "Post to Bitbucket ({{count}})",
+    "postNeedsChoice": "Choose the drafts to post first",
+    "prMore": "More actions",
+    "reviewers": "{{approved}}/{{total}} approved",
+    "yourVerdict": "Your verdict",
+    "verdictTakeBack": "Your verdict. Press it again to take it back."
   },
   "worklogs": {
     "title": "Worklogs waiting for you",
@@ -508,7 +571,9 @@
       "reviewed": "Reviewed {{when}}",
       "idle": "Has not reviewed this yet"
     },
-    "mergeUnknown": "Bitbucket did not say whether this can be merged: {{error}}"
+    "mergeUnknown": "Bitbucket did not say whether this can be merged: {{error}}",
+    "expand": "Show the whole readiness panel",
+    "collapse": "Show the readiness panel in one line"
   },
   "progress": {
     "label": "Review progress",
@@ -549,6 +614,16 @@
     "notHeard": "No data from the model yet.",
     "silent": "silent {{time}}",
     "silentTitle": "Nothing from the model for {{time}}",
+    "waiting": {
+      "rate": "The provider is getting too many requests (429). The review waits and asks again by itself.",
+      "server": "The provider cannot answer right now. The review waits and asks again by itself.",
+      "network": "The provider cannot be reached. The review waits and asks again by itself.",
+      "other": "The provider failed for a while. The review waits and asks again by itself.",
+      "retryIn": "Asks again in {{time}}, try {{attempt}}",
+      "retryNow": "Asking again, try {{attempt}}",
+      "short": "waits {{time}}",
+      "said": "The provider said: {{error}}"
+    },
     "queued": {
       "next": "Next in line. It starts by itself.",
       "position": "Place in line: {{position}}. It starts by itself.",

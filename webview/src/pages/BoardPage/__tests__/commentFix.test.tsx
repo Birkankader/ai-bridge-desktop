@@ -222,7 +222,7 @@ describe('fixing from the pull request page', () => {
     expect(takePendingFirstMessage('C:/src/odeme')!.text).toContain('check that this folder is on it');
   }, 10_000);
 
-  it('offers the fix where the feedback is: in the review\'s detail, beside the tabs with its count, and beside Post chosen', async () => {
+  it('offers the fix where the feedback is: in the review\'s detail, beside the tabs with its count, and in the drafts\' foot bar', async () => {
     answers(() => ({ status: 'ok' }));
     open();
     const panel = await screen.findByRole('region', { name: 'Merge readiness' });
@@ -238,18 +238,24 @@ describe('fixing from the pull request page', () => {
     expect(tabsRow).toBeEnabled();
     expect(tabsRow.getAttribute('title')).toBe("A new chat fixes the comments, review drafts and failed builds you pick, on this pull request's branch");
 
-    // On the Review drafts tab the drafts carry their own way out, and the panel repeats neither it nor the way there.
+    // On the Review drafts tab the drafts carry their own way out in the foot bar: the panel is one
+    // line, with no detail open, and the row of tabs has no fix button of its own.
     fireEvent.click(screen.getByRole('tab', { name: /^Review drafts/ }));
     const footer = await waitFor(() => {
       const found = document.querySelector<HTMLElement>('[data-fix-drafts]');
       expect(found).toBeTruthy();
       return found!;
     });
-    const detail = within(panel).getByRole('region', { name: 'Agent review: details' });
-    expect(within(detail).queryByRole('button', { name: 'Fix in a chat' })).toBeNull();
-    expect(within(detail).queryByRole('button', { name: 'Open the review drafts' })).toBeNull();
+    const compact = screen.getByRole('region', { name: 'Merge readiness' });
+    expect(compact.hasAttribute('data-compact')).toBe(true);
+    expect(within(compact).queryByRole('region', { name: 'Agent review: details' })).toBeNull();
+    expect(document.querySelector('[data-fix-open]')).toBeNull();
+    // With no draft chosen, the bar offers every open draft, and the dialog ticks just those.
+    expect(footer.textContent).toContain('Fix in a chat (1)');
     fireEvent.click(footer);
-    expect(await screen.findByRole('dialog', { name: 'Fix comments in a chat' })).toBeTruthy();
+    const fromBar = await screen.findByRole('dialog', { name: 'Fix comments in a chat' });
+    expect(within(fromBar).getByText('1 of 7 chosen')).toBeTruthy();
+    expect(within(within(fromBar).getByText('Hata yutuluyor.').closest('label')!).getByRole('checkbox')).toBeChecked();
   }, 10_000);
 
   it('keeps the button beside the tabs off when there is nothing to fix', async () => {

@@ -240,22 +240,40 @@ describe('a pull request with a saved review', () => {
     fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
     fireEvent.click(await screen.findByRole('tab', { name: 'Review drafts (2)' }));
     expect(await screen.findByText('Small and safe.')).toBeTruthy();
-    // The one that was posted before stays marked and cannot be posted twice.
-    expect(screen.getByText('Posted')).toBeTruthy();
-    const boxes = screen.getAllByLabelText('Post this draft');
-    expect(boxes[1]).toBeDisabled();
+    const rowOf = (text: string) => screen.getByText(text).closest<HTMLElement>('[data-finding]')!;
+    // The one that was posted before waits, closed, at the end, and cannot be chosen again.
+    const postedGroup = screen.getByRole('region', { name: 'Posted to Bitbucket' });
+    expect(within(postedGroup).queryByText('already said')).toBeNull();
+    fireEvent.click(within(postedGroup).getByRole('button', { name: 'Posted to Bitbucket' }));
+    expect(within(rowOf('already said')).getByText('Posted')).toBeTruthy();
+    expect(within(rowOf('already said')).queryByRole('checkbox')).toBeNull();
 
-    // A discarded draft leaves the saved review too, so it does not come back with the next start.
-    fireEvent.click(screen.getAllByRole('button', { name: 'Discard' })[1]);
+    // A discarded draft can be taken back while the tab is open, and leaves the saved review once
+    // the tab closes, so it does not come back with the next start.
+    fireEvent.click(within(rowOf('not worth saying')).getByRole('button', { name: 'Discard' }));
+    expect(screen.queryByText('not worth saying')).toBeNull();
+    expect(screen.getByText('Draft discarded.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(within(rowOf('not worth saying')).getByRole('button', { name: 'Discard' }));
+    expect(screen.getByRole('tab', { name: 'Review drafts (1)' })).toBeTruthy();
+    expect(send.mock.calls.some(call => call[0] === MessageType.DELETE_BITBUCKET_REVIEW_DRAFTS)).toBe(false);
+    fireEvent.click(screen.getByRole('tab', { name: /^Changes/ }));
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.DELETE_BITBUCKET_REVIEW_DRAFTS, { projectKey: 'PRJ', slug: 'app', id: 7, draftIds: [3] }));
-    expect(screen.queryByDisplayValue('not worth saying')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Review drafts (1)' }));
+    expect(await screen.findByText('rename this')).toBeTruthy();
+    expect(screen.queryByText('Draft discarded.')).toBeNull();
 
-    fireEvent.click(screen.getAllByLabelText('Post this draft')[0]);
-    fireEvent.click(screen.getByRole('button', { name: 'Post chosen (1)' }));
+    // Nothing can be posted until a draft is chosen.
+    expect(screen.getByRole('button', { name: 'Post to Bitbucket' })).toBeDisabled();
+    fireEvent.click(within(rowOf('rename this')).getByRole('checkbox', { name: 'Choose this draft' }));
+    expect(screen.getByText('1 of 1 chosen')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Post to Bitbucket (1)' }));
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT, {
       projectKey: 'PRJ', slug: 'app', id: 7, text: 'rename this', anchor: undefined, draftId: 1,
     }));
-    await waitFor(() => expect(screen.getAllByText('Posted')).toHaveLength(2));
+    // Both posted ones are at the end now, and with nothing left to post the bar is gone.
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Posted to Bitbucket' }).querySelector('[data-kind="posted"]')?.textContent).toBe('2'));
+    expect(screen.queryByRole('region', { name: 'Chosen drafts' })).toBeNull();
   }, 10_000);
 
   it('says on the Review drafts tab that reviewers and an auditor made it', async () => {
@@ -265,7 +283,10 @@ describe('a pull request with a saved review', () => {
     fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
     fireEvent.click(await screen.findByRole('tab', { name: 'Review drafts (2)' }));
     expect(await screen.findByText('Small and safe.')).toBeTruthy();
-    expect(screen.getAllByText(/^Reviewed by 3 reviewers of the built-in agent at the same time/).length).toBeGreaterThan(0);
+    // A short mark beside the review's other facts, its whole story in the tooltip.
+    const mark = document.querySelector<HTMLElement>('.board-findings-source')!;
+    expect(mark.textContent).toMatch(/^3 reviewers: Reviewed by 3 reviewers of the built-in agent at the same time/);
+    expect(mark.getAttribute('title')).toMatch(/An auditor checked their findings/);
   });
 });
 
@@ -345,10 +366,18 @@ describe('a review that visibly works', () => {
     push(reviewingAt(7, { stage: 'merge' }));
     expect(await within(card).findByText('Asking Bitbucket whether it can be merged')).toBeTruthy();
     push({ ...done, review: { ...done.review!, durationMs: 38_000 } });
-    await waitFor(() => expect(within(panel).queryByRole('group', { name: 'Review progress' })).toBeNull());
-    expect(within(panel).getByText(/^Reviewed .+, in 38 sec$/)).toBeTruthy();
-    expect(document.querySelector('[data-review-running]')).toBeNull();
-    expect(document.querySelector('[data-reviewed]')?.textContent).toMatch(/^Reviewed .+, in 38 sec\.$/);
+    await waitFor(() => expect(document.querySelector('[data-review-running]')).toBeNull());
+    // The panel is one line on this tab; the review's head says when it was made and how long it took.
+    const compact = screen.getByRole('region', { name: 'Merge readiness' });
+    expect(compact.hasAttribute('data-compact')).toBe(true);
+    expect(within(compact).queryByRole('group', { name: 'Review progress' })).toBeNull();
+    expect(document.querySelector('[data-reviewed]')?.textContent).toMatch(/^Reviewed .+, in 38 sec$/);
+    // Opened, the whole panel says it too.
+    fireEvent.click(within(compact).getByRole('button', { name: 'Show the whole readiness panel' }));
+    const whole = screen.getByRole('region', { name: 'Merge readiness' });
+    expect(whole.hasAttribute('data-compact')).toBe(false);
+    expect(within(whole).getByText(/^Reviewed .+, in 38 sec$/)).toBeTruthy();
+    expect(within(whole).getByRole('button', { name: 'Show the readiness panel in one line' })).toBeTruthy();
   }, 10_000);
 
   it('says nothing about the usual time while fewer than three reviews are known, and draws no steps for a core that names none', async () => {
@@ -433,14 +462,22 @@ describe('gates that open', () => {
     // The summary is on the screen once: here now, and on the Review drafts tab once that is open.
     expect(screen.getAllByText('Small and safe.')).toHaveLength(1);
     expect(within(agent).getByText('Small and safe.')).toBeTruthy();
-    fireEvent.click(within(agent).getByRole('button', { name: 'Open the review drafts' }));
-    expect((await screen.findByRole('tab', { name: 'Review drafts (2)' })).getAttribute('aria-selected')).toBe('true');
-    await waitFor(() => expect(screen.getAllByText('Small and safe.')).toHaveLength(1));
-    expect(within(panel).queryByText('Small and safe.')).toBeNull();
 
     // The open gate closes with a second click.
     fireEvent.click(gate(/^Agent review/));
     expect(within(panel).queryByRole('region', { name: /details$/ })).toBeNull();
+
+    fireEvent.click(gate(/^Agent review/));
+    fireEvent.click(within(within(panel).getByRole('region', { name: 'Agent review: details' })).getByRole('button', { name: 'Open the review drafts' }));
+    expect((await screen.findByRole('tab', { name: 'Review drafts (2)' })).getAttribute('aria-selected')).toBe('true');
+    await waitFor(() => expect(screen.getAllByText('Small and safe.')).toHaveLength(1));
+    // There the panel is one line: each gate a small mark, none of them open.
+    const compact = screen.getByRole('region', { name: 'Merge readiness' });
+    expect(compact.hasAttribute('data-compact')).toBe(true);
+    expect(within(compact).queryByText('Small and safe.')).toBeNull();
+    expect(within(compact).queryByRole('region', { name: /details$/ })).toBeNull();
+    expect(Array.from(compact.querySelectorAll('[data-gate]')).map(mark => `${mark.getAttribute('data-gate')}:${mark.getAttribute('data-tone')}`))
+      .toEqual(['conflicts:ready', 'checks:blocked', 'builds:ready', 'reviewers:ready', 'agent:ready']);
   }, 10_000);
 
   it('opens the conflicts gate with what it means, and keeps every gate closed when nothing stands in the way', async () => {

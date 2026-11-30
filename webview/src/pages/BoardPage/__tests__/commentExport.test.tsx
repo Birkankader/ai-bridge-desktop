@@ -127,7 +127,9 @@ describe('exporting from the pull request page', () => {
   it('ticks everything at first, lets the user choose, and sends only the chosen comments', async () => {
     answers({ status: 'saved', path: 'C:/out/odeme.pdf' });
     open();
-    fireEvent.click(await screen.findByRole('button', { name: 'Export comments' }));
+    // The export is in the header's ⋯ menu.
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Export comments' }));
     const dialog = await screen.findByRole('dialog', { name: 'Export comments as PDF' });
     expect(within(dialog).getByText('3 of 3 chosen')).toBeTruthy();
 
@@ -154,7 +156,9 @@ describe('exporting from the pull request page', () => {
   it('stays open when the save dialog is cancelled, and says why a save failed', async () => {
     answers({ status: 'cancelled' });
     open();
-    fireEvent.click(await screen.findByRole('button', { name: 'Export comments' }));
+    // The export is in the header's ⋯ menu.
+    fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Export comments' }));
     const dialog = await screen.findByRole('dialog', { name: 'Export comments as PDF' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Export as PDF (3)' }));
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.EXPORT_BITBUCKET_PULL_REQUEST_COMMENTS, expect.anything(), expect.anything()));

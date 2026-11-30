@@ -238,9 +238,19 @@ fn pull_request_base(repo: &Repo, id: u64) -> Result<String, String> {
 }
 
 pub async fn pull_request(server: &Server, repo: &Repo, id: u64) -> Result<Value, String> {
-    Ok(client::get(server, &pull_request_base(repo, id)?)
-        .await?
-        .body)
+    Ok(pull_request_seen_by(server, repo, id).await?.0)
+}
+
+/// [`pull_request`] and the name of the user the token belongs to, as Bitbucket names them in the
+/// answer's `X-AUSERNAME` header (none from a server that does not send it), so the page can say
+/// which reviewer is the user without asking again.
+pub async fn pull_request_seen_by(
+    server: &Server,
+    repo: &Repo,
+    id: u64,
+) -> Result<(Value, Option<String>), String> {
+    let answer = client::get(server, &pull_request_base(repo, id)?).await?;
+    Ok((answer.body, answer.user_name))
 }
 
 /// The pull request's diff as Bitbucket structures it (`diffs[].hunks[].segments[].lines[]`).

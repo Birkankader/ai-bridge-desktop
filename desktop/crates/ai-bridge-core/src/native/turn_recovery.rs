@@ -54,10 +54,24 @@ fn classify(error: &str) -> Option<ApiFailure> {
 }
 
 /// The next attempt after a failure.
-pub(super) struct Retry {
+pub(crate) struct Retry {
     kind: ApiFailureKind,
     attempt: u32,
     delay: Duration,
+}
+impl Retry {
+    /// `rate`, `server` or `network`.
+    pub(crate) fn kind(&self) -> &'static str {
+        self.kind.as_str()
+    }
+    /// The how-manieth failure of this kind in a row.
+    pub(crate) fn attempt(&self) -> u32 {
+        self.attempt
+    }
+    /// How long to wait before asking again.
+    pub(crate) fn delay(&self) -> Duration {
+        self.delay
+    }
 }
 pub(super) enum Next {
     /// Waiting cannot help; the error ends the turn as it always did.
@@ -65,43 +79,24 @@ pub(super) enum Next {
     Retry(Retry),
 }
 
-/// One turn's recovery state. Dropping it, however the turn ended, takes the status off the window.
-pub(super) struct TurnRecovery<'a> {
-    runtime: &'a NativeRuntime,
-    session: &'a str,
+/// When a failed provider request is asked again, for every request that has to go on through
+/// failures time can fix: a chat's turn ([`TurnRecovery`]) and a pull request's review of its diff.
+/// An outage (a 429, a gateway that is down) is waited out with no limit on the tries, a broken reply
+/// goes again [`MAX_DEVIATIONS`] times in a row, and a refusal is not asked again. The tries count
+/// failures in a row, by kind, for the delay; [`Patience::completed`] starts them over.
+#[derive(Default)]
+pub(crate) struct Patience {
     attempts: HashMap<ApiFailureKind, u32>,
     deviations: u32,
-    cuts: u32,
-    output: u32,
-    filtered: u32,
-    shown: bool,
 }
-impl<'a> TurnRecovery<'a> {
-    pub(super) fn new(runtime: &'a NativeRuntime, session: &'a str) -> Self {
-        Self {
-            runtime,
-            session,
-            attempts: HashMap::new(),
-            deviations: 0,
-            cuts: 0,
-            output: 0,
-            filtered: 0,
-            shown: false,
-        }
-    }
-    pub(super) fn next(&mut self, error: &str) -> Next {
-        let Some(failure) = classify(error) else {
-            return Next::Refused;
-        };
-        self.cuts = if provider::stream_broke(error) {
-            self.cuts.saturating_add(1)
-        } else {
-            0
-        };
+impl Patience {
+    /// The wait before asking again after `error`, or `None` when asking again cannot help.
+    pub(crate) fn next(&mut self, error: &str) -> Option<Retry> {
+        let failure = classify(error)?;
         if provider::deviation(error) {
             self.deviations = self.deviations.saturating_add(1);
             if self.deviations > MAX_DEVIATIONS {
-                return Next::Refused;
+                return None;
             }
         }
         let attempt = self.attempts.entry(failure.kind).or_insert(0);
@@ -112,16 +107,58 @@ impl<'a> TurnRecovery<'a> {
         } else {
             Duration::from_millis(transient_retry_delay(&failure, attempt).max(0) as u64)
         };
-        Next::Retry(Retry {
+        Some(Retry {
             kind: failure.kind,
             attempt,
             delay,
         })
     }
-    /// A complete response arrived: the provider is back, so the temporary failures start over.
-    pub(super) fn completed(&mut self) {
+    /// A complete response arrived: the provider is back, so the failures in a row start over.
+    pub(crate) fn completed(&mut self) {
         self.attempts.clear();
         self.deviations = 0;
+    }
+}
+
+/// One turn's recovery state. Dropping it, however the turn ended, takes the status off the window.
+pub(super) struct TurnRecovery<'a> {
+    runtime: &'a NativeRuntime,
+    session: &'a str,
+    patience: Patience,
+    cuts: u32,
+    output: u32,
+    filtered: u32,
+    shown: bool,
+}
+impl<'a> TurnRecovery<'a> {
+    pub(super) fn new(runtime: &'a NativeRuntime, session: &'a str) -> Self {
+        Self {
+            runtime,
+            session,
+            patience: Patience::default(),
+            cuts: 0,
+            output: 0,
+            filtered: 0,
+            shown: false,
+        }
+    }
+    pub(super) fn next(&mut self, error: &str) -> Next {
+        if classify(error).is_none() {
+            return Next::Refused;
+        }
+        self.cuts = if provider::stream_broke(error) {
+            self.cuts.saturating_add(1)
+        } else {
+            0
+        };
+        match self.patience.next(error) {
+            Some(retry) => Next::Retry(retry),
+            None => Next::Refused,
+        }
+    }
+    /// A complete response arrived: the provider is back, so the temporary failures start over.
+    pub(super) fn completed(&mut self) {
+        self.patience.completed();
         self.cuts = 0;
         self.clear_status();
     }

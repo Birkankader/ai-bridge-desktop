@@ -1,5 +1,5 @@
-import { useId, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowTopRightOnSquareIcon, CheckIcon, ChevronDownIcon, ClockIcon, ExclamationTriangleIcon, QuestionMarkCircleIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/react/16/solid';
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { ArrowTopRightOnSquareIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ClockIcon, ExclamationTriangleIcon, QuestionMarkCircleIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/react/16/solid';
 import { getAdapter } from '@/adapters';
 import { useTranslation } from '@/i18n';
 import type { BitbucketBuildStatus, BitbucketMergeCheck, BitbucketParticipant, BitbucketPullRequest, BitbucketReviewView } from '@/shared';
@@ -282,8 +282,12 @@ function AgentDetail({ pullRequest, view, language, showSummary, onOpenReview, o
  * Every gate opens: its detail (Bitbucket's own words for a check, each build, each reviewer's verdict, what
  * the review found) appears under the crossing, one at a time. The first gate that blocks or
  * cautions is open when the panel arrives.
+ *
+ * `compact` (the Review drafts tab, whose work is the findings): one line with the headline and
+ * each gate as a small mark, and an arrow that opens the whole panel. The agent's gate does not
+ * open by itself there, because the review is on the tab below it.
  */
-export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsError, review, language, usual, showSummary = true, onOpenReview, onFixBuilds, onFixReview }: {
+export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsError, review, language, usual, showSummary = true, compact = false, onOpenReview, onFixBuilds, onFixReview }: {
   pullRequest: BitbucketPullRequest;
   merge?: BitbucketMergeCheck | null;
   mergeError?: string | null;
@@ -296,6 +300,8 @@ export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsE
   usual?: UsualDurations;
   /** False while the review's summary is already on the screen (the Review drafts tab). */
   showSummary?: boolean;
+  /** One line until the user opens it (the Review drafts tab). */
+  compact?: boolean;
   /** Takes the user to the Review drafts tab. */
   onOpenReview?: () => void;
   /** Opens a new chat that fixes the failed builds. */
@@ -308,7 +314,18 @@ export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsE
   const reviewer = useReviewerName(review);
   const reviewedWords = useReviewedWords();
   const detailId = useId();
-  const [opened, setOpened] = useState<GateId | null>(() => gateToOpen(readiness));
+  const [opened, setOpened] = useState<GateId | null>(() => {
+    const gate = gateToOpen(readiness);
+    return compact && gate === 'agent' ? null : gate;
+  });
+  const [expanded, setExpanded] = useState(false);
+  // Coming to the Review drafts tab: the panel is one line again, and the review's own detail
+  // gives way to the review on the tab.
+  useEffect(() => {
+    if (!compact) return;
+    setExpanded(false);
+    setOpened(gate => (gate === 'agent' ? null : gate));
+  }, [compact]);
   const score = scoreOf(review);
   const working = review?.state === 'reviewing';
   const waiting = review?.state === 'queued';
@@ -339,6 +356,46 @@ export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsE
   if (openGate?.id === 'reviewers') detail = <ReviewersDetail reviewers={pullRequest.reviewers ?? []} />;
   if (openGate?.id === 'agent') detail = <AgentDetail pullRequest={pullRequest} view={review} language={language} showSummary={showSummary} onOpenReview={onOpenReview} onFix={onFixReview} />;
 
+  if (compact && !expanded) {
+    return (
+      <section
+        aria-label={t('ready.label')}
+        data-tone={readiness.tone}
+        data-merge-readiness={readiness.tone}
+        data-compact=""
+        className="board-ready board-ready--compact shrink-0"
+      >
+        <div className="relative flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
+          <div className="min-w-[180px] flex-1">
+            <h3 className="board-ready__headline text-text-primary" data-readiness-headline>{t(`ready.headline.${readiness.headline}`)}</h3>
+            <p className="truncate text-caption text-text-secondary" title={reason}>{reason}</p>
+          </div>
+          <ol className="board-ready__marks" aria-label={t('ready.gates')}>
+            {readiness.gates.map(gate => {
+              const Pier = PIER[gate.tone];
+              return (
+                <li key={gate.id} data-tone={gate.tone} data-gate={gate.id} title={`${t(`ready.gate.${gate.id}.name`)}: ${textOf(gate)}`}>
+                  <Pier aria-hidden="true" />
+                  <span className="truncate">{textOf(gate)}</span>
+                </li>
+              );
+            })}
+          </ol>
+          <button
+            type="button"
+            className="board-ready__toggle"
+            aria-expanded={false}
+            aria-label={t('ready.expand')}
+            title={t('ready.expand')}
+            onClick={() => setExpanded(true)}
+          >
+            <ChevronDownIcon aria-hidden="true" />
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section
       aria-label={t('ready.label')}
@@ -361,6 +418,18 @@ export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsE
           <p className="mt-0.5 text-body text-text-secondary">{reason}</p>
         </div>
         <AgentPresence view={review} language={language} status={presence} />
+        {compact && (
+          <button
+            type="button"
+            className="board-ready__toggle"
+            aria-expanded
+            aria-label={t('ready.collapse')}
+            title={t('ready.collapse')}
+            onClick={() => setExpanded(false)}
+          >
+            <ChevronUpIcon aria-hidden="true" />
+          </button>
+        )}
       </div>
       {says && (
         <div className="board-progress-slot relative px-4 pt-3" data-review-words={review?.state}>

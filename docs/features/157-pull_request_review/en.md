@@ -25,17 +25,29 @@ Click a row.
   comment **on that line**; the comment is posted when you click Post.
 - **Activity**: the description and the comments so far, each with the file and line it is on,
   and a box for a comment on the pull request as a whole.
-- **Approve**, **Needs work**, **Clear my verdict**: your verdict as a reviewer. Each is sent only
-  by its own click.
-- **Open in Bitbucket** opens the pull request's page in your browser.
+- **Approve** and **Needs work**, at the top of the page, hold your verdict as a reviewer. The
+  one that is yours looks pressed. Press it again to take the verdict back. Each verdict is sent
+  only when you click it. The app learns who you are from the pull request's own answer. If the
+  server does not say, neither button looks pressed and the **⋯** menu offers **Clear my
+  verdict**.
+- The reviewers are one stack of avatars beside the branches with **x/y approved**. Point at the
+  stack to see each reviewer's verdict.
+- The **⋯** menu has **Export comments** (as a PDF), **Open in Bitbucket** and, when needed,
+  **Clear my verdict**.
 
 Comments and descriptions are shown as the plain text Bitbucket keeps, never as HTML.
 
 ## A review by the agent
 
-On the **Review drafts** tab:
+On the **Review drafts** tab the readiness panel shrinks to one line: its headline and a small
+mark for each gate. Its arrow opens the whole panel. The review comes first, shown only once: the
+score ring, the verdict, who reviewed, when, how long it took, and a short mark saying what was
+read (**Read the branch**, **3 reviewers** or **Diff only**). Point at the mark for the full
+story. A long summary shows two lines until you press **Show all**.
 
-1. **Review in**: pick where the review runs.
+1. **Review again** (or **Review with the agent**) starts a review. Its arrow, **Review in**,
+   picks where the review runs. A place other than the app's own copy is named under the
+   verdict.
    - **The app's own copy of the repository**, the first entry and the default: the agent reads
      the branch in a copy the app keeps for itself, as the automatic reviews do
      ([The agent reviews every pull request](../205-agent_reviews_every_pull_request/en.md)).
@@ -52,17 +64,35 @@ On the **Review drafts** tab:
      the last five per repository), and the app checks it again when the review starts.
    - **The diff alone (no checkout)**: the model reads the diff and what the pull request says,
      with no checkout. It says so above the drafts.
-2. **Review with the agent**. A review in a checkout can take several minutes.
-3. The result is a short summary and a list of **drafts**. Each has the place it is about
-   (`path:line`, a file, or the pull request), a severity (`bug`, `risk`, `nit`) and its text.
-   - Edit a draft's text freely.
-   - **Discard** drops one. **Discard all drafts** drops the review.
-   - Tick the drafts you want and click **Post chosen**. They are posted one at a time; a draft
-     Bitbucket refuses keeps its error and stays a draft.
-   - A posted draft is marked **Posted** and cannot be posted twice.
+2. A review in a checkout can take several minutes. If the provider is busy (HTTP 429), down, or
+   sends back a reply that cannot be used, the review does not fail. It waits and asks again by
+   itself, and the step line says so and when it will ask. See
+   [Pull request readiness](../165-pull_request_readiness_and_automatic_review/en.md).
+3. The result is a list of **findings**, the review's draft comments, **grouped by file**.
+   Comments on the pull request as a whole come first. After them comes the file with the worst
+   finding. Within a file, the worst finding comes first, then by line. Each finding shows its
+   kind (**Bug**, **Risk**, **Small thing**, or the reviewer's own word), its line and its text.
+   - The filters above the list (**All**, **Bug**, **Risk**, **Small thing**) show one kind at a
+     time, with how many of each there are.
+   - A bug shows its line and three lines on each side from the diff. For the other kinds,
+     **Show code** opens them. **Open in Changes**, or a click on the line, opens the Changes tab
+     at that line, marked.
+   - The text is for reading. **Edit**, or a double click, turns it into a box. **Ctrl+Enter**
+     keeps the new text and **Esc** cancels. An edited finding is marked **edited**.
+   - **Discard** takes a finding off the list, with **Undo** on its line while you stay on the
+     tab. When you leave the tab, it is gone from the saved review too. **Discard all drafts**,
+     in the review's **⋯** menu, drops the whole review.
+   - Keys on a finding: **j** and **k** (or the arrows) move, **x** chooses, **e** edits, **c**
+     shows or hides the code, **Delete** discards.
+   - The bar at the foot of the tab stays in view. It has a checkbox that chooses all of them,
+     how many are chosen, **Fix in a chat** and **Post to Bitbucket (n)**. Fix in a chat opens
+     with the chosen findings ticked, or every finding when none is chosen. Post sends the chosen
+     findings one at a time. A finding Bitbucket refuses keeps its error and stays a draft.
+   - A posted finding moves to **Posted to Bitbucket** at the end, closed at first, and cannot be
+     posted twice.
 
-Nothing is ticked for you. A review never approves, never asks for work and never comments by
-itself.
+Nothing is chosen for you, and nothing can be posted until you choose. A review never approves,
+never asks for work and never comments by itself.
 
 The review and its drafts are saved on this computer (`~/.ai-bridge/atlassian-reviews.json`), so
 they are still there after the app restarts. A draft you posted stays marked as posted, and a draft
@@ -85,7 +115,8 @@ Documented REST API only (`/rest/api/1.0`):
 - a comment: `POST .../pull-requests/{id}/comments` (with an `anchor` for a line)
 - a verdict: `PUT .../pull-requests/{id}/participants/{userSlug}` with `APPROVED`, `NEEDS_WORK` or
   `UNAPPROVED`. Your user is found from the `X-AUSERNAME` answer header; a server that does not
-  send it cannot take a verdict from the app, and the app says so.
+  send it cannot take a verdict from the app, and the app says so. The same header on the pull
+  request's own answer tells the page which verdict is yours, with no extra request.
 
 The review in a checkout uses your own `git fetch` and `git worktree`, and the app's helper
 program (`ai-bridge-agent-tools run`, the same built-in agent the `aib` command runs) in plan mode.

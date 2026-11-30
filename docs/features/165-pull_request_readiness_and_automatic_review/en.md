@@ -64,6 +64,17 @@ A review takes a while, mostly the model's reading, and the Board says where it 
   minutes ("The provider did not answer in time.") and the agent's after 20, throwing the work
   away. What still ends one is the connection itself: one that sends nothing at all, not even a
   keep-alive, for 15 minutes is dropped, and the review fails with that reason.
+- **It waits out a busy provider**: a review no longer fails with "Provider returned HTTP 429". A
+  review asks the provider the way a built-in chat does
+  ([A built-in chat runs until you stop it](../082-a_turn_runs_until_you_stop_it/en.md)). If the
+  provider is busy (429), down, or can't be reached, the review waits and asks again, with no
+  limit, for as long as the outage lasts. A reply that is broken or carries no review is asked
+  for again a few times. A refusal, such as a wrong key, ends the review at once. While it
+  waits, the step line says so in amber, gives the provider's own words in its tooltip, and
+  counts down to the next try: "The provider is getting too many requests (429). The review
+  waits and asks again by itself. Asks again in 0:08, try 3". The row says "waits 0:08". This
+  holds for the model's review, for the review of the diff alone, and for the one the app falls
+  back to when the agent can't review in a checkout.
 - **What to expect**: once three reviews are saved, the line says what a review like this usually
   takes. When one runs much longer, it only keeps the clock.
 - **In line**: a pull request that waits says its place ("2nd in line") and that it starts by
@@ -144,7 +155,12 @@ and long message as they came, and **Open in Bitbucket**; for **Conflicts** what
 same link; for **Reviewers** each reviewer with their verdict; for **Agent review** the score, the
 counts by severity, the summary, when and how long, and a button to the Review drafts tab. The
 first gate that blocks or cautions is already open when the page appears, so the reason is on
-screen without a click. The sources are never added up into one number:
+screen without a click.
+
+On the **Review drafts** tab the panel is one line: the headline, the reason, and each gate as a
+small mark with its tone and words. The arrow at its end opens the whole panel, and closes it
+again. The agent's gate doesn't open by itself there, because the review is right below it
+([Pull request review](../157-pull_request_review/en.md)). The sources are never added up into one number:
 Bitbucket's answer is Bitbucket's and the agent's is the agent's.
 
 *Ready to merge* means Bitbucket allows the merge and the agent found nothing to change. Reviewers
@@ -192,10 +208,13 @@ load again, so the state chip says *merged*. Merging from a paired device works 
   request stands, the branches as two pills, the author, how long ago it changed, the comment count
   and the reviewers as initials whose ring is green for an approval and amber for "needs work". A
   bar of the row's tone (green, amber, red) runs down its start edge.
-- **The pull request page** has a larger title, the readiness panel, tabs as a raised key, verdict
-  buttons with icons, a diff where each file is a card with how many lines it adds and removes and
-  a name that stays in view while its lines scroll, a gutter of line numbers, a bar and a sign at the
-  start of an added or removed line, and review drafts with a bar of their severity.
+- **The pull request page** has a larger title, the reviewers as one stack of avatars, your
+  verdict as two joined buttons at the top (the pressed one is yours), the readiness panel, tabs
+  as a raised key, and a diff where each file is a card. A file card shows how many lines it adds
+  and removes and keeps its name in view while its lines scroll. Lines have a gutter of line
+  numbers, and an added or removed line has a bar and a sign at its start. The review's findings
+  are grouped by file, with a bar of their kind, and a bar at the foot holds the choice and both
+  ways out.
 - **The issues board** is one well with a lane per column: lane headers that stay in view with a
   ring that says the status category (empty, half, full), an empty lane drawn as a slot, the same
   slot lit where a dragged card would land, and skeletons in the shape of cards while the issues

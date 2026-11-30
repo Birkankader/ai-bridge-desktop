@@ -62,6 +62,7 @@ pub mod tools;
 pub mod transcription;
 pub(crate) mod transfer;
 mod turn_recovery;
+pub(crate) use turn_recovery::Patience;
 mod turn_trace;
 pub(crate) mod usage_report;
 mod user_files;

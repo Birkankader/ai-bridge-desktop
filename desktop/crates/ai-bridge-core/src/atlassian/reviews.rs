@@ -113,6 +113,20 @@ struct Reviewing {
     told: Option<Instant>,
     /// How many of the agent's reviewers are done, of how many, from the moment they started.
     reviewers: Option<(u64, u64)>,
+    /// While the model's request failed in a way time can fix and the review waits to ask again.
+    /// Boxed: a review that waits is rare, and the live map holds one of these per review.
+    waiting: Option<Box<Waiting>>,
+}
+
+/// A review that waits out a provider failure, as a chat's turn does: the provider's words, when it
+/// asks again, the how-manieth failure of its kind in a row, and the kind (`rate`, `server`,
+/// `network`).
+#[derive(Clone, Debug)]
+struct Waiting {
+    error: String,
+    retry_at: String,
+    attempt: u32,
+    kind: &'static str,
 }
 
 /// What is happening to one pull request's review right now.
@@ -317,6 +331,14 @@ impl Reviews {
                 if let Some(heard) = &reviewing.heard {
                     view["heardAt"] = json!(heard);
                 }
+                if let Some(waiting) = &reviewing.waiting {
+                    view["waiting"] = json!({
+                        "error": waiting.error,
+                        "retryAt": waiting.retry_at,
+                        "attempt": waiting.attempt,
+                        "kind": waiting.kind,
+                    });
+                }
             }
             Some(Live::Failed { error, .. }) => {
                 view["state"] = json!("failed");
@@ -341,8 +363,9 @@ impl Reviews {
     /// says who reviews since when (`source`, `agent`, `since`), what it waits for since when
     /// (`stage`, `stageSince`), how many of the agent's reviewers are done once they started
     /// (`reviewers`: `total`, `done`), how large the diff is once it was read (`diffStats`), how
-    /// much of the model's reply came so far (`received`) and when the provider last sent anything
-    /// (`heardAt`).
+    /// much of the model's reply came so far (`received`), when the provider last sent anything
+    /// (`heardAt`) and, while the model's request failed in a way time can fix, what the review
+    /// waits out (`waiting`: `error`, `retryAt`, `attempt`, `kind`).
     pub fn view(&self, key: &str) -> Value {
         let stored = self.stored(key);
         Self::view_of(key, stored, &lock(&self.live))
@@ -483,6 +506,46 @@ impl Reviews {
         reviewing.received = None;
         reviewing.heard = None;
         reviewing.told = None;
+        reviewing.waiting = None;
+        true
+    }
+
+    /// The model's request failed in a way time can fix: the review waits until `retry_at` and
+    /// asks again. False when it is not running.
+    pub fn waiting(
+        &self,
+        key: &str,
+        error: &str,
+        retry_at: &str,
+        attempt: u32,
+        kind: &'static str,
+    ) -> bool {
+        let mut live = lock(&self.live);
+        let Some(Live::Reviewing(reviewing)) = live.get_mut(key) else {
+            return false;
+        };
+        reviewing.waiting = Some(Box::new(Waiting {
+            error: error.to_owned(),
+            retry_at: retry_at.to_owned(),
+            attempt,
+            kind,
+        }));
+        true
+    }
+
+    /// The wait is over and the model is asked again: what came of the earlier request does not
+    /// count. False when the review was not waiting.
+    pub fn asking_again(&self, key: &str) -> bool {
+        let mut live = lock(&self.live);
+        let Some(Live::Reviewing(reviewing)) = live.get_mut(key) else {
+            return false;
+        };
+        if reviewing.waiting.take().is_none() {
+            return false;
+        }
+        reviewing.received = None;
+        reviewing.heard = None;
+        reviewing.told = None;
         true
     }
 
@@ -500,6 +563,7 @@ impl Reviews {
         reviewing.heard = None;
         reviewing.told = None;
         reviewing.reviewers = None;
+        reviewing.waiting = None;
         true
     }
 
@@ -664,6 +728,7 @@ fn reviewing(source: &'static str, agent: Option<&str>, now: &str, automatic: bo
         heard: None,
         told: None,
         reviewers: None,
+        waiting: None,
     })
 }
 

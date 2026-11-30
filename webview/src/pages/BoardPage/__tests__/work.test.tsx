@@ -235,15 +235,26 @@ describe('reviewing a pull request', () => {
     fireEvent.click(await screen.findByRole('tab', { name: /Review drafts/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Review with the agent' }));
     expect(await screen.findByText('One real problem.')).toBeTruthy();
-    const post = screen.getByRole('button', { name: 'Post chosen (0)' });
-    expect(post).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Post to Bitbucket' })).toBeDisabled();
     // Nothing was posted by the review itself.
     expect(send.mock.calls.some(call => call[0] === MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT)).toBe(false);
+    // The bug is drawn first, under its file, with its line from the diff open; the small thing waits on the pull request as a whole.
+    const bug = screen.getByText('new() can fail').closest<HTMLElement>('[data-finding]')!;
+    expect(bug.closest('[data-file]')?.getAttribute('data-file')).toBe('src/a.rs');
+    const code = within(bug).getByRole('group', { name: 'a.rs, line 2' });
+    expect(code.querySelector('[data-hit]')?.textContent).toContain('new();');
+    expect(screen.getByText('rename this').closest('[data-file]')?.getAttribute('data-file')).toBe('');
+    expect(screen.getByText('2 findings in 1 file')).toBeTruthy();
 
-    const drafts = screen.getAllByLabelText('Draft comment');
-    fireEvent.change(drafts[0], { target: { value: 'new() can fail: handle the error' } });
-    fireEvent.click(screen.getAllByLabelText('Post this draft')[0]);
-    fireEvent.click(screen.getByRole('button', { name: 'Post chosen (1)' }));
+    // A draft is text to read until Edit turns it into an editor.
+    expect(screen.queryByLabelText('Draft comment')).toBeNull();
+    fireEvent.click(within(bug).getByRole('button', { name: 'Edit' }));
+    fireEvent.change(within(bug).getByLabelText('Draft comment'), { target: { value: 'new() can fail: handle the error' } });
+    fireEvent.click(within(bug).getByRole('button', { name: 'Done' }));
+    expect(within(bug).getByText('new() can fail: handle the error')).toBeTruthy();
+    expect(within(bug).getByText('edited')).toBeTruthy();
+    fireEvent.click(within(bug).getByRole('checkbox', { name: 'Choose this draft' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Post to Bitbucket (1)' }));
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT, {
       projectKey: 'PRJ', slug: 'app', id: 7, text: 'new() can fail: handle the error',
       anchor: { path: 'src/a.rs', line: 2, lineType: 'ADDED', fileType: 'TO' },
@@ -251,7 +262,10 @@ describe('reviewing a pull request', () => {
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith('Comments posted: 1'));
     const posted = send.mock.calls.filter(call => call[0] === MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT);
     expect(posted).toHaveLength(1);
-    expect(screen.getByText('Posted')).toBeTruthy();
+    // The posted one leaves the list for the closed group at the end.
+    const group = screen.getByRole('region', { name: 'Posted to Bitbucket' });
+    expect(group.querySelector('[data-kind="posted"]')?.textContent).toBe('1');
+    expect(screen.getByRole('tab', { name: 'Review drafts (1)' })).toBeTruthy();
   }, 10_000);
 
   it('says why a review fell back to the diff, and reads the diff alone only when asked', async () => {
@@ -273,13 +287,20 @@ describe('reviewing a pull request', () => {
     fireEvent.click(await screen.findByRole('tab', { name: /Review drafts/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Review with the agent' }));
     expect(await screen.findByText('Fell back.')).toBeTruthy();
-    expect(screen.getAllByText('Reviewed from the diff alone, because the agent could not review in a checkout: The helper program is missing.').length).toBeGreaterThan(0);
+    const mark = () => document.querySelector<HTMLElement>('.board-findings-source')!;
+    expect(mark().getAttribute('data-fallback')).toBe('');
+    expect(mark().getAttribute('title')).toBe('Reviewed from the diff alone, because the agent could not review in a checkout: The helper program is missing.');
+    expect(document.querySelector('[data-review-place]')).toBeNull();
 
-    fireEvent.click(screen.getByRole('combobox', { name: /Review in/ }));
-    fireEvent.click(await screen.findByRole('option', { name: 'The diff alone (no checkout)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Review in' }));
+    const menu = await screen.findByRole('menu', { name: 'Review in' });
+    expect(within(menu).getByRole('menuitemcheckbox', { name: /^The app's own copy/ }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(within(menu).getByRole('menuitemcheckbox', { name: /^The diff alone \(no checkout\)/ }));
+    expect(document.querySelector('[data-review-place]')?.textContent).toBe('Reviews in: The diff alone (no checkout)');
     fireEvent.click(screen.getByRole('button', { name: 'Review again' }));
     expect(await screen.findByText('Read from the diff.')).toBeTruthy();
-    expect(screen.getAllByText('Reviewed from the diff alone, without the rest of the code.').length).toBeGreaterThan(0);
+    expect(mark().getAttribute('title')).toBe('Reviewed from the diff alone, without the rest of the code.');
+    expect(mark().textContent).toMatch(/^Diff only/);
     expect(asked).toBe(2);
   }, 10_000);
 
@@ -303,17 +324,18 @@ describe('reviewing a pull request', () => {
     const view = renderWith(<PullRequestsTab connected url="https://bitbucket.example.com" />);
     fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
     fireEvent.click(await screen.findByRole('tab', { name: /Review drafts/ }));
-    const picker = await screen.findByRole('combobox', { name: /Review in/ });
+    const picker = await screen.findByRole('button', { name: 'Review in' });
 
     fireEvent.click(picker);
-    fireEvent.click(await screen.findByRole('option', { name: 'Choose a folder...' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Choose a folder...' }));
     expect(await screen.findByText('E:/other/web is not a clone of PRJ/app. Choose a folder whose Git remote is that repository.')).toBeTruthy();
-    expect(picker.textContent).toContain("The app's own copy of the repository");
+    // The app's own copy is still the place: the head names none other.
+    expect(document.querySelector('[data-review-place]')).toBeNull();
 
     chosen = 'E:/elsewhere/app';
     fireEvent.click(picker);
-    fireEvent.click(await screen.findByRole('option', { name: 'Choose a folder...' }));
-    await waitFor(() => expect(picker.textContent).toContain('E:/elsewhere/app'));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Choose a folder...' }));
+    await waitFor(() => expect(document.querySelector('[data-review-place]')?.textContent).toBe('Reviews in: E:/elsewhere/app'));
     expect(screen.queryByText(/is not a clone of/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Review with the agent' }));
     expect(await screen.findByText('Read in the checkout.')).toBeTruthy();
@@ -324,9 +346,9 @@ describe('reviewing a pull request', () => {
     renderWith(<PullRequestsTab connected url="https://bitbucket.example.com" />);
     fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
     fireEvent.click(await screen.findByRole('tab', { name: /Review drafts/ }));
-    fireEvent.click(await screen.findByRole('combobox', { name: /Review in/ }));
-    expect(await screen.findByRole('option', { name: 'E:/elsewhere/app' })).toBeTruthy();
-    expect(screen.queryByRole('option', { name: 'E:/other/web' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Review in' }));
+    expect(await screen.findByRole('menuitemcheckbox', { name: /^E:\/elsewhere\/app/ })).toBeTruthy();
+    expect(screen.queryByRole('menuitemcheckbox', { name: /^E:\/other\/web/ })).toBeNull();
   }, 10_000);
 
   it('sends a verdict only on its button', async () => {
@@ -337,6 +359,115 @@ describe('reviewing a pull request', () => {
     expect(send.mock.calls.some(call => call[0] === MessageType.SET_BITBUCKET_PULL_REQUEST_STATUS)).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Needs work' }));
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.SET_BITBUCKET_PULL_REQUEST_STATUS, { projectKey: 'PRJ', slug: 'app', id: 7, status: 'NEEDS_WORK' }));
+  }, 10_000);
+
+  it('shows which verdict is mine, moves it, and takes it back when it is pressed again', async () => {
+    let status: 'APPROVED' | 'NEEDS_WORK' | 'UNAPPROVED' = 'APPROVED';
+    send.mockImplementation(async (type: string, payload?: Record<string, unknown>) => {
+      switch (type) {
+        case MessageType.GET_BITBUCKET_PULL_REQUESTS:
+          return { pullRequests: { values: payload?.role === 'REVIEWER' ? [pullRequest] : [] } };
+        case MessageType.GET_BITBUCKET_PULL_REQUEST:
+          // Bitbucket names the token's user in another case than the reviewer list does.
+          return { pullRequest: { ...pullRequest, reviewers: [
+            { user: { name: 'me', displayName: 'Me' }, status },
+            { user: { name: 'asmith', displayName: 'Ann Smith' }, status: 'APPROVED' },
+          ] }, diff, activities: { values: [] }, me: 'ME' };
+        case MessageType.SET_BITBUCKET_PULL_REQUEST_STATUS:
+          status = payload?.status as typeof status;
+          return { status: 'ok', participant: {} };
+        default: return {};
+      }
+    });
+    renderWith(<PullRequestsTab connected url="https://bitbucket.example.com" />);
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    const verdicts = await screen.findByRole('group', { name: 'Your verdict' });
+    const approve = within(verdicts).getByRole('button', { name: 'Approve' });
+    const needsWork = within(verdicts).getByRole('button', { name: 'Needs work' });
+    await waitFor(() => expect(approve.getAttribute('aria-pressed')).toBe('true'));
+    expect(needsWork.getAttribute('aria-pressed')).toBe('false');
+    expect(approve.getAttribute('title')).toBe('Your verdict. Press it again to take it back.');
+    // The reviewers are one stack: how many approved, and each one's verdict in its tooltip.
+    const stack = document.querySelector<HTMLElement>('[data-reviewers]')!;
+    expect(stack.textContent).toContain('2/2 approved');
+    expect(stack.getAttribute('title')).toBe('Me: approved\nAnn Smith: approved');
+    // Knowing the user, the menu needs no way of its own to take a verdict back.
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    expect(screen.queryByRole('menuitem', { name: 'Clear my verdict' })).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+
+    fireEvent.click(needsWork);
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.SET_BITBUCKET_PULL_REQUEST_STATUS, { projectKey: 'PRJ', slug: 'app', id: 7, status: 'NEEDS_WORK' }));
+    await waitFor(() => expect(needsWork.getAttribute('aria-pressed')).toBe('true'));
+    expect(approve.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(needsWork);
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.SET_BITBUCKET_PULL_REQUEST_STATUS, { projectKey: 'PRJ', slug: 'app', id: 7, status: 'UNAPPROVED' }));
+    await waitFor(() => expect(needsWork.getAttribute('aria-pressed')).toBe('false'));
+  }, 10_000);
+
+  it('offers taking a verdict back in the menu when it does not know who the user is', async () => {
+    answers(type => (type === MessageType.SET_BITBUCKET_PULL_REQUEST_STATUS ? { status: 'ok', participant: {} } : undefined));
+    renderWith(<PullRequestsTab connected url="https://bitbucket.example.com" />);
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    const verdicts = await screen.findByRole('group', { name: 'Your verdict' });
+    expect(within(verdicts).getByRole('button', { name: 'Approve' }).hasAttribute('aria-pressed')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Clear my verdict' }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.SET_BITBUCKET_PULL_REQUEST_STATUS, { projectKey: 'PRJ', slug: 'app', id: 7, status: 'UNAPPROVED' }));
+  }, 10_000);
+
+  it('moves through the findings with the keys, filters them by kind and opens a line in Changes', async () => {
+    answers((type) => {
+      if (type === MessageType.REVIEW_BITBUCKET_PULL_REQUEST) {
+        return { status: 'ok', source: 'model', summary: 'Two things.', drafts: [
+          { text: 'new() can fail', severity: 'bug', anchor: { path: 'src/a.rs', line: 2, lineType: 'ADDED', fileType: 'TO' } },
+          { text: 'rename this', severity: 'nit' },
+        ] };
+      }
+      return undefined;
+    });
+    renderWith(<PullRequestsTab connected url="https://bitbucket.example.com" />);
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Review drafts/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Review with the agent' }));
+    expect(await screen.findByText('Two things.')).toBeTruthy();
+    const rowOf = (text: string) => screen.getByText(text).closest<HTMLElement>('[data-finding]')!;
+
+    // The general one is first; j goes to the next, x chooses it, k comes back.
+    const general = rowOf('rename this');
+    general.focus();
+    fireEvent.keyDown(general, { key: 'j' });
+    expect(document.activeElement).toBe(rowOf('new() can fail'));
+    fireEvent.keyDown(rowOf('new() can fail'), { key: 'x' });
+    expect(rowOf('new() can fail').hasAttribute('data-selected')).toBe(true);
+    expect(screen.getByText('1 of 2 chosen')).toBeTruthy();
+    // c folds its code away, e opens the editor and Escape leaves it without closing the pull request.
+    fireEvent.keyDown(rowOf('new() can fail'), { key: 'c' });
+    expect(within(rowOf('new() can fail')).queryByRole('group', { name: 'a.rs, line 2' })).toBeNull();
+    fireEvent.keyDown(rowOf('new() can fail'), { key: 'e' });
+    const editor = within(rowOf('new() can fail')).getByLabelText('Draft comment');
+    fireEvent.keyDown(editor, { key: 'Escape' });
+    expect(within(rowOf('new() can fail')).queryByLabelText('Draft comment')).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Pull request #7' })).toBeTruthy();
+    fireEvent.keyDown(rowOf('new() can fail'), { key: 'k' });
+    expect(document.activeElement).toBe(rowOf('rename this'));
+    // Delete discards, with the way back on its line.
+    fireEvent.keyDown(rowOf('rename this'), { key: 'Delete' });
+    expect(screen.getByText('Draft discarded.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+
+    // A kind's filter shows only its findings, and pressed again shows all of them.
+    const filters = screen.getByRole('toolbar', { name: 'Filter the findings by kind' });
+    fireEvent.click(within(filters).getByRole('button', { name: /^Bug/ }));
+    expect(screen.queryByText('rename this')).toBeNull();
+    expect(screen.getByText('new() can fail')).toBeTruthy();
+    fireEvent.click(within(filters).getByRole('button', { name: /^Bug/ }));
+    expect(screen.getByText('rename this')).toBeTruthy();
+
+    // Its line opens in Changes, marked.
+    fireEvent.click(within(rowOf('new() can fail')).getByRole('button', { name: 'line 2' }));
+    expect(screen.getByRole('tab', { name: /^Changes/ }).getAttribute('aria-selected')).toBe('true');
+    await waitFor(() => expect(document.querySelector('[data-diff-focus]')?.textContent).toContain('new();'));
   }, 10_000);
 
   it('merges only after the confirmation, at the version the page shows', async () => {

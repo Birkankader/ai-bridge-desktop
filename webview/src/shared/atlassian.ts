@@ -381,6 +381,8 @@ export interface BitbucketPullRequest {
   toRef: BitbucketRef;
   author?: BitbucketParticipant;
   reviewers?: BitbucketParticipant[];
+  /** The people who took part without being asked to review; a verdict makes one of them. */
+  participants?: BitbucketParticipant[];
   properties?: { commentCount?: number; openTaskCount?: number; [field: string]: unknown };
   links?: { self?: Array<{ href: string }> };
   [field: string]: unknown;
@@ -511,6 +513,11 @@ export interface BitbucketPullRequestAnswer {
   buildsError?: string | null;
   /** The app's review of this pull request, saved or under way. */
   review?: BitbucketReviewView;
+  /**
+   * The name of the user the token belongs to, as Bitbucket sent it; null when it did not, and
+   * absent from an older core. The user's own verdict is the one of the reviewer by this name.
+   */
+  me?: string | null;
 }
 
 /** One draft of a review: a comment that is posted only when the user chooses it. */
@@ -595,6 +602,15 @@ export interface BitbucketReviewAnswer extends BitbucketReviewRecord {
 }
 
 /** Where one pull request's review stands, as BITBUCKET_REVIEW_CHANGED carries it. */
+/** A review that waits out a provider failure before it asks the model again. */
+export interface BitbucketReviewWaiting {
+  error: string;
+  retryAt: string;
+  attempt: number;
+  /** `rate`, `server` or `network`; a kind a newer core names is said plainly. */
+  kind: string;
+}
+
 export interface BitbucketReviewView {
   /** `<projectKey>/<slug>/<id>`. */
   key: string;
@@ -626,6 +642,13 @@ export interface BitbucketReviewView {
    * anything, a frame without text included. Absent until the first frame came.
    */
   heardAt?: string;
+  /**
+   * While reviewing, at the step `model` of a diff review: the provider failed in a way time can
+   * fix (a 429, a gateway that is down, a broken connection) and the review waits to ask again.
+   * `error` is the provider's words, `retryAt` the ISO time of the next request, `attempt` how many
+   * times in a row it failed so, `kind` `rate`, `server` or `network`. Gone once it asks again.
+   */
+  waiting?: BitbucketReviewWaiting;
   /** While queued: the ISO time it joined the line. */
   queuedAt?: string;
   /** While queued: its place in the line; 1 is the next to start. */

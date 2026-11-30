@@ -605,13 +605,14 @@ pub(super) fn named_pull_request(request: &Envelope) -> Result<(Repo, u64), Stri
 /// `GET_BITBUCKET_PULL_REQUEST`: one pull request, its diff and the first page of its activities,
 /// Bitbucket's own answer on whether it can be merged (`merge`, null with `mergeError` when the
 /// server did not say), the builds reported for its latest commit (`builds`, Bitbucket's page as it
-/// came, null with `buildsError` when the server did not say) and the app's review of it (`review`,
-/// as `Reviews::view` shows one).
+/// came, null with `buildsError` when the server did not say), the app's review of it (`review`,
+/// as `Reviews::view` shows one) and `me`: the name of the user the token belongs to, as Bitbucket
+/// sent it, null when it did not, so the page knows the user's own verdict among the reviewers.
 pub(super) async fn get_pull_request(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = async {
         let (repo, id) = named_pull_request(&request)?;
         let server = ctx.services.atlassian.server(Product::Bitbucket)?;
-        let pull_request = bitbucket::pull_request(&server, &repo, id).await?;
+        let (pull_request, me) = bitbucket::pull_request_seen_by(&server, &repo, id).await?;
         let diff = bitbucket::diff(&server, &repo, id).await?;
         let activities = bitbucket::activities(&server, &repo, id, 0).await?;
         // The pull request is shown whatever the merge check and the builds say, or fail to say.
@@ -638,6 +639,7 @@ pub(super) async fn get_pull_request(ctx: Ctx, request: Envelope) -> HandlerResu
             "builds": builds,
             "buildsError": builds_error,
             "review": review,
+            "me": me,
         }))
     }
     .await;

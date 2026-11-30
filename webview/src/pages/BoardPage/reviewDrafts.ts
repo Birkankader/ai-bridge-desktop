@@ -17,6 +17,13 @@ export interface Draft extends Omit<BitbucketReviewDraft, 'id' | 'posted'> {
   selected: boolean;
   posted: boolean;
   error?: string;
+  /** The user changed its text in this window. */
+  edited?: boolean;
+  /**
+   * The user discarded it and can still take it back: its row says so in place. It leaves the
+   * window, and the saved review, when the tab closes ([`takeDiscarded`]).
+   */
+  discarded?: boolean;
 }
 
 export interface Review {
@@ -99,6 +106,40 @@ export function updateDraft(ref: PullRequestRef, id: number, patch: Partial<Draf
   if (!review) return;
   reviews.set(keyOf(ref), { ...review, drafts: review.drafts.map(draft => (draft.id === id ? { ...draft, ...patch } : draft)) });
   changed();
+}
+
+/** Ticks or unticks several drafts at once; a posted or discarded one is never ticked. */
+export function chooseDrafts(ref: PullRequestRef, ids: readonly number[], selected: boolean): void {
+  const review = reviews.get(keyOf(ref));
+  if (!review) return;
+  const chosen = new Set(ids);
+  reviews.set(keyOf(ref), {
+    ...review,
+    drafts: review.drafts.map(draft => (chosen.has(draft.id) ? { ...draft, selected: selected && !draft.posted && !draft.discarded } : draft)),
+  });
+  changed();
+}
+
+/** Discarded, for now: the row offers to take it back until the tab closes. */
+export function discardDraft(ref: PullRequestRef, id: number): void {
+  updateDraft(ref, id, { discarded: true, selected: false });
+}
+
+export function restoreDraft(ref: PullRequestRef, id: number): void {
+  updateDraft(ref, id, { discarded: false });
+}
+
+/**
+ * The discarded drafts leave the window for good: their numbers in the saved review, for the core
+ * to remove there too.
+ */
+export function takeDiscarded(ref: PullRequestRef): number[] {
+  const review = reviews.get(keyOf(ref));
+  if (!review?.drafts.some(draft => draft.discarded)) return [];
+  const gone = review.drafts.filter(draft => draft.discarded);
+  reviews.set(keyOf(ref), { ...review, drafts: review.drafts.filter(draft => !draft.discarded) });
+  changed();
+  return gone.flatMap(draft => (draft.draftId === undefined ? [] : [draft.draftId]));
 }
 
 export function removeDraft(ref: PullRequestRef, id: number): void {

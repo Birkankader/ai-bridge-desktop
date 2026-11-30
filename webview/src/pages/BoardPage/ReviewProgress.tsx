@@ -92,6 +92,26 @@ export function silenceOf(view: BitbucketReviewView, now: number): { ms: number;
   return asked === null ? null : { ms: asked, heard: false };
 }
 
+/** The kinds of provider failure a review waits out that the page has words for. */
+const WAIT_KINDS = new Set(['rate', 'server', 'network']);
+
+/**
+ * A running review that waits out a provider failure: why, in words, the provider's own words, and
+ * how long until it asks again (zero once that time came and the request is out). Null when it
+ * does not wait.
+ */
+export function waitOf(view: BitbucketReviewView, now: number): { kind: string; error: string; attempt: number; leftMs: number } | null {
+  const waiting = view.state === 'reviewing' ? view.waiting : undefined;
+  if (!waiting) return null;
+  const at = Date.parse(waiting.retryAt);
+  return {
+    kind: WAIT_KINDS.has(waiting.kind) ? waiting.kind : 'other',
+    error: waiting.error,
+    attempt: waiting.attempt,
+    leftMs: Number.isNaN(at) ? 0 : Math.max(0, at - now),
+  };
+}
+
 function elapsed(iso: string | undefined, now: number): number | null {
   if (!iso) return null;
   const then = Date.parse(iso);
@@ -182,8 +202,12 @@ export function ReviewProgress({ view, variant, language, usual, stale }: Props)
     const words = stageWords(view, true);
     // Whether the model is still sending is said in words and a clock, not by motion alone: with
     // reduced motion the step line stands still, and a running clock of the step proves nothing.
-    const silence = silenceOf(view, now);
+    // While it waits out a provider failure, nothing is expected from the model: the wait is said
+    // instead of a silence.
+    const wait = waitOf(view, now);
+    const silence = wait ? null : silenceOf(view, now);
     const silent = silence !== null && silence.ms >= SILENT_AFTER_MS;
+    const said = wait ? t('progress.waiting.said', { error: wait.error }) : undefined;
     if (compact) {
       return (
         <span className="board-progress" data-variant="compact" data-review-progress="reviewing" data-stage={view.stage}>
@@ -198,6 +222,11 @@ export function ReviewProgress({ view, variant, language, usual, stale }: Props)
             </>
           )}
           <span className="board-progress__words" title={words}>{words}</span>
+          {wait && (
+            <span className="board-progress__clock" data-clock="waiting" data-waiting={wait.kind} title={`${t(`progress.waiting.${wait.kind}`)} ${said}`}>
+              {t('progress.waiting.short', { time: clock(wait.leftMs) })}
+            </span>
+          )}
           {silent && (
             <span className="board-progress__clock" data-clock="silent" data-silent="" title={t('progress.silentTitle', { time: clock(silence.ms) })}>
               {t('progress.silent', { time: clock(silence.ms) })}
@@ -228,6 +257,17 @@ export function ReviewProgress({ view, variant, language, usual, stale }: Props)
           <p className="board-progress__now">
             <span className="board-progress__words">{words}</span>
             {onStep !== null && <span className="board-progress__clock" data-clock="step" title={t('progress.clock.step', { time: clock(onStep) })}>{clock(onStep)}</span>}
+          </p>
+        )}
+        {wait && (
+          <p className="board-progress__waiting" data-waiting={wait.kind} title={said}>
+            <ClockIcon className="board-progress__icon" aria-hidden="true" />
+            <span className="board-progress__words">{t(`progress.waiting.${wait.kind}`)}</span>
+            <span className="board-progress__clock" data-clock="retry">
+              {wait.leftMs > 0
+                ? t('progress.waiting.retryIn', { time: clock(wait.leftMs), attempt: wait.attempt })
+                : t('progress.waiting.retryNow', { attempt: wait.attempt })}
+            </span>
           </p>
         )}
         {silence !== null && (

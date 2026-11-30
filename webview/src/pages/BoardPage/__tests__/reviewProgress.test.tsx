@@ -115,6 +115,35 @@ describe('the step line of a running review', () => {
     expect(heard()).toBeNull();
   });
 
+  it('says a review waits out a busy provider, with the clock to the next request, not as a failure', () => {
+    vi.setSystemTime(START + 10_000);
+    const waiting = reviewing({
+      stage: 'model', stageSince: at(0),
+      waiting: { error: 'Provider returned HTTP 429. Too many requests', retryAt: at(22), attempt: 3, kind: 'rate' },
+    });
+    const { rerender } = render(<ReviewProgress view={waiting} variant="full" language="en" />);
+    const line = document.querySelector('.board-progress__waiting');
+    expect(line?.getAttribute('data-waiting')).toBe('rate');
+    expect(line?.textContent).toContain('The provider is getting too many requests (429). The review waits and asks again by itself.');
+    expect(line?.textContent).toContain('Asks again in 0:12, try 3');
+    expect(line?.getAttribute('title')).toBe('The provider said: Provider returned HTTP 429. Too many requests');
+    // Nothing is expected from the model while it waits: no silence is said, and it is still reviewing.
+    expect(document.querySelector('.board-progress__heard')).toBeNull();
+    expect(document.querySelector('[data-review-progress="reviewing"]')).toBeTruthy();
+
+    // The time comes: the request is out again.
+    act(() => { vi.advanceTimersByTime(13_000); });
+    expect(document.querySelector('.board-progress__waiting')?.textContent).toContain('Asking again, try 3');
+
+    // A kind this page does not know is said plainly; a row says only how long it waits.
+    rerender(<ReviewProgress view={{ ...waiting, waiting: { ...waiting.waiting!, kind: 'quota', retryAt: at(40) } }} variant="full" language="en" />);
+    expect(document.querySelector('.board-progress__waiting')?.textContent).toContain('The provider failed for a while.');
+    cleanup();
+    render(<ReviewProgress view={waiting} variant="compact" language="en" />);
+    expect(document.querySelector('[data-clock="waiting"]')?.textContent).toBe('waits 0:00');
+    expect(document.querySelector('[data-clock="silent"]')).toBeNull();
+  });
+
   it('has the steps of a checkout when the agent reads the branch', () => {
     render(<ReviewProgress view={reviewing({ source: 'agent', stage: 'checkout', stageSince: at(0) })} variant="full" language="en" />);
     expect(steps()).toEqual(['pullRequest:done', 'diff:done', 'fetch:done', 'checkout:now', 'model:next', 'verify:next', 'drafts:next', 'merge:next']);

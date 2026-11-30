@@ -314,7 +314,6 @@
     "commentBox": "Yorum",
     "generalPlaceholder": "Pull request'e yorum yaz",
     "post": "Gönder",
-    "hint": "İnceleme Bitbucket'a hiçbir şey yazmaz. Yorumlar burada taslaktır: düzenleyin, istediklerinizi işaretleyin ve onları gönderin ya da bir sohbete düzelttirin.",
     "folder": "İnceleme yeri",
     "appCopy": "Uygulamanın kendi depo kopyası",
     "diffOnly": "Yalnızca diff (kopya yok)",
@@ -333,12 +332,10 @@
       "teamUnaudited": "Yerleşik ajanın {{reviewers}} inceleyicisi dalın salt okunur bir kopyasında aynı anda inceledi. Denetçi bitiremediği için bulgular burada denetlenmeden birleştirildi."
     },
     "noDrafts": "İncelemede yorum yok.",
-    "select": "Bu taslağı gönder",
     "general": "Pull request geneli",
     "posted": "Gönderildi",
     "discard": "At",
     "draftText": "Taslak yorum",
-    "postChosen": "Seçilenleri gönder ({{chosen}})",
     "posting": "Gönderiliyor...",
     "postedCount": "Gönderilen yorum: {{posted}}",
     "severity": {
@@ -346,6 +343,72 @@
       "risk": "risk",
       "nit": "küçük şey"
     }
+  },
+  "findings": {
+    "headLabel": "İnceleme",
+    "verdict": {
+      "ready": "Merge'e hazır",
+      "changes": "Değişiklik gerekiyor",
+      "blocked": "Merge'e hazır değil",
+      "none": "İncelendi",
+      "notYet": "Henüz incelenmedi"
+    },
+    "notYet": "İnceleme Bitbucket'a hiçbir şey yazmaz. Yorumları siz gönderene kadar burada taslak olarak bekler.",
+    "source": {
+      "agent": "Dalı okudu",
+      "diff": "Yalnızca fark",
+      "team": "{{reviewers}} inceleyici",
+      "teamUnaudited": "{{reviewers}} inceleyici, denetlenmedi"
+    },
+    "place": {
+      "app": "önerilen",
+      "clone": "kendi kopyanız",
+      "diff": "daha hızlı, daha az okur",
+      "chosen": "İnceleme yeri: {{place}}"
+    },
+    "more": "Diğer inceleme işlemleri",
+    "moreSummary": "Tümünü göster",
+    "less": "Daha az göster",
+    "editKeys": "Ctrl+Enter metni kaydeder, Esc vazgeçer",
+    "done": "Tamam",
+    "codeLabel": "{{file}}, satır {{line}}",
+    "openInChanges": "Değişikliklerde aç",
+    "discarded": "Taslak atıldı.",
+    "undo": "Geri al",
+    "select": "Bu taslağı seç",
+    "kind": {
+      "bug": "Hata",
+      "risk": "Risk",
+      "nit": "Küçük şey",
+      "other": "Diğer"
+    },
+    "line": "satır {{line}}",
+    "lineOld": "eski satır {{line}}",
+    "lineTitle": "{{path}}, satır {{line}}: Değişikliklerde göster",
+    "edited": "düzenlendi",
+    "showCode": "Kodu göster",
+    "hideCode": "Kodu gizle",
+    "edit": "Düzenle",
+    "filters": "Bulguları türe göre süz",
+    "all": "Tümü",
+    "count_one": "{{count}} bulgu",
+    "count_other": "{{count}} bulgu",
+    "inFiles_one": "{{count}} dosyada",
+    "inFiles_other": "{{count}} dosyada",
+    "noneHere": "Bu türde bulgu yok.",
+    "postedGroup": "Bitbucket'a gönderilenler",
+    "bar": "Seçilen taslaklar",
+    "selectAll": "Tüm taslakları seç",
+    "chosen": "{{total}} taslaktan {{chosen}} seçili",
+    "clearChoice": "Seçimi temizle",
+    "private": "Taslakları siz gönderene kadar yalnızca siz görürsünüz",
+    "post": "Bitbucket'a gönder",
+    "postCount": "Bitbucket'a gönder ({{count}})",
+    "postNeedsChoice": "Önce gönderilecek taslakları seçin",
+    "prMore": "Diğer işlemler",
+    "reviewers": "{{approved}}/{{total}} onayladı",
+    "yourVerdict": "Kararınız",
+    "verdictTakeBack": "Kararınız. Geri almak için yeniden basın."
   },
   "worklogs": {
     "title": "Onayınızı bekleyen worklog'lar",
@@ -508,7 +571,9 @@
       "reviewed": "{{when}} inceledi",
       "idle": "Bunu henüz incelemedi"
     },
-    "mergeUnknown": "Bitbucket bunun merge edilip edilemeyeceğini söylemedi: {{error}}"
+    "mergeUnknown": "Bitbucket bunun merge edilip edilemeyeceğini söylemedi: {{error}}",
+    "expand": "Hazırlık panelinin tamamını göster",
+    "collapse": "Hazırlık panelini tek satırda göster"
   },
   "progress": {
     "label": "İncelemenin ilerleyişi",
@@ -549,6 +614,16 @@
     "notHeard": "Modelden henüz veri gelmedi.",
     "silent": "sessiz {{time}}",
     "silentTitle": "Modelden {{time}} süredir bir şey gelmedi",
+    "waiting": {
+      "rate": "Sağlayıcı şu an çok fazla istek alıyor (429). İnceleme bekliyor ve kendiliğinden yeniden soracak.",
+      "server": "Sağlayıcı şu an yanıt veremiyor. İnceleme bekliyor ve kendiliğinden yeniden soracak.",
+      "network": "Sağlayıcıya ulaşılamıyor. İnceleme bekliyor ve kendiliğinden yeniden soracak.",
+      "other": "Sağlayıcı bir süreliğine hata verdi. İnceleme bekliyor ve kendiliğinden yeniden soracak.",
+      "retryIn": "{{time}} sonra yeniden sorulacak, deneme {{attempt}}",
+      "retryNow": "Yeniden soruluyor, deneme {{attempt}}",
+      "short": "bekliyor {{time}}",
+      "said": "Sağlayıcının yanıtı: {{error}}"
+    },
     "queued": {
       "next": "Sıradaki ilk inceleme. Kendiliğinden başlar.",
       "position": "Sıradaki yeri: {{position}}. Kendiliğinden başlar.",

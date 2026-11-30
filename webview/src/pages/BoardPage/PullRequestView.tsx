@@ -1,29 +1,31 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { ArrowTopRightOnSquareIcon, ArrowsPointingInIcon, CheckIcon, DocumentArrowDownIcon, ExclamationTriangleIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ArrowTopRightOnSquareIcon, ArrowsPointingInIcon, CheckIcon, DocumentArrowDownIcon, EllipsisHorizontalIcon, ExclamationTriangleIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ArrowUturnLeftIcon } from '@heroicons/react/16/solid';
 import { getAdapter } from '@/adapters';
 import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
+import { RailMenu, type RailMenuEntry } from '@/components/AppShell/RailMenu';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { Dialog } from '@/components/Dialog';
-import { Select, type SelectOption } from '@/components/Select';
 import { isRemotePage } from '@/config/environment';
 import { useBridge } from '@/hooks/useBridge';
-import { displayNameOf, useProjectsList, type Project } from '@/hooks/useProjectsList';
+import { displayNameOf, useProjectsList } from '@/hooks/useProjectsList';
 import { useTranslation } from '@/i18n';
-import { MessageType, type BitbucketActivity, type BitbucketAnchor, type BitbucketComment, type BitbucketParticipant, type BitbucketRepositoryAnswer, type BitbucketReviewView } from '@/shared';
-import { useCloneOptions } from './cloneOptions';
+import { MessageType, type BitbucketActivity, type BitbucketAnchor, type BitbucketComment, type BitbucketParticipant, type BitbucketPullRequest, type BitbucketRepositoryAnswer, type BitbucketReviewView } from '@/shared';
 import { exportEntries } from './commentExport';
 import { buildEntries, fixDefaults } from './commentFix';
-import { DiffView, anchorLabel } from './DiffView';
+import { DiffView, anchorLabel, type DiffFocus } from './DiffView';
+import { anchorSide, openDrafts } from './draftList';
 import { ExportCommentsDialog } from './ExportCommentsDialog';
 import { FixCommentsDialog } from './FixCommentsDialog';
 import { GrowingTextarea } from './GrowingTextarea';
 import { MergeReadiness } from './MergeReadiness';
 import { pullRequestUrl } from './PullRequestDialog';
 import { reviewKey } from './readiness';
-import { AgentPresence, Avatar, BranchPair, ScoreRing, useSourceWords } from './ReviewMarks';
-import { ReviewProgress, usualDurations, useReviewedWords } from './ReviewProgress';
-import { clearReview, removeDraft, seedReview, setReview, updateDraft, useReview, type Draft } from './reviewDrafts';
+import { Avatar, BranchPair } from './ReviewMarks';
+import { usualDurations } from './ReviewProgress';
+import { APP_COPY, DraftsBar, ReviewDraftsTab } from './ReviewDraftsTab';
+import { clearReview, seedReview, setReview, updateDraft, useReview } from './reviewDrafts';
 import { rememberedFolders, rememberFolder } from './reviewFolders';
 import { useReviews } from './useReviews';
 import { DIFF_ONLY, messageOf, usePullRequest, useWorkActions, type PullRequestRef } from './useWork';
@@ -31,24 +33,28 @@ import { Button } from '@/components/Button';
 import { Tabs } from '@/components/Tabs';
 
 type Tab = 'changes' | 'activity' | 'review';
-const QUIET = 'board-verdict inline-flex items-center gap-1 rounded-md border border-border-default px-2 py-1 text-xs text-text-primary hover:bg-surface-hover disabled:opacity-50';
-/** The picker's first entry and its default: the agent reads the branch in the app's own copy of the repository. */
-const APP_COPY = '';
-/** The picker's last entry: not a folder, it opens the folder dialog. */
-const CHOOSE_FOLDER = '\u0000choose';
+type Verdict = 'APPROVED' | 'NEEDS_WORK' | 'UNAPPROVED';
+/** How many reviewers' tiles the header draws before it says how many more there are. */
+const STACK = 4;
 
 function when(value: number | undefined, language: string): string {
   return value ? new Date(value).toLocaleString(language) : '';
 }
 
-function statusTone(status: BitbucketParticipant['status']): string {
-  if (status === 'APPROVED') return 'text-state-success-fg';
-  if (status === 'NEEDS_WORK') return 'text-state-warning-fg';
-  return 'text-text-tertiary';
-}
-
 function nameOf(user: { displayName?: string; name: string } | undefined): string {
   return user?.displayName ?? user?.name ?? '—';
+}
+
+/**
+ * The user's own verdict on the pull request: the status of the reviewer (or participant) whose
+ * name is the token's. Null when the page does not know who the user is; `UNAPPROVED` when the
+ * user gave none.
+ */
+export function myVerdict(pullRequest: BitbucketPullRequest | undefined, me: string | null | undefined): Verdict | null {
+  if (!pullRequest || !me) return null;
+  const name = me.toLowerCase();
+  const people = [...(pullRequest.reviewers ?? []), ...(pullRequest.participants ?? [])];
+  return people.find(person => person.user.name.toLowerCase() === name)?.status ?? 'UNAPPROVED';
 }
 
 /** One comment and its replies, as plain text. */
@@ -71,81 +77,34 @@ function CommentBlock({ comment, place, language }: { comment: BitbucketComment;
   );
 }
 
-/**
- * Where the review runs: the agent reads the branch in the app's own copy of the repository (the
- * default, as automatic reviews do), or in a clone of the user's (the project folders that are
- * clones, and the folders chosen by hand before), or the model reads the diff alone. A last entry
- * opens the system's folder dialog.
- */
-function ClonePicker({ pullRequest, projects, names, picked, value, onChange, onChoose }: {
-  pullRequest: PullRequestRef; projects: Project[]; names: (project: Project) => string; picked: string[];
-  value: string; onChange: (value: string) => void; onChoose: () => void;
-}) {
+/** The reviewers as a row of tiles: their names and verdicts are the row's tooltip. */
+function ReviewerStack({ reviewers }: { reviewers: BitbucketParticipant[] }) {
   const { t } = useTranslation('board');
-  const clones = useCloneOptions(pullRequest, projects, names);
-  const chosen = picked
-    .filter(path => !clones.some(option => option.value === path))
-    .map(path => ({ value: path, label: path }));
-  const options: SelectOption[] = [
-    { value: APP_COPY, label: t('review.appCopy'), italic: true },
-    ...clones,
-    ...chosen,
-    { value: DIFF_ONLY, label: t('review.diffOnly'), italic: true },
-    { value: CHOOSE_FOLDER, label: t('review.chooseFolder'), italic: true },
-  ];
+  const approved = reviewers.filter(reviewer => reviewer.status === 'APPROVED').length;
+  const names = reviewers.map(reviewer => `${nameOf(reviewer.user)}: ${t(`review.status.${reviewer.status ?? 'UNAPPROVED'}`)}`).join('\n');
   return (
-    <Select
-      value={options.some(option => option.value === value) ? value : APP_COPY}
-      options={options}
-      onChange={next => (next === CHOOSE_FOLDER ? onChoose() : onChange(next))}
-      ariaLabel={t('review.folder')}
-      className="min-w-[220px]"
-    />
-  );
-}
-
-function DraftRow({ draft, pullRequest, onDiscard }: { draft: Draft; pullRequest: PullRequestRef; onDiscard: (draft: Draft) => void }) {
-  const { t } = useTranslation('board');
-  return (
-    <li className="board-draft py-2.5 pe-2.5 ps-3.5" data-draft={draft.id} data-severity={draft.severity} data-posted={draft.posted ? '' : undefined}>
-      <div className="flex items-center gap-2 text-caption text-text-tertiary">
-        <input
-          type="checkbox"
-          checked={draft.selected}
-          disabled={draft.posted}
-          onChange={event => updateDraft(pullRequest, draft.id, { selected: event.target.checked })}
-          aria-label={t('review.select')}
-        />
-        {draft.severity && <span className="board-chip text-caption">{t(`review.severity.${draft.severity}`, { defaultValue: draft.severity })}</span>}
-        <span className="min-w-0 flex-1 truncate font-mono">{anchorLabel(draft.anchor) ?? t('review.general')}</span>
-        {draft.posted
-          ? <span className="text-state-success-fg">{t('review.posted')}</span>
-          : <button type="button" onClick={() => onDiscard(draft)} className="rounded px-1 hover:text-text-primary">{t('review.discard')}</button>}
-      </div>
-      <GrowingTextarea
-        value={draft.text}
-        disabled={draft.posted}
-        onChange={event => updateDraft(pullRequest, draft.id, { text: event.target.value })}
-        minRows={2}
-        aria-label={t('review.draftText')}
-        className="mt-1.5 w-full rounded-lg border border-border-control bg-surface-overlay px-2 py-1.5 text-sm text-text-primary disabled:opacity-70"
-      />
-      {draft.error && <p role="alert" className="text-xs text-state-error-fg">{draft.error}</p>}
-    </li>
+    <span className="board-reviewer-stack" title={names} data-reviewers={reviewers.length}>
+      <span className="board-reviewer-stack__tiles" aria-hidden="true">
+        {reviewers.slice(0, STACK).map(reviewer => (
+          <Avatar key={reviewer.user.name} name={nameOf(reviewer.user)} status={reviewer.status} size={20} />
+        ))}
+        {reviewers.length > STACK && <span className="board-reviewer-stack__more">+{reviewers.length - STACK}</span>}
+      </span>
+      <span>{t('findings.reviewers', { approved, total: reviewers.length })}</span>
+      <span className="sr-only">{names}</span>
+    </span>
   );
 }
 
 /**
  * One pull request: whether it can be merged (Bitbucket's own answer and the agent's score, side
- * by side), its changes with a comment box on any line, its activity, the verdict (approve, needs
- * work), and a review whose comments are drafts in the app until the user posts the ones they
- * choose.
+ * by side), its changes with a comment box on any line, its activity, the user's verdict (approve,
+ * needs work, pressed while it is theirs), and a review whose comments are drafts in the app until
+ * the user posts the ones they choose.
  */
 export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullRequestRef; onClose: () => void }) {
   const { t, i18n } = useTranslation('board');
   const actions = useWorkActions();
-  const reviewedWords = useReviewedWords();
-  const sourceWords = useSourceWords();
   const query = usePullRequest(pullRequest);
   const review = useReview(pullRequest);
   const { projects, projectMeta } = useProjectsList();
@@ -160,8 +119,12 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
   const [error, setError] = useState('');
   const [merging, setMerging] = useState(false);
   const [exporting, setExporting] = useState(false);
-  // Fixing in a chat: the comments and builds, or the failed builds only (from the builds gate).
-  const [fixing, setFixing] = useState<false | 'all' | 'builds'>(false);
+  const [focus, setFocus] = useState<DiffFocus | null>(null);
+  const [more, setMore] = useState<{ x: number; y: number } | null>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  // Fixing in a chat: the comments and builds, the failed builds only (from the builds gate), or
+  // the drafts the Review drafts tab chose.
+  const [fixing, setFixing] = useState<false | 'all' | 'builds' | ReadonlySet<string>>(false);
   const { confirm, confirmDialog } = useConfirmDialog();
   const data = query.data;
   const url = data ? pullRequestUrl(data.pullRequest) : null;
@@ -183,22 +146,29 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
 
   const comments = useMemo(() => (data?.activities?.values ?? []).filter((activity): activity is BitbucketActivity & { comment: BitbucketComment } => (
     activity.action === 'COMMENTED' && Boolean(activity.comment))), [data]);
-  const chosen = (review?.drafts ?? []).filter(draft => draft.selected && !draft.posted && draft.text.trim());
+  // A discarded draft is gone from every list but its own row, which can still take it back.
+  const kept = useMemo(() => (review ? { ...review, drafts: review.drafts.filter(draft => !draft.discarded) } : null), [review]);
+  const chosen = openDrafts(review?.drafts ?? []).filter(draft => draft.selected && draft.text.trim());
   // What the PDF export offers: every comment and reply, then the drafts as this window holds them.
   const reviewer = review?.agent ? t('export.reviewerAgent', { agent: review.agent }) : t('export.reviewer');
   const entries = useMemo(
-    () => exportEntries(data?.activities?.values ?? [], review, reviewer),
-    [data, review, reviewer],
+    () => exportEntries(data?.activities?.values ?? [], kept, reviewer),
+    [data, kept, reviewer],
   );
   // The fix in a chat also offers each failed build of the branch's latest commit, first.
   const fixEntries = useMemo(() => [...buildEntries(data?.builds?.values), ...entries], [data, entries]);
   // What the fix dialog ticks at first, so the button and its Start chat say the same number.
   const fixCount = useMemo(() => fixDefaults(fixEntries).size, [fixEntries]);
+  const mine = myVerdict(data?.pullRequest, data?.me);
 
   const act = async (work: () => Promise<void>) => {
     setBusy(true);
     setError('');
     try { await work(); } catch (caught) { setError(messageOf(caught)); } finally { setBusy(false); }
+  };
+  // A pressed verdict is the user's own: pressing it again takes it back.
+  const verdict = (status: Exclude<Verdict, 'UNAPPROVED'>) => {
+    void act(() => actions.setStatus(pullRequest, mine === status ? 'UNAPPROVED' : status));
   };
   // A folder outside the project list: it is taken only when it is a clone of this repository, so
   // the review does not fail on it later.
@@ -272,21 +242,45 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
       setMerging(false);
     }
   };
-  const discard = (draft: Draft) => {
-    removeDraft(pullRequest, draft.id);
-    if (draft.draftId !== undefined) void actions.discardDrafts(pullRequest, [draft.draftId]);
-  };
   const discardAll = () => {
     const ids = (review?.drafts ?? []).filter(draft => !draft.posted).flatMap(draft => (draft.draftId === undefined ? [] : [draft.draftId]));
     clearReview(pullRequest);
     void actions.discardDrafts(pullRequest, ids);
   };
+  // A draft's line, or its file, in the Changes tab.
+  const showLine = (anchor: BitbucketAnchor) => {
+    setFocus(previous => ({ path: anchor.path, line: anchor.line, side: anchorSide(anchor), seq: (previous?.seq ?? 0) + 1 }));
+    setTab('changes');
+  };
+  const toggleMore = () => {
+    if (more) { setMore(null); return; }
+    const box = moreButton.current?.getBoundingClientRect();
+    setMore({ x: box?.right ?? 0, y: box?.bottom ?? 0 });
+  };
+  const moreItems: RailMenuEntry[] = [
+    // The save dialog opens on the computer, so a paired device is not offered the export.
+    ...(!isRemotePage() ? [{
+      id: 'export', label: t('export.open'), icon: <DocumentArrowDownIcon width={16} height={16} />,
+      disabled: entries.length === 0, title: entries.length === 0 ? t('export.none') : undefined, onSelect: () => setExporting(true),
+    }] : []),
+    ...(url ? [{
+      id: 'bitbucket', label: t('pr.openInBitbucket'), icon: <ArrowTopRightOnSquareIcon width={16} height={16} />,
+      onSelect: () => { void getAdapter().openUrl(url).catch(() => undefined); },
+    }] : []),
+    // Without the user's name the verdict buttons cannot show which is pressed, so taking a
+    // verdict back has its own item.
+    ...(mine === null ? [{
+      id: 'clearVerdict', label: t('review.clearVerdict'), icon: <ArrowUturnLeftIcon width={16} height={16} />,
+      disabled: busy || !data, onSelect: () => { void act(() => actions.setStatus(pullRequest, 'UNAPPROVED')); },
+    }] : []),
+  ];
 
   const tabs: Array<{ id: Tab; label: string }> = [
     { id: 'changes', label: t('review.changes') },
     { id: 'activity', label: `${t('review.activity')}${comments.length ? ` (${comments.length})` : ''}` },
-    { id: 'review', label: `${t('review.drafts')}${review ? ` (${review.drafts.filter(draft => !draft.posted).length})` : ''}` },
+    { id: 'review', label: `${t('review.drafts')}${review ? ` (${openDrafts(review.drafts).length})` : ''}` },
   ];
+  const reviewers = data?.pullRequest.reviewers ?? [];
 
   return (
     <Dialog label={t('review.label', { id: pullRequest.id })} onClose={onClose} className="flex h-[calc(100dvh-2rem)] w-[min(1040px,100%)] flex-col">
@@ -307,14 +301,34 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
                     {nameOf(data.pullRequest.author.user)}
                   </span>
                 )}
-                {(data.pullRequest.reviewers ?? []).map(reviewer => (
-                  <span key={reviewer.user.name} className={`inline-flex items-center gap-1.5 ${statusTone(reviewer.status)}`}>
-                    <Avatar name={nameOf(reviewer.user)} status={reviewer.status} size={18} />
-                    {nameOf(reviewer.user)}: {t(`review.status.${reviewer.status ?? 'UNAPPROVED'}`)}
-                  </span>
-                ))}
+                {reviewers.length > 0 && <ReviewerStack reviewers={reviewers} />}
               </div>
             )}
+          </div>
+          {/* The verdict is the user's own: a pressed button is theirs, and pressing it again takes it back. */}
+          <div className="board-verdicts" role="group" aria-label={t('findings.yourVerdict')}>
+            <button
+              type="button"
+              className="board-verdict"
+              data-verdict="APPROVED"
+              aria-pressed={mine === null ? undefined : mine === 'APPROVED'}
+              title={mine === 'APPROVED' ? t('findings.verdictTakeBack') : undefined}
+              disabled={busy || !data}
+              onClick={() => verdict('APPROVED')}
+            >
+              <CheckIcon width={14} height={14} aria-hidden="true" />{t('review.approve')}
+            </button>
+            <button
+              type="button"
+              className="board-verdict"
+              data-verdict="NEEDS_WORK"
+              aria-pressed={mine === null ? undefined : mine === 'NEEDS_WORK'}
+              title={mine === 'NEEDS_WORK' ? t('findings.verdictTakeBack') : undefined}
+              disabled={busy || !data}
+              onClick={() => verdict('NEEDS_WORK')}
+            >
+              <ExclamationTriangleIcon width={14} height={14} aria-hidden="true" />{t('review.needsWork')}
+            </button>
           </div>
           {open && (
             <Button variant="primary" onClick={() => void mergeNow()} disabled={merging || busy || vetoed || typeof version !== 'number'} title={mergeHint || undefined}>
@@ -322,23 +336,18 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
               {merging ? t('merge.merging') : t('merge.merge')}
             </Button>
           )}
-          {/* The save dialog opens on the computer, so a paired device is not offered the export. */}
-          {data && !isRemotePage() && (
+          {data && moreItems.length > 0 && (
             <button
+              ref={moreButton}
               type="button"
-              onClick={() => setExporting(true)}
-              disabled={entries.length === 0}
-              title={entries.length === 0 ? t('export.none') : undefined}
-              className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary disabled:opacity-50"
+              onClick={toggleMore}
+              aria-haspopup="menu"
+              aria-expanded={more !== null}
+              aria-label={t('findings.prMore')}
+              title={t('findings.prMore')}
+              className="shrink-0 rounded-md p-1 text-text-secondary hover:bg-surface-hover hover:text-text-primary"
             >
-              <DocumentArrowDownIcon width={14} height={14} aria-hidden="true" />
-              {t('export.open')}
-            </button>
-          )}
-          {url && (
-            <button type="button" onClick={() => { void getAdapter().openUrl(url).catch(() => undefined); }} className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs text-text-secondary hover:bg-surface-hover hover:text-text-primary">
-              <ArrowTopRightOnSquareIcon width={14} height={14} />
-              {t('pr.openInBitbucket')}
+              <EllipsisHorizontalIcon width={18} height={18} aria-hidden="true" />
             </button>
           )}
           <button type="button" onClick={onClose} aria-label={t('detail.close')} className="shrink-0 rounded-md p-1 text-text-secondary hover:bg-surface-hover hover:text-text-primary">
@@ -357,6 +366,7 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
                 review={live}
                 language={i18n.language}
                 usual={usual}
+                compact={tab === 'review'}
                 showSummary={tab !== 'review'}
                 // On the Review drafts tab the drafts and their own fix button are already on the screen.
                 onOpenReview={tab !== 'review' ? () => setTab('review') : undefined}
@@ -369,8 +379,9 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
             <Tabs look="segmented" size="sm" label={t('review.tabs')} value={tab} onSelect={setTab} items={tabs} />
             <span className="flex-1" />
             {/* The chosen comments, drafts and failed builds go to a new chat in a clone, on the
-                pull request's branch: beside the tabs that hold them, in the row that stays in view. */}
-            {open && (
+                pull request's branch: beside the tabs that hold them, in the row that stays in view.
+                On the Review drafts tab the foot bar has it. */}
+            {open && tab !== 'review' && (
               <Button
                 size="sm"
                 onClick={() => setFixing('all')}
@@ -382,114 +393,91 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
                 {fixCount > 0 ? t('fix.openCount', { count: fixCount }) : t('fix.open')}
               </Button>
             )}
-            {/* Fixing is the author's way, the verdicts the reviewer's: a line keeps them apart. */}
-            {open && <span aria-hidden="true" className="mx-1 h-4 w-px bg-border-default" />}
-            <button type="button" className={QUIET} data-verdict="APPROVED" disabled={busy || !data} onClick={() => void act(() => actions.setStatus(pullRequest, 'APPROVED'))}>
-              <CheckIcon width={14} height={14} aria-hidden="true" />{t('review.approve')}
-            </button>
-            <button type="button" className={QUIET} data-verdict="NEEDS_WORK" disabled={busy || !data} onClick={() => void act(() => actions.setStatus(pullRequest, 'NEEDS_WORK'))}>
-              <ExclamationTriangleIcon width={14} height={14} aria-hidden="true" />{t('review.needsWork')}
-            </button>
-            <button type="button" className={QUIET} disabled={busy || !data} onClick={() => void act(() => actions.setStatus(pullRequest, 'UNAPPROVED'))}>{t('review.clearVerdict')}</button>
           </div>
-          <div className="space-y-3 px-5 py-3">
-            {query.isLoading && <p className="text-sm text-text-secondary">{t('review.loading')}</p>}
-            {(query.error || error) && <p role="alert" className="whitespace-pre-wrap text-sm text-state-error-fg">{error || messageOf(query.error)}</p>}
-            {data && tab === 'changes' && (
-              <DiffView diff={data.diff} onComment={(anchor, text) => actions.comment(pullRequest, text, anchor)} />
-            )}
-            {data && tab === 'activity' && (
-              <>
-                {data.pullRequest.description && (
-                  <p className="whitespace-pre-wrap break-words rounded-xl border border-border-subtle bg-surface-sunken/50 p-3 text-sm text-text-primary">{data.pullRequest.description}</p>
-                )}
-                {comments.length === 0 && <p className="text-sm text-text-tertiary">{t('detail.noComments')}</p>}
-                {comments.map(activity => (
-                  <CommentBlock
-                    key={activity.id}
-                    comment={activity.comment}
-                    language={i18n.language}
-                    place={activity.commentAnchor?.path ? anchorLabel({ path: activity.commentAnchor.path, line: activity.commentAnchor.line }) : null}
-                  />
-                ))}
-                <div className="space-y-1">
-                  <GrowingTextarea value={general} onChange={event => setGeneral(event.target.value)} minRows={3} aria-label={t('review.commentBox')} placeholder={t('review.generalPlaceholder')} className="w-full rounded-lg border border-border-control bg-surface-overlay px-2 py-1.5 text-sm text-text-primary" />
-                  <div className="flex justify-end">
-                    <Button variant="primary" size="sm" disabled={busy || !general.trim()} onClick={() => void act(async () => { await actions.comment(pullRequest, general.trim()); setGeneral(''); })}>{t('review.post')}</Button>
-                  </div>
-                </div>
-              </>
-            )}
-            {data && tab === 'review' && (
-              <>
-                <p className="text-xs text-text-secondary">{t('review.hint')}</p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-medium text-text-secondary">{t('review.folder')}</span>
-                  <ClonePicker pullRequest={pullRequest} projects={projects} names={project => displayNameOf(project, projectMeta)} picked={picked} value={folder} onChange={setFolder} onChoose={() => void chooseFolder()} />
-                  <Button variant="primary" size="sm" onClick={() => void startReview()} disabled={reviewing}>
-                    {reviewing ? t('review.reviewing') : review ? t('review.again') : t('review.start')}
-                  </Button>
-                  {review && <button type="button" className={QUIET} onClick={discardAll}>{t('review.clear')}</button>}
-                </div>
-                {running && (
-                  <div className="board-progress-card flex flex-wrap items-start gap-x-5 gap-y-3 rounded-xl border border-border-subtle bg-surface-sunken/50 px-3 py-3" data-review-running={running.state}>
-                    <AgentPresence view={running} language={i18n.language} />
-                    <div className="min-w-[240px] flex-1">
-                      <ReviewProgress view={running} variant="full" language={i18n.language} usual={usual} />
-                      {/* A checkout review with no usual time known: say that it is the slow kind. */}
-                      {running.state === 'reviewing' && running.source === 'agent' && usual.agent === null && (
-                        <p className="mt-1 text-caption text-text-tertiary">{t('review.agentWorking')}</p>
-                      )}
+          {(query.isLoading || query.error || error) && (
+            <div className="space-y-3 px-5 pt-3">
+              {query.isLoading && <p className="text-sm text-text-secondary">{t('review.loading')}</p>}
+              {(query.error || error) && <p role="alert" className="whitespace-pre-wrap text-sm text-state-error-fg">{error || messageOf(query.error)}</p>}
+            </div>
+          )}
+          {data && tab === 'review' && (
+            <ReviewDraftsTab
+              pullRequest={pullRequest}
+              diff={data.diff}
+              review={review}
+              live={live}
+              running={running}
+              usual={usual}
+              reviewing={reviewing}
+              failedHere={!running && live?.state === 'failed' && (live.error ?? '') !== error}
+              place={{
+                value: folder,
+                picked,
+                projects,
+                names: project => displayNameOf(project, projectMeta),
+                diffOnly: DIFF_ONLY,
+                onChange: setFolder,
+                onChoose: () => void chooseFolder(),
+              }}
+              onStart={() => void startReview()}
+              onDiscardAll={discardAll}
+              onShowLine={showLine}
+              onDiscarded={ids => void actions.discardDrafts(pullRequest, ids)}
+            />
+          )}
+          {data && tab !== 'review' && (
+            <div className="space-y-3 px-5 py-3">
+              {tab === 'changes' && (
+                <DiffView diff={data.diff} focus={focus} onComment={(anchor, text) => actions.comment(pullRequest, text, anchor)} />
+              )}
+              {tab === 'activity' && (
+                <>
+                  {data.pullRequest.description && (
+                    <p className="whitespace-pre-wrap break-words rounded-xl border border-border-subtle bg-surface-sunken/50 p-3 text-sm text-text-primary">{data.pullRequest.description}</p>
+                  )}
+                  {comments.length === 0 && <p className="text-sm text-text-tertiary">{t('detail.noComments')}</p>}
+                  {comments.map(activity => (
+                    <CommentBlock
+                      key={activity.id}
+                      comment={activity.comment}
+                      language={i18n.language}
+                      place={activity.commentAnchor?.path ? anchorLabel({ path: activity.commentAnchor.path, line: activity.commentAnchor.line }) : null}
+                    />
+                  ))}
+                  <div className="space-y-1">
+                    <GrowingTextarea value={general} onChange={event => setGeneral(event.target.value)} minRows={3} aria-label={t('review.commentBox')} placeholder={t('review.generalPlaceholder')} className="w-full rounded-lg border border-border-control bg-surface-overlay px-2 py-1.5 text-sm text-text-primary" />
+                    <div className="flex justify-end">
+                      <Button variant="primary" size="sm" disabled={busy || !general.trim()} onClick={() => void act(async () => { await actions.comment(pullRequest, general.trim()); setGeneral(''); })}>{t('review.post')}</Button>
                     </div>
                   </div>
-                )}
-                {/* The failure's own words, unless they are already the alert above. */}
-                {!running && live?.state === 'failed' && (live.error ?? '') !== error && (
-                  <div className="rounded-xl border border-border-subtle px-3 py-2.5" data-review-failed="">
-                    <ReviewProgress view={live} variant="full" language={i18n.language} />
-                    <p className="mt-1 text-caption text-text-tertiary">{t('progress.failed.againHere')}</p>
-                  </div>
-                )}
-                {review && (
-                  <>
-                    <div className="flex items-start gap-3 rounded-xl border border-border-subtle p-3" data-review-summary>
-                      {review.score !== undefined && (
-                        <ScoreRing score={review.score} tone={review.verdict === 'ready' ? 'ready' : review.verdict === 'blocked' ? 'blocked' : 'caution'} />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        {review.summary && <p className="whitespace-pre-wrap text-sm text-text-primary">{review.summary}</p>}
-                        <p className="mt-1 text-caption text-text-tertiary">
-                          {review.reviewedAt && <span className="me-1" data-reviewed="">{reviewedWords(review.reviewedAt, review.durationMs, i18n.language)}.</span>}
-                          {sourceWords(review)}
-                        </p>
-                      </div>
-                    </div>
-                    {review.drafts.length === 0 && <p className="text-sm text-text-tertiary">{t('review.noDrafts')}</p>}
-                    <ul className="space-y-2">
-                      {review.drafts.map(draft => <DraftRow key={draft.id} draft={draft} pullRequest={pullRequest} onDiscard={discard} />)}
-                    </ul>
-                    {review.drafts.some(draft => !draft.posted) && (
-                      <div className="flex flex-wrap justify-end gap-2">
-                        {/* The other way out for a draft: a chat changes the code instead. */}
-                        {open && (
-                          <Button onClick={() => setFixing('all')} title={t('fix.openHint')} data-fix-drafts="">
-                            <WrenchScrewdriverIcon width={14} height={14} aria-hidden="true" />
-                            {t('fix.open')}
-                          </Button>
-                        )}
-                        <Button variant="primary" onClick={() => void postChosen()} disabled={posting || chosen.length === 0}>
-                          {posting ? t('review.posting') : t('review.postChosen', { chosen: chosen.length })}
-                        </Button>
-                      </div>
-                    )}
-                  </>
-                )}
-              </>
-            )}
-          </div>
+                </>
+              )}
+            </div>
+          )}
         </div>
+        {data && tab === 'review' && review && review.drafts.some(draft => !draft.posted) && (
+          <DraftsBar
+            pullRequest={pullRequest}
+            review={review}
+            open={open}
+            posting={posting}
+            onPost={() => void postChosen()}
+            onFix={ids => setFixing(new Set(ids.map(id => `draft:${id}`)))}
+          />
+        )}
       </div>
       {confirmDialog}
+      {more && (
+        <RailMenu
+          x={more.x}
+          y={more.y}
+          align="end"
+          label={t('findings.prMore')}
+          trigger={moreButton}
+          onClose={() => setMore(null)}
+          items={moreItems}
+        />
+      )}
       {fixing && data && (
         <FixCommentsDialog
           pullRequestRef={pullRequest}
@@ -497,6 +485,7 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
           url={url}
           entries={fixEntries}
           focus={fixing === 'builds' ? 'builds' : undefined}
+          initial={typeof fixing === 'object' ? fixing : undefined}
           onClose={() => setFixing(false)}
         />
       )}
@@ -505,7 +494,7 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
           pullRequestRef={pullRequest}
           pullRequest={data.pullRequest}
           url={url}
-          review={review}
+          review={kept}
           entries={entries}
           onClose={() => setExporting(false)}
         />

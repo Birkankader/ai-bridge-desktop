@@ -40,14 +40,17 @@ const CHOOSE_FOLDER = '\u0000choose';
  * review's drafts as this window holds them) and fix them in a new chat: pick a clone of the
  * repository, put it on the pull request's branch, and the chat starts at once with the ticked
  * ones as its first message. Nothing goes to Bitbucket; the chat commits and pushes nothing unless
- * the user asks it to. Opened from the builds gate (`focus`), only the builds are ticked at first.
+ * the user asks it to. Opened from the builds gate (`focus`), only the builds are ticked at first;
+ * from the Review drafts tab, the drafts chosen there (`initial`).
  */
-export function FixCommentsDialog({ pullRequestRef, pullRequest, url, entries, focus, onClose }: {
+export function FixCommentsDialog({ pullRequestRef, pullRequest, url, entries, focus, initial, onClose }: {
   pullRequestRef: PullRequestRef;
   pullRequest: BitbucketPullRequest;
   url: string | null;
   entries: ExportEntry[];
   focus?: 'builds';
+  /** The entries ticked at first, by id, instead of the defaults. */
+  initial?: ReadonlySet<string>;
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation('board');
@@ -59,7 +62,9 @@ export function FixCommentsDialog({ pullRequestRef, pullRequest, url, entries, f
   const [folder, setFolder] = useState('');
   const [useBranch, setUseBranch] = useState(true);
   const [note, setNote] = useState('');
-  const [chosen, setChosen] = useState<Set<string>>(() => fixDefaults(entries, focus));
+  const [chosen, setChosen] = useState<Set<string>>(() => (
+    initial ? new Set(entries.filter(entry => initial.has(entry.id)).map(entry => entry.id)) : fixDefaults(entries, focus)
+  ));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const builds = useMemo(() => entries.filter(entry => entry.kind === 'build'), [entries]);

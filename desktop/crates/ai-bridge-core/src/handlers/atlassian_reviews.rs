@@ -31,6 +31,12 @@
 //! review says there what it is waiting for, and a waiting one its place in the line. A review
 //! that ends is also an OS notification, so the user hears of it with no window on the board; a
 //! failure is told once, not again while it fails the same way.
+//!
+//! A review goes on through provider failures that time can fix, as a chat's turn does: the
+//! agent's reviewers and auditor are turns of the built-in agent and wait them out themselves, and
+//! the model's review of the diff waits them out here ([`ask_until_reviewed`]), saying so in its
+//! state (`waiting`). Only a refusal (a key, a model or a request the provider will not take) ends
+//! it.
 
 use super::atlassian::answer;
 use super::atlassian_review_reading::{self as reading, Place};
@@ -44,10 +50,12 @@ use crate::atlassian::reviews::{self, By, Claim, Stage, Team};
 use crate::atlassian::Product;
 use crate::native::agents::AgentFile;
 use crate::native::delegation::concurrency;
+use crate::native::Patience;
 use crate::protocol::{Envelope, MessageType};
 use crate::router::{Ctx, HandlerResult};
 use crate::services::Services;
 use serde_json::{json, Value};
+use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -68,6 +76,61 @@ const WATCHED_ROLES: [&str; 2] = ["REVIEWER", "AUTHOR"];
 const NOTIFIED_ERROR: usize = 200;
 /// The longest reason a review keeps for having read the diff alone.
 const FALLBACK_REASON: usize = 500;
+/// How many times in all the model is asked to review the diff while its replies hold no review.
+const REPLY_TRIES: u32 = 3;
+
+/// Ask the model to review the diff until a reply holds a review, going on through what a chat's
+/// turn goes on through ([`Patience`]): an outage (a 429, a gateway that is down, a broken
+/// connection) is waited out with no limit on the tries, and a broken reply goes again a bounded
+/// number of times in a row. A refusal (a bad key, a missing model, a request too large) ends the
+/// review with its words; a reply that still holds no review after [`REPLY_TRIES`] is returned as
+/// it is, and the drafts say why it is not one. `waits` is told of each wait before it starts (the
+/// provider's words, the try, the kind, the delay); `again` when the next request goes out.
+async fn ask_until_reviewed<A, F>(
+    mut ask: A,
+    waits: impl Fn(&str, u32, &'static str, Duration),
+    again: impl Fn(),
+) -> Result<String, String>
+where
+    A: FnMut() -> F,
+    F: Future<Output = Result<String, String>>,
+{
+    let mut patience = Patience::default();
+    let mut replies = 0;
+    loop {
+        match ask().await {
+            Ok(reply) => {
+                patience.completed();
+                replies += 1;
+                if bitbucket::review_json(&reply).is_some() || replies >= REPLY_TRIES {
+                    return Ok(reply);
+                }
+                tracing::info!(
+                    tries = replies,
+                    "the model's reply held no review; it is asked again"
+                );
+            }
+            Err(error) => {
+                let Some(retry) = patience.next(&error) else {
+                    return Err(error);
+                };
+                // A wait may repeat for days: the log names the first tries, then every doubling.
+                if retry.attempt() <= 3 || retry.attempt().is_power_of_two() {
+                    tracing::warn!(
+                        %error,
+                        kind = retry.kind(),
+                        attempt = retry.attempt(),
+                        delay_ms = retry.delay().as_millis() as u64,
+                        "a review's model request failed; it waits and asks again"
+                    );
+                }
+                waits(&error, retry.attempt(), retry.kind(), retry.delay());
+                tokio::time::sleep(retry.delay()).await;
+                again();
+            }
+        }
+    }
+}
 
 /// The reviewing agent, when the user has it on.
 fn reviewer(services: &Services) -> Option<AgentFile> {
@@ -269,30 +332,48 @@ async fn review(
                     changed(services, key);
                 }
             };
-            let reply = match named {
-                Some(model) => {
-                    git::ask_model_as_counting(
-                        &profile.for_agent_model(model),
-                        &system,
-                        context,
-                        REVIEW_MAX_TOKENS,
-                        None,
-                        &received,
-                    )
-                    .await?
-                }
-                None => {
-                    git::ask_model_counting(
-                        profile,
-                        &system,
-                        context,
-                        REVIEW_MAX_TOKENS,
-                        None,
-                        &received,
-                    )
-                    .await?
+            let (system, context, received) = (&system, &context, &received);
+            let ask = move || async move {
+                match named {
+                    Some(model) => {
+                        git::ask_model_as_counting(
+                            &profile.for_agent_model(model),
+                            system,
+                            context.clone(),
+                            REVIEW_MAX_TOKENS,
+                            None,
+                            received,
+                        )
+                        .await
+                    }
+                    None => {
+                        git::ask_model_counting(
+                            profile,
+                            system,
+                            context.clone(),
+                            REVIEW_MAX_TOKENS,
+                            None,
+                            received,
+                        )
+                        .await
+                    }
                 }
             };
+            let waits = |error: &str, attempt: u32, kind: &'static str, delay: Duration| {
+                let retry_at = crate::time::iso_from_millis(
+                    crate::time::now_millis()
+                        .saturating_add(i64::try_from(delay.as_millis()).unwrap_or(i64::MAX)),
+                );
+                if reviews.waiting(key, error, &retry_at, attempt, kind) {
+                    changed(services, key);
+                }
+            };
+            let again = || {
+                if reviews.asking_again(key) {
+                    changed(services, key);
+                }
+            };
+            let reply = ask_until_reviewed(ask, waits, again).await?;
             Ok((reply, "model", fallback, None))
         };
         tokio::pin!(reviewed);
@@ -875,6 +956,8 @@ mod tests {
         /// The model requests that arrived.
         arrived: Arc<std::sync::atomic::AtomicUsize>,
         release: tokio::sync::watch::Sender<bool>,
+        /// How many model requests are still answered 429 before one is answered.
+        busy: Arc<std::sync::atomic::AtomicUsize>,
     }
 
     fn sample_diff() -> Value {
@@ -920,9 +1003,12 @@ mod tests {
         let arrived = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let (release, released) = tokio::sync::watch::channel(false);
         let counted = arrived.clone();
+        let busy = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let limited = busy.clone();
         tokio::spawn(async move {
             while let Ok((mut socket, _)) = listener.accept().await {
                 let counted = counted.clone();
+                let limited = limited.clone();
                 let mut released = released.clone();
                 tokio::spawn(async move {
                     let mut bytes = Vec::new();
@@ -949,6 +1035,25 @@ mod tests {
                             break head.split_whitespace().nth(1).unwrap_or("").to_owned();
                         }
                     };
+                    let left = limited.load(Ordering::SeqCst);
+                    if path.ends_with("/chat/completions")
+                        && left > 0
+                        && limited
+                            .compare_exchange(left, left - 1, Ordering::SeqCst, Ordering::SeqCst)
+                            .is_ok()
+                    {
+                        let body = r#"{"error":{"message":"Too many requests"}}"#;
+                        let _ = socket
+                            .write_all(
+                                format!(
+                                    "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 0\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                                    body.len()
+                                )
+                                .as_bytes(),
+                            )
+                            .await;
+                        return;
+                    }
                     let (kind, body) = if path.ends_with("/chat/completions") {
                         counted.fetch_add(1, Ordering::SeqCst);
                         let _ = released.wait_for(|released| *released).await;
@@ -985,7 +1090,7 @@ mod tests {
                     let _ = socket
                         .write_all(
                             format!(
-                                "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                                "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nX-AUSERNAME: ada\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                                 body.len()
                             )
                             .as_bytes(),
@@ -998,6 +1103,7 @@ mod tests {
             base,
             arrived,
             release,
+            busy,
         }
     }
 
@@ -1321,6 +1427,144 @@ mod tests {
         assert_eq!(answer["source"], "model");
         assert!(answer["fallback"].is_string(), "{answer}");
         assert_eq!(pushed(&rig, "PRJ/app/7")[0]["source"], "agent");
+    }
+
+    #[tokio::test]
+    async fn a_pull_request_names_the_user_the_token_belongs_to() {
+        // Bitbucket names the user in every answer's header; the page finds their own verdict by it.
+        let fake = fake().await;
+        let rig = rig_with(&fake).await;
+        let answer = request(
+            &rig,
+            MessageType::GET_BITBUCKET_PULL_REQUEST,
+            json!({"projectKey":"PRJ","slug":"app","id":9}),
+        )
+        .await
+        .payload
+        .unwrap();
+        assert_eq!(answer["me"], "ada", "{answer}");
+        assert_eq!(answer["pullRequest"]["title"], "T");
+    }
+
+    #[tokio::test]
+    async fn the_review_of_the_diff_waits_out_an_outage_and_ends_only_on_a_refusal() {
+        use std::sync::atomic::AtomicU32;
+        use std::sync::Mutex;
+        // A gateway busy far more times than a broken reply may repeat: each failure is waited
+        // out, said before the wait, and the review is the reply that comes at last.
+        let tries = AtomicU32::new(0);
+        let told = Mutex::new(Vec::new());
+        let again = AtomicU32::new(0);
+        let reply = ask_until_reviewed(
+            || {
+                let tried = tries.fetch_add(1, Ordering::SeqCst);
+                async move {
+                    if tried < 14 {
+                        Err("Provider returned HTTP 429.".to_owned())
+                    } else {
+                        Ok(reviewers_reply())
+                    }
+                }
+            },
+            |error: &str, attempt, kind, _| {
+                told.lock().unwrap().push((error.to_owned(), attempt, kind));
+            },
+            || {
+                again.fetch_add(1, Ordering::SeqCst);
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(reply, reviewers_reply());
+        let told = told.into_inner().unwrap();
+        assert_eq!(told.len(), 14);
+        assert_eq!(told[0], ("Provider returned HTTP 429.".into(), 1, "rate"));
+        assert_eq!(told[13].1, 14);
+        assert_eq!(again.load(Ordering::SeqCst), 14);
+
+        // A refusal is not asked again: a bad key stays bad however long the review waits.
+        let tries = AtomicU32::new(0);
+        let error = ask_until_reviewed(
+            || {
+                tries.fetch_add(1, Ordering::SeqCst);
+                async { Err::<String, _>("Provider returned HTTP 401.".to_owned()) }
+            },
+            |_: &str, _, _, _| panic!("a refusal is not waited for"),
+            || {},
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error, "Provider returned HTTP 401.");
+        assert_eq!(tries.load(Ordering::SeqCst), 1);
+
+        // A broken reply goes again a bounded number of times in a row, then ends the review.
+        let tries = AtomicU32::new(0);
+        let error = ask_until_reviewed(
+            || {
+                tries.fetch_add(1, Ordering::SeqCst);
+                async { Err::<String, _>("Provider returned malformed JSON.".to_owned()) }
+            },
+            |_: &str, _, _, _| {},
+            || {},
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error, "Provider returned malformed JSON.");
+        assert_eq!(tries.load(Ordering::SeqCst), 11);
+
+        // A reply with no review in it is asked for again, and the last one stands as it is.
+        let tries = AtomicU32::new(0);
+        let reply = ask_until_reviewed(
+            || {
+                tries.fetch_add(1, Ordering::SeqCst);
+                async { Ok::<_, String>("I could not review this.".to_owned()) }
+            },
+            |_: &str, _, _, _| panic!("a reply is not waited for"),
+            || {},
+        )
+        .await
+        .unwrap();
+        assert_eq!(reply, "I could not review this.");
+        assert_eq!(tries.load(Ordering::SeqCst), REPLY_TRIES);
+    }
+
+    #[tokio::test]
+    async fn a_busy_gateway_does_not_end_a_review_and_the_board_is_told_it_waits() {
+        let fake = fake().await;
+        let rig = rig_with(&fake).await;
+        fake.release.send(true).unwrap();
+        // More 429s than one request tries: the review's own wait takes over from the provider's.
+        fake.busy.store(5, Ordering::SeqCst);
+        let answer = request(
+            &rig,
+            MessageType::REVIEW_BITBUCKET_PULL_REQUEST,
+            json!({"projectKey":"PRJ","slug":"app","id":8,"diffOnly":true}),
+        )
+        .await
+        .payload
+        .unwrap();
+        assert_eq!(answer["status"], "ok", "{answer}");
+        assert_eq!(fake.busy.load(Ordering::SeqCst), 0);
+        let told = pushed(&rig, "PRJ/app/8");
+        let waiting = told
+            .iter()
+            .find_map(|view| view.get("waiting"))
+            .expect("a view that says the review waits");
+        assert_eq!(waiting["kind"], "rate", "{waiting}");
+        assert_eq!(waiting["attempt"], 1);
+        assert!(
+            waiting["error"].as_str().unwrap().contains("429"),
+            "{waiting}"
+        );
+        assert!(waiting["retryAt"].is_string());
+        // Asked again, the review says so: the last view while it reviews no longer waits.
+        let last = told
+            .iter()
+            .rev()
+            .find(|view| view["state"] == "reviewing")
+            .unwrap();
+        assert!(last.get("waiting").is_none(), "{last}");
+        assert!(rig.services.atlassian_reviews.view("PRJ/app/8")["waiting"].is_null());
     }
 
     #[tokio::test]
