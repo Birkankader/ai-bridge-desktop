@@ -409,8 +409,9 @@ describe('native approval review', () => {
     // The title names the file, not the tool; the raw name is in the details.
     expect(screen.getAllByText(/file\.ts/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Allow edit_file\?/)).toBeNull();
-    expect(screen.getByText('const value = 1;')).toBeInTheDocument();
-    expect(screen.getByText('const value = 2;')).toBeInTheDocument();
+    // By the diff row, whose text is cut where the edited line changed (the `1` and the `2` are marked).
+    expect(screen.getByRole('option', { name: 'Line 1, removed: const value = 1;' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Line 1, added: const value = 2;' })).toBeInTheDocument();
     expect(screen.getByText('Technical details')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Allow once/ }));
     expect(approve).toHaveBeenCalledOnce(); expect(session).not.toHaveBeenCalled();

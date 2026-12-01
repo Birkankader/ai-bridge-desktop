@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ChatBubbleLeftIcon, CheckIcon, PlusIcon } from '@heroicons/react/20/solid';
 import { useTranslation } from '@/i18n';
 import type { HunkDecision } from '@/pages/DiffPage/useHunkDecisions';
 import { tokenStyle, useRowTokens, type DiffToken } from './diffHighlight';
 import type { DiffCard, DiffRow } from './diffRows';
+import { inlineChangesOf, markPieces, type TextRange } from './inlineChanges';
 import { noteKey, useLineComments, type LineNote, type LineNotes } from './lineNotes';
 import './reviewSheet.css';
 import { Button } from '@/components/Button';
@@ -90,6 +91,8 @@ function DiffCardView({ card, number, decision, decisions, notes, disabled, numb
   const [active, setActive] = useState<number | null>(null);
   const linesRef = useRef<HTMLDivElement>(null);
   const tokens = useRowTokens(card, filePath);
+  // A line edited in place, rather than removed or added whole, has the words that changed marked.
+  const inline = useMemo(() => inlineChangesOf(card.rows), [card.rows]);
 
   const rows = card.rows.slice(0, limit);
   const hidden = card.rows.length - rows.length;
@@ -212,7 +215,7 @@ function DiffCardView({ card, number, decision, decisions, notes, disabled, numb
                 <span className="n">{row.oldNo ?? ''}</span>
                 <span className="n">{row.newNo ?? ''}</span>
                 <span className="sg" aria-hidden>{row.kind === 'add' ? '+' : row.kind === 'del' ? '−' : ''}</span>
-                <span className="c"><RowText text={row.text} tokens={tokens?.get(position)} /></span>
+                <span className="c"><RowText text={row.text} tokens={tokens?.get(position)} changed={inline.get(position)} /></span>
                 {notes && anchor && (
                   <button
                     type="button"
@@ -274,13 +277,19 @@ function commentLabel(t: (key: string, options?: Record<string, unknown>) => str
   return line > 0 ? t('comment.add', { line }) : t('comment.addNoLine');
 }
 
-/** A line's text, in colour once its tokens are ready. The tokens join up to the same text. */
-function RowText({ text, tokens }: { text: string; tokens?: readonly DiffToken[] }) {
-  if (!tokens || tokens.map((token) => token.content).join('') !== text) return <>{text}</>;
+/**
+ * A line's text, in colour once its tokens are ready (the tokens join up to the same text), with the
+ * ranges that changed inside an edited line marked. A marked piece is still a direct child of the
+ * line, so the theme's syntax colour reaches it as it reaches the others.
+ */
+function RowText({ text, tokens, changed }: { text: string; tokens?: readonly DiffToken[]; changed?: readonly TextRange[] }) {
+  const coloured = tokens !== undefined && tokens.map((token) => token.content).join('') === text;
+  if (!coloured && !changed) return <>{text}</>;
+  const pieces = coloured ? tokens.map((token) => ({ content: token.content, style: token.htmlStyle })) : [{ content: text }];
   return (
     <>
-      {tokens.map((token, position) => (
-        <span key={position} style={tokenStyle(token.htmlStyle)}>{token.content}</span>
+      {markPieces(pieces, changed ?? []).map((piece, position) => (
+        <span key={position} className={piece.changed ? 'chg' : undefined} style={tokenStyle(piece.style)}>{piece.content}</span>
       ))}
     </>
   );

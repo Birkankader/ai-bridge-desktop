@@ -602,14 +602,15 @@ body {
    ============================================
 
    The Odak add and remove colours (board 2B), shared by everything that draws a
-   diff: the review sheet (`.review-sheet`) and the classes below. Solid colours,
-   not tints laid over whatever is behind, so the pair a reader sees is the pair
-   the contrast test measures (theme/__tests__/odakDiffContrast.css.test.ts):
-   the code text on the row, the line numbers on their gutter, the sign on the
-   row. Code text stays ink; the colour is carried by the row and the gutter, not
-   by the characters. */
-.diff-viewer,
-.review-sheet {
+   diff. They are theme tokens, defined for the whole page: scoped to the review
+   sheet and `.diff-viewer` they were empty wherever else a diff is drawn (the
+   side dock's Changes tab, a checkpoint's diff), and every row came out
+   uncoloured. Solid colours, not tints laid over whatever is behind, so the pair
+   a reader sees is the pair the contrast test measures
+   (theme/__tests__/odakDiffContrast.css.test.ts): the code text on the row, the
+   line numbers on their gutter, the sign on the row. Code text stays ink; the
+   colour is carried by the row and the gutter, not by the characters. */
+:root {
   --diff-bg: var(--surface-raised);
   --diff-gutter-bg: #F5F7F9;
   --diff-gutter-text: #5C6675;
@@ -621,11 +622,13 @@ body {
   --diff-delete-gutter-bg: #F1CBC5;
   --diff-delete-gutter-text: #82302A;
   --diff-delete-text: #A82A1E;
+  /* The words that changed inside a line edited in place: the row's colour, deeper. */
+  --diff-add-word-bg: #B3DCC1;
+  --diff-delete-word-bg: #EDB0A7;
   --diff-normal-text: var(--text-primary);
 }
 
-.dark .diff-viewer,
-.dark .review-sheet {
+.dark {
   --diff-bg: var(--surface-raised);
   --diff-gutter-bg: #1E242C;
   --diff-gutter-text: #9AA4B2;
@@ -637,6 +640,8 @@ body {
   --diff-delete-gutter-bg: #513C3F;
   --diff-delete-gutter-text: #F7B8AE;
   --diff-delete-text: #F5998D;
+  --diff-add-word-bg: #356650;
+  --diff-delete-word-bg: #7A4048;
   --diff-normal-text: var(--text-primary);
 }
 

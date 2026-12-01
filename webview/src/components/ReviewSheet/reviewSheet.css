@@ -185,6 +185,11 @@ html.modern-technical .review-ln > .c > span {
 .review-ln.del > .n { background: var(--diff-delete-gutter-bg); color: var(--diff-delete-gutter-text); }
 .review-ln.del > .sg { color: var(--diff-delete-text); font-weight: 600; }
 
+/* The words that changed inside a line edited in place (inlineChanges.ts), so a changed line reads
+   apart from a line only added or only removed. */
+.review-ln.add > .c > .chg { background: var(--diff-add-word-bg); }
+.review-ln.del > .c > .chg { background: var(--diff-delete-word-bg); }
+
 /* The line the arrow keys are on. */
 .review-ln[aria-selected='true'] {
   box-shadow: inset 3px 0 0 var(--accent-primary);

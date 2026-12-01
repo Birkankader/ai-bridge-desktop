@@ -1,5 +1,6 @@
 /**
- * The Odak diff colours (index.css `.diff-viewer, .review-sheet`) keep WCAG AA.
+ * The Odak diff colours (index.css, the `:root` and `.dark` blocks that define
+ * `--diff-*`) keep WCAG AA, and are defined for the whole page.
  *
  * A diff is read for hours and its colours carry meaning (added, removed), so
  * the pairs a reader actually sees are measured: the code text on its row, the
@@ -20,6 +21,18 @@ function block(selectorStartsWith: string): string {
   const open = css.indexOf('{', start);
   const close = css.indexOf('\n}', open);
   return css.slice(open + 1, close);
+}
+
+/** The body of the block of [selector] that defines the diff colours; the page has other blocks of the same selector. */
+function diffTokens(selector: string): string {
+  const bodies = [...css.matchAll(new RegExp(`(^|\\n)${selector.replace(/[.:]/g, '\\$&')} \\{`, 'g'))]
+    .map((match) => {
+      const open = css.indexOf('{', match.index);
+      return css.slice(open + 1, css.indexOf('\n}', open));
+    });
+  const found = bodies.filter((body) => body.includes('--diff-add-bg:'));
+  if (found.length !== 1) throw new Error(`${selector}: ${found.length} blocks define the diff colours`);
+  return found[0];
 }
 
 function hex(body: string, name: string): Rgb {
@@ -52,16 +65,16 @@ const AA = 4.5;
 const NON_TEXT = 3;
 
 describe.each([
-  { name: 'light', diff: '.diff-viewer,', page: ':root {' },
-  { name: 'dark', diff: '.dark .diff-viewer,', page: '.dark {' },
+  { name: 'light', diff: ':root', page: ':root {' },
+  { name: 'dark', diff: '.dark', page: '.dark {' },
 ])('Odak $name diff colours', ({ diff, page }) => {
-  const d = block(diff);
+  const d = diffTokens(diff);
   const p = block(page);
   const ink = channels(p, 'text-primary');
   const raised = channels(p, 'surface-raised');
 
   it('reads the code text on every kind of row', () => {
-    for (const row of ['diff-bg', 'diff-add-bg', 'diff-delete-bg']) {
+    for (const row of ['diff-bg', 'diff-add-bg', 'diff-delete-bg', 'diff-add-word-bg', 'diff-delete-word-bg']) {
       const bg = row === 'diff-bg' ? raised : hex(d, row);
       expect(contrast(ink, bg), `code on ${row}`).toBeGreaterThanOrEqual(AA);
     }
@@ -89,6 +102,11 @@ describe.each([
     expect(hex(d, 'diff-add-bg')).not.toEqual(hex(d, 'diff-delete-bg'));
     expect(hex(d, 'diff-add-bg')).not.toEqual(raised);
     expect(hex(d, 'diff-delete-bg')).not.toEqual(raised);
+  });
+
+  it('marks the words that changed inside an edited line apart from the rest of its row', () => {
+    expect(contrast(hex(d, 'diff-add-word-bg'), hex(d, 'diff-add-bg'))).toBeGreaterThan(1.2);
+    expect(contrast(hex(d, 'diff-delete-word-bg'), hex(d, 'diff-delete-bg'))).toBeGreaterThan(1.2);
   });
 
   it('draws the switch off-track apart from the card, and the knob apart from the track', () => {
