@@ -26,6 +26,7 @@ use crate::cli::env::Env;
 use crate::services::Services;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// Where the pull request's diff and what it says are put in the review's checkout.
 pub(super) const REVIEW_NOTES_DIR: &str = ".ai-bridge-review";
@@ -545,15 +546,24 @@ pub(super) fn agent_args(
     args
 }
 
+/// How one turn of the reviewing agent is run in the review's checkout. A turn has no time limit:
+/// it ends by itself, at its `--max-turns`, and the run waits out an outage of the provider as a
+/// chat does. `timeout: None` would not say that: it is [`crate::cli::command::DEFAULT_TIMEOUT`],
+/// ten seconds, which ended every review by the agent before its first answer ("Command timed
+/// out.") and left the review to the diff alone.
+pub(super) fn agent_turn_options(checkout: &Path) -> CommandOptions {
+    CommandOptions {
+        cwd: Some(checkout.to_owned()),
+        timeout: Some(Duration::MAX),
+        max_buffer: Some(8 * 1024 * 1024),
+        ..CommandOptions::default()
+    }
+}
+
 /// One turn of the reviewing agent, and the result object it printed.
 async fn agent_turn(program: &Path, checkout: &Path, args: Vec<String>) -> Result<Value, String> {
-    let run =
-        Command::new(program.to_string_lossy().into_owned(), args).with_options(CommandOptions {
-            cwd: Some(checkout.to_owned()),
-            timeout: None,
-            max_buffer: Some(8 * 1024 * 1024),
-            ..CommandOptions::default()
-        });
+    let run = Command::new(program.to_string_lossy().into_owned(), args)
+        .with_options(agent_turn_options(checkout));
     // A turn that ended in an error still prints its result object, with a non-zero exit.
     let printed = match run.exec().await {
         Ok(done) => done.stdout,
@@ -795,6 +805,15 @@ mod tests {
         assert_eq!(&again[3..5], ["--resume", "chat-1"]);
         assert!(!again.contains(&"--model".to_owned()));
         assert_eq!(again.last().unwrap(), ANSWER_NOW);
+    }
+
+    #[test]
+    fn a_turn_of_the_reviewing_agent_has_no_time_limit() {
+        let options = agent_turn_options(Path::new("C:/tmp/r"));
+        // Not `None`, which is the ten seconds of a short command: a review takes minutes.
+        assert_eq!(options.timeout, Some(Duration::MAX));
+        assert_eq!(options.cwd.as_deref(), Some(Path::new("C:/tmp/r")));
+        assert_eq!(options.max_buffer, Some(8 * 1024 * 1024));
     }
 
     #[test]

@@ -117,6 +117,24 @@ async fn a_timeout_ends_the_whole_tree_and_keeps_what_was_printed() {
     wait_until_gone(child_pid);
 }
 
+// A run with no time limit (the reviewing agent's turns) is given `Duration::MAX`: it waits for the
+// command and ends when the command does, without overflowing the deadline.
+#[tokio::test]
+async fn a_command_with_no_time_limit_runs_to_its_end() {
+    let scratch = Scratch::new();
+    let scenario = scratch.scenario(
+        "s.jsonl",
+        &[
+            json!({ "sleep_ms": 200 }),
+            json!({ "emit_raw": "after the wait" }),
+        ],
+    );
+    let result = run(&scratch, Some(&scenario), &[], Duration::MAX, 1 << 20)
+        .await
+        .unwrap();
+    assert_eq!(result.stdout.trim(), "after the wait");
+}
+
 // A run whose request is cancelled is dropped while its pipes are still open. `kill_on_drop` ends the
 // root process only, and the Windows job (whose close kills what is in it) would be held by the two
 // reader tasks until both pipes reach end of file, which a grandchild that inherited them never
