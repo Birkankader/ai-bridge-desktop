@@ -3,31 +3,25 @@ import { useBridge } from '@/hooks/useBridge';
 import { MessageType, type NativePlugin, type NativePluginList } from '@/shared';
 import { useTranslation } from '@/i18n';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
-import { AppliesTo, SettingSection } from '../common';
+import {
+  AppliesTo, Detail, DetailList, ItemNotice, NameChips, SettingListGroup, SettingSection, StatusChip,
+} from '../common';
 import { Button } from '@/components/Button';
 import { useSettings } from '@/contexts/SettingsContext';
 import { SettingKey, type SettingsState } from '@/types/settings';
-import { AppPluginDetails, ReadinessBadge } from './AppPluginDetails';
+import { AppPluginDetails, ReadinessBadge, ReadinessNotice, type Apply } from './AppPluginDetails';
+import { HookCommand, HookEvent, HookTools } from './hookText';
 
 /** How often the list is asked for again while one of the app's plugins installs itself. */
 const PREPARING_POLL_MS = 3000;
-
-const STATE_KEY = {
-  on: 'plugins.stateOn', off: 'plugins.stateOff', changed: 'plugins.stateChanged', broken: 'plugins.stateBroken',
-} as const;
-
-function Names({ title, names }: { title: string; names?: string[] }) {
-  if (!names?.length) return null;
-  return <p className="m-0 text-xs text-text-secondary">
-    {title}: <span dir="ltr" className="font-mono">{names.join(' · ')}</span></p>;
-}
 
 /**
  * Plugins: folders of commands, skills, agents, command hooks and MCP servers under the app's own
  * data folder. Each is off until enabled here, for the exact contents shown; a changed folder is off
  * again. Its hooks and its servers each need the same further step as the user's own.
  *
- * The plugins the app ships are listed first. They are on until turned off and cannot be deleted.
+ * The plugins the app ships are listed first, in a group of their own. They are on until turned off
+ * and cannot be deleted.
  */
 export function PluginsPanel() {
   const { t } = useTranslation('settings');
@@ -84,71 +78,20 @@ export function PluginsPanel() {
     }
   };
 
-  const row = (plugin: NativePlugin) => {
-    // The app's own: compiled in, so there is nothing to delete and no contents to confirm.
-    const fromApp = plugin.source === 'app';
-    const description = fromApp
-      ? t(`plugins.app.${plugin.name}`, { defaultValue: plugin.description ?? '' })
-      : plugin.description;
-    return (
-    <li key={plugin.name} className="space-y-1 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0 flex-1 basis-56">
-          <p className="m-0 text-sm text-text-primary">
-            {plugin.name}{plugin.version ? ` ${plugin.version}` : ''}
-            <span className="ms-2 text-xs text-text-tertiary">{t(STATE_KEY[plugin.state])}</span>
-            <ReadinessBadge plugin={plugin} />
-            {fromApp && <span className="ms-2 rounded border border-border-default px-1.5 py-0.5 text-xs text-text-secondary">{t('plugins.fromApp')}</span>}
-          </p>
-          {description && <p className="m-0 text-xs text-text-secondary">{description}</p>}
-        </div>
-        {plugin.state !== 'broken' && <ToggleSwitch checked={plugin.state === 'on'} disabled={busy}
-          ariaLabel={plugin.name}
-          onChange={enabled => { void apply(MessageType.SET_NATIVE_PLUGIN_ENABLED, { name: plugin.name, enabled, sha256: plugin.sha256 }); }} />}
-        {!fromApp && <Button variant="line" disabled={busy}
-          onClick={() => { void apply(MessageType.DELETE_NATIVE_PLUGIN, { name: plugin.name }); }}>
-          {t('plugins.delete')}
-        </Button>}
-      </div>
-      {plugin.problem && <p className="m-0 text-sm text-state-warning-fg">{plugin.problem}</p>}
-      {fromApp && <AppPluginDetails plugin={plugin} busy={busy} apply={apply} setLevel={setLevel} />}
-      <Names title={t('plugins.commands')} names={plugin.commands} />
-      <Names title={t('plugins.skills')} names={plugin.skills} />
-      <Names title={t('plugins.agents')} names={plugin.agents} />
-      {Boolean(plugin.hooks?.length) && <div className="space-y-1">
-        <p className="m-0 text-xs text-text-secondary">{t('plugins.hooks')}</p>
-        <ul className="m-0 list-none p-0">
-          {plugin.hooks?.map((hook, index) => <li key={index} dir="ltr" className="break-all font-mono text-xs text-text-primary">
-            {hook.event}{hook.matcher ? ` · ${hook.matcher}` : ''} · {hook.command}</li>)}
-        </ul>
-        {plugin.state === 'on' && (plugin.hooksEnabled
-          ? <p className="m-0 text-xs text-text-tertiary">{t('plugins.hooksEnabled')}</p>
-          : <Button variant="line" disabled={busy}
-            onClick={() => { void apply(MessageType.ENABLE_NATIVE_PLUGIN_HOOKS, { name: plugin.name, sha256: plugin.sha256 }); }}>
-            {t('plugins.enableHooks')}
-          </Button>)}
-      </div>}
-      {Boolean(plugin.servers?.length) && <div>
-        <p className="m-0 text-xs text-text-secondary">{t(fromApp ? 'plugins.appServers' : 'plugins.servers')}</p>
-        <ul className="m-0 list-none p-0">
-          {plugin.servers?.map(server => <li key={server.name} className="break-all text-xs text-text-primary">
-            <span dir="ltr" className="font-mono">{server.name}{server.config ? ` · ${server.config.command ?? server.config.url ?? ''}` : ''}</span>
-            {server.online && <span className="text-text-tertiary"> · {t('plugins.online')}</span>}
-            {Boolean(server.when?.length) && <span className="text-text-tertiary"> · {t('plugins.onlyIn', { files: server.when?.join(', ') })}</span>}
-          </li>)}
-        </ul>
-      </div>}
-    </li>
-    );
-  };
-
   const plugins = list?.plugins ?? [];
+  const fromApp = plugins.filter(plugin => plugin.source === 'app');
+  const theirs = plugins.filter(plugin => plugin.source !== 'app');
+  const items = (group: NativePlugin[]) => (
+    <ul className="m-0 mt-1 list-none divide-y divide-border-subtle p-0">
+      {group.map(plugin => <PluginItem key={plugin.name} plugin={plugin} busy={busy} apply={apply} setLevel={setLevel} />)}
+    </ul>
+  );
   return (
     <SettingSection
       title={t('plugins.title')}
       titleBadge={<AppliesTo agents="builtIn" hint={t('appliesTo.pluginsHint')} />}
       description={t('plugins.description')}
-      titleAction={<div className="flex gap-2">
+      titleAction={<div className="flex flex-wrap justify-end gap-2">
         <Button variant="line" disabled={!isConnected || busy}
           onClick={() => { void apply(MessageType.CHECK_NATIVE_PLUGINS, {}); }}>
           {t('plugins.checkAgain')}
@@ -162,10 +105,94 @@ export function PluginsPanel() {
         </Button>
       </div>}
     >
-      {error && <p role="alert" className="pb-2 text-sm text-state-error-fg">{error}</p>}
-      {list?.notice && <p className="pb-2 text-sm text-state-warning-fg">{t('plugins.choicesBroken', { reason: list.notice })}</p>}
-      {isConnected && list && plugins.length === 0 && <p className="py-2 text-sm text-text-secondary">{t('plugins.empty')}</p>}
-      {plugins.length > 0 && <ul className="m-0 list-none divide-y divide-border-default p-0">{plugins.map(row)}</ul>}
+      {error && <p role="alert" className="m-0 pb-3 text-body text-state-error-fg">{error}</p>}
+      {list?.notice && <p className="m-0 pb-3 text-body text-state-warning-fg">{t('plugins.choicesBroken', { reason: list.notice })}</p>}
+      {isConnected && list && plugins.length === 0 && <p className="m-0 pb-4 text-body text-text-secondary">{t('plugins.empty')}</p>}
+      <div className="pb-2">
+        {fromApp.length > 0 && <SettingListGroup title={t('plugins.groupApp')}>{items(fromApp)}</SettingListGroup>}
+        {theirs.length > 0 && <SettingListGroup title={t('plugins.groupUser')}>{items(theirs)}</SettingListGroup>}
+      </div>
     </SettingSection>
+  );
+}
+
+/**
+ * One plugin: its name, version and state on one line with its switch, what it is for, anything
+ * that needs the reader, then what it brings, needs and comes from as label and value.
+ */
+function PluginItem({ plugin, busy, apply, setLevel }: {
+  plugin: NativePlugin; busy: boolean; apply: Apply; setLevel: (level: string) => Promise<void>;
+}) {
+  const { t } = useTranslation('settings');
+  // The app's own: compiled in, so there is nothing to delete and no contents to confirm.
+  const fromApp = plugin.source === 'app';
+  const description = fromApp
+    ? t(`plugins.app.${plugin.name}`, { defaultValue: plugin.description ?? '' })
+    : plugin.description;
+  const hooks = plugin.hooks ?? [];
+  const servers = plugin.servers ?? [];
+  return (
+    <li className="py-4" data-plugin={plugin.name}>
+      <div className="flex items-start gap-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h4 className="m-0 text-title font-medium text-text-primary">{plugin.name}</h4>
+            {plugin.version && <span dir="ltr" className="font-mono text-caption text-text-tertiary">{plugin.version}</span>}
+            <ReadinessBadge plugin={plugin} />
+            {plugin.state === 'broken' && <StatusChip tone="error">{t('plugins.stateBroken')}</StatusChip>}
+          </div>
+          {description && <p className="m-0 mt-1 text-body leading-relaxed text-text-secondary">{description}</p>}
+          {plugin.state === 'changed' && <ItemNotice tone="warning">{t('plugins.stateChanged')}</ItemNotice>}
+          {plugin.problem && <ItemNotice tone="warning">{plugin.problem}</ItemNotice>}
+          {fromApp && <ReadinessNotice plugin={plugin} />}
+          {plugin.installNotes?.map((note, index) => <ItemNotice key={index} tone="warning">{note}</ItemNotice>)}
+        </div>
+        <div className="flex shrink-0 items-center gap-3 pt-0.5">
+          {!fromApp && <Button variant="line" size="sm" disabled={busy}
+            onClick={() => { void apply(MessageType.DELETE_NATIVE_PLUGIN, { name: plugin.name }); }}>
+            {t('plugins.delete')}
+          </Button>}
+          {plugin.state !== 'broken' && <ToggleSwitch checked={plugin.state === 'on'} disabled={busy}
+            ariaLabel={plugin.name}
+            onChange={enabled => { void apply(MessageType.SET_NATIVE_PLUGIN_ENABLED, { name: plugin.name, enabled, sha256: plugin.sha256 }); }} />}
+        </div>
+      </div>
+      <DetailList>
+        {Boolean(plugin.skills?.length) && <Detail label={t('plugins.skills')}><NameChips names={plugin.skills!} /></Detail>}
+        {Boolean(plugin.commands?.length) && <Detail label={t('plugins.commands')}><NameChips names={plugin.commands!} /></Detail>}
+        {Boolean(plugin.agents?.length) && <Detail label={t('plugins.agents')}><NameChips names={plugin.agents!} /></Detail>}
+        {hooks.length > 0 && <Detail label={t('plugins.hooks')}>
+          <ul className="m-0 list-none space-y-1.5 p-0">
+            {hooks.map((hook, index) => <li key={index}>
+              <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <HookEvent event={hook.event} /><HookCommand command={hook.command} />
+              </span>
+              <HookTools matcher={hook.matcher} />
+            </li>)}
+          </ul>
+          <p className="m-0 mt-2 text-caption text-text-tertiary">{t('plugins.hooksNote')}</p>
+          {plugin.state === 'on' && (plugin.hooksEnabled
+            ? <p className="m-0 text-caption text-state-success-fg">{t('plugins.hooksEnabled')}</p>
+            : <Button variant="line" size="sm" className="mt-2" disabled={busy}
+              onClick={() => { void apply(MessageType.ENABLE_NATIVE_PLUGIN_HOOKS, { name: plugin.name, sha256: plugin.sha256 }); }}>
+              {t('plugins.enableHooks')}
+            </Button>)}
+        </Detail>}
+        {servers.length > 0 && <Detail label={t('plugins.servers')} hint={fromApp ? t('plugins.appServers') : undefined}>
+          <ul className="m-0 list-none space-y-1 p-0">
+            {servers.map(server => <li key={server.name} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <code dir="ltr" className="break-all font-mono text-label text-text-primary">{server.name}</code>
+              {server.config && (server.config.command ?? server.config.url) && <code dir="ltr"
+                className="break-all font-mono text-caption text-text-tertiary">{server.config.command ?? server.config.url}</code>}
+              {server.online && <StatusChip tone="neutral">{t('plugins.online')}</StatusChip>}
+              {Boolean(server.when?.length) && <span className="text-caption text-text-tertiary">
+                {t('plugins.onlyIn', { files: server.when?.join(', ') })}</span>}
+            </li>)}
+          </ul>
+          {!fromApp && <p className="m-0 mt-1 text-caption text-text-tertiary">{t('plugins.serversNote')}</p>}
+        </Detail>}
+        {fromApp && <AppPluginDetails plugin={plugin} busy={busy} apply={apply} setLevel={setLevel} />}
+      </DetailList>
+    </li>
   );
 }

@@ -44,7 +44,7 @@ const TERMS: readonly Rule[] = [
   { name: 'yetenek (beceri, or özellik)', pattern: /yetene[kğ]/u },
   { name: 'checkpoint (kontrol noktası)', pattern: new RegExp(`(?<![${L}_-])checkpoint(?![${L}_-])`, 'u') },
   { name: 'skill (beceri)', pattern: new RegExp(`(?<![${L}_-])skill(?![${L}_-]|\\.md)`, 'u') },
-  { name: 'hook (kanca)', pattern: new RegExp(`(?<![${L}_-])hook(?![${L}_-]|s?\\.json)`, 'u') },
+  { name: 'kanca (hook)', pattern: new RegExp(`(?<!${L})kanca`, 'u') },
   { name: 'plugin (eklenti)', pattern: new RegExp(`(?<![${L}_-])plugin(?![${L}_-]|s?\\.json)`, 'u') },
   { name: 'branch (dal)', pattern: new RegExp(`(?<![${L}_-])branch(?![${L}_-])`, 'u') },
   { name: 'chat (sohbet)', pattern: new RegExp(`(?<![${L}_-])chat(?![${L}_-]| completions)`, 'u') },

@@ -138,6 +138,17 @@ export default {
         'heading-lg': 'var(--font-heading-lg)',
         display: 'var(--font-display)',
         'display-lg': 'var(--font-display-lg)',
+        // Tailwind's own names, still on hundreds of elements, are steps of the
+        // scale too. Their defaults assume a 16px root: at the 13px root `xs`
+        // was 9.75px, under the scale's smallest text step, with lines 13px
+        // apart, and `sm` 11.4px, so a list in a panel read smaller and tighter
+        // than the setting rows around it. Unlike the steps above they keep a
+        // line height of their own, one and a half times the size.
+        xs: ['var(--font-label)', { lineHeight: '1.5' }],
+        sm: ['var(--font-body)', { lineHeight: '1.5' }],
+        base: ['var(--font-body)', { lineHeight: '1.5' }],
+        lg: ['var(--font-heading)', { lineHeight: '1.4' }],
+        xl: ['var(--font-heading-lg)', { lineHeight: '1.4' }],
       },
       fontFamily: {
         'ide-ui': 'var(--ide-font-ui)',

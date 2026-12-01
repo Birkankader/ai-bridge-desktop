@@ -133,9 +133,9 @@
     },
     "hooks": {
       "title": "Ajanın yaptıklarının çevresine kendi denetimlerinizi koy",
-      "body": "Kancalar, ajanın işinin belli anlarında çalışır. Uygulamanın kendi kancaları geri alınamayan bir komuttan önce sorar, kilit dosyalarını paket yöneticisine bırakır ve bir dosyaya gizli bir bilgi yazılmadan önce sorar. Kendi komutlarınızı ekleyebilirsiniz; bir eklenti de becerileri, ajanları ve kancaları bir arada getirir.",
-      "how": "Ayarlar › Eklentiler ve kancalar hepsini kendi anahtarıyla listeler. Kendi kancanız ya da eklentiniz ancak orada etkinleştirdikten sonra çalışır; dosyaları Ayarlar dışında değişirse yeniden kapanır.",
-      "try": "Eklentiler ve kancalar'ı aç"
+      "body": "Hook'lar, ajanın işinin belli anlarında çalışır. Uygulamanın kendi hook'ları geri alınamayan bir komuttan önce sorar, kilit dosyalarını paket yöneticisine bırakır ve bir dosyaya gizli bir bilgi yazılmadan önce sorar. Kendi komutlarınızı ekleyebilirsiniz; bir eklenti de becerileri, ajanları ve hook'ları bir arada getirir.",
+      "how": "Ayarlar › Eklentiler ve hook'lar hepsini kendi anahtarıyla listeler. Kendi hook'unuz ya da eklentiniz ancak orada etkinleştirdikten sonra çalışır; dosyaları Ayarlar dışında değişirse yeniden kapanır.",
+      "try": "Eklentiler ve hook'lar sayfasını aç"
     },
     "otherDevice": {
       "title": "Telefonunuzdan devam et",

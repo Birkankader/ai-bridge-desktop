@@ -35,6 +35,20 @@ describe('the type scale', () => {
     }
   });
 
+  it('is what Tailwind\'s own text-xs … text-xl are, each with lines one and a half times apart or close to it', () => {
+    // Left to Tailwind they assume a 16px root: text-xs was 9.75px at 13px, under the smallest text step.
+    const own = Object.fromEntries([...tailwindConfig.matchAll(/^\s*(xs|sm|base|lg|xl): \['var\(--font-([a-z0-9-]+)\)', \{ lineHeight: '([0-9.]+)' \}\],/gm)]
+      .map(([, name, token, lineHeight]) => [name, { token, lineHeight: Number(lineHeight) }]));
+    expect(Object.keys(own).sort()).toEqual(['base', 'lg', 'sm', 'xl', 'xs']);
+    for (const { token, lineHeight } of Object.values(own)) {
+      expect(steps.some((step) => step.name === token)).toBe(true);
+      expect(lineHeight).toBeGreaterThanOrEqual(1.4);
+    }
+    // The secondary text is a step under the body text, never smaller than a label.
+    expect(own.xs.token).toBe('label');
+    expect(own.sm.token).toBe('body');
+  });
+
   it('is the only source of font sizes in the stylesheets', () => {
     expect(Object.keys(stylesheets).length).toBeGreaterThan(10);
     for (const [path, text] of Object.entries(stylesheets)) expect(text, `${path} was read as empty`).not.toBe('');

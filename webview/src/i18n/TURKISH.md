@@ -32,7 +32,7 @@ One word per thing. Product names, file names, settings keys and protocol names 
 | skill | **beceri** | yetenek, skill |
 | a model's capabilities | **özellikler** (*Model özellikleri*) | yetenekler |
 | checkpoint | **kontrol noktası** | checkpoint |
-| hook | **kanca** | hook |
+| hook | **hook**, a suffix after an apostrophe: *hook'lar*, *hook'u* | kanca |
 | plugin | **eklenti** | plugin |
 | prompt | **istem**; system prompt **sistem istemi** | prompt, prompt'u |
 | branch | **dal** | branch |

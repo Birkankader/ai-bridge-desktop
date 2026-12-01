@@ -22,14 +22,16 @@ export function NativeMcpPanel({ embedded = false, onClose }: Props) {
     await updateSettingWithScope(SettingKey.MCP_CODE_MODE, checked, 'global');
     await state.refresh();
   };
-  const content = <div className="space-y-3 overflow-auto p-4">
-    <p className="text-sm">{t('nativeMcp.description')}</p>
-    <p className="break-all font-mono text-xs text-text-secondary">{state.configPath || '~/.ai-bridge/native-mcp.json'}</p>
-    <p className="text-xs text-text-secondary">{t('nativeMcp.protocols', { versions: state.supportedProtocolVersions.join(', ') || '2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05, 2024-10-07' })}</p>
-    <p className="text-xs text-text-secondary">{t('nativeMcp.unsupported')}</p>
-    <p className="text-xs text-text-secondary">{t('nativeMcp.readyMeaning')}</p>
-    <div className="flex items-start justify-between gap-3 rounded border border-border-default p-3">
-      <div><p className="text-sm">{t('nativeMcp.codeModeLabel')}</p><p className="text-xs text-text-secondary">{t('nativeMcp.codeModeDescription')}</p></div>
+  const content = <div className="space-y-4 overflow-auto p-4">
+    <div className="space-y-2">
+      <p className="m-0 text-body text-text-primary">{t('nativeMcp.description')}</p>
+      <p dir="ltr" className="m-0 break-all font-mono text-label text-text-secondary">{state.configPath || '~/.ai-bridge/native-mcp.json'}</p>
+      <p className="m-0 text-label leading-relaxed text-text-tertiary">{t('nativeMcp.protocols', { versions: state.supportedProtocolVersions.join(', ') || '2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05, 2024-10-07' })}</p>
+      <p className="m-0 text-label leading-relaxed text-text-tertiary">{t('nativeMcp.unsupported')}</p>
+      <p className="m-0 text-label leading-relaxed text-text-tertiary">{t('nativeMcp.readyMeaning')}</p>
+    </div>
+    <div className="flex items-start justify-between gap-4 rounded-lg border border-border-default p-4">
+      <div><p className="m-0 text-body font-medium">{t('nativeMcp.codeModeLabel')}</p><p className="m-0 mt-1 text-label leading-relaxed text-text-secondary">{t('nativeMcp.codeModeDescription')}</p></div>
       <ToggleSwitch checked={state.codeMode === true} disabled={state.loading} onChange={checked => { void setCodeMode(checked); }} ariaLabel={t('nativeMcp.codeModeLabel')} />
     </div>
     {state.error && <p role="alert" className="text-sm text-state-error-fg">{state.error}</p>}

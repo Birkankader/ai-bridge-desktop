@@ -104,6 +104,10 @@ Except in special cases, do not introduce a Save button. **Input = save** must h
   is a `kind: 'panel'` entry: it gets its own box on the page and an Open button in search results.
 - For common layout, use `SettingSection` / `SettingRow` from [common](./common). `SettingRow` keeps the control beside
   the label and wraps it below only when the two do not fit, so do not add width breakpoints to a row.
+- A list inside a panel is built from [SettingDetails](./common/SettingDetails.tsx), as the Plugins and Hooks panels
+  are: `SettingListGroup` for each titled part (the app's own, the user's), an item's facts as `DetailList` / `Detail`
+  (label and value, the same label width in every item, never a run of `Label: value` lines), names as `NameChips`, a
+  state as a `StatusChip` beside the name, and what needs the reader first as an `ItemNotice` under the description.
 - For global/local (global/project) scope, `ScopeTabs` synchronizes the scope of both `useSettings` and `useClaudeSettings`,
   so an item reads the `scope` of either one and saves according to the current tab. The tabs show only on categories
   marked `scoped` in the catalog; mark a category `scoped` when any of its rows saves per project.

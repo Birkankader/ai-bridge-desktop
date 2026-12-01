@@ -3,33 +3,46 @@ import { MessageType, type NativePlugin, type NativePluginReadiness } from '@/sh
 import { useTranslation } from '@/i18n';
 import { Button } from '@/components/Button';
 import { Select } from '@/components/Select';
+import { Detail, ItemNotice, StatusChip, type StatusTone } from '../common';
 
-const READINESS_TONE: Record<NativePluginReadiness, string> = {
-  ready: 'text-state-success-fg',
-  active: 'text-state-success-fg',
-  waiting: 'text-state-pending-fg',
-  preparing: 'text-state-pending-fg',
-  missing: 'text-state-warning-fg',
-  unsupported: 'text-text-tertiary',
-  failed: 'text-state-error-fg',
+const READINESS_TONE: Record<NativePluginReadiness, StatusTone> = {
+  ready: 'success',
+  active: 'success',
+  waiting: 'pending',
+  preparing: 'pending',
+  missing: 'warning',
+  unsupported: 'neutral',
+  failed: 'error',
 };
 
 const BROWSERS: Record<string, string> = { msedge: 'Microsoft Edge', chrome: 'Google Chrome' };
 
-type Apply = (messageType: MessageType, payload: Record<string, unknown>) => Promise<void>;
+export type Apply = (messageType: MessageType, payload: Record<string, unknown>) => Promise<void>;
 
 /** Where one of the app's plugins stands here: a word beside its name, never "ready" when it is not. */
 export function ReadinessBadge({ plugin }: { plugin: NativePlugin }) {
   const { t } = useTranslation('settings');
   if (!plugin.readiness) return null;
   const { state } = plugin.readiness;
-  return <span className={`ms-2 text-xs ${READINESS_TONE[state]}`} data-readiness={state}>
-    {t(`plugins.readiness.${state}`)}</span>;
+  return <StatusChip tone={READINESS_TONE[state]} data-readiness={state}>{t(`plugins.readiness.${state}`)}</StatusChip>;
+}
+
+/** Why one of the app's plugins is not ready, under its description. */
+export function ReadinessNotice({ plugin }: { plugin: NativePlugin }) {
+  const { t } = useTranslation('settings');
+  const readiness = plugin.readiness;
+  if (!readiness?.detail) return null;
+  // What a plugin waits for is said in the UI's language where the catalog has it, else as the core said it.
+  const detail = readiness.state === 'waiting'
+    ? t(`plugins.waiting.${plugin.name}`, { defaultValue: readiness.detail })
+    : readiness.detail;
+  const tone = readiness.state === 'failed' ? 'error' : readiness.state === 'missing' ? 'warning' : 'pending';
+  return <ItemNotice tone={tone}>{detail}</ItemNotice>;
 }
 
 /**
- * What only the app's own plugins have: why one is not ready, where it comes from, what it needs
- * here, what its install said, its key and Ponytail's level.
+ * The facts only the app's own plugins have, as rows of the plugin's detail list: what it needs
+ * here, its key, Ponytail's level, and where it comes from.
  */
 export function AppPluginDetails({ plugin, busy, apply, setLevel }: {
   plugin: NativePlugin; busy: boolean; apply: Apply; setLevel: (level: string) => Promise<void>;
@@ -43,31 +56,28 @@ export function AppPluginDetails({ plugin, busy, apply, setLevel }: {
     runtime?.browser ? BROWSERS[runtime.browser] ?? runtime.browser : null,
     runtime?.python ? t('plugins.needsPython', { package: runtime.python.package, version: runtime.python.version }) : null,
   ].filter(Boolean);
-  // What a plugin waits for is said in the UI's language where the catalog has it, else as the core said it.
-  const detail = plugin.readiness?.detail && (plugin.readiness.state === 'waiting'
-    ? t(`plugins.waiting.${plugin.name}`, { defaultValue: plugin.readiness.detail })
-    : plugin.readiness.detail);
-  return <div className="space-y-1">
-    {detail && <p className={`m-0 text-xs ${READINESS_TONE[plugin.readiness!.state]}`}>{detail}</p>}
-    {source && <p className="m-0 text-xs text-text-tertiary">
-      {t('plugins.source')}: <span dir="ltr" className="break-all font-mono">
-        {[source.url, source.package ?? source.commit?.slice(0, 12)].filter(Boolean).join(' · ')}</span>
-      {source.license && <> · {t('plugins.license')}: <span dir="ltr">{source.license}</span></>}
-    </p>}
-    {needs.length > 0 && <p className="m-0 text-xs text-text-tertiary">{t('plugins.needs')}: {needs.join(' · ')}</p>}
-    {plugin.installNotes?.map((note, index) => <p key={index} className="m-0 text-xs text-state-warning-fg">{note}</p>)}
-    {on && plugin.levels && <div className="flex items-center gap-2">
-      <span className="text-xs text-text-secondary">{t('plugins.level')}</span>
+  const origin = source && [source.url, source.package ?? source.commit?.slice(0, 12)].filter(Boolean).join(' · ');
+  return <>
+    {needs.length > 0 && <Detail label={t('plugins.needs')}>
+      <span>{needs.join(' · ')}</span>
+      {on && runtime?.python && <Button variant="line" size="sm" className="ms-3"
+        disabled={busy || plugin.readiness?.state === 'preparing'}
+        onClick={() => { void apply(MessageType.REINSTALL_NATIVE_PLUGIN, { name: plugin.name }); }}>
+        {t('plugins.reinstall')}</Button>}
+    </Detail>}
+    {plugin.servers?.filter(server => server.credential).map(server => <Detail key={server.name} label={t('plugins.key')}>
+      <KeyField plugin={plugin.name} credential={server.credential!} busy={busy} apply={apply} />
+    </Detail>)}
+    {on && plugin.levels && <Detail label={t('plugins.level')}>
       <Select value={plugin.level ?? 'full'} disabled={busy} ariaLabel={t('plugins.level')}
         options={plugin.levels.map(level => ({ value: level, label: t(`plugins.levels.${level}`, { defaultValue: level }) }))}
         onChange={level => { void setLevel(level); }} />
-    </div>}
-    {plugin.servers?.filter(server => server.credential).map(server => <KeyField key={server.name}
-      plugin={plugin.name} credential={server.credential!} busy={busy} apply={apply} />)}
-    {on && runtime?.python && <Button variant="line" size="sm" disabled={busy || plugin.readiness?.state === 'preparing'}
-      onClick={() => { void apply(MessageType.REINSTALL_NATIVE_PLUGIN, { name: plugin.name }); }}>
-      {t('plugins.reinstall')}</Button>}
-  </div>;
+    </Detail>}
+    {origin && <Detail label={t('plugins.source')}>
+      <span dir="ltr" className="break-all font-mono text-caption text-text-secondary">{origin}</span>
+    </Detail>}
+    {source?.license && <Detail label={t('plugins.license')}><span dir="ltr">{source.license}</span></Detail>}
+  </>;
 }
 
 /** The key a plugin sends to its own service: saved on blur into the credential store, never shown. */
@@ -80,16 +90,16 @@ function KeyField({ plugin, credential, busy, apply }: {
     setDraft('');
     void apply(MessageType.SET_NATIVE_PLUGIN_KEY, { name: plugin, id: credential.id, value });
   };
-  return <div className="space-y-1">
-    <div className="flex gap-2">
+  return <div>
+    <div className="flex max-w-md gap-2">
       <input type="password" autoComplete="new-password" aria-label={t('plugins.key')} value={draft} disabled={busy}
         placeholder={credential.saved ? t('plugins.keySaved') : t('plugins.key')}
-        className="min-w-0 flex-1 rounded border border-border-control bg-surface-overlay px-3 py-1 text-sm"
+        className="h-[28px] min-w-0 flex-1 rounded-md border border-border-control bg-surface-base px-2.5 text-body text-text-primary focus-visible:border-border-focus focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus"
         onChange={event => setDraft(event.target.value)} onBlur={() => { if (draft.trim()) save(draft.trim()); }} />
-      {credential.saved && <Button variant="line" size="sm" disabled={busy} onClick={() => save('')}>
+      {credential.saved && <Button variant="line" disabled={busy} onClick={() => save('')}>
         {t('plugins.removeKey')}</Button>}
     </div>
-    {!credential.saved && <p className="m-0 text-xs text-text-tertiary">
+    {!credential.saved && <p className="m-0 mt-1 text-caption text-text-tertiary">
       {credential.optional ? t('plugins.keyOptional') : t('plugins.keyRequired')}</p>}
   </div>;
 }

@@ -2,6 +2,16 @@ import { useState } from 'react';
 import { useTranslation } from '@/i18n';
 import type { NativeMcpServer } from '@/shared';
 import { Button } from '@/components/Button';
+import { Detail, DetailList, ItemNotice, StatusChip, type StatusTone } from '@/pages/SettingsPage/common/SettingDetails';
+
+const STATUS_TONE: Record<NativeMcpServer['status'], StatusTone> = {
+  disabled: 'neutral',
+  idle: 'neutral',
+  discovering: 'pending',
+  ready: 'success',
+  failed: 'error',
+  'needs-auth': 'warning',
+};
 
 interface Props {
   server: NativeMcpServer; busy: boolean; discoveryId?: string; authenticating?: boolean;
@@ -15,16 +25,24 @@ export function NativeMcpServerCard({ server, busy, discoveryId, authenticating 
   const [confirmEnable, setConfirmEnable] = useState(false);
   const operation = discoveryId ?? (server.status === 'discovering' ? server.discoveryId : undefined);
   const discovering = !!discoveryId || server.status === 'discovering';
-  return <section className="space-y-2 rounded border border-border-default p-3">
-    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-medium">{server.name}</h3>
-      <span className="text-xs text-text-secondary">{t(`nativeMcp.status.${discovering ? 'discovering' : server.status}`)}</span></div>
-    <p className="break-all font-mono text-xs">{server.config.type === 'stdio' ? `${server.config.command} ${server.config.args.join(' ')}` : server.config.url}</p>
-    {server.config.type === 'stdio' && <p className="break-all font-mono text-xs">cwd: {server.config.cwd}</p>}
-    <p className="break-all text-xs text-text-secondary">{t('nativeMcp.revision', { revision: server.revision })}</p>
-    {server.negotiatedProtocolVersion && <p className="text-xs">{t('nativeMcp.negotiated', { version: server.negotiatedProtocolVersion })}</p>}
-    {server.error && <p role="alert" className="text-xs text-state-error-fg">{server.error}</p>}
-    {authenticating && <div role="status" className="space-y-1 rounded border border-border-default p-2">
-      <p className="text-xs">{t('nativeMcp.signingIn')}</p>
+  const status = discovering ? 'discovering' : server.status;
+  const stdio = server.config.type === 'stdio' ? server.config : null;
+  return <section className="space-y-3 rounded-lg border border-border-default bg-surface-raised p-4">
+    <div>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h3 className="m-0 text-title font-medium text-text-primary">{server.name}</h3>
+        <StatusChip tone={STATUS_TONE[status]}>{t(`nativeMcp.status.${status}`)}</StatusChip></div>
+      {server.error && <ItemNotice tone="error" role="alert">{server.error}</ItemNotice>}
+      <DetailList>
+        <Detail label={t(stdio ? 'nativeMcp.commandLabel' : 'nativeMcp.urlLabel')}>
+          <code dir="ltr" className="break-all font-mono text-label">{stdio ? `${stdio.command} ${stdio.args.join(' ')}` : (server.config as { url: string }).url}</code>
+        </Detail>
+        {stdio && <Detail label={t('nativeMcp.cwdLabel')}><code dir="ltr" className="break-all font-mono text-label">{stdio.cwd}</code></Detail>}
+        <Detail label={t('nativeMcp.revisionLabel')}><code dir="ltr" className="break-all font-mono text-caption text-text-secondary">{server.revision}</code></Detail>
+        {server.negotiatedProtocolVersion && <Detail label={t('nativeMcp.negotiatedLabel')}>{server.negotiatedProtocolVersion}</Detail>}
+      </DetailList>
+    </div>
+    {authenticating && <div role="status" className="space-y-2 rounded-md border border-border-default p-3">
+      <p className="m-0 text-label">{t('nativeMcp.signingIn')}</p>
       <Button variant="line" size="sm" onClick={onCancelAuth}>{t('nativeMcp.cancelSignIn')}</Button>
     </div>}
     <div className="flex flex-wrap gap-2">
@@ -36,11 +54,13 @@ export function NativeMcpServerCard({ server, busy, discoveryId, authenticating 
       <Button variant="line" size="sm" disabled={busy || discovering} onClick={onEdit}>{t('nativeMcp.edit')}</Button>
       <Button variant="line" size="sm" disabled={busy} onClick={onDelete}>{t('nativeMcp.delete')}</Button>
     </div>
-    {confirmEnable && !server.enabled && <section className="space-y-2 rounded border border-border-default p-3">
-      <p className="text-xs">{t('nativeMcp.enableMeaning')}</p>
-      <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all text-xs">{JSON.stringify(server.config, null, 2)}</pre>
-      <Button variant="line" size="sm" disabled={busy} onClick={() => { setConfirmEnable(false); onEnable(true); }}>{t('nativeMcp.enableExact')}</Button>
-      <Button variant="line" size="sm" disabled={busy} onClick={() => setConfirmEnable(false)}>{t('nativeMcp.cancel')}</Button>
+    {confirmEnable && !server.enabled && <section className="space-y-3 rounded-md border border-border-default p-3">
+      <p className="m-0 text-label leading-relaxed">{t('nativeMcp.enableMeaning')}</p>
+      <pre className="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-md bg-surface-sunken p-2 text-xs">{JSON.stringify(server.config, null, 2)}</pre>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="line" size="sm" disabled={busy} onClick={() => { setConfirmEnable(false); onEnable(true); }}>{t('nativeMcp.enableExact')}</Button>
+        <Button variant="quiet" size="sm" disabled={busy} onClick={() => setConfirmEnable(false)}>{t('nativeMcp.cancel')}</Button>
+      </div>
     </section>}
     {server.tools && <details><summary className="cursor-pointer text-xs">{t('nativeMcp.tools', { count: server.tools.length })}</summary>
       {server.exposedTools?.map(tool => <p key={tool.modelName} className="break-all text-xs">{tool.originalName}{tool.unavailableReason ? ` — ${tool.unavailableReason}` : ''}</p>)}

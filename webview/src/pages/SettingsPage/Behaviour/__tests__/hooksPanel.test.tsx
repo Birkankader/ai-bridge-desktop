@@ -52,8 +52,10 @@ describe('the hooks settings', () => {
   it('lists each hook in full and deletes exactly the one clicked', async () => {
     render(<HooksPanel />);
     expect(await screen.findByText('node ~/check.mjs')).toBeInTheDocument();
-    // The exact meta line, not a loose match: the event select also names every event.
-    expect(screen.getByText('PreToolUse · run_command|edit_file · 30 s · powershell')).toBeInTheDocument();
+    // The event in words with the file's name in its tooltip, the tools its matcher lists, the rest.
+    expect(screen.getByText('Before a tool runs')).toHaveAttribute('title', 'PreToolUse');
+    expect(screen.getByText('run_command, edit_file')).toBeInTheDocument();
+    expect(screen.getByText('30 s · powershell')).toBeInTheDocument();
     expect(screen.getByText('Enabled')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(
@@ -181,7 +183,7 @@ describe('the hooks settings', () => {
     await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.OPEN_NATIVE_HOOKS_FOLDER, {}));
     // The folder answer is not a hooks document: the list and its state must stay as they were.
     expect(screen.getByText('node ~/check.mjs')).toBeInTheDocument();
-    expect(screen.getByText('PreToolUse · run_command|edit_file · 30 s · powershell')).toBeInTheDocument();
+    expect(screen.getByText('run_command, edit_file')).toBeInTheDocument();
     expect(screen.getByText('Enabled')).toBeInTheDocument();
   });
 
@@ -220,9 +222,10 @@ describe('the hooks settings', () => {
       throw new Error(`unexpected ${type}`);
     });
     render(<HooksPanel />);
-    expect(await screen.findByText('From AI Bridge')).toBeInTheDocument();
-    expect(screen.getByText('Your hooks')).toBeInTheDocument();
-    expect(screen.getByText('PreToolUse · write_file|edit_file|apply_patch')).toBeInTheDocument();
+    expect(await screen.findByRole('group', { name: 'From AI Bridge' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Your hooks' })).toBeInTheDocument();
+    const lockFilesItem = screen.getByText('Keep lock files to the package manager').closest('li') as HTMLElement;
+    expect(lockFilesItem).toHaveTextContent('Before a tool runs · write_file, edit_file, apply_patch');
     expect(screen.getByText('A hook this window does not know')).toBeInTheDocument();
     // The user's own part still says it is empty: the app's hooks are not theirs.
     expect(screen.getByText('No hooks yet. Add one here or edit the hooks file.')).toBeInTheDocument();

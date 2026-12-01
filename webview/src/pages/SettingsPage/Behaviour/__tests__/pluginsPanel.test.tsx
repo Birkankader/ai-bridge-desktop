@@ -76,6 +76,11 @@ const ponytail: NativePlugin = {
   levels: ['off', 'lite', 'full', 'ultra'],
 };
 
+/** The list item of the plugin with this name. */
+function item(name: string) {
+  return screen.getByRole('heading', { name }).closest('li') as HTMLElement;
+}
+
 function list(plugins: NativePlugin[]) {
   return { folder: 'C:\\Users\\someone\\.ai-bridge\\plugins', plugins, notice: null };
 }
@@ -93,24 +98,28 @@ beforeEach(() => {
 });
 
 describe('the plugins settings', () => {
-  it('marks a plugin the app ships, in the window\'s language, and offers no delete for it', async () => {
+  it('lists the plugins the app ships apart, in the window\'s language, and offers no delete for them', async () => {
     render(<PluginsPanel />);
-    const badge = await screen.findByText('From AI Bridge');
-    const row = badge.closest('li') as HTMLElement;
-    expect(within(row).getByText(/^git 1\.0\.0/)).toBeInTheDocument();
+    const shipped = await screen.findByRole('group', { name: 'From AI Bridge' });
+    const row = within(shipped).getByRole('heading', { name: 'git' }).closest('li') as HTMLElement;
+    expect(within(row).getByText('1.0.0')).toBeInTheDocument();
     // The window's own text of the plugin it knows, not the core's English.
     expect(within(row).getByText(/^Git workflows:/)).toBeInTheDocument();
     expect(within(row).queryByText('English description from the core')).not.toBeInTheDocument();
-    expect(within(row).getByText('git-commit · git-pull-request')).toBeInTheDocument();
+    // Its skills as names under their label.
+    expect(within(row).getByText('Skills')).toBeInTheDocument();
+    expect(within(row).getByText('git-commit')).toBeInTheDocument();
+    expect(within(row).getByText('git-pull-request')).toBeInTheDocument();
     // A plugin's skills reach every agent; the rest of it the built-in agent only.
     expect(screen.getByRole('heading', { name: 'Plugins' })).toBeInTheDocument();
     expect(document.querySelector('[data-applies-to]')).toHaveAttribute('title',
       'Chats on the built-in agent use all of a plugin; chats on other agents use only its skills.');
     expect(within(row).queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
-    // The user's own plugin keeps its delete and its own description.
-    const theirs = screen.getByText('Everything once').closest('li') as HTMLElement;
+    // The user's own plugin is in a group of its own, keeps its delete and its own description.
+    const installed = screen.getByRole('group', { name: 'Installed by you' });
+    const theirs = within(installed).getByText('Everything once').closest('li') as HTMLElement;
     expect(within(theirs).getByRole('button', { name: 'Delete' })).toBeInTheDocument();
-    expect(within(theirs).queryByText('From AI Bridge')).not.toBeInTheDocument();
+    expect(within(shipped).queryByText('Everything once')).not.toBeInTheDocument();
   });
 
   it('turns a plugin the app ships off with its switch', async () => {
@@ -130,17 +139,17 @@ describe('the plugins settings', () => {
       throw new Error(`unexpected ${type}`);
     });
     render(<PluginsPanel />);
-    const row = (await screen.findByText(/^context-mode 2\.2\.4/)).closest('li') as HTMLElement;
+    await screen.findByRole('heading', { name: 'context-mode' });
+    const row = item('context-mode');
     expect(within(row).getByText('Missing a requirement')).toHaveAttribute('data-readiness', 'missing');
     expect(within(row).queryByText('Ready')).not.toBeInTheDocument();
     expect(within(row).getByText('Node.js 24.15.0 or later is not installed on this computer.')).toBeInTheDocument();
     expect(within(row).getByText(/Node\.js 24\.15\.0 or later$/)).toBeInTheDocument();
-    const theirs = screen.getByText(/^context7 4\.0\.3/).closest('li') as HTMLElement;
+    const theirs = item('context7');
     expect(within(theirs).getByText('Ready')).toBeInTheDocument();
     expect(within(theirs).getByText(/upstash\/context7 · 17839096a0ef/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
-    await waitFor(() => expect(within(screen.getByText(/^context-mode 2\.2\.4/).closest('li') as HTMLElement)
-      .getByText('Ready')).toBeInTheDocument());
+    await waitFor(() => expect(within(item('context-mode')).getByText('Ready')).toBeInTheDocument());
   });
 
   it('saves a plugin key on blur and never shows it', async () => {
@@ -158,6 +167,38 @@ describe('the plugins settings', () => {
       MessageType.SET_NATIVE_PLUGIN_KEY, { name: 'context7', id: 'apiKey', value: 'ctx7-test' }));
     await waitFor(() => expect(screen.getByLabelText('Key')).toHaveAttribute('placeholder', 'Saved in the credential store'));
     expect(screen.getByLabelText('Key')).toHaveValue('');
+  });
+
+  it('says when a plugin\'s hooks run in words, with the tools a list names and each command', async () => {
+    const withHooks: NativePlugin = {
+      ...mine,
+      state: 'on',
+      hooks: [
+        { event: 'SessionStart', matcher: null, command: 'node start.mjs' },
+        { event: 'PreToolUse', matcher: '^(Bash|Read|mcp__.*)$', command: 'node check.mjs' },
+        { event: 'PostToolUse', matcher: 'Edit[0-9]+', command: 'node after.mjs' },
+      ],
+      hooksEnabled: false,
+    };
+    bridge.send.mockImplementation(async (type: string) => {
+      if (type === MessageType.GET_NATIVE_PLUGINS) return list([withHooks]);
+      if (type === MessageType.ENABLE_NATIVE_PLUGIN_HOOKS) return list([{ ...withHooks, hooksEnabled: true }]);
+      throw new Error(`unexpected ${type}`);
+    });
+    render(<PluginsPanel />);
+    await screen.findByRole('heading', { name: 'sample' });
+    const row = item('sample');
+    expect(within(row).getByText('When a chat starts')).toHaveAttribute('title', 'SessionStart');
+    expect(within(row).getByText('node start.mjs')).toBeInTheDocument();
+    expect(within(row).getByText('Before a tool runs')).toHaveAttribute('title', 'PreToolUse');
+    expect(within(row).getByText('Bash, Read, mcp__.*')).toBeInTheDocument();
+    // A matcher that is not a list of names is shown as written.
+    expect(within(row).getByText('Edit[0-9]+')).toBeInTheDocument();
+    expect(within(row).getByText('They run as you, outside the sandbox.')).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole('button', { name: 'Allow these hooks' }));
+    await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(
+      MessageType.ENABLE_NATIVE_PLUGIN_HOOKS, { name: 'sample', sha256: 'user-digest' }));
+    expect(await within(item('sample')).findByText('These hooks are allowed.')).toBeInTheDocument();
   });
 
   it('saves Ponytail\'s level to the global file', async () => {
