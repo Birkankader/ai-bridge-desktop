@@ -27,31 +27,58 @@ export function kindCounts(drafts: readonly Draft[]): Record<Kind, number> {
 export interface DraftGroup {
   /** The file the drafts are on; null for the ones on the pull request as a whole. */
   path: string | null;
+  /**
+   * The file is one of the diff's, so its drafts are anchored there. False for a file the
+   * reviewer named that the diff does not have, and for the pull request as a whole.
+   */
+  inDiff: boolean;
   drafts: Draft[];
+}
+
+/** The file a draft is about: its anchor's, or the place the reviewer named outside the diff. */
+export function draftPath(draft: Pick<Draft, 'anchor' | 'place'>): string | null {
+  return draft.anchor?.path || draft.place?.path || null;
+}
+
+/**
+ * A draft's text as the tab shows it. A draft on a file the diff does not have carries its place
+ * at the start of its text, to be posted with it; the tab says the place already (the file's
+ * heading and the draft's line), so it is left out of what is shown. Editing shows the whole text.
+ */
+export function shownText(draft: Pick<Draft, 'text' | 'anchor' | 'place'>): string {
+  const place = draft.anchor ? undefined : draft.place;
+  if (!place?.path) return draft.text;
+  const written = `${place.path}${place.line ? `:${place.line}` : ''}: `;
+  return draft.text.startsWith(written) ? draft.text.slice(written.length) : draft.text;
 }
 
 function byWorstThenLine(a: Draft, b: Draft): number {
   return RANK[kindOf(a.severity)] - RANK[kindOf(b.severity)]
-    || (a.anchor?.line ?? 0) - (b.anchor?.line ?? 0)
+    || (a.anchor?.line ?? a.place?.line ?? 0) - (b.anchor?.line ?? b.place?.line ?? 0)
     || a.id - b.id;
 }
 
 /**
- * The drafts by the file they are on. The ones on the pull request as a whole come first; then the
- * file with the worst finding, more findings first between files alike, then by path. In a file,
- * the worst first, then by line. A discarded draft keeps its place, so its row can be taken back.
+ * The drafts by the file they are on, a file the reviewer named outside the diff included. The
+ * ones on the pull request as a whole come first; then the file with the worst finding, more
+ * findings first between files alike, then by path. In a file, the worst first, then by line. A
+ * discarded draft keeps its place, so its row can be taken back.
  */
 export function groupByFile(drafts: readonly Draft[]): DraftGroup[] {
   const groups = new Map<string | null, Draft[]>();
   for (const draft of drafts) {
-    const path = draft.anchor?.path || null;
+    const path = draftPath(draft);
     const list = groups.get(path);
     if (list) list.push(draft);
     else groups.set(path, [draft]);
   }
   const worst = (list: Draft[]) => Math.min(...list.map(draft => RANK[kindOf(draft.severity)]));
   return [...groups.entries()]
-    .map(([path, list]) => ({ path, drafts: [...list].sort(byWorstThenLine) }))
+    .map(([path, list]) => ({
+      path,
+      inDiff: list.some(draft => Boolean(draft.anchor?.path)),
+      drafts: [...list].sort(byWorstThenLine),
+    }))
     .sort((a, b) => {
       if ((a.path === null) !== (b.path === null)) return a.path === null ? -1 : 1;
       return worst(a.drafts) - worst(b.drafts)

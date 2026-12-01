@@ -888,9 +888,103 @@ pub fn review_json(reply: &str) -> Option<Value> {
     found
 }
 
-/// The reviewer's reply as drafts: `{ summary, drafts: [{ text, severity?, anchor? }] }`. The reply
-/// is the JSON object the reviewer was asked for, possibly inside prose or a code fence. Every
-/// anchor is checked against the diff, so a draft the user posts lands where Bitbucket accepts it.
+/// The folder a review's checkout is made in, under the temp folder: `ai-bridge-review-<uuid>`.
+const REVIEW_CHECKOUT: &str = "ai-bridge-review-";
+
+/// A path as a reviewer wrote it, made plain, and the line written at its end: no quotes or
+/// backticks around it, `/` between its folders, no `:12`, `:12:5`, `:12-20` or `#L12` at its end,
+/// nothing up to the review's checkout folder before it (an agent that names a file by where it
+/// read it), and no `./` or `/` before it.
+fn reviewer_path(raw: &str) -> (String, Option<u64>) {
+    let path = raw
+        .trim()
+        .trim_matches(|c| c == '`' || c == '"' || c == '\'')
+        .trim()
+        .replace('\\', "/");
+    let (mut path, line) = line_at_end(&path);
+    if let Some(at) = path.find(REVIEW_CHECKOUT) {
+        if let Some(slash) = path[at..].find('/') {
+            path = &path[at + slash + 1..];
+        }
+    }
+    while let Some(rest) = path.strip_prefix("./").or_else(|| path.strip_prefix('/')) {
+        path = rest;
+    }
+    (path.to_owned(), line)
+}
+
+/// A path without the line named at its end, and that line: the first number of `#L12`,
+/// `#L12-L20`, `:12`, `:12:5` or `:12-20`.
+fn line_at_end(path: &str) -> (&str, Option<u64>) {
+    let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
+    if let Some((head, tail)) = path.rsplit_once("#L") {
+        let (first, rest) = tail.split_once('-').unwrap_or((tail, ""));
+        if digits(first) && (rest.is_empty() || digits(rest.trim_start_matches('L'))) {
+            return (head, first.parse().ok());
+        }
+    }
+    let (mut head, mut line) = (path, None);
+    // `:12:5` is a line and a column: the line is the first number.
+    for _ in 0..2 {
+        let Some((before, tail)) = head.rsplit_once(':') else {
+            break;
+        };
+        let (first, rest) = tail.split_once('-').unwrap_or((tail, ""));
+        if !digits(first) || !(rest.is_empty() || digits(rest)) {
+            break;
+        }
+        line = first.parse().ok();
+        head = before;
+    }
+    (head, line)
+}
+
+/// The diff's own path of the file a reviewer named, when the diff has that file: the path the
+/// diff writes, or the one before a rename, as given; else, when exactly one file of the diff fits,
+/// in other letter case, without a `git diff`'s `a/` or `b/` before it, or as the end of the diff's
+/// path (a file named without all its folders). A path with folders the diff's does not have is no
+/// file of the diff: that may be a file the change did not touch.
+fn diff_file<'a>(diff: &'a Value, named: &str) -> Option<&'a str> {
+    let entries = diff["diffs"].as_array()?;
+    let sides = |entry: &'a Value| {
+        [
+            entry["destination"]["toString"].as_str(),
+            entry["source"]["toString"].as_str(),
+        ]
+        .into_iter()
+        .flatten()
+    };
+    if let Some(entry) = entries
+        .iter()
+        .find(|entry| sides(entry).any(|side| side == named))
+    {
+        return diff_path(entry);
+    }
+    // The one file of the diff a side of which passes `fits`; none when two files do.
+    let only = |fits: &dyn Fn(&str) -> bool| -> Option<&'a str> {
+        let mut found = entries
+            .iter()
+            .filter(|entry| sides(entry).any(|side| fits(&side.to_lowercase())))
+            .filter_map(diff_path);
+        let first = found.next()?;
+        found.all(|other| other == first).then_some(first)
+    };
+    let named = named.to_lowercase();
+    let bare = named
+        .strip_prefix("a/")
+        .or_else(|| named.strip_prefix("b/"));
+    let tail = format!("/{named}");
+    only(&|side| side == named)
+        .or_else(|| bare.and_then(|bare| only(&|side| side == bare)))
+        .or_else(|| only(&|side| side.ends_with(&tail)))
+}
+
+/// The reviewer's reply as drafts: `{ summary, drafts: [{ text, severity?, anchor?, place? }] }`.
+/// The reply is the JSON object the reviewer was asked for, possibly inside prose or a code fence.
+/// Every anchor is checked against the diff, so a draft the user posts lands where Bitbucket
+/// accepts it. A draft on a file the diff does not have has no anchor: it is posted on the pull
+/// request with the place at the start of its text, and `place` (`path`, and `line` when the
+/// reviewer named one) keeps it apart, so the draft is still shown under its file.
 pub fn review_drafts(reply: &str, diff: &Value) -> Result<Value, String> {
     if !reply.contains('{') {
         return Err("The reviewer answered with no JSON.".into());
@@ -910,20 +1004,30 @@ pub fn review_drafts(reply: &str, diff: &Value) -> Result<Value, String> {
         if let Some(severity) = comment["severity"].as_str() {
             draft["severity"] = json!(severity);
         }
-        if let Some(path) = comment["path"]
-            .as_str()
-            .map(str::trim)
-            .filter(|p| !p.is_empty())
-        {
-            match draft_anchor(
-                diff,
-                path,
-                comment["line"].as_u64(),
-                comment["lineType"].as_str(),
-            ) {
+        let (path, line_in_path) = reviewer_path(comment["path"].as_str().unwrap_or(""));
+        if !path.is_empty() {
+            let line = comment["line"]
+                .as_u64()
+                .or_else(|| comment["line"].as_str()?.trim().parse().ok())
+                .or(line_in_path)
+                .filter(|line| *line > 0);
+            match diff_file(diff, &path)
+                .and_then(|file| draft_anchor(diff, file, line, comment["lineType"].as_str()))
+            {
                 Some(anchor) => draft["anchor"] = anchor,
-                // Not a file of this diff: said in the text, so the place is not lost.
-                None => draft["text"] = json!(format!("{path}: {text}")),
+                // Not a file of this diff: said in the text, so the place goes with the comment,
+                // and kept apart, so the draft is listed under its file.
+                None => {
+                    let place = match line {
+                        Some(line) => format!("{path}:{line}"),
+                        None => path.clone(),
+                    };
+                    draft["text"] = json!(format!("{place}: {text}"));
+                    draft["place"] = match line {
+                        Some(line) => json!({"path": path, "line": line}),
+                        None => json!({"path": path}),
+                    };
+                }
             }
         }
         drafts.push(draft);

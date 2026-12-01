@@ -373,6 +373,8 @@
     "done": "Done",
     "codeLabel": "{{file}}, line {{line}}",
     "openInChanges": "Open in Changes",
+    "notInDiff": "Not in the diff",
+    "notInDiffTitle": "The reviewer named {{path}}, but the pull request's diff does not have this file. A finding on it is posted on the pull request, with the file at the start of its text.",
     "discarded": "Draft discarded.",
     "undo": "Undo",
     "select": "Choose this draft",

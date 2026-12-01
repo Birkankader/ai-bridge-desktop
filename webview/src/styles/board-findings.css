@@ -279,6 +279,16 @@
   font-size: var(--font-caption);
   color: rgb(var(--text-tertiary-rgb));
 }
+/* A file the reviewer named that the diff does not have: said where Open in Changes would be. */
+.board-findings-group__outside {
+  flex-shrink: 0;
+  border: 1px dashed rgb(var(--border-subtle-rgb));
+  border-radius: 999px;
+  padding: 0 7px;
+  font-size: var(--font-caption);
+  white-space: nowrap;
+  color: rgb(var(--text-tertiary-rgb));
+}
 .board-findings-group__counts {
   display: inline-flex;
   flex-shrink: 0;
@@ -336,6 +346,9 @@
   color: rgb(var(--text-tertiary-rgb));
 }
 .board-finding__where:hover { border-color: rgb(var(--text-link-rgb) / 0.4); color: rgb(var(--text-link-rgb)); }
+/* A file the diff does not have: named, with nothing to open. */
+.board-finding__where[data-outside] { border-style: dashed; cursor: default; }
+.board-finding__where[data-outside]:hover { border-color: rgb(var(--border-subtle-rgb)); color: rgb(var(--text-tertiary-rgb)); }
 .board-finding__tag { border-radius: 999px; padding: 0 6px; background-color: rgb(var(--state-info-fg-rgb) / 0.12); font-size: var(--font-caption); color: rgb(var(--state-info-fg-rgb)); }
 .board-finding__actions { display: inline-flex; gap: 2px; margin-inline-start: auto; opacity: 0.72; transition: opacity 0.12s var(--ease-out); }
 .board-finding:hover .board-finding__actions,

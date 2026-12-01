@@ -11,7 +11,7 @@ import { useTranslation } from '@/i18n';
 import type { BitbucketAnchor, BitbucketDiff, BitbucketReviewView } from '@/shared';
 import { useCloneOptions } from './cloneOptions';
 import { splitPath } from './DiffView';
-import { anchorSide, codeAround, groupByFile, KINDS, kindCounts, kindOf, openDrafts, type Kind } from './draftList';
+import { anchorSide, codeAround, draftPath, groupByFile, KINDS, kindCounts, kindOf, openDrafts, shownText, type Kind } from './draftList';
 import { AgentPresence, ScoreRing, useSourceWords } from './ReviewMarks';
 import { ReviewProgress, useReviewedWords, type UsualDurations } from './ReviewProgress';
 import { chooseDrafts, discardDraft, restoreDraft, takeDiscarded, updateDraft, type Draft, type Review } from './reviewDrafts';
@@ -294,13 +294,16 @@ function FindingRow({ draft, pullRequest, diff, withFile, codeOpen, editing, onT
       </li>
     );
   }
-  const line = anchor?.line;
+  // A file the reviewer named that the diff does not have: said, but with nothing to open.
+  const place = anchor ? undefined : draft.place;
+  const path = anchor?.path ?? place?.path;
+  const line = anchor?.line ?? place?.line;
   const old = anchor ? anchorSide(anchor) === 'old' : false;
-  const where = anchor?.path && line
+  const where = path && line
     ? withFile
-      ? `${splitPath(anchor.path)[1]}:${line}`
+      ? `${splitPath(path)[1]}:${line}`
       : t(old ? 'findings.lineOld' : 'findings.line', { line })
-    : withFile && anchor?.path ? splitPath(anchor.path)[1] : null;
+    : withFile && path ? splitPath(path)[1] : null;
   // A word of the reviewer's own is said as it wrote it.
   const severityWord = kind === 'other' && draft.severity ? draft.severity : t(`findings.kind.${kind}`);
   return (
@@ -340,6 +343,11 @@ function FindingRow({ draft, pullRequest, diff, withFile, codeOpen, editing, onT
               {where}
             </button>
           )}
+          {where && place && (
+            <span className="board-finding__where" data-outside="" title={t('findings.notInDiffTitle', { path: line ? `${place.path}:${line}` : place.path })}>
+              {where}
+            </span>
+          )}
           {draft.edited && <span className="board-finding__tag">{t('findings.edited')}</span>}
           <span className="board-finding__actions">
             {draft.posted ? (
@@ -374,7 +382,7 @@ function FindingRow({ draft, pullRequest, diff, withFile, codeOpen, editing, onT
             }}
           />
         ) : (
-          <p className="board-finding__text-block" onDoubleClick={() => { if (!draft.posted) onEdit(true); }}>{draft.text}</p>
+          <p className="board-finding__text-block" onDoubleClick={() => { if (!draft.posted) onEdit(true); }}>{shownText(draft)}</p>
         )}
         {code && codeOpen && !editing && line && anchor && (
           <CodeExcerpt lines={code} label={t('findings.codeLabel', { file: splitPath(anchor.path)[1], line })} onOpen={() => onShowLine(anchor)} />
@@ -434,8 +442,8 @@ export function ReviewDraftsTab({ pullRequest, diff, review, live, running, usua
   const counts = kindCounts(counted);
   const shown = listed.filter(draft => filter === 'all' || kindOf(draft.severity) === filter);
   const groups = groupByFile(shown);
-  // The files the findings are on; one on the pull request as a whole is on none.
-  const files = new Set(counted.flatMap(draft => (draft.anchor?.path ? [draft.anchor.path] : []))).size;
+  // The files the findings are on, outside the diff too; one on the pull request as a whole is on none.
+  const files = new Set(counted.flatMap(draft => draftPath(draft) ?? [])).size;
   const posted = drafts.filter(draft => draft.posted);
   const codeOpen = (draft: Draft) => (kindOf(draft.severity) === 'bug') !== flipped.has(draft.id);
   const flip = (id: number) => setFlipped(previous => {
@@ -582,11 +590,16 @@ export function ReviewDraftsTab({ pullRequest, diff, review, live, running, usua
                       ))}
                     </span>
                     <span className="flex-1" />
-                    {group.path && (
+                    {group.path && group.inDiff && (
                       <button type="button" className="board-findings-link" onClick={() => onShowLine({ path: group.path! })}>
                         <ArrowTopRightOnSquareIcon aria-hidden="true" />
                         {t('findings.openInChanges')}
                       </button>
+                    )}
+                    {group.path && !group.inDiff && (
+                      <span className="board-findings-group__outside" title={t('findings.notInDiffTitle', { path: group.path })}>
+                        {t('findings.notInDiff')}
+                      </span>
                     )}
                   </header>
                   {!closed && <ul className="board-findings-group__rows">{group.drafts.map(draft => row(draft, false))}</ul>}

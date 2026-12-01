@@ -268,6 +268,39 @@ describe('reviewing a pull request', () => {
     expect(screen.getByRole('tab', { name: 'Review drafts (1)' })).toBeTruthy();
   }, 10_000);
 
+  it('lists a finding on a file the diff does not have under that file, and posts it with its place in the text', async () => {
+    const place = 'src/web/Panel.java';
+    answers(type => {
+      if (type === MessageType.REVIEW_BITBUCKET_PULL_REQUEST) {
+        return { status: 'ok', source: 'model', summary: 'One race.', drafts: [
+          { text: `${place}:12: dispose() races the listener`, severity: 'bug', place: { path: place, line: 12 } },
+          { text: 'rename this', severity: 'nit' },
+        ] };
+      }
+      if (type === MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT) return { status: 'ok', comment: { id: 1 } };
+      return undefined;
+    });
+    renderWith(<PullRequestsTab connected url="https://bitbucket.example.com" />);
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Review drafts/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Review with the agent' }));
+    // Under its own file, not on the pull request as a whole; the place is said once, by the heading and the line.
+    const race = (await screen.findByText('dispose() races the listener')).closest<HTMLElement>('[data-finding]')!;
+    const file = race.closest<HTMLElement>('[data-file]')!;
+    expect(file.getAttribute('data-file')).toBe(place);
+    expect(within(file).getByText('Not in the diff')).toBeTruthy();
+    expect(within(file).queryByRole('button', { name: 'Open in Changes' })).toBeNull();
+    expect(within(race).getByText('line 12').tagName).toBe('SPAN');
+    expect(screen.getByText('rename this').closest('[data-file]')?.getAttribute('data-file')).toBe('');
+    expect(screen.getByText('2 findings in 1 file')).toBeTruthy();
+    // Posted on the pull request, with the place at the start of its text as the reviewer's draft has it.
+    fireEvent.click(within(race).getByRole('checkbox', { name: 'Choose this draft' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Post to Bitbucket (1)' }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT, {
+      projectKey: 'PRJ', slug: 'app', id: 7, text: `${place}:12: dispose() races the listener`,
+    }));
+  }, 10_000);
+
   it('says why a review fell back to the diff, and reads the diff alone only when asked', async () => {
     let asked = 0;
     answers((type, payload) => {

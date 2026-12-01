@@ -1750,7 +1750,7 @@ fn a_reviewers_reply_becomes_drafts_whose_anchors_the_diff_has() {
             {"text":"why removed?","anchor":{"path":"src/a.rs","line":2,"lineType":"REMOVED","fileType":"FROM"}},
             {"text":"wrong type, right line","anchor":{"path":"src/a.rs","line":3,"lineType":"CONTEXT","fileType":"TO"}},
             {"text":"not in the diff","anchor":{"path":"src/a.rs"}},
-            {"text":"other.rs: not a file of the diff"},
+            {"text":"other.rs:1: not a file of the diff","place":{"path":"other.rs","line":1}},
             {"text":"overall"},
         ])
     );
@@ -1759,6 +1759,67 @@ fn a_reviewers_reply_becomes_drafts_whose_anchors_the_diff_has() {
     // A draft's anchor is one the comment request accepts as it is.
     let anchor = super::bitbucket::Anchor::parse(&drafts["drafts"][1]["anchor"]).unwrap();
     assert_eq!(anchor.file_type.as_deref(), Some("FROM"));
+}
+
+#[test]
+fn a_path_the_reviewer_wrote_loosely_still_finds_its_file_of_the_diff() {
+    let mut diff = sample_diff();
+    let entries = diff["diffs"].as_array_mut().unwrap();
+    entries.push(json!({"source":{"toString":"old/name.rs"},"destination":{"toString":"lib/new_name.rs"},"hunks":[]}));
+    entries.push(
+        json!({"source":{"toString":"x/mod.rs"},"destination":{"toString":"x/mod.rs"},"hunks":[]}),
+    );
+    entries.push(
+        json!({"source":{"toString":"y/mod.rs"},"destination":{"toString":"y/mod.rs"},"hunks":[]}),
+    );
+    // The added line 2: the diff also has a removed line 2.
+    let anchored = |path: &str, line: Value| -> Value {
+        let comment = json!({"path": path, "line": line, "lineType": "ADDED", "text": "t"});
+        let reply = json!({"summary": "S", "comments": [comment]});
+        super::bitbucket::review_drafts(&reply.to_string(), &diff).unwrap()["drafts"][0].clone()
+    };
+    let on_line_2 = json!({"text":"t","anchor":{"path":"src/a.rs","line":2,"lineType":"ADDED","fileType":"TO"}});
+    // Quotes, `\`, `./`, a `git diff`'s `b/`, another letter case, the end of the path, the line
+    // written after the path or as a string, the folder of the review's checkout before it.
+    for (path, line) in [
+        ("`src/a.rs`", json!(2)),
+        ("src\\a.rs", json!(2)),
+        ("./src/a.rs", json!(2)),
+        ("/src/a.rs", json!(2)),
+        ("b/src/a.rs", json!(2)),
+        ("SRC/A.rs", json!(2)),
+        ("a.rs", json!(2)),
+        ("src/a.rs:2", Value::Null),
+        ("src/a.rs:2:7", Value::Null),
+        ("src/a.rs#L2-L3", Value::Null),
+        ("src/a.rs", json!("2")),
+        (
+            "C:\\Users\\me\\AppData\\Local\\Temp\\ai-bridge-review-1234\\src\\a.rs",
+            json!(2),
+        ),
+        ("/tmp/ai-bridge-review-1234/src/a.rs:2", Value::Null),
+    ] {
+        assert_eq!(anchored(path, line), on_line_2, "{path}");
+    }
+    // The path before a rename names the file after it.
+    assert_eq!(
+        anchored("old/name.rs", Value::Null),
+        json!({"text":"t","anchor":{"path":"lib/new_name.rs"}})
+    );
+    // A name two files of the diff end with is neither of them; folders the diff's path does not
+    // have make another file, one the change may not have touched.
+    assert_eq!(
+        anchored("mod.rs", Value::Null),
+        json!({"text":"mod.rs: t","place":{"path":"mod.rs"}})
+    );
+    assert_eq!(
+        anchored("lib/src/a.rs", json!(2)),
+        json!({"text":"lib/src/a.rs:2: t","place":{"path":"lib/src/a.rs","line":2}})
+    );
+    assert_eq!(
+        anchored("src\\other.rs:9", Value::Null),
+        json!({"text":"src/other.rs:9: t","place":{"path":"src/other.rs","line":9}})
+    );
 }
 
 #[test]

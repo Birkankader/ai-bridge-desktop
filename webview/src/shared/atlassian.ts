@@ -527,8 +527,20 @@ export interface BitbucketReviewDraft {
   text: string;
   severity?: string;
   anchor?: BitbucketAnchor;
+  /**
+   * Where the reviewer said the draft is, when the diff has no such file and so no anchor can
+   * carry it: the draft is posted on the pull request with this place at the start of its text,
+   * and listed under the file. Absent on a draft with an anchor and on one about the whole change.
+   */
+  place?: BitbucketDraftPlace;
   /** The user posted it as a comment. */
   posted?: boolean;
+}
+
+/** A file, and a line of it, a reviewer named that the pull request's diff does not have. */
+export interface BitbucketDraftPlace {
+  path: string;
+  line?: number;
 }
 
 /** What the reviewer concluded: nothing to change, things to change, or a reason not to merge. */

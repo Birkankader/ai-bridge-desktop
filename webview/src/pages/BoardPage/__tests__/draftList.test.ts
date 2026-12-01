@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BitbucketDiff } from '@/shared';
-import { anchorSide, codeAround, groupByFile, kindCounts, kindOf, openDrafts } from '../draftList';
+import { anchorSide, codeAround, draftPath, groupByFile, kindCounts, kindOf, openDrafts, shownText } from '../draftList';
 import type { Draft } from '../reviewDrafts';
 
 const draft = (id: number, severity: string | undefined, path?: string, line?: number, extra: Partial<Draft> = {}): Draft => ({
@@ -31,6 +31,28 @@ describe('grouping the findings by file', () => {
     ]);
     expect(groups.map(group => group.path)).toEqual([null, 'src/c.rs', 'src/a.rs', 'src/b.rs']);
     expect(groups.map(group => group.drafts.map(each => each.id))).toEqual([[2], [4, 6], [5, 3], [1]]);
+  });
+
+  it('lists a draft on a file the diff does not have under that file, not on the pull request as a whole', () => {
+    const groups = groupByFile([
+      draft(1, 'nit'),
+      draft(2, 'risk', 'src/a.rs', 4),
+      draft(3, 'bug', undefined, undefined, { text: 'src/b.rs:9: races', place: { path: 'src/b.rs', line: 9 } }),
+      draft(4, 'bug', undefined, undefined, { text: 'src/b.rs:2: leaks', place: { path: 'src/b.rs', line: 2 } }),
+    ]);
+    expect(groups.map(group => [group.path, group.inDiff])).toEqual([[null, false], ['src/b.rs', false], ['src/a.rs', true]]);
+    expect(groups[1].drafts.map(each => each.id)).toEqual([4, 3]);
+    expect(draftPath(groups[1].drafts[0])).toBe('src/b.rs');
+  });
+
+  it('shows the text of a draft outside the diff without the place written at its start', () => {
+    const place = { path: 'src/b.rs', line: 9 };
+    expect(shownText({ text: 'src/b.rs:9: races', place })).toBe('races');
+    expect(shownText({ text: 'src/b.rs: races', place: { path: 'src/b.rs' } })).toBe('races');
+    // Edited away, or anchored: the text as it is.
+    expect(shownText({ text: 'races, src/b.rs:9', place })).toBe('races, src/b.rs:9');
+    expect(shownText({ text: 'src/b.rs:9: races', place, anchor: { path: 'src/b.rs' } })).toBe('src/b.rs:9: races');
+    expect(shownText({ text: 'plain' })).toBe('plain');
   });
 
   it('puts the file with more findings first between files alike, then goes by path, and keeps a discarded draft in its place', () => {

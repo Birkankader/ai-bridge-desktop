@@ -373,6 +373,8 @@
     "done": "Tamam",
     "codeLabel": "{{file}}, satır {{line}}",
     "openInChanges": "Değişikliklerde aç",
+    "notInDiff": "Farkta yok",
+    "notInDiffTitle": "İnceleyici {{path}} dosyasını andı ama pull request'in farkında bu dosya yok. Bu dosyadaki bir bulgu pull request'e, metninin başında dosyanın adıyla gönderilir.",
     "discarded": "Taslak atıldı.",
     "undo": "Geri al",
     "select": "Bu taslağı seç",

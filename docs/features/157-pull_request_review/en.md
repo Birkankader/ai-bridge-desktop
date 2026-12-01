@@ -70,7 +70,13 @@ story. A long summary shows two lines until you press **Show all**.
    [Pull request readiness](../165-pull_request_readiness_and_automatic_review/en.md).
 3. The result is a list of **findings**, the review's draft comments, **grouped by file**.
    Comments on the pull request as a whole come first. After them comes the file with the worst
-   finding. Within a file, the worst finding comes first, then by line. Each finding shows its
+   finding. Within a file, the worst finding comes first, then by line.
+   - A finding is on a file when the reviewer named it, even with a path written loosely (with
+     `a/` or `b/`, `./`, backslashes, another letter case, the line after a colon or `#L`, the
+     review checkout's folder before it, or only the end of the path, when just one changed file
+     fits). A file the diff does not have, such as code the change calls, still gets its own
+     group, marked **Not in the diff** in place of **Open in Changes**. Its findings are posted on
+     the pull request, with the file and line at the start of their text. Each finding shows its
    kind (**Bug**, **Risk**, **Small thing**, or the reviewer's own word), its line and its text.
    - The filters above the list (**All**, **Bug**, **Risk**, **Small thing**) show one kind at a
      time, with how many of each there are.
