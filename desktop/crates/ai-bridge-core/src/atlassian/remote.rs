@@ -5,10 +5,19 @@
 //! `ssh://git@host[:port]/<PROJECT>/<repo>.git` (a personal repository's project is `~user`).
 //! An HTTP remote belongs to the server when its host, port and context path are the server's; an
 //! SSH remote when its host is (the SSH port is the server's own and not in the address).
+//!
+//! A server has more names than the address the user typed: its SSH base URL is often an address of
+//! its own (an IP address), which its clone button shows and users clone from. So when no remote
+//! is on the typed address, the server's own clone links name its other addresses, and a remote
+//! on an IP address the typed host resolves to is the server's too.
 
+use super::{client, Server};
 use crate::vcs::safe_git::{Limits, SafeGit};
 use serde_json::{json, Value};
-use std::time::Duration;
+use std::collections::HashMap;
+use std::net::IpAddr;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 const READ: Limits = Limits {
     timeout: Duration::from_secs(15),
@@ -119,20 +128,194 @@ pub fn parse_remotes(output: &str) -> Vec<(String, String)> {
 
 /// The Bitbucket repository of the folder `working_dir`: `origin` first, then the other remotes
 /// in git's order. Never the remote's address itself, which may carry a user name.
-pub async fn detect(base: &str, working_dir: &str) -> Result<Option<Value>, String> {
+pub async fn detect(server: &Server, working_dir: &str) -> Result<Option<Value>, String> {
     let done = SafeGit::new()
         .exec(working_dir, &[], &["remote", "-v"], READ)
         .await
         .map_err(|error| format!("Could not read the git remotes of this folder: {error}"))?;
     let mut remotes = parse_remotes(&done.stdout);
     remotes.sort_by_key(|(name, _)| name != "origin");
-    Ok(remotes.into_iter().find_map(|(name, address)| {
-        repository_of(base, &address).map(|repository| {
-            json!({
-                "projectKey":repository.project_key,
-                "slug":repository.slug,
-                "remote":name,
+    Ok(find(server, &remotes).await)
+}
+
+/// The repository of these remotes (`origin` first) on `server`: on its address, else on the
+/// addresses its own clone links use, else on an IP address its host resolves to.
+pub async fn find(server: &Server, remotes: &[(String, String)]) -> Option<Value> {
+    if let Some(found) = first_match(std::slice::from_ref(&server.base), remotes) {
+        return Some(found);
+    }
+    if remotes.is_empty() {
+        return None;
+    }
+    let bases = server_clone_bases(server).await;
+    if let Some(found) = first_match(&bases, remotes) {
+        return Some(found);
+    }
+    first_match(&resolved_bases(&server.base, remotes).await, remotes)
+}
+
+/// The first remote, in the order given, that is a repository on one of `bases`, as
+/// `{projectKey, slug, remote}`.
+pub fn first_match(bases: &[String], remotes: &[(String, String)]) -> Option<Value> {
+    remotes.iter().find_map(|(name, address)| {
+        bases.iter().find_map(|base| {
+            repository_of(base, address).map(|repository| {
+                json!({
+                    "projectKey":repository.project_key,
+                    "slug":repository.slug,
+                    "remote":name,
+                })
             })
         })
-    }))
+    })
+}
+
+/// The server's other addresses, from a page of repositories (`GET /rest/api/1.0/repos`): each
+/// clone link as a base [`repository_of`] takes. An HTTP link
+/// `https://host[:port][/context]/scm/P/r.git` gives `https://host[:port][/context]`; an SSH link
+/// `ssh://git@host:port/P/r.git` gives `ssh://host`, which takes SSH remotes only (an HTTP remote
+/// has a known port that `ssh://` has not).
+pub fn clone_bases(page: &Value) -> Vec<String> {
+    let mut bases: Vec<String> = Vec::new();
+    let links = page["values"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|repository| {
+            repository["links"]["clone"]
+                .as_array()
+                .into_iter()
+                .flatten()
+        });
+    for link in links {
+        let Some(url) = link["href"]
+            .as_str()
+            .and_then(|href| url::Url::parse(href).ok())
+        else {
+            continue;
+        };
+        let Some(host) = url.host_str() else {
+            continue;
+        };
+        let base = match url.scheme() {
+            "ssh" => format!("ssh://{host}"),
+            scheme @ ("http" | "https") => {
+                let Some(at) = url.path().rfind("/scm/") else {
+                    continue;
+                };
+                let port = url
+                    .port()
+                    .map(|port| format!(":{port}"))
+                    .unwrap_or_default();
+                format!("{scheme}://{host}{port}{}", &url.path()[..at])
+            }
+            _ => continue,
+        };
+        if !bases.contains(&base) {
+            bases.push(base);
+        }
+    }
+    bases
+}
+
+/// The host of a remote address, a URL or scp-like (`git@host:path`).
+fn remote_host(remote: &str) -> Option<String> {
+    let remote = remote.trim();
+    if !remote.contains("://") {
+        let (user_host, _) = remote.split_once(':')?;
+        return Some(user_host.rsplit('@').next()?.to_ascii_lowercase());
+    }
+    Some(
+        url::Url::parse(remote)
+            .ok()?
+            .host_str()?
+            .to_ascii_lowercase(),
+    )
+}
+
+/// `base` with its host replaced by each IP address a remote is on and `base`'s host resolves to:
+/// a clone made over the server's IP address. Only remotes on an IP address count, so no other
+/// host is looked up.
+pub async fn resolved_bases(base: &str, remotes: &[(String, String)]) -> Vec<String> {
+    let addresses: Vec<(String, IpAddr)> = remotes
+        .iter()
+        .filter_map(|(_, address)| remote_host(address))
+        .filter_map(|host| {
+            let ip = host
+                .trim_start_matches('[')
+                .trim_end_matches(']')
+                .parse()
+                .ok()?;
+            Some((host, ip))
+        })
+        .collect();
+    if addresses.is_empty() {
+        return Vec::new();
+    }
+    let Ok(url) = url::Url::parse(base) else {
+        return Vec::new();
+    };
+    let Some(host) = url.host_str().map(str::to_owned) else {
+        return Vec::new();
+    };
+    let looked_up = tokio::time::timeout(
+        Duration::from_secs(3),
+        tokio::net::lookup_host((host.as_str(), 0)),
+    )
+    .await;
+    let Ok(Ok(resolved)) = looked_up else {
+        return Vec::new();
+    };
+    let resolved: Vec<IpAddr> = resolved.map(|address| address.ip()).collect();
+    let mut bases = Vec::new();
+    for (named, ip) in addresses {
+        if !resolved.contains(&ip) {
+            continue;
+        }
+        let mut other = url.clone();
+        if other.set_host(Some(&named)).is_ok() {
+            let other = other.as_str().trim_end_matches('/').to_owned();
+            if !bases.contains(&other) {
+                bases.push(other);
+            }
+        }
+    }
+    bases
+}
+
+/// How long the server's clone links are kept, and how long a failure to read them is.
+const CLONE_BASES_KEPT: Duration = Duration::from_secs(10 * 60);
+const CLONE_BASES_FAILURE_KEPT: Duration = Duration::from_secs(60);
+
+/// Per server address: until when its clone bases hold, and the bases.
+type KeptBases = Mutex<HashMap<String, (Instant, Vec<String>)>>;
+
+/// The bases of the server's own clone links, read with the token from one repository it lists
+/// and kept a while per server address. None without a token or when the server cannot say.
+async fn server_clone_bases(server: &Server) -> Vec<String> {
+    static KEPT: OnceLock<KeptBases> = OnceLock::new();
+    if server.token.is_none() {
+        return Vec::new();
+    }
+    let kept = KEPT.get_or_init(|| Mutex::new(HashMap::new()));
+    let known = kept
+        .lock()
+        .ok()
+        .and_then(|map| map.get(&server.base).cloned());
+    if let Some((until, bases)) = known {
+        if Instant::now() < until {
+            return bases;
+        }
+    }
+    let (bases, kept_for) = match client::get(server, "/rest/api/1.0/repos?limit=1").await {
+        Ok(reply) => (clone_bases(&reply.body), CLONE_BASES_KEPT),
+        Err(_) => (Vec::new(), CLONE_BASES_FAILURE_KEPT),
+    };
+    if let Ok(mut map) = kept.lock() {
+        map.insert(
+            server.base.clone(),
+            (Instant::now() + kept_for, bases.clone()),
+        );
+    }
+    bases
 }

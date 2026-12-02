@@ -62,7 +62,13 @@ the page as they sent it.
 
 A folder's repository is read from `git remote -v` (`origin` first), never from the network. A
 remote belongs to the server when it is `https://<server>/scm/<PROJECT>/<repo>.git` (same host, port
-and context path) or `ssh://git@<server host>[:port]/<PROJECT>/<repo>.git`. The remote's address is
+and context path) or `ssh://git@<server host>[:port]/<PROJECT>/<repo>.git`. The project key is
+compared without case: Bitbucket's clone addresses spell it in lower case (`/scm/prj/app.git`). A
+server often has another address than the one you typed: its SSH clone address may be an IP address
+(`ssh://git@192.0.2.10:7999/prj/app.git`), and that is what its Clone button shows. So when no
+remote is on the typed address, the app asks the server once, with the token, for one repository's
+clone links and also takes remotes on the addresses those links use (kept for ten minutes); and a
+remote on an IP address that the server's host name resolves to counts too. The remote's address is
 not sent to the page, since it may carry a user name. With a token, the server's own description of
 that repository rides along.
 
@@ -87,6 +93,6 @@ core in `desktop/crates/ai-bridge-core/src/atlassian/`, handlers in `handlers/at
 ## Not yet
 
 - Jira Cloud and Bitbucket Cloud (another address shape and e-mail plus API token sign-in).
-- Choosing a folder by hand for a repository the remotes do not show (an SSH remote on a different
-  host name than the web address, for example).
+- A remote on a host name of its own (an alias from `~/.ssh/config`, say) that neither the server's
+  clone links nor its IP address show.
 - Checked only against a local fake server; not yet against a real Data Center server.

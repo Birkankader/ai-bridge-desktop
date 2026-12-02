@@ -229,7 +229,7 @@ pub(super) async fn get_repository(ctx: Ctx, request: Envelope) -> HandlerResult
             .payload_non_empty_str("workingDir")
             .ok_or("workingDir is required")?;
         let server = ctx.services.atlassian.server(Product::Bitbucket)?;
-        let Some(repository) = remote::detect(&server.base, working_dir).await? else {
+        let Some(repository) = remote::detect(&server, working_dir).await? else {
             return Ok(json!({"repository":null}));
         };
         let mut answer = json!({"repository":repository});

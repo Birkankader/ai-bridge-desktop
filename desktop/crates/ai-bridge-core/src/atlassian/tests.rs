@@ -1,7 +1,9 @@
 //! The connection file, the tokens, the clone addresses and the connection test over a loopback
 //! server.
 use super::client;
-use super::remote::{parse_remotes, repository_of, Repository};
+use super::remote::{
+    self, clone_bases, first_match, parse_remotes, repository_of, resolved_bases, Repository,
+};
 use super::*;
 use crate::credential_store::{CredentialStoreKind, FakeCredentialStore};
 use std::collections::HashMap;
@@ -299,6 +301,110 @@ fn a_remote_elsewhere_or_of_another_shape_is_no_repository() {
     ] {
         assert_eq!(repository_of(base, remote), None, "{remote}");
     }
+}
+
+fn remotes(list: &[(&str, &str)]) -> Vec<(String, String)> {
+    list.iter()
+        .map(|(name, address)| ((*name).to_owned(), (*address).to_owned()))
+        .collect()
+}
+
+#[test]
+fn the_servers_clone_links_name_its_other_addresses() {
+    let page = json!({"values":[{"slug":"r","links":{"clone":[
+        {"href":"https://jdoe@bitbucket.example.com:8443/bb/scm/prj/r.git","name":"http"},
+        {"href":"ssh://git@192.0.2.10:7999/prj/r.git","name":"ssh"},
+    ]}}]});
+    let bases = clone_bases(&page);
+    assert_eq!(
+        bases,
+        vec![
+            "https://bitbucket.example.com:8443/bb".to_owned(),
+            "ssh://192.0.2.10".to_owned(),
+        ]
+    );
+    // A clone made from the clone button's SSH address, on the server's IP address.
+    let found = first_match(
+        &bases,
+        &remotes(&[("origin", "ssh://git@192.0.2.10:7999/acme/acme-j.git")]),
+    )
+    .unwrap();
+    assert_eq!(
+        found,
+        json!({"projectKey":"acme","slug":"acme-j","remote":"origin"})
+    );
+    // The SSH address takes SSH remotes only.
+    assert_eq!(
+        first_match(
+            &bases,
+            &remotes(&[("origin", "https://192.0.2.10/scm/acme/acme-j.git")])
+        ),
+        None
+    );
+    assert!(clone_bases(&json!({"values":[]})).is_empty());
+    assert!(clone_bases(&json!({"errors":[]})).is_empty());
+}
+
+#[tokio::test]
+async fn a_remote_on_an_ip_address_the_servers_host_resolves_to_is_the_servers() {
+    let on_ip = remotes(&[
+        ("upstream", "https://github.com/o/r.git"),
+        ("origin", "ssh://git@127.0.0.1:7999/acme/acme-j.git"),
+    ]);
+    let bases = resolved_bases("https://localhost:8443/bb", &on_ip).await;
+    assert_eq!(bases, vec!["https://127.0.0.1:8443/bb".to_owned()]);
+    assert_eq!(
+        first_match(&bases, &on_ip).unwrap()["slug"],
+        json!("acme-j")
+    );
+    // A remote on another host name is not looked up, and an address the host does not resolve
+    // to is not the server's.
+    assert!(resolved_bases(
+        "https://localhost",
+        &remotes(&[("origin", "ssh://git@other.example.com/P/r.git")])
+    )
+    .await
+    .is_empty());
+    assert!(resolved_bases(
+        "https://localhost",
+        &remotes(&[("origin", "ssh://git@192.0.2.10:7999/P/r.git")])
+    )
+    .await
+    .is_empty());
+}
+
+#[tokio::test]
+async fn with_a_token_a_remote_on_the_servers_ssh_address_is_found() {
+    let page = json!({"values":[{"links":{"clone":[
+        {"href":"ssh://git@192.0.2.10:7999/prj/r.git","name":"ssh"},
+    ]}}]});
+    let (canned, seen) = canned(vec![(
+        "/rest/api/1.0/repos?limit=1",
+        200,
+        "application/json",
+        "",
+        page.to_string(),
+    )]);
+    let base = serve(canned).await;
+    let on_ip = remotes(&[("origin", "ssh://git@192.0.2.10:7999/acme/acme-j.git")]);
+    let without = Server {
+        product: Product::Bitbucket,
+        base: base.clone(),
+        token: None,
+    };
+    assert_eq!(remote::find(&without, &on_ip).await, None);
+    assert!(seen.lock().unwrap().is_empty(), "no token, no request");
+    let with = Server {
+        token: Some("pat-1".into()),
+        ..without
+    };
+    assert_eq!(
+        remote::find(&with, &on_ip).await,
+        Some(json!({"projectKey":"acme","slug":"acme-j","remote":"origin"}))
+    );
+    // Kept: the second look asks the server nothing.
+    assert!(remote::find(&with, &on_ip).await.is_some());
+    assert_eq!(seen.lock().unwrap().len(), 1);
 }
 
 #[test]

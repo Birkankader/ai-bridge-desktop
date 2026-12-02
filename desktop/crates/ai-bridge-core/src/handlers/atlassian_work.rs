@@ -372,7 +372,7 @@ pub(super) async fn repository_of(
     working_dir: &str,
 ) -> Result<(Server, Repo, Value), String> {
     let server = ctx.services.atlassian.server(Product::Bitbucket)?;
-    let found = remote::detect(&server.base, working_dir)
+    let found = remote::detect(&server, working_dir)
         .await?
         .ok_or("This folder is not a clone of a repository on your Bitbucket server.")?;
     let repo = Repo::new(
