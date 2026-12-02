@@ -224,7 +224,6 @@
     "title": "Fix comments in a chat",
     "hint": "Tick the comments to fix. A new chat opens in a clone of the repository and starts at once with them. It commits, pushes and writes on Bitbucket nothing unless you ask.",
     "folder": "Clone of the repository",
-    "pickFolder": "Choose a folder",
     "noClone": "No project folder is a clone of {{repository}} yet.",
     "useBranch": "Put the folder on the pull request's branch ({{branch}})",
     "branchHint": "Fetched from the remote first. Made when the folder does not have it, brought up to Bitbucket's copy when it is only behind. Changes you did not commit come along.",

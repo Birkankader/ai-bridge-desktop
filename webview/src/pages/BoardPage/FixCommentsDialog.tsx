@@ -13,7 +13,7 @@ import { MessageType, type BitbucketPullRequest, type BitbucketRepositoryAnswer 
 import { LoadingStatus } from './BoardSkeletons';
 import { GrowingTextarea } from './GrowingTextarea';
 import { FIELD } from './boardLook';
-import { useCloneOptions } from './cloneOptions';
+import { isCloneOf, useCloneOptions } from './cloneOptions';
 import type { ExportEntry } from './commentExport';
 import { fixDefaults, fixMessage, type FixBranch } from './commentFix';
 import { EntryRow } from './ExportCommentsDialog';
@@ -67,6 +67,8 @@ export function FixCommentsDialog({ pullRequestRef, pullRequest, url, entries, f
   ));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  /** Why the folder chosen in the dialog was not taken, said under the picker. */
+  const [folderError, setFolderError] = useState('');
   const builds = useMemo(() => entries.filter(entry => entry.kind === 'build'), [entries]);
   const comments = useMemo(() => entries.filter(entry => entry.kind === 'comment'), [entries]);
   const drafts = useMemo(() => entries.filter(entry => entry.kind === 'draft'), [entries]);
@@ -80,13 +82,11 @@ export function FixCommentsDialog({ pullRequestRef, pullRequest, url, entries, f
       .filter(path => !clones.some(option => option.value === path))
       .map(path => ({ value: path, label: path }));
     const list: SelectOption[] = [...clones, ...chosenByHand];
-    // No clone known yet: the trigger asks for one instead of showing nothing.
-    if (list.length === 0) list.push({ value: '', label: t('fix.pickFolder'), italic: true });
     // The folder dialog opens on the computer, so a paired device is not offered it.
     if (!remote) list.push({ value: CHOOSE_FOLDER, label: t('review.chooseFolder'), italic: true });
     return list;
   }, [clones, picked, remote, t]);
-  const folders = options.filter(option => option.value !== CHOOSE_FOLDER && option.value !== '');
+  const folders = options.filter(option => option.value !== CHOOSE_FOLDER);
   useEffect(() => {
     if (!folder && folders.length > 0) setFolder(folders[0].value);
   }, [folder, folders]);
@@ -99,20 +99,20 @@ export function FixCommentsDialog({ pullRequestRef, pullRequest, url, entries, f
 
   // A folder outside the list is taken only when it is a clone of this repository.
   const chooseFolder = async () => {
-    setError('');
+    setFolderError('');
     try {
       const answer = await send<{ path?: string | null }>(MessageType.OPEN_FOLDER_DIALOG, {}, { timeout: DIALOG_REQUEST_TIMEOUT_MS });
       const path = answer?.path;
       if (!path) return;
       const found = await send<BitbucketRepositoryAnswer>(MessageType.GET_BITBUCKET_REPOSITORY, { workingDir: path });
-      if (found?.repository?.projectKey !== pullRequestRef.projectKey || found.repository.slug !== pullRequestRef.slug) {
-        setError(t('review.notAClone', { path, repository: `${pullRequestRef.projectKey}/${pullRequestRef.slug}` }));
+      if (!isCloneOf(found?.repository, pullRequestRef)) {
+        setFolderError(t('review.notAClone', { path, repository: `${pullRequestRef.projectKey}/${pullRequestRef.slug}` }));
         return;
       }
       setPicked(rememberFolder(pullRequestRef, path));
       setFolder(path);
     } catch (caught) {
-      setError(messageOf(caught));
+      setFolderError(messageOf(caught));
     }
   };
 
@@ -164,22 +164,26 @@ export function FixCommentsDialog({ pullRequestRef, pullRequest, url, entries, f
         <div className="board-dialog__body space-y-4">
           <div className="space-y-1.5">
             <span className="board-label block">{t('fix.folder')}</span>
-            {folders.length === 0 && remote
-              ? isLoading
+            {folders.length > 0 ? (
+              <Select
+                value={folders.some(option => option.value === folder) ? folder : folders[0].value}
+                options={options}
+                onChange={next => (next === CHOOSE_FOLDER ? void chooseFolder() : setFolder(next))}
+                ariaLabel={t('fix.folder')}
+                className={`${FIELD} text-start`}
+              />
+            ) : remote ? (
+              isLoading
                 ? <LoadingStatus text={t('loading')} />
                 : <p className="text-base text-text-tertiary">{t('fix.noClone', { repository: `${pullRequestRef.projectKey}/${pullRequestRef.slug}` })}</p>
-              : (
-                <Select
-                  value={folders.some(option => option.value === folder) ? folder : ''}
-                  options={options}
-                  onChange={next => (next === CHOOSE_FOLDER ? void chooseFolder() : setFolder(next))}
-                  ariaLabel={t('fix.folder')}
-                  className={`${FIELD} text-start`}
-                />
-              )}
+            ) : (
+              // No clone known yet: nothing to choose from, only the folder dialog.
+              <Button onClick={() => void chooseFolder()} disabled={busy}>{t('review.chooseFolder')}</Button>
+            )}
             {folders.length === 0 && !remote && !isLoading && (
               <p className="board-hint">{t('fix.noClone', { repository: `${pullRequestRef.projectKey}/${pullRequestRef.slug}` })}</p>
             )}
+            {folderError && <p role="alert" className="board-note whitespace-pre-wrap px-3 py-2 text-base" data-tone="blocked">{folderError}</p>}
           </div>
           <div className="space-y-1">
             <label className="board-label flex items-center gap-2">

@@ -127,14 +127,22 @@ describe('what the fix in a chat offers and writes', () => {
 });
 
 describe('fixing from the pull request page', () => {
-  function answers(switched: () => unknown, buildsPage: unknown = null, page: Record<string, unknown> = {}) {
+  const repositoryOf = (dir?: string) => (dir === 'C:/src/odeme' ? { projectKey: 'PAY', slug: 'odeme' } : { projectKey: 'WEB', slug: 'web' });
+  function answers(
+    switched: () => unknown,
+    buildsPage: unknown = null,
+    page: Record<string, unknown> = {},
+    repository: (dir?: string) => unknown = repositoryOf,
+    picked: string | null = null,
+  ) {
     send.mockImplementation(async (type: string, payload: { workingDir?: string }) => {
       switch (type) {
         case MessageType.GET_BITBUCKET_PULL_REQUEST:
           return { pullRequest, diff, activities: { values: activities }, builds: buildsPage, review: { key: 'PAY/odeme/42', state: 'done', review }, ...page };
         case MessageType.GET_BITBUCKET_REVIEWS: return { reviews: {} };
         case MessageType.GET_BITBUCKET_REPOSITORY:
-          return { repository: payload.workingDir === 'C:/src/odeme' ? { projectKey: 'PAY', slug: 'odeme' } : { projectKey: 'WEB', slug: 'web' } };
+          return { repository: repository(payload.workingDir) };
+        case MessageType.OPEN_FOLDER_DIALOG: return { path: picked };
         case MessageType.SWITCH_TO_BITBUCKET_PULL_REQUEST_BRANCH: return switched();
         default: return {};
       }
@@ -186,6 +194,40 @@ describe('fixing from the pull request page', () => {
     expect(first.text).toContain('> Hata yutuluyor.');
     expect(first.text).not.toContain('Genel bir not.');
     expect(first.text).toContain('## My note\nKeep the API.');
+  }, 10_000);
+
+  it('takes a clone whose address spells the project key in lower case, as the clone addresses of Bitbucket do', async () => {
+    answers(() => ({ status: 'ok' }), null, {}, dir => (dir === 'C:/src/odeme' ? { projectKey: 'pay', slug: 'odeme' } : null));
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Fix in a chat (4)' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Fix comments in a chat' });
+    await waitFor(() => expect(within(dialog).getByRole('combobox', { name: 'Clone of the repository' }).textContent).toContain('C:/src/odeme'));
+  }, 10_000);
+
+  it('with no clone known offers one folder button, and takes the folder chosen there', async () => {
+    localStorage.clear();
+    let folder = 'D:/elsewhere/web';
+    send.mockClear();
+    answers(() => ({ status: 'ok' }), null, {}, dir => (dir === 'D:/kopya/odeme' ? { projectKey: 'pay', slug: 'odeme' } : dir === 'D:/elsewhere/web' ? { projectKey: 'WEB', slug: 'web' } : null));
+    send.mockImplementation((original => async (type: string, payload: unknown) => (
+      type === MessageType.OPEN_FOLDER_DIALOG ? { path: folder } : original(type, payload)
+    ))(send.getMockImplementation()!));
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Fix in a chat (4)' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Fix comments in a chat' });
+    expect(within(dialog).queryByRole('combobox', { name: 'Clone of the repository' })).toBeNull();
+    // Not a clone: said under the picker, and nothing is taken.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Choose a folder...' }));
+    expect((await within(dialog).findByRole('alert')).textContent).toContain('D:/elsewhere/web is not a clone of PAY/odeme');
+    expect((within(dialog).getByRole('button', { name: 'Start chat (4)' }) as HTMLButtonElement).disabled).toBe(true);
+
+    folder = 'D:/kopya/odeme';
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Choose a folder...' }));
+    const picker = await within(dialog).findByRole('combobox', { name: 'Clone of the repository' });
+    expect(picker.textContent).toContain('D:/kopya/odeme');
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+    expect((within(dialog).getByRole('button', { name: 'Start chat (4)' }) as HTMLButtonElement).disabled).toBe(false);
+    localStorage.clear();
   }, 10_000);
 
   it('opens from a failed build with only the builds ticked, and the chat starts on them', async () => {

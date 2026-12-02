@@ -224,7 +224,6 @@
     "title": "Yorumları sohbette düzelt",
     "hint": "Düzeltilecek yorumları işaretleyin. Deponun bir klonunda yeni bir sohbet açılır ve bu yorumlarla hemen başlar. Siz istemedikçe commit etmez, push etmez, Bitbucket'a bir şey yazmaz.",
     "folder": "Deponun klonu",
-    "pickFolder": "Klasör seç",
     "noClone": "Henüz {{repository}} deposunun klonu olan bir proje klasörü yok.",
     "useBranch": "Klasörü pull request'in dalına geçir ({{branch}})",
     "branchHint": "Önce uzak depodan çekilir. Klasörde yoksa oluşturulur, yalnızca gerideyse Bitbucket'taki haline getirilir. Commit etmediğiniz değişiklikler sizinle gelir.",

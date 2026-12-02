@@ -12,6 +12,7 @@ import { useBridge } from '@/hooks/useBridge';
 import { displayNameOf, useProjectsList } from '@/hooks/useProjectsList';
 import { useTranslation } from '@/i18n';
 import { MessageType, type BitbucketActivity, type BitbucketAnchor, type BitbucketComment, type BitbucketParticipant, type BitbucketPullRequest, type BitbucketRepositoryAnswer, type BitbucketReviewView } from '@/shared';
+import { isCloneOf } from './cloneOptions';
 import { exportEntries } from './commentExport';
 import { buildEntries, fixDefaults } from './commentFix';
 import { DiffView, anchorLabel, type DiffFocus } from './DiffView';
@@ -179,7 +180,7 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
       const path = answer?.path;
       if (!path) return;
       const found = await send<BitbucketRepositoryAnswer>(MessageType.GET_BITBUCKET_REPOSITORY, { workingDir: path });
-      if (found?.repository?.projectKey !== pullRequest.projectKey || found.repository.slug !== pullRequest.slug) {
+      if (!isCloneOf(found?.repository, pullRequest)) {
         setError(t('review.notAClone', { path, repository: `${pullRequest.projectKey}/${pullRequest.slug}` }));
         return;
       }
