@@ -15,6 +15,7 @@ mod atlassian_reviews;
 mod atlassian_work;
 mod background;
 mod bug_report;
+mod canvas_notes;
 mod chat;
 mod cli_config;
 mod cli_update;
@@ -735,6 +736,21 @@ pub fn register_all(router: &mut Router) {
             MessageType::SAVE_CONVERSATION_ANNOTATION,
             conversation::save_conversation_annotation,
         )
+        // the Canvas tab of a built-in chat and the Notes tab of a folder
+        .register(MessageType::GET_CANVAS, canvas_notes::get_canvas)
+        .register(MessageType::SAVE_CANVAS, canvas_notes::save_canvas)
+        .register(
+            MessageType::RESTORE_CANVAS_VERSION,
+            canvas_notes::restore_canvas_version,
+        )
+        .register(MessageType::DELETE_CANVAS, canvas_notes::delete_canvas)
+        .register(
+            MessageType::OPEN_CANVAS_IN_BROWSER,
+            canvas_notes::open_canvas_in_browser,
+        )
+        .register(MessageType::GET_NOTES, canvas_notes::get_notes)
+        .register(MessageType::SAVE_NOTE, canvas_notes::save_note)
+        .register(MessageType::DELETE_NOTE, canvas_notes::delete_note)
         // background tasks: agent transcripts and live output
         .register(
             MessageType::GET_AGENT_TRANSCRIPT,

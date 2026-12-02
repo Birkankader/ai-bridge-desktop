@@ -68,6 +68,8 @@ import { markHistoryCommitted } from '@/performance/startupDiagnostics';
 import { usePublishSessionWaiting } from '@/components/AppShell/AppShellContext';
 import { useTaskbarState } from '@/hooks/useTaskbarState';
 import { BottomPanelHost, CHAT_MIN_PX } from './panels/BottomPanelHost';
+import { CanvasWatcher } from './panels/CanvasPanel';
+import { NotesKeeper } from './panels/NotesKeeper';
 import { toggleLastPanel, togglePanel, useSideDockWidth } from './panels/panelState';
 import { isTerminalTarget } from '@/utils/browserGuard';
 import { shortcutMatches } from '@/shortcuts/registry';
@@ -609,6 +611,8 @@ function ChatPageContent() {
       <MessageNavigator messages={mergedMessages} scrollContainerRef={scrollContainerRef} />
       <ChatFindBar transcript={scrollContainerRef} sessionId={currentSessionId} top={headerHeight} onClosed={focusInput} />
       <QuoteSelectionButton transcript={scrollContainerRef} />
+      <NotesKeeper />
+      <CanvasWatcher />
       </div>
 
       <BottomPanelHost top={headerHeight} end={boardEnd} changes={sessionChanges} />

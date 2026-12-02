@@ -1,6 +1,7 @@
 export * from './account';
 export * from './app-update';
 export * from './atlassian';
+export * from './canvas-notes';
 export * from './conversation-tools';
 export * from './cli-update';
 export * from './client-env';

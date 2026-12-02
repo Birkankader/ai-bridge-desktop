@@ -5,6 +5,7 @@ import { useTranslation } from '@/i18n';
 import { isMac } from '@/config/environment';
 import { layerZIndex, topLayerDepth, useDismissableLayer } from '../Dialog';
 import { insertIntoComposer, quoteForReply } from '@/pages/ChatPage/ChatInput/composerEvents';
+import { addToNotes } from '@/pages/ChatPage/panels/notesStore';
 import { ContextMenuAction, ContextMenuEntry, ContextMenuItem, SEPARATOR, contextMenuEntries } from './contextMenuEntries';
 import { messageTextFor } from './messageTextSource';import { useWindowChrome } from '@/hooks/useWindowChrome';
 import { isDev } from '@/config/environment';
@@ -262,6 +263,9 @@ export function ContextMenuHost() {
         return;
       case ContextMenuAction.QuoteSelection:
         insertIntoComposer(quoteForReply(selectionText));
+        return;
+      case ContextMenuAction.AddToNotes:
+        addToNotes({ text: selectionText });
         return;
       case ContextMenuAction.CopyCode:
         if (codeText && await copyText(codeText)) toast.success(t('contextMenu.copied'), { duration: 1500 });

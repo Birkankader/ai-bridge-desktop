@@ -56,7 +56,7 @@ fn title(args: &Value) -> Result<String, String> {
 /// is unrelated work is often clear only once it has been read. An MCP tool, a web request and
 /// anything with an approval card are not here, nor is `jira_propose_worklog`, which saves a draft.
 fn only_reads(tool: &str) -> bool {
-    const LOCAL: [&str; 13] = [
+    const LOCAL: [&str; 15] = [
         "list_files",
         "read_file",
         "search_files",
@@ -70,6 +70,8 @@ fn only_reads(tool: &str) -> bool {
         "git_log",
         "read_plan",
         "read_skill",
+        "canvas_read",
+        "read_notes",
     ];
     LOCAL.contains(&tool)
         || tool == crate::atlassian::agent_tools::SEARCH

@@ -243,6 +243,42 @@ export enum MessageType {
   GET_CONVERSATION_ANNOTATIONS = 'GET_CONVERSATION_ANNOTATIONS',
   SAVE_CONVERSATION_ANNOTATION = 'SAVE_CONVERSATION_ANNOTATION',
 
+  // -- Canvas of a built-in chat and the user's notes of a folder --
+  /** The canvas documents of a built-in chat: { workingDir, sessionId }. ACK `{ documents }`, each as
+   *  `canvas.json` keeps it with `history` naming the earlier versions (number, date, author, bytes).
+   *  A chat that has no canvas answers no documents. inbound webview→backend */
+  GET_CANVAS = 'GET_CANVAS',
+  /** The user's save in the Canvas tab: { workingDir, sessionId, id?, title?, content, kind?, language?,
+   *  baseVersion? }. Without id a new document. ACK `{ document }`, or ERROR when the document moved
+   *  past baseVersion meanwhile. Followed by CANVAS_CHANGED. inbound webview→backend */
+  SAVE_CANVAS = 'SAVE_CANVAS',
+  /** Bring an earlier version back as the newest: { workingDir, sessionId, id, version }. ACK
+   *  `{ document }`. Followed by CANVAS_CHANGED. inbound webview→backend */
+  RESTORE_CANVAS_VERSION = 'RESTORE_CANVAS_VERSION',
+  /** Remove one canvas document: { workingDir, sessionId, id }. ACK `{}`. Followed by CANVAS_CHANGED.
+   *  inbound webview→backend */
+  DELETE_CANVAS = 'DELETE_CANVAS',
+  /** Show an HTML canvas document as a page in the user's browser, scripts included: { workingDir,
+   *  sessionId, id }. The core writes it to a file in its temp folder and the OS opener shows it.
+   *  ACK `{ path }`; ERROR for a document that is not HTML. Refused from a paired device.
+   *  inbound webview→backend */
+  OPEN_CANVAS_IN_BROWSER = 'OPEN_CANVAS_IN_BROWSER',
+  /** A user's change to a chat's canvas: { sessionId, canvasId? }. The agent's own changes arrive as
+   *  `canvas_updated` engine events instead. outbound backend→webview, to every window */
+  CANVAS_CHANGED = 'CANVAS_CHANGED',
+  /** The user's notes of a folder: { workingDir }. ACK `{ notes }`, oldest first, each `{ id, text,
+   *  createdAt, updatedAt, source }`. inbound webview→backend */
+  GET_NOTES = 'GET_NOTES',
+  /** Add a note (no id) or change one's text: { workingDir, id?, text, source?: { kind: 'chat' |
+   *  'canvas' | 'user', sessionId?, title? } }. ACK `{ note }`. Followed by NOTES_CHANGED.
+   *  inbound webview→backend */
+  SAVE_NOTE = 'SAVE_NOTE',
+  /** Remove one note: { workingDir, id }. ACK `{}`. Followed by NOTES_CHANGED. inbound webview→backend */
+  DELETE_NOTE = 'DELETE_NOTE',
+  /** A folder's notes changed (a window's save or delete, or the agent's `add_note`): { workingDir }.
+   *  outbound backend→webview, to every window */
+  NOTES_CHANGED = 'NOTES_CHANGED',
+
   // -- Harnesses, versions and CLI updates --
   /** Install state of every agent harness (Claude Code, OpenCode, DeepSeek Harness) for the Connection page. inbound webview→backend */
   GET_HARNESS_STATUS = 'GET_HARNESS_STATUS',

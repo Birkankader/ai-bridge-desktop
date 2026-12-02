@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from '@/i18n';
 import { insertIntoComposer, quoteForReply } from './ChatInput/composerEvents';
+import { addToNotes } from './panels/notesStore';
 
 /** Clear of the selection above it, and of the window's edges. */
 const GAP_PX = 6;
@@ -38,13 +39,14 @@ function placement(selection: Selection): { top: number; left: number } {
 }
 
 /**
- * A small button over text selected in a message: it adds the text to the composer as a Markdown
- * quote. Hidden while the mouse is still dragging, so it does not jump along with the selection.
+ * Two small buttons over text selected in a message: one adds the text to the composer as a Markdown
+ * quote, the other keeps it in the folder's notes. Hidden while the mouse is still dragging, so they
+ * do not jump along with the selection.
  */
 export function QuoteSelectionButton({ transcript }: { transcript: RefObject<HTMLElement> }) {
   const { t } = useTranslation('chat');
   const [shown, setShown] = useState<Shown | null>(null);
-  const button = useRef<HTMLButtonElement>(null);
+  const button = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let dragging = false;
@@ -81,22 +83,31 @@ export function QuoteSelectionButton({ transcript }: { transcript: RefObject<HTM
 
   if (!shown) return null;
 
+  const act = (run: (text: string) => void) => () => {
+    run(shown.text);
+    document.getSelection()?.removeAllRanges();
+    setShown(null);
+  };
+  const item = 'px-2 py-0.5 text-caption text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus';
+
   return createPortal(
-    <button
+    <div
       ref={button}
-      type="button"
+      role="toolbar"
+      aria-label={t('quoteSelection.toolbar')}
       // Pressing a button would otherwise clear the selection it acts on.
       onMouseDown={event => event.preventDefault()}
-      onClick={() => {
-        insertIntoComposer(quoteForReply(shown.text));
-        document.getSelection()?.removeAllRanges();
-        setShown(null);
-      }}
-      className="fixed z-50 -translate-x-1/2 rounded border border-border-default bg-surface-raised px-2 py-0.5 text-caption text-text-primary shadow-sm hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+      className="fixed z-50 flex -translate-x-1/2 overflow-hidden rounded border border-border-default bg-surface-raised shadow-sm"
       style={{ top: shown.top, left: shown.left }}
     >
-      {t('quoteSelection.action')}
-    </button>,
+      <button type="button" data-quote-selection onClick={act(text => insertIntoComposer(quoteForReply(text)))} className={item}>
+        {t('quoteSelection.action')}
+      </button>
+      <span aria-hidden="true" className="w-px self-stretch bg-border-subtle" />
+      <button type="button" data-add-to-notes onClick={act(text => addToNotes({ text }))} className={item}>
+        {t('quoteSelection.addToNotes')}
+      </button>
+    </div>,
     document.body,
   );
 }

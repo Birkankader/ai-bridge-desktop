@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { INSERT_INTO_COMPOSER_EVENT, type InsertIntoComposerDetail } from '../ChatInput/composerEvents';
 import { QuoteSelectionButton, quotableSelection } from '../QuoteSelectionButton';
+import { ADD_TO_NOTES_EVENT, type AddToNotesDetail } from '../panels/notesStore';
 
 function Transcript() {
   const ref = useRef<HTMLDivElement>(null);
@@ -67,8 +68,9 @@ describe('quoting a selection', () => {
 
     fireEvent.mouseUp(screen.getByTestId('first'));
     const button = screen.getByRole('button', { name: 'Quote' });
-    expect(button.style.top).toBe('166px');
-    expect(button.style.left).toBe('120px');
+    const toolbar = screen.getByRole('toolbar', { name: 'Selected text' });
+    expect(toolbar.style.top).toBe('166px');
+    expect(toolbar.style.left).toBe('120px');
 
     // Pressing the button keeps the selection and the button itself.
     expect(fireEvent.mouseDown(button)).toBe(false);
@@ -80,6 +82,21 @@ describe('quoting a selection', () => {
     expect(document.getSelection()!.isCollapsed).toBe(true);
     expect(screen.queryByRole('button', { name: 'Quote' })).toBeNull();
     window.removeEventListener(INSERT_INTO_COMPOSER_EVENT, listener);
+  });
+
+  it('keeps the selection in the notes beside quoting it', () => {
+    render(<Transcript />);
+    const added = vi.fn();
+    const listener = (event: Event) => added((event as CustomEvent<AddToNotesDetail>).detail);
+    window.addEventListener(ADD_TO_NOTES_EVENT, listener);
+    select('second');
+    act(() => {
+      document.dispatchEvent(new Event('selectionchange'));
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to notes' }));
+    window.removeEventListener(ADD_TO_NOTES_EVENT, listener);
+    expect(added).toHaveBeenCalledWith({ text: 'second line' });
+    expect(screen.queryByRole('toolbar')).toBeNull();
   });
 
   it('follows a selection made from the keyboard and leaves when it is gone', () => {

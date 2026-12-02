@@ -1,6 +1,7 @@
 import type { NativeTeamRecord } from './native-teams';
 import type { NativeMemoryOutcomeEntry, NativeMemoryRecalledEntry, NativeMemorySavedEntry } from './native-memory';
 import { isAcpHarness } from './harness';
+import type { CanvasKind } from './canvas-notes';
 
 /** AI Bridge owns this protocol. Provider frames remain separate, unmodified data. */
 export type EngineEvent =
@@ -58,6 +59,8 @@ export type EngineEvent =
   | { type: 'plan_updated'; steps: Array<{ step: string; status: 'pending' | 'in_progress' | 'done' }> }
   /** `write_plan` replaced the chat's plan document (`plan.md` in the chat's folder). */
   | { type: 'plan_saved'; bytes: number; sha256: string }
+  /** `canvas_write` or `canvas_edit` changed a document of the chat's canvas (`canvas.json` in its folder). */
+  | { type: 'canvas_updated'; canvasId: string; title: string; kind: CanvasKind; version: number; by: 'agent' }
   | { type: 'model_switched'; profileId: string; profileName: string; protocol: NativeProviderProtocol; model: string }
   | { type: 'compaction_started'; compactionId: string; sourceHeadSeq: number; coveredThroughSeq: number; beforeContextJsonBytes: number; trigger?: 'manual' | 'automatic' | 'threshold' }
   | { type: 'compaction_committed'; compactionId: string; sourceHeadSeq: number; coveredThroughSeq: number; previousCompactionId: string | null; sourceContextSha256: string; summary: string; beforeContextJsonBytes: number; afterContextJsonBytes: number; compactedTurnCount: number; retainedTurnCount: number; trigger?: 'manual' | 'automatic' | 'threshold' }

@@ -25,9 +25,9 @@ describe('contextMenuEntries', () => {
     expect(readOnly[2]).toEqual({ action: ContextMenuAction.Paste, disabled: true });
   });
 
-  it('offers copy, quote and select all in the transcript, then the message', () => {
+  it('offers copy, quote, add to notes and select all in the transcript, then the message', () => {
     expect(actions({ selectionText: 'hello', inTranscript: true, onMessage: true, messageText: '**hello** world' })).toEqual([
-      ContextMenuAction.Copy, ContextMenuAction.QuoteSelection, '|',
+      ContextMenuAction.Copy, ContextMenuAction.QuoteSelection, ContextMenuAction.AddToNotes, '|',
       ContextMenuAction.CopyMessage, '|',
       ContextMenuAction.SelectAll, '|',
       ContextMenuAction.SelectMessage,

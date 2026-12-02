@@ -424,6 +424,13 @@ pub trait Host: Send + Sync {
     /// Open a URL in the OS browser. Only `http`, `https` and `mailto` are opened.
     async fn open_url(&self, url: &str) -> HostResult<()>;
 
+    /// Open a local HTML page the core wrote (a canvas document) with the operating system's own
+    /// opener, which shows it in the user's browser. The core has written `path` itself, in its
+    /// own temp folder; nothing else is handed here.
+    async fn open_page(&self, _path: &str) -> HostResult<()> {
+        Err(HostError::Rejected("this host has no browser".into()))
+    }
+
     /// A native file/folder dialog. Cancelling returns no paths.
     async fn pick_files(&self, mode: PickMode, multiple: bool) -> HostResult<Vec<String>>;
 

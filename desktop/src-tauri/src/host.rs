@@ -449,6 +449,13 @@ impl Host for DesktopHost {
         })
     }
 
+    async fn open_page(&self, path: &str) -> HostResult<()> {
+        self.opener
+            .open_with_os_default(path)
+            .await
+            .map_err(|e| HostError::Failed(e.to_string()))
+    }
+
     /// A native dialog over the window the user is in. Cancelling answers no paths. A request for
     /// files *and* folders (`both`) shows the file dialog, as the dialogs of the Node bridge did:
     /// no platform has one dialog that picks either.
@@ -860,6 +867,7 @@ mod tests {
             "ProgressBarStatus::Indeterminate",
             "request_user_attention(Some(UserAttentionType::Informational))",
             "reveal_path(path)",
+            "open_with_os_default(path)",
             "preview::open(&self.app, panel_id, url, on_event)",
             "preview::set_picking(&self.app, panel_id, on)",
             "preview::close(&self.app, panel_id)",

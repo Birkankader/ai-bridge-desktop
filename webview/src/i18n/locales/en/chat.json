@@ -1441,7 +1441,9 @@
     "nextTurn": "The goal is not met yet, so the agent keeps working"
   },
   "quoteSelection": {
-    "action": "Quote"
+    "action": "Quote",
+    "toolbar": "Selected text",
+    "addToNotes": "Add to notes"
   },
   "taskBoard": {
     "title": "Task board",
@@ -1639,5 +1641,77 @@
     "manage": "Manage teams…",
     "hintSteps": "The lead agent will propose a plan from {{name}}'s steps for you to approve.",
     "hintNoSteps": "The lead agent will use {{name}}'s agents if the work splits."
+  },
+  "canvas": {
+    "title": "Canvas",
+    "pick": "Canvas document",
+    "new": "New document",
+    "untitled": "Untitled",
+    "edit": "Edit",
+    "save": "Save",
+    "cancel": "Cancel",
+    "saveHint": "Ctrl+S saves, Esc cancels. The agent reads your edit before it changes the document.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "delete": "Delete",
+    "deleteTitle": "Delete this canvas document?",
+    "deleteMessage": "\"{{title}}\" and its earlier versions are removed from this chat.",
+    "history": "Versions",
+    "historyHint": "Go back to an earlier version. Going back is a new version itself, so it can be undone.",
+    "versionLabel": "v{{version}} · {{author}} · {{when}}",
+    "restored": "Version {{version}} is back",
+    "byAgent": "agent",
+    "byUser": "you",
+    "ask": "Ask about this",
+    "addToNotes": "Add to notes",
+    "selectFirst": "Select text in the document first",
+    "empty": "When the agent writes a document, a draft or a page for you, it opens here, and you can edit it together. Ask it to write on the canvas, or start one yourself.",
+    "emptyDocument": "This document is empty.",
+    "nativeOnly": "The canvas is for chats with the built-in agent.",
+    "notStarted": "The canvas opens once this chat has its first message.",
+    "unreadByAgent": "You changed this document; the agent reads your version before it changes it.",
+    "htmlNote": "Shown as a page without its scripts.",
+    "titleLabel": "Document title",
+    "kindLabel": "Kind of document",
+    "kind": {
+      "markdown": "Text",
+      "code": "Code",
+      "html": "HTML page"
+    },
+    "language": "Language",
+    "editorLabel": "Document text",
+    "open": "Open",
+    "openNamed": "Open {{title}} on the canvas",
+    "openInBrowser": "Open in browser",
+    "cardMeta": "{{kind}} · version {{version}}"
+  },
+  "notes": {
+    "title": "Notes",
+    "search": "Search notes",
+    "newLabel": "New note",
+    "newPlaceholder": "Write a note…",
+    "hint": "Ctrl+Enter adds it",
+    "add": "Add",
+    "empty": "No notes in this folder yet. Select text in a reply and choose Add to notes, write one here, or ask the agent to note something.",
+    "noMatch": "No note matches.",
+    "noFolder": "Notes are kept per folder; open a folder first.",
+    "added": "Added to notes",
+    "show": "Show",
+    "deleted": "Note deleted",
+    "undo": "Undo",
+    "toChat": "Add to chat",
+    "copy": "Copy",
+    "copied": "Copied",
+    "edit": "Edit",
+    "editLabel": "Note text",
+    "delete": "Delete",
+    "save": "Save",
+    "cancel": "Cancel",
+    "source": {
+      "agent": "The agent",
+      "user": "Written here",
+      "chat": "From a chat",
+      "canvas": "From the canvas {{title}}"
+    }
   }
 }

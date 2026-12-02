@@ -1027,6 +1027,10 @@ const LOCAL_TOOLS: &[&str] = &[
     "update_plan",
     "write_plan",
     "read_plan",
+    // What they answer is a status, not text from anywhere.
+    "canvas_write",
+    "canvas_edit",
+    "add_note",
     "read_skill",
     "set_memory",
     "delete_memory",

@@ -4,6 +4,7 @@ export enum ContextMenuAction {
   Paste = 'paste',
   SelectAll = 'selectAll',
   QuoteSelection = 'quoteSelection',
+  AddToNotes = 'addToNotes',
   CopyCode = 'copyCode',
   CopyMessage = 'copyMessage',
   SelectMessage = 'selectMessage',
@@ -68,7 +69,7 @@ export function contextMenuEntries(target: ContextMenuTarget): ContextMenuEntry[
   const groups: ContextMenuAction[][] = [];
   if (target.selectionText) {
     groups.push(target.inTranscript
-      ? [ContextMenuAction.Copy, ContextMenuAction.QuoteSelection]
+      ? [ContextMenuAction.Copy, ContextMenuAction.QuoteSelection, ContextMenuAction.AddToNotes]
       : [ContextMenuAction.Copy]);
   }
   const copies: ContextMenuAction[] = [];

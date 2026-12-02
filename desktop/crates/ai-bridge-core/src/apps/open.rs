@@ -1071,6 +1071,15 @@ impl AppOpener {
         self.launcher.launch(reveal_launch(self.os, path)).await?;
         Ok(())
     }
+
+    /// Hand `path` to the operating system's own opener, whatever the `openFilesWith` setting
+    /// says: a page the app wrote is shown in the browser, not in an editor.
+    pub async fn open_with_os_default(&self, path: &str) -> Result<(), OpenError> {
+        self.launcher
+            .launch(os_default_launch(self.os, path))
+            .await?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]

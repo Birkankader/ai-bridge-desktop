@@ -733,7 +733,8 @@ fn builtin_group(name: &str) -> &'static str {
         | "list_processes"
         | "request_secret" => "commands",
         "web_fetch" | "web_search" => "web",
-        "ask_user" | "offer_new_chat" | "update_plan" | "write_plan" | "read_plan" => "chat",
+        "ask_user" | "offer_new_chat" | "update_plan" | "write_plan" | "read_plan"
+        | "canvas_write" | "canvas_edit" | "canvas_read" | "add_note" | "read_notes" => "chat",
         name if name.starts_with("git_") => "git",
         _ => "other",
     }

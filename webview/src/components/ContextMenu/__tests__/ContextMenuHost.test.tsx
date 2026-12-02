@@ -61,7 +61,7 @@ describe('ContextMenuHost', () => {
     const text = screen.getByText('hello world');
     select(text);
     expect(rightClick(text)).toBe(true);
-    expect(items()).toEqual([`Copy${isMac() ? '⌘C' : 'Ctrl+C'}`, 'Quote in reply', 'Copy message', `Select all${isMac() ? '⌘A' : 'Ctrl+A'}`, 'Select message']);
+    expect(items()).toEqual([`Copy${isMac() ? '⌘C' : 'Ctrl+C'}`, 'Quote in reply', 'Add to notes', 'Copy message', `Select all${isMac() ? '⌘A' : 'Ctrl+A'}`, 'Select message']);
 
     await act(async () => { fireEvent.click(screen.getAllByRole('menuitem')[0]); });
     expect(clipboard.writeText).toHaveBeenCalledWith('hello world');

@@ -2,6 +2,7 @@ import { LoadedMessageType } from '@/dto/common';
 import { ContentBlockType, type ToolUseBlockDto } from '@/dto/message/ContentBlockDto';
 import { isContentBlockArray, type LoadedMessageDto, type NativeToolProjection } from '@/types';
 import { isStepTool } from './message-renderers/stepSummary';
+import { canvasCardFacts } from './message-renderers/canvasCard';
 import { toolStatus } from './message-renderers/ToolRenderers/common/toolStatus';
 
 export type BodyItem =
@@ -142,8 +143,9 @@ export function mergeStepRunSummaries(run: StepRunSummary, next: StepRunSummary)
  */
 export function isStepOnlyMessage(message: LoadedMessageDto): boolean {
   if (message.type !== LoadedMessageType.Assistant || message.isApiErrorMessage) return false;
-  // A native call is one compact step, drawn by NativeToolCard.
-  if (message.nativeTool) return !HIDDEN_NATIVE_TOOLS.has(message.nativeTool.name);
+  // A native call is one compact step, drawn by NativeToolCard. A finished canvas write is the
+  // document it saved, a card of its own in the conversation (CanvasDocumentCard).
+  if (message.nativeTool) return !HIDDEN_NATIVE_TOOLS.has(message.nativeTool.name) && !canvasCardFacts(message.nativeTool);
   const content = message.message?.content;
   if (!isContentBlockArray(content) || content.length === 0) return false;
   return content.every(

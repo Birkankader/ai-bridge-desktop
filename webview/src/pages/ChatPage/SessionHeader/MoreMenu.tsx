@@ -6,6 +6,7 @@ import {
   ArrowUpOnSquareStackIcon,
   ChartBarIcon,
   ClockIcon,
+  BookmarkSquareIcon,
   CodeBracketIcon,
   CommandLineIcon,
   CpuChipIcon,
@@ -14,6 +15,7 @@ import {
   FolderIcon,
   GlobeAltIcon,
   MagnifyingGlassIcon,
+  PencilSquareIcon,
 } from '@heroicons/react/24/outline';
 import { RailMenu, type RailMenuEntry } from '@/components/AppShell/RailMenu';
 import {
@@ -58,6 +60,8 @@ export function useMoreMenuItems(): RailMenuEntry[] {
   const runtime = useRuntimeLabels();
   const open = {
     changes: usePanelOpen('changes'),
+    canvas: usePanelOpen('canvas'),
+    notes: usePanelOpen('notes'),
     terminal: usePanelOpen('terminal'),
     files: usePanelOpen('files'),
     git: usePanelOpen('git'),
@@ -75,6 +79,8 @@ export function useMoreMenuItems(): RailMenuEntry[] {
 
   const items: RailMenuEntry[] = [
     panel('changes', t('changes.title'), <DocumentPlusIcon className={ICON} />),
+    panel('canvas', t('canvas.title'), <PencilSquareIcon className={ICON} />),
+    panel('notes', t('notes.title'), <BookmarkSquareIcon className={ICON} />),
     panel('terminal', t('terminal.title'), <CommandLineIcon className={ICON} />, shortcutLabel('toggle-terminal')),
     panel('files', t('files.title'), <FolderIcon className={ICON} />),
     panel('git', t('git.title'), <GitBranchIcon />),

@@ -1444,7 +1444,9 @@
     "nextTurn": "Hedefe henüz ulaşılmadı, ajan çalışmaya devam ediyor"
   },
   "quoteSelection": {
-    "action": "Alıntıla"
+    "action": "Alıntıla",
+    "toolbar": "Seçili metin",
+    "addToNotes": "Nota ekle"
   },
   "taskBoard": {
     "title": "Görev panosu",
@@ -1642,5 +1644,77 @@
     "manage": "Ekipleri yönet…",
     "hintSteps": "Ana ajan, onaylamanız için {{name}} ekibinin adımlarından bir plan önerecek.",
     "hintNoSteps": "İş bölünürse ana ajan {{name}} ekibinin ajanlarını kullanacak."
+  },
+  "canvas": {
+    "title": "Canvas",
+    "pick": "Canvas belgesi",
+    "new": "Yeni belge",
+    "untitled": "Adsız",
+    "edit": "Düzenle",
+    "save": "Kaydet",
+    "cancel": "Vazgeç",
+    "saveHint": "Ctrl+S kaydeder, Esc vazgeçer. Ajan belgeyi değiştirmeden önce sizin düzenlemenizi okur.",
+    "copy": "Kopyala",
+    "copied": "Kopyalandı",
+    "delete": "Sil",
+    "deleteTitle": "Bu canvas belgesi silinsin mi?",
+    "deleteMessage": "\"{{title}}\" ve önceki sürümleri bu sohbetten kaldırılır.",
+    "history": "Sürümler",
+    "historyHint": "Önceki bir sürüme dönün. Geri dönmek de yeni bir sürümdür, yani geri alınabilir.",
+    "versionLabel": "v{{version}} · {{author}} · {{when}}",
+    "restored": "{{version}}. sürüm geri geldi",
+    "byAgent": "ajan",
+    "byUser": "siz",
+    "ask": "Bunu sor",
+    "addToNotes": "Nota ekle",
+    "selectFirst": "Önce belgede bir metin seçin",
+    "empty": "Ajan sizin için bir belge, taslak ya da sayfa yazdığında burada açılır ve birlikte düzenleyebilirsiniz. Ajandan canvas'a yazmasını isteyin ya da kendiniz başlayın.",
+    "emptyDocument": "Bu belge boş.",
+    "nativeOnly": "Canvas, yerleşik ajanla yapılan sohbetler içindir.",
+    "notStarted": "Canvas, bu sohbetin ilk mesajından sonra açılır.",
+    "unreadByAgent": "Bu belgeyi siz değiştirdiniz; ajan onu değiştirmeden önce sizin sürümünüzü okur.",
+    "htmlNote": "Betikleri çalıştırılmadan sayfa olarak gösteriliyor.",
+    "titleLabel": "Belge başlığı",
+    "kindLabel": "Belge türü",
+    "kind": {
+      "markdown": "Metin",
+      "code": "Kod",
+      "html": "HTML sayfası"
+    },
+    "language": "Dil",
+    "editorLabel": "Belge metni",
+    "open": "Aç",
+    "openNamed": "{{title}} belgesini canvas'ta aç",
+    "openInBrowser": "Tarayıcıda aç",
+    "cardMeta": "{{kind}} · sürüm {{version}}"
+  },
+  "notes": {
+    "title": "Notlar",
+    "search": "Notlarda ara",
+    "newLabel": "Yeni not",
+    "newPlaceholder": "Bir not yazın…",
+    "hint": "Ctrl+Enter ile ekle",
+    "add": "Ekle",
+    "empty": "Bu klasörde henüz not yok. Bir cevaptan metin seçip Nota ekle'yi seçin, buraya yazın ya da ajandan bir şeyi not almasını isteyin.",
+    "noMatch": "Eşleşen not yok.",
+    "noFolder": "Notlar klasör başına tutulur; önce bir klasör açın.",
+    "added": "Notlara eklendi",
+    "show": "Göster",
+    "deleted": "Not silindi",
+    "undo": "Geri al",
+    "toChat": "Sohbete ekle",
+    "copy": "Kopyala",
+    "copied": "Kopyalandı",
+    "edit": "Düzenle",
+    "editLabel": "Not metni",
+    "delete": "Sil",
+    "save": "Kaydet",
+    "cancel": "Vazgeç",
+    "source": {
+      "agent": "Ajan",
+      "user": "Burada yazıldı",
+      "chat": "Bir sohbetten",
+      "canvas": "Canvas'tan: {{title}}"
+    }
   }
 }

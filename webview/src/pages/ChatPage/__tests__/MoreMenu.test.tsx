@@ -68,6 +68,8 @@ describe('the ⋮ menu of the top bar', () => {
     const names = Array.from(menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')).map((item) => item.textContent);
     expect(names).toEqual([
       'Changes',
+      'Canvas',
+      'Notes',
       expect.stringMatching(/^Terminal/),
       'Files',
       'Git',
@@ -78,7 +80,7 @@ describe('the ⋮ menu of the top bar', () => {
       'Resources & tasks',
     ]);
     // A switch for each panel; no drag handle, no eye, no second copy of the user menu.
-    expect(within(menu).getAllByRole('menuitemcheckbox')).toHaveLength(5);
+    expect(within(menu).getAllByRole('menuitemcheckbox')).toHaveLength(7);
     expect(within(menu).getAllByRole('separator')).toHaveLength(2);
     for (const gone of ['Drag to rearrange', 'Add to dock', 'Remove from dock']) {
       expect(within(menu).queryByTitle(gone)).not.toBeInTheDocument();

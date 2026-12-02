@@ -45,7 +45,7 @@ describe('the side dock of the panels', () => {
     expect(host()!.getAttribute('data-panel-host')).toBe('right');
     expect(host()!.style.top).toBe('44px');
     const tabs = screen.getAllByRole('tab');
-    expect(tabs.map(tab => tab.getAttribute('data-panel-tab'))).toEqual(['changes', 'terminal', 'files', 'git', 'preview']);
+    expect(tabs.map(tab => tab.getAttribute('data-panel-tab'))).toEqual(['changes', 'canvas', 'notes', 'terminal', 'files', 'git', 'preview']);
     expect(screen.getByRole('tab', { name: 'Terminal' }).getAttribute('aria-selected')).toBe('true');
 
     fireEvent.click(screen.getByRole('tab', { name: 'Git' }));
@@ -59,7 +59,7 @@ describe('the side dock of the panels', () => {
     act(() => setPanelOpen('files', true));
     const tab = (name: string) => screen.getByRole('tab', { name });
     // Only the open panel's tab is in the Tab order, and each tab names the panel it controls.
-    expect(screen.getAllByRole('tab').map(each => each.tabIndex)).toEqual([-1, -1, 0, -1, -1]);
+    expect(screen.getAllByRole('tab').map(each => each.tabIndex)).toEqual([-1, -1, -1, -1, 0, -1, -1]);
     expect(tab('Files').getAttribute('aria-controls')).toBe('side-dock-panel-files');
 
     tab('Files').focus();

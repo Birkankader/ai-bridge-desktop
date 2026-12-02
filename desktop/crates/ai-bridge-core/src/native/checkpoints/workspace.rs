@@ -919,7 +919,7 @@ pub(crate) async fn take(
 /// The tools that leave the folders as they are. A turn runs these while its opening snapshot is
 /// still being taken; any other tool waits for it first, an MCP tool and a delegated task included,
 /// because what they change is what the snapshot is for.
-const LEAVES_FILES: [&str; 19] = [
+const LEAVES_FILES: [&str; 24] = [
     "search_chats",
     "list_files",
     "read_file",
@@ -939,6 +939,12 @@ const LEAVES_FILES: [&str; 19] = [
     "offer_new_chat",
     "web_fetch",
     "web_search",
+    // The canvas and the notes are the chat's and the user's files, never the project's.
+    "canvas_write",
+    "canvas_edit",
+    "canvas_read",
+    "add_note",
+    "read_notes",
 ];
 
 /// Whether a tool has to wait for the turn's opening snapshot.

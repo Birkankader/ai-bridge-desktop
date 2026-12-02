@@ -598,7 +598,11 @@ async fn native_mcp_denial_config_change_and_plan_mode_do_not_dispatch() {
                     .len(),
                 // Memory is on unless the user turned it off, and plan mode may save to it (a
                 // save touches nothing in the project and always shows its card): its two tools.
-                15 + super::delegation::definitions().len() + super::memory::definitions().len()
+                // The canvas and the notes are the chat's and the user's, never the project's.
+                15 + super::delegation::definitions().len()
+                    + super::memory::definitions().len()
+                    + super::canvas::definitions().len()
+                    + crate::notes::tools::definitions().len()
             );
         }
     }

@@ -1,5 +1,6 @@
 //! AI Bridge's in-process model/tool loop. External agent adapters remain independent.
 mod apply;
+pub mod canvas;
 mod chat_search;
 pub mod checkpoints;
 pub mod commands;
@@ -2818,6 +2819,10 @@ impl NativeRuntime {
             clients.snapshot.definitions.extend(delegation::definitions_with_agents(&agents));
             // The project's earlier chats, for a root run only: a child's task comes from its parent.
             clients.snapshot.definitions.push(chat_search::definition());
+            // The canvas beside the chat and the user's notes of its folder: the chat's own and the
+            // user's, for a root run only, in plan mode too, since neither touches the project.
+            clients.snapshot.definitions.extend(canvas::definitions());
+            clients.snapshot.definitions.extend(crate::notes::tools::definitions());
             if clients.snapshot.definitions.len()>mcp::MAX_TOOLS || json!(clients.snapshot.definitions).to_string().len()>mcp::MAX_CATALOGUE {return Err("Native toolset exceeds catalogue bounds".into());}
             clients.snapshot.seal();
         }
@@ -4202,6 +4207,63 @@ impl NativeRuntime {
                             None,
                         )?;
                     }
+                    emit(
+                        json!({"type":"tool_result","toolCallId":id,"name":name,"content":content.clone(),"isError":is_error}),
+                        None,
+                    )?;
+                    self.hook_post_tool(&hook_context, name, &args, id, &content)
+                        .await;
+                    cancelled(run)?;
+                    continue;
+                }
+                // The canvas and the notes: files of the chat and of the user, never the project's, so
+                // there is nothing to approve. A change to the canvas is a record the tab follows.
+                if run.child.is_none()
+                    && (canvas::is_tool(name) || crate::notes::tools::is_tool(name))
+                {
+                    let verdict = self
+                        .hook_pre_tool(&hook_context, name, &args, id)
+                        .await;
+                    cancelled(run)?;
+                    if let Some(reason) = hooks::apply::refusal(verdict, false) {
+                        emit(
+                            json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":reason},"isError":true,"outcome":"not_started"}),
+                            None,
+                        )?;
+                        continue;
+                    }
+                    emit(
+                        json!({"type":"tool_call","toolCallId":id,"name":name,"arguments":args}),
+                        None,
+                    )?;
+                    let outcome = if canvas::is_tool(name) {
+                        let dir = lock(journal).dir.clone();
+                        canvas::run(&dir, name, &args).map(|outcome| (outcome.result, outcome.event))
+                    } else {
+                        crate::notes::tools::run(
+                            &crate::notes::Notes::at(&self.data_dir),
+                            &turn.working_dir,
+                            &turn.session_id,
+                            name,
+                            &args,
+                        )
+                        .map(|result| (result, None))
+                    };
+                    let (content, is_error) = match outcome {
+                        Ok((value, event)) => {
+                            if let Some(event) = event {
+                                emit(event, None)?;
+                            }
+                            if name == crate::notes::tools::ADD {
+                                let mut payload = serde_json::Map::new();
+                                payload.insert("workingDir".into(), json!(turn.working_dir));
+                                self.sessions
+                                    .broadcast_to_all(MessageType::NOTES_CHANGED, payload);
+                            }
+                            (value, false)
+                        }
+                        Err(error) => (json!({"error":error}), true),
+                    };
                     emit(
                         json!({"type":"tool_result","toolCallId":id,"name":name,"content":content.clone(),"isError":is_error}),
                         None,

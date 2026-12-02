@@ -689,6 +689,23 @@ export function describeNativeToolStep(options: DescribeNativeStepOptions): Step
       return base({ icon: 'checklist', sentence: 'todo', target: '' });
     case 'write_plan':
       return base({ icon: 'checklist', sentence: 'writePlan', target: '' });
+    case 'canvas_write':
+    case 'canvas_edit':
+      return base({
+        icon: 'pencil',
+        sentence: status === 'error' || status === 'declined' ? 'canvasWriteFailed' : 'canvasWrite',
+        target: truncate(str(args.title) || str(args.id), 120),
+      });
+    case 'canvas_read':
+      return base({ icon: 'file', sentence: 'canvasRead', target: str(args.id) });
+    case 'add_note':
+      return base({
+        icon: 'checklist',
+        sentence: status === 'error' || status === 'declined' ? 'addNoteFailed' : 'addNote',
+        target: truncate(str(args.text), 120),
+      });
+    case 'read_notes':
+      return base({ icon: 'checklist', sentence: 'readNotes', target: str(args.query) });
     case 'set_memory':
       return base({
         icon: 'checklist',

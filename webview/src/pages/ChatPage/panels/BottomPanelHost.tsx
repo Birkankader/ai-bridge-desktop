@@ -4,6 +4,8 @@ import { useTranslation } from '@/i18n';
 import { Tabs } from '@/components/Tabs';
 import { summarizeSessionChanges, type SessionFileChange } from '../changes/sessionChanges';
 import { ChangesPanel } from './ChangesPanel';
+import { CanvasPanel } from './CanvasPanel';
+import { NotesPanel } from './NotesPanel';
 import { TerminalPanel } from './TerminalPanel';
 import { FilesPanel } from './FilesPanel';
 import { GitPanel } from './GitPanel';
@@ -32,6 +34,8 @@ export const CHAT_MIN_PX = 360;
 /** The i18n key (chat namespace) of each panel's name, as the top bar's menu names them. */
 const TITLE_KEY: Record<BottomPanelId, string> = {
   changes: 'changes.title',
+  canvas: 'canvas.title',
+  notes: 'notes.title',
   terminal: 'terminal.title',
   files: 'files.title',
   git: 'git.title',
@@ -96,7 +100,7 @@ function SideDockTabs({ open, changes }: { open: BottomPanelId | null; changes: 
 }
 
 /**
- * The chat's panels: what the conversation changed, the user's terminal, the project file panel,
+ * The chat's panels: what the conversation changed, the canvas, the user's notes, the user's terminal, the project file panel,
  * the Git panel and the controls of the browser preview. Docked on the side they are one tabbed panel beside the chat; docked at
  * the bottom they are the foot of the chat, one at a time.
  *
@@ -172,6 +176,8 @@ export function BottomPanelHost({ top = 0, end = 0, changes = NO_CHANGES }: { to
       {shown && resize}
       {shown && <SideDockTabs open={open} changes={changes} />}
       <ChangesPanel changes={changes} />
+      <CanvasPanel />
+      <NotesPanel />
       <TerminalPanel />
       <FilesPanel />
       <GitPanel />

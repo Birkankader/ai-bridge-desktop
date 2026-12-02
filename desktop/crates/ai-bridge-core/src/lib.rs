@@ -51,6 +51,7 @@ pub mod image_proxy;
 pub mod images;
 pub mod mcp;
 pub mod native;
+pub mod notes;
 pub mod paths;
 pub mod pdf;
 pub mod powershell;

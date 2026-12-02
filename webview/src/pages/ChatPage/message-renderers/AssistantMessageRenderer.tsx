@@ -16,6 +16,8 @@ import { EntryFrame } from '../EntryFrame';
 import { useInStepGroup } from './ToolRenderers/common/stepContext';
 import { isStepTool } from './stepSummary';
 import { NativeToolCard } from './NativeToolCard';
+import { CanvasDocumentCard } from './CanvasDocumentCard';
+import { canvasCardFacts } from './canvasCard';
 import { SWITCH_MODEL_EVENT } from '@/pages/ChatPage/ModelSwitchOverlay';
 import { Button } from '@/components/Button';
 
@@ -36,6 +38,13 @@ export const AssistantMessageRenderer: React.FC<AssistantMessageRendererProps> =
   if (message.nativeTool) {
     // Its plan is drawn by NativePlanNotice instead; the journal entry stays.
     if (message.nativeTool.name === 'update_plan') return null;
+    // A document the agent wrote on the canvas is shown as that document, with the way to open it.
+    const canvas = canvasCardFacts(message.nativeTool);
+    if (canvas) {
+      return inStepGroup ? <CanvasDocumentCard facts={canvas} /> : (
+        <EntryFrame label={agentName(harness)}><CanvasDocumentCard facts={canvas} /></EntryFrame>
+      );
+    }
     const card = <NativeToolCard tool={message.nativeTool} timestamp={message.timestamp} sessionId={message.sessionId} />;
     // A member of a step card: the card is the entry for the whole run.
     return inStepGroup ? card : (

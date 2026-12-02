@@ -768,6 +768,7 @@ const REFUSED: &[(&[MessageType], &str, &str)] = &[
             MessageType::SET_PREVIEW_PICKING,
             MessageType::SET_PREVIEW_BOUNDS,
             MessageType::REVEAL_PATH,
+            MessageType::OPEN_CANVAS_IN_BROWSER,
             MessageType::GET_BROWSER_BRIDGE_SETUP,
             MessageType::OPEN_BROWSER_BRIDGE_SETUP,
             MessageType::TYPE_DICTATED_TEXT,

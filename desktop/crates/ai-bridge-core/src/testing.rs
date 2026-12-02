@@ -83,6 +83,7 @@ pub(crate) enum HostCall {
     SetPreviewBounds(String, Option<[i64; 4]>),
     RevealPath(String),
     OpenUrl(String),
+    OpenPage(String),
     PickFiles(PickMode, bool),
     PickSavePath(String),
     ShowNotification(String, String, Option<String>),
@@ -324,6 +325,10 @@ impl Host for RecordingHost {
 
     async fn open_url(&self, url: &str) -> HostResult<()> {
         self.record(HostCall::OpenUrl(url.into()))
+    }
+
+    async fn open_page(&self, path: &str) -> HostResult<()> {
+        self.record(HostCall::OpenPage(path.into()))
     }
 
     async fn pick_files(&self, mode: PickMode, multiple: bool) -> HostResult<Vec<String>> {
