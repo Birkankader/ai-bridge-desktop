@@ -287,7 +287,8 @@ export const ChatInput = memo(function ChatInput() {
       if (!isFileDrag(e)) return;
       e.preventDefault();
       setIsDragOver(false);
-      // Image drops are handled here; file/folder paths arrive as NATIVE_DROP_ENTRIES.
+      // Images are attached here; other files and folders arrive as NATIVE_DROP_ENTRIES (on
+      // Windows after `handleDrop` hands them to the host, see `pageDrop.ts`).
       handleDrop(e as unknown as ReactDragEvent);
     };
     window.addEventListener('dragover', handleWindowDragOver);
@@ -300,8 +301,9 @@ export const ChatInput = memo(function ChatInput() {
     };
   }, [handleDrop, setIsDragOver]);
 
-  // In the desktop app the host owns file drops, so the highlight comes from its
-  // drag events; the drop itself arrives as NATIVE_DROP_ENTRIES (above).
+  // On Linux and macOS the host owns file drops, so the highlight comes from its
+  // drag events; the drop itself arrives as NATIVE_DROP_ENTRIES (above). On Windows
+  // the page gets the HTML5 drag events above and the host sends none.
   useDesktopDropHighlight(setIsDragOver);
 
   // Hook up the command palette "Attach file..." item

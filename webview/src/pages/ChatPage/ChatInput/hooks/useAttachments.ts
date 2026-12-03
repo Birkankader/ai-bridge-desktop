@@ -1,6 +1,12 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import { Attachment, ImageAttachment, FileAttachment, FolderAttachment, TeamAttachment, ATTACHMENT_LIMITS, isTeamAttachment } from '../../../../types';
 import { useTranslation } from '@/i18n';
+import { handOverDrop } from './pageDrop';
+
+/** An image of a type an image attachment carries; any other file is attached by its path. */
+function isAttachableImage(file: File): boolean {
+  return (ATTACHMENT_LIMITS.ALLOWED_IMAGE_MIME_TYPES as readonly string[]).includes(file.type);
+}
 
 export interface UseAttachmentsReturn {
   attachments: Attachment[];
@@ -147,13 +153,15 @@ export function useAttachments({ enabled = true, imagesEnabled = true }: { enabl
     e.preventDefault();
     setIsDragOver(false);
 
-    // Only handle images here. Native file/folder paths arrive from the host as
-    // NATIVE_DROP_ENTRIES, which gives canonical OS paths. Reading them off
-    // `dataTransfer` here would attach the same file twice, under two different
-    // strings.
-    const files = e.dataTransfer.files;
-    for (const file of Array.from(files)) {
-      if (file.type.startsWith('image/')) {
+    // Images the model can take are attached as images. Every other file and folder is attached by
+    // its path, which arrives from the host as NATIVE_DROP_ENTRIES: on Windows for the files handed
+    // over here (`handOverDrop`, before anything is awaited, while the items still exist); on Linux
+    // and macOS the host took the drop itself. Reading names off `dataTransfer` here would attach a
+    // file twice, under two different strings.
+    const files = Array.from(e.dataTransfer.files);
+    handOverDrop(e.dataTransfer, (file) => !isAttachableImage(file));
+    for (const file of files) {
+      if (isAttachableImage(file)) {
         await addImageAttachment(file);
       }
     }

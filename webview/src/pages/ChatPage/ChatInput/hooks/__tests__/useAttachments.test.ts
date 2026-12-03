@@ -36,10 +36,27 @@ function clipboardEvent(items: Array<{ kind: string; type: string; file?: File |
   return { event, preventDefault };
 }
 
-function dropEvent(files: File[]) {
+function dropEvent(files: File[], folders: Array<{ handle: unknown }> = []) {
   const preventDefault = vi.fn();
-  const event = { preventDefault, dataTransfer: { files } } as unknown as React.DragEvent;
+  const items = [
+    ...files.map(file => ({ kind: 'file', getAsFile: () => file, webkitGetAsEntry: () => ({ isDirectory: false }) })),
+    ...folders.map(folder => ({
+      kind: 'file',
+      getAsFile: () => new File([], 'folder'),
+      webkitGetAsEntry: () => ({ isDirectory: true }),
+      getAsFileSystemHandle: () => Promise.resolve(folder.handle),
+    })),
+    { kind: 'string', getAsFile: () => null },
+  ];
+  const event = { preventDefault, dataTransfer: { files, items } } as unknown as React.DragEvent;
   return { event, preventDefault };
+}
+
+/** WebView2's host object, as the desktop app on Windows has it. */
+function withWebView2() {
+  const post = vi.fn();
+  (window as unknown as { chrome?: unknown }).chrome = { webview: { postMessageWithAdditionalObjects: post } };
+  return post;
 }
 
 /** handlePaste/handleDrop are async although typed void; wait for them like the browser would. */
@@ -355,6 +372,71 @@ describe('useAttachments - drop', () => {
     expect(result.current.isDragOver).toBe(false);
     expect(result.current.attachments).toHaveLength(1);
     expect((result.current.attachments[0] as ImageAttachment).fileName).toBe('drop.png');
+  });
+
+  describe('on Windows', () => {
+    afterEach(() => {
+      delete (window as unknown as { chrome?: unknown }).chrome;
+    });
+
+    it('hands every dropped file but an image, and every folder, to the host for their paths', async () => {
+      const post = withWebView2();
+      const { result } = renderHook(() => useAttachments());
+      const notes = new File(['hello'], 'notes.txt', { type: 'text/plain' });
+      const report = new File(['%PDF'], 'report.pdf', { type: 'application/pdf' });
+      const folder = { kind: 'directory', name: 'src' };
+      const { event } = dropEvent([pngFile('drop.png'), notes, report], [{ handle: folder }]);
+
+      await run(() => result.current.handleDrop(event));
+
+      expect(post).toHaveBeenCalledOnce();
+      expect(post).toHaveBeenCalledWith('{"aiBridgeNativeDrop":true}', [notes, report, folder]);
+      // The image is the page's own: an image attachment, not a path.
+      expect(result.current.attachments).toHaveLength(1);
+      expect((result.current.attachments[0] as ImageAttachment).fileName).toBe('drop.png');
+    });
+
+    it('hands an image of a type an image attachment does not carry over by its path', async () => {
+      const post = withWebView2();
+      const { result } = renderHook(() => useAttachments());
+      const bitmap = new File(['BM'], 'scan.bmp', { type: 'image/bmp' });
+      const { event } = dropEvent([bitmap]);
+
+      await run(() => result.current.handleDrop(event));
+
+      expect(post).toHaveBeenCalledWith('{"aiBridgeNativeDrop":true}', [bitmap]);
+      expect(result.current.error).toBeNull();
+    });
+
+    it("holds back Tauri's one refusal of the drop message and no other console error", async () => {
+      withWebView2();
+      const errors = vi.fn();
+      const original = console.error;
+      console.error = errors;
+      try {
+        const { result } = renderHook(() => useAttachments());
+        await run(() => result.current.handleDrop(dropEvent([new File(['x'], 'a.txt', { type: 'text/plain' })]).event));
+
+        console.error('JSON error: missing field `cmd` at line 1 column 27');
+        console.error('JSON error: missing field `cmd` at line 1 column 27');
+        console.error('something else');
+
+        expect(errors.mock.calls).toEqual([['JSON error: missing field `cmd` at line 1 column 27'], ['something else']]);
+        expect(console.error).toBe(errors);
+      } finally {
+        console.error = original;
+      }
+    });
+
+    it('posts nothing when only images were dropped', async () => {
+      const post = withWebView2();
+      const { result } = renderHook(() => useAttachments());
+
+      await run(() => result.current.handleDrop(dropEvent([pngFile()]).event));
+
+      expect(post).not.toHaveBeenCalled();
+      expect(result.current.attachments).toHaveLength(1);
+    });
   });
 });
 

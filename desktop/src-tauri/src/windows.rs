@@ -219,14 +219,14 @@ pub fn open_main(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .find(|w| w.label == MAIN_LABEL)
         .cloned()
         .ok_or_else(|| tauri::Error::WindowNotFound)?;
-    let window = WebviewWindowBuilder::from_config(app, &config)?
+    let builder = WebviewWindowBuilder::from_config(app, &config)?
         .decorations(decorations())
         .shadow(true)
         .visible(false)
         .on_navigation(navigation_guard(app))
         .on_new_window(new_window_guard)
-        .on_document_title_changed(follow_document_title)
-        .build()?;
+        .on_document_title_changed(follow_document_title);
+    let window = page_drops(builder).build()?;
     opened(&window);
     Ok(window)
 }
@@ -239,10 +239,12 @@ fn decorations() -> bool {
 }
 
 /// What every window gets once it is built: a watch on its web view process (a page whose process
-/// ended is loaded again, see `hang_watch`), the microphone of its own page (`microphone`) and the
+/// ended is loaded again, see `hang_watch`), the files its page hands over after a drop on Windows
+/// (`native_drop`), the microphone of its own page (`microphone`) and the
 /// fallback that shows it.
 fn opened(window: &WebviewWindow) {
     crate::hang_watch::watch_webview(window);
+    crate::native_drop::take_page_drops(window);
     crate::microphone::allow_for_app_page(window);
     show_if_the_page_never_does(window);
 }
@@ -266,6 +268,19 @@ fn show_if_the_page_never_does(window: &WebviewWindow) {
 /// How long the page gets to report its first paint before the window is shown anyway.
 const SHOW_FALLBACK: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// On Windows a window is built without Tauri's drop handling: it cannot take a drop from today's
+/// WebView2, and with it on WebView2 refuses every drop. The page takes the drop and hands its files
+/// over (`native_drop`). Linux and macOS keep Tauri's handling.
+fn page_drops(
+    builder: WebviewWindowBuilder<'_, tauri::Wry, AppHandle>,
+) -> WebviewWindowBuilder<'_, tauri::Wry, AppHandle> {
+    if cfg!(windows) {
+        builder.disable_drag_drop_handler()
+    } else {
+        builder
+    }
+}
+
 fn page_builder<'a>(
     app: &'a AppHandle,
     label: &str,
@@ -273,7 +288,7 @@ fn page_builder<'a>(
     title: &str,
     size: (f64, f64),
 ) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
-    WebviewWindowBuilder::new(app, label, WebviewUrl::App(path.into()))
+    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App(path.into()))
         .title(title)
         .inner_size(size.0, size.1)
         .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
@@ -284,7 +299,8 @@ fn page_builder<'a>(
         .visible(false)
         .on_navigation(navigation_guard(app))
         .on_new_window(new_window_guard)
-        .on_document_title_changed(follow_document_title)
+        .on_document_title_changed(follow_document_title);
+    page_drops(builder)
 }
 
 /// Open a window on one of the app's pages (`path` as built by the `*_path` functions).
@@ -623,6 +639,19 @@ mod tests {
             .count();
         assert_eq!(builders, 2, "a new window builder needs the title hook too");
         assert_eq!(hooks, builders);
+    }
+
+    /// With Tauri's drop handling on, today's WebView2 refuses every file dropped on a Windows
+    /// window (`native_drop`). Every builder in this file must go through `page_drops`.
+    #[test]
+    fn every_window_builder_lets_the_page_take_drops() {
+        let source = include_str!("windows.rs");
+        let production = source.split("#[cfg(test)]").next().unwrap();
+        let builders = production.matches("WebviewWindowBuilder::new(").count()
+            + production
+                .matches("WebviewWindowBuilder::from_config(")
+                .count();
+        assert_eq!(production.matches("page_drops(builder)").count(), builders);
     }
 
     /// A window whose web view process ends shows its last picture and answers nothing, unless the

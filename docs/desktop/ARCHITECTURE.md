@@ -213,7 +213,7 @@ created in-process).
 | IDE diff viewer | the in-app review sheet (2B/2E) |
 | Status bar widget | dropped: it showed the separate Node backend's liveness; the core now runs inside the app, and Restart backend is in the command palette |
 | Theme sync with the IDE | OS theme (`prefers-color-scheme`) or the user's Appearance choice |
-| Native drop | Tauri drag-drop event → the `NATIVE_DROP_ENTRIES` push the UI handles (`NATIVE_DROP` and `NATIVE_DROP_FLUSH` left with the plugin) |
+| Native drop | The dropped paths → the `NATIVE_DROP_ENTRIES` push the UI handles (`NATIVE_DROP` and `NATIVE_DROP_FLUSH` left with the plugin). On Linux and macOS the paths come from Tauri's drag-drop event; on Windows Tauri's handler is off (it cannot take a drop from today's WebView2, whose windows belong to its own process) and the page hands the dropped files to the host with `chrome.webview.postMessageWithAdditionalObjects`, which gives their paths (`src-tauri/src/native_drop.rs`). An image the model takes is attached as an image by the page |
 | JCEF DevTools | Host `open_devtools` |
 
 ## 8. Workspaces

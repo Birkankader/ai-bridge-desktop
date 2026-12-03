@@ -13,7 +13,9 @@ import { isDesktop } from '@/config/environment';
  * highlight. The drop itself is not handled here: the host sends the paths as
  * `NATIVE_DROP_ENTRIES`, which the composer already turns into attachments.
  *
- * Does nothing outside the desktop app.
+ * Does nothing outside the desktop app. On Windows the host takes no drop of its own and sends
+ * none of these events: WebView2 gives the page the HTML5 drag events, which draw the same
+ * highlight (see `pageDrop.ts`).
  */
 export function useDesktopDropHighlight(setDragOver: (over: boolean) => void): void {
   useEffect(() => {
