@@ -52,6 +52,7 @@ import {
   buildEnvironments,
   environmentHref,
   environmentMatches,
+  environmentNameHints,
   findCurrentEnvironment,
   persistExpandedEnvironments,
   readExpandedEnvironments,
@@ -445,6 +446,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
   const listed = searching || showAllEnvironments || ofMode.length <= ENVIRONMENTS_SHOWN
     ? ofMode
     : ofMode.filter((environment, index) => index < ENVIRONMENTS_SHOWN || isCurrent(environment));
+  const nameHints = environmentNameHints(listed);
   const isOpen = (environment: Environment) => expanded.has(environment.key) || (searching && isCurrent(environment));
 
   const toggle = (key: string) => setExpanded((previous) => {
@@ -826,6 +828,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
             onRename={(name) => { void actions.rename(environment, name); }}
             menuItems={menuItemsOf(environment)}
             pinned={isCurrent(environment) && openChat ? currentChatList([openChat], 1, false) : undefined}
+            nameHint={nameHints.get(environment.key)}
           >
             {isCurrent(environment) ? (
               <>

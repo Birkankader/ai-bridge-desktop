@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { ChevronRightIcon, EllipsisHorizontalIcon, FolderIcon, PlusIcon } from '@heroicons/react/24/outline';
-import { WorkspaceGlyph } from '@/components/Workspaces/WorkspaceGlyph';
+import { ChevronRightIcon, EllipsisHorizontalIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { IDENTITY_TILE_CLASS } from '@/components/Identity/identityLook';
 import { useTranslation } from '@/i18n';
-import { workingDirName } from '@/shared';
+import { IDENTITY_COLORS, workingDirName } from '@/shared';
 import type { Environment } from './environments';
 import { RailMenu, type RailMenuEntry } from './RailMenu';
 import type { RailSessionStatus } from './RailSessionRow';
+import { RailStatusMark } from './RailStatusMark';
 
 interface Props {
   environment: Environment;
@@ -26,22 +27,54 @@ interface Props {
   children: ReactNode;
   /** What stays on screen while it is closed: the chat this window has open. */
   pinned?: ReactNode;
+  /** Words that tell it from another environment of the same name (the folder above it). */
+  nameHint?: string;
 }
 
-const ACTIVITY_CLASS: Record<'waiting' | 'running', string> = {
-  waiting: 'bg-state-warning-fg',
-  running: 'bg-accent-primary animate-pulse-subtle',
-};
+function hashOf(text: string): number {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash >>> 0;
+}
+
+/** One or two letters of a name: the first of its first two words ("acme-app-map" is KA). */
+export function environmentInitials(name: string): string {
+  const words = name.split(/[\s._-]+/u).filter(Boolean);
+  const letters = words.slice(0, 2).map((word) => Array.from(word)[0] ?? '').join('');
+  return (letters || Array.from(name)[0] || '?').toUpperCase();
+}
 
 /**
- * One environment in the rail: a quiet heading with its name, and under it, while
- * it is open, its folders (when it has more than one) and its chats. A click opens
+ * The face of an environment: its initials on a tile whose colour comes from its main
+ * folder, so two environments with like names still look different at a glance and one
+ * keeps its colour across renames. The letters are drawn by CSS, so the heading's text
+ * stays its name alone.
+ */
+function EnvironmentTile({ environment, several }: { environment: Environment; several: boolean }) {
+  const color = IDENTITY_COLORS[hashOf(environment.mainProject.toLowerCase()) % IDENTITY_COLORS.length];
+  return (
+    <span
+      aria-hidden="true"
+      data-rail-environment-tile={color}
+      data-initials={environmentInitials(environment.name)}
+      className={`relative grid h-[20px] w-[20px] shrink-0 place-items-center rounded-[6px] text-caption font-bold leading-none tracking-[0.02em] before:content-[attr(data-initials)] ${IDENTITY_TILE_CLASS[color]} ${several ? 'shadow-[2px_-2px_0_0_rgb(var(--border-default-rgb))]' : ''}`}
+    />
+  );
+}
+
+/**
+ * One environment in the rail: a heading with its coloured tile and its name, and under
+ * it, while it is open, its folders (when it has more than one) and its chats, hung
+ * from the tile on a line. A click opens
  * or closes it; the plus starts a chat there, and the menu holds the rest. Closing
  * the environment this window is in keeps the open chat's row, so the chat on screen
  * always has its place in the list.
  */
 export function RailEnvironment({
-  environment, current, expanded, activity, tabStop, onFocusRow, onToggle, onNewChat, onRename, menuItems, children, pinned,
+  environment, current, expanded, activity, tabStop, onFocusRow, onToggle, onNewChat, onRename, menuItems, children, pinned, nameHint,
 }: Props) {
   const { t } = useTranslation('shell');
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -105,11 +138,15 @@ export function RailEnvironment({
   const folders = [environment.mainProject, ...environment.linkedProjects];
   const several = folders.length > 1;
   const newChatLabel = t('rail.newChatIn', { name: environment.name });
-  const actionClass = 'rail-touch-action grid h-[26px] w-[26px] shrink-0 place-items-center rounded-[6px] text-text-secondary opacity-0 hover:bg-surface-pressed hover:text-text-primary focus-visible:opacity-100 group-hover/env:opacity-100 group-focus-within/env:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
+  const actionClass = 'rail-touch-action grid h-[26px] w-[26px] shrink-0 place-items-center rounded-[6px] text-text-secondary hover:bg-surface-pressed hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus';
+  const activityLabel = activity ? t(activity === 'waiting' ? 'rail.waiting' : 'rail.running') : '';
+  // The chats hang from the tile on a line, so it is plain which project a chat is in; the
+  // line of the environment this window is in takes the accent.
+  const listClass = `ms-[19px] mt-0.5 flex flex-col gap-0.5 border-s ps-1.5 pb-1 ${current ? 'border-accent-primary/45' : 'border-border-default'}`;
 
   return (
-    <section aria-label={environment.name} data-rail-environment-key={environment.key}>
-      <div className="group/env flex h-[32px] items-center gap-0.5 rounded-[8px] hover:bg-surface-hover" onContextMenu={handleContextMenu}>
+    <section aria-label={environment.name} data-rail-environment-key={environment.key} className="mt-1.5">
+      <div className="group/env relative flex h-[34px] items-center rounded-[8px] hover:bg-surface-hover" onContextMenu={handleContextMenu}>
         {isEditing ? (
           <input
             ref={inputRef}
@@ -133,35 +170,45 @@ export function RailEnvironment({
             onClick={onToggle}
             onFocus={onFocusRow}
             onKeyDown={onToggleKeyDown}
-            className={`flex h-full min-w-0 flex-1 items-center gap-2 rounded-[8px] ps-2.5 text-start text-title focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus ${current ? 'font-semibold text-text-primary' : 'font-medium text-text-secondary'}`}
+            className={`flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-[8px] ps-2.5 pe-2 text-start text-title font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus group-hover/env:pe-[64px] group-focus-within/env:pe-[64px] ${current ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary'}`}
           >
-            {several
-              ? <WorkspaceGlyph size={16} projectCount={folders.length} />
-              : <FolderIcon width={16} height={16} aria-hidden="true" className="shrink-0 text-text-tertiary" />}
+            <EnvironmentTile environment={environment} several={several} />
             <span className="truncate">{environment.name}</span>
+            {nameHint && <span data-rail-environment-hint className="max-w-[45%] shrink-0 truncate text-label font-normal text-text-tertiary">{nameHint}</span>}
             <ChevronRightIcon width={12} height={12} strokeWidth={2.2} aria-hidden="true" className={`shrink-0 text-text-tertiary transition-transform rtl:-scale-x-100 ${expanded ? 'rotate-90' : ''}`} />
-            {activity && (
-              <span
-                role="img"
-                aria-label={t(activity === 'waiting' ? 'rail.waiting' : 'rail.running')}
-                className={`h-[8px] w-[8px] shrink-0 rounded-full ${ACTIVITY_CLASS[activity]}`}
-              />
-            )}
+            <span className="min-w-0 flex-1" />
+            {activity && (expanded
+              ? <RailStatusMark status={activity} label={activityLabel} className="me-1 group-hover/env:hidden group-focus-within/env:hidden" />
+              : (
+                // Closed, it says in words what its chats are doing: the word is drawn by CSS so
+                // the heading's text stays its name, and the mark carries it for a screen reader.
+                <span
+                  role="img"
+                  aria-label={activityLabel}
+                  data-label={activityLabel}
+                  data-rail-environment-activity={activity}
+                  className={`flex h-[20px] shrink-0 items-center gap-1 rounded-full px-1.5 text-caption font-medium after:content-[attr(data-label)] group-hover/env:hidden group-focus-within/env:hidden ${activity === 'waiting' ? 'bg-state-warning-fg/15 text-state-warning-fg' : 'bg-accent-primary/15 text-accent-primary'}`}
+                >
+                  <RailStatusMark status={activity} />
+                </span>
+              ))}
           </button>
         )}
         {!isEditing && (
-          <>
+          // Drawn over the end of the heading only while it is pointed at or focused, so the
+          // name has the whole row the rest of the time.
+          <div className="rail-env-actions absolute inset-y-0 end-1 hidden items-center gap-0.5 group-hover/env:flex group-focus-within/env:flex">
             <button type="button" onClick={onNewChat} tabIndex={tabStop ? 0 : -1} aria-label={newChatLabel} title={newChatLabel} className={actionClass}>
               <PlusIcon width={16} height={16} aria-hidden="true" />
             </button>
-            <button ref={moreRef} type="button" onClick={openMenuFromButton} aria-haspopup="menu" tabIndex={tabStop ? 0 : -1} aria-label={t('rail.moreActions', { title: environment.name })} className={`${actionClass} me-1`}>
+            <button ref={moreRef} type="button" onClick={openMenuFromButton} aria-haspopup="menu" tabIndex={tabStop ? 0 : -1} aria-label={t('rail.moreActions', { title: environment.name })} className={actionClass}>
               <EllipsisHorizontalIcon width={16} height={16} aria-hidden="true" />
             </button>
-          </>
+          </div>
         )}
       </div>
       {expanded && (
-        <div className="mt-0.5 flex flex-col gap-0.5 pb-2">
+        <div className={listClass}>
           {several && (
             <p className="truncate px-2.5 pb-1 text-label text-text-tertiary" title={folders.join('\n')}>
               {folders.map(workingDirName).join(' · ')}
@@ -171,7 +218,7 @@ export function RailEnvironment({
         </div>
       )}
       {!expanded && pinned && (
-        <div className="mt-0.5 flex flex-col gap-0.5 pb-2">{pinned}</div>
+        <div className={listClass}>{pinned}</div>
       )}
       {menu && (
         <RailMenu

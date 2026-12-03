@@ -259,6 +259,8 @@
 /* No hover on a touch screen (a paired phone's drawer): the row actions that appear on hover stay visible. */
 @media (hover: none) {
   .rail-touch-action { opacity: 1; min-width: 36px; min-height: 36px; }
+  /* An environment's actions sit after its name instead of over it. */
+  section .rail-env-actions { position: static; display: flex; margin-inline-end: 4px; }
 }
 
 .workbench-assistant-message .workbench-prose { padding-inline: 0; }

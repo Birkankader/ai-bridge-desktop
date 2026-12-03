@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from
 import { SessionMetaDto } from '@/dto';
 import { getRelativeTime } from '@/components/SessionList/utils';
 import { useTranslation } from '@/i18n';
+import { HARNESS_LABELS } from '@/shared';
 import { RailMenu, type RailMenuItem } from './RailMenu';
+import { RailStatusMark } from './RailStatusMark';
 
 /** What the session is doing for the user right now, when it is more than idle. */
 export type RailSessionStatus = 'waiting' | 'running' | null;
@@ -38,10 +40,17 @@ interface Props {
   onDelete: () => void;
 }
 
-export const RAIL_STATUS_DOT: Record<'waiting' | 'running', string> = {
-  waiting: 'bg-state-warning-fg',
-  running: 'bg-accent-primary animate-pulse-subtle',
+/** Two letters for an agent's name, drawn as a small tag; the full name is read out and in the tooltip. */
+const AGENT_TAGS: Record<string, string> = {
+  [HARNESS_LABELS.native]: 'AB',
+  [HARNESS_LABELS.claude]: 'CC',
+  [HARNESS_LABELS.opencode]: 'OC',
+  [HARNESS_LABELS.deepseek]: 'DS',
 };
+
+export function agentTag(label: string): string {
+  return AGENT_TAGS[label] ?? label.slice(0, 2).toUpperCase();
+}
 
 /**
  * One chat in the rail, on one line: the title, and at its far end a quiet word when
@@ -133,12 +142,26 @@ export function RailSessionRow({ session, current, status, originLabel, agentLab
     ? t('rail.waiting')
     : status === 'running'
       ? t('rail.running')
-      : originLabel ?? agentLabel ?? null;
+      : originLabel ?? null;
   const updated = session.updatedAt ? getRelativeTime(session.updatedAt) : null;
 
   const surface = current ? 'bg-surface-pressed' : 'hover:bg-surface-hover';
   const buttonHover = current ? 'hover:bg-surface-hover' : 'hover:bg-surface-pressed';
   const showUnread = unread && !current && !status;
+  // A chat that is open, at work or has news reads in full; the rest step back, so the
+  // eye finds those first.
+  const titleTone = current
+    ? 'font-medium text-text-primary'
+    : showUnread
+      ? 'font-semibold text-text-primary'
+      : status
+        ? 'text-text-primary'
+        : 'text-text-secondary';
+  const trailingTone = status === 'waiting'
+    ? 'font-medium text-state-warning-fg'
+    : status === 'running'
+      ? 'font-medium text-accent-primary'
+      : 'text-text-tertiary';
 
   return (
     <li className="group relative" onContextMenu={handleContextMenu}>
@@ -166,11 +189,12 @@ export function RailSessionRow({ session, current, status, originLabel, agentLab
             data-rail-session={session.id}
             tabIndex={tabStop ? 0 : -1}
             onFocus={onFocusRow}
-            className={`flex h-[32px] w-full items-center gap-2 rounded-[8px] pe-2 text-start text-title text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus group-hover:pe-9 group-focus-within:pe-9 ${childToggle ? 'ps-8' : 'ps-2.5'} ${surface} ${current ? 'font-medium' : ''}`}
+            className={`relative flex h-[32px] w-full items-center gap-2 rounded-[8px] pe-2 text-start text-title focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus group-hover:pe-9 group-focus-within:pe-9 ${childToggle ? 'ps-8' : 'ps-2.5'} ${surface} ${titleTone}`}
           >
-            {status && <span aria-hidden="true" className={`h-[8px] w-[8px] shrink-0 rounded-full ${RAIL_STATUS_DOT[status]}`} />}
+            {current && <span aria-hidden="true" data-rail-current-bar className="absolute inset-y-[7px] start-0 w-[3px] rounded-full bg-accent-primary" />}
+            {status && <RailStatusMark status={status} />}
             {showUnread && (
-              <span data-rail-unread className="h-[8px] w-[8px] shrink-0 rounded-full bg-accent-primary">
+              <span data-rail-unread className="h-[7px] w-[7px] shrink-0 rounded-full bg-text-primary">
                 <span className="sr-only">{t('rail.unread')}</span>
               </span>
             )}
@@ -187,8 +211,16 @@ export function RailSessionRow({ session, current, status, originLabel, agentLab
               </svg>
             )}
             {trailing && (
-              <span className={`max-w-[45%] shrink-0 truncate text-label font-normal group-hover:hidden group-focus-within:hidden ${status === 'waiting' ? 'text-state-warning-fg' : 'text-text-tertiary'}`}>
+              <span className={`max-w-[45%] shrink-0 truncate text-label group-hover:hidden group-focus-within:hidden ${trailingTone}`}>
                 {trailing}
+              </span>
+            )}
+            {agentLabel && (
+              <span data-rail-agent className="shrink-0 group-hover:hidden group-focus-within:hidden">
+                <span aria-hidden="true" className="block rounded-[4px] border border-border-default px-1 font-mono text-caption font-medium leading-[14px] text-text-tertiary">
+                  {agentTag(agentLabel)}
+                </span>
+                <span className="sr-only">{agentLabel}</span>
               </span>
             )}
           </button>

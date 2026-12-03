@@ -3,7 +3,7 @@ import { XMarkIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import { sessionToPath, withWorkingDir, withWorkspace } from '@/router/routes';
 import type { RailSessionStatus } from './RailSessionRow';
-import { RAIL_STATUS_DOT } from './RailSessionRow';
+import { RailStatusMark } from './RailStatusMark';
 import type { PinPlace, SessionMarks } from './useSessionMarks';
 
 /** The last part of a folder path: the name a project is known by when nothing else names it. */
@@ -75,7 +75,7 @@ export function RailPinnedChats({ marks, query, shows, currentSessionId, statusO
                 className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-[8px] px-2.5 text-start text-body text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus"
               >
                 {status
-                  ? <span aria-hidden="true" className={`h-[8px] w-[8px] shrink-0 rounded-full ${RAIL_STATUS_DOT[status]}`} />
+                  ? <RailStatusMark status={status} />
                   : (
                     <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="currentColor" className="shrink-0 text-text-tertiary">
                       <path d="M9.8 1.2a.75.75 0 0 0-1.2.2L6.9 4.8 3.6 5.9a.75.75 0 0 0-.3 1.24L5.9 9.7l-3.6 3.6a.5.5 0 0 0 .7.7l3.6-3.6 2.56 2.6a.75.75 0 0 0 1.24-.3l1.1-3.3 3.4-1.7a.75.75 0 0 0 .2-1.2z" />

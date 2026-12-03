@@ -762,6 +762,9 @@ body {
 .low-resource .animate-pulse-subtle {
   animation-timing-function: steps(2, jump-none);
 }
+.low-resource .rail-status-spin {
+  animation-timing-function: steps(4, jump-none);
+}
 
 /* With wrapping on there is no longest line to match — `max-content` would keep
    the box wide enough for the unwrapped text and defeat the fold. */

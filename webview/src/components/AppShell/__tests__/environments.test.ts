@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Project } from '@/hooks/useProjectsList';
 import type { Workspace } from '@/workspaces/types';
-import { buildEnvironments, environmentHref, environmentMatches, findCurrentEnvironment } from '../environments';
+import { buildEnvironments, environmentHref, environmentMatches, environmentNameHints, findCurrentEnvironment, type Environment } from '../environments';
+import { environmentInitials } from '../RailEnvironment';
 
 const project = (name: string, lastModified: string): Project => ({
   name, path: `/work/${name}`, sessionCount: 1, lastModified, createdAt: lastModified,
@@ -90,5 +91,35 @@ describe('environmentHref and environmentMatches', () => {
     expect(environmentMatches(several, 'two')).toBe(true);
     expect(environmentMatches(several, '/work/B')).toBe(true);
     expect(environmentMatches(several, 'nothing')).toBe(false);
+  });
+});
+
+const named = (name: string, mainProject: string): Environment => ({
+  key: `p:${mainProject}`, name, mainProject, linkedProjects: [], workspace: null, lastActive: 0,
+});
+
+describe('environmentNameHints', () => {
+  it('names the folder above each of two environments with one name, and nothing for the rest', () => {
+    const hints = environmentNameHints([
+      named('app', 'D:\\work\\app'), named('App', 'D:\\old\\app'), named('site', '/home/me/site'),
+    ]);
+    expect(hints.get('p:D:\\work\\app')).toBe('work');
+    expect(hints.get('p:D:\\old\\app')).toBe('old');
+    expect(hints.has('p:/home/me/site')).toBe(false);
+  });
+
+  it('goes up as many folders as it takes to differ', () => {
+    const hints = environmentNameHints([named('app', '/a/x/src/app'), named('app', '/b/x/src/app')]);
+    expect(hints.get('p:/a/x/src/app')).toBe('a/x/src');
+    expect(hints.get('p:/b/x/src/app')).toBe('b/x/src');
+  });
+});
+
+describe('environmentInitials', () => {
+  it('takes the first letter of the first two words', () => {
+    expect(environmentInitials('acme-app-map-widget')).toBe('KA');
+    expect(environmentInitials('acme_w develop')).toBe('KW');
+    expect(environmentInitials('postkit')).toBe('P');
+    expect(environmentInitials('çizim.sunucu')).toBe('ÇS');
   });
 });

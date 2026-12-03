@@ -117,6 +117,35 @@ export function environmentHref(environment: Environment): string {
     : withWorkingDir(routeToPath(Route.NEW_SESSION), environment.mainProject);
 }
 
+/**
+ * Words that tell apart environments drawn with the same name: the folders above each
+ * one's main folder, as few as differ ("work" for D:\work\app beside D:\old\app).
+ * An environment whose name is its own has none.
+ */
+export function environmentNameHints(environments: readonly Environment[]): Map<string, string> {
+  const hints = new Map<string, string>();
+  const byName = new Map<string, Environment[]>();
+  for (const environment of environments) {
+    const name = environment.name.trim().toLowerCase();
+    byName.set(name, [...(byName.get(name) ?? []), environment]);
+  }
+  for (const group of byName.values()) {
+    if (group.length < 2) continue;
+    const parents = group.map((environment) => environment.mainProject.split(/[\\/]+/u).filter(Boolean).slice(0, -1));
+    const longest = Math.max(...parents.map((parts) => parts.length));
+    for (let depth = 1; depth <= Math.max(longest, 1); depth += 1) {
+      const tails = parents.map((parts) => parts.slice(-depth).join('/'));
+      if (new Set(tails.map((tail) => tail.toLowerCase())).size === tails.length || depth >= longest) {
+        group.forEach((environment, index) => {
+          if (tails[index]) hints.set(environment.key, tails[index]);
+        });
+        break;
+      }
+    }
+  }
+  return hints;
+}
+
 /** Whether [environment] answers to [query], by its name or any of its folders. */
 export function environmentMatches(environment: Environment, query: string): boolean {
   const needle = query.trim().toLowerCase();
