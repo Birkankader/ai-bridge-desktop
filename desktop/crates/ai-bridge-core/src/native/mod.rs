@@ -5225,6 +5225,20 @@ impl NativeRuntime {
                         value["notice"] = json!("The command was stopped after a timeout or output limit. Partial local effects may exist; inspect the files and the complete saved output before retrying. Do not repeat the same command unchanged.");
                         Ok(value)
                     }
+                    // The user pressed Stop in a plain chat: they know the command was stopped, so
+                    // its card says so and no warning is raised. The model still reads the notice
+                    // before it acts on the next message. A delegated run keeps the uncertain path
+                    // below, which its parent's group relies on.
+                    Ok(mut value)
+                        if run.group().is_none()
+                            && run.child.is_none()
+                            && value["inspectionRequired"] != true
+                            && value["termination"] == "cancelled" =>
+                    {
+                        value["inspectionRequired"] = json!(true);
+                        value["notice"] = json!("The user stopped the turn while this command ran, and the command was ended. Partial local effects may exist; inspect the files and the complete saved output before running it again.");
+                        Ok(value)
+                    }
                     other => other,
                 };
                 let interrupted = result.as_ref().is_ok_and(|v| {

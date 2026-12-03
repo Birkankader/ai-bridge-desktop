@@ -2725,6 +2725,62 @@ async fn native_command_timeout_is_returned_to_the_model_and_the_turn_continues(
         "a terminated command must not pin compaction"
     );
 }
+/// Stop pressed while a command runs ends the command and the turn; the card says the command was
+/// ended, and no "unknown effects" warning is raised for what the user did themselves.
+#[tokio::test]
+async fn native_stop_during_a_command_ends_it_without_an_uncertain_warning() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-command-stop");
+    let session = "native-command-stop";
+    let command = if cfg!(windows) {
+        "Start-Sleep -Seconds 30"
+    } else {
+        "sleep 30"
+    };
+    let gateway = Gateway::new(vec![Reply::tools(vec![(
+        "slow",
+        "run_command",
+        json!({"command":command,"timeout_ms":60000}),
+    )])])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let native = rig.services.native.clone();
+    let request = turn(session, &cwd, "run");
+    let running = tokio::spawn(async move { native.execute(request, "stop").await });
+    let permission = wait_event(&rig, "permission_requested").await;
+    answer(&rig.services.native, &permission, true).unwrap();
+    wait_event(&rig, "tool_started").await;
+    // Let the command start, so Stop ends a running process rather than one not yet spawned.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(rig.services.native.stop(session));
+    assert!(tokio::time::timeout(Duration::from_secs(20), running)
+        .await
+        .unwrap()
+        .unwrap()
+        .is_err());
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    assert!(!records
+        .iter()
+        .any(|r| r["event"]["type"] == "delegation_effect_uncertain"));
+    let result = records
+        .iter()
+        .find(|r| r["event"]["type"] == "tool_result")
+        .unwrap();
+    assert_eq!(result["event"]["isError"], true);
+    assert_eq!(
+        result["event"]["content"]["termination"], "cancelled",
+        "{result}"
+    );
+    assert_eq!(result["event"]["content"]["inspectionRequired"], true);
+    assert!(result["event"]["content"]["notice"]
+        .as_str()
+        .unwrap()
+        .contains("user stopped"));
+    assert!(records
+        .iter()
+        .any(|r| r["event"]["type"] == "turn_ended" && r["event"]["status"] == "cancelled"));
+}
+
 #[tokio::test]
 async fn native_length_with_a_tool_call_never_executes_the_cut_call() {
     let rig = TestRig::new();
