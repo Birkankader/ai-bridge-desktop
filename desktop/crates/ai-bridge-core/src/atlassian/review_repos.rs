@@ -35,6 +35,26 @@ use std::time::Duration;
 
 /// The folder under `~/.ai-bridge` that holds the copies.
 pub const DIR_NAME: &str = "review-repos";
+/// The start of the name of a review's checkout in the temp folder: `ai-bridge-review-<uuid>`.
+pub const CHECKOUT_PREFIX: &str = "ai-bridge-review-";
+
+/// A new folder for a review's checkout, under the temp folder.
+pub fn new_checkout_path() -> PathBuf {
+    std::env::temp_dir().join(format!("{CHECKOUT_PREFIX}{}", uuid::Uuid::new_v4()))
+}
+
+/// Whether `cwd` is a review's checkout: a folder named `ai-bridge-review-<uuid>`. The chats the
+/// reviewing agent has there are the app's own, not the user's, so no list of chats shows them.
+pub fn is_checkout(cwd: &str) -> bool {
+    let name = cwd
+        .trim_end_matches(['/', '\\'])
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("");
+    name.strip_prefix(CHECKOUT_PREFIX)
+        .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
+}
+
 const GIT: &str = crate::vcs::safe_git::GIT;
 /// A first fetch brings the whole history of a large repository.
 const FETCH_TIMEOUT: Duration = Duration::from_secs(30 * 60);
@@ -480,5 +500,19 @@ mod tests {
         assert_eq!(listed.matches("worktree ").count(), 1, "{listed}");
         // Removing one that is gone says nothing and breaks nothing.
         copy.remove_checkout(&checkout).await;
+    }
+
+    #[test]
+    fn a_review_checkout_is_known_by_its_folder_name() {
+        let checkout = new_checkout_path();
+        assert!(is_checkout(checkout.to_str().unwrap()));
+        let id = uuid::Uuid::new_v4();
+        assert!(is_checkout(&format!(
+            r"\\?\C:\Users\me\AppData\Local\Temp\ai-bridge-review-{id}"
+        )));
+        assert!(is_checkout(&format!("/tmp/ai-bridge-review-{id}/")));
+        assert!(!is_checkout("/home/me/ai-bridge-review-notes"));
+        assert!(!is_checkout(&format!("/tmp/ai-bridge-review-{id}/src")));
+        assert!(!is_checkout("/home/me/project"));
     }
 }

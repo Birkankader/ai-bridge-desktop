@@ -1,5 +1,6 @@
 //! App-owned journals. Every provider record stays intact; no Claude-shaped conversion occurs.
 use super::compaction::context::Digested;
+use crate::atlassian::review_repos;
 use crate::{time, Paths};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -699,6 +700,10 @@ impl Store {
                 let Some(cwd) = metadata["cwd"].as_str().filter(|cwd| !cwd.is_empty()) else {
                     continue;
                 };
+                // The reviewing agent's chats in a pull request's checkout are the app's own.
+                if review_repos::is_checkout(cwd) {
+                    continue;
+                }
                 let last_ms = modified
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |since| since.as_millis() as i64);
@@ -719,6 +724,39 @@ impl Store {
             projects.extend(found);
         }
         projects
+    }
+    /// Removes the chats the reviewing agent left in pull requests' checkouts that are gone. A
+    /// review deletes its reviewers' chats when it ends, but not one whose id a failed turn never
+    /// printed, nor any of a review the app's end cut short. Every chat of a project folder has
+    /// the same folder, so the folder goes whole, and only once that checkout no longer exists:
+    /// a review still reading its checkout keeps its chats. Answers how many folders went.
+    pub fn delete_left_review_chats(&self) -> usize {
+        let mut removed = 0;
+        for folder in self.project_directories().unwrap_or_default() {
+            if !super::search::is_plain(&folder) {
+                continue;
+            }
+            let Some(cwd) = super::search::project_cwd(&folder) else {
+                continue;
+            };
+            if !review_repos::is_checkout(&cwd) || Path::new(&cwd).exists() {
+                continue;
+            }
+            self.kept
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .retain(|kept| !kept.dir.starts_with(&folder));
+            if std::fs::remove_dir_all(&folder).is_err() {
+                continue;
+            }
+            removed += 1;
+            // The vectors `search_chats` kept of these chats go with them.
+            if let (Some(data), Some(project)) = (self.root.parent(), folder.file_name()) {
+                let _ =
+                    std::fs::remove_dir_all(data.join(super::chat_search::INDEX_DIR).join(project));
+            }
+        }
+        removed
     }
     /// Chats a goal may be working on, as (project, chat, mode of the last turn).
     pub fn goals_working(&self) -> Vec<(String, String, Option<String>)> {
@@ -1781,6 +1819,40 @@ mod tests {
         journal
             .append(run, json!({"type":"turn_ended","status":"completed"}), None)
             .unwrap();
+    }
+    /// The reviewing agent's chats in a pull request's checkout are never on the list of folders,
+    /// and once the checkout is gone they are removed; the user's own chats stay.
+    #[test]
+    fn review_chats_are_not_listed_and_go_once_their_checkout_is_gone() {
+        let home = tempfile::tempdir().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let store = Store::new(&Paths::new(home.path()));
+        let own = temp.path().join("my-project");
+        let review = temp
+            .path()
+            .join(format!("ai-bridge-review-{}", uuid::Uuid::new_v4()));
+        for (folder, chat) in [(&own, "mine"), (&review, "reviewer")] {
+            std::fs::create_dir(folder).unwrap();
+            let journal = store.shared(folder.to_str().unwrap(), chat).unwrap();
+            shared_turn(&journal, "one");
+        }
+        let listed = || {
+            store
+                .projects()
+                .into_iter()
+                .map(|project| PathBuf::from(project.cwd))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(listed(), vec![std::fs::canonicalize(&own).unwrap()]);
+        let review_folder = store.project_directory(review.to_str().unwrap()).unwrap();
+        // A review still reading its checkout keeps its chats.
+        assert_eq!(store.delete_left_review_chats(), 0);
+        assert!(review_folder.is_dir());
+        std::fs::remove_dir_all(&review).unwrap();
+        assert_eq!(store.delete_left_review_chats(), 1);
+        assert!(!review_folder.exists());
+        assert!(store.exists(own.to_str().unwrap(), "mine"));
+        assert_eq!(listed(), vec![std::fs::canonicalize(&own).unwrap()]);
     }
     /// A1: a background process keeps the handle of the turn that started it and writes its end long
     /// after later turns wrote theirs. Every writer gets the one handle, so no `seq` is used twice and

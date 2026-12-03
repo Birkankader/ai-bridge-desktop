@@ -10,6 +10,7 @@
 //! cancellable through the search's own token. A journal that shrank under the cursor ends the
 //! search ("start again") instead of mixing two versions of the text.
 use super::store::{self, Store};
+use crate::atlassian::review_repos;
 use crate::search::{CancelToken, SearchResult};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -89,6 +90,10 @@ pub(crate) fn search(
             .project_directories()?
             .into_iter()
             .filter(|project| is_plain(project))
+            // The reviewing agent's chats in a pull request's checkout are the app's own.
+            .filter(|project| {
+                !project_cwd(project).is_some_and(|cwd| review_repos::is_checkout(&cwd))
+            })
             .collect(),
     };
     let deadline = Instant::now() + PAGE_BUDGET;
@@ -187,7 +192,7 @@ pub(super) fn sessions_in(project: &Path) -> Vec<(String, PathBuf)> {
     sessions
 }
 
-fn project_cwd(project: &Path) -> Option<String> {
+pub(super) fn project_cwd(project: &Path) -> Option<String> {
     let entries = std::fs::read_dir(project).ok()?;
     for entry in entries.flatten().take(64) {
         let metadata_path = entry.path().join("metadata.json");

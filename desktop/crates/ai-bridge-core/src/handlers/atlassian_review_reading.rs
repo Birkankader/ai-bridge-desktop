@@ -423,7 +423,7 @@ async fn check_out(
     commit: &str,
     stage: &(dyn Fn(Stage) + Sync),
 ) -> Result<Checkout, String> {
-    let path = std::env::temp_dir().join(format!("ai-bridge-review-{}", uuid::Uuid::new_v4()));
+    let path = review_repos::new_checkout_path();
     match place {
         Place::Clone {
             working_dir,
@@ -663,6 +663,9 @@ pub(super) async fn agent_review(
         let _ = services.native.store.delete(&shown, &chat);
     }
     checkout.remove().await;
+    // A chat whose id a failed turn never printed, or one a review cut short by the app's end
+    // left behind, goes once its checkout is gone.
+    services.native.store.delete_left_review_chats();
     outcome
 }
 

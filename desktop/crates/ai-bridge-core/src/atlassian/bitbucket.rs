@@ -889,7 +889,7 @@ pub fn review_json(reply: &str) -> Option<Value> {
 }
 
 /// The folder a review's checkout is made in, under the temp folder: `ai-bridge-review-<uuid>`.
-const REVIEW_CHECKOUT: &str = "ai-bridge-review-";
+const REVIEW_CHECKOUT: &str = super::review_repos::CHECKOUT_PREFIX;
 
 /// A path as a reviewer wrote it, made plain, and the line written at its end: no quotes or
 /// backticks around it, `/` between its folders, no `:12`, `:12:5`, `:12-20` or `#L12` at its end,
