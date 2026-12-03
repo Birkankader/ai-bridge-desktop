@@ -51,6 +51,11 @@ export enum MessageType {
    *  `sessionId` (a built-in turn is interrupted, a CLI is interrupted or ended). A request that
    *  names no chat stops nothing: the chat a window is subscribed to is not always the one it shows. */
   STOP_SESSION = 'STOP_SESSION',
+  /** Inbound webview→core: the built-in chat's last turn (`sessionId`, `workingDir`, `messageId`)
+   *  was stopped before the model answered anything; take it back with one `turn_withdrawn`
+   *  (`reason` `stopped`) and answer its `content` and `attachments`, which the window puts back
+   *  in the composer. Refused, and nothing written, once the model had answered. */
+  WITHDRAW_STOPPED_MESSAGE = 'WITHDRAW_STOPPED_MESSAGE',
   /**
    * Best-effort start of a session's CLI while the composer holds a draft, so the
    * next send skips the startup. Quiet: failures surface on the send instead.

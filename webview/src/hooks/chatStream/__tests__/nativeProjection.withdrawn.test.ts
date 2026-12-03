@@ -106,3 +106,21 @@ describe('the rows a withdrawn turn wrote beside its own', () => {
     expect(projectNativeHistory(only).some(row => row.uuid === 'native-plan')).toBe(false);
   });
 });
+
+describe('a turn stopped before any reply', () => {
+  it('leaves the transcript without a line in its place: its message went back to the composer', () => {
+    counter = 0;
+    const records = [
+      rec('run-a', { type: 'turn_started', messageId: 'm1', content: 'first' }),
+      rec('run-a', { type: 'assistant_message', messageId: 'a1', text: 'first answer' }),
+      rec('run-a', { type: 'turn_ended', status: 'completed' }),
+      rec('run-b', { type: 'turn_started', messageId: 'm2', content: 'stopped too soon' }),
+      rec('run-b', { type: 'turn_ended', status: 'cancelled' }),
+      rec('withdrawal-1', { type: 'turn_withdrawn', messageId: 'm2', withdrawnRunId: 'run-b', reason: 'stopped' }),
+    ];
+    expect(ids(projectNativeHistory(records))).toEqual(['m1', 'a1']);
+    let rows: LoadedMessageDto[] = [];
+    for (const frame of records) rows = projectNativeEvent(rows, frame);
+    expect(ids(rows)).toEqual(['m1', 'a1']);
+  });
+});

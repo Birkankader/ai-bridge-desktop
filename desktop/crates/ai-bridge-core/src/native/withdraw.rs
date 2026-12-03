@@ -1,5 +1,6 @@
 //! Taking the last turn of a built-in chat back, so its message can be sent again (as it was or
-//! edited) in the same chat.
+//! edited) in the same chat, or, when the user stopped it before the model answered anything, put
+//! back in the composer (`reason` `stopped`).
 //!
 //! This is not a version tree. Nothing in the journal is edited or reused: one append-only
 //! `turn_withdrawn` record names the turn, the provider view (`compaction::context::view`) leaves every
@@ -109,6 +110,91 @@ pub(crate) fn target(records: &[Value], message_id: &str) -> Result<(usize, Stri
     Ok((last, run.to_owned()))
 }
 
+/// What a run may hold and still be one the model has not answered: the turn's own frame, what was
+/// put into its prompt, the request and the waiting for a reply, never a word, a thought or a tool
+/// call of the model.
+const UNANSWERED: &[&str] = &[
+    "session_started",
+    "turn_started",
+    "turn_ended",
+    "prompt_prefix",
+    "prompt_context",
+    "project_rules_notice",
+    "memory_recall",
+    "toolset_snapshot",
+    "mcp_server_skipped",
+    "mcp_reconnected",
+    "model_switched",
+    "context_trimmed",
+    "hook_run",
+    "hook_notice",
+    "provider_request",
+    "provider_frame",
+    "provider_retry",
+    "provider_anomaly",
+    "provider_recovery",
+    "provider_sign_in_needed",
+    "provider_sign_in_finished",
+    "computer_use_timing",
+    "usage",
+    "error",
+    "workspace_snapshot_pruned",
+    "journal_repaired",
+    "held_records_kept",
+];
+
+/// The turn `message_id` started, when the user stopped it before the model answered anything: the
+/// index of its `turn_started` and its run id. Such a turn is taken back whole and its message goes
+/// back to the composer, as Escape before a reply does in the CLI.
+pub(crate) fn stopped_target(
+    records: &[Value],
+    message_id: &str,
+) -> Result<(usize, String), String> {
+    let last = records
+        .iter()
+        .rposition(|r| r["event"]["type"] == "turn_started")
+        .ok_or("That message is not in this chat.")?;
+    if records[last]["event"]["messageId"] != message_id {
+        return Err("That message is not the last of this chat.".into());
+    }
+    let start = &records[last];
+    let run = start["runId"]
+        .as_str()
+        .filter(|run| !run.is_empty())
+        .ok_or("That message is not in this chat.")?;
+    let of_run = || records.iter().filter(|r| r["runId"] == run);
+    match of_run().find(|r| r["event"]["type"] == "turn_ended") {
+        None => return Err("The reply is still running.".into()),
+        Some(ended) if ended["event"]["status"] != "cancelled" => {
+            return Err("The reply was not stopped.".into())
+        }
+        Some(_) => {}
+    }
+    if records
+        .iter()
+        .any(|r| r["event"]["type"] == "turn_withdrawn" && r["event"]["withdrawnRunId"] == run)
+    {
+        return Err("That reply was already taken back.".into());
+    }
+    if !start["event"]["origin"].is_null() {
+        return Err("Only a message you sent goes back to the composer.".into());
+    }
+    if let Some(kind) = of_run()
+        .filter_map(|r| r["event"]["type"].as_str())
+        .find(|kind| !UNANSWERED.contains(kind))
+    {
+        return Err(format!("The model had already answered ({kind})."));
+    }
+    if records[last + 1..].iter().any(|r| {
+        r["event"]["type"]
+            .as_str()
+            .is_some_and(|kind| kind.starts_with("compaction_"))
+    }) {
+        return Err("The chat was summarized after this message.".into());
+    }
+    Ok((last, run.to_owned()))
+}
+
 fn changed() -> String {
     "A stored attachment of this message is missing or changed.".into()
 }
@@ -180,6 +266,38 @@ impl NativeRuntime {
         let start = &records[index]["event"];
         let stored = start["attachments"].as_array().cloned().unwrap_or_default();
         let attachments = resend_attachments(&self.store.directory(cwd, session)?, &stored)?;
+        Ok(Withdrawal {
+            session_id: session.to_owned(),
+            message_id: message_id.to_owned(),
+            run_id,
+            content: start["content"].as_str().unwrap_or("").to_owned(),
+            attachments,
+            head_seq: records.last().map_or(0, seq),
+        })
+    }
+
+    /// Check that the last turn of `session` was stopped before the model answered anything, and
+    /// gather its message and attachments for the composer. Read-only, like
+    /// [`Self::prepare_withdrawal`]; a team the message picked comes back as the team it named.
+    pub fn prepare_stopped_withdrawal(
+        &self,
+        cwd: &str,
+        session: &str,
+        message_id: &str,
+    ) -> Result<Withdrawal, String> {
+        self.store.ensure_root(cwd, session)?;
+        let records = self.store.read(cwd, session)?;
+        let (index, run_id) = stopped_target(&records, message_id)?;
+        let start = &records[index]["event"];
+        let dir = self.store.directory(cwd, session)?;
+        let mut attachments = Vec::new();
+        for stored in start["attachments"].as_array().into_iter().flatten() {
+            if stored["type"] == "team" {
+                attachments.push(json!({"type":"team","id":stored["id"],"name":stored["name"]}));
+            } else {
+                attachments.extend(resend_attachments(&dir, std::slice::from_ref(stored))?);
+            }
+        }
         Ok(Withdrawal {
             session_id: session.to_owned(),
             message_id: message_id.to_owned(),

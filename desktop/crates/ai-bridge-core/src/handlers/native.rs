@@ -1765,6 +1765,45 @@ pub(super) async fn stop_process(ctx: Ctx, request: Envelope) -> HandlerResult {
     Ok(())
 }
 
+/// `WITHDRAW_STOPPED_MESSAGE`: the last turn of a built-in chat was stopped before the model
+/// answered anything. It is taken back (`turn_withdrawn`, reason `stopped`) and its message and
+/// attachments are answered, for the window to put back in the composer.
+pub(super) async fn withdraw_stopped_message(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let id = request
+            .payload_non_empty_str("sessionId")
+            .ok_or("sessionId is required")?;
+        let cwd = request
+            .payload_non_empty_str("workingDir")
+            .ok_or("workingDir is required")?;
+        let message = request
+            .payload_non_empty_str("messageId")
+            .ok_or("messageId is required")?;
+        let native = &ctx.services.native;
+        if !native.store.exists(cwd, id) {
+            return Err("Native conversation not found".to_owned());
+        }
+        if native.store.delegation(cwd, id)?.is_some() {
+            return Err("A task's chat has no composer.".to_owned());
+        }
+        // A message waiting in the queue would start right after; the stopped one stays then.
+        if ctx.services.tasks.limiter().has_task(id) {
+            return Err("This chat is busy.".to_owned());
+        }
+        let withdrawal = native.prepare_stopped_withdrawal(cwd, id, message)?;
+        let roots = workspace_roots(&ctx, cwd, id).await?;
+        native.withdraw_turn(cwd, &withdrawal, "stopped", &roots)?;
+        Ok(json!({
+            "status":"ok",
+            "content":withdrawal.content,
+            "attachments":withdrawal.attachments,
+        }))
+    }
+    .await;
+    answer(&ctx, &request, result);
+    Ok(())
+}
+
 fn answer(ctx: &Ctx, request: &Envelope, result: Result<Value, String>) {
     match result {
         Ok(value) => ctx.ack(request, value.as_object().unwrap().clone()),

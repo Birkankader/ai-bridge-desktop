@@ -592,7 +592,10 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
           rebuildPositions(projection);
         }
       }
-      upsert(`native-withdrawn:${event.withdrawnRunId}`, LoadedMessageType.System, i18n.t('native.replyWithdrawn', { ns: 'chat' }));
+      // A message stopped before any reply went back to the composer: it simply leaves, as in the CLI.
+      if (event.reason !== 'stopped') {
+        upsert(`native-withdrawn:${event.withdrawnRunId}`, LoadedMessageType.System, i18n.t('native.replyWithdrawn', { ns: 'chat' }));
+      }
       break;
     }
     case 'checkpoint_restore_finished':

@@ -15,6 +15,7 @@ import type { EngineEventEnvelope, NativeChatModel } from '@/shared';
 import { i18n } from '@/i18n';
 import { useControlRequestCommand } from '../hooks/useControlRequestCommand';
 import { useRuntimeTask } from '@/components/RuntimeResources/useRuntimeTask';
+import { useStoppedMessageReturn } from '../hooks/useStoppedMessageReturn';
 import type { HeldMessage, QueuedMessage, RuntimeTask } from '@/shared/runtime-resources';
 import type { SendDelivery } from '@/pages/ChatPage/ChatInput/sendDelivery';
 import { readKeptPendingSession } from './workspaceParam';
@@ -267,6 +268,8 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
   } = useRuntimeTask(session.currentSessionId);
   const runtimeTaskRef = useRef(runtimeTask);
   runtimeTaskRef.current = runtimeTask;
+  const queuedMessagesRef = useRef(queuedMessages);
+  queuedMessagesRef.current = queuedMessages;
   const isQueued = runtimeTask?.state === 'queued';
   const { controlResponse, refresh: refreshCliConfig } = useCliConfig();
   const { settings: claudeSettings } = useClaudeSettings();
@@ -515,7 +518,8 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
   // Sends the backend has not admitted yet. A Stop pressed right after Enter
   // can reach the backend first, find nothing to stop and be lost, so it is
   // sent again once the send is admitted.
-  const admissionsRef = useRef(new Set<{ sessionId: string; stopped: boolean }>());
+  const admissionsRef = useRef(new Set<{ sessionId: string; stopped: boolean; message: QueuedMessage }>());
+  const { track: trackStoppedMessages, drop: dropStoppedMessage } = useStoppedMessageReturn(bridge);
 
   const sendMessage = useCallback(
     async (content: string, inputMode: InputMode, context?: Context[], attachments?: Attachment[], options?: SendMessageOptions): Promise<boolean> => {
@@ -552,7 +556,10 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
 
       // The backend acknowledges admission immediately and broadcasts whether
       // the prompt is queued or running. Queued work has not been sent to Claude.
-      const admission = { sessionId, stopped: false };
+      const admission = {
+        sessionId, stopped: false,
+        message: { sessionId, userMessageId: userUuid ?? '', content, attachments: payload.attachments as QueuedMessage['attachments'] },
+      };
       admissionsRef.current.add(admission);
       try {
         const response = await bridge.send<{ status?: string; error?: string; reason?: string; taskId?: unknown; queued?: boolean; nativeModel?: NativeChatModel } | undefined>(MessageType.SEND_MESSAGE, payload);
@@ -582,6 +589,8 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
         return true;
       } catch (error) {
         console.error('[ChatStreamContext] Failed to send message to bridge:', error);
+        // A refused send was never queued; the composer keeps it, and a Stop waits for it no longer.
+        if (admission.stopped && userUuid) dropStoppedMessage(sessionId, userUuid);
         options?.onRefused?.(error instanceof Error ? error : new Error(String(error)));
         // A refused Regenerate or Edit and resend may already have taken the last turn back, and
         // with it the message from the transcript: hand its text back so it is never only in the
@@ -601,7 +610,7 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
         admissionsRef.current.delete(admission);
       }
     },
-    [addUserMessage, bridge, resolveSendSession, sessionModel, nativeModelChoice, reportSendError, requestStop, inputRef, setInput]
+    [addUserMessage, bridge, resolveSendSession, sessionModel, nativeModelChoice, reportSendError, requestStop, inputRef, setInput, dropStoppedMessage]
   );
 
   // Run one of the slash commands the CLI won't take as text over stream-json.
@@ -682,12 +691,26 @@ export function ChatStreamProvider(props: ChatStreamProviderProps) {
   const stop = useCallback(() => {
     console.log('[ChatStreamContext] Sending interrupt to backend');
     const sessionId = sessionRef.current.currentSessionId ?? pendingNewSessionRef.current?.id;
+    const unadmitted: QueuedMessage[] = [];
     for (const admission of admissionsRef.current) {
-      if (admission.sessionId === sessionId) admission.stopped = true;
+      if (admission.sessionId !== sessionId) continue;
+      admission.stopped = true;
+      if (admission.message.userMessageId) unadmitted.push(admission.message);
+    }
+    // What this Stop ends and nothing has answered yet goes back to the composer: the running
+    // turn (when the core finds the model said nothing), the sends not admitted yet, the queue.
+    if (sessionId) {
+      const task = runtimeTaskRef.current;
+      const running = task && task.sessionId === sessionId && task.state !== 'queued' && task.userMessageId
+        ? [task.userMessageId] : [];
+      // A send not admitted yet comes back as it was sent if it never starts.
+      const queued = [...unadmitted, ...queuedMessagesRef.current.filter(message => message.sessionId === sessionId)];
+      const ids = [...new Set([...running, ...queued.map(message => message.userMessageId)])];
+      trackStoppedMessages({ sessionId, workingDir: sessionRef.current.workingDirectory ?? '', ids, queued });
     }
     // Send interrupt signal to backend (stdin control_request)
     requestStop(sessionId);
-  }, [requestStop]);
+  }, [requestStop, trackStoppedMessages]);
 
   // A held message goes out like anything typed: same send, same checks, the mode of now.
   const sendHeldMessage = useCallback(

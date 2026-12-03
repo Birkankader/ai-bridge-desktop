@@ -10,7 +10,7 @@ import { DEFAULT_SETTINGS } from '@/types/settings';
 import { SessionState } from '@/types';
 import { MessageType } from '@/shared';
 import { ChatInput } from '../index';
-import { insertIntoComposer } from '../composerEvents';
+import { insertIntoComposer, restoreToComposer } from '../composerEvents';
 import { requestComposerPanel, takeComposerPanelRequest } from '../composerPanelRequest';
 import { ChatHarnessContext } from '@/hooks/useChatHarness';
 import { chooseValue } from '@/components/Select/__tests__/choose';
@@ -143,6 +143,27 @@ describe('text handed to the composer', () => {
     await waitFor(() => expect(input.textContent).toBe(draft ? draft + '\n\n' + request : request));
     expect(sendCalls()).toHaveLength(0);
     await waitFor(() => expect(input).toHaveFocus());
+  });
+
+  // Stop before a reply: the message comes back first, what was typed since stays after it.
+  it.each(['', 'Typed since'])('puts a stopped message back before draft %j', async draft => {
+    mount();
+    const input = screen.getByRole('textbox');
+    if (draft) fireEvent.input(input, { target: { textContent: draft } });
+    act(() => restoreToComposer({ sessionId: 'session', text: 'Stopped too soon', attachments: [
+      { type: 'file', fileName: `notes-${draft.length}.txt`, absolutePath: `/chat/files/notes-${draft.length}.txt` },
+    ] }));
+    await waitFor(() => expect(input.textContent).toBe(draft ? 'Stopped too soon\n\n' + draft : 'Stopped too soon'));
+    expect(await screen.findByText(`notes-${draft.length}.txt`)).toBeInTheDocument();
+    expect(sendCalls()).toHaveLength(0);
+  });
+
+  it('leaves the composer of another chat alone', async () => {
+    mount();
+    const input = screen.getByRole('textbox');
+    act(() => restoreToComposer({ sessionId: 'other', text: 'Not here', attachments: [] }));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    expect(input.textContent).toBe('');
   });
 });
 

@@ -495,6 +495,10 @@ pub fn register_all(router: &mut Router) {
             native::restore_checkpoint,
         )
         .register(
+            MessageType::WITHDRAW_STOPPED_MESSAGE,
+            native::withdraw_stopped_message,
+        )
+        .register(
             MessageType::CANCEL_NATIVE_CHECKPOINT_RESTORE,
             native::cancel_checkpoint,
         )

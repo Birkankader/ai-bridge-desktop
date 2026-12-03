@@ -48,7 +48,7 @@ import { useMention, type LinkOutcome } from './hooks/useMention';
 import { useWorkspacesOrNull } from '@/contexts/WorkspacesContext';
 import { buildLinkProjectInput } from '@/workspaces/linkRequest';
 import type { WorkspaceProject } from '@/workspaces/types';
-import { FileAttachment, ImageAttachment, isTeamAttachment, type Attachment } from '@/types';
+import { AttachmentType, FileAttachment, ImageAttachment, attachmentFromPayload, isTeamAttachment, type Attachment } from '@/types';
 import { MentionDropdown } from './MentionDropdown';
 import { isMobile } from '@/config/environment';
 import { shouldSubmitOnEnter } from './shouldSubmitOnEnter';
@@ -70,7 +70,7 @@ import { useEngineCapabilities } from '@/hooks/useEngineCapabilities';
 import { useCliConfig } from '@/contexts/CliConfigContext';
 import { Tooltip } from '@/components/Tooltip';
 import { draftKeyOf } from '@/utils/chatDraft';
-import { INSERT_INTO_COMPOSER_EVENT, PENDING_COMPOSER_TEXT_EVENT, PENDING_FIRST_MESSAGE_EVENT, PENDING_TEAM_EVENT, SET_COMPOSER_DRAFT_EVENT, appendToDraft, pendingComposerTextIsForAnyAgent, prependToDraft, takePendingComposerText, takePendingFirstMessage, takePendingTeam, type InsertIntoComposerDetail, type SetComposerDraftDetail } from './composerEvents';
+import { INSERT_INTO_COMPOSER_EVENT, PENDING_COMPOSER_TEXT_EVENT, PENDING_FIRST_MESSAGE_EVENT, PENDING_TEAM_EVENT, RESTORE_TO_COMPOSER_EVENT, SET_COMPOSER_DRAFT_EVENT, appendToDraft, pendingComposerTextIsForAnyAgent, prependToDraft, putBeforeDraft, takePendingComposerText, takePendingFirstMessage, takePendingTeam, type InsertIntoComposerDetail, type RestoreToComposerDetail, type SetComposerDraftDetail } from './composerEvents';
 import { markStartup } from '@/performance/startupDiagnostics';
 import { OPEN_COMPOSER_PANEL_EVENT, takeComposerPanelRequest } from './composerPanelRequest';
 import { DictationButton } from './dictation/DictationButton';
@@ -501,6 +501,24 @@ export const ChatInput = memo(function ChatInput() {
     window.addEventListener(SET_COMPOSER_DRAFT_EVENT, handleSetDraft);
     return () => window.removeEventListener(SET_COMPOSER_DRAFT_EVENT, handleSetDraft);
   }, [putDraft]);
+
+  // A message stopped before it was answered comes back here: its text first, what was typed
+  // since after it, and its attachments with the ones already on the composer.
+  useEffect(() => {
+    const handleRestore = (event: Event) => {
+      const detail = (event as CustomEvent<RestoreToComposerDetail>).detail;
+      if (!detail || detail.sessionId !== currentSessionId) return;
+      if (detail.text) putDraft(putBeforeDraft(valueRef.current, detail.text), detail.text.length);
+      const restored = detail.attachments
+        .map(attachmentFromPayload)
+        .filter((attachment): attachment is Attachment => attachment !== null)
+        .filter(attachment => attachment.type !== AttachmentType.Image || (attachmentsEnabled && imagesEnabled))
+        .filter(attachment => isTeamAttachment(attachment) || attachmentsEnabled);
+      if (restored.length) restoreAttachments(restored);
+    };
+    window.addEventListener(RESTORE_TO_COMPOSER_EVENT, handleRestore);
+    return () => window.removeEventListener(RESTORE_TO_COMPOSER_EVENT, handleRestore);
+  }, [currentSessionId, putDraft, restoreAttachments, attachmentsEnabled, imagesEnabled]);
 
   // Text picked outside the chat (Try it on a skill: `/<name> `) waits for the composer of a new
   // built-in chat, like a picked team, and is put first in its draft with the caret after it, so

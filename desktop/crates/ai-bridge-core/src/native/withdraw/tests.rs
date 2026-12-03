@@ -270,3 +270,109 @@ fn a_text_file_comes_back_as_its_stored_copy_and_passes_the_send_checks() {
     assert!(resend_attachments(dir.path(), &[odd]).is_err());
     assert!(resend_attachments(dir.path(), &[json!({"type":"folder"})]).is_err());
 }
+
+/// A turn the user stopped while the model was still being asked: what a run holds before a reply.
+fn stopped_before_a_reply(records: &mut Vec<Value>, run: &str, message: &str) {
+    start(records, run, message, json!({}));
+    push(
+        records,
+        run,
+        json!({"type":"prompt_context","rules":[],"skipped":[]}),
+    );
+    push(
+        records,
+        run,
+        json!({"type":"provider_request","requestId":"q1","purpose":"chat"}),
+    );
+    push(
+        records,
+        run,
+        json!({"type":"provider_retry","requestId":"q1","attempt":1}),
+    );
+    push(
+        records,
+        run,
+        json!({"type":"turn_ended","status":"cancelled"}),
+    );
+}
+
+#[test]
+fn a_turn_stopped_before_the_model_answered_goes_back() {
+    let mut records = two();
+    stopped_before_a_reply(&mut records, "run-3", "m3");
+    assert_eq!(
+        stopped_target(&records, "m3").unwrap(),
+        (6, "run-3".to_owned())
+    );
+}
+
+#[test]
+fn a_stopped_turn_the_model_had_answered_stays() {
+    for event in [
+        json!({"type":"text_delta","text":"Hel"}),
+        json!({"type":"reasoning_delta","text":"Let me"}),
+        json!({"type":"tool_call","toolCallId":"t1","name":"read_file"}),
+        json!({"type":"provider_message","message":{"role":"assistant","content":"so far"}}),
+    ] {
+        let mut records = vec![];
+        start(&mut records, "run-1", "m1", json!({}));
+        push(&mut records, "run-1", event.clone());
+        push(
+            &mut records,
+            "run-1",
+            json!({"type":"turn_ended","status":"cancelled"}),
+        );
+        let refused = stopped_target(&records, "m1").unwrap_err();
+        assert!(
+            refused.starts_with("The model had already answered"),
+            "{event}: {refused}"
+        );
+    }
+}
+
+#[test]
+fn only_the_last_stopped_turn_the_user_sent_goes_back() {
+    // Not stopped: an ended reply, or one still running.
+    assert_eq!(
+        stopped_target(&two(), "m2").unwrap_err(),
+        "The reply was not stopped."
+    );
+    let mut running = vec![];
+    start(&mut running, "run-1", "m1", json!({}));
+    assert_eq!(
+        stopped_target(&running, "m1").unwrap_err(),
+        "The reply is still running."
+    );
+    // Not the last message of the chat.
+    let mut records = vec![];
+    stopped_before_a_reply(&mut records, "run-1", "m1");
+    start(&mut records, "run-2", "m2", json!({}));
+    assert_eq!(
+        stopped_target(&records, "m1").unwrap_err(),
+        "That message is not the last of this chat."
+    );
+    // A goal's or a schedule's turn was not typed into this composer.
+    let mut goal = vec![];
+    start(&mut goal, "run-1", "m1", json!({"origin":{"kind":"goal"}}));
+    push(
+        &mut goal,
+        "run-1",
+        json!({"type":"turn_ended","status":"cancelled"}),
+    );
+    assert_eq!(
+        stopped_target(&goal, "m1").unwrap_err(),
+        "Only a message you sent goes back to the composer."
+    );
+    // Taken back once.
+    let mut twice = vec![];
+    stopped_before_a_reply(&mut twice, "run-1", "m1");
+    push(
+        &mut twice,
+        "withdraw",
+        json!({"type":"turn_withdrawn","messageId":"m1","withdrawnRunId":"run-1","reason":"stopped"}),
+    );
+    assert_eq!(
+        stopped_target(&twice, "m1").unwrap_err(),
+        "That reply was already taken back."
+    );
+}

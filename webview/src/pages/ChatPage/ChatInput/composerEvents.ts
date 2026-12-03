@@ -31,6 +31,28 @@ export function setComposerDraft(text: string): void {
   window.dispatchEvent(new CustomEvent<SetComposerDraftDetail>(SET_COMPOSER_DRAFT_EVENT, { detail: { text } }));
 }
 
+/**
+ * A message the user stopped before it was answered, handed back to the composer of its chat: its
+ * text goes first in the draft and its attachments (in the form a send carries them) back on the
+ * composer, so nothing typed or picked is lost.
+ */
+export const RESTORE_TO_COMPOSER_EVENT = 'composer:restore-message';
+
+export interface RestoreToComposerDetail {
+  sessionId: string;
+  text: string;
+  attachments: unknown[];
+}
+
+export function restoreToComposer(detail: RestoreToComposerDetail): void {
+  window.dispatchEvent(new CustomEvent<RestoreToComposerDetail>(RESTORE_TO_COMPOSER_EVENT, { detail }));
+}
+
+/** The draft with [text] put before it, separated by a blank line. */
+export function putBeforeDraft(draft: string, text: string): string {
+  return draft.trim() ? text + '\n\n' + draft.replace(/^\s+/, '') : text;
+}
+
 /** The draft with [text] added after it, separated by a blank line. */
 export function appendToDraft(draft: string, text: string): string {
   return draft.trim() ? draft + '\n\n' + text : text;

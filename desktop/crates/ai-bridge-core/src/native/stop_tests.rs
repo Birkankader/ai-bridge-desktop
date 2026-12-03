@@ -95,4 +95,69 @@ async fn a_stop_before_the_run_exists_ends_the_turn_before_it_asks_the_model() {
         .unwrap()
         .join("checkpoints/snapshots");
     assert!(std::fs::read_dir(&snapshots).map_or(true, |mut entries| entries.next().is_none()));
+
+    // Nothing was answered, so the window that pressed Stop takes the message back for its composer.
+    rig.router()
+        .handle(
+            "native-window",
+            crate::testing::envelope(
+                "WITHDRAW_STOPPED_MESSAGE",
+                Some("withdraw"),
+                json!({"workingDir":cwd,"sessionId":session,"messageId":"user-1"}),
+            ),
+        )
+        .await;
+    let answer = rig
+        .sink
+        .sent_to("native-window")
+        .into_iter()
+        .find(|sent| {
+            sent.payload
+                .as_ref()
+                .is_some_and(|p| p["requestId"] == "withdraw")
+        })
+        .and_then(|sent| sent.payload)
+        .expect("an answer");
+    assert_eq!(answer["content"], "Work on this", "{answer}");
+    assert_eq!(answer["attachments"], json!([]));
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let withdrawn = records
+        .iter()
+        .find(|r| r["event"]["type"] == "turn_withdrawn")
+        .expect("the turn is taken back");
+    assert_eq!(withdrawn["event"]["reason"], "stopped");
+    assert_eq!(withdrawn["event"]["messageId"], "user-1");
+    // Once is all: a second ask finds it taken back and writes nothing.
+    rig.router()
+        .handle(
+            "native-window",
+            crate::testing::envelope(
+                "WITHDRAW_STOPPED_MESSAGE",
+                Some("again"),
+                json!({"workingDir":cwd,"sessionId":session,"messageId":"user-1"}),
+            ),
+        )
+        .await;
+    let again = rig
+        .sink
+        .sent_to("native-window")
+        .into_iter()
+        .find(|sent| {
+            sent.payload
+                .as_ref()
+                .is_some_and(|p| p["requestId"] == "again")
+        })
+        .expect("an answer");
+    assert_eq!(again.kind, "ERROR", "{again:?}");
+    assert_eq!(
+        rig.services
+            .native
+            .store
+            .read(&cwd, session)
+            .unwrap()
+            .iter()
+            .filter(|r| r["event"]["type"] == "turn_withdrawn")
+            .count(),
+        1
+    );
 }
