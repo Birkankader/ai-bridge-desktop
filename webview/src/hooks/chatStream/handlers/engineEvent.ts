@@ -26,7 +26,8 @@ export function handleEngineEvent(rt: ChatStreamRuntime, message: IPCMessage): v
     rt.set.setStreamingMessageId(event.messageId);
   } else if (event.type === 'tool_started') {
     rt.latest.onToolUseStartRef.current?.(event.name);
-  } else if (event.type === 'error') {
+  } else if (event.type === 'error' && event.code !== 'previous_run_interrupted') {
+    // An earlier run the app closed at this start is not this turn's failure (see nativeProjection).
     const error = new Error(event.message);
     // A failed native turn is its own transcript row, with its "Switch model…" action; setting the
     // stream error as well printed the same sentence a second time in the banner below it.

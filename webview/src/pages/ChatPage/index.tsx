@@ -2,7 +2,6 @@ import { useChatHeaderHeight } from './layout';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
 import { ChevronDownIcon } from '@heroicons/react/20/solid';
 import { ChatInput } from './ChatInput';
-import { NativeMcpNotices } from './NativeMcpNotices';
 import { SessionHeader } from './SessionHeader';
 import { ChatMessageArea } from './ChatMessageArea';
 import { PromptOwnedToolContext } from './message-renderers/ToolRenderers/common/promptOwned';
@@ -540,7 +539,7 @@ function ChatPageContent() {
             />
             </AwaitingApprovalToolContext.Provider>
           </PromptOwnedToolContext.Provider>
-          {harness === 'native' && <><NativeDelegationCard /><NativeMcpNotices /></>}
+          {harness === 'native' && <NativeDelegationCard />}
 
           {/* A question waiting on the user is the last entry of the stream, and
               stays pinned to the bottom of this area while it is open. The same

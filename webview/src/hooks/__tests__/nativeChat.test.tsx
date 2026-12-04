@@ -100,10 +100,10 @@ describe('native chat over IPC', () => {
     expect(uuids.indexOf('u1')).toBeLessThan(uuids.indexOf('a1'));
     expect(uuids.indexOf('a1')).toBeLessThan(uuids.indexOf('u2'));
     expect(uuids.indexOf('u2')).toBeLessThan(uuids.indexOf('a2'));
-    // One goal, plan and rules row with the newest of each, and the running reply still streams.
+    // One goal and plan row with the newest of each, no rules row, and the running reply still streams.
     expect(rows.find(row => row.uuid === 'native-goal')?.nativeGoal).toMatchObject({ goalId: 'g', turnsUsed: 1 });
     expect(rows.find(row => row.uuid === 'native-plan')?.nativePlan?.steps[0].step).toBe('new');
-    expect(rows.find(row => row.uuid === 'native-rules')?.message?.content).toContain('new.md');
+    expect(rows.some(row => row.uuid === 'native-rules')).toBe(false);
     expect(rows.find(row => row.uuid === 'a2')).toMatchObject({ isStreaming: true });
     expect(rows.find(row => row.uuid === 'native-tool:tool-2')?.nativeTool).toMatchObject({ name: 'Server · a', status: 'running' });
     // A row no record made stays at the end, and the turn goes on from the merged rows.

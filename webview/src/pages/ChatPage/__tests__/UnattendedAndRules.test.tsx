@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { projectNativeEvent } from '@/hooks/chatStream/nativeProjection';
 import { MessageType, type EngineEvent, type EngineEventEnvelope } from '@/shared';
 import { declinesSinceTheUser, UnattendedDeclines } from '../UnattendedDeclines';
-import { SystemMessageRenderer } from '../message-renderers/SystemMessageRenderer';
 import { requestNativeChatExport, requestNativeChatImport, useNativeChatTransfer } from '../SessionHeader/nativeChatTransfer';
 
 const send = vi.hoisted(() => vi.fn());
@@ -71,18 +69,6 @@ describe('what was declined with nobody there', () => {
   it('draws nothing when nothing was declined', () => {
     render(<UnattendedDeclines messages={[{ nativeEvents: [frame(1, { type: 'turn_started', messageId: 'm', content: 'x' })] }]} />);
     expect(document.querySelector('[data-unattended-declines]')).toBeNull();
-  });
-});
-
-describe('the first turn in a folder', () => {
-  it('names the rule files and opens the one clicked', () => {
-    const files = ['/project/AGENTS.md', '/project/CLAUDE.md'];
-    const messages = projectNativeEvent([], frame(1, { type: 'project_rules_notice', files }));
-    const row = messages.find(message => message.nativeRulesNotice);
-    render(<SystemMessageRenderer message={row!} />);
-    expect(document.querySelector('[data-project-rules-notice]')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'CLAUDE.md' }));
-    expect(send).toHaveBeenCalledWith(MessageType.OPEN_FILE, { filePath: '/project/CLAUDE.md', workingDir: '/project' });
   });
 });
 

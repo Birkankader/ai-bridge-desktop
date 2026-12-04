@@ -118,7 +118,9 @@ export type EngineEvent =
   | { type: 'chat_imported'; sourceSessionId: string; exportedAt: string | null }
   /** A `UserPromptSubmit` hook blocked this turn's prompt; the turn is left out of the model's view. */
   | { type: 'prompt_blocked'; messageId: string }
-  | { type: 'error'; message: string }
+  /** `code` names an error the window need not show: `previous_run_interrupted` closes a run the
+   *  app did not end (a stop, a quit); the model is told on its own. */
+  | { type: 'error'; message: string; code?: string }
   /**
    * The chat's last turn was taken back: to send its message again (`regenerate`, `edit`), or because
    * the user stopped it before the model answered anything and its message went back to the composer

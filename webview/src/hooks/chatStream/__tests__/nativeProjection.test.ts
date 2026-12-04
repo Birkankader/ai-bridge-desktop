@@ -30,7 +30,7 @@ describe('native resilience projection', () => {
     for (const tool of tools) expect(() => describeNativeToolStep({ tool })).not.toThrow();
   });
 
-  it('shows retry, truncation and budget notices without adding them to provider history', () => {
+  it('shows retry, truncation and budget notices and keeps the prompt context out of the chat', () => {
     let messages = projectNativeEvent([], frame(1, {
       type: 'provider_retry', requestId: 'request', purpose: 'chat', attempt: 1,
       delaySeconds: 23, status: 429, reason: 'http',
@@ -56,11 +56,11 @@ describe('native resilience projection', () => {
     expect(text).toContain(i18n.t('native.retryNotice', { ns: 'chat', status: '429', seconds: '23', attempt: '1' }));
     expect(text).toContain(i18n.t('native.responseTruncated', { ns: 'chat' }));
     expect(text).toContain(i18n.t('native.budgetExhausted', { ns: 'chat' }));
-    expect(text).toContain('/workspace/AGENTS.md');
-    expect(text).toContain('symbolic links are not followed');
-    expect(text).toContain(i18n.t('native.skillsListed', { ns: 'chat', number: 1 }));
+    // The rule files and skills the prompt carried ask nothing of the user: the journal keeps them.
+    expect(text).not.toContain('/workspace/AGENTS.md');
+    expect(text).not.toContain('symbolic links are not followed');
     expect(text).not.toContain('release');
-    expect(text).toContain(i18n.t('native.skillsSkipped', { ns: 'chat', files: 'huge' }));
+    expect(text).not.toContain('huge');
   });
 
   it('drops the partial text of a reply that is sent again and says it is continuing', () => {
@@ -294,28 +294,18 @@ describe('native resilience projection', () => {
       && message.message.content.includes('could not be read'))).toBe(true);
   });
 
-  // A1: the core repaired a journal an older release broke and says so once, naming the kept file.
-  it('says that the history was repaired, how many records were left out and where the old file is', () => {
-    const messages = projectNativeEvent([], frame(7, {
-      type: 'journal_repaired', leftOut: 2, keptAs: 'journal.before-repair-0123456789abcdef.jsonl',
-    }));
-    const note = messages.find(message => message.uuid === 'native-journal-repaired:7');
-    expect(note?.type).toBe(LoadedMessageType.System);
-    const text = String(note?.message?.content);
-    expect(text).toContain(': 2.');
-    expect(text).toContain('journal.before-repair-0123456789abcdef.jsonl');
-  });
-
-  // Item 3: part of the records an earlier run set aside could not be taken back; the file is kept.
-  it('says how many set-aside records came back and which file keeps the rest', () => {
-    const messages = projectNativeEvent([], frame(8, {
-      type: 'held_records_kept', takenBack: 1, keptAs: 'journal.held.kept-0123456789abcdef.jsonl',
-    }));
-    const note = messages.find(message => message.uuid === 'native-held-records-kept:8');
-    expect(note?.type).toBe(LoadedMessageType.System);
-    const text = String(note?.message?.content);
-    expect(text).toContain(': 1.');
-    expect(text).toContain('journal.held.kept-0123456789abcdef.jsonl');
+  // A repaired journal and records taken back ask nothing of the user: the journal keeps the notes
+  // (with the kept file's name), and the chat shows no row for them.
+  it('shows no row for a repaired history or records taken back', () => {
+    for (const event of [
+      { type: 'journal_repaired', leftOut: 2, keptAs: 'journal.before-repair-0123456789abcdef.jsonl' },
+      { type: 'held_records_kept', takenBack: 1, keptAs: 'journal.held.kept-0123456789abcdef.jsonl' },
+    ] as const) {
+      const record = frame(7, event);
+      const messages = projectNativeEvent([], record);
+      expect(messages.filter(message => !message.nativeEvents)).toEqual([]);
+      expect(messages.flatMap(message => message.nativeEvents ?? [])).toEqual([record]);
+    }
   });
 
   const command = (toolCallId: string, content: Record<string, unknown>, extra: Partial<Extract<EngineEvent, { type: 'tool_result' }>> = {}) => {

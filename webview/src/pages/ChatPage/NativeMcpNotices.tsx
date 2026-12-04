@@ -1,19 +1,11 @@
-import { useMemo } from 'react';
-import { useChatStreamMessages } from '@/contexts/ChatStreamContext';
 import { useTranslation } from '@/i18n';
 import type { EngineEventEnvelope } from '@/shared';
 
-const NOTICES = new Set(['delegation_child_notice', 'delegation_recovered_results', 'delegation_effect_uncertain', 'delegation_uncertain', 'mcp_uncertain']);
-
-/** Authoritative notices live outside summaries and survive original-journal reloads. */
-export function NativeMcpNotices() {
-  const messages = useChatStreamMessages();
-  // Read again only when the chat changes, not at every render, and only the notices are kept.
-  const events = useMemo(() => messages.flatMap(message =>
-    message.nativeEvents?.filter(frame => NOTICES.has(frame.event.type)) ?? []), [messages]);
-  return <NativeSafetyNotices events={events} />;
-}
-
+/**
+ * The safety notices of a delegated task's records, drawn in the task's details (Background tasks).
+ * The chat does not draw them: a tool or task card already says its outcome is unknown, and the
+ * model is told on its own.
+ */
 export function NativeSafetyNotices({ events }: { events: EngineEventEnvelope[] }) {
   const { t } = useTranslation('chat');
   return <>{events.flatMap(frame => frame.event.type === 'delegation_child_notice' ? [

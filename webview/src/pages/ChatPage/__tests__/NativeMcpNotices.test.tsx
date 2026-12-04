@@ -4,7 +4,7 @@ import { projectNativeHistory } from '@/hooks/chatStream/nativeProjection';
 import type { EngineEventEnvelope } from '@/shared';
 import type { LoadedMessageDto } from '@/types';
 import { NativeEventsDialog } from '@/components/ConversationTools/NativeEventsDialog';
-import { NativeMcpNotices } from '../NativeMcpNotices';
+import { NativeSafetyNotices } from '../NativeMcpNotices';
 import { nativeTask } from '@/__tests__/nativeDelegationFixtures';
 
 const state = vi.hoisted(() => ({ messages: [] as LoadedMessageDto[] }));
@@ -12,6 +12,10 @@ vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamMessages: () => st
 afterEach(cleanup);
 function frame(seq: number, event: EngineEventEnvelope['event']): EngineEventEnvelope {
   return { schemaVersion: 1, runtimeId: 'native', sessionId: 's', runId: 'run', seq, timestamp: '2026-10-28T12:00:00Z', event };
+}
+/** The notices as a delegated task's details draw them; the chat itself no longer does. */
+function NativeMcpNotices() {
+  return <NativeSafetyNotices events={state.messages.flatMap(message => message.nativeEvents ?? [])} />;
 }
 describe('native MCP journal and outcomes', () => {
   it('pins the original child checkpoint recovery notice as status without calling it uncertain', () => {
@@ -68,21 +72,26 @@ describe('native MCP journal and outcomes', () => {
     expect(card.nativeTool?.status).toBe('error');
     expect(JSON.stringify(card.nativeTool?.result)).not.toContain('base64-original');
     expect(state.messages.flatMap(message => message.nativeEvents ?? [])).toEqual(events);
-    render(<><NativeMcpNotices /><NativeEventsDialog onClose={() => {}} /></>);
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    render(<NativeEventsDialog onClose={() => {}} />);
     // The complete original records live in the conversation tools now, still whole.
     expect(screen.getByText(/"unknownFuture"/)).toHaveTextContent('base64-original');
     expect(screen.getByText(/not sent as model input/)).toBeVisible();
   });
-  it('shows a server that sat the turn out as one line and keeps the original record', () => {
-    const skipped = frame(2, { type: 'mcp_server_skipped', serverId: 'server-id', serverName: 'Payments', message: 'Native MCP connection/protocol failure; credentials and response body redacted' });
+  it('does not show a server that sat the turn out, and keeps the original record', () => {
+    const skipped = frame(2, { type: 'mcp_server_skipped', serverId: 'server-id', serverName: 'Payments', message: 'Native MCP deadline exceeded' });
     const messages = projectNativeHistory([skipped]);
-    const notice = messages.find(message => message.uuid === 'native-mcp-skipped:2')!;
-    expect(notice.type).toBe('system');
-    expect(JSON.stringify(notice)).toContain('Payments');
-    expect(JSON.stringify(notice)).toContain('tried again');
-    expect(JSON.stringify(notice)).toContain('Native MCP connection/protocol failure');
+    // Only the journal's own entry, which holds the record for the conversation tools.
+    expect(messages.filter(message => !message.nativeEvents)).toEqual([]);
     expect(messages.flatMap(message => message.nativeEvents ?? [])).toEqual([skipped]);
+  });
+  it('does not show the closing of a run the app did not end, old records included', () => {
+    const message = 'The previous run was interrupted. Tool outcomes may be unknown; mutations will not be replayed.';
+    const current = frame(2, { type: 'error', code: 'previous_run_interrupted', message });
+    const older = frame(3, { type: 'error', message });
+    const failed = frame(4, { type: 'error', message: 'Provider returned HTTP 500.' });
+    const messages = projectNativeHistory([current, older, failed]);
+    expect(messages.filter(row => row.uuid?.startsWith('native-error:')).map(row => row.uuid)).toEqual(['native-error:4']);
+    expect(messages.flatMap(row => row.nativeEvents ?? [])).toEqual([current, older, failed]);
   });
   it('does not show a reconnect as a message of its own', () => {
     const reconnected = frame(2, { type: 'mcp_reconnected', serverId: 'server-id', serverName: 'Payments' });

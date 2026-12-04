@@ -98,8 +98,6 @@ export class LoadedMessageDto {
   nativeImages?: NativeImageRecord[];
   /** One command hook of the user's own that had something to say. */
   nativeHook?: Extract<EngineEvent, { type: 'hook_run' }>;
-  /** The rule files of a folder's first built-in turn. */
-  nativeRulesNotice?: string[];
   /** Entries saved to a project's memory without a card, each with an Undo. */
   nativeMemorySaved?: Extract<EngineEvent, { type: 'memory_saved' }>;
   /** Entries of memory the app reminded the model of, each of which can be marked not helpful. */

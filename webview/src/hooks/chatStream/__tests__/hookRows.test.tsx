@@ -51,12 +51,11 @@ describe('hook rows in the transcript', () => {
     expect(rows[1].nativeHook?.timedOut).toBe(true);
   });
 
-  it('renders a broken-file notice as one system row', () => {
-    const messages = projectNativeEvent([], frame(1, {
-      type: 'hook_notice', message: 'The hooks file is not valid JSON.',
-    }));
-    const row = messages.find(message => message.uuid === 'native-hook-notice:1');
-    expect(row?.message?.content).toBe('The hooks file is not valid JSON.');
+  it('keeps a broken-file notice out of the chat and in the journal', () => {
+    const notice = frame(1, { type: 'hook_notice', message: 'The hooks file is not valid JSON.' });
+    const messages = projectNativeEvent([], notice);
+    expect(messages.filter(message => !message.nativeEvents)).toEqual([]);
+    expect(messages.flatMap(message => message.nativeEvents ?? [])).toEqual([notice]);
   });
 
   it('words a block by the event it happened on', () => {

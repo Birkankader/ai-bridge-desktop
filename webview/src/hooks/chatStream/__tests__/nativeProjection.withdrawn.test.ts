@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { prependNativeHistory, projectNativeEvent, projectNativeHistory } from '../nativeProjection';
-import { i18n } from '@/i18n';
 import { LoadedMessageType, MessageRole } from '@/dto/common';
 import type { EngineEvent, EngineEventEnvelope } from '@/shared';
 import type { LoadedMessageDto } from '@/types';
@@ -33,14 +32,12 @@ function journal(): EngineEventEnvelope[] {
 }
 
 const ids = (rows: LoadedMessageDto[]) => rows.map(row => row.uuid).filter(uuid => !uuid?.startsWith('native-journal:'));
-const EXPECTED = ['m1', 'a1', 'native-rules', 'native-restore:restore-1', 'native-withdrawn:run-b', 'm3', 'a3'];
+const EXPECTED = ['m1', 'a1', 'native-restore:restore-1', 'm3', 'a3'];
 
 describe('a withdrawn turn in the transcript', () => {
-  it('leaves its rows out of history and keeps one quiet line, the shared rows and the journal', () => {
+  it('leaves its rows out of history without a line in their place, and keeps the shared rows and the journal', () => {
     const rows = projectNativeHistory(journal());
     expect(ids(rows)).toEqual(EXPECTED);
-    const line = rows.find(row => row.uuid === 'native-withdrawn:run-b');
-    expect(line?.message?.content).toBe(i18n.t('native.replyWithdrawn', { ns: 'chat' }));
     // The records of the withdrawn run stay in the journal row, for the technical details.
     const originals = rows.find(row => row.uuid === 'native-journal:session')?.nativeEvents ?? [];
     expect(originals.filter(frame => frame.runId === 'run-b')).toHaveLength(6);
@@ -55,7 +52,7 @@ describe('a withdrawn turn in the transcript', () => {
   it('removes the optimistic bubble of the new send when its turn starts', () => {
     const records = journal();
     const before = projectNativeHistory(records.slice(0, 11));
-    expect(ids(before)).toContain('native-withdrawn:run-b');
+    expect(ids(before)).not.toContain('m2');
     let rows: LoadedMessageDto[] = [...before, {
       type: LoadedMessageType.User, uuid: 'msg-local', message: { role: MessageRole.User, content: 'second' },
     }];

@@ -245,16 +245,10 @@
       "unreachable": "Ağa veya ana makineye ulaşılamıyor."
     },
     "signInNeeded": "Bu sağlayıcıda Ayarlar'dan yeniden oturum açmanız bekleniyor. Oturum açıldıktan sonra tur kaldığı yerden sürer.",
-    "repeatedCalls_one": "Ajan aynı çağrıyı ({{names}}) art arda {{times}} kez yaptı ve her seferinde aynı sonucu aldı. Uygulama ajana yaklaşımını değiştirmesini söyledi.",
-    "repeatedCalls_other": "Ajan aynı {{count}} çağrıyı ({{names}}) art arda {{times}} kez tekrarladı ve her seferinde aynı sonuçları aldı. Uygulama ajana yaklaşımını değiştirmesini söyledi.",
-    "contextTrimmed": "Bağlam penceresi doldu ve özetlenemedi, bu yüzden bu tur uzun araç sonuçları kısaltılarak gönderiliyor. Sohbet onları tam olarak saklıyor.",
-    "journalRepaired": "Bu sohbetin geçmişi onarıldı: AI Bridge'in eski bir sürümü bazı kayıtları zaten kullanılan numaralarla kaydetmişti ve sohbet bu yüzden açılmıyordu. Dışarıda bırakılan kayıt: {{count}}. Geçmişin önceki hâli sohbetin klasöründe {{file}} adıyla saklanıyor.",
-    "heldRecordsKept": "Bu sohbetin önceki bir çalışmada kaydedemediği kayıtlar bir kenara ayrılmıştı; bu dosyanın bir kısmı okunamadı ya da sohbetin devamı değildi. Geri alınan kayıt: {{count}}. Dosyanın önceki hâli sohbetin klasöründe {{file}} adıyla saklanıyor.",
     "recoveryNotice": "Sağlayıcı isteği başarısız oldu; yarım kalan yanıt atıldı · {{seconds}} sn içinde otomatik olarak devam edilecek (deneme {{attempt}}).",
     "recoveryBrokenCall": "Yanıt, {{tool}} çağrısı yazılırken kesildi.",
     "responseTruncated": "Yanıt çıktı sınırında kesildi. Devam etmek için bir mesaj yazın; yukarıdaki kısmi metin tamamlanmış bir yanıt değildir.",
     "budgetExhausted": "Tur, model isteği bütçesine ulaştı. Devam etmek için bir mesaj yazın; hiçbir işlem yeniden oynatılmadı.",
-    "replyWithdrawn": "Bu mesaja verilen önceki bir yanıt değiştirildi. Sohbetin günlüğünde kalır.",
     "hook": {
       "blocked": "Hook bunu engelledi: {{reason}}",
       "asked": "Bir hook onayınızı istedi: {{reason}}",
@@ -271,11 +265,6 @@
       "exitCode": "çıkış kodu {{code}}",
       "timedOut": "{{seconds}} sn sonra durduruldu"
     },
-    "rulesLoaded": "Yüklenen proje kuralları: {{files}}",
-    "rulesSkipped": "Atlanan proje kuralları: {{files}}",
-    "ruleTruncated": "kesildi",
-    "skillsListed": "Ajana {{number}} becerinin yalnızca adı ve açıklaması verildi; bir becerinin metni yalnızca bir iş ona ihtiyaç duyduğunda okunur.",
-    "skillsSkipped": "Listelenmeyen beceriler: {{files}}",
     "allowOnce": "Bir kez izin ver",
     "deny": "Reddet",
     "allowSession": "Bu sohbet için izin ver",
@@ -303,7 +292,6 @@
     "mcpVersion": "Protokol {{version}} · yapılandırma {{revision}}",
     "mcpArguments": "Tam argümanlar",
     "mcpSchema": "Özgün girdi şeması",
-    "mcpServerSkipped": "{{server}} MCP sunucusu bu turda kullanılamıyor, bir sonraki turda yeniden denenecek: {{message}}",
     "mcpUnknown": "MCP sonucu belirsiz",
     "mcpInspect": "Bu çağrı dış sistemleri etkilemiş olabilir. Otomatik olarak tekrarlanmayacak. İşlem yapmadan önce sunucuyu ve dış sistemlerin durumunu inceleyin; dosya kontrol noktaları bu etkileri geri alamaz.",
     "mcpOriginal": "MCP yanıtları sunucunun eksiksiz özgün verileridir. Modele sınırlı metin/JSON görünümü gönderilir; buradaki metin dışı içerik modele girdi olarak gönderilmez.",
@@ -1354,9 +1342,6 @@
     "title": "Kimse yokken reddedilenler: {{count}}",
     "more": "ve {{count}} tane daha",
     "dismiss": "Kapat"
-  },
-  "projectRules": {
-    "notice": "Bu klasörün kural dosyaları istemin parçası:"
   },
   "exportChat": {
     "action": "Markdown olarak dışa aktar",

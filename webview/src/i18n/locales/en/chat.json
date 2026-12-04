@@ -245,16 +245,10 @@
       "unreachable": "The network or the host is unreachable."
     },
     "signInNeeded": "Waiting for you to sign in to this provider again in Settings. The turn goes on from here after the sign-in.",
-    "repeatedCalls_one": "The agent made the same call ({{names}}) {{times}} times in a row and got the same result each time. The app told it to change its approach.",
-    "repeatedCalls_other": "The agent went round the same {{count}} calls ({{names}}) {{times}} times in a row and got the same results each time. The app told it to change its approach.",
-    "contextTrimmed": "The context window is full and could not be summarized, so this turn sends long tool results shortened. The chat keeps them whole.",
-    "journalRepaired": "This chat's history was repaired: an older version of AI Bridge had saved records under numbers already in use, which kept the chat from opening. Records left out: {{count}}. The history as it was is kept in the chat's folder as {{file}}.",
-    "heldRecordsKept": "Some records an earlier run of this chat could not save were set aside, and part of that file could not be read or did not continue the chat. Records taken back: {{count}}. The file as it was is kept in the chat's folder as {{file}}.",
     "recoveryNotice": "The provider request failed; the partial reply was discarded · continuing automatically in {{seconds}} s (attempt {{attempt}}).",
     "recoveryBrokenCall": "The reply broke off in a call to {{tool}}.",
     "responseTruncated": "The response was cut off by the output limit. Send a message to continue; the partial text above is not a completed answer.",
     "budgetExhausted": "The turn reached its model-request budget. Send a message to continue; nothing was replayed.",
-    "replyWithdrawn": "An earlier reply to this message was replaced. It stays in the chat's journal.",
     "hook": {
       "blocked": "Hook blocked this: {{reason}}",
       "asked": "A hook asked for your approval: {{reason}}",
@@ -271,11 +265,6 @@
       "exitCode": "exit code {{code}}",
       "timedOut": "stopped after {{seconds}} s"
     },
-    "rulesLoaded": "Project rules loaded: {{files}}",
-    "rulesSkipped": "Project rules skipped: {{files}}",
-    "ruleTruncated": "truncated",
-    "skillsListed": "The agent was given only the name and description of {{number}} skills; a skill's text is read only when a task needs it.",
-    "skillsSkipped": "Skills not listed: {{files}}",
     "allowOnce": "Allow once",
     "deny": "Deny",
     "allowSession": "Allow for this session",
@@ -303,7 +292,6 @@
     "mcpVersion": "Protocol {{version}} · configuration {{revision}}",
     "mcpArguments": "Exact arguments",
     "mcpSchema": "Original input schema",
-    "mcpServerSkipped": "MCP server {{server}} is not available in this turn and will be tried again on the next: {{message}}",
     "mcpUnknown": "MCP outcome unknown",
     "mcpInspect": "This call may have affected external systems. It will not be replayed automatically. Inspect the server and external state before acting; file checkpoints cannot undo these effects.",
     "mcpOriginal": "MCP responses are complete original server data. The model receives a bounded text/JSON projection; nontext content here is not sent as model input.",
@@ -1351,9 +1339,6 @@
     "title": "Declined while nobody was here: {{count}}",
     "more": "and {{count}} more",
     "dismiss": "Dismiss"
-  },
-  "projectRules": {
-    "notice": "This folder's rule files are part of the prompt:"
   },
   "exportChat": {
     "action": "Export as Markdown",

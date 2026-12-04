@@ -2511,7 +2511,7 @@ impl NativeRuntime {
                 .map(str::to_owned)
         };
         if let Some(old_run) = interrupted {
-            self.emit(journal,&old_run,json!({"type":"error","message":"The previous run was interrupted. Tool outcomes may be unknown; mutations will not be replayed."}),None)?;
+            self.emit(journal,&old_run,json!({"type":"error","code":"previous_run_interrupted","message":"The previous run was interrupted. Tool outcomes may be unknown; mutations will not be replayed."}),None)?;
             self.emit(
                 journal,
                 &old_run,

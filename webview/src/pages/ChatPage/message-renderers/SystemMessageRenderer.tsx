@@ -4,7 +4,6 @@ import { useTranslation } from '@/i18n';
 import { NativePlanNotice } from './NativePlanNotice';
 import { NativeHookNotice } from './NativeHookNotice';
 import { NativeGoalNotice } from './NativeGoalNotice';
-import { ProjectRulesNotice } from './ProjectRulesNotice';
 import { MemorySavedNotice } from './MemorySavedNotice';
 import { MemoryRecallNotice } from './MemoryRecallNotice';
 
@@ -22,9 +21,6 @@ export const SystemMessageRenderer: React.FC<SystemMessageRendererProps> = ({ me
   }
   if (message.runtimeId === 'native' && message.nativeHook) {
     return <NativeHookNotice hook={message.nativeHook} />;
-  }
-  if (message.runtimeId === 'native' && message.nativeRulesNotice) {
-    return <ProjectRulesNotice files={message.nativeRulesNotice} />;
   }
   if (message.runtimeId === 'native' && message.nativeMemorySaved) {
     return <MemorySavedNotice event={message.nativeMemorySaved} />;

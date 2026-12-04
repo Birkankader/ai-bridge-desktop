@@ -120,13 +120,15 @@ function toolStatus(
   return 'done';
 }
 
+/** The words the core wrote before the `previous_run_interrupted` code existed. */
+const PREVIOUS_RUN_INTERRUPTED = 'The previous run was interrupted. Tool outcomes may be unknown; mutations will not be replayed.';
 const WAIT_NOTICE = 'native-wait-notice';
 /**
- * Rows that one id serves across runs, so a withdrawn turn never takes them away: the prompt-context
- * line, the provider wait line, the goal and plan rows, the journal, and the rows other operations made
+ * Rows that one id serves across runs, so a withdrawn turn never takes them away: the provider wait
+ * line, the goal and plan rows, the journal, and the rows other operations made
  * (a restore, a summary) under their own ids.
  */
-const SHARED_ROW_IDS = new Set(['native-rules', WAIT_NOTICE, 'native-goal', 'native-plan']);
+const SHARED_ROW_IDS = new Set([WAIT_NOTICE, 'native-goal', 'native-plan']);
 const isSharedRow = (id: string | undefined) => !id || SHARED_ROW_IDS.has(id)
   || id.startsWith('native-journal:') || id.startsWith('native-restore:') || id.startsWith('native-compaction:');
 /** The newest frame that matches (`findLast` is newer than the pages this app supports). */
@@ -363,15 +365,19 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       positions.set(id, messages.length - 1);
       break;
     }
-    case 'project_rules_notice': {
-      const id = `native-rules:${envelope.seq}`;
-      messages.push({
-        type: LoadedMessageType.System, uuid: id, sessionId: envelope.sessionId,
-        runtimeId: 'native', nativeRunId: envelope.runId, timestamp: envelope.timestamp, nativeRulesNotice: event.files,
-      });
-      positions.set(id, messages.length - 1);
+    // What the app tells about itself (rule files read, a context trimmed, a journal repaired, a
+    // broken settings file, a repeated call) asks nothing of the user, so the chat stays quiet. The
+    // records stay in the journal, in the conversation tools' technical details; the model is told on
+    // its own, and Settings names a broken file.
+    case 'project_rules_notice':
+    case 'prompt_context':
+    case 'hook_notice':
+    case 'repeated_calls':
+    case 'context_trimmed':
+    case 'journal_repaired':
+    case 'held_records_kept':
+    case 'mcp_server_skipped':
       break;
-    }
     case 'memory_saved': {
       if (!Array.isArray(event.entries) || event.entries.length === 0) break;
       const id = `native-memory-saved:${envelope.seq}`;
@@ -393,28 +399,6 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       messages[positions.get(id)!] = { ...messages[positions.get(id)!], nativeMemoryRecall: event };
       break;
     }
-    case 'hook_notice':
-      upsert(`native-hook-notice:${envelope.seq}`, LoadedMessageType.System, event.message);
-      break;
-    // The app told the model it keeps getting the same answers: one quiet line, so the user sees why.
-    case 'repeated_calls': {
-      const names = Array.isArray(event.names) ? event.names : [];
-      if (names.length === 0) break;
-      upsert(`native-repeated-calls:${envelope.seq}`, LoadedMessageType.System,
-        i18n.t('native.repeatedCalls', { ns: 'chat', count: names.length, names: names.join(' → '), times: event.times }));
-      break;
-    }
-    case 'context_trimmed':
-      upsert(`native-context-trimmed:${envelope.seq}`, LoadedMessageType.System, i18n.t('native.contextTrimmed', { ns: 'chat' }));
-      break;
-    case 'journal_repaired':
-      upsert(`native-journal-repaired:${envelope.seq}`, LoadedMessageType.System,
-        i18n.t('native.journalRepaired', { ns: 'chat', count: event.leftOut, file: event.keptAs }));
-      break;
-    case 'held_records_kept':
-      upsert(`native-held-records-kept:${envelope.seq}`, LoadedMessageType.System,
-        i18n.t('native.heldRecordsKept', { ns: 'chat', count: event.takenBack, file: event.keptAs }));
-      break;
     case 'tool_intent': {
       const preview = event.preview && typeof event.preview === 'object' ? event.preview as Record<string, unknown> : undefined;
       upsertTool(event.toolCallId, tool => ({
@@ -445,7 +429,12 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       }));
       break;
     }
-    case 'error': upsert(`native-error:${envelope.seq}`, LoadedMessageType.Assistant, event.message); break;
+    case 'error':
+      // A run the app did not end is closed at the next start; the user stopped it or quit, and the
+      // model is told on its own, so the window shows no warning. Older records have no code.
+      if (event.code === 'previous_run_interrupted' || event.message === PREVIOUS_RUN_INTERRUPTED) break;
+      upsert(`native-error:${envelope.seq}`, LoadedMessageType.Assistant, event.message);
+      break;
     case 'provider_retry': {
       const text = event.reason === 'connection'
         ? [i18n.t('native.retryConnection', { ns: 'chat', seconds: String(event.delaySeconds), attempt: String(event.attempt) }), connectionCause(event.cause)]
@@ -494,10 +483,6 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       break;
     case 'turn_budget_exhausted':
       upsert(`native-budget:${envelope.seq}`, LoadedMessageType.System, i18n.t('native.budgetExhausted', { ns: 'chat' }));
-      break;
-    case 'mcp_server_skipped':
-      upsert(`native-mcp-skipped:${envelope.seq}`, LoadedMessageType.System,
-        i18n.t('native.mcpServerSkipped', { ns: 'chat', server: event.serverName, message: event.message }));
       break;
     case 'model_switched':
       upsert(`native-model:${envelope.seq}`, LoadedMessageType.System,
@@ -548,27 +533,9 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       rebuildPositions(projection);
       break;
     }
-    case 'prompt_context': {
-      const skills = event.skills ?? [];
-      const skippedSkills = event.skippedSkills ?? [];
-      if (event.rules.length === 0 && event.skipped.length === 0
-        && skills.length === 0 && skippedSkills.length === 0) break;
-      const loaded = event.rules.map(rule => rule.truncated ? `${rule.path} (${i18n.t('native.ruleTruncated', { ns: 'chat' })})` : rule.path);
-      const skipped = event.skipped.map(rule => `${rule.path} (${rule.reason})`);
-      const text = [
-        loaded.length ? i18n.t('native.rulesLoaded', { ns: 'chat', files: loaded.join(', ') }) : '',
-        skipped.length ? i18n.t('native.rulesSkipped', { ns: 'chat', files: skipped.join(', ') }) : '',
-        // Only the catalogue reached the model, not the skills' text: a count, never a list of
-        // every name that reads as if each one had been loaded. A skill read shows as its tool call.
-        skills.length ? i18n.t('native.skillsListed', { ns: 'chat', number: skills.length }) : '',
-        skippedSkills.length ? i18n.t('native.skillsSkipped', { ns: 'chat', files: skippedSkills.map(skill => skill.name).join(', ') }) : '',
-      ].filter(Boolean).join('\n');
-      upsert('native-rules', LoadedMessageType.System, text);
-      break;
-    }
     case 'turn_withdrawn': {
-      // The turn's rows leave the transcript; one quiet line stays in their place. The journal, and
-      // the technical details read from it, keep every record of the run.
+      // The turn's rows leave the transcript, without a line in their place: the user edited or
+      // stopped that message. The journal, and the technical details read from it, keep every record.
       for (let index = messages.length - 1; index >= 0; index--) {
         const message = messages[index];
         if (message.nativeRunId !== event.withdrawnRunId || isSharedRow(message.uuid)) continue;
@@ -591,10 +558,6 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
           messages.splice(planAt, 1);
           rebuildPositions(projection);
         }
-      }
-      // A message stopped before any reply went back to the composer: it simply leaves, as in the CLI.
-      if (event.reason !== 'stopped') {
-        upsert(`native-withdrawn:${event.withdrawnRunId}`, LoadedMessageType.System, i18n.t('native.replyWithdrawn', { ns: 'chat' }));
       }
       break;
     }
