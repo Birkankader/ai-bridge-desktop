@@ -555,6 +555,10 @@
       "whileOpen": "AI Bridge açıkken",
       "off": "Hiçbir zaman"
     },
+    "keepScreenAwake": {
+      "label": "Ekranı açık ve kilitsiz tut",
+      "description": "Bilgisayar uyanık tutulurken ekran kapanmaz ve kendiliğinden kilitlenmez."
+    },
     "computerUseFullControl": {
       "label": "Bilgisayarın tam kontrolü",
       "description": "Bilgisayar kullanımı her adımda onay istemeden çalışır; işlemleri sizin adınıza yapar ve geri yükleme bunları geri alamaz.",

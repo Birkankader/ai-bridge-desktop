@@ -2,9 +2,9 @@
 //! [`Services`] over a temporary home directory. No window, no network, no real `claude`.
 
 use crate::host::{
-    AibCommand, DownloadProgress, FileChanged, Host, HostError, HostResult, PickMode, PreviewEvent,
-    PreviewEvents, TaskbarState, UpdateChannel, UpdateCheck, UpdateProgress, WatchHandle,
-    WindowChrome, WindowTheme,
+    AibCommand, Awake, DownloadProgress, FileChanged, Host, HostError, HostResult, PickMode,
+    PreviewEvent, PreviewEvents, TaskbarState, UpdateChannel, UpdateCheck, UpdateProgress,
+    WatchHandle, WindowChrome, WindowTheme,
 };
 use crate::paths::Paths;
 use crate::protocol::Envelope;
@@ -92,7 +92,7 @@ pub(crate) enum HostCall {
     CheckBetaUpdate,
     DownloadUpdate,
     InstallUpdate,
-    SetKeepAwake(bool),
+    SetKeepAwake(Awake),
     InstallAibCommand,
     UninstallAibCommand,
 }
@@ -444,8 +444,11 @@ impl Host for RecordingHost {
             .install
     }
 
-    fn set_keep_awake(&self, on: bool) {
-        self.calls.lock().unwrap().push(HostCall::SetKeepAwake(on));
+    fn set_keep_awake(&self, awake: Awake) {
+        self.calls
+            .lock()
+            .unwrap()
+            .push(HostCall::SetKeepAwake(awake));
     }
 
     fn credential_store(&self) -> Arc<dyn crate::credential_store::CredentialStore> {

@@ -10,7 +10,7 @@ memory was the last box of Commands & skills, and keeping the computer awake, ac
 |------|--------------|
 | **Tools** | Web search (the search service, the page reader, the ranker and their keys) and the formatter after edits |
 | **Memory** | What the built-in agent remembers for every chat and for each project folder, with its switches |
-| **Devices & system** | Keep the computer awake, access from another device, and the `aib` command in PATH |
+| **Devices & system** | Keep the computer awake (and the screen on and unlocked), access from another device, and the `aib` command in PATH |
 
 **Two headings in the navigation.** The page list is under **Agent** (Agents & models, Tools, Chat, Permissions,
 Commands & skills, Memory, Plugins & hooks, MCP servers) and **App** (Keyboard shortcuts, Appearance, Editor & diff,

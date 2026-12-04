@@ -392,7 +392,10 @@ mod tests {
         // The queued turn keeps the computer awake; nothing is installed.
         assert_eq!(
             rig.host.calls(),
-            vec![HostCall::CheckUpdate, HostCall::SetKeepAwake(true)]
+            vec![
+                HostCall::CheckUpdate,
+                HostCall::SetKeepAwake(crate::host::Awake::Computer)
+            ]
         );
     }
 

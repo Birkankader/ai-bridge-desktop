@@ -153,7 +153,7 @@ describe('settings catalog', () => {
   it('gives the tools, the memory and this computer a page each', () => {
     expect(ids(entriesOf('tools'))).toEqual(['web-search', 'native-formatter']);
     expect(ids(entriesOf('memory'))).toEqual(['memory']);
-    expect(ids(entriesOf('system'))).toEqual(['keep-awake', 'remote-access', 'aib-command']);
+    expect(ids(entriesOf('system'))).toEqual(['keep-awake', 'keep-screen-awake', 'remote-access', 'aib-command']);
     // One box of rows each, so none takes a group of its own.
     expect(entriesOf('system').filter((entry) => entry.group)).toEqual([]);
     expect(ids(entriesOf('about'))).toEqual([
@@ -252,6 +252,8 @@ describe('findSettings', () => {
     expect(find('sound')).toContain('notification-sound');
     expect(find('bypass')).toContain('default-mode');
     expect(find('gitignore')).toContain('respect-gitignore');
+    expect(find('kilit')).toContain('keep-screen-awake');
+    expect(find('screensaver')).toContain('keep-screen-awake');
     expect(find('CLAUDE_CONFIG_DIR')).toEqual(['claude-config-dir']);
     expect(find('fileSuggestion')).toEqual(['file-suggestion']);
     expect(find('mcp')).toContain('mcp-servers');
@@ -276,6 +278,7 @@ describe('findSettings', () => {
     expect(pageOf('memory').id).toBe('memory');
     expect(pageOf('remote-access').id).toBe('system');
     expect(pageOf('keep-awake').id).toBe('system');
+    expect(pageOf('keep-screen-awake').id).toBe('system');
     expect(pageOf('aib-command').id).toBe('system');
   });
 

@@ -32,7 +32,7 @@ use ai_bridge_core::apps::open::AppOpener;
 use ai_bridge_core::desktop_state::WindowTracker;
 use ai_bridge_core::files::watch::watch_file_content;
 use ai_bridge_core::host::{
-    AibCommand, DownloadProgress, FileChanged, Host, HostError, HostResult, PickMode,
+    AibCommand, Awake, DownloadProgress, FileChanged, Host, HostError, HostResult, PickMode,
     PreviewBounds, PreviewEvents, TaskbarState, UpdateChannel, UpdateCheck, UpdateInfo,
     UpdateProgress, WatchHandle, WindowChrome, WindowTheme, UPDATES_NOT_CONFIGURED,
 };
@@ -693,8 +693,8 @@ impl Host for DesktopHost {
         Ok(())
     }
 
-    fn set_keep_awake(&self, on: bool) {
-        self.keep_awake.set(on);
+    fn set_keep_awake(&self, awake: Awake) {
+        self.keep_awake.set(awake);
     }
 
     /// Windows Credential Manager on Windows; elsewhere the provider file is the only place this
@@ -872,7 +872,7 @@ mod tests {
             "preview::set_picking(&self.app, panel_id, on)",
             "preview::close(&self.app, panel_id)",
             "preview::set_bounds(&self.app, panel_id, bounds)",
-            "self.keep_awake.set(on)",
+            "self.keep_awake.set(awake)",
             "self.remote\n            .start(address, router)",
             "self.remote.stop().await",
             // The aib command defaults to "this build has none": these must be the real ones.

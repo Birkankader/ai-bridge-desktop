@@ -387,7 +387,10 @@ async fn the_machine_stays_awake_only_while_a_turn_runs() {
         .collect::<Vec<_>>();
     assert_eq!(
         calls,
-        [HostCall::SetKeepAwake(true), HostCall::SetKeepAwake(false)]
+        [
+            HostCall::SetKeepAwake(crate::host::Awake::Computer),
+            HostCall::SetKeepAwake(crate::host::Awake::Off)
+        ]
     );
 }
 

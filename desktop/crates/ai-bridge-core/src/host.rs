@@ -282,6 +282,19 @@ pub struct TaskbarState {
     pub attention: bool,
 }
 
+/// How much of the computer the host keeps from idling (`Host::set_keep_awake`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Awake {
+    /// Nothing: the system sleeps, turns the display off and locks the screen as it is set to.
+    #[default]
+    Off,
+    /// The computer does not go to sleep on its own; the display may turn off and the screen lock.
+    Computer,
+    /// As [`Awake::Computer`], and the display stays on and the screen does not lock on its own
+    /// (`keepScreenAwake`).
+    Screen,
+}
+
 #[async_trait]
 pub trait Host: Send + Sync {
     /// Open a file at a line and column. Resolution order (ADR section 4): the `openFilesWith`
@@ -560,13 +573,15 @@ pub trait Host: Send + Sync {
         Ok(())
     }
 
-    /// Hold off sleep from being idle while the agent works, or stop holding it off. Called only when
-    /// that changes, by one owner that counts the running turns. The user's own choice to sleep still
-    /// wins, and a machine that sleeps anyway costs a wait: the turn's recovery goes on after it wakes.
+    /// Hold off sleep from being idle while the agent works, and with [`Awake::Screen`] also the
+    /// display turning off and the screen locking; [`Awake::Off`] stops holding them off. Called only
+    /// when that changes, by one owner that counts the running turns. The user's own choice to sleep
+    /// or lock still wins, and a machine that sleeps anyway costs a wait: the turn's recovery goes on
+    /// after it wakes.
     ///
     /// The default is the answer of a host with no machine of its own (the hosts of tests); a host
     /// that has one must implement it, and `desktop/src-tauri`'s own test pins that `DesktopHost` does.
-    fn set_keep_awake(&self, _on: bool) {}
+    fn set_keep_awake(&self, _awake: Awake) {}
 
     /// Where a native provider credential can be kept. A host with no secret store answers with a
     /// file store, which is the truth for Linux, macOS and the hosts of tests; `DesktopHost` offers

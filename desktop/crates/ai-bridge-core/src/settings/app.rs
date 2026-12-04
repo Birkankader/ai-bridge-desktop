@@ -438,6 +438,7 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
         | "webTools" | "useCtrlEnterToSend" | "focusInputOnEditorContext"
         | "attachEditorContext" | "syncModelToDefault" | "checkForUpdatesOnStart"
         | "generateChatTitles" | "promptSuggestionEnabled" | "nativeSetupClosed"
+        | "keepScreenAwake"
             if !value.is_boolean() =>
         {
             format!("{key} must be a boolean")
@@ -1825,6 +1826,12 @@ mod tests {
         assert!(validate_setting("keepAwake", &json!("always")).is_some());
         assert!(validate_setting("keepAwake", &json!(true)).is_some());
         assert!(crate::settings::is_global_only_key("keepAwake"));
+        assert!(validate_setting("keepScreenAwake", &json!(true)).is_none());
+        assert_eq!(
+            validate_setting("keepScreenAwake", &json!("on")).unwrap(),
+            "keepScreenAwake must be a boolean"
+        );
+        assert!(crate::settings::is_global_only_key("keepScreenAwake"));
         assert_eq!(
             validate_setting("checkForUpdatesOnStart", &json!("no")).unwrap(),
             "checkForUpdatesOnStart must be a boolean"

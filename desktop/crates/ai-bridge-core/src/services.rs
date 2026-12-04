@@ -20,7 +20,7 @@ use crate::sessions::{LiveSessions, SessionHistory};
 use crate::settings::watcher::Publisher;
 use crate::settings::{AppSettings, SettingsWatcher};
 use crate::sysinfo::{OsProbes, SystemProbes};
-use crate::tasks::keep_awake::{KeepAwake, Mode as KeepAwakeMode};
+use crate::tasks::keep_awake::KeepAwake;
 use crate::tasks::runtime_tasks::{self, RuntimeTasks};
 use crate::tasks::{RuntimeResourceSampler, WorkflowProgressTracker};
 use crate::user_env::UserEnv;
@@ -173,11 +173,12 @@ impl Services {
             let keep_awake = Arc::clone(&keep_awake);
             Arc::new(move |kind, payload| {
                 let sink = Arc::clone(&sink);
-                // The global file changed (a save in Settings or an edit by hand): `keepAwake` takes
-                // effect at once. A project's copy has `workingDir` and never decides it.
+                // The global file changed (a save in Settings or an edit by hand): `keepAwake` and
+                // `keepScreenAwake` take effect at once. A project's copy has `workingDir` and never
+                // decides them.
                 if kind == MessageType::SETTINGS_CHANGED && !payload.contains_key("workingDir") {
                     if let Some(keep_awake) = keep_awake.get() {
-                        keep_awake.set_mode(KeepAwakeMode::from_settings(payload.get("settings")));
+                        keep_awake.set_from_settings(payload.get("settings"));
                     }
                 }
                 Box::pin(async move {
@@ -430,12 +431,10 @@ impl Services {
     pub async fn start(self: &Arc<Self>) {
         // Nothing listens unless the user left access from another device on.
         self.remote.restore(self.host.as_ref()).await;
-        // The user's choice about sleep, before the first turn can start; later changes come with
-        // `SETTINGS_CHANGED`.
+        // The user's choices about sleep and the screen, before the first turn can start; later
+        // changes come with `SETTINGS_CHANGED`.
         let settings = Value::Object(self.settings.read_file().await);
-        self.tasks
-            .keep_awake()
-            .set_mode(KeepAwakeMode::from_settings(Some(&settings)));
+        self.tasks.keep_awake().set_from_settings(Some(&settings));
         self.watcher.start_global_watchers().await;
         // CLIs a crashed run left behind (the registry), before any chat can start.
         self.cli.start().await;

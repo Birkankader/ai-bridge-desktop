@@ -109,12 +109,13 @@ const CASES: Case[] = [
 /**
  * Global-only settings whose row sits on a page without the scope tabs (About), so there is no
  * project tab to make it read-only on. Their tests are in About/__tests__ (UpdatesRows,
- * UpdateChannelRow, KeepAwakeRow).
+ * UpdateChannelRow, KeepAwakeRow, KeepScreenAwakeRow).
  */
 const ON_A_PAGE_WITHOUT_SCOPE_TABS: string[] = [
   SettingKey.CHECK_FOR_UPDATES_ON_START,
   SettingKey.UPDATE_CHANNEL,
   SettingKey.KEEP_AWAKE,
+  SettingKey.KEEP_SCREEN_AWAKE,
 ];
 
 /**

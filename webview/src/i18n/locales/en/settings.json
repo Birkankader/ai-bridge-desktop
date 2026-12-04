@@ -555,6 +555,10 @@
       "whileOpen": "While AI Bridge is open",
       "off": "Never"
     },
+    "keepScreenAwake": {
+      "label": "Keep the screen on and unlocked",
+      "description": "While the computer is kept awake, the display stays on and the screen does not lock on its own."
+    },
     "computerUseFullControl": {
       "label": "Full control of the computer",
       "description": "Computer use runs without asking before each action; it acts as you and a restore cannot undo it.",

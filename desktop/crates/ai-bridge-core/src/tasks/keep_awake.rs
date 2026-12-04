@@ -1,22 +1,29 @@
-//! Whether the machine is kept from sleeping on its own (`keepAwake` in `settings.js`).
+//! Whether the machine is kept from sleeping on its own (`keepAwake` in `settings.js`), and with it
+//! the screen from turning off and locking (`keepScreenAwake`).
 //!
 //! One owner decides and tells the host only when the answer changes (`Host::set_keep_awake`). It is
 //! told three things: the queue of every agent's turns (the built-in agent's, Claude Code's, the ACP
-//! harnesses'), the built-in agent's own running turns, and the user's choice:
+//! harnesses'), the built-in agent's own running turns, and the user's choices:
 //!
 //! * `whileWorking` (the default): while a turn of any agent is in the queue and not finished.
 //! * `whileOpen`: for as long as the app runs, which a scheduled message and a paired phone need.
 //! * `off`: never.
+//!
+//! `keepScreenAwake` (off by default) widens the hold to the screen: while the computer is kept
+//! awake the display stays on and the screen does not lock on its own, which computer use, a visible
+//! browser and a turn left running while the user is away need. It holds nothing by itself.
 
 use super::types::{RuntimeTaskSnapshot, RuntimeTaskState};
-use crate::host::Host;
+use crate::host::{Awake, Host};
 use serde_json::Value;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
-/// The settings key.
+/// The settings key of when the computer is kept awake.
 pub const KEY: &str = "keepAwake";
 /// Its values, as `settings.js` holds them.
 pub const VALUES: [&str; 3] = ["whileWorking", "whileOpen", "off"];
+/// The settings key of whether a hold also keeps the screen on and unlocked.
+pub const SCREEN_KEY: &str = "keepScreenAwake";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Mode {
@@ -37,15 +44,25 @@ impl Mode {
     }
 }
 
+/// The value of `keepScreenAwake` in a settings object: only `true` keeps the screen awake.
+pub fn screen_from_settings(settings: Option<&Value>) -> bool {
+    settings
+        .and_then(|s| s.get(SCREEN_KEY))
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
 #[derive(Default)]
 struct State {
     mode: Mode,
+    /// A hold keeps the screen on and unlocked too.
+    screen: bool,
     /// A task of the queue that has not finished.
     queue_busy: bool,
     /// Turns of the built-in agent that run, counted by their holds.
     turns: usize,
     /// What the host was last told.
-    held: bool,
+    held: Awake,
 }
 
 #[derive(Default)]
@@ -72,10 +89,15 @@ impl KeepAwake {
 
     /// Called under the state's lock, so the host hears every change in the order it happened.
     fn apply(&self, state: &mut State) {
-        let want = match state.mode {
+        let on = match state.mode {
             Mode::Off => false,
             Mode::WhileOpen => true,
             Mode::WhileWorking => state.queue_busy || state.turns > 0,
+        };
+        let want = match (on, state.screen) {
+            (false, _) => Awake::Off,
+            (true, false) => Awake::Computer,
+            (true, true) => Awake::Screen,
         };
         if want == state.held {
             return;
@@ -102,12 +124,38 @@ impl KeepAwake {
         self.apply(&mut state);
     }
 
+    /// Whether a hold also keeps the screen on and unlocked.
+    pub fn set_screen(&self, screen: bool) {
+        let mut state = self.lock();
+        if state.screen != screen {
+            tracing::info!(screen, "keep the screen awake");
+        }
+        state.screen = screen;
+        self.apply(&mut state);
+    }
+
+    /// Both of the user's choices, from the global settings: what a missing or unknown value means is
+    /// the default's.
+    pub fn set_from_settings(&self, settings: Option<&Value>) {
+        let (mode, screen) = (
+            Mode::from_settings(settings),
+            screen_from_settings(settings),
+        );
+        let mut state = self.lock();
+        if (state.mode, state.screen) != (mode, screen) {
+            tracing::info!(?mode, screen, "keep awake");
+        }
+        state.mode = mode;
+        state.screen = screen;
+        self.apply(&mut state);
+    }
+
     pub fn mode(&self) -> Mode {
         self.lock().mode
     }
 
-    /// Whether the host was last told to keep the machine awake.
-    pub fn held(&self) -> bool {
+    /// What the host was last told to keep awake.
+    pub fn held(&self) -> Awake {
         self.lock().held
     }
 
@@ -167,11 +215,15 @@ mod tests {
         }
     }
 
-    fn calls(host: &RecordingHost) -> Vec<bool> {
+    const OFF: Awake = Awake::Off;
+    const COMPUTER: Awake = Awake::Computer;
+    const SCREEN: Awake = Awake::Screen;
+
+    fn calls(host: &RecordingHost) -> Vec<Awake> {
         host.calls()
             .into_iter()
             .filter_map(|call| match call {
-                HostCall::SetKeepAwake(on) => Some(on),
+                HostCall::SetKeepAwake(awake) => Some(awake),
                 _ => None,
             })
             .collect()
@@ -212,10 +264,10 @@ mod tests {
             RuntimeTaskState::Queued,
         ]));
         awake.tasks_changed(&snapshot(&[RuntimeTaskState::Waiting]));
-        assert_eq!(calls(&host), vec![true], "told once, when it began");
+        assert_eq!(calls(&host), vec![COMPUTER], "told once, when it began");
         awake.tasks_changed(&snapshot(&[RuntimeTaskState::Completed]));
         awake.tasks_changed(&snapshot(&[]));
-        assert_eq!(calls(&host), vec![true, false]);
+        assert_eq!(calls(&host), vec![COMPUTER, OFF]);
     }
 
     #[test]
@@ -224,29 +276,29 @@ mod tests {
         let hold = awake.hold();
         awake.tasks_changed(&snapshot(&[RuntimeTaskState::Running]));
         awake.tasks_changed(&snapshot(&[]));
-        assert!(awake.held(), "the built-in turn still runs");
+        assert_eq!(awake.held(), COMPUTER, "the built-in turn still runs");
         drop(hold);
-        assert_eq!(calls(&host), vec![true, false]);
+        assert_eq!(calls(&host), vec![COMPUTER, OFF]);
     }
 
     #[test]
     fn while_open_holds_with_nothing_running_and_off_never_holds() {
         let (awake, host) = rig();
         awake.set_mode(Mode::WhileOpen);
-        assert_eq!(calls(&host), vec![true]);
+        assert_eq!(calls(&host), vec![COMPUTER]);
         awake.set_mode(Mode::Off);
         let hold = awake.hold();
         awake.tasks_changed(&snapshot(&[RuntimeTaskState::Running]));
-        assert_eq!(calls(&host), vec![true, false]);
+        assert_eq!(calls(&host), vec![COMPUTER, OFF]);
         awake.set_mode(Mode::WhileWorking);
         assert_eq!(
             calls(&host),
-            vec![true, false, true],
+            vec![COMPUTER, OFF, COMPUTER],
             "the running turn counts at once"
         );
         drop(hold);
         awake.tasks_changed(&snapshot(&[]));
-        assert_eq!(calls(&host), vec![true, false, true, false]);
+        assert_eq!(calls(&host), vec![COMPUTER, OFF, COMPUTER, OFF]);
     }
 
     #[test]
@@ -255,8 +307,57 @@ mod tests {
         let hold = awake.hold();
         let host = Arc::new(RecordingHost::default());
         awake.set_host(host.clone());
-        assert_eq!(calls(&host), vec![true]);
+        assert_eq!(calls(&host), vec![COMPUTER]);
         drop(hold);
-        assert_eq!(calls(&host), vec![true, false]);
+        assert_eq!(calls(&host), vec![COMPUTER, OFF]);
+    }
+
+    #[test]
+    fn the_screen_is_kept_awake_only_when_the_setting_is_true() {
+        assert!(!screen_from_settings(None));
+        assert!(!screen_from_settings(Some(&json!({}))));
+        assert!(!screen_from_settings(Some(
+            &json!({ "keepScreenAwake": "yes" })
+        )));
+        assert!(!screen_from_settings(Some(
+            &json!({ "keepScreenAwake": false })
+        )));
+        assert!(screen_from_settings(Some(
+            &json!({ "keepScreenAwake": true })
+        )));
+    }
+
+    #[test]
+    fn the_screen_widens_a_hold_and_holds_nothing_by_itself() {
+        let (awake, host) = rig();
+        awake.set_screen(true);
+        assert_eq!(calls(&host), Vec::<Awake>::new(), "nothing runs");
+        let hold = awake.hold();
+        assert_eq!(calls(&host), vec![SCREEN]);
+        awake.set_screen(false);
+        assert_eq!(
+            calls(&host),
+            vec![SCREEN, COMPUTER],
+            "the computer stays awake"
+        );
+        awake.set_screen(true);
+        drop(hold);
+        assert_eq!(calls(&host), vec![SCREEN, COMPUTER, SCREEN, OFF]);
+        awake.set_mode(Mode::Off);
+        awake.set_mode(Mode::WhileOpen);
+        assert_eq!(calls(&host), vec![SCREEN, COMPUTER, SCREEN, OFF, SCREEN]);
+    }
+
+    #[test]
+    fn both_choices_are_read_from_settings_and_told_once() {
+        let (awake, host) = rig();
+        awake.set_from_settings(Some(
+            &json!({ "keepAwake": "whileOpen", "keepScreenAwake": true }),
+        ));
+        assert_eq!(calls(&host), vec![SCREEN], "not the computer first");
+        assert_eq!(awake.mode(), Mode::WhileOpen);
+        awake.set_from_settings(Some(&json!({ "keepAwake": "whileOpen" })));
+        awake.set_from_settings(None);
+        assert_eq!(calls(&host), vec![SCREEN, COMPUTER, OFF]);
     }
 }

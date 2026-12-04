@@ -112,13 +112,21 @@ pub(super) async fn save_settings(ctx: Ctx, request: Envelope) -> HandlerResult 
     if result.is_ok() && key == crate::app_update::UPDATE_CHANNEL_KEY {
         ctx.services.app_updates.channel_changed();
     }
-    // Whether the computer may sleep takes effect at once, and only from the global file.
-    if result.is_ok() && key == crate::tasks::keep_awake::KEY && !project_scope {
+    // Whether the computer may sleep, and the screen turn off and lock, takes effect at once, and
+    // only from the global file.
+    if result.is_ok()
+        && [
+            crate::tasks::keep_awake::KEY,
+            crate::tasks::keep_awake::SCREEN_KEY,
+        ]
+        .contains(&key)
+        && !project_scope
+    {
         let saved = Value::Object(ctx.services.settings.read_file().await);
         ctx.services
             .tasks
             .keep_awake()
-            .set_mode(crate::tasks::keep_awake::Mode::from_settings(Some(&saved)));
+            .set_from_settings(Some(&saved));
     }
     if result.is_ok() {
         let merged = ctx.services.settings.read_merged(working_dir).await;
@@ -571,6 +579,7 @@ mod tests {
 
     #[tokio::test]
     async fn keeping_the_computer_awake_while_the_app_is_open_takes_effect_when_saved() {
+        use crate::host::Awake;
         use crate::testing::HostCall;
         let rig = TestRig::new();
         let router = rig.router();
@@ -579,26 +588,51 @@ mod tests {
                 .calls()
                 .into_iter()
                 .filter_map(|call| match call {
-                    HostCall::SetKeepAwake(on) => Some(on),
+                    HostCall::SetKeepAwake(awake) => Some(awake),
                     _ => None,
                 })
                 .collect::<Vec<_>>()
         };
-        let save = |id: &'static str, value: &'static str| {
+        let save = |id: &'static str, key: &'static str, value: Value| {
             envelope(
                 "SAVE_SETTINGS",
                 Some(id),
-                json!({ "key": "keepAwake", "value": value }),
+                json!({ "key": key, "value": value }),
             )
         };
-        router.handle("main", save("a", "whileOpen")).await;
+        router
+            .handle("main", save("a", "keepAwake", json!("whileOpen")))
+            .await;
         assert_eq!(ack_payload(&rig, "a")["status"], "ok");
-        assert_eq!(awake(&rig), vec![true], "held with nothing running");
-        router.handle("main", save("b", "off")).await;
-        assert_eq!(awake(&rig), vec![true, false]);
-        router.handle("main", save("c", "always")).await;
+        assert_eq!(
+            awake(&rig),
+            vec![Awake::Computer],
+            "held with nothing running"
+        );
+        router
+            .handle("main", save("s", "keepScreenAwake", json!(true)))
+            .await;
+        assert_eq!(ack_payload(&rig, "s")["status"], "ok");
+        assert_eq!(awake(&rig), vec![Awake::Computer, Awake::Screen]);
+        router
+            .handle("main", save("b", "keepAwake", json!("off")))
+            .await;
+        assert_eq!(
+            awake(&rig),
+            vec![Awake::Computer, Awake::Screen, Awake::Off]
+        );
+        router
+            .handle("main", save("c", "keepAwake", json!("always")))
+            .await;
         assert_ne!(ack_payload(&rig, "c")["status"], "ok", "not a choice");
-        assert_eq!(awake(&rig), vec![true, false]);
+        router
+            .handle("main", save("d", "keepScreenAwake", json!("yes")))
+            .await;
+        assert_ne!(ack_payload(&rig, "d")["status"], "ok", "not a boolean");
+        assert_eq!(
+            awake(&rig),
+            vec![Awake::Computer, Awake::Screen, Awake::Off]
+        );
     }
 
     #[tokio::test]

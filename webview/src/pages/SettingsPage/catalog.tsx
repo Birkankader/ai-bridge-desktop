@@ -95,6 +95,7 @@ import { UpdateVersionRow } from './About/UpdateVersionRow';
 import { CheckForUpdatesOnStartRow } from './About/CheckForUpdatesOnStartRow';
 import { UpdateChannelRow } from './About/UpdateChannelRow';
 import { KeepAwakeRow } from './About/KeepAwakeRow';
+import { KeepScreenAwakeRow } from './About/KeepScreenAwakeRow';
 import { CheckForUpdatesRow } from './About/CheckForUpdatesRow';
 import { AboutAppSection } from './About/AboutAppSection';
 import { PrivacySection } from './About/PrivacySection';
@@ -476,6 +477,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'keep-awake', category: 'system', kind: 'row', component: KeepAwakeRow,
     label: 'general.keepAwake.label', description: 'general.keepAwake.description',
     keywords: 'uyku uyut uyanık sleep awake bekleme standby güç power enerji energy keepAwake' },
+  { id: 'keep-screen-awake', category: 'system', kind: 'row', component: KeepScreenAwakeRow,
+    label: 'general.keepScreenAwake.label', description: 'general.keepScreenAwake.description',
+    keywords: 'ekran kilit kilitlenme kilitsiz lock screen display monitör monitor ekran koruyucu screensaver uyanık awake idle boşta keepScreenAwake' },
   { id: 'remote-access', category: 'system', kind: 'row', component: RemoteAccessRow,
     label: 'remote.title', description: 'remote.description',
     keywords: 'remote access uzaktan erişim telefon phone device cihaz pairing eşleştirme tailscale network ağ port server sunucu' },
