@@ -6,7 +6,9 @@
 //! * `win_driver` / `win_tree` - Windows: user32 and gdi32 called directly, UI Automation for the tree.
 //! * `win_frame` - Windows: the frame around the screens while the agent has the computer.
 //! * [`posix_driver`] - macOS and Linux: the external commands of the Node code.
+//! * [`android`] - Android emulators and devices through adb, without the desktop.
 
+pub mod android;
 #[cfg(windows)]
 pub mod app_test;
 pub mod controls;

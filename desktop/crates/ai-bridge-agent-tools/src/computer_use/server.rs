@@ -6,7 +6,8 @@
 //! tool is an ordinary MCP tool, so the agent's usual permission prompt applies to each action.
 //!
 //! Coordinates in and out are in the pixels of the last screenshot the model received (scaled to fit
-//! 1280x800); the server converts them to the screen's.
+//! 1280x800); the server converts them to the screen's. The `android_` tools ([`super::android`])
+//! have their own pixels, the device's, and never touch the desktop.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -220,6 +221,8 @@ pub struct ComputerUse {
     driver: Arc<dyn Driver>,
     text_screenshots: bool,
     describe: Arc<dyn DescribeImages>,
+    /// The tools of an Android device, when this computer has adb.
+    android: Option<super::android::Android>,
     last_input: Mutex<Option<Instant>>,
     // A sequence owns this helper until its last checked step.
     controls: tokio::sync::Mutex<ControlState>,
@@ -240,6 +243,7 @@ impl ComputerUse {
             driver,
             text_screenshots,
             describe: Arc::new(SystemDescribe),
+            android: None,
             last_input: Mutex::new(None),
             controls: Default::default(),
         }
@@ -247,6 +251,12 @@ impl ComputerUse {
 
     pub fn with_describe(mut self, describe: Arc<dyn DescribeImages>) -> Self {
         self.describe = describe;
+        self
+    }
+
+    /// Adds the Android tools ([`super::android`]); `None` leaves them out.
+    pub fn with_android(mut self, android: Option<super::android::Android>) -> Self {
+        self.android = android;
         self
     }
 
@@ -357,6 +367,8 @@ impl ComputerUse {
             }
             show_frame && current.test.is_none()
         };
+        // An Android device is not the desktop, so it shows no frame around the screens.
+        let show_frame = show_frame && !super::android::owns(name);
         if show_frame {
             self.driver.show_agent_in_control();
         }
@@ -595,6 +607,16 @@ impl ComputerUse {
                 tokio::time::sleep(Duration::from_secs_f64(seconds)).await;
                 Ok(text(format!("Waited {}s.", js_num(seconds))))
             }
+            name if super::android::owns(name) => match &self.android {
+                Some(android) => {
+                    let look = super::android::Look {
+                        text_screenshots: self.text_screenshots,
+                        describe: self.describe.as_ref(),
+                    };
+                    android.call(name, args, look).await
+                }
+                None => Err(super::android::NO_ADB.to_string()),
+            },
             other => Err(format!("Unknown tool: {other}")),
         }
     }
@@ -614,6 +636,9 @@ impl ToolServer for ComputerUse {
         let mut listed = tools();
         if self.driver.has_window_tree() {
             listed.extend(super::controls::tools());
+        }
+        if self.android.is_some() {
+            listed.extend(super::android::tools(self.text_screenshots));
         }
         if cfg!(windows) {
             listed.extend(crate::browser_tab::tools());
@@ -864,6 +889,47 @@ mod tests {
         );
         cu.call("cursor_position", Map::new()).await.unwrap();
         assert_eq!(*driver.in_control.lock().unwrap(), 2, "before and after");
+    }
+
+    /// An adb that sees no device.
+    struct NoDevice;
+
+    #[async_trait]
+    impl crate::computer_use::android::Adb for NoDevice {
+        async fn run(&self, args: &[String]) -> Result<Vec<u8>, String> {
+            assert_eq!(args, ["devices", "-l"]);
+            Ok(b"List of devices attached\n\n".to_vec())
+        }
+    }
+
+    #[tokio::test]
+    async fn the_android_tools_come_with_adb_and_leave_the_desktop_alone() {
+        let driver = FakeDriver::new();
+        let android = crate::computer_use::android::Android::new(Arc::new(NoDevice));
+        let cu = ComputerUse::new(driver.clone(), false).with_android(Some(android));
+        let names: Vec<String> = cu
+            .tools()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect();
+        assert!(names.contains(&"android_layout".to_string()), "{names:?}");
+        assert!(names.contains(&"screenshot".to_string()), "{names:?}");
+        let refused = cu.call("android_layout", Map::new()).await.unwrap_err();
+        assert!(refused.starts_with("No Android device"), "{refused}");
+        assert_eq!(*driver.in_control.lock().unwrap(), 0, "no frame");
+        // Without adb they are not offered, and a call anyway says what is missing.
+        let without = ComputerUse::new(FakeDriver::new(), false);
+        assert!(!without
+            .tools()
+            .iter()
+            .any(|t| t["name"].as_str().unwrap().starts_with("android_")));
+        assert_eq!(
+            without
+                .run("android_layout", &Args::new())
+                .await
+                .unwrap_err(),
+            crate::computer_use::android::NO_ADB
+        );
     }
 
     #[tokio::test]

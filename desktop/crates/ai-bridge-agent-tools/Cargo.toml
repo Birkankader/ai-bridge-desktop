@@ -32,6 +32,9 @@ dirs.workspace = true
 futures-util = { version = "0.3", default-features = false, features = ["alloc", "sink"] }
 # Scaling a screenshot to the size the model sees and writing it as PNG (src/computer_use).
 image = { version = "0.25", default-features = false, features = ["png"] }
+# The screen of an Android device as `uiautomator dump` writes it (src/computer_use/android), with the
+# quick-xml 0.42 the core already uses.
+quick-xml = "0.42"
 # The failure texts of a harness's turn (src/acp/translate), as the Node code's regular expressions.
 regex = "1"
 serde.workspace = true

@@ -4,8 +4,9 @@
 //!
 //! ```text
 //! ai-bridge-agent-tools computer-use-mcp [--text-screenshots]
-//!     A stdio MCP server exposing screenshot / mouse / keyboard tools. --text-screenshots: for a model
-//!     that does not read images, screenshots come back as a text description.
+//!     A stdio MCP server exposing screenshot / mouse / keyboard tools, and when adb is found the tools
+//!     of an Android emulator or device. --text-screenshots: for a model that does not read images,
+//!     screenshots come back as a text description.
 //!
 //! ai-bridge-agent-tools launch-test-app TEST_ID PROFILE_ROOT [MODE ...] ABSOLUTE_EXE [ARG ...]
 //!     Windows only. The agent's command tool launches the test executable on the desktop
@@ -33,7 +34,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use ai_bridge_agent_tools::computer_use::{create_driver, ComputerUse};
+use ai_bridge_agent_tools::computer_use::{android::Android, create_driver, ComputerUse};
 use ai_bridge_agent_tools::mcp::serve;
 use ai_bridge_agent_tools::stop::stop_requested;
 use ai_bridge_agent_tools::web::{WebTools, WebToolsOptions};
@@ -58,7 +59,8 @@ async fn run_computer_use(text_screenshots: bool) -> i32 {
             return 1;
         }
     };
-    let server = Arc::new(ComputerUse::new(driver, text_screenshots));
+    let android = Android::discover(&ai_bridge_core::cli::Env::from_process());
+    let server = Arc::new(ComputerUse::new(driver, text_screenshots).with_android(android));
     let code = tokio::select! {
         result = serve(server.clone(), BufReader::new(tokio::io::stdin()), tokio::io::stdout(), DRAIN) => match result {
             Ok(()) => 0,

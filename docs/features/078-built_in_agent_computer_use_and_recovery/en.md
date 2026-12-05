@@ -15,6 +15,7 @@ Two things that worked with Claude Code now work with the built-in AI Bridge age
 - **Only the global setting counts.** A repository cannot turn this on, or hand the computer over, for the built-in agent, so on the **This project** tab both switches are disabled. Claude Code and the ACP agents keep reading the project value of `computerUse` as before.
 - **Screenshots stay in the chat's own folder** and show on the tool's card when you open it. The model is sent the newest three to seven; older ones are replaced, five at a time so the [provider's cache](../083-prompt_caching/en.md) survives between those steps, by a note telling it to take a new one.
 - **A window that is not responding holds nothing up.** `window_layout` asks only the window it reads. If that window is not responding it says so and the agent can use a screenshot instead; if reading a window takes more than about 12 seconds, the call ends with that message.
+- **An Android emulator or phone is driven through adb**, not through its window on the desktop, when adb is on this computer: see [The agent tests Android apps on an emulator through adb](../206-test_android_apps/en.md).
 - **Plan mode and child chats** do not get these tools.
 - **A model that does not read images** gets a text description of the screen, as with Claude Code. That is the case when "The model accepts images" is off for the provider, or the model is listed in `textOnlyModels`.
 

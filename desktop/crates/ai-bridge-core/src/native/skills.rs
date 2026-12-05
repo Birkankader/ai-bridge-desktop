@@ -83,6 +83,10 @@ const BUNDLED: &[(&str, &str)] = &[
         include_str!("bundled/skills/security-audit/SKILL.md"),
     ),
     (
+        "test-android-app",
+        include_str!("bundled/skills/test-android-app/SKILL.md"),
+    ),
+    (
         "write-docs",
         include_str!("bundled/skills/write-docs/SKILL.md"),
     ),
