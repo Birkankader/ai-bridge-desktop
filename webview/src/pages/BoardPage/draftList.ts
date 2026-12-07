@@ -12,9 +12,17 @@ export function kindOf(severity: string | undefined): Kind {
   return severity === 'bug' || severity === 'risk' || severity === 'nit' ? severity : 'other';
 }
 
-/** The drafts the tab lists as findings: not posted, not discarded. */
+/**
+ * The drafts the tab lists as findings: not posted, not discarded. One somebody already said is
+ * among them: the problem is still there.
+ */
 export function openDrafts(drafts: readonly Draft[]): Draft[] {
   return drafts.filter(draft => !draft.posted && !draft.discarded);
+}
+
+/** The findings the user can tick and post: open, and not already said by somebody. */
+export function choosableDrafts(drafts: readonly Draft[]): Draft[] {
+  return openDrafts(drafts).filter(draft => !draft.said);
 }
 
 /** How many findings of each kind, of the ones given. */

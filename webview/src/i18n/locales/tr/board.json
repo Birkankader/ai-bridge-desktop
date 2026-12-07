@@ -213,6 +213,7 @@
     "onPullRequest": "Pull request'in geneli",
     "severity": "Ciddiyet: {{severity}}",
     "posted": "Bitbucket'a gönderildi",
+    "said": "PR'da zaten söylendi",
     "commentsHeading": "Bitbucket yorumları ({{n}})",
     "draftsHeading": "İnceleme taslakları ({{n}})",
     "pageLabel": "Sayfa {page} / {pages}"
@@ -337,11 +338,28 @@
     "draftText": "Taslak yorum",
     "posting": "Gönderiliyor...",
     "postedCount": "Gönderilen yorum: {{posted}}",
+    "saidSkipped_one": "Seçilenlerden birini PR'da başkası zaten söylemiş; gönderilmedi.",
+    "saidSkipped_other": "Seçilenlerden {{count}} tanesini PR'da başkası zaten söylemiş; gönderilmedi.",
     "severity": {
       "bug": "hata",
       "risk": "risk",
       "nit": "küçük şey"
     }
+  },
+  "talk": {
+    "label": "#{{id}} numaralı PR'a gelen yorumlar",
+    "loading": "Yorumlar yükleniyor...",
+    "failed": "Yorumlar yüklenemedi: {{error}}",
+    "count_one": "Başkalarından 1 yorum",
+    "count_other": "Başkalarından {{count}} yorum",
+    "open_one": "1 açık",
+    "open_other": "{{count}} açık",
+    "reply": "yanıt",
+    "resolved": "çözüldü",
+    "openTitle": "PR'ın etkinliğini aç",
+    "more_one": "1 tane daha göster",
+    "more_other": "{{count}} tane daha göster",
+    "less": "Daha az göster"
   },
   "findings": {
     "headLabel": "İnceleme",
@@ -387,6 +405,11 @@
     "lineOld": "eski satır {{line}}",
     "lineTitle": "{{path}}, satır {{line}}: Değişikliklerde göster",
     "edited": "düzenlendi",
+    "said": "Atıldı · {{author}} söyledi",
+    "saidByYou": "Atıldı · siz söylediniz",
+    "saidSomebody": "biri",
+    "you": "Siz",
+    "saidTitle": "Bu PR'da zaten söylendi ({{author}}), tekrar gönderilmez: {{text}}",
     "showCode": "Kodu göster",
     "hideCode": "Kodu gizle",
     "edit": "Düzenle",

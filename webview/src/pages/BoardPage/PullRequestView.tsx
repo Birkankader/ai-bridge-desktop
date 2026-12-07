@@ -16,7 +16,7 @@ import { isCloneOf } from './cloneOptions';
 import { exportEntries } from './commentExport';
 import { buildEntries, fixDefaults } from './commentFix';
 import { DiffView, anchorLabel, type DiffFocus } from './DiffView';
-import { anchorSide, openDrafts } from './draftList';
+import { anchorSide, choosableDrafts, openDrafts } from './draftList';
 import { ExportCommentsDialog } from './ExportCommentsDialog';
 import { FixCommentsDialog } from './FixCommentsDialog';
 import { GrowingTextarea } from './GrowingTextarea';
@@ -26,7 +26,7 @@ import { reviewKey } from './readiness';
 import { Avatar, BranchPair } from './ReviewMarks';
 import { usualDurations } from './ReviewProgress';
 import { APP_COPY, DraftsBar, ReviewDraftsTab } from './ReviewDraftsTab';
-import { clearReview, seedReview, setReview, updateDraft, useReview } from './reviewDrafts';
+import { clearReview, currentReview, seedReview, setReview, takeMarks, updateDraft, useReview } from './reviewDrafts';
 import { rememberedFolders, rememberFolder } from './reviewFolders';
 import { useReviews } from './useReviews';
 import { DIFF_ONLY, messageOf, usePullRequest, useWorkActions, type PullRequestRef } from './useWork';
@@ -103,13 +103,18 @@ function ReviewerStack({ reviewers }: { reviewers: BitbucketParticipant[] }) {
  * needs work, pressed while it is theirs), and a review whose comments are drafts in the app until
  * the user posts the ones they choose.
  */
-export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullRequestRef; onClose: () => void }) {
+export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }: {
+  pullRequest: PullRequestRef;
+  onClose: () => void;
+  /** The tab it opens on: a comment in the list opens its activity. */
+  initialTab?: Tab;
+}) {
   const { t, i18n } = useTranslation('board');
   const actions = useWorkActions();
   const query = usePullRequest(pullRequest);
   const review = useReview(pullRequest);
   const { projects, projectMeta } = useProjectsList();
-  const [tab, setTab] = useState<Tab>('changes');
+  const [tab, setTab] = useState<Tab>(initialTab);
   const { send } = useBridge();
   const [folder, setFolder] = useState(APP_COPY);
   const [picked, setPicked] = useState(() => rememberedFolders(pullRequest));
@@ -149,7 +154,6 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
     activity.action === 'COMMENTED' && Boolean(activity.comment))), [data]);
   // A discarded draft is gone from every list but its own row, which can still take it back.
   const kept = useMemo(() => (review ? { ...review, drafts: review.drafts.filter(draft => !draft.discarded) } : null), [review]);
-  const chosen = openDrafts(review?.drafts ?? []).filter(draft => draft.selected && draft.text.trim());
   // What the PDF export offers: every comment and reply, then the drafts as this window holds them.
   const reviewer = review?.agent ? t('export.reviewerAgent', { agent: review.agent }) : t('export.reviewer');
   const entries = useMemo(
@@ -201,11 +205,22 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
       setAsked(false);
     }
   };
-  // One at a time, in order: a draft Bitbucket refuses keeps its error and stays a draft.
+  // First the core looks at what people said since and marks the drafts already said, which are
+  // then not posted; a look that fails posts what was chosen. Then one at a time, in order: a draft
+  // Bitbucket refuses keeps its error and stays a draft.
   const postChosen = async () => {
     setPosting(true);
+    let skipped = 0;
+    try {
+      const answer = await actions.checkDrafts(pullRequest);
+      skipped = takeMarks(pullRequest, answer.review?.review);
+    } catch {
+      // Not compared: what the user chose goes out as before.
+    }
+    const now = choosableDrafts(currentReview(pullRequest)?.drafts ?? []).filter(draft => draft.selected && draft.text.trim());
+    if (skipped > 0) toast(t('review.saidSkipped', { count: skipped }));
     let posted = 0;
-    for (const draft of chosen) {
+    for (const draft of now) {
       try {
         await actions.comment(pullRequest, draft.text.trim(), draft.anchor as BitbucketAnchor | undefined, draft.draftId);
         updateDraft(pullRequest, draft.id, { posted: true, selected: false, error: undefined });
@@ -405,6 +420,7 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
             <ReviewDraftsTab
               pullRequest={pullRequest}
               diff={data.diff}
+              me={data.me}
               review={review}
               live={live}
               running={running}
@@ -423,7 +439,7 @@ export function PullRequestView({ pullRequest, onClose }: { pullRequest: PullReq
               onStart={() => void startReview()}
               onDiscardAll={discardAll}
               onShowLine={showLine}
-              onDiscarded={ids => void actions.discardDrafts(pullRequest, ids)}
+              onDiscarded={ids => void actions.discardDrafts(pullRequest, ids, true)}
             />
           )}
           {data && tab !== 'review' && (

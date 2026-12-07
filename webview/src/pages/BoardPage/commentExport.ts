@@ -27,6 +27,8 @@ export interface ExportEntry {
   depth: number;
   /** The draft was posted to Bitbucket from this window. */
   posted?: boolean;
+  /** Somebody already said what the draft says, in a comment on the pull request. */
+  said?: boolean;
   /** The comment's thread was resolved on Bitbucket (its `state` or `threadResolved`). */
   resolved?: boolean;
   /** The id of the entry the thread starts with: its own for a comment or a draft. */
@@ -93,6 +95,7 @@ function draftEntry(draft: Draft, review: Review | null, reviewer: string): Expo
     text: draft.text,
     depth: 0,
     posted: draft.posted,
+    said: draft.said ? true : undefined,
     thread: `draft:${draft.id}`,
   };
 }
@@ -135,6 +138,7 @@ export function commentDocument(options: {
     }
     if (entry.severity) details.push(t('export.severity', { severity: severityLabel(t, entry.severity) }));
     if (entry.posted) details.push(t('export.posted'));
+    else if (entry.said) details.push(t('export.said'));
     return { author: entry.author, details: details.filter(Boolean), text: entry.text, depth: entry.depth };
   };
   const comments = picked.filter(entry => entry.kind === 'comment').map(item);

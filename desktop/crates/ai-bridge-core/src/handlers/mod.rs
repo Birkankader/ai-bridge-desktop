@@ -10,6 +10,7 @@ mod aib_command;
 mod app_update;
 mod atlassian;
 mod atlassian_review_reading;
+mod atlassian_review_said;
 mod atlassian_review_team;
 mod atlassian_reviews;
 mod atlassian_work;
@@ -424,6 +425,10 @@ pub fn register_all(router: &mut Router) {
             atlassian_work::get_pull_request,
         )
         .register(
+            MessageType::GET_BITBUCKET_PULL_REQUEST_ACTIVITIES,
+            atlassian_work::get_pull_request_activities,
+        )
+        .register(
             MessageType::CREATE_BITBUCKET_PULL_REQUEST_COMMENT,
             atlassian_work::create_pull_request_comment,
         )
@@ -458,6 +463,10 @@ pub fn register_all(router: &mut Router) {
         .register(
             MessageType::DELETE_BITBUCKET_REVIEW_DRAFTS,
             atlassian_reviews::delete_review_drafts,
+        )
+        .register(
+            MessageType::CHECK_BITBUCKET_REVIEW_DRAFTS,
+            atlassian_reviews::check_review_drafts,
         )
         .register(
             MessageType::SET_BITBUCKET_AUTO_REVIEW,

@@ -27,6 +27,7 @@ export function EntryRow({ entry, checked, onChange, language }: { entry: Export
             {place && <span className="font-mono" dir="ltr">{place}</span>}
             {entry.severity && <span className="board-chip text-caption">{severityLabel(t, entry.severity)}</span>}
             {entry.posted && <span className="text-state-success-fg">{t('review.posted')}</span>}
+            {!entry.posted && entry.said && <span className="text-state-success-fg">{t('export.said')}</span>}
             {entry.resolved && entry.depth === 0 && <span className="board-chip text-caption">{t('fix.resolved')}</span>}
           </span>
           <span className="mt-0.5 line-clamp-3 block whitespace-pre-wrap break-words text-sm text-text-primary">{entry.text}</span>

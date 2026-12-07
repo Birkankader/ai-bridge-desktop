@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
-  ArrowPathIcon, ArrowTopRightOnSquareIcon, CheckIcon, ChevronDownIcon, CodeBracketIcon, EllipsisHorizontalIcon,
-  InformationCircleIcon, LockClosedIcon, PaperAirplaneIcon, PencilIcon, TrashIcon, WrenchScrewdriverIcon,
+  ArrowPathIcon, ArrowTopRightOnSquareIcon, ChatBubbleLeftRightIcon, CheckIcon, ChevronDownIcon, CodeBracketIcon,
+  EllipsisHorizontalIcon, InformationCircleIcon, LockClosedIcon, PaperAirplaneIcon, PencilIcon, TrashIcon,
+  WrenchScrewdriverIcon,
 } from '@heroicons/react/16/solid';
 import { RailMenu, type RailMenuEntry } from '@/components/AppShell/RailMenu';
 import { Button } from '@/components/Button';
@@ -11,7 +12,7 @@ import { useTranslation } from '@/i18n';
 import type { BitbucketAnchor, BitbucketDiff, BitbucketReviewView } from '@/shared';
 import { useCloneOptions } from './cloneOptions';
 import { splitPath } from './DiffView';
-import { anchorSide, codeAround, draftPath, groupByFile, KINDS, kindCounts, kindOf, openDrafts, shownText, type Kind } from './draftList';
+import { anchorSide, choosableDrafts, codeAround, draftPath, groupByFile, KINDS, kindCounts, kindOf, openDrafts, shownText, type Kind } from './draftList';
 import { AgentPresence, ScoreRing, useSourceWords } from './ReviewMarks';
 import { ReviewProgress, useReviewedWords, type UsualDurations } from './ReviewProgress';
 import { chooseDrafts, discardDraft, restoreDraft, takeDiscarded, updateDraft, type Draft, type Review } from './reviewDrafts';
@@ -269,10 +270,26 @@ function CodeExcerpt({ lines, label, onOpen }: { lines: NonNullable<ReturnType<t
   );
 }
 
-function FindingRow({ draft, pullRequest, diff, withFile, codeOpen, editing, onToggleCode, onEdit, onEditDone, onShowLine }: {
+/** Who already said a draft, in words: the user themself, a name, or somebody. */
+function useSaidWords() {
+  const { t } = useTranslation('board');
+  return (draft: Draft, me: string | null | undefined) => {
+    const author = draft.said?.author;
+    const name = author?.displayName || author?.name || t('findings.saidSomebody');
+    const mine = Boolean(me && author?.name && author.name.toLowerCase() === me.toLowerCase());
+    return {
+      mark: mine ? t('findings.saidByYou') : t('findings.said', { author: name }),
+      title: t('findings.saidTitle', { author: mine ? t('findings.you') : name, text: draft.said?.text ?? '' }),
+    };
+  };
+}
+
+function FindingRow({ draft, pullRequest, diff, me, withFile, codeOpen, editing, onToggleCode, onEdit, onEditDone, onShowLine }: {
   draft: Draft;
   pullRequest: PullRequestRef;
   diff: BitbucketDiff | undefined;
+  /** The user the token belongs to, so a draft they already said is said to be theirs. */
+  me?: string | null;
   /** Name the file too: the row is not under its file's heading (the posted ones). */
   withFile: boolean;
   codeOpen: boolean;
@@ -283,9 +300,11 @@ function FindingRow({ draft, pullRequest, diff, withFile, codeOpen, editing, onT
   onShowLine: (anchor: BitbucketAnchor) => void;
 }) {
   const { t } = useTranslation('board');
+  const saidWords = useSaidWords();
   const kind = kindOf(draft.severity);
   const anchor = draft.anchor;
   const code = useMemo(() => codeAround(diff, anchor), [diff, anchor]);
+  const said = draft.said && !draft.posted ? saidWords(draft, me) : null;
   if (draft.discarded) {
     return (
       <li className="board-finding" data-finding={draft.id} data-gone="" tabIndex={-1}>
@@ -314,12 +333,15 @@ function FindingRow({ draft, pullRequest, diff, withFile, codeOpen, editing, onT
       data-severity={kind}
       data-selected={draft.selected ? '' : undefined}
       data-posted={draft.posted ? '' : undefined}
+      data-said={said ? '' : undefined}
       tabIndex={0}
-      aria-label={`${severityWord}${where ? `, ${where}` : ''}`}
+      aria-label={`${severityWord}${where ? `, ${where}` : ''}${said ? `, ${said.mark}` : ''}`}
     >
       {draft.posted
         ? <span aria-hidden="true" />
-        : (
+        : said
+          ? <span className="board-finding__said-mark" title={said.title}><ChatBubbleLeftRightIcon aria-hidden="true" /></span>
+          : (
           <input
             type="checkbox"
             className="board-finding__check"
@@ -349,9 +371,25 @@ function FindingRow({ draft, pullRequest, diff, withFile, codeOpen, editing, onT
             </span>
           )}
           {draft.edited && <span className="board-finding__tag">{t('findings.edited')}</span>}
+          {said && (
+            <span className="board-finding__said" title={said.title} data-said-by={draft.said?.commentId}>
+              <CheckIcon aria-hidden="true" />{said.mark}
+            </span>
+          )}
           <span className="board-finding__actions">
             {draft.posted ? (
               <span className="board-finding__posted"><CheckIcon aria-hidden="true" />{t('review.posted')}</span>
+            ) : said ? (
+              <>
+                {code && (
+                  <button type="button" aria-expanded={codeOpen} onClick={onToggleCode}>
+                    <CodeBracketIcon aria-hidden="true" />{codeOpen ? t('findings.hideCode') : t('findings.showCode')}
+                  </button>
+                )}
+                <button type="button" onClick={() => discardDraft(pullRequest, draft.id)}>
+                  <TrashIcon aria-hidden="true" />{t('review.discard')}
+                </button>
+              </>
             ) : (
               <>
                 {code && (
@@ -382,7 +420,7 @@ function FindingRow({ draft, pullRequest, diff, withFile, codeOpen, editing, onT
             }}
           />
         ) : (
-          <p className="board-finding__text-block" onDoubleClick={() => { if (!draft.posted) onEdit(true); }}>{shownText(draft)}</p>
+          <p className="board-finding__text-block" onDoubleClick={() => { if (!draft.posted && !said) onEdit(true); }}>{shownText(draft)}</p>
         )}
         {code && codeOpen && !editing && line && anchor && (
           <CodeExcerpt lines={code} label={t('findings.codeLabel', { file: splitPath(anchor.path)[1], line })} onOpen={() => onShowLine(anchor)} />
@@ -403,9 +441,11 @@ function FindingRow({ draft, pullRequest, diff, withFile, codeOpen, editing, onT
  * Keys on a finding: j and k (or the arrows) move, x chooses, e edits, c shows the code, Delete
  * discards.
  */
-export function ReviewDraftsTab({ pullRequest, diff, review, live, running, usual, reviewing, failedHere, place, onStart, onDiscardAll, onShowLine, onDiscarded }: {
+export function ReviewDraftsTab({ pullRequest, diff, me, review, live, running, usual, reviewing, failedHere, place, onStart, onDiscardAll, onShowLine, onDiscarded }: {
   pullRequest: PullRequestRef;
   diff: BitbucketDiff | undefined;
+  /** The user the token belongs to, when Bitbucket said. */
+  me?: string | null;
   review: Review | null;
   live: BitbucketReviewView | null;
   running: BitbucketReviewView | null;
@@ -475,6 +515,7 @@ export function ReviewDraftsTab({ pullRequest, diff, review, live, running, usua
     if (event.key === 'j' || event.key === 'ArrowDown') move(1);
     else if (event.key === 'k' || event.key === 'ArrowUp') move(-1);
     if (!draft || draft.posted || draft.discarded) return;
+    if (draft.said && (event.key === 'x' || event.key === 'e')) return;
     if (event.key === 'x') {
       event.preventDefault();
       updateDraft(pullRequest, id, { selected: !draft.selected });
@@ -495,6 +536,7 @@ export function ReviewDraftsTab({ pullRequest, diff, review, live, running, usua
       draft={draft}
       pullRequest={pullRequest}
       diff={diff}
+      me={me}
       withFile={withFile}
       codeOpen={codeOpen(draft)}
       editing={editing === draft.id}
@@ -642,7 +684,7 @@ export function DraftsBar({ pullRequest, review, open, posting, onPost, onFix }:
 }) {
   const { t } = useTranslation('board');
   const all = useRef<HTMLInputElement>(null);
-  const choosable = openDrafts(review.drafts);
+  const choosable = choosableDrafts(review.drafts);
   const chosen = choosable.filter(draft => draft.selected);
   const postable = chosen.filter(draft => draft.text.trim());
   const some = chosen.length > 0 && chosen.length < choosable.length;

@@ -369,6 +369,20 @@
 .board-finding__actions svg { width: 13px; height: 13px; }
 .board-finding__posted { display: inline-flex; align-items: center; gap: 4px; font-size: var(--font-label); color: rgb(var(--state-success-fg-rgb)); }
 .board-finding__posted svg { width: 13px; height: 13px; }
+/* A finding somebody already said on the pull request: still listed, never posted again. */
+.board-finding__said {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  padding: 0 7px;
+  background-color: rgb(var(--state-success-fg-rgb) / 0.12);
+  font-size: var(--font-caption);
+  color: rgb(var(--state-success-fg-rgb));
+}
+.board-finding__said svg { width: 12px; height: 12px; }
+.board-finding__said-mark { display: inline-grid; width: 15px; height: 15px; margin-top: 3px; place-items: center; color: rgb(var(--state-success-fg-rgb)); }
+.board-finding__said-mark svg { width: 14px; height: 14px; }
 .board-finding__text-block {
   margin-top: 5px;
   max-width: 96ch;
@@ -382,6 +396,7 @@
 .board-finding[data-severity='nit'] .board-finding__text-block { color: rgb(var(--text-secondary-rgb)); }
 .board-finding[data-posted] .board-finding__severity,
 .board-finding[data-posted] .board-finding__text-block { opacity: 0.7; }
+.board-finding[data-said] .board-finding__text-block { opacity: 0.8; }
 /* A discarded finding keeps a line, to be taken back. */
 .board-finding[data-gone] {
   display: flex;

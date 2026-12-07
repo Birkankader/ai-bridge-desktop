@@ -213,6 +213,7 @@
     "onPullRequest": "On the pull request",
     "severity": "Severity: {{severity}}",
     "posted": "Posted to Bitbucket",
+    "said": "Already said on the pull request",
     "commentsHeading": "Bitbucket comments ({{n}})",
     "draftsHeading": "Review drafts ({{n}})",
     "pageLabel": "Page {page} of {pages}"
@@ -337,11 +338,28 @@
     "draftText": "Draft comment",
     "posting": "Posting...",
     "postedCount": "Comments posted: {{posted}}",
+    "saidSkipped_one": "One of the chosen drafts was already said by someone on the pull request, so it was not posted.",
+    "saidSkipped_other": "{{count}} of the chosen drafts were already said by someone on the pull request, so they were not posted.",
     "severity": {
       "bug": "bug",
       "risk": "risk",
       "nit": "small thing"
     }
+  },
+  "talk": {
+    "label": "Comments on pull request #{{id}}",
+    "loading": "Loading the comments...",
+    "failed": "Comments could not be loaded: {{error}}",
+    "count_one": "1 comment from others",
+    "count_other": "{{count}} comments from others",
+    "open_one": "1 open",
+    "open_other": "{{count}} open",
+    "reply": "reply",
+    "resolved": "resolved",
+    "openTitle": "Open the pull request's activity",
+    "more_one": "Show 1 more",
+    "more_other": "Show {{count}} more",
+    "less": "Show fewer"
   },
   "findings": {
     "headLabel": "The review",
@@ -387,6 +405,11 @@
     "lineOld": "old line {{line}}",
     "lineTitle": "Show {{path}}, line {{line}} in Changes",
     "edited": "edited",
+    "said": "Posted · {{author}} said it",
+    "saidByYou": "Posted · you said it",
+    "saidSomebody": "someone",
+    "you": "You",
+    "saidTitle": "{{author}} already said this on the pull request, so it is not posted again: {{text}}",
     "showCode": "Show code",
     "hideCode": "Hide code",
     "edit": "Edit",

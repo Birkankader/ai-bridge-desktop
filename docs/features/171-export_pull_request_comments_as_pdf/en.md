@@ -29,7 +29,8 @@ keeps the dialog open with the system's reason.
   line, so you can export a reply without its thread. A comment on a line of the diff shows its file
   and line.
 - **Review drafts**: the drafts of the app's review as this window holds them, with your edits.
-  Posted drafts are offered too and say **Posted**; discarded drafts are gone.
+  Posted drafts are offered too and say **Posted**, a draft somebody already said on the pull
+  request says **Already said on the pull request**; discarded drafts are gone.
 
 Only the comments the page loaded are offered: the activity Bitbucket returned for the pull request
 when its page opened.
@@ -47,7 +48,7 @@ exported. For every comment:
 - when (a draft carries the time of the review),
 - the file and line, when it was written on one (a draft on the whole pull request says so),
 - for a draft, its severity (**bug**, **risk**, **small thing**, or the reviewer's own word), and
-  whether it was posted,
+  whether it was posted or already said by someone on the pull request,
 - the text, as written: Markdown stays Markdown, line breaks stay.
 
 Pages are A4 with a page number at the foot ("Page 2 of 3"). The PDF's own words follow the app's

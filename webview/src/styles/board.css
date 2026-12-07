@@ -302,6 +302,56 @@ textarea.board-field { display: block; resize: vertical; }
 }
 .board-pr:active:not(:disabled) { translate: 0 0; }
 
+/* What others said on a pull request of the user's own: a thread under its row. */
+.board-pr-talk {
+  margin: 6px 0 2px 18px;
+  border-inline-start: 2px solid rgb(var(--border-subtle-rgb));
+  padding-inline-start: 10px;
+}
+.board-pr-talk__head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 2px;
+  font-size: var(--font-caption);
+  color: rgb(var(--text-secondary-rgb));
+}
+.board-pr-talk__head svg { width: 12px; height: 12px; }
+.board-pr-talk__list { display: grid; gap: 1px; }
+.board-pr-talk__item {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  gap: 8px;
+  border-radius: 8px;
+  padding: 5px 6px;
+  text-align: start;
+}
+.board-pr-talk__item:hover { background-color: rgb(var(--surface-hover-rgb)); }
+.board-pr-talk__item:focus-visible { outline: 2px solid rgb(var(--border-focus-rgb)); outline-offset: 1px; }
+.board-pr-talk__item[data-resolved] { opacity: 0.6; }
+.board-pr-talk__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-size: var(--font-caption);
+  color: rgb(var(--text-tertiary-rgb));
+}
+.board-pr-talk__meta svg { width: 12px; height: 12px; color: rgb(var(--state-success-fg-rgb)); }
+.board-pr-talk__text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin-top: 1px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--font-label);
+  color: rgb(var(--text-primary-rgb));
+}
+.board-pr-talk__more { margin: 2px 0 0 6px; }
+
 /* ---------- The review lane: who reviews, and what they have found so far ---------- */
 
 .board-lane {

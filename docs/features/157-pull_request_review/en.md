@@ -16,6 +16,14 @@ you choose.
 Each row shows the repository and number, the title, the branches, the author, when it last
 changed, how many reviewers approved or asked for work, and the comment count.
 
+Under each of **your own** pull requests that has comments, the list shows **what others said on
+it**: every comment and reply that is not yours, newest first, with who wrote it, the file and line,
+when, and whether its thread is resolved (drawn faded). The first three show, and **Show n more**
+opens the rest of the latest page of activity. A click opens the pull request on its **Activity**
+tab. The comments are asked for once per pull request, again when its comment count or its last
+change moves and when you come back to the window after a while; a pull request with no comments
+asks for nothing.
+
 ## A pull request
 
 Click a row.
@@ -96,13 +104,33 @@ story. A long summary shows two lines until you press **Show all**.
      findings one at a time. A finding Bitbucket refuses keeps its error and stays a draft.
    - A posted finding moves to **Posted to Bitbucket** at the end, closed at first, and cannot be
      posted twice.
+   - A finding **somebody already said** on the pull request, in any words, stays in the list under
+     its file and counts as a finding (the problem is still there), but it is marked **Posted ·
+     Ayşe said it** (**you said it** when the comment is yours) instead of a checkbox, and it cannot
+     be chosen, edited or posted. Point at the mark to read the start of their comment. So two
+     people who review the same pull request with the app do not post the same comment. The app
+     asks the model which findings a comment already says: for a new review against every comment
+     it read, before the review is saved; for a saved review against the comments made since, when
+     you open the pull request, when the app's own look at Bitbucket finds the pull request has
+     comments, and right before **Post to Bitbucket**. A chosen finding found said at that last
+     moment is not posted, and a note says how many were held back. When the model cannot be
+     reached, what you chose is posted as before.
+   - **Discard** also teaches the next reviews: a finding you discard one by one is kept as
+     dismissed, and every later review of the pull request is told not to raise it again unless the
+     latest commit changed its code. **Discard all drafts** only clears the review and remembers
+     nothing.
+   - The reviewer is asked for **short** comments, one or two sentences each, and for a **risk**
+     only when it names a case that can happen and the code it read leaves open; a doubt it could
+     not settle is left out instead of becoming a risk (details in
+     [The agent reviews every pull request](../205-agent_reviews_every_pull_request/en.md)).
 
 Nothing is chosen for you, and nothing can be posted until you choose. A review never approves,
 never asks for work and never comments by itself.
 
 The review and its drafts are saved on this computer (`~/.ai-bridge/atlassian-reviews.json`), so
-they are still there after the app restarts. A draft you posted stays marked as posted, and a draft
-you discarded does not come back. What you typed into a draft and have not posted lives in the
+they are still there after the app restarts. A draft you posted stays marked as posted (with the
+number Bitbucket gave the comment), a draft somebody already said stays marked with their comment,
+and a draft you discarded does not come back. What you typed into a draft and have not posted lives in the
 window until you post it. The app also reviews the listed pull requests by itself and shows whether
 each looks ready to merge: see
 [Pull request readiness](../165-pull_request_readiness_and_automatic_review/en.md).
@@ -117,6 +145,8 @@ Documented REST API only (`/rest/api/1.0`):
 
 - the lists: `GET /dashboard/pull-requests?role=REVIEWER|AUTHOR&state=OPEN`
 - one pull request, its diff and activity: `GET .../pull-requests/{id}`, `/diff`, `/activities`
+  (the first page of activities also gives the comments under your own pull requests in the list,
+  and what a review's drafts are compared with)
 - whether it can be merged: `GET .../pull-requests/{id}/merge`
 - a comment: `POST .../pull-requests/{id}/comments` (with an `anchor` for a line)
 - a verdict: `PUT .../pull-requests/{id}/participants/{userSlug}` with `APPROVED`, `NEEDS_WORK` or
@@ -130,9 +160,12 @@ program (`ai-bridge-agent-tools run`, the same built-in agent the `aib` command 
 ## Messages
 
 `GET_BITBUCKET_PULL_REQUESTS`, `GET_BITBUCKET_PULL_REQUEST`,
-`CREATE_BITBUCKET_PULL_REQUEST_COMMENT`, `SET_BITBUCKET_PULL_REQUEST_STATUS`,
-`REVIEW_BITBUCKET_PULL_REQUEST`; core in `atlassian/bitbucket.rs` and `handlers/atlassian_work.rs`,
-page in `webview/src/pages/BoardPage/`.
+`GET_BITBUCKET_PULL_REQUEST_ACTIVITIES`, `CREATE_BITBUCKET_PULL_REQUEST_COMMENT`,
+`SET_BITBUCKET_PULL_REQUEST_STATUS`, `REVIEW_BITBUCKET_PULL_REQUEST`,
+`CHECK_BITBUCKET_REVIEW_DRAFTS`, `DELETE_BITBUCKET_REVIEW_DRAFTS` (`remember`); core in
+`atlassian/bitbucket.rs`, `handlers/atlassian_work.rs` and `handlers/atlassian_review_said.rs` (the
+comparison with what people said), page in `webview/src/pages/BoardPage/` (`PullRequestTalk.tsx`
+for the comments under a row).
 
 ## Not yet
 

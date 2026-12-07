@@ -23,12 +23,13 @@ export function buildEntries(builds: BitbucketBuildStatus[] | null | undefined):
 
 /**
  * What the fix dialog ticks at first: every failed build, every comment and reply of a thread that
- * is still open, and every draft not yet posted (a posted draft is a Bitbucket comment now, listed
- * there). Opened from the builds gate, only the builds.
+ * is still open, and every draft not yet posted and not already said (a posted draft, and the
+ * comment that already says one, is a Bitbucket comment, listed there). Opened from the builds
+ * gate, only the builds.
  */
 export function fixDefaults(entries: ExportEntry[], focus?: 'builds'): Set<string> {
   return new Set(entries
-    .filter(entry => (focus === 'builds' ? entry.kind === 'build' : !entry.resolved && !entry.posted))
+    .filter(entry => (focus === 'builds' ? entry.kind === 'build' : !entry.resolved && !entry.posted && !entry.said))
     .map(entry => entry.id));
 }
 

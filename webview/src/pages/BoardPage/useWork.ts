@@ -3,6 +3,7 @@ import { useBridge } from '@/hooks/useBridge';
 import {
   MessageType,
   type BitbucketAnchor,
+  type BitbucketCheckDraftsAnswer,
   type BitbucketPage,
   type BitbucketPullRequest,
   type BitbucketPullRequestAnswer,
@@ -150,10 +151,22 @@ export function useWorkActions() {
       await send(MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT, payload);
       await client.invalidateQueries({ queryKey: pullRequestKey(ref) });
     },
-    /** Drafts the user discarded leave the saved review too, so they do not come back. */
-    discardDrafts(ref: PullRequestRef, draftIds: number[]) {
+    /**
+     * Drafts the user discarded leave the saved review too, so they do not come back. `remember`:
+     * discarded one by one as not worth raising, so the next reviews of the pull request leave
+     * them out; clearing every draft remembers nothing.
+     */
+    discardDrafts(ref: PullRequestRef, draftIds: number[], remember = false) {
       if (draftIds.length === 0) return Promise.resolve();
-      return send(MessageType.DELETE_BITBUCKET_REVIEW_DRAFTS, { ...ref, draftIds }).then(() => undefined, () => undefined);
+      const payload = remember ? { ...ref, draftIds, remember } : { ...ref, draftIds };
+      return send(MessageType.DELETE_BITBUCKET_REVIEW_DRAFTS, payload).then(() => undefined, () => undefined);
+    },
+    /**
+     * Before posting: the core compares the open drafts with what people said on the pull request
+     * since, and marks the ones already said. A thinking model may answer slowly.
+     */
+    checkDrafts(ref: PullRequestRef) {
+      return send<BitbucketCheckDraftsAnswer>(MessageType.CHECK_BITBUCKET_REVIEW_DRAFTS, { ...ref }, { timeout: 5 * 60_000 });
     },
     async setStatus(ref: PullRequestRef, status: 'APPROVED' | 'NEEDS_WORK' | 'UNAPPROVED') {
       await send(MessageType.SET_BITBUCKET_PULL_REQUEST_STATUS, { ...ref, status });

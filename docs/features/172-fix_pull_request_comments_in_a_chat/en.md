@@ -29,7 +29,8 @@ whose list of comments it shares.
 4. **Put the folder on the pull request's branch** is ticked at first (see below).
 5. Tick the comments to fix. At first every comment and reply of a thread that is still open is
    ticked, and every draft not yet posted; a thread Bitbucket says is resolved shows **Resolved**
-   and is not ticked, and a posted draft is not ticked (it is a Bitbucket comment now).
+   and is not ticked, and a posted draft is not ticked (it is a Bitbucket comment now), nor is a
+   draft somebody already said on the pull request (their comment is the one to fix).
    **Select all** and **Select none** work as in the export.
 6. Write a note for the chat if you like (which comments to leave alone, tests to run).
 7. Click **Start chat**. A new chat opens in that folder and sends its first message at once.

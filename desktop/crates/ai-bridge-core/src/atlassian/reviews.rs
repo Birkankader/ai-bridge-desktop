@@ -9,13 +9,20 @@
 //!     "score": 86, "verdict": "ready", "counts": { "bug": 0, "risk": 1, "nit": 2 },
 //!     "summary": "…", "drafts": [ { "id": 1, "text": "…", "severity": "risk", "anchor": { … } } ],
 //!     "merge": { "canMerge": true, "conflicted": false, "vetoes": [] },
-//!     "reviewedAt": "2026-11-13T09:00:00Z", "durationMs": 41250 } } }
+//!     "reviewedAt": "2026-11-13T09:00:00Z", "durationMs": 41250,
+//!     "saidChecked": 1042, "dismissed": [ { "text": "…", "severity": "risk", "path": "…", "line": 12 } ] } } }
 //! ```
 //!
 //! A review is the app's own reading of a pull request at one commit. Nothing in it is on
 //! Bitbucket: its comments are drafts until the user posts one, and a posted draft is marked, not
-//! removed. `merge` is Bitbucket's own answer to "can this be merged", as it came. `durationMs` is
-//! how long the review took, from its start to the save.
+//! removed (`posted`, and `commentId`, the number Bitbucket gave the comment). A draft somebody
+//! already said on the pull request, in any words, is marked too (`said`: `commentId`, `author` as
+//! Bitbucket gave it, and the start of their `text`), so it is still a finding but is never posted
+//! again; `saidChecked` is the newest comment the drafts were compared with. `merge` is
+//! Bitbucket's own answer to "can this be merged", as it came. `durationMs` is how long the review
+//! took, from its start to the save. `dismissed` holds the findings the user discarded one by one,
+//! of this review and the earlier ones of the pull request (the newest [`MAX_DISMISSED`]), so the
+//! next review is told not to raise them again.
 //!
 //! A missing file means nothing was reviewed. A file that cannot be read means the same, and it is
 //! never rewritten until a review is saved, which first keeps the old bytes as
@@ -50,6 +57,8 @@ const BUG_CEILING: u64 = 60;
 const READY_FROM: u64 = 80;
 /// Below this score the verdict is `blocked`.
 const BLOCKED_BELOW: u64 = 50;
+/// The findings the user dismissed that a pull request's reviews remember, the newest kept.
+pub const MAX_DISMISSED: usize = 40;
 
 /// What a running review is waiting for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,7 +76,8 @@ pub enum Stage {
     /// The auditor checking the reviewers' reports against the code and merging them into one
     /// review (a review by the agent).
     Verify,
-    /// The comments being checked against the diff.
+    /// The comments being checked against the diff, and against what people already said on the
+    /// pull request.
     Drafts,
     /// Bitbucket's answer on whether the pull request can be merged.
     Merge,
@@ -171,6 +181,9 @@ pub struct Reviews {
     /// The failure of each pull request the user was last told about in a notification, so a
     /// review that fails the same way again is not told again.
     told: Mutex<HashMap<String, String>>,
+    /// One lock per pull request for comparing its drafts with what people said: two comparisons
+    /// of one pull request never run at the same time, those of two run side by side.
+    comparing: Mutex<HashMap<String, std::sync::Arc<tokio::sync::Mutex<()>>>>,
 }
 
 /// The file as read, and whether it was there but unreadable.
@@ -204,7 +217,13 @@ impl Reviews {
             turn: Notify::new(),
             look: Notify::new(),
             told: Mutex::new(HashMap::new()),
+            comparing: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// The lock of one pull request's comparison with what people said on it.
+    pub fn comparing(&self, key: &str) -> std::sync::Arc<tokio::sync::Mutex<()>> {
+        std::sync::Arc::clone(lock(&self.comparing).entry(key.to_owned()).or_default())
     }
 
     /// The next time a waiting review could have a place. Ask for it before [`Reviews::claim`]
@@ -655,6 +674,18 @@ impl Reviews {
         let saved = {
             let _gate = lock(&self.gate);
             let mut read = self.read();
+            // What the user dismissed of the earlier reviews stays dismissed.
+            let earlier = read
+                .reviews
+                .get(key)
+                .and_then(|old| old["dismissed"].as_array())
+                .cloned()
+                .unwrap_or_default();
+            if !earlier.is_empty() {
+                let mut all = earlier;
+                all.extend(review["dismissed"].as_array().cloned().unwrap_or_default());
+                review["dismissed"] = json!(newest_dismissed(all));
+            }
             read.reviews.insert(key.to_owned(), review.clone());
             self.write(read)
         };
@@ -691,26 +722,131 @@ impl Reviews {
         self.write(read)
     }
 
-    /// The user posted one draft as a comment: it is marked, so it is not offered again.
-    pub fn mark_posted(&self, key: &str, draft: u64) -> Result<(), String> {
+    /// The user posted one draft as a comment: it is marked, with the number Bitbucket gave the
+    /// comment when it said one, so it is not offered again and the comment is not taken for
+    /// somebody else's.
+    pub fn mark_posted(&self, key: &str, draft: u64, comment: Option<u64>) -> Result<(), String> {
         self.change_drafts(key, |drafts| {
             let mut changed = false;
             for each in drafts.iter_mut().filter(|each| each["id"] == draft) {
                 each["posted"] = json!(true);
+                if let Some(comment) = comment {
+                    each["commentId"] = json!(comment);
+                }
                 changed = true;
             }
             changed
         })
     }
 
-    /// The user discarded drafts: they leave the saved review; its score and summary stay.
-    pub fn discard(&self, key: &str, which: &[u64]) -> Result<(), String> {
-        self.change_drafts(key, |drafts| {
-            let before = drafts.len();
-            drafts.retain(|each| !each["id"].as_u64().is_some_and(|id| which.contains(&id)));
-            drafts.len() != before
-        })
+    /// The user discarded drafts: they leave the saved review; its score and summary stay. With
+    /// `remember` (discarded one by one, as not worth raising) they are kept in `dismissed`, and
+    /// the next reviews of the pull request are told so.
+    pub fn discard(&self, key: &str, which: &[u64], remember: bool) -> Result<(), String> {
+        let _gate = lock(&self.gate);
+        let mut read = self.read();
+        let Some(review) = read.reviews.get_mut(key) else {
+            return Ok(());
+        };
+        let Some(drafts) = review["drafts"].as_array_mut() else {
+            return Ok(());
+        };
+        let (gone, kept): (Vec<Value>, Vec<Value>) = std::mem::take(drafts)
+            .into_iter()
+            .partition(|each| each["id"].as_u64().is_some_and(|id| which.contains(&id)));
+        *drafts = kept;
+        if gone.is_empty() {
+            return Ok(());
+        }
+        if remember {
+            let mut all = review["dismissed"].as_array().cloned().unwrap_or_default();
+            all.extend(gone.iter().map(dismissed_finding));
+            review["dismissed"] = json!(newest_dismissed(all));
+        }
+        self.write(read)
     }
+
+    /// The findings the user dismissed in this pull request's reviews, oldest first.
+    pub fn dismissed(&self, key: &str) -> Vec<Value> {
+        self.stored(key)
+            .and_then(|review| review["dismissed"].as_array().cloned())
+            .unwrap_or_default()
+    }
+
+    /// Drafts of the review saved at `reviewed_at` that somebody already said: each `(draft id,
+    /// said)` is marked unless it was posted or marked before, and `checked` (the newest comment
+    /// compared) is kept when it is newer than the last. A review saved since is left alone. The
+    /// answer is whether a draft was marked.
+    pub fn mark_said(
+        &self,
+        key: &str,
+        reviewed_at: &str,
+        marks: &[(u64, Value)],
+        checked: u64,
+    ) -> Result<bool, String> {
+        let _gate = lock(&self.gate);
+        let mut read = self.read();
+        let Some(review) = read.reviews.get_mut(key) else {
+            return Ok(false);
+        };
+        if review["reviewedAt"].as_str() != Some(reviewed_at) {
+            return Ok(false);
+        }
+        let mut marked = false;
+        if let Some(drafts) = review["drafts"].as_array_mut() {
+            for (draft, said) in marks {
+                for each in drafts.iter_mut().filter(|each| {
+                    each["id"] == *draft && each["posted"] != true && each["said"].is_null()
+                }) {
+                    each["said"] = said.clone();
+                    marked = true;
+                }
+            }
+        }
+        let newer = review["saidChecked"]
+            .as_u64()
+            .is_none_or(|last| last < checked);
+        if newer {
+            review["saidChecked"] = json!(checked);
+        }
+        if marked || newer {
+            self.write(read)?;
+        }
+        Ok(marked)
+    }
+}
+
+/// A discarded draft as `dismissed` keeps it: its text, kind and place.
+fn dismissed_finding(draft: &Value) -> Value {
+    let mut finding = json!({"text": draft["text"]});
+    if draft["severity"].is_string() {
+        finding["severity"] = draft["severity"].clone();
+    }
+    let place = if draft["anchor"].is_object() {
+        &draft["anchor"]
+    } else {
+        &draft["place"]
+    };
+    if place["path"].is_string() {
+        finding["path"] = place["path"].clone();
+        if place["line"].is_u64() {
+            finding["line"] = place["line"].clone();
+        }
+    }
+    finding
+}
+
+/// The newest [`MAX_DISMISSED`] of these, a text said twice kept once (its newest).
+fn newest_dismissed(all: Vec<Value>) -> Vec<Value> {
+    let mut seen = std::collections::HashSet::new();
+    let mut kept: Vec<Value> = all
+        .into_iter()
+        .rev()
+        .filter(|each| seen.insert(each["text"].as_str().unwrap_or("").trim().to_owned()))
+        .take(MAX_DISMISSED)
+        .collect();
+    kept.reverse();
+    kept
 }
 
 /// A review at its start: the first thing it waits for is the pull request.
@@ -959,16 +1095,81 @@ mod tests {
         let reviews = Reviews::at(&dir.path().join(FILE_NAME));
         let key = key(&repo(), 7);
         reviews.finish(&key, review("abc", "t")).unwrap();
-        reviews.mark_posted(&key, 2).unwrap();
-        reviews.discard(&key, &[1]).unwrap();
+        reviews.mark_posted(&key, 2, Some(501)).unwrap();
+        reviews.discard(&key, &[1], false).unwrap();
         let drafts = reviews.stored(&key).unwrap()["drafts"].clone();
         assert_eq!(drafts.as_array().unwrap().len(), 1);
         assert_eq!(drafts[0]["id"], 2);
         assert_eq!(drafts[0]["posted"], true);
+        assert_eq!(drafts[0]["commentId"], 501);
         // The score is the review's, not the drafts': it stays.
         assert_eq!(reviews.stored(&key).unwrap()["score"], 91);
+        // Cleared, not dismissed: nothing is remembered.
+        assert!(reviews.dismissed(&key).is_empty());
         // A review that is not there is nothing to change.
-        reviews.mark_posted("PRJ/app/9", 1).unwrap();
+        reviews.mark_posted("PRJ/app/9", 1, None).unwrap();
+        reviews.discard("PRJ/app/9", &[1], true).unwrap();
+    }
+
+    #[test]
+    fn a_finding_dismissed_one_by_one_is_remembered_by_the_next_reviews() {
+        let dir = tempfile::tempdir().unwrap();
+        let reviews = Reviews::at(&dir.path().join(FILE_NAME));
+        let key = key(&repo(), 7);
+        let mut first = review("abc", "t1");
+        first["drafts"][1]["anchor"] = json!({"path": "src/a.rs", "line": 12, "lineType": "ADDED"});
+        reviews.finish(&key, first).unwrap();
+        reviews.discard(&key, &[2], true).unwrap();
+        assert_eq!(
+            reviews.dismissed(&key),
+            [json!({"text": "check", "severity": "risk", "path": "src/a.rs", "line": 12})]
+        );
+        // A review of a newer commit keeps what was dismissed, and adds what is dismissed of it.
+        reviews.finish(&key, review("def", "t2")).unwrap();
+        assert_eq!(reviews.dismissed(&key).len(), 1);
+        reviews.discard(&key, &[1, 2], true).unwrap();
+        let texts: Vec<Value> = reviews
+            .dismissed(&key)
+            .iter()
+            .map(|each| each["text"].clone())
+            .collect();
+        // "check" dismissed twice is kept once.
+        assert_eq!(texts, [json!("rename"), json!("check")]);
+        // Only the newest are kept.
+        let many: Vec<Value> = (0..MAX_DISMISSED + 5)
+            .map(|n| json!({"text": format!("t{n}")}))
+            .collect();
+        let kept = newest_dismissed(many);
+        assert_eq!(kept.len(), MAX_DISMISSED);
+        assert_eq!(kept[0]["text"], "t5");
+    }
+
+    #[test]
+    fn a_draft_somebody_already_said_is_marked_once_and_only_on_its_own_review() {
+        let dir = tempfile::tempdir().unwrap();
+        let reviews = Reviews::at(&dir.path().join(FILE_NAME));
+        let key = key(&repo(), 7);
+        reviews.finish(&key, review("abc", "t1")).unwrap();
+        reviews.mark_posted(&key, 1, Some(500)).unwrap();
+        let said =
+            json!({"commentId": 600, "author": {"displayName": "Ayşe"}, "text": "Kontrol et"});
+        // A posted draft is not marked; the other is.
+        assert!(reviews
+            .mark_said(&key, "t1", &[(1, said.clone()), (2, said.clone())], 600)
+            .unwrap());
+        let stored = reviews.stored(&key).unwrap();
+        assert!(stored["drafts"][0]["said"].is_null());
+        assert_eq!(stored["drafts"][1]["said"], said);
+        assert_eq!(stored["saidChecked"], 600);
+        // Marked once: a second comment does not replace the first; an older check is not kept.
+        let other = json!({"commentId": 700, "author": {"name": "can"}, "text": "x"});
+        assert!(!reviews.mark_said(&key, "t1", &[(2, other)], 550).unwrap());
+        let stored = reviews.stored(&key).unwrap();
+        assert_eq!(stored["drafts"][1]["said"]["commentId"], 600);
+        assert_eq!(stored["saidChecked"], 600);
+        // A review saved since is left alone.
+        assert!(!reviews.mark_said(&key, "t0", &[(2, said)], 900).unwrap());
+        assert_eq!(reviews.stored(&key).unwrap()["saidChecked"], 600);
     }
 
     #[test]

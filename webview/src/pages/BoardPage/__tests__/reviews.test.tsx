@@ -20,7 +20,7 @@ vi.mock('@/hooks/useProjectsList', () => ({
   useProjectsList: () => ({ projects: [], projectMeta: [], isLoading: false }),
   displayNameOf: (project: { name: string }) => project.name,
 }));
-const toasts = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+const toasts = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }));
 vi.mock('react-hot-toast', () => ({ default: toasts }));
 const openUrl = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('@/adapters', async importOriginal => ({ ...(await importOriginal<object>()), getAdapter: () => ({ openUrl }) }));
@@ -76,13 +76,15 @@ interface State {
   buildsError?: string | null;
   /** The pull requests waiting for the user's review; the one above when left out. */
   pullRequests?: BitbucketPullRequest[];
+  /** The pull requests the user opened; none when left out. */
+  mine?: BitbucketPullRequest[];
 }
 
 function answers(state: State, extra: (type: string, payload?: Record<string, unknown>) => unknown = () => undefined) {
   send.mockImplementation(async (type: string, payload?: Record<string, unknown>) => {
     switch (type) {
       case MessageType.GET_BITBUCKET_PULL_REQUESTS:
-        return { pullRequests: { values: payload?.role === 'REVIEWER' ? state.pullRequests ?? [pullRequest] : [] } };
+        return { pullRequests: { values: payload?.role === 'REVIEWER' ? state.pullRequests ?? [pullRequest] : state.mine ?? [] } };
       case MessageType.GET_BITBUCKET_REVIEWS:
         return { reviews: state.reviews ?? {}, autoReview: state.autoReview ?? true, ...(state.atOnce === undefined ? {} : { atOnce: state.atOnce }) };
       case MessageType.QUEUE_BITBUCKET_REVIEWS: return { status: 'ok', autoReview: true, queued: ['PRJ/app/7'] };
@@ -112,6 +114,7 @@ function renderTab() {
 beforeEach(() => {
   send.mockReset();
   listeners.clear();
+  toasts.mockReset();
   toasts.error.mockReset();
   openUrl.mockClear();
   resetReviews();
@@ -258,7 +261,8 @@ describe('a pull request with a saved review', () => {
     expect(screen.getByRole('tab', { name: 'Review drafts (1)' })).toBeTruthy();
     expect(send.mock.calls.some(call => call[0] === MessageType.DELETE_BITBUCKET_REVIEW_DRAFTS)).toBe(false);
     fireEvent.click(screen.getByRole('tab', { name: /^Changes/ }));
-    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.DELETE_BITBUCKET_REVIEW_DRAFTS, { projectKey: 'PRJ', slug: 'app', id: 7, draftIds: [3] }));
+    // Discarded one by one: the core remembers it, so the next review does not raise it again.
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.DELETE_BITBUCKET_REVIEW_DRAFTS, { projectKey: 'PRJ', slug: 'app', id: 7, draftIds: [3], remember: true }));
     fireEvent.click(screen.getByRole('tab', { name: 'Review drafts (1)' }));
     expect(await screen.findByText('rename this')).toBeTruthy();
     expect(screen.queryByText('Draft discarded.')).toBeNull();
@@ -577,4 +581,117 @@ describe('a review that failed', () => {
     expect(within(again).getByText('Start it again with the button above.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Review with the agent' })).toBeEnabled();
   }, 10_000);
+});
+
+describe('what somebody already said', () => {
+  const said = { commentId: 90, author: { name: 'ayse', displayName: 'Ayşe Y' }, text: 'Burada null gelebilir.' };
+  const withSaid: BitbucketReviewView = {
+    ...done,
+    review: {
+      ...done.review!,
+      drafts: [
+        { id: 1, text: 'rename this', severity: 'nit' },
+        { id: 4, text: 'check for null', severity: 'risk', said },
+      ],
+    },
+  };
+
+  it('lists a draft somebody already said as a finding, marked posted, that cannot be chosen', async () => {
+    answers({ reviews: { 'PRJ/app/7': withSaid } });
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    // Still a finding: counted on the tab and listed under its file.
+    fireEvent.click(await screen.findByRole('tab', { name: 'Review drafts (2)' }));
+    const row = (await screen.findByText('check for null')).closest<HTMLElement>('[data-finding]')!;
+    expect(row.hasAttribute('data-said')).toBe(true);
+    expect(within(row).getByText('Posted · Ayşe Y said it')).toBeTruthy();
+    expect(within(row).getByText('Posted · Ayşe Y said it').closest('[title]')?.getAttribute('title')).toContain('Burada null gelebilir.');
+    expect(within(row).queryByRole('checkbox')).toBeNull();
+    expect(within(row).queryByRole('button', { name: 'Edit' })).toBeNull();
+    // Choosing every draft chooses the one nobody said.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Choose all drafts' }));
+    expect(screen.getByText('1 of 1 chosen')).toBeTruthy();
+  });
+
+  it('compares the drafts with what was said since before posting, and posts none somebody said meanwhile', async () => {
+    const later: BitbucketReviewView = {
+      ...done,
+      review: { ...done.review!, drafts: [{ id: 1, text: 'rename this', severity: 'nit', said: { ...said, commentId: 95 } }, done.review!.drafts[2]] },
+    };
+    answers({ reviews: { 'PRJ/app/7': { ...done, review: { ...done.review!, drafts: [done.review!.drafts[0], done.review!.drafts[2]] } } } }, type => {
+      if (type === MessageType.CHECK_BITBUCKET_REVIEW_DRAFTS) return { status: 'ok', marked: true, review: later };
+      if (type === MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT) return { status: 'ok', comment: { id: 2 } };
+      return undefined;
+    });
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Review drafts (2)' }));
+    const rowOf = (text: string) => screen.getByText(text).closest<HTMLElement>('[data-finding]')!;
+    fireEvent.click(within(await waitFor(() => rowOf('rename this'))).getByRole('checkbox', { name: 'Choose this draft' }));
+    fireEvent.click(within(rowOf('not worth saying')).getByRole('checkbox', { name: 'Choose this draft' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Post to Bitbucket (2)' }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.CHECK_BITBUCKET_REVIEW_DRAFTS, { projectKey: 'PRJ', slug: 'app', id: 7 }, expect.anything()));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT, {
+      projectKey: 'PRJ', slug: 'app', id: 7, text: 'not worth saying', anchor: undefined, draftId: 3,
+    }));
+    expect(send.mock.calls.filter(call => call[0] === MessageType.CREATE_BITBUCKET_PULL_REQUEST_COMMENT)).toHaveLength(1);
+    expect(toasts).toHaveBeenCalledWith('One of the chosen drafts was already said by someone on the pull request, so it was not posted.');
+    expect(within(rowOf('rename this')).getByText('Posted · Ayşe Y said it')).toBeTruthy();
+  });
+
+  it('marks a draft said when the core finds it said later, keeping what the user typed into the others', async () => {
+    answers({ reviews: { 'PRJ/app/7': done } });
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Review drafts (2)' }));
+    const rowOf = (text: string) => screen.getByText(text).closest<HTMLElement>('[data-finding]')!;
+    fireEvent.click(within(await waitFor(() => rowOf('rename this'))).getByRole('checkbox', { name: 'Choose this draft' }));
+    push({ ...done, review: { ...done.review!, drafts: [{ ...done.review!.drafts[0], said }, ...done.review!.drafts.slice(1)] } });
+    await waitFor(() => expect(rowOf('rename this').hasAttribute('data-said')).toBe(true));
+    expect(screen.getByText('0 of 1 chosen')).toBeTruthy();
+  });
+});
+
+describe('the comments on the user\'s own pull requests', () => {
+  const own: BitbucketPullRequest = { ...numbered(12), title: 'PRJ-12: My change', author: { user: { name: 'me', displayName: 'Me Myself' } }, properties: { commentCount: 5 } };
+  const quiet: BitbucketPullRequest = { ...numbered(13), title: 'PRJ-13: Nobody said a word', author: { user: { name: 'me' } } };
+
+  it('lists what others said under the row, newest first, and opens the pull request on its activity', async () => {
+    answers({ pullRequests: [], mine: [own, quiet] }, (type, payload) => {
+      if (type === MessageType.GET_BITBUCKET_PULL_REQUEST_ACTIVITIES) {
+        expect(payload).toEqual({ projectKey: 'PRJ', slug: 'app', id: 12 });
+        return { activities: { values: [
+          { id: 1, action: 'COMMENTED', commentAction: 'ADDED', commentAnchor: { path: 'src/a.rs', line: 4 },
+            comment: { id: 10, text: 'Bu satır boş listede patlar.', createdDate: 1000, author: { name: 'ayse', displayName: 'Ayşe Y' },
+              comments: [{ id: 11, text: 'Düzelttim.', createdDate: 2000, author: { name: 'me' } },
+                         { id: 12, text: 'Teşekkürler!', createdDate: 3000, author: { name: 'ayse', displayName: 'Ayşe Y' } }] } },
+          { id: 2, action: 'APPROVED' },
+          { id: 3, action: 'COMMENTED', commentAction: 'ADDED',
+            comment: { id: 13, text: 'Testi de ekler misin?', createdDate: 500, state: 'RESOLVED', author: { name: 'can', displayName: 'Can K' } } },
+          { id: 4, action: 'COMMENTED', commentAction: 'ADDED', comment: { id: 14, text: 'A note to myself', createdDate: 4000, author: { name: 'ME' } } },
+        ] } };
+      }
+      if (type === MessageType.GET_BITBUCKET_PULL_REQUEST) return undefined;
+      return undefined;
+    });
+    renderTab();
+    const talk = await screen.findByRole('region', { name: 'Comments on pull request #12' });
+    expect(within(talk).getByText('3 comments from others')).toBeTruthy();
+    const items = within(talk).getAllByRole('button').filter(button => button.hasAttribute('data-comment'));
+    expect(items.map(item => item.getAttribute('data-comment'))).toEqual(['12', '10', '13']);
+    expect(within(items[0]).getByText('reply')).toBeTruthy();
+    expect(within(items[1]).getByText('src/a.rs:4')).toBeTruthy();
+    expect(items[2].hasAttribute('data-resolved')).toBe(true);
+    expect(within(talk).queryByText('Düzelttim.')).toBeNull();
+    expect(within(talk).queryByText('A note to myself')).toBeNull();
+    // A pull request with no comments asks for nothing.
+    expect(send.mock.calls.filter(call => call[0] === MessageType.GET_BITBUCKET_PULL_REQUEST_ACTIVITIES)).toHaveLength(1);
+    expect(screen.queryByRole('region', { name: 'Comments on pull request #13' })).toBeNull();
+
+    send.mockImplementationOnce(async () => ({
+      pullRequest: own, diff, activities: { values: [] }, merge: null, mergeError: null, builds: null, buildsError: null,
+    }));
+    fireEvent.click(items[1]);
+    expect(await screen.findByRole('tab', { name: /^Activity/, selected: true })).toBeTruthy();
+  });
 });

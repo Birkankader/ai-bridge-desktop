@@ -448,6 +448,10 @@ export interface BitbucketComment {
   text: string;
   author?: BitbucketUser;
   createdDate?: number;
+  /** `OPEN` or `RESOLVED`. */
+  state?: string;
+  /** `NORMAL`, or `BLOCKER` for a task. */
+  severity?: string;
   comments?: BitbucketComment[];
   [field: string]: unknown;
 }
@@ -455,6 +459,8 @@ export interface BitbucketComment {
 export interface BitbucketActivity {
   id: number;
   action: string;
+  /** For `COMMENTED`: `ADDED`, `REPLIED`, `EDITED` or `DELETED`. */
+  commentAction?: string;
   createdDate?: number;
   user?: BitbucketUser;
   comment?: BitbucketComment;
@@ -535,6 +541,30 @@ export interface BitbucketReviewDraft {
   place?: BitbucketDraftPlace;
   /** The user posted it as a comment. */
   posted?: boolean;
+  /** The number Bitbucket gave the comment it was posted as; absent from an older record. */
+  commentId?: number;
+  /**
+   * Somebody already said it on the pull request, in any words: the comment that says it. It is
+   * still a finding, but it is never posted again.
+   */
+  said?: BitbucketDraftSaid;
+}
+
+/** The comment on a pull request that already says what a draft says. */
+export interface BitbucketDraftSaid {
+  commentId: number;
+  /** Who wrote it, as Bitbucket gave it. */
+  author?: BitbucketUser | null;
+  /** The start of what they wrote. */
+  text?: string;
+}
+
+/** A finding the user dismissed in a review of the pull request, which its next reviews leave out. */
+export interface BitbucketDismissedFinding {
+  text: string;
+  severity?: string;
+  path?: string;
+  line?: number;
 }
 
 /** A file, and a line of it, a reviewer named that the pull request's diff does not have. */
@@ -583,6 +613,10 @@ export interface BitbucketReviewRecord {
   reviewedAt?: string;
   /** How long the review took, from its start to its saving, in milliseconds. */
   durationMs?: number;
+  /** The newest comment on the pull request the drafts were compared with (see `said`). */
+  saidChecked?: number;
+  /** The findings the user dismissed one by one in this pull request's reviews. */
+  dismissed?: BitbucketDismissedFinding[];
   projectKey?: string;
   slug?: string;
   id?: number;
@@ -667,6 +701,18 @@ export interface BitbucketReviewView {
   position?: number;
   /** Why the last try failed. */
   error?: string;
+}
+
+/** GET_BITBUCKET_PULL_REQUEST_ACTIVITIES's answer: Bitbucket's first page of activities, as it came. */
+export interface BitbucketActivitiesAnswer {
+  activities: BitbucketPage<BitbucketActivity>;
+}
+
+/** CHECK_BITBUCKET_REVIEW_DRAFTS's answer: whether a draft was found already said, and the review now. */
+export interface BitbucketCheckDraftsAnswer {
+  status: 'ok';
+  marked: boolean;
+  review: BitbucketReviewView;
 }
 
 export interface BitbucketReviewsAnswer {

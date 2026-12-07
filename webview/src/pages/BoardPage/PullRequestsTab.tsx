@@ -22,6 +22,7 @@ import {
   type PullRequestSort,
 } from './boardFilter';
 import { ReadinessTag, scoreOf, scoreTone } from './MergeReadiness';
+import { PullRequestTalk } from './PullRequestTalk';
 import { PullRequestView } from './PullRequestView';
 import { readinessOf, reviewIsCurrent, reviewKey, type Readiness } from './readiness';
 import { Avatar, BranchPair, ScoreRing, ago } from './ReviewMarks';
@@ -35,8 +36,8 @@ export { refOf };
 
 type Reviews = Record<string, BitbucketReviewView> | undefined;
 const SHOWN_REVIEWERS = 4;
-/** What the tab asks again when the user comes back to the window: both lists and the reviews. */
-const ASKED_ON_RETURN = [[MessageType.GET_BITBUCKET_PULL_REQUESTS], REVIEWS_QUERY_KEY];
+/** What the tab asks again when the user comes back to the window: both lists, the reviews and what was said on the user's own. */
+const ASKED_ON_RETURN = [[MessageType.GET_BITBUCKET_PULL_REQUESTS], REVIEWS_QUERY_KEY, [MessageType.GET_BITBUCKET_PULL_REQUEST_ACTIVITIES]];
 
 function nameOf(user: { displayName?: string; name: string } | undefined): string {
   return user?.displayName ?? user?.name ?? '';
@@ -47,8 +48,10 @@ function readinessOfRow(pullRequest: BitbucketPullRequest, view: BitbucketReview
   return readinessOf({ pullRequest, merge: view?.review?.merge ?? null, review: view });
 }
 
-function Row({ pullRequest, view, onOpen, language, usual }: {
+function Row({ pullRequest, view, onOpen, onOpenTalk, language, usual }: {
   pullRequest: BitbucketPullRequest; view: BitbucketReviewView | null; onOpen: (ref: PullRequestRef) => void; language: string; usual: UsualDurations;
+  /** A pull request of the user's own: what others said on it is listed under the row, and opens its activity. */
+  onOpenTalk?: (ref: PullRequestRef) => void;
 }) {
   const { t } = useTranslation('board');
   const ref = refOf(pullRequest);
@@ -107,12 +110,15 @@ function Row({ pullRequest, view, onOpen, language, usual }: {
           </span>
         )}
       </button>
+      {onOpenTalk && <PullRequestTalk pullRequest={pullRequest} language={language} onOpen={onOpenTalk} />}
     </li>
   );
 }
 
-function List({ title, query, values, filtering, reviews, onOpen, usual, rows }: {
+function List({ title, query, values, filtering, reviews, onOpen, onOpenTalk, usual, rows }: {
   title: string; query: ReturnType<typeof usePullRequests>;
+  /** The user's own pull requests: each lists what others said on it. */
+  onOpenTalk?: (ref: PullRequestRef) => void;
   /** The list's pull requests as the search and the order leave them. */
   values: BitbucketPullRequest[];
   /** The search has text: the count says how many of the list it kept. */
@@ -146,6 +152,7 @@ function List({ title, query, values, filtering, reviews, onOpen, usual, rows }:
               pullRequest={pullRequest}
               view={ref ? reviews?.[reviewKey(ref)] ?? null : null}
               onOpen={onOpen}
+              onOpenTalk={onOpenTalk}
               language={i18n.language}
               usual={usual}
             />
@@ -276,6 +283,9 @@ export function PullRequestsTab({ connected, url }: { connected: boolean; url: s
   const { t } = useTranslation('board');
   const client = useQueryClient();
   const [open, setOpen] = useState<PullRequestRef | null>(null);
+  // A comment under a row opens its pull request on the activity; the row, on its changes.
+  const [openOn, setOpenOn] = useState<'changes' | 'activity'>('changes');
+  const openAt = (ref: PullRequestRef, on: 'changes' | 'activity' = 'changes') => { setOpenOn(on); setOpen(ref); };
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<PullRequestSort>(readPullRequestSort);
   const searchField = useRef<HTMLInputElement>(null);
@@ -336,7 +346,7 @@ export function PullRequestsTab({ connected, url }: { connected: boolean; url: s
         asking={reviews.isLoading}
         // A list that failed is not waited for: its error is said where the list would be.
         counted={!toReview.isLoading && !mine.isLoading && !reviews.isLoading}
-        onOpen={setOpen}
+        onOpen={ref => openAt(ref)}
         refreshing={toReview.isFetching || mine.isFetching}
         onRefresh={() => { void client.invalidateQueries({ queryKey: [MessageType.GET_BITBUCKET_PULL_REQUESTS] }); }}
       />
@@ -375,9 +385,9 @@ export function PullRequestsTab({ connected, url }: { connected: boolean; url: s
         </div>
       </div>
       <div className="flex min-h-0 flex-1 flex-wrap content-start gap-x-5 gap-y-6 overflow-y-auto px-4 py-4">
-        <List title={t('prs.toReview')} query={toReview} values={toReviewShown} filtering={words.length > 0} reviews={reviewed} onOpen={setOpen} usual={usual} rows={3} />
-        <List title={t('prs.mine')} query={mine} values={mineShown} filtering={words.length > 0} reviews={reviewed} onOpen={setOpen} usual={usual} rows={2} />
-        {open && <PullRequestView pullRequest={open} onClose={() => setOpen(null)} />}
+        <List title={t('prs.toReview')} query={toReview} values={toReviewShown} filtering={words.length > 0} reviews={reviewed} onOpen={ref => openAt(ref)} usual={usual} rows={3} />
+        <List title={t('prs.mine')} query={mine} values={mineShown} filtering={words.length > 0} reviews={reviewed} onOpen={ref => openAt(ref)} onOpenTalk={ref => openAt(ref, 'activity')} usual={usual} rows={2} />
+        {open && <PullRequestView key={reviewKey(open)} pullRequest={open} initialTab={openOn} onClose={() => setOpen(null)} />}
       </div>
     </>
   );

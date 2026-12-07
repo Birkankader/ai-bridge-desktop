@@ -7,7 +7,8 @@ import type { PullRequestRef } from './useWork';
  * which were posted. They start from the review the core saved (`atlassian-reviews.json`), so
  * closing the app does not lose them; what is typed into a draft here lives in the window until
  * it is posted. Nothing here is on Bitbucket until the user posts a draft, and a posted draft is
- * marked, not removed.
+ * marked, not removed. A draft somebody already said on the pull request (`said`) is a finding
+ * that is never ticked or posted.
  */
 export interface Draft extends Omit<BitbucketReviewDraft, 'id' | 'posted'> {
   /** The window's own number for the draft. */
@@ -89,16 +90,54 @@ export function setReview(ref: PullRequestRef, record: BitbucketReviewRecord): v
 
 /**
  * The review the core has saved, taken once: a newer saved review replaces the window's drafts,
- * the same one never does (the user's edits and discards in this window stand).
+ * the same one never does (the user's edits and discards in this window stand). The same review
+ * saved again brings only its marks: a draft posted, or found already said, since.
  */
 export function seedReview(ref: PullRequestRef, record: BitbucketReviewRecord | null | undefined): void {
   if (!record?.reviewedAt) return;
   const key = keyOf(ref);
   const mark = `${key}@${record.reviewedAt}`;
-  if (seeded.has(mark)) return;
+  if (seeded.has(mark)) {
+    takeMarks(ref, record);
+    return;
+  }
   seeded.add(mark);
   reviews.set(key, fromRecord(record));
   changed();
+}
+
+/**
+ * The marks of the saved review on the window's drafts of it: posted, or already said by
+ * somebody (which unticks it). The answer is how many drafts the window had ticked that the core
+ * found already said.
+ */
+export function takeMarks(ref: PullRequestRef, record: BitbucketReviewRecord | null | undefined): number {
+  const key = keyOf(ref);
+  const review = reviews.get(key);
+  if (!review || !record?.drafts?.length || (record.reviewedAt && review.reviewedAt !== record.reviewedAt)) return 0;
+  const byId = new Map(record.drafts.flatMap(draft => (draft.id === undefined ? [] : [[draft.id, draft] as const])));
+  let touched = false;
+  let unticked = 0;
+  const drafts = review.drafts.map(draft => {
+    const saved = draft.draftId === undefined ? undefined : byId.get(draft.draftId);
+    if (!saved) return draft;
+    const said = !draft.said && saved.said ? saved.said : undefined;
+    const posted = !draft.posted && saved.posted === true;
+    if (!said && !posted) return draft;
+    touched = true;
+    if (said && draft.selected) unticked += 1;
+    return { ...draft, ...(said ? { said } : {}), ...(posted ? { posted: true } : {}), selected: false };
+  });
+  if (touched) {
+    reviews.set(key, { ...review, drafts });
+    changed();
+  }
+  return unticked;
+}
+
+/** The window's review of a pull request now, outside a render. */
+export function currentReview(ref: PullRequestRef): Review | null {
+  return reviews.get(keyOf(ref)) ?? null;
 }
 
 export function updateDraft(ref: PullRequestRef, id: number, patch: Partial<Draft>): void {
@@ -108,14 +147,14 @@ export function updateDraft(ref: PullRequestRef, id: number, patch: Partial<Draf
   changed();
 }
 
-/** Ticks or unticks several drafts at once; a posted or discarded one is never ticked. */
+/** Ticks or unticks several drafts at once; a posted, already said or discarded one is never ticked. */
 export function chooseDrafts(ref: PullRequestRef, ids: readonly number[], selected: boolean): void {
   const review = reviews.get(keyOf(ref));
   if (!review) return;
   const chosen = new Set(ids);
   reviews.set(keyOf(ref), {
     ...review,
-    drafts: review.drafts.map(draft => (chosen.has(draft.id) ? { ...draft, selected: selected && !draft.posted && !draft.discarded } : draft)),
+    drafts: review.drafts.map(draft => (chosen.has(draft.id) ? { ...draft, selected: selected && !draft.posted && !draft.said && !draft.discarded } : draft)),
   });
   changed();
 }

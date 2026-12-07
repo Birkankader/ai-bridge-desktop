@@ -40,6 +40,7 @@
 
 use super::atlassian::answer;
 use super::atlassian_review_reading::{self as reading, Place};
+use super::atlassian_review_said as said;
 use super::atlassian_review_team as team;
 use super::atlassian_work::{
     folder, named_pull_request, remote_name, repository_of, REVIEW_DIFF_LIMIT, REVIEW_MAX_TOKENS,
@@ -138,7 +139,7 @@ fn reviewer(services: &Services) -> Option<AgentFile> {
 }
 
 /// Tell every window where one pull request's review stands.
-fn changed(services: &Services, key: &str) {
+pub(super) fn changed(services: &Services, key: &str) {
     if let Value::Object(view) = services.atlassian_reviews.view(key) {
         services.broadcast(MessageType::BITBUCKET_REVIEW_CHANGED, view);
     }
@@ -249,6 +250,7 @@ async fn review(
     let outcome = async {
         let diff = diff?;
         context.issues = reading::issues(services, repo, id, &pull_request).await;
+        context.dismissed = reviews.dismissed(key);
         let notes = reading::notes(&pull_request, &context, &diff);
         if notes.files.trim().is_empty() {
             return Err("The pull request has no diff to review.".to_owned());
@@ -384,7 +386,11 @@ async fn review(
             }
         };
         stage(Stage::Drafts);
-        let drafts = bitbucket::review_drafts(&reply, &diff)?;
+        let mut drafts = bitbucket::review_drafts(&reply, &diff)?;
+        // What people already said is marked before the review is saved, so it is never offered
+        // for posting first.
+        let compared =
+            said::mark_new(services, &mut drafts["drafts"], context.activities.as_ref()).await;
         let merge = match merge {
             Some(merge) => merge,
             // The reviewer was faster than Bitbucket: only now does the review wait for it.
@@ -393,7 +399,7 @@ async fn review(
                 merge_check.await.ok()
             }
         };
-        Ok(reviews::record(
+        let mut record = reviews::record(
             repo,
             id,
             &pull_request,
@@ -406,7 +412,11 @@ async fn review(
             },
             merge,
             &crate::time::iso_now(),
-        ))
+        );
+        if let Some(compared) = compared {
+            record["saidChecked"] = json!(compared);
+        }
+        Ok(record)
     }
     .await;
     outcome.map_err(|error| (commit, error))
@@ -612,8 +622,9 @@ fn enqueue(services: &Arc<Services>, repo: Repo, id: u64, commit: Option<&str>) 
 }
 
 /// The open pull requests of one dashboard page, as the board's rows name them: repository,
-/// number and the commit the branch is at. A row that names no repository is left out.
-fn listed(page: &Value) -> Vec<(Repo, u64, Option<String>)> {
+/// number, the commit the branch is at and how many comments it has. A row that names no
+/// repository is left out.
+fn listed(page: &Value) -> Vec<(Repo, u64, Option<String>, u64)> {
     page["values"]
         .as_array()
         .into_iter()
@@ -628,15 +639,18 @@ fn listed(page: &Value) -> Vec<(Repo, u64, Option<String>)> {
             .ok()?;
             let id = row["id"].as_u64().filter(|id| *id > 0)?;
             let commit = row["fromRef"]["latestCommit"].as_str().map(str::to_owned);
-            Some((repo, id, commit))
+            let comments = row["properties"]["commentCount"].as_u64().unwrap_or(0);
+            Some((repo, id, commit, comments))
         })
         .collect()
 }
 
 /// The app's own look at Bitbucket: the user's open pull requests in the board's two lists (the
 /// first page of each, as the board shows), each put in the line when it has no review at its
-/// commit. The answer is the keys that were queued. Nothing is asked of Bitbucket while automatic
-/// review is off, and nothing while it is not connected.
+/// commit. Then the saved reviews of the ones with comments have their open drafts compared with
+/// what people said since ([`said::check_saved`]). The answer is the keys that were queued.
+/// Nothing is asked of Bitbucket while automatic review is off, and nothing while it is not
+/// connected.
 pub(crate) async fn look(services: &Arc<Services>) -> Result<Vec<String>, String> {
     if !services.atlassian.auto_review() {
         return Ok(Vec::new());
@@ -644,16 +658,25 @@ pub(crate) async fn look(services: &Arc<Services>) -> Result<Vec<String>, String
     let server = services.atlassian.server(Product::Bitbucket)?;
     let mut seen = std::collections::HashSet::new();
     let mut queued = Vec::new();
+    let mut commented = Vec::new();
     for role in WATCHED_ROLES {
         let page = bitbucket::dashboard(&server, role, 0).await?;
-        for (repo, id, commit) in listed(&page) {
-            if queued.len() == MAX_QUEUED {
-                return Ok(queued);
-            }
+        for (repo, id, commit, comments) in listed(&page) {
             if !seen.insert(reviews::key(&repo, id)) {
                 continue;
             }
-            queued.extend(enqueue(services, repo, id, commit.as_deref()));
+            if comments > 0 {
+                commented.push((repo.clone(), id));
+            }
+            if queued.len() < MAX_QUEUED {
+                queued.extend(enqueue(services, repo, id, commit.as_deref()));
+            }
+        }
+    }
+    for (repo, id) in commented {
+        let key = reviews::key(&repo, id);
+        if let Err(error) = said::check_saved(services, &repo, id, &key, None).await {
+            tracing::debug!(%error, pull_request = %key, "could not compare the drafts with the comments");
         }
     }
     Ok(queued)
@@ -771,8 +794,10 @@ pub(super) async fn review_pull_request(ctx: Ctx, request: Envelope) -> HandlerR
     Ok(())
 }
 
-/// `DELETE_BITBUCKET_REVIEW_DRAFTS { projectKey, slug, id, draftIds }`: the user discarded drafts
-/// of the saved review. The review's number and summary stay.
+/// `DELETE_BITBUCKET_REVIEW_DRAFTS { projectKey, slug, id, draftIds, remember? }`: the user
+/// discarded drafts of the saved review. The review's number and summary stay. With `remember`
+/// (discarded one by one as not worth raising), the next reviews of the pull request are told not
+/// to raise them again.
 pub(super) async fn delete_review_drafts(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = (|| {
         let (repo, id) = named_pull_request(&request)?;
@@ -784,10 +809,33 @@ pub(super) async fn delete_review_drafts(ctx: Ctx, request: Envelope) -> Handler
             .map(|draft| draft.as_u64().ok_or("draftIds must be numbers"))
             .collect::<Result<Vec<_>, _>>()?;
         let key = reviews::key(&repo, id);
-        ctx.services.atlassian_reviews.discard(&key, &drafts)?;
+        let remember = request.payload_bool("remember") == Some(true);
+        ctx.services
+            .atlassian_reviews
+            .discard(&key, &drafts, remember)?;
         changed(&ctx.services, &key);
         Ok(json!({"status":"ok","review":ctx.services.atlassian_reviews.view(&key)}))
     })();
+    answer(&ctx, &request, result);
+    Ok(())
+}
+
+/// `CHECK_BITBUCKET_REVIEW_DRAFTS { projectKey, slug, id }`: before the user posts drafts,
+/// compare the saved review's open drafts with what people said on the pull request since the last
+/// comparison, and answer the review as it is now. A comparison that fails is said as the error;
+/// the review stays as it was.
+pub(super) async fn check_review_drafts(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let result = async {
+        let (repo, id) = named_pull_request(&request)?;
+        let key = reviews::key(&repo, id);
+        let marked = said::check_saved(&ctx.services, &repo, id, &key, None).await?;
+        Ok(json!({
+            "status": "ok",
+            "marked": marked,
+            "review": ctx.services.atlassian_reviews.view(&key),
+        }))
+    }
+    .await;
     answer(&ctx, &request, result);
     Ok(())
 }

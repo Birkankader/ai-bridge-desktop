@@ -46,8 +46,13 @@ The reviewer, agent or model, now gets more than the title, the description and 
   the pull request from on the Board, then the keys (`PRJ-123`) in the branch's name and the title,
   each with its summary, description and acceptance criteria.
   The reviewer checks the change against them and says what is missing or done differently.
-- **The comments people already made**, so it does not repeat them and can say whether one was
-  answered.
+- **The comments people already made**. A problem one of them names that the latest commit
+  still has stays a finding of the review, as short as the rest, and the app marks it as already
+  said (see [Pull request review](../157-pull_request_review/en.md)), so it is never posted twice.
+  What a comment raised that the code no longer has is left out.
+- **The findings you dismissed** in the app's earlier reviews of the same pull request (discarded
+  one by one on the Review drafts tab). The reviewer is told not to raise them again, in any words,
+  unless the latest commit changed the code they are about.
 - **Every changed file**, listed with the lines it adds and removes, whether it is new, deleted,
   renamed or binary, and whether Bitbucket cut its diff.
 - **The diff without the noise**: the lines of lock files (`package-lock.json`, `Cargo.lock`,
@@ -90,8 +95,16 @@ Each reviewer works in this order:
 5. Tries to disprove each finding before it keeps it.
 
 A **bug** must now come with a concrete case: the input or the order of events, and what goes
-wrong. A doubt is a **risk**. A review of the diff alone, which cannot see the rest of the code,
-words such a doubt as a question.
+wrong. A **risk** is a case that can happen and that the code the reviewer read leaves open, and it
+names that case. A doubt that more code would settle, a "make sure" or "what if" with no case that
+reaches it, a check for input that cannot arrive, and style are not findings at all: a reviewer in
+the checkout settles such a doubt by reading (the callers, the checks before it) and drops what it
+cannot settle, and a review of the diff alone, which cannot see the rest of the code, leaves it out
+instead of asking.
+
+Every comment is short: one or two sentences, at most about 30 words, saying what is wrong and what
+to change, as a reviewer writes beside a line, with no background, no restated code and no lists. The
+summary is one or two sentences.
 
 While they work, the step **Reviewers** in the step line says how many are done ("The reviewers are
 reading the branch: 1 of 3 done").
@@ -101,9 +114,11 @@ reading the branch: 1 of 3 done").
 When the reviewers are done, the auditor reads their reports, the step **Audit** in the step line:
 
 - For each **bug** and **risk**, it reads the lines again with their callers and callees and tries
-  to show the comment wrong. A comment it cannot confirm is dropped, a bug it cannot show with a
-  concrete case becomes a risk, and a wrong path or line is corrected.
-- Comments that say the same thing are merged into one; the small things that are right stay.
+  to show the comment wrong. A comment it cannot confirm is dropped, and so is a risk whose case the
+  code shows cannot happen or is handled. A bug it cannot show with a concrete case stays only as a
+  risk whose case the code leaves open, and a wrong path or line is corrected.
+- Comments that say the same thing are merged into one; the small things that are right stay. A
+  long text is shortened, never two texts joined into one.
 - It writes one summary and one score for the whole pull request.
 - A part whose reviewer gave no report is reviewed by the auditor itself.
 
