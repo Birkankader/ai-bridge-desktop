@@ -5,6 +5,7 @@ import { ArrowPathIcon, ChatBubbleLeftIcon, MagnifyingGlassIcon, XMarkIcon } fro
 import { AgentMark } from '@/components/Identity';
 import { Select } from '@/components/Select';
 import { ToggleSwitch } from '@/components/ToggleSwitch';
+import { useNow } from '@/hooks/useNow';
 import { useTranslation } from '@/i18n';
 import { MessageType, type BitbucketPullRequest, type BitbucketReviewView } from '@/shared';
 import { Route } from '@/router/routes';
@@ -208,7 +209,7 @@ function ReviewLane({ pullRequests, reviews, autoReview, atOnce, known, asking, 
   onRefresh: () => void; refreshing: boolean;
   onOpen: (ref: PullRequestRef) => void;
 }) {
-  const { t } = useTranslation('board');
+  const { t, i18n } = useTranslation('board');
   const setAutoReview = useSetAutoReview();
   const [saving, setSaving] = useState(false);
   const rows = pullRequests.map(pullRequest => {
@@ -217,13 +218,23 @@ function ReviewLane({ pullRequests, reviews, autoReview, atOnce, known, asking, 
     return { pullRequest, ref, view, readiness: readinessOfRow(pullRequest, view) };
   });
   const reading = rows.filter(row => row.view?.state === 'reviewing');
-  const inLine = rows.filter(row => row.view?.state === 'queued').length;
+  const waiting = rows.filter(row => row.view?.state === 'queued');
+  const inLine = waiting.length;
   const count = (tone: Readiness['tone']) => rows.filter(row => row.readiness.tone === tone).length;
   const agent = reading[0]?.view?.agent ?? rows.find(row => row.view?.review?.agent)?.view?.review?.agent ?? null;
-  const several = typeof atOnce === 'number' && atOnce > 0 ? ` ${t('crew.atOnce', { atOnce })}` : '';
+  // The gateway asked a review for a long wait: the waiting ones say until when the line rests,
+  // and the clock takes the words away when that time comes.
+  const rests = waiting.map(row => Date.parse(row.view?.restUntil ?? '')).filter(at => !Number.isNaN(at));
+  const now = useNow(rests.length > 0);
+  const restUntil = rests.length > 0 ? Math.max(...rests) : null;
+  const resting = restUntil !== null && restUntil > now
+    ? t('lane.resting', { time: new Date(restUntil).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' }) })
+    : '';
+  const several = typeof atOnce === 'number' && atOnce > 0 ? ` ${t('crew.atOnce', { count: atOnce })}` : '';
   const status = reading.length > 0
-    ? `${t('crew.working', { reading: reading.length, waiting: inLine })}${several}`
-    : autoReview ? t('lane.idle') : t('lane.off');
+    ? `${t('crew.working', { reading: reading.length, waiting: inLine })}${several}${resting ? ` ${resting}` : ''}`
+    : resting ? `${resting} ${t('crew.waiting', { waiting: inLine })}`
+      : autoReview ? t('lane.idle') : t('lane.off');
   const toggle = async (enabled: boolean) => {
     setSaving(true);
     try { await setAutoReview(enabled); } catch (error) { toast.error(messageOf(error)); } finally { setSaving(false); }

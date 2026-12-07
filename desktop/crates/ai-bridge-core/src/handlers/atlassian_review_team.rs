@@ -19,10 +19,15 @@
 //! reviews that part itself. When every reviewer failed there is no review in the checkout. When
 //! the auditor fails, the reports are merged as they are, unchecked: every `bug` and `risk`, then
 //! small things up to [`MERGED_COMMENTS`] comments in all, and the saved review says so.
+//!
+//! A reviewer that stopped because the gateway asked for a long wait ([`gateway_rest`]) stops the
+//! team: no auditor runs, and the review ends with the gateway's words, to be made again once the
+//! wait is over. An auditor that stopped so still leaves the merged reports, and says why
+//! ([`TeamAnswer::rest`]).
 
 use super::atlassian_review_reading::{
-    agent_args, answered, cut, failure, review_system, write_new, Role, AGENT_MAX_TURNS,
-    ANSWER_NOW, ANSWER_TURNS, REVIEW_NOTES_DIR,
+    agent_args, answered, cut, failure, gateway_rest, review_system, write_new, Role,
+    AGENT_MAX_TURNS, ANSWER_LIMIT, ANSWER_NOW, ANSWER_TURNS, REVIEW_NOTES_DIR, TURN_LIMIT,
 };
 use crate::atlassian::bitbucket::{self, ChangedFile};
 use crate::atlassian::reviews::Stage;
@@ -31,6 +36,13 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::time::Duration;
+
+/// Runs one turn of the agent with the given command line, for at most the given time, and gives
+/// its result object.
+/// The closure may borrow what the review owns (`'a`); the turn it starts owns its own.
+pub(super) type Turn<'a> =
+    dyn Fn(Vec<String>, Duration) -> BoxFuture<'static, Result<Value, String>> + Sync + 'a;
 
 /// Changed lines (of the files reviewers read) from which a pull request is cut into parts by
 /// file; below it, two reviewers read it whole.
@@ -174,12 +186,16 @@ pub(super) struct TeamAnswer {
     pub reply: String,
     pub reviewers: u64,
     pub audited: bool,
+    /// The gateway's words, when the auditor stopped because it asked for a long wait: the
+    /// reports were merged unchecked, and the reviews the app starts by itself wait that long.
+    pub rest: Option<String>,
 }
 
 /// One chat of the agent in the checkout: its first turn, and when that gave no review, one more
-/// in the same chat that asks for it. The chat's id goes into `sessions`, so it can be deleted.
+/// in the same chat that asks for it, unless the gateway asked for a long wait. The chat's id goes
+/// into `sessions`, so it can be deleted.
 async fn ask(
-    turn: &(dyn Fn(Vec<String>) -> BoxFuture<'static, Result<Value, String>> + Sync),
+    turn: &Turn<'_>,
     checkout: &str,
     model: Option<&str>,
     max_turns: u64,
@@ -187,7 +203,11 @@ async fn ask(
     prompt: &str,
     sessions: &Mutex<Vec<String>>,
 ) -> Result<String, String> {
-    let first = turn(agent_args(checkout, None, model, max_turns, system, prompt)).await?;
+    let first = turn(
+        agent_args(checkout, None, model, max_turns, system, prompt),
+        TURN_LIMIT,
+    )
+    .await?;
     let session = first["sessionId"].as_str().map(str::to_owned);
     if let Some(chat) = &session {
         sessions
@@ -197,16 +217,21 @@ async fn ask(
     }
     match (answered(&first), session) {
         (Some(answer), _) => Ok(answer),
+        // The gateway is out of quota for a while: asking again would only wait for it.
+        (None, _) if gateway_rest(&failure(&first)).is_some() => Err(failure(&first)),
         // It ran out of requests, or ended in words: the answer is asked for once more.
         (None, Some(chat)) => {
-            let again = turn(agent_args(
-                checkout,
-                Some(&chat),
-                None,
-                ANSWER_TURNS,
-                system,
-                ANSWER_NOW,
-            ))
+            let again = turn(
+                agent_args(
+                    checkout,
+                    Some(&chat),
+                    None,
+                    ANSWER_TURNS,
+                    system,
+                    ANSWER_NOW,
+                ),
+                ANSWER_LIMIT,
+            )
             .await?;
             answered(&again).ok_or_else(|| failure(&again))
         }
@@ -270,7 +295,7 @@ fn merged(answers: &[Result<String, String>]) -> String {
 /// whatever the outcome.
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn review_as_team(
-    turn: &(dyn Fn(Vec<String>) -> BoxFuture<'static, Result<Value, String>> + Sync),
+    turn: &Turn<'_>,
     checkout: &Path,
     parts: &[Part],
     instructions: Option<&str>,
@@ -319,6 +344,14 @@ pub(super) async fn review_as_team(
             }
         }))
         .await;
+    // The gateway asked for a long wait: the auditor would only wait for it too.
+    if let Some(rest) = answers
+        .iter()
+        .filter_map(|answer| answer.as_ref().err())
+        .find(|error| gateway_rest(error).is_some())
+    {
+        return Err(rest.clone());
+    }
     if !answers.iter().any(|answer| {
         answer
             .as_ref()
@@ -356,6 +389,7 @@ pub(super) async fn review_as_team(
             reply,
             reviewers: total,
             audited: true,
+            rest: None,
         }),
         Err(error) => {
             tracing::info!(%error, "the auditor of a pull request's review did not finish; the reports are merged unchecked");
@@ -363,6 +397,7 @@ pub(super) async fn review_as_team(
                 reply: merged(&answers),
                 reviewers: total,
                 audited: false,
+                rest: gateway_rest(&error).is_some().then_some(error),
             })
         }
     }
@@ -458,26 +493,32 @@ mod tests {
         assert_eq!(split(&files, 2), [vec!["a"], vec!["b", "c", "d"]]);
     }
 
-    /// A stand-in for the agent: it answers each turn from its prompt and keeps the command lines.
+    /// A stand-in for the agent: it answers each turn from its prompt and keeps the command lines,
+    /// and each turn's time limit in `limits`.
     struct Fake {
         calls: Arc<Mutex<Vec<Vec<String>>>>,
+        limits: Arc<Mutex<Vec<Duration>>>,
     }
 
     impl Fake {
         fn new() -> Self {
             Self {
                 calls: Arc::new(Mutex::new(Vec::new())),
+                limits: Arc::new(Mutex::new(Vec::new())),
             }
         }
 
         fn turn(
             &self,
             answer: impl Fn(&str, bool) -> Result<Value, String> + Send + Sync + 'static,
-        ) -> impl Fn(Vec<String>) -> BoxFuture<'static, Result<Value, String>> + Sync {
+        ) -> impl Fn(Vec<String>, Duration) -> BoxFuture<'static, Result<Value, String>> + Sync
+        {
             let calls = self.calls.clone();
+            let limits = self.limits.clone();
             let answer = Arc::new(answer);
-            move |args: Vec<String>| {
+            move |args: Vec<String>, limit: Duration| {
                 calls.lock().unwrap().push(args.clone());
+                limits.lock().unwrap().push(limit);
                 let answer = answer.clone();
                 Box::pin(async move {
                     let resumed = args.iter().any(|arg| arg == "--resume");
@@ -489,6 +530,14 @@ mod tests {
 
     fn result(session: &str, text: &str) -> Result<Value, String> {
         Ok(json!({"sessionId": session, "result": text, "isError": false}))
+    }
+
+    /// What a turn prints when the gateway asked for a wait longer than its `--max-wait`.
+    const LONG_WAIT: &str =
+        "Provider asked to retry after 1800 seconds; wait before sending another message.";
+
+    fn stopped_by_the_gateway(session: &str) -> Result<Value, String> {
+        Ok(json!({"sessionId": session, "result": "", "isError": true, "error": LONG_WAIT}))
     }
 
     fn notes_in(dir: &Path) {
@@ -632,6 +681,101 @@ mod tests {
                 .count(),
             1
         );
+        // A turn runs for at most its limit; the one that asks for the answer again, a shorter one.
+        let limits = fake.limits.lock().unwrap().clone();
+        for (args, limit) in calls.iter().zip(&limits) {
+            let again = args.contains(&"--resume".to_owned());
+            assert_eq!(*limit, if again { ANSWER_LIMIT } else { TURN_LIMIT });
+        }
+    }
+
+    #[tokio::test]
+    async fn a_reviewer_the_gateway_asked_to_wait_long_stops_the_team() {
+        let checkout = tempfile::tempdir().unwrap();
+        notes_in(checkout.path());
+        let fake = Fake::new();
+        let turn = fake.turn(|prompt, _| {
+            if prompt == AUDIT_PROMPT {
+                panic!("no auditor runs while the gateway asks for a wait");
+            }
+            if prompt.contains("part-2") {
+                return stopped_by_the_gateway("r2");
+            }
+            result("r1", r#"{"summary":"One.","comments":[]}"#)
+        });
+        let error = review_as_team(
+            &turn,
+            checkout.path(),
+            &parts(2),
+            None,
+            None,
+            &|_| {},
+            &|_, _| {},
+            &Mutex::new(Vec::new()),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error, LONG_WAIT);
+        // The chat that stopped so is not asked for its answer again: that would wait as well.
+        let calls = fake.calls.lock().unwrap().clone();
+        assert_eq!(calls.len(), 2);
+        assert!(calls
+            .iter()
+            .all(|args| !args.contains(&"--resume".to_owned())));
+    }
+
+    #[tokio::test]
+    async fn an_auditor_the_gateway_asked_to_wait_long_leaves_the_merged_reports_and_says_why() {
+        let checkout = tempfile::tempdir().unwrap();
+        notes_in(checkout.path());
+        let fake = Fake::new();
+        let turn = fake.turn(|prompt, _| {
+            if prompt == AUDIT_PROMPT {
+                return stopped_by_the_gateway("audit");
+            }
+            result("r", r#"{"summary":"Fine.","score":90,"comments":[]}"#)
+        });
+        let answer = review_as_team(
+            &turn,
+            checkout.path(),
+            &parts(2),
+            None,
+            None,
+            &|_| {},
+            &|_, _| {},
+            &Mutex::new(Vec::new()),
+        )
+        .await
+        .unwrap();
+        assert!(!answer.audited);
+        assert_eq!(answer.rest.as_deref(), Some(LONG_WAIT));
+        // Any other failure of the auditor is no reason to rest.
+        let fake = Fake::new();
+        let checkout = tempfile::tempdir().unwrap();
+        notes_in(checkout.path());
+        let turn = fake.turn(|prompt, _| {
+            if prompt == AUDIT_PROMPT {
+                return Err(
+                    "It ran for 30 minutes, the most a turn of a review may, and was stopped."
+                        .into(),
+                );
+            }
+            result("r", r#"{"summary":"Fine.","score":90,"comments":[]}"#)
+        });
+        let answer = review_as_team(
+            &turn,
+            checkout.path(),
+            &parts(2),
+            None,
+            None,
+            &|_| {},
+            &|_, _| {},
+            &Mutex::new(Vec::new()),
+        )
+        .await
+        .unwrap();
+        assert!(!answer.audited);
+        assert_eq!(answer.rest, None);
     }
 
     #[tokio::test]

@@ -463,7 +463,8 @@
   "lane": {
     "label": "Otomatik inceleme",
     "title": "Otomatik inceleme",
-    "idle": "Açık her pull request, her commit için bir kez diff'inden incelenir; Pano kapalıyken de. Bitince bir bildirim gelir. Bitbucket'a hiçbir şey gönderilmez.",
+    "idle": "Açık her pull request, her commit için bir kez ve sırayla tek tek incelenir; Pano kapalıyken de. Bitince bir bildirim gelir. Bitbucket'a hiçbir şey gönderilmez.",
+    "resting": "Modelin geçidi uzun bir bekleme istedi; geçit sohbetlere bırakıldı. Sıradaki inceleme {{time}} sonrasında başlar.",
     "off": "Kapalı. Bir pull request yalnızca siz isteyince incelenir.",
     "auto": "Kendiliğinden incele",
     "count": {
@@ -668,7 +669,8 @@
   "crew": {
     "label": "Çalışan ajanlar",
     "working": "Çalışan ajan: {{reading}}. Sırada: {{waiting}}.",
-    "atOnce": "Aynı anda en çok {{atOnce}} inceleme yapılır.",
+    "atOnce_one": "Otomatik incelemeler sırayla, tek tek yapılır.",
+    "atOnce_other": "Aynı anda en çok {{count}} inceleme yapılır.",
     "waiting": "Sırada: {{waiting}}",
     "unit": "#{{id}} numaralı pull request'i aç. {{reviewer}}: {{step}}"
   },

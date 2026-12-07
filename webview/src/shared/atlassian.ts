@@ -699,6 +699,11 @@ export interface BitbucketReviewView {
   queuedAt?: string;
   /** While queued: its place in the line; 1 is the next to start. */
   position?: number;
+  /**
+   * While queued and the line rests: the ISO time until which no automatic review starts, because
+   * the gateway asked a review to wait longer than a minute (out of quota for a while).
+   */
+  restUntil?: string;
   /** Why the last try failed. */
   error?: string;
 }
@@ -718,6 +723,9 @@ export interface BitbucketCheckDraftsAnswer {
 export interface BitbucketReviewsAnswer {
   reviews: Record<string, BitbucketReviewView>;
   autoReview: boolean;
-  /** How many reviews run at the same time. An older core does not say. */
+  /**
+   * How many of the reviews the app starts by itself run at the same time: one. Up to 0.63 the
+   * core answered its "Child agents at once", and an older one does not say.
+   */
   atOnce?: number;
 }

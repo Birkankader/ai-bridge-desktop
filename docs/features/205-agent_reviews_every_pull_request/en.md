@@ -10,7 +10,8 @@ reports into the one review that is saved.
 This changes [Pull request readiness and automatic review](../165-pull_request_readiness_and_automatic_review/en.md)
 and the **Review drafts** tab of [Pull request review](../157-pull_request_review/en.md). Nothing
 else about a review changed: it still posts nothing to Bitbucket, its comments are drafts until
-you post the ones you choose, and it has no time limit.
+you post the ones you choose, and up to 0.63 it had no time limit (see
+[How much runs at once](#how-much-runs-at-once)).
 
 ## Where the agent reads the branch
 
@@ -136,9 +137,29 @@ from what it read so far. The reviewers' chats are deleted with the checkout.
 
 ### How much runs at once
 
-Each review runs its two to four reviewers at the same time. Automatic reviews still run as many at
-once as **Child agents at once** says, so with the default of three, up to twelve reviewers can be
-asking the provider at the same moment.
+Each review runs its two to four reviewers at the same time. The reviews the app starts by itself
+run one at a time, so for them at most four reviewers ask the provider at the same moment; a
+review you ask for by hand starts at once beside it. Up to 0.63 they ran as many at once as
+**Child agents at once** said: with the default of three, up to twelve reviewers asked the gateway
+your chats use, usually with the same key, and when its quota ran out each of them waited out the
+gateway's half-hour `Retry-After` while the chats were refused too.
+
+**A long wait stops the review.** Each reviewer and the auditor runs with `--max-wait 60`
+([Run the built-in agent from a console](../100-headless_runs/en.md)): a wait of up to a minute is
+sat out as before, but a gateway that asks for longer ends the turn with its words instead of
+holding a process that waits. The review then stops rather than fall back to the diff, which would
+only wait for the same gateway: a reviewer stopped so stops the team before the auditor, and an
+auditor stopped so leaves the reviewers' reports merged and unchecked. A stopped review fails with
+"The gateway asked for a wait of 30 min (too many requests), so the review stopped and left it to
+the chats. The reviews the app starts by itself go on after that wait." and the gateway's own
+words, and it is not failed at its commit: the next look queues it again. Until the wait is over
+no automatic review starts, and each waiting one says until when. The model's review of the diff
+stops the same way.
+
+**A time limit for each turn.** A turn of a reviewer or of the auditor runs for at most 30
+minutes, and the turn that asks one of them to answer from what it read so far for at most 5. One
+that runs past it is stopped with its processes ("It ran for 30 minutes, the most a turn of a
+review may, and was stopped.") and counts as a reviewer, or an auditor, that failed.
 
 ## When the agent cannot review
 
@@ -162,5 +183,6 @@ Bitbucket and Jira are asked only at the addresses you saved in Settings › Int
   fails, no report at all), the fall back to the diff and the Board's picker, steps and texts.
 - **Not checked**: a real Bitbucket or Jira Data Center server, how long the first copy of a large
   repository takes there, how well a real model (GLM-5.3-Flash) divides the work and audits it,
-  whether the provider takes up to twelve reviewers at once, and the installed app's window.
+  whether the provider takes four reviewers at once, how long a real gateway asks the line to
+  rest when its quota runs out, and the installed app's window.
 - **Not cleaned up by the app**: the copies stay until you delete `~/.ai-bridge/review-repos/`.

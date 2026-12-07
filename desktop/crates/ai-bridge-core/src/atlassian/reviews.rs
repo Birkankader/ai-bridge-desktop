@@ -31,7 +31,9 @@
 //! The reviews the app starts by itself wait in a line and start in the order they were queued, as
 //! many at once as the caller says each time one could start. There is no fixed number of places:
 //! a review holds one for as long as it is `Reviewing`, so a review that ends, fails or is dropped
-//! frees its place by leaving that state. A review the user asked for is not counted.
+//! frees its place by leaving that state. A review the user asked for is not counted. While the
+//! line rests ([`Reviews::rest`]: the gateway asked a review for a long wait) none of them starts,
+//! and each waiting one says until when (`restUntil`).
 
 use super::bitbucket::{DiffStats, Repo};
 use crate::paths::Paths;
@@ -156,6 +158,13 @@ enum Live {
     },
 }
 
+/// Until when the line of automatic reviews rests: the moment, and the same as an ISO time.
+#[derive(Clone, Debug)]
+struct Rest {
+    until: Instant,
+    at: String,
+}
+
 /// What a waiting review found when its turn was looked at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Claim {
@@ -184,6 +193,9 @@ pub struct Reviews {
     /// One lock per pull request for comparing its drafts with what people said: two comparisons
     /// of one pull request never run at the same time, those of two run side by side.
     comparing: Mutex<HashMap<String, std::sync::Arc<tokio::sync::Mutex<()>>>>,
+    /// While the gateway asked for a long wait: no automatic review starts before it. Memory only,
+    /// so a restart starts with none.
+    rest: Mutex<Option<Rest>>,
 }
 
 /// The file as read, and whether it was there but unreadable.
@@ -218,7 +230,50 @@ impl Reviews {
             look: Notify::new(),
             told: Mutex::new(HashMap::new()),
             comparing: Mutex::new(HashMap::new()),
+            rest: Mutex::new(None),
         }
+    }
+
+    /// The gateway asked a review to wait `wait`: no automatic review starts before it has passed.
+    /// A rest that already lasts longer stays as it is. The caller tells the waiting reviews.
+    pub fn rest(&self, wait: Duration) {
+        self.rest_at(wait, Instant::now(), crate::time::now_millis());
+    }
+
+    fn rest_at(&self, wait: Duration, now: Instant, now_millis: i64) {
+        let until = now + wait;
+        let mut rest = lock(&self.rest);
+        if rest.as_ref().is_some_and(|rest| rest.until >= until) {
+            return;
+        }
+        let millis = i64::try_from(wait.as_millis()).unwrap_or(i64::MAX);
+        *rest = Some(Rest {
+            until,
+            at: crate::time::iso_from_millis(now_millis.saturating_add(millis)),
+        });
+    }
+
+    /// How long the line still rests; `None` once the rest is over, or when there is none.
+    pub fn resting(&self) -> Option<Duration> {
+        self.resting_at(Instant::now())
+    }
+
+    fn resting_at(&self, now: Instant) -> Option<Duration> {
+        let mut rest = lock(&self.rest);
+        match rest.as_ref() {
+            Some(rest) if rest.until > now => Some(rest.until - now),
+            Some(_) => {
+                *rest = None;
+                None
+            }
+            None => None,
+        }
+    }
+
+    /// The ISO time the rest ends, while the line rests.
+    fn rest_until(&self) -> Option<String> {
+        self.resting()?;
+        lock(&self.rest).as_ref().map(|rest| rest.at.clone())
     }
 
     /// The lock of one pull request's comparison with what people said on it.
@@ -319,13 +374,21 @@ impl Reviews {
         self.read().reviews.remove(key)
     }
 
-    fn view_of(key: &str, stored: Option<Value>, live: &HashMap<String, Live>) -> Value {
+    fn view_of(
+        key: &str,
+        stored: Option<Value>,
+        live: &HashMap<String, Live>,
+        rest: Option<&str>,
+    ) -> Value {
         let mut view = json!({"key": key, "review": stored});
         match live.get(key) {
             Some(Live::Queued { seq, at }) => {
                 view["state"] = json!("queued");
                 view["queuedAt"] = json!(at);
                 view["position"] = json!(ahead_of(live, *seq) + 1);
+                if let Some(until) = rest {
+                    view["restUntil"] = json!(until);
+                }
             }
             Some(Live::Reviewing(reviewing)) => {
                 view["state"] = json!("reviewing");
@@ -378,7 +441,8 @@ impl Reviews {
     /// One pull request's review as a window shows it: `{ key, state, review }`, where `state` is
     /// `none`, `queued`, `reviewing`, `done` or `failed` and `review` is the saved one (the last
     /// finished review stays while a new one runs), or null. A waiting review also says since when
-    /// it waits and its place in the line (`queuedAt`, `position`: 1 starts next); a running one
+    /// it waits and its place in the line (`queuedAt`, `position`: 1 starts next), and while the
+    /// line rests until when (`restUntil`, an ISO time); a running one
     /// says who reviews since when (`source`, `agent`, `since`), what it waits for since when
     /// (`stage`, `stageSince`), how many of the agent's reviewers are done once they started
     /// (`reviewers`: `total`, `done`), how large the diff is once it was read (`diffStats`), how
@@ -387,12 +451,14 @@ impl Reviews {
     /// waits out (`waiting`: `error`, `retryAt`, `attempt`, `kind`).
     pub fn view(&self, key: &str) -> Value {
         let stored = self.stored(key);
-        Self::view_of(key, stored, &lock(&self.live))
+        let rest = self.rest_until();
+        Self::view_of(key, stored, &lock(&self.live), rest.as_deref())
     }
 
     /// Every review the app knows of, saved or under way, by key.
     pub fn views(&self) -> Map<String, Value> {
         let mut reviews = self.read().reviews;
+        let rest = self.rest_until();
         let live = lock(&self.live).clone();
         let mut keys: Vec<String> = reviews.keys().cloned().collect();
         keys.extend(
@@ -402,7 +468,7 @@ impl Reviews {
         );
         keys.into_iter()
             .map(|key| {
-                let view = Self::view_of(&key, reviews.remove(&key), &live);
+                let view = Self::view_of(&key, reviews.remove(&key), &live, rest.as_deref());
                 (key, view)
             })
             .collect()
@@ -412,6 +478,7 @@ impl Reviews {
     /// line moves, every one of them has a new place to tell.
     pub fn queued(&self) -> Vec<Value> {
         let mut reviews = self.read().reviews;
+        let rest = self.rest_until();
         let live = lock(&self.live).clone();
         let mut waiting: Vec<(u64, &String)> = live
             .iter()
@@ -423,7 +490,7 @@ impl Reviews {
         waiting.sort();
         waiting
             .into_iter()
-            .map(|(_, key)| Self::view_of(key, reviews.remove(key), &live))
+            .map(|(_, key)| Self::view_of(key, reviews.remove(key), &live, rest.as_deref()))
             .collect()
     }
 
@@ -467,8 +534,9 @@ impl Reviews {
     }
 
     /// A waiting review looks whether its turn came, with `at_once` automatic reviews allowed to
-    /// run together. It starts only when the running ones and the reviews queued before it leave
-    /// a place, so the line starts in the order it was queued whoever looks first.
+    /// run together. It starts only when the line does not rest and the running ones and the
+    /// reviews queued before it leave a place, so the line starts in the order it was queued
+    /// whoever looks first.
     pub fn claim(
         &self,
         key: &str,
@@ -481,6 +549,9 @@ impl Reviews {
         let Some(Live::Queued { seq, .. }) = live.get(key) else {
             return Claim::Gone;
         };
+        if self.resting().is_some() {
+            return Claim::Wait;
+        }
         let running = live
             .values()
             .filter(|each| matches!(each, Live::Reviewing(reviewing) if reviewing.automatic))
@@ -1042,6 +1113,39 @@ mod tests {
             judge(&Value::Null, &[bug.clone(), bug.clone(), bug.clone(), bug]),
             (5, "blocked")
         );
+    }
+
+    #[test]
+    fn while_the_line_rests_no_automatic_review_starts_and_each_waiting_one_says_until_when() {
+        let reviews = Reviews::at(Path::new("unused.json"));
+        assert!(reviews.queue("PRJ/app/1", "t"));
+        let now = Instant::now();
+        let millis = 1_800_000_000_000;
+        reviews.rest_at(Duration::from_secs(1800), now, millis);
+        assert_eq!(
+            reviews.claim("PRJ/app/1", "agent", None, "t", 1),
+            Claim::Wait
+        );
+        let until = crate::time::iso_from_millis(millis + 1_800_000);
+        assert_eq!(reviews.view("PRJ/app/1")["restUntil"], until);
+        assert_eq!(reviews.queued()[0]["restUntil"], until);
+        // A shorter wait asked later does not end the rest sooner.
+        reviews.rest_at(Duration::from_secs(90), now, millis);
+        assert_eq!(reviews.view("PRJ/app/1")["restUntil"], until);
+        assert_eq!(
+            reviews.resting_at(now + Duration::from_secs(600)),
+            Some(Duration::from_secs(1200))
+        );
+        // Once it has passed, the line goes on and the waiting review starts.
+        assert_eq!(reviews.resting_at(now + Duration::from_secs(1801)), None);
+        assert!(reviews.view("PRJ/app/1").get("restUntil").is_none());
+        assert_eq!(
+            reviews.claim("PRJ/app/1", "agent", None, "t", 1),
+            Claim::Started
+        );
+        // A review the user asks for is not held: it starts at once.
+        reviews.rest(Duration::from_secs(1800));
+        assert!(reviews.start("PRJ/app/2", "agent", None, "t").is_ok());
     }
 
     #[test]

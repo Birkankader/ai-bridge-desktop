@@ -17,9 +17,10 @@
 //! * **By itself**, while the user has not turned automatic review off: the app looks at the
 //!   user's open pull requests on Bitbucket itself ([`watch_pull_requests`], every
 //!   [`WATCH_EVERY`], with no window needed), and the board hands over the ones it lists
-//!   (`QUEUE_BITBUCKET_REVIEWS`). These read the app's own copy, never a folder of the user's. As
-//!   many run at a time as the user's "Child agents at once" says, in the order they were queued,
-//!   each pull request once per commit.
+//!   (`QUEUE_BITBUCKET_REVIEWS`). These read the app's own copy, never a folder of the user's. One
+//!   runs at a time ([`AT_ONCE`]), in the order they were queued, each pull request once per
+//!   commit: a review is two to five processes of the agent asking the gateway the user's chats
+//!   ask, usually with the same key.
 //! * **Asked for** (`REVIEW_BITBUCKET_PULL_REQUEST`): the same, or with `workingDir` naming a
 //!   clone of the repository, the agent reads the branch in a checkout of that clone; with
 //!   `diffOnly`, the model reads the diff alone. It starts at once, whatever else runs.
@@ -35,8 +36,12 @@
 //! A review goes on through provider failures that time can fix, as a chat's turn does: the
 //! agent's reviewers and auditor are turns of the built-in agent and wait them out themselves, and
 //! the model's review of the diff waits them out here ([`ask_until_reviewed`]), saying so in its
-//! state (`waiting`). Only a refusal (a key, a model or a request the provider will not take) ends
-//! it.
+//! state (`waiting`). A refusal (a key, a model or a request the provider will not take) ends it.
+//! So does a gateway that asks for a wait longer than a minute (`reading::gateway_rest`: out of
+//! quota for a while): the review stops rather than hold the gateway the chats need, the reviews
+//! the app starts by itself rest until the wait is over ([`rest_line`]), and the pull request is
+//! reviewed again at the same commit after it. Each turn of the agent also has a time limit
+//! (`reading::TURN_LIMIT`).
 
 use super::atlassian::answer;
 use super::atlassian_review_reading::{self as reading, Place};
@@ -50,7 +55,6 @@ use crate::atlassian::bitbucket::{self, Repo};
 use crate::atlassian::reviews::{self, By, Claim, Stage, Team};
 use crate::atlassian::Product;
 use crate::native::agents::AgentFile;
-use crate::native::delegation::concurrency;
 use crate::native::Patience;
 use crate::protocol::{Envelope, MessageType};
 use crate::router::{Ctx, HandlerResult};
@@ -79,13 +83,18 @@ const NOTIFIED_ERROR: usize = 200;
 const FALLBACK_REASON: usize = 500;
 /// How many times in all the model is asked to review the diff while its replies hold no review.
 const REPLY_TRIES: u32 = 3;
+/// How many of the reviews the app starts by itself run at the same time. One: each is a team of
+/// the agent on the gateway the user's chats use, and several at once used up its quota for the
+/// chats too.
+const AT_ONCE: usize = 1;
 
 /// Ask the model to review the diff until a reply holds a review, going on through what a chat's
 /// turn goes on through ([`Patience`]): an outage (a 429, a gateway that is down, a broken
 /// connection) is waited out with no limit on the tries, and a broken reply goes again a bounded
 /// number of times in a row. A refusal (a bad key, a missing model, a request too large) ends the
-/// review with its words; a reply that still holds no review after [`REPLY_TRIES`] is returned as
-/// it is, and the drafts say why it is not one. `waits` is told of each wait before it starts (the
+/// review with its words, and so does a gateway that asks for a wait longer than a minute
+/// (`reading::gateway_rest`); a reply that still holds no review after [`REPLY_TRIES`] is returned
+/// as it is, and the drafts say why it is not one. `waits` is told of each wait before it starts (the
 /// provider's words, the try, the kind, the delay); `again` when the next request goes out.
 async fn ask_until_reviewed<A, F>(
     mut ask: A,
@@ -112,6 +121,10 @@ where
                 );
             }
             Err(error) => {
+                // Out of quota for a while: the review gives the gateway back to the chats.
+                if reading::gateway_rest(&error).is_some() {
+                    return Err(error);
+                }
                 let Some(retry) = patience.next(&error) else {
                     return Err(error);
                 };
@@ -154,11 +167,27 @@ fn line_moved(services: &Services) {
     }
 }
 
-/// How many automatic reviews run at once: the user's "Child agents at once", read from the
-/// global settings file each time a review could start, so a change of the setting needs no
-/// restart. Three when the file or the value cannot be read.
-fn at_once(services: &Services) -> usize {
-    concurrency::read(&services.paths.data_dir()) as usize
+/// The gateway asked a review for a wait longer than a minute: the reviews the app starts by
+/// itself rest that long, and the ones waiting are told until when. The answer is the wait, when
+/// `error` asked for one.
+fn rest_line(services: &Services, error: &str) -> Option<Duration> {
+    let wait = reading::gateway_rest(error)?;
+    services.atlassian_reviews.rest(wait);
+    tracing::info!(
+        seconds = wait.as_secs(),
+        "the gateway asked a review for a long wait; the automatic reviews rest"
+    );
+    line_moved(services);
+    Some(wait)
+}
+
+/// What a review the gateway stopped says: how long it asked for, what happens next, and its own
+/// words.
+fn stopped_for(wait: Duration, error: &str) -> String {
+    format!(
+        "The gateway asked for a wait of {} min (too many requests), so the review stopped and left it to the chats. The reviews the app starts by itself go on after that wait. {error}",
+        wait.as_secs().div_ceil(60)
+    )
 }
 
 /// How a review reads the pull request.
@@ -308,12 +337,19 @@ async fn review(
                 .await
                 {
                     Ok(answer) => {
+                        // The auditor stopped for the gateway: the reports stand, merged, and
+                        // the next automatic review waits.
+                        if let Some(error) = &answer.rest {
+                            rest_line(services, error);
+                        }
                         let team = Team {
                             reviewers: answer.reviewers,
                             audited: answer.audited,
                         };
                         return Ok::<_, String>((answer.reply, "agent", None, Some(team)));
                     }
+                    // Reading the diff would only wait for the gateway too.
+                    Err(error) if reading::gateway_rest(&error).is_some() => return Err(error),
                     Err(error) => {
                         tracing::info!(%error, pull_request = %key, "the agent could not review; reading the diff alone");
                         if reviews.read_diff_instead(key, &crate::time::iso_now()) {
@@ -461,12 +497,21 @@ async fn run(
     running.over = true;
     let result = match outcome {
         Ok(record) => services.atlassian_reviews.finish(key, record),
-        Err((commit, error)) => {
-            services
-                .atlassian_reviews
-                .fail(key, commit.as_deref(), &error);
-            Err(error)
-        }
+        Err((commit, error)) => match rest_line(services, &error) {
+            // Stopped by the gateway, not by the pull request: no commit is named, so it is
+            // queued again at the same commit and reviewed once the wait is over.
+            Some(wait) => {
+                let error = stopped_for(wait, &error);
+                services.atlassian_reviews.fail(key, None, &error);
+                Err(error)
+            }
+            None => {
+                services
+                    .atlassian_reviews
+                    .fail(key, commit.as_deref(), &error);
+                Err(error)
+            }
+        },
     };
     changed(services, key);
     notify(services, key, &result).await;
@@ -549,14 +594,10 @@ async fn notify(services: &Services, key: &str, result: &Result<Value, String>) 
 pub(super) async fn get_reviews(ctx: Ctx, request: Envelope) -> HandlerResult {
     let reviews = ctx.services.atlassian_reviews.views();
     let auto_review = ctx.services.atlassian.auto_review();
-    let at_once = at_once(&ctx.services);
-    // A window that asks is one the user looks at. If they raised the number since the line last
-    // moved, the waiting reviews take the new places now instead of when the next review ends.
-    ctx.services.atlassian_reviews.wake();
     answer(
         &ctx,
         &request,
-        Ok(json!({"reviews": reviews, "autoReview": auto_review, "atOnce": at_once})),
+        Ok(json!({"reviews": reviews, "autoReview": auto_review, "atOnce": AT_ONCE})),
     );
     Ok(())
 }
@@ -594,11 +635,18 @@ async fn automatic(services: Arc<Services>, repo: Repo, id: u64, key: String) {
         let reviewer = reviewer(&services);
         let name = reviewer.as_ref().map(|agent| agent.name.as_str());
         let now = crate::time::iso_now();
-        match reviews.claim(&key, Reading::Copy.source(), name, &now, at_once(&services)) {
+        match reviews.claim(&key, Reading::Copy.source(), name, &now, AT_ONCE) {
             Claim::Started => break reviewer,
             // The user started one themselves meanwhile: that one runs, this one does not.
             Claim::Gone => return,
-            Claim::Wait => turn.await,
+            Claim::Wait => match reviews.resting() {
+                // The gateway asked for a long wait: this one looks again once it has passed.
+                Some(left) => tokio::select! {
+                    () = turn => {}
+                    () = tokio::time::sleep(left) => {}
+                },
+                None => turn.await,
+            },
         }
     };
     // The ones still waiting are each one place nearer.
@@ -1006,6 +1054,8 @@ mod tests {
         release: tokio::sync::watch::Sender<bool>,
         /// How many model requests are still answered 429 before one is answered.
         busy: Arc<std::sync::atomic::AtomicUsize>,
+        /// The `Retry-After` of those 429s, in seconds.
+        wait: Arc<std::sync::atomic::AtomicU64>,
     }
 
     fn sample_diff() -> Value {
@@ -1053,10 +1103,13 @@ mod tests {
         let counted = arrived.clone();
         let busy = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let limited = busy.clone();
+        let wait = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let asked = wait.clone();
         tokio::spawn(async move {
             while let Ok((mut socket, _)) = listener.accept().await {
                 let counted = counted.clone();
                 let limited = limited.clone();
+                let asked = asked.clone();
                 let mut released = released.clone();
                 tokio::spawn(async move {
                     let mut bytes = Vec::new();
@@ -1091,10 +1144,11 @@ mod tests {
                             .is_ok()
                     {
                         let body = r#"{"error":{"message":"Too many requests"}}"#;
+                        let seconds = asked.load(Ordering::SeqCst);
                         let _ = socket
                             .write_all(
                                 format!(
-                                    "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 0\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                                    "HTTP/1.1 429 Too Many Requests\r\nRetry-After: {seconds}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                                     body.len()
                                 )
                                 .as_bytes(),
@@ -1152,6 +1206,7 @@ mod tests {
             arrived,
             release,
             busy,
+            wait,
         }
     }
 
@@ -1178,6 +1233,7 @@ mod tests {
     }
 
     fn child_agents_at_once(rig: &TestRig, value: u32) {
+        use crate::native::delegation::concurrency;
         std::fs::create_dir_all(rig.paths.data_dir()).unwrap();
         std::fs::write(
             rig.paths.data_dir().join("settings.js"),
@@ -1327,10 +1383,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn three_pull_requests_are_reviewed_at_once_and_each_says_what_it_is_doing() {
+    async fn automatic_reviews_run_one_at_a_time_and_each_says_what_it_is_doing() {
         let fake = fake().await;
         let rig = rig_with(&fake).await;
         let reviews = &rig.services.atlassian_reviews;
+        // However many child agents the user lets a chat run, the reviews go one by one.
+        child_agents_at_once(&rig, 3);
         let keys = ["PRJ/app/1", "PRJ/app/2", "PRJ/app/3", "PRJ/app/4"];
         let answer = request(&rig, MessageType::QUEUE_BITBUCKET_REVIEWS, named(1..=4))
             .await
@@ -1338,32 +1396,28 @@ mod tests {
             .unwrap();
         assert_eq!(answer["queued"], json!(keys));
 
-        // Three child agents at once is the setting's default: three reviews are with the model
-        // together, and the fourth waits as the next in the line.
-        until(|| fake.arrived.load(Ordering::SeqCst) == 3).await;
-        for key in &keys[..3] {
-            let view = reviews.view(key);
-            assert_eq!(view["state"], "reviewing", "{key}");
-            assert_eq!(view["stage"], "model", "{key}");
-            assert_eq!(view["source"], "model");
-            assert!(view["stageSince"].is_string());
-            assert_eq!(
-                view["diffStats"],
-                json!({"files":1,"added":2,"removed":1}),
-                "{key}"
-            );
-        }
+        // The first is with the model, and the others wait in their order.
+        until(|| fake.arrived.load(Ordering::SeqCst) == 1).await;
+        let view = reviews.view("PRJ/app/1");
+        assert_eq!(view["state"], "reviewing");
+        assert_eq!(view["stage"], "model");
+        assert_eq!(view["source"], "model");
+        assert!(view["stageSince"].is_string());
+        assert_eq!(view["diffStats"], json!({"files":1,"added":2,"removed":1}));
         let listed = request(&rig, MessageType::GET_BITBUCKET_REVIEWS, json!({}))
             .await
             .payload
             .unwrap();
-        assert_eq!(listed["atOnce"], 3);
-        let waiting = &listed["reviews"]["PRJ/app/4"];
-        assert_eq!(waiting["state"], "queued");
-        assert_eq!(waiting["position"], 1);
-        assert!(waiting["queuedAt"].is_string());
+        assert_eq!(listed["atOnce"], 1);
+        for (key, position) in keys[1..].iter().zip(1..) {
+            let waiting = &listed["reviews"][key];
+            assert_eq!(waiting["state"], "queued", "{key}");
+            assert_eq!(waiting["position"], position, "{key}");
+            assert!(waiting["queuedAt"].is_string());
+            assert!(waiting.get("restUntil").is_none());
+        }
 
-        // One the user asks for starts at once beside them and takes no place: the fourth still
+        // One the user asks for starts at once beside it and takes no place: the second still
         // waits while it runs.
         let router = rig.router();
         let asked = router.handle(
@@ -1375,9 +1429,9 @@ mod tests {
             ),
         );
         let meanwhile = async {
-            until(|| fake.arrived.load(Ordering::SeqCst) == 4).await;
+            until(|| fake.arrived.load(Ordering::SeqCst) == 2).await;
             assert_eq!(reviews.view("PRJ/app/5")["state"], "reviewing");
-            assert_eq!(reviews.view("PRJ/app/4")["state"], "queued");
+            assert_eq!(reviews.view("PRJ/app/2")["state"], "queued");
             fake.release.send(true).unwrap();
         };
         tokio::join!(asked, meanwhile);
@@ -1616,39 +1670,54 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_number_of_reviews_at_once_follows_the_setting_without_a_restart() {
+    async fn a_long_wait_asked_by_the_gateway_stops_the_review_and_rests_the_line() {
         let fake = fake().await;
         let rig = rig_with(&fake).await;
         let reviews = &rig.services.atlassian_reviews;
-        child_agents_at_once(&rig, 1);
-        request(&rig, MessageType::QUEUE_BITBUCKET_REVIEWS, named(1..=3)).await;
-        until(|| fake.arrived.load(Ordering::SeqCst) == 1).await;
-        // One at once: the first queued runs, the others wait in their order.
-        until(|| reviews.view("PRJ/app/1")["stage"] == "model").await;
-        assert_eq!(reviews.view("PRJ/app/2")["position"], 1);
-        assert_eq!(reviews.view("PRJ/app/3")["position"], 2);
-        let listed = request(&rig, MessageType::GET_BITBUCKET_REVIEWS, json!({}))
-            .await
-            .payload
-            .unwrap();
-        assert_eq!(listed["atOnce"], 1);
-        assert_eq!(fake.arrived.load(Ordering::SeqCst), 1);
-
-        // The user raises the number and looks at the board again: the waiting ones start beside
-        // the running one, though no review has ended.
-        child_agents_at_once(&rig, 3);
-        let listed = request(&rig, MessageType::GET_BITBUCKET_REVIEWS, json!({}))
-            .await
-            .payload
-            .unwrap();
-        assert_eq!(listed["atOnce"], 3);
-        until(|| fake.arrived.load(Ordering::SeqCst) == 3).await;
-        assert!(reviews.queued().is_empty());
         fake.release.send(true).unwrap();
-        until(|| (1..=3).all(|id| reviews.view(&format!("PRJ/app/{id}"))["state"] == "done")).await;
-        // A setting that cannot be read is three.
-        std::fs::write(rig.paths.data_dir().join("settings.js"), "{ not a file").unwrap();
-        assert_eq!(at_once(&rig.services), 3);
+        // Out of quota for half an hour: the first request of the first review is told so.
+        fake.wait.store(1800, Ordering::SeqCst);
+        fake.busy.store(1, Ordering::SeqCst);
+        request(&rig, MessageType::QUEUE_BITBUCKET_REVIEWS, named(1..=2)).await;
+        until(|| reviews.view("PRJ/app/1")["state"] == "failed").await;
+        let error = reviews.view("PRJ/app/1")["error"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert!(error.contains("a wait of 30 min"), "{error}");
+        assert!(
+            error.contains("Provider asked to retry after 1800 seconds"),
+            "{error}"
+        );
+        // Not failed for good at its commit: the next look queues it again.
+        assert!(reviews.wants("PRJ/app/1", Some("abc1234")));
+        // The next one waits for the gateway and says until when, and asks it nothing meanwhile.
+        until(|| reviews.view("PRJ/app/2")["restUntil"].is_string()).await;
+        assert_eq!(reviews.view("PRJ/app/2")["state"], "queued");
+        assert!(reviews.resting().is_some());
+        assert!(pushed(&rig, "PRJ/app/2")
+            .iter()
+            .any(|view| view["restUntil"].is_string()));
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(reviews.view("PRJ/app/2")["state"], "queued");
+        assert_eq!(fake.arrived.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_review_of_the_diff_stops_at_a_long_wait_instead_of_sitting_it_out() {
+        let error = futures_util::FutureExt::now_or_never(ask_until_reviewed(
+            || async {
+                Err::<String, _>(
+                    "Provider asked to retry after 1800 seconds; wait before sending another message."
+                        .to_owned(),
+                )
+            },
+            |_: &str, _, _, _| panic!("a long wait is not sat out"),
+            || {},
+        ))
+        .expect("no wait")
+        .unwrap_err();
+        assert!(error.starts_with("Provider asked to retry after 1800"));
     }
 
     #[tokio::test]
@@ -1656,7 +1725,6 @@ mod tests {
         let fake = fake().await;
         let rig = rig_with(&fake).await;
         let reviews = &rig.services.atlassian_reviews;
-        child_agents_at_once(&rig, 1);
         request(&rig, MessageType::QUEUE_BITBUCKET_REVIEWS, named(1..=3)).await;
         until(|| fake.arrived.load(Ordering::SeqCst) == 1).await;
         assert_eq!(reviews.queued().len(), 2);

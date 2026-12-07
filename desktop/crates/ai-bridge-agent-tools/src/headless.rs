@@ -45,6 +45,8 @@ the app. The prompt is the argument, the text piped to stdin, or both (the argum
   --disallowed-tools <list>       Tools the model is not offered. run_command(<words>:*) refuses
                                   the commands that start with those words.
   --max-turns <n>                 At most n model requests in a turn.
+  --max-wait <seconds>            A provider that asks to wait longer (a 429's Retry-After) ends
+                                  the turn with its words. Default: every wait is sat out.
   --append-system-prompt <text>   Text the model reads after its system prompt.
   --model <model>                 The chat's model from now on.
   --profile <id or name>          The chat's provider profile from now on.
@@ -194,6 +196,13 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
                             format!("--max-turns needs a positive number, not {chosen}.")
                         })?,
                 );
+            }
+            "--max-wait" => {
+                let chosen = value(flag)?;
+                policy.max_wait =
+                    Some(chosen.parse::<u64>().map_err(|_| {
+                        format!("--max-wait needs a number of seconds, not {chosen}.")
+                    })?);
             }
             "--append-system-prompt" => {
                 let text = value(flag)?;
@@ -872,6 +881,8 @@ mod tests {
             args(&["--cwd", &cwd, "-c", "-r", "abc", "x"]),
             args(&["--cwd", &cwd, "--output-format", "yaml", "x"]),
             args(&["--cwd", &cwd, "--max-turns", "0", "x"]),
+            args(&["--cwd", &cwd, "--max-wait", "a minute", "x"]),
+            args(&["--cwd", &cwd, "--max-wait", "-5", "x"]),
             args(&["--cwd", &cwd, "--allowed-tools", "read_file(x)", "x"]),
             args(&["--cwd", &cwd, "--input-format", "stream-json"]),
             args(&[
@@ -907,6 +918,7 @@ mod tests {
             "web_fetch",
             "--max-turns",
             "4",
+            "--max-wait=60",
             "--append-system-prompt",
             "Answer in Turkish.",
             "--model",
@@ -938,6 +950,7 @@ mod tests {
         );
         assert_eq!(parsed.policy.disallowed_tools[0].text, "web_fetch");
         assert_eq!(parsed.policy.max_turns, Some(4));
+        assert_eq!(parsed.policy.max_wait, Some(60));
         assert_eq!(
             parsed.policy.append_system_prompt.as_deref(),
             Some("Answer in Turkish.")

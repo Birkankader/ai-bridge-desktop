@@ -1221,7 +1221,8 @@ pub(super) async fn ask_model_parts(
     ask_counting(profile, system, content, max_tokens, Some(timeout), &|_| {}).await
 }
 
-/// The side model first when the profile has one, then its own model.
+/// The side model first when the profile has one, then its own model, unless the gateway asked the
+/// side model for a wait longer than a minute.
 async fn ask_counting(
     profile: &crate::native::config::Profile,
     system: &str,
@@ -1244,6 +1245,9 @@ async fn ask_counting(
     .await
     {
         Ok(text) => Ok(text),
+        // The gateway asked for a wait longer than a minute: it is out of quota for a while, and the
+        // profile's own model on the same gateway would only wait for it too (`rate_gate`).
+        Err(error) if crate::native::provider::retry_after(&error).is_some() => Err(error),
         Err(error) => {
             tracing::info!(%error, "the side model did not answer the board's request");
             ask_as(profile, system, content, max_tokens, timeout, received).await

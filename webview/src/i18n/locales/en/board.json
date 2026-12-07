@@ -463,7 +463,8 @@
   "lane": {
     "label": "Automatic review",
     "title": "Automatic review",
-    "idle": "Each open pull request is reviewed once per commit, from its diff, also while the Board is closed, and a notification says when it is done. Nothing is posted to Bitbucket.",
+    "idle": "Each open pull request is reviewed once per commit, one at a time, also while the Board is closed, and a notification says when it is done. Nothing is posted to Bitbucket.",
+    "resting": "The model's gateway asked for a long wait, so it is left to the chats: the next review starts after {{time}}.",
     "off": "Off. A pull request is reviewed only when you ask.",
     "auto": "Review by itself",
     "count": {
@@ -668,7 +669,8 @@
   "crew": {
     "label": "Agents at work",
     "working": "Agents at work: {{reading}}. In line: {{waiting}}.",
-    "atOnce": "At most {{atOnce}} work at the same time.",
+    "atOnce_one": "Automatic reviews run one at a time.",
+    "atOnce_other": "At most {{count}} work at the same time.",
     "waiting": "In line: {{waiting}}",
     "unit": "Open pull request #{{id}}. {{reviewer}}: {{step}}"
   },

@@ -178,6 +178,10 @@ pub struct HeadlessPolicy {
     pub max_turns: Option<u64>,
     /// Text the model reads after its system prompt, in every request of a root turn.
     pub append_system_prompt: Option<String>,
+    /// The longest wait, in seconds, a turn sits out when the provider asks to be asked again
+    /// later (a 429's `Retry-After`). A provider that asks for longer ends the turn with its own
+    /// words, so a process another program runs does not hold a gateway that is out of quota.
+    pub max_wait: Option<u64>,
 }
 
 impl HeadlessPolicy {
@@ -205,6 +209,9 @@ impl HeadlessPolicy {
         }
         if let Some(text) = &self.append_system_prompt {
             value["appendSystemPrompt"] = json!(text);
+        }
+        if let Some(seconds) = self.max_wait {
+            value["maxWait"] = json!(seconds);
         }
         value
     }

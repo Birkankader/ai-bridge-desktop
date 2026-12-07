@@ -12,6 +12,10 @@
 //!
 //! A reply that came back broken is not an outage: time may not fix it and each try may be paid for. It
 //! goes again a limited number of times in a row, and only then ends the turn, with the chat intact.
+//!
+//! A console run started with `--max-wait` does not sit out a provider that asks for a longer wait than
+//! that (a 429's `Retry-After`): the turn ends with the provider's words, so a process another program
+//! runs, such as a reviewer of a pull request, gives the gateway back instead of holding it.
 use super::{goal, lock, provider, store, NativeRuntime, Run};
 use crate::protocol::MessageType;
 use crate::recovery::{
@@ -120,11 +124,20 @@ impl Patience {
     }
 }
 
+/// Whether the provider asked for a longer wait than a console run's `--max-wait` sits out.
+fn waits_too_long(max_wait: Option<Duration>, error: &str) -> bool {
+    max_wait
+        .zip(provider::retry_after(error))
+        .is_some_and(|(max, asked)| Duration::from_secs(asked) > max)
+}
+
 /// One turn's recovery state. Dropping it, however the turn ended, takes the status off the window.
 pub(super) struct TurnRecovery<'a> {
     runtime: &'a NativeRuntime,
     session: &'a str,
     patience: Patience,
+    /// A console run's `--max-wait`: a longer wait the provider asks for ends the turn.
+    max_wait: Option<Duration>,
     cuts: u32,
     output: u32,
     filtered: u32,
@@ -136,6 +149,10 @@ impl<'a> TurnRecovery<'a> {
             runtime,
             session,
             patience: Patience::default(),
+            max_wait: runtime
+                .headless_policy()
+                .and_then(|policy| policy.max_wait)
+                .map(Duration::from_secs),
             cuts: 0,
             output: 0,
             filtered: 0,
@@ -143,7 +160,7 @@ impl<'a> TurnRecovery<'a> {
         }
     }
     pub(super) fn next(&mut self, error: &str) -> Next {
-        if classify(error).is_none() {
+        if classify(error).is_none() || waits_too_long(self.max_wait, error) {
             return Next::Refused;
         }
         self.cuts = if provider::stream_broke(error) {
@@ -288,6 +305,20 @@ pub(super) fn goal_waits(journal: &Mutex<store::Journal>, run: &Run, error: &str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_console_run_with_max_wait_does_not_sit_out_a_longer_wait() {
+        let asked =
+            "Provider asked to retry after 1800 seconds; wait before sending another message.";
+        let minute = Some(Duration::from_secs(60));
+        assert!(waits_too_long(minute, asked));
+        // As long as the run allows, a short 429 or an outage with no wait asked: waited out.
+        assert!(!waits_too_long(Some(Duration::from_secs(1800)), asked));
+        assert!(!waits_too_long(minute, "Provider returned HTTP 429."));
+        assert!(!waits_too_long(minute, "Provider returned HTTP 503."));
+        // Without --max-wait every wait is sat out, as a chat's turn does.
+        assert!(!waits_too_long(None, asked));
+    }
 
     #[test]
     fn provider_errors_map_to_the_cli_failure_kinds() {

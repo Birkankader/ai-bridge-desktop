@@ -13,6 +13,13 @@
 //! runs as `ai-bridge-agent-tools run` in plan mode, so it reads and searches and changes nothing,
 //! and its answer is the JSON object [`REVIEW_FORMAT`] asks for. An answer without that object is
 //! asked for once more in the same chat. The checkout and the chats go when the review is over.
+//!
+//! A review shares the gateway, and usually its key, with the user's chats, and it is the one that
+//! can wait. Each turn of the agent runs with `--max-wait` [`LONGEST_WAIT`]: a gateway that asks
+//! for a longer wait (a 429 whose `Retry-After` is past what a request's own retries cover) ends
+//! the turn at once instead of holding a process that waits for it, and the review stops
+//! ([`gateway_rest`]). A turn also has a time limit ([`TURN_LIMIT`], [`ANSWER_LIMIT`]): one that
+//! runs past it is stopped, and its part counts as not reviewed.
 
 use super::atlassian_review_team::{self as team, Part, TeamAnswer};
 use super::atlassian_work::REVIEW_FORMAT;
@@ -34,6 +41,23 @@ pub(super) const REVIEW_NOTES_DIR: &str = ".ai-bridge-review";
 pub(super) const AGENT_MAX_TURNS: u64 = 40;
 /// Model requests of the answer asked for again, when a reviewer ended without one.
 pub(super) const ANSWER_TURNS: u64 = 3;
+/// The longest wait, in seconds, a review sits out when the gateway asks to be asked again later.
+/// The provider's own retries cover this much; a gateway that asks for longer is out of quota for
+/// a while, and the review gives it back to the chats.
+pub(super) const LONGEST_WAIT: u64 = 60;
+/// How long one turn of a reviewer or of the auditor may run before it is stopped.
+pub(super) const TURN_LIMIT: Duration = Duration::from_secs(30 * 60);
+/// How long the turn that asks for the answer once more may run.
+pub(super) const ANSWER_LIMIT: Duration = Duration::from_secs(5 * 60);
+
+/// How long the gateway asked a review to wait, when `error` says it asked for longer than
+/// [`LONGEST_WAIT`]: such a review stops, and the reviews the app starts by itself wait that long
+/// before the next one starts.
+pub(super) fn gateway_rest(error: &str) -> Option<Duration> {
+    crate::native::provider::retry_after(error)
+        .filter(|seconds| *seconds > LONGEST_WAIT)
+        .map(Duration::from_secs)
+}
 /// The most of the diff the agent finds in its notes. It reads the file a part at a time, so
 /// this is far more than a request could hold.
 const AGENT_DIFF_LIMIT: usize = 2 * 1024 * 1024;
@@ -567,6 +591,8 @@ pub(super) fn agent_args(
         "json".to_owned(),
         "--max-turns".to_owned(),
         max_turns.to_string(),
+        "--max-wait".to_owned(),
+        LONGEST_WAIT.to_string(),
         "--disallowed-tools".to_owned(),
         NOT_OFFERED.to_owned(),
     ]);
@@ -582,27 +608,40 @@ pub(super) fn agent_args(
     args
 }
 
-/// How one turn of the reviewing agent is run in the review's checkout. A turn has no time limit:
-/// it ends by itself, at its `--max-turns`, and the run waits out an outage of the provider as a
-/// chat does. `timeout: None` would not say that: it is [`crate::cli::command::DEFAULT_TIMEOUT`],
-/// ten seconds, which ended every review by the agent before its first answer ("Command timed
-/// out.") and left the review to the diff alone.
-pub(super) fn agent_turn_options(checkout: &Path) -> CommandOptions {
+/// How one turn of the reviewing agent is run in the review's checkout: for at most `limit`
+/// ([`TURN_LIMIT`] or [`ANSWER_LIMIT`]), after which the process and its children are stopped. It
+/// ends by itself before that at its `--max-turns`, and the run waits out a short outage of the
+/// provider as a chat does. `timeout: None` would not do: it is
+/// [`crate::cli::command::DEFAULT_TIMEOUT`], ten seconds, which ended every review by the agent
+/// before its first answer ("Command timed out.") and left the review to the diff alone.
+pub(super) fn agent_turn_options(checkout: &Path, limit: Duration) -> CommandOptions {
     CommandOptions {
         cwd: Some(checkout.to_owned()),
-        timeout: Some(Duration::MAX),
+        timeout: Some(limit),
         max_buffer: Some(8 * 1024 * 1024),
         ..CommandOptions::default()
     }
 }
 
-/// One turn of the reviewing agent, and the result object it printed.
-async fn agent_turn(program: &Path, checkout: &Path, args: Vec<String>) -> Result<Value, String> {
+/// One turn of the reviewing agent, and the result object it printed. A turn stopped at its time
+/// limit printed none: its error says so.
+async fn agent_turn(
+    program: &Path,
+    checkout: &Path,
+    args: Vec<String>,
+    limit: Duration,
+) -> Result<Value, String> {
     let run = Command::new(program.to_string_lossy().into_owned(), args)
-        .with_options(agent_turn_options(checkout));
+        .with_options(agent_turn_options(checkout, limit));
     // A turn that ended in an error still prints its result object, with a non-zero exit.
     let printed = match run.exec().await {
         Ok(done) => done.stdout,
+        Err(error) if error.timed_out() => {
+            return Err(format!(
+                "It ran for {} minutes, the most a turn of a review may, and was stopped.",
+                limit.as_secs() / 60
+            ))
+        }
         Err(error) if !error.stdout.trim().is_empty() => error.stdout,
         Err(error) => return Err(error.to_string()),
     };
@@ -674,12 +713,13 @@ pub(super) async fn agent_review(
     let sessions = std::sync::Mutex::new(Vec::new());
     let outcome = async {
         write_review_notes(&path, notes)?;
-        let turn =
-            |args: Vec<String>| -> futures_util::future::BoxFuture<'static, Result<Value, String>> {
-                let program = program.clone();
-                let path = path.clone();
-                Box::pin(async move { agent_turn(&program, &path, args).await })
-            };
+        let turn = |args: Vec<String>,
+                    limit: Duration|
+         -> futures_util::future::BoxFuture<'static, Result<Value, String>> {
+            let program = program.clone();
+            let path = path.clone();
+            Box::pin(async move { agent_turn(&program, &path, args, limit).await })
+        };
         team::review_as_team(
             &turn,
             &path,
@@ -842,6 +882,8 @@ mod tests {
                 "json",
                 "--max-turns",
                 "40",
+                "--max-wait",
+                "60",
                 "--disallowed-tools",
                 "write_plan,update_plan",
                 "--model",
@@ -859,12 +901,49 @@ mod tests {
     }
 
     #[test]
-    fn a_turn_of_the_reviewing_agent_has_no_time_limit() {
-        let options = agent_turn_options(Path::new("C:/tmp/r"));
+    fn a_turn_of_the_reviewing_agent_runs_for_its_limit_and_no_longer() {
+        let options = agent_turn_options(Path::new("C:/tmp/r"), TURN_LIMIT);
         // Not `None`, which is the ten seconds of a short command: a review takes minutes.
-        assert_eq!(options.timeout, Some(Duration::MAX));
+        assert_eq!(options.timeout, Some(Duration::from_secs(30 * 60)));
         assert_eq!(options.cwd.as_deref(), Some(Path::new("C:/tmp/r")));
         assert_eq!(options.max_buffer, Some(8 * 1024 * 1024));
+        let again = agent_turn_options(Path::new("C:/tmp/r"), ANSWER_LIMIT);
+        assert_eq!(again.timeout, Some(Duration::from_secs(5 * 60)));
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_turn_past_its_limit_is_stopped_and_says_so() {
+        let folder = tempfile::tempdir().unwrap();
+        // A program that runs far longer than the limit: ping waits a second between tries.
+        let error = agent_turn(
+            Path::new("ping"),
+            folder.path(),
+            vec!["-n".into(), "30".into(), "127.0.0.1".into()],
+            Duration::from_millis(300),
+        )
+        .await
+        .unwrap_err();
+        assert!(error.contains("was stopped"), "{error}");
+    }
+
+    #[test]
+    fn a_review_stops_only_for_a_wait_longer_than_the_one_it_sits_out() {
+        assert_eq!(
+            gateway_rest(
+                "Provider asked to retry after 1800 seconds; wait before sending another message."
+            ),
+            Some(Duration::from_secs(1800))
+        );
+        assert_eq!(
+            gateway_rest(
+                "Provider asked to retry after 60 seconds; wait before sending another message."
+            ),
+            None
+        );
+        // A 429 the provider's own retries already waited out, and any other failure: no rest.
+        assert_eq!(gateway_rest("Provider returned HTTP 429."), None);
+        assert_eq!(gateway_rest("Provider returned HTTP 401."), None);
     }
 
     #[test]

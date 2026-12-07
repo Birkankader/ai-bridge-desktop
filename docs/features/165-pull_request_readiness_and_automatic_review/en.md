@@ -16,10 +16,11 @@ shows (waiting for your review, opened by you; the first 50 of each). Turning **
 on, or saving the Bitbucket address or token, makes it look at once. Opening the Board also hands
 its lists over, as before. Every open pull request in the two lists that has no review at its
 current commit is put in a line, and the app reviews
-several at the same time, one reviewer per pull request: as many as **Child agents at once** in
-Settings (3 unless you changed it, 1 to 8). With three pull requests, three reviewers work side by
-side; a fourth waits its turn and starts by itself when one finishes. A review you ask for by hand
-starts at once, whatever the line.
+them one at a time, in the order they were queued: the next waits its turn and starts by itself
+when the one before it finishes. Up to 0.63 it reviewed as many at once as **Child agents at once**
+in Settings (3 unless you changed it); a review is a team of the agent on the gateway your chats
+use, and several at once used up its quota for the chats too. A review you ask for by hand starts
+at once, whatever the line.
 
 - **What is read.** The branch, by the built-in agent, in a copy of the repository the app keeps
   for itself, with the pull request's description, commits, comments and Jira issue. No folder of
@@ -59,8 +60,9 @@ A review takes a while, mostly the model's reading, and the Board says where it 
   pull request's row says "silent 5:58". This is said in words and a clock, not by motion: with
   reduced motion (Windows' "Show animations" off, a remote desktop) the step line stands still,
   and a still line alone never tells a stuck review from a slow one.
-- **No time limit**: a review runs as long as the model keeps answering, however long it thinks,
-  and so does a review in a checkout. Up to 0.41.0 the model's review was given up after 10
+- **Time limits**: a review of the diff runs as long as the model keeps answering, however long
+  it thinks. In a checkout each turn of a reviewer or of the auditor runs for at most 30 minutes
+  (up to 0.63 it had no limit either). Up to 0.41.0 the model's review was given up after 10
   minutes ("The provider did not answer in time.") and the agent's after 20, throwing the work
   away. What still ends one is the connection itself: one that sends nothing at all, not even a
   keep-alive, for 15 minutes is dropped, and the review fails with that reason.
@@ -75,6 +77,13 @@ A review takes a while, mostly the model's reading, and the Board says where it 
   waits and asks again by itself. Asks again in 0:08, try 3". The row says "waits 0:08". This
   holds for the model's review, for the review of the diff alone, and for the one the app falls
   back to when the agent can't review in a checkout.
+- **Except a long wait**: a provider that asks for more than a minute (a 429 whose `Retry-After`
+  is, say, half an hour: its quota is used up for a while) is not waited for. The review stops and
+  leaves the gateway to your chats, fails with "The gateway asked for a wait of 30 min (too many
+  requests), so the review stopped and left it to the chats." and is queued again at the next
+  look. Until the wait is over no automatic review starts, and the lane says until when: "The
+  model's gateway asked for a long wait, so it is left to the chats: the next review starts after
+  14:35. In line: 2".
 - **What to expect**: once three reviews are saved, the line says what a review like this usually
   takes. When one runs much longer, it only keeps the clock.
 - **In line**: a pull request that waits says its place ("2nd in line") and that it starts by
@@ -82,8 +91,8 @@ A review takes a while, mostly the model's reading, and the Board says where it 
 - **Finished**: "Reviewed 2 minutes ago, in 38 sec". **Failed**: the failure in its own words, and
   that Review again on the Review drafts tab starts it over.
 - **The lane** above the lists shows the reviewers at work as a crew: one unit per pull request
-  being read, with its number, its step and its clock (a click opens it), then how many wait and
-  how many work at once.
+  being read, with its number, its step and its clock (a click opens it), then how many wait,
+  that the automatic reviews go one at a time, and while the line rests, until when.
 
 The merge check is asked while the model works, not after it, and the pull request and its diff are
 asked together. A merge check that fails never stops a review: the agent reads a pull request that
@@ -239,8 +248,8 @@ the name. Motion is off under "reduce motion" and the travelling arc stops in lo
 - **Merging from the app.** The panel says whether a pull request can be merged; the merge itself
   stays in Bitbucket.
 - **Build status.** Bitbucket's build results are shown only as far as a merge check reports them.
-- **Not measured**: how long a review takes on a real gateway, and so whether several at once
-  finish sooner there or only share the gateway's speed.
+- **Not measured**: how long a review takes on a real gateway, and how long such a gateway asks
+  the line to rest when its quota runs out.
 - **Checked** in a browser against made-up Jira and Bitbucket data (dark, light, a narrow window),
   and by tests of the review store, the score, the gates and the pages. **Not checked**: a real
   Bitbucket or Jira Data Center server, the score a real model gives (GLM-5.3-Flash may ignore the

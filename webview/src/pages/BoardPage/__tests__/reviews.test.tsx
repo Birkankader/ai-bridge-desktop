@@ -430,6 +430,28 @@ describe('the crew in the lane', () => {
     expect(await screen.findByRole('dialog', { name: 'Pull request #8' })).toBeTruthy();
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.GET_BITBUCKET_PULL_REQUEST, { projectKey: 'PRJ', slug: 'app', id: 8 }));
   }, 10_000);
+
+  it('says the reviews go one at a time, and until when they rest while the gateway asked for a long wait', async () => {
+    answers({ atOnce: 1, pullRequests: [pullRequest, numbered(8), numbered(9)] });
+    renderTab();
+    await screen.findByRole('button', { name: /PRJ-1: Reset a password/ });
+    const lane = screen.getByRole('region', { name: 'Automatic review' });
+    await listIsKnown();
+
+    // Nothing runs and the line rests: the lane says until when, and how many wait.
+    const until = new Date(Date.now() + 30 * 60_000).toISOString();
+    push({ key: 'PRJ/app/8', state: 'queued', review: null, position: 1, restUntil: until });
+    expect(await within(lane).findByText(/^The model's gateway asked for a long wait, so it is left to the chats: the next review starts after .+\. In line: 1$/)).toBeTruthy();
+    expect(lane.getAttribute('data-review-lane')).toBe('idle');
+
+    // One the user asked for runs meanwhile: the crew line keeps the rest, and says one at a time.
+    push(reviewingAt(7, { stage: 'model' }));
+    expect(await within(lane).findByText(/^Agents at work: 1\. In line: 1\. Automatic reviews run one at a time\. The model's gateway asked for a long wait/)).toBeTruthy();
+
+    // A rest that is over says nothing more.
+    push({ key: 'PRJ/app/8', state: 'queued', review: null, position: 1, restUntil: new Date(Date.now() - 1000).toISOString() });
+    expect(await within(lane).findByText('Agents at work: 1. In line: 1. Automatic reviews run one at a time.')).toBeTruthy();
+  }, 10_000);
 });
 
 describe('gates that open', () => {
