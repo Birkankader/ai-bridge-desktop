@@ -1187,6 +1187,8 @@
     "notice": "Older context summarized",
     "noticeAutomatic": "Automatically compacted after the model rejected the request as too long",
     "noticeThreshold": "Context compacted before the next request to stay under the model window",
+    "noticeIdle": "Older context summarized while you were away, before the provider's cache ran out",
+    "whileAway": "This chat was summarized while you were away: {{compacted}} older turns became a summary, the last {{retained}} are kept as they were. The whole history is still in the chat.",
     "status": {
       "queued": "Compaction queued",
       "running": "Summarizing older turns…",

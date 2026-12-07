@@ -166,7 +166,7 @@ describe('settings catalog', () => {
     expect(ids(entriesOf('chat'))).toEqual([
       'response-language', 'send-key', 'enter-while-running', 'file-checkpointing', 'respect-gitignore',
       'file-suggestion', 'chat-pagination', 'generate-chat-titles', 'prompt-suggestions',
-      'notification-sound',
+      'idle-compaction', 'notification-sound',
     ]);
     expect(ids(entriesOf('permissions'))).toEqual([
       'default-mode', 'command-sandbox', 'full-access-network', 'read-deny',

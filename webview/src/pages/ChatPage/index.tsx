@@ -73,6 +73,7 @@ import { toggleLastPanel, togglePanel, useSideDockWidth } from './panels/panelSt
 import { isTerminalTarget } from '@/utils/browserGuard';
 import { shortcutMatches } from '@/shortcuts/registry';
 import { JournalStatusLine } from './JournalStatusLine';
+import { IdleCompactionNotice } from './IdleCompactionNotice';
 import { NativeProcessesBar } from './NativeProcessesBar';
 import { ChatFindBar } from './find/ChatFindBar';
 import { QuoteSelectionButton } from './QuoteSelectionButton';
@@ -636,6 +637,7 @@ function ChatPageContent() {
           <div className="mx-auto w-full max-w-column px-4">
             {harness === 'native' && !childChat && <GoalStatusLine goal={goal} />}
             {harness === 'native' && !childChat && <UnattendedDeclines messages={mergedMessages} />}
+            {harness === 'native' && !childChat && <IdleCompactionNotice messages={mergedMessages} />}
             {harness === 'native' && <PlanStatusLine plan={plan} active={isStreaming || waitingForUser} />}
             {harness === 'native' && <JournalStatusLine />}
             {harness === 'native' && <NativeProcessesBar />}

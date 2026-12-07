@@ -437,7 +437,7 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
         | "mcpCodeMode" | "commandSandbox"
         | "webTools" | "useCtrlEnterToSend" | "focusInputOnEditorContext"
         | "attachEditorContext" | "syncModelToDefault" | "checkForUpdatesOnStart"
-        | "generateChatTitles" | "promptSuggestionEnabled" | "nativeSetupClosed"
+        | "generateChatTitles" | "promptSuggestionEnabled" | "idleCompaction" | "nativeSetupClosed"
         | "keepScreenAwake"
             if !value.is_boolean() =>
         {
@@ -1182,6 +1182,7 @@ mod tests {
             "commandSandbox",
             "generateChatTitles",
             "promptSuggestionEnabled",
+            "idleCompaction",
             "nativeSetupClosed",
             "webTools",
             "useCtrlEnterToSend",

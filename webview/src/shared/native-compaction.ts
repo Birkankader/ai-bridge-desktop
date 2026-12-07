@@ -31,8 +31,8 @@ export interface NativeCompactionOperation {
   afterContextJsonBytes?: number;
   summary?: string;
   error?: string;
-  /** Absent in older journals; those were started by the user. */
-  trigger?: 'manual' | 'automatic' | 'threshold';
+  /** Absent in older journals; those were started by the user. `idle`: the chat was left alone. */
+  trigger?: 'manual' | 'automatic' | 'threshold' | 'idle';
 }
 
 export interface NativeCompactionState {

@@ -21,6 +21,8 @@ mod early_stop_tests;
 mod goal_tests;
 #[path = "hooks_tests.rs"]
 mod hooks_tests;
+#[path = "idle_compaction_tests.rs"]
+mod idle_compaction_tests;
 #[path = "memory_tests.rs"]
 mod memory_tests;
 #[path = "merge_tests.rs"]

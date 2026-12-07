@@ -547,6 +547,8 @@ impl TestRig {
         Arc::get_mut(&mut services)
             .expect("services are not shared yet")
             .bug_report_mailer = mailer.clone();
+        // What `Services::start` sets, which a test does not run.
+        services.set_idle_compactor();
         Self {
             _dir: None,
             root,

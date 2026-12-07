@@ -547,6 +547,11 @@
       "description": "Suggests your next message after a built-in chat's reply; Tab puts it in the box.",
       "globalOnly": "Saved for all projects; change it under All projects."
     },
+    "idleCompaction": {
+      "label": "Summarize idle chats",
+      "description": "Summarizes a long chat left alone for about an hour, before the provider's cache runs out.",
+      "globalOnly": "Saved for all projects; change it under All projects."
+    },
     "keepAwake": {
       "label": "Keep the computer awake",
       "description": "Stops the computer from going to sleep on its own; the display may still turn off.",

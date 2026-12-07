@@ -86,6 +86,8 @@ struct Operation {
     task: Mutex<Option<String>>,
     resources: Mutex<Option<Resources>>,
     generation: String,
+    /// `manual` when the user asked for it, `idle` when the chat was left alone long enough.
+    trigger: &'static str,
 }
 #[async_trait::async_trait]
 impl LiveProcess for Operation {
@@ -331,6 +333,32 @@ impl Compactions {
         id: &str,
         update: OwnedGatedRun,
     ) -> Result<Value, String> {
+        self.start_as(runtime, cwd, session, roots, id, update, "manual")
+    }
+    /// [`Compactions::start`] for a chat left alone long enough (`trigger: idle`): the same preview,
+    /// gate and queue as the user's, so a message sent meanwhile waits for it as it would for theirs.
+    pub fn start_idle(
+        &self,
+        runtime: &Arc<NativeRuntime>,
+        cwd: &str,
+        session: &str,
+        roots: &[PathBuf],
+        id: &str,
+        update: OwnedGatedRun,
+    ) -> Result<Value, String> {
+        self.start_as(runtime, cwd, session, roots, id, update, "idle")
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn start_as(
+        &self,
+        runtime: &Arc<NativeRuntime>,
+        cwd: &str,
+        session: &str,
+        roots: &[PathBuf],
+        id: &str,
+        update: OwnedGatedRun,
+        trigger: &'static str,
+    ) -> Result<Value, String> {
         runtime.store.ensure_root(cwd, session)?;
         let _admission = lock(&self.admission);
         if let Some(op) = lock(&self.active).get(session).filter(|op| op.id == id) {
@@ -370,7 +398,7 @@ impl Compactions {
         let plan = preview.plan;
         let state = json!({"compactionId":id,"status":"queued","sourceHeadSeq":plan.head,"coveredThroughSeq":plan.cut,"beforeContextJsonBytes":plan.before});
         let journal = runtime.store.shared(cwd, session)?;
-        runtime.emit(&journal,id,json!({"type":"compaction_started","compactionId":id,"sourceHeadSeq":plan.head,"coveredThroughSeq":plan.cut,"beforeContextJsonBytes":plan.before,"toolsetId":plan.toolset_id,"trigger":"manual"}),None)?;
+        runtime.emit(&journal,id,json!({"type":"compaction_started","compactionId":id,"sourceHeadSeq":plan.head,"coveredThroughSeq":plan.cut,"beforeContextJsonBytes":plan.before,"toolsetId":plan.toolset_id,"trigger":trigger}),None)?;
         let op = Arc::new(Operation {
             id: id.into(),
             session: session.into(),
@@ -384,6 +412,7 @@ impl Compactions {
             settling: AtomicBool::new(false),
             task: Mutex::new(None),
             generation: preview.generation,
+            trigger,
             resources: Mutex::new(Some(Resources {
                 _gate: gate,
                 _update: update,
@@ -668,7 +697,7 @@ impl Compactions {
                     "Native MCP toolset changed during compaction; prior context retained".into(),
                 );
             }
-            runtime.emit(&op.journal,&op.id,json!({"type":"compaction_committed","compactionId":op.id,"sourceHeadSeq":plan.head,"coveredThroughSeq":plan.cut,"previousCompactionId":plan.previous.id,"sourceContextSha256":context::hash(&plan.source),"summary":summary.clone(),"beforeContextJsonBytes":plan.before,"afterContextJsonBytes":after,"compactedTurnCount":plan.compacted,"retainedTurnCount":plan.retained,"trigger":"manual"}),None)?;
+            runtime.emit(&op.journal,&op.id,json!({"type":"compaction_committed","compactionId":op.id,"sourceHeadSeq":plan.head,"coveredThroughSeq":plan.cut,"previousCompactionId":plan.previous.id,"sourceContextSha256":context::hash(&plan.source),"summary":summary.clone(),"beforeContextJsonBytes":plan.before,"afterContextJsonBytes":after,"compactedTurnCount":plan.compacted,"retainedTurnCount":plan.retained,"trigger":op.trigger}),None)?;
             state["summary"] = json!(summary);
             state["afterContextJsonBytes"] = json!(after);
         }
@@ -747,7 +776,7 @@ impl Compactions {
             let error = result
                 .err()
                 .unwrap_or_else(|| "Compaction interrupted.".into());
-            let persisted=runtime.emit(&op.journal,&op.id,json!({"type":"compaction_finished","compactionId":op.id,"status":status,"error":error,"trigger":"manual"}),None);
+            let persisted=runtime.emit(&op.journal,&op.id,json!({"type":"compaction_finished","compactionId":op.id,"status":status,"error":error,"trigger":op.trigger}),None);
             state["status"] = json!(status);
             state["error"] = json!(persisted.err().unwrap_or(error));
         }

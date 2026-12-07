@@ -1190,6 +1190,8 @@
     "notice": "Eski bağlam özetlendi",
     "noticeAutomatic": "Model isteği uzunluğu nedeniyle reddettiği için bağlam otomatik olarak özetlendi",
     "noticeThreshold": "Model penceresinin altında kalmak için sonraki istekten önce bağlam özetlendi",
+    "noticeIdle": "Siz yokken, sağlayıcının önbelleği dolmadan eski bağlam özetlendi",
+    "whileAway": "Siz yokken bu sohbet özetlendi: {{compacted}} eski tur özete dönüştü, son {{retained}} tur olduğu gibi duruyor. Geçmişin tamamı sohbette duruyor.",
     "status": {
       "queued": "Özetleme sırada",
       "running": "Eski turlar özetleniyor…",

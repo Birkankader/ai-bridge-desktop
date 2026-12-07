@@ -62,9 +62,9 @@ export type EngineEvent =
   /** `canvas_write` or `canvas_edit` changed a document of the chat's canvas (`canvas.json` in its folder). */
   | { type: 'canvas_updated'; canvasId: string; title: string; kind: CanvasKind; version: number; by: 'agent' }
   | { type: 'model_switched'; profileId: string; profileName: string; protocol: NativeProviderProtocol; model: string }
-  | { type: 'compaction_started'; compactionId: string; sourceHeadSeq: number; coveredThroughSeq: number; beforeContextJsonBytes: number; trigger?: 'manual' | 'automatic' | 'threshold' }
-  | { type: 'compaction_committed'; compactionId: string; sourceHeadSeq: number; coveredThroughSeq: number; previousCompactionId: string | null; sourceContextSha256: string; summary: string; beforeContextJsonBytes: number; afterContextJsonBytes: number; compactedTurnCount: number; retainedTurnCount: number; trigger?: 'manual' | 'automatic' | 'threshold' }
-  | { type: 'compaction_finished'; compactionId: string; status: 'cancelled' | 'failed'; error?: string; trigger?: 'manual' | 'automatic' | 'threshold' }
+  | { type: 'compaction_started'; compactionId: string; sourceHeadSeq: number; coveredThroughSeq: number; beforeContextJsonBytes: number; trigger?: 'manual' | 'automatic' | 'threshold' | 'idle' }
+  | { type: 'compaction_committed'; compactionId: string; sourceHeadSeq: number; coveredThroughSeq: number; previousCompactionId: string | null; sourceContextSha256: string; summary: string; beforeContextJsonBytes: number; afterContextJsonBytes: number; compactedTurnCount: number; retainedTurnCount: number; trigger?: 'manual' | 'automatic' | 'threshold' | 'idle' }
+  | { type: 'compaction_finished'; compactionId: string; status: 'cancelled' | 'failed'; error?: string; trigger?: 'manual' | 'automatic' | 'threshold' | 'idle' }
   | { type: 'provider_message'; message: unknown }
   | { type: 'delegation_started'; group: import('./native-delegation').NativeTaskGroup }
   | { type: 'delegation_group_updated'; group: import('./native-delegation').NativeTaskGroup }

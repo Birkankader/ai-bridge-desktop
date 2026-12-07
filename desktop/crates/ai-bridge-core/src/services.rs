@@ -396,6 +396,40 @@ impl Services {
         })
     }
 
+    /// A built-in chat left alone for a while is summarized before its provider cache runs out; the
+    /// folders and the update gate that needs are known here, not in the runtime. Called by
+    /// [`Services::start`].
+    pub(crate) fn set_idle_compactor(self: &Arc<Self>) {
+        self.native
+            .set_idle_compactor(Self::idle_compactor(Arc::downgrade(self)));
+    }
+
+    /// What the runtime calls when a chat has been idle long enough: the chat's folders, the update
+    /// gate a summary holds, then a preview and its start, as `PREVIEW_COMPACTION` and
+    /// `COMPACT_CONTEXT` do for the user. A chat that cannot be summarized now is left as it is.
+    fn idle_compactor(services: std::sync::Weak<Self>) -> crate::native::IdleCompactor {
+        Arc::new(move |cwd: String, session: String| {
+            let services = services.clone();
+            Box::pin(async move {
+                let services = services.upgrade().ok_or("The app is closing")?;
+                let roots = services.roots_of(&cwd, &session).await?;
+                let update = services.rewinds.begin_owned().map_err(str::to_owned)?;
+                let native = &services.native;
+                let preview = native.compaction.preview(native, &cwd, &session, &roots)?;
+                let Some(id) = preview["previewId"].as_str() else {
+                    return Err(preview["reason"]
+                        .as_str()
+                        .unwrap_or("Nothing to summarize yet")
+                        .to_owned());
+                };
+                native
+                    .compaction
+                    .start_idle(native, &cwd, &session, &roots, id, update)
+                    .map(|_| ())
+            })
+        })
+    }
+
     /// Watch a project's settings files on behalf of one window. A window counts once per
     /// project however often it asks, and its interest ends when it disconnects.
     ///
@@ -429,6 +463,7 @@ impl Services {
 
     /// Start the file watchers that tell every window about settings changed outside the app.
     pub async fn start(self: &Arc<Self>) {
+        self.set_idle_compactor();
         // Nothing listens unless the user left access from another device on.
         self.remote.restore(self.host.as_ref()).await;
         // The user's choices about sleep and the screen, before the first turn can start; later

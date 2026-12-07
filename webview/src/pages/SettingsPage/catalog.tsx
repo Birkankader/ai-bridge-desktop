@@ -50,6 +50,7 @@ import { ReadDenyRow } from './Permissions/ReadDenyRow';
 import { ComputerUseFullControlRow } from './Chat/ComputerUseFullControlRow';
 import { GenerateChatTitlesRow } from './Chat/GenerateChatTitlesRow';
 import { PromptSuggestionsRow } from './Chat/PromptSuggestionsRow';
+import { IdleCompactionRow } from './Chat/IdleCompactionRow';
 import { WebToolsRow } from './Chat/WebToolsRow';
 import { ChatPaginationRow } from './Chat/ChatPaginationRow';
 import { DefaultModeRow } from './Permissions/DefaultModeRow';
@@ -334,6 +335,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'prompt-suggestions', category: 'chat', kind: 'row', component: PromptSuggestionsRow,
     group: 'groups.chat', label: 'general.promptSuggestions.label', description: 'general.promptSuggestions.description',
     keywords: 'öneri önerilen mesaj sonraki istem prompt suggestion next message tab promptSuggestionEnabled' },
+  { id: 'idle-compaction', category: 'chat', kind: 'row', component: IdleCompactionRow,
+    group: 'groups.chat', label: 'general.idleCompaction.label', description: 'general.idleCompaction.description',
+    keywords: 'boşta özet sıkıştırma bağlam önbellek yokken idle compaction compact summary cache away idleCompaction' },
   { id: 'notification-sound', category: 'chat', kind: 'row', component: NotificationSoundRow,
     group: 'groups.notifications', label: 'browser.notifications.sound.label', description: 'browser.notifications.sound.description',
     keywords: 'ses bildirim sound notification alarm' },

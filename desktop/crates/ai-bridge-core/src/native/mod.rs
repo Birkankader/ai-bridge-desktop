@@ -19,6 +19,7 @@ pub mod grant_key;
 pub mod headless;
 pub mod hooks;
 pub mod identity;
+mod idle_compaction;
 mod image_limit;
 pub(crate) use image_limit::check_image_sizes;
 pub mod agents;
@@ -69,6 +70,7 @@ pub(crate) mod usage_report;
 mod user_files;
 pub mod web_search;
 mod withdraw;
+pub use idle_compaction::IdleCompactor;
 pub use withdraw::Withdrawal;
 mod workspace;
 pub mod worktrees;
@@ -1245,6 +1247,8 @@ pub struct NativeRuntime {
     pub(crate) task_applies: apply::Applies,
     pub(crate) task_reverts: crate::native::revert::Reverts,
     budgets: Mutex<HashMap<String, (String, crate::chat::context_budget::ContextBudget)>>,
+    /// The timers that summarize a chat left alone (`idle_compaction`).
+    idle: idle_compaction::IdleTimers,
     /// The chats whose `SessionStart` hooks already ran in this app run.
     hook_sessions: Mutex<HashSet<String>>,
     data_dir: PathBuf,
@@ -1369,6 +1373,7 @@ impl NativeRuntime {
             task_applies: Default::default(),
             task_reverts: Default::default(),
             budgets: Mutex::default(),
+            idle: Default::default(),
             hook_sessions: Mutex::default(),
             data_dir: paths.data_dir().to_path_buf(),
             toolchain_home: Some(paths.home().to_path_buf()),
@@ -3776,6 +3781,8 @@ impl NativeRuntime {
                 }
                 // What the user may send next, greyed out in the composer until they take it.
                 self.request_prompt_suggestion(run, journal, turn, profile, &message);
+                // Left alone long enough, a large chat is summarized before its cache runs out.
+                self.arm_idle_compaction(run, journal, turn);
                 return Ok(());
             };
             // The calls run one after another, in the order the model sent them. Only a run of
