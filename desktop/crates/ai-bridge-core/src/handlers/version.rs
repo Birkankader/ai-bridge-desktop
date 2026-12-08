@@ -105,12 +105,8 @@ mod tests {
     }
 
     fn rig_with_fixed_os() -> TestRig {
-        let mut rig = TestRig::new();
-        // The only holder of the services yet: swap the probes before any router exists.
-        Arc::get_mut(&mut rig.services)
-            .expect("services are not shared yet")
-            .os_probes = Arc::new(FixedOs);
-        rig
+        // Swap the probes before anything holds the services.
+        TestRig::new_with(|services| services.os_probes = Arc::new(FixedOs))
     }
 
     fn expected_os() -> &'static str {

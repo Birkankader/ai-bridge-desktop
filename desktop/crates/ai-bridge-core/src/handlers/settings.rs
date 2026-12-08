@@ -342,12 +342,10 @@ mod tests {
     }
 
     fn rig_reading(store: Arc<CountingStore>) -> TestRig {
-        let mut rig = TestRig::new();
-        Arc::get_mut(&mut rig.services)
-            .expect("services are not shared yet")
-            .user_env =
-            Arc::new(UserEnv::new(store, Arc::new(NoEnv), true).with_gate(LaunchGate::new()));
-        rig
+        TestRig::new_with(|services| {
+            services.user_env =
+                Arc::new(UserEnv::new(store, Arc::new(NoEnv), true).with_gate(LaunchGate::new()));
+        })
     }
 
     // `Claude.refresh` of `saveSettings.ts`: a saved CLI path reads the Windows user environment

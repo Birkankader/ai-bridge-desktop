@@ -179,15 +179,13 @@ mod tests {
     }
 
     fn rig(supported: bool, store: Arc<MemoryStore>, gateway: Arc<Gateway>) -> TestRig {
-        let mut rig = TestRig::new();
-        Arc::get_mut(&mut rig.services)
-            .expect("services are not shared yet")
-            .user_env = Arc::new(
-            UserEnv::new(store, Arc::new(NoEnv), supported)
-                .with_transport(gateway)
-                .with_gate(crate::user_env::LaunchGate::new()),
-        );
-        rig
+        TestRig::new_with(|services| {
+            services.user_env = Arc::new(
+                UserEnv::new(store, Arc::new(NoEnv), supported)
+                    .with_transport(gateway)
+                    .with_gate(crate::user_env::LaunchGate::new()),
+            );
+        })
     }
 
     fn silent_gateway() -> Arc<Gateway> {

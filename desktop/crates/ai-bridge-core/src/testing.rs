@@ -515,16 +515,27 @@ pub(crate) struct TestRig {
 impl TestRig {
     /// Must be called inside a Tokio runtime (the services spawn their watcher onto it).
     pub(crate) fn new() -> Self {
+        Self::new_with(|_| {})
+    }
+
+    /// The same, with `edit` changing the services first (a probe or the user environment swapped
+    /// for a fake). Once a rig exists the idle compactor holds a weak reference to its services, so
+    /// `Arc::get_mut` on them fails: this is the one place a test can still change them.
+    pub(crate) fn new_with(edit: impl FnOnce(&mut Services)) -> Self {
         let dir = tempfile::tempdir().expect("temp dir");
         let root = dir.path().to_path_buf();
         Self {
             _dir: Some(dir),
-            ..Self::at(root)
+            ..Self::at_with(root, edit)
         }
     }
 
     /// The same over a folder the caller keeps, so that one process can go on where another stopped.
     pub(crate) fn at(root: PathBuf) -> Self {
+        Self::at_with(root, |_| {})
+    }
+
+    fn at_with(root: PathBuf, edit: impl FnOnce(&mut Services)) -> Self {
         let home = root.join("home");
         std::fs::create_dir_all(&home).unwrap();
         let paths = Paths::new(&home);
@@ -544,10 +555,11 @@ impl TestRig {
         );
         // Never a real mail from a test: Outlook is replaced before anything can hold the services.
         let mailer = Arc::new(RecordingMailer::default());
-        Arc::get_mut(&mut services)
-            .expect("services are not shared yet")
-            .bug_report_mailer = mailer.clone();
-        // What `Services::start` sets, which a test does not run.
+        let unshared = Arc::get_mut(&mut services).expect("services are not shared yet");
+        unshared.bug_report_mailer = mailer.clone();
+        edit(unshared);
+        // What `Services::start` sets, which a test does not run. Last: from here on the services
+        // are shared.
         services.set_idle_compactor();
         Self {
             _dir: None,
