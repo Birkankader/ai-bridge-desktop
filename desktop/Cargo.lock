@@ -54,7 +54,7 @@ dependencies = [
 
 [[package]]
 name = "ai-bridge-agent-tools"
-version = "0.65.0"
+version = "0.65.1"
 dependencies = [
  "ai-bridge-core",
  "async-trait",
@@ -79,7 +79,7 @@ dependencies = [
 
 [[package]]
 name = "ai-bridge-core"
-version = "0.65.0"
+version = "0.65.1"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -132,7 +132,7 @@ dependencies = [
 
 [[package]]
 name = "ai-bridge-desktop"
-version = "0.65.0"
+version = "0.65.1"
 dependencies = [
  "ai-bridge-core",
  "async-trait",
