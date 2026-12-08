@@ -1,0 +1,213 @@
+/* The Ledger view (Settings › Appearance › Ledger view, `ledgerView`, `html.ledger`).
+
+   One idea: under every line you read lies its original record. The conversation is set as a ledger
+   (a margin of coordinates, one hairline), the surface is ivory on graphite (the app icon's own two
+   colours), and one blue is kept for the record and for what is working. Decisions invert (an ivory
+   card on graphite) instead of taking a colour, and nothing glows. The design is the mockup in
+   ignore/awwwards-design/ (DESIGN.md).
+
+   Rules of the ledger stylesheets:
+   - Everything is scoped under `html.ledger`, so the classic interface is exactly as it was while the
+     switch is off. Turning it off removes the class and nothing else.
+   - This file only re-points the semantic tokens of index.css; the other ledger sheets restyle by
+     what is already in the markup, the same hooks atmosphere.css uses. Layout sizes that tests or the
+     readability brief fix (the 880px column, 32px rows, 28px hit targets) stay.
+   - Font sizes are steps of the type scale (`var(--font-*)`), never numbers of their own.
+   - Day is `html.ledger`, night is `html.ledger.dark`; the night block repeats every colour the day
+     block sets, because `html.ledger` outranks index.css's `.dark`. Modern Technical (`html.modern-
+     technical`, a dark theme) sets only colours, all of which the night block outranks, so in this
+     view it is the night. A custom theme's palette, written on the element itself, still wins. */
+
+html.ledger {
+  /* Type: Mona Sans for the surface (interface and replies), Martian Mono for the record. */
+  --ide-font-ui: 'Mona Sans Variable', 'Instrument Sans', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  --ide-font-code: 'Martian Mono Variable', 'DM Mono', 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace;
+  --ide-font-prose: var(--ide-font-ui);
+  --ide-font-display: var(--ide-font-ui);
+
+  /* Motion: one curve, expo-out. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --ledger-ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* The ledger: the margin of coordinates and the measure of the text beside it. */
+  --ledger-margin: 84px;
+  --ledger-radius: 8px;
+
+  /* Day: ivory paper, graphite ink, Prussian blue. */
+  color-scheme: light;
+  --surface-base-rgb:    237 234 226;
+  --surface-raised-rgb:  244 242 236;
+  --surface-overlay-rgb: 247 245 240;
+  --surface-sunken-rgb:  228 224 214;
+  --surface-hover-rgb:   223 219 208;
+  --surface-pressed-rgb: 214 209 197;
+  --surface-selected: var(--ide-selection-bg, #D5DEF0);
+  --surface-tooltip-rgb: 23 24 26;
+  --text-on-selected: var(--ide-selection-fg, #17181A);
+
+  --text-primary-rgb:   23 24 26;
+  --text-secondary-rgb: 52 53 47;
+  --text-tertiary-rgb:  88 85 78;
+  --text-disabled-rgb:  143 139 130;
+  --text-inverse-rgb:   237 234 226;
+  --text-link-rgb:      31 79 176;
+  --text-on-tooltip-rgb: 237 234 226;
+
+  --border-subtle-rgb:  225 221 211;
+  --border-default-rgb: 212 208 197;
+  --border-strong-rgb:  190 185 173;
+  --border-control-rgb: 128 124 115;
+  --border-focus-rgb:   31 79 176;
+  --border-divider-rgb: 218 214 204;
+
+  /* The primary is the ink itself: a filled action is a line of ink, never a colour. */
+  --accent-primary-rgb:         23 24 26;
+  --accent-primary-hover-rgb:   52 53 47;
+  --accent-primary-pressed-rgb: 0 0 0;
+  --accent-primary-fg-rgb:      237 234 226;
+  --accent-primary-subtle:  rgb(23 24 26 / 0.08);
+
+  /* The one blue: the record and what is working. */
+  --ledger-live-rgb: 31 79 176;
+  --ledger-live-ink-rgb: 238 243 255;
+  --ledger-print-rgb: 18 53 116;
+  --ledger-print-ink-rgb: 220 232 255;
+
+  --state-success-bg:     #DDE7D6;
+  --state-success-fg-rgb: 47 98 45;
+  --state-success-border: #B3C7A8;
+  --state-warning-bg:     #EFE1C4;
+  --state-warning-fg-rgb: 122 78 8;
+  --state-warning-border: #D6BD88;
+  --state-error-bg:       #F1DAD4;
+  --state-error-fg-rgb:   178 58 43;
+  --state-error-border:   #DDAEA4;
+  --state-info-bg:        #DCE3F2;
+  --state-info-fg-rgb:    31 79 176;
+  --state-info-border:    #AFC0E4;
+  --state-pending-bg:     #EFE1C4;
+  --state-pending-fg-rgb: 122 78 8;
+  --state-pending-border: #D6BD88;
+
+  --overlay-scrim: rgba(23, 24, 26, 0.36);
+  --overlay-dim:   rgba(23, 24, 26, 0.04);
+
+  /* Depth is a hairline and one long, low shadow; nothing is lifted by light. */
+  --shadow-sm: 0 1px 0 rgba(23, 24, 26, 0.04);
+  --shadow-md: 0 1px 0 rgba(23, 24, 26, 0.05), 0 18px 40px -24px rgba(40, 34, 20, 0.32);
+  --shadow-lg: 0 1px 0 rgba(23, 24, 26, 0.06), 0 28px 60px -28px rgba(40, 34, 20, 0.42);
+
+  /* No gradient anywhere: the brand gradient is the primary, flat. */
+  --brand-tint-rgb: var(--accent-primary-rgb);
+  --brand-from: rgb(var(--accent-primary-rgb));
+  --brand-to: rgb(var(--accent-primary-rgb));
+  --brand-gradient: linear-gradient(rgb(var(--accent-primary-rgb)), rgb(var(--accent-primary-rgb)));
+  --edge-light: 0 0 0 0 transparent;
+  --glow-strength: 0;
+
+  --toggle-off: #8F8B82;
+  --toggle-knob: #F4F2EC;
+
+  --md-inline-code-bg: rgb(23 24 26 / 0.07);
+  --md-inline-code-fg: #17181A;
+  --md-code-block-bg: rgb(23 24 26 / 0.05);
+  --md-code-copy-btn-bg: rgba(23, 24, 26, 0.08);
+  --md-code-copy-btn-bg-hover: rgba(23, 24, 26, 0.16);
+  --md-code-copy-btn-fg: #17181A;
+  --md-blockquote-bg: transparent;
+  --md-table-border: rgba(23, 24, 26, 0.16);
+  --tool-label-fg: rgb(var(--text-tertiary-rgb));
+
+  --scrollbar-thumb: rgb(23 24 26 / 0.18);
+  --scrollbar-thumb-hover: rgb(23 24 26 / 0.3);
+}
+
+/* Night: graphite ground, ivory ink, live blue. The default the mockup was drawn in. */
+html.ledger.dark {
+  color-scheme: dark;
+  --surface-base-rgb:    18 19 21;
+  --surface-raised-rgb:  24 25 28;
+  --surface-overlay-rgb: 28 29 33;
+  --surface-sunken-rgb:  13 14 16;
+  --surface-hover-rgb:   32 33 37;
+  --surface-pressed-rgb: 41 42 47;
+  --surface-selected: var(--ide-selection-bg, #232C3A);
+  --surface-tooltip-rgb: 236 231 218;
+  --text-on-selected: var(--ide-selection-fg, #ECE7DA);
+
+  --text-primary-rgb:   236 231 218;
+  --text-secondary-rgb: 207 202 190;
+  --text-tertiary-rgb:  156 152 142;
+  --text-disabled-rgb:  110 107 100;
+  --text-inverse-rgb:   18 19 21;
+  --text-link-rgb:      127 174 255;
+  --text-on-tooltip-rgb: 20 21 23;
+
+  --border-subtle-rgb:  33 34 35;
+  --border-default-rgb: 40 40 41;
+  --border-strong-rgb:  57 57 56;
+  --border-control-rgb: 112 109 102;
+  --border-focus-rgb:   127 174 255;
+  --border-divider-rgb: 36 37 38;
+
+  --accent-primary-rgb:         236 231 218;
+  --accent-primary-hover-rgb:   248 245 238;
+  --accent-primary-pressed-rgb: 214 209 196;
+  --accent-primary-fg-rgb:      18 19 21;
+  --accent-primary-subtle:  rgb(236 231 218 / 0.1);
+
+  --ledger-live-rgb: 127 174 255;
+  --ledger-live-ink-rgb: 11 31 72;
+  --ledger-print-rgb: 18 53 116;
+  --ledger-print-ink-rgb: 220 232 255;
+
+  --state-success-bg:     rgba(150, 200, 140, 0.12);
+  --state-success-fg-rgb: 150 200 140;
+  --state-success-border: rgba(150, 200, 140, 0.34);
+  --state-warning-bg:     rgba(227, 182, 110, 0.12);
+  --state-warning-fg-rgb: 227 182 110;
+  --state-warning-border: rgba(227, 182, 110, 0.34);
+  --state-error-bg:       rgba(240, 138, 123, 0.12);
+  --state-error-fg-rgb:   240 138 123;
+  --state-error-border:   rgba(240, 138, 123, 0.34);
+  --state-info-bg:        rgba(127, 174, 255, 0.12);
+  --state-info-fg-rgb:    127 174 255;
+  --state-info-border:    rgba(127, 174, 255, 0.34);
+  --state-pending-bg:     rgba(227, 182, 110, 0.12);
+  --state-pending-fg-rgb: 227 182 110;
+  --state-pending-border: rgba(227, 182, 110, 0.34);
+
+  --overlay-scrim: rgba(6, 6, 7, 0.62);
+  --overlay-dim:   rgba(236, 231, 218, 0.04);
+
+  --shadow-sm: 0 1px 0 rgba(255, 255, 255, 0.035) inset;
+  --shadow-md: 0 1px 0 rgba(255, 255, 255, 0.035) inset, 0 22px 48px -26px rgba(0, 0, 0, 0.7);
+  --shadow-lg: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 28px 60px -28px rgba(0, 0, 0, 0.8);
+
+  --brand-tint-rgb: var(--accent-primary-rgb);
+  --brand-to: rgb(var(--accent-primary-rgb));
+  --edge-light: 0 0 0 0 transparent;
+  --glow-strength: 0;
+
+  --toggle-off: #6E6B64;
+  --toggle-knob: #ECE7DA;
+
+  --md-inline-code-bg: rgb(236 231 218 / 0.08);
+  --md-inline-code-fg: #ECE7DA;
+  --md-code-block-bg: rgb(236 231 218 / 0.05);
+  --md-code-copy-btn-bg: rgba(236, 231, 218, 0.12);
+  --md-code-copy-btn-bg-hover: rgba(236, 231, 218, 0.22);
+  --md-code-copy-btn-fg: #ECE7DA;
+  --md-blockquote-bg: transparent;
+  --md-table-border: rgba(236, 231, 218, 0.16);
+  --tool-label-fg: rgb(var(--text-tertiary-rgb));
+
+  --scrollbar-thumb: rgb(236 231 218 / 0.14);
+  --scrollbar-thumb-hover: rgb(236 231 218 / 0.26);
+}
+
+/* The record's face runs narrower than its natural width, so a path or a command fits the line. */
+html.ledger :is(code, pre, kbd, samp, .font-mono, .font-ide-code) { font-stretch: 87.5%; }
+html.ledger body { -webkit-font-smoothing: antialiased; }
+html.ledger ::selection { background-color: rgb(var(--ledger-live-rgb)); color: rgb(var(--ledger-live-ink-rgb)); }

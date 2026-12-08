@@ -1,0 +1,147 @@
+/* The Ledger view's settings pages (styles/ledger/tokens.css says what the view is).
+
+   A settings page is set as a ledger too: the boxes open into ruled sections, a heading in the
+   record's type over a line of ink, the rows between hairlines, and in the margin beside each row
+   the key it writes in settings.js or Claude's settings.json (`data-setting-key`, from the
+   catalog's `settingKey`; a row that writes no single key leaves its margin empty). The settings
+   navigation marks its page with the chat rail's bar of ink. The margin needs room: in a column
+   narrower than 960px the page keeps the classic column and the keys are left out. */
+
+html.ledger .workbench-settings { --ledger-settings-margin: 176px; }
+
+/* ---------- The column and its margin ---------- */
+
+@container (min-width: 960px) {
+  html.ledger .workbench-settings-column {
+    max-width: calc(920px + var(--ledger-settings-margin));
+    padding-inline-start: calc(32px + var(--ledger-settings-margin));
+  }
+  html.ledger .workbench-setting-entry[data-setting-key] { position: relative; }
+  html.ledger .workbench-setting-entry[data-setting-key]::before {
+    content: attr(data-setting-key);
+    position: absolute;
+    top: 16px;
+    inset-inline-start: calc(-1 * var(--ledger-settings-margin));
+    width: calc(var(--ledger-settings-margin) - 24px);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    text-align: end;
+    pointer-events: none;
+    color: rgb(var(--text-tertiary-rgb));
+    font-family: var(--ide-font-code);
+    font-size: var(--font-2xs);
+    font-stretch: 87.5%;
+    line-height: 1.7;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  html.ledger.comfortable-density .workbench-setting-entry[data-setting-key]::before { top: 18px; }
+  /* In search results the row sits under its breadcrumb. */
+  html.ledger .workbench-setting-entry[data-setting-key]:has(> .workbench-setting-crumb)::before { top: 38px; }
+  /* The setting a search result opened: its key in the one blue. */
+  html.ledger .workbench-setting-entry.workbench-setting-match[data-setting-key]::before { color: rgb(var(--ledger-live-rgb)); }
+}
+
+/* ---------- Sections: ruled, never boxed ---------- */
+
+html.ledger .workbench-setting-section {
+  margin-bottom: 40px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+html.ledger .workbench-setting-section-heading {
+  margin-bottom: 0;
+  padding: 0 0 8px;
+  border-bottom: 1px solid rgb(var(--text-primary-rgb) / 0.7);
+}
+/* A box without a heading still opens on the line. */
+html.ledger .workbench-setting-section:not(:has(> .workbench-setting-section-heading)) { border-top: 1px solid rgb(var(--text-primary-rgb) / 0.7); }
+html.ledger .workbench-setting-section > p { margin: 10px 0 2px; padding: 0; }
+html.ledger .workbench-setting-section-body { padding-inline: 0; }
+
+/* The heading in the record's type: small capitals of the mono face. */
+html.ledger .workbench-settings .workbench-section-title {
+  color: rgb(var(--text-secondary-rgb));
+  font-family: var(--ide-font-code);
+  font-size: var(--font-caption);
+  font-weight: 500;
+  font-stretch: 87.5%;
+  letter-spacing: 0.06em;
+  line-height: 1.6;
+  text-transform: uppercase;
+}
+
+/* Rows between hairlines. */
+html.ledger .workbench-setting-row { border-color: rgb(var(--text-primary-rgb) / 0.1); }
+html.ledger .workbench-setting-entry:not(:last-child) > .workbench-setting-row { border-bottom-color: rgb(var(--text-primary-rgb) / 0.1); }
+
+/* ---------- The Advanced fold: a heading of the same kind, opening on its line ---------- */
+
+html.ledger .workbench-setting-fold { margin-bottom: 40px; }
+html.ledger .workbench-setting-fold > .workbench-section-title { border-bottom: 1px solid rgb(var(--text-primary-rgb) / 0.7); }
+html.ledger .workbench-setting-fold > .workbench-section-title > button {
+  padding: 0 0 8px;
+  border-radius: 0;
+  background-color: transparent;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  transition: color 0.2s var(--ledger-ease);
+}
+html.ledger .workbench-setting-fold > .workbench-section-title > button:hover { background-color: transparent; color: rgb(var(--text-primary-rgb)); }
+html.ledger .workbench-setting-fold[data-open='true'] .workbench-setting-section { margin-top: 0; border-top: 0; }
+
+/* ---------- Search results ---------- */
+
+html.ledger .workbench-setting-crumb {
+  color: rgb(var(--text-tertiary-rgb));
+  font-family: var(--ide-font-code);
+  font-size: var(--font-2xs);
+  font-stretch: 87.5%;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+html.ledger .workbench-setting-crumb:hover { color: rgb(var(--text-primary-rgb)); }
+/* The setting a search result opened: a bar of the one blue at its start, not a box. */
+html.ledger .workbench-setting-match {
+  outline: 0;
+  border-radius: 0;
+  box-shadow: inset 2px 0 0 rgb(var(--ledger-live-rgb));
+}
+html.ledger[dir='rtl'] .workbench-setting-match { box-shadow: inset -2px 0 0 rgb(var(--ledger-live-rgb)); }
+html.ledger .workbench-setting-match > .workbench-setting-row { padding-inline-start: 12px; }
+html.ledger .workbench-setting-match:focus-visible { outline: 2px solid rgb(var(--border-focus-rgb)); outline-offset: 2px; }
+
+/* ---------- The settings navigation in the rail ---------- */
+
+html.ledger p[id^='settings-nav-'] {
+  font-family: var(--ide-font-code);
+  font-size: var(--font-2xs);
+  font-weight: 500;
+  font-stretch: 87.5%;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+html.ledger [aria-labelledby^='settings-nav-'] button { position: relative; }
+html.ledger [aria-labelledby^='settings-nav-'] button > * { transition: translate 0.35s var(--ledger-ease); }
+@media (hover: hover) {
+  html.ledger [aria-labelledby^='settings-nav-'] button:hover > * { translate: 2px 0; }
+  html.ledger[dir='rtl'] [aria-labelledby^='settings-nav-'] button:hover > * { translate: -2px 0; }
+}
+html.ledger [aria-labelledby^='settings-nav-'] button[aria-current='page'] { background-color: rgb(var(--surface-hover-rgb)); }
+html.ledger [aria-labelledby^='settings-nav-'] button[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  inset-block: 7px;
+  inset-inline-start: 0;
+  width: 2px;
+  background-color: rgb(var(--text-primary-rgb));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.ledger [aria-labelledby^='settings-nav-'] button > * { transition: none; }
+  html.ledger [aria-labelledby^='settings-nav-'] button:hover > * { translate: none; }
+  html.ledger .workbench-setting-fold > .workbench-section-title > button { transition: none; }
+}

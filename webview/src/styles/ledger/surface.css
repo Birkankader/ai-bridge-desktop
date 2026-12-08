@@ -1,0 +1,198 @@
+/* The Ledger view: the shell and the controls every page shares (tokens.css says what the view is).
+
+   It undoes what atmosphere.css spends light on (gradients, glows, lifted cards) and gives each
+   role one treatment in the ledger's motion verb, "printed in": a line of ink fills a button from
+   its start edge, a row grows a marker and steps along, an icon nudges. Corners are 8px on every
+   container. Nothing here changes a layout size. */
+
+/* ---------- Gradients and glows off ---------- */
+
+/* A filled action is a flat line of ink; its fill is the token, so an inverted card's button follows. */
+html.ledger :is(button, a, [role='button']):is(.bg-accent-primary, .bg-accent-primary-hover):not([role='switch']) {
+  background-image: none;
+  box-shadow: none;
+  filter: none;
+}
+html.ledger :is(button, a, [role='button']):is(.bg-accent-primary, .bg-accent-primary-hover):not([role='switch']):hover:not(:disabled) {
+  translate: 0 -1px;
+  filter: none;
+  box-shadow: 0 6px 14px -8px rgb(0 0 0 / 0.5);
+}
+html.ledger [role='switch'][aria-checked='true']:not(:disabled) { background-image: none; box-shadow: none; }
+/* On, the knob takes the ground's colour, so it reads on the ink track in both themes. */
+html.ledger [role='switch'][aria-checked='true'] > span { background-color: rgb(var(--accent-primary-fg-rgb)); }
+
+/* ---------- The rail ---------- */
+
+html.ledger [data-app-shell] > nav {
+  background-color: rgb(var(--surface-raised-rgb));
+  background-image: none;
+}
+html.ledger .workbench-rail-brand { font-stretch: 114%; letter-spacing: -0.012em; }
+html.ledger .workbench-rail-brand .workbench-mark,
+html.ledger .workbench-shell-header .workbench-mark { box-shadow: none; }
+
+/* New chat: the plus is a square of ink. */
+html.ledger .group\/new > span:first-child {
+  border-radius: 6px;
+  background-image: none;
+  background-color: rgb(var(--accent-primary-rgb));
+  color: rgb(var(--accent-primary-fg-rgb));
+  box-shadow: none;
+}
+html.ledger .group\/new:hover:not(:disabled) > span:first-child { scale: 1; box-shadow: none; rotate: 90deg; transition: rotate 0.45s var(--ledger-ease); }
+
+/* The mode switch: a sunken track, the chosen side a key of the ground. */
+html.ledger [data-rail-mode] { border-radius: var(--ledger-radius); background-color: rgb(var(--surface-sunken-rgb)); }
+html.ledger [data-rail-mode] [role='tab'][aria-selected='true'] { box-shadow: inset 0 1px 0 rgb(var(--text-primary-rgb) / 0.1), 0 1px 2px rgb(0 0 0 / 0.25); }
+
+/* Rows: they step along under the pointer, and the open chat has a marker of ink. */
+html.ledger [data-app-shell] > nav :is([data-rail-session], [data-rail-pinned-chat], [data-rail-page]) > * {
+  transition: translate 0.35s var(--ledger-ease);
+}
+@media (hover: hover) {
+  html.ledger [data-app-shell] > nav :is([data-rail-session], [data-rail-pinned-chat], [data-rail-page]):hover > * { translate: 2px 0; }
+  html.ledger[dir='rtl'] [data-app-shell] > nav :is([data-rail-session], [data-rail-pinned-chat], [data-rail-page]):hover > * { translate: -2px 0; }
+}
+html.ledger [data-app-shell] > nav :is([data-rail-session], [data-rail-pinned-chat], [data-rail-page]) > [data-rail-current-bar] { translate: none; }
+html.ledger [data-rail-session][aria-current='page'],
+html.ledger[dir='rtl'] [data-rail-session][aria-current='page'] {
+  background-image: none;
+  background-color: rgb(var(--surface-hover-rgb));
+}
+html.ledger [data-rail-session][aria-current='page']::before { background-image: none; background-color: rgb(var(--text-primary-rgb)); box-shadow: none; width: 2px; }
+html.ledger [data-rail-current-bar] { width: 2px; background-color: rgb(var(--text-primary-rgb)); }
+html.ledger [data-rail-page][aria-current='page'] { background-color: rgb(var(--surface-hover-rgb)); }
+/* What is working is the one blue; what waits on the user is the ink. */
+html.ledger [data-rail-status='running'] { color: rgb(var(--ledger-live-rgb)); }
+
+/* ---------- The top bar and the page header ---------- */
+
+html.ledger .workbench-shell-header::after {
+  background-image: none;
+  background-color: rgb(var(--text-primary-rgb) / 0.1);
+}
+html.ledger .workbench-shell-header h1,
+html.ledger header[data-page-header] h1 { font-stretch: 112%; letter-spacing: -0.01em; }
+
+/* ---------- Buttons ---------- */
+
+html.ledger .app-button { border-radius: var(--ledger-radius); }
+html.ledger .app-button[data-size='sm'] { border-radius: 6px; }
+html.ledger .app-button[data-shape='pill'] { border-radius: 999px; }
+/* A line around it, and a line of ink printed in from the start edge under the pointer. */
+html.ledger .app-button--line {
+  border-color: rgb(var(--text-primary-rgb) / 0.18);
+  background: linear-gradient(rgb(var(--text-primary-rgb)), rgb(var(--text-primary-rgb))) no-repeat left / 0% 100%, rgb(var(--surface-raised-rgb) / 0);
+  box-shadow: none;
+  transition: background-size 0.45s var(--ledger-ease), color 0.35s var(--ledger-ease), border-color 0.35s var(--ledger-ease);
+}
+html.ledger[dir='rtl'] .app-button--line { background-position: right; }
+html.ledger .app-button--line:hover:not(:disabled),
+html.ledger .app-button--line:focus-visible {
+  background-size: 100% 100%;
+  background-color: transparent;
+  border-color: rgb(var(--text-primary-rgb));
+  color: rgb(var(--surface-base-rgb));
+}
+html.ledger .app-button--line:hover:not(:disabled) span[data-dim] { color: inherit; opacity: 0.7; }
+html.ledger .app-button--quiet:hover:not(:disabled) { background-color: transparent; box-shadow: inset 0 0 0 1px rgb(var(--text-primary-rgb) / 0.6); }
+html.ledger .app-button:active:not(:disabled) { scale: 0.98; }
+html.ledger .app-icon-button { border-radius: 6px; }
+html.ledger .app-icon-button svg { transition: translate 0.35s var(--ledger-ease); }
+@media (hover: hover) {
+  html.ledger .app-icon-button:hover:not(:disabled) svg { translate: 0 -1px; }
+}
+
+/* ---------- Tabs, selects, fields ---------- */
+
+html.ledger .app-tabs--segmented { border-radius: var(--ledger-radius); background-color: rgb(var(--surface-sunken-rgb)); }
+html.ledger .app-tabs--segmented .app-tab { border-radius: 6px; }
+html.ledger .app-tabs--segmented .app-tab[aria-selected='true'],
+html.ledger .app-tabs--segmented[data-fill]::before {
+  border-radius: 6px;
+  background-color: rgb(var(--surface-base-rgb));
+  box-shadow: inset 0 1px 0 rgb(var(--text-primary-rgb) / 0.1), 0 1px 2px rgb(0 0 0 / 0.25);
+  transition: translate 0.45s var(--ledger-ease);
+}
+html.ledger .app-tabs--segmented[data-fill] .app-tab[aria-selected='true'] { background-color: transparent; box-shadow: none; }
+html.ledger .app-tabs--segmented .app-tab[aria-selected='true'] svg { color: rgb(var(--text-primary-rgb)); }
+html.ledger .app-tabs--pills .app-tab { border-radius: 6px; }
+html.ledger .app-tabs--pills .app-tab:is([aria-selected='true'], [aria-current='page']) {
+  background-color: transparent;
+  box-shadow: inset 0 -2px 0 rgb(var(--text-primary-rgb));
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+html.ledger .app-tabs--underline .app-tab[aria-selected='true'] { border-bottom-color: rgb(var(--text-primary-rgb)); }
+html.ledger button:where(.app-select) { border-radius: 6px; border-color: rgb(var(--text-primary-rgb) / 0.2); background-color: transparent; }
+html.ledger button:where(.app-select)[aria-expanded='true'] { border-color: rgb(var(--text-primary-rgb) / 0.6); }
+html.ledger :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), textarea, select):not(.outline-none):focus-visible {
+  box-shadow: 0 0 0 3px rgb(var(--border-focus-rgb) / 0.22);
+}
+
+/* ---------- Cards, dialogs, menus ---------- */
+
+html.ledger :is([data-agent], [data-skill], [data-team], [data-task-card], [data-issue], [data-merge-card]) {
+  border-radius: var(--ledger-radius);
+  box-shadow: none;
+  transition: border-color 0.3s var(--ledger-ease), background-color 0.3s var(--ledger-ease);
+}
+html.ledger :is(li[data-agent], li[data-skill], li[data-team], [data-issue]):hover {
+  translate: none;
+  border-color: rgb(var(--text-primary-rgb) / 0.4);
+  box-shadow: none;
+}
+html.ledger [role='dialog']:not(nav, .review-sheet):is(.border, .bg-surface-raised, .bg-surface-overlay) { border-radius: var(--ledger-radius); box-shadow: var(--shadow-lg); }
+html.ledger [role='menu'] { border-radius: var(--ledger-radius); box-shadow: var(--shadow-lg); }
+html.ledger .bg-overlay-scrim { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.ledger [role='dialog']:has(> #shell-palette-list) {
+  border-radius: var(--ledger-radius);
+  background-color: rgb(var(--surface-overlay-rgb));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html.ledger #shell-palette-list > [role='option'] { border-radius: 6px; }
+html.ledger #shell-palette-list > [role='option'][aria-selected='true'],
+html.ledger[dir='rtl'] #shell-palette-list > [role='option'][aria-selected='true'] {
+  background-image: none;
+  background-color: rgb(var(--surface-hover-rgb));
+  box-shadow: inset 2px 0 0 rgb(var(--text-primary-rgb));
+}
+
+/* ---------- The welcome screen ---------- */
+
+/* No arc and no glow: the name is set wide, and the starters are lines. */
+html.ledger .workbench-span,
+html.ledger .workbench-span-glow { display: none; }
+html.ledger .workbench-welcome-brand .workbench-mark { border-radius: var(--ledger-radius); box-shadow: none; }
+html.ledger .workbench-welcome-brand h1 {
+  font-family: var(--ide-font-ui);
+  font-size: var(--font-hero);
+  font-weight: 700;
+  font-stretch: 125%;
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+html.ledger .workbench-starters button {
+  border-radius: var(--ledger-radius);
+  border-color: rgb(var(--text-primary-rgb) / 0.18);
+  background: linear-gradient(rgb(var(--text-primary-rgb)), rgb(var(--text-primary-rgb))) no-repeat left / 0% 100%, transparent;
+  box-shadow: none;
+  transition: background-size 0.45s var(--ledger-ease), color 0.35s var(--ledger-ease), border-color 0.35s var(--ledger-ease);
+}
+html.ledger .workbench-starters button:hover,
+html.ledger .workbench-starters button:focus-visible {
+  translate: none;
+  background-size: 100% 100%;
+  border-color: rgb(var(--text-primary-rgb));
+  color: rgb(var(--surface-base-rgb));
+  box-shadow: none;
+}
+html.ledger .workbench-empty[data-welcome='setup'] > .rounded-lg.border { border-radius: var(--ledger-radius); box-shadow: none; }
+
+/* ---------- Less motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  html.ledger [data-app-shell] > nav :is([data-rail-session], [data-rail-pinned-chat], [data-rail-page]):hover > * { translate: none; }
+}

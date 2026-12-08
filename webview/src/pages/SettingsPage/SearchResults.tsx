@@ -29,7 +29,7 @@ export function SearchResults({ results }: { results: SettingEntry[] }) {
           const crumb = [t(category.label), entry.agent && HARNESS_LABELS[entry.agent], entry.group && t(entry.group)].filter(Boolean).join(' › ');
           const Row = entry.component;
           return (
-            <div key={entry.id} data-setting-id={entry.id} className="workbench-setting-entry">
+            <div key={entry.id} data-setting-id={entry.id} data-setting-key={entry.kind === 'row' ? entry.settingKey : undefined} className="workbench-setting-entry">
               <button type="button" className="workbench-setting-crumb" onClick={() => openEntry(entry)}>
                 {crumb}
               </button>

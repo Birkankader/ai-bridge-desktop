@@ -94,6 +94,8 @@ export class LoadedMessageDto {
   nativeOrigin?: string;
   /** The run (one `turn_started`) whose record made this row, so a withdrawn turn's rows can be taken away. */
   nativeRunId?: string;
+  /** The `seq` of the journal record that first made this row: its coordinate in the Ledger view's margin. */
+  nativeSeq?: number;
   /** The images this native send carried: the journal's records, whose bytes are read on demand. */
   nativeImages?: NativeImageRecord[];
   /** One command hook of the user's own that had something to say. */

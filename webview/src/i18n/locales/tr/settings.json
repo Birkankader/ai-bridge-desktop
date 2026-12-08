@@ -624,6 +624,10 @@
         "notSetPlaceholder": "Belirtilmedi"
       }
     },
+    "ledgerView": {
+      "label": "Defter görünümü",
+      "description": "Yeniden tasarlanmış arayüz; kapatınca klasik görünüme dönersiniz."
+    },
     "softWrap": {
       "label": "Uzun satırları kaydır",
       "description": "Değişikliklerde ve araç çıktılarında uzun satırları yatay kaydırma yerine alt satıra geçirir."

@@ -438,7 +438,7 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
         | "webTools" | "useCtrlEnterToSend" | "focusInputOnEditorContext"
         | "attachEditorContext" | "syncModelToDefault" | "checkForUpdatesOnStart"
         | "generateChatTitles" | "promptSuggestionEnabled" | "idleCompaction" | "nativeSetupClosed"
-        | "keepScreenAwake"
+        | "keepScreenAwake" | "ledgerView"
             if !value.is_boolean() =>
         {
             format!("{key} must be a boolean")
@@ -1184,6 +1184,7 @@ mod tests {
             "promptSuggestionEnabled",
             "idleCompaction",
             "nativeSetupClosed",
+            "ledgerView",
             "webTools",
             "useCtrlEnterToSend",
             "focusInputOnEditorContext",

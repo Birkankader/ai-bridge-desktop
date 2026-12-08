@@ -624,6 +624,10 @@
         "notSetPlaceholder": "Not set"
       }
     },
+    "ledgerView": {
+      "label": "Ledger view",
+      "description": "The redesigned interface; turn it off to return to the classic one."
+    },
     "softWrap": {
       "label": "Soft wrap",
       "description": "Fold long lines in diffs and tool output instead of scrolling sideways."

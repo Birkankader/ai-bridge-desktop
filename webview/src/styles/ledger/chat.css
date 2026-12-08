@@ -1,0 +1,351 @@
+/* The Ledger view: the conversation as a ledger (tokens.css says what the view is).
+
+   Every turn stands beside a margin of coordinates: the journal `seq` of a built-in chat's record
+   and the time of day (`data-ledger-seq`, `data-ledger-time`, set by pages/ChatPage/ledgerRecord.ts
+   on the row, printed here with `attr()`), and one hairline runs down between the margin and the
+   text. The user's message is a line of larger type, not a bubble; tool steps are indexed lines with
+   a dotted leader to their result; a decision waiting on the user inverts (ivory on graphite at
+   night, graphite on ivory by day). Blue is spent only on the record and on what is working. */
+
+/* ---------- The ledger: margin and hairline ---------- */
+
+html.ledger .workbench-transcript > .max-w-column { position: relative; }
+html.ledger .workbench-transcript > .max-w-column::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--ledger-margin) + 2px);
+  width: 1px;
+  pointer-events: none;
+  background-color: rgb(var(--text-primary-rgb) / 0.16);
+}
+
+/* Every turn, and the card that waits on the user, stands right of the margin. */
+html.ledger [data-send-section],
+html.ledger [data-prompt-dock] { padding-inline-start: var(--ledger-margin); }
+
+/* The coordinates of an entry: its seq over its time, set right against the hairline. */
+html.ledger [data-message-uuid][data-ledger-time]:has([data-entry]),
+html.ledger [data-section-body] > [data-entry][data-ledger-time] { position: relative; }
+html.ledger [data-message-uuid][data-ledger-time]:has([data-entry])::before,
+html.ledger [data-section-body] > [data-entry][data-ledger-time]::before {
+  content: attr(data-ledger-time);
+  position: absolute;
+  top: 22px;
+  inset-inline-start: calc(-1 * var(--ledger-margin));
+  width: calc(var(--ledger-margin) - 12px);
+  white-space: pre;
+  text-align: end;
+  pointer-events: none;
+  color: rgb(var(--text-tertiary-rgb));
+  font-family: var(--ide-font-code);
+  font-size: var(--font-2xs);
+  font-stretch: 87.5%;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.7;
+  -webkit-user-select: none;
+  user-select: none;
+}
+html.ledger [data-message-uuid][data-ledger-seq]:has([data-entry])::before,
+html.ledger [data-section-body] > [data-entry][data-ledger-seq]::before { content: attr(data-ledger-seq) '\A' attr(data-ledger-time); }
+/* Where each kind of entry has its first line. */
+html.ledger [data-user-prompt] > [data-message-uuid]::before { top: 22px; }
+html.ledger [data-section-body] > [data-entry][data-ledger-time]::before { top: 9px; }
+/* A row that is still being written: its coordinate is live. */
+html.ledger [data-message-uuid][data-ledger-time]:has(.ai-bridge-thinking, [data-native-tool][data-status='running'])::before { color: rgb(var(--ledger-live-rgb)); }
+
+/* A new turn opens with a rule across the margin and the text, in place of the short one. */
+html.ledger [data-send-section] + [data-send-section] > [data-user-prompt]::before {
+  inset-inline-start: calc(-1 * var(--ledger-margin));
+  inset-inline-end: 16px;
+  border-top-color: rgb(var(--text-primary-rgb) / 0.12);
+}
+
+/* ---------- The user's line ---------- */
+
+html.ledger .workbench-user-message { padding-top: 18px; padding-bottom: 10px; }
+html.ledger .workbench-user-row { justify-content: flex-start; }
+html.ledger .workbench-user-row > div { max-width: 100%; }
+html.ledger .workbench-user-send [data-message-box] {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  background-image: none;
+  box-shadow: none;
+}
+html.ledger .workbench-user-send [data-message-box] > div {
+  max-width: 40em;
+  color: rgb(var(--text-primary-rgb));
+  font-size: var(--font-display);
+  font-weight: 470;
+  font-stretch: 103%;
+  letter-spacing: -0.008em;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+/* ---------- The agent's reply ---------- */
+
+html.ledger .workbench-assistant-message { padding-top: 10px; }
+html.ledger .workbench-assistant-message .workbench-prose { padding-inline-start: 0; }
+html.ledger .workbench-assistant-message .streaming-message--prose {
+  max-width: 64ch;
+  line-height: 1.68;
+  text-wrap: pretty;
+}
+html.ledger .workbench-assistant-message :not(pre) > code {
+  padding: 0.12em 0.36em;
+  border-radius: 4px;
+  font-size: 0.86em;
+  font-stretch: 82%;
+}
+html.ledger .workbench-assistant-message [data-streamdown='code-block'] {
+  border-radius: var(--ledger-radius);
+  border-color: rgb(var(--text-primary-rgb) / 0.12);
+  box-shadow: none;
+}
+html.ledger .workbench-assistant-message [data-streamdown='code-block-header'] {
+  background: none;
+  background-image: none;
+  border-bottom-color: rgb(var(--text-primary-rgb) / 0.1);
+}
+html.ledger .streaming-message--prose [data-streamdown='blockquote'] {
+  border-inline-start: 1px solid rgb(var(--text-primary-rgb) / 0.3);
+  border-image: none;
+}
+html.ledger .streaming-message--prose [data-streamdown='table-wrapper'] { border-radius: var(--ledger-radius); box-shadow: none; }
+
+/* Thinking: the working word is crossed by the one blue. */
+html.ledger .ai-bridge-thinking { --brand-from: rgb(var(--ledger-live-rgb)); --brand-to: rgb(var(--ledger-live-rgb)); }
+html.ledger .workbench-thinking { border-radius: var(--ledger-radius); background: none; border-color: rgb(var(--text-primary-rgb) / 0.12); }
+
+/* The row under the reply (copy, run again): quiet words in the record's face. */
+html.ledger .workbench-transcript .mt-auto > .px-4.flex.justify-start { padding-inline-start: calc(var(--ledger-margin) + 16px); }
+
+/* ---------- Tool steps: indexed lines ---------- */
+
+/* A run of steps is a line, not a card. */
+html.ledger [data-step-group] {
+  margin-block: 2px;
+  border-color: transparent;
+  border-radius: var(--ledger-radius);
+  background: none;
+  box-shadow: none;
+}
+html.ledger [data-step-group]:hover { border-color: transparent; }
+html.ledger [data-step-group] > summary {
+  min-height: 32px;
+  margin-inline-start: -8px;
+  padding-inline: 8px;
+  border-radius: 6px;
+  color: rgb(var(--text-secondary-rgb));
+  font-size: var(--font-body);
+  transition: background-color 0.25s var(--ledger-ease), color 0.25s var(--ledger-ease);
+}
+html.ledger [data-step-group] > summary:hover { color: rgb(var(--text-primary-rgb)); }
+html.ledger [data-step-group] > summary > svg { transition: rotate 0.35s var(--ledger-ease), color 0.25s var(--ledger-ease); }
+/* The leader runs from the words to the count. */
+html.ledger [data-step-group] > summary > span.truncate { flex: 0 1 auto; }
+html.ledger [data-step-group] > summary::after {
+  content: '';
+  order: 1;
+  flex: 1 1 24px;
+  min-width: 24px;
+  height: 1px;
+  translate: 0 3px;
+  border-bottom: 1px dotted rgb(var(--text-primary-rgb) / 0.22);
+}
+html.ledger [data-step-group] > summary > span.ms-auto {
+  order: 2;
+  margin-inline-start: 0;
+  padding-inline-start: 0;
+  color: rgb(var(--text-tertiary-rgb));
+  font-family: var(--ide-font-code);
+  font-size: var(--font-2xs);
+  font-stretch: 87.5%;
+}
+html.ledger [data-step-group-body] {
+  margin-block: 2px 8px;
+  border-top: 0;
+  border-inline-start: 1px solid rgb(var(--text-primary-rgb) / 0.12);
+  margin-inline-start: 7px;
+  padding-inline-start: 6px;
+}
+html.ledger [data-step-group] > [data-message-uuid] + [data-message-uuid],
+html.ledger [data-step-group-body] > [data-message-uuid] + [data-message-uuid] { border-top: 0; }
+
+/* One step: icon, target in the record's face, a dotted leader, the result. */
+html.ledger [data-native-tool] > button {
+  height: 30px;
+  border-radius: 6px;
+  transition: background-color 0.25s var(--ledger-ease);
+}
+html.ledger [data-native-tool] > button [data-message-bullet] { color: rgb(var(--text-tertiary-rgb)); transition: translate 0.35s var(--ledger-ease), color 0.3s var(--ledger-ease); }
+html.ledger [data-native-tool] > button b.font-mono {
+  font-weight: 400;
+  font-size: var(--font-label);
+  font-stretch: 82%;
+  color: rgb(var(--text-primary-rgb));
+}
+html.ledger [data-native-tool] > button > span.flex { flex: 1 1 auto; align-items: center; }
+html.ledger [data-native-tool] > button > span.flex::after {
+  content: '';
+  position: relative;
+  flex: 1 1 24px;
+  min-width: 24px;
+  height: 1px;
+  translate: 0 3px;
+  border-bottom: 1px dotted rgb(var(--text-primary-rgb) / 0.22);
+  background: linear-gradient(rgb(var(--ledger-live-rgb)), rgb(var(--ledger-live-rgb))) no-repeat left bottom / 0% 1px;
+  transition: background-size 0.55s var(--ledger-ease);
+}
+html.ledger[dir='rtl'] [data-native-tool] > button > span.flex::after { background-position: right bottom; }
+html.ledger [data-native-tool] [data-step-result] {
+  margin-inline-start: 0;
+  color: rgb(var(--text-tertiary-rgb));
+  font-family: var(--ide-font-code);
+  font-size: var(--font-2xs);
+  font-stretch: 87.5%;
+}
+@media (hover: hover) {
+  html.ledger [data-native-tool] > button:hover > span.flex::after { background-size: 100% 1px; }
+  html.ledger [data-native-tool] > button:hover [data-message-bullet] { color: rgb(var(--ledger-live-rgb)); translate: 2px 0; }
+}
+html.ledger [data-native-tool] > button:focus-visible > span.flex::after,
+html.ledger [data-native-tool] > button[aria-expanded='true'] > span.flex::after { background-size: 100% 1px; }
+html.ledger [data-native-tool] > button[aria-expanded='true'] [data-message-bullet] { color: rgb(var(--ledger-live-rgb)); }
+/* A step that is running: the result is the live colour and a head of light runs the leader. */
+html.ledger [data-native-tool][data-status='running'] [data-step-result] { color: rgb(var(--ledger-live-rgb)); }
+html.ledger [data-native-tool][data-status='running'] > button > span.flex::after {
+  border-bottom-color: transparent;
+  background-size: 28% 1px;
+  animation: ledger-head 1.5s cubic-bezier(0.7, 0, 0.2, 1) infinite;
+}
+@keyframes ledger-head { from { background-position: -40% bottom; } to { background-position: 140% bottom; } }
+
+/* ---------- A decision inverts ---------- */
+
+/* The card's own tokens are turned over, so everything drawn from them inside follows. By day the
+   card is graphite on ivory; at night ivory on graphite. */
+html.ledger :is([data-command-approval], [data-prompt-dock] > [data-entry] > div > div > section) {
+  --surface-raised-rgb: 23 24 26;
+  --surface-base-rgb: 23 24 26;
+  --surface-overlay-rgb: 30 31 34;
+  --surface-hover-rgb: 37 38 42;
+  --surface-sunken-rgb: 37 38 42;
+  --text-primary-rgb: 237 234 226;
+  --text-secondary-rgb: 214 209 197;
+  --text-tertiary-rgb: 169 165 155;
+  --border-default-rgb: 63 64 66;
+  --border-subtle-rgb: 50 51 53;
+  --border-strong-rgb: 90 90 88;
+  --border-focus-rgb: 143 180 255;
+  --accent-primary-rgb: 237 234 226;
+  --accent-primary-hover-rgb: 250 248 243;
+  --accent-primary-fg-rgb: 23 24 26;
+  --state-pending-fg-rgb: 237 234 226;
+  --state-warning-fg-rgb: 232 190 120;
+  --state-warning-bg: rgba(232, 190, 120, 0.12);
+}
+html.ledger.dark :is([data-command-approval], [data-prompt-dock] > [data-entry] > div > div > section) {
+  --surface-raised-rgb: 236 231 218;
+  --surface-base-rgb: 236 231 218;
+  --surface-overlay-rgb: 230 224 210;
+  --surface-hover-rgb: 226 220 206;
+  --surface-sunken-rgb: 222 216 202;
+  --text-primary-rgb: 20 21 23;
+  --text-secondary-rgb: 52 53 47;
+  --text-tertiary-rgb: 91 88 80;
+  --border-default-rgb: 200 194 180;
+  --border-subtle-rgb: 214 208 195;
+  --border-strong-rgb: 176 170 156;
+  --border-focus-rgb: 31 79 176;
+  --accent-primary-rgb: 20 21 23;
+  --accent-primary-hover-rgb: 45 46 50;
+  --accent-primary-fg-rgb: 236 231 218;
+  --state-pending-fg-rgb: 20 21 23;
+  --state-warning-fg-rgb: 122 78 8;
+  --state-warning-bg: rgba(122, 78, 8, 0.1);
+}
+html.ledger [data-command-approval] {
+  border-color: rgb(var(--surface-raised-rgb));
+  border-radius: var(--ledger-radius);
+  background-color: rgb(var(--surface-raised-rgb));
+  color: rgb(var(--text-primary-rgb));
+  box-shadow: var(--shadow-md);
+  animation: ledger-invert 0.56s var(--ledger-ease) both;
+}
+/* Printed in from the start edge, the ledger's one motion. */
+@keyframes ledger-invert { from { clip-path: inset(0 100% 0 0 round var(--ledger-radius)); } to { clip-path: inset(0 0 0 0 round var(--ledger-radius)); } }
+html.ledger[dir='rtl'] [data-command-approval] { animation-name: ledger-invert-rtl; }
+@keyframes ledger-invert-rtl { from { clip-path: inset(0 0 0 100% round var(--ledger-radius)); } to { clip-path: inset(0 0 0 0 round var(--ledger-radius)); } }
+html.ledger [data-command-approval] > div:first-child > span[aria-hidden] { background: none; color: rgb(var(--text-primary-rgb)); }
+html.ledger [data-command-approval] .command-waiting {
+  color: rgb(var(--text-tertiary-rgb));
+  font-family: var(--ide-font-code);
+  font-size: var(--font-2xs);
+  font-stretch: 87.5%;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+html.ledger [data-command-approval] h2 { font-family: var(--ide-font-ui); font-stretch: 110%; letter-spacing: -0.012em; }
+html.ledger [data-command-approval] [data-command-text] {
+  border-radius: 6px;
+  background: rgb(var(--surface-sunken-rgb));
+  color: rgb(var(--text-primary-rgb));
+  box-shadow: none;
+  font-size: var(--font-label);
+  font-stretch: 82%;
+}
+html.ledger [data-command-approval] [data-command-warning] { background: var(--state-warning-bg); color: rgb(var(--state-warning-fg-rgb)); }
+html.ledger [data-command-approval] .command-more { color: rgb(var(--text-secondary-rgb)); }
+html.ledger [data-command-approval] .command-more:hover { color: rgb(var(--text-primary-rgb)); }
+/* The waiting label over the card is the card's own first line now. */
+html.ledger [data-prompt-dock] [data-entry] > span:first-child { color: rgb(var(--text-tertiary-rgb)); font-family: var(--ide-font-code); font-size: var(--font-2xs); }
+
+/* ---------- The composer ---------- */
+
+/* The footer (the status line, the changes bar, the composer) keeps to the text column. */
+html.ledger #chat-footer > .max-w-column { padding-inline-start: calc(var(--ledger-margin) + 16px); }
+html.ledger #chat-footer [data-changes-bar] { border-radius: var(--ledger-radius); border-color: rgb(var(--text-primary-rgb) / 0.12); background-color: transparent; }
+html.ledger .workbench-composer {
+  --brand-from: rgb(var(--ledger-live-rgb));
+  --brand-to: rgb(var(--ledger-live-rgb));
+  border-radius: 12px;
+  border-color: rgb(var(--text-primary-rgb) / 0.18);
+  background-color: rgb(var(--surface-raised-rgb));
+  box-shadow: var(--shadow-md);
+}
+html.ledger .workbench-composer:not([data-danger]):focus-within {
+  border-color: rgb(var(--text-primary-rgb) / 0.5);
+  outline: 0;
+  box-shadow: var(--shadow-md);
+}
+html.ledger .workbench-composer .workbench-send { border-radius: 8px; }
+html.ledger .workbench-composer .workbench-send.bg-accent-primary,
+html.ledger .workbench-composer .workbench-send.bg-accent-primary:hover:not(:disabled) {
+  background-image: none;
+  box-shadow: none;
+  filter: none;
+}
+html.ledger .workbench-composer-command,
+html.ledger .workbench-composer-control,
+html.ledger [data-composer] [data-team-picker] > button,
+html.ledger [data-composer] [data-mode] { border-radius: 6px; }
+
+/* ---------- A narrow window: the margin folds to the time over the text ---------- */
+
+@media (max-width: 640px) {
+  html.ledger { --ledger-margin: 0px; }
+  html.ledger .workbench-transcript > .max-w-column::before { display: none; }
+  html.ledger [data-message-uuid][data-ledger-time]:has([data-entry])::before,
+  html.ledger [data-section-body] > [data-entry][data-ledger-time]::before { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.ledger [data-native-tool][data-status='running'] > button > span.flex::after { animation: none; background-size: 100% 1px; }
+  html.ledger [data-command-approval] { animation: none; }
+}
+html.ledger.low-resource [data-native-tool][data-status='running'] > button > span.flex::after { animation: none; background-size: 100% 1px; }

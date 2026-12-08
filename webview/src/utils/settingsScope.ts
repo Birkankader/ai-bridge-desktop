@@ -17,6 +17,7 @@ import { SettingKey } from '@/types/settings';
  * - `nativeSetupClosed`: about this computer; a project cannot bring the first-run setup back or hide it.
  * - `keepAwake`, `keepScreenAwake`: whether this computer may sleep, and its screen turn off and
  *   lock, is the app's choice, not a project's.
+ * - `ledgerView`: which interface the person works in; a cloned repository must not switch it.
  *
  * The backend ignores them in a project file; the settings UI offers them in
  * the global scope only.
@@ -33,6 +34,7 @@ export const GLOBAL_ONLY_SETTING_KEYS: readonly string[] = [
   SettingKey.NATIVE_SETUP_CLOSED,
   SettingKey.KEEP_AWAKE,
   SettingKey.KEEP_SCREEN_AWAKE,
+  SettingKey.LEDGER_VIEW,
 ];
 
 /** Whether [key] can only be set globally (see {@link GLOBAL_ONLY_SETTING_KEYS}). */

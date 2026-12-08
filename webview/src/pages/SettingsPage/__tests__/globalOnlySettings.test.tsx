@@ -125,11 +125,18 @@ const ON_A_PAGE_WITHOUT_SCOPE_TABS: string[] = [
  */
 const ALWAYS_WRITES_GLOBAL: string[] = [SettingKey.SHORTCUTS];
 
+/**
+ * A switch of the person's own interface that stays editable on either tab, because it is the way
+ * back to the classic interface from the redesigned one; SettingsContext saves it to the global
+ * scope from the project tab too (SettingsContext.globalOnly.test.tsx).
+ */
+const PERSONAL_SWITCH_ON_EITHER_TAB: string[] = [SettingKey.LEDGER_VIEW];
+
 /** No row at all: the first-run setup writes this mark, to the global scope, when it closes. */
 const NO_ROW: string[] = [SettingKey.NATIVE_SETUP_CLOSED];
 
 it('covers every setting the app treats as global-only', () => {
-  expect([...CASES.map((c) => c.key), ...ON_A_PAGE_WITHOUT_SCOPE_TABS, ...ALWAYS_WRITES_GLOBAL, ...NO_ROW].sort()).toEqual([...GLOBAL_ONLY_SETTING_KEYS].sort());
+  expect([...CASES.map((c) => c.key), ...ON_A_PAGE_WITHOUT_SCOPE_TABS, ...ALWAYS_WRITES_GLOBAL, ...PERSONAL_SWITCH_ON_EITHER_TAB, ...NO_ROW].sort()).toEqual([...GLOBAL_ONLY_SETTING_KEYS].sort());
 });
 
 describe.each(CASES)('$key', (row) => {

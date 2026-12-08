@@ -4,6 +4,7 @@ import { Route } from '@/router';
 import { isMac } from '@/config/environment';
 import { APP_NAME } from '@/config/app';
 import { HARNESS_LABELS, type HarnessId } from '@/shared';
+import { SettingKey } from '@/types/settings';
 import { McpServersPanel } from './McpServersPanel';
 import { HarnessRow } from './Model/HarnessRow';
 import { NativeEndpointRow } from './Model/NativeEndpointRow';
@@ -74,6 +75,7 @@ import { DiffAutoOpenRow } from './Editor/DiffAutoOpenRow';
 import { UiLanguageRow } from './Appearance/UiLanguageRow';
 import { ThemeRow } from './Appearance/ThemeRow';
 import { DensityRow } from './Appearance/DensityRow';
+import { LedgerViewRow } from './Appearance/LedgerViewRow';
 import { FontSizeRow } from './Appearance/FontSizeRow';
 import { LineSpacingRow } from './Appearance/LineSpacingRow';
 import { SoftWrapRow } from './Appearance/SoftWrapRow';
@@ -133,6 +135,9 @@ export interface SettingsCategory {
   available?: () => boolean;
 }
 
+/** The keys of Claude's `settings.json` that a settings row writes on its own. */
+export type ClaudeSettingName = 'model' | 'language' | 'fileCheckpointingEnabled' | 'respectGitignore' | 'fileSuggestion' | 'permissions.defaultMode';
+
 export interface SettingEntry {
   /** Stable id; the row's frame carries it as `data-setting-id`. */
   id: string;
@@ -168,6 +173,11 @@ export interface SettingEntry {
   /** The row saves per project, so its page shows the scope tabs. */
   scoped?: boolean;
   /**
+   * The one key the row writes: an app setting, or a key of Claude's `settings.json`. The Ledger
+   * view prints it in the row's margin, so give it only when the row writes exactly that key.
+   */
+  settingKey?: SettingKey | ClaudeSettingName;
+  /**
    * A row is one `SettingRow` and shows up in search results as itself, ready to
    * change. A panel brings its own boxes and is opened on its page instead.
    */
@@ -196,7 +206,7 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
 
 export const SETTINGS_ENTRIES: SettingEntry[] = [
   // Agents & models: the agent for new chats, then one agent's settings at a time.
-  { id: 'harness', category: 'model', kind: 'row', component: HarnessRow, scoped: true,
+  { id: 'harness', category: 'model', kind: 'row', component: HarnessRow, settingKey: SettingKey.HARNESS, scoped: true,
     label: 'cli.harness.defaultAgent', description: 'cli.harness.description',
     keywords: 'agent ajan default varsayılan native ai bridge opencode deepseek acp harness connection bağlantı' },
   { id: 'native-profiles', category: 'model', agent: 'native', kind: 'panel', component: NativeProfilesPanel,
@@ -254,7 +264,7 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'native-system-prompt', category: 'model', agent: 'native', kind: 'row', component: NativeSystemPromptRow,
     label: 'native.systemPrompt', description: 'native.systemPromptDescription',
     keywords: 'system prompt sistem promptu istem talimat instructions identity kimlik ~/.ai-bridge/native-system-prompt.md' },
-  { id: 'native-child-concurrency', category: 'model', agent: 'native', kind: 'row', component: NativeChildConcurrencyRow,
+  { id: 'native-child-concurrency', category: 'model', agent: 'native', kind: 'row', component: NativeChildConcurrencyRow, settingKey: SettingKey.NATIVE_CHILD_CONCURRENCY,
     advanced: true, group: 'groups.advanced', label: 'native.childConcurrency', description: 'native.childConcurrencyDescription',
     keywords: 'alt ajan child agent subagent paralel parallel eşzamanlı concurrent concurrency aynı anda kuyruk queue delegate_task görev panosu task board 429 nativeChildConcurrency' },
   { id: 'native-headers', category: 'model', agent: 'native', kind: 'row', component: NativeHeadersRow,
@@ -276,22 +286,22 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'claude-status', category: 'model', agent: 'claude', kind: 'panel', component: ClaudeStatusPanel,
     label: 'harnesses.title', description: 'harnesses.description',
     keywords: 'agent ajan harness claude code kurulu installed durum status' },
-  { id: 'default-model', category: 'model', agent: 'claude', kind: 'row', component: DefaultModelRow, scoped: true,
+  { id: 'default-model', category: 'model', agent: 'claude', kind: 'row', component: DefaultModelRow, settingKey: 'model', scoped: true,
     label: 'cli.model.label', description: 'cli.model.description',
     keywords: 'model varsayılan opus sonnet haiku fable /model claude cli' },
-  { id: 'sync-model', category: 'model', agent: 'claude', kind: 'row', component: SyncModelRow, scoped: true,
+  { id: 'sync-model', category: 'model', agent: 'claude', kind: 'row', component: SyncModelRow, settingKey: SettingKey.SYNC_MODEL_TO_DEFAULT, scoped: true,
     label: 'cli.model.syncToDefault.label', description: 'cli.model.syncToDefault.description',
     keywords: 'model eşitle senkron /model syncModelToDefault claude cli' },
-  { id: 'text-only-models', category: 'model', agent: 'claude', kind: 'row', component: TextOnlyModelsRow, scoped: true,
+  { id: 'text-only-models', category: 'model', agent: 'claude', kind: 'row', component: TextOnlyModelsRow, settingKey: SettingKey.TEXT_ONLY_MODELS, scoped: true,
     advanced: true, group: 'groups.advanced', label: 'general.textOnlyModels.label', description: 'general.textOnlyModels.description',
     keywords: 'görsel resim image vision metin textOnlyModels claude cli' },
-  { id: 'chat-completions-image-models', category: 'model', agent: 'claude', kind: 'row', component: ChatCompletionsImageModelsRow, scoped: true,
+  { id: 'chat-completions-image-models', category: 'model', agent: 'claude', kind: 'row', component: ChatCompletionsImageModelsRow, settingKey: SettingKey.CHAT_COMPLETIONS_IMAGE_MODELS, scoped: true,
     advanced: true, group: 'groups.advanced', label: 'general.chatCompletionsImageModels.label', description: 'general.chatCompletionsImageModels.description',
     keywords: 'görsel resim image vision openai gateway ağ geçidi glm chat completions chatCompletionsImageModels claude cli' },
   { id: 'cli-version', category: 'model', agent: 'claude', kind: 'row', component: CliVersionRow,
     label: 'about.versionInfo.cliVersion',
     keywords: 'sürüm version güncelle update claude update cli' },
-  { id: 'cli-path', category: 'model', agent: 'claude', kind: 'row', component: CliPathRow,
+  { id: 'cli-path', category: 'model', agent: 'claude', kind: 'row', component: CliPathRow, settingKey: SettingKey.CLI_PATH,
     label: 'cli.path.label', description: 'cli.path.description',
     keywords: 'claude yol path çalıştırılabilir executable cli cliPath' },
   { id: 'claude-config-dir', category: 'model', agent: 'claude', kind: 'row', component: ClaudeConfigDirRow, scoped: true,
@@ -308,34 +318,34 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     keywords: 'agent ajan harness deepseek dsh acp kur install güncelle update sürüm version konum path executable' },
 
   // Chat: how a conversation behaves, and how it tells you it is done.
-  { id: 'response-language', category: 'chat', kind: 'row', component: ResponseLanguageRow, scoped: true,
+  { id: 'response-language', category: 'chat', kind: 'row', component: ResponseLanguageRow, settingKey: 'language', scoped: true,
     group: 'groups.chat', label: 'general.language.label', description: 'general.language.description',
     keywords: 'dil yanıt cevap response language' },
-  { id: 'send-key', category: 'chat', kind: 'row', component: SendKeyRow, scoped: true,
+  { id: 'send-key', category: 'chat', kind: 'row', component: SendKeyRow, settingKey: SettingKey.USE_CTRL_ENTER_TO_SEND, scoped: true,
     group: 'groups.chat', label: 'general.useCtrlEnterToSend.label', description: 'general.useCtrlEnterToSend.description',
     keywords: 'enter gönder send ctrl cmd klavye keyboard kısayol shortcut useCtrlEnterToSend' },
-  { id: 'enter-while-running', category: 'chat', kind: 'row', component: EnterWhileRunningRow, scoped: true,
+  { id: 'enter-while-running', category: 'chat', kind: 'row', component: EnterWhileRunningRow, settingKey: SettingKey.ENTER_WHILE_RUNNING, scoped: true,
     group: 'groups.chat', label: 'general.enterWhileRunning.label', description: 'general.enterWhileRunning.description',
     keywords: 'enter kuyruk queue sıra steer şimdi gönder send now interrupt kes durdur stop alt+enter çalışırken while running yanıt reply enterWhileRunning' },
-  { id: 'file-checkpointing', category: 'chat', kind: 'row', component: FileCheckpointingRow, scoped: true,
+  { id: 'file-checkpointing', category: 'chat', kind: 'row', component: FileCheckpointingRow, settingKey: 'fileCheckpointingEnabled', scoped: true,
     group: 'groups.chat', label: 'general.fileCheckpointing.label', description: 'general.fileCheckpointing.description',
     keywords: 'checkpoint rewind geri al kontrol noktası fileCheckpointingEnabled' },
-  { id: 'respect-gitignore', category: 'chat', kind: 'row', component: RespectGitignoreRow, scoped: true,
+  { id: 'respect-gitignore', category: 'chat', kind: 'row', component: RespectGitignoreRow, settingKey: 'respectGitignore', scoped: true,
     group: 'groups.chat', label: 'general.respectGitignore.label', description: 'general.respectGitignore.description',
     keywords: 'gitignore git yoksay ignore dosya file respectGitignore' },
-  { id: 'file-suggestion', category: 'chat', kind: 'row', component: FileSuggestionRow, scoped: true,
+  { id: 'file-suggestion', category: 'chat', kind: 'row', component: FileSuggestionRow, settingKey: 'fileSuggestion', scoped: true,
     advanced: true, group: 'groups.advanced', literalLabel: 'fileSuggestion', description: 'general.fileSuggestion.description',
     keywords: '@ dosya önerisi file suggestion picker seçici komut command' },
-  { id: 'chat-pagination', category: 'chat', kind: 'row', component: ChatPaginationRow, scoped: true,
+  { id: 'chat-pagination', category: 'chat', kind: 'row', component: ChatPaginationRow, settingKey: SettingKey.CHAT_PAGINATION, scoped: true,
     advanced: true, group: 'groups.advanced', label: 'general.chatPagination.label', description: 'general.chatPagination.description',
     keywords: 'sayfalama pagination eski mesajlar older messages geçmiş history' },
-  { id: 'generate-chat-titles', category: 'chat', kind: 'row', component: GenerateChatTitlesRow,
+  { id: 'generate-chat-titles', category: 'chat', kind: 'row', component: GenerateChatTitlesRow, settingKey: SettingKey.GENERATE_CHAT_TITLES,
     group: 'groups.chat', label: 'general.generateChatTitles.label', description: 'general.generateChatTitles.description',
     keywords: 'başlık sohbet adı title name chat otomatik automatic generateChatTitles' },
-  { id: 'prompt-suggestions', category: 'chat', kind: 'row', component: PromptSuggestionsRow,
+  { id: 'prompt-suggestions', category: 'chat', kind: 'row', component: PromptSuggestionsRow, settingKey: SettingKey.PROMPT_SUGGESTION_ENABLED,
     group: 'groups.chat', label: 'general.promptSuggestions.label', description: 'general.promptSuggestions.description',
     keywords: 'öneri önerilen mesaj sonraki istem prompt suggestion next message tab promptSuggestionEnabled' },
-  { id: 'idle-compaction', category: 'chat', kind: 'row', component: IdleCompactionRow,
+  { id: 'idle-compaction', category: 'chat', kind: 'row', component: IdleCompactionRow, settingKey: SettingKey.IDLE_COMPACTION,
     group: 'groups.chat', label: 'general.idleCompaction.label', description: 'general.idleCompaction.description',
     keywords: 'boşta özet sıkıştırma bağlam önbellek yokken idle compaction compact summary cache away idleCompaction' },
   { id: 'notification-sound', category: 'chat', kind: 'row', component: NotificationSoundRow,
@@ -343,28 +353,28 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     keywords: 'ses bildirim sound notification alarm' },
 
   // Permissions: what any agent may do without asking, and the tools it may use.
-  { id: 'default-mode', category: 'permissions', kind: 'row', component: DefaultModeRow, scoped: true,
+  { id: 'default-mode', category: 'permissions', kind: 'row', component: DefaultModeRow, settingKey: 'permissions.defaultMode', scoped: true,
     group: 'groups.permissions', label: 'permissions.defaultMode.label', description: 'permissions.defaultMode.description',
     keywords: 'izin onay mod mode plan auto accept edits bypass atla defaultMode' },
-  { id: 'command-sandbox', category: 'permissions', kind: 'row', component: CommandSandboxRow,
+  { id: 'command-sandbox', category: 'permissions', kind: 'row', component: CommandSandboxRow, settingKey: SettingKey.COMMAND_SANDBOX,
     group: 'groups.permissions', label: 'general.commandSandbox.label', description: 'general.commandSandbox.description',
     keywords: 'sandbox kum havuzu appcontainer izole isolation ağ network erişim access denied windows komut command commandSandbox' },
-  { id: 'full-access-network', category: 'permissions', kind: 'row', component: FullAccessNetworkRow,
+  { id: 'full-access-network', category: 'permissions', kind: 'row', component: FullAccessNetworkRow, settingKey: SettingKey.FULL_ACCESS_NETWORK,
     group: 'groups.permissions', label: 'permissions.fullAccessNetwork.label', description: 'permissions.fullAccessNetwork.description',
     keywords: 'tam erişim full access bypass ağ network internet indirme download sandbox windows komut command fullAccessNetwork' },
-  { id: 'read-deny', category: 'permissions', kind: 'row', component: ReadDenyRow,
+  { id: 'read-deny', category: 'permissions', kind: 'row', component: ReadDenyRow, settingKey: SettingKey.NATIVE_READ_DENY,
     group: 'groups.permissions', label: 'permissions.readDeny.label', description: 'permissions.readDeny.description',
     keywords: 'deny read yasak okuma gizli secret env pem anahtar key dosya file pattern desen gitignore nativeReadDeny' },
-  { id: 'computer-use', category: 'permissions', kind: 'row', component: ComputerUseRow, scoped: true,
+  { id: 'computer-use', category: 'permissions', kind: 'row', component: ComputerUseRow, settingKey: SettingKey.COMPUTER_USE, scoped: true,
     group: 'groups.agentTools', label: 'general.computerUse.label', description: 'general.computerUse.description',
     keywords: 'computer use bilgisayar ekran screen' },
   { id: 'browser-bridge', category: 'permissions', kind: 'row', component: BrowserBridgeSetupRow,
     group: 'groups.agentTools', label: 'browserBridge.label', description: 'browserBridge.description',
     keywords: 'chrome edge extension browser bridge sekme tarayıcı uzantı kurulum' },
-  { id: 'computer-use-full-control', category: 'permissions', kind: 'row', component: ComputerUseFullControlRow,
+  { id: 'computer-use-full-control', category: 'permissions', kind: 'row', component: ComputerUseFullControlRow, settingKey: SettingKey.COMPUTER_USE_FULL_CONTROL,
     group: 'groups.agentTools', label: 'general.computerUseFullControl.label', description: 'general.computerUseFullControl.description',
     keywords: 'computer use bilgisayar onay approve approval izin permission tam kontrol full control computerUseFullControl' },
-  { id: 'web-tools', category: 'permissions', kind: 'row', component: WebToolsRow, scoped: true,
+  { id: 'web-tools', category: 'permissions', kind: 'row', component: WebToolsRow, settingKey: SettingKey.WEB_TOOLS, scoped: true,
     group: 'groups.agentTools', label: 'general.webTools.label', description: 'general.webTools.description',
     keywords: 'web search fetch arama internet' },
   { id: 'tool-approvals', category: 'permissions', kind: 'panel', component: ToolApprovalsPanel,
@@ -413,48 +423,51 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     keywords: 'klavye kısayol kısayollar tuş tuşlar keyboard shortcut shortcuts keybinding keybindings hotkey rebind shortcuts' },
 
   // Appearance
-  { id: 'ui-language', category: 'appearance', kind: 'row', component: UiLanguageRow, scoped: true,
+  { id: 'ui-language', category: 'appearance', kind: 'row', component: UiLanguageRow, settingKey: SettingKey.UI_LANGUAGE, scoped: true,
     group: 'groups.language', label: 'general.uiLanguage.label', description: 'general.uiLanguage.description',
     keywords: 'dil arayüz language interface türkçe english uiLanguage' },
-  { id: 'theme', category: 'appearance', kind: 'row', component: ThemeRow, scoped: true,
+  { id: 'ledger-view', category: 'appearance', kind: 'row', component: LedgerViewRow, settingKey: SettingKey.LEDGER_VIEW,
+    group: 'groups.theme', label: 'appearance.ledgerView.label', description: 'appearance.ledgerView.description',
+    keywords: 'defter görünüm yeni arayüz tasarım klasik eski kayıt ledger view new interface design classic old record redesign ledgerView' },
+  { id: 'theme', category: 'appearance', kind: 'row', component: ThemeRow, settingKey: SettingKey.THEME, scoped: true,
     group: 'groups.theme', label: 'appearance.theme.colorTheme.label', description: 'appearance.theme.colorTheme.description',
     keywords: 'tema renk koyu açık önizleme özel custom preview accent palette dark light color theme' },
-  { id: 'density', category: 'appearance', kind: 'row', component: DensityRow, scoped: true,
+  { id: 'density', category: 'appearance', kind: 'row', component: DensityRow, settingKey: SettingKey.UI_DENSITY, scoped: true,
     group: 'groups.theme', label: 'density.label', description: 'density.description',
     keywords: 'yoğunluk kompakt rahat compact comfortable boşluk spacing' },
-  { id: 'font-size', category: 'appearance', kind: 'row', component: FontSizeRow, scoped: true,
+  { id: 'font-size', category: 'appearance', kind: 'row', component: FontSizeRow, settingKey: SettingKey.FONT_SIZE, scoped: true,
     group: 'groups.theme', label: 'appearance.theme.fontSize.label', description: 'appearance.theme.fontSize.description',
     keywords: 'yazı boyutu font size küçük orta büyük small medium large büyüt küçült zoom fontSize' },
-  { id: 'line-spacing', category: 'appearance', kind: 'row', component: LineSpacingRow, scoped: true,
+  { id: 'line-spacing', category: 'appearance', kind: 'row', component: LineSpacingRow, settingKey: SettingKey.LINE_HEIGHT, scoped: true,
     advanced: true, group: 'groups.advanced', label: 'appearance.theme.lineSpacing.label', description: 'appearance.theme.lineSpacing.description',
     keywords: 'satır aralığı line height spacing lineHeight' },
-  { id: 'soft-wrap', category: 'appearance', kind: 'row', component: SoftWrapRow, scoped: true,
+  { id: 'soft-wrap', category: 'appearance', kind: 'row', component: SoftWrapRow, settingKey: SettingKey.SOFT_WRAP, scoped: true,
     group: 'groups.theme', label: 'appearance.softWrap.label', description: 'appearance.softWrap.description',
     keywords: 'kaydır sar wrap kod code satır line' },
-  { id: 'low-resource', category: 'appearance', kind: 'row', component: LowResourceRow, scoped: true,
+  { id: 'low-resource', category: 'appearance', kind: 'row', component: LowResourceRow, settingKey: SettingKey.LOW_RESOURCE_MODE, scoped: true,
     group: 'groups.theme', label: 'aibridge:performance.title', description: 'aibridge:performance.description',
     keywords: 'ram cpu bellek memory performans performance düşük kaynak low resource lowResourceMode gizli hidden görünüm view' },
-  { id: 'user-message-color', category: 'appearance', kind: 'row', component: UserMessageColorRow, scoped: true,
+  { id: 'user-message-color', category: 'appearance', kind: 'row', component: UserMessageColorRow, settingKey: SettingKey.USER_MESSAGE_COLOR, scoped: true,
     advanced: true, group: 'groups.advanced', label: 'appearance.messageColors.userMessage.label', description: 'appearance.messageColors.userMessage.description',
     keywords: 'renk mesaj color message balon bubble userMessageColor' },
-  { id: 'message-navigator', category: 'appearance', kind: 'row', component: MessageNavigatorRow, scoped: true,
+  { id: 'message-navigator', category: 'appearance', kind: 'row', component: MessageNavigatorRow, settingKey: SettingKey.MESSAGE_NAVIGATOR, scoped: true,
     group: 'groups.conversation', label: 'appearance.messageNavigator.label', description: 'appearance.messageNavigator.description',
     keywords: 'gezgin navigator mesaj message atla jump' },
-  { id: 'navigator-color', category: 'appearance', kind: 'row', component: NavigatorColorRow, scoped: true,
+  { id: 'navigator-color', category: 'appearance', kind: 'row', component: NavigatorColorRow, settingKey: SettingKey.MESSAGE_NAVIGATOR_COLOR, scoped: true,
     advanced: true, group: 'groups.advanced', label: 'appearance.messageColors.navigator.label', description: 'appearance.messageColors.navigator.description',
     keywords: 'renk gezgin navigator color messageNavigatorColor' },
-  { id: 'auto-scroll', category: 'appearance', kind: 'row', component: AutoScrollRow, scoped: true,
+  { id: 'auto-scroll', category: 'appearance', kind: 'row', component: AutoScrollRow, settingKey: SettingKey.AUTO_SCROLL_THRESHOLD, scoped: true,
     group: 'groups.conversation', label: 'appearance.scrolling.autoScrollThreshold.label', description: 'appearance.scrolling.autoScrollThreshold.description',
     keywords: 'kaydırma otomatik scroll aşağı bottom autoScrollThreshold' },
 
   // Editor & diff
-  { id: 'open-files-with', category: 'editor', kind: 'row', component: OpenFilesWithRow,
+  { id: 'open-files-with', category: 'editor', kind: 'row', component: OpenFilesWithRow, settingKey: SettingKey.OPEN_FILES_WITH,
     label: 'cli.openFilesWith.label', description: 'cli.openFilesWith.description',
     keywords: 'dosya aç open file editor editör vscode' },
-  { id: 'terminal-app', category: 'editor', kind: 'row', component: TerminalAppRow,
+  { id: 'terminal-app', category: 'editor', kind: 'row', component: TerminalAppRow, settingKey: SettingKey.TERMINAL_APP,
     label: 'cli.terminal.app.label', description: 'cli.terminal.app.description',
     keywords: 'terminal uçbirim iterm kitty terminalApp' },
-  { id: 'diff-auto-open', category: 'editor', group: 'diffView.sectionTitle', kind: 'row', component: DiffAutoOpenRow, scoped: true,
+  { id: 'diff-auto-open', category: 'editor', group: 'diffView.sectionTitle', kind: 'row', component: DiffAutoOpenRow, settingKey: SettingKey.AUTO_OPEN_DIFF_ON_PERMISSION, scoped: true,
     label: 'diffView.autoOpen.label', description: 'diffView.autoOpen.description',
     keywords: 'diff fark otomatik aç review inceleme autoOpenDiffOnPermission' },
 
@@ -478,10 +491,10 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     keywords: 'izleme monitör monitor durum status canlı live çalışan running tekrar retry bekleme wait önbellek cache mcp işlem process günlük journal hata error' },
 
   // Devices & system: this computer while the app runs, other devices, and the console command.
-  { id: 'keep-awake', category: 'system', kind: 'row', component: KeepAwakeRow,
+  { id: 'keep-awake', category: 'system', kind: 'row', component: KeepAwakeRow, settingKey: SettingKey.KEEP_AWAKE,
     label: 'general.keepAwake.label', description: 'general.keepAwake.description',
     keywords: 'uyku uyut uyanık sleep awake bekleme standby güç power enerji energy keepAwake' },
-  { id: 'keep-screen-awake', category: 'system', kind: 'row', component: KeepScreenAwakeRow,
+  { id: 'keep-screen-awake', category: 'system', kind: 'row', component: KeepScreenAwakeRow, settingKey: SettingKey.KEEP_SCREEN_AWAKE,
     label: 'general.keepScreenAwake.label', description: 'general.keepScreenAwake.description',
     keywords: 'ekran kilit kilitlenme kilitsiz lock screen display monitör monitor ekran koruyucu screensaver uyanık awake idle boşta keepScreenAwake' },
   { id: 'remote-access', category: 'system', kind: 'row', component: RemoteAccessRow,
@@ -495,10 +508,10 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'update-version', category: 'about', group: 'aibridge:updates.title', kind: 'row', component: UpdateVersionRow,
     label: 'aibridge:updates.version',
     keywords: 'sürüm version güncelleme update kurulu installed' },
-  { id: 'check-updates-on-start', category: 'about', group: 'aibridge:updates.title', kind: 'row', component: CheckForUpdatesOnStartRow,
+  { id: 'check-updates-on-start', category: 'about', group: 'aibridge:updates.title', kind: 'row', component: CheckForUpdatesOnStartRow, settingKey: SettingKey.CHECK_FOR_UPDATES_ON_START,
     label: 'aibridge:updates.checkOnStartLabel', description: 'aibridge:updates.checkOnStartDescription',
     keywords: 'güncelleme update otomatik açılış başlangıç start startup denetle kontrol checkForUpdatesOnStart' },
-  { id: 'update-channel', category: 'about', group: 'aibridge:updates.title', kind: 'row', component: UpdateChannelRow,
+  { id: 'update-channel', category: 'about', group: 'aibridge:updates.title', kind: 'row', component: UpdateChannelRow, settingKey: SettingKey.UPDATE_CHANNEL,
     label: 'aibridge:updates.channelLabel', description: 'aibridge:updates.channelDescription',
     keywords: 'kanal channel beta kararlı stable erken early sürüm release güncelleme update updateChannel' },
   { id: 'check-for-updates', category: 'about', group: 'aibridge:updates.title', kind: 'row', component: CheckForUpdatesRow,

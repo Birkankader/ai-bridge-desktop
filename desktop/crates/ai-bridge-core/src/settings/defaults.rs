@@ -50,13 +50,16 @@ pub fn is_launch_key(key: &str) -> bool {
 ///   cannot bring it back or hide it.
 /// * `keepAwake`, `keepScreenAwake`: whether this computer may sleep, and its screen turn off and
 ///   lock, which is the app's to decide and not a project's.
-pub const APP_WIDE_KEYS: [&str; 6] = [
+/// * `ledgerView`: which of the two interfaces the person works in. Every window follows it, and a
+///   cloned repository must not be able to switch the person's interface.
+pub const APP_WIDE_KEYS: [&str; 7] = [
     "checkForUpdatesOnStart",
     "updateChannel",
     "shortcuts",
     "nativeSetupClosed",
     "keepAwake",
     "keepScreenAwake",
+    "ledgerView",
 ];
 
 /// Whether `key` can only be set in the global settings: a program to launch ([`LAUNCH_KEYS`]) or
@@ -76,6 +79,7 @@ pub(crate) const KNOWN_SETTINGS: &[(&str, &str, &str)] = &[
     ("customTheme", r##"{"background":"#202534","accent":"#a7a4ff"}"##, "Background and accent colors for the custom theme."),
     ("fontSize", "12", "Font size (8~32)"),
     ("uiDensity", r#""compact""#, "Interface density: compact or comfortable (larger control targets)"),
+    ("ledgerView", "false", "The Ledger view: a redesigned interface in which every line stands beside its record, and Alt shows the record underneath. false = the classic interface. Global only: a project file never switches it"),
     ("zoomLevel", "1", "UI zoom (0.5~3). Adjust with Ctrl/Cmd +/- and Ctrl/Cmd + wheel. Unlike font size, it also scales icons and spacing"),
     ("lineHeight", "1.6", "Chat message line spacing (line-height multiplier, 0.5~10)"),
     ("autoScrollThreshold", "80", "Auto-scroll threshold (px). The view follows the stream only while within this distance of the end of the messages"),
@@ -177,6 +181,9 @@ mod tests {
         assert_eq!(defaults["fontSize"], json!(12));
         assert_eq!(defaults["uiLanguage"], json!("turkish"));
         assert_eq!(defaults["uiDensity"], json!("compact"));
+        // The classic interface until the person turns the Ledger view on, and only they can.
+        assert_eq!(defaults["ledgerView"], json!(false));
+        assert!(is_global_only_key("ledgerView"));
         assert_eq!(defaults["lineHeight"], json!(1.6));
         // A clean install starts on the product's built-in agent, with the
         // low-resource mode off: the defaults of feature 064.

@@ -4,6 +4,7 @@ import { groupIntoSendSections } from './groupIntoSendSections';
 import { foldApiRetries } from './foldApiRetries';
 import { groupStepRuns } from './groupStepRuns';
 import { StepGroup } from './StepGroup';
+import { ledgerRecord } from './ledgerRecord';
 import { ProjectSelectorPage } from '@/pages/ProjectSelectorPage';
 import { useSessionContext } from '../../contexts/SessionContext';
 import { useSessionParentState } from '@/hooks/useSessionParent';
@@ -236,7 +237,8 @@ export function ChatMessageArea(props: Props) {
               <ChatMessageRow key={item.message.uuid} message={item.message} sessionId={currentSessionId} onRetry={onRetry}
                 enabled={suspendDistantMessages && !fold.isCollapsed(section.key)} skipDistant={longChat && !fold.isCollapsed(section.key)} onDebugMessage={onDebugMessage} />
             ) : (
-              <StepGroup key={`steps-${item.messages[0].uuid}`} entryId={item.messages[0].uuid} summary={item.summary}>
+              <StepGroup key={`steps-${item.messages[0].uuid}`} entryId={item.messages[0].uuid} summary={item.summary}
+                record={ledgerRecord(item.messages[0])}>
                 {item.messages.map(message => (
                   <ChatMessageRow key={message.uuid} message={message} sessionId={currentSessionId} onRetry={onRetry} plain
                     enabled={suspendDistantMessages && !fold.isCollapsed(section.key)} skipDistant={longChat && !fold.isCollapsed(section.key)} onDebugMessage={onDebugMessage} />

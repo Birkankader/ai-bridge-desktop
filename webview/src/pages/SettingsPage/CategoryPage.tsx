@@ -69,6 +69,7 @@ function EntryBlocks({ entries, foldId }: { entries: SettingEntry[]; foldId: str
       <div
         key={entry.id}
         data-setting-id={entry.id}
+        data-setting-key={entry.settingKey}
         tabIndex={-1}
         className={`workbench-setting-entry${target?.id === entry.id ? ' workbench-setting-match' : ''}`}
       >

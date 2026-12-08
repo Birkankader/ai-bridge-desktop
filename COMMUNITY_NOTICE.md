@@ -56,8 +56,9 @@ Release validation of the plugin era is recorded in
 
 ## Bundled fonts
 
-The AI Bridge interface ships three typefaces, unmodified, from the
-[@fontsource](https://fontsource.org) packages. Each is licensed under the
+The AI Bridge interface ships five typefaces, unmodified, from the
+[@fontsource](https://fontsource.org) packages; Mona Sans and Martian Mono are
+used only by the Ledger view (Settings > Appearance). Each is licensed under the
 SIL Open Font License, Version 1.1; the license text is in
 `webview/public/licenses/fonts-OFL.txt` and is served with the app at
 `/licenses/fonts-OFL.txt`.
@@ -67,3 +68,5 @@ SIL Open Font License, Version 1.1; the license text is in
 | Literata | Claude's prose | `@fontsource/literata` 5.3.0 | Copyright 2017 The Literata Project Authors (https://github.com/googlefonts/literata) |
 | Instrument Sans | interface text | `@fontsource/instrument-sans` 5.3.0 | Copyright 2022 The Instrument Sans Project Authors (https://github.com/Instrument/instrument-sans) |
 | DM Mono | code | `@fontsource/dm-mono` 5.3.0 | Copyright 2020 The DM Mono Project Authors (https://www.github.com/googlefonts/dm-mono) |
+| Mona Sans | interface text in the Ledger view | `@fontsource-variable/mona-sans` 5.3.1 | Copyright 2022 The Mona Sans Project Authors (https://github.com/github/mona-sans), with Reserved Font Name "Mona" |
+| Martian Mono | code and the record in the Ledger view | `@fontsource-variable/martian-mono` 5.3.1 | Copyright 2020 The Martian Mono Project Authors (https://github.com/evilmartians/mono) |

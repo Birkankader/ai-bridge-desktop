@@ -1,0 +1,179 @@
+/* The Ledger view: the Board and the Teams area (tokens.css says what the view is).
+
+   The Board stands on records too (Jira's issue, Bitbucket's pull request, the app's review), so it
+   takes the same rules as the conversation: flat paper with hairlines instead of sunk wells and
+   lifted cards, keys and counts in the record's face, the one blue for what is working and for the
+   crossing's line of light, and a decision waiting on the user (a worklog a chat proposed) inverts.
+   Status colours (ready, caution, blocked) keep their meaning; nothing else takes a colour. */
+
+/* What works on the Board (the crew's arc, a review's step, the crossing) is the live blue. */
+html.ledger :is(.board-page, [data-merge-readiness], .board-lane) {
+  --brand-from: rgb(var(--ledger-live-rgb));
+  --brand-to: rgb(var(--ledger-live-rgb));
+  --brand-gradient: linear-gradient(rgb(var(--ledger-live-rgb)), rgb(var(--ledger-live-rgb)));
+}
+
+/* ---------- Fields and switches of the toolbar ---------- */
+
+html.ledger .board-query,
+html.ledger .board-field { border-radius: var(--ledger-radius); box-shadow: none; }
+html.ledger .board-seg { border-radius: var(--ledger-radius); background-color: rgb(var(--surface-sunken-rgb)); }
+html.ledger .board-seg [role='radio'] { border-radius: 6px; }
+html.ledger .board-seg [role='radio'][aria-checked='true'] { background-color: rgb(var(--surface-base-rgb)); box-shadow: inset 0 1px 0 rgb(var(--text-primary-rgb) / 0.1), 0 1px 2px rgb(0 0 0 / 0.25); }
+html.ledger .board-seg [role='radio'][aria-checked='true'] svg { color: rgb(var(--text-primary-rgb)); }
+html.ledger .board-mine { border-radius: var(--ledger-radius); }
+html.ledger .board-mine[aria-pressed='true'] { background-color: rgb(var(--text-primary-rgb)); color: rgb(var(--surface-base-rgb)); border-color: rgb(var(--text-primary-rgb)); }
+html.ledger .board-mine[aria-pressed='true'] svg { color: inherit; }
+html.ledger .board-saved,
+html.ledger .board-saved-panel { border-radius: var(--ledger-radius); }
+
+/* ---------- The sprint: a day rule ---------- */
+
+html.ledger .board-sprint__mark { border-radius: 6px; background-color: transparent; box-shadow: inset 0 0 0 1px rgb(var(--text-primary-rgb) / 0.3); color: rgb(var(--text-primary-rgb)); }
+html.ledger .board-sprint__fact { font-family: var(--ide-font-code); font-size: var(--font-2xs); font-stretch: 87.5%; }
+html.ledger .board-sprint__time { width: 72px; height: 1px; border-radius: 0; background-color: rgb(var(--text-primary-rgb) / 0.2); overflow: visible; }
+html.ledger .board-sprint__time > span { position: relative; border-radius: 0; background-color: rgb(var(--ledger-live-rgb)); }
+html.ledger .board-sprint__time > span::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: -3px;
+  top: -3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background-color: rgb(var(--ledger-live-rgb));
+}
+
+/* ---------- Columns and cards: paper and hairlines ---------- */
+
+html.ledger .board-well,
+html.ledger.dark .board-well {
+  border-color: rgb(var(--text-primary-rgb) / 0.1);
+  border-radius: var(--ledger-radius);
+  background-color: transparent;
+  box-shadow: none;
+}
+html.ledger .board-column + .board-column,
+html.ledger.dark .board-column + .board-column { border-inline-start-color: rgb(var(--text-primary-rgb) / 0.1); }
+html.ledger .board-column__head { box-shadow: inset 0 -1px 0 rgb(var(--text-primary-rgb) / 0.1); }
+html.ledger .board-column__head :is(h2, h3) {
+  font-family: var(--ide-font-code);
+  font-size: var(--font-2xs);
+  font-stretch: 87.5%;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+html.ledger .board-card,
+html.ledger.dark .board-card {
+  border-color: rgb(var(--text-primary-rgb) / 0.1);
+  border-radius: var(--ledger-radius);
+  background-color: rgb(var(--surface-raised-rgb));
+  box-shadow: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  html.ledger .board-card:hover:not([data-dragging]) { translate: none; border-color: rgb(var(--text-primary-rgb) / 0.4); box-shadow: none; }
+}
+html.ledger .board-card__key { font-size: var(--font-2xs); font-stretch: 87.5%; color: rgb(var(--text-tertiary-rgb)); }
+html.ledger .board-card__summary { font-weight: 500; font-stretch: 100%; }
+html.ledger .board-card__work,
+html.ledger.dark .board-card__work { border-end-start-radius: 7px; border-end-end-radius: 7px; background-color: transparent; border-top-color: rgb(var(--text-primary-rgb) / 0.08); }
+html.ledger .board-skel-card,
+html.ledger .board-skel-row { border-radius: var(--ledger-radius); }
+
+/* ---------- A worklog a chat proposed: a decision, so it inverts ---------- */
+
+html.ledger .board-waiting {
+  --surface-raised-rgb: 23 24 26;
+  --surface-base-rgb: 23 24 26;
+  --surface-hover-rgb: 37 38 42;
+  --text-primary-rgb: 237 234 226;
+  --text-secondary-rgb: 214 209 197;
+  --text-tertiary-rgb: 169 165 155;
+  --border-default-rgb: 63 64 66;
+  --border-subtle-rgb: 50 51 53;
+  --accent-primary-rgb: 237 234 226;
+  --accent-primary-fg-rgb: 23 24 26;
+  border-color: rgb(var(--surface-raised-rgb));
+  border-radius: var(--ledger-radius);
+  background-color: rgb(var(--surface-raised-rgb));
+  color: rgb(var(--text-secondary-rgb));
+  box-shadow: var(--shadow-md);
+}
+html.ledger.dark .board-waiting {
+  --surface-raised-rgb: 236 231 218;
+  --surface-base-rgb: 236 231 218;
+  --surface-hover-rgb: 226 220 206;
+  --text-primary-rgb: 20 21 23;
+  --text-secondary-rgb: 52 53 47;
+  --text-tertiary-rgb: 91 88 80;
+  --border-default-rgb: 200 194 180;
+  --border-subtle-rgb: 214 208 195;
+  --accent-primary-rgb: 20 21 23;
+  --accent-primary-fg-rgb: 236 231 218;
+}
+html.ledger .board-waiting::before { display: none; }
+html.ledger .board-waiting li + li { border-top-color: rgb(var(--text-primary-rgb) / 0.12); }
+html.ledger .board-waiting :is(h2, h3) { color: rgb(var(--text-primary-rgb)); }
+
+/* ---------- Pull requests: rows of a ledger ---------- */
+
+html.ledger .board-pr {
+  border-color: rgb(var(--text-primary-rgb) / 0.1);
+  border-radius: var(--ledger-radius);
+  box-shadow: none;
+}
+html.ledger .board-pr::before { inset-block: 0; width: 2px; border-radius: 0; }
+@media (hover: hover) and (pointer: fine) {
+  html.ledger .board-pr:hover:not(:disabled) { translate: none; border-color: rgb(var(--text-primary-rgb) / 0.4); box-shadow: none; }
+}
+html.ledger .board-lane {
+  border-color: rgb(var(--text-primary-rgb) / 0.1);
+  border-radius: var(--ledger-radius);
+  background-image: none;
+  box-shadow: none;
+}
+html.ledger .board-lane__count { font-stretch: 110%; font-weight: 700; }
+
+/* ---------- The readiness panel: the crossing is one line of light ---------- */
+
+html.ledger .board-ready {
+  border-color: rgb(var(--text-primary-rgb) / 0.1);
+  border-radius: var(--ledger-radius);
+  box-shadow: none;
+}
+html.ledger .board-ready::before { display: none; }
+html.ledger .board-ready__headline { font-stretch: 112%; font-weight: 700; letter-spacing: -0.018em; }
+html.ledger .board-ready__tag { border-radius: 4px; font-family: var(--ide-font-code); font-size: var(--font-2xs); font-stretch: 87.5%; letter-spacing: 0.04em; text-transform: uppercase; }
+html.ledger .board-gate__deck { top: 8.5px; height: 1px; border-radius: 0; background-color: rgb(var(--text-primary-rgb) / 0.2); }
+html.ledger .board-gate[data-lit] .board-gate__deck {
+  height: 2px;
+  top: 8px;
+  background-color: rgb(var(--ledger-live-rgb));
+  box-shadow: none;
+  animation-duration: 0.56s;
+  animation-timing-function: var(--ledger-ease);
+}
+html.ledger .board-gate[data-tone='ready'] { --tone-rgb: var(--ledger-live-rgb); }
+html.ledger .board-gate__pier { box-shadow: inset 0 0 0 1px rgb(var(--tone-rgb) / 0.6); }
+html.ledger :is(.board-gate[data-tone='ready'], .board-gate[data-tone='blocked'], .board-gate[data-tone='caution']) .board-gate__pier {
+  background-color: rgb(var(--tone-rgb));
+  color: rgb(var(--surface-base-rgb));
+  box-shadow: 0 0 0 3px rgb(var(--surface-raised-rgb));
+}
+html.ledger .board-gate__name { font-family: var(--ide-font-code); font-size: var(--font-2xs); font-stretch: 87.5%; letter-spacing: 0.04em; text-transform: uppercase; }
+
+/* ---------- Dialogs, the pull request's page ---------- */
+
+html.ledger .board-dialog { border-radius: var(--ledger-radius); }
+html.ledger .board-chip { border-radius: 4px; }
+html.ledger .board-branch { border-radius: 4px; font-stretch: 82%; }
+html.ledger .board-diff-file { border-radius: var(--ledger-radius); }
+
+/* ---------- The Teams area: teams, agents and skills ---------- */
+
+html.ledger :is(li[data-team], li[data-agent], li[data-skill]) { background-color: rgb(var(--surface-raised-rgb)); border-color: rgb(var(--text-primary-rgb) / 0.1); }
+html.ledger :is(li[data-team], li[data-agent], li[data-skill]) :is(h2, h3) { font-stretch: 108%; letter-spacing: -0.01em; }
+/* An agent's or a skill's name is a file name: it is set in the record's face. */
+html.ledger :is(li[data-agent], li[data-skill]) :is(h2, h3) { font-family: var(--ide-font-code); font-stretch: 87.5%; font-weight: 500; letter-spacing: 0; }
+html.ledger :is([data-team-editor], [data-agent-editor], [data-skill-editor]) :is(input, textarea) { border-radius: 6px; }

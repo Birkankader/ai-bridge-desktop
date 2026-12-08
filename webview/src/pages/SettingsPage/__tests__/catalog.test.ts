@@ -11,6 +11,7 @@ import {
   type SettingEntry,
 } from '../catalog';
 import { NativeConnectionTitle } from '../Model/NativeConnectionTitle';
+import { SettingKey } from '@/types/settings';
 
 const en = i18n.getFixedT('en', 'settings');
 const tr = i18n.getFixedT('tr', 'settings');
@@ -230,6 +231,22 @@ describe('settings catalog', () => {
     expect(en('groups.advancedCount', { count: 1 })).toBe('1 setting');
     expect(en('groups.advancedCount', { count: 8 })).toBe('8 settings');
     expect(tr('groups.advancedCount', { count: 8 })).toBe('8 ayar');
+  });
+
+  it('prints in the Ledger margin only a key the row\'s own file writes, one row a key', () => {
+    const sources = import.meta.glob('../*/*Row{,s}.tsx', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+    const keyed = SETTINGS_ENTRIES.filter((entry) => entry.settingKey);
+    expect(keyed.length).toBeGreaterThan(40);
+    expect(new Set(keyed.map((entry) => entry.settingKey)).size).toBe(keyed.length);
+    for (const entry of keyed) {
+      expect(entry.kind, entry.id).toBe('row');
+      const path = Object.keys(rowModules).find((file) => Object.values(rowModules[file]).includes(entry.component));
+      expect(path, entry.id).toBeDefined();
+      const member = Object.entries(SettingKey).find(([, value]) => value === entry.settingKey)?.[0];
+      // An app setting by its enum member; a key of Claude's settings.json by its own name.
+      const named = member ? `SettingKey.${member}` : `'${String(entry.settingKey).split('.').pop()}'`;
+      expect(sources[path!], `${entry.id} writes ${entry.settingKey}`).toContain(named);
+    }
   });
 
   it('names every label, description and group with a key that exists in English', () => {

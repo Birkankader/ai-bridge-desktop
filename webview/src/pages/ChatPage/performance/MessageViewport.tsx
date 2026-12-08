@@ -4,6 +4,7 @@ import { useDeferredPageActivity } from './usePageActivity';
 import { MessageActivityContext } from './MessageActivityContext';
 import { observeMessageLayout } from './observeMessageLayout';
 import { isChatFindOpen, subscribeChatFind } from '../find/chatFindState';
+import type { LedgerRecordAttributes } from '../ledgerRecord';
 
 const selectionListeners = new Set<() => void>();
 function selectionChanged() { selectionListeners.forEach(listener => listener()); }
@@ -42,6 +43,8 @@ interface Props {
   forceActive?: boolean;
   /** Only completed, stateless rows may release their heavy subtree. */
   reclaim?: boolean;
+  /** The row's place in its record, for the Ledger view's margin (`ledgerRecord`). */
+  record?: LedgerRecordAttributes;
   onClick?: () => void;
 }
 
@@ -70,7 +73,7 @@ interface Props {
  * containment with it, which would clip a card's shadow and any menu opened from
  * the row, so the property is only ever set on a row beyond the viewport's margin.
  */
-export function MessageViewport({ children, messageUuid, enabled, skipDistant = false, forceActive = false, reclaim = false, onClick }: Props) {
+export function MessageViewport({ children, messageUuid, enabled, skipDistant = false, forceActive = false, reclaim = false, record, onClick }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const tracked = enabled || skipDistant;
   const [nearViewport, setNearViewport] = useState(true);
@@ -128,6 +131,7 @@ export function MessageViewport({ children, messageUuid, enabled, skipDistant = 
   return (
     <div
       ref={ref}
+      {...record}
       data-message-uuid={messageUuid}
       data-message-suspended={frozen || undefined}
       data-message-windowed={unmounted || undefined}

@@ -110,6 +110,9 @@ describe('native chat over IPC', () => {
     expect(rows[rows.length - 1].uuid).toBe(sent);
     act(() => { emit(MessageType.ENGINE_EVENT, { ...envelope(16, { type: 'text_delta', messageId: 'a2', text: 'ing' }) }); raf.flushRAF(); });
     expect(result.current.messages.find(message => message.uuid === 'a2')?.message?.content).toBe('Streaming');
+    // The Ledger view's margin: a row is numbered by the first record that made it, as the journal on disk gives it.
+    expect(result.current.messages.find(message => message.uuid === 'a2')?.nativeSeq).toBe(15);
+    expect(result.current.messages.find(message => message.uuid === 'native-tool:tool-1')?.nativeSeq).toBe(6);
     // The second piece of the reply joins the first, under the newer seq.
     expect(result.current.messages.flatMap(row => row.nativeEvents ?? []).map(frame => frame.seq))
       .toEqual([...Array.from({ length: 14 }, (_, i) => i + 1), 16]);

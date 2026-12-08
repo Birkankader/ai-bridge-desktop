@@ -18,6 +18,13 @@ import './styles/atmosphere.css';
 import './styles/board.css';
 import './styles/board-review.css';
 import './styles/board-findings.css';
+// The Ledger view (Settings › Appearance), scoped under `html.ledger`: last, so it restyles the rest.
+import './styles/ledger/fonts.css';
+import './styles/ledger/tokens.css';
+import './styles/ledger/surface.css';
+import './styles/ledger/chat.css';
+import './styles/ledger/board.css';
+import './styles/ledger/settings.css';
 import {isDesktop, isMobile, isRemotePage} from "@/config/environment.ts";
 import { MOBILE_BASE_ZOOM } from "@/utils/zoom";
 import { installStartupDiagnostics, markStartup } from './performance/startupDiagnostics';

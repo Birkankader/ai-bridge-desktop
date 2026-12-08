@@ -6,6 +6,7 @@ import { StepGroupContext } from './message-renderers/ToolRenderers/common';
 import { EntryFrame } from './EntryFrame';
 import { CHAT_FIND_REVEAL_EVENT } from './find/findInTranscript';
 import type { StepRunSummary } from './groupStepRuns';
+import type { LedgerRecordAttributes } from './ledgerRecord';
 import { useRememberedOpen } from './rememberedOpen';
 
 interface Props {
@@ -14,6 +15,8 @@ interface Props {
   entryId?: string;
   /** The group's compact operations, each a full message row. */
   children: ReactNode;
+  /** Where the group's first step stands in its record, for the Ledger view's margin. */
+  record?: LedgerRecordAttributes;
 }
 
 /**
@@ -29,7 +32,7 @@ interface Props {
  * The reader's fold survives leaving the chat and coming back (`rememberedOpen`).
  * Find in chat opens a group when it reaches a match inside.
  */
-export function StepGroup({ summary, entryId, children }: Props) {
+export function StepGroup({ summary, entryId, children, record }: Props) {
   const { t, i18n } = useTranslation('chat');
   const [choice, setChoice] = useRememberedOpen(entryId && `steps-${entryId}`);
   const open = choice ?? false;
@@ -52,7 +55,7 @@ export function StepGroup({ summary, entryId, children }: Props) {
   const title = parts.charAt(0).toLocaleUpperCase(i18n.language) + parts.slice(1);
 
   return (
-    <EntryFrame>
+    <EntryFrame record={record}>
       <details
         ref={details}
         data-step-group

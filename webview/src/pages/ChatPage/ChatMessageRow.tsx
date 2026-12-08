@@ -8,6 +8,7 @@ import { ConversationAnnotationButton } from '@/components/ConversationTools/Con
 import { MessageBubble } from './MessageBubble';
 import { SectionKeyContext } from './SectionFoldContext';
 import { MessageViewport } from './performance/MessageViewport';
+import { ledgerRecord } from './ledgerRecord';
 import { StreamSafeErrorBoundary } from '@/components/StreamSafeErrorBoundary';
 
 interface Props {
@@ -61,6 +62,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   );
   const content = (
     <MessageViewport messageUuid={message.uuid} enabled={enabled} skipDistant={skipDistant} reclaim={reclaim}
+      record={plain ? undefined : ledgerRecord(message)}
       onClick={head ? undefined : () => onDebugMessage(message)}>
       <div className={annotated ? 'group relative pe-7' : undefined}>
         <StreamSafeErrorBoundary renderKey={message.uuid ?? ''} resetKeys={[message]} fallback={<RowFailure />}>

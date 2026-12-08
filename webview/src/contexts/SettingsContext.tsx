@@ -200,6 +200,13 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
     apply('--message-nav-rgb', settings[SettingKey.MESSAGE_NAVIGATOR_COLOR]);
   }, [settings]);
 
+  // The Ledger view: `html.ledger` switches every window to the redesigned interface
+  // (styles/ledger/). Before paint, so a window opens in the interface it will stay in.
+  const ledgerView = settings[SettingKey.LEDGER_VIEW] === true;
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('ledger', ledgerView);
+  }, [ledgerView]);
+
   const theme = settings[SettingKey.THEME];
   const palette = settings[SettingKey.CUSTOM_THEME];
   const base = themeBase(theme, palette);

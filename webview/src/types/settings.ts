@@ -37,6 +37,8 @@ export enum SettingKey {
   KEEP_AWAKE = 'keepAwake',
   // While the computer is kept awake, the display stays on and the screen does not lock on its own. Global only.
   KEEP_SCREEN_AWAKE = 'keepScreenAwake',
+  // The Ledger view: the redesigned interface (`html.ledger`); off keeps the classic one. Global only.
+  LEDGER_VIEW = 'ledgerView',
   // A new built-in chat reaches MCP tools through a small search and run surface. Global only.
   MCP_CODE_MODE = 'mcpCodeMode',
   // Experimental local computer-use MCP server.
@@ -207,6 +209,7 @@ export interface SettingsState {
   [SettingKey.NATIVE_SETUP_CLOSED]: boolean;
   [SettingKey.KEEP_AWAKE]: KeepAwake;
   [SettingKey.KEEP_SCREEN_AWAKE]: boolean;
+  [SettingKey.LEDGER_VIEW]: boolean;
   [SettingKey.MCP_CODE_MODE]: boolean;
   [SettingKey.COMPUTER_USE]: boolean;
   [SettingKey.COMPUTER_USE_FULL_CONTROL]: boolean;
@@ -263,6 +266,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.NATIVE_SETUP_CLOSED]: false,
   [SettingKey.KEEP_AWAKE]: 'whileWorking',
   [SettingKey.KEEP_SCREEN_AWAKE]: false,
+  [SettingKey.LEDGER_VIEW]: false,
   [SettingKey.MCP_CODE_MODE]: false,
   [SettingKey.COMPUTER_USE]: true,
   [SettingKey.COMPUTER_USE_FULL_CONTROL]: true,

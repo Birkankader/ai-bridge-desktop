@@ -139,6 +139,12 @@ function lastFrame(frames: EngineEventEnvelope[], match: (frame: EngineEventEnve
 const thinkingId = (messageId: string) => `native-thinking:${messageId}`;
 
 /**
+ * The `seq` of the record that first made a row (the Ledger view's margin): the smallest one seen,
+ * so an older page prepended in the middle of a live turn gives the row the number one pass would.
+ */
+const firstSeq = (known: number | undefined, seq: number) => (known === undefined ? seq : Math.min(known, seq));
+
+/**
  * A thinking row that stopped, with how long it thought: from its first piece to the record that
  * ended it, as a Claude block gets at its content_block_stop. Without it a finished block read
  * "Thinking" as if it were still going.
@@ -201,6 +207,7 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
     const existing = existingIndex === undefined ? undefined : messages[existingIndex];
     const row: LoadedMessageDto = { ...existing, type, uuid: id, sessionId: envelope.sessionId,
       runtimeId: 'native', nativeRunId: existing?.nativeRunId ?? envelope.runId,
+      nativeSeq: firstSeq(existing?.nativeSeq, envelope.seq),
       timestamp: existing?.timestamp ?? envelope.timestamp, isStreaming: streaming,
       ...(type === LoadedMessageType.User ? { deliveryState: undefined } : {}),
       ...(context ? { context } : {}),
@@ -237,7 +244,7 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
     const tool = update(existing?.nativeTool ?? { toolCallId, name: '', arguments: {}, status: 'running' });
     const row: LoadedMessageDto = { ...existing, type: LoadedMessageType.Assistant, uuid: id,
       sessionId: envelope.sessionId, runtimeId: 'native', nativeRunId: existing?.nativeRunId ?? envelope.runId,
-      timestamp: existing?.timestamp ?? envelope.timestamp,
+      nativeSeq: firstSeq(existing?.nativeSeq, envelope.seq), timestamp: existing?.timestamp ?? envelope.timestamp,
       message: { role: MessageRole.Assistant, content: tool.name }, nativeTool: tool };
     if (existingIndex === undefined) {
       messages.push(row);
@@ -672,6 +679,13 @@ export function prependNativeHistory(messages: LoadedMessageDto[], sessionId: st
     const at = rows.findIndex(row => row.uuid === journal.uuid);
     if (at >= 0) rows[at] = { ...rows[at], nativeEventsShortened: true };
   }
+  // The live copy joins a reply's pieces under the newest seq, so a row already on screen keeps the
+  // number of the first record that made it, as the journal on disk (every record) would give it.
+  const seqs = new Map(messages.flatMap(message => (message.uuid && message.nativeSeq !== undefined ? [[message.uuid, message.nativeSeq] as const] : [])));
+  rows.forEach((row, at) => {
+    const known = row.uuid === undefined ? undefined : seqs.get(row.uuid);
+    if (known !== undefined && row.nativeSeq !== undefined && known < row.nativeSeq) rows[at] = { ...row, nativeSeq: known };
+  });
   const made = new Set(rows.map(row => row.uuid));
   return [...rows, ...messages.filter(message => !message.uuid || !made.has(message.uuid))];
 }
