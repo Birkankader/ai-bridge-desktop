@@ -464,11 +464,11 @@ const MAX_FILTERED_RETRIES: u32 = 3;
 fn cut_continue_prompt(call: Option<&str>) -> String {
     let during = match call {
         Some(call) => {
-            format!(" The last time it broke off while you were writing a call to `{call}`.")
+            format!(" It broke off while you were writing a call to `{call}`.")
         }
         None => String::new(),
     };
-    format!("Notice from the AI Bridge harness, not written by the user: your previous reply broke off before it was complete, several times in a row, and nothing of it was kept or run.{during} A provider may close a reply when no data arrives for a few seconds, which happens while a long list or object argument of a tool call is being written, and it may cut a long reply. Continue the task in smaller steps: keep the reply short, keep tool arguments short, with fewer and shorter list items, and split a large call into smaller ones.")
+    format!("Notice from the AI Bridge harness, not written by the user: your last reply broke off several times and nothing of it was kept.{during} Continue in smaller steps: short replies, short tool arguments, large calls split into smaller ones.")
 }
 const FILTER_CONTINUE_PROMPT: &str = "The provider's content filter stopped your previous reply before it finished. Continue the task, wording your reply differently and leaving out the passage that may have triggered it.";
 /// The user's answer to one pending permission request.

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { projectNativeEvent, projectNativeEvents, projectNativeHistory } from '../nativeProjection';
 import { describeNativeToolStep } from '@/pages/ChatPage/message-renderers/stepSummary';
 import { i18n } from '@/i18n';
-import { isAutoContinuePrompt, OUTPUT_CONTINUE_PROMPT, type EngineEvent, type EngineEventEnvelope } from '@/shared';
+import { type EngineEvent, type EngineEventEnvelope } from '@/shared';
 import { LoadedMessageType, MessageRole } from '@/dto/common';
 import type { LoadedMessageDto } from '@/types';
 
@@ -162,13 +162,14 @@ describe('native resilience projection', () => {
     expect(after.find(row => row.uuid === 'native-wait-notice')).toBeUndefined();
   });
 
-  it('shows the automatic continuation as a user row carrying the prompt the renderer recognizes', () => {
-    const messages = projectNativeEvent([], frame(1, {
-      type: 'auto_continue', messageId: 'continue', content: OUTPUT_CONTINUE_PROMPT, reason: 'output', attempt: 1, maxAttempts: 3,
-    }));
-    const row = messages.find(message => message.uuid === 'continue');
-    expect(row?.type).toBe(LoadedMessageType.User);
-    expect(isAutoContinuePrompt(row?.message?.content as string)).toBe(true);
+  it('keeps the harness\'s automatic continuation notes out of the chat', () => {
+    for (const reason of ['output', 'cut', 'filter', 'verify'] as const) {
+      const messages = projectNativeEvent([], frame(1, {
+        type: 'auto_continue', messageId: 'continue', content: 'Notice from the AI Bridge harness', reason, attempt: 1, maxAttempts: 3,
+      }));
+      expect(messages.find(message => message.uuid === 'continue')).toBeUndefined();
+      expect(messages.some(message => message.type === LoadedMessageType.User)).toBe(false);
+    }
   });
 
   it('shows a message the user wrote to a running child as one user row, also when the record is read again', () => {

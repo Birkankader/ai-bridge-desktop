@@ -475,6 +475,9 @@ function applyNativeEvent(projection: Projection, envelope: EngineEventEnvelope,
       clearWaitNotice();
       break;
     case 'auto_continue':
+      // The harness's own note to the model (go on, in smaller steps, finish the plan): the
+      // user wrote none of it and has nothing to do, so it stays in the turn's technical details.
+      break;
     case 'steer_message':
       upsert(event.messageId, LoadedMessageType.User, event.content);
       break;
