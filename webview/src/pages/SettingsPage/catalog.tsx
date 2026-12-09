@@ -92,6 +92,8 @@ import { LowResourceRow } from './Advanced/LowResourceRow';
 import { DevToolsRow } from './Advanced/DevToolsRow';
 import { RetainedTasksRow } from './Advanced/RetainedTasksRow';
 import { RemoteAccessRow } from './Advanced/RemoteAccessRow';
+import { OfficeRow } from './Advanced/OfficeRow';
+import { OfficeServerRow } from './Advanced/OfficeServerRow';
 import { AibCommandRow } from './Advanced/AibCommandRow';
 import { EnvironmentRow } from './About/EnvironmentRow';
 import { UpdateVersionRow } from './About/UpdateVersionRow';
@@ -503,6 +505,13 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'aib-command', category: 'system', kind: 'row', component: AibCommandRow,
     label: 'aibCommand.label', description: 'aibCommand.description',
     keywords: 'aib cli komut satırı command line terminal konsol console headless claude -p print path yol kur install shell kabuk betik script' },
+  // The office: the shared room of everyone on the office server, and the server's address.
+  { id: 'office', category: 'system', kind: 'row', component: OfficeRow,
+    label: 'officeRoom.label', description: 'officeRoom.description',
+    keywords: 'office room desk colleagues presence leaderboard tokens ofis oda masa arkadaşlar çevrimiçi sıralama token' },
+  { id: 'office-server', category: 'system', kind: 'row', component: OfficeServerRow,
+    label: 'officeRoom.serverLabel', description: 'officeRoom.serverDescription',
+    keywords: 'office server address url host port ofis sunucu adres' },
 
   // About & diagnostics
   { id: 'update-version', category: 'about', group: 'aibridge:updates.title', kind: 'row', component: UpdateVersionRow,

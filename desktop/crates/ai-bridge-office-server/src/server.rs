@@ -1,0 +1,502 @@
+//! The HTTP side: one hyper HTTP/1.1 connection task per client, the routes of `/v1` and the admin
+//! page, and the background work (saving `office.json`, making the day's snapshot).
+//!
+//! The state sits behind one `std::sync::Mutex`, held only for the few microseconds of a change and
+//! never across an `.await`. Reading a body, serializing an answer and writing the file all happen
+//! outside it.
+
+use std::convert::Infallible;
+use std::future::Future;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use bytes::Bytes;
+use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
+use hyper::body::{Body, Incoming};
+use hyper::header::{self, HeaderValue};
+use hyper::server::conn::http1;
+use hyper::service::service_fn;
+use hyper::{Method, Request, Response, StatusCode};
+use hyper_util::rt::{TokioIo, TokioTimer};
+use jiff::civil::Date;
+use serde::Serialize;
+use serde_json::json;
+use tokio::net::TcpListener;
+use tokio::sync::{watch, Semaphore};
+use tracing::{debug, info, warn};
+
+use crate::admin::{self, Decision};
+use crate::protocol::{self, MAX_BODY, PROTOCOL};
+use crate::state::{Joined, Left, State};
+use crate::store;
+
+/// The most connections served at once; the rest wait in the listen queue.
+pub const MAX_CONNECTIONS: usize = 1024;
+/// How long a client may take to send a request's headers (also the idle time of a kept connection).
+pub const HEADER_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a client may take to send a body.
+pub const BODY_TIMEOUT: Duration = Duration::from_secs(30);
+/// How often a changed state is written: at most this often, so a busy office costs one write a beat.
+pub const SAVE_EVERY: Duration = Duration::from_secs(5);
+/// How often the date is checked for a new leaderboard snapshot.
+pub const DAY_CHECK_EVERY: Duration = Duration::from_secs(60);
+
+/// One moment of the server's clock: milliseconds since the epoch and the local calendar day,
+/// read together so a request never sees them disagree.
+#[derive(Debug, Clone, Copy)]
+pub struct Now {
+    pub ms: u64,
+    pub today: Date,
+}
+
+impl Now {
+    pub fn system() -> Now {
+        let zoned = jiff::Zoned::now();
+        Now {
+            ms: u64::try_from(zoned.timestamp().as_millisecond()).unwrap_or(0),
+            today: zoned.date(),
+        }
+    }
+}
+
+/// The running office: its state, where it is saved and the admin password.
+pub struct Office {
+    state: Mutex<State>,
+    file: PathBuf,
+    /// The change count last written; held across a write so two writes never overlap.
+    saved: tokio::sync::Mutex<u64>,
+    admin_password: Option<String>,
+}
+
+impl Office {
+    /// Reads `office.json` in `data` (made when missing) and makes the snapshot if it is missing or
+    /// old. A file that cannot be read is an error, never an empty start.
+    pub fn open(data: &std::path::Path, admin_password: Option<String>) -> Result<Office, String> {
+        let mut state = store::load(data)?;
+        let now = Now::system();
+        state.ensure_snapshot(now.today, now.ms);
+        Ok(Office {
+            state: Mutex::new(state),
+            file: store::file_path(data),
+            saved: tokio::sync::Mutex::new(0),
+            admin_password,
+        })
+    }
+
+    /// The state. A handler that panicked mid-change leaves the lock poisoned; the office keeps
+    /// serving with what it has rather than refusing everyone from then on.
+    pub fn state(&self) -> MutexGuard<'_, State> {
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub fn file(&self) -> &std::path::Path {
+        &self.file
+    }
+
+    pub fn has_admin_password(&self) -> bool {
+        self.admin_password.is_some()
+    }
+
+    /// Writes `office.json` when anything changed since the last write.
+    pub async fn save(&self) -> Result<(), String> {
+        let mut saved = self.saved.lock().await;
+        let (bytes, changes) = {
+            let state = self.state();
+            if state.changes() == *saved {
+                return Ok(());
+            }
+            (state.to_file(), state.changes())
+        };
+        let path = self.file.clone();
+        let written = tokio::task::spawn_blocking(move || store::write_atomically(&path, &bytes))
+            .await
+            .map_err(|e| e.to_string())
+            .and_then(|result| result.map_err(|e| e.to_string()));
+        match written {
+            Ok(()) => {
+                *saved = changes;
+                Ok(())
+            }
+            Err(e) => Err(format!("cannot write {}: {e}", self.file.display())),
+        }
+    }
+
+    /// Makes the snapshot when the date changed.
+    pub fn check_day(&self, now: Now) {
+        let mut state = self.state();
+        if state.ensure_snapshot(now.today, now.ms) {
+            if let Some(snapshot) = state.snapshot() {
+                info!(
+                    as_of = %snapshot.as_of,
+                    day = snapshot.periods.day.len(),
+                    week = snapshot.periods.week.len(),
+                    month = snapshot.periods.month.len(),
+                    "made the leaderboard snapshot"
+                );
+            }
+        }
+    }
+}
+
+/// Serves `listener` until `shutdown` completes, then writes the state a last time. The error is
+/// that last write's.
+pub async fn serve(
+    office: Arc<Office>,
+    listener: TcpListener,
+    shutdown: impl Future<Output = ()>,
+) -> Result<(), String> {
+    let (stop, stopped) = watch::channel(false);
+    let background = tokio::spawn(background(office.clone(), stopped));
+    let limit = Arc::new(Semaphore::new(MAX_CONNECTIONS));
+    tokio::pin!(shutdown);
+    loop {
+        let permit = tokio::select! {
+            biased;
+            () = &mut shutdown => break,
+            permit = limit.clone().acquire_owned() => match permit {
+                Ok(permit) => permit,
+                Err(_) => break,
+            },
+        };
+        let (stream, peer) = tokio::select! {
+            biased;
+            () = &mut shutdown => break,
+            accepted = listener.accept() => match accepted {
+                Ok(accepted) => accepted,
+                Err(e) => {
+                    // Usually out of file handles; pausing keeps the loop from spinning on it.
+                    warn!("accept failed: {e}");
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    continue;
+                }
+            },
+        };
+        let _ = stream.set_nodelay(true);
+        let office = office.clone();
+        tokio::spawn(async move {
+            let _permit = permit;
+            let service = service_fn(move |request| {
+                let office = office.clone();
+                async move { Ok::<_, Infallible>(route(&office, peer, request).await) }
+            });
+            let mut builder = http1::Builder::new();
+            builder
+                .timer(TokioTimer::new())
+                .header_read_timeout(HEADER_TIMEOUT);
+            if let Err(e) = builder
+                .serve_connection(TokioIo::new(stream), service)
+                .await
+            {
+                debug!(%peer, "connection ended: {e}");
+            }
+        });
+    }
+    let _ = stop.send(true);
+    let _ = background.await;
+    office.save().await
+}
+
+/// Saves at most every `SAVE_EVERY` and checks the date every `DAY_CHECK_EVERY`, until stopped. A
+/// save runs to its end before the stop is seen, so the last save never races it.
+async fn background(office: Arc<Office>, mut stopped: watch::Receiver<bool>) {
+    let mut save = tokio::time::interval(SAVE_EVERY);
+    save.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut day = tokio::time::interval(DAY_CHECK_EVERY);
+    day.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            _ = save.tick() => {
+                if let Err(e) = office.save().await {
+                    warn!("{e}; trying again in {} s", SAVE_EVERY.as_secs());
+                }
+            }
+            _ = day.tick() => office.check_day(Now::system()),
+            _ = stopped.changed() => break,
+        }
+    }
+}
+
+/// The routes the server knows, and the method each takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Route {
+    Presence,
+    Leave,
+    Health,
+    AdminPage,
+    AdminJson,
+}
+
+impl Route {
+    fn find(path: &str) -> Option<Route> {
+        match path {
+            "/v1/presence" => Some(Route::Presence),
+            "/v1/leave" => Some(Route::Leave),
+            "/v1/health" => Some(Route::Health),
+            "/" => Some(Route::AdminPage),
+            "/admin.json" => Some(Route::AdminJson),
+            _ => None,
+        }
+    }
+
+    fn method(self) -> Method {
+        match self {
+            Route::Presence | Route::Leave => Method::POST,
+            Route::Health | Route::AdminPage | Route::AdminJson => Method::GET,
+        }
+    }
+}
+
+type Answer = Response<Full<Bytes>>;
+
+/// Answers one request.
+pub async fn route(office: &Office, peer: SocketAddr, request: Request<Incoming>) -> Answer {
+    let Some(route) = Route::find(request.uri().path()) else {
+        return error(StatusCode::NOT_FOUND, "no such path");
+    };
+    let method = request.method();
+    // HEAD is a GET without its body; hyper leaves the body out of the answer.
+    let allowed =
+        *method == route.method() || (route.method() == Method::GET && method == Method::HEAD);
+    if !allowed {
+        let mut answer = error(
+            StatusCode::METHOD_NOT_ALLOWED,
+            &format!("{} takes {}", request.uri().path(), route.method()),
+        );
+        let allow = if route.method() == Method::GET {
+            "GET, HEAD"
+        } else {
+            "POST"
+        };
+        answer
+            .headers_mut()
+            .insert(header::ALLOW, HeaderValue::from_static(allow));
+        return answer;
+    }
+    match route {
+        Route::Presence => {
+            let body = match read_body(request).await {
+                Ok(body) => body,
+                Err(answer) => return answer,
+            };
+            presence(office, peer, &body)
+        }
+        Route::Leave => {
+            let body = match read_body(request).await {
+                Ok(body) => body,
+                Err(answer) => return answer,
+            };
+            leave(office, peer, &body)
+        }
+        Route::Health => json_answer(
+            StatusCode::OK,
+            &json!({ "protocol": PROTOCOL, "ok": true, "version": env!("CARGO_PKG_VERSION") }),
+        ),
+        Route::AdminPage | Route::AdminJson => {
+            let authorization = request
+                .headers()
+                .get(header::AUTHORIZATION)
+                .map(HeaderValue::as_bytes);
+            match admin::decide(office.admin_password.as_deref(), peer.ip(), authorization) {
+                Decision::Allow => {}
+                Decision::Unauthorized => {
+                    let mut answer =
+                        error(StatusCode::UNAUTHORIZED, "the admin password is needed");
+                    answer.headers_mut().insert(
+                        header::WWW_AUTHENTICATE,
+                        HeaderValue::from_static("Basic realm=\"AI Bridge office\""),
+                    );
+                    return answer;
+                }
+                Decision::Forbidden => {
+                    return error(
+                        StatusCode::FORBIDDEN,
+                        "without an admin password the admin page opens only on the server machine",
+                    )
+                }
+            }
+            let now = Now::system();
+            let view = office.state().admin_view(now.ms, now.today);
+            if route == Route::AdminJson {
+                json_answer(StatusCode::OK, &view)
+            } else {
+                html_answer(admin::render(&view, &jiff::tz::TimeZone::system()))
+            }
+        }
+    }
+}
+
+fn presence(office: &Office, peer: SocketAddr, body: &[u8]) -> Answer {
+    let presence = match protocol::parse_presence(body) {
+        Ok(presence) => presence,
+        Err(reason) => {
+            debug!(%peer, "presence refused: {reason}");
+            return error(StatusCode::BAD_REQUEST, &reason);
+        }
+    };
+    let now = Now::system();
+    let (joined, answer) = {
+        let mut state = office.state();
+        state.ensure_snapshot(now.today, now.ms);
+        let joined = state.presence(&presence, now.ms, now.today);
+        (joined, state.answer(&presence.user, now.ms))
+    };
+    match joined {
+        Joined::Person => {
+            info!(user = %presence.user, install = %presence.install, %peer, "joined")
+        }
+        Joined::Install => {
+            info!(user = %presence.user, install = %presence.install, %peer, "joined from another install")
+        }
+        Joined::Known => {}
+    }
+    debug!(
+        user = %presence.user,
+        install = %presence.install,
+        state = ?presence.state,
+        days = presence.usage.len(),
+        "presence"
+    );
+    json_answer(StatusCode::OK, &answer)
+}
+
+fn leave(office: &Office, peer: SocketAddr, body: &[u8]) -> Answer {
+    let leave = match protocol::parse_leave(body) {
+        Ok(leave) => leave,
+        Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
+    };
+    let left = office
+        .state()
+        .leave(&leave.user, &leave.install, Now::system().ms);
+    match left {
+        Left::Nothing => {
+            debug!(user = %leave.user, install = %leave.install, "leave of an unknown install")
+        }
+        Left::Install => {
+            info!(user = %leave.user, install = %leave.install, %peer, "left from one install")
+        }
+        Left::Person => info!(user = %leave.user, install = %leave.install, %peer, "left"),
+    }
+    json_answer(StatusCode::OK, &json!({ "protocol": PROTOCOL }))
+}
+
+/// Reads a whole body of at most `MAX_BODY` bytes within `BODY_TIMEOUT`. A body announced larger is
+/// refused before a byte of it is read.
+async fn read_body<B>(request: Request<B>) -> Result<Bytes, Answer>
+where
+    B: Body<Data = Bytes>,
+    B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+{
+    let announced = request
+        .headers()
+        .get(header::CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<u64>().ok());
+    if announced.is_some_and(|length| length > MAX_BODY as u64) {
+        return Err(too_large());
+    }
+    let limited = Limited::new(request.into_body(), MAX_BODY);
+    match tokio::time::timeout(BODY_TIMEOUT, limited.collect()).await {
+        Err(_) => Err(error(StatusCode::REQUEST_TIMEOUT, "the body took too long")),
+        Ok(Ok(collected)) => Ok(collected.to_bytes()),
+        Ok(Err(e)) if e.downcast_ref::<LengthLimitError>().is_some() => Err(too_large()),
+        Ok(Err(e)) => Err(error(
+            StatusCode::BAD_REQUEST,
+            &format!("the body could not be read: {e}"),
+        )),
+    }
+}
+
+fn too_large() -> Answer {
+    error(
+        StatusCode::PAYLOAD_TOO_LARGE,
+        &format!("the body is larger than {MAX_BODY} bytes"),
+    )
+}
+
+fn error(status: StatusCode, reason: &str) -> Answer {
+    json_answer(status, &json!({ "protocol": PROTOCOL, "error": reason }))
+}
+
+fn json_answer(status: StatusCode, value: &impl Serialize) -> Answer {
+    let body = serde_json::to_vec(value).unwrap_or_default();
+    answer(status, "application/json", body)
+}
+
+fn html_answer(page: String) -> Answer {
+    let mut answer = answer(
+        StatusCode::OK,
+        "text/html; charset=utf-8",
+        page.into_bytes(),
+    );
+    answer.headers_mut().insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'"),
+    );
+    answer
+}
+
+/// Every answer is never cached (the room changes every few seconds) and never sniffed.
+fn answer(status: StatusCode, content_type: &'static str, body: Vec<u8>) -> Answer {
+    let mut answer = Response::new(Full::new(Bytes::from(body)));
+    *answer.status_mut() = status;
+    let headers = answer.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    answer
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(body: Vec<u8>, content_length: Option<&str>) -> Request<Full<Bytes>> {
+        let mut builder = Request::post("/v1/presence");
+        if let Some(length) = content_length {
+            builder = builder.header(header::CONTENT_LENGTH, length);
+        }
+        builder.body(Full::new(Bytes::from(body))).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_body_within_the_limit_is_read_whole() {
+        let body = vec![b'x'; MAX_BODY];
+        let read = read_body(request(body.clone(), None)).await.unwrap();
+        assert_eq!(read.len(), body.len());
+    }
+
+    #[tokio::test]
+    async fn a_body_over_the_limit_is_refused_with_413() {
+        let streamed = read_body(request(vec![b'x'; MAX_BODY + 1], None)).await;
+        assert_eq!(
+            streamed.unwrap_err().status(),
+            StatusCode::PAYLOAD_TOO_LARGE
+        );
+        let announced = read_body(request(Vec::new(), Some("70000"))).await;
+        assert_eq!(
+            announced.unwrap_err().status(),
+            StatusCode::PAYLOAD_TOO_LARGE
+        );
+    }
+
+    #[test]
+    fn every_answer_carries_the_safety_headers() {
+        let answer = error(StatusCode::NOT_FOUND, "no");
+        assert_eq!(answer.headers()[header::CACHE_CONTROL], "no-store");
+        assert_eq!(answer.headers()[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+        assert_eq!(answer.headers()[header::CONTENT_TYPE], "application/json");
+        let page = html_answer(String::new());
+        assert_eq!(
+            page.headers()[header::CONTENT_SECURITY_POLICY],
+            "default-src 'none'; style-src 'unsafe-inline'"
+        );
+        assert_eq!(page.headers()[header::CACHE_CONTROL], "no-store");
+    }
+}

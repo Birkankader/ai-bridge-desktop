@@ -117,6 +117,9 @@ pub struct Services {
     pub rewinds: RewindRuns,
     /// Access from another device: off until the user turns it on (`~/.ai-bridge/remote-access.json`).
     pub remote: Arc<crate::remote::RemoteAccess>,
+    /// The office: who of the office's AI Bridge users is at their desk, and the token leaderboard
+    /// (`~/.ai-bridge/office.json`; docs/desktop/OFFICE.md).
+    pub office: Arc<crate::office::Office>,
     pub app: AppInfo,
     /// The projects each window asked about, so their settings stay watched exactly as long as a
     /// window needs them.
@@ -273,6 +276,7 @@ impl Services {
         let conversation_search = ConversationSearch::new(&connections);
         let annotations = ConversationAnnotationStore::in_data_dir(&paths.data_dir());
         let remote = crate::remote::RemoteAccess::new(&paths, Arc::clone(&sink));
+        let office = Arc::new(crate::office::Office::new(&paths, &app.version));
         let background = BackgroundTasks::new(Arc::clone(&sink), &connections);
         let terminals = Arc::new(crate::terminal::Terminals::new(Arc::clone(&sink)));
         {
@@ -389,6 +393,7 @@ impl Services {
             app_updates,
             install_gate,
             rewinds,
+            office,
             app,
             project_watches,
             #[cfg(test)]
@@ -499,6 +504,8 @@ impl Services {
         // The user's open pull requests are reviewed by the app whether or not a window shows the
         // board (it asks nothing of Bitbucket while automatic review is off or not connected).
         tokio::spawn(crate::handlers::watch_pull_requests(Arc::clone(self)));
+        // The office: a presence every few seconds while it is on, nothing sent while it is off.
+        tokio::spawn(crate::office::run(Arc::clone(self)));
         // The one automatic update check of this run (it does nothing when the setting is off or
         // the build has no update feed).
         self.app_updates.spawn_startup_check(STARTUP_CHECK_DELAY);

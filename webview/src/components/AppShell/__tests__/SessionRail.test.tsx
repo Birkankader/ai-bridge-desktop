@@ -595,7 +595,7 @@ describe('SessionRail — search, shortcuts and the foot of the rail (board 2A)'
   it('has a row each under New chat for the scheduled tasks, the board and the Teams area, which open their page', () => {
     renderRail({}, false, undefined, '/sessions/new');
     const pages = Array.from(document.querySelectorAll<HTMLElement>('[data-rail-page]'));
-    expect(pages.map((page) => page.textContent)).toEqual(['Scheduled tasks', 'Board', 'Teams']);
+    expect(pages.map((page) => page.textContent)).toEqual(['Scheduled tasks', 'Board', 'Teams', 'Office']);
     expect(pages.every((page) => !page.hasAttribute('aria-current'))).toBe(true);
 
     fireEvent.click(screen.getByRole('button', { name: 'Board' }));

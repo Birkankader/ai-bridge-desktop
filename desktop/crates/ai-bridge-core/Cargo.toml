@@ -114,6 +114,8 @@ windows-sys = { version = "0.61", features = [
     # The native command sandbox (src/cli/appcontainer): AppContainer profiles, per-command DACL
     # grants for its SID and the inherited-pipe list of the suspended child.
     "Win32_Security_Authorization",
+    # GetUserNameExW: the account's display name the office shows (src/office/identity).
+    "Win32_Security_Authentication_Identity",
     # CredReadW/CredWriteW/CredDeleteW: the native provider credential (src/credential_store).
     "Win32_Security_Credentials",
     "Win32_Security_Isolation",

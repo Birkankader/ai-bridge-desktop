@@ -20,6 +20,7 @@ import { openSettingsAt } from '@/utils/openSettingsAt';
 import { openTeams } from '@/utils/openTeams';
 import { openBoard } from '@/utils/openBoard';
 import { openGuide } from '@/utils/openGuide';
+import { openOffice } from '@/utils/openOffice';
 import { openBugReport } from '@/components/BugReport/bugReport';
 import { isRemotePage } from '@/config/environment';
 import { useAppUpdateOrNull } from '@/contexts/AppUpdateContext';
@@ -41,7 +42,7 @@ interface PaletteItem extends Searchable {
 
 /** The items, built from what the app can already do. Nothing here is an action of its own. */
 function usePaletteItems(): PaletteItem[] {
-  const { t } = useTranslation(['shell', 'settings', 'chat', 'aibridge', 'teams']);
+  const { t } = useTranslation(['shell', 'settings', 'chat', 'aibridge', 'teams', 'office']);
   const { keyboardRegistry, sections } = useCommandPaletteRegistry();
   const { sessions, switchSession, currentSessionId, availableModes, inputMode, setInputMode } = useSessionContext();
   // Only a chat on the built-in agent has a task board.
@@ -77,6 +78,7 @@ function usePaletteItems(): PaletteItem[] {
       { id: 'new-skill', group: actions, label: t('shell:palette.newSkill'), keywords: 'skill new create make beceri yetenek yeni oluştur yap SKILL.md', run: () => openTeams({ tab: 'skills', newSkill: true }) },
       { id: 'board', group: actions, label: t('shell:palette.board'), keywords: 'jira board issues kanban pano iş işlerim', run: () => openBoard() },
       { id: 'guide', group: actions, label: t('shell:palette.guide'), keywords: 'guide help tutorial how to getting started rehber yardım kılavuz nasıl başlangıç', run: () => openGuide() },
+      { id: 'office', group: actions, label: t('office:palette'), keywords: 'room desk leaderboard token ofis oda masa sıralama', run: () => openOffice() },
     ];
     // Outlook on the computer sends a report, so a paired device has no form to open.
     if (!isRemotePage()) {

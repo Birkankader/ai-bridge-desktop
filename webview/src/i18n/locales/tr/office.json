@@ -1,0 +1,78 @@
+{
+  "title": "Ofis",
+  "rail": "Ofis",
+  "palette": "Ofisi aç",
+  "states": {
+    "working": "Çalışıyor",
+    "idle": "Masasında",
+    "offline": "Uyuyor"
+  },
+  "personTitle": {
+    "working": "{{name}}: {{time}} saatinden beri çalışıyor",
+    "idle": "{{name}}: {{time}} saatinden beri masasında",
+    "offline": "{{name}}: uyuyor, en son {{time}} görüldü",
+    "noTime": "{{name}}: {{state}}"
+  },
+  "you": "Siz",
+  "youName": "{{name}} (siz)",
+  "counts": "{{working}} çalışıyor · {{idle}} masasında · {{offline}} uyuyor",
+  "status": {
+    "off": "Ofis bu bilgisayarda kapalı.",
+    "noServer": "Ofis sunucusunun adresi henüz girilmedi.",
+    "connecting": "Ofis sunucusuna bağlanılıyor…",
+    "connected": "Ofise bağlı.",
+    "unreachable": "Ofis sunucusuna ulaşılamıyor. Yeniden deneniyor."
+  },
+  "room": {
+    "label": "Ofis odası",
+    "hint": "Gezinmek için sürükleyin, yakınlaşmak için kaydırın.",
+    "reset": "Görünümü sıfırla",
+    "noWebgl": "Bu bilgisayar odayı çizemedi. Herkes yandaki listede.",
+    "alone": "Ofis sunucusu yanıt verene kadar burada yalnızca siz varsınız."
+  },
+  "people": {
+    "title": "Kişiler",
+    "empty": "Henüz kimse yok."
+  },
+  "board": {
+    "title": "Token sıralaması",
+    "periods": {
+      "day": "Gün",
+      "week": "Hafta",
+      "month": "Ay"
+    },
+    "asOf": "Günde bir kez, {{date}} gününe kadar sayılır.",
+    "masked": "İsimler gizli; yalnızca kendi adınızı görürsünüz.",
+    "hidden": "Gizli",
+    "empty": "Bu dönemde kimse token harcamadı.",
+    "waiting": "Sıralama, ofis sunucusunun ilk günlük sayımından sonra görünür.",
+    "tokens": "{{tokens}} token",
+    "rank": "{{rank}}. sıra"
+  },
+  "today": "Bugün siz: {{tokens}} token",
+  "off": {
+    "title": "Ofis kapalı",
+    "body": "Masanıza oturup çalışma arkadaşlarınızı ve token sıralamasını görmek için açın.",
+    "turnOn": "Aç"
+  },
+  "noServer": {
+    "title": "Henüz ofis sunucusu yok",
+    "body": "Bu sürümde ofis sunucusunun adresi yok. Ofisteki sunucunun adresini Ayarlar'dan ekleyin.",
+    "open": "Ayarları aç"
+  },
+  "notice": {
+    "title": "Ofiste bir masanız var",
+    "body": "AI Bridge artık aynı ofis sunucusundaki çalışma arkadaşlarınızı ortak bir odada gösteriyor: kim çalışıyor, kim masasında, kim uyuyor. Kullanıcı adınız, çalışıp çalışmadığınız ve her gün kaç token harcadığınız ofis sunucusuna gönderilir. Günlük token sıralamasında yalnızca kendi adınızı görürsünüz. Bunu istediğiniz zaman Ayarlar › Cihazlar ve sistem sayfasından kapatabilirsiniz.",
+    "open": "Ofisi aç",
+    "settings": "Ayarlar",
+    "ok": "Anladım"
+  },
+  "settings": {
+    "server": {
+      "builtIn": "Gömülü: {{url}}",
+      "noBuiltIn": "Bu sürümde gömülü bir adres yok.",
+      "placeholder": "http://ofis-pc:7420",
+      "saved": "Kaydedildi."
+    }
+  }
+}

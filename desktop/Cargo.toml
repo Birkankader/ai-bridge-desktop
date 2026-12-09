@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/ai-bridge-core", "crates/ai-bridge-agent-tools", "src-tauri"]
+members = ["crates/ai-bridge-core", "crates/ai-bridge-agent-tools", "crates/ai-bridge-office-server", "src-tauri"]
 
 [workspace.package]
 # The app's one version, as x.y.z. Every crate takes it with `version.workspace = true`, and Tauri

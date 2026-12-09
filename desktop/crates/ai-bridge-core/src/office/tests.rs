@@ -1,0 +1,334 @@
+use super::*;
+use std::sync::Arc;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+
+/// A stand-in office server: records each request's path and body, and answers by path.
+struct FakeServer {
+    url: String,
+    seen: Arc<Mutex<Vec<(String, Value)>>>,
+}
+
+impl FakeServer {
+    async fn start(answer: Value) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let seen: Arc<Mutex<Vec<(String, Value)>>> = Arc::default();
+        let record = Arc::clone(&seen);
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    return;
+                };
+                let record = Arc::clone(&record);
+                let answer = answer.clone();
+                tokio::spawn(async move {
+                    let mut bytes = Vec::new();
+                    let mut buffer = [0u8; 4096];
+                    let (head_end, length) = loop {
+                        let n = socket.read(&mut buffer).await.unwrap_or(0);
+                        if n == 0 {
+                            return;
+                        }
+                        bytes.extend_from_slice(&buffer[..n]);
+                        if let Some(end) = bytes.windows(4).position(|w| w == b"\r\n\r\n") {
+                            let head = String::from_utf8_lossy(&bytes[..end]).to_lowercase();
+                            let length = head
+                                .lines()
+                                .find_map(|l| l.strip_prefix("content-length:"))
+                                .and_then(|v| v.trim().parse::<usize>().ok())
+                                .unwrap_or(0);
+                            break (end + 4, length);
+                        }
+                    };
+                    while bytes.len() < head_end + length {
+                        let n = socket.read(&mut buffer).await.unwrap_or(0);
+                        if n == 0 {
+                            break;
+                        }
+                        bytes.extend_from_slice(&buffer[..n]);
+                    }
+                    let head = String::from_utf8_lossy(&bytes[..head_end]).to_string();
+                    let path = head.split_whitespace().nth(1).unwrap_or("").to_owned();
+                    let body: Value =
+                        serde_json::from_slice(&bytes[head_end..]).unwrap_or(Value::Null);
+                    record.lock().unwrap().push((path.clone(), body));
+                    let text = if path == "/v1/leave" {
+                        json!({"protocol": 1}).to_string()
+                    } else {
+                        answer.to_string()
+                    };
+                    let reply = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",
+                        text.len()
+                    );
+                    let _ = socket.write_all(reply.as_bytes()).await;
+                });
+            }
+        });
+        Self { url, seen }
+    }
+
+    fn seen(&self) -> Vec<(String, Value)> {
+        self.seen.lock().unwrap().clone()
+    }
+}
+
+fn office_in(dir: &std::path::Path) -> Office {
+    Office::new(&Paths::new(dir), "9.9.9")
+}
+
+fn data_dir(dir: &std::path::Path) -> PathBuf {
+    let data = dir.join(".ai-bridge");
+    std::fs::create_dir_all(&data).unwrap();
+    data
+}
+
+fn room() -> Value {
+    json!({
+        "protocol": 1,
+        "now": 1_765_190_000_000u64,
+        "every": 20,
+        "people": [
+            {"id": "ayse", "name": "Ayşe", "state": "offline", "since": 1, "extra": {"kept": true}},
+        ],
+        "leaderboard": {
+            "asOf": "2026-12-07",
+            "computedAt": 5,
+            "periods": {"day": [{"rank": 1, "tokens": 10}], "week": [], "month": []},
+        },
+    })
+}
+
+#[test]
+fn with_no_file_it_is_on_and_without_a_built_in_address_there_is_no_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    let view = office.view();
+    assert_eq!(view["enabled"], true);
+    assert_eq!(view["informed"], false);
+    assert_eq!(view["customUrl"], Value::Null);
+    assert_eq!(view["url"], BUILT_IN_URL);
+    // The address is a constant that a build may fill in, so the test holds for both.
+    #[allow(clippy::const_is_empty)]
+    let expected = if BUILT_IN_URL.is_empty() {
+        "noServer"
+    } else {
+        "connecting"
+    };
+    assert_eq!(view["status"]["phase"], expected);
+    assert_eq!(view["me"]["state"], "idle");
+    assert!(view["people"].as_array().unwrap().is_empty());
+    assert!(!dir.path().join(".ai-bridge").join(FILE_NAME).exists());
+}
+
+#[test]
+fn a_file_that_cannot_be_read_means_off_until_the_user_changes_something() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = data_dir(dir.path());
+    std::fs::write(data.join(FILE_NAME), b"{\"enabled\": \"yes\"}").unwrap();
+    let office = office_in(dir.path());
+    let view = office.view();
+    assert_eq!(view["enabled"], false);
+    assert!(view["notice"].as_str().unwrap().contains("office.json"));
+    assert_eq!(view["status"]["phase"], "off");
+
+    office
+        .update(OfficeUpdate {
+            enabled: Some(true),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    assert_eq!(
+        std::fs::read(data.join(format!("{FILE_NAME}.bad"))).unwrap(),
+        b"{\"enabled\": \"yes\"}"
+    );
+    let view = office.view();
+    assert_eq!(view["enabled"], true);
+    assert_eq!(view["notice"], Value::Null);
+}
+
+#[test]
+fn an_address_must_be_a_plain_http_address() {
+    assert_eq!(normalize_url("  "), Ok(None));
+    assert_eq!(
+        normalize_url("http://office.local:7420/"),
+        Ok(Some("http://office.local:7420".into()))
+    );
+    assert_eq!(
+        normalize_url("https://intra.example/office"),
+        Ok(Some("https://intra.example/office".into()))
+    );
+    for bad in [
+        "office.local:7420",
+        "ftp://office",
+        "http://user:pw@office",
+        "http://office/?a=1",
+        "http://office/#x",
+        "not a url",
+    ] {
+        assert!(normalize_url(bad).is_err(), "{bad} was taken");
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    assert!(office
+        .update(OfficeUpdate {
+            url: Some("ftp://x".into()),
+            ..OfficeUpdate::default()
+        })
+        .is_err());
+}
+
+#[test]
+fn the_notice_is_remembered_once_and_turning_on_again_drops_the_choice() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = data_dir(dir.path());
+    let office = office_in(dir.path());
+    office
+        .update(OfficeUpdate {
+            informed: true,
+            enabled: Some(false),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    let saved: Value =
+        serde_json::from_slice(&std::fs::read(data.join(FILE_NAME)).unwrap()).unwrap();
+    assert_eq!(saved["enabled"], false);
+    let at = saved["informedAt"].as_u64().unwrap();
+    office
+        .update(OfficeUpdate {
+            informed: true,
+            enabled: Some(true),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    let saved: Value =
+        serde_json::from_slice(&std::fs::read(data.join(FILE_NAME)).unwrap()).unwrap();
+    assert!(saved.get("enabled").is_none(), "absent means on");
+    assert_eq!(saved["informedAt"].as_u64(), Some(at));
+    assert_eq!(office.view()["informed"], true);
+}
+
+#[tokio::test]
+async fn a_presence_says_who_and_what_and_the_answer_comes_through_as_the_server_sent_it() {
+    let server = FakeServer::start(room()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    office
+        .update(OfficeUpdate {
+            url: Some(server.url.clone()),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    let wait = office.beat(true).await;
+    assert_eq!(wait, Duration::from_secs(20), "the server's `every`");
+
+    let seen = server.seen();
+    assert_eq!(seen.len(), 1);
+    let (path, body) = &seen[0];
+    assert_eq!(path, "/v1/presence");
+    assert_eq!(body["protocol"], 1);
+    assert_eq!(body["state"], "working");
+    assert_eq!(body["app"], "9.9.9");
+    assert_eq!(body["user"], json!(office.id));
+    assert!(body["usage"].is_object());
+    let install = body["install"].as_str().unwrap().to_owned();
+    assert!(install_ok(&install));
+    // Only these keys: nothing about chats, files or models.
+    let mut keys: Vec<&str> = body
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        ["app", "install", "name", "protocol", "state", "usage", "user"]
+    );
+
+    let view = office.view();
+    assert_eq!(view["status"]["phase"], "connected");
+    assert_eq!(view["people"], room()["people"]);
+    assert_eq!(view["leaderboard"], room()["leaderboard"]);
+    assert_eq!(view["serverNow"], 1_765_190_000_000u64);
+    assert_eq!(view["me"]["state"], "working");
+
+    // The install id is kept for the next presence.
+    office.beat(false).await;
+    let seen = server.seen();
+    assert_eq!(seen[1].1["install"], json!(install));
+    assert_eq!(seen[1].1["state"], "idle");
+}
+
+#[tokio::test]
+async fn turning_it_off_leaves_the_server_and_clears_the_room() {
+    let server = FakeServer::start(room()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    office
+        .update(OfficeUpdate {
+            url: Some(server.url.clone()),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    office.beat(false).await;
+    office
+        .update(OfficeUpdate {
+            enabled: Some(false),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    assert!(office.view()["people"].as_array().unwrap().is_empty());
+    let wait = office.beat(false).await;
+    assert_eq!(wait, QUIET_EVERY);
+    let seen = server.seen();
+    assert_eq!(seen.len(), 2);
+    assert_eq!(seen[1].0, "/v1/leave");
+    assert_eq!(seen[1].1["install"], seen[0].1["install"]);
+    assert_eq!(office.view()["status"]["phase"], "off");
+    // Nothing more goes out while it is off.
+    office.beat(true).await;
+    assert_eq!(server.seen().len(), 2);
+}
+
+#[tokio::test]
+async fn a_server_that_cannot_be_reached_is_said_and_waited_for_longer() {
+    let closed = {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        format!("http://{}", listener.local_addr().unwrap())
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    office
+        .update(OfficeUpdate {
+            url: Some(closed),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    let first = office.beat(false).await;
+    let second = office.beat(false).await;
+    assert!(second > first);
+    assert!(second <= MAX_BACKOFF);
+    let view = office.view();
+    assert_eq!(view["status"]["phase"], "unreachable");
+    assert!(view["status"]["error"]
+        .as_str()
+        .unwrap()
+        .contains("could not be reached"));
+}
+
+#[tokio::test]
+async fn an_answer_it_does_not_understand_is_not_taken() {
+    let server = FakeServer::start(json!({"protocol": 2, "people": []})).await;
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    office
+        .update(OfficeUpdate {
+            url: Some(server.url.clone()),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    office.beat(false).await;
+    assert_eq!(office.view()["status"]["phase"], "unreachable");
+}

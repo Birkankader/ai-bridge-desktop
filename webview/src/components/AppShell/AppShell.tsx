@@ -19,6 +19,7 @@ import { ShellPalette } from './palette/ShellPalette';
 import { UpdateBanner } from '../AppUpdate/UpdateBanner';
 import { WhatsNewHost } from '../WhatsNew/WhatsNewHost';
 import { BugReportHost } from '../BugReport/BugReportHost';
+import { OfficeNoticeHost } from '@/pages/OfficePage/OfficeNotice';
 import {
   NARROW_QUERY,
   TOGGLE_RAIL_EVENT,
@@ -196,6 +197,8 @@ export function AppShell() {
           <ShellPalette />
           <WhatsNewHost />
           <BugReportHost />
+          {/* Once, at the first start with an office server: the office is on, and what it sends. */}
+          <OfficeNoticeHost />
         </div>
       </SessionActivityContext.Provider>
     </AppShellContext.Provider>

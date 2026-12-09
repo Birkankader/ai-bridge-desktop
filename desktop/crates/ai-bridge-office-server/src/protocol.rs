@@ -1,0 +1,528 @@
+//! The requests of protocol `/v1` (docs/desktop/OFFICE.md, "Protocol /v1") and the checks a request
+//! must pass before anything in it reaches the state.
+//!
+//! A request is read as a `serde_json::Value` and checked field by field rather than derived into a
+//! struct, so a client's author gets the exact field and rule that failed in the 400 answer. Fields
+//! this version does not know are ignored, so a newer client that adds one still talks to this server.
+
+use std::collections::BTreeMap;
+
+use jiff::civil::Date;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+/// The protocol this server speaks. A request with a higher one is answered 400.
+pub const PROTOCOL: u64 = 1;
+/// The largest body the server reads; a larger one is answered 413.
+pub const MAX_BODY: usize = 64 * 1024;
+/// The most days one presence may carry.
+pub const MAX_USAGE_DAYS: usize = 40;
+/// The largest token count of one field of one day (10^13).
+pub const MAX_TOKENS: u64 = 10_000_000_000_000;
+
+const MAX_USER_CHARS: usize = 64;
+const MAX_NAME_CHARS: usize = 80;
+const MAX_INSTALL_CHARS: usize = 64;
+const MAX_APP_CHARS: usize = 32;
+
+/// What one install says it is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum InstallState {
+    Working,
+    Idle,
+}
+
+/// The input and output tokens of one day, as the client reported them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Usage {
+    pub input: u64,
+    pub output: u64,
+}
+
+impl Usage {
+    /// What the leaderboard counts: input plus output.
+    pub fn tokens(self) -> u64 {
+        self.input.saturating_add(self.output)
+    }
+}
+
+/// A checked `POST /v1/presence`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Presence {
+    /// The login name, lower case.
+    pub user: String,
+    /// The display name, trimmed.
+    pub name: String,
+    pub install: String,
+    pub state: InstallState,
+    /// The app's version; `None` when absent, null or empty.
+    pub app: Option<String>,
+    pub usage: BTreeMap<Date, Usage>,
+}
+
+/// A checked `POST /v1/leave`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Leave {
+    /// The login name, lower case.
+    pub user: String,
+    pub install: String,
+}
+
+/// Reads and checks the body of `POST /v1/presence`. The error is the reason for the 400 answer.
+pub fn parse_presence(body: &[u8]) -> Result<Presence, String> {
+    let map = object(body)?;
+    Ok(Presence {
+        user: user(map.get("user"))?,
+        name: name(map.get("name"))?,
+        install: install(map.get("install"))?,
+        state: state(map.get("state"))?,
+        app: app(map.get("app"))?,
+        usage: usage(map.get("usage"))?,
+    })
+}
+
+/// Reads and checks the body of `POST /v1/leave`.
+pub fn parse_leave(body: &[u8]) -> Result<Leave, String> {
+    let map = object(body)?;
+    Ok(Leave {
+        user: user(map.get("user"))?,
+        install: install(map.get("install"))?,
+    })
+}
+
+/// The canonical `YYYY-MM-DD` of a day, the key days are stored under. Written by hand rather than
+/// with `Display` so the stored form never depends on how a library prints a date: with four-digit
+/// years these keys sort in calendar order, which the leaderboard windows rely on.
+pub fn day_key(date: Date) -> String {
+    format!("{:04}-{:02}-{:02}", date.year(), date.month(), date.day())
+}
+
+/// Reads a strict `YYYY-MM-DD` that names a real day. A library parser is not used because it would
+/// also take other ISO 8601 shapes (a time after the date, for one), which the protocol does not allow.
+pub fn parse_day(text: &str) -> Option<Date> {
+    let bytes = text.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return None;
+    }
+    let digits = |range: std::ops::Range<usize>| -> Option<i32> {
+        let part = &bytes[range];
+        if !part.iter().all(u8::is_ascii_digit) {
+            return None;
+        }
+        part.iter()
+            .try_fold(0i32, |acc, digit| Some(acc * 10 + i32::from(digit - b'0')))
+    };
+    let year = i16::try_from(digits(0..4)?).ok()?;
+    let month = i8::try_from(digits(5..7)?).ok()?;
+    let day = i8::try_from(digits(8..10)?).ok()?;
+    Date::new(year, month, day).ok()
+}
+
+fn object(body: &[u8]) -> Result<Map<String, Value>, String> {
+    let value: Value =
+        serde_json::from_slice(body).map_err(|e| format!("the body is not valid JSON: {e}"))?;
+    let Value::Object(map) = value else {
+        return Err("the body must be a JSON object".to_string());
+    };
+    protocol(map.get("protocol"))?;
+    Ok(map)
+}
+
+fn protocol(value: Option<&Value>) -> Result<(), String> {
+    let Some(value) = value else {
+        return Err("protocol: missing".to_string());
+    };
+    match value.as_u64() {
+        Some(PROTOCOL) => Ok(()),
+        Some(newer) if newer > PROTOCOL => Err(format!(
+            "protocol {newer} is newer than this server's {PROTOCOL}"
+        )),
+        _ => Err("protocol: must be a positive integer".to_string()),
+    }
+}
+
+fn string<'a>(field: &str, value: Option<&'a Value>) -> Result<&'a str, String> {
+    match value {
+        None | Some(Value::Null) => Err(format!("{field}: missing")),
+        Some(Value::String(text)) => Ok(text),
+        Some(_) => Err(format!("{field}: must be a string")),
+    }
+}
+
+/// The login name. Letters and digits are any script's, since a login is whatever the operating
+/// system allows and the office is Turkish; it is compared in lower case.
+fn user(value: Option<&Value>) -> Result<String, String> {
+    let text = string("user", value)?;
+    let count = text.chars().count();
+    let allowed = |c: char| c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | '@' | '\\');
+    if count == 0 || count > MAX_USER_CHARS || !text.chars().all(allowed) {
+        return Err(format!(
+            "user: must be 1 to {MAX_USER_CHARS} characters of letters, digits, '.', '-', '_', '@' and '\\'"
+        ));
+    }
+    Ok(text.to_lowercase())
+}
+
+fn name(value: Option<&Value>) -> Result<String, String> {
+    let text = string("name", value)?.trim();
+    let count = text.chars().count();
+    if count == 0 || count > MAX_NAME_CHARS {
+        return Err(format!(
+            "name: must be 1 to {MAX_NAME_CHARS} characters after trimming"
+        ));
+    }
+    if text.chars().any(char::is_control) {
+        return Err("name: control characters are not allowed".to_string());
+    }
+    Ok(text.to_string())
+}
+
+fn install(value: Option<&Value>) -> Result<String, String> {
+    let text = string("install", value)?;
+    let allowed = |c: char| c.is_ascii_alphanumeric() || c == '-';
+    if text.is_empty() || text.len() > MAX_INSTALL_CHARS || !text.chars().all(allowed) {
+        return Err(format!(
+            "install: must be 1 to {MAX_INSTALL_CHARS} characters of letters, digits and '-'"
+        ));
+    }
+    Ok(text.to_string())
+}
+
+fn state(value: Option<&Value>) -> Result<InstallState, String> {
+    match string("state", value)? {
+        "working" => Ok(InstallState::Working),
+        "idle" => Ok(InstallState::Idle),
+        _ => Err("state: must be \"working\" or \"idle\"".to_string()),
+    }
+}
+
+fn app(value: Option<&Value>) -> Result<Option<String>, String> {
+    match value {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(text)) if text.chars().count() <= MAX_APP_CHARS => {
+            Ok((!text.is_empty()).then(|| text.clone()))
+        }
+        Some(Value::String(_)) => Err(format!("app: at most {MAX_APP_CHARS} characters")),
+        Some(_) => Err("app: must be a string".to_string()),
+    }
+}
+
+fn usage(value: Option<&Value>) -> Result<BTreeMap<Date, Usage>, String> {
+    let entries = match value {
+        None | Some(Value::Null) => return Ok(BTreeMap::new()),
+        Some(Value::Object(entries)) => entries,
+        Some(_) => return Err("usage: must be an object of days".to_string()),
+    };
+    if entries.len() > MAX_USAGE_DAYS {
+        return Err(format!("usage: at most {MAX_USAGE_DAYS} days"));
+    }
+    let mut days = BTreeMap::new();
+    for (key, day) in entries {
+        let date =
+            parse_day(key).ok_or_else(|| format!("usage: \"{key}\" is not a date YYYY-MM-DD"))?;
+        let Value::Object(fields) = day else {
+            return Err(format!(
+                "usage.{key}: must be an object with input and output"
+            ));
+        };
+        let count = |field: &str| -> Result<u64, String> {
+            fields
+                .get(field)
+                .and_then(Value::as_u64)
+                .filter(|n| *n <= MAX_TOKENS)
+                .ok_or_else(|| {
+                    format!("usage.{key}.{field}: must be an integer from 0 to {MAX_TOKENS}")
+                })
+        };
+        days.insert(
+            date,
+            Usage {
+                input: count("input")?,
+                output: count("output")?,
+            },
+        );
+    }
+    Ok(days)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn presence_body() -> Value {
+        json!({
+            "protocol": 1,
+            "user": "BKader",
+            "name": "  Birkan Kader  ",
+            "install": "0b6f0d8e-2a7c-4b38-a0a6-7f9c0e6d1f52",
+            "state": "working",
+            "app": "0.67.0",
+            "usage": { "2026-12-08": { "input": 120345, "output": 8812 } }
+        })
+    }
+
+    fn presence_with(change: impl FnOnce(&mut Map<String, Value>)) -> Result<Presence, String> {
+        let mut body = presence_body();
+        change(body.as_object_mut().unwrap());
+        parse_presence(body.to_string().as_bytes())
+    }
+
+    #[test]
+    fn a_good_presence_is_read_and_normalized() {
+        let presence = parse_presence(presence_body().to_string().as_bytes()).unwrap();
+        assert_eq!(presence.user, "bkader");
+        assert_eq!(presence.name, "Birkan Kader");
+        assert_eq!(presence.install, "0b6f0d8e-2a7c-4b38-a0a6-7f9c0e6d1f52");
+        assert_eq!(presence.state, InstallState::Working);
+        assert_eq!(presence.app.as_deref(), Some("0.67.0"));
+        let day = Date::new(2026, 12, 8).unwrap();
+        assert_eq!(
+            presence.usage.get(&day),
+            Some(&Usage {
+                input: 120345,
+                output: 8812
+            })
+        );
+    }
+
+    #[test]
+    fn the_body_must_be_a_json_object_with_protocol_one() {
+        assert!(parse_presence(b"not json")
+            .unwrap_err()
+            .contains("not valid JSON"));
+        assert!(parse_presence(b"[1]").unwrap_err().contains("JSON object"));
+        let missing = presence_with(|m| {
+            m.remove("protocol");
+        });
+        assert_eq!(missing.unwrap_err(), "protocol: missing");
+        let newer = presence_with(|m| {
+            m.insert("protocol".into(), json!(2));
+        });
+        assert!(newer.unwrap_err().contains("newer"));
+        for bad in [json!(0), json!(-1), json!(1.5), json!("1")] {
+            let error = presence_with(|m| {
+                m.insert("protocol".into(), bad.clone());
+            });
+            assert!(error.is_err(), "{bad} was accepted");
+        }
+    }
+
+    #[test]
+    fn user_rules() {
+        for good in [
+            "a",
+            "dom\\user",
+            "first.last-2_x@corp",
+            "çağrı",
+            &"u".repeat(64),
+        ] {
+            let read = presence_with(|m| {
+                m.insert("user".into(), json!(good));
+            });
+            assert!(read.is_ok(), "{good:?} was refused");
+        }
+        let upper = presence_with(|m| {
+            m.insert("user".into(), json!("AYilmaz"));
+        });
+        assert_eq!(upper.unwrap().user, "ayilmaz");
+        for bad in [
+            json!(""),
+            json!("u".repeat(65)),
+            json!("has space"),
+            json!("a/b"),
+            json!("a\u{0}"),
+            json!(5),
+            Value::Null,
+        ] {
+            let read = presence_with(|m| {
+                m.insert("user".into(), bad.clone());
+            });
+            assert!(read.unwrap_err().starts_with("user:"), "{bad} was accepted");
+        }
+        let missing = presence_with(|m| {
+            m.remove("user");
+        });
+        assert_eq!(missing.unwrap_err(), "user: missing");
+    }
+
+    #[test]
+    fn name_rules() {
+        let eighty = "ş".repeat(80);
+        let read = presence_with(|m| {
+            m.insert("name".into(), json!(eighty));
+        });
+        assert_eq!(read.unwrap().name, eighty);
+        for bad in [
+            json!(""),
+            json!("   "),
+            json!("x".repeat(81)),
+            json!("bell\u{7}"),
+            json!("new\nline"),
+            json!(["a"]),
+        ] {
+            let read = presence_with(|m| {
+                m.insert("name".into(), bad.clone());
+            });
+            assert!(read.unwrap_err().starts_with("name:"), "{bad} was accepted");
+        }
+    }
+
+    #[test]
+    fn install_rules() {
+        let read = presence_with(|m| {
+            m.insert("install".into(), json!("A-1".repeat(21) + "z"));
+        });
+        assert!(read.is_ok());
+        for bad in [
+            json!(""),
+            json!("a".repeat(65)),
+            json!("under_score"),
+            json!("ş"),
+            json!(1),
+        ] {
+            let read = presence_with(|m| {
+                m.insert("install".into(), bad.clone());
+            });
+            assert!(
+                read.unwrap_err().starts_with("install:"),
+                "{bad} was accepted"
+            );
+        }
+    }
+
+    #[test]
+    fn state_rules() {
+        let idle = presence_with(|m| {
+            m.insert("state".into(), json!("idle"));
+        });
+        assert_eq!(idle.unwrap().state, InstallState::Idle);
+        for bad in [json!("busy"), json!("Working"), json!(true)] {
+            let read = presence_with(|m| {
+                m.insert("state".into(), bad.clone());
+            });
+            assert!(
+                read.unwrap_err().starts_with("state:"),
+                "{bad} was accepted"
+            );
+        }
+    }
+
+    #[test]
+    fn app_is_optional_and_short() {
+        for absent in [None, Some(Value::Null), Some(json!(""))] {
+            let read = presence_with(|m| match &absent {
+                None => {
+                    m.remove("app");
+                }
+                Some(value) => {
+                    m.insert("app".into(), value.clone());
+                }
+            });
+            assert_eq!(read.unwrap().app, None);
+        }
+        let longest = presence_with(|m| {
+            m.insert("app".into(), json!("9".repeat(32)));
+        });
+        assert!(longest.is_ok());
+        for bad in [json!("9".repeat(33)), json!(1)] {
+            let read = presence_with(|m| {
+                m.insert("app".into(), bad.clone());
+            });
+            assert!(read.unwrap_err().starts_with("app:"), "{bad} was accepted");
+        }
+    }
+
+    #[test]
+    fn usage_rules() {
+        let absent = presence_with(|m| {
+            m.remove("usage");
+        });
+        assert!(absent.unwrap().usage.is_empty());
+
+        let mut forty = Map::new();
+        let first = Date::new(2026, 1, 1).unwrap();
+        for offset in 0..41 {
+            let day = first.checked_add(jiff::Span::new().days(offset)).unwrap();
+            forty.insert(day_key(day), json!({ "input": 1, "output": 0 }));
+        }
+        let mut too_many = forty.clone();
+        forty.remove(&day_key(first));
+        let read = presence_with(|m| {
+            m.insert("usage".into(), Value::Object(forty));
+        });
+        assert_eq!(read.unwrap().usage.len(), 40);
+        let read = presence_with(|m| {
+            m.insert("usage".into(), Value::Object(std::mem::take(&mut too_many)));
+        });
+        assert!(read.unwrap_err().contains("at most 40"));
+
+        let top = presence_with(|m| {
+            m.insert(
+                "usage".into(),
+                json!({ "2026-12-08": { "input": MAX_TOKENS, "output": 0 } }),
+            );
+        });
+        assert!(top.is_ok());
+
+        for bad in [
+            json!([]),
+            json!({ "2026-2-08": { "input": 1, "output": 1 } }),
+            json!({ "2026-02-30": { "input": 1, "output": 1 } }),
+            json!({ "2026-12-08T00:00": { "input": 1, "output": 1 } }),
+            json!({ "20261208": { "input": 1, "output": 1 } }),
+            json!({ "2026-12-08": 5 }),
+            json!({ "2026-12-08": { "input": 1 } }),
+            json!({ "2026-12-08": { "input": 1.5, "output": 1 } }),
+            json!({ "2026-12-08": { "input": -1, "output": 1 } }),
+            json!({ "2026-12-08": { "input": "1", "output": 1 } }),
+            json!({ "2026-12-08": { "input": MAX_TOKENS + 1, "output": 1 } }),
+        ] {
+            let read = presence_with(|m| {
+                m.insert("usage".into(), bad.clone());
+            });
+            assert!(read.unwrap_err().starts_with("usage"), "{bad} was accepted");
+        }
+    }
+
+    #[test]
+    fn days_are_strict_and_real() {
+        assert_eq!(parse_day("2024-02-29"), Date::new(2024, 2, 29).ok());
+        assert_eq!(
+            parse_day("2026-12-08").map(day_key).as_deref(),
+            Some("2026-12-08")
+        );
+        for bad in [
+            "2025-02-29",
+            "2026-13-01",
+            "2026-00-10",
+            "2026-12-32",
+            "2026-1-01",
+            "+2026-12-08",
+            "2026/12/08",
+            "2026-12-0a",
+            "",
+        ] {
+            assert_eq!(parse_day(bad), None, "{bad} was read as a day");
+        }
+    }
+
+    #[test]
+    fn leave_needs_user_and_install() {
+        let leave = parse_leave(br#"{"protocol":1,"user":"BKADER","install":"abc-1"}"#).unwrap();
+        assert_eq!(
+            leave,
+            Leave {
+                user: "bkader".into(),
+                install: "abc-1".into()
+            }
+        );
+        assert!(parse_leave(br#"{"protocol":1,"user":"a"}"#)
+            .unwrap_err()
+            .starts_with("install:"));
+        assert!(parse_leave(br#"{"protocol":3,"user":"a","install":"b"}"#)
+            .unwrap_err()
+            .contains("newer"));
+    }
+}

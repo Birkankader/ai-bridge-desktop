@@ -1382,6 +1382,24 @@ export enum MessageType {
   /** outbound backend→webview, to every window. It changed: ask GET_REMOTE_ACCESS again. No payload. */
   REMOTE_ACCESS_CHANGED = 'REMOTE_ACCESS_CHANGED',
 
+  // -- The office (docs/desktop/OFFICE.md) --
+  /**
+   * inbound webview→backend. The office as this app sees it: `{ enabled, url, customUrl, builtInUrl,
+   * informed, notice, me: { id, name, state }, status: { phase, error, at }, people, leaderboard,
+   * serverNow, every, today: { date, input, output } }`. `people` and `leaderboard` are the office
+   * server's own, already masked by it; `phase` is `off`, `noServer`, `connecting`, `connected` or
+   * `unreachable`.
+   */
+  GET_OFFICE = 'GET_OFFICE',
+  /**
+   * inbound webview→backend. Change the office `{ enabled?, url?, informed? }`: `url` `""` or null
+   * goes back to the built-in address, `informed: true` records that the user saw the notice. ACK is
+   * the view of GET_OFFICE; ERROR says why it did not change.
+   */
+  UPDATE_OFFICE = 'UPDATE_OFFICE',
+  /** outbound backend→webview, to every window. The office's view changed; the payload is GET_OFFICE's. */
+  OFFICE_CHANGED = 'OFFICE_CHANGED',
+
   // -- The aib command (the built-in agent from a console) --
   /**
    * inbound webview→backend. Where the `aib` command stands: ACK `{ available, installed, location,

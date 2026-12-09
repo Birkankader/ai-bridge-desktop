@@ -1,0 +1,78 @@
+{
+  "title": "Office",
+  "rail": "Office",
+  "palette": "Open the office",
+  "states": {
+    "working": "Working",
+    "idle": "Around",
+    "offline": "Asleep"
+  },
+  "personTitle": {
+    "working": "{{name}}: working since {{time}}",
+    "idle": "{{name}}: around since {{time}}",
+    "offline": "{{name}}: asleep, last seen {{time}}",
+    "noTime": "{{name}}: {{state}}"
+  },
+  "you": "You",
+  "youName": "{{name}} (you)",
+  "counts": "{{working}} working · {{idle}} around · {{offline}} asleep",
+  "status": {
+    "off": "The office is off on this computer.",
+    "noServer": "No office server address is set yet.",
+    "connecting": "Connecting to the office server…",
+    "connected": "Connected to the office.",
+    "unreachable": "The office server cannot be reached. Trying again."
+  },
+  "room": {
+    "label": "The office room",
+    "hint": "Drag to move around, scroll to zoom.",
+    "reset": "Reset view",
+    "noWebgl": "This computer could not draw the room. Everyone is listed beside it.",
+    "alone": "Only you are here until the office server answers."
+  },
+  "people": {
+    "title": "People",
+    "empty": "Nobody yet."
+  },
+  "board": {
+    "title": "Token leaderboard",
+    "periods": {
+      "day": "Day",
+      "week": "Week",
+      "month": "Month"
+    },
+    "asOf": "Counted once a day, up to {{date}}.",
+    "masked": "Names are hidden; you see only your own.",
+    "hidden": "Hidden",
+    "empty": "Nobody has spent tokens in this period.",
+    "waiting": "The board appears after the office server's first daily count.",
+    "tokens": "{{tokens}} tokens",
+    "rank": "Place {{rank}}"
+  },
+  "today": "You today: {{tokens}} tokens",
+  "off": {
+    "title": "The office is off",
+    "body": "Turn it on to sit at your desk with your colleagues and see the token leaderboard.",
+    "turnOn": "Turn on"
+  },
+  "noServer": {
+    "title": "No office server yet",
+    "body": "This build has no office server address. Add the address of the server in the office in Settings.",
+    "open": "Open Settings"
+  },
+  "notice": {
+    "title": "You have a desk in the office",
+    "body": "AI Bridge now shows your colleagues on the same office server in a shared room: who is working, who is around and who is asleep. Your login name, whether you are working, and how many tokens you used each day are sent to the office server. The daily token leaderboard shows only your own name to you. You can turn this off at any time in Settings › Devices & system.",
+    "open": "Open the office",
+    "settings": "Settings",
+    "ok": "Got it"
+  },
+  "settings": {
+    "server": {
+      "builtIn": "Built in: {{url}}",
+      "noBuiltIn": "This version has no built-in address.",
+      "placeholder": "http://office-pc:7420",
+      "saved": "Saved."
+    }
+  }
+}

@@ -160,6 +160,17 @@ Source and release:
                    installer as an installed app does. Run again after a failure: a release that
                    holds exactly these files is taken up, one that holds anything else is refused.
 
+Office server (docs/desktop/OFFICE.md; its own binary, never part of a release):
+  office-server-dev
+                 Run the office server here (cargo run); extra args go to the server, e.g.
+                   --listen 127.0.0.1:7420 --data ignore/office-data
+  office-server-test
+                 cargo test + cargo clippy -D warnings of the office server crate alone
+  office-server-build
+                 A static Linux binary (x86_64-unknown-linux-musl, release) built in Docker with
+                   Rust 1.88, written to desktop/target/office-server-linux/ai-bridge-office-server.
+                   Needs Docker; nothing of it goes to dist/
+
 Scripts:
   script-test    Run every scripts/test/*.test.sh: release-desktop, the updater configuration,
                    source-zip and the secret key scan of the precheck skill
@@ -335,7 +346,48 @@ case "${1:-}" in
   desktop-clean)
     # `cargo clean -p` removes a package's outputs by name, whatever hash they carry, so the
     # outputs of an earlier version go too.
-    desktop_cargo clean -p ai-bridge-core -p ai-bridge-agent-tools -p ai-bridge-desktop "${@:2}"
+    desktop_cargo clean -p ai-bridge-core -p ai-bridge-agent-tools -p ai-bridge-office-server -p ai-bridge-desktop "${@:2}"
+    ;;
+
+  # --- Office server ---
+  office-server-dev)
+    desktop_cargo run -p ai-bridge-office-server -- "${@:2}"
+    ;;
+  office-server-test)
+    desktop_cargo test -p ai-bridge-office-server "${@:2}"
+    desktop_cargo clippy -p ai-bridge-office-server --all-targets -- -D warnings
+    ;;
+  office-server-build)
+    # Built inside a Linux container so this machine needs no musl target or linker. The sources are
+    # mounted read-only; the registry and the container's target dir live in named Docker volumes,
+    # so a second build is quick and nothing of the container's build lands in desktop/target
+    # except the one binary.
+    if ! command -v docker >/dev/null 2>&1; then
+      echo "office-server-build needs Docker." >&2
+      exit 1
+    fi
+    out="$ROOT/desktop/target/office-server-linux"
+    mkdir -p "$out"
+    src="$ROOT/desktop"
+    case "$(uname -s)" in
+      MINGW*|MSYS*|CYGWIN*) src="$(cygpath -w "$src")"; out_mount="$(cygpath -w "$out")" ;;
+      *) out_mount="$out" ;;
+    esac
+    MSYS_NO_PATHCONV=1 docker run --rm \
+      -v "$src:/src:ro" \
+      -v "$out_mount:/out" \
+      -v ai-bridge-office-cargo:/usr/local/cargo/registry \
+      -v ai-bridge-office-target:/target \
+      -e CARGO_TARGET_DIR=/target \
+      -e CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback \
+      -w /src \
+      rust:1.88-bookworm \
+      bash -c 'set -e
+        rustup target add x86_64-unknown-linux-musl >/dev/null
+        cargo build --release --locked -p ai-bridge-office-server --target x86_64-unknown-linux-musl
+        cp /target/x86_64-unknown-linux-musl/release/ai-bridge-office-server /out/
+        /out/ai-bridge-office-server --version'
+    echo "Built $out/ai-bridge-office-server"
     ;;
   desktop-dev)
     desktop_sync_version --check

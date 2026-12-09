@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { AdjustmentsHorizontalIcon, ClockIcon, MagnifyingGlassIcon, PlusIcon, UserGroupIcon, ViewColumnsIcon } from '@heroicons/react/24/outline';
+import { AdjustmentsHorizontalIcon, BuildingOffice2Icon, ClockIcon, MagnifyingGlassIcon, PlusIcon, UserGroupIcon, ViewColumnsIcon } from '@heroicons/react/24/outline';
 import { GROUP_ORDER, getSessionOriginLabel } from '@/components/SessionList/utils';
 import { useSessionList } from '@/components/SessionList/useSessionList';
 import { OPEN_SESSION_DROPDOWN_EVENT } from '@/commandPalette/sections/context/items';
@@ -87,7 +87,7 @@ const ENVIRONMENTS_SHOWN = 12;
  * visible here.
  */
 export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number) => void } = {}) {
-  const { t } = useTranslation('shell');
+  const { t } = useTranslation(['shell', 'office']);
   const { t: ts } = useTranslation('settings');
   const { t: tc } = useTranslation('common');
   const shell = useAppShell();
@@ -723,6 +723,7 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
           { id: 'scheduled-tasks', route: Route.SCHEDULED_TASKS, label: t('rail.scheduledTasks'), Icon: ClockIcon, current: here === Route.SCHEDULED_TASKS },
           { id: 'board', route: Route.BOARD, label: t('rail.board'), Icon: ViewColumnsIcon, current: here === Route.BOARD },
           { id: 'teams', route: Route.TEAMS, label: t('rail.teams'), Icon: UserGroupIcon, current: isTeamsRoute(here) },
+          { id: 'office', route: Route.OFFICE, label: t('office:rail'), Icon: BuildingOffice2Icon, current: here === Route.OFFICE },
         ].map(({ id, route, label, Icon, current }) => (
           <button
             key={id}

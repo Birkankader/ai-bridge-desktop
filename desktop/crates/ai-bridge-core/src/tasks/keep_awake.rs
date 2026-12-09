@@ -17,6 +17,7 @@ use super::types::{RuntimeTaskSnapshot, RuntimeTaskState};
 use crate::host::{Awake, Host};
 use serde_json::Value;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use tokio::sync::watch;
 
 /// The settings key of when the computer is kept awake.
 pub const KEY: &str = "keepAwake";
@@ -65,10 +66,21 @@ struct State {
     held: Awake,
 }
 
-#[derive(Default)]
 pub struct KeepAwake {
     host: OnceLock<Arc<dyn Host>>,
     state: Mutex<State>,
+    /// Whether an agent works, whatever the user chose about sleep: the office shows it.
+    working: watch::Sender<bool>,
+}
+
+impl Default for KeepAwake {
+    fn default() -> Self {
+        Self {
+            host: OnceLock::new(),
+            state: Mutex::default(),
+            working: watch::Sender::new(false),
+        }
+    }
 }
 
 /// Wants the machine awake for as long as it lives.
@@ -89,6 +101,9 @@ impl KeepAwake {
 
     /// Called under the state's lock, so the host hears every change in the order it happened.
     fn apply(&self, state: &mut State) {
+        let working = state.queue_busy || state.turns > 0;
+        self.working
+            .send_if_modified(|was| std::mem::replace(was, working) != working);
         let on = match state.mode {
             Mode::Off => false,
             Mode::WhileOpen => true,
@@ -157,6 +172,12 @@ impl KeepAwake {
     /// What the host was last told to keep awake.
     pub fn held(&self) -> Awake {
         self.lock().held
+    }
+
+    /// Whether a turn of any agent runs now (`true`) or none does, as it changes. The same signal
+    /// as `whileWorking`, also while the user chose another mode.
+    pub fn watch_working(&self) -> watch::Receiver<bool> {
+        self.working.subscribe()
     }
 
     /// A built-in agent's turn runs until the hold is dropped.
@@ -234,6 +255,21 @@ mod tests {
         let awake = Arc::new(KeepAwake::default());
         awake.set_host(host.clone());
         (awake, host)
+    }
+
+    #[test]
+    fn working_follows_the_queue_and_the_turns_in_every_mode() {
+        let (awake, _host) = rig();
+        awake.set_mode(Mode::Off);
+        let working = awake.watch_working();
+        assert!(!*working.borrow());
+        let hold = awake.hold();
+        assert!(*working.borrow());
+        awake.tasks_changed(&snapshot(&[RuntimeTaskState::Starting]));
+        drop(hold);
+        assert!(*working.borrow(), "the queue still has a task");
+        awake.tasks_changed(&snapshot(&[RuntimeTaskState::Completed]));
+        assert!(!*working.borrow());
     }
 
     #[test]

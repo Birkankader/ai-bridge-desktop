@@ -1162,5 +1162,11 @@
     "repositoriesNoProjects": "Henüz proje klasörü yok.",
     "repositoryLooking": "Bakılıyor…",
     "repositoryNone": "Bu sunucudan bir klon değil"
+  },
+  "officeRoom": {
+    "label": "Ofis",
+    "description": "Ortak ofis odasında oturun; adınız, durumunuz ve günlük token sayınız ofis sunucusuna gider.",
+    "serverLabel": "Ofis sunucusu",
+    "serverDescription": "Ofis sunucusunun adresi; boş bırakılırsa bu sürüme gömülü adres kullanılır."
   }
 }

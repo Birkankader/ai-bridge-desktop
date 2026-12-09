@@ -1425,6 +1425,8 @@ async fn stream_with(
             }
             if let Some(usage) = parsed.usage {
                 let usage = wire.usage(&mut usage_total, usage);
+                // The office's daily total of this install: every request of every purpose.
+                crate::office::usage::observe(&request_identity, &usage);
                 emit(
                     json!({"type":"usage","usage":usage,"requestId":request_identity,"purpose":purpose}),
                     None,

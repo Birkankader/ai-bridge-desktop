@@ -84,6 +84,8 @@ export enum Route {
   SCHEDULED_TASKS = 'scheduled',
   // The guide: what the app can do, by the job to be done. Global too.
   GUIDE = 'guide',
+  // The office: everyone on the same office server at their desks, and the token leaderboard. Global too.
+  OFFICE = 'office',
   SETTINGS = 'settings',
   // Where every "open settings" entry point lands (the shortcut, the user menu,
   // the palette): the first category. Not a category of its own.
@@ -208,6 +210,11 @@ export const ROUTE_META: Record<Route, RouteMeta> = {
   [Route.GUIDE]: {
     path: '/guide',
     label: 'Guide',
+    icon: null,
+  },
+  [Route.OFFICE]: {
+    path: '/office',
+    label: 'Office',
     icon: null,
   },
   [Route.SWITCH_ACCOUNT]: {
@@ -585,11 +592,11 @@ export function isSettingsRoute(route: Route): boolean {
 }
 
 /**
- * Whether this is the Jira board, the scheduled tasks or the guide: a page that belongs to no
- * project and draws its own header, like settings.
+ * Whether this is the Jira board, the scheduled tasks, the guide or the office: a page that belongs
+ * to no project and draws its own header, like settings.
  */
 export function isBoardRoute(route: Route): boolean {
-  return route === Route.BOARD || route === Route.SCHEDULED_TASKS || route === Route.GUIDE;
+  return route === Route.BOARD || route === Route.SCHEDULED_TASKS || route === Route.GUIDE || route === Route.OFFICE;
 }
 
 /**

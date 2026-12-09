@@ -30,6 +30,7 @@ mod host_actions;
 mod logging;
 mod mcp;
 mod native;
+mod office;
 mod pastes;
 mod preview;
 mod projects;
@@ -873,6 +874,9 @@ pub fn register_all(router: &mut Router) {
             MessageType::DELETE_REMOTE_DEVICE,
             remote::delete_remote_device,
         )
+        // the office: who is at their desk, and the token leaderboard (docs/desktop/OFFICE.md)
+        .register(MessageType::GET_OFFICE, office::get_office)
+        .register(MessageType::UPDATE_OFFICE, office::update_office)
         // the `aib` command: the built-in agent from a console, put on PATH from Settings
         .register(
             MessageType::GET_BROWSER_BRIDGE_SETUP,

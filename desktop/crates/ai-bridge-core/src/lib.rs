@@ -52,6 +52,7 @@ pub mod images;
 pub mod mcp;
 pub mod native;
 pub mod notes;
+pub mod office;
 pub mod paths;
 pub mod pdf;
 pub mod powershell;

@@ -1162,5 +1162,11 @@
     "repositoriesNoProjects": "No project folders yet.",
     "repositoryLooking": "Looking…",
     "repositoryNone": "Not a clone from this server"
+  },
+  "officeRoom": {
+    "label": "Office",
+    "description": "Sit in the shared office room; your name, state and daily tokens go to the office server.",
+    "serverLabel": "Office server",
+    "serverDescription": "The office server's address; empty uses the one built into this version."
   }
 }

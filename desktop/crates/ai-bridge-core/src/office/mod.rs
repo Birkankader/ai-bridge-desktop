@@ -1,0 +1,642 @@
+//! The office: this user at their desk in a room shared with the office's other AI Bridge users,
+//! and the daily token leaderboard (docs/desktop/OFFICE.md).
+//!
+//! The app only connects out, to the office server. Every few seconds it says who this user is,
+//! whether an agent of theirs is working, and this install's token totals per local day; the server
+//! answers with the room and the leaderboard, masked for this user. Nothing else is sent: no chat
+//! text, no file or project names, no models.
+//!
+//! On unless the user turned it off. `~/.ai-bridge/office.json` holds the user's choices (`enabled`,
+//! absent means on; `url`, absent means [`BUILT_IN_URL`]; the install's random id; `informedAt`, when
+//! the user was told about it). A file that cannot be read means off with a notice, and it is not
+//! rewritten until the user changes something. Turning the office off, or moving to another server,
+//! sends `leave`, and the server forgets this install.
+
+pub mod identity;
+pub mod usage;
+
+use crate::paths::Paths;
+use crate::protocol::{now_ms, MessageType};
+use crate::services::Services;
+use serde_json::{json, Map, Value};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::Duration;
+use tokio::sync::Notify;
+
+/// The office server every install talks to unless the user set another. Empty until the office's
+/// server has an address: then nothing is sent and the page says there is no server.
+pub const BUILT_IN_URL: &str = "";
+
+pub const FILE_NAME: &str = "office.json";
+const NOTICE: &str = "office.json cannot be read. The office is off until you change it here.";
+const PROTOCOL: u64 = 1;
+/// Seconds between presences until the server says otherwise.
+const DEFAULT_EVERY: u64 = 15;
+/// How often a turned-off or server-less office looks again (the usage file is still kept).
+const QUIET_EVERY: Duration = Duration::from_secs(60);
+/// The longest wait after the server could not be reached.
+const MAX_BACKOFF: Duration = Duration::from_secs(120);
+/// One request: the server is on the office network.
+const TIMEOUT: Duration = Duration::from_secs(10);
+/// The most of an answer that is read. A room of a few hundred people is far smaller.
+const MAX_BODY: usize = 4 * 1024 * 1024;
+/// A `leave` the server never took is given up after this many tries.
+const LEAVE_TRIES: u32 = 10;
+/// A flip of the working state waits this long, so a turn that ends as the next starts is one change.
+const SETTLE: Duration = Duration::from_millis(1500);
+const BAD_URL: &str =
+    "The office server's address must be a full address such as http://office.example:7420.";
+
+/// What the user chose.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Config {
+    enabled: Option<bool>,
+    url: Option<String>,
+    install: Option<String>,
+    informed_at: Option<u64>,
+}
+
+impl Config {
+    fn on(&self) -> bool {
+        self.enabled != Some(false)
+    }
+
+    fn effective_url(&self) -> String {
+        self.url.clone().unwrap_or_else(|| BUILT_IN_URL.to_owned())
+    }
+
+    fn to_json(&self) -> Value {
+        let mut out = Map::new();
+        if let Some(enabled) = self.enabled {
+            out.insert("enabled".into(), enabled.into());
+        }
+        if let Some(url) = &self.url {
+            out.insert("url".into(), url.clone().into());
+        }
+        if let Some(install) = &self.install {
+            out.insert("install".into(), install.clone().into());
+        }
+        if let Some(at) = self.informed_at {
+            out.insert("informedAt".into(), at.into());
+        }
+        Value::Object(out)
+    }
+}
+
+fn parse_config(bytes: &[u8]) -> Option<Config> {
+    let value: Value = serde_json::from_slice(bytes).ok()?;
+    let object = value.as_object()?;
+    let field = |key: &str| object.get(key).filter(|v| !v.is_null());
+    let enabled = match field("enabled") {
+        Some(v) => Some(v.as_bool()?),
+        None => None,
+    };
+    let url = match field("url") {
+        Some(v) => normalize_url(v.as_str()?).ok()?,
+        None => None,
+    };
+    let install = match field("install") {
+        Some(v) => Some(v.as_str().filter(|s| install_ok(s))?.to_owned()),
+        None => None,
+    };
+    let informed_at = match field("informedAt") {
+        Some(v) => Some(v.as_u64()?),
+        None => None,
+    };
+    Some(Config {
+        enabled,
+        url,
+        install,
+        informed_at,
+    })
+}
+
+/// An address the user typed: empty means none, else a plain `http` or `https` address with a host
+/// and no user, query or fragment, kept without its trailing slash.
+fn normalize_url(text: &str) -> Result<Option<String>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let url = url::Url::parse(text).map_err(|_| BAD_URL.to_owned())?;
+    let plain = matches!(url.scheme(), "http" | "https")
+        && url.host_str().is_some_and(|host| !host.is_empty())
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.query().is_none()
+        && url.fragment().is_none();
+    if !plain {
+        return Err(BAD_URL.to_owned());
+    }
+    Ok(Some(text.trim_end_matches('/').to_owned()))
+}
+
+fn install_ok(text: &str) -> bool {
+    !text.is_empty()
+        && text.len() <= 64
+        && text.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// Where the office stands, as the page shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Phase {
+    /// The user turned it off, or its file cannot be read.
+    Off,
+    /// No address: the built-in one is empty and the user set none.
+    NoServer,
+    /// On, and the first answer has not come yet.
+    Connecting,
+    Connected,
+    Unreachable,
+}
+
+impl Phase {
+    fn name(self) -> &'static str {
+        match self {
+            Phase::Off => "off",
+            Phase::NoServer => "noServer",
+            Phase::Connecting => "connecting",
+            Phase::Connected => "connected",
+            Phase::Unreachable => "unreachable",
+        }
+    }
+}
+
+struct Inner {
+    /// The user's choices, or why the file could not be read.
+    config: Result<Config, String>,
+    name: String,
+    working: bool,
+    phase: Phase,
+    error: Option<String>,
+    at: u64,
+    /// The server's answer, as it sent it: `people`, `leaderboard`, `now`.
+    people: Value,
+    leaderboard: Value,
+    server_now: Option<u64>,
+    every: u64,
+    failures: u32,
+    /// A server this install has to leave, and how often that was tried.
+    leaving: Option<(String, u32)>,
+    /// The last view sent to the windows, without its clock fields.
+    pushed: Option<Value>,
+}
+
+/// What the user changed in Settings or on the notice.
+#[derive(Debug, Default, Clone)]
+pub struct OfficeUpdate {
+    pub enabled: Option<bool>,
+    /// `Some("")` clears the user's own address.
+    pub url: Option<String>,
+    /// The user saw the notice.
+    pub informed: bool,
+}
+
+pub struct Office {
+    data_dir: PathBuf,
+    id: String,
+    version: String,
+    inner: Mutex<Inner>,
+    book: Mutex<usage::Book>,
+    wake: Notify,
+    /// The display name is looked up once, off the async threads.
+    named: OnceLock<()>,
+}
+
+impl Office {
+    pub fn new(paths: &Paths, version: &str) -> Self {
+        let data_dir = paths.data_dir();
+        let config = read_config(&data_dir.join(FILE_NAME));
+        let login = paths.user_name();
+        let id = identity::person_id(&login);
+        let name = identity::clean_name(&login);
+        let phase = initial_phase(&config);
+        Self {
+            book: Mutex::new(usage::Book::open(&data_dir)),
+            data_dir,
+            id,
+            version: version.to_owned(),
+            inner: Mutex::new(Inner {
+                config,
+                name: if name.is_empty() { "?".into() } else { name },
+                working: false,
+                phase,
+                error: None,
+                at: now_ms(),
+                people: Value::Array(Vec::new()),
+                leaderboard: Value::Null,
+                server_now: None,
+                every: DEFAULT_EVERY,
+                failures: 0,
+                leaving: None,
+                pushed: None,
+            }),
+            wake: Notify::new(),
+            named: OnceLock::new(),
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn book(&self) -> MutexGuard<'_, usage::Book> {
+        self.book.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn path(&self) -> PathBuf {
+        self.data_dir.join(FILE_NAME)
+    }
+
+    /// Wakes the loop: a choice changed.
+    pub fn wake(&self) {
+        self.wake.notify_one();
+    }
+
+    /// What `GET_OFFICE` answers and `OFFICE_CHANGED` carries.
+    pub fn view(&self) -> Map<String, Value> {
+        let inner = self.lock();
+        let today = usage::today();
+        let tokens = self.book().on(&today);
+        let (enabled, url, custom, informed, notice) = match &inner.config {
+            Ok(config) => (
+                config.on(),
+                config.effective_url(),
+                config.url.clone(),
+                config.informed_at.is_some(),
+                None,
+            ),
+            Err(reason) => (false, String::new(), None, true, Some(reason.clone())),
+        };
+        let mut view = Map::new();
+        view.insert("enabled".into(), enabled.into());
+        view.insert("url".into(), url.into());
+        view.insert("customUrl".into(), custom.map_or(Value::Null, Value::from));
+        view.insert("builtInUrl".into(), BUILT_IN_URL.into());
+        view.insert("informed".into(), informed.into());
+        view.insert("notice".into(), notice.map_or(Value::Null, Value::from));
+        view.insert(
+            "me".into(),
+            json!({
+                "id": self.id,
+                "name": inner.name,
+                "state": if inner.working { "working" } else { "idle" },
+            }),
+        );
+        view.insert(
+            "status".into(),
+            json!({ "phase": inner.phase.name(), "error": inner.error, "at": inner.at }),
+        );
+        view.insert("people".into(), inner.people.clone());
+        view.insert("leaderboard".into(), inner.leaderboard.clone());
+        view.insert(
+            "serverNow".into(),
+            inner.server_now.map_or(Value::Null, Value::from),
+        );
+        view.insert("every".into(), inner.every.into());
+        view.insert(
+            "today".into(),
+            json!({ "date": today, "input": tokens.input, "output": tokens.output }),
+        );
+        view
+    }
+
+    /// The user changed something. The file is written (an unreadable one first kept as
+    /// `office.json.bad`), and a server this install leaves is queued for `leave`.
+    pub fn update(&self, update: OfficeUpdate) -> Result<(), String> {
+        let url = match &update.url {
+            Some(text) => Some(normalize_url(text)?),
+            None => None,
+        };
+        let mut inner = self.lock();
+        let unreadable = inner.config.is_err();
+        let before = inner.config.clone().unwrap_or_default();
+        let mut config = before.clone();
+        if let Some(enabled) = update.enabled {
+            // Absent means on: a user who turns it on again gets the default back.
+            config.enabled = (!enabled).then_some(false);
+        }
+        if let Some(url) = url {
+            config.url = url;
+        }
+        if update.informed && config.informed_at.is_none() {
+            config.informed_at = Some(now_ms());
+        }
+        if !unreadable && config == before {
+            return Ok(());
+        }
+        if unreadable {
+            let bad = self.data_dir.join(format!("{FILE_NAME}.bad"));
+            if let Err(error) = std::fs::copy(self.path(), &bad) {
+                tracing::warn!(%error, "could not keep the unreadable office file aside");
+            }
+        }
+        write_config(&self.path(), &config)
+            .map_err(|error| format!("Could not save the office's settings: {error}"))?;
+        // Leave the server this install was on when it is turned off or moved.
+        let was = (!unreadable && before.on()).then(|| before.effective_url());
+        let now = config.on().then(|| config.effective_url());
+        if let Some(old) = was.filter(|old| !old.is_empty() && Some(old) != now.as_ref()) {
+            inner.leaving = Some((old, 0));
+            inner.people = Value::Array(Vec::new());
+            inner.leaderboard = Value::Null;
+            inner.server_now = None;
+        }
+        inner.config = Ok(config);
+        inner.phase = initial_phase(&inner.config);
+        inner.error = None;
+        inner.failures = 0;
+        inner.at = now_ms();
+        Ok(())
+    }
+
+    /// Sends the view to every window when it changed since the last time, apart from its clocks.
+    pub fn push_if_changed(&self, services: &Services) {
+        let view = self.view();
+        let mut fingerprint = Value::Object(view.clone());
+        fingerprint["status"]["at"] = Value::Null;
+        fingerprint["serverNow"] = Value::Null;
+        {
+            let mut inner = self.lock();
+            if inner.pushed.as_ref() == Some(&fingerprint) {
+                return;
+            }
+            inner.pushed = Some(fingerprint);
+        }
+        services.broadcast(MessageType::OFFICE_CHANGED, view);
+    }
+
+    /// One round: the token book is written, a pending `leave` is sent, then this user's presence.
+    /// Answers how long to wait before the next round.
+    pub async fn beat(&self, working: bool) -> Duration {
+        self.book().flush();
+        self.lock().working = working;
+        self.leave_if_asked().await;
+        let (url, body) = {
+            let mut inner = self.lock();
+            let config = match &inner.config {
+                Ok(config) if config.on() => config.clone(),
+                _ => {
+                    set_quiet(&mut inner, Phase::Off);
+                    return QUIET_EVERY;
+                }
+            };
+            let url = config.effective_url();
+            if url.is_empty() {
+                set_quiet(&mut inner, Phase::NoServer);
+                return QUIET_EVERY;
+            }
+            if self.id.is_empty() {
+                set_quiet(&mut inner, Phase::Off);
+                inner.error = Some("This computer did not say who is signed in.".into());
+                return QUIET_EVERY;
+            }
+            let install = self.install(&mut inner, config);
+            let body = json!({
+                "protocol": PROTOCOL,
+                "user": self.id,
+                "name": inner.name,
+                "install": install,
+                "state": if working { "working" } else { "idle" },
+                "app": self.version,
+                "usage": self.book().days_json(usage::SENT_DAYS),
+            });
+            (url, body)
+        };
+        let answer = post(&url, "/v1/presence", &body).await;
+        let mut inner = self.lock();
+        // The user may have turned it off or moved it while the request was out.
+        let still = matches!(&inner.config, Ok(c) if c.on() && c.effective_url() == url);
+        if !still {
+            return Duration::ZERO;
+        }
+        inner.at = now_ms();
+        match answer.and_then(read_presence_answer) {
+            Ok((people, leaderboard, now, every)) => {
+                inner.phase = Phase::Connected;
+                inner.error = None;
+                inner.failures = 0;
+                inner.people = people;
+                inner.leaderboard = leaderboard;
+                inner.server_now = now;
+                inner.every = every;
+                Duration::from_secs(every)
+            }
+            Err(error) => {
+                if inner.phase != Phase::Unreachable {
+                    tracing::info!(%error, "the office server could not be reached");
+                }
+                inner.phase = Phase::Unreachable;
+                inner.error = Some(error);
+                inner.failures = inner.failures.saturating_add(1);
+                let wait =
+                    Duration::from_secs(DEFAULT_EVERY).saturating_mul(1 << inner.failures.min(4));
+                wait.min(MAX_BACKOFF)
+            }
+        }
+    }
+
+    /// This install's random id, made and saved the first time it is needed.
+    fn install(&self, inner: &mut Inner, mut config: Config) -> String {
+        if let Some(install) = config.install.clone() {
+            return install;
+        }
+        let install = uuid::Uuid::new_v4().to_string();
+        config.install = Some(install.clone());
+        if let Err(error) = write_config(&self.path(), &config) {
+            tracing::warn!(%error, "could not save the office's install id");
+        }
+        inner.config = Ok(config);
+        install
+    }
+
+    async fn leave_if_asked(&self) {
+        let (url, install) = {
+            let inner = self.lock();
+            let Some((url, _)) = inner.leaving.clone() else {
+                return;
+            };
+            let install = inner.config.as_ref().ok().and_then(|c| c.install.clone());
+            (url, install)
+        };
+        let Some(install) = install else {
+            // Never sent a presence: nothing to forget.
+            self.lock().leaving = None;
+            return;
+        };
+        let body = json!({ "protocol": PROTOCOL, "user": self.id, "install": install });
+        let sent = post(&url, "/v1/leave", &body).await;
+        let mut inner = self.lock();
+        match (sent, inner.leaving.as_mut()) {
+            (Ok(_), Some((leaving, _))) if *leaving == url => inner.leaving = None,
+            (Err(error), Some((leaving, tries))) if *leaving == url => {
+                *tries += 1;
+                if *tries >= LEAVE_TRIES {
+                    tracing::warn!(%error, "the office server never took this install's leave");
+                    inner.leaving = None;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The account's display name, once a run.
+    async fn learn_name(&self) {
+        if self.named.set(()).is_err() {
+            return;
+        }
+        if let Ok(Some(name)) = tokio::task::spawn_blocking(identity::display_name).await {
+            self.lock().name = name;
+        }
+    }
+}
+
+fn set_quiet(inner: &mut Inner, phase: Phase) {
+    inner.phase = phase;
+    inner.error = None;
+    inner.people = Value::Array(Vec::new());
+    inner.leaderboard = Value::Null;
+    inner.server_now = None;
+    inner.at = now_ms();
+}
+
+fn initial_phase(config: &Result<Config, String>) -> Phase {
+    match config {
+        Ok(config) if config.on() && !config.effective_url().is_empty() => Phase::Connecting,
+        Ok(config) if config.on() => Phase::NoServer,
+        _ => Phase::Off,
+    }
+}
+
+fn read_config(path: &std::path::Path) -> Result<Config, String> {
+    match std::fs::read(path) {
+        Ok(bytes) => parse_config(&bytes).ok_or_else(|| {
+            tracing::warn!(file = %path.display(), "the office's settings cannot be read; it is off");
+            NOTICE.to_owned()
+        }),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
+        Err(error) => {
+            tracing::warn!(%error, "the office's settings cannot be read; it is off");
+            Err(NOTICE.to_owned())
+        }
+    }
+}
+
+fn write_config(path: &std::path::Path, config: &Config) -> std::io::Result<()> {
+    let text = serde_json::to_string_pretty(&config.to_json()).unwrap_or_default();
+    crate::settings::atomic_json::atomic_write_bytes(path, text.as_bytes(), true)
+}
+
+fn client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        // The office server is on the office network: straight there, not through a proxy.
+        reqwest::Client::builder()
+            .no_proxy()
+            .timeout(TIMEOUT)
+            .build()
+            .expect("an HTTP client with a timeout")
+    })
+}
+
+/// A JSON request to the office server, and its JSON answer.
+async fn post(base: &str, path: &str, body: &Value) -> Result<Value, String> {
+    let url = format!("{}{path}", base.trim_end_matches('/'));
+    let mut response = client()
+        .post(&url)
+        .header("content-type", "application/json")
+        .body(body.to_string())
+        .send()
+        .await
+        .map_err(|error| reach_failure(base, &error))?;
+    let status = response.status().as_u16();
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| reach_failure(base, &error))?
+    {
+        if bytes.len() + chunk.len() > MAX_BODY {
+            return Err("The office server's answer was too large.".into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    if !(200..300).contains(&status) {
+        let said = value["error"].as_str().unwrap_or("no reason given");
+        return Err(format!("The office server answered {status}: {said}"));
+    }
+    Ok(value)
+}
+
+fn reach_failure(base: &str, error: &reqwest::Error) -> String {
+    let host = url::Url::parse(base)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_owned))
+        .unwrap_or_else(|| base.to_owned());
+    if error.is_timeout() {
+        format!(
+            "The office server at {host} did not answer within {} seconds.",
+            TIMEOUT.as_secs()
+        )
+    } else {
+        format!("The office server at {host} could not be reached.")
+    }
+}
+
+/// The parts of a presence answer the page uses, each kept as the server sent it.
+fn read_presence_answer(answer: Value) -> Result<(Value, Value, Option<u64>, u64), String> {
+    let wrong = || "The office server sent an answer this app does not understand.".to_owned();
+    if answer["protocol"].as_u64() != Some(PROTOCOL) {
+        return Err(wrong());
+    }
+    let people = answer
+        .get("people")
+        .filter(|v| v.is_array())
+        .ok_or_else(wrong)?;
+    let leaderboard = match answer.get("leaderboard") {
+        None | Some(Value::Null) => Value::Null,
+        Some(board @ Value::Object(_)) => board.clone(),
+        Some(_) => return Err(wrong()),
+    };
+    let every = answer["every"]
+        .as_u64()
+        .unwrap_or(DEFAULT_EVERY)
+        .clamp(5, 300);
+    Ok((people.clone(), leaderboard, answer["now"].as_u64(), every))
+}
+
+/// The office's loop for the life of the app: a presence every few seconds while on, sooner when the
+/// user's agents start or stop working, and a look every minute while off.
+pub async fn run(services: Arc<Services>) {
+    let office = Arc::clone(&services.office);
+    office.learn_name().await;
+    let mut working = services.tasks.keep_awake().watch_working();
+    let mut watching = true;
+    loop {
+        let now_working = *working.borrow_and_update();
+        let delay = office.beat(now_working).await;
+        office.push_if_changed(&services);
+        if watching {
+            tokio::select! {
+                _ = tokio::time::sleep(delay) => {}
+                _ = office.wake.notified() => {}
+                changed = working.changed() => match changed {
+                    Ok(()) => tokio::time::sleep(SETTLE).await,
+                    // The owner of the signal is gone; the app is closing.
+                    Err(_) => watching = false,
+                },
+            }
+        } else {
+            tokio::select! {
+                _ = tokio::time::sleep(delay) => {}
+                _ = office.wake.notified() => {}
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -20,6 +20,7 @@ import { useSettingsNavigation } from './hooks/useSettingsNavigation';
 import { useTeamsNavigation } from './hooks/useTeamsNavigation';
 import { useBoardNavigation } from './hooks/useBoardNavigation';
 import { useGuideNavigation } from './hooks/useGuideNavigation';
+import { useOfficeNavigation } from './hooks/useOfficeNavigation';
 import { isDev } from './config/environment';
 import { SETTINGS_REDIRECTS, ROUTE_META, type Route as AppRoute } from './router/routes';
 import { useWindowChrome } from './hooks/useWindowChrome';
@@ -36,6 +37,7 @@ const TeamsPage = createDeferredView<Record<string, never>>(() => import('./page
 const ScheduledTasksPage = createDeferredView<Record<string, never>>(() => import('./pages/ScheduledTasksPage').then(module => ({ default: module.ScheduledTasksPage })));
 const BoardPage = createDeferredView<Record<string, never>>(() => import('./pages/BoardPage').then(module => ({ default: module.BoardPage })));
 const GuidePage = createDeferredView<Record<string, never>>(() => import('./pages/GuidePage').then(module => ({ default: module.GuidePage })));
+const OfficePage = createDeferredView<Record<string, never>>(() => import('./pages/OfficePage').then(module => ({ default: module.OfficePage })));
 const SystemDictationPage = createDeferredView<Record<string, never>>(() => import('./pages/SystemDictationPage').then(module => ({ default: module.SystemDictationPage })));
 const DiffPage = createDeferredView<ComponentProps<typeof DiffPageView>>(() => import('./pages/DiffPage').then(module => ({ default: module.DiffPage })));
 
@@ -53,6 +55,7 @@ function AppContent() {
   useTeamsNavigation();
   useBoardNavigation();
   useGuideNavigation();
+  useOfficeNavigation();
   // One title bar: the window's own buttons and its drag area, when the host
   // says the OS draws no frame (Windows). The palette follows the UI, and the
   // window stays hidden until this page has painted.
@@ -111,6 +114,8 @@ function AppContent() {
           <Route path="/scheduled" element={<ScheduledTasksPage />} />
           {/* The guide: what the app can do, by the job to be done. Global too. */}
           <Route path="/guide" element={<GuidePage />} />
+          {/* The office: the room of everyone on the office server, and the leaderboard. Global too. */}
+          <Route path="/office" element={<OfficePage />} />
         </Route>
         {/* Its own window, so it sits beside the chat rather than inside it — see DiffPage. */}
         <Route path="/diff/:tool_use_id" element={<DiffPage />} />

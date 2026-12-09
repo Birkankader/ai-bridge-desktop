@@ -1,0 +1,74 @@
+/* The office room: the WebGL canvas, and the name tags the CSS2D renderer lays over it. */
+
+.office-room {
+  cursor: grab;
+  touch-action: none;
+}
+
+.office-room:active {
+  cursor: grabbing;
+}
+
+.office-room-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  outline: none;
+}
+
+.office-room-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.office-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 140px;
+  padding: 1px 7px 1px 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface-overlay) 90%, transparent);
+  color: var(--text-primary);
+  font-size: var(--font-2xs);
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.18);
+  pointer-events: auto;
+  cursor: default;
+  user-select: none;
+}
+
+.office-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.office-name-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #9aa0aa;
+}
+
+.office-name[data-state='working'] .office-name-dot {
+  background: #3fb468;
+}
+
+.office-name[data-state='idle'] .office-name-dot {
+  background: #f0b43a;
+}
+
+.office-name[data-state='offline'] {
+  opacity: 0.72;
+}
+
+.office-name.office-name-you {
+  background: #ffcf4d;
+  color: #3a2c00;
+  opacity: 1;
+}
