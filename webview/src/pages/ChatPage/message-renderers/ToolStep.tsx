@@ -10,7 +10,8 @@ import { cn } from '@/utils/cn';
 import { InsideStepContext, StepGroupContext, useInStepGroup, type ToolStatus } from './ToolRenderers/common';
 import { useAwaitingApprovalToolId } from './ToolRenderers/common/awaitingApproval';
 import { describeToolStep } from './stepSummary';
-import { StepLine, STEP_TARGET_MARKER, type StepTone } from './StepLine';
+import { ledgerVerbKey, StepLine, STEP_TARGET_MARKER, type StepTone } from './StepLine';
+import { useLedgerView } from '@/hooks/useLedgerView';
 import { useRememberedOpen } from '../rememberedOpen';
 
 interface Props {
@@ -40,6 +41,8 @@ export function ToolStep({ toolUse, toolResult, status, children }: Props) {
   const { t, i18n } = useTranslation('chatTools');
   const bodyId = useId();
   const grouped = useInStepGroup();
+  // A step of the Ledger view is a line of the record, never a card.
+  const ledger = useLedgerView();
   const workingDirectory = useWorkingDirOrNull()?.workingDirectory ?? null;
   const chatWorkspace = useChatWorkspace();
   const awaitingApproval = useAwaitingApprovalToolId() === toolUse.id;
@@ -74,9 +77,10 @@ export function ToolStep({ toolUse, toolResult, status, children }: Props) {
       data-tool-step
       data-status={status}
       {...(filePath ? { 'data-file-path': filePath } : {})}
-      className={cn(grouped ? '' : 'my-1.5 rounded-[10px] border border-border-default bg-surface-raised')}
+      className={cn(grouped || ledger ? '' : 'my-1.5 rounded-[10px] border border-border-default bg-surface-raised')}
     >
       <StepLine
+        verb={ledgerVerbKey(summary.sentence, toolUse.name)}
         icon={summary.icon}
         sentence={t(`step.sentence.${summary.sentence}`, { target: STEP_TARGET_MARKER })}
         target={summary.target}
@@ -92,7 +96,7 @@ export function ToolStep({ toolUse, toolResult, status, children }: Props) {
         )}
       />
       {expanded && (
-        <div id={bodyId} className="border-t border-border-subtle px-3 pb-2 pt-2 ps-[2.25rem]">
+        <div id={bodyId} data-step-detail className="border-t border-border-subtle px-3 pb-2 pt-2 ps-[2.25rem]">
           <StepGroupContext.Provider value={false}>
             <InsideStepContext.Provider value>{children}</InsideStepContext.Provider>
           </StepGroupContext.Provider>

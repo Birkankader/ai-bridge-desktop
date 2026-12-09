@@ -20,7 +20,7 @@ export function BoardPage() {
   return (
     <div className="board-page flex h-full flex-col bg-surface-base">
       <BoardHeader tab={tab} onTab={setTab} />
-      <div className="flex min-h-0 flex-1 flex-col">
+      <div className="relative flex min-h-0 flex-1 flex-col">
         {tab === 'issues'
           ? <IssuesBoard />
           : <PullRequestsTab connected={Boolean(bitbucket?.url && bitbucket.hasToken)} url={bitbucket?.url ?? null} />}

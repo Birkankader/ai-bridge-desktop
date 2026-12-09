@@ -17,9 +17,9 @@ function clock(language: string): Intl.DateTimeFormat {
   let format = clocks.get(language);
   if (!format) {
     try {
-      format = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit' });
+      format = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     } catch {
-      format = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+      format = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     }
     clocks.set(language, format);
   }

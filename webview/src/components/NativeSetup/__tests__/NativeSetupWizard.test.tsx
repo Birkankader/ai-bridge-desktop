@@ -25,7 +25,7 @@ vi.mock('@/contexts/SessionContext', () => ({
   }),
 }));
 vi.mock('@/contexts/CliConfigContext', () => ({ useCliConfig: () => ({ controlResponse: undefined }) }));
-vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => ({ appendMessage: vi.fn() }) }));
+vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => ({ appendMessage: vi.fn() }), useChatNativeModelOrNull: () => null }));
 vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt: vi.fn() }));
 
 import { EmptyState } from '@/pages/ChatPage/EmptyState';

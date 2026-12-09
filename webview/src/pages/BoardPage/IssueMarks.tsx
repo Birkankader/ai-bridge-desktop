@@ -65,6 +65,30 @@ export function issuePriorityLook(name: string | undefined): { icon: Icon; tone:
   return { icon: MinusIcon, tone: 'text-text-tertiary' };
 }
 
+/**
+ * How urgent an issue is as a level from 0 to 4, from the priority's name: the highest is 4, the
+ * lowest 0, a name the page does not know the middle.
+ */
+export function issuePriorityLevel(name: string | undefined): number {
+  const priority = (name ?? '').toLocaleLowerCase('en');
+  if (/highest|blocker|critical|kritik|en y/.test(priority)) return 4;
+  if (/high|major|y[üu]ksek/.test(priority)) return 3;
+  if (/lowest|trivial|en d/.test(priority)) return 0;
+  if (/low|minor|d[üu][şs][üu]k/.test(priority)) return 1;
+  return 2;
+}
+
+/** The Ledger view's mark of urgency: four bars lit to the priority's level, the highest in the error colour. */
+export function IssuePriorityBars({ name }: { name?: string }) {
+  if (!name) return null;
+  const level = issuePriorityLevel(name);
+  return (
+    <span className="board-pri" role="img" aria-label={name} title={name} data-issue-priority data-high={level === 4 ? '' : undefined}>
+      {[1, 2, 3, 4].map(bar => <i key={bar} data-on={bar <= level ? '' : undefined} />)}
+    </span>
+  );
+}
+
 export function IssuePriority({ name }: { name?: string }) {
   if (!name) return null;
   const look = issuePriorityLook(name);

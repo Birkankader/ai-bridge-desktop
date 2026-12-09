@@ -38,7 +38,7 @@ export function ChatActivityStatus({ waitingPermission }: { waitingPermission: b
       if (!native?.isNative) legacyTasks.cancelAllRunning();
     }
   };
-  return <div className="mx-auto max-w-column px-4 py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-secondary">
+  return <div data-activity-status={status} className="mx-auto max-w-column px-4 py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-secondary">
     <span role="status" aria-live="polite" aria-atomic="true" className="min-w-0 flex-1">{t(`activityStatus.${status}`)}</span>
     {runningCount > 0 && <>
       <button type="button" className="min-h-8 underline underline-offset-2" onClick={() => openPanel()}>

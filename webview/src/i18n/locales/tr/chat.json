@@ -479,6 +479,37 @@
       "prompt": "Bu projede bir değişiklik planlamama yardımcı ol. Önce neyi değiştirmek istediğimi sor, ardından dosyaları değiştirmeden kısa bir plan öner."
     }
   },
+  "ledger": {
+    "next": "sıradaki",
+    "first": "ilk satır",
+    "empty": "kayıt boş",
+    "start": "başla",
+    "welcome": {
+      "first": "Ne üzerinde",
+      "second": "çalışalım?"
+    },
+    "starters": {
+      "review": {
+        "verb": "İncele",
+        "line": "Bir dosyayı doğruluk ve olası hatalar için incele"
+      },
+      "fix": {
+        "verb": "Düzelt",
+        "line": "Kırmızı testi bul, nedenini açıkla, düzelt",
+        "prompt": "Bu projede başarısız olan testi bul, neden başarısız olduğunu açıkla ve düzelt. Testleri projenin kendi komutuyla çalıştır."
+      },
+      "explain": {
+        "verb": "Anlat",
+        "line": "Projenin amacını, mimarisini ve giriş noktalarını anlat"
+      },
+      "plan": {
+        "verb": "Planla",
+        "line": "Bir değişikliği dosyalara dokunmadan planla"
+      },
+      "readOnly": "salt okuma",
+      "edits": "dosya düzenler"
+    }
+  },
   "activityStatus": {
     "waiting": "Alt görevler bekleniyor; yürütme yuvası kullanılmıyor",
     "resuming": "Devam etmek için yürütme kapasitesi bekleniyor",
@@ -986,6 +1017,9 @@
   },
   "changes": {
     "title": "Değişiklikler",
+    "ledgerFiles_one": "{{count}} dosya",
+    "ledgerFiles_other": "{{count}} dosya",
+    "ledgerInChat": "bu sohbette",
     "summary_one": "{{count}} dosya değişti",
     "summary_other": "{{count}} dosya değişti",
     "statLabel": "{{added}} satır eklendi, {{removed}} satır silindi",

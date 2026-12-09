@@ -5,6 +5,7 @@ import { ToggleSwitch } from '@/components/ToggleSwitch';
 import { useTranslation } from '@/i18n';
 import type { NativeItemSource, NativeSkill } from '@/shared';
 import { Button } from '@/components/Button';
+import { useLedgerView } from '@/hooks/useLedgerView';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 
@@ -38,6 +39,7 @@ interface Props {
 /** One skill on the list: its `/` name, where it comes from, how it starts, its switch, and what can be done with it. */
 export function SkillCard({ skill, toggling, busy, onToggle, onEdit, onDuplicate, onDelete }: Props) {
   const { t } = useTranslation('teams');
+  const ledger = useLedgerView();
   const trigger = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const source = skillSource(skill);
@@ -52,6 +54,75 @@ export function SkillCard({ skill, toggling, busy, onToggle, onEdit, onDuplicate
     { id: 'duplicate', label: t('skills.card.duplicate'), onSelect: () => { setMenu(null); onDuplicate(); } },
     ...(onDelete ? [{ id: 'delete', label: t('skills.card.delete'), danger: true, onSelect: () => { setMenu(null); onDelete(); } }] : []),
   ];
+  const moreButton = (
+    <button
+      ref={trigger}
+      type="button"
+      disabled={busy}
+      onClick={toggle}
+      aria-haspopup="menu"
+      aria-expanded={menu !== null}
+      aria-label={t('skills.card.more', { name: skill.name })}
+      className={ledger ? 'agent-row__more' : 'grid h-8 w-8 shrink-0 place-items-center rounded-md text-text-secondary hover:bg-surface-hover disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus [&>svg]:h-5 [&>svg]:w-5'}
+    >
+      <EllipsisVerticalIcon aria-hidden="true" />
+    </button>
+  );
+  const switchButton = (
+    <ToggleSwitch
+      checked={skill.enabled}
+      disabled={Boolean(skill.problem) || toggling}
+      ariaLabel={t('skills.card.switch', { name: skill.name })}
+      onChange={onToggle}
+    />
+  );
+  const openLabel = skill.problem && source === 'user' ? t('skills.card.fix') : source === 'user' ? t('skills.card.edit') : t('skills.card.open');
+  const menuLayer = menu && (
+    <RailMenu
+      x={menu.x}
+      y={menu.y}
+      align="end"
+      label={t('skills.card.more', { name: skill.name })}
+      trigger={trigger}
+      onClose={() => setMenu(null)}
+      items={items}
+    />
+  );
+  if (ledger) {
+    // The same line of the record as an agent's: the `/` mark in the margin, the name that opens it,
+    // what it is for and how it starts, its file as a tag, its switch.
+    return (
+      <li data-skill={skill.name} data-off={skill.enabled ? undefined : ''} className="agent-row">
+        <span className="agent-row__mg">
+          <span aria-hidden="true" className="ledger-skill-mark">/</span>
+        </span>
+        <span className="agent-row__body">
+          <h3 className="agent-row__name">
+            <button type="button" disabled={busy} onClick={onEdit}>
+              <span dir="ltr">{shownName}</span>
+            </button>
+          </h3>
+          {skill.problem && (
+            <span data-skill-problem title={t(`skills.problem.${skill.problem}`)} className="agent-row__desc agent-row__desc--warn">{t(`skills.problem.${skill.problem}`)}</span>
+          )}
+          {(!skill.problem || skill.problem === 'invocation') && skill.description && (
+            <span title={skill.description} className="agent-row__desc">{skill.description}</span>
+          )}
+          {notes.length > 0 && <span dir="auto" title={notes.join(' · ')} className="agent-row__note">{notes.join(' · ')}</span>}
+          {skill.overBudget && <span className="agent-row__desc agent-row__desc--warn">{t('skills.card.overBudget')}</span>}
+        </span>
+        <span className="agent-row__chips">
+          <span className="ledger-tag">SKILL.md</span>
+          {skill.files ? <span className="ledger-tag">{t('skills.files', { count: skill.files })}</span> : null}
+        </span>
+        <span className="agent-row__ctl">
+          {switchButton}
+          {moreButton}
+        </span>
+        {menuLayer}
+      </li>
+    );
+  }
   return (
     <li data-skill={skill.name} className="space-y-2 rounded-[10px] border border-border-default bg-surface-raised p-3">
       <div className="flex items-start gap-2">
@@ -63,24 +134,8 @@ export function SkillCard({ skill, toggling, busy, onToggle, onEdit, onDuplicate
             {source === 'plugin' ? t('skills.source.plugin', { plugin: skill.plugin ?? '' }) : t(`skills.source.${source}`)}
           </p>
         </div>
-        <ToggleSwitch
-          checked={skill.enabled}
-          disabled={Boolean(skill.problem) || toggling}
-          ariaLabel={t('skills.card.switch', { name: skill.name })}
-          onChange={onToggle}
-        />
-        <button
-          ref={trigger}
-          type="button"
-          disabled={busy}
-          onClick={toggle}
-          aria-haspopup="menu"
-          aria-expanded={menu !== null}
-          aria-label={t('skills.card.more', { name: skill.name })}
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-text-secondary hover:bg-surface-hover disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus [&>svg]:h-5 [&>svg]:w-5"
-        >
-          <EllipsisVerticalIcon aria-hidden="true" />
-        </button>
+        {switchButton}
+        {moreButton}
       </div>
       {/* Two lines at most, as on the agents list; the whole text is on hover. */}
       {skill.problem
@@ -100,20 +155,10 @@ export function SkillCard({ skill, toggling, busy, onToggle, onEdit, onDuplicate
       {skill.overBudget && <p className="m-0 text-xs text-state-warning-fg">{t('skills.card.overBudget')}</p>}
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <Button variant="line" disabled={busy} onClick={onEdit}>
-          {skill.problem && source === 'user' ? t('skills.card.fix') : source === 'user' ? t('skills.card.edit') : t('skills.card.open')}
+          {openLabel}
         </Button>
       </div>
-      {menu && (
-        <RailMenu
-          x={menu.x}
-          y={menu.y}
-          align="end"
-          label={t('skills.card.more', { name: skill.name })}
-          trigger={trigger}
-          onClose={() => setMenu(null)}
-          items={items}
-        />
-      )}
+      {menuLayer}
     </li>
   );
 }

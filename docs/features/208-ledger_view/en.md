@@ -31,10 +31,21 @@ project's settings never turn it on or off.
 - **An approval** is a reversed card above the composer; its options are unchanged.
 - **The composer** keeps its place and keys; the arc that runs along its edge during a turn is blue.
 - **The Board**: column headings and issue keys in a monospaced face, flat cards, worklogs waiting for
-  you in a reversed strip, and the gates of a pull request's readiness panel on one line that lights
-  blue as far as it is open.
-- **Teams, Agents and Skills**: the names of agents and skills in the monospaced face, as the file
-  names they are.
+  you in a reversed strip. A pull request opens as a page over the Board's tab instead of a dialog:
+  Back to the list, its verdict and Merge at the top, its number, age and commit in the margin, its
+  title in large type with the agent's score in a ring beside it, and under that the crossing from the
+  branch to its target, the five gates on one line that lights blue as far as it is open. The tabs are
+  underlined, and each review comment has its severity in the margin and a box to choose it; the bar
+  that posts the chosen ones turns reversed once one is chosen.
+- **Teams, Agents and Skills**: lists of rows instead of cards. A team's row has its mark in the
+  margin, its name large, its agents, its figures and its steps drawn as a small graph, with Start a
+  chat and Edit. Agents and skills are grouped by where they come from (yours, a plugin's, the app's),
+  each a row with its mark in the margin, its file name in the monospaced face, two lines of what it is
+  for, its facts as small tags, and its switch; the whole row opens it. The editors of an agent and a
+  team show the name in large type with where the file lives, the agent's switch or Start a chat at
+  the side, and each field on a row with its name in the margin. An agent's tools and a team's agents
+  are chips that fill in when chosen, and the agent editor's Save stays in a bar at the foot with
+  whether there are unsaved changes.
 - **Settings**: the boxes open into sections, each with a small monospaced heading over a line, and
   the rows sit between thin lines. A row that saves one setting shows its key in the margin, the name
   it has in your settings file (`ledgerView` and `idleCompaction` in `~/.ai-bridge/settings.js`,

@@ -17,7 +17,7 @@ vi.mock('@/contexts/SessionContext', () => ({
   }),
 }));
 vi.mock('@/contexts/CliConfigContext', () => ({ useCliConfig: () => ({ controlResponse: { response: { response: { capabilities: { attachments: capabilities.attachments } } } } }) }));
-vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => ({ appendMessage: vi.fn() }) }));
+vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => ({ appendMessage: vi.fn() }), useChatNativeModelOrNull: () => null }));
 vi.mock('@/router', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/router')>()), Route: { SETTINGS_MODEL: 'settings/model' } }));
 const openSettingsAt = vi.hoisted(() => vi.fn());
 vi.mock('@/utils/openSettingsAt', () => ({ openSettingsAt }));

@@ -1,6 +1,7 @@
 import { useLocation } from 'react-router-dom';
 import { UpdateBanner } from '@/components/AppUpdate/UpdateBanner';
 import { useStaticDocumentTitle } from '@/hooks';
+import { useLedgerView } from '@/hooks/useLedgerView';
 import { useTranslation } from '@/i18n';
 import { parseAgentNameFromPath, parseSkillNameFromPath, parseTeamIdFromPath, pathToRoute, teamsAreaTab } from '@/router/routes';
 import { AgentsTab } from './agents/AgentsTab';
@@ -19,6 +20,7 @@ export function TeamsPage() {
   const tab = teamsAreaTab(pathToRoute(pathname)) ?? 'teams';
   useStaticDocumentTitle(t(`tabs.${tab}`));
   const editing = Boolean(parseTeamIdFromPath(pathname) ?? parseAgentNameFromPath(pathname) ?? parseSkillNameFromPath(pathname));
+  const ledger = useLedgerView();
 
   return (
     <div className="flex h-full flex-col bg-surface-base">
@@ -26,8 +28,12 @@ export function TeamsPage() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <UpdateBanner />
         {/* A list uses a wide window for more columns of cards; an editor keeps the measure of a form. */}
-        <div className={`mx-auto w-full space-y-4 px-4 py-5 ${editing ? 'max-w-3xl' : 'max-w-6xl'}`}>
-          <h1 className="m-0 text-display font-semibold text-text-primary">{t(`tabs.${tab}`)}</h1>
+        {/* The Ledger view: one sheet of 1060px with the margin's hairline; the header names the area. */}
+        <div
+          className={ledger ? 'ledger-sheet space-y-4' : `mx-auto w-full space-y-4 px-4 py-5 ${editing ? 'max-w-3xl' : 'max-w-6xl'}`}
+          data-teams-sheet={ledger ? (editing ? 'editor' : 'list') : undefined}
+        >
+          <h1 className={ledger ? 'sr-only' : 'm-0 text-display font-semibold text-text-primary'}>{t(`tabs.${tab}`)}</h1>
           {tab === 'agents' ? <AgentsTab /> : tab === 'skills' ? <SkillsTab /> : <TeamsTab />}
         </div>
       </div>

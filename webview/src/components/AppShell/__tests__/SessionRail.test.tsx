@@ -40,7 +40,7 @@ vi.mock('@/contexts/BridgeContext', () => ({
   useBridgeContextOrNull: () => railSearchBridge,
   useBridgeContext: () => railSearchBridge,
 }));
-vi.mock('@/contexts/SettingsContext', () => ({ useSettings: () => ({ settings: {}, updateSettingWithScope: vi.fn() }) }));
+vi.mock('@/contexts/SettingsContext', () => ({ useSettings: () => ({ settings: {}, updateSettingWithScope: vi.fn() }), useSettingsOrNull: () => null }));
 const renameSession = vi.fn().mockResolvedValue(undefined);
 const deleteSession = vi.fn().mockResolvedValue(undefined);
 const openSession = vi.fn().mockResolvedValue(undefined);

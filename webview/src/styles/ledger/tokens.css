@@ -31,32 +31,36 @@ html.ledger {
   --ledger-ease: cubic-bezier(0.16, 1, 0.3, 1);
 
   /* The ledger: the margin of coordinates and the measure of the text beside it. */
-  --ledger-margin: 84px;
+  /* The margin's 84px column and half of its 28px gap stand left of the hairline, the other half
+     right of it; the text's own 16px inset is the rest of the gap. */
+  --ledger-margin: 96px;
   --ledger-radius: 8px;
 
   /* Day: ivory paper, graphite ink, Prussian blue. */
   color-scheme: light;
   --surface-base-rgb:    237 234 226;
-  --surface-raised-rgb:  244 242 236;
-  --surface-overlay-rgb: 247 245 240;
-  --surface-sunken-rgb:  228 224 214;
-  --surface-hover-rgb:   223 219 208;
-  --surface-pressed-rgb: 214 209 197;
+  --surface-raised-rgb:  229 225 215;
+  --surface-overlay-rgb: 229 225 215;
+  --surface-sunken-rgb:  222 218 207;
+  --surface-hover-rgb:   220 215 203;
+  --surface-pressed-rgb: 210 205 192;
   --surface-selected: var(--ide-selection-bg, #D5DEF0);
   --surface-tooltip-rgb: 23 24 26;
   --text-on-selected: var(--ide-selection-fg, #17181A);
 
   --text-primary-rgb:   23 24 26;
   --text-secondary-rgb: 52 53 47;
-  --text-tertiary-rgb:  88 85 78;
+  --text-tertiary-rgb:  95 92 85;
   --text-disabled-rgb:  143 139 130;
+  /* The second muted, for what stands under a coordinate: a time under its seq. */
+  --ledger-muted-2-rgb: 119 116 108;
   --text-inverse-rgb:   237 234 226;
   --text-link-rgb:      31 79 176;
   --text-on-tooltip-rgb: 237 234 226;
 
-  --border-subtle-rgb:  225 221 211;
-  --border-default-rgb: 212 208 197;
-  --border-strong-rgb:  190 185 173;
+  --border-subtle-rgb:  222 219 212;
+  --border-default-rgb: 214 211 204;
+  --border-strong-rgb:  194 192 186;
   --border-control-rgb: 128 124 115;
   --border-focus-rgb:   31 79 176;
   --border-divider-rgb: 218 214 204;
@@ -140,6 +144,7 @@ html.ledger.dark {
   --text-secondary-rgb: 207 202 190;
   --text-tertiary-rgb:  156 152 142;
   --text-disabled-rgb:  110 107 100;
+  --ledger-muted-2-rgb: 122 119 111;
   --text-inverse-rgb:   18 19 21;
   --text-link-rgb:      127 174 255;
   --text-on-tooltip-rgb: 20 21 23;

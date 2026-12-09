@@ -12,6 +12,8 @@
     "newChat": "Yeni sohbet",
     "waiting": "Sizi bekliyor",
     "running": "Çalışıyor",
+    "themeToLight": "Gündüz temasına geç",
+    "themeToDark": "Gece temasına geç",
     "openInNewWindow": "Yeni pencerede aç",
     "moreActions": "Diğer işlemler: {{title}}",
     "settings": "Ayarlar",

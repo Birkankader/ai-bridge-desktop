@@ -11,7 +11,8 @@ import { usePromptOwnedToolId } from './ToolRenderers/common/promptOwned';
 import { useChatStreamActiveOrNull } from '@/contexts/ChatStreamContext';
 import { useRememberedOpen } from '../rememberedOpen';
 import { describeNativeToolStep, nativeToolPath, nativeToolStatus } from './stepSummary';
-import { StepLine, STEP_TARGET_MARKER } from './StepLine';
+import { ledgerVerbKey, StepLine, STEP_TARGET_MARKER } from './StepLine';
+import { useLedgerView } from '@/hooks/useLedgerView';
 import { NativeImageAttachments } from './components/NativeImageAttachments';
 import { NativeOutputPane } from './components/NativeOutputPane';
 import { NativeProcessOutput } from './components/NativeProcessOutput';
@@ -81,6 +82,8 @@ export function NativeToolCard({ tool, timestamp, sessionId }: { tool: NativeToo
   const { t: tt } = useTranslation('chatTools');
   const bodyId = useId();
   const grouped = useInStepGroup();
+  // A step of the Ledger view is a line of the record, never a card.
+  const ledger = useLedgerView();
   const workingDirectory = useWorkingDirOrNull()?.workingDirectory ?? null;
   const status = nativeToolStatus(tool);
   // An `ask_user` call whose question card is open waits on the user's answer, as a
@@ -130,20 +133,26 @@ export function NativeToolCard({ tool, timestamp, sessionId }: { tool: NativeToo
         ? { ...described, result: { kind: 'awaitingAnswer' as const } }
         : described;
   }, [tool, workingDirectory, i18n.language, timestamp, awaitingApproval, awaitingAnswer, unfinished]);
+  // The ledger names a delegated task by who does it and what, as its other lines name a file; the
+  // generic line would name the tool.
+  const delegated = ledger && tool.name === 'delegate_task'
+    ? { agent: text(tool.arguments.agent), title: text(tool.arguments.title) }
+    : null;
 
   return (
     <div
       data-native-tool
       data-status={tool.status}
       {...(path ? { 'data-file-path': path } : {})}
-      className={cn(grouped ? '' : 'my-1.5 rounded-[10px] border border-border-default bg-surface-raised')}
+      className={cn(grouped || ledger ? '' : 'my-1.5 rounded-[10px] border border-border-default bg-surface-raised')}
     >
       <StepLine
+        verb={ledgerVerbKey(summary.sentence, tool.name)}
         icon={summary.icon}
         sentence={tt(`step.sentence.${summary.sentence}`, { target: STEP_TARGET_MARKER })}
-        target={summary.target}
+        target={delegated ? delegated.agent || delegated.title || summary.target : summary.target}
         targetTitle={summary.targetTitle}
-        detail={summary.detail}
+        detail={delegated?.agent ? delegated.title ?? '' : summary.detail}
         stat={summary.stat}
         result={summary.result}
         tone={awaitingApproval || unfinished ? 'normal' : status === 'error' || status === 'declined' ? 'error' : status === 'progress' ? 'progress' : 'normal'}
@@ -151,7 +160,7 @@ export function NativeToolCard({ tool, timestamp, sessionId }: { tool: NativeToo
         bodyId={bodyId}
         onToggle={() => setToggled(!expanded)}
       />
-      {expanded && <div id={bodyId} className="space-y-2 border-t border-border-default/50 px-3 py-2 ps-[2.25rem]">
+      {expanded && <div id={bodyId} data-step-detail className="space-y-2 border-t border-border-default/50 px-3 py-2 ps-[2.25rem]">
         {/* The raw tool name and the whole path: what the line shortened. */}
         <p className="m-0 flex flex-wrap items-baseline gap-x-2 text-body-sm text-text-secondary">
           <span className="font-mono" dir="ltr">{tool.name}</span>

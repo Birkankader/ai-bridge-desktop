@@ -19,11 +19,16 @@ import { agentName, useChatHarness } from '@/hooks/useChatHarness';
 import { NativeSetupWizard, offersNativeSetup } from '@/components/NativeSetup/NativeSetupWizard';
 import { WelcomeSpan } from './WelcomeSpan';
 import { Button } from '@/components/Button';
+import { useLedgerView } from '@/hooks/useLedgerView';
+import { useChatNativeModelOrNull } from '@/contexts/ChatStreamContext';
+import { LedgerWelcome } from './LedgerWelcome';
 
 export const EmptyState = () => {
   const { t } = useTranslation('chat');
   const { workingDirectory, inputMode, sessions, availableModes, setInputMode } = useSessionContext();
   const { data: provider } = useNativeProvider();
+  const ledger = useLedgerView();
+  const chatModel = useChatNativeModelOrNull();
   const { controlResponse } = useCliConfig();
   // What this chat's agent can really do: the welcome text promises no more
   // than the composer offers (a disabled paperclip must not be advertised).
@@ -54,6 +59,18 @@ export const EmptyState = () => {
   };
   const mode = INPUT_MODES[inputMode];
   const danger = inputMode === InputModeValues.BYPASS || inputMode === InputModeValues.AUTO;
+  // The first steps, ticked as they are done. Only once the settings have answered: until then
+  // the window cannot tell a project from the folder of the chats without one.
+  const gettingStarted = harness === 'native' && provider !== undefined && appSettings !== null && !appSettings.isLoading && (
+    <GettingStarted
+      connected={!needsSetup}
+      inProject={!folderless && Boolean(workingDirectory)}
+      hasChats={sessions.length > 0}
+      inPlanMode={inputMode === InputModeValues.PLAN}
+      onPlanMode={availableModes.includes(InputModeValues.PLAN) ? () => setInputMode(InputModeValues.PLAN) : undefined}
+      onConnect={setUp}
+    />
+  );
   if (wizardOpen) {
     return (
       <div className="workbench-empty h-full flex flex-col items-center" data-welcome="setup">
@@ -63,6 +80,19 @@ export const EmptyState = () => {
         </div>
         <NativeSetupWizard onClose={closeWizard} />
       </div>
+    );
+  }
+  if (ledger) {
+    return (
+      <LedgerWelcome
+        folder={folderless ? undefined : workingDirectory?.split(/[\\/]/).filter(Boolean).pop()}
+        path={workingDirectory}
+        model={harness === 'native' ? chatModel ?? provider?.model : undefined}
+        modeLabel={t(`aibridge:modes.${inputMode}.label`, { defaultValue: mode.label })}
+        needsSetup={needsSetup}
+        onSetUp={setUp}
+        gettingStarted={gettingStarted || undefined}
+      />
     );
   }
   return (
@@ -102,18 +132,7 @@ export const EmptyState = () => {
           </p>
         </>
       )}
-      {/* The first steps, ticked as they are done. Only once the settings have answered: until then
-          the window cannot tell a project from the folder of the chats without one. */}
-      {harness === 'native' && provider !== undefined && appSettings !== null && !appSettings.isLoading && (
-        <GettingStarted
-          connected={!needsSetup}
-          inProject={!folderless && Boolean(workingDirectory)}
-          hasChats={sessions.length > 0}
-          inPlanMode={inputMode === InputModeValues.PLAN}
-          onPlanMode={availableModes.includes(InputModeValues.PLAN) ? () => setInputMode(InputModeValues.PLAN) : undefined}
-          onConnect={setUp}
-        />
-      )}
+      {gettingStarted}
       {/* The way to everything this screen does not name: the guide, by the job to be done. */}
       <button type="button" onClick={openGuide}
         className="mt-4 rounded-[8px] px-2.5 py-1 text-xs text-text-secondary underline decoration-border-default underline-offset-4 transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus">

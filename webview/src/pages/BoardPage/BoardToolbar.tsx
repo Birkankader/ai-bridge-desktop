@@ -98,7 +98,7 @@ export function BoardToolbar({ jql, boardId, source, onlyMine, queries, ranJql, 
   const pickerLabel = t(ofBoard ? 'boardPicker.board' : 'boardPicker.label');
 
   return (
-    <div className="flex flex-wrap items-center gap-2 px-4 pb-2.5 pt-3">
+    <div className="flex flex-wrap items-center gap-2 px-4 pb-2.5 pt-3" data-board-toolbar="">
       <form onSubmit={apply} className="board-query board-query--field flex h-[34px] min-w-[min(100%,300px)] flex-1 basis-[520px] items-center gap-2 pe-1 ps-2.5" data-board-source={source}>
         <Glyph width={14} height={14} className="shrink-0 text-text-tertiary" aria-hidden="true" />
         <label htmlFor="board-jql" className="board-query__label">{t('query.label')}</label>

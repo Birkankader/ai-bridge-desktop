@@ -67,7 +67,7 @@ export function TeamsTab() {
       </div>
     );
   } else if (current) {
-    body = <TeamEditor key={current.id} template={current} teams={teams} onBack={toList} />;
+    body = <TeamEditor key={current.id} template={current} teams={teams} onBack={toList} onStart={start} startBlock={startBlock} />;
   } else {
     body = (
       <TeamsList

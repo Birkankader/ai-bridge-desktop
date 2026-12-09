@@ -1,3 +1,5 @@
+import { PlusIcon } from '@heroicons/react/16/solid';
+import { useLedgerView } from '@/hooks/useLedgerView';
 import type { TeamStartBlock } from '@/hooks/useStartTeamChat';
 import { useTranslation } from '@/i18n';
 import type { NativeAgent, NativeTeamTemplate } from '@/shared';
@@ -21,8 +23,12 @@ interface Props {
 /** The intro, New team, and the cards (or what a team is, when there are none). */
 export function TeamsList({ templates, enabled, agents, busy, onCreate, onEdit, onDuplicate, onDelete, onStart, startBlock }: Props) {
   const { t } = useTranslation('teams');
+  const ledger = useLedgerView();
   const create = (
-    <Button variant="primary" disabled={busy} onClick={onCreate}>{t('new')}</Button>
+    <Button variant="primary" disabled={busy} onClick={onCreate}>
+      {ledger && <PlusIcon width={14} height={14} aria-hidden="true" />}
+      {t('new')}
+    </Button>
   );
   if (templates.length === 0) {
     return (
@@ -36,11 +42,19 @@ export function TeamsList({ templates, enabled, agents, busy, onCreate, onEdit, 
   }
   return (
     <>
-      <div className="flex flex-wrap items-start gap-3">
-        <p className="m-0 min-w-0 flex-1 basis-64 text-sm text-text-secondary">{t('intro')}</p>
-        {create}
-      </div>
-      <ul className="m-0 mt-4 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-3 p-0">
+      {ledger ? (
+        <div className="ledger-intro">
+          <span className="ledger-intro__mg">{t('count', { count: templates.length })}</span>
+          <p>{t('intro')}</p>
+          {create}
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-start gap-3">
+          <p className="m-0 min-w-0 flex-1 basis-64 text-sm text-text-secondary">{t('intro')}</p>
+          {create}
+        </div>
+      )}
+      <ul className={ledger ? 'team-rows' : 'm-0 mt-4 grid list-none grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-3 p-0'}>
         {templates.map(template => (
           <TeamCard
             key={`${template.id}:${template.updatedAt ?? ''}`}

@@ -10,7 +10,7 @@ const mockSettings: Record<string, unknown> = {};
 const mockSession = { currentSessionId: 'session-1' as string | null };
 const mockNavigate = vi.fn();
 
-vi.mock('@/contexts/SettingsContext', () => ({ useSettings: () => ({ settings: mockSettings }) }));
+vi.mock('@/contexts/SettingsContext', () => ({ useSettings: () => ({ settings: mockSettings }), useSettingsOrNull: () => ({ settings: mockSettings }) }));
 vi.mock('@/contexts/SessionContext', () => ({ useSessionContext: () => mockSession }));
 vi.mock('../../performance/messageNavigation', () => ({
   requestMessageNavigation: (target: unknown) => mockNavigate(target),

@@ -5,6 +5,7 @@ import { foldApiRetries } from './foldApiRetries';
 import { groupStepRuns } from './groupStepRuns';
 import { StepGroup } from './StepGroup';
 import { ledgerRecord } from './ledgerRecord';
+import { useLedgerView } from '@/hooks/useLedgerView';
 import { ProjectSelectorPage } from '@/pages/ProjectSelectorPage';
 import { useSessionContext } from '../../contexts/SessionContext';
 import { useSessionParentState } from '@/hooks/useSessionParent';
@@ -54,6 +55,8 @@ export function ChatMessageArea(props: Props) {
   const { isStreaming, mergedMessages: incomingMessages, hasMore, isLoadingMore, onLoadMore } = props;
   const { workingDirectory, currentSessionId, currentSessionHarness, inputMode } = useSessionContext();
   const lowResource = useLowResourceMode();
+  // The Ledger view draws every step as its own line of the record, with its own coordinates.
+  const ledger = useLedgerView();
   const pageActive = useDeferredPageActivity();
   const admittedMessages = useMemo(() => incomingMessages.filter(message => message.deliveryState !== 'queued'), [incomingMessages]);
   const retainedMessages = useRetainedSnapshot(admittedMessages, lowResource && !pageActive, currentSessionId);
@@ -236,7 +239,10 @@ export function ChatMessageArea(props: Props) {
             {bodies[sectionIndex].map(item => item.kind === 'message' ? (
               <ChatMessageRow key={item.message.uuid} message={item.message} sessionId={currentSessionId} onRetry={onRetry}
                 enabled={suspendDistantMessages && !fold.isCollapsed(section.key)} skipDistant={longChat && !fold.isCollapsed(section.key)} onDebugMessage={onDebugMessage} />
-            ) : (
+            ) : ledger ? item.messages.map(message => (
+              <ChatMessageRow key={message.uuid} message={message} sessionId={currentSessionId} onRetry={onRetry}
+                enabled={suspendDistantMessages && !fold.isCollapsed(section.key)} skipDistant={longChat && !fold.isCollapsed(section.key)} onDebugMessage={onDebugMessage} />
+            )) : (
               <StepGroup key={`steps-${item.messages[0].uuid}`} entryId={item.messages[0].uuid} summary={item.summary}
                 record={ledgerRecord(item.messages[0])}>
                 {item.messages.map(message => (

@@ -4,6 +4,9 @@ import { Select } from '@/components/Select';
 import { useTranslation } from '@/i18n';
 import type { JiraIssuesAnswer, JiraSprint } from '@/shared';
 import { ago } from './ReviewMarks';
+import { useLedgerView } from '@/hooks/useLedgerView';
+
+const DAY = 24 * 60 * 60 * 1000;
 
 function timeOf(value: unknown): number | null {
   if (typeof value !== 'string') return null;
@@ -34,6 +37,88 @@ export function sprintDates(sprint: JiraSprint, language: string): string | unde
 }
 
 /**
+ * The days of a sprint, the start of each in local time, for the Ledger view's ruler of days: from
+ * the day it started to the day it ends. Null when Jira gave no two dates or the sprint is longer
+ * than a month, which a ruler of days cannot show.
+ */
+export function sprintDays(sprint: JiraSprint): number[] | null {
+  const start = timeOf(sprint.startDate);
+  const end = timeOf(sprint.endDate);
+  if (start === null || end === null || end <= start) return null;
+  const days: number[] = [];
+  const day = new Date(start);
+  day.setHours(0, 0, 0, 0);
+  while (day.getTime() <= end) {
+    if (days.length === 31) return null;
+    days.push(day.getTime());
+    day.setDate(day.getDate() + 1);
+  }
+  return days;
+}
+
+/** The Ledger view's sprint: its name as a headline, its goal, the days left, and a ruler of its days. */
+function LedgerSprint({ sprint, sprints, name, goal, picked, picking, onPick, found }: {
+  sprint: JiraSprint;
+  sprints: JiraSprint[];
+  name: string;
+  goal: string;
+  picked: string;
+  picking: boolean;
+  onPick: (sprintId: number) => void;
+  found: ReactNode;
+}) {
+  const { t, i18n } = useTranslation('board');
+  const now = Date.now();
+  const end = timeOf(sprint.endDate);
+  const over = end !== null && end < now;
+  const elapsed = sprintElapsed(sprint, now);
+  const days = sprintDays(sprint);
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const weekday = new Intl.DateTimeFormat(i18n.language, { weekday: 'short' });
+  const endsOn = end === null ? null : new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'short', weekday: 'long' }).format(end);
+  return (
+    <section aria-label={t('sprint.label')} className="board-sprint board-sprint--ledger mx-4 mb-2.5" data-sprint-strip="sprint" data-sprint={sprint.id}>
+      <div className="board-sprint__head">
+        {sprints.length > 1 ? (
+          <Select
+            value={picked}
+            options={sprints.map(each => ({ value: String(each.id ?? ''), label: each.name || `#${each.id}` }))}
+            onChange={value => { if (value !== picked && value !== '') onPick(Number(value)); }}
+            disabled={picking}
+            ariaLabel={t('sprint.pick')}
+            className="board-sprint__pick board-sprint__name min-w-0"
+          />
+        ) : <h2 className="board-sprint__name" title={name}>{name}</h2>}
+        <p className="board-sprint__goal">{goal && <><b>{t('sprint.goal')}</b><span title={goal}>{goal}</span></>}</p>
+        <p className="board-sprint__left" title={sprintDates(sprint, i18n.language)} data-sprint-over={over ? '' : undefined}>
+          {end !== null && (
+            <b>{over ? t('sprint.ended', { when: ago(end, i18n.language) }) : t('sprint.daysLeft', { count: Math.max(0, Math.ceil((end - now) / DAY)) })}</b>
+          )}
+          {endsOn && !over && <span>{t('sprint.endsOn', { date: endsOn })}</span>}
+          <span>{found}</span>
+        </p>
+      </div>
+      {days && (
+        <div className="board-days" aria-hidden="true" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
+          {days.map(day => {
+            const date = new Date(day);
+            const isToday = day === today.getTime();
+            return (
+              <span key={day} className="board-day" data-weekend={date.getDay() === 0 || date.getDay() === 6 ? '' : undefined}
+                data-past={day < today.getTime() ? '' : undefined} data-today={isToday ? '' : undefined}>
+                {isToday ? t('sprint.today') : `${weekday.format(date)} ${date.getDate()}`}
+              </span>
+            );
+          })}
+          {elapsed !== null && <span className="board-days__lit" style={{ '--lit': elapsed } as CSSProperties} />}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
  * What the board is showing when its issues are the board's own, on one line under the bar. For
  * an active sprint: its name (a picker when the board has several active sprints), its goal, when
  * it ends in words with a small bar of how much of its time has gone, and how many issues it has.
@@ -53,6 +138,7 @@ export function SprintStrip({ answer, loading, found, sprintId, picking, onPick 
   onPick: (sprintId: number) => void;
 }) {
   const { t, i18n } = useTranslation('board');
+  const ledger = useLedgerView();
   if (loading || !answer) {
     return (
       <div className="board-sprint mx-4 mb-2.5 flex items-center gap-3" aria-hidden="true" data-sprint-strip="loading">
@@ -82,6 +168,9 @@ export function SprintStrip({ answer, loading, found, sprintId, picking, onPick 
   const elapsed = sprintElapsed(sprint);
   const goal = typeof sprint.goal === 'string' ? sprint.goal.trim() : '';
   const picked = String(sprint.id ?? sprintId ?? '');
+  if (ledger) {
+    return <LedgerSprint sprint={sprint} sprints={sprints} name={name} goal={goal} picked={picked} picking={picking} onPick={onPick} found={found} />;
+  }
 
   return (
     <section aria-label={t('sprint.label')} className="board-sprint mx-4 mb-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5" data-sprint-strip="sprint" data-sprint={sprint.id}>

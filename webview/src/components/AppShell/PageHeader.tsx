@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useAppShellOrNull } from './AppShellContext';
 import { RailToggleButton } from './RailToggleButton';
 import { WindowControls } from './WindowControls';
+import { useLedgerView } from '@/hooks/useLedgerView';
 
 interface Props {
   /**
@@ -26,6 +27,9 @@ interface Props {
  */
 export function PageHeader({ title, titleHidden = false, children }: Props) {
   const shell = useAppShellOrNull();
+  // The Ledger view draws the page's name beside its tabs too, as the mockup does.
+  const ledger = useLedgerView();
+  const hidden = titleHidden && !ledger;
   const showToggle = shell !== null && (!shell.railVisible || shell.narrow);
 
   return (
@@ -33,7 +37,7 @@ export function PageHeader({ title, titleHidden = false, children }: Props) {
       <div className="flex min-w-0 flex-1 items-center gap-2 ps-2">
         {showToggle && <RailToggleButton />}
         {title !== undefined && (
-          <h1 className={titleHidden ? 'sr-only' : 'm-0 min-w-0 flex-1 truncate ps-1 text-title font-medium leading-tight text-text-primary'}>
+          <h1 className={hidden ? 'sr-only' : 'm-0 min-w-0 flex-1 truncate ps-1 text-title font-medium leading-tight text-text-primary'}>
             {title}
           </h1>
         )}

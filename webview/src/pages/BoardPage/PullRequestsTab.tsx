@@ -32,6 +32,7 @@ import { REVIEWS_QUERY_KEY, refOf, useAutoReview, useReviews, useSetAutoReview }
 import { useRefreshOnReturn } from './useRefreshOnReturn';
 import { messageOf, usePullRequests, type PullRequestRef } from './useWork';
 import { Button, ICON_BUTTON_CLASS } from '@/components/Button';
+import { useLedgerView } from '@/hooks/useLedgerView';
 
 export { refOf };
 
@@ -55,6 +56,7 @@ function Row({ pullRequest, view, onOpen, onOpenTalk, language, usual }: {
   onOpenTalk?: (ref: PullRequestRef) => void;
 }) {
   const { t } = useTranslation('board');
+  const ledger = useLedgerView();
   const ref = refOf(pullRequest);
   const reviewers = pullRequest.reviewers ?? [];
   const approved = reviewers.filter(each => each.status === 'APPROVED').length;
@@ -75,6 +77,13 @@ function Row({ pullRequest, view, onOpen, onOpenTalk, language, usual }: {
         data-review-state={view?.state ?? 'none'}
         className="board-pr board-progress-row flex w-full items-center gap-3 py-3 pe-3 ps-4 text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus"
       >
+        {/* The Ledger view's margin: the pull request's number over when it last moved. */}
+        {ledger && (
+          <span className="board-pr__mg" aria-hidden="true">
+            <span>#{pullRequest.id}</span>
+            {pullRequest.updatedDate && <span>{ago(pullRequest.updatedDate, language)}</span>}
+          </span>
+        )}
         <ScoreRing score={scoreOf(view)} tone={scoreTone(pullRequest, view)} working={working} waiting={waiting}>
           {working ? <AgentMark name={view?.agent ?? null} size="sm" /> : undefined}
         </ScoreRing>

@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useId, KeyboardEvent, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent } from 'react';
 import { ChevronUpIcon, MinusIcon, PencilSquareIcon } from '@heroicons/react/20/solid';
 import { useComposerLabels } from './composerLabels';
+import { useLedgerView } from '@/hooks/useLedgerView';
 import { CommandPalettePanel } from '@/commandPalette/ui/CommandPalettePanel';
 import { useCommandPalette } from '@/commandPalette/hooks/useCommandPalette';
 import { INPUT_MODES } from '../../../types/chatInput';
@@ -89,6 +90,8 @@ interface NativeDropEntry {
 // every streamed frame. Everything it shows comes from contexts and hooks.
 export const ChatInput = memo(function ChatInput() {
   const { t } = useTranslation('chat');
+  // The Ledger view's margin beside the composer names the record it will write.
+  const ledger = useLedgerView();
   const { t: tw } = useTranslation('workspaces');
   const harness = useChatHarness();
   const agent = agentName(harness);
@@ -996,7 +999,8 @@ export const ChatInput = memo(function ChatInput() {
   const hasValue = !!value.trim() || attachments.length > 0;
 
   return (
-    <div className="workbench-composer-wrap max-w-column mx-auto px-4" data-composer data-collapsed={isCollapsed}>
+    <div className="workbench-composer-wrap max-w-column mx-auto px-4" data-composer data-collapsed={isCollapsed}
+      data-ledger-next={ledger ? t('ledger.next') : undefined} data-ledger-first={ledger ? t('ledger.first') : undefined}>
       {isCollapsed && <div className="workbench-composer-collapsed">
         <button type="button" className="flex flex-1 min-w-0 items-center gap-2 text-start"
           aria-expanded={false} aria-controls={composerId} onClick={focusComposer}>

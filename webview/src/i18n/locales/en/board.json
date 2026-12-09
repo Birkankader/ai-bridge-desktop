@@ -58,6 +58,10 @@
     "goal": "Goal",
     "ends": "Ends {{when}}",
     "ended": "Ended {{when}}",
+    "daysLeft_one": "{{count}} day left",
+    "daysLeft_other": "{{count}} days left",
+    "endsOn": "ends {{date}}",
+    "today": "Today",
     "none": "This board has no active sprint. These are all of the board's issues."
   },
   "saved": {
@@ -475,6 +479,7 @@
   },
   "ready": {
     "label": "Merge readiness",
+    "margin": "readiness",
     "gates": "The gates between the branch and its target",
     "headline": {
       "ready": "Ready to merge",
@@ -582,7 +587,8 @@
     },
     "score": {
       "none": "No score yet",
-      "label": "{{reviewer}} scores this {{score}} out of 100"
+      "label": "{{reviewer}} scores this {{score}} out of 100",
+      "caption": "agent's score"
     },
     "reviewer": {
       "model": "The model"

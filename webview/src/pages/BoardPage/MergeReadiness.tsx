@@ -1,8 +1,10 @@
 import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowTopRightOnSquareIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ClockIcon, ExclamationTriangleIcon, QuestionMarkCircleIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/react/16/solid';
 import { getAdapter } from '@/adapters';
+import { useLedgerView } from '@/hooks/useLedgerView';
 import { useTranslation } from '@/i18n';
 import type { BitbucketBuildStatus, BitbucketMergeCheck, BitbucketParticipant, BitbucketPullRequest, BitbucketReviewView } from '@/shared';
+import { BranchGlyph } from './IssueMarks';
 import { pullRequestUrl } from './PullRequestDialog';
 import { gateToOpen, isApprovalVeto, isFailedBuild, readinessOf, reviewIsCurrent, type Gate, type GateId, type Readiness, type Tone } from './readiness';
 import { AgentPresence, Avatar, ScoreRing, useReviewerName, useSourceWords } from './ReviewMarks';
@@ -310,6 +312,7 @@ export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsE
   onFixReview?: () => void;
 }) {
   const { t } = useTranslation('board');
+  const ledger = useLedgerView();
   const readiness = readinessOf({ pullRequest, merge, builds, review });
   const reviewer = useReviewerName(review);
   const reviewedWords = useReviewedWords();
@@ -396,49 +399,7 @@ export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsE
     );
   }
 
-  return (
-    <section
-      aria-label={t('ready.label')}
-      data-tone={readiness.tone}
-      data-merge-readiness={readiness.tone}
-      className="board-ready shrink-0"
-      style={{ ['--gate-count' as string]: readiness.gates.length } as CSSProperties}
-    >
-      <div className="relative flex flex-wrap items-center gap-x-4 gap-y-3 px-4 pt-3.5">
-        <ScoreRing
-          score={score}
-          tone={scoreTone(pullRequest, review)}
-          size="lg"
-          working={working}
-          waiting={waiting}
-          label={score === null ? t('ready.score.none') : t('ready.score.label', { score, reviewer })}
-        />
-        <div className="min-w-[200px] flex-1">
-          <h3 className="board-ready__headline text-text-primary" data-readiness-headline>{t(`ready.headline.${readiness.headline}`)}</h3>
-          <p className="mt-0.5 text-body text-text-secondary">{reason}</p>
-        </div>
-        <AgentPresence view={review} language={language} status={presence} />
-        {compact && (
-          <button
-            type="button"
-            className="board-ready__toggle"
-            aria-expanded
-            aria-label={t('ready.collapse')}
-            title={t('ready.collapse')}
-            onClick={() => setExpanded(false)}
-          >
-            <ChevronUpIcon aria-hidden="true" />
-          </button>
-        )}
-      </div>
-      {says && (
-        <div className="board-progress-slot relative px-4 pt-3" data-review-words={review?.state}>
-          <ReviewProgress view={review} variant="full" language={language} usual={usual} />
-          {failed && onOpenReview && (
-            <button type="button" className={`${ACTION} mt-2`} onClick={onOpenReview}>{t('gateDetail.agent.open')}</button>
-          )}
-        </div>
-      )}
+  const span = (
       <ol className="board-span relative px-4 pb-3.5 pt-4" aria-label={t('ready.gates')}>
         {readiness.gates.map(gate => {
           lit = lit && open(gate);
@@ -468,6 +429,79 @@ export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsE
           );
         })}
       </ol>
+  );
+
+  return (
+    <section
+      aria-label={t('ready.label')}
+      data-tone={readiness.tone}
+      data-merge-readiness={readiness.tone}
+      className="board-ready shrink-0"
+      style={{ ['--gate-count' as string]: readiness.gates.length } as CSSProperties}
+    >
+      {ledger ? (
+        // The Ledger page: the score is the ring beside the title, so this is the margin's word,
+        // the headline and who read it, as the mockup sets them.
+        <div className="board-ready__lead">
+          <span className="board-ready__mg" aria-hidden="true">{t('ready.margin')}</span>
+          <div className="min-w-0">
+            <div className="board-ready__line">
+              <h3 className="board-ready__headline text-text-primary" data-readiness-headline>{t(`ready.headline.${readiness.headline}`)}</h3>
+              <AgentPresence view={review} language={language} status={presence} />
+            </div>
+            <p className="board-ready__reason">{reason}</p>
+          </div>
+        </div>
+      ) : (
+      <div className="relative flex flex-wrap items-center gap-x-4 gap-y-3 px-4 pt-3.5">
+        <ScoreRing
+          score={score}
+          tone={scoreTone(pullRequest, review)}
+          size="lg"
+          working={working}
+          waiting={waiting}
+          label={score === null ? t('ready.score.none') : t('ready.score.label', { score, reviewer })}
+        />
+        <div className="min-w-[200px] flex-1">
+          <h3 className="board-ready__headline text-text-primary" data-readiness-headline>{t(`ready.headline.${readiness.headline}`)}</h3>
+          <p className="mt-0.5 text-body text-text-secondary">{reason}</p>
+        </div>
+        <AgentPresence view={review} language={language} status={presence} />
+        {compact && (
+          <button
+            type="button"
+            className="board-ready__toggle"
+            aria-expanded
+            aria-label={t('ready.collapse')}
+            title={t('ready.collapse')}
+            onClick={() => setExpanded(false)}
+          >
+            <ChevronUpIcon aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      )}
+      {says && (
+        <div className="board-progress-slot relative px-4 pt-3" data-review-words={review?.state}>
+          <ReviewProgress view={review} variant="full" language={language} usual={usual} />
+          {failed && onOpenReview && (
+            <button type="button" className={`${ACTION} mt-2`} onClick={onOpenReview}>{t('gateDetail.agent.open')}</button>
+          )}
+        </div>
+      )}
+      {ledger ? (
+        <div className="board-cross" data-all-lit={readiness.gates.every(open) ? '' : undefined}>
+          <span className="board-cross__end" title={pullRequest.fromRef.displayId}>
+            <BranchGlyph size={13} />
+            <span className="board-cross__branch">{pullRequest.fromRef.displayId}</span>
+          </span>
+          {span}
+          <span className="board-cross__end" title={pullRequest.toRef.displayId}>
+            <span className="board-cross__target" aria-hidden="true" />
+            <span className="board-cross__branch">{pullRequest.toRef.displayId}</span>
+          </span>
+        </div>
+      ) : span}
       {openGate && (
         <div
           key={openGate.id}

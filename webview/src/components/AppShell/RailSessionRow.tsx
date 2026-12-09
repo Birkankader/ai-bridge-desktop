@@ -3,6 +3,7 @@ import { SessionMetaDto } from '@/dto';
 import { getRelativeTime } from '@/components/SessionList/utils';
 import { useTranslation } from '@/i18n';
 import { HARNESS_LABELS } from '@/shared';
+import { useLedgerView } from '@/hooks/useLedgerView';
 import { RailMenu, type RailMenuItem } from './RailMenu';
 import { RailStatusMark } from './RailStatusMark';
 
@@ -67,6 +68,7 @@ export function agentTag(label: string): string {
 export function RailSessionRow({ session, current, status, originLabel, agentLabel, tabStop = true, onFocusRow, childToggle, unread = false, pinned = false, onTogglePin, archived = false, onToggleArchive, onSelect, onOpenInNewWindow, onRename, onDelete }: Props) {
   const { t } = useTranslation('shell');
   const { t: tc } = useTranslation('common');
+  const ledger = useLedgerView();
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState(session.title);
@@ -213,6 +215,13 @@ export function RailSessionRow({ session, current, status, originLabel, agentLab
             {trailing && (
               <span className={`max-w-[45%] shrink-0 truncate text-label group-hover:hidden group-focus-within:hidden ${trailingTone}`}>
                 {trailing}
+              </span>
+            )}
+            {/* The ledger sets when it was last touched at the end of a quiet row, as its record's
+                coordinate; the classic rail keeps it in the tooltip. */}
+            {ledger && !trailing && updated && (
+              <span data-rail-meta aria-hidden="true" className="shrink-0 group-hover:hidden group-focus-within:hidden">
+                {updated}
               </span>
             )}
             {agentLabel && (

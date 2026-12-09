@@ -58,6 +58,10 @@
     "goal": "Hedef",
     "ends": "{{when}} bitiyor",
     "ended": "{{when}} bitti",
+    "daysLeft_one": "{{count}} gün kaldı",
+    "daysLeft_other": "{{count}} gün kaldı",
+    "endsOn": "{{date}} bitiyor",
+    "today": "Bugün",
     "none": "Bu panonun etkin sprinti yok. Bunlar panonun bütün işleri."
   },
   "saved": {
@@ -475,6 +479,7 @@
   },
   "ready": {
     "label": "Merge'e hazırlık",
+    "margin": "hazırlık",
     "gates": "Dal ile hedefi arasındaki kapılar",
     "headline": {
       "ready": "Merge edilebilir",
@@ -582,7 +587,8 @@
     },
     "score": {
       "none": "Henüz puan yok",
-      "label": "{{reviewer}} buna 100 üzerinden {{score}} verdi"
+      "label": "{{reviewer}} buna 100 üzerinden {{score}} verdi",
+      "caption": "ajanın puanı"
     },
     "reviewer": {
       "model": "Model"

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import type { ReviewSessionView } from '@/components/ReviewSheet/reviewSheetStore';
 import { useTranslation } from '@/i18n';
+import { useLedgerView } from '@/hooks/useLedgerView';
 import { useChangesDockRequest } from '../changes/changesDock';
 import type { SessionFileChange } from '../changes/sessionChanges';
 import { PanelChrome } from './PanelChrome';
@@ -22,6 +23,7 @@ const VIEWS: readonly ReviewSessionView[] = ['conversation', 'turns', 'tree'];
  */
 export function ChangesPanel({ changes }: { changes: readonly SessionFileChange[] }) {
   const { t } = useTranslation(['chat', 'review']);
+  const ledger = useLedgerView();
   const open = usePanelOpen('changes');
   const [height, setHeight] = useState(() => readPanelHeight('changes'));
   const request = useChangesDockRequest();
@@ -50,6 +52,23 @@ export function ChangesPanel({ changes }: { changes: readonly SessionFileChange[
     </div>
   );
 
+  // The Ledger view heads the tab with how many files the conversation changed and by how much,
+  // in large type, and the picker beside it.
+  const added = changes.reduce((sum, file) => sum + file.added, 0);
+  const removed = changes.reduce((sum, file) => sum + file.removed, 0);
+  const footer = ledger ? (
+    <div data-ledger-changes-head>
+      <div>
+        <b>{t('changes.ledgerFiles', { count: changes.length })}</b>
+        <span dir="ltr">
+          <span data-ledger-add>{`+${added}`}</span> <span data-ledger-del>{`−${removed}`}</span>
+        </span>
+        <span> {t('changes.ledgerInChat')}</span>
+      </div>
+      {picker}
+    </div>
+  ) : picker;
+
   return (
     <div className={open ? 'contents' : 'hidden'}>
       <PanelChrome
@@ -58,7 +77,7 @@ export function ChangesPanel({ changes }: { changes: readonly SessionFileChange[
         height={height}
         onHeight={setHeight}
         onClose={() => setPanelOpen('changes', false)}
-        footer={picker}
+        footer={footer}
       >
         {open && (
           <Suspense fallback={<p role="status" className="m-0 p-3 text-label text-text-secondary">{t('review:sheet.loading')}</p>}>

@@ -15,7 +15,33 @@ import {
 import type { TFunction } from 'i18next';
 import { cn } from '@/utils/cn';
 import { useTranslation } from '@/i18n';
+import { useLedgerView } from '@/hooks/useLedgerView';
 import type { StepIcon, StepResult } from './stepSummary';
+
+/** The verb family of a sentence key (`readActive` → `read`), for the Ledger view's verb column. */
+const VERB_OF_SENTENCE: Record<string, string> = {
+  read: 'read', edit: 'edit', write: 'write', bash: 'bash', startProcess: 'startProcess',
+  grep: 'grep', glob: 'grep', toolSearch: 'grep', list: 'list', git: 'git', stage: 'stage', commit: 'commit',
+  createBranch: 'branch', switchBranch: 'branch', webFetch: 'webFetch', webSearch: 'webSearch',
+  writePlan: 'plan', readPlan: 'plan', enterPlan: 'plan', proposeTaskPlan: 'plan',
+  canvasWrite: 'canvas', canvasRead: 'canvas', addNote: 'note', readNotes: 'note', reportProgress: 'note',
+  saveMemory: 'memory', deleteMemory: 'memory', todo: 'todo', mergeTasks: 'merge', agent: 'agent',
+  skill: 'skill', mcp: 'mcp', generic: 'generic',
+};
+
+/** Tools whose verb is not their sentence's: a delegation reads DELEGATE, a question ASK. */
+const VERB_OF_TOOL: Record<string, string> = {
+  delegate_task: 'agent', follow_up_task: 'agent', Task: 'agent', Agent: 'agent', ask_user: 'ask',
+};
+
+/**
+ * The key under `chatTools:step.verb.` of the one word a step's line opens with in the Ledger view
+ * (READ, EDIT, RUN), from the sentence key the describer chose and the tool's name.
+ */
+export function ledgerVerbKey(sentenceKey: string, toolName: string): string {
+  const family = sentenceKey.replace(/(Active|Base|Failed)$/, '');
+  return VERB_OF_TOOL[toolName] ?? VERB_OF_SENTENCE[family] ?? 'generic';
+}
 
 const ICONS: Record<StepIcon, typeof WrenchIcon> = {
   search: MagnifyingGlassIcon,
@@ -57,6 +83,8 @@ export interface StepLineProps {
   onToggle: () => void;
   /** Drawn before the sentence: which project the call acts in. */
   projectTag?: ReactNode;
+  /** The key under `chatTools:step.verb.` the Ledger view opens the line with (`ledgerVerbKey`). */
+  verb?: string;
 }
 
 /**
@@ -68,10 +96,12 @@ export interface StepLineProps {
  * each card's own business.
  */
 export function StepLine(props: StepLineProps) {
-  const { icon: iconName, sentence, target, targetTitle, detail, stat, result, tone, expanded, bodyId, onToggle, projectTag } = props;
+  const { icon: iconName, sentence, target, targetTitle, detail, stat, result, tone, expanded, bodyId, onToggle, projectTag, verb } = props;
   const { t } = useTranslation('chatTools');
+  const ledger = useLedgerView();
   const Icon = ICONS[iconName];
   const view = result ? describeResult(result, t) : null;
+  if (ledger) return <LedgerStepLine {...props} view={view} verbText={t(`step.verb.${verb ?? 'generic'}`)} />;
   return (
     <button
       type="button"
@@ -119,6 +149,43 @@ export function StepLine(props: StepLineProps) {
           expanded ? 'rotate-90' : 'rtl:-scale-x-100',
         )}
       />
+    </button>
+  );
+}
+
+/**
+ * The Ledger view's step: a line of the record, `VERB  target ·········· result`, the verb in the
+ * record's face, the target the code, a dotted leader to the result (styles/ledger/chat.css). The
+ * sentence the classic line says is kept for a step with no target, and as the line's tooltip.
+ */
+function LedgerStepLine({ sentence, target, targetTitle, detail, stat, tone, expanded, bodyId, onToggle, projectTag, view, verbText }:
+  StepLineProps & { view: ResultView | null; verbText: string }) {
+  const plain = sentence.split(TARGET_MARKER).join(target).trim();
+  return (
+    <button
+      type="button"
+      data-ledger-step
+      data-tone={tone}
+      aria-expanded={expanded}
+      aria-controls={expanded ? bodyId : undefined}
+      onClick={onToggle}
+      title={plain}
+    >
+      {/* The verb is the step's bullet: the unit the fold counts as one message. */}
+      <span data-message-bullet data-ledger-verb>{verbText}</span>
+      <span data-ledger-target>
+        {projectTag}
+        {target
+          ? <span dir="ltr" title={targetTitle}>{target}</span>
+          : <span>{detail || plain}</span>}
+        {target && detail && <span dir="auto" data-ledger-detail>{detail}</span>}
+      </span>
+      <span data-ledger-leader aria-hidden="true" />
+      <span data-step-result data-tone={view?.tone} title={view?.title}>
+        {stat
+          ? <span dir="ltr">{`+${stat.added} −${stat.removed}`}</span>
+          : view?.text}
+      </span>
     </button>
   );
 }

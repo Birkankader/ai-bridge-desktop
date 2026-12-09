@@ -66,6 +66,7 @@ vi.mock('@/contexts/ApiContext', () => {
 vi.mock('@/contexts/ChatStreamContext', () => ({ useChatStreamContext: () => ({ isStreaming: false }) }));
 vi.mock('@/contexts/SettingsContext', () => ({
   useSettings: () => ({ settings: hoisted.settings, updateSettingWithScope: hoisted.updateSetting, ...hoisted.mode }),
+  useSettingsOrNull: () => ({ settings: hoisted.settings }),
 }));
 vi.mock('@/contexts/WorkingDirContext', () => ({ useWorkingDirOrNull: () => hoisted.dir, useWorkingDir: () => hoisted.dir }));
 vi.mock('@/contexts/WorkspacesContext', () => ({ useWorkspacesOrNull: () => hoisted.store }));

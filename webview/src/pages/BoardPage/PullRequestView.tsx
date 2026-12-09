@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import toast from 'react-hot-toast';
 import { ArrowTopRightOnSquareIcon, ArrowsPointingInIcon, CheckIcon, DocumentArrowDownIcon, EllipsisHorizontalIcon, ExclamationTriangleIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/react/24/outline';
-import { ArrowUturnLeftIcon } from '@heroicons/react/16/solid';
+import { ArrowUturnLeftIcon, ChevronLeftIcon } from '@heroicons/react/16/solid';
 import { getAdapter } from '@/adapters';
 import { DIALOG_REQUEST_TIMEOUT_MS } from '@/api/bridge/Bridge';
 import { RailMenu, type RailMenuEntry } from '@/components/AppShell/RailMenu';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
-import { Dialog } from '@/components/Dialog';
+import { Dialog, useDismissableLayer } from '@/components/Dialog';
+import { useLedgerView } from '@/hooks/useLedgerView';
 import { isRemotePage } from '@/config/environment';
 import { useBridge } from '@/hooks/useBridge';
 import { displayNameOf, useProjectsList } from '@/hooks/useProjectsList';
@@ -20,10 +21,10 @@ import { anchorSide, choosableDrafts, openDrafts } from './draftList';
 import { ExportCommentsDialog } from './ExportCommentsDialog';
 import { FixCommentsDialog } from './FixCommentsDialog';
 import { GrowingTextarea } from './GrowingTextarea';
-import { MergeReadiness } from './MergeReadiness';
+import { MergeReadiness, scoreOf, scoreTone } from './MergeReadiness';
 import { pullRequestUrl } from './PullRequestDialog';
 import { reviewKey } from './readiness';
-import { Avatar, BranchPair } from './ReviewMarks';
+import { Avatar, BranchPair, ScoreRing, ago, useReviewerName } from './ReviewMarks';
 import { usualDurations } from './ReviewProgress';
 import { APP_COPY, DraftsBar, ReviewDraftsTab } from './ReviewDraftsTab';
 import { clearReview, currentReview, seedReview, setReview, takeMarks, updateDraft, useReview } from './reviewDrafts';
@@ -103,6 +104,35 @@ function ReviewerStack({ reviewers }: { reviewers: BitbucketParticipant[] }) {
  * needs work, pressed while it is theirs), and a review whose comments are drafts in the app until
  * the user posts the ones they choose.
  */
+/**
+ * Where a pull request opens: a dialog, or in the Ledger view a page over the board's tab, as the
+ * mockup draws it, with a way back to the list above it. Escape goes back from either.
+ */
+function PullRequestFrame({ label, onClose, tools, children }: { label: string; onClose: () => void; tools?: ReactNode; children: ReactNode }) {
+  const { t } = useTranslation('board');
+  const ledger = useLedgerView();
+  const page = useRef<HTMLDivElement>(null);
+  useDismissableLayer({ enabled: ledger, root: page, onClose });
+  useEffect(() => { if (ledger) page.current?.focus(); }, [ledger]);
+  if (!ledger) {
+    return <Dialog label={label} onClose={onClose} className="flex h-[calc(100dvh-2rem)] w-[min(1040px,100%)] flex-col">{children}</Dialog>;
+  }
+  return (
+    <div ref={page} role="region" aria-label={label} tabIndex={-1} data-pr-page=""
+      className="absolute inset-0 z-20 flex flex-col overflow-hidden bg-surface-base focus:outline-none">
+      <div className="board-back-row">
+        <button type="button" className="board-back" onClick={onClose}>
+          <ChevronLeftIcon width={14} height={14} aria-hidden="true" className="rtl:-scale-x-100" />
+          {t('tabs.pullRequests')}
+        </button>
+        <span className="flex-1" />
+        {tools}
+      </div>
+      {children}
+    </div>
+  );
+}
+
 export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }: {
   pullRequest: PullRequestRef;
   onClose: () => void;
@@ -115,6 +145,7 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
   const review = useReview(pullRequest);
   const { projects, projectMeta } = useProjectsList();
   const [tab, setTab] = useState<Tab>(initialTab);
+  const ledger = useLedgerView();
   const { send } = useBridge();
   const [folder, setFolder] = useState(APP_COPY);
   const [picked, setPicked] = useState(() => rememberedFolders(pullRequest));
@@ -291,23 +322,118 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
     }] : []),
   ];
 
-  const tabs: Array<{ id: Tab; label: string }> = [
-    { id: 'changes', label: t('review.changes') },
-    { id: 'activity', label: `${t('review.activity')}${comments.length ? ` (${comments.length})` : ''}` },
-    { id: 'review', label: `${t('review.drafts')}${review ? ` (${openDrafts(review.drafts).length})` : ''}` },
-  ];
+  const draftCount = review ? openDrafts(review.drafts).length : null;
+  const tabs: Array<{ id: Tab; label: ReactNode }> = ledger
+    ? [
+      // The Ledger page reads as the mockup does: the drafts first, each count a figure of its own.
+      { id: 'review', label: <>{t('review.drafts')}{draftCount !== null && <span className="board-tab-n">{draftCount}</span>}</> },
+      { id: 'changes', label: t('review.changes') },
+      { id: 'activity', label: <>{t('review.activity')}{comments.length > 0 && <span className="board-tab-n">{comments.length}</span>}</> },
+    ]
+    : [
+      { id: 'changes', label: t('review.changes') },
+      { id: 'activity', label: `${t('review.activity')}${comments.length ? ` (${comments.length})` : ''}` },
+      { id: 'review', label: `${t('review.drafts')}${draftCount !== null ? ` (${draftCount})` : ''}` },
+    ];
   const reviewers = data?.pullRequest.reviewers ?? [];
+  const score = scoreOf(live);
+  const reviewerName = useReviewerName(live);
+  const verdicts = (
+    /* The verdict is the user's own: a pressed button is theirs, and pressing it again takes it back. */
+    <div className="board-verdicts" role="group" aria-label={t('findings.yourVerdict')}>
+      <button
+        type="button"
+        className="board-verdict"
+        data-verdict="APPROVED"
+        aria-pressed={mine === null ? undefined : mine === 'APPROVED'}
+        title={mine === 'APPROVED' ? t('findings.verdictTakeBack') : undefined}
+        disabled={busy || !data}
+        onClick={() => verdict('APPROVED')}
+      >
+        <CheckIcon width={14} height={14} aria-hidden="true" />{t('review.approve')}
+      </button>
+      <button
+        type="button"
+        className="board-verdict"
+        data-verdict="NEEDS_WORK"
+        aria-pressed={mine === null ? undefined : mine === 'NEEDS_WORK'}
+        title={mine === 'NEEDS_WORK' ? t('findings.verdictTakeBack') : undefined}
+        disabled={busy || !data}
+        onClick={() => verdict('NEEDS_WORK')}
+      >
+        <ExclamationTriangleIcon width={14} height={14} aria-hidden="true" />{t('review.needsWork')}
+      </button>
+    </div>
+  );
+  const mergeButton = open && (
+    <Button variant="primary" onClick={() => void mergeNow()} disabled={merging || busy || vetoed || typeof version !== 'number'} title={mergeHint || undefined}>
+      <ArrowsPointingInIcon width={14} height={14} aria-hidden="true" />
+      {merging ? t('merge.merging') : t('merge.merge')}
+    </Button>
+  );
+  const moreToggle = data && moreItems.length > 0 && (
+    <button
+      ref={moreButton}
+      type="button"
+      onClick={toggleMore}
+      aria-haspopup="menu"
+      aria-expanded={more !== null}
+      aria-label={t('findings.prMore')}
+      title={t('findings.prMore')}
+      className="shrink-0 rounded-md p-1 text-text-secondary hover:bg-surface-hover hover:text-text-primary"
+    >
+      <EllipsisHorizontalIcon width={18} height={18} aria-hidden="true" />
+    </button>
+  );
+  const commit = data?.pullRequest.fromRef.latestCommit?.slice(0, 7);
+  const ledgerHead = (
+    <div className="board-pr-head" data-pr-head="">
+      <p className="board-pr-head__mg">
+        <span data-live="">#{pullRequest.id}</span>
+        {data?.pullRequest.updatedDate !== undefined && <span>{ago(data.pullRequest.updatedDate, i18n.language)}</span>}
+        {commit && <span>{commit}</span>}
+      </p>
+      <div className="min-w-0">
+        <h2 className="board-pr-title">{data?.pullRequest.title ?? t('review.loading')}</h2>
+        <p className="board-pr-head__meta">
+          {data?.pullRequest.author && (
+            <span className="board-pr-head__who">
+              <Avatar name={nameOf(data.pullRequest.author.user)} size={20} />
+              {nameOf(data.pullRequest.author.user)}
+            </span>
+          )}
+          <span>{pullRequest.projectKey}/{pullRequest.slug}</span>
+          {data && <span>{data.pullRequest.fromRef.displayId} <span aria-hidden="true">→</span> {data.pullRequest.toRef.displayId}</span>}
+          {data && data.pullRequest.state !== 'OPEN' && <span className="board-chip text-caption" data-tone={data.pullRequest.state === 'MERGED' ? 'ready' : 'blocked'}>{t(`pr.state.${data.pullRequest.state}`, { defaultValue: data.pullRequest.state })}</span>}
+          {reviewers.length > 0 && <ReviewerStack reviewers={reviewers} />}
+        </p>
+      </div>
+      {data && (
+        <span className="board-pr-head__score">
+          <ScoreRing
+            score={score}
+            tone={scoreTone(data.pullRequest, live)}
+            size="xl"
+            working={live?.state === 'reviewing'}
+            waiting={live?.state === 'queued'}
+            label={score === null ? t('ready.score.none') : t('ready.score.label', { score, reviewer: reviewerName })}
+          />
+          <small aria-hidden="true">{t('ready.score.caption')}</small>
+        </span>
+      )}
+    </div>
+  );
 
   return (
-    <Dialog label={t('review.label', { id: pullRequest.id })} onClose={onClose} className="flex h-[calc(100dvh-2rem)] w-[min(1040px,100%)] flex-col">
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border-default bg-surface-raised shadow-xl">
-        <div className="flex items-start gap-2 px-5 pb-3 pt-4">
+    <PullRequestFrame label={t('review.label', { id: pullRequest.id })} onClose={onClose} tools={<>{verdicts}{mergeButton}{moreToggle}</>}>
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border-default bg-surface-raised shadow-xl" data-pr-card="">
+        {!ledger && <div className="flex items-start gap-2 px-5 pb-3 pt-4" data-pr-head="">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2 text-xs text-text-tertiary">
               <span className="font-mono">{pullRequest.projectKey}/{pullRequest.slug} #{pullRequest.id}</span>
               {data && <span className="board-chip text-caption" data-tone={data.pullRequest.state === 'MERGED' ? 'ready' : data.pullRequest.state === 'DECLINED' ? 'blocked' : 'pending'}>{t(`pr.state.${data.pullRequest.state}`, { defaultValue: data.pullRequest.state })}</span>}
             </div>
-            <h2 className="mt-1 break-words text-display font-semibold leading-snug tracking-[-0.012em] text-text-primary [text-wrap:balance]">{data?.pullRequest.title ?? t('review.loading')}</h2>
+            <h2 className="board-pr-title mt-1 break-words text-display font-semibold leading-snug tracking-[-0.012em] text-text-primary [text-wrap:balance]">{data?.pullRequest.title ?? t('review.loading')}</h2>
             {data && (
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-text-secondary">
                 <BranchPair from={data.pullRequest.fromRef.displayId} to={data.pullRequest.toRef.displayId} />
@@ -321,56 +447,15 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
               </div>
             )}
           </div>
-          {/* The verdict is the user's own: a pressed button is theirs, and pressing it again takes it back. */}
-          <div className="board-verdicts" role="group" aria-label={t('findings.yourVerdict')}>
-            <button
-              type="button"
-              className="board-verdict"
-              data-verdict="APPROVED"
-              aria-pressed={mine === null ? undefined : mine === 'APPROVED'}
-              title={mine === 'APPROVED' ? t('findings.verdictTakeBack') : undefined}
-              disabled={busy || !data}
-              onClick={() => verdict('APPROVED')}
-            >
-              <CheckIcon width={14} height={14} aria-hidden="true" />{t('review.approve')}
-            </button>
-            <button
-              type="button"
-              className="board-verdict"
-              data-verdict="NEEDS_WORK"
-              aria-pressed={mine === null ? undefined : mine === 'NEEDS_WORK'}
-              title={mine === 'NEEDS_WORK' ? t('findings.verdictTakeBack') : undefined}
-              disabled={busy || !data}
-              onClick={() => verdict('NEEDS_WORK')}
-            >
-              <ExclamationTriangleIcon width={14} height={14} aria-hidden="true" />{t('review.needsWork')}
-            </button>
-          </div>
-          {open && (
-            <Button variant="primary" onClick={() => void mergeNow()} disabled={merging || busy || vetoed || typeof version !== 'number'} title={mergeHint || undefined}>
-              <ArrowsPointingInIcon width={14} height={14} aria-hidden="true" />
-              {merging ? t('merge.merging') : t('merge.merge')}
-            </Button>
-          )}
-          {data && moreItems.length > 0 && (
-            <button
-              ref={moreButton}
-              type="button"
-              onClick={toggleMore}
-              aria-haspopup="menu"
-              aria-expanded={more !== null}
-              aria-label={t('findings.prMore')}
-              title={t('findings.prMore')}
-              className="shrink-0 rounded-md p-1 text-text-secondary hover:bg-surface-hover hover:text-text-primary"
-            >
-              <EllipsisHorizontalIcon width={18} height={18} aria-hidden="true" />
-            </button>
-          )}
+          {verdicts}
+          {mergeButton}
+          {moreToggle}
           <button type="button" onClick={onClose} aria-label={t('detail.close')} className="shrink-0 rounded-md p-1 text-text-secondary hover:bg-surface-hover hover:text-text-primary">
             <XMarkIcon width={16} height={16} />
           </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ ['--board-tabs-height' as string]: '45px', scrollPaddingTop: 80 }}>
+        </div>}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" style={{ ['--board-tabs-height' as string]: '45px', scrollPaddingTop: 80 }} data-pr-body="">
+          {ledger && ledgerHead}
           {data && (
             <div className="px-5 pb-3">
               <MergeReadiness
@@ -382,7 +467,7 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
                 review={live}
                 language={i18n.language}
                 usual={usual}
-                compact={tab === 'review'}
+                compact={!ledger && tab === 'review'}
                 showSummary={tab !== 'review'}
                 // On the Review drafts tab the drafts and their own fix button are already on the screen.
                 onOpenReview={tab !== 'review' ? () => setTab('review') : undefined}
@@ -392,7 +477,7 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
             </div>
           )}
           <div className="board-pr-tabs flex flex-wrap items-center gap-2 px-5 py-2">
-            <Tabs look="segmented" size="sm" label={t('review.tabs')} value={tab} onSelect={setTab} items={tabs} />
+            <Tabs look={ledger ? 'underline' : 'segmented'} size="sm" label={t('review.tabs')} value={tab} onSelect={setTab} items={tabs} />
             <span className="flex-1" />
             {/* The chosen comments, drafts and failed builds go to a new chat in a clone, on the
                 pull request's branch: beside the tabs that hold them, in the row that stays in view.
@@ -516,6 +601,6 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
           onClose={() => setExporting(false)}
         />
       )}
-    </Dialog>
+    </PullRequestFrame>
   );
 }

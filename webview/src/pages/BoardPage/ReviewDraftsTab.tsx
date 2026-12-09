@@ -691,7 +691,7 @@ export function DraftsBar({ pullRequest, review, open, posting, onPost, onFix }:
   useEffect(() => { if (all.current) all.current.indeterminate = some; }, [some]);
   const fixing = (chosen.length ? chosen : choosable).map(draft => draft.id);
   return (
-    <div className="board-drafts-bar" role="region" aria-label={t('findings.bar')}>
+    <div className="board-drafts-bar" role="region" aria-label={t('findings.bar')} data-armed={chosen.length > 0 ? '' : undefined}>
       <label className="board-drafts-bar__all">
         <input
           ref={all}

@@ -29,6 +29,7 @@ import { useNativeTasks } from '@/contexts/NativeTasksContext';
 import { ScheduledMessagesPanel, ScheduledMessageEditOverlay } from './ScheduledMessagesPanel';
 import { RuntimeMcpModal } from '@/components/McpModal/RuntimeMcpModal';
 import { CHAT_FOOTER_ID } from './chatFooter';
+import { LEDGER_WELCOME_SLOT_ID } from './LedgerWelcome';
 import { OPEN_MCP_MODAL_EVENT } from '@/commandPalette/sections/customize/items';
 import { MCP_SERVERS_QUERY_KEY } from '@/hooks/useMcpServers';
 import { useQueryClient } from '@tanstack/react-query';
@@ -81,6 +82,7 @@ import { TaskBoard } from './taskBoard/TaskBoard';
 import { setBoardOpen, toggleBoard, useBoardOpen } from './taskBoard/boardState';
 import { useTaskBoardLayout } from './taskBoard/useTaskBoardLayout';
 import { useAutoOpenBoard } from './taskBoard/useAutoOpenBoard';
+import { useLedgerView } from '@/hooks/useLedgerView';
 
 export function ChatPage() {
   return (
@@ -92,6 +94,7 @@ export function ChatPage() {
 
 function ChatPageContent() {
   const { t } = useTranslation('chat');
+  const ledger = useLedgerView();
   const nativeTasks = useNativeTasks();
   const headerHeight = useChatHeaderHeight();
   // ENV-based API access does not require a Claude account login.
@@ -501,6 +504,7 @@ function ChatPageContent() {
   return (
     <ChatHarnessContext.Provider value={harness}>
     <div ref={pageRef} className="flex flex-col absolute inset-0 bg-surface-base text-text-primary" onMouseDown={handleContainerMouseDown}
+      data-ledger-welcome={ledger && mergedMessages.length === 0 && !childChat ? '' : undefined}
       style={boardEnd > 0 || sideDockWidth > 0
         ? { paddingInlineEnd: sideDockWidth > 0 ? `calc(${boardEnd}px + min(${sideDockWidth}px, calc(100% - ${boardEnd + CHAT_MIN_PX}px)))` : boardEnd }
         : undefined}>
@@ -519,7 +523,7 @@ function ChatPageContent() {
       </BannerArea>
 
       {/* Messages Area. The wrapper gives the navigator a box that does not scroll. */}
-      <div className="relative flex flex-col flex-1 min-h-0 w-full">
+      <div data-chat-messages className="relative flex flex-col flex-1 min-h-0 w-full">
       {/* Positioned, so an absolutely placed piece of an entry (the screen-reader label of
           EntryFrame) is clipped by the transcript and scrolls with it. Unpositioned, such a
           piece took the wrapper outside as its containing block, sat at its place far down the
@@ -622,7 +626,7 @@ function ChatPageContent() {
             in a portal and cannot see this from where it is, so it measures it.
             See CHAT_FOOTER_ID. */}
         <div id={CHAT_FOOTER_ID} className="relative shrink-0 w-full z-10 bg-surface-base">
-          <ChatActivityStatus waitingPermission={!!(pendingUserAnswer || pendingPlan || pendingPermission || nativeTasks?.pending.length)} />
+          {!ledger && <ChatActivityStatus waitingPermission={!!(pendingUserAnswer || pendingPlan || pendingPermission || nativeTasks?.pending.length)} />}
           {showScrollButton && (
               <button
                   onClick={scrollToBottom}
@@ -641,11 +645,19 @@ function ChatPageContent() {
             {harness === 'native' && <PlanStatusLine plan={plan} active={isStreaming || waitingForUser} />}
             {harness === 'native' && <JournalStatusLine />}
             {harness === 'native' && <NativeProcessesBar />}
-            <ChangesBar changes={sessionChanges} askGit={askGitForChanges} partial={hasMoreOlder} loadOlder={loadOlderPages} />
+            {/* The Ledger view sets the turn's state and the changes on one deck over the composer. */}
+            {ledger ? (
+              <div data-ledger-deck>
+                <ChatActivityStatus waitingPermission={!!(pendingUserAnswer || pendingPlan || pendingPermission || nativeTasks?.pending.length)} />
+                <ChangesBar changes={sessionChanges} askGit={askGitForChanges} partial={hasMoreOlder} loadOlder={loadOlderPages} />
+              </div>
+            ) : <ChangesBar changes={sessionChanges} askGit={askGitForChanges} partial={hasMoreOlder} loadOlder={loadOlderPages} />}
             {/* Right above the composer: these are its own sends, waiting their turn. */}
             <QueueStatusBanner key={currentSessionId} />
           </div>
           {childChat ? <ChildChatBar parent={childChat} active={isStreaming || waitingForUser} /> : <ChatInput />}
+          {/* The Ledger view's welcome puts its starters here, under the composer (LedgerWelcome). */}
+          {ledger && <div id={LEDGER_WELCOME_SLOT_ID} className="mx-auto w-full max-w-column px-4" />}
         </div>
 
       {boardShown && <TaskBoard onClose={() => setBoardOpen(false, currentSessionId)} goal={goal} width={board.width} onWidth={board.setWidth}

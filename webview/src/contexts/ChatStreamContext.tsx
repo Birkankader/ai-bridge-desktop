@@ -229,6 +229,14 @@ export function useChatStreamActiveOrNull(): boolean | null {
   return useContext(ChatStreamContext)?.isStreaming ?? null;
 }
 
+/**
+ * The model this chat's next request will use, as the loaded session reported it, or null where
+ * there is no chat provider or the session named none. The Ledger view's welcome names it.
+ */
+export function useChatNativeModelOrNull(): string | null {
+  return useContext(ChatStreamContext)?.nativeModel?.model ?? null;
+}
+
 /** The loaded messages. Re-renders on every streamed frame — subscribe only where they are shown. */
 export function useChatStreamMessages(): LoadedMessageDto[] {
   const messages = useContext(ChatStreamMessagesContext);

@@ -2,12 +2,14 @@ import { useId, useRef, useState } from 'react';
 import { EllipsisVerticalIcon } from '@heroicons/react/24/outline';
 import { RailMenu } from '@/components/AppShell/RailMenu';
 import { AgentMark, TeamMark } from '@/components/Identity';
+import { useLedgerView } from '@/hooks/useLedgerView';
 import type { TeamStartBlock } from '@/hooks/useStartTeamChat';
 import { useTranslation } from '@/i18n';
 import { Route } from '@/router/routes';
 import { openSettingsAt } from '@/utils/openSettingsAt';
 import type { NativeAgent, NativeTeamTemplate } from '@/shared';
 import { Button } from '@/components/Button';
+import { TeamGraph } from './TeamGraph';
 
 interface Props {
   template: NativeTeamTemplate;
@@ -28,6 +30,7 @@ interface Props {
 /** One team on the list: what it is made of at a glance, and what can be done with it. */
 export function TeamCard({ template, enabled, agents, busy, onEdit, onDuplicate, onDelete, onStart, startBlock = null }: Props) {
   const { t } = useTranslation('teams');
+  const ledger = useLedgerView();
   const trigger = useRef<HTMLButtonElement>(null);
   const reasonId = useId();
   const reason = startBlock === 'noProject' ? t('card.startNoProject') : startBlock === 'notBuiltIn' ? t('card.startNotBuiltIn') : undefined;
@@ -38,6 +41,101 @@ export function TeamCard({ template, enabled, agents, busy, onEdit, onDuplicate,
     const box = trigger.current?.getBoundingClientRect();
     setMenu({ x: box?.right ?? 0, y: box?.bottom ?? 0 });
   };
+  const moreMenu = menu && (
+    <RailMenu
+      x={menu.x}
+      y={menu.y}
+      align="end"
+      label={t('card.more', { name: template.name })}
+      trigger={trigger}
+      onClose={() => setMenu(null)}
+      items={[
+        { id: 'duplicate', label: t('card.duplicate'), onSelect: () => { setMenu(null); onDuplicate(); } },
+        { id: 'delete', label: t('card.delete'), danger: true, onSelect: () => { setMenu(null); onDelete(); } },
+      ]}
+    />
+  );
+  const startReason = onStart && startBlock && (
+    <p id={reasonId} data-start-reason className="m-0 text-xs text-text-secondary">
+      {reason}
+      {startBlock === 'notBuiltIn' && (
+        <>
+          {' '}
+          <button
+            type="button"
+            onClick={() => { void openSettingsAt(Route.SETTINGS_MODEL); }}
+            className="text-text-link underline hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
+          >
+            {t('card.openModelSettings')}
+          </button>
+        </>
+      )}
+    </p>
+  );
+  if (ledger) {
+    // The Ledger view: a row of the record, as the mockup sets it. The mark in the margin, the name
+    // large, its agents in the record's face, what it does in figures, its steps drawn at the end.
+    return (
+      <li data-team={template.id} className="team-row">
+        <span className="team-row__mg"><TeamMark id={template.id} color={template.color ?? null} icon={template.icon ?? null} size="lg" /></span>
+        <div className="min-w-0">
+          <h2 className="team-row__name" title={template.name}>
+            <button type="button" disabled={busy} onClick={onEdit}>{template.name}</button>
+          </h2>
+          {template.description && <p className="team-row__desc">{template.description}</p>}
+          <ul className="team-row__agents" aria-label={t('card.agents')}>
+            {template.agents.length === 0
+              ? <li>{t('card.generalOnly')}</li>
+              : template.agents.map(agent => {
+                const off = !enabled.includes(agent);
+                const known = agents?.find(candidate => candidate.name === agent);
+                return (
+                  <li key={agent} title={agent} data-off={off ? '' : undefined}>
+                    {agents
+                      ? <AgentMark name={agent} color={known?.color ?? null} icon={known?.icon ?? null} />
+                      : <AgentMark name={agent} />}
+                    <span dir="ltr">{agent}</span>
+                    {off && <span className="team-row__off">{t('card.agentOff')}</span>}
+                  </li>
+                );
+              })}
+          </ul>
+          <p className="team-row__meta">
+            <span>{steps > 0 ? t('card.steps', { count: steps }) : t('card.noSteps')}</span>
+            {template.maxParallel !== undefined && <span>{t('card.parallel', { count: template.maxParallel })}</span>}
+          </p>
+          <div className="team-row__acts">
+            {onStart && (
+              <Button variant="primary" size="sm"
+                disabled={busy || startBlock !== null}
+                title={reason}
+                aria-describedby={startBlock ? reasonId : undefined}
+                onClick={() => onStart(template)}
+              >
+                {t('card.start')}
+              </Button>
+            )}
+            <Button variant="line" size="sm" disabled={busy} onClick={onEdit}>{t('card.edit')}</Button>
+            <button
+              ref={trigger}
+              type="button"
+              disabled={busy}
+              onClick={toggle}
+              aria-haspopup="menu"
+              aria-expanded={menu !== null}
+              aria-label={t('card.more', { name: template.name })}
+              className="team-row__more"
+            >
+              <EllipsisVerticalIcon aria-hidden="true" />
+            </button>
+          </div>
+          {startReason}
+        </div>
+        <TeamGraph name={template.name} steps={template.plan?.steps ?? []} />
+        {moreMenu}
+      </li>
+    );
+  }
   return (
     <li data-team={template.id} className="space-y-2 rounded-[10px] border border-border-default bg-surface-raised p-3">
       <div className="flex items-start gap-2">
@@ -99,37 +197,8 @@ export function TeamCard({ template, enabled, agents, busy, onEdit, onDuplicate,
         )}
         <Button variant="line" disabled={busy} onClick={onEdit}>{t('card.edit')}</Button>
       </div>
-      {onStart && startBlock && (
-        <p id={reasonId} data-start-reason className="m-0 text-xs text-text-secondary">
-          {reason}
-          {startBlock === 'notBuiltIn' && (
-            <>
-              {' '}
-              <button
-                type="button"
-                onClick={() => { void openSettingsAt(Route.SETTINGS_MODEL); }}
-                className="text-text-link underline hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-focus"
-              >
-                {t('card.openModelSettings')}
-              </button>
-            </>
-          )}
-        </p>
-      )}
-      {menu && (
-        <RailMenu
-          x={menu.x}
-          y={menu.y}
-          align="end"
-          label={t('card.more', { name: template.name })}
-          trigger={trigger}
-          onClose={() => setMenu(null)}
-          items={[
-            { id: 'duplicate', label: t('card.duplicate'), onSelect: () => { setMenu(null); onDuplicate(); } },
-            { id: 'delete', label: t('card.delete'), danger: true, onSelect: () => { setMenu(null); onDelete(); } },
-          ]}
-        />
-      )}
+      {startReason}
+      {moreMenu}
     </li>
   );
 }

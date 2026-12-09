@@ -50,7 +50,8 @@ export function Avatar({ name, status, size = 22, label = name }: { name: string
 export function ScoreRing({ score, tone, size = 'md', working, waiting, label, children }: {
   score?: number | null;
   tone: Tone | 'closed';
-  size?: 'sm' | 'md' | 'lg';
+  /** `xl` is the Ledger page's ring beside the title, its number set by the stylesheet. */
+  size?: 'sm' | 'md' | 'lg' | 'xl';
   working?: boolean;
   waiting?: boolean;
   /** What the ring says to a screen reader. Left out, the ring is decoration. */
@@ -58,8 +59,8 @@ export function ScoreRing({ score, tone, size = 'md', working, waiting, label, c
   /** Drawn in the middle instead of the number (the agent's mark while it reads). */
   children?: ReactNode;
 }) {
-  const box = size === 'lg' ? 64 : size === 'md' ? 40 : 30;
-  const stroke = size === 'lg' ? 3.2 : 3.6;
+  const box = size === 'xl' ? 104 : size === 'lg' ? 64 : size === 'md' ? 40 : 30;
+  const stroke = size === 'xl' ? 1.05 : size === 'lg' ? 3.2 : 3.6;
   const known = typeof score === 'number';
   const a11y = label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true as const };
   return (
@@ -77,7 +78,7 @@ export function ScoreRing({ score, tone, size = 'md', working, waiting, label, c
         <circle className="board-ring__track" cx="18" cy="18" r="15.9155" strokeWidth={stroke} />
         {known && <circle className="board-ring__value" cx="18" cy="18" r="15.9155" strokeWidth={stroke} strokeDasharray={`${Math.max(0, Math.min(100, score))} 100`} />}
       </svg>
-      <span className="board-ring__number" style={{ fontSize: size === 'lg' ? 20 : size === 'md' ? 13 : 11 }}>
+      <span className="board-ring__number" style={size === 'xl' ? undefined : { fontSize: size === 'lg' ? 20 : size === 'md' ? 13 : 11 }}>
         {children ?? (known ? <span>{score}{size === 'lg' && <small>%</small>}</span> : <span className="text-text-tertiary">–</span>)}
       </span>
     </span>

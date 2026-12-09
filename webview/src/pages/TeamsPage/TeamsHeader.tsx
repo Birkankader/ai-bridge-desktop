@@ -1,6 +1,7 @@
 import type { MouseEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PageHeader } from '@/components/AppShell/PageHeader';
+import { useLedgerView } from '@/hooks/useLedgerView';
 import { useTranslation } from '@/i18n';
 import { Route, routeToPath, withWorkingDir, type TeamsAreaTab } from '@/router/routes';
 import { mayLeave } from './leaveGuard';
@@ -20,6 +21,7 @@ const TABS: Array<{ id: TeamsAreaTab; route: Route }> = [
 export function TeamsHeader({ tab }: { tab: TeamsAreaTab }) {
   const { t } = useTranslation('teams');
   const navigate = useNavigate();
+  const ledger = useLedgerView();
 
   const go = (event: MouseEvent<HTMLAnchorElement>, route: Route) => {
     event.preventDefault();
@@ -27,8 +29,9 @@ export function TeamsHeader({ tab }: { tab: TeamsAreaTab }) {
   };
 
   return (
-    <PageHeader>
-      <nav aria-label={t('tabs.label')} className="app-tabs app-tabs--pills shrink-0">
+    // The Ledger view names the area in the row, as the Board does, and the tabs are a track.
+    <PageHeader title={ledger ? t('tabs.teams') : undefined}>
+      <nav aria-label={t('tabs.label')} className={`app-tabs ${ledger ? 'app-tabs--segmented' : 'app-tabs--pills'} shrink-0`}>
         {TABS.map(item => {
           const current = item.id === tab;
           return (

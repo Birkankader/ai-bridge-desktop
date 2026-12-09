@@ -2,6 +2,7 @@ import { CodeBracketSquareIcon, ViewColumnsIcon } from '@heroicons/react/24/outl
 import { PageHeader } from '@/components/AppShell/PageHeader';
 import { useTranslation } from '@/i18n';
 import { Tabs } from '@/components/Tabs';
+import { useLedgerView } from '@/hooks/useLedgerView';
 
 export type BoardTab = 'issues' | 'pullRequests';
 const TABS: BoardTab[] = ['issues', 'pullRequests'];
@@ -13,12 +14,13 @@ const TAB_ICON = { issues: ViewColumnsIcon, pullRequests: CodeBracketSquareIcon 
  */
 export function BoardHeader({ tab, onTab }: { tab: BoardTab; onTab: (tab: BoardTab) => void }) {
   const { t } = useTranslation('board');
+  const ledger = useLedgerView();
 
   return (
     <PageHeader title={t('title')} titleHidden>
       <Tabs
         look="segmented"
-        fill
+        fill={!ledger}
         label={t('title')}
         className="shrink-0"
         value={tab}

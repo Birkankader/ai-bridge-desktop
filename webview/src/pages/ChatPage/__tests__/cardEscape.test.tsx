@@ -36,6 +36,7 @@ vi.mock('@/contexts/ClaudeSettingsContext', () => ({
 }));
 vi.mock('@/contexts/SettingsContext', () => ({
   useSettings: () => ({ settings: { syncModelToDefault: true } }),
+  useSettingsOrNull: () => null,
 }));
 vi.mock('@/contexts/CliConfigContext', () => ({
   useCliConfig: () => ({ controlResponse: { response: { response: { models: mockModels } } } }),

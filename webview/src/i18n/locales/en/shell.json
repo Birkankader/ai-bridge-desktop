@@ -12,6 +12,8 @@
     "newChat": "New chat",
     "waiting": "Waiting for you",
     "running": "Running",
+    "themeToLight": "Switch to the day theme",
+    "themeToDark": "Switch to the night theme",
     "openInNewWindow": "Open in new window",
     "moreActions": "More actions: {{title}}",
     "settings": "Settings",

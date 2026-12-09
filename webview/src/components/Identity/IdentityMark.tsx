@@ -9,11 +9,12 @@ import {
   type IdentityLook,
 } from './identityLook';
 
-export type IdentityMarkSize = 'sm' | 'md';
+export type IdentityMarkSize = 'sm' | 'md' | 'lg';
 
 const BOX: Record<IdentityMarkSize, string> = {
   sm: 'h-[18px] w-[18px] [&>svg]:h-3 [&>svg]:w-3',
   md: 'h-7 w-7 [&>svg]:h-[18px] [&>svg]:w-[18px]',
+  lg: 'h-10 w-10 [&>svg]:h-5 [&>svg]:w-5',
 };
 
 interface Props {
@@ -36,7 +37,7 @@ interface Props {
 export function IdentityMark({ look, size = 'sm', label, className = '' }: Props) {
   const Icon = look.kind === 'general' ? GENERAL_ICON : IDENTITY_ICON_COMPONENTS[look.icon];
   const tile = IDENTITY_TILE_CLASS[look.kind === 'general' ? 'general' : look.color];
-  const shape = look.kind === 'team' ? 'rounded-full' : size === 'md' ? 'rounded-[7px]' : 'rounded-[5px]';
+  const shape = look.kind === 'team' ? 'rounded-full' : size === 'sm' ? 'rounded-[5px]' : 'rounded-[7px]';
   const a11y = label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true as const };
   return (
     <span
@@ -44,6 +45,7 @@ export function IdentityMark({ look, size = 'sm', label, className = '' }: Props
       data-identity-mark={look.kind}
       data-identity-color={look.kind === 'general' ? undefined : look.color}
       data-identity-icon={look.kind === 'general' ? undefined : look.icon}
+      data-identity-size={size}
       className={`inline-grid shrink-0 place-items-center ${shape} ${tile} ${BOX[size]} ${className}`}
     >
       <Icon aria-hidden="true" />

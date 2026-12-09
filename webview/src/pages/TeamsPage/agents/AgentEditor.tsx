@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ArrowLeftIcon } from '@heroicons/react/24/outline';
+import { ArrowLeftIcon, ChevronLeftIcon } from '@heroicons/react/24/outline';
 import { useConfirmDialog } from '@/components/ConfirmDialog/useConfirmDialog';
 import { AgentMark, AppearancePicker } from '@/components/Identity';
 import { useTranslation } from '@/i18n';
@@ -29,6 +29,7 @@ import {
   formOf,
   freeAgentName,
   sameForm,
+  teamsNaming,
   utf8Bytes,
   type AgentForm,
 } from './agentRules';
@@ -38,6 +39,8 @@ import { deleteQuestion, leaveQuestion, renameQuestion } from './questions';
 import { ToolsField } from './ToolsField';
 import type { Agents } from './useAgents';
 import { Button } from '@/components/Button';
+import { ToggleSwitch } from '@/components/ToggleSwitch';
+import { useLedgerView } from '@/hooks/useLedgerView';
 
 const messageOf = (caught: unknown) => (caught instanceof Error ? caught.message : String(caught));
 const kib = (bytes: number) => (Math.round((bytes / 1024) * 10) / 10).toString();
@@ -67,6 +70,7 @@ interface Props {
  */
 export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
   const { t } = useTranslation('teams');
+  const ledger = useLedgerView();
   const { send } = agents;
   const ids = useId();
   const { confirm, confirmDialog } = useConfirmDialog();
@@ -344,7 +348,12 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
     send(type, payload).catch((caught: unknown) => setError(messageOf(caught)));
   };
 
-  const backButton = (
+  const backButton = ledger ? (
+    <button type="button" className="board-back ledger-editor__back" aria-label={t('agents.editor.back')} onClick={() => { void back(); }}>
+      <ChevronLeftIcon aria-hidden="true" className="h-3.5 w-3.5 rtl:-scale-x-100" />
+      {t('tabs.agents')}
+    </button>
+  ) : (
     <Button variant="line" onClick={() => { void back(); }}>
       <ArrowLeftIcon aria-hidden="true" className="h-4 w-4 rtl:-scale-x-100" />
       {t('agents.editor.back')}
@@ -353,7 +362,7 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
 
   if (name !== null && !detail) {
     return (
-      <div data-agent-editor={name} className="space-y-3">
+      <div data-agent-editor={name} className={ledger ? 'ledger-editor' : 'space-y-3'}>
         {backButton}
         {loadError
           ? <p role="status" data-agent-load-error className="m-0 text-sm text-state-error-fg">{loadError}</p>
@@ -376,10 +385,51 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
   const descriptionLength = [...form.description].length;
   const bytes = utf8Bytes(textMode ? raw ?? '' : form.instructions);
   const describe = (...parts: Array<string | false | undefined>) => parts.filter(Boolean).join(' ') || undefined;
+  const listedEntry = detail ? listed.find(agent => agent.name === detail.name) : undefined;
+  const usedBy = detail ? teamsNaming(agents.teams, detail.name) : [];
+  const secondary = ledger ? 'quiet' as const : 'line' as const;
+  const footSize = ledger ? 'sm' as const : undefined;
+  const saveButton = editable && !unreadable && (
+    <Button variant="primary" size={footSize} disabled={saving || (detail !== null && !dirty)} onClick={() => { void save(); }}>
+      {saving ? t('agents.editor.saving') : detail === null ? t('agents.editor.create') : t('agents.editor.save')}
+    </Button>
+  );
+  const footState = !editable
+    ? t('agents.editor.footReadOnly')
+    : detail === null ? t('agents.editor.notSaved') : dirty ? t('agents.editor.footDirty') : t('agents.editor.footClean');
 
   return (
-    <div data-agent-editor={detail?.name ?? ''} className="space-y-5">
+    <div data-agent-editor={detail?.name ?? ''} className={ledger ? 'ledger-editor' : 'space-y-5'}>
       {backButton}
+      {ledger ? (
+        // The record's head: the mark in the margin, the file name large, where it lives, its switch.
+        <div className="ledger-edh">
+          <span className="ledger-edh__mg">
+            <AgentMark name={form.name.trim() || detail?.name || NEW_AGENT_NAME} color={form.color} icon={form.icon} size="lg" />
+          </span>
+          <div className="min-w-0">
+            <h2 title={detail?.name} className="ledger-edh__name">
+              {detail ? <span dir="ltr">{detail.name}</span> : t('agents.editor.newTitle')}
+            </h2>
+            <p className="ledger-edh__src">
+              {sourceLine}
+              {detail?.path && <>{' · '}<span dir="ltr" className="ledger-edh__path">{detail.path}</span></>}
+              {usedBy.length > 0 && ` · ${t('agents.card.usedBy', { count: usedBy.length, teams: usedBy.map(team => team.name).join(', ') })}`}
+            </p>
+          </div>
+          {detail && !broken && (
+            <label className="ledger-swl">
+              <ToggleSwitch
+                checked={listedEntry?.enabled ?? detail.enabled}
+                disabled={agents.toggling === detail.name}
+                ariaLabel={t('agents.card.switch', { name: detail.name })}
+                onChange={(enabled) => { void agents.setEnabled(detail.name, enabled); }}
+              />
+              <span aria-hidden="true">{t('agents.editor.use')}</span>
+            </label>
+          )}
+        </div>
+      ) : (
       <div className="flex items-start gap-3">
         <AgentMark name={form.name.trim() || detail?.name || NEW_AGENT_NAME} color={form.color} icon={form.icon} size="md" className="mt-0.5" />
         <div className="min-w-0 flex-1">
@@ -392,6 +442,7 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
           </p>
         </div>
       </div>
+      )}
 
       {restored && (
         <div data-agent-restored-draft role="status" className="flex flex-wrap items-center gap-2 rounded-[10px] border border-border-subtle bg-surface-raised p-3">
@@ -435,7 +486,7 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
       )}
 
       {unreadable ? null : textMode ? (
-        <div className="space-y-1">
+        <div data-fld className="space-y-1">
           <label className={fieldLabel} htmlFor={`${ids}-raw`}>{t('agents.editor.raw')}</label>
           <textarea
             id={`${ids}-raw`}
@@ -454,8 +505,8 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
           {fieldErrors.raw && <p id={`${ids}-raw-error`} role="status" data-field-error="raw" className={fieldError}>{fieldErrors.raw}</p>}
         </div>
       ) : (
-        <div className="space-y-4">
-          <div>
+        <div className={ledger ? 'ledger-fields' : 'space-y-4'}>
+          <div data-fld>
             <label className={fieldLabel} htmlFor={`${ids}-name`}>{t('agents.editor.name')}</label>
             <input
               id={`${ids}-name`}
@@ -484,7 +535,7 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
             {fieldErrors.name && <p id={`${ids}-name-error`} role="status" data-field-error="name" className={fieldError}>{fieldErrors.name}</p>}
           </div>
 
-          <div>
+          <div data-fld>
             <label className={fieldLabel} htmlFor={`${ids}-description`}>{t('agents.editor.description')}</label>
             <textarea
               id={`${ids}-description`}
@@ -505,7 +556,7 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
             {fieldErrors.description && <p id={`${ids}-description-error`} role="status" data-field-error="description" className={fieldError}>{fieldErrors.description}</p>}
           </div>
 
-          <div>
+          <div data-fld>
             <label className={fieldLabel} htmlFor={`${ids}-instructions`}>{t('agents.editor.instructions')}</label>
             <textarea
               id={`${ids}-instructions`}
@@ -532,6 +583,25 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
             error={fieldErrors.tools}
           />
 
+          {ledger ? (
+            <div data-fld>
+              <span className="ledger-fld__label" aria-hidden="true">{t('agents.editor.readOnly')}</span>
+              <label className="ledger-swl">
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="ledger-switch"
+                  checked={form.readOnly}
+                  disabled={!editable}
+                  aria-label={t('agents.editor.readOnly')}
+                  aria-describedby={`${ids}-read-only-hint`}
+                  onChange={(event) => update({ readOnly: event.target.checked })}
+                />
+                <span id={`${ids}-read-only-hint`}>{t('agents.editor.readOnlyHint')}</span>
+              </label>
+              {fieldErrors.readOnly && <p role="status" data-field-error="readOnly" className={fieldError}>{fieldErrors.readOnly}</p>}
+            </div>
+          ) : (
           <div>
             <label className="flex items-start gap-2 text-sm text-text-primary">
               <input
@@ -547,6 +617,7 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
             <p id={`${ids}-read-only-hint`} className={`${fieldHint} ps-6`}>{t('agents.editor.readOnlyHint')}</p>
             {fieldErrors.readOnly && <p role="status" data-field-error="readOnly" className={fieldError}>{fieldErrors.readOnly}</p>}
           </div>
+          )}
 
           <ModelField
             value={form.model}
@@ -601,26 +672,24 @@ export function AgentEditor({ name, agents, onBack, onOpen }: Props) {
       {error && <p role="status" data-agent-error className="m-0 text-sm text-state-error-fg">{error}</p>}
       {note && <p role="status" data-agent-note className="m-0 text-sm text-state-success-fg">{note}</p>}
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle pt-3">
-        {editable && !unreadable && (
-          <Button variant="primary" disabled={saving || (detail !== null && !dirty)} onClick={() => { void save(); }}>
-            {saving ? t('agents.editor.saving') : detail === null ? t('agents.editor.create') : t('agents.editor.save')}
-          </Button>
-        )}
+      <div data-agent-foot className={ledger ? 'ledger-edfoot' : 'flex flex-wrap items-center gap-2 border-t border-border-subtle pt-3'}>
+        {ledger && <span className="ledger-edfoot__state">{footState}</span>}
+        {!ledger && saveButton}
         {editable && dirty && (
-          <Button variant="line" disabled={saving} onClick={discard}>{t('agents.editor.discard')}</Button>
+          <Button variant={secondary} size={footSize} disabled={saving} onClick={discard}>{t('agents.editor.discard')}</Button>
         )}
         {detail && editable && !broken && detail.text !== null && (
           textMode
-            ? <Button variant="line" disabled={saving || dirty} title={dirty ? t('agents.editor.toFormBlocked') : undefined} onClick={() => setRaw(null)}>{t('agents.editor.toForm')}</Button>
-            : <Button variant="line" disabled={saving || dirty} title={dirty ? t('agents.editor.toTextBlocked') : undefined} onClick={() => setRaw(detail.text)}>{t('agents.editor.toText')}</Button>
+            ? <Button variant={secondary} size={footSize} disabled={saving || dirty} title={dirty ? t('agents.editor.toFormBlocked') : undefined} onClick={() => setRaw(null)}>{t('agents.editor.toForm')}</Button>
+            : <Button variant={secondary} size={footSize} disabled={saving || dirty} title={dirty ? t('agents.editor.toTextBlocked') : undefined} onClick={() => setRaw(detail.text)}>{t('agents.editor.toText')}</Button>
         )}
         {detail && editable && !broken && (
-          <Button variant="line" disabled={saving} onClick={() => { void duplicate(); }}>{t('agents.editor.duplicate')}</Button>
+          <Button variant={secondary} size={footSize} disabled={saving} onClick={() => { void duplicate(); }}>{t('agents.editor.duplicate')}</Button>
         )}
         {detail && editable && detail.replaces?.source !== 'app' && (
-          <button type="button" disabled={saving} onClick={() => { void remove(); }} className={dangerButton}>{t('agents.editor.delete')}</button>
+          <button type="button" disabled={saving} onClick={() => { void remove(); }} className={ledger ? 'ledger-edfoot__delete' : dangerButton}>{t('agents.editor.delete')}</button>
         )}
+        {ledger && saveButton}
       </div>
       {confirmDialog}
     </div>

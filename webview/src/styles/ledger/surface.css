@@ -24,56 +24,286 @@ html.ledger [role='switch'][aria-checked='true'] > span { background-color: rgb(
 
 /* ---------- The rail ---------- */
 
+/* The mockup's rail: the brand over a body of 12px sides (the mode switch, New chat in ink, the
+   pages, the search), the environments as groups, and a foot of 56px across the whole width. */
 html.ledger [data-app-shell] > nav {
+  padding: 0 12px;
   background-color: rgb(var(--surface-raised-rgb));
   background-image: none;
 }
-html.ledger .workbench-rail-brand { font-stretch: 114%; letter-spacing: -0.012em; }
+/* The brand first, the rail's toggle at the end of its row. */
+html.ledger [data-app-shell] > nav > [data-window-drag]:first-child {
+  height: 48px;
+  padding-inline: 4px 0;
+  margin-inline-end: -4px;
+}
+html.ledger [data-app-shell] > nav > [data-window-drag]:first-child > button:first-child { order: 2; margin-inline-start: auto; border-radius: 6px; }
+html.ledger .workbench-rail-brand { gap: 10px; font-size: var(--font-title); font-weight: 700; font-stretch: 114%; letter-spacing: -0.012em; }
 html.ledger .workbench-rail-brand .workbench-mark,
 html.ledger .workbench-shell-header .workbench-mark { box-shadow: none; }
 
-/* New chat: the plus is a square of ink. */
-html.ledger .group\/new > span:first-child {
-  border-radius: 6px;
-  background-image: none;
-  background-color: rgb(var(--accent-primary-rgb));
-  color: rgb(var(--accent-primary-fg-rgb));
-  box-shadow: none;
-}
-html.ledger .group\/new:hover:not(:disabled) > span:first-child { scale: 1; box-shadow: none; rotate: 90deg; transition: rotate 0.45s var(--ledger-ease); }
+/* The body: the switch, New chat, the pages in the mockup's order, the search. */
+html.ledger [data-testid='rail-chat'] > div:first-child { gap: 0; padding-top: 6px; }
+html.ledger [data-testid='rail-chat'] > div:first-child > [data-rail-mode] { order: 0; margin-bottom: 10px; }
+html.ledger [data-testid='rail-chat'] > div:first-child > .group\/new { order: 1; margin-bottom: 10px; }
+html.ledger [data-testid='rail-chat'] > div:first-child > [data-rail-page='board'] { order: 2; }
+html.ledger [data-testid='rail-chat'] > div:first-child > [data-rail-page='teams'] { order: 3; }
+html.ledger [data-testid='rail-chat'] > div:first-child > [data-rail-page='scheduled-tasks'] { order: 4; }
+html.ledger [data-testid='rail-chat'] > div:first-child > .group\/search { order: 5; margin-top: 10px; }
 
 /* The mode switch: a sunken track, the chosen side a key of the ground. */
-html.ledger [data-rail-mode] { border-radius: var(--ledger-radius); background-color: rgb(var(--surface-sunken-rgb)); }
-html.ledger [data-rail-mode] [role='tab'][aria-selected='true'] { box-shadow: inset 0 1px 0 rgb(var(--text-primary-rgb) / 0.1), 0 1px 2px rgb(0 0 0 / 0.25); }
+html.ledger [data-rail-mode] { padding: 3px; border-radius: var(--ledger-radius); background-color: rgb(var(--surface-sunken-rgb)); }
+html.ledger [data-rail-mode] .app-tab { height: 28px; font-weight: 560; }
+html.ledger [data-rail-mode] .app-tab svg { display: none; }
+html.ledger [data-rail-mode] [role='tab'][aria-selected='true'] { box-shadow: inset 0 1px 0 rgb(var(--text-primary-rgb) / 0.18), 0 1px 2px rgb(0 0 0 / 0.25); }
 
-/* Rows: they step along under the pointer, and the open chat has a marker of ink. */
+/* New chat: a block of ink, its shortcut beside it. */
+html.ledger .group\/new {
+  justify-content: space-between;
+  height: 32px;
+  gap: 8px;
+  padding: 0 10px 0 12px;
+  border-radius: var(--ledger-radius);
+  background-color: rgb(var(--text-primary-rgb));
+  color: rgb(var(--surface-base-rgb));
+  font-size: var(--font-body);
+  font-weight: 600;
+  transition: translate 0.3s var(--ledger-ease), box-shadow 0.3s var(--ledger-ease), background-color 0.35s var(--ledger-ease);
+}
+html.ledger .group\/new:hover:not(:disabled) {
+  translate: 0 -1px;
+  background-color: color-mix(in srgb, rgb(var(--text-primary-rgb)) 82%, rgb(var(--surface-base-rgb)));
+  box-shadow: 0 6px 14px -8px rgb(0 0 0 / 0.6);
+}
+html.ledger .group\/new:active:not(:disabled) { scale: 0.98; }
+html.ledger .group\/new > span:first-child {
+  width: 16px;
+  height: 16px;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  box-shadow: none;
+}
+html.ledger .group\/new > kbd,
+html.ledger .group\/search kbd {
+  padding: 3px 5px 2px;
+  border: 1px solid currentColor;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  font-family: var(--ide-font-code);
+  font-size: var(--font-2xs);
+  font-weight: 500;
+  font-stretch: 87.5%;
+  line-height: 1;
+}
+html.ledger .group\/new > kbd { color: inherit; opacity: 0.6; }
+
+/* The pages and the chats: rows of 32px that grow a marker of ink and step along under the pointer;
+   the open one has the marker in the live colour. */
+html.ledger [data-rail-page],
+html.ledger [data-rail-session] {
+  position: relative;
+  height: 32px;
+  border-radius: 6px;
+  color: rgb(var(--text-secondary-rgb));
+  font-size: var(--font-body);
+  transition: background-color 0.25s var(--ledger-ease), color 0.25s var(--ledger-ease);
+}
+html.ledger [data-rail-page] { gap: 10px; padding-inline: 10px; }
+html.ledger [data-rail-page] > span:first-child { width: 16px; }
+html.ledger [data-rail-page]::before,
+html.ledger [data-rail-session]::before {
+  content: '';
+  position: absolute;
+  inset-block: 8px;
+  inset-inline-start: 0;
+  width: 2px;
+  border-radius: 2px;
+  background-color: rgb(var(--text-primary-rgb));
+  scale: 1 0;
+  transition: scale 0.35s var(--ledger-ease);
+}
 html.ledger [data-app-shell] > nav :is([data-rail-session], [data-rail-pinned-chat], [data-rail-page]) > * {
   transition: translate 0.35s var(--ledger-ease);
 }
 @media (hover: hover) {
-  html.ledger [data-app-shell] > nav :is([data-rail-session], [data-rail-pinned-chat], [data-rail-page]):hover > * { translate: 2px 0; }
-  html.ledger[dir='rtl'] [data-app-shell] > nav :is([data-rail-session], [data-rail-pinned-chat], [data-rail-page]):hover > * { translate: -2px 0; }
+  html.ledger :is([data-rail-page], [data-rail-session]):hover { background-color: rgb(var(--surface-hover-rgb)); color: rgb(var(--text-primary-rgb)); }
+  html.ledger :is([data-rail-page], [data-rail-session]):hover::before { scale: 1 1; }
+  html.ledger [data-app-shell] > nav :is([data-rail-session], [data-rail-pinned-chat], [data-rail-page]):hover > * { translate: 3px 0; }
+  html.ledger[dir='rtl'] [data-app-shell] > nav :is([data-rail-session], [data-rail-pinned-chat], [data-rail-page]):hover > * { translate: -3px 0; }
 }
+html.ledger :is([data-rail-page], [data-rail-session]):focus-visible::before { scale: 1 1; }
 html.ledger [data-app-shell] > nav :is([data-rail-session], [data-rail-pinned-chat], [data-rail-page]) > [data-rail-current-bar] { translate: none; }
-html.ledger [data-rail-session][aria-current='page'],
+html.ledger :is([data-rail-page], [data-rail-session])[aria-current='page'],
 html.ledger[dir='rtl'] [data-rail-session][aria-current='page'] {
   background-image: none;
   background-color: rgb(var(--surface-hover-rgb));
+  color: rgb(var(--text-primary-rgb));
+  font-weight: 560;
 }
-html.ledger [data-rail-session][aria-current='page']::before { background-image: none; background-color: rgb(var(--text-primary-rgb)); box-shadow: none; width: 2px; }
-html.ledger [data-rail-current-bar] { width: 2px; background-color: rgb(var(--text-primary-rgb)); }
-html.ledger [data-rail-page][aria-current='page'] { background-color: rgb(var(--surface-hover-rgb)); }
+html.ledger :is([data-rail-page], [data-rail-session])[aria-current='page']::before { scale: 1 1; background-color: rgb(var(--ledger-live-rgb)); box-shadow: none; }
+html.ledger [data-rail-current-bar] { display: none; }
+html.ledger [data-rail-session] { gap: 8px; padding-inline-start: 10px; }
+html.ledger [data-rail-session]:has(+ [data-rail-child-toggle]) { padding-inline-start: 32px; }
+/* When a quiet chat was last touched, in the record's face. */
+html.ledger [data-rail-meta] {
+  color: rgb(var(--text-tertiary-rgb));
+  font-family: var(--ide-font-code);
+  font-size: var(--font-2xs);
+  font-weight: 400;
+  font-stretch: 87.5%;
+  font-variant-numeric: tabular-nums;
+}
 /* What is working is the one blue; what waits on the user is the ink. */
 html.ledger [data-rail-status='running'] { color: rgb(var(--ledger-live-rgb)); }
 
+/* The search: a line around it and its shortcut, never a filled field. */
+html.ledger .group\/search {
+  height: 32px;
+  padding: 0 6px 0 10px;
+  border: 1px solid rgb(var(--text-primary-rgb) / 0.1);
+  border-radius: 6px;
+  color: rgb(var(--text-tertiary-rgb));
+  transition: border-color 0.25s var(--ledger-ease);
+}
+html.ledger .group\/search:hover { background: none; }
+html.ledger .group\/search:focus-within { border-color: rgb(var(--text-primary-rgb) / 0.2); color: rgb(var(--text-primary-rgb)); }
+html.ledger .group\/search label { gap: 8px; }
+html.ledger .group\/search label > span:first-child { width: 16px; }
+html.ledger .group\/search input { font-size: var(--font-body); }
+html.ledger .group\/search input::placeholder { color: rgb(var(--text-tertiary-rgb)); }
+html.ledger .group\/search kbd { opacity: 1; color: rgb(var(--text-tertiary-rgb)); border-color: rgb(var(--text-primary-rgb) / 0.2); }
+
+/* The environments: each a group heading, its chats flush under it. */
+html.ledger .shell-rail-list { gap: 0; }
+html.ledger .shell-rail-list > div:first-child h2 { font-weight: 600; }
+html.ledger [data-rail-environment-key] { margin-top: 10px; }
+html.ledger [data-rail-environment] {
+  height: 30px;
+  padding-inline: 10px 8px;
+  color: rgb(var(--text-tertiary-rgb));
+  font-size: var(--font-label);
+  font-weight: 600;
+}
+html.ledger [data-rail-environment][aria-current] { color: rgb(var(--text-tertiary-rgb)); }
+html.ledger [data-rail-environment] > [data-rail-environment-tile] { display: none; }
+html.ledger [data-rail-environment-key] > div:has(> ul) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+html.ledger [data-rail-environment-key] ul { gap: 0; }
+
+/* The foot: the user, day or night, and the bug, across the rail over a hairline. */
+html.ledger [data-app-shell] > nav > div:has(> button[aria-haspopup='menu']):last-of-type {
+  height: 56px;
+  margin-inline: -12px;
+  padding: 0 8px 0 14px;
+  gap: 8px;
+  border-top-color: rgb(var(--text-primary-rgb) / 0.1);
+}
+html.ledger [data-app-shell] > nav > div:has(> button[aria-haspopup='menu']):last-of-type > button[aria-haspopup='menu'] {
+  height: 40px;
+  gap: 10px;
+  padding: 0 6px;
+  border-radius: var(--ledger-radius);
+}
+html.ledger [data-app-shell] > nav > div:has(> button[aria-haspopup='menu']):last-of-type > button[aria-haspopup='menu'] > span:first-child {
+  width: 28px;
+  height: 28px;
+  background-color: rgb(var(--text-primary-rgb));
+  color: rgb(var(--surface-base-rgb));
+  font-size: var(--font-caption);
+  font-weight: 700;
+  font-stretch: 110%;
+  letter-spacing: 0.02em;
+}
+html.ledger [data-app-shell] > nav > div:has(> button[aria-haspopup='menu']):last-of-type > button[aria-haspopup='menu'] > span:nth-child(2) { font-size: var(--font-body); font-weight: 560; }
+html.ledger [data-app-shell] > nav > div:has(> button[aria-haspopup='menu']):last-of-type > button:not([aria-haspopup]) { width: 32px; height: 32px; border-radius: 6px; }
+html.ledger [data-app-shell] > nav > div:has(> button[aria-haspopup='menu']):last-of-type > button:not([aria-haspopup]) svg { width: 16px; height: 16px; }
+
+/* What waits on the user is the ink, never a warning colour. */
+html.ledger [data-rail-status='waiting'] { background-color: rgb(var(--text-primary-rgb)); box-shadow: 0 0 0 3px rgb(var(--text-primary-rgb) / 0.2); }
+html.ledger [data-app-shell] > nav .text-state-warning-fg { color: rgb(var(--text-primary-rgb)); }
+/* A child chat hangs from its parent on a hooked line. */
+html.ledger [data-rail-children] { margin: 0; padding: 0; border: 0; gap: 0; }
+html.ledger [data-rail-child] { height: 30px; padding-inline: 30px 10px; font-size: var(--font-body-sm); }
+html.ledger [data-rail-child]::after {
+  content: '';
+  position: absolute;
+  top: -6px;
+  inset-inline-start: 16px;
+  width: 8px;
+  height: 21px;
+  border-inline-start: 1px solid rgb(var(--text-primary-rgb) / 0.2);
+  border-bottom: 1px solid rgb(var(--text-primary-rgb) / 0.2);
+  border-end-start-radius: 5px;
+  pointer-events: none;
+}
+
 /* ---------- The top bar and the page header ---------- */
 
+/* 48px, as the rail's top row (pages/ChatPage/layout.ts gives the chat its height). */
+html.ledger .workbench-shell-header { gap: 12px; padding-inline-start: 24px; }
 html.ledger .workbench-shell-header::after {
   background-image: none;
   background-color: rgb(var(--text-primary-rgb) / 0.1);
 }
 html.ledger .workbench-shell-header h1,
-html.ledger header[data-page-header] h1 { font-stretch: 112%; letter-spacing: -0.01em; }
+html.ledger header[data-page-header] h1 {
+  font-size: var(--font-heading-lg);
+  font-weight: 640;
+  font-stretch: 118%;
+  letter-spacing: -0.016em;
+  line-height: 1.2;
+}
+html.ledger .workbench-shell-header > div:nth-child(2) { gap: 12px; }
+/* The project, a tag in the record's face. */
+html.ledger .workbench-shell-header > div:nth-child(2) > span[data-no-window-drag] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid rgb(var(--text-primary-rgb) / 0.18);
+  border-radius: 6px;
+  background: none;
+  color: rgb(var(--text-secondary-rgb));
+  font-family: var(--ide-font-code);
+  font-size: var(--font-2xs);
+  font-stretch: 87.5%;
+  line-height: 1;
+}
+/* The tools: squares of 32px in the muted colour; a pressed one is the ink. */
+html.ledger .workbench-shell-header > div:nth-child(3) { gap: 4px; padding-inline: 8px; }
+html.ledger .workbench-shell-header > div:nth-child(3) > button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 6px;
+  color: rgb(var(--text-tertiary-rgb));
+  transition: background-color 0.25s var(--ledger-ease), color 0.25s var(--ledger-ease);
+}
+html.ledger .workbench-shell-header > div:nth-child(3) > button[aria-pressed='true'] { color: rgb(var(--text-primary-rgb)); }
+html.ledger .workbench-shell-header > div:nth-child(3) > button svg { width: 16px; height: 16px; transition: translate 0.35s var(--ledger-ease); }
+@media (hover: hover) {
+  html.ledger .workbench-shell-header > div:nth-child(3) > button:hover { background-color: rgb(var(--surface-hover-rgb)); color: rgb(var(--text-primary-rgb)); }
+  html.ledger .workbench-shell-header > div:nth-child(3) > button:hover svg { translate: 0 -1px; }
+}
+/* The window's own controls: quiet until the pointer comes. */
+html.ledger [data-window-controls] { margin-inline-start: 4px; }
+html.ledger [data-window-controls] > button { color: rgb(var(--text-tertiary-rgb)); transition: background-color 0.2s, color 0.2s; }
+html.ledger [data-window-controls] > button:hover { color: rgb(var(--text-primary-rgb)); }
+html.ledger [data-window-controls] > button svg { width: 10px; height: 10px; }
+/* Every other page's header and the rail's top row are the same 48px. */
+html.ledger header[data-page-header],
+html.ledger [data-app-shell] > div > [data-window-drag]:first-child { height: 48px; }
+html.ledger header[data-page-header] {
+  border-bottom-color: rgb(var(--text-primary-rgb) / 0.1);
+  background-color: rgb(var(--surface-base-rgb));
+}
 
 /* ---------- Buttons ---------- */
 

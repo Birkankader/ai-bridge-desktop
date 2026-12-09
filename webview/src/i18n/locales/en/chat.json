@@ -479,6 +479,37 @@
       "prompt": "Help me plan a change to this project. First ask what I want to change, then propose a concise plan before editing any files."
     }
   },
+  "ledger": {
+    "next": "next",
+    "first": "first line",
+    "empty": "empty record",
+    "start": "start",
+    "welcome": {
+      "first": "What shall we",
+      "second": "work on?"
+    },
+    "starters": {
+      "review": {
+        "verb": "Review",
+        "line": "Check a file for correctness and likely bugs"
+      },
+      "fix": {
+        "verb": "Fix",
+        "line": "Find the failing test, explain it, fix it",
+        "prompt": "Find the test that fails in this project, explain why it fails and fix it. Run the tests with the project's own command."
+      },
+      "explain": {
+        "verb": "Explain",
+        "line": "Explain the project's purpose, architecture and entry points"
+      },
+      "plan": {
+        "verb": "Plan",
+        "line": "Plan a change without touching any file"
+      },
+      "readOnly": "read only",
+      "edits": "edits files"
+    }
+  },
   "activityStatus": {
     "waiting": "Waiting for children; no execution slot held",
     "resuming": "Waiting for capacity to resume",
@@ -983,6 +1014,9 @@
   },
   "changes": {
     "title": "Changes",
+    "ledgerFiles_one": "{{count}} file",
+    "ledgerFiles_other": "{{count}} files",
+    "ledgerInChat": "in this chat",
     "summary_one": "{{count}} file changed",
     "summary_other": "{{count}} files changed",
     "statLabel": "{{added}} lines added, {{removed}} removed",

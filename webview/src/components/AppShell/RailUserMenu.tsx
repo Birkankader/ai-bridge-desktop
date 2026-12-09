@@ -1,6 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { useLocation } from 'react-router-dom';
-import { BookOpenIcon, ChevronUpDownIcon, Cog6ToothIcon, SparklesIcon } from '@heroicons/react/24/outline';
+import { BookOpenIcon, ChevronUpDownIcon, Cog6ToothIcon, MoonIcon, SparklesIcon, SunIcon } from '@heroicons/react/24/outline';
 import { Route, pathToRoute } from '@/router/routes';
 import { openSettingsAt } from '@/utils/openSettingsAt';
 import { openTeams } from '@/utils/openTeams';
@@ -12,6 +12,32 @@ import { projectInitials } from '@/pages/ProjectSelectorPage/projectBadge';
 import { useTranslation } from '@/i18n';
 import { RailMenu, type RailMenuEntry } from './RailMenu';
 import { BugReportButton } from '../BugReport/BugReportButton';
+import { ICON_BUTTON_CLASS } from '@/components/Button';
+import { useLedgerView } from '@/hooks/useLedgerView';
+import { useTheme } from '@/hooks/useTheme';
+
+/**
+ * Day or night, one click from the foot of the rail: the Ledger view keeps the switch beside the
+ * user, as its two themes are one design. It writes the same setting as Settings › Appearance.
+ */
+function LedgerThemeButton() {
+  const { t } = useTranslation('shell');
+  const { isDark, toggleTheme } = useTheme();
+  const label = t(isDark ? 'rail.themeToLight' : 'rail.themeToDark');
+  const Icon = isDark ? SunIcon : MoonIcon;
+  return (
+    <button
+      type="button"
+      data-ledger-theme
+      className={`${ICON_BUTTON_CLASS} h-9 w-9 shrink-0 rounded-[10px]`}
+      aria-label={label}
+      title={label}
+      onClick={toggleTheme}
+    >
+      <Icon width={18} height={18} aria-hidden="true" />
+    </button>
+  );
+}
 
 /**
  * When the next reservation fires, short: the time of day for today, the date
@@ -80,6 +106,7 @@ interface Props {
 export function RailUserMenu({ userName, homeDir, onNavigate }: Props) {
   const { t, i18n } = useTranslation('shell');
   const location = useLocation();
+  const ledger = useLedgerView();
   const scheduled = useScheduledMessagesOrNull();
   const workflow = useWorkflowStateOrNull();
   const native = useNativeTasks();
@@ -190,6 +217,7 @@ export function RailUserMenu({ userName, homeDir, onNavigate }: Props) {
         {running > 0 && <span className="sr-only"> {t('rail.tasksRunning', { count: running })}</span>}
         <ChevronUpDownIcon width={16} height={16} aria-hidden="true" className="shrink-0 text-text-secondary" />
       </button>
+      {ledger && <LedgerThemeButton />}
       {/* Reporting a bug is one click from every page, not a row folded into the menu. */}
       <BugReportButton onOpen={onNavigate} />
       {menu && (
