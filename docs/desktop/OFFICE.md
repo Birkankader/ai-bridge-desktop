@@ -16,7 +16,7 @@ User decision, 2026-12-09 (Turkish, paraphrased): the office gets a chat, not ke
 line, it shows as a speech bubble over their figure for everyone, and then it is gone.
 
 User decision, 2026-12-09 (Turkish, paraphrased): people put what they bought on their desk themselves.
-The camera zooms in on the desk, and they arrange the things that can stand on it.
+The camera turns to the front of the desk and shows it alone, and they arrange the things that can stand on it.
 
 ## The pieces
 
@@ -409,8 +409,14 @@ reduced motion (on Windows, Settings › Accessibility › Visual effects › An
 "Adjust for best performance", common on remote and virtual desktops) or low-resource mode the room is
 drawn still, and a line over it says which; its **Play anyway** animates the room on this computer only
 (`aibridge:officeMotion` = `play` in localStorage) and **Keep still** takes that back. It draws at most 30
-frames a second and stops while the page or the window is hidden. The camera pans and zooms (drag, wheel) and does not turn; the
-user's own chair has a ring and their name tag is yellow. A computer that cannot draw WebGL gets a
+frames a second and stops while the page or the window is hidden. The camera pans and zooms (drag, wheel)
+and turns around the room: a drag with the right mouse button, or the two turn buttons beside the reset
+button in the room's lower corner, 45° a press, gliding unless the room is still (`room/view.ts` holds the
+view's maths). It always looks down at the same angle. The room has four walls, and the ones between the
+camera and the room are left out with what hangs on them, so the room is always seen cut open toward the
+viewer, whichever way it is turned; at first that is the front and the right wall, as before. The reset
+button puts back the first view, turned as at first. The user's own chair has a ring and their name tag is
+yellow. A computer that cannot draw WebGL gets a
 sentence instead, and the list beside it still shows everyone.
 
 Each desk is drawn from its owner's `desk`: every slot that holds an item this app knows shows that item
@@ -443,10 +449,18 @@ tab, shown while the app is connected to a server that keeps arrangements, turns
 arranging controls (`ArrangePanel`) and hands the user's desk to the room's arranger (`room/arrange.ts`;
 the place maths are `room/places.ts`):
 
-- **The camera** comes close to the desk until its top, and what stands on it, fills about four fifths of
-  the view, a little above the middle so the room's foot stays clear; never farther than the Shop tab's
-  own close view. The room's pan and zoom are off while arranging, so they never fight a drag, and the
-  room's reset button aims at the desk again. The owner's figure, and its name tag, are out of the view while arranging, since from behind the chair their head would hide the keyboard, and come back when it ends.
+- **The camera** turns to the front of the desk, its owner's side, whichever way the seat faces (a seat
+  on the far side of a desk included), and looks down at it from 52° above, the short way round. It comes
+  close until the desk top, and what stands on it, fills about four fifths of the view, a little above the
+  middle so the room's foot stays clear; never farther than the Shop tab's own close view.
+- **The desk alone.** While arranging, the rest of the room is left out: the floor, the walls and what
+  stands in the room, the other desks and people, and the user's own chair, figure and name tag. Only the
+  user's part of the desk is drawn, on legs of its own with the divider along its back edge, a soft shadow
+  and, in the evening, a warm light of its own, so the desk top is the only place a thing can go, and a
+  thing cannot leave it (below). The turn buttons in the room's corner turn the view around the desk, 45° a
+  press; the room's pan, zoom and right-drag turn are off while arranging, so they never fight a drag, and
+  the reset button brings the view back in front of the desk. When arranging ends, the room comes back,
+  turned as it was before.
 - **What moves** is every thing on the user's desk top, bought or plain: the monitor, keyboard and mouse,
   the mouse pad, the lamp, books or plant, the mug (shown while arranging even when its owner holds it)
   and whatever else was bought.

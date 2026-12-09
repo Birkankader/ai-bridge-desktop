@@ -14,8 +14,10 @@ Last updated 2026-12-09.
 - Click **Office** in the session rail, under New chat.
 - Or press the command palette's key and choose **Open the office**.
 
-The page needs no project. Drag to move around the room and scroll to zoom; the button in the room's lower
-corner puts the view back. Hover a name tag to see since when that person has been working, around or
+The page needs no project. Drag to move around the room, drag with the right mouse button to turn it, and
+scroll to zoom. The two arrows in the room's lower corner turn the room a step at a time, and the button
+beside them puts the view back as it was at first. However you turn it, the walls on your side are left out,
+so you always see inside. Hover a name tag to see since when that person has been working, around or
 asleep. Your own chair has a yellow ring and your name tag is yellow.
 
 | In the room | Means |
@@ -70,8 +72,10 @@ office server.
 ## Arrange your desk
 
 Everything on your desk starts in its usual place. To put things where you like them, press **Arrange my
-desk** in the **Shop** tab. The camera comes close to your desk, and every thing on it can be moved: what
-you bought and what every desk starts with, such as the plain monitor, keyboard, mouse and mug.
+desk** in the **Shop** tab. The camera turns to the front of your desk, wherever your seat faces, and
+shows your desk alone: the rest of the room steps away until you are done, so things can go only on your
+desk top. Every thing on it can be moved: what you bought and what every desk starts with, such as the
+plain monitor, keyboard, mouse and mug.
 
 - **Drag** a thing along the desk with the mouse. It stays on your part of the desk.
 - **Turn** it with the mouse wheel while the pointer is over it, with **Q** and **E**, or with **Turn
@@ -84,7 +88,8 @@ you bought and what every desk starts with, such as the plain monitor, keyboard,
 Press **Save** and everyone in the office sees your desk as you arranged it. **Cancel** (or **Esc**), or
 leaving the Shop tab, puts everything back as it was; **Reset to the standard places** puts every thing
 back in its usual place, which you can then save. While you arrange, the room does not pan or zoom: the
-mouse is for your things. Arranging needs an office server that keeps arrangements; an older one shows no
+mouse is for your things. The arrows in the room's lower corner turn the view around your desk, and the
+button beside them brings you back in front of it. When you are done, the room comes back as you left it. Arranging needs an office server that keeps arrangements; an older one shows no
 **Arrange my desk**.
 
 ## Your figure

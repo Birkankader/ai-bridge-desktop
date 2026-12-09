@@ -140,7 +140,7 @@ const TURN_RATE = 9;
 const STRIDE_RATE = 8;
 /** The longest step of the clock a walker takes, so a hidden page does not jump. */
 const MAX_DT = 0.25;
-/** Facing roughly toward the viewer (the camera looks from +x, +z, OfficeScene's VIEW). */
+/** Facing roughly toward the viewer (the camera first looks from +x, +z: `VIEW` in view.ts). */
 const TOWARD_VIEWER = Math.atan2(1, 1.25);
 
 // --- the floor ----------------------------------------------------------------------------------

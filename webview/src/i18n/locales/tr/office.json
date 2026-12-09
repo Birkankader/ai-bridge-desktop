@@ -25,8 +25,10 @@
   },
   "room": {
     "label": "Ofis odası",
-    "hint": "Gezinmek için sürükleyin, yakınlaşmak için kaydırın.",
+    "hint": "Sürükleyerek gezinin, sağ tuşla döndürün, tekerlekle yakınlaşın.",
     "reset": "Görünümü sıfırla",
+    "turnLeft": "Sola döndür",
+    "turnRight": "Sağa döndür",
     "noWebgl": "Bu bilgisayar odayı çizemedi. Herkes yandaki listede.",
     "alone": "Ofis sunucusu yanıt verene kadar burada yalnızca siz varsınız."
   },

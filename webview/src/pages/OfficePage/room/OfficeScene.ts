@@ -21,11 +21,13 @@ import {
   buildPoster,
   buildRug,
   buildScreens,
+  buildSeatStand,
   buildWindow,
   DESK_HEIGHT,
   type Clock,
   type Screens,
 } from './props';
+import { nearestAngle, VIEW_AZIMUTH, VIEW_ELEVATION, viewBasis, viewDirection, wallFacesViewer } from './view';
 import { createWalker, floorPlan, homeOf, placeFigure, settleWalker, stepWalker, walkerRandom, type FloorPlan, type Home, type Walker } from './wander';
 
 /**
@@ -72,8 +74,10 @@ const MARGIN_BACK = 1.7;
 const MARGIN_FRONT = 1.1;
 const FLOOR_THICKNESS = 0.32;
 const FRAME_MS = 1000 / 30;
-/** Where the camera looks from: right, above and in front of the room. */
-const VIEW = new THREE.Vector3(1, 1.15, 1.25).normalize();
+/** One press of a turn button turns the view this far around the room. */
+const TURN_STEP = Math.PI / 4;
+/** While arranging, the desk is seen from its owner's side, from this high above it. */
+const ARRANGE_ELEVATION = THREE.MathUtils.degToRad(52);
 const CAMERA_DISTANCE = 60;
 /** How close the camera comes to a desk it is asked to look at. */
 const FOCUS_ZOOM = 2.6;
@@ -121,8 +125,17 @@ export class OfficeScene {
   private onScreen = true;
   private dirty = true;
   private fitted = false;
-  /** The middle of the view in camera space, which `fit` keeps off the axis. */
-  private viewMiddle = new THREE.Vector2();
+  /** Where the camera looks from now: the angle about the vertical and the one above the floor. */
+  private azimuth = VIEW_AZIMUTH;
+  private elevation = VIEW_ELEVATION;
+  /** Where those angles are going while a turn glides. */
+  private turnGoal: { azimuth: number; elevation: number } | null = null;
+  /** True while the user's own drag, wheel or pinch moves the camera. */
+  private handling = false;
+  /** The room's walls, each with the way it faces out: a wall between the camera and the room is left out. */
+  private walls: { group: THREE.Group; out: THREE.Vector3 }[] = [];
+  /** What the desk being arranged stands on while the rest of the room is left out: legs, a soft shadow, a light. */
+  private stage: { group: THREE.Group; shadow: THREE.Mesh } | null = null;
   /** The seat the camera is asked to look at, and where it is going. */
   private focusId: string | null = null;
   private focusGoal: { target: THREE.Vector3; zoom: number } | null = null;
@@ -133,6 +146,8 @@ export class OfficeScene {
     desk: Desk;
     arranger: DeskArranger;
     listener: ArrangeListener;
+    /** The angle the room was seen from before, to turn back to. */
+    azimuth: number;
   } | null = null;
   private disposed = false;
   private readonly resizeObserver: ResizeObserver;
@@ -163,15 +178,31 @@ export class OfficeScene {
     container.appendChild(this.labels.domElement);
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableRotate = false;
+    // Turning goes only around the vertical: `placeCamera` holds the height of the view.
+    this.controls.enableRotate = true;
+    this.controls.rotateSpeed = 0.6;
     this.controls.enableDamping = false;
     this.controls.screenSpacePanning = true;
     this.controls.minZoom = 0.6;
     this.controls.maxZoom = MAX_ZOOM;
     this.controls.zoomSpeed = 0.8;
-    this.controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    this.controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
     this.controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
-    this.controls.addEventListener('change', () => this.schedule(true));
+    this.controls.addEventListener('start', () => {
+      this.handling = true;
+      // The user's own turn takes over from a glide.
+      this.turnGoal = null;
+    });
+    this.controls.addEventListener('end', () => {
+      this.handling = false;
+    });
+    this.controls.addEventListener('change', () => {
+      if (this.handling) {
+        this.azimuth = this.controls.getAzimuthalAngle();
+        this.updateWalls();
+      }
+      this.schedule(true);
+    });
 
     this.scene.add(this.lights);
     this.scene.add(this.room);
@@ -239,19 +270,41 @@ export class OfficeScene {
     this.schedule();
   }
 
-  /** Put the camera back where it starts. */
+  /** Put the camera back where it starts, turned as at first; while arranging, back in front of the desk. */
   resetView(): void {
     const arranging = this.arranging && this.seated.get(this.arranging.id);
     if (arranging) {
+      this.turnTo(this.frontOf(arranging), ARRANGE_ELEVATION, !this.still);
       this.aimArranging(arranging, !this.still);
       return;
     }
     this.focusId = null;
-    this.focusGoal = null;
-    this.fitted = false;
-    this.controls.maxZoom = MAX_ZOOM;
-    this.fit();
-    this.schedule(true);
+    this.showRoom(VIEW_AZIMUTH);
+  }
+
+  /**
+   * Turn the view a step around the room, or around the desk being arranged: -1 to the left, 1 to
+   * the right (the room's near side moves that way).
+   */
+  turn(direction: -1 | 1): void {
+    if (this.disposed) return;
+    const from = this.turnGoal ?? { azimuth: this.azimuth, elevation: this.elevation };
+    const azimuth = from.azimuth - direction * TURN_STEP;
+    const glide = !this.still;
+    this.turnTo(azimuth, from.elevation, glide);
+    const arranging = this.arranging && this.seated.get(this.arranging.id);
+    if (arranging) {
+      this.aimArranging(arranging, glide);
+    } else if (this.focusId === null) {
+      // The whole room in view, framed again for where it is turned: a long room turned across fits.
+      const room = this.roomFrame(azimuth, from.elevation);
+      const zoom = Math.min(
+        (this.camera.right - this.camera.left) / room.width,
+        (this.camera.top - this.camera.bottom) / room.height,
+      );
+      this.focusGoal = { target: room.target, zoom: THREE.MathUtils.clamp(zoom, this.controls.minZoom, MAX_ZOOM) };
+      if (!glide) this.stepFocus(1);
+    }
   }
 
   /** Bring the camera close to one person's desk, or back to the whole room with null. */
@@ -259,10 +312,24 @@ export class OfficeScene {
     if (this.disposed || id === this.focusId) return;
     this.focusId = id;
     if (id === null) {
-      this.resetView();
+      if (this.arranging) this.resetView();
+      else this.showRoom();
       return;
     }
     this.aimAt(id, !this.still);
+  }
+
+  /** The whole room in view again: from `azimuth`, or from the angle it is turned (or turning) to. */
+  private showRoom(azimuth = this.turnGoal?.azimuth ?? this.azimuth): void {
+    this.focusGoal = null;
+    this.turnGoal = null;
+    this.azimuth = azimuth;
+    this.elevation = VIEW_ELEVATION;
+    this.fitted = false;
+    this.controls.maxZoom = MAX_ZOOM;
+    this.fit();
+    this.updateWalls();
+    this.schedule(true);
   }
 
   /**
@@ -289,11 +356,12 @@ export class OfficeScene {
       listener,
       redraw: () => this.schedule(true),
     });
-    this.arranging = { id, frame: seat.group, desk: seat.desk, arranger, listener };
-    // Seen from behind the chair, the owner's own head would hide the keyboard: the figure (and its
-    // name tag) step out of the view until arranging ends.
-    seat.character.root.visible = false;
+    const before = this.turnGoal?.azimuth ?? this.azimuth;
+    this.arranging = { id, frame: seat.group, desk: seat.desk, arranger, listener, azimuth: before };
+    // The desk alone, seen from the front: its owner's side, from above, wherever the seat faces.
+    this.isolate(seat);
     this.controls.enabled = false;
+    this.turnTo(this.frontOf(seat), ARRANGE_ELEVATION, !this.still);
     this.aimArranging(seat, !this.still);
     return arranger;
   }
@@ -304,9 +372,9 @@ export class OfficeScene {
     if (!arranging) return;
     this.arranging = null;
     arranging.arranger.dispose();
-    const owner = this.seated.get(arranging.id);
-    if (owner) owner.character.root.visible = true;
+    this.isolate(null);
     this.controls.enabled = true;
+    if (!this.disposed) this.turnTo(arranging.azimuth, VIEW_ELEVATION, !this.still);
     // The closer zoom stays allowed while the camera glides back (`stepFocus` lowers it as it goes),
     // so the controls do not snap it.
     if (!this.disposed && this.focusId) this.aimAt(this.focusId, !this.still);
@@ -323,21 +391,26 @@ export class OfficeScene {
       arranging.listener.end?.();
       return;
     }
-    // A figure drawn again (the room laid out anew, a new look) is drawn visible.
-    seat.character.root.visible = false;
+    // Seats and figures drawn again (the room laid out anew, a new look) are drawn visible.
+    this.isolate(seat);
     if (seat.desk !== arranging.desk || seat.group !== arranging.frame) {
       arranging.arranger.attach(seat.group, seat.desk);
       arranging.frame = seat.group;
       arranging.desk = seat.desk;
-      // A new layout of the room put the camera back on a whole seat.
+      // A new layout of the room put the camera back on a whole seat, in front of it.
+      this.turnTo(this.frontOf(seat), ARRANGE_ELEVATION, false);
       this.aimArranging(seat, false);
     }
   }
 
-  /** Brings the desk top of a seat, and what stands on it, to fill {@link ARRANGE_FILL} of the view. */
+  /**
+   * Brings the desk top of a seat, and what stands on it, to fill {@link ARRANGE_FILL} of the view as
+   * the camera will look at it once a turn under way ends.
+   */
   private aimArranging(seat: Seated, glide: boolean): void {
-    this.camera.updateMatrixWorld();
-    const inverse = this.camera.matrixWorldInverse;
+    const angles = this.turnGoal ?? { azimuth: this.azimuth, elevation: this.elevation };
+    const { right, up } = viewBasis(this.viewDir(angles.azimuth, angles.elevation));
+    const middle = seat.group.localToWorld(new THREE.Vector3(0, DESK_HEIGHT + ARRANGE_HEIGHT / 2, 0));
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;
@@ -346,11 +419,11 @@ export class OfficeScene {
     for (const x of [-SEAT_WIDTH / 2, SEAT_WIDTH / 2]) {
       for (const y of [DESK_HEIGHT, DESK_HEIGHT + ARRANGE_HEIGHT]) {
         for (const z of [-SIDE_DEPTH / 2, SIDE_DEPTH / 2]) {
-          seat.group.localToWorld(corner.set(x, y, z)).applyMatrix4(inverse);
-          minX = Math.min(minX, corner.x);
-          maxX = Math.max(maxX, corner.x);
-          minY = Math.min(minY, corner.y);
-          maxY = Math.max(maxY, corner.y);
+          seat.group.localToWorld(corner.set(x, y, z)).sub(middle);
+          minX = Math.min(minX, corner.dot(right));
+          maxX = Math.max(maxX, corner.dot(right));
+          minY = Math.min(minY, corner.dot(up));
+          maxY = Math.max(maxY, corner.dot(up));
         }
       }
     }
@@ -359,14 +432,10 @@ export class OfficeScene {
       (this.camera.top - this.camera.bottom) / Math.max(0.01, maxY - minY),
     );
     const zoom = Math.max(FOCUS_ZOOM, share * ARRANGE_FILL);
-    const middle = new THREE.Vector3(0, DESK_HEIGHT + ARRANGE_HEIGHT / 2, 0);
-    seat.group.localToWorld(middle);
-    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
-    const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
     const raise = ((this.camera.top - this.camera.bottom) / zoom) * ARRANGE_RAISE;
     const target = middle
-      .addScaledVector(right, -this.viewMiddle.x)
-      .addScaledVector(up, -this.viewMiddle.y - raise);
+      .addScaledVector(right, (minX + maxX) / 2)
+      .addScaledVector(up, (minY + maxY) / 2 - raise);
     this.controls.maxZoom = Math.max(MAX_ZOOM, zoom);
     this.focusGoal = { target, zoom };
     if (!glide) this.stepFocus(1);
@@ -376,14 +445,8 @@ export class OfficeScene {
   private aimAt(id: string, glide: boolean): void {
     const seat = this.seated.get(id);
     if (!seat) return;
-    const desk = new THREE.Vector3(0, DESK_HEIGHT, 0.1);
-    seat.group.localToWorld(desk);
-    // The view's middle is off the camera's axis, so the target moves by that much the other way.
-    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
-    const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
-    const target = desk
-      .addScaledVector(right, -this.viewMiddle.x)
-      .addScaledVector(up, -this.viewMiddle.y);
+    const target = new THREE.Vector3(0, DESK_HEIGHT, 0.1);
+    seat.group.localToWorld(target);
     this.focusGoal = { target, zoom: FOCUS_ZOOM };
     if (!glide) this.stepFocus(1);
     this.schedule(true);
@@ -393,20 +456,97 @@ export class OfficeScene {
   private stepFocus(share: number): void {
     const goal = this.focusGoal;
     if (!goal) return;
-    const target = this.controls.target.clone().lerp(goal.target, share);
-    this.controls.target.copy(target);
-    this.camera.position.copy(target).addScaledVector(VIEW, CAMERA_DISTANCE);
+    this.controls.target.lerp(goal.target, share);
     this.camera.zoom += (goal.zoom - this.camera.zoom) * share;
-    if (share >= 1 || (target.distanceTo(goal.target) < 0.005 && Math.abs(goal.zoom - this.camera.zoom) < 0.005)) {
+    if (share >= 1 || (this.controls.target.distanceTo(goal.target) < 0.005 && Math.abs(goal.zoom - this.camera.zoom) < 0.005)) {
       this.controls.target.copy(goal.target);
-      this.camera.position.copy(goal.target).addScaledVector(VIEW, CAMERA_DISTANCE);
       this.camera.zoom = goal.zoom;
       this.focusGoal = null;
     }
-    this.camera.updateProjectionMatrix();
-    this.controls.update();
+    this.placeCamera();
     // Back from arranging, the zoom the user may reach comes down with the camera.
     if (!this.arranging) this.controls.maxZoom = Math.max(MAX_ZOOM, Math.min(this.controls.maxZoom, this.camera.zoom));
+  }
+
+  /** Turn the view to these angles: at once, or gliding over the next frames. */
+  private turnTo(azimuth: number, elevation: number, glide: boolean): void {
+    this.turnGoal = { azimuth, elevation };
+    if (!glide) this.stepTurn(1);
+    this.schedule(true);
+  }
+
+  /** Moves the view's angles `share` of the way to the turn goal. */
+  private stepTurn(share: number): void {
+    const goal = this.turnGoal;
+    if (!goal) return;
+    this.azimuth += (goal.azimuth - this.azimuth) * share;
+    this.elevation += (goal.elevation - this.elevation) * share;
+    if (share >= 1 || (Math.abs(goal.azimuth - this.azimuth) < 0.002 && Math.abs(goal.elevation - this.elevation) < 0.002)) {
+      this.azimuth = goal.azimuth;
+      this.elevation = goal.elevation;
+      this.turnGoal = null;
+    }
+    this.placeCamera();
+    this.updateWalls();
+  }
+
+  /** Puts the camera on the view's line through what it looks at, the height of the view held. */
+  private placeCamera(): void {
+    const polar = Math.PI / 2 - this.elevation;
+    this.controls.minPolarAngle = polar;
+    this.controls.maxPolarAngle = polar;
+    this.camera.position.copy(this.controls.target).addScaledVector(this.viewDir(), CAMERA_DISTANCE);
+    this.camera.up.set(0, 1, 0);
+    this.camera.lookAt(this.controls.target);
+    this.camera.updateProjectionMatrix();
+    this.controls.update();
+  }
+
+  /** The way from what the camera looks at to the camera, for these angles. */
+  private viewDir(azimuth = this.azimuth, elevation = this.elevation): THREE.Vector3 {
+    return viewDirection(azimuth, elevation);
+  }
+
+  /** The angle about the vertical that looks at a seat's desk from its owner's side, the nearest to now. */
+  private frontOf(seat: Seated): number {
+    return nearestAngle(this.turnGoal?.azimuth ?? this.azimuth, seat.group.rotation.y);
+  }
+
+  /** Leaves out every wall that stands between the camera and the room. */
+  private updateWalls(): void {
+    const view = this.viewDir();
+    for (const wall of this.walls) wall.group.visible = !wallFacesViewer(wall.out, view);
+  }
+
+  /**
+   * While a desk is arranged only it is drawn: no room, no other seat, no chair or figure, and a soft
+   * shadow under it. Null draws everything again.
+   */
+  private isolate(seat: Seated | null): void {
+    this.room.visible = !seat;
+    for (const child of this.people.children) child.visible = !seat || child === seat.group;
+    for (const other of this.seated.values()) {
+      const sitter = other.character.root.parent;
+      if (sitter) sitter.visible = other !== seat;
+    }
+    this.stage?.group.removeFromParent();
+    if (seat) {
+      if (!this.stage) {
+        const group = buildSeatStand(this.palette, this.materials, this.geometries);
+        const shadow = buildBlob(this.blob, 1, 0.32, this.materials);
+        shadow.scale.set(SEAT_WIDTH + 0.7, SIDE_DEPTH + 0.8, 1);
+        group.add(shadow);
+        // The room's lamps are left out with it; in the evening the desk keeps its own.
+        if (this.palette.night) {
+          const glow = new THREE.PointLight('#ffc98a', 9, 7, 1.6);
+          glow.position.set(0, 2.3, 0.2);
+          group.add(glow);
+        }
+        this.stage = { group, shadow };
+      }
+      seat.group.add(this.stage.group);
+    }
+    this.schedule(true);
   }
 
   /** Show what `personId` said as a bubble over their figure; false when they are not in the room. */
@@ -461,6 +601,10 @@ export class OfficeScene {
     this.sun = null;
     this.clock = null;
     this.marker = null;
+    this.walls = [];
+    this.stage?.group.removeFromParent();
+    this.stage?.shadow.geometry.dispose();
+    this.stage = null;
     this.materials.dispose();
     this.screens.dispose();
     this.screens = buildScreens();
@@ -508,8 +652,8 @@ export class OfficeScene {
     const cz = (b.minZ + b.maxZ) / 2;
 
     // The floor is a thick slab with soft edges, so the room reads as a small model on a table.
-    const slab = new THREE.Mesh(g.roundBox(width + WALL_THICKNESS, FLOOR_THICKNESS, depth + WALL_THICKNESS, 0.12), m.matte(p.wallTrim));
-    slab.position.set(cx - WALL_THICKNESS / 2, -FLOOR_THICKNESS / 2 - 0.001, cz - WALL_THICKNESS / 2);
+    const slab = new THREE.Mesh(g.roundBox(width + WALL_THICKNESS * 2, FLOOR_THICKNESS, depth + WALL_THICKNESS * 2, 0.12), m.matte(p.wallTrim));
+    slab.position.set(cx, -FLOOR_THICKNESS / 2 - 0.001, cz);
     slab.receiveShadow = true;
     room.add(slab);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), m.matte(p.floor));
@@ -519,25 +663,35 @@ export class OfficeScene {
     room.add(floor);
     this.addPlanks(b);
 
-    // Two walls at the back and on the left, as in a room cut open toward the viewer.
+    // Four walls; the ones between the camera and the room are left out (`updateWalls`), so the room
+    // is always seen cut open toward the viewer, whichever way it is turned. What hangs on a wall
+    // goes with it.
     const wall = m.matte(p.wall);
-    const back = new THREE.Mesh(g.box(width + WALL_THICKNESS, WALL_HEIGHT, WALL_THICKNESS), wall);
-    back.position.set(cx - WALL_THICKNESS / 2, WALL_HEIGHT / 2, b.minZ - WALL_THICKNESS / 2);
-    back.receiveShadow = true;
-    back.castShadow = true;
-    room.add(back);
-    const left = new THREE.Mesh(g.box(WALL_THICKNESS, WALL_HEIGHT, depth), wall);
-    left.position.set(b.minX - WALL_THICKNESS / 2, WALL_HEIGHT / 2, cz);
-    left.receiveShadow = true;
-    left.castShadow = true;
-    room.add(left);
     const trim = m.matte(p.wallTrim);
-    const backTrim = new THREE.Mesh(g.box(width, 0.14, 0.05), trim);
-    backTrim.position.set(cx, 0.07, b.minZ + 0.025);
-    room.add(backTrim);
-    const leftTrim = new THREE.Mesh(g.box(0.05, 0.14, depth), trim);
-    leftTrim.position.set(b.minX + 0.025, 0.07, cz);
-    room.add(leftTrim);
+    this.walls = [];
+    const addWall = (out: THREE.Vector3, along: number, x: number, z: number): THREE.Group => {
+      const group = new THREE.Group();
+      const alongX = out.z !== 0;
+      const body = new THREE.Mesh(
+        alongX ? g.box(along, WALL_HEIGHT, WALL_THICKNESS) : g.box(WALL_THICKNESS, WALL_HEIGHT, along),
+        wall,
+      );
+      body.position.set(x + out.x * WALL_THICKNESS / 2, WALL_HEIGHT / 2, z + out.z * WALL_THICKNESS / 2);
+      body.receiveShadow = true;
+      body.castShadow = true;
+      group.add(body);
+      const inner = alongX ? width : depth;
+      const skirting = new THREE.Mesh(alongX ? g.box(inner, 0.14, 0.05) : g.box(0.05, 0.14, inner), trim);
+      skirting.position.set(x - out.x * 0.025, 0.07, z - out.z * 0.025);
+      group.add(skirting);
+      room.add(group);
+      this.walls.push({ group, out });
+      return group;
+    };
+    const backWall = addWall(new THREE.Vector3(0, 0, -1), width + WALL_THICKNESS * 2, cx, b.minZ);
+    const leftWall = addWall(new THREE.Vector3(-1, 0, 0), depth, b.minX, cz);
+    addWall(new THREE.Vector3(1, 0, 0), depth, b.maxX, cz);
+    addWall(new THREE.Vector3(0, 0, 1), width + WALL_THICKNESS * 2, cx, b.maxZ);
 
     // Windows along the back wall, a clock between two of them.
     const windowCount = Math.max(1, Math.floor((width - 3) / 3.4));
@@ -545,14 +699,14 @@ export class OfficeScene {
     for (let i = 0; i < windowCount; i += 1) {
       const win = buildWindow(1.4, 1.1, p, m, g);
       win.position.set(b.minX + 1.9 + spacing * (i + 0.5), 1.45, b.minZ);
-      room.add(win);
+      backWall.add(win);
     }
     const clock = buildClock(p, m, g);
     // Between the first two windows, or before the only one.
     const clockX = windowCount > 1 ? b.minX + 1.9 + spacing : b.minX + 1.0;
     clock.group.position.set(clockX, 2.05, b.minZ + 0.03);
     clock.update();
-    room.add(clock.group);
+    backWall.add(clock.group);
     this.clock = clock;
 
     // On the left wall: a tall bookshelf, a picture and a cooler.
@@ -564,7 +718,7 @@ export class OfficeScene {
     const poster = buildPoster(3, m, g);
     poster.rotation.y = Math.PI / 2;
     poster.position.set(b.minX + 0.03, 1.65, b.minZ + 0.35 + shelfWidth + 1.0);
-    if (poster.position.z < b.maxZ - 0.8) room.add(poster);
+    if (poster.position.z < b.maxZ - 0.8) leftWall.add(poster);
     const cooler = buildCooler(m, g);
     cooler.position.set(b.minX + 0.4, 0, Math.min(b.maxZ - 0.6, b.minZ + 0.35 + shelfWidth + 2.1));
     if (cooler.position.z > b.minZ + shelfWidth + 1) room.add(cooler);
@@ -604,6 +758,8 @@ export class OfficeScene {
         room.add(glow);
       }
     }
+
+    this.updateWalls();
 
     // The sun's shadow box covers the floor.
     if (this.sun) {
@@ -801,60 +957,65 @@ export class OfficeScene {
     this.schedule(true);
   }
 
-  /** Frame the whole room: its floor and walls fill the view with a little air around them. */
+  /**
+   * Frame the whole room as it is turned now: its floor and walls fill the view with a little air
+   * around them. The view is centred on the camera's axis, so a turn goes around the view's middle.
+   */
   private fit(): void {
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
+    const room = this.roomFrame(this.azimuth, this.elevation);
+    const aspect = width / height;
+    let viewWidth = room.width;
+    let viewHeight = room.width / aspect;
+    if (viewHeight < room.height) {
+      viewHeight = room.height;
+      viewWidth = room.height * aspect;
+    }
+    this.camera.left = -viewWidth / 2;
+    this.camera.right = viewWidth / 2;
+    this.camera.top = viewHeight / 2;
+    this.camera.bottom = -viewHeight / 2;
+    this.camera.near = 1;
+    this.camera.far = CAMERA_DISTANCE * 2;
+    if (!this.fitted) {
+      this.camera.zoom = 1;
+      this.controls.target.copy(room.target);
+      this.fitted = true;
+    }
+    this.placeCamera();
+  }
+
+  /**
+   * Where the camera looks, and how wide and high the view must be at least, to show the whole room,
+   * floor and walls, with a little air around it, seen from these angles.
+   */
+  private roomFrame(azimuth: number, elevation: number): { target: THREE.Vector3; width: number; height: number } {
     const b = this.floorBounds(this.layout);
     const center = new THREE.Vector3((b.minX + b.maxX) / 2, 0.6, (b.minZ + b.maxZ) / 2);
-    const distance = CAMERA_DISTANCE;
-    this.camera.position.copy(center).addScaledVector(VIEW, distance);
-    this.camera.up.set(0, 1, 0);
-    this.camera.lookAt(center);
-    this.camera.updateMatrixWorld();
-    const inverse = this.camera.matrixWorldInverse;
+    const { right, up } = viewBasis(viewDirection(azimuth, elevation));
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;
     let maxY = -Infinity;
     const corner = new THREE.Vector3();
-    for (const x of [b.minX - WALL_THICKNESS, b.maxX]) {
+    for (const x of [b.minX - WALL_THICKNESS, b.maxX + WALL_THICKNESS]) {
       for (const y of [-FLOOR_THICKNESS, WALL_HEIGHT]) {
-        for (const z of [b.minZ - WALL_THICKNESS, b.maxZ]) {
-          corner.set(x, y, z).applyMatrix4(inverse);
-          minX = Math.min(minX, corner.x);
-          maxX = Math.max(maxX, corner.x);
-          minY = Math.min(minY, corner.y);
-          maxY = Math.max(maxY, corner.y);
+        for (const z of [b.minZ - WALL_THICKNESS, b.maxZ + WALL_THICKNESS]) {
+          corner.set(x, y, z).sub(center);
+          minX = Math.min(minX, corner.dot(right));
+          maxX = Math.max(maxX, corner.dot(right));
+          minY = Math.min(minY, corner.dot(up));
+          maxY = Math.max(maxY, corner.dot(up));
         }
       }
     }
     const pad = 1.08;
-    const roomWidth = (maxX - minX) * pad;
-    const roomHeight = (maxY - minY) * pad;
-    const aspect = width / height;
-    let viewWidth = roomWidth;
-    let viewHeight = roomWidth / aspect;
-    if (viewHeight < roomHeight) {
-      viewHeight = roomHeight;
-      viewWidth = roomHeight * aspect;
-    }
-    const midX = (minX + maxX) / 2;
-    const midY = (minY + maxY) / 2;
-    this.viewMiddle.set(midX, midY);
-    this.camera.left = midX - viewWidth / 2;
-    this.camera.right = midX + viewWidth / 2;
-    this.camera.top = midY + viewHeight / 2;
-    this.camera.bottom = midY - viewHeight / 2;
-    this.camera.near = 1;
-    this.camera.far = distance * 2;
-    if (!this.fitted) {
-      this.camera.zoom = 1;
-      this.controls.target.copy(center);
-      this.fitted = true;
-    }
-    this.camera.updateProjectionMatrix();
-    this.controls.update();
+    return {
+      target: center.addScaledVector(right, (minX + maxX) / 2).addScaledVector(up, (minY + maxY) / 2),
+      width: (maxX - minX) * pad,
+      height: (maxY - minY) * pad,
+    };
   }
 
   /** Ask for a frame; `now` draws one even in still mode (the camera moved). */
@@ -878,6 +1039,7 @@ export class OfficeScene {
     // The first frame's time can come from before the timer started: never a step back.
     const delta = animate ? Math.max(0, Math.min(this.timer.getDelta(), 0.1)) : 10;
     const elapsed = animate ? this.timer.getElapsed() : 0;
+    if (this.turnGoal) this.stepTurn(animate ? 1 - Math.exp(-delta * 5) : 1);
     if (this.focusGoal) this.stepFocus(animate ? 1 - Math.exp(-delta * 5) : 1);
     if (animate || this.dirty) {
       for (const seat of this.seated.values()) {

@@ -32,6 +32,30 @@ export function buildDeskTop(color: string, materials: Materials, geometries: Ge
   return top;
 }
 
+/**
+ * What holds up one seat's part of a desk when it is shown on its own (while it is arranged): a leg
+ * at each corner and the divider along its back edge, in the seat's own frame (as {@link buildDeskTop}).
+ */
+export function buildSeatStand(palette: RoomPalette, materials: Materials, geometries: Geometries): THREE.Group {
+  const group = new THREE.Group();
+  const metal = materials.matte(palette.deskLeg);
+  const legHeight = DESK_HEIGHT - TOP;
+  for (const x of [-SEAT_WIDTH / 2 + 0.1, SEAT_WIDTH / 2 - 0.1]) {
+    for (const z of [-SIDE_DEPTH / 2 + 0.08, SIDE_DEPTH / 2 - 0.1]) {
+      const leg = mesh(geometries.roundBox(0.06, legHeight, 0.06, 0.015), metal);
+      leg.position.set(x, legHeight / 2, z);
+      group.add(leg);
+    }
+    const foot = mesh(geometries.roundBox(0.07, 0.04, SIDE_DEPTH - 0.06, 0.015), metal);
+    foot.position.set(x, 0.02, -0.01);
+    group.add(foot);
+  }
+  const divider = mesh(geometries.roundBox(SEAT_WIDTH - 0.04, 0.16, 0.04, 0.015), materials.matte(palette.night ? '#3b4252' : '#d9d2c5'));
+  divider.position.set(0, DESK_HEIGHT + 0.08, -SIDE_DEPTH / 2);
+  group.add(divider);
+  return group;
+}
+
 /** The desk's frame: a pair of legs with a foot bar at its ends and under every second seam, and a low divider down the middle. */
 export function buildDeskFrame(pairs: number, palette: RoomPalette, materials: Materials, geometries: Geometries): THREE.Group {
   const group = new THREE.Group();

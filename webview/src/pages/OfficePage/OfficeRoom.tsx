@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowsPointingInIcon } from '@heroicons/react/24/outline';
+import { ArrowsPointingInIcon, ArrowUturnLeftIcon, ArrowUturnRightIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import { ICON_BUTTON_CLASS } from '@/components/Button';
 import type { OfficePerson } from './officeTypes';
@@ -101,15 +101,35 @@ export function OfficeRoom({ people, night, still, label, focus = null, onScene,
           <span className="rounded-full bg-surface-overlay/80 px-2.5 py-1 text-xs text-text-tertiary shadow-token-sm backdrop-blur-sm">
             {arrange ? t('arrange.roomHint') : t('room.hint')}
           </span>
-          <button
-            type="button"
-            className={`${ICON_BUTTON_CLASS} pointer-events-auto bg-surface-overlay/80 shadow-token-sm backdrop-blur-sm`}
-            onClick={() => scene.current?.resetView()}
-            title={t('room.reset')}
-            aria-label={t('room.reset')}
-          >
-            <ArrowsPointingInIcon className="h-4 w-4" aria-hidden="true" />
-          </button>
+          <div className="pointer-events-auto flex items-center gap-1">
+            <button
+              type="button"
+              className={`${ICON_BUTTON_CLASS} bg-surface-overlay/80 shadow-token-sm backdrop-blur-sm`}
+              onClick={() => scene.current?.turn(-1)}
+              title={t('room.turnLeft')}
+              aria-label={t('room.turnLeft')}
+            >
+              <ArrowUturnLeftIcon className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className={`${ICON_BUTTON_CLASS} bg-surface-overlay/80 shadow-token-sm backdrop-blur-sm`}
+              onClick={() => scene.current?.turn(1)}
+              title={t('room.turnRight')}
+              aria-label={t('room.turnRight')}
+            >
+              <ArrowUturnRightIcon className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className={`${ICON_BUTTON_CLASS} bg-surface-overlay/80 shadow-token-sm backdrop-blur-sm`}
+              onClick={() => scene.current?.resetView()}
+              title={t('room.reset')}
+              aria-label={t('room.reset')}
+            >
+              <ArrowsPointingInIcon className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       )}
     </div>

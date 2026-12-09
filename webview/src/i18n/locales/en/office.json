@@ -25,8 +25,10 @@
   },
   "room": {
     "label": "The office room",
-    "hint": "Drag to move around, scroll to zoom.",
+    "hint": "Drag to move, right-drag to turn, scroll to zoom.",
     "reset": "Reset view",
+    "turnLeft": "Turn left",
+    "turnRight": "Turn right",
     "noWebgl": "This computer could not draw the room. Everyone is listed beside it.",
     "alone": "Only you are here until the office server answers."
   },
