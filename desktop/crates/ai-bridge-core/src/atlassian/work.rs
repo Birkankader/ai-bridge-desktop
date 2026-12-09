@@ -5,11 +5,16 @@
 //! ```json
 //! { "schemaVersion": 1,
 //!   "issues": { "PRJ-12": { "workingDir": "D:/code/app", "branch": "feature/PRJ-12-login",
+//!                            "workspace": "…", "folders": [ "D:/code/api" ],
 //!                            "startedAt": "2026-11-11T09:00:00Z",
 //!                            "pullRequest": { "projectKey": "PRJ", "slug": "app", "id": 7, "url": "…" } } },
 //!   "worklogs": [ { "id": "…", "key": "PRJ-12", "timeSpent": "2h", "date": "2026-11-10",
 //!                   "comment": "…", "sessionId": "…", "proposedAt": "…" } ] }
 //! ```
+//!
+//! `workspace` is the environment of several folders the work was started in (absent for a folder on
+//! its own; `workingDir` is then its main folder), and `folders` the other folders of it that were
+//! put on the branch too.
 //!
 //! A missing file means nothing was started and nothing waits. A file that cannot be read means
 //! the same with a notice, and it is never rewritten until something is saved, which first keeps
@@ -135,11 +140,30 @@ impl Work {
         branch: Option<&str>,
         now: &str,
     ) -> Result<Value, String> {
+        self.start_in(key, working_dir, branch, None, now)
+    }
+
+    /// [`Work::start`] in an environment of several folders: its id, and the other folders of it
+    /// that were put on the branch too.
+    pub fn start_in(
+        &self,
+        key: &str,
+        working_dir: &str,
+        branch: Option<&str>,
+        workspace: Option<(&str, &[String])>,
+        now: &str,
+    ) -> Result<Value, String> {
         let _gate = self.hold();
         let mut read = self.read();
         let mut entry = json!({"workingDir": working_dir, "startedAt": now});
         if let Some(branch) = branch {
             entry["branch"] = json!(branch);
+        }
+        if let Some((id, folders)) = workspace {
+            entry["workspace"] = json!(id);
+            if !folders.is_empty() {
+                entry["folders"] = json!(folders);
+            }
         }
         if let Some(old) = read.issues.get(key) {
             let same = old["workingDir"] == entry["workingDir"] && old["branch"] == entry["branch"];

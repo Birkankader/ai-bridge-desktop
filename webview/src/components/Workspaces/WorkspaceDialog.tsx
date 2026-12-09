@@ -9,7 +9,7 @@ import { useProjectsList } from '@/hooks/useProjectsList';
 import { useTranslation } from '@/i18n';
 import { MessageType, isSameWorkingDir, workingDirName } from '@/shared';
 import { buildProjects } from '@/workspaces/projectTags';
-import type { WorkspaceProject } from '@/workspaces/types';
+import type { Workspace, WorkspaceProject } from '@/workspaces/types';
 import { useGitStates } from '@/workspaces/useGitStates';
 import { ProjectTag } from './ProjectTag';
 import { WorkspaceGlyph } from './WorkspaceGlyph';
@@ -18,6 +18,8 @@ import { Button } from '@/components/Button';
 interface Props {
   request: WorkspaceDialogRequest;
   onClose: () => void;
+  /** A new workspace was made (not an edit): for an opener that goes on with it, such as the Board's start dialog. */
+  onCreated?: (workspace: Workspace) => void;
 }
 
 /** Which of the two project choosers is open: the one under the main project, or the one under the linked projects. */
@@ -34,7 +36,7 @@ type Chooser = 'main' | 'linked';
  * from, or with none, and cannot be created before a main project is chosen: a
  * guess would be wrong whenever the user is thinking of another project.
  */
-export function WorkspaceDialog({ request, onClose }: Props) {
+export function WorkspaceDialog({ request, onClose, onCreated }: Props) {
   const { t } = useTranslation('workspaces');
   const { send } = useBridgeContext();
   const workspaces = useWorkspaces();
@@ -139,6 +141,7 @@ export function WorkspaceDialog({ request, onClose }: Props) {
         });
     setBusy(false);
     if (result.ok) {
+      if (!existing) onCreated?.(result.workspace);
       onClose();
       return;
     }

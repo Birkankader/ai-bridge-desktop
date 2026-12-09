@@ -9,7 +9,11 @@ leaving the app.
 
 Open an issue on the board and click **Start a chat**.
 
-1. **Project folder**: one of your project folders. The folder the window is in is chosen first.
+1. **Project or environment**: one of your project folders, or an environment of several folders
+   you made in the session rail, listed as the rail lists them. The place the issue was started in
+   before is chosen first, else the one the window is in. **New environment with several folders**
+   opens the rail's New environment dialog with the chosen folder as its main one, and the
+   environment you make there is chosen.
 2. **Put the folder on this branch**: on by default, with the name `feature/KEY-123-short-summary`
    made from the issue's key and summary (Turkish and accented letters become plain ones). You can
    change the name or untick the box.
@@ -17,8 +21,13 @@ Open an issue on the board and click **Start a chat**.
    - When it exists the folder switches to it (`git switch`).
    - Changes you have not committed come along, as they do in a terminal. Nothing is discarded,
      and when git refuses a switch you read git's own words and the folder stays as it was.
+   - In an environment the box names its main folder, and **Also put these folders on the branch**
+     lists its other folders, each ticked, with the branch it is on now. Every ticked folder must be
+     a Git repository before any of them switches; when one refuses, its name comes with git's words
+     and the folders before it stay on the branch.
 3. **Start chat**: the folder goes onto the branch, then the model writes the task, and a new chat
-   opens in that folder and **starts at once** with it. This works with every agent, not only the
+   opens in that folder (in an environment, in the environment with all of its folders) and
+   **starts at once** with it. This works with every agent, not only the
    built-in one.
 
 The issue is read from Jira before the branch is touched, so a Jira that does not answer leaves
@@ -74,7 +83,7 @@ If the send is refused, the message and its attachments stay in the message box 
 ## What the board remembers
 
 The folder and the branch you started with are kept in `~/.ai-bridge/atlassian-work.json`, by
-issue key. On the board:
+issue key; in an environment also its id and the other folders put on the branch. On the board:
 
 - the card shows the branch, and once the branch has a pull request, its number and state
   (open, merged, declined);

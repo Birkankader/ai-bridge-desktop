@@ -196,8 +196,13 @@ export interface JiraWorkPullRequest {
 
 /** What the user started from an issue: the folder, the branch, and the pull request once opened. */
 export interface JiraWork {
+  /** The folder, or the main folder of the environment the work was started in. */
   workingDir: string;
   branch?: string;
+  /** The environment of several folders (a workspace's id) the work was started in. */
+  workspace?: string;
+  /** The other folders of that environment that were put on the branch too. */
+  folders?: string[];
   startedAt: string;
   pullRequest?: JiraWorkPullRequest;
 }
@@ -264,6 +269,8 @@ export interface JiraStartWorkAnswer {
   prompt: string;
   work: JiraWork;
   branch: 'created' | 'switched' | 'current' | null;
+  /** Started in an environment: what became of each other folder it put on the branch. */
+  folders?: Array<{ workingDir: string; branch: 'created' | 'switched' | 'current' }>;
 }
 
 /** One attachment of an issue a chat is started from, and what became of it (`WRITE_JIRA_ISSUE_PROMPT`). */

@@ -10,9 +10,28 @@ vi.mock('@/hooks/useProjectsList', () => ({
   useProjectsList: () => ({
     projects: [{ name: 'app', path: 'D:/code/app', sessionCount: 1, lastModified: '', createdAt: '' }],
     projectMeta: [],
+    favoritePaths: [],
     isLoading: false,
   }),
   displayNameOf: (project: { name: string }) => project.name,
+}));
+/** The environments of several folders the start dialog lists; none unless a test sets them. */
+const places = vi.hoisted(() => ({ ready: false, visible: [] as Array<Record<string, unknown>> }));
+vi.mock('@/contexts/WorkspacesContext', () => ({
+  useWorkspacesOrNull: () => (places.ready
+    ? { status: 'ready', visible: places.visible, windowWorkspace: null, getGitState: async () => ({ branch: 'main', changedFiles: 0 }) }
+    : null),
+}));
+// The workspace dialog's own form is tested with it; here it makes the environment it is asked for.
+vi.mock('@/components/Workspaces/WorkspaceDialog', () => ({
+  WorkspaceDialog: ({ request, onCreated, onClose }: { request: { mainProject: string | null }; onCreated: (workspace: Record<string, unknown>) => void; onClose: () => void }) => (
+    <button type="button" onClick={() => {
+      const made = { id: 'w2', name: 'Made here', mainProject: request.mainProject, linkedProjects: ['D:/code/web'], readLinkedClaudeMd: true, createdAt: '', hidden: false };
+      places.visible = [...places.visible, made];
+      onCreated(made);
+      onClose();
+    }}>Create the environment</button>
+  ),
 }));
 const toasts = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 vi.mock('react-hot-toast', () => ({ default: toasts }));
@@ -51,6 +70,8 @@ const diff: BitbucketDiff = { diffs: [{
 }] };
 
 beforeEach(() => {
+  places.ready = false;
+  places.visible = [];
   send.mockReset();
   pending.set.mockReset();
   toasts.error.mockReset();
@@ -143,6 +164,55 @@ describe('starting a chat from an issue', () => {
     expect(send).toHaveBeenCalledWith(MessageType.START_JIRA_ISSUE_WORK, { key: 'PRJ-1', workingDir: 'D:/code/app', branch: null }, expect.anything());
     expect(onClose).not.toHaveBeenCalled();
     expect(pending.set).not.toHaveBeenCalled();
+  });
+
+  const issueAnswers = (type: string) => {
+    if (type === MessageType.GET_JIRA_ISSUE) return { issue: { id: '1', key: 'PRJ-1', fields: {} }, branch: 'feature/PRJ-1', work: null };
+    if (type === MessageType.START_JIRA_ISSUE_WORK) return started;
+    if (type === MessageType.WRITE_JIRA_ISSUE_PROMPT) return written;
+    throw new Error(`unexpected ${type}`);
+  };
+
+  it('starts in an environment of several folders, puts the ticked ones on the branch and opens the chat in it', async () => {
+    places.ready = true;
+    places.visible = [{
+      id: 'w1', name: 'App and API', mainProject: 'D:/code/app', linkedProjects: ['D:/code/api', 'D:/code/docs'],
+      readLinkedClaudeMd: true, createdAt: '', hidden: false, includesProjectChats: true,
+    }];
+    send.mockImplementation(async (type: string) => issueAnswers(type));
+    const onClose = vi.fn();
+    renderWith(<StartWorkDialog issueKey="PRJ-1" onClose={onClose} />);
+    await waitFor(() => expect(screen.getByLabelText('Branch name')).toHaveValue('feature/PRJ-1'));
+    expect(screen.getByRole('combobox', { name: 'Project or environment' })).toHaveTextContent('App and API · 3 folders');
+    expect(screen.getByLabelText('Put app on this branch')).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /api/ })).toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: /docs/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start chat' }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(
+      MessageType.START_JIRA_ISSUE_WORK,
+      { key: 'PRJ-1', workingDir: 'D:/code/app', branch: 'feature/PRJ-1', workspace: 'w1', folders: ['D:/code/api'] },
+      expect.anything(),
+    ));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(pending.set).toHaveBeenCalledWith(expect.objectContaining({ workingDir: 'D:/code/app' }));
+    expect(screen.getByTestId('where').textContent).toBe(`/sessions/new?workingDir=${encodeURIComponent('D:/code/app')}&workspace=w1`);
+  });
+
+  it('makes a new environment of several folders here and starts in it', async () => {
+    places.ready = true;
+    send.mockImplementation(async (type: string) => issueAnswers(type));
+    renderWith(<StartWorkDialog issueKey="PRJ-1" onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByLabelText('Branch name')).toHaveValue('feature/PRJ-1'));
+    fireEvent.click(screen.getByRole('button', { name: 'New environment with several folders' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create the environment' }));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Project or environment' })).toHaveTextContent('Made here · 2 folders'));
+    expect(screen.getByRole('checkbox', { name: /web/ })).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Start chat' }));
+    await waitFor(() => expect(send).toHaveBeenCalledWith(
+      MessageType.START_JIRA_ISSUE_WORK,
+      { key: 'PRJ-1', workingDir: 'D:/code/app', branch: 'feature/PRJ-1', workspace: 'w2', folders: ['D:/code/web'] },
+      expect.anything(),
+    ));
   });
 });
 

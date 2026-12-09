@@ -56,13 +56,20 @@ pub(super) fn folder(request: &Envelope) -> Result<&str, String> {
 /// `START_JIRA_ISSUE_WORK`: put the folder on the issue's branch (made when it does not exist) and
 /// answer the first message of the chat. The issue is read before the branch is touched, so a Jira
 /// that does not answer leaves the folder as it was.
+///
+/// With `workspace`, the work starts in that environment: `workingDir` must be its main folder, and
+/// `folders` names other folders of it to put on the same branch too. Every folder is checked
+/// before any is switched; a switch that fails names its folder, and the ones before it stay on the
+/// branch.
 pub(super) async fn start_issue_work(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = async {
         let key = jira::issue_key(text(&request, "key")?).ok_or("Not an issue key.")?;
         let working_dir = folder(&request)?;
+        let (workspace, folders) = environment_of(&ctx, &request, working_dir).await?;
         let server = ctx.services.atlassian.server(Product::Jira)?;
         let issue = jira::issue(&server, key).await?;
         let mut switched = Value::Null;
+        let mut others = Vec::new();
         let branch = match request.payload_non_empty_str("branch") {
             None => None,
             Some(raw) => {
@@ -70,31 +77,121 @@ pub(super) async fn start_issue_work(ctx: Ctx, request: Envelope) -> HandlerResu
                 if !git::git_installed() {
                     return Err("git was not found on PATH.".to_owned());
                 }
-                if git::current_branch(working_dir).await.as_deref() == Some(branch) {
-                    switched = json!("current");
-                } else {
-                    let exists = git::branch_exists(working_dir, branch).await;
-                    git::switch_branch(working_dir, branch, !exists).await?;
-                    switched = json!(if exists { "switched" } else { "created" });
+                // Every other folder is a repository before the first one changes.
+                for other in &folders {
+                    if git::read_text(other, &["rev-parse", "--is-inside-work-tree"])
+                        .await
+                        .is_err()
+                    {
+                        return Err(format!("{other} is not a Git repository."));
+                    }
+                }
+                switched = json!(put_on_branch(working_dir, branch).await?);
+                for other in &folders {
+                    let done = put_on_branch(other, branch)
+                        .await
+                        .map_err(|error| format!("{other}: {error}"))?;
+                    others.push(json!({"workingDir": other, "branch": done}));
                 }
                 Some(branch)
             }
         };
-        let work =
-            ctx.services
-                .atlassian_work
-                .start(key, working_dir, branch, &crate::time::iso_now())?;
-        Ok(json!({
+        let place = workspace.as_deref().map(|id| {
+            // Only the folders the branch was put on are kept.
+            (
+                id,
+                if branch.is_some() {
+                    &folders[..]
+                } else {
+                    &[][..]
+                },
+            )
+        });
+        let work = ctx.services.atlassian_work.start_in(
+            key,
+            working_dir,
+            branch,
+            place,
+            &crate::time::iso_now(),
+        )?;
+        let mut answer = json!({
             "status": "ok",
             "key": key,
             "prompt": jira::work_prompt(&server.base, &issue, branch),
             "work": work,
             "branch": switched,
-        }))
+        });
+        if workspace.is_some() {
+            answer["folders"] = json!(others);
+        }
+        Ok(answer)
     }
     .await;
     answer(&ctx, &request, result);
     Ok(())
+}
+
+/// The folder put on `branch`: `current` when it already was, else `switched` or `created`.
+async fn put_on_branch(working_dir: &str, branch: &str) -> Result<&'static str, String> {
+    if git::current_branch(working_dir).await.as_deref() == Some(branch) {
+        return Ok("current");
+    }
+    let exists = git::branch_exists(working_dir, branch).await;
+    git::switch_branch(working_dir, branch, !exists).await?;
+    Ok(if exists { "switched" } else { "created" })
+}
+
+/// The environment a start names (`workspace`) and the other folders of it to put on the branch
+/// (`folders`). Without `workspace` there are none, and `folders` is refused.
+async fn environment_of(
+    ctx: &Ctx,
+    request: &Envelope,
+    working_dir: &str,
+) -> Result<(Option<String>, Vec<String>), String> {
+    use crate::projects::is_same_working_dir;
+    let named = match request.payload_value("folders") {
+        None | Some(Value::Null) => vec![],
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| item.as_str().map(str::to_owned))
+            .collect::<Option<Vec<_>>>()
+            .ok_or("folders must be a list of folders.")?,
+        Some(_) => return Err("folders must be a list of folders.".into()),
+    };
+    let Some(id) = request.payload_non_empty_str("workspace") else {
+        if named.is_empty() {
+            return Ok((None, vec![]));
+        }
+        return Err("Other folders can be named only with an environment.".into());
+    };
+    let workspace = ctx
+        .services
+        .workspaces
+        .snapshot()
+        .await
+        .workspace(id)
+        .ok_or("This environment no longer exists.")?;
+    if !is_same_working_dir(&workspace.main_project, working_dir) {
+        return Err("The folder is not this environment's main folder.".into());
+    }
+    let mut folders = Vec::<String>::new();
+    for path in named {
+        let linked = workspace
+            .linked_projects
+            .iter()
+            .find(|linked| is_same_working_dir(linked, &path))
+            .ok_or_else(|| format!("{path} is not a folder of this environment."))?;
+        if !Path::new(linked).is_dir() {
+            return Err(format!("{linked} does not exist."));
+        }
+        if !folders
+            .iter()
+            .any(|known| is_same_working_dir(known, linked))
+        {
+            folders.push(linked.clone());
+        }
+    }
+    Ok((Some(workspace.id), folders))
 }
 
 /// `FORGET_JIRA_ISSUE_WORK`: take the started work off the board. The folder and branch stay.
@@ -1056,6 +1153,62 @@ mod tests {
         assert_eq!(pdf_file_name(Some("a/b\\c:d")), "a-b-c-d.pdf");
         assert_eq!(pdf_file_name(Some("  ..  ")), "pull-request-comments.pdf");
         assert_eq!(pdf_file_name(None), "pull-request-comments.pdf");
+    }
+
+    #[tokio::test]
+    async fn work_in_an_environment_names_only_its_own_folders() {
+        let rig = TestRig::new();
+        let main = rig.project_dir("app");
+        let api = rig.project_dir("api");
+        let stranger = rig.project_dir("elsewhere");
+        let created = request(
+            &rig,
+            MessageType::CREATE_WORKSPACE,
+            json!({"name":"Both","mainProject":main,"linkedProjects":[api]}),
+        )
+        .await;
+        let id = created.payload.unwrap()["workspace"]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let refused = |body: Value, words: &'static str| {
+            let rig = &rig;
+            async move {
+                let answer = request(rig, MessageType::START_JIRA_ISSUE_WORK, body).await;
+                assert_eq!(answer.kind, "ERROR");
+                let text = answer.payload.unwrap().to_string();
+                assert!(text.contains(words), "{text}");
+            }
+        };
+        refused(
+            json!({"key":"PRJ-1","workingDir":main,"workspace":"gone"}),
+            "no longer exists",
+        )
+        .await;
+        refused(
+            json!({"key":"PRJ-1","workingDir":main,"folders":[api]}),
+            "only with an environment",
+        )
+        .await;
+        refused(
+            json!({"key":"PRJ-1","workingDir":api,"workspace":id}),
+            "main folder",
+        )
+        .await;
+        refused(
+            json!({"key":"PRJ-1","workingDir":main,"workspace":id,"folders":[stranger]}),
+            "not a folder of this environment",
+        )
+        .await;
+        // Its own folders pass, and what stops it then is the missing Jira connection.
+        let answer = request(
+            &rig,
+            MessageType::START_JIRA_ISSUE_WORK,
+            json!({"key":"PRJ-1","workingDir":main,"workspace":id,"folders":[api]}),
+        )
+        .await;
+        assert_eq!(answer.kind, "ERROR");
+        assert!(!answer.payload.unwrap().to_string().contains("environment"));
     }
 
     #[tokio::test]

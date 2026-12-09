@@ -106,8 +106,9 @@ export function useWorkActions() {
     if (key) void client.invalidateQueries({ queryKey: [MessageType.GET_JIRA_ISSUE, key] });
   };
   return {
-    async startWork(key: string, workingDir: string, branch: string | null) {
-      const answer = await send<JiraStartWorkAnswer>(MessageType.START_JIRA_ISSUE_WORK, { key, workingDir, branch }, { timeout: 2 * 60_000 });
+    /** [place]: the environment of several folders [workingDir] is the main folder of, and its other folders to put on the branch too. */
+    async startWork(key: string, workingDir: string, branch: string | null, place?: { workspace: string; folders: string[] }) {
+      const answer = await send<JiraStartWorkAnswer>(MessageType.START_JIRA_ISSUE_WORK, { key, workingDir, branch, ...place }, { timeout: 2 * 60_000 });
       refreshIssues(key);
       return answer;
     },
