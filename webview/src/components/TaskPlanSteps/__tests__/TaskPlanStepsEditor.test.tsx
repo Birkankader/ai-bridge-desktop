@@ -52,4 +52,33 @@ describe('TaskPlanStepsEditor', () => {
     expect(screen.queryByLabelText(/Lock step/)).toBeNull();
     expect(screen.getByRole('combobox')).toBeInTheDocument();
   });
+
+  describe('for a team (simple)', () => {
+    const agents = [{ name: 'writer' }, { name: 'reviewer', readOnly: true }];
+
+    it('numbers the steps and starts a step that comes to wait for one writer from its result', () => {
+      render(<Harness agents={agents} simple initial={{ goal: '', steps: [step('a', { agent: 'writer', title: '' }), step('b', { agent: 'reviewer', title: '' })] }} />);
+      const second = document.querySelector('[data-plan-step="b"]') as HTMLElement;
+      fireEvent.click(screen.getByRole('checkbox', { name: '1. writer' }));
+      expect(second).toContainElement(screen.getByRole('checkbox', { name: '1. writer' }));
+      expect(latest.steps[1]).toMatchObject({ depends_on: ['a'], base: 'a' });
+      // Unticked, it starts from the project again.
+      fireEvent.click(screen.getByRole('checkbox', { name: '1. writer' }));
+      expect(latest.steps[1]).toMatchObject({ depends_on: [], base: 'source' });
+    });
+
+    it('does not start from a step that only reads', () => {
+      render(<Harness agents={agents} simple initial={{ goal: '', steps: [step('a', { agent: 'reviewer' }), step('b', { agent: 'writer' })] }} />);
+      fireEvent.click(screen.getByRole('checkbox', { name: '1. Step a' }));
+      expect(latest.steps[1]).toMatchObject({ depends_on: ['a'], base: 'source' });
+    });
+
+    it('gives a new step the next agent no step has, then the general agent', () => {
+      render(<Harness agents={agents} simple initial={{ goal: '', steps: [step('a', { agent: 'writer' })] }} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Add a step' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add a step' }));
+      expect(latest.steps.map(s => s.agent)).toEqual(['writer', 'reviewer', undefined]);
+      expect(screen.getByLabelText('Title of step 3')).toHaveAttribute('placeholder', 'Title (optional)');
+    });
+  });
 });

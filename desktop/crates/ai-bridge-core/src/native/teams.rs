@@ -1,5 +1,7 @@
 //! Team templates: saved choices of agents, how many of their tasks work at once, and an optional plan
-//! skeleton, for the built-in agent's plans of tasks.
+//! skeleton, for the built-in agent's plans of tasks. The skeleton's steps fix who works and in which
+//! order; its goal and a step's title and prompt may be left empty, and the lead writes them for the
+//! message from the step's agent.
 //!
 //! Global only, in `~/.ai-bridge/native-team-templates.json`: a project is never read, so repository
 //! text cannot become a team the user picks. A template grants nothing. Picked in the composer, it is
@@ -360,7 +362,7 @@ impl Teams {
         let mut plan = skeleton(object)?;
         if let Some(plan) = plan.as_mut() {
             let mut located = None;
-            task_plan::check_located(plan, rules, true, &mut located).map_err(|error| {
+            task_plan::check_skeleton(plan, rules, &mut located).map_err(|error| {
                 step_error(
                     located.as_deref(),
                     &format!("The plan skeleton cannot be used: {error}"),
@@ -483,6 +485,17 @@ impl Teams {
     }
 }
 
+/// Whether a skeleton leaves its goal or a step's title or prompt for the lead to write.
+fn has_blanks(plan: &Value) -> bool {
+    let blank = |value: &Value| value.as_str().is_none_or(|text| text.trim().is_empty());
+    blank(&plan["goal"])
+        || plan["steps"].as_array().is_some_and(|steps| {
+            steps
+                .iter()
+                .any(|step| blank(&step["title"]) || blank(&step["prompt"]))
+        })
+}
+
 /// The text the model reads for a team attached to a message. The template's texts are the user's,
 /// written in Settings or on a plan card, so they direct the work; they cannot change any authority.
 pub(crate) fn message_text(team: &Value) -> String {
@@ -521,6 +534,9 @@ pub(crate) fn message_text(team: &Value) -> String {
     if team["plan"].is_object() {
         lines.push("Propose the work with propose_task_plan, starting from this plan skeleton and changing it to fit the message:".to_owned());
         lines.push(serde_json::to_string(&team["plan"]).unwrap_or_default());
+        if has_blanks(&team["plan"]) {
+            lines.push("An empty goal, title or prompt in the skeleton is yours to write for this message. For a step with an agent, write what that agent does here from the message and the agent's own description; keep the steps, their agents and their order.".to_owned());
+        }
     } else {
         lines.push(
             "When the work splits into tasks, propose them with propose_task_plan using these agents."
@@ -752,6 +768,52 @@ mod tests {
             .resolve("gone", &now)
             .unwrap_err()
             .contains("no longer exists"));
+    }
+
+    #[test]
+    fn a_skeleton_may_leave_the_goal_titles_and_prompts_to_the_lead() {
+        let home = tempfile::tempdir().unwrap();
+        let teams = teams(home.path());
+        let plan = json!({"goal":"  ","steps":[
+            {"id":"step-1","title":"","agent":"postgis","prompt":""},
+            {"id":"step-2","title":" Check ","agent":"crs-reviewer","prompt":"","depends_on":["step-1"]},
+        ]});
+        let saved = teams
+            .save(
+                &json!({"name":"Order","agents":["postgis","crs-reviewer"],"plan":plan}),
+                &rules(),
+            )
+            .unwrap();
+        let steps = &saved["template"]["plan"]["steps"];
+        assert_eq!(saved["template"]["plan"]["goal"], "");
+        assert_eq!(
+            (steps[0]["title"].as_str(), steps[0]["prompt"].as_str()),
+            (Some(""), Some(""))
+        );
+        assert_eq!(steps[1]["title"], "Check");
+        // Everything else is still checked: the order, and the agents of the team.
+        assert_eq!(steps[1]["depends_on"], json!(["step-1"]));
+        let mut circle = saved["template"]["plan"].clone();
+        circle["steps"][0]["depends_on"] = json!(["step-2"]);
+        assert!(teams
+            .save(
+                &json!({"name":"Loop","agents":["postgis","crs-reviewer"],"plan":circle}),
+                &rules()
+            )
+            .is_err());
+        // The lead is told the blanks are its own to write.
+        let id = saved["template"]["id"].as_str().unwrap();
+        let text = message_text(&teams.resolve(id, &rules()).unwrap());
+        assert!(text.contains("is yours to write"), "{text}");
+        // A skeleton with every field written says nothing of blanks.
+        let full = teams
+            .save(
+                &json!({"name":"Full","agents":["postgis","crs-reviewer"],"plan":plan_skeleton()}),
+                &rules(),
+            )
+            .unwrap();
+        let id = full["template"]["id"].as_str().unwrap();
+        assert!(!message_text(&teams.resolve(id, &rules()).unwrap()).contains("is yours to write"));
     }
 
     #[test]

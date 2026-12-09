@@ -48,12 +48,13 @@
     "parallelDefault": "Same as Settings ({{count}})",
     "steps": "Steps",
     "noSteps": "No steps yet",
-    "noStepsHint": "Steps are the tasks the lead agent proposes in a plan for you to approve.",
-    "addSteps": "Add steps",
+    "noStepsHint": "Steps set which agents work and in which order. You do not have to write instructions: the lead agent writes what each step does for your message.",
+    "stepsFromAgents": "A step for each agent, in order",
+    "addSteps": "Add a step",
     "removeSteps": "Remove all steps",
     "saveSteps": "Save steps",
     "stepsSaved": "Steps saved.",
-    "goalHint": "The lead agent rewrites the goal to fit your message."
+    "stepsHint": "Pick an agent for each step and what it waits for. The title, instructions and other details are optional: the lead agent writes what you leave empty, and an agent such as a reviewer already knows its job."
   },
   "tabs": {
     "label": "Teams, agents and skills",

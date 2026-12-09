@@ -30,11 +30,20 @@ and opens it.
   chosen the default comes from the team's id, so a rename keeps it.
 - **Tasks at once**: 1 to 8, or **Same as Settings**, which follows Child agents at once in Settings ›
   Agents & models. When the team is used it never goes above that setting as it is then.
-- **Steps**: the tasks the lead agent proposes in its plan. Each step has a title, an agent, what it should
-  do, whether it only reads, the steps it starts after, the files it keeps to and what it starts from. Add,
-  remove and reorder them, and write a goal above them; the lead rewrites the goal to fit your message.
-  Steps are saved with **Save steps**. When a step cannot be saved (an agent that is not in the team, a
-  dependency on a step that does not exist), the reason appears under that step and nothing is saved.
+- **Steps**: the order the team's agents work in. A step is numbered, and all it needs is its agent;
+  **Waits for** ticks the steps it starts after. Nothing else has to be written: the title, the
+  instructions and the goal are optional, and the lead agent writes what you leave empty for your
+  message, from the step's agent (a reviewer or a refactorer already knows its job). The instructions,
+  whether the step only reads, the files it keeps to and what it starts from fold under **Instructions
+  and details**, open on a step where one of them is written.
+  - With no steps yet, **A step for each agent, in order** makes one step for each of the team's
+    agents, each waiting for the one before; **Add a step** adds one with the next agent no step has.
+  - A step that comes to wait for one step that writes starts from that step's result, so a reviewer
+    after a writer reads what it wrote; you can change it under the details.
+  - Add, remove and reorder steps; they are saved with **Save steps**. When a step cannot be saved (an
+    agent that is not in the team, steps that wait for each other in a circle), the reason appears under
+    that step and nothing is saved.
+  - A goal an earlier version saved stays editable above the steps; a team without one shows no goal.
 
 You can also make a team from a plan the lead proposed: **Save as team template** on the plan card keeps
 the plan's agents, its number at once and its steps (locks are not kept; they belong to one chat), and

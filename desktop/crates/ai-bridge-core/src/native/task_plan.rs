@@ -165,7 +165,30 @@ pub fn check_located(
     from_user: bool,
     located: &mut Option<String>,
 ) -> Result<Vec<Value>, String> {
-    bounded("goal", &mut plan.goal, 1, MAX_GOAL)?;
+    check_shape(plan, rules, from_user, false, located)
+}
+
+/// A team template's plan skeleton, checked as the user's own plan except that the goal and a
+/// step's title and prompt may be empty: the lead writes them for the message the team is picked
+/// for, from the step's agent. Everything else (ids, agents, order, bases, scopes) is checked.
+pub fn check_skeleton(
+    plan: &mut Plan,
+    rules: &Rules,
+    located: &mut Option<String>,
+) -> Result<Vec<Value>, String> {
+    check_shape(plan, rules, true, true, located)
+}
+
+fn check_shape(
+    plan: &mut Plan,
+    rules: &Rules,
+    from_user: bool,
+    blanks: bool,
+    located: &mut Option<String>,
+) -> Result<Vec<Value>, String> {
+    // The fewest characters of the goal, a title and a prompt.
+    let least = usize::from(!blanks);
+    bounded("goal", &mut plan.goal, least, MAX_GOAL)?;
     if plan.steps.is_empty() || plan.steps.len() > MAX_STEPS {
         return Err(format!("A plan has 1 to {MAX_STEPS} steps"));
     }
@@ -203,11 +226,16 @@ pub fn check_located(
     for step in &mut plan.steps {
         *located = Some(step.id.clone());
         let at = format!("step {}", step.id);
-        bounded(&format!("The title of {at}"), &mut step.title, 1, MAX_TITLE)?;
+        bounded(
+            &format!("The title of {at}"),
+            &mut step.title,
+            least,
+            MAX_TITLE,
+        )?;
         bounded(
             &format!("The prompt of {at}"),
             &mut step.prompt,
-            1,
+            least,
             MAX_PROMPT,
         )?;
         bounded(

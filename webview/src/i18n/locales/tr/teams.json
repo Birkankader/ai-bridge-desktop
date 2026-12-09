@@ -48,12 +48,13 @@
     "parallelDefault": "Ayarlardaki gibi ({{count}})",
     "steps": "Adımlar",
     "noSteps": "Henüz adım yok",
-    "noStepsHint": "Adımlar, ana ajanın onayınız için bir planda önerdiği görevlerdir.",
+    "noStepsHint": "Adımlar hangi ajanların hangi sırayla çalışacağını belirler. Talimat yazmanız gerekmez: ana ajan her adımın ne yapacağını mesajınıza göre yazar.",
+    "stepsFromAgents": "Her ajana sırayla bir adım",
     "addSteps": "Adım ekle",
     "removeSteps": "Tüm adımları kaldır",
     "saveSteps": "Adımları kaydet",
     "stepsSaved": "Adımlar kaydedildi.",
-    "goalHint": "Ana ajan hedefi mesajınıza uyacak şekilde yeniden yazar."
+    "stepsHint": "Her adım için bir ajan ve neyi beklediğini seçin. Başlık, talimat ve diğer ayrıntılar isteğe bağlıdır: boş bıraktıklarınızı ana ajan yazar; gözden geçiren gibi bir ajan da işini zaten bilir."
   },
   "tabs": {
     "label": "Ekipler, ajanlar ve beceriler",

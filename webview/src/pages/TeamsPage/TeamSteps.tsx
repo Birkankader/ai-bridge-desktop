@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PlusIcon } from '@heroicons/react/24/outline';
-import { TaskPlanStepsEditor, addStep, copyPlan, type PlanAgent } from '@/components/TaskPlanSteps';
+import { TaskPlanStepsEditor, addStep, copyPlan, stepsOf, type PlanAgent } from '@/components/TaskPlanSteps';
 import { useTranslation } from '@/i18n';
 import { parseTeamStepError, type NativeTaskPlan, type NativeTeamTemplate } from '@/shared';
 import type { TeamTemplates } from './useTeamTemplates';
 import { Button } from '@/components/Button';
 
-/** The plan with nothing but one empty step, which is what Add steps starts a team from. */
-const firstSteps = (): NativeTaskPlan => addStep({ goal: '', steps: [] });
+/** The plan with nothing but one step, which is what Add a step starts a team from: its first agent's, if it has one. */
+const firstSteps = (agents: PlanAgent[]): NativeTaskPlan => addStep({ goal: '', steps: [] }, agents[0] ? { agent: agents[0].name } : {});
 
 /** JSON with the keys of every object in order, so two plans with the same content compare equal. */
 function canonical(value: unknown): string {
@@ -19,9 +19,11 @@ function canonical(value: unknown): string {
 }
 
 /**
- * The steps of one team: edited as a draft in this component and saved with Save steps, never on a
- * keystroke, because a half-written plan would be refused by the core's check. A refusal that names a
- * step (the core prefixes it `[step <id>] `) is shown under that step, any other under the list.
+ * The steps of one team: the order its agents work in. Each step is an agent and what it waits for;
+ * a title, instructions and the rest are optional, and the lead writes what is left empty for the
+ * message the team is picked for. Edited as a draft in this component and saved with Save steps,
+ * never on a keystroke. A refusal that names a step (the core prefixes it `[step <id>] `) is shown
+ * under that step, any other under the list.
  */
 export function TeamSteps({ template, agents, teams }: {
   template: NativeTeamTemplate;
@@ -34,6 +36,8 @@ export function TeamSteps({ template, agents, teams }: {
   const [refusal, setRefusal] = useState<{ stepId: string | null; message: string } | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  // A goal is the lead's to write; one an older team saved stays editable.
+  const [showGoal] = useState(() => !!template.plan?.goal.trim());
   const dirty = useMemo(
     () => canonical(draft) !== canonical(template.plan),
     [draft, template.plan],
@@ -81,18 +85,28 @@ export function TeamSteps({ template, agents, teams }: {
         <div className="space-y-2">
           <p className="m-0 text-sm text-text-primary">{t('editor.noSteps')}</p>
           <p className="m-0 text-xs text-text-secondary">{t('editor.noStepsHint')}</p>
-          <Button variant="line" onClick={() => edit(firstSteps())}>
-            <PlusIcon aria-hidden="true" className="h-4 w-4" />
-            {t('editor.addSteps')}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {agents.length > 0 && (
+              <Button variant="line" data-team-steps-from-agents="" onClick={() => edit(stepsOf(agents.map(agent => agent.name), agents))}>
+                <PlusIcon aria-hidden="true" className="h-4 w-4" />
+                {t('editor.stepsFromAgents', { count: agents.length })}
+              </Button>
+            )}
+            <Button variant={agents.length > 0 ? 'quiet' : 'line'} onClick={() => edit(firstSteps(agents))}>
+              {agents.length === 0 && <PlusIcon aria-hidden="true" className="h-4 w-4" />}
+              {t('editor.addSteps')}
+            </Button>
+          </div>
         </div>
       ) : (
         <>
-          <p className="m-0 text-xs text-text-secondary">{t('editor.goalHint')}</p>
+          <p className="m-0 text-xs text-text-secondary">{t('editor.stepsHint')}</p>
           <TaskPlanStepsEditor
             value={draft}
             onChange={edit}
             agents={agents}
+            simple
+            showGoal={showGoal}
             locks={false}
             stepsLabel={false}
             stepErrors={refusal?.stepId ? { [refusal.stepId]: refusal.message } : undefined}

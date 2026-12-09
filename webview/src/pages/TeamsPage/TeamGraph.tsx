@@ -1,3 +1,4 @@
+import { stepLabel } from '@/components/TaskPlanSteps';
 import { useTranslation } from '@/i18n';
 import type { NativeTaskPlanStep } from '@/shared';
 
@@ -51,7 +52,7 @@ export function TeamGraph({ name, steps }: { name: string; steps: NativeTaskPlan
   const width = Math.max(300, Math.max(...spots.map(spot => spot.x)) + LEFT);
   const height = Math.max(...spots.map(spot => spot.y)) + 32;
   const general = t('card.general');
-  const label = t('card.graph', { name, steps: steps.map((step, index) => `${index + 1}. ${step.title}`).join('; ') });
+  const label = t('card.graph', { name, steps: steps.map((step, index) => `${index + 1}. ${stepLabel(step, general)}`).join('; ') });
   return (
     <svg className="team-graph" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} data-team-graph="">
       {steps.flatMap(step => (step.depends_on ?? []).flatMap(id => {
@@ -66,7 +67,7 @@ export function TeamGraph({ name, steps }: { name: string; steps: NativeTaskPlan
         const who = step.agent || general;
         return (
           <g key={step.id} className="team-graph__node" data-general={step.agent ? undefined : ''}>
-            <title>{`${spot.n}. ${step.title} · ${who}`}</title>
+            <title>{step.title.trim() ? `${spot.n}. ${step.title} · ${who}` : `${spot.n}. ${who}`}</title>
             <circle cx={spot.x} cy={spot.y} r={RADIUS} />
             <text x={spot.x} y={spot.y + 0.5}>{spot.n}</text>
             <text className="team-graph__label" x={spot.x} y={spot.y + 22}>{who.length > LABEL ? `${who.slice(0, LABEL - 1)}…` : who}</text>

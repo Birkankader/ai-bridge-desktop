@@ -226,8 +226,8 @@ export function TeamPicker({ team, onPick, onClear }: Props) {
                     <ol className="m-0 mt-0.5 list-decimal space-y-0.5 ps-5 text-xs text-text-secondary">
                       {focused.plan!.steps.map(step => (
                         <li key={step.id}>
-                          <span className="text-text-primary">{step.title}</span>
-                          {' · '}
+                          {/* A step may leave its title to the lead: its agent names it then. */}
+                          {step.title.trim() && <><span className="text-text-primary">{step.title}</span>{' · '}</>}
                           <AgentMark name={step.agent} className="me-1 align-[-3px]" />
                           {step.agent
                             ? <span dir="ltr">{step.agent}</span>

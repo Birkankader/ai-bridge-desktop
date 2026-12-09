@@ -316,20 +316,53 @@ describe('the editor', () => {
 });
 
 describe('the steps', () => {
-  it('starts a team without steps from "Add steps" and saves them only on Save steps', async () => {
+  it('starts a team without steps from "Add a step" and saves them only on Save steps', async () => {
     store = [team({ plan: undefined })];
     renderPage('/teams/t1');
     expect(await screen.findByText('No steps yet')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Add steps' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a step' }));
     expect(order()).toEqual(['step-1']);
-    expect(screen.getByLabelText('Goal')).toHaveValue('');
+    // The goal is the lead's to write: a team that never had one shows no field for it.
+    expect(screen.queryByLabelText('Goal')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Lock step/ })).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Title of step step-1'), { target: { value: 'Scan' } });
+    // The first step is the team's first agent's.
+    expect(screen.getByRole('combobox', { name: 'Agent of step 1' })).toHaveValue('postgis');
+    fireEvent.change(screen.getByLabelText('Title of step 1'), { target: { value: 'Scan' } });
     expect(bridge.send).not.toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_TEAM_TEMPLATE, expect.anything());
     fireEvent.click(screen.getByRole('button', { name: 'Save steps' }));
-    await waitFor(() => expect(lastUpdate().plan).toEqual({ goal: '', steps: [expect.objectContaining({ id: 'step-1', title: 'Scan' })] }));
+    await waitFor(() => expect(lastUpdate().plan).toEqual({ goal: '', steps: [expect.objectContaining({ id: 'step-1', title: 'Scan', agent: 'postgis', prompt: '' })] }));
     expect(await screen.findByText('Steps saved.')).toHaveAttribute('role', 'status');
     expect(screen.getByRole('button', { name: 'Save steps' })).toBeDisabled();
+  });
+
+  it('puts the team\'s agents in order with one click, with nothing to write', async () => {
+    store = [team({ agents: ['postgis', 'crs-reviewer'], plan: undefined })];
+    renderPage('/teams/t1');
+    fireEvent.click(await screen.findByRole('button', { name: 'A step for each agent, in order' }));
+    expect(order()).toEqual(['step-1', 'step-2']);
+    // The reviewer waits for the writer, by its number and agent.
+    expect(within(stepOf('step-2')).getByRole('checkbox', { name: '1. postgis' })).toBeChecked();
+    fireEvent.click(screen.getByRole('button', { name: 'Save steps' }));
+    await waitFor(() => expect(lastUpdate().plan?.steps).toEqual([
+      expect.objectContaining({ id: 'step-1', agent: 'postgis', title: '', prompt: '', depends_on: [], base: 'source' }),
+      // A reviewer after a writer starts from what it wrote.
+      expect.objectContaining({ id: 'step-2', agent: 'crs-reviewer', title: '', prompt: '', depends_on: ['step-1'], base: 'step-1' }),
+    ]));
+  });
+
+  it('folds the instructions and the rest of a step away until they are wanted', async () => {
+    renderPage('/teams/t1');
+    await screen.findByLabelText('Goal');
+    // Steps with instructions show them.
+    expect(within(stepOf('a')).getByLabelText('Instructions')).toHaveValue('Do a');
+    fireEvent.click(screen.getByRole('button', { name: 'Add a step' }));
+    const added = stepOf('step-3');
+    expect(within(added).queryByLabelText('Instructions')).not.toBeInTheDocument();
+    const details = within(added).getByRole('button', { name: 'Instructions and details' });
+    expect(details).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(details);
+    // An empty box says the lead writes it, from what the step's agent does.
+    expect(within(added).getByLabelText('Instructions')).toHaveAttribute('placeholder', expect.stringContaining('Writes SQL'));
   });
 
   it('keeps Save steps off until something changed, and adds, reorders and removes steps', async () => {
@@ -341,9 +374,9 @@ describe('the steps', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add a step' }));
     expect(order()).toEqual(['a', 'b', 'step-3']);
     expect(save).toBeEnabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Move step a down' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move step 1 down' }));
     expect(order()).toEqual(['b', 'a', 'step-3']);
-    fireEvent.click(screen.getByRole('button', { name: 'Delete step step-3' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete step 3' }));
     expect(order()).toEqual(['b', 'a']);
     fireEvent.change(screen.getByLabelText('Goal'), { target: { value: 'New goal' } });
     fireEvent.click(save);
@@ -358,10 +391,10 @@ describe('the steps', () => {
     } as NativeTeamTemplate);
     renderPage('/teams/t1');
     await screen.findByLabelText('Goal');
-    fireEvent.change(screen.getByLabelText('Title of step a'), { target: { value: '  Scan  ' } });
+    fireEvent.change(screen.getByLabelText('Title of step 1'), { target: { value: '  Scan  ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save steps' }));
     expect(await screen.findByText('Steps saved.')).toBeInTheDocument();
-    expect(screen.getByLabelText('Title of step a')).toHaveValue('Scan');
+    expect(screen.getByLabelText('Title of step 1')).toHaveValue('Scan');
     expect(screen.getByRole('button', { name: 'Save steps' })).toBeDisabled();
   });
 
@@ -411,15 +444,15 @@ describe('the steps', () => {
     refuse = '[step b] Step b needs a title.';
     renderPage('/teams/t1');
     await screen.findByLabelText('Goal');
-    fireEvent.change(screen.getByLabelText('Title of step b'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Title of step 2'), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save steps' }));
     const message = await within(stepOf('b')).findByText('Step b needs a title.');
     expect(message).toHaveAttribute('role', 'status');
     expect(within(stepOf('a')).queryByText('Step b needs a title.')).not.toBeInTheDocument();
     expect(document.querySelector('[data-teams-error]')).not.toBeInTheDocument();
     // What was typed is still there, and a new edit clears the message.
-    expect(screen.getByLabelText('Title of step b')).toHaveValue('');
-    fireEvent.change(screen.getByLabelText('Title of step b'), { target: { value: 'B' } });
+    expect(screen.getByLabelText('Title of step 2')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('Title of step 2'), { target: { value: 'B' } });
     expect(screen.queryByText('Step b needs a title.')).not.toBeInTheDocument();
   });
 

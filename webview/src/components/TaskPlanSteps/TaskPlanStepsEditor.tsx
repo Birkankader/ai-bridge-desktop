@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react';
-import { ArrowDownIcon, ArrowUpIcon, LockClosedIcon, LockOpenIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon, LockClosedIcon, LockOpenIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { AgentMark } from '@/components/Identity';
 import { useTranslation } from '@/i18n';
 import type { NativeTaskPlan, NativeTaskPlanStep } from '@/shared';
-import { addStep, moveStep, removeStep, toggleDependency, updateStep, type PlanAgent } from './planEdit';
+import { addStep, moveStep, removeStep, stepLabel, toggleDependency, updateStep, type PlanAgent } from './planEdit';
 import { Select } from '@/components/Select';
 
 const field = 'w-full rounded-[7px] border border-border-default bg-transparent px-2.5 py-1.5 text-body-sm text-text-primary focus:border-border-focus focus:outline-none';
@@ -24,6 +24,16 @@ function stepsWaitingFor(plan: NativeTaskPlan, id: string): Set<string> {
     }
   }
   return found;
+}
+
+/**
+ * Whether a step holds something the user wrote beyond its agent, title and order: the simple editor
+ * opens its Details at first then. What it starts from is left out, since waiting sets it by itself.
+ */
+function hasDetails(step: NativeTaskPlanStep, agents: PlanAgent[]): boolean {
+  const agentReadOnly = !!agents.find(agent => agent.name === step.agent)?.readOnly;
+  return step.prompt.trim() !== '' || step.context.trim() !== '' || step.scope.length > 0
+    || (step.read_only && !agentReadOnly);
 }
 
 /** One glob per line. The text is kept as typed, so a line being written does not vanish. */
@@ -68,6 +78,13 @@ export interface TaskPlanStepsEditorProps {
   base?: boolean;
   /** Show the "Steps" label above the list. Default true; a page with its own heading turns it off. */
   stepsLabel?: boolean;
+  /**
+   * A team template's steps: each step is its agent and what it waits for, numbered; the title and
+   * everything else are optional, and the instructions, read-only, files and starting point fold
+   * under Details until one of them is written. A new step takes the next agent no step has yet,
+   * and waiting for one writing step starts from its result.
+   */
+  simple?: boolean;
   /** Placed beside the Add step button. */
   actions?: ReactNode;
   /** A sentence to show under a step, by step id (a refused save that names the step). */
@@ -80,16 +97,42 @@ export interface TaskPlanStepsEditorProps {
  * it holds no plan of its own, so the plan card and a team template editor each own theirs.
  */
 export function TaskPlanStepsEditor({
-  value: plan, onChange, agents, showGoal = true, parallelLimit, locks = true, scope = true, base = true, stepsLabel = true, actions, stepErrors,
+  value: plan, onChange, agents, showGoal = true, parallelLimit, locks = true, scope = true, base = true, stepsLabel = true, simple = false, actions, stepErrors,
 }: TaskPlanStepsEditorProps) {
   const { t } = useTranslation('chat');
   const limit = parallelLimit === undefined ? undefined : Math.max(1, parallelLimit);
+  const general = t('native.taskPlan.generalAgent');
+  // The simple editor's open Details, by step id: open at first where something is written there.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set(plan.steps.filter(step => hasDetails(step, agents)).map(step => step.id)));
+  const toggleDetails = (id: string) => setOpened(current => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  });
+  const numberOf = (id: string) => plan.steps.findIndex(step => step.id === id) + 1;
+
+  const add = () => {
+    if (!simple) {
+      onChange(addStep(plan));
+      return;
+    }
+    // The next agent of the team that no step has yet; the general agent once every one has a step.
+    const unused = agents.find(agent => !plan.steps.some(step => step.agent === agent.name));
+    onChange(addStep(plan, unused ? { agent: unused.name } : {}));
+  };
+
   return (
     <div data-task-plan className="space-y-3">
       {showGoal && (
         <label className={label}>
           {t('native.taskPlan.goal')}
-          <input value={plan.goal} onChange={(event) => onChange({ ...plan, goal: event.target.value })} className={`${field} mt-1`} />
+          <input
+            value={plan.goal}
+            placeholder={simple ? t('native.taskPlan.goalOptional') : undefined}
+            onChange={(event) => onChange({ ...plan, goal: event.target.value })}
+            className={`${field} mt-1`}
+          />
         </label>
       )}
       {limit !== undefined && (
@@ -119,6 +162,152 @@ export function TaskPlanStepsEditor({
           const others = plan.steps.filter(other => other.id !== step.id && (step.depends_on.includes(other.id) || !downstream.has(other.id)));
           const bases = plan.steps.filter(other => step.depends_on.includes(other.id) && !other.read_only);
           const update = (patch: Partial<NativeTaskPlanStep>) => onChange(updateStep(plan, index, patch));
+          // The simple editor names a step by its number, the id stays on it as a tooltip.
+          const name = simple ? String(index + 1) : step.id;
+
+          const agentPicker = (
+            // A select draws no marks in its options: the chosen agent's mark sits beside it.
+            <span className={simple ? 'flex shrink-0 items-center gap-1.5' : 'mt-1 flex items-center gap-1.5'}>
+              {agent && (agent.color !== undefined || agent.icon !== undefined)
+                ? <AgentMark name={agent.name} color={agent.color ?? null} icon={agent.icon ?? null} />
+                : <AgentMark name={step.agent} />}
+              <Select
+                ariaLabel={simple ? t('native.taskPlan.stepAgent', { id: name }) : t('native.taskPlan.agent')}
+                value={step.agent ?? ''}
+                onChange={(value) => update({ agent: value || undefined })}
+                options={[
+                  { value: '', label: general },
+                  ...agents.map(candidate => ({ value: candidate.name, label: candidate.name, title: candidate.description })),
+                ]}
+              />
+            </span>
+          );
+          const reorder = (
+            <>
+              <button type="button" className={iconButton} disabled={index === 0} onClick={() => onChange(moveStep(plan, index, -1))} aria-label={t('native.taskPlan.moveUp', { id: name })}>
+                <ArrowUpIcon />
+              </button>
+              <button type="button" className={iconButton} disabled={index === plan.steps.length - 1} onClick={() => onChange(moveStep(plan, index, 1))} aria-label={t('native.taskPlan.moveDown', { id: name })}>
+                <ArrowDownIcon />
+              </button>
+            </>
+          );
+          const removeButton = (
+            <button type="button" className={iconButton} onClick={() => onChange(removeStep(plan, index))} aria-label={t('native.taskPlan.remove', { id: name })}>
+              <TrashIcon />
+            </button>
+          );
+          const readOnlyBox = (
+            <label className={`${label} flex items-center gap-1.5 ${simple ? '' : 'pb-1.5'}`}>
+              <input
+                type="checkbox"
+                checked={step.read_only || !!agent?.readOnly}
+                disabled={!!agent?.readOnly}
+                onChange={(event) => update({ read_only: event.target.checked })}
+              />
+              {t('native.taskPlan.readOnly')}
+            </label>
+          );
+          const instructions = (
+            <label className={label}>
+              {t('native.taskPlan.instructions')}
+              <textarea
+                rows={3}
+                value={step.prompt}
+                placeholder={simple
+                  ? agent?.description
+                    ? t('native.taskPlan.promptFromAgent', { description: agent.description })
+                    : t('native.taskPlan.promptOptional')
+                  : undefined}
+                onChange={(event) => update({ prompt: event.target.value })}
+                className={`${field} mt-1 resize-y`}
+              />
+            </label>
+          );
+          const waitsFor = others.length > 0 && (
+            <fieldset className="m-0 border-0 p-0">
+              <legend className={label}>{t('native.taskPlan.waitsFor')}</legend>
+              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
+                {others.map(other => (
+                  <label key={other.id} title={simple ? other.id : undefined} className="flex items-center gap-1 text-label text-text-primary">
+                    <input
+                      type="checkbox"
+                      checked={step.depends_on.includes(other.id)}
+                      onChange={() => onChange(toggleDependency(plan, index, other.id, simple ? agents : undefined))}
+                    />
+                    {simple
+                      ? <span>{`${numberOf(other.id)}. ${stepLabel(other, general)}`}</span>
+                      : <span dir="ltr" className="font-mono text-xs">{other.id}</span>}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          );
+          const startsFrom = base && bases.length > 0 && (
+            <label className={label}>
+              {t('native.taskPlan.startsFrom')}
+              <Select
+                ariaLabel={t('native.taskPlan.startsFrom')}
+                value={step.base}
+                onChange={(value) => update({ base: value })}
+                className="mt-1"
+                options={[
+                  { value: 'source', label: t('native.taskPlan.source') },
+                  ...bases.map(other => ({
+                    value: other.id,
+                    label: t('native.taskPlan.stepResult', { id: simple ? `${numberOf(other.id)}. ${stepLabel(other, general)}` : other.id }),
+                  })),
+                ]}
+              />
+            </label>
+          );
+          const error = stepErrors?.[step.id] && (
+            <p role="status" data-plan-step-error={step.id} className="m-0 text-label text-state-error-fg">{stepErrors[step.id]}</p>
+          );
+
+          if (simple) {
+            const open = opened.has(step.id);
+            const detailsId = `plan-step-details-${step.id}`;
+            return (
+              <li key={step.id} data-plan-step={step.id} className="space-y-2 rounded-[10px] border border-border-subtle p-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span title={step.id} className="grid h-6 min-w-6 shrink-0 place-items-center rounded-full bg-surface-hover px-1.5 text-xs font-semibold text-text-secondary">{index + 1}</span>
+                  {agentPicker}
+                  <input
+                    aria-label={t('native.taskPlan.stepTitle', { id: name })}
+                    value={step.title}
+                    placeholder={t('native.taskPlan.titleOptional')}
+                    onChange={(event) => update({ title: event.target.value })}
+                    className={`${field} min-w-[8rem] flex-1`}
+                  />
+                  {reorder}
+                  {removeButton}
+                </div>
+                {waitsFor}
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  aria-controls={open ? detailsId : undefined}
+                  data-plan-step-details={step.id}
+                  onClick={() => toggleDetails(step.id)}
+                  className="flex items-center gap-1 rounded-md px-1 py-0.5 text-xs text-text-secondary hover:bg-surface-hover"
+                >
+                  <ChevronRightIcon aria-hidden="true" className={`h-3.5 w-3.5 transition-transform rtl:-scale-x-100 ${open ? 'rotate-90' : ''}`} />
+                  {t('native.taskPlan.details')}
+                </button>
+                {open && (
+                  <div id={detailsId} className="space-y-2 ps-5">
+                    {instructions}
+                    {readOnlyBox}
+                    {scope && <ScopeField id={step.id} scope={step.scope} onChange={(next) => update({ scope: next })} />}
+                    {startsFrom}
+                  </div>
+                )}
+                {error}
+              </li>
+            );
+          }
+
           return (
             <li key={step.id} data-plan-step={step.id} className="space-y-2 rounded-[10px] border border-border-subtle p-2.5">
               <div className="flex items-center gap-1.5">
@@ -129,12 +318,7 @@ export function TaskPlanStepsEditor({
                   onChange={(event) => update({ title: event.target.value })}
                   className={`${field} min-w-0 flex-1`}
                 />
-                <button type="button" className={iconButton} disabled={index === 0} onClick={() => onChange(moveStep(plan, index, -1))} aria-label={t('native.taskPlan.moveUp', { id: step.id })}>
-                  <ArrowUpIcon />
-                </button>
-                <button type="button" className={iconButton} disabled={index === plan.steps.length - 1} onClick={() => onChange(moveStep(plan, index, 1))} aria-label={t('native.taskPlan.moveDown', { id: step.id })}>
-                  <ArrowDownIcon />
-                </button>
+                {reorder}
                 {locks && (
                   <button
                     type="button"
@@ -146,81 +330,26 @@ export function TaskPlanStepsEditor({
                     {step.locked ? <LockClosedIcon /> : <LockOpenIcon />}
                   </button>
                 )}
-                <button type="button" className={iconButton} onClick={() => onChange(removeStep(plan, index))} aria-label={t('native.taskPlan.remove', { id: step.id })}>
-                  <TrashIcon />
-                </button>
+                {removeButton}
               </div>
               <div className="flex flex-wrap items-end gap-3">
                 <label className={label}>
                   {t('native.taskPlan.agent')}
-                  {/* A select draws no marks in its options: the chosen agent's mark sits beside it. */}
-                  <span className="mt-1 flex items-center gap-1.5">
-                    {agent && (agent.color !== undefined || agent.icon !== undefined)
-                      ? <AgentMark name={agent.name} color={agent.color ?? null} icon={agent.icon ?? null} />
-                      : <AgentMark name={step.agent} />}
-                    <Select
-                      ariaLabel={t('native.taskPlan.agent')}
-                      value={step.agent ?? ''}
-                      onChange={(value) => update({ agent: value || undefined })}
-                      options={[
-                        { value: '', label: t('native.taskPlan.generalAgent') },
-                        ...agents.map(candidate => ({ value: candidate.name, label: candidate.name, title: candidate.description })),
-                      ]}
-                    />
-                  </span>
+                  {agentPicker}
                 </label>
-                <label className={`${label} flex items-center gap-1.5 pb-1.5`}>
-                  <input
-                    type="checkbox"
-                    checked={step.read_only || !!agent?.readOnly}
-                    disabled={!!agent?.readOnly}
-                    onChange={(event) => update({ read_only: event.target.checked })}
-                  />
-                  {t('native.taskPlan.readOnly')}
-                </label>
+                {readOnlyBox}
               </div>
-              <label className={label}>
-                {t('native.taskPlan.instructions')}
-                <textarea rows={3} value={step.prompt} onChange={(event) => update({ prompt: event.target.value })} className={`${field} mt-1 resize-y`} />
-              </label>
+              {instructions}
               {scope && <ScopeField id={step.id} scope={step.scope} onChange={(next) => update({ scope: next })} />}
-              {others.length > 0 && (
-                <fieldset className="m-0 border-0 p-0">
-                  <legend className={label}>{t('native.taskPlan.waitsFor')}</legend>
-                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
-                    {others.map(other => (
-                      <label key={other.id} className="flex items-center gap-1 text-label text-text-primary">
-                        <input type="checkbox" checked={step.depends_on.includes(other.id)} onChange={() => onChange(toggleDependency(plan, index, other.id))} />
-                        <span dir="ltr" className="font-mono text-xs">{other.id}</span>
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-              )}
-              {base && bases.length > 0 && (
-                <label className={label}>
-                  {t('native.taskPlan.startsFrom')}
-                  <Select
-                    ariaLabel={t('native.taskPlan.startsFrom')}
-                    value={step.base}
-                    onChange={(value) => update({ base: value })}
-                    className="mt-1"
-                    options={[
-                      { value: 'source', label: t('native.taskPlan.source') },
-                      ...bases.map(other => ({ value: other.id, label: t('native.taskPlan.stepResult', { id: other.id }) })),
-                    ]}
-                  />
-                </label>
-              )}
-              {stepErrors?.[step.id] && (
-                <p role="status" data-plan-step-error={step.id} className="m-0 text-label text-state-error-fg">{stepErrors[step.id]}</p>
-              )}
+              {waitsFor}
+              {startsFrom}
+              {error}
             </li>
           );
         })}
       </ol>
       <div className="flex flex-wrap items-start gap-2">
-        <button type="button" onClick={() => onChange(addStep(plan))} className="flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-text-secondary hover:bg-surface-hover [&>svg]:h-4 [&>svg]:w-4">
+        <button type="button" onClick={add} className="flex items-center gap-1.5 rounded-md px-2 py-1 text-sm text-text-secondary hover:bg-surface-hover [&>svg]:h-4 [&>svg]:w-4">
           <PlusIcon aria-hidden="true" />
           {t('native.taskPlan.add')}
         </button>
