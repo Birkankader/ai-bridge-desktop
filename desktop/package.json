@@ -1,7 +1,7 @@
 {
   "name": "ai-bridge-desktop",
   "private": true,
-  "version": "0.67.0",
+  "version": "0.67.1",
   "description": "AI Bridge Desktop: Tauri shell scripts. The Rust workspace is in this folder; the UI is webview/.",
   "packageManager": "pnpm@11.17.0",
   "scripts": {
