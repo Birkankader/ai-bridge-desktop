@@ -96,4 +96,13 @@ describe('ShopPanel', () => {
     renderPanel({ selected: { id: 'monitor.wide', slot: 'monitor', price: 60_000_000 } });
     expect(screen.getByText('34M tokens more to go.')).toBeInTheDocument();
   });
+
+  it('offers to arrange the desk only when the office server keeps arrangements', () => {
+    renderPanel();
+    expect(screen.queryByRole('button', { name: 'Arrange my desk' })).not.toBeInTheDocument();
+    const onArrange = vi.fn();
+    renderPanel({ onArrange });
+    fireEvent.click(screen.getByRole('button', { name: 'Arrange my desk' }));
+    expect(onArrange).toHaveBeenCalled();
+  });
 });

@@ -5,11 +5,13 @@ import { DAY, Geometries, Materials, NIGHT } from './materials';
 
 /**
  * A picture of one figure from the front, for the figure editor: in the room the user's own figure
- * may sit with its back to the camera. Drawn once per change of the look on the page's own canvas,
- * with no loop, so it costs nothing while nothing changes.
+ * may sit with its back to the camera. Drawn once per change of the look on a canvas of its own in
+ * the page's box, with no loop, so it costs nothing while nothing changes. Disposing it lets go of
+ * its WebGL context at once: the browser keeps only a few, and when there are too many it takes
+ * the oldest away, which is the room's.
  */
 export class Portrait {
-  private readonly canvas: HTMLCanvasElement;
+  private readonly canvas = document.createElement('canvas');
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 50);
@@ -20,14 +22,20 @@ export class Portrait {
   private last: { look: Look; night: boolean } | null = null;
   private readonly resizeObserver: ResizeObserver | null;
 
-  /** Throws when the computer cannot draw WebGL. */
-  constructor(canvas: HTMLCanvasElement) {
-    this.canvas = canvas;
+  /**
+   * Draws into a canvas it adds to `host`, filling it. A canvas of its own, never one React keeps:
+   * a context lost on purpose cannot be had again from the same canvas. Throws when the computer
+   * cannot draw WebGL.
+   */
+  constructor(host: HTMLElement) {
+    const canvas = this.canvas;
+    canvas.className = 'block h-full w-full';
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.setClearColor(0x000000, 0);
     this.scene.add(this.lights);
+    host.appendChild(canvas);
     this.resizeObserver = typeof ResizeObserver === 'function'
       ? new ResizeObserver(() => { if (this.last) this.draw(this.last.look, this.last.night); })
       : null;
@@ -85,5 +93,7 @@ export class Portrait {
     this.materials.dispose();
     this.geometries.dispose();
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
+    this.canvas.remove();
   }
 }

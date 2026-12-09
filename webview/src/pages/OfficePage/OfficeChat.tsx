@@ -1,0 +1,121 @@
+import { useId, useState, type FormEvent } from 'react';
+import { PaperAirplaneIcon } from '@heroicons/react/24/outline';
+import { ICON_BUTTON_CLASS } from '@/components/Button';
+import { useTranslation } from '@/i18n';
+import type { OfficeView } from './officeTypes';
+import { CHAT_MAX_CHARS, chatLength, type SayOutcome } from './useOfficeChat';
+
+/** Why nothing can be said now: the office is off, not connected, or its server has no chat. */
+export type ChatBlock = 'off' | 'unreachable' | 'tooOld';
+
+/** The counter shows from this many characters on. */
+const COUNTER_FROM = CHAT_MAX_CHARS - 40;
+
+export function chatBlock(view: OfficeView | null): ChatBlock | null {
+  if (view && !view.enabled) return 'off';
+  if (!view || view.status.phase !== 'connected') return 'unreachable';
+  if (view.chat === 'unsupported') return 'tooOld';
+  return null;
+}
+
+function refusedKey(code: string): string {
+  if (code === 'noChat') return 'chat.blocked.tooOld';
+  if (code === 'tooFast' || code === 'unknownInstall') return `chat.refused.${code}`;
+  return 'chat.refused.other';
+}
+
+interface Props {
+  blocked: ChatBlock | null;
+  say: (text: string) => Promise<SayOutcome>;
+}
+
+/**
+ * The line over the room where the user says something to everyone in it. Enter sends, Escape
+ * clears; what could not be sent stays in the box with the reason under it.
+ */
+export function OfficeChat({ blocked, say }: Props) {
+  const { t } = useTranslation('office');
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const problemId = useId();
+  const count = chatLength(text);
+  const left = CHAT_MAX_CHARS - count;
+  const reason = blocked ? t(`chat.blocked.${blocked}`) : null;
+  const canSend = blocked === null && !sending && count > 0 && left >= 0;
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!canSend) return;
+    setSending(true);
+    setProblem(null);
+    try {
+      const outcome = await say(text.trim());
+      if (outcome.refused) setProblem(t(refusedKey(outcome.refused)));
+      else setText('');
+    } catch {
+      setProblem(t('chat.failed'));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="pointer-events-none absolute inset-x-3 bottom-12 flex flex-col items-center gap-1">
+      {problem && (
+        <p
+          id={problemId}
+          role="alert"
+          className="pointer-events-auto m-0 max-w-md rounded-full bg-surface-overlay/90 px-3 py-1 text-caption text-text-secondary shadow-token-sm backdrop-blur-sm"
+        >
+          {problem}
+        </p>
+      )}
+      <form
+        onSubmit={event => void submit(event)}
+        className="pointer-events-auto flex h-9 w-full max-w-md items-center gap-1 rounded-full border border-border-subtle bg-surface-overlay/90 pe-1 ps-3.5 shadow-token-sm backdrop-blur-sm"
+      >
+        <input
+          value={text}
+          onChange={event => {
+            setText(event.target.value);
+            if (problem) setProblem(null);
+          }}
+          onKeyDown={event => {
+            if (event.key === 'Escape' && (text || problem)) {
+              event.preventDefault();
+              setText('');
+              setProblem(null);
+            }
+          }}
+          disabled={blocked !== null}
+          aria-label={t('chat.label')}
+          aria-describedby={problem ? problemId : undefined}
+          placeholder={reason ?? t('chat.placeholder')}
+          title={reason ?? t('chat.hint')}
+          enterKeyHint="send"
+          autoComplete="off"
+          className="h-full min-w-0 flex-1 border-0 bg-transparent px-0.5 text-label text-text-primary outline-none placeholder:text-text-tertiary disabled:cursor-not-allowed"
+        />
+        {count >= COUNTER_FROM && (
+          <span
+            className={`shrink-0 text-caption tabular-nums ${left < 0 ? 'text-status-error' : 'text-text-tertiary'}`}
+            title={left < 0 ? t('chat.over', { count: -left }) : t('chat.remaining', { count: left })}
+            aria-label={left < 0 ? t('chat.over', { count: -left }) : t('chat.remaining', { count: left })}
+          >
+            {left}
+          </span>
+        )}
+        <button
+          type="submit"
+          className={ICON_BUTTON_CLASS}
+          disabled={!canSend}
+          title={t('chat.send')}
+          aria-label={t('chat.send')}
+        >
+          <PaperAirplaneIcon className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </form>
+    </div>
+  );
+}

@@ -108,6 +108,40 @@ pub struct UpdateLook {
     pub look: Look,
 }
 
+/// How far from the middle of a person's desk top the middle of a thing may stand: half of the
+/// seat's width (1.7) along the desk, `x`, and half of its depth (0.8) toward the person, `z`.
+pub const MAX_PLACE_X: f64 = 0.85;
+pub const MAX_PLACE_Z: f64 = 0.4;
+/// The most slots one arrangement may name; the catalog has ten.
+pub const MAX_ARRANGEMENT_ENTRIES: usize = 16;
+
+/// Where the thing of one slot stands on its owner's desk top, in the seat's own frame: `x` along the
+/// desk from its middle, `z` toward the person, `turn` in radians about the vertical. The app draws
+/// it; the server only keeps it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Place {
+    pub x: f64,
+    pub z: f64,
+    pub turn: f64,
+}
+
+/// Only finite numbers are ever kept (`parse_arrange`; JSON has no others), so a place equals itself.
+impl Eq for Place {}
+
+/// How a person arranged their desk: per slot, where its thing stands. A slot it does not name stands
+/// in the app's standard place, so an empty one is the standard desk.
+pub type Arrangement = BTreeMap<String, Place>;
+
+/// A checked `POST /v1/desk/arrange`: the caller's new arrangement, or with an empty one the standard
+/// places.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Arrange {
+    /// The login name, lower case.
+    pub user: String,
+    pub install: String,
+    pub arrangement: Arrangement,
+}
+
 /// Reads and checks the body of `POST /v1/presence`. The error is the reason for the 400 answer.
 pub fn parse_presence(body: &[u8]) -> Result<Presence, String> {
     let map = object(body)?;
@@ -165,6 +199,22 @@ pub fn parse_look(body: &[u8]) -> Result<UpdateLook, String> {
     })
 }
 
+/// Reads and checks the body of `POST /v1/desk/arrange`.
+pub fn parse_arrange(body: &[u8]) -> Result<Arrange, String> {
+    let map = object(body)?;
+    let user = user(map.get("user"))?;
+    let install = install(map.get("install"))?;
+    let arrangement = arrangement(map.get("arrangement"))?;
+    if let Some(slot) = repeated_slot(body) {
+        return Err(format!("arrangement: \"{slot}\" is named twice"));
+    }
+    Ok(Arrange {
+        user,
+        install,
+        arrangement,
+    })
+}
+
 /// The canonical `YYYY-MM-DD` of a day, the key days are stored under. Written by hand rather than
 /// with `Display` so the stored form never depends on how a library prints a date: with four-digit
 /// years these keys sort in calendar order, which the leaderboard windows rely on.
@@ -193,7 +243,7 @@ pub fn parse_day(text: &str) -> Option<Date> {
     Date::new(year, month, day).ok()
 }
 
-fn object(body: &[u8]) -> Result<Map<String, Value>, String> {
+pub(crate) fn object(body: &[u8]) -> Result<Map<String, Value>, String> {
     let value: Value =
         serde_json::from_slice(body).map_err(|e| format!("the body is not valid JSON: {e}"))?;
     let Value::Object(map) = value else {
@@ -226,7 +276,7 @@ fn string<'a>(field: &str, value: Option<&'a Value>) -> Result<&'a str, String> 
 
 /// The login name. Letters and digits are any script's, since a login is whatever the operating
 /// system allows and the office is Turkish; it is compared in lower case.
-fn user(value: Option<&Value>) -> Result<String, String> {
+pub(crate) fn user(value: Option<&Value>) -> Result<String, String> {
     let text = string("user", value)?;
     let count = text.chars().count();
     let allowed = |c: char| c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | '@' | '\\');
@@ -252,7 +302,7 @@ fn name(value: Option<&Value>) -> Result<String, String> {
     Ok(text.to_string())
 }
 
-fn install(value: Option<&Value>) -> Result<String, String> {
+pub(crate) fn install(value: Option<&Value>) -> Result<String, String> {
     let text = string("install", value)?;
     let allowed = |c: char| c.is_ascii_alphanumeric() || c == '-';
     if text.is_empty() || text.len() > MAX_INSTALL_CHARS || !text.chars().all(allowed) {
@@ -311,6 +361,86 @@ fn look(value: Option<&Value>) -> Result<Look, String> {
         }
     }
     Ok(look)
+}
+
+/// An arrangement: at most `MAX_ARRANGEMENT_ENTRIES` slots, each named as an item's slot is, each a
+/// place of finite numbers inside the desk top. Null or empty is the standard places; absent is an
+/// error, so a misspelt field never resets a desk.
+fn arrangement(value: Option<&Value>) -> Result<Arrangement, String> {
+    let entries = match value {
+        None => return Err("arrangement: missing".to_string()),
+        Some(Value::Null) => return Ok(Arrangement::new()),
+        Some(Value::Object(entries)) => entries,
+        Some(_) => return Err("arrangement: must be an object of places by slot".to_string()),
+    };
+    if entries.len() > MAX_ARRANGEMENT_ENTRIES {
+        return Err(format!(
+            "arrangement: at most {MAX_ARRANGEMENT_ENTRIES} slots"
+        ));
+    }
+    let mut arrangement = Arrangement::new();
+    for (slot, place) in entries {
+        let slot = shop_id("arrangement", Some(&Value::String(slot.clone())))?;
+        let Value::Object(fields) = place else {
+            return Err(format!(
+                "arrangement.{slot}: must be an object with x, z and turn"
+            ));
+        };
+        let number = |field: &str, limit: f64| -> Result<f64, String> {
+            fields
+                .get(field)
+                .and_then(Value::as_f64)
+                .filter(|n| n.is_finite() && n.abs() <= limit)
+                .ok_or_else(|| {
+                    format!("arrangement.{slot}.{field}: must be a number from -{limit} to {limit}")
+                })
+        };
+        let place = Place {
+            x: number("x", MAX_PLACE_X)?,
+            z: number("z", MAX_PLACE_Z)?,
+            turn: number("turn", std::f64::consts::PI)?,
+        };
+        arrangement.insert(slot, place);
+    }
+    Ok(arrangement)
+}
+
+/// A slot `arrangement` names twice. `serde_json::Value` keeps only the last of a repeated key, so the
+/// body is read once more, keeping every key; a body that cannot be read so has no repeat.
+fn repeated_slot(body: &[u8]) -> Option<String> {
+    #[derive(Deserialize)]
+    struct Body {
+        #[serde(default)]
+        arrangement: Option<Keys>,
+    }
+    /// Every key of an object, in order, repeats included.
+    struct Keys(Vec<String>);
+    impl<'de> Deserialize<'de> for Keys {
+        fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            struct Visit;
+            impl<'de> serde::de::Visitor<'de> for Visit {
+                type Value = Keys;
+                fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                    f.write_str("an object")
+                }
+                fn visit_map<A: serde::de::MapAccess<'de>>(
+                    self,
+                    mut map: A,
+                ) -> Result<Keys, A::Error> {
+                    let mut keys = Vec::new();
+                    while let Some(key) = map.next_key::<String>()? {
+                        map.next_value::<serde::de::IgnoredAny>()?;
+                        keys.push(key);
+                    }
+                    Ok(Keys(keys))
+                }
+            }
+            deserializer.deserialize_map(Visit)
+        }
+    }
+    let keys = serde_json::from_slice::<Body>(body).ok()?.arrangement?.0;
+    let mut seen = std::collections::BTreeSet::new();
+    keys.into_iter().find(|key| !seen.insert(key.clone()))
 }
 
 fn state(value: Option<&Value>) -> Result<InstallState, String> {
@@ -751,5 +881,87 @@ mod tests {
                 .unwrap_err()
                 .starts_with("slot:")
         );
+    }
+
+    fn arrange_with(arrangement: Value) -> Result<Arrange, String> {
+        let body =
+            json!({ "protocol": 1, "user": "A", "install": "b", "arrangement": arrangement });
+        parse_arrange(body.to_string().as_bytes())
+    }
+
+    #[test]
+    fn an_arrangement_is_a_place_inside_the_desk_top_per_slot() {
+        let read = arrange_with(json!({
+            "mouse": { "x": -0.3, "z": 0.16, "turn": 0.5 },
+            "lamp": { "x": 0.85, "z": -0.4, "turn": -std::f64::consts::PI, "later": true },
+        }))
+        .unwrap();
+        assert_eq!(read.user, "a");
+        assert_eq!(
+            read.arrangement["mouse"],
+            Place {
+                x: -0.3,
+                z: 0.16,
+                turn: 0.5
+            }
+        );
+        assert_eq!(read.arrangement["lamp"].turn, -std::f64::consts::PI);
+        assert_eq!(read.arrangement.len(), 2);
+        for empty in [json!(null), json!({})] {
+            assert!(
+                arrange_with(empty.clone()).unwrap().arrangement.is_empty(),
+                "{empty}"
+            );
+        }
+        let absent = parse_arrange(br#"{"protocol":1,"user":"a","install":"b"}"#);
+        assert_eq!(absent.unwrap_err(), "arrangement: missing");
+    }
+
+    #[test]
+    fn an_arrangement_refuses_what_is_off_the_desk_or_not_a_place() {
+        for bad in [
+            json!([]),
+            json!("left"),
+            json!({ "Mouse": { "x": 0, "z": 0, "turn": 0 } }),
+            json!({ "mo use": { "x": 0, "z": 0, "turn": 0 } }),
+            json!({ "": { "x": 0, "z": 0, "turn": 0 } }),
+            json!({ "mouse": [0, 0, 0] }),
+            json!({ "mouse": { "x": 0, "z": 0 } }),
+            json!({ "mouse": { "x": "0", "z": 0, "turn": 0 } }),
+            json!({ "mouse": { "x": 0.851, "z": 0, "turn": 0 } }),
+            json!({ "mouse": { "x": -0.86, "z": 0, "turn": 0 } }),
+            json!({ "mouse": { "x": 0, "z": 0.41, "turn": 0 } }),
+            json!({ "mouse": { "x": 0, "z": 0, "turn": 3.2 } }),
+            json!({ "mouse": { "x": 0, "z": 0, "turn": null } }),
+        ] {
+            assert!(
+                arrange_with(bad.clone())
+                    .unwrap_err()
+                    .starts_with("arrangement"),
+                "{bad} was taken"
+            );
+        }
+        let many: Map<String, Value> = (0..17)
+            .map(|i| (format!("s{i}"), json!({ "x": 0, "z": 0, "turn": 0 })))
+            .collect();
+        assert!(arrange_with(Value::Object(many))
+            .unwrap_err()
+            .contains("at most 16"));
+        // A number too large for a double is not JSON this server reads.
+        assert!(parse_arrange(
+            br#"{"protocol":1,"user":"a","install":"b","arrangement":{"mouse":{"x":1e999,"z":0,"turn":0}}}"#
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn an_arrangement_names_each_slot_once() {
+        let twice = br#"{"protocol":1,"user":"a","install":"b","arrangement":{"mouse":{"x":0,"z":0,"turn":0},"lamp":{"x":0,"z":0,"turn":0},"mouse":{"x":0.1,"z":0,"turn":0}}}"#;
+        assert_eq!(
+            parse_arrange(twice).unwrap_err(),
+            "arrangement: \"mouse\" is named twice"
+        );
+        let once = br#"{"protocol":1,"user":"a","install":"b","arrangement":{"mouse":{"x":0,"z":0,"turn":0},"mice":{"x":0,"z":0,"turn":0}}}"#;
+        assert_eq!(parse_arrange(once).unwrap().arrangement.len(), 2);
     }
 }

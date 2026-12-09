@@ -16,6 +16,7 @@ use crate::catalog::{Catalog, Item};
 use crate::protocol::{
     day_key, Buy, Equip, InstallState, Look, Presence, UpdateLook, Usage, PROTOCOL,
 };
+use crate::protocol::{Arrange, Arrangement};
 
 /// How long after its last presence an install still counts as in the room.
 pub const ONLINE_MS: u64 = 45_000;
@@ -277,6 +278,10 @@ pub struct RoomRow {
     /// The look the person chose; absent while they chose none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub look: Option<Look>,
+    /// Where the person put the things on their desk; absent while everything stands in its
+    /// standard place.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arrangement: Option<Arrangement>,
 }
 
 /// One row of the leaderboard as a caller sees it: only their own row has `you` and `name`.
@@ -310,6 +315,9 @@ pub struct PresenceAnswer {
     pub shop: ShopView,
     /// The caller's own look, empty while they chose none. Its presence says this server keeps looks.
     pub look: Look,
+    /// The caller's own arrangement, empty while everything stands in its standard place. Its presence
+    /// says this server keeps arrangements.
+    pub arrangement: Arrangement,
 }
 
 /// The answer to `POST /v1/look`.
@@ -317,6 +325,13 @@ pub struct PresenceAnswer {
 pub struct LookAnswer {
     pub protocol: u64,
     pub look: Look,
+}
+
+/// The answer to `POST /v1/desk/arrange`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ArrangeAnswer {
+    pub protocol: u64,
+    pub arrangement: Arrangement,
 }
 
 /// The answer to `POST /v1/shop/buy` and `/v1/shop/equip`.
@@ -389,6 +404,9 @@ struct FileIn {
     /// Added with looks; a file without it has none.
     #[serde(default)]
     looks: BTreeMap<String, Look>,
+    /// Added with arranging desks; a file without it has every desk in its standard places.
+    #[serde(default)]
+    arrangements: BTreeMap<String, Arrangement>,
 }
 
 #[derive(Serialize)]
@@ -399,6 +417,7 @@ struct FileOut<'a> {
     snapshot: &'a Option<Snapshot>,
     wallets: &'a BTreeMap<String, Wallet>,
     looks: &'a BTreeMap<String, Look>,
+    arrangements: &'a BTreeMap<String, Arrangement>,
 }
 
 /// The whole state of the office.
@@ -410,6 +429,8 @@ pub struct State {
     wallets: BTreeMap<String, Wallet>,
     /// Per person, the look they chose; kept when they leave.
     looks: BTreeMap<String, Look>,
+    /// Per person, where they put the things on their desk; kept when they leave.
+    arrangements: BTreeMap<String, Arrangement>,
     /// What the shop sells; not saved, it comes with the build and `--price-percent`.
     catalog: Catalog,
     /// Counts changes, so the writer knows whether there is something to save.
@@ -431,6 +452,7 @@ impl State {
             snapshot: file.snapshot,
             wallets: file.wallets,
             looks: file.looks,
+            arrangements: file.arrangements,
             catalog: Catalog::default(),
             changes: 0,
         })
@@ -457,6 +479,7 @@ impl State {
             snapshot: &self.snapshot,
             wallets: &self.wallets,
             looks: &self.looks,
+            arrangements: &self.arrangements,
         };
         let mut bytes = serde_json::to_vec_pretty(&file).unwrap_or_default();
         bytes.push(b'\n');
@@ -551,7 +574,7 @@ impl State {
     }
 
     /// Whether `install` of `user` is known: it sent a presence and has not left.
-    fn knows(&self, user: &str, install: &str) -> bool {
+    pub fn knows(&self, user: &str, install: &str) -> bool {
         self.people
             .get(user)
             .is_some_and(|person| person.installs.contains_key(install))
@@ -639,6 +662,39 @@ impl State {
     /// The look `caller` chose, empty when none.
     pub fn look_of(&self, caller: &str) -> Look {
         self.looks.get(caller).cloned().unwrap_or_default()
+    }
+
+    /// Keeps where the caller put the things on their desk, or with an empty arrangement puts them back
+    /// in their standard places. Every slot must be one the shop sells for.
+    pub fn arrange(&mut self, arrange: &Arrange) -> Result<(), Refusal> {
+        if !self.knows(&arrange.user, &arrange.install) {
+            return Err(Refusal::UnknownInstall);
+        }
+        if !arrange
+            .arrangement
+            .keys()
+            .all(|slot| self.catalog.has_slot(slot))
+        {
+            return Err(Refusal::UnknownSlot);
+        }
+        let changed = if arrange.arrangement.is_empty() {
+            self.arrangements.remove(&arrange.user).is_some()
+        } else if self.arrangements.get(&arrange.user) == Some(&arrange.arrangement) {
+            false
+        } else {
+            self.arrangements
+                .insert(arrange.user.clone(), arrange.arrangement.clone());
+            true
+        };
+        if changed {
+            self.changes += 1;
+        }
+        Ok(())
+    }
+
+    /// Where `caller` put the things on their desk, empty when everything stands in its standard place.
+    pub fn arrangement_of(&self, caller: &str) -> Arrangement {
+        self.arrangements.get(caller).cloned().unwrap_or_default()
     }
 
     /// The shop as `caller` sees it.
@@ -783,6 +839,7 @@ impl State {
                     .filter(|wallet| !wallet.equipped.is_empty())
                     .map(|wallet| wallet.equipped.clone()),
                 look: self.looks.get(id).cloned(),
+                arrangement: self.arrangements.get(id).cloned(),
             })
             .collect();
         people.sort_by(|a, b| (a.name.to_lowercase(), &a.id).cmp(&(b.name.to_lowercase(), &b.id)));
@@ -794,6 +851,7 @@ impl State {
             leaderboard: self.leaderboard_for(caller),
             shop: self.shop_for(caller),
             look: self.look_of(caller),
+            arrangement: self.arrangement_of(caller),
         }
     }
 
@@ -1587,5 +1645,108 @@ mod tests {
         assert_eq!(read.wallets, state.wallets);
         let old = State::from_file(br#"{"schemaVersion":1,"people":{}}"#).unwrap();
         assert!(old.wallets.is_empty());
+    }
+
+    fn arrange(user: &str, install: &str, places: &[(&str, f64, f64, f64)]) -> Arrange {
+        Arrange {
+            user: user.into(),
+            install: install.into(),
+            arrangement: places
+                .iter()
+                .map(|(slot, x, z, turn)| {
+                    (
+                        (*slot).to_string(),
+                        crate::protocol::Place {
+                            x: *x,
+                            z: *z,
+                            turn: *turn,
+                        },
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn an_arrangement_is_kept_shown_to_everyone_and_survives_leaving() {
+        let today = day("2026-12-08");
+        let mut state = State::default();
+        state.presence(&presence("a", "A", "i1", "working", json!({})), T0, today);
+        state.presence(&presence("b", "B", "i1", "idle", json!({})), T0, today);
+
+        let moved = [("mouse", -0.3, 0.16, 0.0), ("lamp", 0.7, -0.25, -1.2)];
+        assert_eq!(
+            state.arrange(&arrange("a", "nope", &moved)),
+            Err(Refusal::UnknownInstall)
+        );
+        assert_eq!(
+            state.arrange(&arrange("a", "i1", &[("chair", 0.0, 0.0, 0.0)])),
+            Err(Refusal::UnknownSlot)
+        );
+        assert!(
+            state.arrangement_of("a").is_empty(),
+            "a refusal keeps nothing"
+        );
+        let before = state.changes();
+        state.arrange(&arrange("a", "i1", &moved)).unwrap();
+        assert!(state.changes() > before);
+        let again = state.changes();
+        state.arrange(&arrange("a", "i1", &moved)).unwrap();
+        assert_eq!(
+            state.changes(),
+            again,
+            "the same arrangement again changes nothing"
+        );
+
+        let seen_by_b = state.answer("b", T0);
+        assert_eq!(
+            row(&seen_by_b, "a").unwrap().arrangement.as_ref().unwrap()["mouse"].x,
+            -0.3
+        );
+        assert!(row(&seen_by_b, "b").unwrap().arrangement.is_none());
+        assert!(seen_by_b.arrangement.is_empty(), "b arranged nothing");
+        assert_eq!(state.answer("a", T0).arrangement["lamp"].turn, -1.2);
+        let text = serde_json::to_value(&seen_by_b).unwrap();
+        assert_eq!(
+            text["people"][0]["arrangement"]["lamp"],
+            json!({ "x": 0.7, "z": -0.25, "turn": -1.2 })
+        );
+        assert!(text["people"][1].get("arrangement").is_none());
+        assert_eq!(text["arrangement"], json!({}));
+
+        assert_eq!(state.leave("a", "i1", T0), Left::Person);
+        state.presence(&presence("a", "A", "i1", "idle", json!({})), T0, today);
+        assert_eq!(
+            state.arrangement_of("a").len(),
+            2,
+            "leaving keeps the arrangement"
+        );
+
+        state.arrange(&arrange("a", "i1", &[])).unwrap();
+        assert!(state.arrangement_of("a").is_empty());
+        assert!(row(&state.answer("b", T0), "a")
+            .unwrap()
+            .arrangement
+            .is_none());
+    }
+
+    #[test]
+    fn arrangements_are_saved_and_a_file_without_them_still_reads() {
+        let today = day("2026-12-08");
+        let mut state = State::default();
+        state.presence(&presence("a", "A", "i1", "working", json!({})), T0, today);
+        state
+            .arrange(&arrange("a", "i1", &[("monitor", 0.1, -0.22, 0.25)]))
+            .unwrap();
+        let bytes = state.to_file();
+        let read = State::from_file(&bytes).unwrap();
+        assert_eq!(read.arrangements, state.arrangements);
+        let text: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            text["arrangements"]["a"]["monitor"],
+            json!({ "x": 0.1, "z": -0.22, "turn": 0.25 })
+        );
+        let old = State::from_file(br#"{"schemaVersion":1,"people":{},"looks":{}}"#).unwrap();
+        assert!(old.arrangements.is_empty());
     }
 }

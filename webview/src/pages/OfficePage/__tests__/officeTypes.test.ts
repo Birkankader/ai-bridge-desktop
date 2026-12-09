@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatTokens,
+  keepsArranging,
   keepsLooks,
   readShop,
   roomPeople,
   stateCounts,
+  withArrangement,
   withLook,
   withPreview,
   type OfficeShop,
@@ -186,5 +188,56 @@ describe('looks in the view', () => {
     expect(tried[0].look).toEqual({ body: 'man', beard: 'full' });
     expect(tried[1].look).toEqual({ body: 'woman' });
     expect(withLook(people, null)).toBe(people);
+  });
+});
+
+describe('arrangements in the view', () => {
+  const mouse = { x: -0.3, z: 0.16, turn: 0.5 };
+
+  it('knows a server that keeps arrangements by its answer, even an empty one', () => {
+    expect(keepsArranging(null)).toBe(false);
+    expect(keepsArranging(view())).toBe(false);
+    expect(keepsArranging(view({ arrangement: null }))).toBe(false);
+    expect(keepsArranging(view({ arrangement: [] as never }))).toBe(false);
+    expect(keepsArranging(view({ arrangement: {} }))).toBe(true);
+    expect(keepsArranging(view({ arrangement: { mouse } }))).toBe(true);
+  });
+
+  it("takes the user's arrangement from the view and everyone else's from the server", () => {
+    const people = roomPeople(view({
+      arrangement: { mouse, lamp: { x: 2, z: 0, turn: 0 } },
+      people: [
+        { id: 'me', name: 'Me Myself', state: 'working', you: true, arrangement: { plant: { x: 0, z: 0, turn: 0 } } },
+        { id: 'ayse', name: 'Ayşe', state: 'idle', arrangement: { monitor: { x: 0.1, z: -0.2, turn: 0.3 }, deco: 'x' as never } },
+        { id: 'can', name: 'Can', state: 'idle', arrangement: {} },
+      ],
+    }));
+    // A place off the desk is not one the app can stand a thing at.
+    expect(people[0].arrangement).toEqual({ mouse });
+    expect(people[1].arrangement).toEqual({ monitor: { x: 0.1, z: -0.2, turn: 0.3 } });
+    expect(people[2].arrangement).toBeUndefined();
+    // Back in the standard places, the user's desk follows the view, whatever the room still lists.
+    const reset = roomPeople(view({ arrangement: {}, people: [{ id: 'me', name: 'Me Myself', state: 'working', you: true, arrangement: { mouse } }] }));
+    expect(reset[0].arrangement).toBeUndefined();
+    // An older server keeps no arrangements: the room's own entry stands.
+    const older = roomPeople(view({ people: [{ id: 'me', name: 'Me Myself', state: 'working', you: true, arrangement: { mouse } }] }));
+    expect(older[0].arrangement).toEqual({ mouse });
+    // Alone before the server answers, the user's arrangement is still theirs.
+    expect(roomPeople(view({ arrangement: { mouse } }))[0].arrangement).toEqual({ mouse });
+  });
+
+  it("arranges only the user's own desk, an empty arrangement being the standard places", () => {
+    const people = roomPeople(view({
+      arrangement: { mouse },
+      people: [
+        { id: 'me', name: 'Me Myself', state: 'working', you: true },
+        { id: 'ayse', name: 'Ayşe', state: 'idle', arrangement: { mouse } },
+      ],
+    }));
+    const moved = withArrangement(people, { lamp: { x: 0.5, z: 0, turn: 1 } });
+    expect(moved[0].arrangement).toEqual({ lamp: { x: 0.5, z: 0, turn: 1 } });
+    expect(moved[1].arrangement).toEqual({ mouse });
+    expect(withArrangement(people, {})[0].arrangement).toBeUndefined();
+    expect(withArrangement(people, null)).toBe(people);
   });
 });

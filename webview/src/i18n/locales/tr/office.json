@@ -30,9 +30,44 @@
     "noWebgl": "Bu bilgisayar odayı çizemedi. Herkes yandaki listede.",
     "alone": "Ofis sunucusu yanıt verene kadar burada yalnızca siz varsınız."
   },
+  "motion": {
+    "stillWindows": "Oda hareketsiz: Windows'ta animasyon efektleri kapalı.",
+    "stillSystem": "Oda hareketsiz: bu bilgisayar hareketin azaltılmasını istiyor.",
+    "stillLowResource": "Oda hareketsiz: düşük kaynak modu açık.",
+    "movingWindows": "Windows'ta animasyon efektleri kapalı; oda yine de hareket ediyor.",
+    "movingSystem": "Bu bilgisayar hareketin azaltılmasını istiyor; oda yine de hareket ediyor.",
+    "movingLowResource": "Düşük kaynak modu açık; oda yine de hareket ediyor.",
+    "whereWindows": "Windows Ayarlar › Erişilebilirlik › Görsel efektler › Animasyon efektleri",
+    "whereSystem": "Hareketin azaltılması, sistemin erişilebilirlik ayarlarından değiştirilir.",
+    "whereLowResource": "Ayarlar › Görünüm › Düşük kaynak modu",
+    "play": "Yine de oynat",
+    "playTitle": "Ofisi yalnızca bu bilgisayarda hareketlendirir.",
+    "stop": "Durdur"
+  },
   "people": {
     "title": "Kişiler",
     "empty": "Henüz kimse yok."
+  },
+  "chat": {
+    "label": "Ofise bir şey yazın",
+    "placeholder": "Odaya bir şey yazın…",
+    "hint": "Odadaki herkes bunu birkaç saniye boyunca karakterinizin üstünde bir balon olarak görür. Hiçbir yerde saklanmaz.",
+    "send": "Gönder",
+    "remaining_one": "{{count}} karakter kaldı",
+    "remaining_other": "{{count}} karakter kaldı",
+    "over_one": "{{count}} karakter fazla",
+    "over_other": "{{count}} karakter fazla",
+    "blocked": {
+      "off": "Ofis kapalı, bu yüzden mesaj gönderilemez.",
+      "unreachable": "Mesajlar ofis bağlıyken gönderilebilir.",
+      "tooOld": "Bu ofis sunucusu henüz mesaj gösteremiyor."
+    },
+    "refused": {
+      "tooFast": "Kısa sürede çok mesaj gönderildi. Birkaç saniye bekleyip yeniden gönderin.",
+      "unknownInstall": "Ofis bu bilgisayarı henüz tanımıyor. Biraz sonra yeniden deneyin.",
+      "other": "Ofis sunucusu mesajı kabul etmedi."
+    },
+    "failed": "Mesaj gönderilemedi. Metin kutuda duruyor."
   },
   "board": {
     "title": "Token sıralaması",
@@ -75,6 +110,30 @@
       "saved": "Kaydedildi."
     }
   },
+  "arrange": {
+    "title": "Masanızı düzenliyorsunuz",
+    "hint": "Bir eşyayı masanın üstünde sürükleyin. Döndürmek için imleç eşyanın üstündeyken tekerleği çevirin ya da Q ve E tuşlarına basın. Ok tuşları eşyayı kaydırır (Shift ile daha büyük adımlarla), Tab sıradakini seçer.",
+    "roomHint": "Taşımak için bir eşyayı sürükleyin, döndürmek için üstünde tekerleği çevirin.",
+    "things": "Masanızdaki eşyalar",
+    "turnLeft": "Sola çevir",
+    "turnRight": "Sağa çevir",
+    "reset": "Standart yerlere döndür",
+    "cancel": "Vazgeç",
+    "save": "Kaydet",
+    "notConnected": "Ofis şu anda bağlı değil. Bağlantı gelince yeniden kaydedin.",
+    "slot": {
+      "monitor": "Monitör",
+      "keyboard": "Klavye",
+      "mouse": "Mouse",
+      "mousepad": "Mousepad",
+      "lamp": "Lamba",
+      "plant": "Bitki",
+      "drink": "İçecek",
+      "audio": "Ses",
+      "deco": "Süs",
+      "gadget": "Alet"
+    }
+  },
   "tabs": {
     "label": "Ofis, mağaza ya da karakter",
     "office": "Ofis",
@@ -90,6 +149,8 @@
     "unit": "token",
     "earned": "{{earned}} kazanıldı · {{spent}} harcandı",
     "how": "Yerleşik ajanın harcadığı her token cüzdanınıza girer; son {{days}} gün sayılır. Masanıza eşya almak için harcayın; odadaki herkes görür.",
+    "arrange": "Masamı düzenle",
+    "arrangeHint": "Masanızdaki eşyaları istediğiniz yere koyun; odadaki herkes görür.",
     "filter": "Neler gösterilsin",
     "all": "Tümü",
     "slots": {

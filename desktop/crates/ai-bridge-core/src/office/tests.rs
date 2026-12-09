@@ -71,6 +71,14 @@ impl FakeServer {
                             json!({"protocol": 1, "error": "not in the room", "code": "unknownInstall"}),
                         ),
                         "/v1/look" => (200, json!({"protocol": 1, "look": asked["look"]})),
+                        "/v1/desk/arrange" if asked["arrangement"].get("chair").is_some() => (
+                            404,
+                            json!({"protocol": 1, "error": "no such slot in this server's shop", "code": "unknownSlot"}),
+                        ),
+                        "/v1/desk/arrange" => (
+                            200,
+                            json!({"protocol": 1, "arrangement": asked["arrangement"]}),
+                        ),
                         _ => (200, answer),
                     };
                     let text = text.to_string();
@@ -421,6 +429,96 @@ async fn the_look_is_passed_on_and_kept_as_the_server_answers() {
         })
         .unwrap();
     assert_eq!(office.view()["look"], Value::Null);
+}
+
+#[tokio::test]
+async fn the_arrangement_is_passed_on_and_kept_as_the_server_answers() {
+    let mut answer = room();
+    answer["arrangement"] = json!({ "mouse": { "x": -0.3, "z": 0.16, "turn": 0 } });
+    answer["people"][0]["arrangement"] =
+        json!({ "lamp": { "x": 0.5, "z": -0.1, "turn": 1.5, "later": [1] } });
+    let server = FakeServer::start(answer.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    office
+        .update(OfficeUpdate {
+            url: Some(server.url.clone()),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    assert_eq!(office.view()["arrangement"], Value::Null);
+    assert!(
+        office.arrange(json!({})).await.is_err(),
+        "not connected yet"
+    );
+
+    office.beat(false).await;
+    assert_eq!(office.view()["arrangement"], answer["arrangement"]);
+    assert_eq!(
+        office.view()["people"],
+        answer["people"],
+        "everyone's arrangement comes through as the server sent it"
+    );
+    let moved = json!({
+        "monitor": { "x": 0.1, "z": -0.2, "turn": 0.3, "later": true },
+        "keyboard": { "x": 0, "z": 0.2, "turn": 0 },
+    });
+    assert_eq!(office.arrange(moved.clone()).await, Ok(None));
+    assert_eq!(office.view()["arrangement"], moved);
+    let seen = server.seen();
+    assert_eq!(seen[1].0, "/v1/desk/arrange");
+    assert_eq!(seen[1].1["arrangement"], moved);
+    let mut keys: Vec<&str> = seen[1]
+        .1
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["arrangement", "install", "protocol", "user"]);
+    assert_eq!(seen[1].1["user"], seen[0].1["user"]);
+    assert_eq!(seen[1].1["install"], seen[0].1["install"]);
+
+    let refused = office
+        .arrange(json!({ "chair": { "x": 0, "z": 0, "turn": 0 } }))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(refused.code, "unknownSlot");
+    assert_eq!(
+        office.view()["arrangement"],
+        moved,
+        "a refusal changes nothing"
+    );
+    assert_eq!(office.arrange(json!({})).await, Ok(None));
+    assert_eq!(office.view()["arrangement"], json!({}));
+
+    // Turned off, the arrangement goes with the room.
+    office
+        .update(OfficeUpdate {
+            enabled: Some(false),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    assert_eq!(office.view()["arrangement"], Value::Null);
+    assert!(office.arrange(moved).await.is_err());
+}
+
+#[tokio::test]
+async fn a_server_from_before_arranging_sends_no_arrangement() {
+    let server = FakeServer::start(room()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    office
+        .update(OfficeUpdate {
+            url: Some(server.url.clone()),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    office.beat(false).await;
+    assert_eq!(office.view()["status"]["phase"], "connected");
+    assert_eq!(office.view()["arrangement"], Value::Null);
 }
 
 #[tokio::test]

@@ -31,6 +31,8 @@ export interface UseOffice {
   equip: (slot: string, item: string | null) => Promise<ShopOutcome>;
   /** Keep the user's look on the server, or with null go back to the automatic one. */
   updateLook: (look: Record<string, string> | null) => Promise<ShopOutcome>;
+  /** Keep where the user put the things on their desk; an empty object puts them back in their standard places. */
+  arrange: (arrangement: Record<string, { x: number; z: number; turn: number }>) => Promise<ShopOutcome>;
 }
 
 function isView(value: unknown): value is OfficeView {
@@ -103,5 +105,11 @@ export function useOffice(): UseOffice {
     [shop],
   );
 
-  return { view, error, update, buy, equip, updateLook };
+  const arrange = useCallback(
+    (arrangement: Record<string, { x: number; z: number; turn: number }>) =>
+      shop(MessageType.ARRANGE_OFFICE_DESK, { arrangement }),
+    [shop],
+  );
+
+  return { view, error, update, buy, equip, updateLook, arrange };
 }

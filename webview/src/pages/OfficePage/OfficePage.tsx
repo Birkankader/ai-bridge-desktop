@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BuildingOffice2Icon, Cog6ToothIcon, PowerIcon } from '@heroicons/react/24/outline';
 import { PageHeader } from '@/components/AppShell/PageHeader';
 import { Button } from '@/components/Button';
@@ -10,26 +10,36 @@ import { useTranslation } from '@/i18n';
 import { Route } from '@/router/routes';
 import { SettingKey } from '@/types/settings';
 import { openSettingsAt } from '@/utils/openSettingsAt';
+import { ArrangePanel } from './ArrangePanel';
 import { Leaderboard } from './Leaderboard';
-import { OfficeRoom } from './OfficeRoom';
+import { chatBlock, OfficeChat } from './OfficeChat';
+import { OfficeRoom, type ArrangeRequest } from './OfficeRoom';
 import { LookPanel } from './LookPanel';
+import { useRoomMotion } from './motion';
+import { MotionNote } from './MotionNote';
 import {
   formatTokens,
+  keepsArranging,
   keepsLooks,
   readShop,
   roomPeople,
   stateCounts,
+  withArrangement,
   withLook,
   withPreview,
   type OfficePerson,
   type OfficeView,
   type ShopItem,
 } from './officeTypes';
-import { deskKey } from './room/desk';
+import type { ArrangeHandle, ArrangeListener } from './room/arrange';
+import { deskKey, PLACES } from './room/desk';
+import type { DeskSlot } from './room/items';
+import { compactArrangement, sameArrangement, type DeskArrangement } from './room/places';
 import { lookKey, readChoice, type LookChoice } from './room/look';
-import type { PersonLabel } from './room/OfficeScene';
+import type { OfficeScene, PersonLabel } from './room/OfficeScene';
 import { ShopPanel } from './ShopPanel';
 import { useOffice } from './useOffice';
+import { useOfficeChat, type OfficeChatMessage } from './useOfficeChat';
 
 type AsideTab = 'office' | 'shop' | 'look';
 
@@ -38,20 +48,6 @@ const DOT: Record<OfficePerson['state'], string> = {
   idle: 'bg-[#f0b43a]',
   offline: 'bg-text-tertiary/50',
 };
-
-function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(() =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return undefined;
-    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const change = () => setReduced(query.matches);
-    query.addEventListener('change', change);
-    return () => query.removeEventListener('change', change);
-  }, []);
-  return reduced;
-}
 
 /** A time of day, or a day and time when it was not today. */
 function whenLabel(ms: number, locale: string, now: number): string {
@@ -118,15 +114,26 @@ function RoomCard({ view, onTurnOn, busy }: { view: OfficeView; onTurnOn: () => 
 export function OfficePage() {
   const { t, i18n } = useTranslation('office');
   useStaticDocumentTitle(t('title'));
-  const { view, update, buy, equip, updateLook } = useOffice();
+  const { view, update, buy, equip, updateLook, arrange } = useOffice();
   const { isDark } = useTheme();
   const { settings } = useSettings();
-  const reduced = useReducedMotion();
-  const still = reduced || settings[SettingKey.LOW_RESOURCE_MODE] === true;
+  // Still with reduced motion or low-resource mode, unless Play anyway was chosen on this computer.
+  const motion = useRoomMotion(settings[SettingKey.LOW_RESOURCE_MODE] === true);
+  const still = motion.still;
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<AsideTab>('office');
   const [preview, setPreview] = useState<ShopItem | null>(null);
   const [lookDraft, setLookDraft] = useState<LookChoice | null>(null);
+  // Arranging the user's own desk: whether it is on, the room's handle on it, what stands on it, which
+  // thing is chosen, where everything stands now, and what was just kept until the view says it too.
+  const [arranging, setArranging] = useState(false);
+  const [handle, setHandle] = useState<ArrangeHandle | null>(null);
+  const [slots, setSlots] = useState<DeskSlot[]>([]);
+  const [chosen, setChosen] = useState<DeskSlot | null>(null);
+  const [placed, setPlaced] = useState<DeskArrangement>({});
+  const [kept, setKept] = useState<DeskArrangement | null>(null);
+  const [arrangeBusy, setArrangeBusy] = useState(false);
+  const [arrangeError, setArrangeError] = useState<string | null>(null);
   const locale = i18n.language;
   const shop = readShop(view);
   const connected = view?.enabled === true && view.status.phase === 'connected';
@@ -134,16 +141,91 @@ export function OfficePage() {
   // A new list only when someone came, left, or changed state, name, desk or look, so the room is
   // not told the same thing at every push.
   const peopleKey = JSON.stringify(roomPeople(view)
-    .map(p => [p.id, p.name, p.state, p.since ?? 0, p.you === true, deskKey(p.desk), lookKey(p.look)]));
+    .map(p => [p.id, p.name, p.state, p.since ?? 0, p.you === true, deskKey(p.desk, p.arrangement), lookKey(p.look)]));
   const people = useMemo(() => roomPeople(view), [peopleKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const counts = stateCounts(people);
   // In the shop the chosen item stands on the user's own desk until they choose another; on the
   // figure tab the user's own figure wears the look being edited.
-  const shown = useMemo(
-    () => (tab === 'shop' ? withPreview(people, preview) : tab === 'look' ? withLook(people, lookDraft) : people),
-    [people, preview, lookDraft, tab],
+  const shown = useMemo(() => {
+    const base = tab === 'shop' ? withPreview(people, preview) : tab === 'look' ? withLook(people, lookDraft) : people;
+    return kept ? withArrangement(base, kept) : base;
+  }, [people, preview, lookDraft, tab, kept]);
+  const mine = people.find(person => person.you);
+  const me = mine?.id ?? null;
+  const savedArrangement = mine?.arrangement;
+  // A server that keeps arrangements, and the user in its room. Losing the connection for a while ends
+  // nothing (Save then says why it cannot); the office turned off or its address gone does.
+  const keepsDesk = keepsArranging(view) && me !== null;
+  const canArrange = connected && keepsDesk;
+  const dirty = !sameArrangement(compactArrangement(savedArrangement ?? {}, PLACES), placed);
+
+  // The room calls these while the desk is arranged; they are made once.
+  const listener = useMemo<ArrangeListener>(() => ({
+    start: (things, arrangement) => {
+      setSlots(things);
+      setPlaced(arrangement);
+    },
+    select: setChosen,
+    change: setPlaced,
+    end: () => setArranging(false),
+  }), []);
+  const request = useMemo<ArrangeRequest | null>(
+    () => (arranging && me ? { id: me, listener, onHandle: setHandle } : null),
+    [arranging, me, listener],
   );
-  const me = people.find(person => person.you)?.id ?? null;
+
+  const startArranging = () => {
+    setPreview(null);
+    setChosen(null);
+    setSlots([]);
+    setKept(null);
+    setArrangeError(null);
+    setArranging(true);
+  };
+  const cancelArranging = useCallback(() => {
+    setArranging(false);
+    setArrangeError(null);
+  }, []);
+  const saveArranging = async () => {
+    if (!handle) return;
+    if (!connected) {
+      setArrangeError(t('arrange.notConnected'));
+      return;
+    }
+    const next = handle.arrangement();
+    setArrangeBusy(true);
+    setArrangeError(null);
+    try {
+      const outcome = await arrange(next);
+      if (outcome.refused) {
+        setArrangeError(t(`shop.refused.${outcome.refused}`, { defaultValue: t('shop.refused.other') }));
+      } else {
+        setKept(next);
+        setArranging(false);
+      }
+    } catch (error) {
+      setArrangeError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setArrangeBusy(false);
+    }
+  };
+
+  // What was kept stands in the room until the view has it too; then the view is the truth again.
+  useEffect(() => {
+    if (kept && !arranging && sameArrangement(kept, savedArrangement)) setKept(null);
+  }, [kept, arranging, savedArrangement]);
+  // Without an office server that keeps it there is nothing to keep it on.
+  useEffect(() => {
+    if (keepsDesk) return;
+    setArranging(false);
+    setKept(null);
+  }, [keepsDesk]);
+  // What is said in the office shows as a bubble over the speaker; the scene leaves out anyone
+  // who is not in the room.
+  const scene = useRef<OfficeScene | null>(null);
+  const onScene = useCallback((drawn: OfficeScene | null) => { scene.current = drawn; }, []);
+  const onChat = useCallback((message: OfficeChatMessage) => { scene.current?.say(message.user, message.text); }, []);
+  const { say } = useOfficeChat(onChat);
 
   const label = useCallback((person: OfficePerson): PersonLabel => {
     const name = person.you ? t('youName', { name: person.name }) : person.name;
@@ -173,8 +255,10 @@ export function OfficePage() {
       <PageHeader title={t('title')} />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <div className="relative min-h-[280px] min-w-0 flex-1">
-          <OfficeRoom people={shown} night={isDark} still={still} label={label} focus={tab === 'office' ? null : me} />
+          <OfficeRoom people={shown} night={isDark} still={still} label={label} focus={tab === 'office' ? null : me} onScene={onScene} arrange={tab === 'shop' ? request : null} />
+          <MotionNote motion={motion} onPlayAnyway={motion.setPlayAnyway} />
           {view && <RoomCard view={view} onTurnOn={turnOn} busy={busy} />}
+          <OfficeChat blocked={chatBlock(view)} say={say} />
         </div>
         <aside className="flex max-h-[45%] shrink-0 flex-col gap-5 overflow-y-auto border-t border-border-default bg-surface-sunken p-4 md:max-h-none md:w-[320px] md:border-s md:border-t-0">
           <Tabs
@@ -186,7 +270,10 @@ export function OfficePage() {
             value={tab}
             onSelect={next => {
               setTab(next);
-              if (next !== 'shop') setPreview(null);
+              if (next !== 'shop') {
+                setPreview(null);
+                cancelArranging();
+              }
               if (next !== 'look') setLookDraft(null);
             }}
             label={t('tabs.label')}
@@ -205,6 +292,17 @@ export function OfficePage() {
               onDraft={setLookDraft}
               save={updateLook}
             />
+          ) : tab === 'shop' && arranging ? (
+            <ArrangePanel
+              handle={handle}
+              slots={slots}
+              selected={chosen}
+              dirty={dirty}
+              busy={arrangeBusy}
+              error={arrangeError}
+              onSave={() => void saveArranging()}
+              onCancel={cancelArranging}
+            />
           ) : tab === 'shop' ? (
             <ShopPanel
               shop={shop}
@@ -215,6 +313,7 @@ export function OfficePage() {
               onSelect={setPreview}
               buy={buy}
               equip={equip}
+              onArrange={canArrange ? startArranging : undefined}
             />
           ) : (
             <>

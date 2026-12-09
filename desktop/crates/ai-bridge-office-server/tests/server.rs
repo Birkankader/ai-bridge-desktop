@@ -370,3 +370,116 @@ async fn the_shop_sells_and_dresses_the_desk_over_real_http() {
     assert_eq!(saved["wallets"]["ayse"]["owned"], json!(["monitor.dual"]));
     assert_eq!(saved["looks"]["ayse"]["body"], "woman");
 }
+
+#[tokio::test]
+async fn a_desk_is_arranged_and_shown_to_everyone_over_real_http() {
+    let data = tempfile::tempdir().unwrap();
+    let office = Arc::new(Office::open(data.path(), None).unwrap());
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(serve(office, listener, async {
+        let _ = stopped.await;
+    }));
+
+    let install = "5f1c2a90-0000-4000-8000-000000000002";
+    let presence = |user: &str| json!({ "protocol": 1, "user": user, "name": user, "install": install, "state": "idle" });
+    let first = post(address, "/v1/presence", &presence("ayse"))
+        .await
+        .json();
+    assert_eq!(
+        first["arrangement"],
+        json!({}),
+        "this server keeps arrangements"
+    );
+    post(address, "/v1/presence", &presence("mehmet")).await;
+
+    let arrange = |arrangement: Value| json!({ "protocol": 1, "user": "ayse", "install": install, "arrangement": arrangement });
+    let places = json!({
+        "mouse": { "x": -0.3, "z": 0.16, "turn": 0 },
+        "monitor": { "x": 0.12, "z": -0.22, "turn": 0.35 }
+    });
+    let kept = post(address, "/v1/desk/arrange", &arrange(places.clone())).await;
+    assert_eq!(kept.status, 200, "{}", String::from_utf8_lossy(&kept.body));
+    assert_eq!(kept.json()["protocol"], 1);
+    assert_eq!(
+        kept.json()["arrangement"]["monitor"],
+        places["monitor"],
+        "the answer is what was kept"
+    );
+
+    // Everyone sees it; only the caller gets it as their own.
+    let room = post(address, "/v1/presence", &presence("mehmet"))
+        .await
+        .json();
+    let ayse = room["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|person| person["id"] == "ayse")
+        .unwrap()
+        .clone();
+    assert_eq!(ayse["arrangement"]["mouse"]["x"], -0.3);
+    assert_eq!(room["arrangement"], json!({}));
+    let own = post(address, "/v1/presence", &presence("ayse"))
+        .await
+        .json();
+    assert_eq!(own["arrangement"]["monitor"]["turn"], 0.35);
+
+    let off_the_desk = post(
+        address,
+        "/v1/desk/arrange",
+        &arrange(json!({ "mouse": { "x": 0.9, "z": 0, "turn": 0 } })),
+    )
+    .await;
+    assert_eq!(off_the_desk.status, 400);
+    assert!(off_the_desk.json()["error"]
+        .as_str()
+        .unwrap()
+        .starts_with("arrangement.mouse.x"));
+    let chair = post(
+        address,
+        "/v1/desk/arrange",
+        &arrange(json!({ "chair": { "x": 0, "z": 0, "turn": 0 } })),
+    )
+    .await;
+    assert_eq!(chair.status, 404);
+    assert_eq!(chair.json()["code"], "unknownSlot");
+    let stranger = post(
+        address,
+        "/v1/desk/arrange",
+        &json!({ "protocol": 1, "user": "ayse", "install": "other", "arrangement": {} }),
+    )
+    .await;
+    assert_eq!(stranger.status, 403);
+    assert_eq!(stranger.json()["code"], "unknownInstall");
+    assert_eq!(get(address, "/v1/desk/arrange").await.status, 405);
+
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+    let saved: Value =
+        serde_json::from_slice(&std::fs::read(data.path().join("office.json")).unwrap()).unwrap();
+    assert_eq!(saved["arrangements"]["ayse"]["mouse"]["z"], 0.16);
+
+    // Opened again, the desk is as it was left; null puts everything back.
+    let office = Arc::new(Office::open(data.path(), None).unwrap());
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(serve(office, listener, async {
+        let _ = stopped.await;
+    }));
+    let own = post(address, "/v1/presence", &presence("ayse"))
+        .await
+        .json();
+    assert_eq!(own["arrangement"]["mouse"]["x"], -0.3);
+    let reset = post(address, "/v1/desk/arrange", &arrange(Value::Null)).await;
+    assert_eq!(reset.status, 200);
+    assert_eq!(reset.json()["arrangement"], json!({}));
+    let room = post(address, "/v1/presence", &presence("ayse"))
+        .await
+        .json();
+    assert!(room["people"][0].get("arrangement").is_none());
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+}

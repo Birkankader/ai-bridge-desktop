@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { OfficePerson, OfficeState } from '../officeTypes';
+import { Bubbles } from './bubbles';
+import { DeskArranger, type ArrangeHandle, type ArrangeListener } from './arrange';
 import { buildCharacter, type Character } from './character';
 import { buildDesk, deskKey, type Desk } from './desk';
 import { layoutFor, SEAT_WIDTH, SIDE_DEPTH, type Layout } from './layout';
@@ -24,6 +26,7 @@ import {
   type Clock,
   type Screens,
 } from './props';
+import { createWalker, floorPlan, homeOf, placeFigure, settleWalker, stepWalker, walkerRandom, type FloorPlan, type Home, type Walker } from './wander';
 
 /**
  * The office room: a small diorama seen from above at an angle, one desk seat per person, drawn
@@ -57,6 +60,9 @@ interface Seated {
   label: HTMLDivElement;
   labelName: HTMLSpanElement;
   labelObject: CSS2DObject;
+  /** The chair and the way out of it; while around, the person now and then walks the aisles. */
+  home: Home;
+  walker: Walker;
 }
 
 const WALL_HEIGHT = 2.6;
@@ -71,6 +77,16 @@ const VIEW = new THREE.Vector3(1, 1.15, 1.25).normalize();
 const CAMERA_DISTANCE = 60;
 /** How close the camera comes to a desk it is asked to look at. */
 const FOCUS_ZOOM = 2.6;
+/** How close the user may zoom; arranging a desk comes closer for a while. */
+const MAX_ZOOM = 3.5;
+/** While arranging, the desk top and what stands on it (this high) fill this share of the view. */
+const ARRANGE_FILL = 0.8;
+const ARRANGE_HEIGHT = 0.55;
+/**
+ * And stand this share of the view's height above its middle, so more of the room's foot stays clear
+ * for what is laid over it there.
+ */
+const ARRANGE_RAISE = 0.04;
 
 export class OfficeScene {
   private readonly container: HTMLElement;
@@ -90,11 +106,15 @@ export class OfficeScene {
   private seated = new Map<string, Seated>();
   private order: string[] = [];
   private layout: Layout = layoutFor(0);
+  /** The aisles of {@link layout}, where people who are around walk. */
+  private plan: FloorPlan = floorPlan(this.layout, this.floorBounds(this.layout));
   private clock: Clock | null = null;
   private marker: THREE.Group | null = null;
   private readonly lights = new THREE.Group();
   private sun: THREE.DirectionalLight | null = null;
   private readonly timer = new THREE.Timer();
+  /** What people said in the office's chat, over their figures. */
+  private readonly bubbles: Bubbles;
   private frame = 0;
   private lastDraw = 0;
   private visible = true;
@@ -106,6 +126,14 @@ export class OfficeScene {
   /** The seat the camera is asked to look at, and where it is going. */
   private focusId: string | null = null;
   private focusGoal: { target: THREE.Vector3; zoom: number } | null = null;
+  /** The desk being arranged: whose, the seat and desk it was last attached to, and its controller. */
+  private arranging: {
+    id: string;
+    frame: THREE.Object3D;
+    desk: Desk;
+    arranger: DeskArranger;
+    listener: ArrangeListener;
+  } | null = null;
   private disposed = false;
   private readonly resizeObserver: ResizeObserver;
   private readonly intersectionObserver: IntersectionObserver | null;
@@ -118,6 +146,7 @@ export class OfficeScene {
     this.container = container;
     this.palette = options.night ? NIGHT : DAY;
     this.still = options.still;
+    this.bubbles = new Bubbles(() => this.schedule(true), this.still);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'low-power' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -138,7 +167,7 @@ export class OfficeScene {
     this.controls.enableDamping = false;
     this.controls.screenSpacePanning = true;
     this.controls.minZoom = 0.6;
-    this.controls.maxZoom = 3.5;
+    this.controls.maxZoom = MAX_ZOOM;
     this.controls.zoomSpeed = 0.8;
     this.controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
     this.controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
@@ -160,6 +189,8 @@ export class OfficeScene {
       : null;
     this.intersectionObserver?.observe(container);
     document.addEventListener('visibilitychange', this.onVisibility);
+    // A context the GPU took away (a driver reset) comes back blank: draw again, also when still.
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => this.schedule(true));
     this.resize();
   }
 
@@ -179,6 +210,7 @@ export class OfficeScene {
         this.applyPerson(seat, person, label(person));
       }
     }
+    this.followArranging();
     this.dirty = true;
     this.schedule();
   }
@@ -188,6 +220,7 @@ export class OfficeScene {
     const palette = options.night ? NIGHT : DAY;
     const stillChanged = options.still !== this.still;
     this.still = options.still;
+    this.bubbles.setStill(options.still);
     if (palette !== this.palette) {
       this.palette = palette;
       // Every colour of the room changes, so build it again with the people in it.
@@ -208,9 +241,15 @@ export class OfficeScene {
 
   /** Put the camera back where it starts. */
   resetView(): void {
+    const arranging = this.arranging && this.seated.get(this.arranging.id);
+    if (arranging) {
+      this.aimArranging(arranging, !this.still);
+      return;
+    }
     this.focusId = null;
     this.focusGoal = null;
     this.fitted = false;
+    this.controls.maxZoom = MAX_ZOOM;
     this.fit();
     this.schedule(true);
   }
@@ -224,6 +263,114 @@ export class OfficeScene {
       return;
     }
     this.aimAt(id, !this.still);
+  }
+
+  /**
+   * Arrange one person's desk: the camera comes close so the desk top fills the view, its pan and zoom
+   * are off so they never fight a drag (the wheel turns a thing instead), and the things on that desk
+   * are moved through the returned handle. A new call ends the one before; null when that person is not
+   * in the room.
+   */
+  arrange(id: string, listener: ArrangeListener): ArrangeHandle | null {
+    this.stopArranging();
+    const seat = this.seated.get(id);
+    if (this.disposed || !seat) {
+      listener.end?.();
+      return null;
+    }
+    // The owner stays at the desk, as while it is the camera's focus.
+    this.focusId = id;
+    const arranger = new DeskArranger({
+      element: this.renderer.domElement,
+      camera: this.camera,
+      frame: seat.group,
+      desk: seat.desk,
+      saved: seat.person.arrangement,
+      listener,
+      redraw: () => this.schedule(true),
+    });
+    this.arranging = { id, frame: seat.group, desk: seat.desk, arranger, listener };
+    // Seen from behind the chair, the owner's own head would hide the keyboard: the figure (and its
+    // name tag) step out of the view until arranging ends.
+    seat.character.root.visible = false;
+    this.controls.enabled = false;
+    this.aimArranging(seat, !this.still);
+    return arranger;
+  }
+
+  /** Ends arranging; what was moved and not kept goes back where the desk was built with it. */
+  stopArranging(): void {
+    const arranging = this.arranging;
+    if (!arranging) return;
+    this.arranging = null;
+    arranging.arranger.dispose();
+    const owner = this.seated.get(arranging.id);
+    if (owner) owner.character.root.visible = true;
+    this.controls.enabled = true;
+    // The closer zoom stays allowed while the camera glides back (`stepFocus` lowers it as it goes),
+    // so the controls do not snap it.
+    if (!this.disposed && this.focusId) this.aimAt(this.focusId, !this.still);
+    else this.controls.maxZoom = MAX_ZOOM;
+  }
+
+  /** Carries on with the desk arranged when someone came or left or the room was drawn again. */
+  private followArranging(): void {
+    const arranging = this.arranging;
+    if (!arranging) return;
+    const seat = this.seated.get(arranging.id);
+    if (!seat) {
+      this.stopArranging();
+      arranging.listener.end?.();
+      return;
+    }
+    // A figure drawn again (the room laid out anew, a new look) is drawn visible.
+    seat.character.root.visible = false;
+    if (seat.desk !== arranging.desk || seat.group !== arranging.frame) {
+      arranging.arranger.attach(seat.group, seat.desk);
+      arranging.frame = seat.group;
+      arranging.desk = seat.desk;
+      // A new layout of the room put the camera back on a whole seat.
+      this.aimArranging(seat, false);
+    }
+  }
+
+  /** Brings the desk top of a seat, and what stands on it, to fill {@link ARRANGE_FILL} of the view. */
+  private aimArranging(seat: Seated, glide: boolean): void {
+    this.camera.updateMatrixWorld();
+    const inverse = this.camera.matrixWorldInverse;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    const corner = new THREE.Vector3();
+    for (const x of [-SEAT_WIDTH / 2, SEAT_WIDTH / 2]) {
+      for (const y of [DESK_HEIGHT, DESK_HEIGHT + ARRANGE_HEIGHT]) {
+        for (const z of [-SIDE_DEPTH / 2, SIDE_DEPTH / 2]) {
+          seat.group.localToWorld(corner.set(x, y, z)).applyMatrix4(inverse);
+          minX = Math.min(minX, corner.x);
+          maxX = Math.max(maxX, corner.x);
+          minY = Math.min(minY, corner.y);
+          maxY = Math.max(maxY, corner.y);
+        }
+      }
+    }
+    const share = Math.min(
+      (this.camera.right - this.camera.left) / Math.max(0.01, maxX - minX),
+      (this.camera.top - this.camera.bottom) / Math.max(0.01, maxY - minY),
+    );
+    const zoom = Math.max(FOCUS_ZOOM, share * ARRANGE_FILL);
+    const middle = new THREE.Vector3(0, DESK_HEIGHT + ARRANGE_HEIGHT / 2, 0);
+    seat.group.localToWorld(middle);
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+    const raise = ((this.camera.top - this.camera.bottom) / zoom) * ARRANGE_RAISE;
+    const target = middle
+      .addScaledVector(right, -this.viewMiddle.x)
+      .addScaledVector(up, -this.viewMiddle.y - raise);
+    this.controls.maxZoom = Math.max(MAX_ZOOM, zoom);
+    this.focusGoal = { target, zoom };
+    if (!glide) this.stepFocus(1);
+    this.schedule(true);
   }
 
   private aimAt(id: string, glide: boolean): void {
@@ -258,12 +405,22 @@ export class OfficeScene {
     }
     this.camera.updateProjectionMatrix();
     this.controls.update();
+    // Back from arranging, the zoom the user may reach comes down with the camera.
+    if (!this.arranging) this.controls.maxZoom = Math.max(MAX_ZOOM, Math.min(this.controls.maxZoom, this.camera.zoom));
+  }
+
+  /** Show what `personId` said as a bubble over their figure; false when they are not in the room. */
+  say(personId: string, text: string): boolean {
+    if (this.disposed) return false;
+    return this.bubbles.say(personId, text);
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.bubbles.dispose();
     cancelAnimationFrame(this.frame);
+    this.stopArranging();
     this.resizeObserver.disconnect();
     this.intersectionObserver?.disconnect();
     document.removeEventListener('visibilitychange', this.onVisibility);
@@ -489,6 +646,7 @@ export class OfficeScene {
     for (const seat of this.seated.values()) {
       seat.labelObject.removeFromParent();
       seat.desk.dispose();
+      seat.character.dispose();
     }
     this.seated.clear();
     this.disposeOwnGeometries(this.people);
@@ -502,6 +660,8 @@ export class OfficeScene {
       this.buildRoom();
       this.fitted = false;
     }
+    const plan = floorPlan(layout, this.floorBounds(layout));
+    this.plan = plan;
     const m = this.materials;
     const g = this.geometries;
     const p = this.palette;
@@ -556,10 +716,14 @@ export class OfficeScene {
       const labelObject = new CSS2DObject(element);
       labelObject.center.set(0.5, 1);
       character.labelAnchor.add(labelObject);
+      this.bubbles.anchor(person.id, character.labelAnchor);
 
+      // The chair on the floor: the group turned for side -1 turns the sitter's offset with it.
+      const home = homeOf(seat, group.position.z + seat.side * sitter.position.z, plan);
       const seated: Seated = {
-        person, group, character, look, seed, desk, deskKey: deskKey(person.desk), lookKey: lookKey(person.look),
+        person, group, character, look, seed, desk, deskKey: deskKey(person.desk, person.arrangement), lookKey: lookKey(person.look),
         label: element, labelName: name, labelObject,
+        home, walker: createWalker(home, walkerRandom(seed)),
       };
       this.seated.set(person.id, seated);
       this.applyPerson(seated, person, label(person));
@@ -571,6 +735,7 @@ export class OfficeScene {
         sitter.add(this.marker);
       }
     });
+    this.bubbles.retain(people.map(person => person.id));
     this.fit();
     if (this.focusId) this.aimAt(this.focusId, false);
   }
@@ -581,7 +746,7 @@ export class OfficeScene {
       materials: this.materials,
       geometries: this.geometries,
       screens: this.screens,
-    });
+    }, person.arrangement);
   }
 
   private applyPerson(seat: Seated, person: OfficePerson, label: PersonLabel): void {
@@ -596,12 +761,15 @@ export class OfficeScene {
       seat.character.dispose();
       sitter?.add(character.root);
       character.labelAnchor.add(seat.labelObject);
+      this.bubbles.anchor(person.id, character.labelAnchor);
       character.setState(person.state);
+      // Where the old figure was: out in the room if it was walking.
+      placeFigure(seat.walker, seat.home, character);
       character.update(0, 10);
       seat.character = character;
       seat.lookKey = figure;
     }
-    const key = deskKey(person.desk);
+    const key = deskKey(person.desk, person.arrangement);
     if (key !== seat.deskKey) {
       seat.desk.group.removeFromParent();
       seat.desk.dispose();
@@ -627,6 +795,9 @@ export class OfficeScene {
     this.renderer.domElement.style.height = `${height}px`;
     this.labels.setSize(width, height);
     this.fit();
+    // A desk being arranged keeps filling the view.
+    const arranged = this.arranging && this.seated.get(this.arranging.id);
+    if (arranged) this.aimArranging(arranged, false);
     this.schedule(true);
   }
 
@@ -704,11 +875,16 @@ export class OfficeScene {
     }
     this.lastDraw = time;
     this.timer.update(time);
-    const delta = animate ? Math.min(this.timer.getDelta(), 0.1) : 10;
+    // The first frame's time can come from before the timer started: never a step back.
+    const delta = animate ? Math.max(0, Math.min(this.timer.getDelta(), 0.1)) : 10;
     const elapsed = animate ? this.timer.getElapsed() : 0;
     if (this.focusGoal) this.stepFocus(animate ? 1 - Math.exp(-delta * 5) : 1);
     if (animate || this.dirty) {
       for (const seat of this.seated.values()) {
+        // Around and nobody looking at their desk: free to get up. Still, everyone sits.
+        if (animate) stepWalker(seat.walker, seat.home, this.plan, delta, seat.person.state === 'idle' && seat.person.id !== this.focusId);
+        else settleWalker(seat.walker, seat.home);
+        placeFigure(seat.walker, seat.home, seat.character);
         seat.character.update(elapsed, delta);
         seat.desk.update(elapsed);
       }
@@ -723,7 +899,12 @@ export class OfficeScene {
       this.labels.render(this.scene, this.camera);
       this.dirty = false;
     }
-    if (animate) this.frame = requestAnimationFrame(next => this.tick(next));
+    if (animate) {
+      // A camera glide above asks for a frame of its own (the controls' change event); drop it, or
+      // every glide would leave one more loop running.
+      cancelAnimationFrame(this.frame);
+      this.frame = requestAnimationFrame(next => this.tick(next));
+    }
   }
 }
 

@@ -5,6 +5,7 @@
  */
 
 import { readChoice, type LookChoice } from './room/look';
+import { readArrangement, type DeskArrangement } from './room/places';
 
 export type OfficeState = 'working' | 'idle' | 'offline';
 
@@ -19,6 +20,8 @@ export interface OfficePerson {
   desk?: Record<string, string>;
   /** What the person chose for their figure; absent while they chose none. */
   look?: LookChoice;
+  /** Where the person put the things on their desk, per slot; absent while everything stands in its standard place. */
+  arrangement?: DeskArrangement;
 }
 
 /** One thing the office's shop sells, its price in tokens at this server. */
@@ -73,9 +76,13 @@ export interface OfficeView {
   shop?: OfficeShop | null;
   /** The user's own look as the server keeps it (`{}` while none); null until a server that keeps looks answers. */
   look?: Record<string, unknown> | null;
+  /** The user's own arrangement as the server keeps it (`{}` while none); null until a server that keeps arrangements answers. */
+  arrangement?: Record<string, unknown> | null;
   serverNow: number | null;
   every: number;
   today: { date: string; input: number; output: number };
+  /** What the office server said about chat: `unsupported` for a server older than chat. */
+  chat?: 'unknown' | 'available' | 'unsupported';
 }
 
 const STATES: readonly OfficeState[] = ['working', 'idle', 'offline'];
@@ -118,6 +125,12 @@ export function keepsLooks(view: OfficeView | null): boolean {
   return !!look && typeof look === 'object' && !Array.isArray(look);
 }
 
+/** Whether the office server keeps arrangements of desks: it answered with one, even an empty one. */
+export function keepsArranging(view: OfficeView | null): boolean {
+  const arrangement = view?.arrangement;
+  return !!arrangement && typeof arrangement === 'object' && !Array.isArray(arrangement);
+}
+
 /**
  * The people the room draws: the server's, with the user's own state taken from this app (it is
  * fresher than the server's by up to one presence), and their desk from their shop and their look
@@ -133,11 +146,13 @@ export function roomPeople(view: OfficeView | null): OfficePerson[] {
         state: STATES.includes(p.state) ? p.state : 'offline' as OfficeState,
         desk: deskOf(p.desk),
         look: readChoice(p.look) ?? undefined,
+        arrangement: readArrangement(p.arrangement),
       }))
     : [];
   const meState: OfficeState = view.enabled ? view.me.state : 'idle';
   const shop = readShop(view);
   const look = keepsLooks(view) ? readChoice(view.look) ?? undefined : undefined;
+  const arrangement = keepsArranging(view) ? readArrangement(view.arrangement) : undefined;
   let found = false;
   const people = listed.map(person => {
     if (person.you || person.id === view.me.id) {
@@ -148,12 +163,13 @@ export function roomPeople(view: OfficeView | null): OfficePerson[] {
         state: meState,
         desk: shop ? deskOf(shop.equipped) : person.desk,
         look: keepsLooks(view) ? look : person.look,
+        arrangement: keepsArranging(view) ? arrangement : person.arrangement,
       };
     }
     return person;
   });
   if (!found && view.me.id) {
-    people.push({ id: view.me.id, name: view.me.name, state: meState, you: true, desk: shop ? deskOf(shop.equipped) : undefined, look });
+    people.push({ id: view.me.id, name: view.me.name, state: meState, you: true, desk: shop ? deskOf(shop.equipped) : undefined, look, arrangement });
   }
   return people;
 }
@@ -162,6 +178,13 @@ export function roomPeople(view: OfficeView | null): OfficePerson[] {
 export function withLook(people: OfficePerson[], look: LookChoice | null): OfficePerson[] {
   if (!look) return people;
   return people.map(person => (person.you ? { ...person, look } : person));
+}
+
+/** The people with the user's own desk arranged as given (an empty one is the standard places). */
+export function withArrangement(people: OfficePerson[], arrangement: DeskArrangement | null): OfficePerson[] {
+  if (!arrangement) return people;
+  const places = Object.keys(arrangement).length > 0 ? arrangement : undefined;
+  return people.map(person => (person.you ? { ...person, arrangement: places } : person));
 }
 
 /** The people with one item tried on the user's own desk, as the shop previews it. */

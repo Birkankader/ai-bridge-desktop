@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircleIcon, CubeIcon, ShoppingBagIcon } from '@heroicons/react/24/outline';
+import { CheckCircleIcon, CubeIcon, ShoppingBagIcon, Squares2X2Icon } from '@heroicons/react/24/outline';
 import { Button } from '@/components/Button';
 import { useTranslation } from '@/i18n';
 import { formatTokens, type OfficeShop, type ShopItem } from './officeTypes';
@@ -19,6 +19,8 @@ interface Props {
   onSelect: (item: ShopItem | null) => void;
   buy: (item: string) => Promise<ShopOutcome>;
   equip: (slot: string, item: string | null) => Promise<ShopOutcome>;
+  /** Starts arranging the user's desk; absent while the office server cannot keep an arrangement. */
+  onArrange?: () => void;
 }
 
 /** The items of the shop this app can draw, in the order of the desk's slots. */
@@ -41,7 +43,7 @@ export function itemStanding(shop: OfficeShop, item: ShopItem): ItemStanding {
  * chosen one does: tried on the user's own desk in the room, bought after a second click, put on
  * the desk or taken off. Every purchase is the office server's; this only asks.
  */
-export function ShopPanel({ shop, connected, night, locale, selected, onSelect, buy, equip }: Props) {
+export function ShopPanel({ shop, connected, night, locale, selected, onSelect, buy, equip, onArrange }: Props) {
   const { t } = useTranslation('office');
   const [filter, setFilter] = useState<Filter>('all');
   const [confirming, setConfirming] = useState(false);
@@ -129,6 +131,15 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
           {t('shop.how', { days: shop.creditDays ?? 31 })}
         </p>
       </div>
+
+      {onArrange && (
+        <div className="space-y-1.5">
+          <Button variant="line" size="md" className="w-full" onClick={onArrange}>
+            <Squares2X2Icon className="h-4 w-4" aria-hidden="true" />{t('shop.arrange')}
+          </Button>
+          <p className="m-0 text-caption leading-snug text-text-tertiary">{t('shop.arrangeHint')}</p>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-1" role="group" aria-label={t('shop.filter')}>
         {(['all', ...slots] as Filter[]).map(slot => (

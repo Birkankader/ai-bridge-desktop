@@ -30,7 +30,9 @@ use tracing::{debug, info, warn};
 
 use crate::admin::{self, Decision};
 use crate::catalog::Catalog;
+use crate::chat::{self, Chat};
 use crate::protocol::{self, MAX_BODY, PROTOCOL};
+use crate::state::ArrangeAnswer;
 use crate::state::{Joined, Left, LookAnswer, Refusal, ShopAnswer, State};
 use crate::store;
 
@@ -70,6 +72,8 @@ pub struct Office {
     /// The change count last written; held across a write so two writes never overlap.
     saved: tokio::sync::Mutex<u64>,
     admin_password: Option<String>,
+    /// In memory only, never saved.
+    chat: Chat,
 }
 
 impl Office {
@@ -84,7 +88,19 @@ impl Office {
             file: store::file_path(data),
             saved: tokio::sync::Mutex::new(0),
             admin_password,
+            chat: Chat::new(now.ms, chat::HOLD),
         })
+    }
+
+    /// Holds a chat wait up to `hold` instead of [`chat::HOLD`] (for tests).
+    pub fn with_chat_hold(mut self, hold: Duration) -> Office {
+        self.chat = Chat::new(Now::system().ms, hold);
+        self
+    }
+
+    /// The chat of this run.
+    pub fn chat(&self) -> &Chat {
+        &self.chat
     }
 
     /// Sells from `catalog` (the built-in one at `--price-percent`).
@@ -236,6 +252,9 @@ enum Route {
     Buy,
     Equip,
     Look,
+    Chat,
+    ChatWait,
+    Arrange,
     Health,
     AdminPage,
     AdminJson,
@@ -249,6 +268,9 @@ impl Route {
             "/v1/shop/buy" => Some(Route::Buy),
             "/v1/shop/equip" => Some(Route::Equip),
             "/v1/look" => Some(Route::Look),
+            "/v1/chat" => Some(Route::Chat),
+            "/v1/chat/wait" => Some(Route::ChatWait),
+            "/v1/desk/arrange" => Some(Route::Arrange),
             "/v1/health" => Some(Route::Health),
             "/" => Some(Route::AdminPage),
             "/admin.json" => Some(Route::AdminJson),
@@ -261,12 +283,14 @@ impl Route {
             Route::Presence | Route::Leave | Route::Buy | Route::Equip | Route::Look => {
                 Method::POST
             }
+            Route::Chat | Route::ChatWait => Method::POST,
+            Route::Arrange => Method::POST,
             Route::Health | Route::AdminPage | Route::AdminJson => Method::GET,
         }
     }
 }
 
-type Answer = Response<Full<Bytes>>;
+pub(crate) type Answer = Response<Full<Bytes>>;
 
 /// Answers one request.
 pub async fn route(office: &Office, peer: SocketAddr, request: Request<Incoming>) -> Answer {
@@ -320,6 +344,24 @@ pub async fn route(office: &Office, peer: SocketAddr, request: Request<Incoming>
                 Err(answer) => return answer,
             };
             look(office, peer, &body)
+        }
+        Route::Chat | Route::ChatWait => {
+            let body = match read_body(request).await {
+                Ok(body) => body,
+                Err(answer) => return answer,
+            };
+            if route == Route::Chat {
+                chat::say(office, peer, &body)
+            } else {
+                chat::wait(office, &body).await
+            }
+        }
+        Route::Arrange => {
+            let body = match read_body(request).await {
+                Ok(body) => body,
+                Err(answer) => return answer,
+            };
+            arrange(office, peer, &body)
         }
         Route::Health => json_answer(
             StatusCode::OK,
@@ -493,6 +535,44 @@ fn look(office: &Office, peer: SocketAddr, body: &[u8]) -> Answer {
     }
 }
 
+/// Keeps where the caller put the things on their desk. A refusal is an install not in the room (403,
+/// `unknownInstall`, as for a look) or a slot the shop does not sell for (404, `unknownSlot`).
+fn arrange(office: &Office, peer: SocketAddr, body: &[u8]) -> Answer {
+    let request = match protocol::parse_arrange(body) {
+        Ok(request) => request,
+        Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
+    };
+    let result = {
+        let mut state = office.state();
+        state
+            .arrange(&request)
+            .map(|()| state.arrangement_of(&request.user))
+    };
+    match result {
+        Ok(arrangement) => {
+            debug!(user = %request.user, slots = arrangement.len(), %peer, "arranged");
+            json_answer(
+                StatusCode::OK,
+                &ArrangeAnswer {
+                    protocol: PROTOCOL,
+                    arrangement,
+                },
+            )
+        }
+        Err(refusal) => {
+            let status = if refusal == Refusal::UnknownInstall {
+                StatusCode::FORBIDDEN
+            } else {
+                StatusCode::NOT_FOUND
+            };
+            json_answer(
+                status,
+                &json!({ "protocol": PROTOCOL, "error": refusal.reason(), "code": refusal.code() }),
+            )
+        }
+    }
+}
+
 /// Reads a whole body of at most `MAX_BODY` bytes within `BODY_TIMEOUT`. A body announced larger is
 /// refused before a byte of it is read.
 async fn read_body<B>(request: Request<B>) -> Result<Bytes, Answer>
@@ -527,11 +607,11 @@ fn too_large() -> Answer {
     )
 }
 
-fn error(status: StatusCode, reason: &str) -> Answer {
+pub(crate) fn error(status: StatusCode, reason: &str) -> Answer {
     json_answer(status, &json!({ "protocol": PROTOCOL, "error": reason }))
 }
 
-fn json_answer(status: StatusCode, value: &impl Serialize) -> Answer {
+pub(crate) fn json_answer(status: StatusCode, value: &impl Serialize) -> Answer {
     let body = serde_json::to_vec(value).unwrap_or_default();
     answer(status, "application/json", body)
 }

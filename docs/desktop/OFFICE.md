@@ -12,13 +12,19 @@ User decision, 2026-12-09 (Turkish, paraphrased): the office gets a marketplace.
 they earned there on things for their desk: a monitor, a keyboard, a desk lamp, a mouse, a mouse pad,
 anything that can stand on an office desk.
 
+User decision, 2026-12-09 (Turkish, paraphrased): the office gets a chat, not kept for now: people type a
+line, it shows as a speech bubble over their figure for everyone, and then it is gone.
+
+User decision, 2026-12-09 (Turkish, paraphrased): people put what they bought on their desk themselves.
+The camera zooms in on the desk, and they arrange the things that can stand on it.
+
 ## The pieces
 
 | Piece | Where | What it does |
 |------|------|------|
-| Office server | `desktop/crates/ai-bridge-office-server` (binary `ai-bridge-office-server`) | Keeps who is in the room, their state, their daily token totals, the daily leaderboard snapshot, and each person's wallet, desk and look. Masks the leaderboard per caller. Sells the desk shop's items. Serves an admin page with names |
-| Core client | `desktop/crates/ai-bridge-core/src/office/` | Counts this install's tokens per local day, sends presence every few seconds, keeps the last room, leaderboard, shop and look for the windows, and passes a purchase, a change of the desk or of the look on |
-| Office page | `webview/src/pages/OfficePage/` (`/office`) | The room, drawn with Three.js, the leaderboard, the desk shop and the figure editor |
+| Office server | `desktop/crates/ai-bridge-office-server` (binary `ai-bridge-office-server`) | Keeps who is in the room, their state, their daily token totals, the daily leaderboard snapshot, and each person's wallet, desk, look and arrangement of their desk. Masks the leaderboard per caller. Sells the desk shop's items. Passes chat lines between the people in the room, in memory only. Serves an admin page with names |
+| Core client | `desktop/crates/ai-bridge-core/src/office/` | Counts this install's tokens per local day, sends presence every few seconds, keeps the last room, leaderboard, shop, look and arrangement for the windows, and passes a purchase, a change of the desk, of the look or of where things stand on the desk on; sends the user's chat lines and, while an Office page is open, waits for the others' |
+| Office page | `webview/src/pages/OfficePage/` (`/office`) | The room, drawn with Three.js, the leaderboard, the desk shop with arranging one's own desk, the figure editor and the chat bar with its bubbles |
 | Notice | `webview/src/pages/OfficePage/OfficeNotice.tsx` | Tells the user once that the office is on and what it sends |
 
 The app only ever connects out. No window, port or listener is opened on the user's computer for this.
@@ -39,9 +45,17 @@ Sent to the office server, and nothing else:
 When the user buys something in the shop or puts something on or off their desk, the item's id (or
 the slot's name) is sent with the login name and the install id. When the user saves how their figure
 looks, the choices (build, skin, hair and its colour, beard, glasses, headphones, the colours of the top
-and the trousers) are sent the same way, and everyone in the office sees them.
+and the trousers) are sent the same way, and everyone in the office sees them. When the user saves where
+the things on their desk stand, the place of each slot they moved (two numbers on the desk top and a
+turn) is sent the same way, and everyone sees their desk so.
 
-Never sent: chat text, prompts, file or project names, models, endpoints, keys.
+When the user says something in the office's chat, that line is sent with the login name and the install
+id, and everyone in the room sees it over the user's figure. The server keeps it in memory for two minutes
+at most, so that a client that comes back for it finds it, and never writes it to disk or a log; the app
+keeps none of it either. While an Office page is open the app asks the server for what the others say.
+
+Never sent: the text of the app's chats with an agent, prompts, file or project names, models, endpoints,
+keys.
 
 Turning the office off sends `leave`, and the server forgets that install's presence and token totals. A
 person with no install left is gone from the room and the leaderboard. Turning it on again sends the 31
@@ -115,6 +129,10 @@ Answer `200`:
   figure then follows from their id. Public, like their desk.
 - `look`: the caller's own look, `{}` while they chose nothing, absent from a server older than looks. A
   client that gets no `look` offers no figure editor.
+- `people[].arrangement`: where the person put the things on their desk (below), absent while everything
+  stands in its standard place. Public, like their desk.
+- `arrangement`: the caller's own arrangement, `{}` while everything stands in its standard place, absent
+  from a server older than arranging. A client that gets no `arrangement` offers no **Arrange my desk**.
 
 ### The shop's answer
 
@@ -177,6 +195,60 @@ ASCII letters and digits starting with a letter, each value 1 to 24 characters o
 `full`, `mustache`; drawn on a man only) and `headphones` (`on`, `off`). A choice it does not know, or a
 value it cannot draw, falls back to the one from the person's id, so a newer app breaks no older one.
 
+### `POST /v1/chat`
+
+`{ "protocol": 1, "user": "bkader", "install": "…", "text": "kahve?" }` → `200 { "protocol": 1,
+"message": { "id": 1765190000123, "user": "bkader", "text": "kahve?", "at": 1765190000456 } }`, the
+message as everyone gets it. `text` is trimmed and must then be one line of 1 to 280 characters (counted
+as Unicode characters, not bytes) without control characters; anything else is `400`. A server that does
+not know the install answers `403` with `unknownInstall`; a person who sent five lines within the last ten
+seconds gets `429` with `tooFast`. `at` is the server's clock in milliseconds.
+
+### `POST /v1/chat/wait`
+
+`{ "protocol": 1, "user": "bkader", "install": "…", "after": 1765190000122 }` →
+`200 { "protocol": 1, "messages": [ … ], "newest": 1765190000123 }`. A long poll: it answers at once with
+the messages whose `id` is greater than `after`, oldest first, or, when there are none, holds the request
+up to 25 seconds and answers with what came meanwhile, or an empty list. `newest` is always the newest id
+the server has given. `after: null` (or none) answers at once with no messages and the newest id, so a
+client that starts learns where the room is without being sent what was said before it came. An `after`
+greater than the newest id (the server started again with its clock behind) is answered at once too, and
+the client goes on from `newest`. The same `403 unknownInstall` as above; while 256 waits are held the
+server answers `503` with `busy`.
+
+`id` grows by one a message from the server's start time in milliseconds, so ids keep growing across a
+restart. A server older than chat answers both with `404` and no `code`.
+
+### `POST /v1/desk/arrange`
+
+```json
+{
+  "protocol": 1,
+  "user": "bkader",
+  "install": "…",
+  "arrangement": {
+    "mouse": { "x": -0.3, "z": 0.16, "turn": 0.52 },
+    "monitor": { "x": 0.12, "z": -0.22, "turn": 0 }
+  }
+}
+```
+
+→ `200 { "protocol": 1, "arrangement": { … } }`, the arrangement as the server now keeps it. Replaces the
+caller's arrangement as a whole; `{}` or `null` puts everything back in its standard place. `arrangement`
+itself must be there, so a misspelt field never resets a desk. A server that does not know the install
+answers `403` with `unknownInstall`, as the shop does; a slot no item of the server is in is `404`
+`unknownSlot`.
+
+An arrangement says, per slot, where the thing in that slot stands on its owner's part of the desk, in the
+seat's own frame: the middle of the desk top is the origin, `x` runs along the desk, `z` toward the person,
+and `turn` is radians about the vertical, anticlockwise seen from above (three.js's `rotation.y`). A seat
+on the far side of a desk is that frame turned by π, so the numbers mean the same at every seat. The desk
+top of one person is 1.7 wide and 0.8 deep, so the server takes at most 16 slots, each named as a shop
+slot is (1 to 48 lower-case letters, digits and `.`), each named once, with `x` from -0.85 to 0.85, `z`
+from -0.4 to 0.4 and `turn` from -π to π, all finite numbers; anything else is `400`. Other fields of a
+place are not kept. A slot the arrangement does not name stands in the app's standard place, and the
+place of a slot belongs to whatever item is in it, the plain one included.
+
 ### `POST /v1/leave`
 
 `{ "protocol": 1, "user": "bkader", "install": "…" }` → `200 { "protocol": 1 }`. Forgets the install's
@@ -218,10 +290,34 @@ other server, client or file knows them.
 - **Trust.** Like the rest of the office, the shop believes what a client says about its usage. It is for
   fun; nothing is worth cheating for.
 - **Older servers.** A server older than the shop sends no `shop` and the page shows no shop; one older
-  than looks sends no `look` and the page offers no figure editor. A server started again from an older
-  binary reads the same `office.json` but drops the wallets and looks it does not know, and the next save
-  writes the file without them: do not go back to an older server after people have bought things or
-  chosen a look.
+  than looks sends no `look` and the page offers no figure editor; one older than arranging sends no
+  `arrangement` and the Shop tab offers no **Arrange my desk**. A server started again from an older
+  binary reads the same `office.json` but drops the wallets, looks and arrangements it does not know, and
+  the next save writes the file without them: do not go back to an older server after people have bought
+  things, chosen a look or arranged their desk.
+
+## Chat
+
+A line someone types shows as a speech bubble over their figure, for everyone in the room, and is gone a
+few seconds later. Nothing of it is kept.
+
+- **On the server.** Chat lives in memory only (`ai-bridge-office-server/src/chat.rs`): never in
+  `office.json`, and its text never in a log. It keeps the newest 100 messages and none older than two
+  minutes, only so that a client between two waits misses nothing; a restart forgets them all. Five lines
+  per person in ten seconds at most. A wait holds one of the server's 1024 connections for up to 25
+  seconds and the server holds at most 256 at once, plenty for an office of a few dozen people with a
+  window or two each. Hyper's header timeout covers only reading a request's head and the body timeout
+  only its body, so neither cuts a held wait.
+- **In the app.** The core (`ai-bridge-core/src/office/chat.rs`) runs one loop for the whole app that asks
+  `/v1/chat/wait` again as soon as it answers, only while some window holds a lease, the office is on and
+  connected and has an address. Each answer that has messages goes to every window as `OFFICE_CHAT`,
+  exactly as the server sent them. A failure waits 2 seconds, then 4, 8 and 16, at most 30; a server
+  without chat is asked again after a minute. When the office moves to another server the loop starts
+  again from that server's newest line. Nothing is written to disk.
+- **Leases.** An open Office page sends `WATCH_OFFICE_CHAT { watching: true }` when it opens and every 20
+  seconds while it is in view, and `{ watching: false }` when it is hidden or closed. A lease lapses 45
+  seconds after its last renewal, so a window that died stops the loop too. Leases are per connection, so a
+  paired device holds its own.
 
 ## The server
 
@@ -233,7 +329,8 @@ ai-bridge-office-server [--listen 0.0.0.0:7420] [--data ./office-data] [--admin-
 `AI_BRIDGE_OFFICE_PRICE_PERCENT` do the same. It
 needs no root: a user-level process on a port above 1024. Its data is one JSON file, `office.json` in the
 data folder (`wallets` among it: per person `earned`, `spent`, the `credited` days, `owned` and
-`equipped`; and `looks`: per person their choices), written atomically at most every few seconds and at shutdown. A file it cannot read stops the
+`equipped`; `looks`: per person their choices; and `arrangements`: per person, per slot its place `x`,
+`z`, `turn`; a file without `looks` or `arrangements` reads as none), written atomically at most every few seconds and at shutdown. A file it cannot read stops the
 start with the reason (it never starts empty over it). Days are the server machine's local calendar.
 
 The leaderboard snapshot is made when the server's date changes (checked every minute) and at start when
@@ -258,7 +355,18 @@ Docker with Rust 1.88, written to `desktop/target/office-server-linux/`). For a 
   `EQUIP_OFFICE_ITEM { slot, item | null }` pass the choice on to the server and answer the view, with
   `refused` (the server's `code`) and `reason` when the server said no; they fail while the office is off or
   not connected. `UPDATE_OFFICE_LOOK { look | null }` does the same for the user's look (null or `{}` takes
-  it away). The view's `shop` and `look` are the server's, as it sent them.
+  it away), and `ARRANGE_OFFICE_DESK { arrangement | null }` for where the things on the user's desk stand
+  (null or `{}` puts them back in their standard places; `Office::arrange`). The view's `shop`, `look` and
+  `arrangement` are the server's, as it sent them; `arrangement` is null until a server that keeps
+  arrangements answers.
+- Chat messages: `SEND_OFFICE_CHAT { text }` sends one line (checked as the server checks it) and answers
+  `{ message }`, the message as the server keeps it, which also goes to every window as `OFFICE_CHAT`; or
+  `{ refused, reason }` when the server said no (`tooFast`, `unknownInstall`, and `noChat` when the server
+  answered 404); it fails while the office is not connected. `WATCH_OFFICE_CHAT { watching }` is the lease
+  (no answer). `OFFICE_CHAT { messages }` pushes what was said; the same message can come twice (once when
+  it is accepted, once from the wait), and the page shows it once by its `id`. The view's `chat` is
+  `unknown` until the server is asked, then `available` or `unsupported`. A paired device may send both:
+  neither opens anything on the computer.
 - Tokens are counted where the provider reports them (`native::provider`), so the built-in agent's chats,
   child tasks, titles, summaries and the app's own pull request reviews all count. Claude Code, OpenCode
   and DeepSeek chats do not, and neither does `aib`, which is another process.
@@ -286,9 +394,22 @@ seats each fill the room in rows.
 - `idle`: leaning back, a mug in hand, the monitor dimmed.
 - `offline`: head on folded arms, slow breathing, rising `z`s, the monitor off.
 
+A person who is around gets up now and then (`room/wander.ts`): every 20 to 60 seconds, each on a clock
+of their own seeded from their id, the figure stands up beside its chair, walks the aisles to a spot (the
+water cooler, the bookshelf, the back walkway to look out of the windows, or anywhere along the
+walkways), stays three to seven seconds with its mug and walks back the same way to sit down. The aisles
+are a ladder: a walkway past each end of the desks and one behind every row of chairs, so a walk never
+crosses a desk, a chair, the bookshelf, the cooler or a plant. A figure out walking whose person starts
+working or falls asleep, or whose desk the camera comes close to (the Shop and Figure tabs), heads
+straight back and sits; working and sleeping figures stay seated. The desk, the chair and the user's ring
+stay where they are; the name tag walks with the figure.
+
 The light theme is daytime, the dark theme evening with desk lamps and a warm light over each desk. With
-reduced motion or low-resource mode the room is drawn still. It draws at most 30 frames a second and stops
-while the page or the window is hidden. The camera pans and zooms (drag, wheel) and does not turn; the
+reduced motion (on Windows, Settings › Accessibility › Visual effects › Animation effects off, or
+"Adjust for best performance", common on remote and virtual desktops) or low-resource mode the room is
+drawn still, and a line over it says which; its **Play anyway** animates the room on this computer only
+(`aibridge:officeMotion` = `play` in localStorage) and **Keep still** takes that back. It draws at most 30
+frames a second and stops while the page or the window is hidden. The camera pans and zooms (drag, wheel) and does not turn; the
 user's own chair has a ring and their name tag is yellow. A computer that cannot draw WebGL gets a
 sentence instead, and the list beside it still shows everyone.
 
@@ -303,3 +424,54 @@ camera comes close to it, buys after a second click and puts owned items on or o
 tab (`LookPanel`) changes the user's own figure in the room at once, with a picture of it from the front
 (`room/portrait.ts`, drawn once a change), and only the user sees it until they save; **Surprise me**
 picks at random for the chosen build, and **Back to my automatic look** takes the saved look away.
+
+A bar over the bottom of the room says something to everyone: Enter sends, Escape clears, a counter shows
+from 240 characters, and while the office is off, not connected or its server has no chat it is turned off
+with the reason. A line the server refuses stays in the box with the reason over it. Each line shows as a
+bubble over the speaker's figure, above the name tag (`room/bubbles.ts`), for 6 seconds and 60 ms a
+character, at most 15, and then fades; a new line from the same person replaces the bubble and starts its
+time again, so bubbles never pile up over the neighbours. A line from someone who is not in the room is
+not shown. The bubble hangs from the figure, so it goes where the figure goes and moves to a new figure
+when the look changes. Its text is set as text, never as markup. Drawn still, a bubble shows and goes
+without fading. The user's own line shows when the server accepts it, once.
+
+### Arranging one's own desk
+
+A desk is built with its owner's `arrangement` over the standard places (`PLACES` in `room/desk.ts`), and
+a desk is built again when a place changes (`deskKey` includes the places). **Arrange my desk** in the Shop
+tab, shown while the app is connected to a server that keeps arrangements, turns the side panel into the
+arranging controls (`ArrangePanel`) and hands the user's desk to the room's arranger (`room/arrange.ts`;
+the place maths are `room/places.ts`):
+
+- **The camera** comes close to the desk until its top, and what stands on it, fills about four fifths of
+  the view, a little above the middle so the room's foot stays clear; never farther than the Shop tab's
+  own close view. The room's pan and zoom are off while arranging, so they never fight a drag, and the
+  room's reset button aims at the desk again. The owner's figure, and its name tag, are out of the view while arranging, since from behind the chair their head would hide the keyboard, and come back when it ends.
+- **What moves** is every thing on the user's desk top, bought or plain: the monitor, keyboard and mouse,
+  the mouse pad, the lamp, books or plant, the mug (shown while arranging even when its owner holds it)
+  and whatever else was bought.
+- **Dragging** a thing with the mouse or a finger moves it along the desk top: the pointer's ray meets the
+  plane of the desk top in the seat's own frame, so a seat on the far side works the same, and the thing
+  keeps the offset at which it was taken. Its outline, turned, stays inside the person's desk top (1.7 by
+  0.8) with 2 cm to spare, and its middle never passes the server's limits; a thing too big for the room
+  left stands in the middle of where it could be.
+- **Turning**: the wheel over a thing (15° a notch, down turns it clockwise seen from above), Q and E, or
+  **Turn left** and **Turn right** in the panel.
+- **Keys**: the arrows move the chosen thing 2 cm (10 cm with Shift) along the desk's axis that looks
+  closest to the arrow on screen; Tab and Shift+Tab choose the next and the previous thing while the focus
+  is not on one of the panel's own controls; Escape cancels.
+- **Highlight**: a white ring on the desk around the thing under the pointer, a yellow one around the
+  chosen thing.
+- **The mat.** A thing whose middle lies on the outline of the mouse pad or desk mat, as that is placed
+  and turned, stands on the mat (4 mm higher); everything else stands on the desk. At the standard places
+  that is the mouse, and on a desk mat the keyboard too. The rule is the same at build time and while
+  arranging (`buildDesk`'s `settle`), so every app draws a desk the same way.
+- **The panel** lists the things on the desk to choose from, the two turn buttons, **Reset to the
+  standard places**, **Cancel**, **Save** and a hint on the gestures; nothing is laid over the room
+  but its usual hint, which says what a drag and the wheel do while arranging. **Save** is on only while
+  the desk differs from what the server keeps, and sends only the slots away from their standard place,
+  rounded to a millimetre and a thousandth of a radian; a saved place of a slot that has nothing on the
+  desk now is sent again as it was. What was saved stands on the user's desk at once and on everyone's
+  at their next presence. **Cancel**, Escape, leaving the Shop tab and leaving the page put the desk back
+  as the server keeps it. A connection lost for a while ends nothing (Save then says the office is not
+  connected); the office turned off ends arranging.

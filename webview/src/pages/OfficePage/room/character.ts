@@ -6,12 +6,31 @@ import type { Geometries, Materials } from './materials';
 /**
  * One person: a chibi low-poly figure seated on a chair, built facing +z with the hips over the
  * origin. Big round head, small body, soft capsules for limbs. Three poses, eased into each other:
- * typing at the desk, leaning back with a mug, asleep on folded arms. The build changes a little
- * with the look's `body`: a woman's figure is narrower with lashes, a man's broader with brows.
+ * typing at the desk, leaning back with a mug, asleep on folded arms. The room can also stand the
+ * figure up and walk it ({@link Character.motion}): the hips rise off the seat, the legs swing
+ * from hip and knee and the arms swing with them. The build changes a little with the look's
+ * `body`: a woman's figure is narrower with lashes, a man's broader with brows.
  */
 
 /** Height of the chair's seat; the hips sit on it. */
 export const SEAT_HEIGHT = 0.5;
+/** From the hip to the knee, and from the knee to the middle of the foot. */
+const THIGH = 0.31;
+const SHIN = 0.49;
+/** How far the legs and arms swing, and the knee bends, in a stride. */
+const LEG_SWING = 0.42;
+const KNEE_BEND = 0.75;
+const ARM_SWING = 0.5;
+
+/** How the room moves a figure: set every frame, read by `update`. */
+export interface Motion {
+  /** 0 seated, 1 standing. */
+  stand: number;
+  /** 0 standing still, 1 striding. */
+  walk: number;
+  /** The stride's phase, radians. */
+  step: number;
+}
 
 interface Pose {
   lean: number;
@@ -61,6 +80,8 @@ export interface Character {
   root: THREE.Group;
   /** Where a label goes: above the head, in the character's own space. */
   labelAnchor: THREE.Object3D;
+  /** Seated (all zero) until the room stands the figure up to walk. */
+  motion: Motion;
   setState(state: OfficeState): void;
   update(time: number, delta: number): void;
   /** Releases what only this figure uses, when it is built again with another look. */
@@ -73,6 +94,11 @@ const BUILD: Record<Look['body'], { width: number; shoulder: number }> = {
   woman: { width: 0.9, shoulder: 0.183 },
   man: { width: 1.1, shoulder: 0.217 },
 };
+
+/** `a` moved `share` of the way to `b`. */
+function lerp(a: number, b: number, share: number): number {
+  return a + (b - a) * share;
+}
 
 /** `a` moved `share` of the way to `b`, both `#rrggbb`. */
 function mix(a: string, b: string, share: number): string {
@@ -103,27 +129,42 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
   const blush = materials.matte('#f19a9a');
   const build = BUILD[look.body] ?? BUILD.neutral;
 
-  // Legs stay seated whatever the body does.
+  // Everything but the zs rises with the hips when the figure stands.
+  const hips = new THREE.Group();
+  root.add(hips);
+
+  // Legs hang from a hip and a knee: seated the thigh points forward and the shin down; standing
+  // both hang straight.
   const thigh = geometries.get('thigh', () => new THREE.CapsuleGeometry(0.075, 0.2, 4, 10));
   const shin = geometries.get('shin', () => new THREE.CapsuleGeometry(0.065, 0.28, 4, 10));
   const foot = geometries.roundBox(0.12, 0.08, 0.2, 0.035);
-  for (const side of [-1, 1]) {
+  const legs: { hip: THREE.Group; knee: THREE.Group; foot: THREE.Object3D }[] = [];
+  for (const side of [1, -1]) {
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.095, SEAT_HEIGHT + 0.03, 0.01);
+    hip.rotation.x = -Math.PI / 2;
+    hips.add(hip);
     const t = mesh(thigh, pants);
-    t.rotation.x = Math.PI / 2;
-    t.position.set(side * 0.095, SEAT_HEIGHT + 0.03, 0.17);
-    root.add(t);
+    t.position.y = -THIGH / 2;
+    hip.add(t);
+    const knee = new THREE.Group();
+    knee.position.y = -THIGH;
+    knee.rotation.x = Math.PI / 2;
+    hip.add(knee);
     const s = mesh(shin, pants);
-    s.position.set(side * 0.095, SEAT_HEIGHT - 0.17, 0.33);
-    root.add(s);
+    s.position.y = -0.2;
+    knee.add(s);
     const f = mesh(foot, shoe);
-    f.position.set(side * 0.095, 0.04, 0.38);
-    root.add(f);
+    f.position.set(0, -SHIN, 0.06);
+    knee.add(f);
+    legs.push({ hip, knee, foot: f });
   }
+  const [leftLeg, rightLeg] = legs;
 
   // The body leans from the hips.
   const body = new THREE.Group();
   body.position.set(0, SEAT_HEIGHT + 0.04, 0);
-  root.add(body);
+  hips.add(body);
   const torso = mesh(geometries.get('torso', () => new THREE.CapsuleGeometry(0.17, 0.2, 6, 14)), shirt);
   torso.position.y = 0.2;
   torso.scale.set(build.width, 1, 0.8);
@@ -237,16 +278,18 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
 
   const labelAnchor = new THREE.Object3D();
   labelAnchor.position.set(0, SEAT_HEIGHT + 0.98, 0);
-  root.add(labelAnchor);
+  hips.add(labelAnchor);
 
   const pose: Pose = { ...POSES.idle };
   let target: Pose = POSES.idle;
   let state: OfficeState = 'idle';
   const phase = (seed % 1000) / 1000 * Math.PI * 2;
+  const motion: Motion = { stand: 0, walk: 0, step: 0 };
 
   return {
     root,
     labelAnchor,
+    motion,
     setState(next) {
       state = next;
       target = POSES[next];
@@ -258,11 +301,10 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
 
       let headX = pose.headX;
       let headY = pose.headY;
-      let shoulderRX = pose.shoulderRX;
-      let elbowRX = pose.elbowRX;
       let typingL = 0;
       let typingR = 0;
       let breathe = 0;
+      let sip = 0;
       if (state === 'working') {
         typingL = Math.sin(t * 15) * 0.07;
         typingR = Math.sin(t * 15 + 1.7) * 0.07;
@@ -271,28 +313,49 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
       } else if (state === 'idle') {
         headY += Math.sin(t * 0.35) * 0.45;
         // A sip now and then.
-        const sip = Math.max(0, Math.sin(t * 0.55) - 0.75) / 0.25;
-        shoulderRX -= sip * 0.55;
-        elbowRX -= sip * 0.45;
-        headX -= sip * 0.12;
+        sip = Math.max(0, Math.sin(t * 0.55) - 0.75) / 0.25;
         breathe = Math.sin(t * 1.2) * 0.012;
       } else {
         breathe = Math.sin(t * 1.1) * 0.03;
       }
 
-      body.rotation.x = pose.lean + breathe * 0.5;
+      // Seated values, then moved toward standing by `up` and swung by `stride`.
+      const up = Math.min(1, Math.max(0, motion.stand));
+      const stride = up * Math.min(1, Math.max(0, motion.walk));
+      const swing = Math.sin(motion.step);
+      const lift = Math.cos(motion.step);
+      // How much the right hand holds the mug, eased with the pose.
+      const hold = Math.min(1, Math.max(0, pose.mug));
+      // No sipping in mid-stride, and eyes on the way.
+      sip *= 1 - stride;
+      headX -= sip * 0.12;
+      headY *= 1 - stride;
+
+      // A leg swung out reaches less far down: the hips sink by that much, so the straight leg
+      // stays on the floor and the body bobs, highest as the legs pass each other.
+      hips.position.y = up * (THIGH - (1 - Math.cos(swing * LEG_SWING * stride)) * (THIGH + SHIN));
+      body.rotation.set(lerp(pose.lean, 0.03, up) + breathe * 0.5, swing * 0.07 * stride, 0);
       torso.scale.set(build.width * (1 + breathe * 0.4), 1 + breathe, 0.8 + breathe * 0.4);
-      head.rotation.set(headX, headY, pose.headZ);
-      left.shoulder.rotation.set(pose.shoulderLX + typingL, 0, pose.shoulderLZ);
-      left.elbow.rotation.set(pose.elbowLX, 0, pose.elbowLZ);
-      right.shoulder.rotation.set(shoulderRX + typingR, 0, pose.shoulderRZ);
-      right.elbow.rotation.set(elbowRX, 0, pose.elbowRZ);
-      mug.visible = pose.mug > 0.5;
-      const open = Math.max(0.08, pose.eyes);
-      const blink = state !== 'offline' && (t % 4.3) < 0.12 ? 0.1 : 1;
+      head.rotation.set(headX - pose.headX * up, headY, lerp(pose.headZ, 0, up));
+      leftLeg.hip.rotation.x = lerp(-Math.PI / 2, -swing * LEG_SWING * stride, up);
+      leftLeg.knee.rotation.x = lerp(Math.PI / 2, Math.max(0, lift) * KNEE_BEND * stride, up);
+      rightLeg.hip.rotation.x = lerp(-Math.PI / 2, swing * LEG_SWING * stride, up);
+      rightLeg.knee.rotation.x = lerp(Math.PI / 2, Math.max(0, -lift) * KNEE_BEND * stride, up);
+      // Feet stay level with the floor whatever the leg does.
+      for (const leg of legs) leg.foot.rotation.x = -(leg.hip.rotation.x + leg.knee.rotation.x);
+      // Each arm swings with the other side's leg; a mug stays in front of the chest.
+      const armBend = -0.25 - 0.2 * stride;
+      left.shoulder.rotation.set(lerp(pose.shoulderLX + typingL, 0.04 + swing * ARM_SWING * stride, up), 0, lerp(pose.shoulderLZ, 0.1, up));
+      left.elbow.rotation.set(lerp(pose.elbowLX, armBend, up), 0, lerp(pose.elbowLZ, -0.05, up));
+      const rightArm = lerp(0.04 - swing * ARM_SWING * stride, -0.42 - swing * 0.12 * stride, hold);
+      right.shoulder.rotation.set(lerp(pose.shoulderRX + typingR, rightArm, up) - sip * 0.55, 0, lerp(pose.shoulderRZ, lerp(-0.1, -0.15, hold), up));
+      right.elbow.rotation.set(lerp(pose.elbowRX, lerp(armBend, -1.45, hold), up) - sip * 0.45, 0, lerp(pose.elbowRZ, lerp(0.05, 0.35, hold), up));
+      mug.visible = hold > 0.5;
+      const open = Math.max(0.08, pose.eyes, up);
+      const blink = (state !== 'offline' || up > 0.5) && (t % 4.3) < 0.12 ? 0.1 : 1;
       for (const eye of eyes) eye.scale.y = 1.15 * open * blink;
 
-      const sleeping = state === 'offline' && pose.lean > 0.6;
+      const sleeping = state === 'offline' && pose.lean > 0.6 && up < 0.05;
       zs.forEach((sprite, i) => {
         sprite.visible = sleeping;
         if (!sleeping) return;

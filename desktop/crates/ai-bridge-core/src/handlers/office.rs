@@ -1,6 +1,6 @@
 //! The office, from its page, its notice and Settings: `GET_OFFICE` and `UPDATE_OFFICE`, its shop:
-//! `BUY_OFFICE_ITEM` and `EQUIP_OFFICE_ITEM`, and the user's look: `UPDATE_OFFICE_LOOK`. The rules are
-//! in [`crate::office`].
+//! `BUY_OFFICE_ITEM` and `EQUIP_OFFICE_ITEM`, the user's look: `UPDATE_OFFICE_LOOK`, and where they put
+//! the things on their desk: `ARRANGE_OFFICE_DESK`. The rules are in [`crate::office`].
 
 use crate::office::{OfficeUpdate, Refused, ShopRequest};
 use crate::protocol::Envelope;
@@ -75,6 +75,22 @@ pub(super) async fn update_office_look(ctx: Ctx, request: Envelope) -> HandlerRe
         }
     };
     let result = ctx.services.office.update_look(look).await;
+    answer(ctx, request, result)
+}
+
+/// `ARRANGE_OFFICE_DESK { arrangement }`: where the user put the things on their desk, per slot
+/// `{ x, z, turn }`; null or `{}` puts everything back in its standard place. The office server checks
+/// the places; this passes them on as they came.
+pub(super) async fn arrange_office_desk(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let arrangement = match request.payload_value("arrangement") {
+        None | Some(Value::Null) => Value::Object(Map::new()),
+        Some(arrangement @ Value::Object(_)) => arrangement.clone(),
+        Some(_) => {
+            ctx.error(&request, "arrangement must be an object of places, or null");
+            return Ok(());
+        }
+    };
+    let result = ctx.services.office.arrange(arrangement).await;
     answer(ctx, request, result)
 }
 
@@ -209,5 +225,42 @@ mod tests {
             .broadcasts()
             .iter()
             .any(|e| e.kind == "OFFICE_CHANGED"));
+    }
+
+    #[tokio::test]
+    async fn arranging_the_desk_takes_an_object_and_needs_a_connected_office() {
+        let rig = TestRig::new();
+        let router = rig.router();
+        for (id, payload) in [
+            ("a1", json!({ "arrangement": "left" })),
+            ("a2", json!({ "arrangement": [1, 2] })),
+            (
+                "a3",
+                json!({ "arrangement": { "mouse": { "x": -0.3, "z": 0.16, "turn": 0 } } }),
+            ),
+            ("a4", json!({ "arrangement": null })),
+            ("a5", json!({})),
+        ] {
+            router
+                .handle("main", envelope("ARRANGE_OFFICE_DESK", Some(id), payload))
+                .await;
+        }
+        let sent = rig.sink.sent_to("main");
+        let error = |id: &str| {
+            let reply = sent
+                .iter()
+                .find(|e| e.request_id.as_deref() == Some(id))
+                .unwrap_or_else(|| panic!("no answer to {id}"));
+            assert_eq!(reply.kind, "ERROR", "{id}");
+            reply.payload.as_ref().unwrap()["error"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        assert!(error("a1").starts_with("arrangement"));
+        assert!(error("a2").starts_with("arrangement"));
+        for id in ["a3", "a4", "a5"] {
+            assert!(error(id).contains("not connected"), "{id}");
+        }
     }
 }

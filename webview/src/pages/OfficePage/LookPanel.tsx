@@ -112,14 +112,15 @@ function Swatches({ label, colors, value, onChange }: {
 
 /** The figure from the front, drawn again when the look changes; nothing where WebGL cannot draw. */
 function FigurePortrait({ look, lookId, night, label }: { look: Look; lookId: string; night: boolean; label: string }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
+  // The portrait draws on a canvas of its own in this box, and takes it away when done.
+  const box = useRef<HTMLDivElement>(null);
   const portrait = useRef<Portrait | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    if (!canvas.current) return undefined;
+    if (!box.current) return undefined;
     try {
-      portrait.current = new Portrait(canvas.current);
+      portrait.current = new Portrait(box.current);
     } catch {
       setFailed(true);
     }
@@ -137,7 +138,7 @@ function FigurePortrait({ look, lookId, night, label }: { look: Look; lookId: st
   if (failed) return null;
   return (
     <div className="shrink-0 overflow-hidden rounded-[12px] border border-border-subtle bg-surface-overlay shadow-token-sm">
-      <canvas ref={canvas} role="img" aria-label={label} className="block h-[180px] w-full" />
+      <div ref={box} role="img" aria-label={label} className="h-[180px] w-full" />
     </div>
   );
 }

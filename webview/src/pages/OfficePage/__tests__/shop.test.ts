@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import enOffice from '../../../i18n/locales/en/office.json';
 import trOffice from '../../../i18n/locales/tr/office.json';
 import { buildDesk, deskKey, PLACES } from '../room/desk';
-import { buildItem, defaultPart, DESK_SLOTS, ITEMS, itemSlot, type ItemContext } from '../room/items';
+import { buildItem, defaultPart, DESK_SLOTS, ITEMS, itemSlot, type DeskSlot, type ItemContext } from '../room/items';
 import { lookOf } from '../room/look';
 import { DAY, Geometries, Materials } from '../room/materials';
 import { DESK_HEIGHT, type Screens } from '../room/props';
@@ -78,6 +78,7 @@ describe('the shop catalog and the desk', () => {
     for (const strings of [enOffice, trOffice]) {
       for (const item of catalog.items) expect(lookup(strings, `shop.items.${item.id}`), item.id).toEqual(expect.any(String));
       for (const slot of DESK_SLOTS) expect(lookup(strings, `shop.slots.${slot}`), slot).toEqual(expect.any(String));
+      for (const slot of DESK_SLOTS) expect(lookup(strings, `arrange.slot.${slot}`), slot).toEqual(expect.any(String));
       for (const code of REFUSALS) expect(lookup(strings, `shop.refused.${code}`), code).toEqual(expect.any(String));
     }
   });
@@ -179,5 +180,56 @@ describe('buildDesk', () => {
     expect(mugs()).toBe(1);
     desk.setState('idle');
     expect(mugs()).toBe(0);
+  });
+
+  it('stands each thing where its owner put it, and the rest in their standard places', () => {
+    const desk = buildDesk(lookOf('someone'), { mousepad: 'mousepad.basic' }, 7, { palette: DAY, materials, geometries, screens }, {
+      mouse: { x: -0.5, z: 0.2, turn: 1 },
+    });
+    const mouse = desk.parts.get('mouse')!;
+    expect([mouse.position.x, mouse.position.z, mouse.rotation.y]).toEqual([-0.5, 0.2, 1]);
+    expect(desk.placeOf('mouse')).toEqual({ x: -0.5, z: 0.2, turn: 1 });
+    expect(desk.placeOf('keyboard')).toEqual(PLACES.keyboard);
+    expect(desk.placeOf('audio')).toBeNull();
+    // Off the pad, the mouse stands on the desk.
+    expect(mouse.position.y).toBe(DESK_HEIGHT);
+  });
+
+  it('lifts onto the mat whatever has its middle on it, as things are moved', () => {
+    const desk = deskOf({ mousepad: 'mousepad.basic' });
+    const y = (slot: DeskSlot) => desk.parts.get(slot)!.position.y;
+    expect(y('mouse')).toBeGreaterThan(DESK_HEIGHT);
+    expect(y('mousepad')).toBe(DESK_HEIGHT);
+    desk.setPlace('mouse', { x: -0.6, z: 0.1, turn: 0 });
+    expect(y('mouse')).toBe(DESK_HEIGHT);
+    desk.setPlace('drink', { ...PLACES.mousepad });
+    expect(y('drink')).toBeGreaterThan(DESK_HEIGHT);
+    // The pad moved from under the mug to under the keyboard lifts the keyboard instead.
+    desk.setPlace('mousepad', { ...PLACES.keyboard });
+    expect(y('drink')).toBe(DESK_HEIGHT);
+    expect(y('keyboard')).toBeGreaterThan(DESK_HEIGHT);
+    desk.restore();
+    expect(desk.placeOf('mouse')).toEqual(PLACES.mouse);
+    expect(y('mouse')).toBeGreaterThan(DESK_HEIGHT);
+    expect(y('keyboard')).toBe(DESK_HEIGHT);
+  });
+
+  it("lays a desk mat under the keyboard and the mouse, reaching left of the mouse's place", () => {
+    const pad = deskOf({ mousepad: 'mousepad.deskmat' }).footprintOf('mousepad')!;
+    expect(PLACES.mousepad.x + pad.minX).toBeLessThan(PLACES.keyboard.x - 0.2);
+    expect(PLACES.mousepad.x + pad.maxX).toBeGreaterThan(PLACES.mouse.x);
+  });
+
+  it('shows the mug while the desk is arranged, whatever its owner does', () => {
+    const desk = deskOf();
+    const mug = desk.parts.get('drink')!;
+    desk.setState('idle');
+    expect(mug.visible).toBe(false);
+    desk.reveal(true);
+    expect(mug.visible).toBe(true);
+    desk.setState('idle');
+    expect(mug.visible).toBe(true);
+    desk.reveal(false);
+    expect(mug.visible).toBe(false);
   });
 });

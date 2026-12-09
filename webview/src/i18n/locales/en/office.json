@@ -30,9 +30,44 @@
     "noWebgl": "This computer could not draw the room. Everyone is listed beside it.",
     "alone": "Only you are here until the office server answers."
   },
+  "motion": {
+    "stillWindows": "The room is still: animation effects are off in Windows.",
+    "stillSystem": "The room is still: this computer asks for reduced motion.",
+    "stillLowResource": "The room is still: low-resource mode is on.",
+    "movingWindows": "Animation effects are off in Windows; the room moves anyway.",
+    "movingSystem": "This computer asks for reduced motion; the room moves anyway.",
+    "movingLowResource": "Low-resource mode is on; the room moves anyway.",
+    "whereWindows": "Windows Settings › Accessibility › Visual effects › Animation effects",
+    "whereSystem": "Reduced motion is set in the system's accessibility settings.",
+    "whereLowResource": "Settings › Appearance › Low resource mode",
+    "play": "Play anyway",
+    "playTitle": "Moves the office on this computer only.",
+    "stop": "Keep still"
+  },
   "people": {
     "title": "People",
     "empty": "Nobody yet."
+  },
+  "chat": {
+    "label": "Say something to the office",
+    "placeholder": "Say something to the room…",
+    "hint": "Everyone in the room sees it as a bubble over your figure for a few seconds. Nothing is kept.",
+    "send": "Send",
+    "remaining_one": "{{count}} character left",
+    "remaining_other": "{{count}} characters left",
+    "over_one": "{{count}} character too many",
+    "over_other": "{{count}} characters too many",
+    "blocked": {
+      "off": "The office is off, so nothing can be said.",
+      "unreachable": "Messages can be sent while the office is connected.",
+      "tooOld": "This office server cannot show messages yet."
+    },
+    "refused": {
+      "tooFast": "That was a lot at once. Wait a few seconds and send it again.",
+      "unknownInstall": "The office does not know this computer yet. Try again in a moment.",
+      "other": "The office server did not take the message."
+    },
+    "failed": "The message could not be sent. It is still in the box."
   },
   "board": {
     "title": "Token leaderboard",
@@ -75,6 +110,30 @@
       "saved": "Saved."
     }
   },
+  "arrange": {
+    "title": "Arranging your desk",
+    "hint": "Drag a thing along the desk. Scroll over it, or press Q and E, to turn it. The arrow keys move it (Shift for bigger steps) and Tab chooses the next one.",
+    "roomHint": "Drag a thing to move it, scroll over it to turn it.",
+    "things": "Things on your desk",
+    "turnLeft": "Turn left",
+    "turnRight": "Turn right",
+    "reset": "Reset to the standard places",
+    "cancel": "Cancel",
+    "save": "Save",
+    "notConnected": "The office is not connected right now. Save again once it is.",
+    "slot": {
+      "monitor": "Monitor",
+      "keyboard": "Keyboard",
+      "mouse": "Mouse",
+      "mousepad": "Mouse pad",
+      "lamp": "Lamp",
+      "plant": "Plant",
+      "drink": "Drink",
+      "audio": "Sound",
+      "deco": "Ornament",
+      "gadget": "Gadget"
+    }
+  },
   "tabs": {
     "label": "Office, shop or figure",
     "office": "Office",
@@ -90,6 +149,8 @@
     "unit": "tokens",
     "earned": "{{earned}} earned · {{spent}} spent",
     "how": "Every token the built-in agent uses goes into your wallet, counted from the last {{days}} days. Spend them on things for your desk; everyone sees them in the room.",
+    "arrange": "Arrange my desk",
+    "arrangeHint": "Put the things on your desk where you like them. Everyone sees it.",
     "filter": "What to show",
     "all": "All",
     "slots": {

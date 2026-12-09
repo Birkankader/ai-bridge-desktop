@@ -4,12 +4,14 @@
 //! The app only connects out, to the office server. Every few seconds it says who this user is,
 //! whether an agent of theirs is working, and this install's token totals per local day; the server
 //! answers with the room and the leaderboard, masked for this user. Nothing else is sent: no chat
-//! text, no file or project names, no models.
+//! text, no file or project names, no models. The one text that goes is what the user types into the
+//! office's own chat ([`chat`]), which the server keeps in memory for two minutes at most.
 //!
 //! The server also keeps a shop: the tokens counted become a wallet, and what the user buys with
 //! it stands on their desk in the room. The app only passes the user's choice on (`buy`, `equip`)
 //! and keeps the server's answer as it came. The same goes for the look the user chose for their
-//! figure (`update_look`): the server keeps it and shows it to everyone.
+//! figure (`update_look`): the server keeps it and shows it to everyone, and for where the user put
+//! the things on their desk (`arrange`).
 //!
 //! On unless the user turned it off. `~/.ai-bridge/office.json` holds the user's choices (`enabled`,
 //! absent means on; `url`, absent means [`BUILT_IN_URL`]; the install's random id; `informedAt`, when
@@ -17,6 +19,7 @@
 //! rewritten until the user changes something. Turning the office off, or moving to another server,
 //! sends `leave`, and the server forgets this install.
 
+pub mod chat;
 pub mod identity;
 pub mod usage;
 
@@ -185,6 +188,9 @@ struct Inner {
     shop: Value,
     /// The user's own look as the server keeps it; null until a server that keeps looks answers.
     look: Value,
+    /// Where the user put the things on their desk, as the server keeps it; null until a server that
+    /// keeps arrangements answers.
+    arrangement: Value,
     server_now: Option<u64>,
     every: u64,
     failures: u32,
@@ -220,6 +226,7 @@ struct PresenceAnswer {
     leaderboard: Value,
     shop: Value,
     look: Value,
+    arrangement: Value,
     now: Option<u64>,
     every: u64,
 }
@@ -243,6 +250,8 @@ pub struct Office {
     wake: Notify,
     /// The display name is looked up once, off the async threads.
     named: OnceLock<()>,
+    /// The chat's leases and what the server said about chat; in memory only.
+    chat: chat::Chat,
 }
 
 impl Office {
@@ -269,6 +278,7 @@ impl Office {
                 leaderboard: Value::Null,
                 shop: Value::Null,
                 look: Value::Null,
+                arrangement: Value::Null,
                 server_now: None,
                 every: DEFAULT_EVERY,
                 failures: 0,
@@ -277,6 +287,7 @@ impl Office {
             }),
             wake: Notify::new(),
             named: OnceLock::new(),
+            chat: chat::Chat::default(),
         }
     }
 
@@ -335,11 +346,13 @@ impl Office {
         view.insert("leaderboard".into(), inner.leaderboard.clone());
         view.insert("shop".into(), inner.shop.clone());
         view.insert("look".into(), inner.look.clone());
+        view.insert("arrangement".into(), inner.arrangement.clone());
         view.insert(
             "serverNow".into(),
             inner.server_now.map_or(Value::Null, Value::from),
         );
         view.insert("every".into(), inner.every.into());
+        view.insert("chat".into(), self.chat_view(&inner).into());
         view.insert(
             "today".into(),
             json!({ "date": today, "input": tokens.input, "output": tokens.output }),
@@ -388,6 +401,7 @@ impl Office {
             inner.leaderboard = Value::Null;
             inner.shop = Value::Null;
             inner.look = Value::Null;
+            inner.arrangement = Value::Null;
             inner.server_now = None;
         }
         inner.config = Ok(config);
@@ -468,6 +482,7 @@ impl Office {
                 inner.leaderboard = answer.leaderboard;
                 inner.shop = answer.shop;
                 inner.look = answer.look;
+                inner.arrangement = answer.arrangement;
                 inner.server_now = answer.now;
                 inner.every = answer.every;
                 Duration::from_secs(answer.every)
@@ -528,6 +543,27 @@ impl Office {
         let mut inner = self.lock();
         if matches!(&inner.config, Ok(c) if c.on() && c.effective_url() == url) {
             inner.look = look;
+        }
+        Ok(None)
+    }
+
+    /// Keeps `arrangement` (per slot, where its thing stands on the user's desk) on the server this
+    /// install is connected to; an empty object puts everything back in its standard place. Answers as
+    /// [`Self::shop`]; the arrangement the server says it kept is kept as it sent it.
+    pub async fn arrange(&self, arrangement: Value) -> Result<Option<Refused>, String> {
+        let fields = json!({ "arrangement": arrangement });
+        let (url, answer) = match self.ask("/v1/desk/arrange", fields).await? {
+            Ok(done) => done,
+            Err(refused) => return Ok(Some(refused)),
+        };
+        let arrangement = answer
+            .get("arrangement")
+            .filter(|arrangement| arrangement.is_object())
+            .cloned()
+            .ok_or_else(|| WRONG_ANSWER.to_owned())?;
+        let mut inner = self.lock();
+        if matches!(&inner.config, Ok(c) if c.on() && c.effective_url() == url) {
+            inner.arrangement = arrangement;
         }
         Ok(None)
     }
@@ -631,6 +667,7 @@ fn set_quiet(inner: &mut Inner, phase: Phase) {
     inner.leaderboard = Value::Null;
     inner.shop = Value::Null;
     inner.look = Value::Null;
+    inner.arrangement = Value::Null;
     inner.server_now = None;
     inner.at = now_ms();
 }
@@ -755,6 +792,11 @@ fn read_presence_answer(answer: Value) -> Result<PresenceAnswer, String> {
         Some(look @ Value::Object(_)) => look.clone(),
         _ => Value::Null,
     };
+    // A server from before arranging desks sends no `arrangement`.
+    let arrangement = match answer.get("arrangement") {
+        Some(arrangement @ Value::Object(_)) => arrangement.clone(),
+        _ => Value::Null,
+    };
     let every = answer["every"]
         .as_u64()
         .unwrap_or(DEFAULT_EVERY)
@@ -764,6 +806,7 @@ fn read_presence_answer(answer: Value) -> Result<PresenceAnswer, String> {
         leaderboard,
         shop,
         look,
+        arrangement,
         now: answer["now"].as_u64(),
         every,
     })

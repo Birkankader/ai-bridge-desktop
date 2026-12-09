@@ -1386,9 +1386,10 @@ export enum MessageType {
   /**
    * inbound webview→backend. The office as this app sees it: `{ enabled, url, customUrl, builtInUrl,
    * informed, notice, me: { id, name, state }, status: { phase, error, at }, people, leaderboard,
-   * shop, serverNow, every, today: { date, input, output } }`. `people`, `leaderboard` and `shop`
+   * shop, serverNow, every, today: { date, input, output }, chat }`. `people`, `leaderboard` and `shop`
    * are the office server's own, already masked by it (`shop` is null until a server with a shop
-   * answers); `phase` is `off`, `noServer`, `connecting`, `connected` or `unreachable`.
+   * answers); `phase` is `off`, `noServer`, `connecting`, `connected` or `unreachable`; `chat` is
+   * `unknown` until the server is asked, then `available` or `unsupported` (a server older than chat).
    */
   GET_OFFICE = 'GET_OFFICE',
   /**
@@ -1418,6 +1419,36 @@ export enum MessageType {
    * ERROR as BUY_OFFICE_ITEM.
    */
   UPDATE_OFFICE_LOOK = 'UPDATE_OFFICE_LOOK',
+  /**
+   * inbound webview→backend. Keep `{ arrangement }` as where this user put the things on their desk:
+   * per slot `{ x, z, turn }` in the seat's own frame (`{ mouse: { x: -0.3, z: 0.16, turn: 0 } }`); a
+   * slot not named stands in its standard place, and an empty object or null puts everything back. The
+   * server shows it to everyone. ACK and ERROR as BUY_OFFICE_ITEM; the view's `arrangement` is null
+   * until a server that keeps arrangements answers.
+   */
+  ARRANGE_OFFICE_DESK = 'ARRANGE_OFFICE_DESK',
+  /**
+   * inbound webview→backend. Say `{ text }` in the office's chat: one line of 1 to 280 characters,
+   * shown to everyone in the room as a bubble over this user's figure and kept by the server in
+   * memory for two minutes at most. ACK `{ message: { id, user, text, at } }` as the server keeps it
+   * (also pushed to every window as OFFICE_CHAT), or `{ refused, reason }` when the server said no
+   * (`tooFast`, `unknownInstall`, `noChat` for a server without chat, …); ERROR when the text is not
+   * a line, the office is not connected or the server cannot be reached.
+   */
+  SEND_OFFICE_CHAT = 'SEND_OFFICE_CHAT',
+  /**
+   * fire-and-forget webview→backend. `{ watching: true }` while the Office page is open and in view,
+   * sent when it opens and again every ~20 seconds; a window's lease lapses 45 seconds after its last
+   * renewal, or at once with `{ watching: false }`. While any lease is alive the core waits on the
+   * office server's chat and sends what is said as OFFICE_CHAT.
+   */
+  WATCH_OFFICE_CHAT = 'WATCH_OFFICE_CHAT',
+  /**
+   * outbound backend→webview, to every window. Lines said in the office's chat, oldest first, each
+   * exactly as the office server sent it: `{ messages: [{ id, user, text, at }] }`. The same message
+   * may come twice (once when it is accepted, once from the wait); `id` tells them apart.
+   */
+  OFFICE_CHAT = 'OFFICE_CHAT',
 
   // -- The aib command (the built-in agent from a console) --
   /**

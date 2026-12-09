@@ -4,7 +4,8 @@ AI Bridge has a small office room. Everyone who uses AI Bridge with the same off
 desk in it: a cute low-poly figure that types while its owner's agent is working, leans back with a mug
 while the app is open, and sleeps with its head on the desk once its owner has closed the app. Beside the
 room is a leaderboard of who spent the most tokens, counted once a day, and a shop where the tokens you
-spent become things for your desk.
+spent become things for your desk. Say something to the room and it shows as a speech bubble over your
+figure for a few seconds.
 
 Last updated 2026-12-09.
 
@@ -21,10 +22,17 @@ asleep. Your own chair has a yellow ring and your name tag is yellow.
 |---|---|
 | Typing, code on the screen | The person's built-in agent is running a turn |
 | Leaning back with a mug | AI Bridge is open, nothing is running |
+| Up and walking around | The same: someone who is around stretches their legs now and then |
 | Asleep, `z`s rising | AI Bridge has not been seen for 45 seconds |
 
+Someone who is around gets up every half minute or so, walks along the aisles to the water cooler, the
+bookshelf, a window or just somewhere in the room, looks around with their mug for a few seconds and walks
+back to their chair. When their agent starts working they head straight back to their desk. Your own
+figure stays at your desk while the Shop or Figure tab shows it up close.
+
 The light theme shows the room by day, the dark theme in the evening with the lamps on. With reduced
-motion or low-resource mode the room stands still.
+motion or low-resource mode the room stands still, and a line in its corner says why. **Play anyway**
+there makes the room move on this computer whatever the setting says; **Keep still** stops it again.
 
 ## The leaderboard
 
@@ -59,6 +67,26 @@ sees your desk as you set it.
 The shop needs an office server that has one, and a connection to it. Prices are set by whoever runs the
 office server.
 
+## Arrange your desk
+
+Everything on your desk starts in its usual place. To put things where you like them, press **Arrange my
+desk** in the **Shop** tab. The camera comes close to your desk, and every thing on it can be moved: what
+you bought and what every desk starts with, such as the plain monitor, keyboard, mouse and mug.
+
+- **Drag** a thing along the desk with the mouse. It stays on your part of the desk.
+- **Turn** it with the mouse wheel while the pointer is over it, with **Q** and **E**, or with **Turn
+  left** and **Turn right** beside the room.
+- **With the keys**: choose a thing with **Tab** (or click its name beside the room), move it with the
+  arrow keys, a bigger step with **Shift**.
+- The thing under the pointer has a white ring, the chosen one a yellow ring.
+- A thing whose middle stands on your mouse pad or desk mat sits on top of it, like the mouse does.
+
+Press **Save** and everyone in the office sees your desk as you arranged it. **Cancel** (or **Esc**), or
+leaving the Shop tab, puts everything back as it was; **Reset to the standard places** puts every thing
+back in its usual place, which you can then save. While you arrange, the room does not pan or zoom: the
+mouse is for your things. Arranging needs an office server that keeps arrangements; an older one shows no
+**Arrange my desk**.
+
 ## Your figure
 
 Until you choose otherwise, your figure in the room takes its skin, hair and clothes from your login name.
@@ -79,6 +107,22 @@ and mug keep their colours.
 
 The Figure tab needs an office server that keeps looks, and a connection to it.
 
+## Say something to the room
+
+Type into the bar at the bottom of the room and press Enter. Everyone in the office sees your line as a
+speech bubble over your figure, and you see theirs over their figures. A bubble stays for 6 to 15 seconds,
+longer for a longer line, and then fades; a new line from the same person replaces their bubble. Escape
+clears the bar.
+
+- A line is up to 280 characters; the bar counts down near the end.
+- Nothing is kept: there is no history to scroll back, and a line said while your Office page was closed
+  never shows. The office server forgets every line within two minutes and never writes one down.
+- At most five lines in ten seconds. A line the server does not take stays in the bar with the reason, so
+  you can send it again.
+- The bar is turned off, with the reason in it, while the office is off or not connected, or when the
+  office server is older than chat.
+- It works from a phone or another computer paired with AI Bridge too.
+
 ## What is sent
 
 While the office is on, AI Bridge sends the office server, every 15 seconds:
@@ -89,9 +133,11 @@ While the office is on, AI Bridge sends the office server, every 15 seconds:
 - how many tokens your built-in agent used on each of the last 31 days.
 
 When you buy something or put something on or off your desk, the item's name goes to the office server
-too, and when you save your figure, what you chose for it.
+too, when you save your figure, what you chose for it, and when you save your arranged desk, where each
+thing you moved stands. A line you say in the office goes to the office server, which shows it to
+everyone in the room and forgets it within two minutes.
 
-Nothing else: no chat, prompt, project, file or model name. When you close the app nothing more is sent,
+Nothing else: none of your chats with an agent, no prompt, project, file or model name. When you close the app nothing more is sent,
 so after 45 seconds the server shows you asleep.
 
 ## Turn it off
@@ -112,6 +158,10 @@ once. To turn it off, or to use another server, open **Settings › Devices & sy
 - **The office server cannot be reached**: the server is down or the address is wrong. The app keeps
   trying, a little less often each time (at most every two minutes), and the room keeps the last people
   it heard about.
+- **The room does not move**: Windows has its animation effects off (Settings › Accessibility › Visual
+  effects › Animation effects, often off on remote and virtual desktops), or low-resource mode is on
+  (Settings › Appearance). The line in the room's corner says which. Turn the setting back on, or press
+  **Play anyway**.
 - **The room is not drawn**: the computer cannot draw 3D (WebGL). The list beside the room still shows
   everyone, and the shop still sells, without pictures.
 - **The shop says the office server has no shop yet**: the office server is older than the shop. Ask
@@ -120,6 +170,8 @@ once. To turn it off, or to use another server, open **Settings › Devices & sy
   looks. Ask whoever runs it to update it.
 - **"You do not have enough tokens for that yet"**: the item costs more than your wallet holds. The shop
   says how many more you need.
+- **The bar says the office server cannot show messages yet**: the office server is older than chat. Ask
+  whoever runs it to update it.
 
 For the people who run the server, [docs/desktop/OFFICE.md](../../desktop/OFFICE.md) describes the
 server, its options and its admin page.

@@ -375,7 +375,10 @@ function smallPad({ materials: m, geometries: g }: ItemContext): Part {
 const MAT_X = -0.24;
 
 function deskMat({ materials: m, geometries: g }: ItemContext): Part {
-  return { object: at(mesh(g.roundBox(0.76, 0.004, 0.28, 0.002), m.matte('#2f6b55'), false), MAT_X, 0.002, 0), wide: true };
+  // In a group, as the RGB mat is: the desk sets the part's own position to the slot's place.
+  const object = new THREE.Group();
+  object.add(at(mesh(g.roundBox(0.76, 0.004, 0.28, 0.002), m.matte('#2f6b55'), false), MAT_X, 0.002, 0));
+  return { object, wide: true };
 }
 
 function rgbMat(ctx: ItemContext): Part {

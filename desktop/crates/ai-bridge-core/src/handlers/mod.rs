@@ -31,6 +31,7 @@ mod logging;
 mod mcp;
 mod native;
 mod office;
+mod office_chat;
 mod pastes;
 mod preview;
 mod projects;
@@ -880,6 +881,15 @@ pub fn register_all(router: &mut Router) {
         .register(MessageType::BUY_OFFICE_ITEM, office::buy_office_item)
         .register(MessageType::EQUIP_OFFICE_ITEM, office::equip_office_item)
         .register(MessageType::UPDATE_OFFICE_LOOK, office::update_office_look)
+        .register(MessageType::SEND_OFFICE_CHAT, office_chat::send_office_chat)
+        .register(
+            MessageType::WATCH_OFFICE_CHAT,
+            office_chat::watch_office_chat,
+        )
+        .register(
+            MessageType::ARRANGE_OFFICE_DESK,
+            office::arrange_office_desk,
+        )
         // the `aib` command: the built-in agent from a console, put on PATH from Settings
         .register(
             MessageType::GET_BROWSER_BRIDGE_SETUP,

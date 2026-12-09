@@ -3,8 +3,18 @@ import { ArrowsPointingInIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import { ICON_BUTTON_CLASS } from '@/components/Button';
 import type { OfficePerson } from './officeTypes';
+import type { ArrangeHandle, ArrangeListener } from './room/arrange';
 import { OfficeScene, type PersonLabel } from './room/OfficeScene';
 import './office.css';
+
+/** Arrange one person's desk in the room: the camera comes close and its things can be moved. */
+export interface ArrangeRequest {
+  /** Whose desk. */
+  id: string;
+  listener: ArrangeListener;
+  /** The handle to move things with while arranging, null when it ended. */
+  onHandle: (handle: ArrangeHandle | null) => void;
+}
 
 interface Props {
   people: readonly OfficePerson[];
@@ -14,6 +24,10 @@ interface Props {
   label: (person: OfficePerson) => PersonLabel;
   /** The person whose desk the camera comes close to, or null for the whole room. */
   focus?: string | null;
+  /** Told the scene once it is drawn, and null when it is gone (the page shows chat bubbles in it). */
+  onScene?: (scene: OfficeScene | null) => void;
+  /** While not null, that desk is arranged; a new object starts again. */
+  arrange?: ArrangeRequest | null;
 }
 
 /**
@@ -21,15 +35,17 @@ interface Props {
  * each change; a computer that cannot draw WebGL gets a sentence instead, and the page lists
  * everyone beside it either way.
  */
-export function OfficeRoom({ people, night, still, label, focus = null }: Props) {
+export function OfficeRoom({ people, night, still, label, focus = null, onScene, arrange = null }: Props) {
   const { t } = useTranslation('office');
   const box = useRef<HTMLDivElement>(null);
   const scene = useRef<OfficeScene | null>(null);
   const [failed, setFailed] = useState(false);
   // The scene is made once, with the options of the moment it is made.
   const optionsRef = useRef({ night, still });
+  const onSceneRef = useRef(onScene);
   useEffect(() => {
     optionsRef.current = { night, still };
+    onSceneRef.current = onScene;
   });
 
   useEffect(() => {
@@ -37,12 +53,14 @@ export function OfficeRoom({ people, night, still, label, focus = null }: Props)
     if (!element) return undefined;
     try {
       scene.current = new OfficeScene(element, optionsRef.current);
+      onSceneRef.current?.(scene.current);
     } catch (error) {
       console.warn('[office] the room could not be drawn', error);
       setFailed(true);
       return undefined;
     }
     return () => {
+      onSceneRef.current?.(null);
       scene.current?.dispose();
       scene.current = null;
     };
@@ -60,6 +78,16 @@ export function OfficeRoom({ people, night, still, label, focus = null }: Props)
     scene.current?.focus(focus);
   }, [focus]);
 
+  useEffect(() => {
+    const current = scene.current;
+    if (!arrange || !current) return undefined;
+    arrange.onHandle(current.arrange(arrange.id, arrange.listener));
+    return () => {
+      scene.current?.stopArranging();
+      arrange.onHandle(null);
+    };
+  }, [arrange]);
+
   return (
     <div className="relative h-full min-h-0 w-full overflow-hidden">
       {/* Isolated: the name tags carry z-indexes of their own, which must stay under the cards. */}
@@ -71,7 +99,7 @@ export function OfficeRoom({ people, night, still, label, focus = null }: Props)
       ) : (
         <div className="pointer-events-none absolute bottom-3 start-3 end-3 flex items-end justify-between gap-2">
           <span className="rounded-full bg-surface-overlay/80 px-2.5 py-1 text-xs text-text-tertiary shadow-token-sm backdrop-blur-sm">
-            {t('room.hint')}
+            {arrange ? t('arrange.roomHint') : t('room.hint')}
           </span>
           <button
             type="button"
