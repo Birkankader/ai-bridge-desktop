@@ -49,7 +49,8 @@ html.ledger [data-testid='rail-chat'] > div:first-child > .group\/new { order: 1
 html.ledger [data-testid='rail-chat'] > div:first-child > [data-rail-page='board'] { order: 2; }
 html.ledger [data-testid='rail-chat'] > div:first-child > [data-rail-page='teams'] { order: 3; }
 html.ledger [data-testid='rail-chat'] > div:first-child > [data-rail-page='scheduled-tasks'] { order: 4; }
-html.ledger [data-testid='rail-chat'] > div:first-child > .group\/search { order: 5; margin-top: 10px; }
+html.ledger [data-testid='rail-chat'] > div:first-child > [data-rail-page='office'] { order: 5; }
+html.ledger [data-testid='rail-chat'] > div:first-child > .group\/search { order: 6; margin-top: 12px; }
 
 /* The mode switch: a sunken track, the chosen side a key of the ground. */
 html.ledger [data-rail-mode] { padding: 3px; border-radius: var(--ledger-radius); background-color: rgb(var(--surface-sunken-rgb)); }
@@ -143,8 +144,7 @@ html.ledger[dir='rtl'] [data-rail-session][aria-current='page'] {
 }
 html.ledger :is([data-rail-page], [data-rail-session])[aria-current='page']::before { scale: 1 1; background-color: rgb(var(--ledger-live-rgb)); box-shadow: none; }
 html.ledger [data-rail-current-bar] { display: none; }
-html.ledger [data-rail-session] { gap: 8px; padding-inline-start: 10px; }
-html.ledger [data-rail-session]:has(+ [data-rail-child-toggle]) { padding-inline-start: 32px; }
+html.ledger [data-rail-session] { gap: 8px; padding-inline-start: 22px; }
 /* When a quiet chat was last touched, in the record's face. */
 html.ledger [data-rail-meta] {
   color: rgb(var(--text-tertiary-rgb));
@@ -172,27 +172,132 @@ html.ledger .group\/search label { gap: 8px; }
 html.ledger .group\/search label > span:first-child { width: 16px; }
 html.ledger .group\/search input { font-size: var(--font-body); }
 html.ledger .group\/search input::placeholder { color: rgb(var(--text-tertiary-rgb)); }
-html.ledger .group\/search kbd { opacity: 1; color: rgb(var(--text-tertiary-rgb)); border-color: rgb(var(--text-primary-rgb) / 0.2); }
+html.ledger .group\/search kbd { opacity: 0; color: rgb(var(--text-tertiary-rgb)); border-color: rgb(var(--text-primary-rgb) / 0.2); transition: opacity 0.25s var(--ledger-ease); }
+html.ledger .group\/search:is(:hover, :focus-within) kbd { opacity: 1; }
 
-/* The environments: each a group heading, its chats flush under it. */
-html.ledger .shell-rail-list { gap: 0; }
-html.ledger .shell-rail-list > div:first-child h2 { font-weight: 600; }
-html.ledger [data-rail-environment-key] { margin-top: 10px; }
-html.ledger [data-rail-environment] {
-  height: 30px;
-  padding-inline: 10px 8px;
-  color: rgb(var(--text-tertiary-rgb));
-  font-size: var(--font-label);
-  font-weight: 600;
+/* The list is a tree, so what each row is reads from where it starts:
+   - a part of the rail (Pinned, Environments) is a word in the record's face with a hairline to the end;
+   - an environment is a folder row, its disclosure chevron first;
+   - its chats hang from a guide dropped from that chevron, and the marker of a row is printed on the
+     guide (the open chat's in the live colour);
+   - the chats a chat started hang one step further in, from a guide of their own, and the chevron that
+     shows them is a node on the parent's guide, so a parent starts where its siblings start. */
+html.ledger .shell-rail-list { gap: 0; padding-bottom: 12px; }
+html.ledger .shell-rail-list > div:has(> h2) {
+  height: 28px;
+  margin-top: 18px;
+  gap: 8px;
+  padding-inline: 10px 2px;
 }
-html.ledger [data-rail-environment][aria-current] { color: rgb(var(--text-tertiary-rgb)); }
-html.ledger [data-rail-environment] > [data-rail-environment-tile] { display: none; }
-html.ledger [data-rail-environment-key] > div:has(> ul) {
-  margin: 0;
+html.ledger [data-rail-pinned-group] > h2 {
+  height: 28px;
+  margin-top: 14px;
+  padding-inline: 10px 4px;
+}
+html.ledger :is(.shell-rail-list > div:has(> h2), [data-rail-pinned-group]) > h2 {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: rgb(var(--ledger-muted-2-rgb));
+  font-family: var(--ide-font-code);
+  font-size: var(--font-2xs);
+  font-weight: 500;
+  font-stretch: 87.5%;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+html.ledger :is(.shell-rail-list > div:has(> h2), [data-rail-pinned-group]) > h2::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background-color: rgb(var(--text-primary-rgb) / 0.1);
+}
+html.ledger .shell-rail-list > div:has(> h2) > button { width: 24px; height: 24px; color: rgb(var(--text-tertiary-rgb)); }
+
+/* The guide every list of chats hangs from. */
+html.ledger :is([data-rail-pinned-group] > ul, [data-rail-environment-key] > div:not(.group\/env), ul[data-rail-children]) {
+  gap: 0;
+  margin: 0 0 4px;
+  margin-inline-start: 14px;
   padding: 0;
   border: 0;
+  border-inline-start: 1px solid rgb(var(--text-primary-rgb) / 0.12);
 }
 html.ledger [data-rail-environment-key] ul { gap: 0; }
+html.ledger :is([data-rail-session], [data-rail-pinned-chat]) {
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+html.ledger :is([data-rail-session], [data-rail-pinned-chat])::before { inset-inline-start: -1.5px; inset-block: 6px; }
+/* What a list says besides its chats (the folders of a workspace, Show more, a search in the chats)
+   starts where the chats' titles start. */
+html.ledger [data-rail-environment-key] > div:not(.group\/env) > p,
+html.ledger [data-rail-environment-key] > div:not(.group\/env) li > button:not([data-rail-session]):not([data-rail-child-toggle]):not([aria-haspopup]) {
+  padding-inline-start: 22px;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  font-size: var(--font-body-sm);
+}
+html.ledger [data-rail-content-search] > :is(h3, p) { padding-inline-start: 22px; }
+
+/* An environment: a folder row, the chevron first, its name in the ink. */
+html.ledger [data-rail-environment-key] { margin-top: 4px; }
+html.ledger [data-rail-environment-key] > .group\/env { height: 30px; border-radius: 6px; }
+html.ledger [data-rail-environment] {
+  gap: 6px;
+  padding-inline: 8px;
+  color: rgb(var(--text-secondary-rgb));
+  font-size: var(--font-body);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+html.ledger [data-rail-environment][aria-current] { color: rgb(var(--text-primary-rgb)); }
+html.ledger [data-rail-environment] > [data-rail-environment-tile] { display: none; }
+html.ledger [data-rail-environment] > svg { order: -1; color: rgb(var(--text-tertiary-rgb)); }
+html.ledger [data-rail-environment-hint] {
+  font-family: var(--ide-font-code);
+  font-size: var(--font-2xs);
+  font-weight: 400;
+  font-stretch: 87.5%;
+}
+/* The guide of the environment this window is in is a shade stronger. */
+html.ledger [data-rail-environment-key]:has(> .group\/env [aria-current]) > div:not(.group\/env) { border-inline-start-color: rgb(var(--text-primary-rgb) / 0.22); }
+
+/* The pinned chats: rows like the chats, the folder each lives in as their coordinate. */
+html.ledger [data-rail-pinned-group] li { height: 32px; background-color: transparent; }
+html.ledger [data-rail-pinned-chat] {
+  position: relative;
+  gap: 8px;
+  padding-inline: 22px 8px;
+  border-radius: 6px;
+  color: rgb(var(--text-secondary-rgb));
+  transition: background-color 0.25s var(--ledger-ease), color 0.25s var(--ledger-ease);
+}
+html.ledger [data-rail-pinned-chat]::before {
+  content: '';
+  position: absolute;
+  width: 2px;
+  border-radius: 2px;
+  background-color: rgb(var(--text-primary-rgb));
+  scale: 1 0;
+  transition: scale 0.35s var(--ledger-ease);
+}
+html.ledger [data-rail-pinned-chat] > svg { display: none; }
+html.ledger [data-rail-pinned-chat] > span:last-child {
+  color: rgb(var(--text-tertiary-rgb));
+  font-family: var(--ide-font-code);
+  font-size: var(--font-2xs);
+  font-stretch: 87.5%;
+}
+@media (hover: hover) {
+  html.ledger [data-rail-pinned-chat]:hover { background-color: rgb(var(--surface-hover-rgb)); color: rgb(var(--text-primary-rgb)); }
+  html.ledger [data-rail-pinned-chat]:hover::before { scale: 1 1; }
+}
+html.ledger [data-rail-pinned-chat]:focus-visible::before { scale: 1 1; }
+html.ledger [data-rail-pinned-chat][aria-current='page'] { background-color: rgb(var(--surface-hover-rgb)); color: rgb(var(--text-primary-rgb)); font-weight: 560; }
+html.ledger [data-rail-pinned-chat][aria-current='page']::before { scale: 1 1; background-color: rgb(var(--ledger-live-rgb)); }
 
 /* The foot: the user, day or night, and the bug, across the rail over a hairline. */
 html.ledger [data-app-shell] > nav > div:has(> button[aria-haspopup='menu']):last-of-type {
@@ -225,21 +330,28 @@ html.ledger [data-app-shell] > nav > div:has(> button[aria-haspopup='menu']):las
 /* What waits on the user is the ink, never a warning colour. */
 html.ledger [data-rail-status='waiting'] { background-color: rgb(var(--text-primary-rgb)); box-shadow: 0 0 0 3px rgb(var(--text-primary-rgb) / 0.2); }
 html.ledger [data-app-shell] > nav .text-state-warning-fg { color: rgb(var(--text-primary-rgb)); }
-/* A child chat hangs from its parent on a hooked line. */
-html.ledger [data-rail-children] { margin: 0; padding: 0; border: 0; gap: 0; }
-html.ledger [data-rail-child] { height: 30px; padding-inline: 30px 10px; font-size: var(--font-body-sm); }
-html.ledger [data-rail-child]::after {
-  content: '';
-  position: absolute;
-  top: -6px;
-  inset-inline-start: 16px;
-  width: 8px;
-  height: 21px;
-  border-inline-start: 1px solid rgb(var(--text-primary-rgb) / 0.2);
-  border-bottom: 1px solid rgb(var(--text-primary-rgb) / 0.2);
-  border-end-start-radius: 5px;
-  pointer-events: none;
+/* The chats a chat started: one step in, quieter, the agent's name already in the title. */
+html.ledger [data-rail-environment-key] ul[data-rail-children] { margin-inline-start: 22px; }
+html.ledger [data-rail-child] { height: 28px; padding-inline: 16px 10px; font-size: var(--font-body-sm); }
+html.ledger [data-rail-child] > [data-identity-mark] { display: none; }
+/* Their chevron is a node on the parent's guide. */
+html.ledger [data-rail-child-toggle] {
+  inset-inline-start: -8.5px;
+  top: 8px;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background-color: rgb(var(--surface-raised-rgb));
+  box-shadow: inset 0 0 0 1px rgb(var(--text-primary-rgb) / 0.18);
+  color: rgb(var(--text-tertiary-rgb));
 }
+html.ledger [data-rail-child-toggle]:hover { background-color: rgb(var(--surface-hover-rgb)); color: rgb(var(--text-primary-rgb)); }
+/* On the open chat the node stands where its marker would, so it takes the live colour. */
+html.ledger [data-rail-session][aria-current='page'] ~ [data-rail-child-toggle] {
+  box-shadow: inset 0 0 0 1px rgb(var(--ledger-live-rgb));
+  color: rgb(var(--ledger-live-rgb));
+}
+html.ledger [data-rail-child-toggle] svg { width: 8px; height: 8px; }
 
 /* ---------- The top bar and the page header ---------- */
 

@@ -76,7 +76,7 @@ export function SendFoldToggle() {
       `ChatMessageArea` logs the raw JSONL entry, and neither is what the user
       asked for by folding a reply.
     */
-    <div className="absolute -start-4 top-0 w-4 h-[34px]" onClick={e => e.stopPropagation()}>
+    <div data-send-fold className="absolute -start-4 top-0 w-4 h-[34px]" onClick={e => e.stopPropagation()}>
       {/*
         `Tooltip` rather than a `title` attribute: native tooltips do not render
         in the JCEF WebView the plugin embeds.

@@ -1,7 +1,7 @@
 # The Ledger view: a second interface you can switch on and off
 
-The Ledger view draws the whole app a second way. A chat reads like a ledger: each record's number and
-time stand in a margin beside a thin line, your message is a line of large type instead of a bubble,
+The Ledger view draws the whole app a second way. A chat reads like a ledger: each record's time
+stands in a margin beside a thin line, your message is a line of large type instead of a bubble,
 and the agent's steps are rows that lead to their result with a dotted line. The colours are ivory and
 graphite with one blue, kept for what is working. A question the agent asks you, such as a command to
 approve, is drawn in reverse (an ivory card at night, a graphite one by day), so it stands out without
@@ -10,7 +10,7 @@ a colour. The Board, the Teams area and Settings follow the same rules.
 Nothing moves and nothing is removed: every button, page, shortcut and setting is where it was. Only
 the look changes, and the classic interface is exactly as before while the switch is off.
 
-Last updated 2026-12-08.
+Last updated 2026-12-09.
 
 ## Turning it on and off
 
@@ -22,12 +22,24 @@ project's settings never turn it on or off.
 
 ## What you see
 
-- **The margin.** In a built-in chat, each record of the conversation has its number in the chat's
-  journal (`#0407`) and its time beside it. A row that is still working is drawn in blue. Chats of
-  Claude Code, OpenCode and DeepSeek Harness show the time alone.
-- **Your messages** are left aligned in larger type, with no bubble.
-- **The agent's steps** are rows: what was done, a dotted line, and the file or command it was done
-  on. A row that runs is blue, and a group of steps shows its count at the end of its line.
+- **The margin** shows when each message and reply was written, level with its first line. A step
+  has no time there. Point at a record and its number in the chat's journal (`#0407`) appears under
+  the time, or on the step's own line. A record that is still working is drawn in blue. Chats of
+  Claude Code, OpenCode and DeepSeek Harness have no numbers.
+- **Your messages** are left aligned in larger type, with no bubble. The arrow that folds a turn's
+  reply appears when you point at the message, and stays while the reply is folded.
+- **The agent's replies** have no name over them; your messages are the large lines, its replies the
+  smaller text.
+- **The agent's steps** are rows: what was done, the file or command it was done on, a dotted line to
+  the result. A file is shown by its last two parts (`provider/http.rs`); point at it for the whole
+  path. A row that runs is blue, and a group of steps shows its count at the end of its line.
+- **The session rail** is a tree. Pinned chats and the environments are parts of the rail, each under
+  a small heading with a line to the edge. An environment's name has its arrow in front, and its chats
+  hang one step in, from a thin line dropped from that arrow. The chats a chat started hang one step
+  further in, from a line of their own, and the arrow that shows them sits on the parent's line, so a
+  chat with children starts where its neighbours start. The open chat is marked on the line in blue.
+  The pages (Board, Teams, Scheduled tasks, Office) come right after New chat, and the search's
+  shortcut shows only while you point at it or type in it.
 - **An approval** is a reversed card above the composer; its options are unchanged.
 - **The composer** keeps its place and keys; the arc that runs along its edge during a turn is blue.
 - **The Board**: column headings and issue keys in a monospaced face, flat cards, worklogs waiting for

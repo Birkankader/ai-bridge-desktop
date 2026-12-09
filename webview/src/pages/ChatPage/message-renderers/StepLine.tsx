@@ -43,6 +43,17 @@ export function ledgerVerbKey(sentenceKey: string, toolName: string): string {
   return VERB_OF_TOOL[toolName] ?? VERB_OF_SENTENCE[family] ?? 'generic';
 }
 
+/**
+ * The path a file step names, as the Ledger view sets it: its last two parts (`native/http.rs`), so
+ * the line reads at a glance; the whole path stays in the tooltip. Anything that is not a plain
+ * relative or absolute path (a URL, a pattern) is left as it is.
+ */
+export function ledgerShortPath(target: string): string {
+  if (/\s|\*|:\/\//.test(target)) return target;
+  const parts = target.split(/[\\/]+/).filter(Boolean);
+  return parts.length > 2 ? parts.slice(-2).join('/') : target;
+}
+
 const ICONS: Record<StepIcon, typeof WrenchIcon> = {
   search: MagnifyingGlassIcon,
   file: DocumentTextIcon,
@@ -158,9 +169,10 @@ export function StepLine(props: StepLineProps) {
  * record's face, the target the code, a dotted leader to the result (styles/ledger/chat.css). The
  * sentence the classic line says is kept for a step with no target, and as the line's tooltip.
  */
-function LedgerStepLine({ sentence, target, targetTitle, detail, stat, tone, expanded, bodyId, onToggle, projectTag, view, verbText }:
+function LedgerStepLine({ icon, sentence, target, targetTitle, detail, stat, tone, expanded, bodyId, onToggle, projectTag, view, verbText }:
   StepLineProps & { view: ResultView | null; verbText: string }) {
   const plain = sentence.split(TARGET_MARKER).join(target).trim();
+  const shown = icon === 'file' || icon === 'pencil' ? ledgerShortPath(target) : target;
   return (
     <button
       type="button"
@@ -176,7 +188,7 @@ function LedgerStepLine({ sentence, target, targetTitle, detail, stat, tone, exp
       <span data-ledger-target>
         {projectTag}
         {target
-          ? <span dir="ltr" title={targetTitle}>{target}</span>
+          ? <span dir="ltr" title={targetTitle ?? (shown === target ? undefined : target)}>{shown}</span>
           : <span>{detail || plain}</span>}
         {target && detail && <span dir="auto" data-ledger-detail>{detail}</span>}
       </span>

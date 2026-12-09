@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
+import { useLedgerView } from '@/hooks/useLedgerView';
 import { sessionToPath, withWorkingDir, withWorkspace } from '@/router/routes';
 import type { RailSessionStatus } from './RailSessionRow';
 import { RailStatusMark } from './RailStatusMark';
@@ -49,6 +50,7 @@ export function RailPinnedChats({ marks, query, shows, currentSessionId, statusO
 }) {
   const { t } = useTranslation('shell');
   const navigate = useNavigate();
+  const ledger = useLedgerView();
   const rows = pinnedRows(marks, query, shows);
   if (rows.length === 0) return null;
 
@@ -59,7 +61,7 @@ export function RailPinnedChats({ marks, query, shows, currentSessionId, statusO
 
   return (
     <section aria-label={t('rail.pinned')} data-rail-pinned-group className="shrink-0">
-      <h2 className="mt-2 flex h-[32px] items-center ps-2.5 text-label font-medium text-text-tertiary">{t('rail.pinned')}</h2>
+      <h2 className="mt-2 flex h-[32px] items-center ps-2.5 text-label font-medium text-text-tertiary">{ledger ? t('rail.pinnedChats') : t('rail.pinned')}</h2>
       <ul className="flex flex-col gap-0.5">
         {rows.map(({ id, place }) => {
           const status = statusOf(id);

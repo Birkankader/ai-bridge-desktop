@@ -27,10 +27,10 @@ html.ledger [data-send-section],
 html.ledger [data-prompt-dock] { padding-inline-start: var(--ledger-margin); }
 
 /* The coordinates of a record: its seq, and under it the time, set right against the hairline. */
-html.ledger :is([data-message-uuid][data-ledger-time]:has([data-entry]), [data-section-body] > [data-entry][data-ledger-time]) {
-  position: relative;
-  --ledger-mg-top: 14px;
-}
+html.ledger :is([data-message-uuid][data-ledger-time]:has([data-entry]), [data-section-body] > [data-entry][data-ledger-time]) { position: relative; }
+/* Where the coordinate's line sits, centred on the record's first line; :where keeps the default
+   below each kind's own value. */
+html.ledger :where([data-message-uuid], [data-section-body] > [data-entry]) { --ledger-mg-top: 14px; }
 html.ledger :is([data-message-uuid][data-ledger-time]:has([data-entry]), [data-section-body] > [data-entry][data-ledger-time])::before,
 html.ledger :is([data-message-uuid][data-ledger-seq]:has([data-entry]), [data-section-body] > [data-entry][data-ledger-seq])::after {
   position: absolute;
@@ -51,18 +51,24 @@ html.ledger :is([data-message-uuid][data-ledger-seq]:has([data-entry]), [data-se
   user-select: none;
 }
 html.ledger :is([data-message-uuid][data-ledger-time]:has([data-entry]), [data-section-body] > [data-entry][data-ledger-time])::before { content: attr(data-ledger-time); }
-html.ledger :is([data-message-uuid][data-ledger-seq]:has([data-entry]), [data-section-body] > [data-entry][data-ledger-seq])::before { content: attr(data-ledger-seq); }
+/* The margin says when a record was written; which record it is (its seq) shows only under the
+   pointer, so the column stays a quiet line of times. */
 html.ledger :is([data-message-uuid][data-ledger-seq]:has([data-entry]), [data-section-body] > [data-entry][data-ledger-seq])::after {
-  content: attr(data-ledger-time);
+  content: attr(data-ledger-seq);
   top: calc(var(--ledger-mg-top) + 18px);
+  opacity: 0;
   color: rgb(var(--ledger-muted-2-rgb));
+  transition: opacity 0.25s var(--ledger-ease);
 }
-/* A step is its seq alone, on its line. */
+html.ledger :is([data-message-uuid][data-ledger-seq]:has([data-entry]), [data-section-body] > [data-entry][data-ledger-seq]):is(:hover, :focus-within)::after { opacity: 1; }
+/* A step has no time of its own in the margin, only its seq under the pointer, on its line. */
 html.ledger [data-message-uuid]:has([data-ledger-step]) { --ledger-mg-top: 7px; }
-html.ledger [data-message-uuid][data-ledger-seq]:has([data-ledger-step])::after { content: none; }
+html.ledger [data-message-uuid][data-ledger-seq]:has([data-ledger-step])::before { content: none; }
+html.ledger [data-message-uuid][data-ledger-seq]:has([data-ledger-step])::after { top: var(--ledger-mg-top); }
 /* Where each kind of record has its first line. */
-html.ledger [data-user-prompt] > [data-message-uuid] { --ledger-mg-top: 22px; }
-html.ledger [data-message-uuid]:has(.workbench-assistant-message) { --ledger-mg-top: 17px; }
+html.ledger [data-user-prompt] > [data-message-uuid] { --ledger-mg-top: 21px; }
+html.ledger [data-message-uuid]:has(.workbench-assistant-message) { --ledger-mg-top: 26px; }
+html.ledger [data-message-uuid]:has(.workbench-thinking) { --ledger-mg-top: 19px; }
 /* A record that is still being written: its coordinate is live. */
 html.ledger [data-message-uuid][data-ledger-time]:has(.ai-bridge-thinking, [data-native-tool][data-status='running'])::before { color: rgb(var(--ledger-live-rgb)); }
 
@@ -74,6 +80,11 @@ html.ledger [data-send-section] + [data-send-section] > [data-user-prompt]::befo
 }
 
 /* ---------- The user's line ---------- */
+
+/* The arrow that folds the turn's reply shows under the pointer, or while the reply is folded. */
+html.ledger [data-send-fold] { opacity: 0; transition: opacity 0.25s var(--ledger-ease); }
+html.ledger :is([data-user-prompt]:hover, [data-user-prompt]:focus-within) [data-send-fold],
+html.ledger [data-send-fold]:has([aria-expanded='false']) { opacity: 1; }
 
 html.ledger .workbench-user-message { padding-top: 18px; padding-bottom: 22px; }
 html.ledger .workbench-user-row { justify-content: flex-start; }
@@ -96,24 +107,6 @@ html.ledger .workbench-user-send [data-message-box] > div {
   line-height: 1.5;
   text-wrap: pretty;
 }
-
-/* ---------- Who writes: once, over the first record of the agent's run ---------- */
-
-html.ledger [data-section-body] > [data-message-uuid]:first-child [data-entry] > span.sr-only:first-child {
-  position: static;
-  display: block;
-  width: auto;
-  height: auto;
-  margin: 0 0 6px;
-  overflow: visible;
-  clip: auto;
-  white-space: normal;
-  color: rgb(var(--text-tertiary-rgb));
-  font-size: var(--font-label);
-  font-weight: 600;
-  line-height: 18px;
-}
-html.ledger [data-section-body] > [data-message-uuid]:first-child:has([data-ledger-step]) { --ledger-mg-top: 31px; }
 
 /* ---------- The agent's reply ---------- */
 
