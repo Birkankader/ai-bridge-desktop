@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { formatTokens, roomPeople, stateCounts, type OfficeView } from '../officeTypes';
+import {
+  formatTokens,
+  keepsLooks,
+  readShop,
+  roomPeople,
+  stateCounts,
+  withLook,
+  withPreview,
+  type OfficeShop,
+  type OfficeView,
+} from '../officeTypes';
 
 function view(change: Partial<OfficeView> = {}): OfficeView {
   return {
@@ -72,5 +82,109 @@ describe('stateCounts and formatTokens', () => {
     expect(formatTokens(12_400, 'en')).toBe('12.4K');
     expect(formatTokens(3_100_000, 'en')).toBe('3.1M');
     expect(formatTokens(2_000_000_000, 'en')).toBe('2B');
+  });
+});
+
+function shop(change: Partial<OfficeShop> = {}): OfficeShop {
+  return {
+    items: [{ id: 'deco.duck', slot: 'deco', price: 4 }, { id: 'monitor.wide', slot: 'monitor', price: 60 }],
+    wallet: { earned: 100, spent: 4, balance: 96 },
+    owned: ['deco.duck'],
+    equipped: { deco: 'deco.duck' },
+    creditDays: 31,
+    ...change,
+  };
+}
+
+describe('the shop in the view', () => {
+  it('is null for a server without a shop, and keeps only what has the right shape', () => {
+    expect(readShop(null)).toBeNull();
+    expect(readShop(view())).toBeNull();
+    expect(readShop(view({ shop: null }))).toBeNull();
+    expect(readShop(view({ shop: { items: 'x' } as never }))).toBeNull();
+    const read = readShop(view({
+      shop: {
+        ...shop(),
+        items: [...shop().items, { id: 7, slot: 'deco', price: 1 } as never],
+        owned: ['deco.duck', 3 as never],
+        equipped: { deco: 'deco.duck', lamp: '' },
+      },
+    }));
+    expect(read?.items.map(item => item.id)).toEqual(['deco.duck', 'monitor.wide']);
+    expect(read?.owned).toEqual(['deco.duck']);
+    expect(read?.equipped).toEqual({ deco: 'deco.duck' });
+    expect(read?.wallet.balance).toBe(96);
+  });
+
+  it("dresses the user's desk from their shop and everyone else's from the server", () => {
+    const people = roomPeople(view({
+      shop: shop(),
+      people: [
+        { id: 'me', name: 'Me Myself', state: 'working', you: true },
+        { id: 'ayse', name: 'Ayşe', state: 'idle', desk: { lamp: 'lamp.lava', bad: 4 as never } },
+      ],
+    }));
+    expect(people[0].desk).toEqual({ deco: 'deco.duck' });
+    expect(people[1].desk).toEqual({ lamp: 'lamp.lava' });
+    // Alone before the server answers, the user's desk is still theirs.
+    expect(roomPeople(view({ shop: shop() }))[0].desk).toEqual({ deco: 'deco.duck' });
+  });
+
+  it("tries one item on the user's own desk only", () => {
+    const people = roomPeople(view({
+      shop: shop(),
+      people: [
+        { id: 'me', name: 'Me Myself', state: 'working', you: true },
+        { id: 'ayse', name: 'Ayşe', state: 'idle' },
+      ],
+    }));
+    const tried = withPreview(people, { id: 'monitor.wide', slot: 'monitor', price: 60 });
+    expect(tried[0].desk).toEqual({ deco: 'deco.duck', monitor: 'monitor.wide' });
+    expect(tried[1].desk).toBeUndefined();
+    expect(withPreview(people, null)).toBe(people);
+  });
+});
+
+describe('looks in the view', () => {
+  it('knows a server that keeps looks by its answer, even an empty one', () => {
+    expect(keepsLooks(null)).toBe(false);
+    expect(keepsLooks(view())).toBe(false);
+    expect(keepsLooks(view({ look: null }))).toBe(false);
+    expect(keepsLooks(view({ look: {} }))).toBe(true);
+    expect(keepsLooks(view({ look: { body: 'woman' } }))).toBe(true);
+  });
+
+  it("takes the user's look from the view and everyone else's from the server", () => {
+    const people = roomPeople(view({
+      look: { body: 'woman', glasses: 7 },
+      people: [
+        { id: 'me', name: 'Me Myself', state: 'working', you: true, look: { body: 'man' } },
+        { id: 'ayse', name: 'Ayşe', state: 'idle', look: { body: 'woman', hairStyle: 'bun', bad: 4 as never } },
+        { id: 'can', name: 'Can', state: 'idle', look: 'man' as never },
+      ],
+    }));
+    expect(people[0].look).toEqual({ body: 'woman' });
+    expect(people[1].look).toEqual({ body: 'woman', hairStyle: 'bun' });
+    expect(people[2].look).toBeUndefined();
+    // A look the user took back is no look, even when the room still lists the old one.
+    const reset = roomPeople(view({ look: {}, people: [{ id: 'me', name: 'Me Myself', state: 'working', you: true, look: { body: 'man' } }] }));
+    expect(reset[0].look).toBeUndefined();
+    // An older server keeps no looks: the room's own entry stands.
+    const older = roomPeople(view({ people: [{ id: 'me', name: 'Me Myself', state: 'working', you: true, look: { body: 'man' } }] }));
+    expect(older[0].look).toEqual({ body: 'man' });
+  });
+
+  it("dresses only the user's own figure in the look being edited", () => {
+    const people = roomPeople(view({
+      look: {},
+      people: [
+        { id: 'me', name: 'Me Myself', state: 'working', you: true },
+        { id: 'ayse', name: 'Ayşe', state: 'idle', look: { body: 'woman' } },
+      ],
+    }));
+    const tried = withLook(people, { body: 'man', beard: 'full' });
+    expect(tried[0].look).toEqual({ body: 'man', beard: 'full' });
+    expect(tried[1].look).toEqual({ body: 'woman' });
+    expect(withLook(people, null)).toBe(people);
   });
 });

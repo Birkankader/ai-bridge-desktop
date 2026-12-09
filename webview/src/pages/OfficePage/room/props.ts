@@ -1,6 +1,4 @@
 import * as THREE from 'three';
-import type { OfficeState } from '../officeTypes';
-import type { Look } from './look';
 import { SEAT_WIDTH, SIDE_DEPTH } from './layout';
 import type { Geometries, Materials, RoomPalette } from './materials';
 import { SEAT_HEIGHT } from './character';
@@ -9,7 +7,7 @@ import { SEAT_HEIGHT } from './character';
 export const DESK_HEIGHT = 0.76;
 const TOP = 0.04;
 
-function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, cast = true, receive = true): THREE.Mesh {
+export function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, cast = true, receive = true): THREE.Mesh {
   const m = new THREE.Mesh(geometry, material);
   m.castShadow = cast;
   m.receiveShadow = receive;
@@ -90,53 +88,6 @@ export function buildChair(color: string, materials: Materials, geometries: Geom
   return group;
 }
 
-const SCREEN_W = 0.56;
-const SCREEN_H = 0.34;
-
-export interface Monitor {
-  group: THREE.Group;
-  setState(state: OfficeState): void;
-  update(time: number): void;
-}
-
-/** A monitor on a stand, its screen facing +z (toward the person on the +z side). */
-export function buildMonitor(screens: Screens, materials: Materials, geometries: Geometries, seed: number): Monitor {
-  const group = new THREE.Group();
-  const body = materials.matte('#2b2f36');
-  const stand = mesh(geometries.box(0.05, 0.22, 0.05), body);
-  stand.position.set(0, DESK_HEIGHT + 0.11, 0);
-  group.add(stand);
-  const base = mesh(geometries.roundBox(0.24, 0.02, 0.16, 0.01), body);
-  base.position.set(0, DESK_HEIGHT + 0.01, 0);
-  group.add(base);
-  const frame = mesh(geometries.roundBox(SCREEN_W + 0.04, SCREEN_H + 0.04, 0.035, 0.012), body);
-  frame.position.set(0, DESK_HEIGHT + 0.22 + SCREEN_H / 2, 0);
-  group.add(frame);
-  const code = materials.own(new THREE.MeshBasicMaterial({ map: screens.code.clone() }));
-  code.map!.offset.y = (seed % 97) / 97;
-  code.map!.needsUpdate = true;
-  const screen = new THREE.Mesh<THREE.PlaneGeometry, THREE.Material>(geometries.get('screen', () => new THREE.PlaneGeometry(SCREEN_W, SCREEN_H)), code);
-  screen.position.set(0, frame.position.y, 0.019);
-  group.add(screen);
-  let state: OfficeState = 'idle';
-  return {
-    group,
-    setState(next) {
-      state = next;
-      if (next === 'working') {
-        screen.material = code;
-      } else if (next === 'idle') {
-        screen.material = screens.idle;
-      } else {
-        screen.material = screens.off;
-      }
-    },
-    update(time) {
-      if (state === 'working' && code.map) code.map.offset.y = ((seed % 97) / 97 + time * 0.06) % 1;
-    },
-  };
-}
-
 /** The screens every monitor shows: lines of code, a calm idle picture, and off. */
 export interface Screens {
   code: THREE.CanvasTexture;
@@ -207,25 +158,6 @@ export function buildScreens(): Screens {
   };
 }
 
-/** Keyboard and mouse, in front of the person on the +z side. */
-export function buildKeyboard(materials: Materials, geometries: Geometries, dark: boolean): THREE.Group {
-  const group = new THREE.Group();
-  const color = materials.matte(dark ? '#3a3f4a' : '#f3f1ec');
-  const keys = materials.matte(dark ? '#545b69' : '#dedad2');
-  const board = mesh(geometries.roundBox(0.38, 0.025, 0.13, 0.01), color);
-  board.position.y = DESK_HEIGHT + 0.0125;
-  group.add(board);
-  const rows = mesh(geometries.box(0.34, 0.008, 0.1), keys);
-  rows.position.y = DESK_HEIGHT + 0.028;
-  group.add(rows);
-  const mouse = mesh(geometries.get('mouse', () => new THREE.CapsuleGeometry(0.03, 0.03, 4, 8)), color);
-  mouse.rotation.x = Math.PI / 2;
-  mouse.scale.set(1, 1, 0.5);
-  mouse.position.set(0.28, DESK_HEIGHT + 0.015, 0);
-  group.add(mouse);
-  return group;
-}
-
 /** A pot with a few chunky leaves. `scale` 1 is a desk plant; 3 stands on the floor. */
 export function buildPlant(seed: number, scale: number, materials: Materials, geometries: Geometries): THREE.Group {
   const group = new THREE.Group();
@@ -248,41 +180,6 @@ export function buildPlant(seed: number, scale: number, materials: Materials, ge
     group.add(l);
   }
   group.scale.setScalar(scale);
-  return group;
-}
-
-/** A small desk lamp; its shade glows in the evening. */
-export function buildLamp(palette: RoomPalette, materials: Materials, geometries: Geometries): THREE.Group {
-  const group = new THREE.Group();
-  const body = materials.matte('#f1ece3');
-  const base = mesh(geometries.get('lampBase', () => new THREE.CylinderGeometry(0.06, 0.07, 0.025, 14)), body);
-  base.position.y = DESK_HEIGHT + 0.012;
-  group.add(base);
-  const arm = mesh(geometries.get('lampArm', () => new THREE.CylinderGeometry(0.01, 0.01, 0.34, 6)), body);
-  arm.position.set(0, DESK_HEIGHT + 0.17, 0);
-  group.add(arm);
-  const shade = mesh(
-    geometries.get('lampShade', () => new THREE.ConeGeometry(0.08, 0.09, 14, 1, true)),
-    palette.night ? materials.glow('#ffe2a8') : materials.matte('#f1ece3'),
-  );
-  shade.position.set(0, DESK_HEIGHT + 0.34, 0.05);
-  shade.rotation.x = 0.5;
-  group.add(shade);
-  return group;
-}
-
-/** Two or three books lying on the desk. */
-export function buildBookStack(seed: number, materials: Materials, geometries: Geometries): THREE.Group {
-  const group = new THREE.Group();
-  const random = seeded(seed);
-  const colors = ['#e0625c', '#86b8e8', '#f4d36e', '#93d3b4', '#c6aaf0', '#424a57'];
-  const count = 2 + Math.floor(random() * 2);
-  for (let i = 0; i < count; i += 1) {
-    const book = mesh(geometries.roundBox(0.2, 0.035, 0.14, 0.006), materials.matte(colors[Math.floor(random() * colors.length)]));
-    book.position.y = DESK_HEIGHT + 0.018 + i * 0.036;
-    book.rotation.y = (random() - 0.5) * 0.5;
-    group.add(book);
-  }
   return group;
 }
 
@@ -485,27 +382,6 @@ export function buildRug(width: number, depth: number, color: string, materials:
   rug.position.y = 0.004;
   rug.receiveShadow = true;
   return rug;
-}
-
-/** Things on the desk that come from the person's look. */
-export function buildDeskThings(look: Look, palette: RoomPalette, seed: number, materials: Materials, geometries: Geometries): THREE.Group {
-  const group = new THREE.Group();
-  if (look.plant) {
-    const plant = buildPlant(seed, 1, materials, geometries);
-    plant.position.set(-0.62, DESK_HEIGHT, -0.12);
-    group.add(plant);
-  }
-  if (look.deskThing === 'lamp') {
-    const lamp = buildLamp(palette, materials, geometries);
-    lamp.position.set(0.62, 0, -0.2);
-    lamp.rotation.y = 0.6;
-    group.add(lamp);
-  } else if (look.deskThing === 'books') {
-    const books = buildBookStack(seed + 1, materials, geometries);
-    books.position.set(0.6, 0, -0.08);
-    group.add(books);
-  }
-  return group;
 }
 
 /** A soft dark spot under something, so it sits on the floor even where shadows are faint. */

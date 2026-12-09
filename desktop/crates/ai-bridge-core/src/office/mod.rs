@@ -6,6 +6,11 @@
 //! answers with the room and the leaderboard, masked for this user. Nothing else is sent: no chat
 //! text, no file or project names, no models.
 //!
+//! The server also keeps a shop: the tokens counted become a wallet, and what the user buys with
+//! it stands on their desk in the room. The app only passes the user's choice on (`buy`, `equip`)
+//! and keeps the server's answer as it came. The same goes for the look the user chose for their
+//! figure (`update_look`): the server keeps it and shows it to everyone.
+//!
 //! On unless the user turned it off. `~/.ai-bridge/office.json` holds the user's choices (`enabled`,
 //! absent means on; `url`, absent means [`BUILT_IN_URL`]; the install's random id; `informedAt`, when
 //! the user was told about it). A file that cannot be read means off with a notice, and it is not
@@ -47,6 +52,8 @@ const LEAVE_TRIES: u32 = 10;
 const SETTLE: Duration = Duration::from_millis(1500);
 const BAD_URL: &str =
     "The office server's address must be a full address such as http://office.example:7420.";
+const NOT_CONNECTED: &str = "The office is not connected, so nothing can be bought now.";
+const WRONG_ANSWER: &str = "The office server sent an answer this app does not understand.";
 
 /// What the user chose.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -171,9 +178,13 @@ struct Inner {
     phase: Phase,
     error: Option<String>,
     at: u64,
-    /// The server's answer, as it sent it: `people`, `leaderboard`, `now`.
+    /// The server's answer, as it sent it: `people`, `leaderboard`, `shop`, `now`.
     people: Value,
     leaderboard: Value,
+    /// Null until a server with a shop answers.
+    shop: Value,
+    /// The user's own look as the server keeps it; null until a server that keeps looks answers.
+    look: Value,
     server_now: Option<u64>,
     every: u64,
     failures: u32,
@@ -181,6 +192,36 @@ struct Inner {
     leaving: Option<(String, u32)>,
     /// The last view sent to the windows, without its clock fields.
     pushed: Option<Value>,
+}
+
+/// What the user asked of the office's shop.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ShopRequest {
+    Buy {
+        item: String,
+    },
+    /// `item` `None` takes the slot's item off.
+    Equip {
+        slot: String,
+        item: Option<String>,
+    },
+}
+
+/// The office server said no to a shop request: its `code` for the page, its reason in English.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refused {
+    pub code: String,
+    pub reason: String,
+}
+
+/// What the presence answer holds for the page.
+struct PresenceAnswer {
+    people: Value,
+    leaderboard: Value,
+    shop: Value,
+    look: Value,
+    now: Option<u64>,
+    every: u64,
 }
 
 /// What the user changed in Settings or on the notice.
@@ -226,6 +267,8 @@ impl Office {
                 at: now_ms(),
                 people: Value::Array(Vec::new()),
                 leaderboard: Value::Null,
+                shop: Value::Null,
+                look: Value::Null,
                 server_now: None,
                 every: DEFAULT_EVERY,
                 failures: 0,
@@ -290,6 +333,8 @@ impl Office {
         );
         view.insert("people".into(), inner.people.clone());
         view.insert("leaderboard".into(), inner.leaderboard.clone());
+        view.insert("shop".into(), inner.shop.clone());
+        view.insert("look".into(), inner.look.clone());
         view.insert(
             "serverNow".into(),
             inner.server_now.map_or(Value::Null, Value::from),
@@ -341,6 +386,8 @@ impl Office {
             inner.leaving = Some((old, 0));
             inner.people = Value::Array(Vec::new());
             inner.leaderboard = Value::Null;
+            inner.shop = Value::Null;
+            inner.look = Value::Null;
             inner.server_now = None;
         }
         inner.config = Ok(config);
@@ -413,15 +460,17 @@ impl Office {
         }
         inner.at = now_ms();
         match answer.and_then(read_presence_answer) {
-            Ok((people, leaderboard, now, every)) => {
+            Ok(answer) => {
                 inner.phase = Phase::Connected;
                 inner.error = None;
                 inner.failures = 0;
-                inner.people = people;
-                inner.leaderboard = leaderboard;
-                inner.server_now = now;
-                inner.every = every;
-                Duration::from_secs(every)
+                inner.people = answer.people;
+                inner.leaderboard = answer.leaderboard;
+                inner.shop = answer.shop;
+                inner.look = answer.look;
+                inner.server_now = answer.now;
+                inner.every = answer.every;
+                Duration::from_secs(answer.every)
             }
             Err(error) => {
                 if inner.phase != Phase::Unreachable {
@@ -435,6 +484,89 @@ impl Office {
                 wait.min(MAX_BACKOFF)
             }
         }
+    }
+
+    /// Buys an item or puts one on the desk, on the server this install is connected to. `Ok(None)`
+    /// when the server did it (its new shop is kept), `Ok(Some(_))` when it said no, an error when it
+    /// could not be asked.
+    pub async fn shop(&self, request: ShopRequest) -> Result<Option<Refused>, String> {
+        let (path, fields) = match request {
+            ShopRequest::Buy { item } => ("/v1/shop/buy", json!({ "item": item })),
+            ShopRequest::Equip { slot, item } => {
+                ("/v1/shop/equip", json!({ "slot": slot, "item": item }))
+            }
+        };
+        let (url, answer) = match self.ask(path, fields).await? {
+            Ok(done) => done,
+            Err(refused) => return Ok(Some(refused)),
+        };
+        let shop = answer
+            .get("shop")
+            .filter(|shop| shop.is_object())
+            .cloned()
+            .ok_or_else(|| WRONG_ANSWER.to_owned())?;
+        let mut inner = self.lock();
+        // The user may have turned it off or moved it while the request was out.
+        if matches!(&inner.config, Ok(c) if c.on() && c.effective_url() == url) {
+            inner.shop = shop;
+        }
+        Ok(None)
+    }
+
+    /// Keeps `look` as the user's look on the server this install is connected to; an empty object
+    /// goes back to the look the app gives everyone who chose none. Answers as [`Self::shop`].
+    pub async fn update_look(&self, look: Value) -> Result<Option<Refused>, String> {
+        let (url, answer) = match self.ask("/v1/look", json!({ "look": look })).await? {
+            Ok(done) => done,
+            Err(refused) => return Ok(Some(refused)),
+        };
+        let look = answer
+            .get("look")
+            .filter(|look| look.is_object())
+            .cloned()
+            .ok_or_else(|| WRONG_ANSWER.to_owned())?;
+        let mut inner = self.lock();
+        if matches!(&inner.config, Ok(c) if c.on() && c.effective_url() == url) {
+            inner.look = look;
+        }
+        Ok(None)
+    }
+
+    /// Posts one of the user's choices, `fields` beside who is asking, to the server this install is
+    /// connected to. `Ok(Ok(_))` with the server's address and answer when it did it, `Ok(Err(_))`
+    /// when it said no, an error when it could not be asked.
+    async fn ask(
+        &self,
+        path: &str,
+        fields: Value,
+    ) -> Result<Result<(String, Value), Refused>, String> {
+        let (url, mut body) = {
+            let inner = self.lock();
+            let config = match &inner.config {
+                Ok(config) if config.on() && inner.phase == Phase::Connected => config,
+                _ => return Err(NOT_CONNECTED.to_owned()),
+            };
+            let url = config.effective_url();
+            let Some(install) = config.install.clone().filter(|_| !url.is_empty()) else {
+                return Err(NOT_CONNECTED.to_owned());
+            };
+            let body = json!({ "protocol": PROTOCOL, "user": self.id, "install": install });
+            (url, body)
+        };
+        if let (Some(body), Value::Object(fields)) = (body.as_object_mut(), fields) {
+            body.extend(fields);
+        }
+        let (status, answer) = send(&url, path, &body).await?;
+        if !(200..300).contains(&status) {
+            return match answer["code"].as_str() {
+                Some(code) => Ok(Err(Refused {
+                    code: code.to_owned(),
+                    reason: answer["error"].as_str().unwrap_or_default().to_owned(),
+                })),
+                None => Err(refusal_text(status, &answer)),
+            };
+        }
+        Ok(Ok((url, answer)))
     }
 
     /// This install's random id, made and saved the first time it is needed.
@@ -497,6 +629,8 @@ fn set_quiet(inner: &mut Inner, phase: Phase) {
     inner.error = None;
     inner.people = Value::Array(Vec::new());
     inner.leaderboard = Value::Null;
+    inner.shop = Value::Null;
+    inner.look = Value::Null;
     inner.server_now = None;
     inner.at = now_ms();
 }
@@ -541,8 +675,23 @@ fn client() -> &'static reqwest::Client {
     })
 }
 
-/// A JSON request to the office server, and its JSON answer.
+/// A JSON request to the office server, and its JSON answer; an answer that is not 2xx is an error
+/// with the server's reason.
 async fn post(base: &str, path: &str, body: &Value) -> Result<Value, String> {
+    let (status, value) = send(base, path, body).await?;
+    if !(200..300).contains(&status) {
+        return Err(refusal_text(status, &value));
+    }
+    Ok(value)
+}
+
+fn refusal_text(status: u16, answer: &Value) -> String {
+    let said = answer["error"].as_str().unwrap_or("no reason given");
+    format!("The office server answered {status}: {said}")
+}
+
+/// A JSON request to the office server: the status and the JSON answer (null when it is not JSON).
+async fn send(base: &str, path: &str, body: &Value) -> Result<(u16, Value), String> {
     let url = format!("{}{path}", base.trim_end_matches('/'));
     let mut response = client()
         .post(&url)
@@ -564,11 +713,7 @@ async fn post(base: &str, path: &str, body: &Value) -> Result<Value, String> {
         bytes.extend_from_slice(&chunk);
     }
     let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
-    if !(200..300).contains(&status) {
-        let said = value["error"].as_str().unwrap_or("no reason given");
-        return Err(format!("The office server answered {status}: {said}"));
-    }
-    Ok(value)
+    Ok((status, value))
 }
 
 fn reach_failure(base: &str, error: &reqwest::Error) -> String {
@@ -586,9 +731,10 @@ fn reach_failure(base: &str, error: &reqwest::Error) -> String {
     }
 }
 
-/// The parts of a presence answer the page uses, each kept as the server sent it.
-fn read_presence_answer(answer: Value) -> Result<(Value, Value, Option<u64>, u64), String> {
-    let wrong = || "The office server sent an answer this app does not understand.".to_owned();
+/// The parts of a presence answer the page uses, each kept as the server sent it. A server from
+/// before the shop sends none, and the page says so; one from before looks sends no `look`.
+fn read_presence_answer(answer: Value) -> Result<PresenceAnswer, String> {
+    let wrong = || WRONG_ANSWER.to_owned();
     if answer["protocol"].as_u64() != Some(PROTOCOL) {
         return Err(wrong());
     }
@@ -601,11 +747,26 @@ fn read_presence_answer(answer: Value) -> Result<(Value, Value, Option<u64>, u64
         Some(board @ Value::Object(_)) => board.clone(),
         Some(_) => return Err(wrong()),
     };
+    let shop = match answer.get("shop") {
+        Some(shop @ Value::Object(_)) => shop.clone(),
+        _ => Value::Null,
+    };
+    let look = match answer.get("look") {
+        Some(look @ Value::Object(_)) => look.clone(),
+        _ => Value::Null,
+    };
     let every = answer["every"]
         .as_u64()
         .unwrap_or(DEFAULT_EVERY)
         .clamp(5, 300);
-    Ok((people.clone(), leaderboard, answer["now"].as_u64(), every))
+    Ok(PresenceAnswer {
+        people: people.clone(),
+        leaderboard,
+        shop,
+        look,
+        now: answer["now"].as_u64(),
+        every,
+    })
 }
 
 /// The office's loop for the life of the app: a presence every few seconds while on, sooner when the

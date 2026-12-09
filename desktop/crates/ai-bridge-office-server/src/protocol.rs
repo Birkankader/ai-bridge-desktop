@@ -24,6 +24,15 @@ const MAX_USER_CHARS: usize = 64;
 const MAX_NAME_CHARS: usize = 80;
 const MAX_INSTALL_CHARS: usize = 64;
 const MAX_APP_CHARS: usize = 32;
+const MAX_SHOP_ID_CHARS: usize = 48;
+/// The most choices one look may hold.
+pub const MAX_LOOK_ENTRIES: usize = 16;
+const MAX_LOOK_CHARS: usize = 24;
+
+/// How a person chose to look in the room: choice names and their values, such as `body: woman`,
+/// `hair: bun` or `shirt: #4c7be8`. The server keeps it as sent and knows none of the names, so a
+/// newer app can add a choice without a newer server; an app draws what it does not know its own way.
+pub type Look = BTreeMap<String, String>;
 
 /// What one install says it is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,6 +78,36 @@ pub struct Leave {
     pub install: String,
 }
 
+/// A checked `POST /v1/shop/buy`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Buy {
+    /// The login name, lower case.
+    pub user: String,
+    pub install: String,
+    pub item: String,
+}
+
+/// A checked `POST /v1/shop/equip`: put an owned item in its slot, or with `item` `None` take the
+/// slot's item off so the desk shows what it had before.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Equip {
+    /// The login name, lower case.
+    pub user: String,
+    pub install: String,
+    pub slot: String,
+    pub item: Option<String>,
+}
+
+/// A checked `POST /v1/look`: the caller's new look, or with an empty one the look the app gives
+/// everyone who chose none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdateLook {
+    /// The login name, lower case.
+    pub user: String,
+    pub install: String,
+    pub look: Look,
+}
+
 /// Reads and checks the body of `POST /v1/presence`. The error is the reason for the 400 answer.
 pub fn parse_presence(body: &[u8]) -> Result<Presence, String> {
     let map = object(body)?;
@@ -88,6 +127,41 @@ pub fn parse_leave(body: &[u8]) -> Result<Leave, String> {
     Ok(Leave {
         user: user(map.get("user"))?,
         install: install(map.get("install"))?,
+    })
+}
+
+/// Reads and checks the body of `POST /v1/shop/buy`.
+pub fn parse_buy(body: &[u8]) -> Result<Buy, String> {
+    let map = object(body)?;
+    Ok(Buy {
+        user: user(map.get("user"))?,
+        install: install(map.get("install"))?,
+        item: shop_id("item", map.get("item"))?,
+    })
+}
+
+/// Reads and checks the body of `POST /v1/shop/equip`.
+pub fn parse_equip(body: &[u8]) -> Result<Equip, String> {
+    let map = object(body)?;
+    let item = match map.get("item") {
+        None | Some(Value::Null) => None,
+        value => Some(shop_id("item", value)?),
+    };
+    Ok(Equip {
+        user: user(map.get("user"))?,
+        install: install(map.get("install"))?,
+        slot: shop_id("slot", map.get("slot"))?,
+        item,
+    })
+}
+
+/// Reads and checks the body of `POST /v1/look`.
+pub fn parse_look(body: &[u8]) -> Result<UpdateLook, String> {
+    let map = object(body)?;
+    Ok(UpdateLook {
+        user: user(map.get("user"))?,
+        install: install(map.get("install"))?,
+        look: look(map.get("look"))?,
     })
 }
 
@@ -187,6 +261,56 @@ fn install(value: Option<&Value>) -> Result<String, String> {
         ));
     }
     Ok(text.to_string())
+}
+
+/// An item or slot of the catalog: lower-case ASCII letters, digits and dots.
+fn shop_id(field: &str, value: Option<&Value>) -> Result<String, String> {
+    let text = string(field, value)?;
+    let allowed = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.';
+    if text.is_empty() || text.len() > MAX_SHOP_ID_CHARS || !text.chars().all(allowed) {
+        return Err(format!(
+            "{field}: must be 1 to {MAX_SHOP_ID_CHARS} characters of lower-case letters, digits and '.'"
+        ));
+    }
+    Ok(text.to_string())
+}
+
+/// A look: at most `MAX_LOOK_ENTRIES` choices, each name ASCII letters and digits starting with a
+/// letter, each value ASCII letters, digits, '#', '.' and '-'. Absent, null or empty is no look.
+fn look(value: Option<&Value>) -> Result<Look, String> {
+    let entries = match value {
+        None | Some(Value::Null) => return Ok(Look::new()),
+        Some(Value::Object(entries)) => entries,
+        Some(_) => return Err("look: must be an object of choices".to_string()),
+    };
+    if entries.len() > MAX_LOOK_ENTRIES {
+        return Err(format!("look: at most {MAX_LOOK_ENTRIES} choices"));
+    }
+    let mut look = Look::new();
+    for (key, choice) in entries {
+        let named = key.len() <= MAX_LOOK_CHARS
+            && key.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+            && key.chars().all(|c| c.is_ascii_alphanumeric());
+        if !named {
+            return Err(format!(
+                "look: \"{key}\" must be 1 to {MAX_LOOK_CHARS} ASCII letters and digits, starting with a letter"
+            ));
+        }
+        let allowed = |c: char| c.is_ascii_alphanumeric() || matches!(c, '#' | '.' | '-');
+        match choice {
+            Value::String(text)
+                if !text.is_empty() && text.len() <= MAX_LOOK_CHARS && text.chars().all(allowed) =>
+            {
+                look.insert(key.clone(), text.clone());
+            }
+            _ => {
+                return Err(format!(
+                    "look.{key}: must be 1 to {MAX_LOOK_CHARS} characters of ASCII letters, digits, '#', '.' and '-'"
+                ))
+            }
+        }
+    }
+    Ok(look)
 }
 
 fn state(value: Option<&Value>) -> Result<InstallState, String> {
@@ -524,5 +648,108 @@ mod tests {
         assert!(parse_leave(br#"{"protocol":3,"user":"a","install":"b"}"#)
             .unwrap_err()
             .contains("newer"));
+    }
+
+    #[test]
+    fn buy_needs_user_install_and_an_item() {
+        let buy = parse_buy(
+            br#"{"protocol":1,"user":"BKader","install":"abc-1","item":"monitor.dual"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            buy,
+            Buy {
+                user: "bkader".into(),
+                install: "abc-1".into(),
+                item: "monitor.dual".into()
+            }
+        );
+        for bad in [
+            r#"{"protocol":1,"user":"a","install":"b"}"#,
+            r#"{"protocol":1,"user":"a","install":"b","item":""}"#,
+            r#"{"protocol":1,"user":"a","install":"b","item":"Monitor.Dual"}"#,
+            r#"{"protocol":1,"user":"a","install":"b","item":"monitor/dual"}"#,
+            r#"{"protocol":1,"user":"a","install":"b","item":7}"#,
+        ] {
+            assert!(
+                parse_buy(bad.as_bytes()).unwrap_err().starts_with("item:"),
+                "{bad} was taken"
+            );
+        }
+        let long = format!(
+            r#"{{"protocol":1,"user":"a","install":"b","item":"{}"}}"#,
+            "a".repeat(49)
+        );
+        assert!(parse_buy(long.as_bytes()).is_err());
+    }
+
+    #[test]
+    fn a_look_is_a_small_object_of_named_choices() {
+        let read = parse_look(
+            br##"{"protocol":1,"user":"A","install":"b","look":{"body":"woman","shirt":"#4c7be8","hair":"bun"}}"##,
+        )
+        .unwrap();
+        assert_eq!(read.user, "a");
+        assert_eq!(read.look["body"], "woman");
+        assert_eq!(read.look["shirt"], "#4c7be8");
+        for empty in [
+            r#"{"protocol":1,"user":"a","install":"b"}"#,
+            r#"{"protocol":1,"user":"a","install":"b","look":null}"#,
+            r#"{"protocol":1,"user":"a","install":"b","look":{}}"#,
+        ] {
+            assert!(
+                parse_look(empty.as_bytes()).unwrap().look.is_empty(),
+                "{empty}"
+            );
+        }
+        let many: Map<String, Value> = (0..17).map(|i| (format!("k{i}"), json!("v"))).collect();
+        let body = json!({ "protocol": 1, "user": "a", "install": "b", "look": many });
+        assert!(parse_look(body.to_string().as_bytes())
+            .unwrap_err()
+            .contains("at most 16"));
+        for bad in [
+            json!([]),
+            json!("woman"),
+            json!({ "": "x" }),
+            json!({ "1body": "x" }),
+            json!({ "bo dy": "x" }),
+            json!({ "b".repeat(25): "x" }),
+            json!({ "body": "" }),
+            json!({ "body": "x".repeat(25) }),
+            json!({ "body": "wo man" }),
+            json!({ "body": "<b>" }),
+            json!({ "body": 1 }),
+            json!({ "body": null }),
+        ] {
+            let body = json!({ "protocol": 1, "user": "a", "install": "b", "look": bad });
+            assert!(
+                parse_look(body.to_string().as_bytes())
+                    .unwrap_err()
+                    .starts_with("look"),
+                "{bad} was taken"
+            );
+        }
+    }
+
+    #[test]
+    fn equip_takes_an_item_or_null_for_a_slot() {
+        let on = parse_equip(
+            br#"{"protocol":1,"user":"a","install":"b","slot":"lamp","item":"lamp.arm"}"#,
+        )
+        .unwrap();
+        assert_eq!(on.slot, "lamp");
+        assert_eq!(on.item.as_deref(), Some("lamp.arm"));
+        let off =
+            parse_equip(br#"{"protocol":1,"user":"a","install":"b","slot":"lamp","item":null}"#)
+                .unwrap();
+        assert_eq!(off.item, None);
+        let absent =
+            parse_equip(br#"{"protocol":1,"user":"a","install":"b","slot":"lamp"}"#).unwrap();
+        assert_eq!(absent.item, None);
+        assert!(
+            parse_equip(br#"{"protocol":1,"user":"a","install":"b","item":"lamp.arm"}"#)
+                .unwrap_err()
+                .starts_with("slot:")
+        );
     }
 }

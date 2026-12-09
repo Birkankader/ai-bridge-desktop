@@ -3,7 +3,8 @@ use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
-/// A stand-in office server: records each request's path and body, and answers by path.
+/// A stand-in office server: records each request's path and body, and answers by path. Its shop
+/// sells `deco.duck` and nothing else, and puts anything owned on the desk.
 struct FakeServer {
     url: String,
     seen: Arc<Mutex<Vec<(String, Value)>>>,
@@ -53,13 +54,28 @@ impl FakeServer {
                     let body: Value =
                         serde_json::from_slice(&bytes[head_end..]).unwrap_or(Value::Null);
                     record.lock().unwrap().push((path.clone(), body));
-                    let text = if path == "/v1/leave" {
-                        json!({"protocol": 1}).to_string()
-                    } else {
-                        answer.to_string()
+                    let asked = record.lock().unwrap().last().unwrap().1.clone();
+                    let (status, text) = match path.as_str() {
+                        "/v1/leave" => (200, json!({"protocol": 1})),
+                        "/v1/shop/buy" if asked["item"] == "deco.duck" => {
+                            (200, json!({"protocol": 1, "shop": duck_shop(true)}))
+                        }
+                        "/v1/shop/buy" => (
+                            409,
+                            json!({"protocol": 1, "error": "not enough tokens to spend", "code": "notEnough"}),
+                        ),
+                        "/v1/shop/equip" => (200, json!({"protocol": 1, "shop": duck_shop(false)})),
+                        "/v1/shop/broken" => (500, json!({"protocol": 1, "error": "boom"})),
+                        "/v1/look" if asked["install"] == "gone" => (
+                            403,
+                            json!({"protocol": 1, "error": "not in the room", "code": "unknownInstall"}),
+                        ),
+                        "/v1/look" => (200, json!({"protocol": 1, "look": asked["look"]})),
+                        _ => (200, answer),
                     };
+                    let text = text.to_string();
                     let reply = format!(
-                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",
+                        "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",
                         text.len()
                     );
                     let _ = socket.write_all(reply.as_bytes()).await;
@@ -72,6 +88,17 @@ impl FakeServer {
     fn seen(&self) -> Vec<(String, Value)> {
         self.seen.lock().unwrap().clone()
     }
+}
+
+/// The fake server's shop: the duck owned, and on the desk when `worn`.
+fn duck_shop(worn: bool) -> Value {
+    json!({
+        "items": [{"id": "deco.duck", "slot": "deco", "price": 4}],
+        "wallet": {"earned": 10, "spent": 4, "balance": 6},
+        "owned": ["deco.duck"],
+        "equipped": if worn { json!({"deco": "deco.duck"}) } else { json!({}) },
+        "creditDays": 31,
+    })
 }
 
 fn office_in(dir: &std::path::Path) -> Office {
@@ -251,6 +278,7 @@ async fn a_presence_says_who_and_what_and_the_answer_comes_through_as_the_server
     assert_eq!(view["status"]["phase"], "connected");
     assert_eq!(view["people"], room()["people"]);
     assert_eq!(view["leaderboard"], room()["leaderboard"]);
+    assert_eq!(view["shop"], Value::Null, "a server from before the shop");
     assert_eq!(view["serverNow"], 1_765_190_000_000u64);
     assert_eq!(view["me"]["state"], "working");
 
@@ -259,6 +287,156 @@ async fn a_presence_says_who_and_what_and_the_answer_comes_through_as_the_server
     let seen = server.seen();
     assert_eq!(seen[1].1["install"], json!(install));
     assert_eq!(seen[1].1["state"], "idle");
+}
+
+#[tokio::test]
+async fn the_shop_passes_the_choice_on_and_keeps_the_servers_answer() {
+    let mut answer = room();
+    answer["shop"] = json!({
+        "items": [{"id": "deco.duck", "slot": "deco", "price": 4}],
+        "wallet": {"earned": 10, "spent": 0, "balance": 10},
+        "owned": [],
+        "equipped": {},
+        "creditDays": 31,
+        "later": {"kept": true},
+    });
+    let server = FakeServer::start(answer.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    let duck = || ShopRequest::Buy {
+        item: "deco.duck".into(),
+    };
+    office
+        .update(OfficeUpdate {
+            url: Some(server.url.clone()),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    // Before the first answer nothing goes out.
+    let early = office.shop(duck()).await.unwrap_err();
+    assert!(early.contains("not connected"), "{early}");
+    assert!(server.seen().is_empty());
+
+    office.beat(false).await;
+    assert_eq!(office.view()["shop"], answer["shop"]);
+    assert_eq!(office.shop(duck()).await, Ok(None));
+    assert_eq!(office.view()["shop"], duck_shop(true));
+    let refused = office
+        .shop(ShopRequest::Buy {
+            item: "monitor.dual".into(),
+        })
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(refused.code, "notEnough");
+    assert_eq!(refused.reason, "not enough tokens to spend");
+    assert_eq!(
+        office.view()["shop"],
+        duck_shop(true),
+        "a refusal changes nothing"
+    );
+    office
+        .shop(ShopRequest::Equip {
+            slot: "deco".into(),
+            item: None,
+        })
+        .await
+        .unwrap();
+    assert_eq!(office.view()["shop"], duck_shop(false));
+
+    let seen = server.seen();
+    let presence = &seen[0].1;
+    assert_eq!(seen[1].0, "/v1/shop/buy");
+    let mut keys: Vec<&str> = seen[1]
+        .1
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["install", "item", "protocol", "user"]);
+    assert_eq!(seen[1].1["install"], presence["install"]);
+    assert_eq!(seen[1].1["user"], presence["user"]);
+    assert_eq!(seen[3].0, "/v1/shop/equip");
+    assert_eq!(seen[3].1["slot"], "deco");
+    assert_eq!(seen[3].1["item"], Value::Null);
+
+    // An error without a code is said as an error.
+    let failed = send(&server.url, "/v1/shop/broken", &json!({}))
+        .await
+        .unwrap();
+    assert_eq!(failed.0, 500);
+    assert!(post(&server.url, "/v1/shop/broken", &json!({}))
+        .await
+        .unwrap_err()
+        .contains("500: boom"));
+
+    // Turned off, the shop goes with the room.
+    office
+        .update(OfficeUpdate {
+            enabled: Some(false),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    assert_eq!(office.view()["shop"], Value::Null);
+    assert!(office.shop(duck()).await.is_err());
+}
+
+#[tokio::test]
+async fn the_look_is_passed_on_and_kept_as_the_server_answers() {
+    let mut answer = room();
+    answer["look"] = json!({ "body": "man" });
+    let server = FakeServer::start(answer).await;
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    office
+        .update(OfficeUpdate {
+            url: Some(server.url.clone()),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    assert_eq!(office.view()["look"], Value::Null);
+    assert!(
+        office.update_look(json!({})).await.is_err(),
+        "not connected yet"
+    );
+
+    office.beat(false).await;
+    assert_eq!(office.view()["look"], json!({ "body": "man" }));
+    let chosen = json!({ "body": "woman", "hair": "bun" });
+    assert_eq!(office.update_look(chosen.clone()).await, Ok(None));
+    assert_eq!(office.view()["look"], chosen);
+    let seen = server.seen();
+    assert_eq!(seen[1].0, "/v1/look");
+    assert_eq!(seen[1].1["look"], chosen);
+    assert_eq!(seen[1].1["user"], seen[0].1["user"]);
+    assert_eq!(seen[1].1["install"], seen[0].1["install"]);
+
+    // Turned off, the look goes with the room.
+    office
+        .update(OfficeUpdate {
+            enabled: Some(false),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    assert_eq!(office.view()["look"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_server_from_before_looks_sends_none() {
+    let server = FakeServer::start(room()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    office
+        .update(OfficeUpdate {
+            url: Some(server.url.clone()),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    office.beat(false).await;
+    assert_eq!(office.view()["status"]["phase"], "connected");
+    assert_eq!(office.view()["look"], Value::Null);
 }
 
 #[tokio::test]

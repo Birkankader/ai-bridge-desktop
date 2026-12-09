@@ -1386,9 +1386,9 @@ export enum MessageType {
   /**
    * inbound webview→backend. The office as this app sees it: `{ enabled, url, customUrl, builtInUrl,
    * informed, notice, me: { id, name, state }, status: { phase, error, at }, people, leaderboard,
-   * serverNow, every, today: { date, input, output } }`. `people` and `leaderboard` are the office
-   * server's own, already masked by it; `phase` is `off`, `noServer`, `connecting`, `connected` or
-   * `unreachable`.
+   * shop, serverNow, every, today: { date, input, output } }`. `people`, `leaderboard` and `shop`
+   * are the office server's own, already masked by it (`shop` is null until a server with a shop
+   * answers); `phase` is `off`, `noServer`, `connecting`, `connected` or `unreachable`.
    */
   GET_OFFICE = 'GET_OFFICE',
   /**
@@ -1399,6 +1399,25 @@ export enum MessageType {
   UPDATE_OFFICE = 'UPDATE_OFFICE',
   /** outbound backend→webview, to every window. The office's view changed; the payload is GET_OFFICE's. */
   OFFICE_CHANGED = 'OFFICE_CHANGED',
+  /**
+   * inbound webview→backend. Buy `{ item }` from the office's shop with this user's tokens; the
+   * server puts it on their desk. ACK is the view of GET_OFFICE, with `refused` (the server's code:
+   * `notEnough`, `owned`, `unknownItem`, `unknownInstall`, …) and `reason` when the server said no;
+   * ERROR when the office is not connected or the server cannot be reached.
+   */
+  BUY_OFFICE_ITEM = 'BUY_OFFICE_ITEM',
+  /**
+   * inbound webview→backend. Put an owned item `{ slot, item }` on this user's desk, or with `item`
+   * null take the slot's item off. ACK and ERROR as BUY_OFFICE_ITEM.
+   */
+  EQUIP_OFFICE_ITEM = 'EQUIP_OFFICE_ITEM',
+  /**
+   * inbound webview→backend. Keep `{ look }` as this user's look in the office, the choices their
+   * figure is drawn with (`{ body: 'woman', hair: 'bun', shirt: '#4c7be8', … }`); an empty object or
+   * null goes back to the look everyone gets who chose none. The server shows it to everyone. ACK and
+   * ERROR as BUY_OFFICE_ITEM.
+   */
+  UPDATE_OFFICE_LOOK = 'UPDATE_OFFICE_LOOK',
 
   // -- The aib command (the built-in agent from a console) --
   /**

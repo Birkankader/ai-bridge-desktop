@@ -1,0 +1,99 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { OfficeShop, OfficeView, ShopItem } from '../officeTypes';
+import { drawableItems, itemStanding, ShopPanel } from '../ShopPanel';
+import type { ShopOutcome } from '../useOffice';
+
+// jsdom has no WebGL: the shop shows its items without pictures, as such a computer does.
+vi.mock('../room/thumbnails', () => ({
+  keptThumbnail: () => undefined,
+  drawThumbnails: () => Promise.resolve(),
+}));
+
+function shop(change: Partial<OfficeShop> = {}): OfficeShop {
+  return {
+    items: [
+      { id: 'deco.duck', slot: 'deco', price: 4_000_000 },
+      { id: 'monitor.wide', slot: 'monitor', price: 60_000_000 },
+      { id: 'lamp.lava', slot: 'lamp', price: 22_000_000 },
+      { id: 'deco.unicorn', slot: 'deco', price: 1 },
+    ],
+    wallet: { earned: 30_000_000, spent: 4_000_000, balance: 26_000_000 },
+    owned: ['deco.duck'],
+    equipped: { deco: 'deco.duck' },
+    creditDays: 31,
+    ...change,
+  };
+}
+
+const LAVA: ShopItem = { id: 'lamp.lava', slot: 'lamp', price: 22_000_000 };
+
+function outcome(refused?: string): ShopOutcome {
+  return { view: {} as OfficeView, refused };
+}
+
+function renderPanel(change: Partial<Parameters<typeof ShopPanel>[0]> = {}) {
+  const props = {
+    shop: shop(),
+    connected: true,
+    night: false,
+    locale: 'en',
+    selected: null as ShopItem | null,
+    onSelect: vi.fn(),
+    buy: vi.fn(() => Promise.resolve(outcome())),
+    equip: vi.fn(() => Promise.resolve(outcome())),
+    ...change,
+  };
+  return { props, ...render(<ShopPanel {...props} />) };
+}
+
+describe('ShopPanel', () => {
+  it('lists only items this app can draw, in the order of the desk', () => {
+    expect(drawableItems(shop()).map(item => item.id)).toEqual(['monitor.wide', 'lamp.lava', 'deco.duck']);
+    expect(drawableItems(null)).toEqual([]);
+    expect(itemStanding(shop(), { id: 'deco.duck', slot: 'deco', price: 1 })).toBe('equipped');
+    expect(itemStanding(shop({ equipped: {} }), { id: 'deco.duck', slot: 'deco', price: 1 })).toBe('owned');
+    expect(itemStanding(shop(), LAVA)).toBe('affordable');
+    expect(itemStanding(shop(), { id: 'monitor.wide', slot: 'monitor', price: 60_000_000 })).toBe('short');
+  });
+
+  it('says why there is nothing to buy while not connected or without a shop', () => {
+    renderPanel({ connected: false });
+    expect(screen.getByText('The shop opens while you are connected to the office.')).toBeInTheDocument();
+  });
+
+  it('shows the balance and chooses an item to try on the desk', () => {
+    const { props } = renderPanel();
+    expect(screen.getByText(/^26M/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Lava lamp/ }));
+    expect(props.onSelect).toHaveBeenCalledWith(LAVA);
+  });
+
+  it('buys only after a second click, and says what the server refused', async () => {
+    const buy = vi.fn(() => Promise.resolve(outcome('notEnough')));
+    renderPanel({ selected: LAVA, buy });
+    fireEvent.click(screen.getByRole('button', { name: 'Buy for 22M tokens' }));
+    expect(buy).not.toHaveBeenCalled();
+    expect(screen.getByText('22M tokens leave your wallet; 4M stay.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Buy' }));
+    expect(buy).toHaveBeenCalledWith('lamp.lava');
+    expect(await screen.findByRole('alert')).toHaveTextContent('You do not have enough tokens for that yet.');
+  });
+
+  it('puts an owned item on the desk and takes the one there off', async () => {
+    const equip = vi.fn(() => Promise.resolve(outcome()));
+    const duck: ShopItem = { id: 'deco.duck', slot: 'deco', price: 4_000_000 };
+    const { props, rerender } = renderPanel({ selected: duck, equip });
+    fireEvent.click(screen.getByRole('button', { name: 'Take off the desk' }));
+    await waitFor(() => expect(equip).toHaveBeenCalledWith('deco', null));
+    expect(props.onSelect).toHaveBeenCalledWith(null);
+    rerender(<ShopPanel {...props} shop={shop({ equipped: {} })} selected={duck} equip={equip} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Put on the desk' }));
+    await waitFor(() => expect(equip).toHaveBeenCalledWith('deco', 'deco.duck'));
+  });
+
+  it('says how many tokens an item still needs', () => {
+    renderPanel({ selected: { id: 'monitor.wide', slot: 'monitor', price: 60_000_000 } });
+    expect(screen.getByText('34M tokens more to go.')).toBeInTheDocument();
+  });
+});

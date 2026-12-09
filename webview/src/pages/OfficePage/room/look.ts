@@ -1,11 +1,18 @@
 /**
- * How a person looks in the room, decided by their id alone, so everyone keeps the same face, hair,
- * shirt and desk on every computer. Original low-poly characters: a few soft shapes and colours.
+ * How a person looks in the room. With no choice of their own it is decided by their id alone, so
+ * everyone keeps the same face, hair, shirt and desk on every computer; what a person chose for their
+ * figure (the office server keeps it, see `LookChoice`) is laid over that. Original low-poly
+ * characters: a few soft shapes and colours.
  */
 
-export type HairStyle = 'short' | 'bob' | 'bun' | 'curly' | 'long' | 'beanie' | 'spiky' | 'none';
+export type Body = 'neutral' | 'woman' | 'man';
+export type HairStyle = 'short' | 'bob' | 'bun' | 'ponytail' | 'curly' | 'long' | 'beanie' | 'spiky' | 'none';
+export type Glasses = 'none' | 'round' | 'square';
+export type Beard = 'none' | 'stubble' | 'full' | 'mustache';
 
 export interface Look {
+  /** The figure's build: neutral is the one everybody has until they choose. */
+  body: Body;
   skin: string;
   hair: string;
   hairStyle: HairStyle;
@@ -14,7 +21,9 @@ export interface Look {
   desk: string;
   chair: string;
   mug: string;
-  glasses: boolean;
+  glasses: Glasses;
+  /** Only on a man's figure. */
+  beard: Beard;
   headphones: boolean;
   /** A small plant on the desk. */
   plant: boolean;
@@ -22,11 +31,29 @@ export interface Look {
   deskThing: 'lamp' | 'books' | 'none';
 }
 
-const SKIN = ['#f6d9c4', '#eec4a2', '#dca57f', '#c18a63', '#9a6446', '#f3cfb4', '#e2b08c'] as const;
-const HAIR = ['#2b2220', '#4a3020', '#6e4228', '#b07a44', '#e0bd78', '#8b8b8b', '#a8452f', '#1f2a44', '#3a2a40'] as const;
-const STYLES: readonly HairStyle[] = ['short', 'bob', 'bun', 'curly', 'long', 'beanie', 'spiky', 'short', 'bob', 'curly', 'none'];
-const SHIRT = ['#e8604c', '#4c7be8', '#43a37a', '#f2a33a', '#9b6be0', '#e86ca8', '#3bb3c4', '#f0d04a', '#5a6270', '#f4f1ea', '#2f9e8f', '#d94f6e'] as const;
-const PANTS = ['#3b4252', '#2f3a56', '#5b4a3a', '#4a4f57', '#6b6f78', '#2b2f36'] as const;
+/**
+ * What a person chose for their figure, as the office server keeps it and shows everyone: choice
+ * names and values, every value a string. A name or value this version does not know is left out,
+ * so an older app draws a newer one's choice its own way.
+ */
+export type LookChoice = Record<string, string>;
+
+export const BODIES: readonly Body[] = ['woman', 'man', 'neutral'];
+export const HAIR_STYLES: readonly HairStyle[] = ['short', 'bob', 'bun', 'ponytail', 'curly', 'long', 'spiky', 'beanie', 'none'];
+export const GLASSES: readonly Glasses[] = ['none', 'round', 'square'];
+export const BEARDS: readonly Beard[] = ['none', 'stubble', 'full', 'mustache'];
+
+export const SKIN_TONES = ['#f6d9c4', '#f3cfb4', '#eec4a2', '#e2b08c', '#dca57f', '#c18a63', '#9a6446', '#6e4630'] as const;
+export const HAIR_COLORS = ['#2b2220', '#4a3020', '#6e4228', '#b07a44', '#e0bd78', '#a8452f', '#8b8b8b', '#e9e4da', '#1f2a44', '#3a2a40', '#d16fa0'] as const;
+export const SHIRT_COLORS = ['#e8604c', '#d94f6e', '#e86ca8', '#9b6be0', '#4c7be8', '#3bb3c4', '#2f9e8f', '#43a37a', '#f0d04a', '#f2a33a', '#5a6270', '#f4f1ea', '#2b2f36'] as const;
+export const PANTS_COLORS = ['#3b4252', '#2f3a56', '#24467a', '#5b4a3a', '#8a6a46', '#4a4f57', '#6b6f78', '#2b2f36', '#7a2f3a', '#3f5a3a'] as const;
+
+/** The automatic look draws from these; a few appear twice so they come up more often. */
+const AUTO_SKIN = ['#f6d9c4', '#eec4a2', '#dca57f', '#c18a63', '#9a6446', '#f3cfb4', '#e2b08c'] as const;
+const AUTO_HAIR = ['#2b2220', '#4a3020', '#6e4228', '#b07a44', '#e0bd78', '#8b8b8b', '#a8452f', '#1f2a44', '#3a2a40'] as const;
+const AUTO_STYLES: readonly HairStyle[] = ['short', 'bob', 'bun', 'curly', 'long', 'beanie', 'spiky', 'short', 'bob', 'curly', 'none'];
+const AUTO_SHIRT = ['#e8604c', '#4c7be8', '#43a37a', '#f2a33a', '#9b6be0', '#e86ca8', '#3bb3c4', '#f0d04a', '#5a6270', '#f4f1ea', '#2f9e8f', '#d94f6e'] as const;
+const AUTO_PANTS = ['#3b4252', '#2f3a56', '#5b4a3a', '#4a4f57', '#6b6f78', '#2b2f36'] as const;
 /** Desk tops, as in an office where everyone brought their own mat. */
 const DESK = ['#f1efe9', '#9ea7b2', '#86b8e8', '#e0625c', '#f0a660', '#424a57', '#93d3b4', '#c6aaf0', '#f4d36e', '#f29bb5'] as const;
 const CHAIR = ['#7fa8e8', '#b9a3e8', '#ebe5da', '#f2b8c6', '#8fd1c0', '#36425c', '#f2c27a'] as const;
@@ -58,19 +85,97 @@ function picker(id: string) {
   };
 }
 
-export function lookOf(id: string): Look {
+const COLOR = /^#[0-9a-f]{6}$/;
+
+function color(value: string | undefined): string | undefined {
+  const lower = value?.toLowerCase();
+  return lower && COLOR.test(lower) ? lower : undefined;
+}
+
+function oneOf<T extends string>(value: string | undefined, allowed: readonly T[]): T | undefined {
+  return allowed.find(item => item === value);
+}
+
+/** The look of `id`, with what they chose laid over it. A value this version cannot draw is ignored. */
+export function lookOf(id: string, choice?: LookChoice | null): Look {
   const pick = picker(id);
-  const skin = pick.one(SKIN);
-  const hair = pick.one(HAIR);
-  const hairStyle = pick.one(STYLES);
-  const shirt = pick.one(SHIRT);
-  const pants = pick.one(PANTS);
+  const skin = pick.one(AUTO_SKIN);
+  const hair = pick.one(AUTO_HAIR);
+  const hairStyle = pick.one(AUTO_STYLES);
+  const shirt = pick.one(AUTO_SHIRT);
+  const pants = pick.one(AUTO_PANTS);
   const desk = pick.one(DESK);
   const chair = pick.one(CHAIR);
   const mug = pick.one(MUG);
-  const glasses = pick.chance(0.3);
+  const glasses: Glasses = pick.chance(0.3) ? 'round' : 'none';
   const headphones = hairStyle !== 'beanie' && pick.chance(0.22);
   const plant = pick.chance(0.35);
   const deskThing = pick.one(['lamp', 'books', 'none', 'none'] as const);
-  return { skin, hair, hairStyle, shirt, pants, desk, chair, mug, glasses, headphones, plant, deskThing };
+  const look: Look = {
+    body: 'neutral', skin, hair, hairStyle, shirt, pants, desk, chair, mug, glasses, beard: 'none', headphones, plant, deskThing,
+  };
+  if (!choice) return look;
+  const body = oneOf(choice.body, BODIES) ?? look.body;
+  const beard = body === 'man' ? oneOf(choice.beard, BEARDS) ?? 'none' : 'none';
+  const headphones2 = choice.headphones === 'on' ? true : choice.headphones === 'off' ? false : look.headphones;
+  return {
+    ...look,
+    body,
+    skin: color(choice.skin) ?? look.skin,
+    hair: color(choice.hairColor) ?? look.hair,
+    hairStyle: oneOf(choice.hairStyle, HAIR_STYLES) ?? look.hairStyle,
+    shirt: color(choice.shirt) ?? look.shirt,
+    pants: color(choice.pants) ?? look.pants,
+    glasses: oneOf(choice.glasses, GLASSES) ?? look.glasses,
+    beard,
+    headphones: headphones2,
+  };
+}
+
+/** Every choice of a look, written out: where the figure editor starts from. */
+export function choiceOf(look: Look): LookChoice {
+  return {
+    body: look.body,
+    skin: look.skin,
+    hairStyle: look.hairStyle,
+    hairColor: look.hair,
+    shirt: look.shirt,
+    pants: look.pants,
+    glasses: look.glasses,
+    beard: look.beard,
+    headphones: look.headphones ? 'on' : 'off',
+  };
+}
+
+/** A choice from a value as it came: only its string entries; null when it holds none. */
+export function readChoice(value: unknown): LookChoice | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const entries = Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== '');
+  return entries.length > 0 ? Object.fromEntries(entries) : null;
+}
+
+/** The same string for the same choice, whatever the order of its entries; '' for none. */
+export function lookKey(choice: LookChoice | null | undefined): string {
+  if (!choice) return '';
+  return Object.keys(choice).sort().map(key => `${key}=${choice[key]}`).join(';');
+}
+
+/** A look picked at random from everything the editor offers, keeping the build. */
+export function randomChoice(body: Body, random: () => number = Math.random): LookChoice {
+  const one = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length) % items.length];
+  const woman = body === 'woman';
+  const styles = woman
+    ? (['bob', 'bun', 'ponytail', 'curly', 'long', 'short'] as const)
+    : body === 'man' ? (['short', 'curly', 'spiky', 'beanie', 'none', 'short'] as const) : HAIR_STYLES;
+  return {
+    body,
+    skin: one(SKIN_TONES),
+    hairStyle: one(styles),
+    hairColor: one(HAIR_COLORS),
+    shirt: one(SHIRT_COLORS),
+    pants: one(PANTS_COLORS),
+    glasses: random() < 0.3 ? one(['round', 'square'] as const) : 'none',
+    beard: body === 'man' && random() < 0.45 ? one(['stubble', 'full', 'mustache'] as const) : 'none',
+    headphones: random() < 0.2 ? 'on' : 'off',
+  };
 }

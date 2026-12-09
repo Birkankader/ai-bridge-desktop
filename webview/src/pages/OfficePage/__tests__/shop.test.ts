@@ -1,0 +1,183 @@
+import * as THREE from 'three';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import enOffice from '../../../i18n/locales/en/office.json';
+import trOffice from '../../../i18n/locales/tr/office.json';
+import { buildDesk, deskKey, PLACES } from '../room/desk';
+import { buildItem, defaultPart, DESK_SLOTS, ITEMS, itemSlot, type ItemContext } from '../room/items';
+import { lookOf } from '../room/look';
+import { DAY, Geometries, Materials } from '../room/materials';
+import { DESK_HEIGHT, type Screens } from '../room/props';
+// `?raw` rather than node:fs, which the webview's types do not include.
+import catalogText from '../../../../../desktop/crates/ai-bridge-office-server/src/catalog.json?raw';
+
+/** The office server's own catalog: the ids it sells are the ids this app must draw. */
+const catalog = JSON.parse(catalogText) as { items: { id: string; slot: string; price: number }[] };
+
+/** The server's refusal codes (`Refusal::code` in the office server's state.rs). */
+const REFUSALS = ['unknownInstall', 'unknownItem', 'unknownSlot', 'wrongSlot', 'owned', 'notOwned', 'notEnough'];
+
+function lookup(catalogJson: unknown, path: string): unknown {
+  return path.split('.').reduce<unknown>(
+    (node, key) => (node && typeof node === 'object' ? (node as Record<string, unknown>)[key] : undefined),
+    catalogJson,
+  );
+}
+
+function fakeScreens(): Screens {
+  return {
+    code: new THREE.CanvasTexture(document.createElement('canvas')),
+    idle: new THREE.MeshBasicMaterial(),
+    off: new THREE.MeshStandardMaterial(),
+    dispose() {},
+  };
+}
+
+let materials: Materials;
+let geometries: Geometries;
+let screens: Screens;
+
+function context(): ItemContext {
+  return {
+    palette: DAY,
+    materials,
+    geometries,
+    screens,
+    look: lookOf('someone'),
+    seed: 7,
+    own: material => materials.own(material),
+  };
+}
+
+beforeEach(() => {
+  // jsdom draws no canvas: the clock and the screens then draw nothing, as on a computer without one.
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  materials = new Materials();
+  geometries = new Geometries();
+  screens = fakeScreens();
+});
+
+afterEach(() => {
+  materials.dispose();
+  geometries.dispose();
+  vi.restoreAllMocks();
+});
+
+describe('the shop catalog and the desk', () => {
+  it('has a model for every item the office server sells, and none it does not', () => {
+    const sold = catalog.items.map(item => item.id).sort();
+    expect(Object.keys(ITEMS).sort()).toEqual(sold);
+    for (const item of catalog.items) expect(itemSlot(item.id)).toBe(item.slot);
+  });
+
+  it('has the same slots as the catalog, each with a place on the desk', () => {
+    expect([...DESK_SLOTS].sort()).toEqual([...new Set(catalog.items.map(item => item.slot))].sort());
+    for (const slot of DESK_SLOTS) expect(PLACES[slot]).toBeDefined();
+  });
+
+  it('names every item, slot and refusal in English and Turkish', () => {
+    for (const strings of [enOffice, trOffice]) {
+      for (const item of catalog.items) expect(lookup(strings, `shop.items.${item.id}`), item.id).toEqual(expect.any(String));
+      for (const slot of DESK_SLOTS) expect(lookup(strings, `shop.slots.${slot}`), slot).toEqual(expect.any(String));
+      for (const code of REFUSALS) expect(lookup(strings, `shop.refused.${code}`), code).toEqual(expect.any(String));
+    }
+  });
+
+  it('builds every item with its foot on the desk top and something to see', () => {
+    for (const id of Object.keys(ITEMS)) {
+      const part = buildItem(id, context());
+      expect(part, id).not.toBeNull();
+      const object = part!.object;
+      part!.update?.(2);
+      object.updateMatrixWorld(true);
+      // Precise: a rotated box of a round thing would reach below what the thing does.
+      const box = new THREE.Box3().setFromObject(object, true);
+      expect(box.isEmpty(), id).toBe(false);
+      // Nothing sinks into the desk, and nothing floats far above it.
+      expect(box.min.y, id).toBeGreaterThan(-0.005);
+      expect(box.min.y, id).toBeLessThan(0.15);
+      // Nothing is wider than one person's part of the desk.
+      expect(box.max.x - box.min.x, id).toBeLessThan(1.7);
+    }
+  });
+
+  it('knows nothing of ids it does not sell', () => {
+    expect(itemSlot('monitor.hologram')).toBeNull();
+    expect(itemSlot('toString')).toBeNull();
+    expect(buildItem('constructor', context())).toBeNull();
+  });
+
+  it('gives every desk a monitor, a keyboard, a mouse and a mug, and nothing in the shop-only slots', () => {
+    for (const slot of ['monitor', 'keyboard', 'mouse', 'drink'] as const) expect(defaultPart(slot, context()), slot).not.toBeNull();
+    for (const slot of ['mousepad', 'audio', 'deco', 'gadget'] as const) expect(defaultPart(slot, context()), slot).toBeNull();
+  });
+});
+
+describe('buildDesk', () => {
+  function deskOf(items?: Record<string, string>) {
+    return buildDesk(lookOf('someone'), items, 7, { palette: DAY, materials, geometries, screens });
+  }
+
+  it('puts a bought item in its slot instead of what the desk had', () => {
+    const plain = deskOf();
+    const fancy = deskOf({ monitor: 'monitor.triple', deco: 'deco.duck' });
+    expect(fancy.group.children.length).toBe(plain.group.children.length + 1);
+    const box = new THREE.Box3().setFromObject(fancy.group);
+    expect(box.max.x - box.min.x).toBeGreaterThan(1);
+  });
+
+  it('leaves a slot as it was for an unknown item or one in the wrong slot', () => {
+    expect(deskKey({ monitor: 'monitor.hologram', lamp: 'deco.duck' })).toBe('');
+    expect(deskKey({ deco: 'deco.duck', monitor: 'monitor.wide' })).toBe('monitor=monitor.wide;deco=deco.duck');
+    expect(deskKey(undefined)).toBe('');
+    const desk = deskOf({ monitor: 'monitor.hologram' });
+    expect(desk.group.children.length).toBe(deskOf().group.children.length);
+  });
+
+  it('lifts the mouse, and on a desk mat the keyboard too, onto the mat', () => {
+    const mouseY = (desk: ReturnType<typeof deskOf>) =>
+      desk.group.children.find(child => child.position.x === PLACES.mouse.x && child.position.y > DESK_HEIGHT)?.position.y;
+    expect(mouseY(deskOf())).toBeUndefined();
+    expect(mouseY(deskOf({ mousepad: 'mousepad.basic' }))).toBeGreaterThan(DESK_HEIGHT);
+    const keyboardLifted = (desk: ReturnType<typeof deskOf>) =>
+      desk.group.children.some(child => child.position.x === 0 && child.position.z === PLACES.keyboard.z && child.position.y > DESK_HEIGHT);
+    expect(keyboardLifted(deskOf({ mousepad: 'mousepad.basic' }))).toBe(false);
+    expect(keyboardLifted(deskOf({ mousepad: 'mousepad.deskmat' }))).toBe(true);
+  });
+
+  it('shows code on every screen while working and lets go of its own materials', () => {
+    const desk = deskOf({ monitor: 'monitor.dual', gadget: 'gadget.laptop' });
+    desk.setState('working');
+    desk.update(3);
+    const screensShown: THREE.Material[] = [];
+    desk.group.traverse(object => {
+      if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshBasicMaterial && object.material.map) {
+        screensShown.push(object.material);
+      }
+    });
+    expect(screensShown.length).toBe(3);
+    desk.setState('offline');
+    let off = 0;
+    desk.group.traverse(object => {
+      if (object instanceof THREE.Mesh && object.material === screens.off) off += 1;
+    });
+    expect(off).toBe(3);
+    const release = vi.spyOn(materials, 'release');
+    desk.dispose();
+    expect(release).toHaveBeenCalledTimes(3);
+  });
+
+  it('hides the plain mug while its owner holds it', () => {
+    const desk = deskOf();
+    const mugs = () => {
+      let visible = 0;
+      desk.group.children.forEach(child => {
+        if (child.position.x === PLACES.drink.x && child.visible) visible += 1;
+      });
+      return visible;
+    };
+    desk.setState('working');
+    expect(mugs()).toBe(1);
+    desk.setState('idle');
+    expect(mugs()).toBe(0);
+  });
+});

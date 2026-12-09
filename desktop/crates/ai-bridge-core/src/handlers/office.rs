@@ -1,10 +1,11 @@
-//! The office, from its page, its notice and Settings: `GET_OFFICE` and `UPDATE_OFFICE`. The rules are
+//! The office, from its page, its notice and Settings: `GET_OFFICE` and `UPDATE_OFFICE`, its shop:
+//! `BUY_OFFICE_ITEM` and `EQUIP_OFFICE_ITEM`, and the user's look: `UPDATE_OFFICE_LOOK`. The rules are
 //! in [`crate::office`].
 
-use crate::office::OfficeUpdate;
+use crate::office::{OfficeUpdate, Refused, ShopRequest};
 use crate::protocol::Envelope;
 use crate::router::{Ctx, HandlerResult};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 pub(super) async fn get_office(ctx: Ctx, request: Envelope) -> HandlerResult {
     ctx.ack(&request, ctx.services.office.view());
@@ -32,6 +33,72 @@ pub(super) async fn update_office(ctx: Ctx, request: Envelope) -> HandlerResult 
             office.wake();
             office.push_if_changed(&ctx.services);
             ctx.ack(&request, office.view());
+        }
+        Err(reason) => ctx.error(&request, reason),
+    }
+    Ok(())
+}
+
+pub(super) async fn buy_office_item(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let Some(item) = request.payload_str("item").filter(|item| !item.is_empty()) else {
+        ctx.error(&request, "item must be the id of an item");
+        return Ok(());
+    };
+    let item = item.to_owned();
+    shop(ctx, request, ShopRequest::Buy { item }).await
+}
+
+pub(super) async fn equip_office_item(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let Some(slot) = request.payload_str("slot").filter(|slot| !slot.is_empty()) else {
+        ctx.error(&request, "slot must be the id of a slot");
+        return Ok(());
+    };
+    let slot = slot.to_owned();
+    let item = match request.payload_value("item") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(item)) if !item.is_empty() => Some(item.clone()),
+        Some(_) => {
+            ctx.error(&request, "item must be the id of an item, or null");
+            return Ok(());
+        }
+    };
+    shop(ctx, request, ShopRequest::Equip { slot, item }).await
+}
+
+pub(super) async fn update_office_look(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let look = match request.payload_value("look") {
+        None | Some(Value::Null) => Value::Object(Map::new()),
+        Some(look @ Value::Object(_)) => look.clone(),
+        Some(_) => {
+            ctx.error(&request, "look must be an object of choices, or null");
+            return Ok(());
+        }
+    };
+    let result = ctx.services.office.update_look(look).await;
+    answer(ctx, request, result)
+}
+
+async fn shop(ctx: Ctx, request: Envelope, ask: ShopRequest) -> HandlerResult {
+    let result = ctx.services.office.shop(ask).await;
+    answer(ctx, request, result)
+}
+
+/// Answers what the server did with the view: with `refused` and `reason` when it said no.
+fn answer(ctx: Ctx, request: Envelope, result: Result<Option<Refused>, String>) -> HandlerResult {
+    let office = &ctx.services.office;
+    match result {
+        Ok(refused) => {
+            if refused.is_none() {
+                // A presence soon brings the room up to date with the new desk.
+                office.wake();
+            }
+            office.push_if_changed(&ctx.services);
+            let mut view = office.view();
+            if let Some(refused) = refused {
+                view.insert("refused".into(), refused.code.into());
+                view.insert("reason".into(), refused.reason.into());
+            }
+            ctx.ack(&request, view);
         }
         Err(reason) => ctx.error(&request, reason),
     }
@@ -90,6 +157,52 @@ mod tests {
         assert_eq!(answer("r2").kind, "ERROR");
         let fourth = answer("r3").payload.unwrap();
         assert_eq!(fourth["customUrl"], serde_json::Value::Null);
+        assert_eq!(fourth["shop"], serde_json::Value::Null);
+        // The shop needs a connected office, and says what is wrong with a request.
+        for (id, kind, payload) in [
+            ("s1", "BUY_OFFICE_ITEM", json!({ "item": "deco.duck" })),
+            ("s2", "BUY_OFFICE_ITEM", json!({})),
+            ("s3", "EQUIP_OFFICE_ITEM", json!({ "item": "deco.duck" })),
+            (
+                "s4",
+                "EQUIP_OFFICE_ITEM",
+                json!({ "slot": "deco", "item": 5 }),
+            ),
+            (
+                "s5",
+                "EQUIP_OFFICE_ITEM",
+                json!({ "slot": "deco", "item": null }),
+            ),
+            ("s6", "UPDATE_OFFICE_LOOK", json!({ "look": "woman" })),
+            (
+                "s7",
+                "UPDATE_OFFICE_LOOK",
+                json!({ "look": { "body": "woman" } }),
+            ),
+        ] {
+            router
+                .handle("main", envelope(kind, Some(id), payload))
+                .await;
+        }
+        let sent = rig.sink.sent_to("main");
+        let error = |id: &str| {
+            let reply = sent
+                .iter()
+                .find(|e| e.request_id.as_deref() == Some(id))
+                .unwrap_or_else(|| panic!("no answer to {id}"));
+            assert_eq!(reply.kind, "ERROR", "{id}");
+            reply.payload.as_ref().unwrap()["error"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        assert!(error("s1").contains("not connected"));
+        assert!(error("s2").starts_with("item"));
+        assert!(error("s3").starts_with("slot"));
+        assert!(error("s4").starts_with("item"));
+        assert!(error("s5").contains("not connected"));
+        assert!(error("s6").starts_with("look"));
+        assert!(error("s7").contains("not connected"));
         // Every window hears of the change.
         assert!(rig
             .sink

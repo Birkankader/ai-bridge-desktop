@@ -74,5 +74,182 @@
       "placeholder": "http://office-pc:7420",
       "saved": "Saved."
     }
+  },
+  "tabs": {
+    "label": "Office, shop or figure",
+    "office": "Office",
+    "shop": "Shop",
+    "look": "Figure"
+  },
+  "shop": {
+    "title": "Desk shop",
+    "notConnected": "The shop opens while you are connected to the office.",
+    "noShop": "This office server has no shop yet. It comes with a newer office server.",
+    "balance": "Tokens to spend",
+    "exact": "{{tokens}} tokens",
+    "unit": "tokens",
+    "earned": "{{earned}} earned · {{spent}} spent",
+    "how": "Every token the built-in agent uses goes into your wallet, counted from the last {{days}} days. Spend them on things for your desk; everyone sees them in the room.",
+    "filter": "What to show",
+    "all": "All",
+    "slots": {
+      "monitor": "Monitors",
+      "keyboard": "Keyboards",
+      "mouse": "Mice",
+      "mousepad": "Mouse pads",
+      "lamp": "Lamps",
+      "plant": "Plants",
+      "drink": "Drinks",
+      "audio": "Sound",
+      "deco": "Ornaments",
+      "gadget": "Gadgets"
+    },
+    "state": {
+      "equipped": "On the desk",
+      "owned": "Yours"
+    },
+    "yours": "Yours",
+    "price": "{{price}} tokens",
+    "buy": "Buy for {{price}} tokens",
+    "confirm": "{{price}} tokens leave your wallet; {{after}} stay.",
+    "confirmBuy": "Buy",
+    "cancel": "Cancel",
+    "putOn": "Put on the desk",
+    "takeOff": "Take off the desk",
+    "short": "{{missing}} tokens more to go.",
+    "previewing": "Shown on your desk in the room until you choose something else.",
+    "bought": "{{name}} is yours and stands on your desk.",
+    "put": "{{name}} is on your desk.",
+    "takenOff": "{{name}} is off your desk; it stays yours.",
+    "refused": {
+      "notEnough": "You do not have enough tokens for that yet.",
+      "owned": "You already have this.",
+      "notOwned": "Buy it first.",
+      "unknownItem": "The office server does not sell this.",
+      "unknownSlot": "The office server has no such place on a desk.",
+      "wrongSlot": "That does not go there.",
+      "unknownInstall": "The office server does not know this computer yet. Try again in a few seconds.",
+      "other": "The office server said no."
+    },
+    "items": {
+      "monitor": {
+        "retro": "Retro tube monitor",
+        "wide": "Ultrawide monitor",
+        "vertical": "Monitor and a vertical one",
+        "dual": "Two monitors",
+        "triple": "Three monitors"
+      },
+      "keyboard": {
+        "mechanical": "Mechanical keyboard",
+        "retro": "Retro keyboard",
+        "split": "Split keyboard",
+        "rgb": "RGB keyboard"
+      },
+      "mouse": {
+        "vertical": "Vertical mouse",
+        "gaming": "Gaming mouse",
+        "trackball": "Trackball"
+      },
+      "mousepad": {
+        "basic": "Mouse pad",
+        "deskmat": "Desk mat",
+        "rgb": "RGB desk mat"
+      },
+      "lamp": {
+        "globe": "Globe lamp",
+        "arm": "Arm lamp",
+        "lava": "Lava lamp",
+        "neon": "Neon sign"
+      },
+      "plant": {
+        "cactus": "Cactus",
+        "succulents": "Succulents",
+        "flowers": "Vase of flowers",
+        "bonsai": "Bonsai"
+      },
+      "drink": {
+        "coffee": "Coffee to go",
+        "bottle": "Water bottle",
+        "tea": "Teapot and cup",
+        "espresso": "Espresso machine"
+      },
+      "audio": {
+        "radio": "Radio",
+        "headphones": "Headphones on a stand",
+        "speakers": "Speakers"
+      },
+      "deco": {
+        "duck": "Rubber duck",
+        "photo": "Photo frame",
+        "cat": "Desk cat",
+        "robot": "Little robot",
+        "globe": "Globe",
+        "trophy": "Trophy"
+      },
+      "gadget": {
+        "clock": "Desk clock",
+        "phone": "Phone on a stand",
+        "console": "Handheld console",
+        "laptop": "Laptop"
+      }
+    }
+  },
+  "look": {
+    "title": "Your figure",
+    "intro": "Choose how you look in the room. Everyone in the office sees it.",
+    "portrait": "Your figure from the front",
+    "notConnected": "Connect to an office server to change how you look.",
+    "noLooks": "This office server does not keep looks yet. Ask whoever runs it to update it.",
+    "body": "Type",
+    "bodies": {
+      "woman": "Woman",
+      "man": "Man",
+      "neutral": "Neutral"
+    },
+    "skin": "Skin",
+    "hairStyle": "Hair",
+    "hairStyles": {
+      "short": "Short",
+      "bob": "Bob",
+      "bun": "Bun",
+      "ponytail": "Ponytail",
+      "curly": "Curly",
+      "long": "Long",
+      "spiky": "Spiky",
+      "beanie": "Beanie",
+      "none": "Bald"
+    },
+    "hairColor": "Hair colour",
+    "beard": "Beard",
+    "beards": {
+      "none": "None",
+      "stubble": "Stubble",
+      "full": "Full beard",
+      "mustache": "Moustache"
+    },
+    "glasses": "Glasses",
+    "glassesKinds": {
+      "none": "None",
+      "round": "Round",
+      "square": "Square"
+    },
+    "headphones": "Headphones",
+    "headphonesKinds": {
+      "off": "None",
+      "on": "On"
+    },
+    "shirt": "Top",
+    "pants": "Trousers",
+    "colour": "{{name}}: colour {{n}}",
+    "random": "Surprise me",
+    "save": "Save",
+    "saved": "Saved. Everyone in the office sees your new look.",
+    "reset": "Back to my automatic look",
+    "resetDone": "You have your automatic look again.",
+    "previewing": "Only you see this until you save.",
+    "refused": {
+      "unknownInstall": "The office server does not know this computer yet. Try again in a few seconds.",
+      "other": "The office server said no."
+    }
   }
 }

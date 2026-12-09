@@ -877,6 +877,9 @@ pub fn register_all(router: &mut Router) {
         // the office: who is at their desk, and the token leaderboard (docs/desktop/OFFICE.md)
         .register(MessageType::GET_OFFICE, office::get_office)
         .register(MessageType::UPDATE_OFFICE, office::update_office)
+        .register(MessageType::BUY_OFFICE_ITEM, office::buy_office_item)
+        .register(MessageType::EQUIP_OFFICE_ITEM, office::equip_office_item)
+        .register(MessageType::UPDATE_OFFICE_LOOK, office::update_office_look)
         // the `aib` command: the built-in agent from a console, put on PATH from Settings
         .register(
             MessageType::GET_BROWSER_BRIDGE_SETUP,

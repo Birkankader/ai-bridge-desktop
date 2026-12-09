@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "items": [
+    { "id": "monitor.retro", "slot": "monitor", "price": 30000000 },
+    { "id": "monitor.wide", "slot": "monitor", "price": 60000000 },
+    { "id": "monitor.vertical", "slot": "monitor", "price": 75000000 },
+    { "id": "monitor.dual", "slot": "monitor", "price": 90000000 },
+    { "id": "monitor.triple", "slot": "monitor", "price": 150000000 },
+
+    { "id": "keyboard.mechanical", "slot": "keyboard", "price": 15000000 },
+    { "id": "keyboard.retro", "slot": "keyboard", "price": 20000000 },
+    { "id": "keyboard.split", "slot": "keyboard", "price": 25000000 },
+    { "id": "keyboard.rgb", "slot": "keyboard", "price": 35000000 },
+
+    { "id": "mouse.vertical", "slot": "mouse", "price": 10000000 },
+    { "id": "mouse.gaming", "slot": "mouse", "price": 12000000 },
+    { "id": "mouse.trackball", "slot": "mouse", "price": 14000000 },
+
+    { "id": "mousepad.basic", "slot": "mousepad", "price": 3000000 },
+    { "id": "mousepad.deskmat", "slot": "mousepad", "price": 10000000 },
+    { "id": "mousepad.rgb", "slot": "mousepad", "price": 25000000 },
+
+    { "id": "lamp.globe", "slot": "lamp", "price": 10000000 },
+    { "id": "lamp.arm", "slot": "lamp", "price": 12000000 },
+    { "id": "lamp.lava", "slot": "lamp", "price": 22000000 },
+    { "id": "lamp.neon", "slot": "lamp", "price": 30000000 },
+
+    { "id": "plant.cactus", "slot": "plant", "price": 5000000 },
+    { "id": "plant.succulents", "slot": "plant", "price": 6000000 },
+    { "id": "plant.flowers", "slot": "plant", "price": 8000000 },
+    { "id": "plant.bonsai", "slot": "plant", "price": 20000000 },
+
+    { "id": "drink.coffee", "slot": "drink", "price": 2000000 },
+    { "id": "drink.bottle", "slot": "drink", "price": 3000000 },
+    { "id": "drink.tea", "slot": "drink", "price": 6000000 },
+    { "id": "drink.espresso", "slot": "drink", "price": 40000000 },
+
+    { "id": "audio.radio", "slot": "audio", "price": 12000000 },
+    { "id": "audio.headphones", "slot": "audio", "price": 15000000 },
+    { "id": "audio.speakers", "slot": "audio", "price": 18000000 },
+
+    { "id": "deco.duck", "slot": "deco", "price": 4000000 },
+    { "id": "deco.photo", "slot": "deco", "price": 4000000 },
+    { "id": "deco.cat", "slot": "deco", "price": 8000000 },
+    { "id": "deco.robot", "slot": "deco", "price": 12000000 },
+    { "id": "deco.globe", "slot": "deco", "price": 15000000 },
+    { "id": "deco.trophy", "slot": "deco", "price": 50000000 },
+
+    { "id": "gadget.clock", "slot": "gadget", "price": 6000000 },
+    { "id": "gadget.phone", "slot": "gadget", "price": 10000000 },
+    { "id": "gadget.console", "slot": "gadget", "price": 25000000 },
+    { "id": "gadget.laptop", "slot": "gadget", "price": 45000000 }
+  ]
+}

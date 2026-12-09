@@ -6,7 +6,8 @@ import type { Geometries, Materials } from './materials';
 /**
  * One person: a chibi low-poly figure seated on a chair, built facing +z with the hips over the
  * origin. Big round head, small body, soft capsules for limbs. Three poses, eased into each other:
- * typing at the desk, leaning back with a mug, asleep on folded arms.
+ * typing at the desk, leaning back with a mug, asleep on folded arms. The build changes a little
+ * with the look's `body`: a woman's figure is narrower with lashes, a man's broader with brows.
  */
 
 /** Height of the chair's seat; the hips sit on it. */
@@ -62,6 +63,26 @@ export interface Character {
   labelAnchor: THREE.Object3D;
   setState(state: OfficeState): void;
   update(time: number, delta: number): void;
+  /** Releases what only this figure uses, when it is built again with another look. */
+  dispose(): void;
+}
+
+/** Per build: how wide the torso is and where the shoulders sit. */
+const BUILD: Record<Look['body'], { width: number; shoulder: number }> = {
+  neutral: { width: 1, shoulder: 0.2 },
+  woman: { width: 0.9, shoulder: 0.183 },
+  man: { width: 1.1, shoulder: 0.217 },
+};
+
+/** `a` moved `share` of the way to `b`, both `#rrggbb`. */
+function mix(a: string, b: string, share: number): string {
+  const channel = (hex: string, at: number) => parseInt(hex.slice(at, at + 2), 16) || 0;
+  let out = '#';
+  for (const at of [1, 3, 5]) {
+    const value = Math.round(channel(a, at) + (channel(b, at) - channel(a, at)) * share);
+    out += Math.max(0, Math.min(255, value)).toString(16).padStart(2, '0');
+  }
+  return out;
 }
 
 function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, shadow = true): THREE.Mesh {
@@ -80,6 +101,7 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
   const shoe = materials.matte('#2a2d33');
   const dark = materials.matte('#24262b');
   const blush = materials.matte('#f19a9a');
+  const build = BUILD[look.body] ?? BUILD.neutral;
 
   // Legs stay seated whatever the body does.
   const thigh = geometries.get('thigh', () => new THREE.CapsuleGeometry(0.075, 0.2, 4, 10));
@@ -104,7 +126,7 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
   root.add(body);
   const torso = mesh(geometries.get('torso', () => new THREE.CapsuleGeometry(0.17, 0.2, 6, 14)), shirt);
   torso.position.y = 0.2;
-  torso.scale.set(1, 1, 0.8);
+  torso.scale.set(build.width, 1, 0.8);
   body.add(torso);
 
   const head = new THREE.Group();
@@ -134,8 +156,33 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
     cheek.scale.set(1, 0.6, 0.35);
     head.add(cheek);
   }
+  if (look.body === 'woman') {
+    // Lashes at the outer corner of each eye, and lips.
+    // A short wing from the top of each eye's outer edge, outwards and up.
+    const lash = geometries.box(0.028, 0.009, 0.01);
+    for (const side of [-1, 1]) {
+      const m = mesh(lash, dark, false);
+      m.position.set(side * 0.104, 0.184, 0.177);
+      m.rotation.set(0, side * 0.45, side * 0.6);
+      head.add(m);
+    }
+    const lips = mesh(geometries.get('lips', () => new THREE.SphereGeometry(0.022, 10, 8)), materials.matte(mix(look.skin, '#c2455a', 0.55)), false);
+    lips.position.set(0, 0.085, 0.188);
+    lips.scale.set(1.25, 0.5, 0.5);
+    head.add(lips);
+  } else if (look.body === 'man') {
+    // Brows over the eyes.
+    const brow = geometries.box(0.06, 0.014, 0.012);
+    for (const side of [-1, 1]) {
+      const m = mesh(brow, hair, false);
+      m.position.set(side * 0.07, 0.218, 0.182);
+      m.rotation.set(-0.2, side * 0.3, side * -0.08);
+      head.add(m);
+    }
+  }
   addHair(head, look, hair, materials, geometries);
-  if (look.glasses) addGlasses(head, materials, geometries);
+  if (look.body === 'man' && look.beard !== 'none') addBeard(head, look, materials, geometries);
+  if (look.glasses !== 'none') addGlasses(head, look.glasses, materials, geometries);
   if (look.headphones) addHeadphones(head, look, materials, geometries);
 
   // Arms: a shoulder pivot with the upper arm hanging down, an elbow pivot with the forearm and hand.
@@ -145,7 +192,7 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
   const arms: { shoulder: THREE.Group; elbow: THREE.Group; hand: THREE.Object3D }[] = [];
   for (const side of [1, -1]) {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.2, 0.34, 0);
+    shoulder.position.set(side * build.shoulder, 0.34, 0);
     body.add(shoulder);
     const u = mesh(upper, shirt);
     u.position.y = -0.11;
@@ -177,9 +224,11 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
   // Zs that rise over a sleeper.
   const zs: THREE.Sprite[] = [];
   const zMaterial = materials.own(new THREE.SpriteMaterial({ map: zTexture(), transparent: true, depthWrite: false }));
+  const ownMaterials: THREE.Material[] = [zMaterial];
   for (let i = 0; i < 3; i += 1) {
     const sprite = new THREE.Sprite(zMaterial.clone());
     materials.own(sprite.material);
+    ownMaterials.push(sprite.material);
     sprite.scale.setScalar(0.18);
     sprite.visible = false;
     root.add(sprite);
@@ -232,7 +281,7 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
       }
 
       body.rotation.x = pose.lean + breathe * 0.5;
-      torso.scale.set(1 + breathe * 0.4, 1 + breathe, 0.8 + breathe * 0.4);
+      torso.scale.set(build.width * (1 + breathe * 0.4), 1 + breathe, 0.8 + breathe * 0.4);
       head.rotation.set(headX, headY, pose.headZ);
       left.shoulder.rotation.set(pose.shoulderLX + typingL, 0, pose.shoulderLZ);
       left.elbow.rotation.set(pose.elbowLX, 0, pose.elbowLZ);
@@ -252,6 +301,14 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
         sprite.scale.setScalar(0.1 + cycle * 0.16);
         (sprite.material as THREE.SpriteMaterial).opacity = Math.sin(cycle * Math.PI);
       });
+    },
+    dispose() {
+      // The sprites' clones share the first material's texture; it goes with that one.
+      for (const material of ownMaterials) {
+        if (material !== zMaterial) (material as THREE.SpriteMaterial).map = null;
+        materials.release(material);
+      }
+      ownMaterials.length = 0;
     },
   };
 }
@@ -277,6 +334,13 @@ function addHair(head: THREE.Group, look: Look, material: THREE.Material, materi
       add(cap(Math.PI * 0.45), 0, 0.17, -0.01, 1, 1, 1, -0.4);
       add(geometries.get('bun', () => new THREE.SphereGeometry(0.085, 12, 10)), 0, 0.37, -0.1);
       break;
+    case 'ponytail': {
+      add(cap(Math.PI * 0.47), 0, 0.17, -0.01, 1.01, 1, 1.01, -0.42);
+      add(geometries.get('tie', () => new THREE.SphereGeometry(0.045, 10, 8)), 0, 0.27, -0.2);
+      const tail = add(geometries.get('tail', () => new THREE.CapsuleGeometry(0.055, 0.17, 4, 10)), 0, 0.15, -0.25);
+      tail.rotation.x = 0.35;
+      break;
+    }
     case 'curly': {
       const puff = geometries.get('puff', () => new THREE.IcosahedronGeometry(0.075, 1));
       for (let i = 0; i < 14; i += 1) {
@@ -319,12 +383,39 @@ function addHair(head: THREE.Group, look: Look, material: THREE.Material, materi
   }
 }
 
-function addGlasses(head: THREE.Group, materials: Materials, geometries: Geometries) {
+function addBeard(head: THREE.Group, look: Look, materials: Materials, geometries: Geometries) {
+  // Shells of the head's own sphere over the front of the lower face (+z is phi = pi/2).
+  const shell = (key: string, radius: number, from: number, length: number) =>
+    geometries.get(`beard:${key}`, () => new THREE.SphereGeometry(radius, 20, 10, Math.PI / 2 - 0.95, 1.9, Math.PI * from, Math.PI * length));
+  if (look.beard === 'mustache') {
+    const m = mesh(geometries.roundBox(0.1, 0.026, 0.03, 0.012), materials.matte(look.hair), false);
+    m.position.set(0, 0.103, 0.19);
+    head.add(m);
+    return;
+  }
+  const full = look.beard === 'full';
+  const material = full ? materials.matte(look.hair) : materials.matte(mix(look.skin, look.hair, 0.38));
+  const beard = mesh(full ? shell('full', 0.212, 0.6, 0.3) : shell('stubble', 0.204, 0.63, 0.24), material, false);
+  beard.position.y = 0.16;
+  head.add(beard);
+  if (full) {
+    const chin = mesh(geometries.get('chin', () => new THREE.SphereGeometry(0.075, 12, 10)), material);
+    chin.position.set(0, 0.0, 0.15);
+    chin.scale.set(1.15, 0.85, 0.8);
+    head.add(chin);
+  }
+}
+
+function addGlasses(head: THREE.Group, shape: 'round' | 'square', materials: Materials, geometries: Geometries) {
   const frame = materials.matte('#222428');
-  const ring = geometries.get('lens', () => new THREE.TorusGeometry(0.045, 0.009, 6, 16));
+  // Four segments make the ring a square, turned to stand on a side and then widened.
+  const ring = shape === 'square'
+    ? geometries.get('lensSquare', () => new THREE.TorusGeometry(0.052, 0.009, 6, 4).rotateZ(Math.PI / 4))
+    : geometries.get('lens', () => new THREE.TorusGeometry(0.045, 0.009, 6, 16));
   for (const side of [-1, 1]) {
     const lens = mesh(ring, frame, false);
     lens.position.set(side * 0.072, 0.17, 0.2);
+    if (shape === 'square') lens.scale.set(1.22, 0.85, 1);
     head.add(lens);
   }
   const bridge = mesh(geometries.box(0.05, 0.01, 0.01), frame, false);

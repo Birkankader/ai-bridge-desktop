@@ -1,5 +1,6 @@
-//! The HTTP side: one hyper HTTP/1.1 connection task per client, the routes of `/v1` and the admin
-//! page, and the background work (saving `office.json`, making the day's snapshot).
+//! The HTTP side: one hyper HTTP/1.1 connection task per client, the routes of `/v1` (the room, the
+//! shop and looks) and the admin page, and the background work (saving `office.json`, making the day's
+//! snapshot).
 //!
 //! The state sits behind one `std::sync::Mutex`, held only for the few microseconds of a change and
 //! never across an `.await`. Reading a body, serializing an answer and writing the file all happen
@@ -28,8 +29,9 @@ use tokio::sync::{watch, Semaphore};
 use tracing::{debug, info, warn};
 
 use crate::admin::{self, Decision};
+use crate::catalog::Catalog;
 use crate::protocol::{self, MAX_BODY, PROTOCOL};
-use crate::state::{Joined, Left, State};
+use crate::state::{Joined, Left, LookAnswer, Refusal, ShopAnswer, State};
 use crate::store;
 
 /// The most connections served at once; the rest wait in the listen queue.
@@ -83,6 +85,12 @@ impl Office {
             saved: tokio::sync::Mutex::new(0),
             admin_password,
         })
+    }
+
+    /// Sells from `catalog` (the built-in one at `--price-percent`).
+    pub fn with_catalog(self, catalog: Catalog) -> Office {
+        self.state().set_catalog(catalog);
+        self
     }
 
     /// The state. A handler that panicked mid-change leaves the lock poisoned; the office keeps
@@ -225,6 +233,9 @@ async fn background(office: Arc<Office>, mut stopped: watch::Receiver<bool>) {
 enum Route {
     Presence,
     Leave,
+    Buy,
+    Equip,
+    Look,
     Health,
     AdminPage,
     AdminJson,
@@ -235,6 +246,9 @@ impl Route {
         match path {
             "/v1/presence" => Some(Route::Presence),
             "/v1/leave" => Some(Route::Leave),
+            "/v1/shop/buy" => Some(Route::Buy),
+            "/v1/shop/equip" => Some(Route::Equip),
+            "/v1/look" => Some(Route::Look),
             "/v1/health" => Some(Route::Health),
             "/" => Some(Route::AdminPage),
             "/admin.json" => Some(Route::AdminJson),
@@ -244,7 +258,9 @@ impl Route {
 
     fn method(self) -> Method {
         match self {
-            Route::Presence | Route::Leave => Method::POST,
+            Route::Presence | Route::Leave | Route::Buy | Route::Equip | Route::Look => {
+                Method::POST
+            }
             Route::Health | Route::AdminPage | Route::AdminJson => Method::GET,
         }
     }
@@ -290,6 +306,20 @@ pub async fn route(office: &Office, peer: SocketAddr, request: Request<Incoming>
                 Err(answer) => return answer,
             };
             leave(office, peer, &body)
+        }
+        Route::Buy | Route::Equip => {
+            let body = match read_body(request).await {
+                Ok(body) => body,
+                Err(answer) => return answer,
+            };
+            shop(office, peer, route, &body)
+        }
+        Route::Look => {
+            let body = match read_body(request).await {
+                Ok(body) => body,
+                Err(answer) => return answer,
+            };
+            look(office, peer, &body)
         }
         Route::Health => json_answer(
             StatusCode::OK,
@@ -381,6 +411,86 @@ fn leave(office: &Office, peer: SocketAddr, body: &[u8]) -> Answer {
         Left::Person => info!(user = %leave.user, install = %leave.install, %peer, "left"),
     }
     json_answer(StatusCode::OK, &json!({ "protocol": PROTOCOL }))
+}
+
+/// Buys an item or puts one on the desk. A refusal answers with its `code`, so a client can say it in
+/// the user's words: 403 for an install not in the room, 404 for an unknown item or slot, 409 for
+/// the rest.
+fn shop(office: &Office, peer: SocketAddr, route: Route, body: &[u8]) -> Answer {
+    let (user, install, result) = if route == Route::Buy {
+        let buy = match protocol::parse_buy(body) {
+            Ok(buy) => buy,
+            Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
+        };
+        let mut state = office.state();
+        let result = state.buy(&buy).map(|()| {
+            let price = state.catalog().item(&buy.item).map_or(0, |item| item.price);
+            info!(user = %buy.user, item = %buy.item, price, %peer, "bought");
+            state.shop_for(&buy.user)
+        });
+        (buy.user, buy.install, result)
+    } else {
+        let equip = match protocol::parse_equip(body) {
+            Ok(equip) => equip,
+            Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
+        };
+        let mut state = office.state();
+        let result = state.equip(&equip).map(|()| state.shop_for(&equip.user));
+        (equip.user, equip.install, result)
+    };
+    match result {
+        Ok(shop) => json_answer(
+            StatusCode::OK,
+            &ShopAnswer {
+                protocol: PROTOCOL,
+                shop,
+            },
+        ),
+        Err(refusal) => {
+            debug!(%user, %install, code = refusal.code(), "shop refused");
+            let status = match refusal {
+                Refusal::UnknownInstall => StatusCode::FORBIDDEN,
+                Refusal::UnknownItem | Refusal::UnknownSlot => StatusCode::NOT_FOUND,
+                Refusal::WrongSlot | Refusal::Owned | Refusal::NotOwned | Refusal::NotEnough => {
+                    StatusCode::CONFLICT
+                }
+            };
+            json_answer(
+                status,
+                &json!({ "protocol": PROTOCOL, "error": refusal.reason(), "code": refusal.code() }),
+            )
+        }
+    }
+}
+
+/// Keeps the caller's look. The one refusal is an install not in the room (403, `unknownInstall`).
+fn look(office: &Office, peer: SocketAddr, body: &[u8]) -> Answer {
+    let update = match protocol::parse_look(body) {
+        Ok(update) => update,
+        Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
+    };
+    let result = {
+        let mut state = office.state();
+        state
+            .update_look(&update)
+            .map(|()| state.look_of(&update.user))
+    };
+    match result {
+        Ok(look) => {
+            debug!(user = %update.user, choices = look.len(), %peer, "look");
+            json_answer(
+                StatusCode::OK,
+                &LookAnswer {
+                    protocol: PROTOCOL,
+                    look,
+                },
+            )
+        }
+        Err(refusal) => json_answer(
+            StatusCode::FORBIDDEN,
+            &json!({ "protocol": PROTOCOL, "error": refusal.reason(), "code": refusal.code() }),
+        ),
+    }
 }
 
 /// Reads a whole body of at most `MAX_BODY` bytes within `BODY_TIMEOUT`. A body announced larger is

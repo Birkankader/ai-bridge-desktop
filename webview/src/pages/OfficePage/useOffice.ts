@@ -11,6 +11,13 @@ export interface OfficeChange {
   informed?: boolean;
 }
 
+/** What the office server said to a purchase, a change of the desk or of the look. */
+export interface ShopOutcome {
+  view: OfficeView;
+  /** The server's code when it said no: `notEnough`, `owned`, `unknownItem`, … */
+  refused?: string;
+}
+
 export interface UseOffice {
   /** The core's view, or `null` until it answers. */
   view: OfficeView | null;
@@ -18,6 +25,12 @@ export interface UseOffice {
   error: string | null;
   /** Change the office's settings; resolves to the new view, rejects with the reason. */
   update: (change: OfficeChange) => Promise<OfficeView>;
+  /** Buy an item for the user's tokens; rejects when the server could not be asked. */
+  buy: (item: string) => Promise<ShopOutcome>;
+  /** Put an owned item on the desk, or with null take the slot's item off. */
+  equip: (slot: string, item: string | null) => Promise<ShopOutcome>;
+  /** Keep the user's look on the server, or with null go back to the automatic one. */
+  updateLook: (look: Record<string, string> | null) => Promise<ShopOutcome>;
 }
 
 function isView(value: unknown): value is OfficeView {
@@ -71,5 +84,24 @@ export function useOffice(): UseOffice {
     }
   }, [send]);
 
-  return { view, error, update };
+  const shop = useCallback(async (type: MessageType, payload: Record<string, unknown>): Promise<ShopOutcome> => {
+    const answer = await send<unknown>(type, payload);
+    if (!isView(answer)) throw new Error('office');
+    setView(answer);
+    const refused = (answer as { refused?: unknown }).refused;
+    return { view: answer, refused: typeof refused === 'string' ? refused : undefined };
+  }, [send]);
+
+  const buy = useCallback((item: string) => shop(MessageType.BUY_OFFICE_ITEM, { item }), [shop]);
+  const equip = useCallback(
+    (slot: string, item: string | null) => shop(MessageType.EQUIP_OFFICE_ITEM, { slot, item }),
+    [shop],
+  );
+
+  const updateLook = useCallback(
+    (look: Record<string, string> | null) => shop(MessageType.UPDATE_OFFICE_LOOK, { look }),
+    [shop],
+  );
+
+  return { view, error, update, buy, equip, updateLook };
 }

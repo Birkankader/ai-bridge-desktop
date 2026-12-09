@@ -4,14 +4,19 @@
 use std::fmt;
 use std::path::PathBuf;
 
+use crate::catalog::{MAX_PRICE_PERCENT, MIN_PRICE_PERCENT};
+
 pub const DEFAULT_LISTEN: &str = "0.0.0.0:7420";
 pub const DEFAULT_DATA: &str = "./office-data";
 pub const ENV_LISTEN: &str = "AI_BRIDGE_OFFICE_LISTEN";
 pub const ENV_DATA: &str = "AI_BRIDGE_OFFICE_DATA";
 pub const ENV_ADMIN_PASSWORD: &str = "AI_BRIDGE_OFFICE_ADMIN_PASSWORD";
+pub const ENV_PRICE_PERCENT: &str = "AI_BRIDGE_OFFICE_PRICE_PERCENT";
+pub const DEFAULT_PRICE_PERCENT: u32 = 100;
 
 pub const USAGE: &str = "\
-ai-bridge-office-server: who is at their desk, and the daily token leaderboard of AI Bridge.
+ai-bridge-office-server: who is at their desk, the daily token leaderboard and the desk shop of
+AI Bridge.
 
 Usage: ai-bridge-office-server [options]
 
@@ -23,6 +28,8 @@ Options:
   --admin-password-file <file>    File holding the admin page's password; without one the admin
                                   page opens only from this machine
                                   [env AI_BRIDGE_OFFICE_ADMIN_PASSWORD holds the password itself]
+  --price-percent <n>             Every shop price at n percent of the built-in one, 1 to 10000
+                                  (default 100) [env AI_BRIDGE_OFFICE_PRICE_PERCENT]
   --version                       Print the version and exit
   --help                          Print this help and exit
 
@@ -44,6 +51,8 @@ pub struct Config {
     pub listen: String,
     pub data: PathBuf,
     pub admin: AdminPassword,
+    /// Every shop price at this percent of the built-in one.
+    pub price_percent: u32,
 }
 
 /// Where the admin password comes from.
@@ -103,6 +112,7 @@ where
     let mut listen = None;
     let mut data = None;
     let mut password_file = None;
+    let mut price_percent = None;
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         let (flag, inline) = match arg.split_once('=') {
@@ -117,6 +127,7 @@ where
             "--listen" => &mut listen,
             "--data" => &mut data,
             "--admin-password-file" => &mut password_file,
+            "--price-percent" => &mut price_percent,
             other => return Err(format!("unknown argument: {other}")),
         };
         let value = match inline {
@@ -134,6 +145,19 @@ where
         (None, Some(value)) => AdminPassword::Value(value),
         (None, None) => AdminPassword::None,
     };
+    let price_percent = match price_percent.or_else(|| from_env(ENV_PRICE_PERCENT)) {
+        None => DEFAULT_PRICE_PERCENT,
+        Some(text) => text
+            .trim()
+            .parse::<u32>()
+            .ok()
+            .filter(|n| (MIN_PRICE_PERCENT..=MAX_PRICE_PERCENT).contains(n))
+            .ok_or_else(|| {
+                format!(
+                    "--price-percent must be a whole number from {MIN_PRICE_PERCENT} to {MAX_PRICE_PERCENT}, not {text}"
+                )
+            })?,
+    };
     Ok(Command::Run(Config {
         listen: listen
             .or_else(|| from_env(ENV_LISTEN))
@@ -143,6 +167,7 @@ where
                 .unwrap_or_else(|| DEFAULT_DATA.to_string()),
         ),
         admin,
+        price_percent,
     }))
 }
 
@@ -174,6 +199,28 @@ mod tests {
         assert_eq!(config.listen, "0.0.0.0:7420");
         assert_eq!(config.data, PathBuf::from("./office-data"));
         assert_eq!(config.admin, AdminPassword::None);
+        assert_eq!(config.price_percent, 100);
+    }
+
+    #[test]
+    fn the_price_percent_is_a_whole_number_in_range() {
+        assert_eq!(config(&["--price-percent", "25"], &[]).price_percent, 25);
+        assert_eq!(
+            config(&[], &[(ENV_PRICE_PERCENT, "300")]).price_percent,
+            300
+        );
+        assert_eq!(
+            config(&["--price-percent=50"], &[(ENV_PRICE_PERCENT, "300")]).price_percent,
+            50
+        );
+        for bad in ["0", "10001", "-5", "1.5", "lots"] {
+            assert!(
+                run(&["--price-percent", bad], &[])
+                    .unwrap_err()
+                    .contains("--price-percent"),
+                "{bad} was taken"
+            );
+        }
     }
 
     #[test]

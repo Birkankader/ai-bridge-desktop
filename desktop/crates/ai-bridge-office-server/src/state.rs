@@ -1,17 +1,21 @@
 //! Everything the server knows, and the rules of docs/desktop/OFFICE.md applied to it: who is in the
-//! room and in which state, each install's token totals per day, and the daily leaderboard snapshot.
+//! room and in which state, each install's token totals per day, the daily leaderboard snapshot, and
+//! each person's wallet and desk in the shop, and the look each person chose.
 //!
 //! No method here reads a clock. Each takes the moment (`now`, milliseconds since the Unix epoch) and
 //! the server's calendar day (`today`) from its caller, so tests drive time without sleeping and one
 //! request sees one moment throughout.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use jiff::civil::Date;
 use jiff::Span;
 use serde::{Deserialize, Serialize};
 
-use crate::protocol::{day_key, InstallState, Presence, Usage, PROTOCOL};
+use crate::catalog::{Catalog, Item};
+use crate::protocol::{
+    day_key, Buy, Equip, InstallState, Look, Presence, UpdateLook, Usage, PROTOCOL,
+};
 
 /// How long after its last presence an install still counts as in the room.
 pub const ONLINE_MS: u64 = 45_000;
@@ -22,6 +26,9 @@ pub const KEEP_DAYS: i64 = 62;
 /// How many days after today a usage day may be: a client a few time zones east is already on
 /// tomorrow. A later day could never be ranked and would only grow the file, so it is ignored.
 pub const AHEAD_DAYS: i64 = 1;
+/// Days back from today whose tokens go into a wallet. A client sends its last 31 days. An older day
+/// is never credited, so its credit can be forgotten after `KEEP_DAYS` without ever counting twice.
+pub const CREDIT_DAYS: i64 = 31;
 /// Seconds until the client's next presence (`every`).
 pub const EVERY_SECONDS: u64 = 15;
 /// The version of `office.json`.
@@ -115,6 +122,96 @@ impl Person {
     }
 }
 
+/// What a person has to spend in the shop and what their desk holds. Kept apart from `people`, so a
+/// person who turns the office off and on again finds their tokens and things where they left them.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Wallet {
+    /// Every token ever credited.
+    #[serde(default)]
+    pub earned: u64,
+    /// Every token spent in the shop.
+    #[serde(default)]
+    pub spent: u64,
+    /// Per day `YYYY-MM-DD`, the day's tokens of every install summed when it was last credited. A
+    /// day is credited only by what it grew since, so a repeat, an install that leaves and comes back
+    /// or a reinstall that sends the same days again adds nothing.
+    #[serde(default)]
+    pub credited: BTreeMap<String, u64>,
+    #[serde(default)]
+    pub owned: BTreeSet<String>,
+    /// Per slot, the owned item on the desk. A slot without one shows the desk as it was.
+    #[serde(default)]
+    pub equipped: BTreeMap<String, String>,
+}
+
+impl Wallet {
+    pub fn balance(&self) -> u64 {
+        self.earned.saturating_sub(self.spent)
+    }
+}
+
+/// Why the shop said no. Each has a code a client can show in its own words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// The install never sent a presence, or left: only someone in the room can shop.
+    UnknownInstall,
+    UnknownItem,
+    UnknownSlot,
+    /// The item goes in another slot than the one named.
+    WrongSlot,
+    Owned,
+    NotOwned,
+    NotEnough,
+}
+
+impl Refusal {
+    pub fn code(self) -> &'static str {
+        match self {
+            Refusal::UnknownInstall => "unknownInstall",
+            Refusal::UnknownItem => "unknownItem",
+            Refusal::UnknownSlot => "unknownSlot",
+            Refusal::WrongSlot => "wrongSlot",
+            Refusal::Owned => "owned",
+            Refusal::NotOwned => "notOwned",
+            Refusal::NotEnough => "notEnough",
+        }
+    }
+
+    pub fn reason(self) -> &'static str {
+        match self {
+            Refusal::UnknownInstall => "this install is not in the room; send a presence first",
+            Refusal::UnknownItem => "no such item in this server's shop",
+            Refusal::UnknownSlot => "no such slot in this server's shop",
+            Refusal::WrongSlot => "the item goes in another slot",
+            Refusal::Owned => "the item is already yours",
+            Refusal::NotOwned => "the item is not yours",
+            Refusal::NotEnough => "not enough tokens to spend",
+        }
+    }
+}
+
+/// A wallet as its owner sees it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct WalletView {
+    pub earned: u64,
+    pub spent: u64,
+    pub balance: u64,
+}
+
+/// The shop as the caller sees it: everything for sale with this server's prices, and their own
+/// wallet, things and desk.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShopView {
+    pub items: Vec<Item>,
+    pub wallet: WalletView,
+    pub owned: Vec<String>,
+    pub equipped: BTreeMap<String, String>,
+    /// How many days back tokens go into a wallet.
+    pub credit_days: i64,
+}
+
 /// One row of a ranking, with the person's id and name: the server's own copy, never sent to a
 /// client as it is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -174,6 +271,12 @@ pub struct RoomRow {
     pub since: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub you: Option<bool>,
+    /// Per slot, what the person put on their desk; absent while nothing is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub desk: Option<BTreeMap<String, String>>,
+    /// The look the person chose; absent while they chose none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub look: Option<Look>,
 }
 
 /// One row of the leaderboard as a caller sees it: only their own row has `you` and `name`.
@@ -204,6 +307,23 @@ pub struct PresenceAnswer {
     pub every: u64,
     pub people: Vec<RoomRow>,
     pub leaderboard: Option<MaskedLeaderboard>,
+    pub shop: ShopView,
+    /// The caller's own look, empty while they chose none. Its presence says this server keeps looks.
+    pub look: Look,
+}
+
+/// The answer to `POST /v1/look`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LookAnswer {
+    pub protocol: u64,
+    pub look: Look,
+}
+
+/// The answer to `POST /v1/shop/buy` and `/v1/shop/equip`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ShopAnswer {
+    pub protocol: u64,
+    pub shop: ShopView,
 }
 
 /// One install on the admin page.
@@ -234,6 +354,10 @@ pub struct AdminPerson {
     /// Today's totals so far, every install summed.
     pub today_usage: Usage,
     pub installs: Vec<AdminInstall>,
+    /// Their wallet: what they can spend, what they spent and how many things they own.
+    pub balance: u64,
+    pub spent: u64,
+    pub owned: usize,
 }
 
 /// The admin view: everything, with names, live.
@@ -259,6 +383,12 @@ struct FileIn {
     people: BTreeMap<String, Person>,
     #[serde(default)]
     snapshot: Option<Snapshot>,
+    /// Added after the first release; a file without it has no wallets yet.
+    #[serde(default)]
+    wallets: BTreeMap<String, Wallet>,
+    /// Added with looks; a file without it has none.
+    #[serde(default)]
+    looks: BTreeMap<String, Look>,
 }
 
 #[derive(Serialize)]
@@ -267,6 +397,8 @@ struct FileOut<'a> {
     schema_version: u32,
     people: &'a BTreeMap<String, Person>,
     snapshot: &'a Option<Snapshot>,
+    wallets: &'a BTreeMap<String, Wallet>,
+    looks: &'a BTreeMap<String, Look>,
 }
 
 /// The whole state of the office.
@@ -274,6 +406,12 @@ struct FileOut<'a> {
 pub struct State {
     people: BTreeMap<String, Person>,
     snapshot: Option<Snapshot>,
+    /// Per person, kept when they leave.
+    wallets: BTreeMap<String, Wallet>,
+    /// Per person, the look they chose; kept when they leave.
+    looks: BTreeMap<String, Look>,
+    /// What the shop sells; not saved, it comes with the build and `--price-percent`.
+    catalog: Catalog,
     /// Counts changes, so the writer knows whether there is something to save.
     changes: u64,
 }
@@ -291,8 +429,24 @@ impl State {
         Ok(State {
             people: file.people,
             snapshot: file.snapshot,
+            wallets: file.wallets,
+            looks: file.looks,
+            catalog: Catalog::default(),
             changes: 0,
         })
+    }
+
+    /// Sells from `catalog` from now on. Things already bought stay bought at what they cost.
+    pub fn set_catalog(&mut self, catalog: Catalog) {
+        self.catalog = catalog;
+    }
+
+    pub fn catalog(&self) -> &Catalog {
+        &self.catalog
+    }
+
+    pub fn wallet(&self, user: &str) -> Option<&Wallet> {
+        self.wallets.get(user)
     }
 
     /// The bytes of `office.json`.
@@ -301,6 +455,8 @@ impl State {
             schema_version: SCHEMA_VERSION,
             people: &self.people,
             snapshot: &self.snapshot,
+            wallets: &self.wallets,
+            looks: &self.looks,
         };
         let mut bytes = serde_json::to_vec_pretty(&file).unwrap_or_default();
         bytes.push(b'\n');
@@ -322,6 +478,7 @@ impl State {
 
     /// Takes in one presence: the person's name, the install's state and app, and the usage merged
     /// day by day with the larger of each field, so a repeat or a reordered request changes nothing.
+    /// What the person's days of the last `CREDIT_DAYS` grew by goes into their wallet.
     pub fn presence(&mut self, presence: &Presence, now: u64, today: Date) -> Joined {
         self.changes += 1;
         let mut joined = Joined::Known;
@@ -369,7 +526,135 @@ impl State {
             kept.output = kept.output.max(usage.output);
         }
         person.refresh(now);
+        let first_credited = day_key(shift(today, -CREDIT_DAYS));
+        let days: Vec<(String, u64)> = presence
+            .usage
+            .keys()
+            .map(|date| day_key(*date))
+            .filter(|key| *key >= first_credited && *key <= newest)
+            .map(|key| {
+                let tokens = person.tokens_between(&key, &key);
+                (key, tokens)
+            })
+            .collect();
+        if days.iter().any(|(_, tokens)| *tokens > 0) {
+            let wallet = self.wallets.entry(presence.user.clone()).or_default();
+            for (key, tokens) in days {
+                let credited = wallet.credited.entry(key).or_insert(0);
+                if tokens > *credited {
+                    wallet.earned = wallet.earned.saturating_add(tokens - *credited);
+                    *credited = tokens;
+                }
+            }
+        }
         joined
+    }
+
+    /// Whether `install` of `user` is known: it sent a presence and has not left.
+    fn knows(&self, user: &str, install: &str) -> bool {
+        self.people
+            .get(user)
+            .is_some_and(|person| person.installs.contains_key(install))
+    }
+
+    /// Buys an item for the caller's tokens and puts it on their desk.
+    pub fn buy(&mut self, buy: &Buy) -> Result<(), Refusal> {
+        if !self.knows(&buy.user, &buy.install) {
+            return Err(Refusal::UnknownInstall);
+        }
+        let item = self
+            .catalog
+            .item(&buy.item)
+            .cloned()
+            .ok_or(Refusal::UnknownItem)?;
+        let Some(wallet) = self.wallets.get_mut(&buy.user) else {
+            return Err(Refusal::NotEnough);
+        };
+        if wallet.owned.contains(&item.id) {
+            return Err(Refusal::Owned);
+        }
+        if wallet.balance() < item.price {
+            return Err(Refusal::NotEnough);
+        }
+        wallet.spent = wallet.spent.saturating_add(item.price);
+        wallet.owned.insert(item.id.clone());
+        wallet.equipped.insert(item.slot, item.id);
+        self.changes += 1;
+        Ok(())
+    }
+
+    /// Puts an owned item on the caller's desk, or takes a slot's item off.
+    pub fn equip(&mut self, equip: &Equip) -> Result<(), Refusal> {
+        if !self.knows(&equip.user, &equip.install) {
+            return Err(Refusal::UnknownInstall);
+        }
+        if !self.catalog.has_slot(&equip.slot) {
+            return Err(Refusal::UnknownSlot);
+        }
+        let Some(id) = &equip.item else {
+            let taken_off = self
+                .wallets
+                .get_mut(&equip.user)
+                .is_some_and(|wallet| wallet.equipped.remove(&equip.slot).is_some());
+            if taken_off {
+                self.changes += 1;
+            }
+            return Ok(());
+        };
+        let item = self.catalog.item(id).ok_or(Refusal::UnknownItem)?;
+        if item.slot != equip.slot {
+            return Err(Refusal::WrongSlot);
+        }
+        let wallet = self
+            .wallets
+            .get_mut(&equip.user)
+            .filter(|wallet| wallet.owned.contains(id))
+            .ok_or(Refusal::NotOwned)?;
+        if wallet.equipped.get(&equip.slot) != Some(id) {
+            wallet.equipped.insert(equip.slot.clone(), id.clone());
+            self.changes += 1;
+        }
+        Ok(())
+    }
+
+    /// Keeps the caller's new look, or with an empty one forgets theirs.
+    pub fn update_look(&mut self, update: &UpdateLook) -> Result<(), Refusal> {
+        if !self.knows(&update.user, &update.install) {
+            return Err(Refusal::UnknownInstall);
+        }
+        let changed = if update.look.is_empty() {
+            self.looks.remove(&update.user).is_some()
+        } else if self.looks.get(&update.user) == Some(&update.look) {
+            false
+        } else {
+            self.looks.insert(update.user.clone(), update.look.clone());
+            true
+        };
+        if changed {
+            self.changes += 1;
+        }
+        Ok(())
+    }
+
+    /// The look `caller` chose, empty when none.
+    pub fn look_of(&self, caller: &str) -> Look {
+        self.looks.get(caller).cloned().unwrap_or_default()
+    }
+
+    /// The shop as `caller` sees it.
+    pub fn shop_for(&self, caller: &str) -> ShopView {
+        let wallet = self.wallets.get(caller);
+        ShopView {
+            items: self.catalog.items().to_vec(),
+            wallet: wallet.map_or_else(WalletView::default, |wallet| WalletView {
+                earned: wallet.earned,
+                spent: wallet.spent,
+                balance: wallet.balance(),
+            }),
+            owned: wallet.map_or_else(Vec::new, |wallet| wallet.owned.iter().cloned().collect()),
+            equipped: wallet.map_or_else(BTreeMap::new, |wallet| wallet.equipped.clone()),
+            credit_days: CREDIT_DAYS,
+        }
     }
 
     /// Forgets one install's presence and totals, and the person with their last install. The
@@ -412,7 +697,7 @@ impl State {
         true
     }
 
-    /// Drops usage days older than `KEEP_DAYS` before today.
+    /// Drops usage days, and the credit of days, older than `KEEP_DAYS` before today.
     pub fn prune(&mut self, today: Date) {
         let oldest = day_key(shift(today, -KEEP_DAYS));
         let mut changed = false;
@@ -424,6 +709,11 @@ impl State {
             let before = install.usage.len();
             install.usage.retain(|key, _| *key >= oldest);
             changed |= install.usage.len() != before;
+        }
+        for wallet in self.wallets.values_mut() {
+            let before = wallet.credited.len();
+            wallet.credited.retain(|key, _| *key >= oldest);
+            changed |= wallet.credited.len() != before;
         }
         if changed {
             self.changes += 1;
@@ -473,7 +763,8 @@ impl State {
         }
     }
 
-    /// The answer to a presence of `caller`: the room, and the leaderboard masked for them.
+    /// The answer to a presence of `caller`: the room with everyone's desk, the leaderboard masked
+    /// for them and their shop.
     pub fn answer(&mut self, caller: &str, now: u64) -> PresenceAnswer {
         self.refresh_all(now);
         let mut people: Vec<RoomRow> = self
@@ -486,6 +777,12 @@ impl State {
                 state: person.state,
                 since: person.since,
                 you: (id == caller).then_some(true),
+                desk: self
+                    .wallets
+                    .get(id)
+                    .filter(|wallet| !wallet.equipped.is_empty())
+                    .map(|wallet| wallet.equipped.clone()),
+                look: self.looks.get(id).cloned(),
             })
             .collect();
         people.sort_by(|a, b| (a.name.to_lowercase(), &a.id).cmp(&(b.name.to_lowercase(), &b.id)));
@@ -495,6 +792,8 @@ impl State {
             every: EVERY_SECONDS,
             people,
             leaderboard: self.leaderboard_for(caller),
+            shop: self.shop_for(caller),
+            look: self.look_of(caller),
         }
     }
 
@@ -538,6 +837,7 @@ impl State {
             .people
             .iter()
             .map(|(id, person)| {
+                let wallet = self.wallets.get(id);
                 let today_usage = person
                     .installs
                     .values()
@@ -567,6 +867,9 @@ impl State {
                             app: install.app.clone(),
                         })
                         .collect(),
+                    balance: wallet.map_or(0, Wallet::balance),
+                    spent: wallet.map_or(0, |wallet| wallet.spent),
+                    owned: wallet.map_or(0, |wallet| wallet.owned.len()),
                 }
             })
             .collect();
@@ -1000,5 +1303,289 @@ mod tests {
         assert_eq!(state.changes(), after_presence);
         state.answer("a", T0 + ONLINE_MS + 1);
         assert!(state.changes() > after_presence);
+    }
+
+    fn buy(user: &str, install: &str, item: &str) -> Buy {
+        Buy {
+            user: user.into(),
+            install: install.into(),
+            item: item.into(),
+        }
+    }
+
+    fn equip(user: &str, install: &str, slot: &str, item: Option<&str>) -> Equip {
+        Equip {
+            user: user.into(),
+            install: install.into(),
+            slot: slot.into(),
+            item: item.map(str::to_owned),
+        }
+    }
+
+    fn earned(state: &State, user: &str) -> u64 {
+        state.wallet(user).map_or(0, |wallet| wallet.earned)
+    }
+
+    #[test]
+    fn a_wallet_is_credited_only_with_what_a_day_grew() {
+        let today = day("2026-12-08");
+        let mut state = State::default();
+        let usage = |input: u64| json!({ "2026-12-08": { "input": input, "output": 0 } });
+        state.presence(&presence("a", "A", "i1", "working", usage(10)), T0, today);
+        assert_eq!(earned(&state, "a"), 10);
+        for _ in 0..3 {
+            state.presence(&presence("a", "A", "i1", "working", usage(10)), T0, today);
+        }
+        assert_eq!(earned(&state, "a"), 10, "a repeat adds nothing");
+        state.presence(&presence("a", "A", "i1", "working", usage(15)), T0, today);
+        assert_eq!(earned(&state, "a"), 15);
+        // A second computer of the same person counts too.
+        state.presence(&presence("a", "A", "i2", "idle", usage(5)), T0, today);
+        assert_eq!(earned(&state, "a"), 20);
+        // A presence without tokens makes no wallet.
+        state.presence(&presence("b", "B", "i1", "idle", json!({})), T0, today);
+        assert!(state.wallet("b").is_none());
+    }
+
+    #[test]
+    fn leaving_keeps_the_wallet_and_coming_back_counts_nothing_twice() {
+        let today = day("2026-12-08");
+        let mut state = State::default();
+        let usage = json!({ "2026-12-07": { "input": 40, "output": 2 } });
+        state.presence(
+            &presence("a", "A", "i1", "working", usage.clone()),
+            T0,
+            today,
+        );
+        assert_eq!(state.leave("a", "i1", T0), Left::Person);
+        assert_eq!(earned(&state, "a"), 42);
+        // Back with the same days, from the same install or a new one.
+        state.presence(&presence("a", "A", "i9", "working", usage), T0 + 1, today);
+        assert_eq!(earned(&state, "a"), 42);
+    }
+
+    #[test]
+    fn only_the_last_credit_days_are_credited() {
+        let today = day("2026-12-08");
+        let mut state = State::default();
+        let usage = json!({
+            "2026-11-06": { "input": 100, "output": 0 },
+            "2026-11-07": { "input": 7, "output": 0 },
+            "2026-12-09": { "input": 1, "output": 0 },
+        });
+        state.presence(&presence("a", "A", "i1", "idle", usage), T0, today);
+        assert_eq!(earned(&state, "a"), 8, "31 days back and tomorrow count");
+        // The older day still counts on the leaderboard.
+        assert!(state.people["a"].installs["i1"]
+            .usage
+            .contains_key("2026-11-06"));
+        state.prune(day("2027-01-08"));
+        assert!(state
+            .wallet("a")
+            .unwrap()
+            .credited
+            .contains_key("2026-11-07"));
+        state.prune(day("2027-01-09"));
+        assert!(!state
+            .wallet("a")
+            .unwrap()
+            .credited
+            .contains_key("2026-11-07"));
+        assert_eq!(earned(&state, "a"), 8, "pruning never takes tokens away");
+    }
+
+    #[test]
+    fn buying_spends_tokens_and_puts_the_item_on_the_desk() {
+        let today = day("2026-12-08");
+        let mut state = State::default();
+        state.set_catalog(Catalog::built_in(1));
+        let price = state.catalog().item("monitor.dual").unwrap().price;
+        let usage = json!({ "2026-12-08": { "input": price + 5, "output": 0 } });
+        state.presence(&presence("a", "A", "i1", "working", usage), T0, today);
+        state.presence(&presence("b", "B", "i1", "idle", json!({})), T0, today);
+
+        assert_eq!(
+            state.buy(&buy("a", "nope", "monitor.dual")),
+            Err(Refusal::UnknownInstall)
+        );
+        assert_eq!(
+            state.buy(&buy("a", "i1", "monitor.gold")),
+            Err(Refusal::UnknownItem)
+        );
+        assert_eq!(
+            state.buy(&buy("b", "i1", "monitor.dual")),
+            Err(Refusal::NotEnough)
+        );
+        let before = state.changes();
+        state.buy(&buy("a", "i1", "monitor.dual")).unwrap();
+        assert!(state.changes() > before);
+        assert_eq!(
+            state.buy(&buy("a", "i1", "monitor.dual")),
+            Err(Refusal::Owned)
+        );
+        assert_eq!(
+            state.buy(&buy("a", "i1", "monitor.triple")),
+            Err(Refusal::NotEnough)
+        );
+
+        let shop = state.shop_for("a");
+        assert_eq!(shop.wallet.balance, 5);
+        assert_eq!(shop.wallet.spent, price);
+        assert_eq!(shop.owned, ["monitor.dual"]);
+        assert_eq!(shop.equipped["monitor"], "monitor.dual");
+        assert_eq!(shop.credit_days, CREDIT_DAYS);
+        assert_eq!(shop.items.len(), state.catalog().items().len());
+
+        // Everyone sees the desk; the shop is the caller's own.
+        let seen_by_b = state.answer("b", T0);
+        let a = row(&seen_by_b, "a").unwrap();
+        assert_eq!(a.desk.as_ref().unwrap()["monitor"], "monitor.dual");
+        assert!(row(&seen_by_b, "b").unwrap().desk.is_none());
+        assert_eq!(seen_by_b.shop.wallet.balance, 0);
+        assert!(seen_by_b.shop.owned.is_empty());
+        let text = serde_json::to_value(&seen_by_b).unwrap();
+        assert_eq!(text["people"][0]["desk"]["monitor"], "monitor.dual");
+        assert!(text["people"][1].get("desk").is_none());
+        assert_eq!(text["shop"]["creditDays"], CREDIT_DAYS);
+    }
+
+    #[test]
+    fn equipping_takes_only_owned_items_in_their_own_slot() {
+        let today = day("2026-12-08");
+        let mut state = State::default();
+        let usage = json!({ "2026-12-08": { "input": 1_000_000_000, "output": 0 } });
+        state.presence(&presence("a", "A", "i1", "working", usage), T0, today);
+        state.buy(&buy("a", "i1", "lamp.arm")).unwrap();
+        state.buy(&buy("a", "i1", "lamp.globe")).unwrap();
+        assert_eq!(state.shop_for("a").equipped["lamp"], "lamp.globe");
+
+        assert_eq!(
+            state.equip(&equip("a", "i2", "lamp", Some("lamp.arm"))),
+            Err(Refusal::UnknownInstall)
+        );
+        assert_eq!(
+            state.equip(&equip("a", "i1", "chair", None)),
+            Err(Refusal::UnknownSlot)
+        );
+        assert_eq!(
+            state.equip(&equip("a", "i1", "lamp", Some("lamp.sun"))),
+            Err(Refusal::UnknownItem)
+        );
+        assert_eq!(
+            state.equip(&equip("a", "i1", "plant", Some("lamp.arm"))),
+            Err(Refusal::WrongSlot)
+        );
+        assert_eq!(
+            state.equip(&equip("a", "i1", "lamp", Some("lamp.lava"))),
+            Err(Refusal::NotOwned)
+        );
+        state
+            .equip(&equip("a", "i1", "lamp", Some("lamp.arm")))
+            .unwrap();
+        assert_eq!(state.shop_for("a").equipped["lamp"], "lamp.arm");
+        let before = state.changes();
+        state
+            .equip(&equip("a", "i1", "lamp", Some("lamp.arm")))
+            .unwrap();
+        assert_eq!(
+            state.changes(),
+            before,
+            "the same item again changes nothing"
+        );
+        state.equip(&equip("a", "i1", "lamp", None)).unwrap();
+        assert!(state.shop_for("a").equipped.is_empty());
+        assert!(row(&state.answer("a", T0), "a").unwrap().desk.is_none());
+        assert_eq!(state.shop_for("a").owned.len(), 2, "taking off keeps it");
+    }
+
+    fn update_look(user: &str, install: &str, look: &[(&str, &str)]) -> UpdateLook {
+        UpdateLook {
+            user: user.into(),
+            install: install.into(),
+            look: look
+                .iter()
+                .map(|(key, value)| ((*key).to_string(), (*value).to_string()))
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn a_look_is_kept_shown_to_everyone_and_survives_leaving() {
+        let today = day("2026-12-08");
+        let mut state = State::default();
+        state.presence(&presence("a", "A", "i1", "working", json!({})), T0, today);
+        state.presence(&presence("b", "B", "i1", "idle", json!({})), T0, today);
+
+        let chosen = [("body", "woman"), ("hair", "bun")];
+        assert_eq!(
+            state.update_look(&update_look("a", "nope", &chosen)),
+            Err(Refusal::UnknownInstall)
+        );
+        let before = state.changes();
+        state.update_look(&update_look("a", "i1", &chosen)).unwrap();
+        assert!(state.changes() > before);
+        let again = state.changes();
+        state.update_look(&update_look("a", "i1", &chosen)).unwrap();
+        assert_eq!(
+            state.changes(),
+            again,
+            "the same look again changes nothing"
+        );
+
+        let seen_by_b = state.answer("b", T0);
+        assert_eq!(
+            row(&seen_by_b, "a").unwrap().look.as_ref().unwrap()["body"],
+            "woman"
+        );
+        assert!(row(&seen_by_b, "b").unwrap().look.is_none());
+        assert!(seen_by_b.look.is_empty(), "b chose none");
+        assert_eq!(state.answer("a", T0).look["hair"], "bun");
+        let text = serde_json::to_value(&seen_by_b).unwrap();
+        assert_eq!(text["people"][0]["look"]["hair"], "bun");
+        assert!(text["people"][1].get("look").is_none());
+        assert_eq!(text["look"], json!({}));
+
+        assert_eq!(state.leave("a", "i1", T0), Left::Person);
+        state.presence(&presence("a", "A", "i1", "idle", json!({})), T0, today);
+        assert_eq!(
+            state.look_of("a")["body"],
+            "woman",
+            "leaving keeps the look"
+        );
+
+        state.update_look(&update_look("a", "i1", &[])).unwrap();
+        assert!(state.look_of("a").is_empty());
+        assert!(row(&state.answer("b", T0), "a").unwrap().look.is_none());
+    }
+
+    #[test]
+    fn looks_are_saved_and_a_file_without_them_still_reads() {
+        let today = day("2026-12-08");
+        let mut state = State::default();
+        state.presence(&presence("a", "A", "i1", "working", json!({})), T0, today);
+        state
+            .update_look(&update_look(
+                "a",
+                "i1",
+                &[("body", "man"), ("beard", "full")],
+            ))
+            .unwrap();
+        let read = State::from_file(&state.to_file()).unwrap();
+        assert_eq!(read.looks, state.looks);
+        let old = State::from_file(br#"{"schemaVersion":1,"people":{}}"#).unwrap();
+        assert!(old.looks.is_empty());
+    }
+
+    #[test]
+    fn wallets_are_saved_and_a_file_without_them_still_reads() {
+        let today = day("2026-12-08");
+        let mut state = State::default();
+        let usage = json!({ "2026-12-08": { "input": 1_000_000_000, "output": 0 } });
+        state.presence(&presence("a", "A", "i1", "working", usage), T0, today);
+        state.buy(&buy("a", "i1", "deco.duck")).unwrap();
+        let read = State::from_file(&state.to_file()).unwrap();
+        assert_eq!(read.wallets, state.wallets);
+        let old = State::from_file(br#"{"schemaVersion":1,"people":{}}"#).unwrap();
+        assert!(old.wallets.is_empty());
     }
 }

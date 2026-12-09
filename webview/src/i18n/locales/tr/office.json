@@ -74,5 +74,182 @@
       "placeholder": "http://ofis-pc:7420",
       "saved": "Kaydedildi."
     }
+  },
+  "tabs": {
+    "label": "Ofis, mağaza ya da karakter",
+    "office": "Ofis",
+    "shop": "Mağaza",
+    "look": "Karakter"
+  },
+  "shop": {
+    "title": "Masa mağazası",
+    "notConnected": "Mağaza, ofise bağlıyken açılır.",
+    "noShop": "Bu ofis sunucusunda henüz mağaza yok. Daha yeni bir ofis sunucusuyla gelir.",
+    "balance": "Harcanabilir token",
+    "exact": "{{tokens}} token",
+    "unit": "token",
+    "earned": "{{earned}} kazanıldı · {{spent}} harcandı",
+    "how": "Yerleşik ajanın harcadığı her token cüzdanınıza girer; son {{days}} gün sayılır. Masanıza eşya almak için harcayın; odadaki herkes görür.",
+    "filter": "Neler gösterilsin",
+    "all": "Tümü",
+    "slots": {
+      "monitor": "Monitörler",
+      "keyboard": "Klavyeler",
+      "mouse": "Mouse'lar",
+      "mousepad": "Mousepad'ler",
+      "lamp": "Lambalar",
+      "plant": "Bitkiler",
+      "drink": "İçecekler",
+      "audio": "Ses",
+      "deco": "Süsler",
+      "gadget": "Aletler"
+    },
+    "state": {
+      "equipped": "Masada",
+      "owned": "Sizin"
+    },
+    "yours": "Sizin",
+    "price": "{{price}} token",
+    "buy": "{{price}} tokena al",
+    "confirm": "Cüzdanınızdan {{price}} token çıkar; {{after}} kalır.",
+    "confirmBuy": "Satın al",
+    "cancel": "Vazgeç",
+    "putOn": "Masaya koy",
+    "takeOff": "Masadan kaldır",
+    "short": "{{missing}} token daha gerekiyor.",
+    "previewing": "Başka bir şey seçene kadar odada masanızda gösteriliyor.",
+    "bought": "{{name}} artık sizin ve masanızda duruyor.",
+    "put": "{{name}} masanızda.",
+    "takenOff": "{{name}} masanızdan kaldırıldı; sizin olmaya devam ediyor.",
+    "refused": {
+      "notEnough": "Bunun için henüz yeterli tokeniniz yok.",
+      "owned": "Bu zaten sizde var.",
+      "notOwned": "Önce satın alın.",
+      "unknownItem": "Ofis sunucusu bunu satmıyor.",
+      "unknownSlot": "Ofis sunucusunda masada böyle bir yer yok.",
+      "wrongSlot": "Bu oraya konmaz.",
+      "unknownInstall": "Ofis sunucusu bu bilgisayarı henüz tanımıyor. Birkaç saniye sonra yeniden deneyin.",
+      "other": "Ofis sunucusu kabul etmedi."
+    },
+    "items": {
+      "monitor": {
+        "retro": "Tüplü retro monitör",
+        "wide": "Ultra geniş monitör",
+        "vertical": "Monitör ve dikey monitör",
+        "dual": "İki monitör",
+        "triple": "Üç monitör"
+      },
+      "keyboard": {
+        "mechanical": "Mekanik klavye",
+        "retro": "Retro klavye",
+        "split": "Bölünmüş klavye",
+        "rgb": "RGB klavye"
+      },
+      "mouse": {
+        "vertical": "Dikey mouse",
+        "gaming": "Oyuncu mouse'u",
+        "trackball": "Trackball"
+      },
+      "mousepad": {
+        "basic": "Mousepad",
+        "deskmat": "Masa matı",
+        "rgb": "RGB masa matı"
+      },
+      "lamp": {
+        "globe": "Küre lamba",
+        "arm": "Kollu lamba",
+        "lava": "Lav lambası",
+        "neon": "Neon tabela"
+      },
+      "plant": {
+        "cactus": "Kaktüs",
+        "succulents": "Sukulentler",
+        "flowers": "Vazoda çiçekler",
+        "bonsai": "Bonsai"
+      },
+      "drink": {
+        "coffee": "Karton bardak kahve",
+        "bottle": "Su matarası",
+        "tea": "Demlik ve fincan",
+        "espresso": "Espresso makinesi"
+      },
+      "audio": {
+        "radio": "Radyo",
+        "headphones": "Standda kulaklık",
+        "speakers": "Hoparlörler"
+      },
+      "deco": {
+        "duck": "Lastik ördek",
+        "photo": "Fotoğraf çerçevesi",
+        "cat": "Masa kedisi",
+        "robot": "Küçük robot",
+        "globe": "Dünya küresi",
+        "trophy": "Kupa"
+      },
+      "gadget": {
+        "clock": "Masa saati",
+        "phone": "Standda telefon",
+        "console": "El konsolu",
+        "laptop": "Dizüstü bilgisayar"
+      }
+    }
+  },
+  "look": {
+    "title": "Karakterin",
+    "intro": "Odada nasıl göründüğünü seç. Ofisteki herkes böyle görür.",
+    "portrait": "Karakterin önden görünüşü",
+    "notConnected": "Görünümünü değiştirmek için bir ofis sunucusuna bağlan.",
+    "noLooks": "Bu ofis sunucusu henüz karakter seçimini saklamıyor. Sunucuyu çalıştıran kişiden güncellemesini iste.",
+    "body": "Tip",
+    "bodies": {
+      "woman": "Kadın",
+      "man": "Erkek",
+      "neutral": "Nötr"
+    },
+    "skin": "Ten",
+    "hairStyle": "Saç",
+    "hairStyles": {
+      "short": "Kısa",
+      "bob": "Küt",
+      "bun": "Topuz",
+      "ponytail": "At kuyruğu",
+      "curly": "Kıvırcık",
+      "long": "Uzun",
+      "spiky": "Dikenli",
+      "beanie": "Bere",
+      "none": "Kel"
+    },
+    "hairColor": "Saç rengi",
+    "beard": "Sakal",
+    "beards": {
+      "none": "Yok",
+      "stubble": "Kirli sakal",
+      "full": "Gür sakal",
+      "mustache": "Bıyık"
+    },
+    "glasses": "Gözlük",
+    "glassesKinds": {
+      "none": "Yok",
+      "round": "Yuvarlak",
+      "square": "Köşeli"
+    },
+    "headphones": "Kulaklık",
+    "headphonesKinds": {
+      "off": "Yok",
+      "on": "Var"
+    },
+    "shirt": "Üst",
+    "pants": "Alt",
+    "colour": "{{name}}: renk {{n}}",
+    "random": "Rastgele",
+    "save": "Kaydet",
+    "saved": "Kaydedildi. Ofisteki herkes yeni görünümünü görüyor.",
+    "reset": "Otomatik görünüme dön",
+    "resetDone": "Otomatik görünümüne döndün.",
+    "previewing": "Kaydedene kadar bu görünümü başkaları görmez.",
+    "refused": {
+      "unknownInstall": "Ofis sunucusu bu bilgisayarı henüz tanımıyor. Birkaç saniye sonra yeniden dene.",
+      "other": "Ofis sunucusu kabul etmedi."
+    }
   }
 }

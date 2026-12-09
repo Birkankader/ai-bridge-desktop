@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BuildingOffice2Icon, Cog6ToothIcon, PowerIcon } from '@heroicons/react/24/outline';
 import { PageHeader } from '@/components/AppShell/PageHeader';
 import { Button } from '@/components/Button';
+import { Tabs } from '@/components/Tabs';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useStaticDocumentTitle } from '@/hooks';
 import { useTheme } from '@/hooks/useTheme';
@@ -11,9 +12,26 @@ import { SettingKey } from '@/types/settings';
 import { openSettingsAt } from '@/utils/openSettingsAt';
 import { Leaderboard } from './Leaderboard';
 import { OfficeRoom } from './OfficeRoom';
-import { formatTokens, roomPeople, stateCounts, type OfficePerson, type OfficeView } from './officeTypes';
+import { LookPanel } from './LookPanel';
+import {
+  formatTokens,
+  keepsLooks,
+  readShop,
+  roomPeople,
+  stateCounts,
+  withLook,
+  withPreview,
+  type OfficePerson,
+  type OfficeView,
+  type ShopItem,
+} from './officeTypes';
+import { deskKey } from './room/desk';
+import { lookKey, readChoice, type LookChoice } from './room/look';
 import type { PersonLabel } from './room/OfficeScene';
+import { ShopPanel } from './ShopPanel';
 import { useOffice } from './useOffice';
+
+type AsideTab = 'office' | 'shop' | 'look';
 
 const DOT: Record<OfficePerson['state'], string> = {
   working: 'bg-[#3fb468]',
@@ -100,19 +118,32 @@ function RoomCard({ view, onTurnOn, busy }: { view: OfficeView; onTurnOn: () => 
 export function OfficePage() {
   const { t, i18n } = useTranslation('office');
   useStaticDocumentTitle(t('title'));
-  const { view, update } = useOffice();
+  const { view, update, buy, equip, updateLook } = useOffice();
   const { isDark } = useTheme();
   const { settings } = useSettings();
   const reduced = useReducedMotion();
   const still = reduced || settings[SettingKey.LOW_RESOURCE_MODE] === true;
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState<AsideTab>('office');
+  const [preview, setPreview] = useState<ShopItem | null>(null);
+  const [lookDraft, setLookDraft] = useState<LookChoice | null>(null);
   const locale = i18n.language;
+  const shop = readShop(view);
+  const connected = view?.enabled === true && view.status.phase === 'connected';
 
-  // A new list only when someone came, left, or changed state or name, so the room is not told
-  // the same thing at every push.
-  const peopleKey = JSON.stringify(roomPeople(view).map(p => [p.id, p.name, p.state, p.since ?? 0, p.you === true]));
+  // A new list only when someone came, left, or changed state, name, desk or look, so the room is
+  // not told the same thing at every push.
+  const peopleKey = JSON.stringify(roomPeople(view)
+    .map(p => [p.id, p.name, p.state, p.since ?? 0, p.you === true, deskKey(p.desk), lookKey(p.look)]));
   const people = useMemo(() => roomPeople(view), [peopleKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const counts = stateCounts(people);
+  // In the shop the chosen item stands on the user's own desk until they choose another; on the
+  // figure tab the user's own figure wears the look being edited.
+  const shown = useMemo(
+    () => (tab === 'shop' ? withPreview(people, preview) : tab === 'look' ? withLook(people, lookDraft) : people),
+    [people, preview, lookDraft, tab],
+  );
+  const me = people.find(person => person.you)?.id ?? null;
 
   const label = useCallback((person: OfficePerson): PersonLabel => {
     const name = person.you ? t('youName', { name: person.name }) : person.name;
@@ -142,46 +173,89 @@ export function OfficePage() {
       <PageHeader title={t('title')} />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <div className="relative min-h-[280px] min-w-0 flex-1">
-          <OfficeRoom people={people} night={isDark} still={still} label={label} />
+          <OfficeRoom people={shown} night={isDark} still={still} label={label} focus={tab === 'office' ? null : me} />
           {view && <RoomCard view={view} onTurnOn={turnOn} busy={busy} />}
         </div>
-        <aside className="flex max-h-[45%] shrink-0 flex-col gap-5 overflow-y-auto border-t border-border-default bg-surface-sunken p-4 md:max-h-none md:w-[300px] md:border-s md:border-t-0">
-          {view && (
-            <div className="space-y-2">
-              <StatusLine view={view} />
-              <p className="m-0 text-xs text-text-secondary">
-                {t('counts', counts)}
-              </p>
-              {view.enabled && (
-                <p className="m-0 text-xs text-text-secondary">
-                  {t('today', { tokens: formatTokens(today, locale) })}
-                </p>
+        <aside className="flex max-h-[45%] shrink-0 flex-col gap-5 overflow-y-auto border-t border-border-default bg-surface-sunken p-4 md:max-h-none md:w-[320px] md:border-s md:border-t-0">
+          <Tabs
+            items={[
+              { id: 'office', label: t('tabs.office') },
+              { id: 'shop', label: t('tabs.shop') },
+              { id: 'look', label: t('tabs.look') },
+            ]}
+            value={tab}
+            onSelect={next => {
+              setTab(next);
+              if (next !== 'shop') setPreview(null);
+              if (next !== 'look') setLookDraft(null);
+            }}
+            label={t('tabs.label')}
+            look="segmented"
+            size="sm"
+            fill
+          />
+          {tab === 'look' ? (
+            <LookPanel
+              id={me ?? view?.me.id ?? ''}
+              saved={readChoice(view?.look)}
+              connected={connected}
+              night={isDark}
+              keepsLooks={keepsLooks(view)}
+              draft={lookDraft}
+              onDraft={setLookDraft}
+              save={updateLook}
+            />
+          ) : tab === 'shop' ? (
+            <ShopPanel
+              shop={shop}
+              connected={connected}
+              night={isDark}
+              locale={locale}
+              selected={preview}
+              onSelect={setPreview}
+              buy={buy}
+              equip={equip}
+            />
+          ) : (
+            <>
+              {view && (
+                <div className="space-y-2">
+                  <StatusLine view={view} />
+                  <p className="m-0 text-xs text-text-secondary">
+                    {t('counts', counts)}
+                  </p>
+                  {view.enabled && (
+                    <p className="m-0 text-xs text-text-secondary">
+                      {t('today', { tokens: formatTokens(today, locale) })}
+                    </p>
+                  )}
+                </div>
               )}
-            </div>
+              <Leaderboard board={view?.enabled ? view.leaderboard : null} locale={locale} />
+              <section aria-labelledby="office-people-title" className="space-y-2">
+                <h2 id="office-people-title" className="m-0 text-sm font-semibold text-text-primary">{t('people.title')}</h2>
+                {sorted.length === 0 ? (
+                  <p className="text-xs text-text-tertiary">{t('people.empty')}</p>
+                ) : (
+                  <ul className="m-0 list-none space-y-0.5 p-0">
+                    {sorted.map(person => {
+                      const { name, title } = label(person);
+                      return (
+                        <li key={person.id} className="flex items-center gap-2 rounded-[6px] px-1.5 py-1 text-xs text-text-secondary" title={title}>
+                          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[person.state]}`} aria-hidden="true" />
+                          <span className={`min-w-0 flex-1 truncate ${person.you ? 'font-semibold text-text-primary' : ''}`}>{name}</span>
+                          <span className="shrink-0 text-text-tertiary">{t(`states.${person.state}`)}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {view?.enabled && view.status.phase !== 'connected' && people.length === 1 && (
+                  <p className="text-caption text-text-tertiary">{t('room.alone')}</p>
+                )}
+              </section>
+            </>
           )}
-          <Leaderboard board={view?.enabled ? view.leaderboard : null} locale={locale} />
-          <section aria-labelledby="office-people-title" className="space-y-2">
-            <h2 id="office-people-title" className="m-0 text-sm font-semibold text-text-primary">{t('people.title')}</h2>
-            {sorted.length === 0 ? (
-              <p className="text-xs text-text-tertiary">{t('people.empty')}</p>
-            ) : (
-              <ul className="m-0 list-none space-y-0.5 p-0">
-                {sorted.map(person => {
-                  const { name, title } = label(person);
-                  return (
-                    <li key={person.id} className="flex items-center gap-2 rounded-[6px] px-1.5 py-1 text-xs text-text-secondary" title={title}>
-                      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[person.state]}`} aria-hidden="true" />
-                      <span className={`min-w-0 flex-1 truncate ${person.you ? 'font-semibold text-text-primary' : ''}`}>{name}</span>
-                      <span className="shrink-0 text-text-tertiary">{t(`states.${person.state}`)}</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            {view?.enabled && view.status.phase !== 'connected' && people.length === 1 && (
-              <p className="text-caption text-text-tertiary">{t('room.alone')}</p>
-            )}
-          </section>
         </aside>
       </div>
     </div>

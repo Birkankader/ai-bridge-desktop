@@ -77,6 +77,17 @@ export class Materials {
     return material;
   }
 
+  /** A polished metal or glazed surface: a trophy, a bottle, a machine. */
+  shiny(color: string): THREE.MeshStandardMaterial {
+    const key = `s:${color}`;
+    let material = this.cache.get(key) as THREE.MeshStandardMaterial | undefined;
+    if (!material) {
+      material = new THREE.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.55 });
+      this.cache.set(key, material);
+    }
+    return material;
+  }
+
   /** A lit surface that ignores the lights: screens, lamp shades at night. */
   glow(color: string): THREE.MeshBasicMaterial {
     const key = `g:${color}`;
@@ -92,6 +103,15 @@ export class Materials {
   own<T extends THREE.Material>(material: T): T {
     this.owned.push(material);
     return material;
+  }
+
+  /** Disposes one material made with {@link own} before the rest: a desk built again. */
+  release(material: THREE.Material): void {
+    const index = this.owned.indexOf(material);
+    if (index < 0) return;
+    this.owned.splice(index, 1);
+    (material as THREE.MeshBasicMaterial).map?.dispose();
+    material.dispose();
   }
 
   dispose(): void {

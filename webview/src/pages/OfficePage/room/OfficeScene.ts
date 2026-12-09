@@ -3,8 +3,9 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { OfficePerson, OfficeState } from '../officeTypes';
 import { buildCharacter, type Character } from './character';
+import { buildDesk, deskKey, type Desk } from './desk';
 import { layoutFor, SEAT_WIDTH, SIDE_DEPTH, type Layout } from './layout';
-import { hashId, lookOf } from './look';
+import { hashId, lookKey, lookOf, type Look } from './look';
 import { blobTexture, DAY, Geometries, Materials, NIGHT, type RoomPalette } from './materials';
 import {
   buildBlob,
@@ -13,10 +14,7 @@ import {
   buildClock,
   buildCooler,
   buildDeskFrame,
-  buildDeskThings,
   buildDeskTop,
-  buildKeyboard,
-  buildMonitor,
   buildPlant,
   buildPoster,
   buildRug,
@@ -24,7 +22,6 @@ import {
   buildWindow,
   DESK_HEIGHT,
   type Clock,
-  type Monitor,
   type Screens,
 } from './props';
 
@@ -50,8 +47,13 @@ interface Seated {
   person: OfficePerson;
   group: THREE.Group;
   character: Character;
-  monitor: Monitor;
-  deskMug: THREE.Object3D;
+  look: Look;
+  seed: number;
+  desk: Desk;
+  /** What the desk was built with, so it is built again only when that changes. */
+  deskKey: string;
+  /** What the figure was built with, the same way. */
+  lookKey: string;
   label: HTMLDivElement;
   labelName: HTMLSpanElement;
   labelObject: CSS2DObject;
@@ -66,6 +68,9 @@ const FLOOR_THICKNESS = 0.32;
 const FRAME_MS = 1000 / 30;
 /** Where the camera looks from: right, above and in front of the room. */
 const VIEW = new THREE.Vector3(1, 1.15, 1.25).normalize();
+const CAMERA_DISTANCE = 60;
+/** How close the camera comes to a desk it is asked to look at. */
+const FOCUS_ZOOM = 2.6;
 
 export class OfficeScene {
   private readonly container: HTMLElement;
@@ -96,6 +101,11 @@ export class OfficeScene {
   private onScreen = true;
   private dirty = true;
   private fitted = false;
+  /** The middle of the view in camera space, which `fit` keeps off the axis. */
+  private viewMiddle = new THREE.Vector2();
+  /** The seat the camera is asked to look at, and where it is going. */
+  private focusId: string | null = null;
+  private focusGoal: { target: THREE.Vector3; zoom: number } | null = null;
   private disposed = false;
   private readonly resizeObserver: ResizeObserver;
   private readonly intersectionObserver: IntersectionObserver | null;
@@ -198,9 +208,56 @@ export class OfficeScene {
 
   /** Put the camera back where it starts. */
   resetView(): void {
+    this.focusId = null;
+    this.focusGoal = null;
     this.fitted = false;
     this.fit();
     this.schedule(true);
+  }
+
+  /** Bring the camera close to one person's desk, or back to the whole room with null. */
+  focus(id: string | null): void {
+    if (this.disposed || id === this.focusId) return;
+    this.focusId = id;
+    if (id === null) {
+      this.resetView();
+      return;
+    }
+    this.aimAt(id, !this.still);
+  }
+
+  private aimAt(id: string, glide: boolean): void {
+    const seat = this.seated.get(id);
+    if (!seat) return;
+    const desk = new THREE.Vector3(0, DESK_HEIGHT, 0.1);
+    seat.group.localToWorld(desk);
+    // The view's middle is off the camera's axis, so the target moves by that much the other way.
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+    const target = desk
+      .addScaledVector(right, -this.viewMiddle.x)
+      .addScaledVector(up, -this.viewMiddle.y);
+    this.focusGoal = { target, zoom: FOCUS_ZOOM };
+    if (!glide) this.stepFocus(1);
+    this.schedule(true);
+  }
+
+  /** Moves the camera `share` of the way to the focus goal. */
+  private stepFocus(share: number): void {
+    const goal = this.focusGoal;
+    if (!goal) return;
+    const target = this.controls.target.clone().lerp(goal.target, share);
+    this.controls.target.copy(target);
+    this.camera.position.copy(target).addScaledVector(VIEW, CAMERA_DISTANCE);
+    this.camera.zoom += (goal.zoom - this.camera.zoom) * share;
+    if (share >= 1 || (target.distanceTo(goal.target) < 0.005 && Math.abs(goal.zoom - this.camera.zoom) < 0.005)) {
+      this.controls.target.copy(goal.target);
+      this.camera.position.copy(goal.target).addScaledVector(VIEW, CAMERA_DISTANCE);
+      this.camera.zoom = goal.zoom;
+      this.focusGoal = null;
+    }
+    this.camera.updateProjectionMatrix();
+    this.controls.update();
   }
 
   dispose(): void {
@@ -233,7 +290,10 @@ export class OfficeScene {
   }
 
   private clearRoom(): void {
-    for (const seat of this.seated.values()) seat.labelObject.removeFromParent();
+    for (const seat of this.seated.values()) {
+      seat.labelObject.removeFromParent();
+      seat.desk.dispose();
+    }
     this.seated.clear();
     this.disposeOwnGeometries(this.people);
     this.disposeOwnGeometries(this.room);
@@ -426,7 +486,10 @@ export class OfficeScene {
   }
 
   private seatEveryone(people: OfficePerson[], label: (person: OfficePerson) => PersonLabel): void {
-    for (const seat of this.seated.values()) seat.labelObject.removeFromParent();
+    for (const seat of this.seated.values()) {
+      seat.labelObject.removeFromParent();
+      seat.desk.dispose();
+    }
     this.seated.clear();
     this.disposeOwnGeometries(this.people);
     this.people.clear();
@@ -459,7 +522,7 @@ export class OfficeScene {
 
     people.forEach((person, index) => {
       const seat = layout.seats[index];
-      const look = lookOf(person.id);
+      const look = lookOf(person.id, person.look);
       const seed = hashId(person.id);
       // The seat's own frame: the person at +z looking toward -z, the desk top at the origin.
       const group = new THREE.Group();
@@ -468,17 +531,8 @@ export class OfficeScene {
       this.people.add(group);
 
       group.add(buildDeskTop(look.desk, m, g));
-      const monitor = buildMonitor(this.screens, m, g, seed);
-      monitor.group.position.z = -0.2;
-      group.add(monitor.group);
-      const keyboard = buildKeyboard(m, g, p.night);
-      keyboard.position.z = 0.16;
-      group.add(keyboard);
-      const things = buildDeskThings(look, p, seed, m, g);
-      group.add(things);
-      const deskMug = buildDeskMug(look.mug, m, g);
-      deskMug.position.set(0.42, DESK_HEIGHT, 0.12);
-      group.add(deskMug);
+      const desk = this.buildDeskOf(look, person, seed);
+      group.add(desk.group);
 
       // Chair and person face the desk.
       const sitter = new THREE.Group();
@@ -503,7 +557,10 @@ export class OfficeScene {
       labelObject.center.set(0.5, 1);
       character.labelAnchor.add(labelObject);
 
-      const seated: Seated = { person, group, character, monitor, deskMug, label: element, labelName: name, labelObject };
+      const seated: Seated = {
+        person, group, character, look, seed, desk, deskKey: deskKey(person.desk), lookKey: lookKey(person.look),
+        label: element, labelName: name, labelObject,
+      };
       this.seated.set(person.id, seated);
       this.applyPerson(seated, person, label(person));
       // Start in the pose of the state, not easing into it.
@@ -515,13 +572,45 @@ export class OfficeScene {
       }
     });
     this.fit();
+    if (this.focusId) this.aimAt(this.focusId, false);
+  }
+
+  private buildDeskOf(look: Look, person: OfficePerson, seed: number): Desk {
+    return buildDesk(look, person.desk, seed, {
+      palette: this.palette,
+      materials: this.materials,
+      geometries: this.geometries,
+      screens: this.screens,
+    });
   }
 
   private applyPerson(seat: Seated, person: OfficePerson, label: PersonLabel): void {
     seat.person = person;
+    const figure = lookKey(person.look);
+    if (figure !== seat.lookKey) {
+      // The figure only: the desk, chair and mug keep the colours of the person's id.
+      seat.look = lookOf(person.id, person.look);
+      const character = buildCharacter(seat.look, this.materials, this.geometries, seat.seed);
+      const sitter = seat.character.root.parent;
+      seat.character.root.removeFromParent();
+      seat.character.dispose();
+      sitter?.add(character.root);
+      character.labelAnchor.add(seat.labelObject);
+      character.setState(person.state);
+      character.update(0, 10);
+      seat.character = character;
+      seat.lookKey = figure;
+    }
+    const key = deskKey(person.desk);
+    if (key !== seat.deskKey) {
+      seat.desk.group.removeFromParent();
+      seat.desk.dispose();
+      seat.desk = this.buildDeskOf(seat.look, person, seat.seed);
+      seat.group.add(seat.desk.group);
+      seat.deskKey = key;
+    }
     seat.character.setState(person.state);
-    seat.monitor.setState(person.state);
-    seat.deskMug.visible = person.state !== 'idle';
+    seat.desk.setState(person.state);
     seat.labelName.textContent = label.name;
     seat.label.title = label.title;
     seat.label.dataset.state = person.state satisfies OfficeState;
@@ -547,7 +636,7 @@ export class OfficeScene {
     const height = Math.max(1, this.container.clientHeight);
     const b = this.floorBounds(this.layout);
     const center = new THREE.Vector3((b.minX + b.maxX) / 2, 0.6, (b.minZ + b.maxZ) / 2);
-    const distance = 60;
+    const distance = CAMERA_DISTANCE;
     this.camera.position.copy(center).addScaledVector(VIEW, distance);
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(center);
@@ -581,6 +670,7 @@ export class OfficeScene {
     }
     const midX = (minX + maxX) / 2;
     const midY = (minY + maxY) / 2;
+    this.viewMiddle.set(midX, midY);
     this.camera.left = midX - viewWidth / 2;
     this.camera.right = midX + viewWidth / 2;
     this.camera.top = midY + viewHeight / 2;
@@ -616,10 +706,11 @@ export class OfficeScene {
     this.timer.update(time);
     const delta = animate ? Math.min(this.timer.getDelta(), 0.1) : 10;
     const elapsed = animate ? this.timer.getElapsed() : 0;
+    if (this.focusGoal) this.stepFocus(animate ? 1 - Math.exp(-delta * 5) : 1);
     if (animate || this.dirty) {
       for (const seat of this.seated.values()) {
         seat.character.update(elapsed, delta);
-        seat.monitor.update(elapsed);
+        seat.desk.update(elapsed);
       }
       this.clock?.update();
       if (this.marker) {
@@ -634,19 +725,6 @@ export class OfficeScene {
     }
     if (animate) this.frame = requestAnimationFrame(next => this.tick(next));
   }
-}
-
-/** A mug standing on the desk while its owner is not drinking from it. */
-function buildDeskMug(color: string, materials: Materials, geometries: Geometries): THREE.Group {
-  const group = new THREE.Group();
-  const cup = new THREE.Mesh(geometries.get('mug', () => new THREE.CylinderGeometry(0.055, 0.05, 0.11, 14)), materials.matte(color));
-  cup.position.y = 0.055;
-  cup.castShadow = true;
-  group.add(cup);
-  const handle = new THREE.Mesh(geometries.get('mugHandle', () => new THREE.TorusGeometry(0.03, 0.01, 6, 12)), materials.matte(color));
-  handle.position.set(0.06, 0.055, 0);
-  group.add(handle);
-  return group;
 }
 
 /** A softly pulsing ring on the floor around the user's own chair. */

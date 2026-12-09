@@ -1,7 +1,10 @@
 /**
- * The office as the core sends it (GET_OFFICE, OFFICE_CHANGED). `people` and `leaderboard` are the
- * office server's own, already masked by it: only the user's own leaderboard row has a name.
+ * The office as the core sends it (GET_OFFICE, OFFICE_CHANGED). `people`, `leaderboard`, `shop` and
+ * `look` are the office server's own, already masked by it: only the user's own leaderboard row has a
+ * name, and the shop's wallet and the look are the user's own.
  */
+
+import { readChoice, type LookChoice } from './room/look';
 
 export type OfficeState = 'working' | 'idle' | 'offline';
 
@@ -12,6 +15,28 @@ export interface OfficePerson {
   /** When the state began; for `offline` when the person was last seen. */
   since?: number;
   you?: boolean;
+  /** Per slot, what the person put on their desk from the shop. */
+  desk?: Record<string, string>;
+  /** What the person chose for their figure; absent while they chose none. */
+  look?: LookChoice;
+}
+
+/** One thing the office's shop sells, its price in tokens at this server. */
+export interface ShopItem {
+  id: string;
+  slot: string;
+  price: number;
+}
+
+/** The shop as the office server sends it to this user. */
+export interface OfficeShop {
+  items: ShopItem[];
+  wallet: { earned: number; spent: number; balance: number };
+  owned: string[];
+  /** Per slot, the owned item on the desk. */
+  equipped: Record<string, string>;
+  /** How many days back tokens go into the wallet. */
+  creditDays?: number;
 }
 
 export type LeaderboardPeriod = 'day' | 'week' | 'month';
@@ -44,6 +69,10 @@ export interface OfficeView {
   status: { phase: OfficePhase; error: string | null; at: number };
   people: OfficePerson[];
   leaderboard: Leaderboard | null;
+  /** Null until a server with a shop answers. */
+  shop?: OfficeShop | null;
+  /** The user's own look as the server keeps it (`{}` while none); null until a server that keeps looks answers. */
+  look?: Record<string, unknown> | null;
   serverNow: number | null;
   every: number;
   today: { date: string; input: number; output: number };
@@ -51,29 +80,94 @@ export interface OfficeView {
 
 const STATES: readonly OfficeState[] = ['working', 'idle', 'offline'];
 
+function isNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+/** Only the slots whose item is an id: what the room can be asked to draw. */
+function deskOf(value: unknown): Record<string, string> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const desk = Object.fromEntries(Object.entries(value).filter(([, id]) => typeof id === 'string' && id !== ''));
+  return Object.keys(desk).length > 0 ? desk : undefined;
+}
+
+/** The view's shop when it has the shape this page reads, else null (a server without a shop). */
+export function readShop(view: OfficeView | null): OfficeShop | null {
+  const shop = view?.shop;
+  if (!shop || typeof shop !== 'object' || !Array.isArray(shop.items) || !shop.wallet || typeof shop.wallet !== 'object') return null;
+  const items = shop.items.filter((item): item is ShopItem =>
+    !!item && typeof item.id === 'string' && typeof item.slot === 'string' && isNumber(item.price));
+  const wallet = {
+    earned: isNumber(shop.wallet.earned) ? shop.wallet.earned : 0,
+    spent: isNumber(shop.wallet.spent) ? shop.wallet.spent : 0,
+    balance: isNumber(shop.wallet.balance) ? shop.wallet.balance : 0,
+  };
+  const owned = Array.isArray(shop.owned) ? shop.owned.filter((id): id is string => typeof id === 'string') : [];
+  return {
+    items,
+    wallet,
+    owned,
+    equipped: deskOf(shop.equipped) ?? {},
+    creditDays: isNumber(shop.creditDays) ? shop.creditDays : undefined,
+  };
+}
+
+/** Whether the office server keeps looks: it answered with one, even an empty one. */
+export function keepsLooks(view: OfficeView | null): boolean {
+  const look = view?.look;
+  return !!look && typeof look === 'object' && !Array.isArray(look);
+}
+
 /**
  * The people the room draws: the server's, with the user's own state taken from this app (it is
- * fresher than the server's by up to one presence). With no server answer the user sits alone.
+ * fresher than the server's by up to one presence), and their desk from their shop and their look
+ * from the view (each fresher by one presence after a change). With no server answer the user sits
+ * alone.
  */
 export function roomPeople(view: OfficeView | null): OfficePerson[] {
   if (!view) return [];
   const listed = Array.isArray(view.people)
     ? view.people.filter(p => p && typeof p.id === 'string' && p.id !== '' && typeof p.name === 'string')
-      .map(p => ({ ...p, state: STATES.includes(p.state) ? p.state : 'offline' as OfficeState }))
+      .map(p => ({
+        ...p,
+        state: STATES.includes(p.state) ? p.state : 'offline' as OfficeState,
+        desk: deskOf(p.desk),
+        look: readChoice(p.look) ?? undefined,
+      }))
     : [];
   const meState: OfficeState = view.enabled ? view.me.state : 'idle';
+  const shop = readShop(view);
+  const look = keepsLooks(view) ? readChoice(view.look) ?? undefined : undefined;
   let found = false;
   const people = listed.map(person => {
     if (person.you || person.id === view.me.id) {
       found = true;
-      return { ...person, you: true, state: meState };
+      return {
+        ...person,
+        you: true,
+        state: meState,
+        desk: shop ? deskOf(shop.equipped) : person.desk,
+        look: keepsLooks(view) ? look : person.look,
+      };
     }
     return person;
   });
   if (!found && view.me.id) {
-    people.push({ id: view.me.id, name: view.me.name, state: meState, you: true });
+    people.push({ id: view.me.id, name: view.me.name, state: meState, you: true, desk: shop ? deskOf(shop.equipped) : undefined, look });
   }
   return people;
+}
+
+/** The people with the user's own figure in the look being edited. */
+export function withLook(people: OfficePerson[], look: LookChoice | null): OfficePerson[] {
+  if (!look) return people;
+  return people.map(person => (person.you ? { ...person, look } : person));
+}
+
+/** The people with one item tried on the user's own desk, as the shop previews it. */
+export function withPreview(people: OfficePerson[], preview: ShopItem | null): OfficePerson[] {
+  if (!preview) return people;
+  return people.map(person => (person.you ? { ...person, desk: { ...person.desk, [preview.slot]: preview.id } } : person));
 }
 
 /** How many are working, idle and asleep. */

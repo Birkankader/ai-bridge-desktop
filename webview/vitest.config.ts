@@ -4,7 +4,16 @@ import { resolve } from 'path';
 
 export default defineConfig({
   plugins: [react()],
-  server: { fs: { allow: [__dirname, resolve(__dirname, '../desktop/src-tauri/browser-bridge')] } },
+  // The office shop's test reads the office server's catalog, so the two cannot drift apart.
+  server: {
+    fs: {
+      allow: [
+        __dirname,
+        resolve(__dirname, '../desktop/src-tauri/browser-bridge'),
+        resolve(__dirname, '../desktop/crates/ai-bridge-office-server/src'),
+      ],
+    },
+  },
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src'),

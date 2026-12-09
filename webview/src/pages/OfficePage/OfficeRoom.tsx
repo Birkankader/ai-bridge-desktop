@@ -12,6 +12,8 @@ interface Props {
   /** Draw still frames only. */
   still: boolean;
   label: (person: OfficePerson) => PersonLabel;
+  /** The person whose desk the camera comes close to, or null for the whole room. */
+  focus?: string | null;
 }
 
 /**
@@ -19,7 +21,7 @@ interface Props {
  * each change; a computer that cannot draw WebGL gets a sentence instead, and the page lists
  * everyone beside it either way.
  */
-export function OfficeRoom({ people, night, still, label }: Props) {
+export function OfficeRoom({ people, night, still, label, focus = null }: Props) {
   const { t } = useTranslation('office');
   const box = useRef<HTMLDivElement>(null);
   const scene = useRef<OfficeScene | null>(null);
@@ -53,6 +55,10 @@ export function OfficeRoom({ people, night, still, label }: Props) {
   useEffect(() => {
     scene.current?.setPeople(people, label);
   }, [people, label]);
+
+  useEffect(() => {
+    scene.current?.focus(focus);
+  }, [focus]);
 
   return (
     <div className="relative h-full min-h-0 w-full overflow-hidden">

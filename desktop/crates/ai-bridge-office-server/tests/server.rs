@@ -218,3 +218,155 @@ async fn a_password_guards_the_admin_page_even_from_this_machine() {
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
 }
+
+#[tokio::test]
+async fn the_shop_sells_and_dresses_the_desk_over_real_http() {
+    use ai_bridge_office_server::catalog::Catalog;
+    use ai_bridge_office_server::protocol::day_key;
+
+    let data = tempfile::tempdir().unwrap();
+    let office = Office::open(data.path(), None)
+        .unwrap()
+        .with_catalog(Catalog::built_in(1));
+    let office = Arc::new(office);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(serve(office, listener, async {
+        let _ = stopped.await;
+    }));
+
+    let install = "5f1c2a90-0000-4000-8000-000000000001";
+    let today = day_key(jiff::Zoned::now().date());
+    let presence = json!({
+        "protocol": 1, "user": "ayse", "name": "Ayşe", "install": install,
+        "state": "working", "usage": { today: { "input": 2_000_000, "output": 0 } }
+    });
+    let first = post(address, "/v1/presence", &presence).await.json();
+    assert_eq!(first["shop"]["wallet"]["balance"], 2_000_000);
+    assert_eq!(first["shop"]["creditDays"], 31);
+    // One percent of the built-in price.
+    let dual = first["shop"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == "monitor.dual")
+        .unwrap()
+        .clone();
+    assert_eq!(dual["slot"], "monitor");
+    assert_eq!(dual["price"], 900_000);
+
+    let buy =
+        |item: &str| json!({ "protocol": 1, "user": "ayse", "install": install, "item": item });
+    let bought = post(address, "/v1/shop/buy", &buy("monitor.dual")).await;
+    assert_eq!(
+        bought.status,
+        200,
+        "{}",
+        String::from_utf8_lossy(&bought.body)
+    );
+    let shop = &bought.json()["shop"];
+    assert_eq!(shop["wallet"]["balance"], 1_100_000);
+    assert_eq!(shop["owned"], json!(["monitor.dual"]));
+    assert_eq!(shop["equipped"], json!({ "monitor": "monitor.dual" }));
+
+    let again = post(address, "/v1/shop/buy", &buy("monitor.dual")).await;
+    assert_eq!(again.status, 409);
+    assert_eq!(again.json()["code"], "owned");
+    let dear = post(address, "/v1/shop/buy", &buy("monitor.triple")).await;
+    assert_eq!(dear.status, 409);
+    assert_eq!(dear.json()["code"], "notEnough");
+    let unknown = post(address, "/v1/shop/buy", &buy("monitor.gold")).await;
+    assert_eq!(unknown.status, 404);
+    assert_eq!(unknown.json()["code"], "unknownItem");
+    let stranger = post(
+        address,
+        "/v1/shop/buy",
+        &json!({ "protocol": 1, "user": "ayse", "install": "other", "item": "deco.duck" }),
+    )
+    .await;
+    assert_eq!(stranger.status, 403);
+    assert_eq!(stranger.json()["code"], "unknownInstall");
+    let malformed = post(address, "/v1/shop/buy", &json!({ "protocol": 1 })).await;
+    assert_eq!(malformed.status, 400);
+    assert!(malformed.json()["error"]
+        .as_str()
+        .unwrap()
+        .starts_with("user:"));
+    assert_eq!(get(address, "/v1/shop/buy").await.status, 405);
+
+    // The room shows the desk to everyone.
+    let room = post(address, "/v1/presence", &presence).await.json();
+    assert_eq!(
+        room["people"][0]["desk"],
+        json!({ "monitor": "monitor.dual" })
+    );
+
+    let off = post(
+        address,
+        "/v1/shop/equip",
+        &json!({ "protocol": 1, "user": "ayse", "install": install, "slot": "monitor", "item": null }),
+    )
+    .await;
+    assert_eq!(off.status, 200);
+    assert_eq!(off.json()["shop"]["equipped"], json!({}));
+    let room = post(address, "/v1/presence", &presence).await.json();
+    assert!(room["people"][0].get("desk").is_none());
+    let wrong = post(
+        address,
+        "/v1/shop/equip",
+        &json!({ "protocol": 1, "user": "ayse", "install": install, "slot": "lamp", "item": "monitor.dual" }),
+    )
+    .await;
+    assert_eq!(wrong.status, 409);
+    assert_eq!(wrong.json()["code"], "wrongSlot");
+
+    // A look is kept and shown to everyone.
+    assert_eq!(first["look"], json!({}));
+    let dressed = post(
+        address,
+        "/v1/look",
+        &json!({ "protocol": 1, "user": "ayse", "install": install,
+                 "look": { "body": "woman", "hair": "bun", "shirt": "#4c7be8" } }),
+    )
+    .await;
+    assert_eq!(
+        dressed.status,
+        200,
+        "{}",
+        String::from_utf8_lossy(&dressed.body)
+    );
+    assert_eq!(dressed.json()["look"]["hair"], "bun");
+    let room = post(address, "/v1/presence", &presence).await.json();
+    assert_eq!(room["people"][0]["look"]["body"], "woman");
+    assert_eq!(room["look"]["shirt"], "#4c7be8");
+    let bad = post(
+        address,
+        "/v1/look",
+        &json!({ "protocol": 1, "user": "ayse", "install": install, "look": { "body": "<b>" } }),
+    )
+    .await;
+    assert_eq!(bad.status, 400);
+    let stranger = post(
+        address,
+        "/v1/look",
+        &json!({ "protocol": 1, "user": "ayse", "install": "other", "look": {} }),
+    )
+    .await;
+    assert_eq!(stranger.status, 403);
+    assert_eq!(stranger.json()["code"], "unknownInstall");
+    assert_eq!(get(address, "/v1/look").await.status, 405);
+
+    // The admin page shows what is left to spend.
+    let admin = get(address, "/admin.json").await.json();
+    assert_eq!(admin["people"][0]["balance"], 1_100_000);
+    assert_eq!(admin["people"][0]["owned"], 1);
+
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+    let saved: Value =
+        serde_json::from_slice(&std::fs::read(data.path().join("office.json")).unwrap()).unwrap();
+    assert_eq!(saved["wallets"]["ayse"]["spent"], 900_000);
+    assert_eq!(saved["wallets"]["ayse"]["owned"], json!(["monitor.dual"]));
+    assert_eq!(saved["looks"]["ayse"]["body"], "woman");
+}

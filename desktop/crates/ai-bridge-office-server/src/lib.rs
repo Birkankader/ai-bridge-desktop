@@ -5,6 +5,7 @@
 //! tests can start a real server in-process.
 
 pub mod admin;
+pub mod catalog;
 pub mod config;
 pub mod protocol;
 pub mod server;
@@ -22,12 +23,15 @@ pub use server::{serve, Office};
 /// a reason the server could not start or could not save at the end.
 pub async fn run(config: config::Config) -> Result<(), String> {
     let password = config.admin.resolve()?;
-    let office = Arc::new(Office::open(&config.data, password)?);
+    let catalog = catalog::Catalog::built_in(config.price_percent);
+    let office = Arc::new(Office::open(&config.data, password)?.with_catalog(catalog));
     {
         let state = office.state();
         info!(
             file = %office.file().display(),
             people = state.people_count(),
+            items = state.catalog().items().len(),
+            price_percent = config.price_percent,
             "opened the office"
         );
     }

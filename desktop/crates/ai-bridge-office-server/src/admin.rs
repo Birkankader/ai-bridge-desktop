@@ -201,7 +201,8 @@ pub fn render(view: &AdminView, tz: &TimeZone) -> String {
         page.push_str("<div class=\"empty\">Henüz kimse gelmedi.</div>\n");
     } else {
         page.push_str("<table>\n<tr><th>Ad</th><th>Durum</th><th>Ne zamandan beri</th>");
-        page.push_str("<th>Son görülme</th><th>Uygulama</th><th class=\"num\">Bugün</th></tr>\n");
+        page.push_str("<th>Son görülme</th><th>Uygulama</th><th class=\"num\">Bugün</th>");
+        page.push_str("<th class=\"num\">Harcanabilir</th><th class=\"num\">Eşya</th></tr>\n");
         for person in &view.people {
             let (class, label) = state_label(person.state);
             let mut apps: Vec<&str> = person
@@ -214,7 +215,8 @@ pub fn render(view: &AdminView, tz: &TimeZone) -> String {
             let _ = writeln!(
                 page,
                 "<tr{}><td>{}<span class=\"id\">{}</span></td><td><span class=\"pill {class}\">{label}</span></td>\
-                 <td title=\"{}\">{}</td><td title=\"{}\">{}</td><td>{}</td><td class=\"num\">{}</td></tr>",
+                 <td title=\"{}\">{}</td><td title=\"{}\">{}</td><td>{}</td><td class=\"num\">{}</td>\
+                 <td class=\"num\" title=\"{} harcandı\">{}</td><td class=\"num\">{}</td></tr>",
                 if person.listed { "" } else { " class=\"away\"" },
                 escape(&person.name),
                 escape(&person.id),
@@ -224,6 +226,9 @@ pub fn render(view: &AdminView, tz: &TimeZone) -> String {
                 ago(view.now, person.last_seen),
                 escape(&apps.join(", ")),
                 thousands(person.today_usage.tokens()),
+                thousands(person.spent),
+                thousands(person.balance),
+                person.owned,
             );
         }
         page.push_str("</table>\n");
@@ -398,6 +403,9 @@ mod tests {
             assert!(page.contains(heading), "{heading} missing");
         }
         assert!(page.contains("http-equiv=\"refresh\" content=\"30\""));
+        assert!(page.contains("Harcanabilir"));
+        // Every token of the two days is in the wallet, none spent.
+        assert!(page.contains("title=\"0 harcandı\">1.239.567<"), "{page}");
     }
 
     #[test]
