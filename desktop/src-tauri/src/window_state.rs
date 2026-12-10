@@ -10,7 +10,8 @@
 //!   windows itself, through [`all_facts`], when its timer fires: the moment of the event is the
 //!   wrong one, see `desktop_state::tracker`), and asks for the closing rule when one is closed
 //!   ([`on_window_event`]);
-//! * opens the windows a restore plan names ([`restore`]).
+//! * opens the windows a restore plan names ([`restore`]); on the start an update's installer made
+//!   ([`Loaded::after_update`]) the windows that were minimized are minimized again once they show.
 
 use crate::windows;
 use ai_bridge_core::desktop_state::{
@@ -36,8 +37,9 @@ pub fn facts_of(window: &WebviewWindow) -> Option<WindowFacts> {
         return None;
     }
     let maximized = window.is_maximized().unwrap_or(false);
+    let minimized = window.is_minimized().unwrap_or(false);
     // A minimized window reports a place that is on no monitor.
-    let geometry = if window.is_minimized().unwrap_or(false) {
+    let geometry = if minimized {
         None
     } else {
         let position = window.outer_position().ok()?;
@@ -53,6 +55,7 @@ pub fn facts_of(window: &WebviewWindow) -> Option<WindowFacts> {
         route: route_of(&url),
         geometry,
         maximized,
+        minimized,
     })
 }
 
@@ -119,7 +122,12 @@ pub fn monitors(app: &AppHandle) -> (Vec<MonitorArea>, Option<MonitorArea>) {
 
 /// Open the windows that `loaded` names, each on its page and where it was, and list them with the
 /// tracker. Returns how many opened; none means the caller opens the usual main window.
+///
+/// After an update's install the windows come back as they were, the minimized ones minimized: the
+/// person may have been away, and the update should not put windows in front of them that they had
+/// put away. Any other start shows every window, because the person opened the app to see it.
 pub fn restore(app: &AppHandle, tracker: &WindowTracker, loaded: Loaded) -> usize {
+    let after_update = loaded.after_update;
     let planned = desktop_state::plan(loaded.windows, windows::new_panel_id);
     // Listed before the first opens: an event of an early window must not leave the others out of
     // the file.
@@ -129,6 +137,9 @@ pub fn restore(app: &AppHandle, tracker: &WindowTracker, loaded: Loaded) -> usiz
     let (monitors, primary) = monitors(app);
     let mut opened = 0;
     for planned in planned {
+        if after_update && planned.window.minimized {
+            windows::minimize_when_shown(&planned.label);
+        }
         match windows::open_restored(
             app,
             &planned.label,

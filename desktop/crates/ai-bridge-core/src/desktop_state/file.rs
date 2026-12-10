@@ -20,6 +20,7 @@ use crate::settings::atomic_json::{
 use serde_json::Value;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// The `version` this build reads and writes.
 pub const FORMAT_VERSION: u64 = 1;
@@ -30,6 +31,14 @@ pub const MAX_WINDOWS: usize = 16;
 /// Added to the file name for the copy of a file that could not be understood.
 pub const BAD_SUFFIX: &str = ".bad";
 
+/// The key of the time (milliseconds since 1970) the list was saved before an update's install.
+pub const UPDATE_RESTART_KEY: &str = "updateRestart";
+
+/// How old the mark of an update's install may be for a start to be the one the installer made. An
+/// install takes seconds to a minute or two; a mark that is older belongs to an install that did not
+/// happen (an installer that could not start), and that start is an ordinary one.
+pub const UPDATE_RESTART_WINDOW: Duration = Duration::from_secs(5 * 60);
+
 /// What the file held, as far as it could be read.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Loaded {
@@ -38,6 +47,9 @@ pub struct Loaded {
     /// Why anything is missing from `windows`, for the log and for tests. Empty when the file was
     /// fine, or did not exist.
     pub notes: Vec<String>,
+    /// This start is the one an update's installer made (the file holds a fresh [`UPDATE_RESTART_KEY`]):
+    /// the windows come back as they were, the minimized ones minimized.
+    pub after_update: bool,
 }
 
 impl Loaded {
@@ -96,6 +108,7 @@ pub async fn load(path: &Path) -> Loaded {
             return loaded;
         }
     };
+    loaded.after_update = is_fresh_update_mark(map.get(UPDATE_RESTART_KEY), now_millis());
     for (index, entry) in entries.iter().enumerate() {
         if loaded.windows.len() >= MAX_WINDOWS {
             let ignored = entries.len() - index;
@@ -112,8 +125,30 @@ pub async fn load(path: &Path) -> Loaded {
             )),
         }
     }
-    tracing::info!(windows = loaded.windows.len(), "saved windows read");
+    tracing::info!(
+        windows = loaded.windows.len(),
+        after_update = loaded.after_update,
+        "saved windows read"
+    );
     loaded
+}
+
+/// Now, in milliseconds since 1970 (0 for a clock before it).
+pub(crate) fn now_millis() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() as u64)
+}
+
+/// Whether the mark of an update's install says this start is the installer's: a number of
+/// milliseconds no older than [`UPDATE_RESTART_WINDOW`] at `now`, and not more than a minute ahead
+/// of it (a clock that was set back a little).
+fn is_fresh_update_mark(mark: Option<&Value>, now: u64) -> bool {
+    let Some(at) = mark.and_then(Value::as_u64) else {
+        return false;
+    };
+    let window = UPDATE_RESTART_WINDOW.as_millis() as u64;
+    at <= now.saturating_add(60_000) && now.saturating_sub(at) <= window
 }
 
 /// Move a file that could not be understood to `<name>.bad`, replacing an earlier copy: it is kept
@@ -143,30 +178,40 @@ async fn set_aside(path: &Path, loaded: &mut Loaded) {
 /// nothing is skipped. (The tracker writes through [`save_if`]; this is the plain form.)
 #[cfg(test)]
 pub async fn save(path: &Path, windows: &[SavedWindow]) -> JsonUpdate {
-    save_if(path, windows, || true).await
+    save_if(path, windows, None, || true).await
 }
 
 /// [`save`], unless `still_wanted` says no. It is asked **inside** the file's turn (the lock every
 /// writer of the file takes), after the file was read and before it is written: a write that waited
 /// for its turn while a newer one went first is thereby refused, and cannot put its older list over
 /// the newer one.
+///
+/// `update_restart` is the mark of the save before an update's install ([`UPDATE_RESTART_KEY`]):
+/// written with the list in the same write, and taken out by every write without one.
 pub async fn save_if(
     path: &Path,
     windows: &[SavedWindow],
+    update_restart: Option<u64>,
     still_wanted: impl FnOnce() -> bool,
 ) -> JsonUpdate {
     let list = Value::Array(windows.iter().map(SavedWindow::to_json).collect());
+    let mark = update_restart.map(Value::from);
     update_json_file(path, move |mut current| {
         if !still_wanted() {
             return Ok(None);
         }
         let unchanged = current.get("version").and_then(Value::as_u64) == Some(FORMAT_VERSION)
-            && current.get("windows") == Some(&list);
+            && current.get("windows") == Some(&list)
+            && current.get(UPDATE_RESTART_KEY) == mark.as_ref();
         if unchanged {
             return Ok(None);
         }
         current.insert("version".into(), FORMAT_VERSION.into());
         current.insert("windows".into(), list);
+        match mark {
+            Some(mark) => current.insert(UPDATE_RESTART_KEY.into(), mark),
+            None => current.remove(UPDATE_RESTART_KEY),
+        };
         Ok(Some(current))
     })
     .await
@@ -188,6 +233,7 @@ mod tests {
                 height: 820,
             }),
             maximized: false,
+            minimized: false,
         }
     }
 
@@ -232,6 +278,7 @@ mod tests {
                 route: "sessions/new?workingDir=%2Fp".into(),
                 geometry: None,
                 maximized: false,
+                minimized: true,
             },
         ];
         assert!(save(&state_file(&dir), &windows).await.is_ok());
@@ -273,6 +320,45 @@ mod tests {
         assert_eq!(saved["windows"][0]["route"], "sessions/new?workingDir=%2Fp");
         let keys: Vec<_> = saved.as_object().unwrap().keys().cloned().collect();
         assert_eq!(keys, ["theme", "version", "windows", "lastFocused"]);
+    }
+
+    #[tokio::test]
+    async fn the_save_before_an_update_marks_the_file_and_the_next_save_takes_the_mark_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let windows = [window("sessions/new?workingDir=%2Fp", 10)];
+        let now = now_millis();
+        assert!(save_if(&state_file(&dir), &windows, Some(now), || true)
+            .await
+            .is_ok());
+        let saved: Value =
+            serde_json::from_str(&std::fs::read_to_string(state_file(&dir)).unwrap()).unwrap();
+        assert_eq!(saved[UPDATE_RESTART_KEY], json!(now));
+        let loaded = load(&state_file(&dir)).await;
+        assert!(loaded.after_update);
+        assert_eq!(loaded.windows, windows);
+
+        // The same list without the mark is a change: the mark goes.
+        assert!(save(&state_file(&dir), &windows).await.is_ok());
+        let saved: Value =
+            serde_json::from_str(&std::fs::read_to_string(state_file(&dir)).unwrap()).unwrap();
+        assert!(saved.get(UPDATE_RESTART_KEY).is_none(), "{saved}");
+        assert!(!load(&state_file(&dir)).await.after_update);
+    }
+
+    #[test]
+    fn only_a_fresh_mark_makes_a_start_the_installers() {
+        let now = 1_765_360_000_000_u64;
+        let window = UPDATE_RESTART_WINDOW.as_millis() as u64;
+        assert!(is_fresh_update_mark(Some(&json!(now)), now));
+        assert!(is_fresh_update_mark(Some(&json!(now - window)), now));
+        assert!(!is_fresh_update_mark(Some(&json!(now - window - 1)), now));
+        // A clock set back a little still counts; a mark far in the future does not.
+        assert!(is_fresh_update_mark(Some(&json!(now + 30_000)), now));
+        assert!(!is_fresh_update_mark(Some(&json!(now + 3_600_000)), now));
+        for mark in [json!("soon"), json!(-1), json!(1.5), Value::Null] {
+            assert!(!is_fresh_update_mark(Some(&mark), now), "{mark}");
+        }
+        assert!(!is_fresh_update_mark(None, now));
     }
 
     #[tokio::test]

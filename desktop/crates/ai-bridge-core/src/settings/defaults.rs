@@ -44,6 +44,8 @@ pub fn is_launch_key(key: &str) -> bool {
 ///   key's, so the Settings page shows the value that is in effect.
 /// * `updateChannel`: which update feed the app reads. A cloned repository must not be able to move
 ///   the app onto another release track.
+/// * `autoInstallUpdates`: whether the app installs an update and restarts by itself while nobody uses
+///   it. A cloned repository must not be able to make the app restart, or keep it on an old version.
 /// * `shortcuts`: the keys of the whole app, which are muscle memory and must not move with the
 ///   project that happens to be open, or be rebound by a cloned repository.
 /// * `nativeSetupClosed`: the first-run setup was finished or skipped on this computer; a project
@@ -52,9 +54,10 @@ pub fn is_launch_key(key: &str) -> bool {
 ///   lock, which is the app's to decide and not a project's.
 /// * `ledgerView`: which of the two interfaces the person works in. Every window follows it, and a
 ///   cloned repository must not be able to switch the person's interface.
-pub const APP_WIDE_KEYS: [&str; 7] = [
+pub const APP_WIDE_KEYS: [&str; 8] = [
     "checkForUpdatesOnStart",
     "updateChannel",
+    "autoInstallUpdates",
     "shortcuts",
     "nativeSetupClosed",
     "keepAwake",
@@ -100,7 +103,8 @@ pub(crate) const KNOWN_SETTINGS: &[(&str, &str, &str)] = &[
     ("enterWhileRunning", r#""queue""#, r#"What the send key does while a reply is running: "queue" adds the message to the queue, "steer" sends it now (the built-in agent ends its reply at the next step), "interrupt" stops the reply and sends it. Alt+Enter always stops and sends."#),
     ("focusInputOnEditorContext", "true", "true = after Alt+K inserts a file path, focus moves to the chat input"),
     ("lowResourceMode", "false", "Pause hidden chat rendering and offscreen message updates; running tasks continue."),
-    ("checkForUpdatesOnStart", "true", "Check once, shortly after AI Bridge starts, whether a newer version exists, and offer it in a banner. Nothing is downloaded or installed until you choose to. Global only; has no effect in a build without an update feed."),
+    ("checkForUpdatesOnStart", "true", "Check once, shortly after AI Bridge starts, whether a newer version exists, and offer it in a banner. Global only; has no effect in a build without an update feed."),
+    ("autoInstallUpdates", "true", "Install an update by itself once AI Bridge has been idle for 15 minutes (no window used, no reply, background task, pull request review or terminal program running), restart, and open the windows where they were. While on, AI Bridge also checks for a newer version every 4 hours. false = nothing is installed until you choose to. Global only; has no effect in a build without an update feed."),
     ("updateChannel", r#""stable""#, "Which releases AI Bridge offers: stable, or beta for early versions as well. Beta releases carry the same signature. Global only; has no effect in a build without an update feed."),
     ("reasoningEffort", r#""auto""#, "Claude reasoning effort on the next message: auto, low, medium, high, xhigh or max. Auto follows provider settings."),
     ("harness", r#""native""#, r#"Agent runtime for new chats: native (AI Bridge's built-in runtime), claude (Claude Code CLI), opencode (OpenCode, run as "opencode acp") or deepseek (DeepSeek Harness, run as "dsh --profile acp"). Existing chats keep the runtime they started on."#),

@@ -509,6 +509,9 @@ impl Services {
         // The one automatic update check of this run (it does nothing when the setting is off or
         // the build has no update feed).
         self.app_updates.spawn_startup_check(STARTUP_CHECK_DELAY);
+        // The automatic install: it installs that update once the app has been idle a while (it
+        // does nothing when its setting is off or the build has no update feed).
+        crate::app_update::auto::spawn(self, crate::app_update::auto::TICK);
     }
 
     /// The folders a chat works in: its project, and the linked ones of its workspace that are there.

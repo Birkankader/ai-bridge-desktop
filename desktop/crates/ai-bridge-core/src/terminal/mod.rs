@@ -9,6 +9,8 @@
 //! of at most [`MAX_PUSH`] bytes. A program that prints in a tight loop therefore
 //! cannot turn every read into an IPC message.
 
+pub mod programs;
+
 use crate::mcp::pty::{PortablePtyModule, PtyArgs, PtyModule, PtyProcess, PtySpawnOptions};
 use crate::protocol::{Envelope, MessageType};
 use crate::router::Sink;
@@ -237,6 +239,17 @@ impl Terminals {
             terminal.process.kill();
             terminal.batch.closed.store(true, Ordering::SeqCst);
         }
+    }
+
+    /// The process ids of the shells that have not ended, of every window (the automatic update
+    /// install looks for programs running in them: [`programs::running_in`]).
+    pub fn shell_pids(&self) -> Vec<u32> {
+        lock(&self.terminals)
+            .values()
+            .filter(|terminal| lock(&terminal.exited).is_none())
+            .map(|terminal| terminal.process.pid())
+            .filter(|pid| *pid != 0)
+            .collect()
     }
 
     /// The app is quitting: no shell outlives it.

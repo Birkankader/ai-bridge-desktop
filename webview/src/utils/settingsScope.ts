@@ -14,6 +14,7 @@ import { SettingKey } from '@/types/settings';
  * - `checkForUpdatesOnStart`, which is decided once at the start, before any
  *   project is open, and is about the app and not a chat.
  * - `updateChannel`: a cloned repository must not move the app onto another release track.
+ * - `autoInstallUpdates`: a cloned repository must not make the app restart, or keep it on an old version.
  * - `nativeSetupClosed`: about this computer; a project cannot bring the first-run setup back or hide it.
  * - `keepAwake`, `keepScreenAwake`: whether this computer may sleep, and its screen turn off and
  *   lock, is the app's choice, not a project's.
@@ -30,6 +31,7 @@ export const GLOBAL_ONLY_SETTING_KEYS: readonly string[] = [
   SettingKey.HARNESS_PATHS,
   SettingKey.CHECK_FOR_UPDATES_ON_START,
   SettingKey.UPDATE_CHANNEL,
+  SettingKey.AUTO_INSTALL_UPDATES,
   SettingKey.SHORTCUTS,
   SettingKey.NATIVE_SETUP_CLOSED,
   SettingKey.KEEP_AWAKE,

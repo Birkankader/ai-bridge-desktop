@@ -92,8 +92,11 @@ export enum SettingKey {
   SOFT_WRAP = 'softWrap',
   LOW_RESOURCE_MODE = 'lowResourceMode',
   // Look for a newer AI Bridge once, shortly after it starts. Global only: it is decided before any
-  // project is open. Nothing is downloaded until the user chooses to install.
+  // project is open.
   CHECK_FOR_UPDATES_ON_START = 'checkForUpdatesOnStart',
+  // Install an update by itself once AI Bridge has been idle for a quarter of an hour, restart, and open the
+  // windows where they were; while on, the core also asks the feed every 4 hours. Global only.
+  AUTO_INSTALL_UPDATES = 'autoInstallUpdates',
   // Which releases are offered: 'stable', or 'beta' for early ones as well. Global only.
   UPDATE_CHANNEL = 'updateChannel',
   // Keys the user rebound in Settings: shortcut id to combination, only the ones that differ
@@ -236,6 +239,7 @@ export interface SettingsState {
   [SettingKey.SOFT_WRAP]: boolean;
   [SettingKey.LOW_RESOURCE_MODE]: boolean;
   [SettingKey.CHECK_FOR_UPDATES_ON_START]: boolean;
+  [SettingKey.AUTO_INSTALL_UPDATES]: boolean;
   [SettingKey.UPDATE_CHANNEL]: 'stable' | 'beta';
   [SettingKey.SHORTCUTS]: Record<string, string>;
   [SettingKey.MESSAGE_NAVIGATOR]: boolean;
@@ -294,6 +298,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.SOFT_WRAP]: false,
   [SettingKey.LOW_RESOURCE_MODE]: false,
   [SettingKey.CHECK_FOR_UPDATES_ON_START]: true,
+  [SettingKey.AUTO_INSTALL_UPDATES]: true,
   [SettingKey.UPDATE_CHANNEL]: 'stable',
   [SettingKey.SHORTCUTS]: {},
   [SettingKey.MESSAGE_NAVIGATOR]: true,

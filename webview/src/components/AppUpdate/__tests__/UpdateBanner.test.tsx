@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { ContextType } from 'react';
 import { MessageType } from '@/shared';
 
 /** The top banner that offers a newer AI Bridge: text, the two buttons, progress, and a stop. */
@@ -21,6 +22,8 @@ vi.mock('@/contexts/BridgeContext', () => ({
 
 import { AppUpdateProvider } from '@/contexts/AppUpdateContext';
 import { UpdateBanner } from '../UpdateBanner';
+import { SettingsContext } from '@/contexts/SettingsContext';
+import { SettingKey } from '@/types/settings';
 
 /** What the window sent of one type (the ask for what is known is a CHECK_FOR_UPDATE of its own). */
 const sent = (type: MessageType) => send.mock.calls.filter(([sentType]) => sentType === type);
@@ -56,6 +59,24 @@ describe('UpdateBanner', () => {
     expect(screen.getByRole('button', { name: 'Install and restart' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
     expect(sent(MessageType.INSTALL_UPDATE)).toHaveLength(0);
+  });
+
+  it('says the update installs by itself when idle, as the default does', () => {
+    mount();
+    push(MessageType.UPDATE_AVAILABLE, UPDATE);
+    expect(screen.getByRole('status')).toHaveTextContent('AI Bridge 0.14.0 is available. It installs by itself when AI Bridge is idle.');
+  });
+
+  it('offers only the version once automatic installs are turned off', () => {
+    const settings = { settings: { [SettingKey.AUTO_INSTALL_UPDATES]: false } } as unknown as ContextType<typeof SettingsContext>;
+    render(
+      <SettingsContext.Provider value={settings}>
+        <AppUpdateProvider><UpdateBanner /></AppUpdateProvider>
+      </SettingsContext.Provider>,
+    );
+    push(MessageType.UPDATE_AVAILABLE, UPDATE);
+    expect(screen.getByRole('status')).toHaveTextContent('AI Bridge 0.14.0 is available');
+    expect(screen.getByRole('status')).not.toHaveTextContent('by itself');
   });
 
   it('"Install and restart" sends INSTALL_UPDATE once', () => {

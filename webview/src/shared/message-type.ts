@@ -323,8 +323,15 @@ export enum MessageType {
    * only after the user chose "Install and restart". inbound webview→backend
    * ACK `{ status: 'ok' }` when the install starts (progress follows as UPDATE_PROGRESS), `{ status: 'busy' }`
    * while a reply is streaming or a turn is queued (nothing is installed), or `{ status: 'error', error }`.
+   * (The core also installs by itself once the app has been idle a while, when `autoInstallUpdates` is on.)
    */
   INSTALL_UPDATE = 'INSTALL_UPDATE',
+  /**
+   * The person used this window: a key, a click, a wheel turn or a pointer move, sent at most once a minute
+   * (no payload). The automatic update install waits until nobody has used any window for a quarter of an
+   * hour, and one that is downloading gives way. fire-and-forget webview→backend, no ACK.
+   */
+  REPORT_USER_ACTIVITY = 'REPORT_USER_ACTIVITY',
   /**
    * A check found a newer AI Bridge: `{ version, currentVersion, notes?, date? }`. Sent by the check at start-up
    * and by "Check now". outbound backend→webview, to every window
@@ -371,8 +378,9 @@ export enum MessageType {
   PREVIEW_ELEMENT_PICKED = 'PREVIEW_ELEMENT_PICKED',
   /**
    * Progress of INSTALL_UPDATE: `{ downloaded, total? }` (bytes) while downloading, then `{ phase: 'installing' }`.
-   * It stops with `{ phase: 'busy' }` when a reply started meanwhile (the download is kept) or
-   * `{ phase: 'failed', error }`. outbound backend→webview, to every window
+   * It stops with `{ phase: 'busy' }` when a reply started meanwhile (the download is kept),
+   * `{ phase: 'postponed' }` when an automatic install gave way to the person or to work (the update is on
+   * offer again; nothing failed) or `{ phase: 'failed', error }`. outbound backend→webview, to every window
    */
   UPDATE_PROGRESS = 'UPDATE_PROGRESS',
 

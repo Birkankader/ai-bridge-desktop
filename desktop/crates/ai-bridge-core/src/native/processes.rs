@@ -380,6 +380,14 @@ impl Processes {
             .count()
     }
 
+    /// Running processes of every chat (an update's install would end them).
+    pub fn running_total(&self) -> usize {
+        lock(&self.state)
+            .values()
+            .filter(|process| process.running.load(Ordering::SeqCst))
+            .count()
+    }
+
     /// Register a started process. Refuses past [`MAX_PER_CHAT`]; finished entries
     /// are dropped first so a chat that starts many short-lived watchers keeps no
     /// unbounded map (their journal records and saved output remain).

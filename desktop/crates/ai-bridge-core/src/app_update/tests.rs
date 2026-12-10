@@ -1443,3 +1443,317 @@ async fn a_control_request_that_would_start_a_cli_is_refused_while_the_gate_is_u
     let ack = ack_of(&rig, "SEND_CONTROL_REQUEST", json!({ "requestId": "x" })).await;
     assert_eq!(ack, json!({ "requestId": "r1", "sent": false }));
 }
+
+// --- the automatic install ----------------------------------------------------------------------
+
+use super::auto::{auto_tick, IDLE_AFTER, RECHECK_EVERY, RETRY_AFTER};
+
+/// `now` plus `by`: the ticks are given a time ahead of the clock instead of waiting for it.
+fn later(by: Duration) -> Instant {
+    Instant::now() + by
+}
+
+/// Just past a quarter of an hour from now: idle, if nothing happens meanwhile.
+fn idle_from_now() -> Instant {
+    later(IDLE_AFTER + Duration::from_secs(1))
+}
+
+/// Wait until an `UPDATE_PROGRESS` of `phase` has gone out.
+async fn until_phase(rig: &TestRig, phase: &str) {
+    for _ in 0..300 {
+        if pushes(rig, MessageType::UPDATE_PROGRESS)
+            .iter()
+            .any(|p| p["phase"] == phase)
+        {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("no {phase} push");
+}
+
+#[tokio::test]
+async fn an_app_nobody_used_for_a_quarter_of_an_hour_installs_the_update_by_itself() {
+    let rig = rig_with_update(available()).await;
+    assert_eq!(
+        auto_tick(&rig.services, idle_from_now()).await,
+        AutoStep::Started
+    );
+    until_installer_called(&rig).await;
+    // The install a click starts: download, windows written down, installer.
+    assert_eq!(
+        rig.host.calls(),
+        vec![
+            HostCall::CheckUpdate,
+            HostCall::DownloadUpdate,
+            HostCall::SaveWindowState,
+            HostCall::InstallUpdate
+        ]
+    );
+    assert_eq!(
+        pushes(&rig, MessageType::UPDATE_PROGRESS),
+        vec![json!({ "phase": "installing" })]
+    );
+}
+
+#[tokio::test]
+async fn a_window_used_within_the_quarter_of_an_hour_keeps_it_waiting() {
+    let rig = rig_with_update(available()).await;
+    // Too early: the run itself started a moment ago.
+    assert_eq!(
+        auto_tick(&rig.services, later(IDLE_AFTER - Duration::from_secs(5))).await,
+        AutoStep::NotIdleYet
+    );
+    // `REPORT_USER_ACTIVITY` is a use: the window gets no answer, the clock moves.
+    let before = rig.services.app_updates.clocks().used;
+    rig.router()
+        .handle("main", envelope("REPORT_USER_ACTIVITY", None, json!({})))
+        .await;
+    assert!(rig.services.app_updates.clocks().used > before);
+    assert!(!rig.sink.sent_to("main").iter().any(|e| e.kind == "ACK"));
+
+    let used = later(Duration::from_secs(600));
+    rig.services.app_updates.note_use_at(used);
+    assert_eq!(
+        auto_tick(&rig.services, used + IDLE_AFTER - Duration::from_secs(1)).await,
+        AutoStep::NotIdleYet
+    );
+    assert_eq!(
+        auto_tick(&rig.services, used + IDLE_AFTER).await,
+        AutoStep::Started
+    );
+}
+
+#[tokio::test]
+async fn work_keeps_it_from_installing_and_the_quarter_of_an_hour_counts_from_its_end() {
+    let rig = rig_with_update(available()).await;
+    let first = idle_from_now();
+    stream_a_reply(&rig, "s1");
+    assert_eq!(
+        auto_tick(&rig.services, first).await,
+        AutoStep::Working(auto::Work::Busy("reply"))
+    );
+    rig.services.sessions.set_streaming("s1", false);
+    // Background tasks are never given up by an automatic install.
+    start_background_task(&rig, "s1", "toolu_1");
+    assert_eq!(
+        auto_tick(&rig.services, first).await,
+        AutoStep::Working(auto::Work::Busy("backgroundTasks"))
+    );
+    finish_background_task(&rig, "s1", "toolu_1", "completed");
+    assert_eq!(
+        auto_tick(&rig.services, first + Duration::from_secs(60)).await,
+        AutoStep::NotIdleYet
+    );
+    assert_eq!(
+        auto_tick(&rig.services, first + IDLE_AFTER).await,
+        AutoStep::Started
+    );
+    assert!(!rig.host.calls().is_empty());
+}
+
+#[tokio::test]
+async fn a_pull_request_review_of_the_board_keeps_it_from_installing() {
+    let rig = rig_with_update(available()).await;
+    rig.services
+        .atlassian_reviews
+        .start("PRJ/app/7", "model", None, "2026-12-10T10:00:00Z")
+        .unwrap();
+    assert_eq!(rig.services.atlassian_reviews.reviewing(), 1);
+    assert_eq!(
+        auto_tick(&rig.services, idle_from_now()).await,
+        AutoStep::Working(auto::Work::PullRequestReview)
+    );
+    assert_eq!(rig.host.calls(), vec![HostCall::CheckUpdate]);
+}
+
+#[tokio::test]
+async fn the_built_in_agents_background_commands_count_as_background_tasks() {
+    let rig = TestRig::new();
+    let process = Arc::new(crate::native::processes::Process::new(
+        "p1".into(),
+        "s1".into(),
+        "npm run dev".into(),
+        "/work".into(),
+        "bash".into(),
+        std::path::PathBuf::from("p1.log"),
+    ));
+    rig.services
+        .native
+        .processes
+        .register(Arc::clone(&process))
+        .unwrap();
+    assert_eq!(
+        busy_reason(&rig.services, false),
+        Some(BusyReason::BackgroundTasks(1))
+    );
+    // "Install anyway" gives them up like the CLIs' own.
+    assert_eq!(busy_reason(&rig.services, true), None);
+    process
+        .running
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(busy_reason(&rig.services, false), None);
+}
+
+#[tokio::test]
+async fn with_the_setting_off_nothing_is_asked_or_installed() {
+    let rig = rig_with_update(available()).await;
+    assert!(rig
+        .services
+        .settings
+        .save_setting_to_file(AUTO_INSTALL_KEY, &json!(false))
+        .await
+        .is_ok());
+    assert_eq!(
+        auto_tick(&rig.services, later(RECHECK_EVERY + IDLE_AFTER)).await,
+        AutoStep::Off
+    );
+    assert_eq!(rig.host.calls(), vec![HostCall::CheckUpdate]);
+
+    // A build without a feed is off too.
+    let rig = TestRig::new();
+    assert_eq!(
+        auto_tick(&rig.services, idle_from_now()).await,
+        AutoStep::Off
+    );
+    assert!(rig.host.calls().is_empty());
+}
+
+#[tokio::test]
+async fn the_feed_is_asked_again_every_four_hours_and_what_it_finds_is_installed() {
+    let rig = TestRig::new();
+    rig.host.set_updater(feed(Ok(UpdateCheck::UpToDate)));
+    assert_eq!(
+        auto_tick(&rig.services, idle_from_now()).await,
+        AutoStep::NothingToInstall
+    );
+    assert!(rig.host.calls().is_empty(), "not due yet");
+
+    let due = later(RECHECK_EVERY + Duration::from_secs(1));
+    assert_eq!(
+        auto_tick(&rig.services, due).await,
+        AutoStep::NothingToInstall
+    );
+    assert_eq!(rig.host.calls(), vec![HostCall::CheckUpdate]);
+    // Not again a minute later.
+    assert_eq!(
+        auto_tick(&rig.services, due + Duration::from_secs(60)).await,
+        AutoStep::NothingToInstall
+    );
+    assert_eq!(rig.host.calls().len(), 1);
+
+    rig.host.set_updater(available());
+    assert_eq!(
+        auto_tick(&rig.services, due + RECHECK_EVERY).await,
+        AutoStep::Started
+    );
+    assert_eq!(announcements(&rig), 1, "the windows were told of it too");
+}
+
+#[tokio::test]
+async fn a_person_who_comes_back_during_the_download_postpones_it_quietly() {
+    let since = idle_from_now();
+    let mut script = available();
+    let updates = Arc::new(Mutex::new(None::<Arc<AppUpdates>>));
+    let seen = Arc::clone(&updates);
+    script.on_call = Some(Arc::new(move |call| {
+        if *call == HostCall::DownloadUpdate {
+            if let Some(updates) = seen.lock().unwrap().as_ref() {
+                updates.note_use_at(since + Duration::from_secs(5));
+            }
+        }
+    }));
+    let rig = rig_with_update(script).await;
+    *updates.lock().unwrap() = Some(Arc::clone(&rig.services.app_updates));
+
+    assert_eq!(auto_tick(&rig.services, since).await, AutoStep::Started);
+    until_phase(&rig, "postponed").await;
+    assert_eq!(
+        rig.host.calls(),
+        vec![HostCall::CheckUpdate, HostCall::DownloadUpdate]
+    );
+    assert_eq!(
+        pushes(&rig, MessageType::UPDATE_PROGRESS),
+        vec![json!({ "phase": "postponed" })]
+    );
+    assert!(!rig.services.install_gate.is_up());
+    assert!(!rig.services.app_updates.is_installing());
+    // Still on offer, and the next quiet quarter of an hour installs it.
+    assert!(rig.services.app_updates.announced().is_some());
+    assert_eq!(
+        auto_tick(&rig.services, since + Duration::from_secs(60)).await,
+        AutoStep::NotIdleYet
+    );
+}
+
+#[tokio::test]
+async fn work_that_starts_during_an_automatic_download_postpones_it_where_a_click_would_wait() {
+    let since = idle_from_now();
+    let mut script = available();
+    let services = Arc::new(Mutex::new(None::<Arc<Services>>));
+    let seen = Arc::clone(&services);
+    script.on_call = Some(Arc::new(move |call| {
+        if *call == HostCall::DownloadUpdate {
+            if let Some(services) = seen.lock().unwrap().as_ref() {
+                services.workflows.handle_event(
+                    "s1",
+                    &json!({
+                        "type": "system", "subtype": "task_started", "tool_use_id": "toolu_9",
+                        "task_id": "toolu_9", "task_type": "local_bash", "description": "watch"
+                    }),
+                );
+            }
+        }
+    }));
+    let rig = rig_with_update(script).await;
+    *services.lock().unwrap() = Some(Arc::clone(&rig.services));
+
+    assert_eq!(auto_tick(&rig.services, since).await, AutoStep::Started);
+    until_phase(&rig, "postponed").await;
+    assert!(!pushes(&rig, MessageType::UPDATE_PROGRESS)
+        .iter()
+        .any(|p| p["phase"] == "busy"));
+    assert!(!rig.services.install_gate.is_up());
+    assert!(!rig.host.calls().contains(&HostCall::InstallUpdate));
+}
+
+#[tokio::test]
+async fn a_failed_automatic_install_is_told_and_waits_an_hour() {
+    let mut script = available();
+    script.install = Err(HostError::Failed("the installer could not start".into()));
+    let rig = rig_with_update(script).await;
+    assert_eq!(
+        auto_tick(&rig.services, idle_from_now()).await,
+        AutoStep::Started
+    );
+    until_phase(&rig, "failed").await;
+    assert!(!rig.services.install_gate.is_up());
+    assert_eq!(
+        auto_tick(&rig.services, idle_from_now()).await,
+        AutoStep::FailedRecently
+    );
+    assert_eq!(
+        auto_tick(&rig.services, later(RETRY_AFTER + IDLE_AFTER)).await,
+        AutoStep::Started
+    );
+}
+
+#[tokio::test]
+async fn a_click_while_the_automatic_install_runs_is_the_same_install() {
+    let mut script = available();
+    // An installer that never comes back leaves the install running.
+    script.install = Ok(());
+    let rig = rig_with_update(script).await;
+    assert_eq!(
+        auto_tick(&rig.services, idle_from_now()).await,
+        AutoStep::Started
+    );
+    assert_eq!(
+        start_install(&rig.services, false),
+        InstallStart::AlreadyRunning
+    );
+    assert_eq!(
+        auto_tick(&rig.services, idle_from_now()).await,
+        AutoStep::Installing
+    );
+}

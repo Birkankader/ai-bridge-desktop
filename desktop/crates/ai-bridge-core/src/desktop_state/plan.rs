@@ -57,6 +57,7 @@ mod tests {
             route: route.into(),
             geometry: None,
             maximized: false,
+            minimized: false,
         }
     }
 

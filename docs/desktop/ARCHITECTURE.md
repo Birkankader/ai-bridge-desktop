@@ -108,7 +108,7 @@ tests). Its methods are the current Bridge's, with desktop meaning:
 | `open_settings(working_dir, path)` | in-page settings (no separate window needed); host method kept for the shortcut |
 | `open_terminal(working_dir)` | OS terminal at the folder (the `BrowserBridge` logic, ported) |
 | `open_devtools(panel_id)` | that window's DevTools (the focused one when absent) |
-| `save_window_state()` | reads every window and writes `desktop-state.json` at once (R7a). The core asks for it just before the installer of an update, which ends the process without the exit path; the app writes the file itself while it runs. Default does nothing (the hosts of tests have no windows) |
+| `save_window_state()` | reads every window and writes `desktop-state.json` at once (R7a). The core asks for it just before the installer of an update, which ends the process without the exit path; the app writes the file itself while it runs. This save also writes the `updateRestart` mark, so the next start brings minimized windows back minimized. Default does nothing (the hosts of tests have no windows) |
 | `open_url(url)` | OS browser |
 | `pick_files(mode, multiple)` | native dialog |
 | `show_notification(title, body, session_id)` | OS notification + taskbar attention when unfocused |
@@ -521,7 +521,9 @@ copy). The final plugin release note, which the user publishes, points to the de
 - Update UI:
   - A global-only setting (check on start, default on), plus "Check now" in Settings.
   - When an update is found, a top banner offers "Install and restart".
-  - Nothing downloads or installs without that click.
+  - Nothing downloads or installs without that click, unless `autoInstallUpdates` (global, default on) is on:
+    then the core installs it by itself once the app is idle (below, and
+    [the feature doc](../features/210-install_updates_when_idle/en.md)).
 - `release-desktop --notes <file>` and `release-desktop --publish`, the counterpart of the old `release-site`:
   - The first builds the setup, its `.sig` and the source zip and writes the feed (`latest.json`) into `dist/` only.
   - Only `--publish` uploads them, as GitHub release `v<ver>` of `Birkankader/ai-bridge-releases`, and the user gives that
@@ -636,8 +638,22 @@ copy). The final plugin release note, which the user publishes, points to the de
   MCP configuration write are never forced. The copy names the reason in all nine locales (`aibridge:updates.busy*`, `installAnyway`, `refusedSend`).
 - `CHECK_FOR_UPDATE { cached: true }` answers from what the last check found, without asking the feed: a window opened
   or reloaded after the push learns of the update that way. `GET_VERSION` also says `updatesConfigured`.
-- `checkForUpdatesOnStart` is global-only like a program setting but is not one: `settings::APP_WIDE_KEYS` beside
-  `LAUNCH_KEYS`, and `GLOBAL_ONLY_SETTING_KEYS` in the webview lists both.
+- `checkForUpdatesOnStart` and `autoInstallUpdates` are global-only like a program setting but are not one:
+  `settings::APP_WIDE_KEYS` beside `LAUNCH_KEYS`, and `GLOBAL_ONLY_SETTING_KEYS` in the webview lists both.
+- **The automatic install** (`app_update/auto.rs`, 2026-12-10). A task of the core ticks every minute while a feed is
+  configured. With `autoInstallUpdates` on it checks the feed again every 4 hours, and it starts the same install as the
+  click (`app_update::start` with `Mode::Automatic`) once an update is announced and the app has been idle for 15
+  minutes. Idle means two clocks are both 15 minutes old:
+  - `used`: the last `REPORT_USER_ACTIVITY`, which a window sends at most once a minute on a key, pointer or wheel
+    (`useReportUserActivity` in `AppUpdateProvider`, a paired device's page included).
+  - `worked`: the last tick that found work. Work is any `busy_reason` (background tasks counted, never given up), a
+    Board review that is reading a pull request, or a program other than a shell under a shell of the terminal panel
+    (`terminal::programs`: a Toolhelp snapshot on Windows, `ps` elsewhere; a list that cannot be read counts as busy).
+  The last look before the installer, after the download, refuses an automatic install when the person came back after
+  it started or work is in the way. It then pushes `{ phase: 'postponed' }`, which puts the window's banner back to its
+  offer without a message, and lowers the gate. An automatic install that failed is not tried again by itself for an
+  hour. A click during an automatic install is answered `ok` and follows it, as during a clicked one. Native
+  background processes (`native.processes`) now count as `backgroundTasks` for the click too.
 - `desktop-build` merges `tauri.updater.conf.json` (public key and feed, committed) whenever it exists, and adds
   `bundle.createUpdaterArtifacts` through a generated `desktop/target/tauri.updater-artifacts.conf.json` only when
   `TAURI_SIGNING_PRIVATE_KEY` (the key text, or the path of its file; `tauri build` ignores `..._PATH`) is set, so a clone
@@ -674,7 +690,10 @@ Decided 2026-10-28 (Opus), built by Sonnet. Where the code is: `ai-bridge-core/s
 `desktop/src-tauri/src/window_state.rs` (what is read from Tauri, and the windows opened from the file).
 
 **Window restore** (`~/.ai-bridge/desktop-state.json`, `{ "version": 1, "windows": [{ route, x, y, width, height,
-maximized }] }`, physical pixels):
+maximized, minimized? }], "updateRestart"? }`, physical pixels):
+- `minimized` is written only when true. `updateRestart` is the time in milliseconds of the save the core asks for just
+  before an update's installer. It stays on every later write of that run, and a start up to 5 minutes later shows the
+  windows that were minimized minimized (`windows::minimize_when_shown`). Any other start shows every window.
 - The core owns the format and its leniency (`desktop_state::load`: a missing or empty file is "nothing to restore", an
   unreadable one, a version it does not know or `windows` that is not a list is moved to `desktop-state.json.bad` and read as
   nothing, one bad entry drops that window only, at most 16 windows), the allowlist of pages (`restorable_route`: `sessions/new`,

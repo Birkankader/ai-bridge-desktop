@@ -563,6 +563,15 @@ impl Reviews {
         Claim::Started
     }
 
+    /// How many reviews are running now, the user's and the app's own (an automatic update of the
+    /// app waits for them; one that only waits in the line does not count).
+    pub fn reviewing(&self) -> usize {
+        lock(&self.live)
+            .values()
+            .filter(|each| matches!(each, Live::Reviewing(_)))
+            .count()
+    }
+
     /// The user asked for a review now. An error when one is running already; a waiting one is
     /// taken over. It takes none of the automatic reviews' places.
     pub fn start(

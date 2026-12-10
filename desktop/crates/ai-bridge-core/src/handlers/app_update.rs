@@ -18,6 +18,8 @@
 //!   saved), or `'backgroundTasks'` with `count` (CLIs have that many background tasks running). Only the
 //!   last can be given up: a window that shows it offers "Install anyway", which sends the request
 //!   again with `allowBackgroundTasks: true`. The flag changes nothing for the other six.
+//! * `REPORT_USER_ACTIVITY` (fire-and-forget, no answer): the person used a window. The automatic
+//!   install ([`crate::app_update::auto`]) waits until nobody has for a quarter of an hour.
 
 use super::fields;
 use crate::app_update::{info_fields, start_install, InstallStart};
@@ -76,6 +78,11 @@ pub(super) async fn install_update(ctx: Ctx, request: Envelope) -> HandlerResult
         ]),
     };
     ctx.ack(&request, ack);
+    Ok(())
+}
+
+pub(super) async fn report_user_activity(ctx: Ctx, _request: Envelope) -> HandlerResult {
+    ctx.services.app_updates.note_use();
     Ok(())
 }
 

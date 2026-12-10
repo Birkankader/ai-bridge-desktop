@@ -18,14 +18,18 @@ import {
   type InstallUpdateResult,
 } from '@/shared';
 import { rememberUpdateNotes } from '@/components/WhatsNew/whatsNewStore';
+import { useReportUserActivity } from '@/hooks/useReportUserActivity';
 
 /**
  * Updating AI Bridge itself, as every window sees it: the newest version a check found, the user's
  * "not now" for that version, and how an install that was started is going. The host pushes
  * UPDATE_AVAILABLE and UPDATE_PROGRESS to every window, so a window that did not ask follows along.
  *
- * Nothing here downloads anything: that starts only with {@link AppUpdateValue.installAndRestart},
- * which is the click on "Install and restart".
+ * Nothing here downloads anything: that starts with {@link AppUpdateValue.installAndRestart}, which is
+ * the click on "Install and restart", or in the core by itself once the app has been idle a while (the
+ * setting `autoInstallUpdates`). For that the provider tells the core when the person uses this window
+ * (`useReportUserActivity`); the progress of such an install arrives here like any other, and one that
+ * gave way ends with `postponed`, which puts the banner back to its offer.
  */
 
 /** Where an install is. `busy` and `failed` end it: the app did not restart. */
@@ -140,6 +144,8 @@ function reducer(state: State, action: Action): State {
     case 'progress': {
       const { progress } = action;
       if (progress.phase === 'installing') return { ...state, install: { phase: 'installing' } };
+      // An automatic install gave way: nobody asked for it, so there is nothing to say but the offer.
+      if (progress.phase === 'postponed') return { ...state, install: IDLE };
       if (progress.phase === 'busy') return { ...state, install: busyState(progress.reason, progress.count) };
       if (progress.phase === 'failed') return { ...state, install: { phase: 'failed', error: progress.error } };
       if (typeof progress.downloaded !== 'number') return state;
@@ -159,13 +165,15 @@ function infoOf(result: AppUpdateInfo): AppUpdateInfo {
 }
 
 export function AppUpdateProvider({ children }: { children: ReactNode }) {
-  const { send, subscribe, isConnected } = useBridgeContext();
+  const { send, sendRaw, subscribe, isConnected } = useBridgeContext();
   const [state, dispatch] = useReducer(reducer, undefined, (): State => ({
     available: null,
     currentVersion: null,
     dismissedVersion: readDismissed(),
     install: IDLE,
   }));
+
+  useReportUserActivity(isConnected, sendRaw);
 
   useEffect(() => {
     const offAvailable = subscribe(MessageType.UPDATE_AVAILABLE, (message) => {

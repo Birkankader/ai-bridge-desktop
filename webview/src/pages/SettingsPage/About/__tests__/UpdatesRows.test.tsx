@@ -5,7 +5,8 @@ import { SettingKey } from '@/types/settings';
 import { createTestQueryClient, makeQueryWrapper } from '@/hooks/queries/__tests__/testQueryClient';
 
 /**
- * Settings > About > Updates: the installed version, the switch for the check at start-up, and
+ * Settings > About > Updates: the installed version, the switch for the check at start-up, the switch for
+ * installing by itself when idle, and
  * "Check now" with its result written under it (up to date, an update, no feed, a failure), plus the
  * way an install that was started shows here.
  */
@@ -36,6 +37,7 @@ vi.mock('@/contexts/SettingsContext', () => ({
 import { AppUpdateProvider } from '@/contexts/AppUpdateContext';
 import { UpdateVersionRow } from '../UpdateVersionRow';
 import { CheckForUpdatesOnStartRow } from '../CheckForUpdatesOnStartRow';
+import { AutoInstallUpdatesRow } from '../AutoInstallUpdatesRow';
 import { CheckForUpdatesRow } from '../CheckForUpdatesRow';
 
 const push = (type: MessageType, payload: unknown) =>
@@ -51,6 +53,7 @@ function mount() {
     <AppUpdateProvider>
       <UpdateVersionRow />
       <CheckForUpdatesOnStartRow />
+      <AutoInstallUpdatesRow />
       <CheckForUpdatesRow />
     </AppUpdateProvider>,
     { wrapper: makeQueryWrapper(createTestQueryClient()) },
@@ -120,6 +123,34 @@ describe('Updates: check on start', () => {
   it('is global-only: it is in the list the settings context keeps out of project files', async () => {
     const { isGlobalOnlySetting } = await import('@/utils/settingsScope');
     expect(isGlobalOnlySetting(SettingKey.CHECK_FOR_UPDATES_ON_START)).toBe(true);
+  });
+});
+
+describe('Updates: install by itself', () => {
+  const toggle = () => screen.getByRole('switch', { name: 'Install updates automatically' });
+
+  it('is on until it is turned off, and says what idle means', () => {
+    mount();
+    expect(toggle()).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByText(/idle for 15 minutes/)).toBeInTheDocument();
+    cleanup();
+    settings = { [SettingKey.AUTO_INSTALL_UPDATES]: false };
+    mount();
+    expect(toggle()).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('saves the switch under autoInstallUpdates', async () => {
+    mount();
+    fireEvent.click(toggle());
+    await waitFor(() => expect(updateSettingWithScope).toHaveBeenCalled());
+    expect(updateSettingWithScope).toHaveBeenCalledWith(
+      'autoInstallUpdates', false, expect.any(String), { throwOnError: true },
+    );
+  });
+
+  it('is global-only: a project cannot turn it on or off', async () => {
+    const { isGlobalOnlySetting } = await import('@/utils/settingsScope');
+    expect(isGlobalOnlySetting(SettingKey.AUTO_INSTALL_UPDATES)).toBe(true);
   });
 });
 

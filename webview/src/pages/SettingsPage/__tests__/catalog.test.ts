@@ -158,7 +158,7 @@ describe('settings catalog', () => {
     // One box of rows each, so none takes a group of its own.
     expect(entriesOf('system').filter((entry) => entry.group)).toEqual([]);
     expect(ids(entriesOf('about'))).toEqual([
-      'update-version', 'check-updates-on-start', 'update-channel', 'check-for-updates',
+      'update-version', 'check-updates-on-start', 'auto-install-updates', 'update-channel', 'check-for-updates',
       'dev-tools', 'retained-tasks', 'environment', 'about-app', 'privacy',
     ]);
   });

@@ -672,6 +672,10 @@ pub fn register_all(router: &mut Router) {
         // updating AI Bridge itself: ask the feed, and install after the user's click
         .register(MessageType::CHECK_FOR_UPDATE, app_update::check_for_update)
         .register(MessageType::INSTALL_UPDATE, app_update::install_update)
+        .register(
+            MessageType::REPORT_USER_ACTIVITY,
+            app_update::report_user_activity,
+        )
         // the Windows user environment and the connection test
         .register(
             MessageType::GET_WINDOWS_USER_ENV,

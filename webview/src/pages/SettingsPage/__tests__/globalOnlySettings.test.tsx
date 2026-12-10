@@ -113,6 +113,7 @@ const CASES: Case[] = [
  */
 const ON_A_PAGE_WITHOUT_SCOPE_TABS: string[] = [
   SettingKey.CHECK_FOR_UPDATES_ON_START,
+  SettingKey.AUTO_INSTALL_UPDATES,
   SettingKey.UPDATE_CHANNEL,
   SettingKey.KEEP_AWAKE,
   SettingKey.KEEP_SCREEN_AWAKE,

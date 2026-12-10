@@ -60,12 +60,14 @@ export type InstallUpdateResult =
 
 /**
  * UPDATE_PROGRESS: a download figure (`downloaded`, `total` in bytes), or the phase it moved to.
- * `busy` and `failed` end the install without the app restarting.
+ * `busy`, `postponed` and `failed` end the install without the app restarting. `postponed` ends only an
+ * automatic install (the core installs by itself once the app has been idle, `autoInstallUpdates`): the
+ * person came back, or work started, while it downloaded. Nothing failed and the update is on offer again.
  */
 export interface AppUpdateProgress {
   downloaded?: number;
   total?: number;
-  phase?: 'installing' | 'busy' | 'failed';
+  phase?: 'installing' | 'busy' | 'postponed' | 'failed';
   /** With `phase: 'busy'`: why, as in the ACK. */
   reason?: InstallBusyReason;
   /** With `reason: 'backgroundTasks'`: how many are running. */

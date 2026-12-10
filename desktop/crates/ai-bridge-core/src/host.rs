@@ -461,7 +461,10 @@ pub trait Host: Send + Sync {
     /// Write down which windows are open, and where, so that they come back at the next start
     /// (`desktop-state.json`, [`crate::desktop_state`]). The app calls this itself while it runs; the
     /// core asks for it where the process is about to end without the exit path, which is the
-    /// install of an update. A failure costs the save, never the caller's work.
+    /// install of an update; the save marks the file as that one
+    /// ([`crate::desktop_state::WindowTracker::save_for_update`]), so the start the installer makes
+    /// brings the windows back as they were, the minimized ones minimized. A failure costs the save,
+    /// never the caller's work.
     ///
     /// A host with no windows of its own (the hosts of tests) has nothing to write, and the default
     /// says so; a host that has windows must implement it.

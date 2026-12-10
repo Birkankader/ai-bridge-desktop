@@ -258,6 +258,18 @@ describe('installing', () => {
     push(MessageType.UPDATE_PROGRESS, { downloaded: 1, total: 10 });
     expect(current.install.phase).toBe('downloading');
   });
+
+  it('puts the offer back when an automatic install gave way, with nothing to say about it', () => {
+    mount();
+    push(MessageType.UPDATE_AVAILABLE, UPDATE);
+    push(MessageType.UPDATE_PROGRESS, { downloaded: 10, total: 200 });
+    expect(current.install.phase).toBe('downloading');
+
+    push(MessageType.UPDATE_PROGRESS, { phase: 'postponed' });
+    expect(current.install).toEqual({ phase: 'idle' });
+    expect(current.available?.version).toBe('0.14.0');
+    expect(current.bannerVisible).toBe(true);
+  });
 });
 
 describe('checking now', () => {

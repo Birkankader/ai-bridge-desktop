@@ -98,6 +98,7 @@ import { AibCommandRow } from './Advanced/AibCommandRow';
 import { EnvironmentRow } from './About/EnvironmentRow';
 import { UpdateVersionRow } from './About/UpdateVersionRow';
 import { CheckForUpdatesOnStartRow } from './About/CheckForUpdatesOnStartRow';
+import { AutoInstallUpdatesRow } from './About/AutoInstallUpdatesRow';
 import { UpdateChannelRow } from './About/UpdateChannelRow';
 import { KeepAwakeRow } from './About/KeepAwakeRow';
 import { KeepScreenAwakeRow } from './About/KeepScreenAwakeRow';
@@ -520,6 +521,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'check-updates-on-start', category: 'about', group: 'aibridge:updates.title', kind: 'row', component: CheckForUpdatesOnStartRow, settingKey: SettingKey.CHECK_FOR_UPDATES_ON_START,
     label: 'aibridge:updates.checkOnStartLabel', description: 'aibridge:updates.checkOnStartDescription',
     keywords: 'güncelleme update otomatik açılış başlangıç start startup denetle kontrol checkForUpdatesOnStart' },
+  { id: 'auto-install-updates', category: 'about', group: 'aibridge:updates.title', kind: 'row', component: AutoInstallUpdatesRow, settingKey: SettingKey.AUTO_INSTALL_UPDATES,
+    label: 'aibridge:updates.autoInstallLabel', description: 'aibridge:updates.autoInstallDescription',
+    keywords: 'güncelleme update otomatik automatic yükle install boşta idle kendiliğinden yeniden başlat restart arka plan background autoInstallUpdates' },
   { id: 'update-channel', category: 'about', group: 'aibridge:updates.title', kind: 'row', component: UpdateChannelRow, settingKey: SettingKey.UPDATE_CHANNEL,
     label: 'aibridge:updates.channelLabel', description: 'aibridge:updates.channelDescription',
     keywords: 'kanal channel beta kararlı stable erken early sürüm release güncelleme update updateChannel' },

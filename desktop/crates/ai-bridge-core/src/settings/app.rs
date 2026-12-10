@@ -436,7 +436,7 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
         | "messageNavigator" | "lowResourceMode" | "computerUse" | "computerUseFullControl"
         | "mcpCodeMode" | "commandSandbox"
         | "webTools" | "useCtrlEnterToSend" | "focusInputOnEditorContext"
-        | "attachEditorContext" | "syncModelToDefault" | "checkForUpdatesOnStart"
+        | "attachEditorContext" | "syncModelToDefault" | "checkForUpdatesOnStart" | "autoInstallUpdates"
         | "generateChatTitles" | "promptSuggestionEnabled" | "idleCompaction" | "nativeSetupClosed"
         | "keepScreenAwake" | "ledgerView"
             if !value.is_boolean() =>
@@ -1185,6 +1185,7 @@ mod tests {
             "idleCompaction",
             "nativeSetupClosed",
             "ledgerView",
+            "autoInstallUpdates",
             "webTools",
             "useCtrlEnterToSend",
             "focusInputOnEditorContext",

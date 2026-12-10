@@ -71,6 +71,7 @@ pub struct WindowFacts {
     /// (it then reports a place that is on no monitor).
     pub geometry: Option<Geometry>,
     pub maximized: bool,
+    pub minimized: bool,
 }
 
 /// Reads the facts of every window that is open now, with their labels. Called on a thread of its own
@@ -82,6 +83,8 @@ struct Snapshot {
     /// The generation it was taken at: a later snapshot has a higher one.
     generation: u64,
     windows: Vec<SavedWindow>,
+    /// The mark of the save before an update's install, which every later write keeps.
+    update_restart: Option<u64>,
 }
 
 #[derive(Default)]
@@ -104,6 +107,10 @@ struct State {
     burst: bool,
     /// Counts the changes of `closing` and `burst`: a grace timer acts only if it is the newest.
     grace_generation: u64,
+    /// When the list was saved for an update's install ([`WindowTracker::save_for_update`]). Every
+    /// write from then on carries the mark, so a window event between the save and the installer's
+    /// end of the process cannot take it out of the file again.
+    update_restart: Option<u64>,
 }
 
 impl State {
@@ -115,6 +122,7 @@ impl State {
                 .iter()
                 .map(|(_, window)| window.clone())
                 .collect(),
+            update_restart: self.update_restart,
         }
     }
 
@@ -217,19 +225,24 @@ impl Inner {
             }
         }
         let generation = snapshot.generation;
-        let result = save_if(&self.file, &snapshot.windows, || {
-            let mut state = self.state();
-            if generation < state.written {
-                tracing::debug!(
-                    generation,
-                    newer = state.written,
-                    "a newer list was written first, so this one is dropped"
-                );
-                return false;
-            }
-            state.written = generation;
-            true
-        })
+        let result = save_if(
+            &self.file,
+            &snapshot.windows,
+            snapshot.update_restart,
+            || {
+                let mut state = self.state();
+                if generation < state.written {
+                    tracing::debug!(
+                        generation,
+                        newer = state.written,
+                        "a newer list was written first, so this one is dropped"
+                    );
+                    return false;
+                }
+                state.written = generation;
+                true
+            },
+        )
         .await;
         if let JsonUpdate::Error(error) = result {
             tracing::warn!(%error, "the windows could not be saved");
@@ -458,6 +471,19 @@ impl WindowTracker {
         self.inner.write(snapshot).await;
     }
 
+    /// [`WindowTracker::save_now`] for an update's install, which ends the process and starts the new
+    /// version: the file is marked (`updateRestart`), so that the start the installer makes brings the
+    /// windows back as they were, the minimized ones minimized ([`super::Loaded::after_update`]).
+    pub async fn save_for_update(&self) {
+        let snapshot = {
+            let mut state = self.inner.state();
+            state.keep_everything();
+            state.update_restart = Some(super::file::now_millis());
+            state.snapshot_now()
+        };
+        self.inner.write(snapshot).await;
+    }
+
     /// Write the list if a change is still waiting for its timer: the last thing the exit path does.
     /// The app is leaving, so a close that waits is cancelled too: the window stays.
     pub async fn flush(&self) {
@@ -517,6 +543,7 @@ fn merge(state: &mut State, label: &str, facts: WindowFacts) -> bool {
             route,
             geometry,
             maximized: facts.maximized,
+            minimized: facts.minimized,
         },
     )
 }
@@ -558,6 +585,7 @@ mod tests {
             route: route.into(),
             geometry: Some(geometry(x, 1280)),
             maximized: false,
+            minimized: false,
         }
     }
 
@@ -897,6 +925,7 @@ mod tests {
                     height: 1056,
                 }),
                 maximized: true,
+                minimized: false,
             },
         );
         let (_, window) = tracker.windows().remove(0);
@@ -909,6 +938,7 @@ mod tests {
                 route: "sessions/a?workingDir=%2Fp".into(),
                 geometry: None,
                 maximized: true,
+                minimized: true,
             },
         );
         assert_eq!(tracker.windows()[0].1.geometry, Some(geometry(100, 1280)));
@@ -919,6 +949,7 @@ mod tests {
                 route: "sessions/a?workingDir=%2Fp".into(),
                 geometry: None,
                 maximized: false,
+                minimized: true,
             },
         );
         assert!(!tracker.windows()[0].1.maximized);
@@ -938,6 +969,7 @@ mod tests {
                 route: "sessions/a?workingDir=%2Fp".into(),
                 geometry: Some(geometry(0, 1920)),
                 maximized: true,
+                minimized: false,
             },
         );
         assert_eq!(tracker.windows()[0].1.geometry, Some(geometry(0, 1920)));
@@ -948,6 +980,7 @@ mod tests {
                 route: "sessions/new?workingDir=%2Fp".into(),
                 geometry: None,
                 maximized: false,
+                minimized: true,
             },
         );
         assert_eq!(tracker.windows()[1].1.geometry, None);
@@ -993,6 +1026,7 @@ mod tests {
             route: "sessions/a?workingDir=%2Fp".into(),
             geometry: Some(geometry(10, 1000)),
             maximized: true,
+            minimized: false,
         };
         tracker.seed("main", saved.clone());
         tracker.seed(
@@ -1106,6 +1140,7 @@ mod tests {
                     height: 2071,
                 }),
                 maximized: true,
+                minimized: false,
             },
         )];
         tracker.touch();
@@ -1161,6 +1196,45 @@ mod tests {
         let saved: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
         assert_eq!(saved["future"], serde_json::json!({ "a": 1 }));
         assert_eq!(saved["windows"][0]["route"], "sessions/a?workingDir=%2Fp");
+    }
+
+    /// The save before an update marks the file, and a window event between it and the end of the
+    /// process (the installer's own window takes the focus) must not take the mark out again. A
+    /// minimized window is written down as one.
+    #[tokio::test]
+    async fn the_save_for_an_update_marks_the_file_for_every_later_write_of_this_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let tracker = tracker(&dir);
+        tracker.observe("main", facts("sessions/a?workingDir=%2Fp", 10));
+        tracker.observe(
+            "w-2",
+            WindowFacts {
+                minimized: true,
+                geometry: None,
+                ..facts("board", 0)
+            },
+        );
+        tracker.save_for_update().await;
+        let loaded = load(&dir.path().join(FILE_NAME)).await;
+        assert!(loaded.after_update);
+        assert!(!loaded.windows[0].minimized);
+        assert!(loaded.windows[1].minimized);
+
+        tracker.observe("main", facts("sessions/a?workingDir=%2Fp", 300));
+        tokio::time::sleep(DELAY * 3).await;
+        let loaded = load(&dir.path().join(FILE_NAME)).await;
+        assert_eq!(
+            loaded.windows[0].geometry.unwrap().x,
+            300,
+            "the move was written"
+        );
+        assert!(loaded.after_update, "and the mark stayed");
+
+        // The next run's tracker writes without it.
+        let next = tracker_with_grace(&dir, GRACE);
+        next.observe("main", facts("sessions/a?workingDir=%2Fp", 300));
+        next.save_now().await;
+        assert!(!load(&dir.path().join(FILE_NAME)).await.after_update);
     }
 
     // --- a close against the debounce (the interleavings are injected, nothing here sleeps) --------

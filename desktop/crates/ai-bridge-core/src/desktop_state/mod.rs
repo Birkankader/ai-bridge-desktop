@@ -7,13 +7,21 @@
 //! ```text
 //! { "version": 1,
 //!   "windows": [{ "route": "sessions/<id>?workingDir=...",
-//!                 "x": 120, "y": 80, "width": 1280, "height": 820, "maximized": false }] }
+//!                 "x": 120, "y": 80, "width": 1280, "height": 820, "maximized": false }],
+//!   "updateRestart": 1765360000000 }
 //! ```
 //!
 //! * `route` is the page's path and query as the window has it now, without the leading slash.
 //! * `x`, `y`, `width` and `height` are physical pixels: the outer position of the window and the
 //!   inner size. While a window is maximized they stay the last normal geometry, so that
 //!   un-maximizing a restored window gives a sensible size; `maximized` says it was maximized.
+//! * `minimized: true` (absent otherwise) says the window was minimized. Only a start that follows an
+//!   update brings it back minimized; any other start shows it, because the person opened the app to
+//!   see it.
+//! * `updateRestart` (milliseconds since 1970) is written with the list by the save before an
+//!   update's install ([`WindowTracker::save_for_update`]), and every other write takes it out. A
+//!   start that finds it no older than [`UPDATE_RESTART_WINDOW`] is the start the installer made
+//!   ([`Loaded::after_update`]): the windows come back as they were, minimized ones minimized.
 //! * The first window in the list takes the `main` label on the next start; the others get fresh
 //!   panel ids. A window on the settings keeps the `settings` label the singleton is found by
 //!   ([`plan`]).
@@ -51,7 +59,10 @@ mod tracker;
 
 use serde_json::{Map, Value};
 
-pub use file::{load, Loaded, BAD_SUFFIX, FORMAT_VERSION, MAX_WINDOWS};
+pub use file::{
+    load, Loaded, BAD_SUFFIX, FORMAT_VERSION, MAX_WINDOWS, UPDATE_RESTART_KEY,
+    UPDATE_RESTART_WINDOW,
+};
 pub use geometry::{place, Defaults, MonitorArea, Placement, MIN_VISIBLE_PX, TITLE_AREA_PX};
 pub use plan::{plan, Planned, MAIN_LABEL, SETTINGS_LABEL};
 pub use route::{restorable_route, KNOWN_QUERY_KEYS};
@@ -81,6 +92,8 @@ pub struct SavedWindow {
     /// or the file did not say: the window then opens at the default place and size.
     pub geometry: Option<Geometry>,
     pub maximized: bool,
+    /// It was minimized (`geometry` is then its last normal place).
+    pub minimized: bool,
 }
 
 impl SavedWindow {
@@ -95,6 +108,9 @@ impl SavedWindow {
             entry.insert("height".into(), g.height.into());
         }
         entry.insert("maximized".into(), self.maximized.into());
+        if self.minimized {
+            entry.insert("minimized".into(), true.into());
+        }
         Value::Object(entry)
     }
 
@@ -130,10 +146,15 @@ impl SavedWindow {
             .get("maximized")
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        let minimized = object
+            .get("minimized")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         Ok(Self {
             route,
             geometry,
             maximized,
+            minimized,
         })
     }
 }
@@ -164,6 +185,7 @@ mod tests {
                 height: 820,
             }),
             maximized: true,
+            minimized: false,
         };
         let json = window.to_json();
         assert_eq!(
@@ -174,6 +196,24 @@ mod tests {
             })
         );
         assert_eq!(SavedWindow::from_json(&json), Ok(window));
+    }
+
+    #[test]
+    fn a_minimized_window_says_so_and_an_older_file_means_it_was_not() {
+        let window = SavedWindow {
+            route: "board".into(),
+            geometry: None,
+            maximized: false,
+            minimized: true,
+        };
+        let json = window.to_json();
+        assert_eq!(
+            json,
+            json!({ "route": "board", "maximized": false, "minimized": true })
+        );
+        assert_eq!(SavedWindow::from_json(&json), Ok(window));
+        let older = SavedWindow::from_json(&json!({ "route": "board" })).unwrap();
+        assert!(!older.minimized);
     }
 
     #[test]

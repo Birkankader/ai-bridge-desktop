@@ -8,18 +8,24 @@
 //! * the start-up check ([`AppUpdates::spawn_startup_check`]): once, about
 //!   [`STARTUP_CHECK_DELAY`] after the start, when the global setting `checkForUpdatesOnStart` is on
 //!   and the host has an updater. A check that fails is logged and goes no further;
-//! * [`start_install`]: nothing downloads until a window asks. The install then runs in this order,
-//!   and the order is the point of it:
+//! * the automatic install ([`auto`]): with the global setting `autoInstallUpdates` on (the default)
+//!   the app installs the update itself once nobody has used it and nothing has run for a quarter of
+//!   an hour, and asks the feed again every few hours while it runs;
+//! * [`start_install`]: nothing downloads until a window asks, or the automatic install finds the app
+//!   idle. The install then runs in this order, and the order is the point of it:
 //!     1. refuse while work is running that the installer would cut off (`busy`, see
 //!        [`busy_reason`]): a reply is streaming or a turn is queued, a CLI update, a harness install,
 //!        an MCP sign-in, a file rewind or a write to the CLI's MCP configuration is running. Running
-//!        background tasks of a CLI refuse too, **unless** the window said `allowBackgroundTasks` (its
-//!        "Install anyway"): a dev server can run for ever, so they are for the user to give up, and
-//!        the six others never are;
+//!        background tasks (of a CLI, or of the built-in agent's `run_command`) refuse too, **unless**
+//!        the window said `allowBackgroundTasks` (its "Install anyway"): a dev server can run for ever,
+//!        so they are for the user to give up, and the six others never are. The automatic install
+//!        never gives them up;
 //!     2. download and verify, with `UPDATE_PROGRESS` to every window. The app is untouched, so a
 //!        failure here costs nothing;
 //!     3. raise the installing gate ([`InstallGate`]), **then** look again for work that started
-//!        meanwhile (`busy` again, the gate is lowered, the download is kept). The gate goes first:
+//!        meanwhile (`busy` again, the gate is lowered, the download is kept; an automatic install
+//!        also stops here when the person came back while it downloaded or work only it waits for
+//!        started, and says `postponed` instead of `busy`). The gate goes first:
 //!        from then on `SEND_MESSAGE`, `PREWARM_SESSION`, `CREATE_SESSION`, `UPDATE_CLI`,
 //!        `INSTALL_HARNESS`, `REWIND_CODE`, an MCP sign-in, an MCP `add-json`, `remove` or `logout` and
 //!        the delivery of a scheduled message are refused, and so is a `SEND_CONTROL_REQUEST` that would
@@ -58,10 +64,13 @@
 //! * `UPDATE_WITHDRAWN` `{}`: the channel changed, so what was on offer no longer is;
 //! * `UPDATE_PROGRESS` `{ downloaded, total? }` while downloading, then `{ phase: 'installing' }`;
 //!   a stop on the way is `{ phase: 'busy', reason, count? }` (work started meanwhile: the reason is
-//!   the one of the `INSTALL_UPDATE` answer) or `{ phase: 'failed', error }`.
+//!   the one of the `INSTALL_UPDATE` answer), `{ phase: 'postponed' }` (an automatic install that
+//!   gave way: the update is on offer again, nothing failed) or `{ phase: 'failed', error }`.
 
+pub mod auto;
 mod gate;
 
+pub use auto::{AutoStep, Work, AUTO_INSTALL_KEY};
 pub use gate::{
     refusal_fields, GateSlot, GatedRun, GatedRuns, InstallGate, OwnedGatedRun, INSTALLING,
     UPDATE_INSTALLING_REASON,
@@ -113,8 +122,9 @@ pub enum BusyReason {
     /// the CLI's configuration): the CLI would be cut off in the middle of the write. Like the
     /// others above, never given up.
     McpConfig,
-    /// The CLIs have this many background tasks running. The only reason that can be given up:
-    /// `allowBackgroundTasks` on the request.
+    /// This many background tasks are running: those of the CLIs and the built-in agent's
+    /// background commands. The only reason that can be given up: `allowBackgroundTasks` on the
+    /// request.
     BackgroundTasks(usize),
 }
 
@@ -156,6 +166,28 @@ pub enum InstallStart {
     NotConfigured,
 }
 
+/// Who started an install, and what that changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mode {
+    /// A window's click. `allow_background_tasks` is its "Install anyway".
+    Manual { allow_background_tasks: bool },
+    /// The automatic install, which found the app idle at `since`. It never gives background
+    /// tasks up, and at its last look it also gives way to the person and to the work only it waits
+    /// for ([`auto::work_in_the_way`]).
+    Automatic { since: Instant },
+}
+
+impl Mode {
+    fn allow_background_tasks(self) -> bool {
+        matches!(
+            self,
+            Self::Manual {
+                allow_background_tasks: true
+            }
+        )
+    }
+}
+
 #[derive(Default)]
 struct State {
     /// What the last check found, until a later check finds nothing newer.
@@ -169,6 +201,8 @@ pub struct AppUpdates {
     sink: Arc<dyn Sink>,
     settings: Arc<AppSettings>,
     state: Mutex<State>,
+    /// The clocks of the automatic install: the person's last use, the last work, the last check.
+    clocks: Mutex<auto::Clocks>,
     /// One question to the feeds at a time, so that the answer of the channel the user just left
     /// cannot land after the answer of the one they chose.
     checking: tokio::sync::Mutex<()>,
@@ -185,6 +219,7 @@ impl AppUpdates {
             sink,
             settings,
             state: Mutex::new(State::default()),
+            clocks: Mutex::new(auto::Clocks::new(Instant::now())),
             checking: tokio::sync::Mutex::new(()),
             #[cfg(test)]
             gate_at_final_check: Mutex::new(Vec::new()),
@@ -193,6 +228,26 @@ impl AppUpdates {
 
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn clocks(&self) -> MutexGuard<'_, auto::Clocks> {
+        self.clocks.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// A window reported that the person used it (`REPORT_USER_ACTIVITY`): an automatic install
+    /// waits a full quiet period from now, and one that is downloading gives way at its last look.
+    pub fn note_use(&self) {
+        self.note_use_at(Instant::now());
+    }
+
+    pub(crate) fn note_use_at(&self, at: Instant) {
+        let mut clocks = self.clocks();
+        clocks.used = clocks.used.max(at);
+    }
+
+    /// An install has begun and has not stopped.
+    pub fn is_installing(&self) -> bool {
+        self.state().installing
     }
 
     /// Whether the host has an updater at all (offline; About shows it).
@@ -225,6 +280,11 @@ impl AppUpdates {
             return Err(INSTALLING.to_owned());
         }
         let _one_at_a_time = self.checking.lock().await;
+        // Any question counts, a failed one too: the automatic install's next is RECHECK_EVERY on.
+        {
+            let mut clocks = self.clocks();
+            clocks.checked = clocks.checked.max(Instant::now());
+        }
         let channel = self.channel().await;
         let found = self
             .host
@@ -353,7 +413,7 @@ impl AppUpdates {
     async fn download_and_install(
         self: &Arc<Self>,
         services: &Services,
-        allow_background_tasks: bool,
+        mode: Mode,
     ) -> Result<(), Stop> {
         self.host
             .download_update(self.progress_callback())
@@ -368,9 +428,9 @@ impl AppUpdates {
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .push(services.install_gate.is_up());
-        if let Some(reason) = busy_reason(services, allow_background_tasks) {
+        if let Some(stop) = self.last_look(services, mode).await {
             services.install_gate.lower();
-            return Err(Stop::Busy(reason));
+            return Err(stop);
         }
         self.broadcast_phase("installing", None);
         services.restart_core().await;
@@ -388,11 +448,34 @@ impl AppUpdates {
         }
         installed.map_err(|error| Stop::Failed(error.to_string()))
     }
+
+    /// The look of step 3, with the gate up: why the install must not go on, if anything says so.
+    /// A click waits for [`busy_reason`]; the automatic install gives way, quietly, to that, to the
+    /// work only it waits for, and to the person, if they used a window since it began.
+    async fn last_look(&self, services: &Services, mode: Mode) -> Option<Stop> {
+        match mode {
+            Mode::Manual { .. } => {
+                busy_reason(services, mode.allow_background_tasks()).map(Stop::Busy)
+            }
+            Mode::Automatic { since } => {
+                if let Some(work) = auto::work_in_the_way(services).await {
+                    self.clocks().worked = Instant::now();
+                    return Some(Stop::Postponed(format!("{work:?}")));
+                }
+                if self.clocks().used > since {
+                    return Some(Stop::Postponed("the person came back".into()));
+                }
+                None
+            }
+        }
+    }
 }
 
 /// Why an install stopped before the installer took over.
 enum Stop {
     Busy(BusyReason),
+    /// An automatic install gave way (to the person, or to work); the text is for the log.
+    Postponed(String),
     Failed(String),
 }
 
@@ -466,6 +549,17 @@ impl Drop for InstallGuard {
 /// `allow_background_tasks` is the window's "Install anyway": running background tasks of the CLIs
 /// are then given up (the other reasons to wait never are).
 pub fn start_install(services: &Arc<Services>, allow_background_tasks: bool) -> InstallStart {
+    start(
+        services,
+        Mode::Manual {
+            allow_background_tasks,
+        },
+    )
+}
+
+/// [`start_install`] for either kind of install (the automatic one calls it with
+/// [`Mode::Automatic`]).
+pub(crate) fn start(services: &Arc<Services>, mode: Mode) -> InstallStart {
     let updates = &services.app_updates;
     if !updates.configured() {
         return InstallStart::NotConfigured;
@@ -478,7 +572,7 @@ pub fn start_install(services: &Arc<Services>, allow_background_tasks: bool) -> 
         if state.announced.is_none() {
             return InstallStart::NothingToInstall;
         }
-        if let Some(reason) = busy_reason(services, allow_background_tasks) {
+        if let Some(reason) = busy_reason(services, mode.allow_background_tasks()) {
             return InstallStart::Busy(reason);
         }
         state.installing = true;
@@ -489,9 +583,7 @@ pub fn start_install(services: &Arc<Services>, allow_background_tasks: bool) -> 
     let services = Arc::clone(services);
     tokio::spawn(async move {
         let updates = Arc::clone(&services.app_updates);
-        let outcome = updates
-            .download_and_install(&services, allow_background_tasks)
-            .await;
+        let outcome = updates.download_and_install(&services, mode).await;
         // Back with an answer, so no panic ended the steps: what follows is the answer's own.
         guard.disarm();
         match outcome {
@@ -502,8 +594,15 @@ pub fn start_install(services: &Arc<Services>, allow_background_tasks: bool) -> 
                 updates.state().installing = false;
                 match stop {
                     Stop::Busy(reason) => updates.broadcast_busy(reason),
+                    Stop::Postponed(why) => {
+                        tracing::info!(%why, "the automatic update install gave way");
+                        updates.broadcast_phase("postponed", None);
+                    }
                     Stop::Failed(error) => {
-                        tracing::warn!(%error, "installing the update failed");
+                        tracing::warn!(%error, ?mode, "installing the update failed");
+                        if matches!(mode, Mode::Automatic { .. }) {
+                            updates.clocks().failed = Some(Instant::now());
+                        }
                         updates.broadcast_phase("failed", Some(&error));
                     }
                 }
@@ -525,10 +624,11 @@ pub fn start_install(services: &Arc<Services>, allow_background_tasks: bool) -> 
 ///   leave the project half rewound;
 /// * an MCP server setting is being saved (`claude mcp add-json`, `remove` or `logout`, up to 15 s):
 ///   the installer would cut the CLI off in the middle of writing its configuration;
-/// * then, unless `allow_background_tasks`, background tasks of the CLIs (`run_in_background`
-///   commands, backgrounded agents, workflows) that are still running: the install ends them. They
-///   do not make an install wait by themselves, since a dev server never finishes; the person is
-///   told how many and decides.
+/// * then, unless `allow_background_tasks`, background tasks that are still running: those of the
+///   CLIs (`run_in_background` commands, backgrounded agents, workflows) and the built-in agent's
+///   background commands (`run_command` with `background`). The install ends them. They do not make
+///   an install wait by themselves, since a dev server never finishes; the person is told how many
+///   and decides.
 pub fn busy_reason(services: &Services, allow_background_tasks: bool) -> Option<BusyReason> {
     if let Some(reason) = unforceable_busy_reason(services) {
         return Some(reason);
@@ -536,7 +636,7 @@ pub fn busy_reason(services: &Services, allow_background_tasks: bool) -> Option<
     if allow_background_tasks {
         return None;
     }
-    match services.workflows.running_count() {
+    match services.workflows.running_count() + services.native.processes.running_total() {
         0 => None,
         count => Some(BusyReason::BackgroundTasks(count)),
     }

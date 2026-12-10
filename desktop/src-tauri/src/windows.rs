@@ -8,7 +8,8 @@
 
 use crate::opener;
 use ai_bridge_core::desktop_state::{self, Defaults, Geometry, MonitorArea, Placement};
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
 use tauri::webview::NewWindowResponse;
 use tauri::{
     AppHandle, Manager, PhysicalPosition, PhysicalSize, Url, WebviewUrl, WebviewWindow,
@@ -258,11 +259,43 @@ fn show_if_the_page_never_does(window: &WebviewWindow) {
     std::thread::spawn(move || {
         std::thread::sleep(SHOW_FALLBACK);
         if window.is_visible().is_ok_and(|visible| !visible) {
-            if let Err(error) = window.show() {
+            if let Err(error) = show(&window) {
                 tracing::debug!(%error, "a window that never reported ready was not shown");
             }
         }
     });
+}
+
+/// The windows that show minimized: the ones that were minimized when an update was installed
+/// (`window_state::restore`). Each label is taken out the first time its window shows.
+static MINIMIZE_WHEN_SHOWN: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+/// The window `label` is to be minimized again once it shows (see [`show`]).
+pub fn minimize_when_shown(label: &str) {
+    MINIMIZE_WHEN_SHOWN
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .get_or_insert_with(HashSet::new)
+        .insert(label.to_owned());
+}
+
+/// Show a window that was opened hidden: when its page reports ready, or when it never does. A
+/// window that was minimized before an update's install is shown and minimized at once, so it is
+/// in the taskbar again and not in front of the person. (It is shown first because a hidden window
+/// that is only minimized would be visible to Windows and hidden to Tauri.)
+pub fn show(window: &WebviewWindow) -> tauri::Result<()> {
+    window.show()?;
+    let minimize = MINIMIZE_WHEN_SHOWN
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .as_mut()
+        .is_some_and(|labels| labels.remove(window.label()));
+    if minimize {
+        if let Err(error) = window.minimize() {
+            tracing::debug!(%error, "a window that was minimized before the update was not minimized");
+        }
+    }
+    Ok(())
 }
 
 /// How long the page gets to report its first paint before the window is shown anyway.

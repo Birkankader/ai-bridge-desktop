@@ -357,7 +357,7 @@ impl Host for DesktopHost {
             .window(panel_id)
             .ok_or_else(|| HostError::Failed(format!("no window {panel_id}")))?;
         if !window.is_visible().unwrap_or(false) {
-            window.show().map_err(failed)?;
+            windows::show(&window).map_err(failed)?;
         }
         Ok(())
     }
@@ -544,15 +544,17 @@ impl Host for DesktopHost {
         Ok(())
     }
 
-    /// Read every window as it is now and write the list at once. The windows are asked on a
-    /// thread of their own: each answer is a round trip to the main thread.
+    /// Read every window as it is now and write the list at once, marked as the save before an
+    /// update's install, so that the start the installer makes brings the windows back as they were
+    /// (the minimized ones minimized). The windows are asked on a thread of their own: each answer
+    /// is a round trip to the main thread.
     async fn save_window_state(&self) -> HostResult<()> {
         let app = self.app.clone();
         let facts = tauri::async_runtime::spawn_blocking(move || window_state::all_facts(&app))
             .await
             .map_err(|e| HostError::Failed(e.to_string()))?;
         self.window_state.observe_all(facts);
-        self.window_state.save_now().await;
+        self.window_state.save_for_update().await;
         Ok(())
     }
 
@@ -826,7 +828,8 @@ mod tests {
 
     /// `Host::save_window_state` has a default that does nothing (the hosts of tests have no
     /// windows), so a missing override would compile and silently lose the windows at the install
-    /// of an update. This pins that `DesktopHost` has one that asks the windows and saves.
+    /// of an update. This pins that `DesktopHost` has one that asks the windows and saves, with the
+    /// mark of an update restart (`save_for_update`), so the next start keeps minimized windows down.
     #[test]
     fn desktop_host_saves_the_windows_for_real() {
         let source = include_str!("host.rs");
@@ -841,7 +844,7 @@ mod tests {
             .expect("DesktopHost implements save_window_state");
         let body = body.split("fn updates_configured").next().unwrap();
         assert!(body.contains("window_state::all_facts"), "{body}");
-        assert!(body.contains("save_now().await"), "{body}");
+        assert!(body.contains("save_for_update().await"), "{body}");
     }
 
     /// The title bar, the palette and the taskbar are real window work: each
