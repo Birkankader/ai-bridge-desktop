@@ -2129,14 +2129,10 @@ impl NativeRuntime {
                 if let Some(group) = current.group() {
                     group.cancel_all();
                 }
-            } else if matches!(
-                record["event"]["type"].as_str(),
-                Some("provider_request" | "usage")
-            ) {
-                if let Some(group) = current.group() {
-                    group.observe_parent()?;
-                }
             }
+            // A root request of a run with tasks writes no copy of its group: the group's usage is
+            // counted when it is read (`Group::snapshot`), and the task board asks for it again at
+            // the request's own record.
         }
         // A root turn's own card counts on its queue entry as a child's does, so the rail shows a
         // chat that waits for the user after its window moved to another one.

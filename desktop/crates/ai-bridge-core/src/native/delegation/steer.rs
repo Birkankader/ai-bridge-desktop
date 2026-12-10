@@ -211,7 +211,7 @@ impl Group {
             .as_u64()
             .unwrap_or(0);
         state.group["tasks"][index]["userMessages"] = json!(before + taken as u64);
-        self.update_locked(&mut state, index)
+        self.update_task_locked(&mut state, index)
     }
 }
 

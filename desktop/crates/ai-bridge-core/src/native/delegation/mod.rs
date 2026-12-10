@@ -367,6 +367,38 @@ fn counted_usage(records: &[Value], run: &str, attempts: u64) -> Value {
 fn empty_usage() -> Value {
     usage(&[], "")
 }
+/// Sets the group's `parentUsage` to `parent`, and its `childUsage` and `totalUsage` from its tasks.
+fn count_usage(group: &mut Value, parent: Value) {
+    let mut children = empty_usage();
+    for task in group["tasks"].as_array().unwrap() {
+        merge_usage(&mut children, &task["usage"]);
+    }
+    let mut total = parent.clone();
+    merge_usage(&mut total, &children);
+    group["parentUsage"] = parent;
+    group["childUsage"] = children;
+    group["totalUsage"] = total;
+}
+/// Sets the group's `consumed` from its tasks, each of which counts what it took of the group's
+/// budget. A group rebuilt from a journal needs it: a task's record follows every request and tool
+/// call, the group's own copy only a task that joins or ends.
+fn count_consumed(group: &mut Value) {
+    let tasks = group["tasks"].as_array().unwrap();
+    let sum = |key: &str| {
+        tasks.iter().fold(0u64, |sum, task| {
+            sum.saturating_add(task["consumed"][key].as_u64().unwrap_or(0))
+        })
+    };
+    let counts = [
+        ("children", tasks.len() as u64),
+        ("childRequests", sum("requests")),
+        ("childToolCalls", sum("toolCalls")),
+        ("childContextJsonBytes", sum("contextJsonBytes")),
+    ];
+    for (key, count) in counts {
+        group["consumed"][key] = json!(count);
+    }
+}
 pub struct Child {
     pub task_id: String,
     pub run_id: String,
@@ -505,15 +537,6 @@ impl Group {
     fn emit_locked(&self, state: &mut State, mut event: Value) -> Result<(), String> {
         let runtime = self.runtime()?;
         let mut journal = lock(&self.journal);
-        state.group["parentUsage"] = usage(journal.of_kinds(USAGE_KINDS), &self.root_run);
-        let mut totals = empty_usage();
-        for task in state.group["tasks"].as_array().unwrap() {
-            merge_usage(&mut totals, &task["usage"]);
-        }
-        state.group["childUsage"] = totals;
-        let mut combined = state.group["parentUsage"].clone();
-        merge_usage(&mut combined, &state.group["childUsage"]);
-        state.group["totalUsage"] = combined;
         let seq = journal
             .records
             .last()
@@ -521,7 +544,10 @@ impl Group {
             .unwrap_or(0)
             + 1;
         state.group["revision"] = json!(seq);
+        // Only a copy of the group carries its usage; `snapshot` counts it for the live group.
         if event.get("group").is_some() {
+            let parent = usage(journal.of_kinds(USAGE_KINDS), &self.root_run);
+            count_usage(&mut state.group, parent);
             event["group"] = state.group.clone();
         }
         let record = journal.append(&self.root_run, event, None)?;
@@ -542,13 +568,26 @@ impl Group {
             .position(|t| t["taskId"] == id)
             .ok_or_else(|| "Task does not belong to this root run".into())
     }
-    fn update_locked(&self, state: &mut State, index: usize) -> Result<(), String> {
+    /// A change to one task (its usage, budget, progress note, permission card, workspace or a wait
+    /// for it): only the task's record, which the task board and the rebuild after a restart fold
+    /// into the group. The whole group is not written again here: it holds every task, and a copy
+    /// at each child request made the parent's journal grow with the square of the work.
+    fn update_task_locked(&self, state: &mut State, index: usize) -> Result<(), String> {
         let task = state.group["tasks"][index].clone();
-        self.emit_locked(state, json!({"type":"delegation_task_updated","task":task}))?;
+        self.emit_locked(state, json!({"type":"delegation_task_updated","task":task}))
+    }
+    /// A task joined the group or ended: its record, then the whole group.
+    fn update_locked(&self, state: &mut State, index: usize) -> Result<(), String> {
+        self.update_task_locked(state, index)?;
         self.emit_locked(state, json!({"type":"delegation_group_updated","group":{}}))
     }
+    /// The group as it is now, with the usage of the parent's requests since its last record.
     pub fn snapshot(&self) -> Value {
-        lock(&self.state).group.clone()
+        let state = lock(&self.state);
+        let mut group = state.group.clone();
+        let parent = usage(lock(&self.journal).of_kinds(USAGE_KINDS), &self.root_run);
+        count_usage(&mut group, parent);
+        group
     }
     pub fn safe(&self) -> Result<(), String> {
         let state = lock(&self.state);
@@ -965,7 +1004,7 @@ impl Group {
                 let index=Self::task_index(&state,&child.task_id)?;
                 state.group["tasks"][index]["workspace"]=prepared.workspace.clone();
                 self.emit_locked(&mut state,json!({"type":"delegation_worktree_prepared","taskId":child.task_id,"childSessionId":child.session_id,"childRunId":child.run_id,"worktreeId":worktree.worktree_id,"receipt":prepared.receipt}))?;
-                self.update_locked(&mut state,index)?;
+                self.update_task_locked(&mut state,index)?;
             }
             let continuation=lock(&child.continuation).take();
             let continued=match &continuation {
@@ -1140,7 +1179,7 @@ impl Group {
             .unwrap();
         state.group["tasks"][index]["usage"] =
             counted_usage(&lock(&child.journal).records, &child.run_id, attempts);
-        self.update_locked(&mut state, index)?;
+        self.update_task_locked(&mut state, index)?;
         if matches!(
             event["type"].as_str(),
             Some("permission_requested" | "permission_resolved")
@@ -1189,7 +1228,7 @@ impl Group {
             note["why"] = json!(why);
         }
         state.group["tasks"][i]["progress"] = note;
-        self.update_locked(&mut state, i)
+        self.update_task_locked(&mut state, i)
     }
     pub fn reserve_request(&self, child: &Child, bytes: usize) -> Result<(), String> {
         let mut state = lock(&self.state);
@@ -1221,7 +1260,7 @@ impl Group {
         state.group["tasks"][i]["consumed"]["contextJsonBytes"] = json!(local + bytes as u64);
         state.group["consumed"]["childRequests"] = json!(total + 1);
         state.group["consumed"]["childContextJsonBytes"] = json!(context + bytes as u64);
-        self.update_locked(&mut state, i)
+        self.update_task_locked(&mut state, i)
     }
     pub fn reserve_tool(&self, child: &Child) -> Result<(), String> {
         let mut state = lock(&self.state);
@@ -1238,7 +1277,7 @@ impl Group {
         }
         state.group["tasks"][i]["consumed"]["toolCalls"] = json!(n + 1);
         state.group["consumed"]["childToolCalls"] = json!(total + 1);
-        self.update_locked(&mut state, i)
+        self.update_task_locked(&mut state, i)
     }
     pub fn status(&self, child: &Child, status: &str) -> Result<(), String> {
         let mut state = lock(&self.state);
@@ -1247,7 +1286,7 @@ impl Group {
         }
         let i = Self::task_index(&state, &child.task_id)?;
         state.group["tasks"][i]["status"] = json!(status);
-        self.update_locked(&mut state, i)
+        self.update_task_locked(&mut state, i)
     }
     pub fn cancel(&self, id: &str) -> Result<Value, String> {
         let child = self.child(id)?;
@@ -1284,13 +1323,6 @@ impl Group {
                 child.cancel.store(true, Ordering::SeqCst);
             }
         }
-    }
-    pub fn observe_parent(&self) -> Result<(), String> {
-        let mut state = lock(&self.state);
-        self.emit_locked(
-            &mut state,
-            json!({"type":"delegation_group_updated","group":{}}),
-        )
     }
     pub fn cancel_all(&self) {
         let ids = {

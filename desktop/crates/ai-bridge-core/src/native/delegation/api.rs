@@ -768,15 +768,10 @@ impl NativeRuntime {
             }
         }
         if !group.is_null() {
-            let mut children = empty_usage();
-            for task in group["tasks"].as_array().unwrap() {
-                merge_usage(&mut children, &task["usage"]);
-            }
-            group["childUsage"] = children;
-            group["parentUsage"] = usage(&self.store.read_task_run(cwd, session, &run)?, &run);
-            let mut total = group["parentUsage"].clone();
-            merge_usage(&mut total, &group["childUsage"]);
-            group["totalUsage"] = total;
+            let parent = usage(&self.store.read_task_run(cwd, session, &run)?, &run);
+            count_usage(&mut group, parent);
+            // The group's own copy may be older than its tasks' records.
+            count_consumed(&mut group);
         }
         Ok(json!({"group":group}))
     }

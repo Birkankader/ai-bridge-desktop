@@ -3213,3 +3213,342 @@ async fn a_message_waiting_after_the_last_request_used_in_a_tool_batch_comes_bac
     )
     .await;
 }
+
+/// A root turn that delegates two read-only tasks (no worktree, so no Git); one after the other,
+/// each reads a file in `steps` requests before its report, and the root then writes its synthesis.
+async fn team_turn(rig: &TestRig, name: &str, steps: usize) -> String {
+    let cwd = rig.project_dir(name);
+    std::fs::write(Path::new(&cwd).join("notes.txt"), "NOTES").unwrap();
+    let mut replies = vec![
+        Reply::tools(vec![
+            (
+                "alpha",
+                "delegate_task",
+                json!({"title":"Alpha","prompt":"Read the notes","read_only":true}),
+            ),
+            (
+                "beta",
+                "delegate_task",
+                json!({"title":"Beta","prompt":"Read the notes again","read_only":true}),
+            ),
+        ]),
+        Reply::final_text("Intermediate"),
+    ];
+    for report in ["ALPHA_REPORT", "BETA_REPORT"] {
+        for step in 0..steps {
+            let id = format!("{report}-{step}");
+            replies.push(Reply::tools(vec![(
+                id.as_str(),
+                "read_file",
+                json!({"path":"notes.txt"}),
+            )]));
+        }
+        replies.push(Reply::final_text(report));
+    }
+    replies.push(Reply::final_text("Synthesis"));
+    let gateway = Gateway::new(replies).await;
+    configure(rig, &gateway, "root", &cwd);
+    rig.services.tasks.limiter().set_limit(1).unwrap();
+    // One child at a time, so the replies go to each in order.
+    child_concurrency(rig, 1);
+    finished_turn(rig, &cwd, true).await;
+    cwd
+}
+fn group_copies(records: &[Value]) -> usize {
+    records
+        .iter()
+        .filter(|r| r["event"].get("group").is_some())
+        .count()
+}
+fn delegation_bytes(records: &[Value]) -> usize {
+    records
+        .iter()
+        .filter(|r| {
+            r["event"]["type"]
+                .as_str()
+                .is_some_and(|kind| kind.starts_with("delegation_"))
+        })
+        .map(|r| r.to_string().len())
+        .sum()
+}
+
+/// An overnight team ended because each child request wrote the whole group, every task in it, into
+/// the parent's journal twice: the journal grew with tasks times requests. A child's request now
+/// writes its own task's record, and the whole group only when a task joins or ends.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_childs_requests_write_its_task_and_no_copy_of_the_group() {
+    let (few, many) = (1, 11);
+    let mut journals = vec![];
+    for (name, steps) in [
+        ("delegation-linear-few", few),
+        ("delegation-linear-many", many),
+    ] {
+        let rig = TestRig::new();
+        let cwd = team_turn(&rig, name, steps).await;
+        let native = &rig.services.native;
+        let records = native.store.read(&cwd, "root").unwrap();
+        crate::native::delegation::validate(&records).unwrap();
+
+        // The task board shows each task's requests and the group's sums.
+        let group = native.native_tasks(&cwd, "root", None).unwrap()["group"].clone();
+        let tasks = group["tasks"].as_array().unwrap();
+        assert_eq!(tasks.len(), 2, "{group}");
+        let requests = steps as u64 + 1;
+        for task in tasks {
+            assert_eq!(task["status"], "completed", "{task}");
+            assert_eq!(task["consumed"]["requests"], requests, "{task}");
+            assert_eq!(task["usage"]["requests"], requests, "{task}");
+            // Every request reached the board as it was made: a record of the task counts it.
+            let counted = records
+                .iter()
+                .filter(|r| {
+                    r["event"]["type"] == "delegation_task_updated"
+                        && r["event"]["task"]["taskId"] == task["taskId"]
+                })
+                .filter_map(|r| r["event"]["task"]["usage"]["requests"].as_u64())
+                .collect::<HashSet<u64>>();
+            assert!((1..=requests).all(|n| counted.contains(&n)), "{counted:?}");
+        }
+        assert_eq!(group["consumed"]["childRequests"], 2 * requests, "{group}");
+        assert_eq!(group["childUsage"]["requests"], 2 * requests, "{group}");
+        journals.push(records);
+    }
+    let (few_records, many_records) = (&journals[0], &journals[1]);
+    // The group is written as often for eleven requests a task as for one.
+    assert_eq!(group_copies(few_records), group_copies(many_records));
+    // Each further request adds a few records of its own task (its reserved request, the
+    // request, its tool call), never one that holds the other task.
+    let task_record = many_records
+        .iter()
+        .filter(|r| r["event"]["type"] == "delegation_task_updated")
+        .map(|r| r.to_string().len())
+        .max()
+        .unwrap();
+    let added = delegation_bytes(many_records) - delegation_bytes(few_records);
+    let more_requests = 2 * (many - few);
+    assert!(
+        added <= more_requests * 4 * task_record,
+        "{added} bytes for {more_requests} more requests, a task's record is at most {task_record}"
+    );
+}
+
+/// The root's own requests write no copy of the group either; the board still counts them, from
+/// the live group.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_board_counts_the_roots_requests_without_a_copy_of_the_group() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("delegation-root-usage");
+    std::fs::write(Path::new(&cwd).join("notes.txt"), "NOTES").unwrap();
+    let gateway = Gateway::new_with_delay(
+        vec![
+            Reply::tools(vec![(
+                "alpha",
+                "delegate_task",
+                json!({"title":"Alpha","prompt":"Read the notes","read_only":true}),
+            )]),
+            Reply::final_text("Intermediate"),
+            Reply::final_text("ALPHA_REPORT"),
+            Reply::tools(vec![("look", "read_file", json!({"path":"notes.txt"}))]),
+            // The root's fourth request is answered late, so the board is read while it waits.
+            Reply::final_text("Synthesis"),
+        ],
+        Some((4, Duration::from_secs(3))),
+    )
+    .await;
+    configure(&rig, &gateway, "root", &cwd);
+    rig.services.tasks.limiter().set_limit(1).unwrap();
+    let finished = start_outside_git(&rig, "root", &cwd).await;
+    tokio::time::timeout(Duration::from_secs(60), async {
+        while gateway.requests.lock().unwrap().len() < 5 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+    let native = &rig.services.native;
+    let group = native.native_tasks(&cwd, "root", None).unwrap()["group"].clone();
+    assert_eq!(group["parentUsage"]["requests"], 4, "{group}");
+    assert_eq!(group["childUsage"]["requests"], 1, "{group}");
+    assert_eq!(group["totalUsage"]["requests"], 5, "{group}");
+    let records = native.store.read(&cwd, "root").unwrap();
+    let last = records
+        .iter()
+        .rev()
+        .find(|r| r["event"].get("group").is_some())
+        .unwrap();
+    assert!(
+        last["event"]["group"]["parentUsage"]["requests"]
+            .as_u64()
+            .unwrap()
+            < 4,
+        "{last}"
+    );
+    tokio::time::timeout(WORKTREE_READY_TIMEOUT, finished)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    let records = native.store.read(&cwd, "root").unwrap();
+    crate::native::delegation::validate(&records).unwrap();
+    let finished = records
+        .iter()
+        .find(|r| r["event"]["type"] == "delegation_finished")
+        .unwrap();
+    assert_eq!(
+        finished["event"]["group"]["parentUsage"]["requests"], 4,
+        "{finished}"
+    );
+}
+
+/// The parent's journal as releases before this one wrote it: after each record of a task, a copy
+/// of the whole group with that task in it and the budget the group's tasks took.
+fn with_group_copies(records: &[Value]) -> Vec<Value> {
+    let mut group = Value::Null;
+    let mut old = vec![];
+    for (at, record) in records.iter().enumerate() {
+        let event = &record["event"];
+        if event.get("group").is_some() {
+            group = event["group"].clone();
+        }
+        old.push(record.clone());
+        if event["type"] != "delegation_task_updated" {
+            continue;
+        }
+        let tasks = group["tasks"].as_array_mut().unwrap();
+        match tasks
+            .iter()
+            .position(|t| t["taskId"] == event["task"]["taskId"])
+        {
+            Some(i) => tasks[i] = event["task"].clone(),
+            None => tasks.push(event["task"].clone()),
+        }
+        let sum = |key: &str| {
+            tasks
+                .iter()
+                .map(|t| t["consumed"][key].as_u64().unwrap())
+                .sum::<u64>()
+        };
+        let consumed = json!({"children":tasks.len(),"childRequests":sum("requests"),"childToolCalls":sum("toolCalls"),"childContextJsonBytes":sum("contextJsonBytes")});
+        group["consumed"] = consumed;
+        if records
+            .get(at + 1)
+            .is_none_or(|next| next["event"]["type"] != "delegation_group_updated")
+        {
+            let mut copy = record.clone();
+            copy["event"] = json!({"type":"delegation_group_updated","group":group});
+            old.push(copy);
+        }
+    }
+    for (at, record) in old.iter_mut().enumerate() {
+        record["seq"] = json!(at + 1);
+        if record["event"].get("group").is_some() {
+            record["event"]["group"]["revision"] = json!(at + 1);
+        }
+    }
+    old
+}
+fn write_journal(rig: &TestRig, cwd: &str, records: &[Value]) {
+    let dir = rig.services.native.store.directory(cwd, "root").unwrap();
+    let bytes = records.iter().map(|r| format!("{r}\n")).collect::<String>();
+    std::fs::write(dir.join("journal.jsonl"), bytes).unwrap();
+}
+/// What the board shows of a group, without the revision, which is a record's place in its journal.
+fn board(group: &Value) -> Value {
+    let tasks = group["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            json!([
+                t["taskId"],
+                t["status"],
+                t["consumed"],
+                t["usage"],
+                t["result"]["text"]
+            ])
+        })
+        .collect::<Vec<_>>();
+    json!([
+        group["status"],
+        group["consumed"],
+        group["parentUsage"],
+        group["childUsage"],
+        group["totalUsage"],
+        tasks
+    ])
+}
+
+/// After a restart the group is rebuilt from its last copy and the tasks' later records. A journal
+/// of a release that wrote the group at every request reads as it did, and gives the same board.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_restart_rebuilds_the_group_from_its_tasks_records() {
+    let rig = TestRig::new();
+    let steps = 3;
+    let cwd = team_turn(&rig, "delegation-linear-restart", steps).await;
+    let full = rig.services.native.store.read(&cwd, "root").unwrap();
+    let ended = reload(&rig).native_tasks(&cwd, "root", None).unwrap()["group"].clone();
+
+    // An old journal of the whole run validates, reads the same and is not written to.
+    let old = with_group_copies(&full);
+    assert!(group_copies(&old) > group_copies(&full));
+    crate::native::delegation::validate(&old).unwrap();
+    write_journal(&rig, &cwd, &old);
+    let journal = rig
+        .services
+        .native
+        .store
+        .directory(&cwd, "root")
+        .unwrap()
+        .join("journal.jsonl");
+    let bytes = std::fs::read(&journal).unwrap();
+    let read = reload(&rig).native_tasks(&cwd, "root", None).unwrap()["group"].clone();
+    assert_eq!(board(&read), board(&ended));
+    assert_eq!(std::fs::read(&journal).unwrap(), bytes);
+
+    // The app stopped while the second task worked: its last records hold requests the group's
+    // last copy never saw.
+    let last_end = full
+        .iter()
+        .rposition(|r| {
+            r["event"]["type"] == "delegation_task_updated"
+                && r["event"]["task"]["status"] == "completed"
+        })
+        .unwrap();
+    let cut = full[..last_end].to_vec();
+    let copy = cut
+        .iter()
+        .rev()
+        .find(|r| r["event"].get("group").is_some())
+        .unwrap();
+    let requests = steps as u64 + 1;
+    assert_eq!(
+        copy["event"]["group"]["consumed"]["childRequests"],
+        requests
+    );
+    crate::native::delegation::validate(&cut).unwrap();
+    write_journal(&rig, &cwd, &cut);
+    let rebuilt = reload(&rig).native_tasks(&cwd, "root", None).unwrap()["group"].clone();
+    assert_eq!(rebuilt["status"], "interrupted", "{rebuilt}");
+    for task in rebuilt["tasks"].as_array().unwrap() {
+        // The child's own journal says it finished, so the repair takes its report.
+        assert_eq!(task["status"], "completed", "{task}");
+        assert_eq!(task["consumed"]["requests"], requests, "{task}");
+        assert_eq!(task["usage"]["requests"], requests, "{task}");
+    }
+    assert_eq!(
+        rebuilt["consumed"]["childRequests"],
+        2 * requests,
+        "{rebuilt}"
+    );
+    assert_eq!(rebuilt["consumed"]["children"], 2, "{rebuilt}");
+    assert_eq!(rebuilt["childUsage"]["requests"], 2 * requests, "{rebuilt}");
+    crate::native::delegation::validate(&rig.services.native.store.read(&cwd, "root").unwrap())
+        .unwrap();
+
+    // The same stop in an old journal gives the same board.
+    let old_cut = with_group_copies(&cut);
+    crate::native::delegation::validate(&old_cut).unwrap();
+    write_journal(&rig, &cwd, &old_cut);
+    let old_rebuilt = reload(&rig).native_tasks(&cwd, "root", None).unwrap()["group"].clone();
+    assert_eq!(board(&old_rebuilt), board(&rebuilt));
+}

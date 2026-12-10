@@ -101,6 +101,12 @@ export function NativeTasksProvider({ children }: { children: ReactNode }) {
         reload();
         return;
       }
+      // The parent's own requests change the group's parent and total usage; the journal keeps no
+      // copy of the group for them, so the live snapshot is asked for again.
+      if ((envelope.event.type === 'provider_request' || envelope.event.type === 'usage') && currentGroup.current?.rootRunId === envelope.runId) {
+        reload();
+        return;
+      }
       if (envelope.event.type.startsWith('delegation_')) {
         changes++;
         setState(previous => ({ session: currentSessionId, group: withoutResolved(mergeNativeTaskEvent(previous.group, envelope)) }));

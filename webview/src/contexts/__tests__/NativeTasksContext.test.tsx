@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NativeTasksProvider, useNativeTasks } from '../NativeTasksContext';
 import { MessageType, type EngineEventEnvelope, type NativeTaskGroup } from '@/shared';
-import { nativeEnvelope, nativeGroup, nativeTask } from '@/__tests__/nativeDelegationFixtures';
+import { nativeEnvelope, nativeGroup, nativeTask, nativeUsage } from '@/__tests__/nativeDelegationFixtures';
 
 const state = vi.hoisted(() => ({ session: 'root', harness: 'native', connected: true, send: vi.fn(),
   listeners: new Map<string, Set<(message: { payload: unknown }) => void>>() }));
@@ -116,6 +116,35 @@ describe('root native task observation and authority', () => {
     expect(result.current?.pending).toEqual([]);
     await expect(result.current!.answer(old, true)).rejects.toThrow('no longer active');
     expect(state.send.mock.calls.some(([type]) => type === MessageType.ANSWER_NATIVE_TASK_PERMISSION)).toBe(false);
+  });
+  it('shows a task\'s usage from its own record and asks again for the group\'s usage', async () => {
+    const { result } = renderHook(useNativeTasks, { wrapper }); await flush();
+    const asked = () => state.send.mock.calls.filter(([type]) => type === MessageType.GET_NATIVE_TASKS).length;
+    const before = asked();
+    // A child's request writes only its task's record; the task board shows it at once.
+    const usage = { requests: 5, knownPromptTokens: 900, knownCompletionTokens: 90, unknownPromptRequests: 0, unknownCompletionRequests: 0 };
+    state.send.mockResolvedValue({ group: nativeGroup({ revision: 8, tasks: [nativeTask({ status: 'running', pendingPermission: undefined, usage, consumed: { requests: 5, toolCalls: 4, contextJsonBytes: 5000 } })],
+      consumed: { children: 1, childRequests: 5, childToolCalls: 4, childContextJsonBytes: 5000 }, childUsage: usage }) });
+    emit(nativeEnvelope(8, { type: 'delegation_task_updated', task: nativeTask({ status: 'running', pendingPermission: undefined, usage, consumed: { requests: 5, toolCalls: 4, contextJsonBytes: 5000 } }) }));
+    expect(result.current?.group?.tasks[0].usage).toEqual(usage);
+    await flush();
+    // The group's totals come from the live snapshot it asked for.
+    expect(asked()).toBe(before + 1);
+    expect(result.current?.group).toMatchObject({ revision: 8, consumed: { childRequests: 5, childToolCalls: 4 }, childUsage: usage });
+    // A parent's own request changes the parent's usage, which no record of the journal carries.
+    const parentUsage = { ...nativeUsage, requests: 3, knownPromptTokens: 300 };
+    state.send.mockResolvedValue({ group: nativeGroup({ revision: 8, tasks: [nativeTask({ status: 'running', pendingPermission: undefined, usage })], parentUsage }) });
+    emit(nativeEnvelope(9, { type: 'provider_request', requestId: 'parent-3', purpose: 'chat', model: 'configured-model', messageCount: 4, contextJsonBytes: 100 }));
+    await flush();
+    expect(asked()).toBe(before + 2);
+    expect(result.current?.group?.parentUsage).toEqual(parentUsage);
+    emit(nativeEnvelope(10, { type: 'usage', requestId: 'parent-3', usage: { prompt_tokens: 300 } }));
+    await flush();
+    expect(asked()).toBe(before + 3);
+    // Another run's requests say nothing about this group.
+    emit(nativeEnvelope(11, { type: 'usage', requestId: 'other', usage: {} }, 'other-run'));
+    await flush();
+    expect(asked()).toBe(before + 3);
   });
   it('leaves external adapters on their existing task protocol', async () => {
     state.harness = 'claude'; const { result } = renderHook(useNativeTasks, { wrapper }); await flush();
