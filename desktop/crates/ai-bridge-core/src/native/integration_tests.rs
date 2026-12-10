@@ -1817,6 +1817,63 @@ async fn failed_automatic_compaction_keeps_the_conversation_usable() {
 }
 
 #[tokio::test]
+async fn a_summary_source_too_big_even_cut_short_is_narrowed_to_its_newest_part() {
+    // A refusal that says how big the request was, as vLLM's does.
+    const SAID: &str = r#"{"error":{"message":"This model's maximum context length is 60000 tokens. However, you requested 0 output tokens and your prompt contains at least 100000 input tokens, for a total of at least 100000 tokens.","code":"context_length_exceeded"}}"#;
+    let mut replies = vec![
+        // The turn, then the summary in place.
+        Reply::error(400, SAID),
+        Reply::error(400, SAID),
+    ];
+    // The serialized source whole, then with its strings cut to 8 KiB, 2 KiB and 512 bytes.
+    replies.extend((0..4).map(|_| Reply::error(400, SAID)));
+    replies.push(Reply::final_text("Goal: NARROWED SUMMARY"));
+    replies.push(Reply::final_text("ANSWER AFTER NARROWING"));
+    let gateway = Gateway::new(replies).await;
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-narrowed-summary");
+    let session = "narrowed-summary";
+    configure(&rig, &gateway, session, &cwd);
+    earlier_turns(&rig, &cwd, session, 120);
+    let result = rig
+        .services
+        .native
+        .execute(turn(session, &cwd, "go on"), "narrowed")
+        .await;
+    assert!(result.is_ok(), "{result:?}");
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    let committed = records
+        .iter()
+        .find(|r| r["event"]["type"] == "compaction_committed")
+        .expect("the narrowed summary committed");
+    assert_eq!(committed["event"]["summary"], "Goal: NARROWED SUMMARY");
+    assert!(records.iter().any(|r| {
+        r["event"]["type"] == "assistant_message" && r["event"]["text"] == "ANSWER AFTER NARROWING"
+    }));
+    let requests = gateway.requests.lock().unwrap();
+    assert_eq!(requests.len(), 8, "{requests:?}");
+    let source = |index: usize| {
+        requests[index]["messages"][1]["content"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let (cut_short, narrowed) = (source(5), source(6));
+    assert!(!cut_short.contains("left out to fit the context window; this summary"));
+    assert!(
+        narrowed.len() < cut_short.len() / 2,
+        "{} {}",
+        narrowed.len(),
+        cut_short.len()
+    );
+    assert!(narrowed.contains("earlier entries left out to fit the context window"));
+    // Where the history began, and its newest part.
+    assert!(narrowed.contains("historical turn 0 "));
+    assert!(narrowed.contains("historical turn 117 "));
+    assert!(!narrowed.contains("historical turn 60 "));
+}
+
+#[tokio::test]
 async fn one_long_turn_runs_past_any_number_of_full_contexts() {
     let mut replies = vec![];
     for round in 0..3 {

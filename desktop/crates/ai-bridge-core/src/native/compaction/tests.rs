@@ -874,3 +874,105 @@ fn a_summary_never_ends_inside_a_withdrawn_turn() {
     let cut = cut(&records).unwrap();
     assert!(cut <= first || cut >= last, "{cut}");
 }
+
+fn group_copy(run: &str, tasks: usize, step: usize) -> Value {
+    let tasks: Vec<Value> = (0..tasks)
+        .map(|task| json!({"taskId":format!("task-{task}"),"title":format!("task {task}"),"status":"running","usage":{"requests":step}}))
+        .collect();
+    json!({"runId":run,"event":{"type":"delegation_group_updated","group":{"tasks":tasks,"revision":step}}})
+}
+
+#[test]
+fn a_summary_request_sends_the_newest_copy_of_each_delegation_group_and_task() {
+    let mut references =
+        vec![json!({"runId":"root","event":{"type":"delegation_started","group":{}}})];
+    for step in 0..400 {
+        references.push(json!({"runId":"root","event":{"type":"delegation_task_updated","task":{"taskId":format!("task-{}", step % 20),"usage":{"requests":step}}}}));
+        references.push(group_copy("root", 20, step));
+    }
+    references.push(group_copy("other", 2, 7));
+    references
+        .push(json!({"runId":"root","event":{"type":"delegation_finished","status":"completed"}}));
+    let source = json!({"messages":[{"role":"user","content":"go"}],"delegationReferences":references,"coveredThroughSeq":9});
+    let sent = context::sent_source(&source);
+    let kept = sent["delegationReferences"].as_array().unwrap();
+    // The first and last records, one copy of each task and one of each group.
+    assert_eq!(kept.len(), 1 + 20 + 1 + 1 + 1, "{kept:?}");
+    assert_eq!(kept[0]["event"]["type"], "delegation_started");
+    assert_eq!(kept.last().unwrap()["event"]["type"], "delegation_finished");
+    let groups: Vec<_> = kept
+        .iter()
+        .filter(|r| r["event"]["type"] == "delegation_group_updated")
+        .collect();
+    assert_eq!(groups.len(), 2);
+    assert_eq!(groups[0]["event"]["group"]["revision"], 399);
+    assert_eq!(groups[1]["runId"], "other");
+    let task = kept
+        .iter()
+        .find(|r| r["event"]["task"]["taskId"] == "task-3")
+        .unwrap();
+    assert_eq!(task["event"]["task"]["usage"]["requests"], 383);
+    assert_eq!(sent["messages"], source["messages"]);
+    assert!(sent.to_string().len() * 50 < source.to_string().len());
+    // A source without delegation is sent as it is.
+    let plain = json!({"messages":[{"role":"user","content":"go"}],"coveredThroughSeq":9});
+    assert_eq!(context::sent_source(&plain), plain);
+}
+
+#[test]
+fn a_source_too_big_for_one_request_keeps_its_first_and_newest_messages() {
+    let mut messages = vec![json!({"role":"assistant","content":"PREVIOUS SUMMARY"})];
+    for index in 0..2000 {
+        messages
+            .push(json!({"role":"user","content":format!("message {index} {}", "x".repeat(300))}));
+    }
+    let source = json!({"messages":messages,"noticeReferences":[],"outcomeReferences":[{"seq":1,"event":{"type":"turn_ended"}}],"coveredThroughSeq":4000});
+    let budget = 64 * 1024;
+    let sent = context::newest_source(&source, budget);
+    let text = sent.to_string();
+    assert!(text.len() <= budget + 1024, "{}", text.len());
+    let kept = sent["messages"].as_array().unwrap();
+    assert_eq!(kept[0]["content"], "PREVIOUS SUMMARY");
+    assert!(kept[1]
+        .as_str()
+        .is_some_and(|note| note.contains("earlier entries left out")));
+    assert!(kept.last().unwrap()["content"]
+        .as_str()
+        .unwrap()
+        .starts_with("message 1999 "));
+    let gone: usize = kept[1]
+        .as_str()
+        .unwrap()
+        .trim_start_matches('[')
+        .split(' ')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert_eq!(gone + kept.len() - 2, 2000);
+    assert_eq!(sent["coveredThroughSeq"], 4000);
+    assert_eq!(sent["outcomeReferences"], source["outcomeReferences"]);
+    // What fits is sent as it is.
+    assert_eq!(context::newest_source(&source, text.len() * 100), source);
+}
+
+#[test]
+fn a_refusal_says_how_far_a_summary_source_narrows() {
+    let refusal = "Provider rejected the request because it exceeds the model context window. This model's maximum context length is 196000 tokens. However, you requested 0 output tokens and your prompt contains at least 7306881 input tokens, for a total of at least 7306881 tokens. (parameter=input_tokens, value=7306881)";
+    let sent = 20_000_000;
+    let budget = super::narrower(refusal, sent).unwrap();
+    // Half the window, by the bytes a token took in what was sent.
+    assert_eq!(budget, sent * 98_000 / 7_306_881);
+    // Without numbers it halves, and never asks for as much again.
+    assert_eq!(
+        super::narrower(
+            "Provider rejected the request because it exceeds the model context window.",
+            sent
+        ),
+        Some(sent / 2)
+    );
+    let odd = "Provider rejected the request because it exceeds the model context window. This model's maximum context length is 196000 tokens; your prompt contains at least 100000 input tokens";
+    assert_eq!(super::narrower(odd, sent), Some(sent / 2));
+    // Too little left to summarize anything.
+    assert_eq!(super::narrower(refusal, 200_000), None);
+}

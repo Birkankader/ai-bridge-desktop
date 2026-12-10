@@ -141,6 +141,13 @@ pub fn context_limit_from_error(text: &str) -> Option<i64> {
     positive(Some(&Value::String(captures.get(1)?.as_str().to_owned())))
 }
 
+/// The size of the refused prompt a provider error states ("your prompt contains at least 196065 input
+/// tokens", "input_tokens=196065").
+pub fn input_tokens_from_error(text: &str) -> Option<i64> {
+    let captures = input_tokens_pattern().captures(text)?;
+    positive(Some(&Value::String(captures[1].to_owned())))
+}
+
 /// The `CONTEXT_BUDGET` payload.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContextBudgetView {

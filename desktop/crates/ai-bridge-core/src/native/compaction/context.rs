@@ -346,6 +346,108 @@ pub(super) fn trimmed_source(value: &Value, limit: usize) -> Value {
         other => other.clone(),
     }
 }
+/// A summary's source as a request sends it. A delegation group is written whole at every step of
+/// every child (`delegation_group_updated`, and each task as `delegation_task_updated`), so a run with
+/// a team holds thousands of copies of it, each newer one carrying all an older one did: a night of
+/// them was millions of tokens, while the chat's own view, which has none of them, still fit. Only the
+/// newest copy of each group and of each task is sent; every other record stays where it was. Like
+/// [`trimmed_source`], this is what is sent, never what is hashed.
+pub(super) fn sent_source(source: &Value) -> Value {
+    let mut sent = source.clone();
+    let Some(references) = sent
+        .get_mut("delegationReferences")
+        .and_then(Value::as_array_mut)
+    else {
+        return sent;
+    };
+    let mut newest = HashSet::new();
+    let mut kept: Vec<Value> = references
+        .drain(..)
+        .rev()
+        .filter(|record| {
+            let event = &record["event"];
+            let copy = match event["type"].as_str() {
+                Some("delegation_group_updated") => json!(["group", record["runId"]]),
+                Some("delegation_task_updated") => {
+                    json!(["task", record["runId"], event["task"]["taskId"]])
+                }
+                _ => return true,
+            };
+            newest.insert(copy.to_string())
+        })
+        .collect();
+    kept.reverse();
+    *references = kept;
+    sent
+}
+/// The newest part of a summary's source that fits in about `budget` bytes, for a source still too big
+/// for the window with every long string cut: more piled up since the last summary than one request
+/// holds. The first message stays (the previous summary, or the request the history answers), each list
+/// keeps its newest entries with a note of how many went, and an object shares the bytes among its
+/// fields by their size. The journal keeps everything; the summary says what it could not cover.
+pub(super) fn newest_source(source: &Value, budget: usize) -> Value {
+    let mut rest = source.clone();
+    let first = rest["messages"]
+        .as_array_mut()
+        .filter(|messages| !messages.is_empty())
+        .map(|messages| fit(&messages.remove(0), budget / 4));
+    let used = first.as_ref().map_or(0, |first| first.to_string().len());
+    let mut sent = fit(&rest, budget.saturating_sub(used));
+    if let (Some(first), Some(messages)) = (first, sent["messages"].as_array_mut()) {
+        messages.insert(0, first);
+    }
+    sent
+}
+fn fit(value: &Value, budget: usize) -> Value {
+    let size = value.to_string().len();
+    if size <= budget {
+        return value.clone();
+    }
+    match value {
+        Value::String(text) => cut_middle(text, budget.saturating_sub(96).max(64))
+            .map_or_else(|| value.clone(), Value::String),
+        Value::Array(items) => {
+            let mut kept = vec![];
+            let mut used = 0;
+            for item in items.iter().rev() {
+                let left = budget.saturating_sub(used);
+                let size = item.to_string().len() + 1;
+                if size <= left {
+                    used += size;
+                    kept.push(item.clone());
+                    continue;
+                }
+                if kept.is_empty() {
+                    kept.push(fit(item, left));
+                }
+                break;
+            }
+            let gone = items.len() - kept.len();
+            if gone > 0 {
+                kept.push(json!(format!(
+                    "[{gone} earlier entries left out to fit the context window; this summary does not cover them]"
+                )));
+            }
+            kept.reverse();
+            Value::Array(kept)
+        }
+        Value::Object(object) => {
+            let sizes: Vec<usize> = object.values().map(|v| v.to_string().len()).collect();
+            let total = sizes.iter().sum::<usize>().max(1);
+            Value::Object(
+                object
+                    .iter()
+                    .zip(sizes)
+                    .map(|((key, v), size)| {
+                        let share = (budget as u128 * size as u128 / total as u128) as usize;
+                        (key.clone(), fit(v, share))
+                    })
+                    .collect(),
+            )
+        }
+        other => other.clone(),
+    }
+}
 
 /// How a chat turn's view differs from the view a summary is hashed from, which cannot change.
 #[derive(Clone, Copy, Default)]

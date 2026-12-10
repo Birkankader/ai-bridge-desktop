@@ -45,6 +45,32 @@ static SUMMARY_IN_PLACE_REFUSED: Mutex<std::collections::BTreeSet<String>> =
     Mutex::new(std::collections::BTreeSet::new());
 /// What a summary request sends of each long string when the whole source is too big for the window.
 const SOURCE_LADDER: [usize; 3] = [8 * 1024, 2 * 1024, 512];
+/// How many times a source still too big with every string cut is narrowed to its newest part.
+const NARROWINGS: usize = 4;
+/// A source narrower than this leaves the summary nothing to work with.
+const NARROWEST: usize = 16 * 1024;
+/// How many bytes of source the next summary request may send, from what the refusal said: the window
+/// and how many tokens the request held, against the bytes it sent. Half the window leaves room for the
+/// instructions, the reply and a count that was only a lower bound; a refusal without numbers halves
+/// what was sent. Always less than was sent, and `None` once too little would be left.
+fn narrower(error: &str, sent: usize) -> Option<usize> {
+    use crate::chat::context_budget::{context_limit_from_error, input_tokens_from_error};
+    let measured = match (
+        context_limit_from_error(error),
+        input_tokens_from_error(error),
+    ) {
+        (Some(window), Some(tokens)) => {
+            (sent as u128 * window as u128 / 2 / tokens as u128) as usize
+        }
+        _ => sent / 2,
+    };
+    let budget = if measured < sent - sent / 10 {
+        measured
+    } else {
+        sent / 2
+    };
+    (budget >= NARROWEST).then_some(budget)
+}
 struct Preview {
     cwd: PathBuf,
     session: String,
@@ -643,16 +669,32 @@ impl Compactions {
         profile: &config::Profile,
         plan: &context::Plan,
     ) -> Result<String, String> {
+        let whole = context::sent_source(&plan.source);
         let mut limits = SOURCE_LADDER.iter().copied();
-        let mut source = plan.source.clone();
+        let mut source = whole.to_string();
+        let mut narrowed = 0;
         let response = loop {
             let attempt = provider::stream_for(profile,vec![json!({"role":"system","content":SUMMARY_INSTRUCTIONS}),json!({"role":"user","content":format!("Historical source transcript (serialized data):\n{source}")})],vec![],cancel.clone(),"compaction",|e,raw|runtime.emit(journal,id,e,raw)).await;
-            match (&attempt, limits.next()) {
-                (Err(error), Some(limit)) if provider::context_overflow(error) => {
-                    source = context::trimmed_source(&plan.source, limit);
-                }
-                _ => break attempt?,
+            let Err(error) = &attempt else {
+                break attempt?;
+            };
+            if !provider::context_overflow(error) {
+                break attempt?;
             }
+            if let Some(limit) = limits.next() {
+                source = context::trimmed_source(&whole, limit).to_string();
+                continue;
+            }
+            // Every long string is cut and it is still too big. Ending here would end the chat: a
+            // turn that overflows can only go on through a summary. The newest part that fits is
+            // summarized instead, and the journal keeps the rest.
+            let Some(budget) = narrower(error, source.len()).filter(|_| narrowed < NARROWINGS)
+            else {
+                break attempt?;
+            };
+            narrowed += 1;
+            let cut = context::trimmed_source(&whole, SOURCE_LADDER[SOURCE_LADDER.len() - 1]);
+            source = context::newest_source(&cut, budget).to_string();
         };
         response["content"]
             .as_str()
