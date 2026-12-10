@@ -1,5 +1,5 @@
-//! The shop's catalog (docs/desktop/OFFICE.md, "The shop"): what can be bought for a desk, in which
-//! slot it goes and what it costs in tokens. The list is `catalog.json`, compiled in, so a server
+//! The shop's catalog (docs/desktop/OFFICE.md, "The shop"): what can be bought for a desk or for the
+//! office's lounge, in which slot (for the lounge, which kind) it goes and what it costs in tokens. The list is `catalog.json`, compiled in, so a server
 //! never sells an item the app cannot draw from a file someone edited by hand. Prices are scaled by
 //! `--price-percent`, so an office can make everything cheaper or dearer without a new build.
 
@@ -12,11 +12,33 @@ const CATALOG: &str = include_str!("catalog.json");
 pub const MIN_PRICE_PERCENT: u32 = 1;
 pub const MAX_PRICE_PERCENT: u32 = 10_000;
 
-/// One thing a desk can have.
+/// Where a thing of the shop goes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Area {
+    /// On its buyer's desk, one a slot.
+    #[default]
+    Desk,
+    /// In the office's lounge, for everyone, as many as its buyers place.
+    Room,
+}
+
+impl Area {
+    fn is_desk(&self) -> bool {
+        *self == Area::Desk
+    }
+}
+
+/// One thing a desk or the office can have.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Item {
     pub id: String,
+    /// The desk slot it goes in; for a thing of the office, its kind (a client groups by it).
     pub slot: String,
+    /// Absent for a desk's thing, so a client from before the office's things reads the shop as it
+    /// did; such a client draws only ids it knows and leaves the office's things out.
+    #[serde(default, skip_serializing_if = "Area::is_desk")]
+    pub area: Area,
     /// Tokens, already scaled.
     pub price: u64,
 }
@@ -65,8 +87,11 @@ impl Catalog {
         self.items.iter().find(|item| item.id == id)
     }
 
+    /// Whether `slot` is a desk's slot.
     pub fn has_slot(&self, slot: &str) -> bool {
-        self.items.iter().any(|item| item.slot == slot)
+        self.items
+            .iter()
+            .any(|item| item.area == Area::Desk && item.slot == slot)
     }
 }
 
@@ -97,12 +122,20 @@ mod tests {
             );
             assert!(item.price > 0, "{} must cost something", item.id);
         }
-        let slots: BTreeSet<&str> = file.items.iter().map(|item| item.slot.as_str()).collect();
-        let expected = [
+        let slots = |area: Area| -> BTreeSet<&str> {
+            file.items
+                .iter()
+                .filter(|item| item.area == area)
+                .map(|item| item.slot.as_str())
+                .collect()
+        };
+        let desk = [
             "audio", "deco", "drink", "gadget", "keyboard", "lamp", "monitor", "mouse", "mousepad",
             "plant",
         ];
-        assert_eq!(slots, expected.into_iter().collect());
+        assert_eq!(slots(Area::Desk), desk.into_iter().collect());
+        let room = ["fun", "furniture", "greenery", "lighting", "seating"];
+        assert_eq!(slots(Area::Room), room.into_iter().collect());
     }
 
     #[test]
@@ -120,6 +153,11 @@ mod tests {
         );
         assert!(full.has_slot("monitor"));
         assert!(!full.has_slot("chair"));
+        assert!(
+            !full.has_slot("seating"),
+            "the office's kinds are not desk slots"
+        );
+        assert_eq!(full.item("seating.sofa").unwrap().area, Area::Room);
         assert!(full.item("monitor.dual").is_some());
         assert!(full.item("nothing").is_none());
     }

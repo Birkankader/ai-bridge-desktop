@@ -4,7 +4,9 @@
  * name, and the shop's wallet and the look are the user's own.
  */
 
+import { readInteraction, type Interaction } from './room/acts';
 import { readChoice, type LookChoice } from './room/look';
+import { readRoomPlace, type RoomPlace } from './room/lounge';
 import { readArrangement, type DeskArrangement } from './room/places';
 
 export type OfficeState = 'working' | 'idle' | 'offline';
@@ -24,6 +26,8 @@ export interface OfficePerson {
   arrangement?: DeskArrangement;
   /** The person's own seat in the room as the office server keeps it; absent from a server older than seats. */
   seat?: number;
+  /** What the person last asked to do in the room, for 90 seconds; absent from a server older than that. */
+  interaction?: Interaction;
 }
 
 /** One thing the office's shop sells, its price in tokens at this server. */
@@ -31,6 +35,20 @@ export interface ShopItem {
   id: string;
   slot: string;
   price: number;
+  /** `room` for a thing for the office's lounge; absent for a thing for one's desk. */
+  area?: 'room';
+}
+
+/** One thing someone bought for the office, as the office server keeps it. */
+export interface RoomThing {
+  /** Its own id, given when it was bought. */
+  id: number;
+  /** The catalog's id. */
+  item: string;
+  /** The person id of who bought it: the one person who may move it or put it away. */
+  owner: string;
+  /** Where it stands in the lounge; null while put away. */
+  place: RoomPlace | null;
 }
 
 /** The shop as the office server sends it to this user. */
@@ -80,6 +98,11 @@ export interface OfficeView {
   look?: Record<string, unknown> | null;
   /** The user's own arrangement as the server keeps it (`{}` while none); null until a server that keeps arrangements answers. */
   arrangement?: Record<string, unknown> | null;
+  /**
+   * The things bought for the office: every one standing in the lounge, and the user's own put away;
+   * null until a server that keeps them answers.
+   */
+  roomItems?: unknown[] | null;
   serverNow: number | null;
   /**
    * How far the office server's clock is ahead of this computer's, in milliseconds, as the last
@@ -91,6 +114,22 @@ export interface OfficeView {
   today: { date: string; input: number; output: number };
   /** What the office server said about chat: `unsupported` for a server older than chat. */
   chat?: 'unknown' | 'available' | 'unsupported';
+  /**
+   * How many lines someone else said in the office's chat while no Office page was in view; 0 once
+   * one is. Absent from a core before it.
+   */
+  chatUnread?: number;
+}
+
+/** A count of unread lines as a badge shows it: at most two digits and a plus. */
+export function unreadLabel(count: number): string {
+  return count > 99 ? '99+' : String(count);
+}
+
+/** The unread lines of the office's chat that the view says, 0 when it says none. */
+export function chatUnreadOf(view: OfficeView | null): number {
+  const count = view?.chatUnread;
+  return typeof count === 'number' && Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
 }
 
 const STATES: readonly OfficeState[] = ['working', 'idle', 'offline'];
@@ -138,6 +177,18 @@ export function readShop(view: OfficeView | null): OfficeShop | null {
   };
 }
 
+/** The things of the office as the server sent them, leaving out any this app cannot read; null from a server without them. */
+export function readRoomThings(view: OfficeView | null): RoomThing[] | null {
+  const items = view?.roomItems;
+  if (!Array.isArray(items)) return null;
+  return items.flatMap(value => {
+    if (!value || typeof value !== 'object') return [];
+    const { id, item, owner, place } = value as Record<string, unknown>;
+    if (typeof id !== 'number' || !Number.isInteger(id) || id <= 0 || typeof item !== 'string' || typeof owner !== 'string') return [];
+    return [{ id, item, owner, place: readRoomPlace(place) }];
+  });
+}
+
 /** Whether the office server keeps looks: it answered with one, even an empty one. */
 export function keepsLooks(view: OfficeView | null): boolean {
   const look = view?.look;
@@ -167,6 +218,7 @@ export function roomPeople(view: OfficeView | null): OfficePerson[] {
         look: readChoice(p.look) ?? undefined,
         arrangement: readArrangement(p.arrangement),
         seat: seatOf(p.seat),
+        interaction: readInteraction(p.interaction) ?? undefined,
       }))
     : [];
   const meState: OfficeState = view.enabled ? view.me.state : 'idle';
@@ -191,7 +243,7 @@ export function roomPeople(view: OfficeView | null): OfficePerson[] {
     return person;
   });
   if (!found && view.me.id) {
-    people.push({ id: view.me.id, name: view.me.name, state: meState, you: true, desk: shop ? deskOf(shop.equipped) : undefined, look, arrangement, seat: undefined });
+    people.push({ id: view.me.id, name: view.me.name, state: meState, you: true, desk: shop ? deskOf(shop.equipped) : undefined, look, arrangement, seat: undefined, interaction: undefined });
   }
   return people;
 }

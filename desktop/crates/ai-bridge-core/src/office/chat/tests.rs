@@ -5,10 +5,12 @@ use crate::testing::TestRig;
 use std::sync::Mutex as StdMutex;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::Notify;
 
 /// A stand-in office server with a chat: a presence answers an empty room, `/v1/chat` keeps the line
-/// (`fast` is refused as too fast), `/v1/chat/wait` answers what came after the client's id or holds
-/// until something comes. With `chat` false it is a server from before chat: 404 for both.
+/// (`fast` is refused as too fast), `/v1/chat/wait` answers what came after the client's id (with no
+/// id, the lines kept when it asks for `recent`) or holds until something comes. With `chat` false it
+/// is a server from before chat: 404 for both.
 pub(crate) struct FakeChat {
     pub(crate) url: String,
     state: Arc<StdMutex<FakeState>>,
@@ -110,6 +112,22 @@ async fn answer(
             json!({ "protocol": 1, "now": 1, "every": 20, "people": [], "leaderboard": {} }),
         ),
         "/v1/chat" | "/v1/chat/wait" if !chat => (404, json!({ "error": "not found" })),
+        "/v1/interact" if chat && body["target"] == "busy" => (
+            429,
+            json!({ "protocol": 1, "error": "at most 4 interactions in 30 seconds", "code": "tooFast" }),
+        ),
+        "/v1/interact" if chat => {
+            let mut state = state.lock().unwrap();
+            let interaction = json!({
+                "id": state.next, "user": body["user"], "kind": body["kind"],
+                "target": body["target"], "at": 9, "later": "kept",
+            });
+            state.next += 1;
+            state.messages.push(interaction.clone());
+            drop(state);
+            said.notify_waiters();
+            (200, json!({ "protocol": 1, "interaction": interaction }))
+        }
         "/v1/chat" if body["text"] == "fast" => (
             429,
             json!({ "protocol": 1, "error": "at most 5 messages in 10 seconds", "code": "tooFast" }),
@@ -132,6 +150,12 @@ async fn answer(
                 let (messages, newest) = {
                     let state = state.lock().unwrap();
                     let messages: Vec<Value> = match after {
+                        None if body["recent"] == true => state
+                            .messages
+                            .iter()
+                            .filter(|m| m["text"].is_string())
+                            .cloned()
+                            .collect(),
                         None => Vec::new(),
                         Some(after) => state
                             .messages
@@ -234,6 +258,73 @@ async fn a_line_goes_to_the_server_and_a_refusal_comes_back_with_its_code() {
     assert!(refused.reason.contains("at most"));
 }
 
+#[test]
+fn an_interaction_names_a_kind_and_a_target_the_way_the_server_takes_them() {
+    assert_eq!(checked_interaction("watch", "window.2"), Ok(()));
+    assert_eq!(checked_interaction("water", "item.17"), Ok(()));
+    for (kind, target) in [
+        ("", "cooler"),
+        ("Watch", "cooler"),
+        ("2watch", "cooler"),
+        ("watch.out", "cooler"),
+        (&"w".repeat(25), "cooler"),
+    ] {
+        assert!(
+            checked_interaction(kind, target)
+                .unwrap_err()
+                .starts_with("kind"),
+            "{kind:?} was taken"
+        );
+    }
+    for target in ["", "Window 2", "window-2", &"x".repeat(49)] {
+        assert!(
+            checked_interaction("drink", target)
+                .unwrap_err()
+                .starts_with("target"),
+            "{target:?} was taken"
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_interaction_goes_to_the_server_and_comes_back_as_it_keeps_it() {
+    let server = FakeChat::start(true).await;
+    let dir = tempfile::tempdir().unwrap();
+    let office = Office::new(&Paths::new(dir.path()), "9.9.9");
+    let early = office.interact("drink", "cooler").await.unwrap_err();
+    assert!(early.contains("not connected"), "{early}");
+    assert!(server.seen("/v1/interact").is_empty());
+
+    connect(&office, &server.url).await;
+    let interaction = office.interact("drink", "cooler").await.unwrap().unwrap();
+    assert_eq!(interaction["kind"], "drink");
+    assert_eq!(interaction["target"], "cooler");
+    assert_eq!(interaction["later"], "kept", "as the server sent it");
+    // Only who and what: nothing about chats, files or models.
+    let sent = &server.seen("/v1/interact")[0];
+    let mut keys: Vec<&str> = sent
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["install", "kind", "protocol", "target", "user"]);
+    assert_eq!(sent["install"], server.seen("/v1/presence")[0]["install"]);
+
+    let refused = office.interact("drink", "busy").await.unwrap().unwrap_err();
+    assert_eq!(refused.code, "tooFast");
+
+    let old = FakeChat::start(false).await;
+    connect(&office, &old.url).await;
+    let refused = office
+        .interact("watch", "window.0")
+        .await
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(refused.code, NO_INTERACTIONS);
+}
+
 #[tokio::test]
 async fn a_server_from_before_chat_is_said_as_such() {
     let server = FakeChat::start(false).await;
@@ -258,22 +349,99 @@ async fn a_lease_lapses_without_renewal_and_ends_at_once_when_asked() {
     let chat = Chat::default();
     assert!(chat.renew("main"), "the first lease starts the loop");
     assert!(!chat.renew("phone"), "a running loop is not started twice");
-    assert!(!chat.renew("main"));
-    assert!(chat.keep_running());
+    assert!(!chat.start(), "nor by the office's own loop");
+    assert!(chat.lock().alive());
     chat.end("phone");
-    assert!(chat.keep_running(), "the window's lease is still alive");
+    assert!(chat.lock().alive(), "the window's lease is still alive");
 
     tokio::time::advance(LEASE - Duration::from_secs(1)).await;
-    assert!(chat.keep_running());
-    assert!(!chat.renew("main"), "a renewal while the loop runs");
+    assert!(chat.lock().alive());
+    chat.renew("main");
     tokio::time::advance(LEASE - Duration::from_secs(1)).await;
-    assert!(chat.keep_running(), "the renewal moved the lapse");
+    assert!(chat.lock().alive(), "the renewal moved the lapse");
     tokio::time::advance(Duration::from_secs(2)).await;
-    assert!(!chat.keep_running(), "lapsed");
-    // The loop marked itself stopped, so the next lease starts one again.
-    assert!(chat.renew("main"));
+    assert!(!chat.lock().alive(), "lapsed");
+    chat.renew("main");
     chat.end("main");
-    assert!(!chat.keep_running());
+    assert!(!chat.lock().alive(), "ended at once");
+    // The loop runs on without a lease: it is never started again.
+    assert!(!chat.renew("main"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn lines_heard_while_no_page_is_in_view_are_unread_until_one_is() {
+    let chat = Chat::default();
+    let target = Target {
+        url: "http://a".into(),
+        user: "me".into(),
+        install: "i".into(),
+    };
+    let line = |id: u64, user: &str| json!({ "id": id, "user": user, "text": "x", "at": 1 });
+    // What the server kept from before is history, not news.
+    assert!(chat
+        .hear(&target, &[line(1, "can")], "me", false)
+        .is_empty());
+    assert_eq!(chat.unread(Some(&target)), 0);
+    let act = json!({ "id": 4, "user": "can", "kind": "drink", "target": "cooler", "at": 2 });
+    let unseen = chat.hear(
+        &target,
+        &[line(1, "can"), line(2, "can"), line(3, "me"), act],
+        "me",
+        true,
+    );
+    // 1 was heard before, 3 is the user's own and 4 is an interaction, which is not kept.
+    assert_eq!(unseen, vec![line(2, "can")]);
+    assert_eq!(chat.unread(Some(&target)), 1);
+    assert_eq!(
+        chat.history(Some(&target)),
+        vec![line(1, "can"), line(2, "can"), line(3, "me")]
+    );
+
+    // A page in view: read, and what comes now is not unread.
+    chat.renew("main");
+    assert!(chat.mark_read());
+    assert!(!chat.mark_read());
+    assert!(chat.hear(&target, &[line(5, "can")], "me", true).is_empty());
+    assert_eq!(chat.unread(Some(&target)), 0);
+    // The lease lapses: unread again.
+    tokio::time::advance(LEASE + Duration::from_secs(1)).await;
+    assert_eq!(chat.hear(&target, &[line(6, "can")], "me", true).len(), 1);
+
+    // Another server knows nothing of this one, and moving there forgets it.
+    let other = Target {
+        url: "http://b".into(),
+        ..target.clone()
+    };
+    assert_eq!(chat.unread(Some(&other)), 0);
+    assert!(chat.history(Some(&other)).is_empty());
+    assert!(!chat.keep_history_for(Some(&target)));
+    assert!(chat.keep_history_for(Some(&other)));
+    assert!(chat.history(Some(&target)).is_empty());
+    assert_eq!(chat.unread(Some(&target)), 0);
+
+    // At most HISTORY lines, the newest.
+    let many: Vec<Value> = (100..100 + HISTORY as u64 + 5)
+        .map(|id| line(id, "can"))
+        .collect();
+    chat.hear(&other, &many, "me", false);
+    let kept = chat.history(Some(&other));
+    assert_eq!(kept.len(), HISTORY);
+    assert_eq!(kept[0]["id"], 105);
+}
+
+#[test]
+fn a_mention_is_an_at_sign_before_the_login_or_the_name() {
+    let names = ["bkader", "Birkan Kader", "Birkan"];
+    assert!(mentions("@bkader bakar mısın", &names));
+    assert!(mentions("selam @Birkan, toplantı başladı", &names));
+    assert!(mentions("@birkan kader geldin mi", &names));
+    assert!(mentions("bitti mi @BKADER?", &names));
+    assert!(!mentions("birkan selam", &names), "no @");
+    assert!(!mentions("@birkanx", &names), "another word");
+    assert!(!mentions("@can", &names));
+    assert!(!mentions("@", &names));
+    // An empty name names nobody.
+    assert!(!mentions("@ selam", &["", " ", ""]));
 }
 
 #[test]
@@ -286,48 +454,129 @@ fn a_failure_waits_longer_each_time_up_to_half_a_minute() {
 }
 
 #[tokio::test]
-async fn while_a_window_watches_what_is_said_goes_to_every_window_as_the_server_sent_it() {
+async fn what_is_said_goes_to_every_window_as_the_server_sent_it_page_or_not() {
     let server = FakeChat::start(true).await;
     let rig = TestRig::new();
     let office = &rig.services.office;
     connect(office, &server.url).await;
-    let before = server.someone_says("said before the page opened");
+    let before = server.someone_says("said before the app listened");
 
-    office.watch_chat(&rig.services, "main");
-    // The first wait names no id, so what was said before is not replayed.
+    // No window shows the Office page: the office's own loop listens all the same.
+    office.start_chat(&rig.services);
+    // The first wait names no id and asks for what the server still keeps, as history.
     eventually("the first wait", || {
         !server.seen("/v1/chat/wait").is_empty()
     })
     .await;
     let first = &server.seen("/v1/chat/wait")[0];
     assert_eq!(first["after"], Value::Null);
+    assert_eq!(first["recent"], true);
     assert_eq!(first["user"], json!(office.id));
     eventually("the second wait", || {
         server.seen("/v1/chat/wait").len() >= 2
     })
     .await;
-    assert_eq!(server.seen("/v1/chat/wait")[1]["after"], before["id"]);
-
-    let said = server.someone_says("merhaba");
+    let second = &server.seen("/v1/chat/wait")[1];
+    assert_eq!(second["after"], before["id"]);
+    assert_eq!(second["recent"], false);
     let chat_pushes = || {
         rig.sink
             .broadcasts()
             .into_iter()
             .filter(|e| e.kind == "OFFICE_CHAT")
+            .map(|e| e.payload.unwrap())
             .collect::<Vec<_>>()
     };
-    eventually("OFFICE_CHAT", || !chat_pushes().is_empty()).await;
-    let pushed = chat_pushes();
-    assert_eq!(pushed.len(), 1);
     assert_eq!(
-        pushed[0].payload.as_ref().unwrap()["messages"],
-        json!([said])
+        chat_pushes(),
+        vec![json!({ "messages": [before], "recent": true })]
     );
+    assert_eq!(office.chat_history(), vec![before.clone()]);
+    assert_eq!(office.view()["chatUnread"], 0, "history is not news");
     assert_eq!(office.view()["chat"], "available");
 
-    // The last lease ends: the loop stops and no wait follows.
+    // A line comes while no page is in view: every window gets it, and it is unread.
+    let said = server.someone_says("merhaba");
+    eventually("OFFICE_CHAT", || chat_pushes().len() == 2).await;
+    assert_eq!(chat_pushes()[1], json!({ "messages": [said] }));
+    eventually("unread", || office.view()["chatUnread"] == 1).await;
+    let changed = |unread: u64| {
+        rig.sink.broadcasts().iter().any(|e| {
+            e.kind == "OFFICE_CHANGED" && e.payload.as_ref().unwrap()["chatUnread"] == unread
+        })
+    };
+    assert!(changed(1), "every window learns of it");
+    let notifications = || {
+        rig.host
+            .calls()
+            .into_iter()
+            .filter_map(|call| match call {
+                crate::testing::HostCall::ShowNotification(title, body, _) => Some((title, body)),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert!(notifications().is_empty(), "no one named the user");
+
+    // A line that names the user is also an OS notification, with who said it.
+    let mention = format!("@{} toplantı başladı", office.id);
+    server.someone_says(&mention);
+    eventually("the mention", || !notifications().is_empty()).await;
+    assert_eq!(
+        notifications(),
+        vec![("can ofiste senden bahsetti".to_owned(), mention.clone())]
+    );
+    assert_eq!(office.view()["chatUnread"], 2);
+
+    // The page opens: everything is read, and what comes while it is in view is neither unread nor
+    // a notification.
+    office.watch_chat(&rig.services, "main");
+    assert_eq!(office.view()["chatUnread"], 0);
+    assert!(changed(0));
+    let again = server.someone_says(&format!("@{} hâlâ orada mısın", office.id));
+    eventually("the line in view", || {
+        office
+            .chat_history()
+            .iter()
+            .any(|line| line["id"] == again["id"])
+    })
+    .await;
+    assert_eq!(office.view()["chatUnread"], 0);
+    assert_eq!(notifications().len(), 1);
+    // The user's own line and an interaction: the line is kept once, the interaction not at all.
+    office.say("geliyorum").await.unwrap().unwrap();
+    office.interact("drink", "cooler").await.unwrap().unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let history = office.chat_history();
+    let texts: Vec<&str> = history
+        .iter()
+        .map(|line| line["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            "said before the app listened",
+            "merhaba",
+            mention.as_str(),
+            &format!("@{} hâlâ orada mısın", office.id),
+            "geliyorum"
+        ]
+    );
+    assert_eq!(history[0]["later"]["kept"], true, "as the server sent it");
+
+    // The office is turned off: nothing is listened to and what was heard is forgotten.
     office.unwatch_chat("main");
-    eventually("the loop to stop", || !office.chat.lock().running).await;
+    office
+        .update(OfficeUpdate {
+            enabled: Some(false),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    assert!(office.chat_history().is_empty());
+    eventually("the history to be forgotten", || {
+        office.chat.lock().history.is_none()
+    })
+    .await;
     let waits = server.seen("/v1/chat/wait").len();
     tokio::time::sleep(Duration::from_millis(700)).await;
     assert_eq!(server.seen("/v1/chat/wait").len(), waits);

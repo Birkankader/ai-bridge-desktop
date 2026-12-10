@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import toast from 'react-hot-toast';
 import { BuildingOffice2Icon, Cog6ToothIcon, PowerIcon } from '@heroicons/react/24/outline';
 import { PageHeader } from '@/components/AppShell/PageHeader';
 import { Button } from '@/components/Button';
@@ -13,7 +14,8 @@ import { openSettingsAt } from '@/utils/openSettingsAt';
 import { ArrangePanel } from './ArrangePanel';
 import { Leaderboard } from './Leaderboard';
 import { chatBlock, OfficeChat } from './OfficeChat';
-import { OfficeRoom, type ArrangeRequest } from './OfficeRoom';
+import { readHistoryOpen, writeHistoryOpen } from './OfficeChatHistory';
+import { OfficeRoom, type ArrangeRequest, type PlaceThingRequest } from './OfficeRoom';
 import { LookPanel } from './LookPanel';
 import { useRoomMotion } from './motion';
 import { MotionNote } from './MotionNote';
@@ -22,6 +24,7 @@ import {
   formatTokens,
   keepsArranging,
   keepsLooks,
+  readRoomThings,
   readShop,
   roomPeople,
   stateCounts,
@@ -30,19 +33,27 @@ import {
   withPreview,
   type OfficePerson,
   type OfficeView,
+  type RoomThing,
   type ShopItem,
 } from './officeTypes';
+import { PlacePanel } from './PlacePanel';
+import type { ActKind, Interaction } from './room/acts';
+import type { RoomPlace } from './room/lounge';
+import { RoomMenu } from './RoomMenu';
+import { RoomShopPanel, type PlaceTarget } from './RoomShopPanel';
 import type { ArrangeHandle, ArrangeListener } from './room/arrange';
 import { deskKey, PLACES } from './room/desk';
 import type { DeskSlot } from './room/items';
 import { compactArrangement, sameArrangement, type DeskArrangement } from './room/places';
 import { lookKey, readChoice, type LookChoice } from './room/look';
-import type { OfficeScene, PersonLabel } from './room/OfficeScene';
+import type { OfficeScene, PersonLabel, PlaceHandle, PlaceListener, RoomPick } from './room/OfficeScene';
 import { ShopPanel } from './ShopPanel';
 import { useOffice } from './useOffice';
-import { useOfficeChat, type OfficeChatMessage } from './useOfficeChat';
+import { useOfficeChat, useOfficeChatHistory, type OfficeChatMessage } from './useOfficeChat';
 
 type AsideTab = 'office' | 'shop' | 'look';
+/** The two halves of the shop: things for the office's lounge, and things for one's own desk. */
+type ShopArea = 'room' | 'desk';
 
 const DOT: Record<OfficePerson['state'], string> = {
   working: 'bg-[#3fb468]',
@@ -115,7 +126,7 @@ function RoomCard({ view, onTurnOn, busy }: { view: OfficeView; onTurnOn: () => 
 export function OfficePage() {
   const { t, i18n } = useTranslation('office');
   useStaticDocumentTitle(t('title'));
-  const { view, update, buy, equip, updateLook, arrange } = useOffice();
+  const { view, update, buy, equip, updateLook, arrange, buyRoomItem, placeRoomItem } = useOffice();
   const { isDark } = useTheme();
   const { settings } = useSettings();
   // Still with reduced motion or low-resource mode, unless Play anyway was chosen on this computer.
@@ -123,6 +134,7 @@ export function OfficePage() {
   const still = motion.still;
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<AsideTab>('office');
+  const [shopArea, setShopArea] = useState<ShopArea>('desk');
   const [preview, setPreview] = useState<ShopItem | null>(null);
   const [lookDraft, setLookDraft] = useState<LookChoice | null>(null);
   // Arranging the user's own desk: whether it is on, the room's handle on it, what stands on it, which
@@ -135,6 +147,13 @@ export function OfficePage() {
   const [kept, setKept] = useState<DeskArrangement | null>(null);
   const [arrangeBusy, setArrangeBusy] = useState(false);
   const [arrangeError, setArrangeError] = useState<string | null>(null);
+  // Placing a thing in the office's lounge: what, the room's handle on it, and how saving it goes.
+  const [placing, setPlacing] = useState<PlaceTarget | null>(null);
+  const [placeHandle, setPlaceHandle] = useState<PlaceHandle | null>(null);
+  const [placeBusy, setPlaceBusy] = useState(false);
+  const [placeError, setPlaceError] = useState<string | null>(null);
+  // What was clicked in the room, while its menu is open.
+  const [menu, setMenu] = useState<RoomPick | null>(null);
   const locale = i18n.language;
   const shop = readShop(view);
   const connected = view?.enabled === true && view.status.phase === 'connected';
@@ -144,13 +163,16 @@ export function OfficePage() {
   const peopleKey = JSON.stringify(roomPeople(view)
     .map(p => [p.id, p.name, p.state, p.since ?? 0, p.you === true, deskKey(p.desk, p.arrangement), lookKey(p.look), p.seat ?? -1]));
   const people = useMemo(() => roomPeople(view), [peopleKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The things of the office, a new list only when one was bought, moved or put away.
+  const thingsKey = JSON.stringify(readRoomThings(view));
+  const things = useMemo(() => readRoomThings(view), [thingsKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const counts = stateCounts(people);
   // In the shop the chosen item stands on the user's own desk until they choose another; on the
   // figure tab the user's own figure wears the look being edited.
   const shown = useMemo(() => {
-    const base = tab === 'shop' ? withPreview(people, preview) : tab === 'look' ? withLook(people, lookDraft) : people;
+    const base = tab === 'shop' && shopArea === 'desk' ? withPreview(people, preview) : tab === 'look' ? withLook(people, lookDraft) : people;
     return kept ? withArrangement(base, kept) : base;
-  }, [people, preview, lookDraft, tab, kept]);
+  }, [people, preview, lookDraft, tab, shopArea, kept]);
   const mine = people.find(person => person.you);
   const me = mine?.id ?? null;
   const savedArrangement = mine?.arrangement;
@@ -226,7 +248,101 @@ export function OfficePage() {
   const scene = useRef<OfficeScene | null>(null);
   const onScene = useCallback((drawn: OfficeScene | null) => { scene.current = drawn; }, []);
   const onChat = useCallback((message: OfficeChatMessage) => { scene.current?.say(message.user, message.text); }, []);
-  const { say } = useOfficeChat(onChat);
+  // What someone asked to do in the room walks their figure there: told by the chat as it happens,
+  // and by the presence (the newest of each person) to a page that opened after.
+  const onInteraction = useCallback((interaction: Interaction) => { scene.current?.interact(interaction.user, interaction); }, []);
+  const { say, interact } = useOfficeChat(onChat, onInteraction);
+  // The chat's recent lines: open or closed as the user last left them on this computer, read again
+  // when the office moves to another server.
+  const [historyOpen, setHistoryOpen] = useState(readHistoryOpen);
+  const toggleHistory = () => {
+    const next = !historyOpen;
+    setHistoryOpen(next);
+    writeHistoryOpen(next);
+  };
+  const chatSource = view?.enabled ? view.url || null : null;
+  const history = useOfficeChatHistory(chatSource, view?.me.id ?? null, historyOpen);
+  const nameOf = useCallback(
+    (id: string) => people.find(person => person.id === id)?.name || id,
+    [people],
+  );
+  useEffect(() => {
+    for (const person of roomPeople(view)) {
+      if (person.interaction) scene.current?.interact(person.id, person.interaction);
+    }
+  }, [view]);
+
+  // Placing a thing: the room calls these, made once.
+  const placeListener = useMemo<PlaceListener>(() => ({ end: () => setPlacing(null) }), []);
+  const placeRequest = useMemo<PlaceThingRequest | null>(
+    () => (placing ? { request: placing, listener: placeListener, onHandle: setPlaceHandle } : null),
+    [placing, placeListener],
+  );
+  const startPlacing = useCallback((target: PlaceTarget) => {
+    setMenu(null);
+    setPreview(null);
+    setArranging(false);
+    setPlaceError(null);
+    setTab('shop');
+    setShopArea('room');
+    setPlacing(target);
+  }, []);
+  const cancelPlacing = useCallback(() => {
+    setPlacing(null);
+    setPlaceError(null);
+  }, []);
+  const confirmPlacing = async () => {
+    if (!placeHandle || !placing) return;
+    if (!connected) {
+      setPlaceError(t('place.notConnected'));
+      return;
+    }
+    const place: RoomPlace = placeHandle.place();
+    setPlaceBusy(true);
+    setPlaceError(null);
+    try {
+      const outcome = placing.id === undefined
+        ? await buyRoomItem(placing.item, place)
+        : await placeRoomItem(placing.id, place);
+      if (outcome.refused) {
+        setPlaceError(t(`shop.refused.${outcome.refused}`, { defaultValue: t('shop.refused.other') }));
+      } else {
+        setPlacing(null);
+      }
+    } catch (error) {
+      setPlaceError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setPlaceBusy(false);
+    }
+  };
+  // Without an office server that keeps things there is nothing to place.
+  useEffect(() => {
+    if (things === null) setPlacing(null);
+  }, [things]);
+
+  // A click in the room opens its menu; what the user can do there goes to the office server.
+  const blocked = !connected ? t('acts.notConnected') : me === null ? t('acts.notInRoom') : arranging || placing ? t('acts.busy') : null;
+  const deskUpClose = !(tab === 'office' || (tab === 'shop' && shopArea === 'room'));
+  const doAct = useCallback(async (kind: ActKind, target: string) => {
+    // The desk shown up close keeps the figure in its chair: back to the room to see it go.
+    if (deskUpClose) setTab('office');
+    try {
+      const outcome = await interact(kind, target);
+      if (outcome.refused) toast.error(t(`shop.refused.${outcome.refused}`, { defaultValue: t('shop.refused.other') }));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error));
+    }
+  }, [deskUpClose, interact, t]);
+  const putAway = useCallback(async (thing: RoomThing) => {
+    try {
+      const outcome = await placeRoomItem(thing.id, null);
+      if (outcome.refused) toast.error(t(`shop.refused.${outcome.refused}`, { defaultValue: t('shop.refused.other') }));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error));
+    }
+  }, [placeRoomItem, t]);
+  const onPick = useCallback((pick: RoomPick | null) => setMenu(pick), []);
+  const ownerName = menu?.thing ? people.find(person => person.id === menu.thing?.owner)?.name ?? null : null;
 
   const label = useCallback((person: OfficePerson): PersonLabel => {
     const name = person.you ? t('youName', { name: person.name }) : person.name;
@@ -256,10 +372,43 @@ export function OfficePage() {
       <PageHeader title={t('title')} />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <div className="relative min-h-[280px] min-w-0 flex-1">
-          <OfficeRoom people={shown} night={isDark} still={still} label={label} focus={tab === 'office' ? null : me} onScene={onScene} arrange={tab === 'shop' ? request : null} clockOffset={clockOffsetOf(view)} />
+          <OfficeRoom
+            people={shown}
+            night={isDark}
+            still={still}
+            label={label}
+            focus={deskUpClose ? me : null}
+            onScene={onScene}
+            arrange={tab === 'shop' ? request : null}
+            clockOffset={clockOffsetOf(view)}
+            roomThings={things ?? undefined}
+            onPick={onPick}
+            placing={placeRequest}
+          />
+          {menu && (
+            <RoomMenu
+              pick={menu}
+              me={me}
+              ownerName={ownerName}
+              blocked={blocked}
+              onAct={(kind, target) => void doAct(kind, target)}
+              onMove={thing => startPlacing({ item: thing.item, id: thing.id, place: thing.place })}
+              onPutAway={thing => void putAway(thing)}
+              onClose={() => setMenu(null)}
+            />
+          )}
           <MotionNote motion={motion} onPlayAnyway={motion.setPlayAnyway} />
           {view && <RoomCard view={view} onTurnOn={turnOn} busy={busy} />}
-          <OfficeChat blocked={chatBlock(view)} say={say} />
+          <OfficeChat
+            blocked={chatBlock(view)}
+            say={say}
+            history={history}
+            historyOpen={historyOpen}
+            onToggleHistory={toggleHistory}
+            me={view?.me.id ?? null}
+            nameOf={nameOf}
+            locale={locale}
+          />
         </div>
         <aside className="flex max-h-[45%] shrink-0 flex-col gap-5 overflow-y-auto border-t border-border-default bg-surface-sunken p-4 md:max-h-none md:w-[320px] md:border-s md:border-t-0">
           <Tabs
@@ -274,6 +423,7 @@ export function OfficePage() {
               if (next !== 'shop') {
                 setPreview(null);
                 cancelArranging();
+                cancelPlacing();
               }
               if (next !== 'look') setLookDraft(null);
             }}
@@ -293,6 +443,18 @@ export function OfficePage() {
               onDraft={setLookDraft}
               save={updateLook}
             />
+          ) : tab === 'shop' && placing ? (
+            <PlacePanel
+              handle={placeHandle}
+              item={placing.item}
+              price={placing.id === undefined ? shop?.items.find(item => item.id === placing.item)?.price : undefined}
+              balance={shop?.wallet.balance ?? 0}
+              locale={locale}
+              busy={placeBusy}
+              error={placeError}
+              onConfirm={() => void confirmPlacing()}
+              onCancel={cancelPlacing}
+            />
           ) : tab === 'shop' && arranging ? (
             <ArrangePanel
               handle={handle}
@@ -305,17 +467,47 @@ export function OfficePage() {
               onCancel={cancelArranging}
             />
           ) : tab === 'shop' ? (
-            <ShopPanel
-              shop={shop}
-              connected={connected}
-              night={isDark}
-              locale={locale}
-              selected={preview}
-              onSelect={setPreview}
-              buy={buy}
-              equip={equip}
-              onArrange={canArrange ? startArranging : undefined}
-            />
+            <>
+              <Tabs
+                items={[
+                  { id: 'room', label: t('shopTabs.room') },
+                  { id: 'desk', label: t('shopTabs.desk') },
+                ]}
+                value={shopArea}
+                onSelect={next => {
+                  setShopArea(next);
+                  setPreview(null);
+                }}
+                label={t('shopTabs.label')}
+                look="segmented"
+                size="sm"
+                fill
+              />
+              {shopArea === 'room' ? (
+                <RoomShopPanel
+                  shop={shop}
+                  things={things}
+                  me={me}
+                  connected={connected}
+                  night={isDark}
+                  locale={locale}
+                  onPlace={startPlacing}
+                  putAway={id => placeRoomItem(id, null)}
+                />
+              ) : (
+                <ShopPanel
+                  shop={shop}
+                  connected={connected}
+                  night={isDark}
+                  locale={locale}
+                  selected={preview}
+                  onSelect={setPreview}
+                  buy={buy}
+                  equip={equip}
+                  onArrange={canArrange ? startArranging : undefined}
+                />
+              )}
+            </>
           ) : (
             <>
               {view && (

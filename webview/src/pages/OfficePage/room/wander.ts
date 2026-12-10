@@ -169,7 +169,7 @@ const STRIDE = 0.7;
 /** While turning on the spot the feet step as if covering this much floor a second. */
 const SHUFFLE = 0.35;
 /** How fast the stride starts and stops (per second, eased): the one thing each computer eases itself. */
-const STRIDE_RATE = 8;
+export const STRIDE_RATE = 8;
 /** A walk that began this long ago is still taken up as it goes on; a later one waits for the next. */
 export const JOIN_GRACE = 1.5;
 const TAU = Math.PI * 2;

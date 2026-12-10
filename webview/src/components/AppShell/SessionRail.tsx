@@ -17,6 +17,8 @@ import { SettingKey } from '@/types/settings';
 import { isInsideWorkingDir, isSameWorkingDir } from '@/shared';
 import { useTranslation } from '@/i18n';
 import { otherAgentLabel } from '@/hooks/useChatHarness';
+import { chatUnreadOf, unreadLabel } from '@/pages/OfficePage/officeTypes';
+import { useOffice } from '@/pages/OfficePage/useOffice';
 import type { SessionMetaDto } from '@/dto';
 import { useAppShell, useSessionActivity } from './AppShellContext';
 import { OtherEnvironmentChats } from './OtherEnvironmentChats';
@@ -90,6 +92,8 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
   const { t } = useTranslation(['shell', 'office']);
   const { t: ts } = useTranslation('settings');
   const { t: tc } = useTranslation('common');
+  // The office chat's lines said while no Office page was in view, on the Office row.
+  const officeUnread = chatUnreadOf(useOffice().view);
   const shell = useAppShell();
   const { railVisible, narrow, hideRail, showRail, railId, projects: projectsList } = shell;
   const { projects, homeDir, userName, projectMeta, favoritePaths, isLoading: projectsLoading, loadFailed } = projectsList;
@@ -720,11 +724,11 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
             stays current on the area's Agents and Skills tabs and in its editors.
             Each opens in this window and keeps its project in the query. */}
         {[
-          { id: 'scheduled-tasks', route: Route.SCHEDULED_TASKS, label: t('rail.scheduledTasks'), Icon: ClockIcon, current: here === Route.SCHEDULED_TASKS },
-          { id: 'board', route: Route.BOARD, label: t('rail.board'), Icon: ViewColumnsIcon, current: here === Route.BOARD },
-          { id: 'teams', route: Route.TEAMS, label: t('rail.teams'), Icon: UserGroupIcon, current: isTeamsRoute(here) },
-          { id: 'office', route: Route.OFFICE, label: t('office:rail'), Icon: BuildingOffice2Icon, current: here === Route.OFFICE },
-        ].map(({ id, route, label, Icon, current }) => (
+          { id: 'scheduled-tasks', route: Route.SCHEDULED_TASKS, label: t('rail.scheduledTasks'), Icon: ClockIcon, current: here === Route.SCHEDULED_TASKS, unread: 0 },
+          { id: 'board', route: Route.BOARD, label: t('rail.board'), Icon: ViewColumnsIcon, current: here === Route.BOARD, unread: 0 },
+          { id: 'teams', route: Route.TEAMS, label: t('rail.teams'), Icon: UserGroupIcon, current: isTeamsRoute(here), unread: 0 },
+          { id: 'office', route: Route.OFFICE, label: t('office:rail'), Icon: BuildingOffice2Icon, current: here === Route.OFFICE, unread: officeUnread },
+        ].map(({ id, route, label, Icon, current, unread }) => (
           <button
             key={id}
             type="button"
@@ -737,6 +741,12 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
               <Icon width={16} height={16} />
             </span>
             <span className="min-w-0 flex-1 truncate">{label}</span>
+            {unread > 0 && (
+              <span data-rail-unread className="shrink-0 rounded-full bg-accent-primary-subtle px-[7px] text-caption font-semibold leading-[18px] tabular-nums text-accent-primary-hover">
+                <span aria-hidden="true">{unreadLabel(unread)}</span>
+                <span className="sr-only">{t('office:railUnread', { count: unread })}</span>
+              </span>
+            )}
           </button>
         ))}
 

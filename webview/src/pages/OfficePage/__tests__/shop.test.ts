@@ -7,14 +7,24 @@ import { buildItem, defaultPart, DESK_SLOTS, ITEMS, itemSlot, type DeskSlot, typ
 import { lookOf } from '../room/look';
 import { DAY, Geometries, Materials } from '../room/materials';
 import { DESK_HEIGHT, type Screens } from '../room/props';
+import { buildRoomItem, canWater, liesFlat, ROOM_ITEMS, ROOM_SLOTS, roomItemSlot, type RoomItemContext } from '../room/roomItems';
 // `?raw` rather than node:fs, which the webview's types do not include.
 import catalogText from '../../../../../desktop/crates/ai-bridge-office-server/src/catalog.json?raw';
 
 /** The office server's own catalog: the ids it sells are the ids this app must draw. */
-const catalog = JSON.parse(catalogText) as { items: { id: string; slot: string; price: number }[] };
+const catalog = JSON.parse(catalogText) as { items: { id: string; slot: string; price: number; area?: string }[] };
+/** What the server sells for a desk, and what for the office's lounge. */
+const deskCatalog = catalog.items.filter(item => item.area !== 'room');
+const roomCatalog = catalog.items.filter(item => item.area === 'room');
 
-/** The server's refusal codes (`Refusal::code` in the office server's state.rs). */
-const REFUSALS = ['unknownInstall', 'unknownItem', 'unknownSlot', 'wrongSlot', 'owned', 'notOwned', 'notEnough'];
+/**
+ * The server's refusal codes (`Refusal::code` in the office server's state.rs), and the two of an
+ * interaction (`tooFast` from the server's chat, `noInteractions` from the core for a server without them).
+ */
+const REFUSALS = [
+  'unknownInstall', 'unknownItem', 'unknownSlot', 'wrongSlot', 'wrongArea', 'owned', 'notOwned', 'notEnough',
+  'unknownThing', 'notYours', 'roomFull', 'tooMany', 'noInteractions', 'tooFast',
+];
 
 function lookup(catalogJson: unknown, path: string): unknown {
   return path.split('.').reduce<unknown>(
@@ -63,14 +73,14 @@ afterEach(() => {
 });
 
 describe('the shop catalog and the desk', () => {
-  it('has a model for every item the office server sells, and none it does not', () => {
-    const sold = catalog.items.map(item => item.id).sort();
+  it('has a model for every item the office server sells for a desk, and none it does not', () => {
+    const sold = deskCatalog.map(item => item.id).sort();
     expect(Object.keys(ITEMS).sort()).toEqual(sold);
-    for (const item of catalog.items) expect(itemSlot(item.id)).toBe(item.slot);
+    for (const item of deskCatalog) expect(itemSlot(item.id)).toBe(item.slot);
   });
 
   it('has the same slots as the catalog, each with a place on the desk', () => {
-    expect([...DESK_SLOTS].sort()).toEqual([...new Set(catalog.items.map(item => item.slot))].sort());
+    expect([...DESK_SLOTS].sort()).toEqual([...new Set(deskCatalog.map(item => item.slot))].sort());
     for (const slot of DESK_SLOTS) expect(PLACES[slot]).toBeDefined();
   });
 
@@ -78,6 +88,7 @@ describe('the shop catalog and the desk', () => {
     for (const strings of [enOffice, trOffice]) {
       for (const item of catalog.items) expect(lookup(strings, `shop.items.${item.id}`), item.id).toEqual(expect.any(String));
       for (const slot of DESK_SLOTS) expect(lookup(strings, `shop.slots.${slot}`), slot).toEqual(expect.any(String));
+      for (const slot of ROOM_SLOTS) expect(lookup(strings, `roomShop.slots.${slot}`), slot).toEqual(expect.any(String));
       for (const slot of DESK_SLOTS) expect(lookup(strings, `arrange.slot.${slot}`), slot).toEqual(expect.any(String));
       for (const code of REFUSALS) expect(lookup(strings, `shop.refused.${code}`), code).toEqual(expect.any(String));
     }
@@ -110,6 +121,45 @@ describe('the shop catalog and the desk', () => {
   it('gives every desk a monitor, a keyboard, a mouse and a mug, and nothing in the shop-only slots', () => {
     for (const slot of ['monitor', 'keyboard', 'mouse', 'drink'] as const) expect(defaultPart(slot, context()), slot).not.toBeNull();
     for (const slot of ['mousepad', 'audio', 'deco', 'gadget'] as const) expect(defaultPart(slot, context()), slot).toBeNull();
+  });
+});
+
+describe('the shop catalog and the lounge', () => {
+  function roomContext(): RoomItemContext {
+    return { palette: DAY, materials, geometries, own: material => materials.own(material) };
+  }
+
+  it('has a model for every item the office server sells for the office, and none it does not', () => {
+    expect(Object.keys(ROOM_ITEMS).sort()).toEqual(roomCatalog.map(item => item.id).sort());
+    for (const item of roomCatalog) expect(roomItemSlot(item.id), item.id).toBe(item.slot);
+    expect([...ROOM_SLOTS].sort()).toEqual([...new Set(roomCatalog.map(item => item.slot))].sort());
+  });
+
+  it('keeps the desk and the lounge apart', () => {
+    for (const item of roomCatalog) expect(itemSlot(item.id), item.id).toBeNull();
+    for (const item of deskCatalog) expect(roomItemSlot(item.id), item.id).toBeNull();
+    expect(roomItemSlot('toString')).toBeNull();
+    expect(buildRoomItem('constructor', roomContext())).toBeNull();
+  });
+
+  it('builds every thing standing on the floor, no larger than a corner of the lounge', () => {
+    for (const id of Object.keys(ROOM_ITEMS)) {
+      const part = buildRoomItem(id, roomContext());
+      expect(part, id).not.toBeNull();
+      part!.update?.(2);
+      part!.object.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(part!.object, true);
+      expect(box.isEmpty(), id).toBe(false);
+      expect(box.min.y, id).toBeGreaterThan(-0.005);
+      expect(box.min.y, id).toBeLessThan(0.05);
+      expect(box.max.x - box.min.x, id).toBeLessThan(3);
+      expect(box.max.z - box.min.z, id).toBeLessThan(3);
+      expect(box.max.y, id).toBeLessThan(liesFlat(id) ? 0.05 : 2.6);
+    }
+  });
+
+  it('waters only the plants', () => {
+    expect(Object.keys(ROOM_ITEMS).filter(canWater).sort()).toEqual(roomCatalog.filter(item => item.slot === 'greenery').map(item => item.id).sort());
   });
 });
 

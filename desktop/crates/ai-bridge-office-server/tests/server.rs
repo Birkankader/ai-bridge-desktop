@@ -484,3 +484,140 @@ async fn a_desk_is_arranged_and_shown_to_everyone_over_real_http() {
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
 }
+
+#[tokio::test]
+async fn things_for_the_office_are_bought_and_moved_only_by_their_buyer_over_real_http() {
+    use ai_bridge_office_server::catalog::Catalog;
+    use ai_bridge_office_server::protocol::day_key;
+
+    let data = tempfile::tempdir().unwrap();
+    let office = Office::open(data.path(), None)
+        .unwrap()
+        .with_catalog(Catalog::built_in(1));
+    let office = Arc::new(office);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(serve(office, listener, async {
+        let _ = stopped.await;
+    }));
+
+    let install = "5f1c2a90-0000-4000-8000-000000000003";
+    let today = day_key(jiff::Zoned::now().date());
+    let presence = |user: &str, tokens: u64| {
+        json!({
+            "protocol": 1, "user": user, "name": user, "install": install, "state": "idle",
+            "usage": { today.clone(): { "input": tokens, "output": 0 } }
+        })
+    };
+    let first = post(address, "/v1/presence", &presence("ayse", 3_000_000))
+        .await
+        .json();
+    assert_eq!(
+        first["roomItems"],
+        json!([]),
+        "this server sells things for the office"
+    );
+    post(address, "/v1/presence", &presence("mehmet", 0)).await;
+
+    let buy = |user: &str, item: &str, place: Value| json!({ "protocol": 1, "user": user, "install": install, "item": item, "place": place });
+    let at = json!({ "x": 2.0, "z": 1.5, "turn": 0.5 });
+    let bought = post(
+        address,
+        "/v1/room/buy",
+        &buy("ayse", "seating.sofa", at.clone()),
+    )
+    .await;
+    assert_eq!(
+        bought.status,
+        200,
+        "{}",
+        String::from_utf8_lossy(&bought.body)
+    );
+    let answer = bought.json();
+    let id = answer["bought"].as_u64().unwrap();
+    assert_eq!(
+        answer["roomItems"],
+        json!([{ "id": id, "item": "seating.sofa", "owner": "ayse", "place": at }])
+    );
+    // One percent of 80 million.
+    assert_eq!(answer["shop"]["wallet"]["spent"], 800_000);
+
+    let desk = post(
+        address,
+        "/v1/room/buy",
+        &buy("ayse", "lamp.arm", at.clone()),
+    )
+    .await;
+    assert_eq!(desk.status, 409);
+    assert_eq!(desk.json()["code"], "wrongArea");
+    let poor = post(
+        address,
+        "/v1/room/buy",
+        &buy("mehmet", "fun.arcade", at.clone()),
+    )
+    .await;
+    assert_eq!(poor.status, 409);
+    assert_eq!(poor.json()["code"], "notEnough");
+    let outside = post(
+        address,
+        "/v1/room/buy",
+        &buy("ayse", "fun.arcade", json!({ "x": 9, "z": 0, "turn": 0 })),
+    )
+    .await;
+    assert_eq!(outside.status, 400);
+    assert!(outside.json()["error"]
+        .as_str()
+        .unwrap()
+        .starts_with("place.x"));
+
+    // Everyone sees it; only its buyer moves it.
+    let room = post(address, "/v1/presence", &presence("mehmet", 0))
+        .await
+        .json();
+    assert_eq!(room["roomItems"][0]["owner"], "ayse");
+    let place = |user: &str, id: u64, place: Value| json!({ "protocol": 1, "user": user, "install": install, "id": id, "place": place });
+    let moved_by_another = post(
+        address,
+        "/v1/room/place",
+        &place("mehmet", id, json!({ "x": 0, "z": 0, "turn": 0 })),
+    )
+    .await;
+    assert_eq!(moved_by_another.status, 409);
+    assert_eq!(moved_by_another.json()["code"], "notYours");
+    let unknown = post(
+        address,
+        "/v1/room/place",
+        &place("ayse", id + 50, Value::Null),
+    )
+    .await;
+    assert_eq!(unknown.status, 404);
+    assert_eq!(unknown.json()["code"], "unknownThing");
+    let moved = post(
+        address,
+        "/v1/room/place",
+        &place("ayse", id, json!({ "x": 4.5, "z": 3, "turn": -1 })),
+    )
+    .await;
+    assert_eq!(moved.status, 200);
+    assert_eq!(moved.json()["roomItems"][0]["place"]["x"], 4.5);
+    assert!(moved.json().get("bought").is_none());
+
+    // Put away: gone from everyone else's room, still the buyer's.
+    let away = post(address, "/v1/room/place", &place("ayse", id, Value::Null)).await;
+    assert_eq!(away.status, 200);
+    assert!(away.json()["roomItems"][0]["place"].is_null());
+    let room = post(address, "/v1/presence", &presence("mehmet", 0))
+        .await
+        .json();
+    assert_eq!(room["roomItems"], json!([]));
+    assert_eq!(get(address, "/v1/room/buy").await.status, 405);
+    assert_eq!(get(address, "/v1/room/place").await.status, 405);
+
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+    let saved: Value =
+        serde_json::from_slice(&std::fs::read(data.path().join("office.json")).unwrap()).unwrap();
+    assert_eq!(saved["roomItems"][0]["id"], id);
+    assert_eq!(saved["roomItems"][0]["owner"], "ayse");
+}

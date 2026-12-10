@@ -1394,10 +1394,14 @@ export enum MessageType {
   /**
    * inbound webview→backend. The office as this app sees it: `{ enabled, url, customUrl, builtInUrl,
    * informed, notice, me: { id, name, state }, status: { phase, error, at }, people, leaderboard,
-   * shop, serverNow, every, today: { date, input, output }, chat }`. `people`, `leaderboard` and `shop`
-   * are the office server's own, already masked by it (`shop` is null until a server with a shop
-   * answers); `phase` is `off`, `noServer`, `connecting`, `connected` or `unreachable`; `chat` is
-   * `unknown` until the server is asked, then `available` or `unsupported` (a server older than chat).
+   * shop, look, arrangement, roomItems, serverNow, clockOffset, every, today: { date, input, output },
+   * chat }`. `people`, `leaderboard`, `shop`, `look`, `arrangement` and `roomItems` are the office
+   * server's own, already masked by it (each null until a server that has it answers; `roomItems` is
+   * every thing placed in the office's lounge, `{ id, item, owner, place: { x, z, turn } }`, and the
+   * user's own put away with `place` null); `phase` is `off`, `noServer`, `connecting`, `connected` or
+   * `unreachable`; `chat` is `unknown` until the server is asked, then `available` or `unsupported` (a
+   * server older than chat); `chatUnread` is how many lines someone else said while no Office page
+   * was in view (0 once one is).
    */
   GET_OFFICE = 'GET_OFFICE',
   /**
@@ -1436,9 +1440,35 @@ export enum MessageType {
    */
   ARRANGE_OFFICE_DESK = 'ARRANGE_OFFICE_DESK',
   /**
+   * inbound webview→backend. Buy `{ item, place }` for the office's lounge with this user's tokens,
+   * standing at `place` `{ x, z, turn }` (x from the lounge's left edge, z from the back wall). Everyone
+   * sees it; only its buyer may move it. ACK and ERROR as BUY_OFFICE_ITEM, the ACK with `bought` (the
+   * new thing's id) and the view's `roomItems` and `shop` as the server answered; `refused` adds
+   * `wrongArea`, `roomFull` and `tooMany`.
+   */
+  BUY_OFFICE_ROOM_ITEM = 'BUY_OFFICE_ROOM_ITEM',
+  /**
+   * inbound webview→backend. Stand this user's thing `{ id, place }` in the office's lounge at `place`
+   * `{ x, z, turn }`, or with `place` null put it away (still theirs, drawn nowhere). ACK and ERROR as
+   * BUY_OFFICE_ITEM; `refused` is `notYours` for someone else's thing and `unknownThing` for an id no
+   * thing has.
+   */
+  PLACE_OFFICE_ROOM_ITEM = 'PLACE_OFFICE_ROOM_ITEM',
+  /**
+   * inbound webview→backend. Send this user's figure to something in the room `{ kind, target }`:
+   * `watch` at `window.<n>`, `drink` at `cooler`, `water` at `plant.back`, `plant.front` or
+   * `item.<id>` (a plant someone bought for the office). The figure walks there, does it and walks
+   * back, on every computer at the same moment. ACK `{ interaction: { id, user, kind, target, at } }` as
+   * the server keeps it (also pushed to every window as OFFICE_CHAT), or `{ refused, reason }` when the
+   * server said no (`tooFast`, `unknownInstall`, `noInteractions` for a server older than them);
+   * ERROR when kind or target is malformed, the office is not connected or the server cannot be
+   * reached.
+   */
+  INTERACT_IN_OFFICE = 'INTERACT_IN_OFFICE',
+  /**
    * inbound webview→backend. Say `{ text }` in the office's chat: one line of 1 to 280 characters,
    * shown to everyone in the room as a bubble over this user's figure and kept by the server in
-   * memory for two minutes at most. ACK `{ message: { id, user, text, at } }` as the server keeps it
+   * memory for half an hour at most. ACK `{ message: { id, user, text, at } }` as the server keeps it
    * (also pushed to every window as OFFICE_CHAT), or `{ refused, reason }` when the server said no
    * (`tooFast`, `unknownInstall`, `noChat` for a server without chat, …); ERROR when the text is not
    * a line, the office is not connected or the server cannot be reached.
@@ -1447,14 +1477,26 @@ export enum MessageType {
   /**
    * fire-and-forget webview→backend. `{ watching: true }` while the Office page is open and in view,
    * sent when it opens and again every ~20 seconds; a window's lease lapses 45 seconds after its last
-   * renewal, or at once with `{ watching: false }`. While any lease is alive the core waits on the
-   * office server's chat and sends what is said as OFFICE_CHAT.
+   * renewal, or at once with `{ watching: false }`. The core waits on the office server's chat while
+   * the office is on, lease or not; while no lease is alive a line someone else says counts in the
+   * view's `chatUnread` (and one that names the user with `@` is an OS notification), and a lease that
+   * starts or is renewed marks every line read.
    */
   WATCH_OFFICE_CHAT = 'WATCH_OFFICE_CHAT',
   /**
-   * outbound backend→webview, to every window. Lines said in the office's chat, oldest first, each
-   * exactly as the office server sent it: `{ messages: [{ id, user, text, at }] }`. The same message
-   * may come twice (once when it is accepted, once from the wait); `id` tells them apart.
+   * inbound webview→backend. The office chat's history as the core heard it from the server the
+   * office is on now: ACK `{ messages: [{ id, user, text, at }] }`, oldest first, the newest 300 lines
+   * of the last half hour at most, each exactly as the office server sent it; empty while the office
+   * is off. Kept in memory only, and forgotten when the office is turned off or moves to another server.
+   */
+  GET_OFFICE_CHAT = 'GET_OFFICE_CHAT',
+  /**
+   * outbound backend→webview, to every window. Lines said in the office's chat and what figures did
+   * in the room, oldest first, each exactly as the office server sent it: `{ messages: [{ id, user,
+   * text, at }], recent? }`, an interaction being `{ id, user, kind, target, at }` without `text`. The
+   * same entry may come twice (once when it is accepted, once from the wait); `id` tells them apart.
+   * `recent: true` marks the lines the server still kept from before the core started listening to
+   * it: history for the chat list, not news for bubbles.
    */
   OFFICE_CHAT = 'OFFICE_CHAT',
 

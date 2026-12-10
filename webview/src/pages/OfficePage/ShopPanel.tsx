@@ -23,10 +23,10 @@ interface Props {
   onArrange?: () => void;
 }
 
-/** The items of the shop this app can draw, in the order of the desk's slots. */
+/** The items of the shop this app can draw on a desk, in the order of the desk's slots. */
 export function drawableItems(shop: OfficeShop | null): ShopItem[] {
   if (!shop) return [];
-  const known = shop.items.filter(item => itemSlot(item.id) === item.slot);
+  const known = shop.items.filter(item => item.area !== 'room' && itemSlot(item.id) === item.slot);
   return DESK_SLOTS.flatMap(slot => known.filter(item => item.slot === slot));
 }
 
@@ -36,6 +36,28 @@ export function itemStanding(shop: OfficeShop, item: ShopItem): ItemStanding {
   if (shop.equipped[item.slot] === item.id) return 'equipped';
   if (shop.owned.includes(item.id)) return 'owned';
   return shop.wallet.balance >= item.price ? 'affordable' : 'short';
+}
+
+/** The user's tokens to spend: the balance, what was earned and spent, and where tokens come from. */
+export function WalletCard({ shop, locale }: { shop: OfficeShop; locale: string }) {
+  const { t } = useTranslation('office');
+  const tokens = (n: number) => formatTokens(n, locale);
+  return (
+    <div className="rounded-[12px] border border-border-subtle bg-surface-overlay p-3 shadow-token-sm">
+      <h2 id="office-shop-title" className="m-0 flex items-center gap-2 text-xs font-medium text-text-secondary">
+        <ShoppingBagIcon className="h-4 w-4 text-text-tertiary" aria-hidden="true" />{t('shop.balance')}
+      </h2>
+      <p className="m-0 mt-1 text-2xl font-semibold tabular-nums text-text-primary" title={t('shop.exact', { tokens: shop.wallet.balance.toLocaleString(locale) })}>
+        {tokens(shop.wallet.balance)} <span className="text-sm font-medium text-text-secondary">{t('shop.unit')}</span>
+      </p>
+      <p className="m-0 mt-1 text-caption text-text-tertiary">
+        {t('shop.earned', { earned: tokens(shop.wallet.earned), spent: tokens(shop.wallet.spent) })}
+      </p>
+      <p className="m-0 mt-2 text-caption leading-snug text-text-tertiary">
+        {t('shop.how', { days: shop.creditDays ?? 31 })}
+      </p>
+    </div>
+  );
 }
 
 /**
@@ -117,20 +139,7 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
 
   return (
     <section aria-labelledby="office-shop-title" className="flex min-h-0 flex-col gap-3">
-      <div className="rounded-[12px] border border-border-subtle bg-surface-overlay p-3 shadow-token-sm">
-        <h2 id="office-shop-title" className="m-0 flex items-center gap-2 text-xs font-medium text-text-secondary">
-          <ShoppingBagIcon className="h-4 w-4 text-text-tertiary" aria-hidden="true" />{t('shop.balance')}
-        </h2>
-        <p className="m-0 mt-1 text-2xl font-semibold tabular-nums text-text-primary" title={t('shop.exact', { tokens: shop.wallet.balance.toLocaleString(locale) })}>
-          {tokens(shop.wallet.balance)} <span className="text-sm font-medium text-text-secondary">{t('shop.unit')}</span>
-        </p>
-        <p className="m-0 mt-1 text-caption text-text-tertiary">
-          {t('shop.earned', { earned: tokens(shop.wallet.earned), spent: tokens(shop.wallet.spent) })}
-        </p>
-        <p className="m-0 mt-2 text-caption leading-snug text-text-tertiary">
-          {t('shop.how', { days: shop.creditDays ?? 31 })}
-        </p>
-      </div>
+      <WalletCard shop={shop} locale={locale} />
 
       {onArrange && (
         <div className="space-y-1.5">

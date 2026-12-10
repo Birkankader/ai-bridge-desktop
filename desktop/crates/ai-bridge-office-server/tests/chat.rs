@@ -58,6 +58,129 @@ fn wait(user: &str, install: &str, after: Value) -> Value {
     json!({ "protocol": 1, "user": user, "install": install, "after": after })
 }
 
+fn interact(user: &str, install: &str, kind: &str, target: &str) -> Value {
+    json!({ "protocol": 1, "user": user, "install": install, "kind": kind, "target": target })
+}
+
+#[tokio::test]
+async fn an_interaction_reaches_everyone_waiting_and_is_told_in_the_presence() {
+    let data = tempfile::tempdir().unwrap();
+    let hold = Duration::from_millis(400);
+    let office = Arc::new(
+        Office::open(data.path(), None)
+            .unwrap()
+            .with_chat_hold(hold),
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(serve(office.clone(), listener, async {
+        let _ = stopped.await;
+    }));
+
+    let stranger = post(
+        address,
+        "/v1/interact",
+        &interact("ayse", "i-a", "drink", "cooler"),
+    )
+    .await;
+    assert_eq!(stranger.0, 403);
+    assert_eq!(stranger.1["code"], "unknownInstall");
+    post(address, "/v1/presence", &presence("ayse", "i-a")).await;
+    post(address, "/v1/presence", &presence("can", "i-c")).await;
+
+    let fresh = post(address, "/v1/chat/wait", &wait("can", "i-c", Value::Null)).await;
+    let newest = fresh.1["newest"].clone();
+    let listening =
+        tokio::spawn(
+            async move { post(address, "/v1/chat/wait", &wait("can", "i-c", newest)).await },
+        );
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let done = post(
+        address,
+        "/v1/interact",
+        &interact("ayse", "i-a", "watch", "window.2"),
+    )
+    .await;
+    assert_eq!(done.0, 200, "{}", done.1);
+    let interaction = &done.1["interaction"];
+    assert_eq!(interaction["user"], "ayse");
+    assert_eq!(interaction["kind"], "watch");
+    assert_eq!(interaction["target"], "window.2");
+    assert!(interaction.get("text").is_none());
+    let heard = listening.await.unwrap();
+    assert_eq!(heard.1["messages"], json!([interaction]));
+
+    // A computer that opens the room now still learns of it from the presence.
+    let room = post(address, "/v1/presence", &presence("can", "i-c"))
+        .await
+        .1;
+    let ayse = room["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|person| person["id"] == "ayse")
+        .unwrap()
+        .clone();
+    assert_eq!(&ayse["interaction"], interaction);
+    let can = room["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|person| person["id"] == "can")
+        .unwrap()
+        .clone();
+    assert!(can.get("interaction").is_none());
+
+    // A computer that asks for the recent lines is never sent a walk that is over.
+    let recent = post(
+        address,
+        "/v1/chat/wait",
+        &json!({ "protocol": 1, "user": "can", "install": "i-c", "after": null, "recent": true }),
+    )
+    .await;
+    assert_eq!(recent.0, 200);
+    assert_eq!(recent.1["messages"], json!([]));
+    assert_eq!(recent.1["newest"], interaction["id"]);
+
+    let bad = post(
+        address,
+        "/v1/interact",
+        &interact("ayse", "i-a", "Watch", "window.2"),
+    )
+    .await;
+    assert_eq!(bad.0, 400);
+    for _ in 0..3 {
+        assert_eq!(
+            post(
+                address,
+                "/v1/interact",
+                &interact("ayse", "i-a", "drink", "cooler")
+            )
+            .await
+            .0,
+            200
+        );
+    }
+    let fast = post(
+        address,
+        "/v1/interact",
+        &interact("ayse", "i-a", "drink", "cooler"),
+    )
+    .await;
+    assert_eq!(fast.0, 429);
+    assert_eq!(fast.1["code"], "tooFast");
+    assert_eq!(get(address, "/v1/interact").await, 405);
+
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+    let saved = std::fs::read_to_string(data.path().join("office.json")).unwrap();
+    assert!(
+        !saved.contains("cooler"),
+        "interactions were written to disk"
+    );
+}
+
 #[tokio::test]
 async fn a_line_reaches_everyone_waiting_and_is_never_written() {
     let data = tempfile::tempdir().unwrap();
@@ -109,6 +232,22 @@ async fn a_line_reaches_everyone_waiting_and_is_never_written() {
     assert_eq!(fresh.1["protocol"], 1);
     assert_eq!(fresh.1["messages"], json!([]));
     assert_eq!(fresh.1["newest"], message["id"]);
+
+    // A client that asks for what is still kept gets it at once, so its history starts with it.
+    let started = Instant::now();
+    let recent = post(
+        address,
+        "/v1/chat/wait",
+        &json!({ "protocol": 1, "user": "can", "install": "i-c", "after": null, "recent": true }),
+    )
+    .await;
+    assert!(
+        started.elapsed() < hold,
+        "a recent wait is answered at once"
+    );
+    assert_eq!(recent.0, 200, "{}", recent.1);
+    assert_eq!(recent.1["messages"], json!([message]));
+    assert_eq!(recent.1["newest"], message["id"]);
 
     // A wait is held until someone says something, and then it has the line.
     let newest = fresh.1["newest"].clone();

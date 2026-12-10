@@ -79,6 +79,28 @@ impl FakeServer {
                             200,
                             json!({"protocol": 1, "arrangement": asked["arrangement"]}),
                         ),
+                        "/v1/room/buy" if asked["item"] == "fun.arcade" => (
+                            200,
+                            json!({
+                                "protocol": 1, "shop": duck_shop(true), "bought": 3,
+                                "roomItems": [{"id": 3, "item": "fun.arcade", "owner": asked["user"], "place": asked["place"]}],
+                            }),
+                        ),
+                        "/v1/room/buy" => (
+                            409,
+                            json!({"protocol": 1, "error": "the office holds as many things as it can", "code": "roomFull"}),
+                        ),
+                        "/v1/room/place" if asked["id"] == 9 => (
+                            409,
+                            json!({"protocol": 1, "error": "only the one who bought it may move it", "code": "notYours"}),
+                        ),
+                        "/v1/room/place" => (
+                            200,
+                            json!({
+                                "protocol": 1, "shop": duck_shop(true),
+                                "roomItems": [{"id": asked["id"], "item": "fun.arcade", "owner": asked["user"], "place": asked["place"]}],
+                            }),
+                        ),
                         _ => (200, answer),
                     };
                     let text = text.to_string();
@@ -507,6 +529,99 @@ async fn the_arrangement_is_passed_on_and_kept_as_the_server_answers() {
         .unwrap();
     assert_eq!(office.view()["arrangement"], Value::Null);
     assert!(office.arrange(moved).await.is_err());
+}
+
+#[tokio::test]
+async fn the_office_things_are_passed_on_and_kept_as_the_server_answers() {
+    let mut answer = room();
+    answer["roomItems"] = json!([{ "id": 1, "item": "seating.sofa", "owner": "ayse", "place": { "x": 1, "z": 2, "turn": 0 }, "later": true }]);
+    let server = FakeServer::start(answer.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    office
+        .update(OfficeUpdate {
+            url: Some(server.url.clone()),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    assert_eq!(office.view()["roomItems"], Value::Null);
+    let place = json!({ "x": 2.5, "z": 1, "turn": 0.5 });
+    let buy = RoomRequest::Buy {
+        item: "fun.arcade".into(),
+        place: place.clone(),
+    };
+    assert!(office.room(buy.clone()).await.is_err(), "not connected yet");
+
+    office.beat(false).await;
+    assert_eq!(
+        office.view()["roomItems"],
+        answer["roomItems"],
+        "as the server sent them"
+    );
+    assert_eq!(office.room(buy).await, Ok(Ok(Some(3))));
+    assert_eq!(office.view()["roomItems"][0]["place"], place);
+    assert_eq!(office.view()["shop"], duck_shop(true));
+    let seen = server.seen();
+    assert_eq!(seen[1].0, "/v1/room/buy");
+    let mut keys: Vec<&str> = seen[1]
+        .1
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["install", "item", "place", "protocol", "user"]);
+    assert_eq!(seen[1].1["place"], place);
+
+    let full = office
+        .room(RoomRequest::Buy {
+            item: "fun.foosball".into(),
+            place: place.clone(),
+        })
+        .await;
+    assert_eq!(full.unwrap().unwrap_err().code, "roomFull");
+    let away = office
+        .room(RoomRequest::Place {
+            id: 3,
+            place: Value::Null,
+        })
+        .await;
+    assert_eq!(away, Ok(Ok(None)));
+    assert_eq!(office.view()["roomItems"][0]["place"], Value::Null);
+    assert_eq!(server.seen()[3].1["place"], Value::Null);
+    let theirs = office
+        .room(RoomRequest::Place {
+            id: 9,
+            place: place.clone(),
+        })
+        .await;
+    assert_eq!(theirs.unwrap().unwrap_err().code, "notYours");
+
+    // Turned off, the things go with the room.
+    office
+        .update(OfficeUpdate {
+            enabled: Some(false),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    assert_eq!(office.view()["roomItems"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_server_from_before_the_office_things_sends_none() {
+    let server = FakeServer::start(room()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    office
+        .update(OfficeUpdate {
+            url: Some(server.url.clone()),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    office.beat(false).await;
+    assert_eq!(office.view()["status"]["phase"], "connected");
+    assert_eq!(office.view()["roomItems"], Value::Null);
 }
 
 #[tokio::test]

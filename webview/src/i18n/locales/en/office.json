@@ -1,6 +1,8 @@
 {
   "title": "Office",
   "rail": "Office",
+  "railUnread_one": "{{count}} unread message in the office",
+  "railUnread_other": "{{count}} unread messages in the office",
   "palette": "Open the office",
   "states": {
     "working": "Working",
@@ -25,12 +27,25 @@
   },
   "room": {
     "label": "The office room",
-    "hint": "Drag to move, right-drag to turn, scroll to zoom.",
+    "hint": "Drag to move, right-drag to turn, scroll to zoom. Click a window, the water cooler or a plant to go there.",
     "reset": "Reset view",
     "turnLeft": "Turn left",
     "turnRight": "Turn right",
     "noWebgl": "This computer could not draw the room. Everyone is listed beside it.",
     "alone": "Only you are here until the office server answers."
+  },
+  "acts": {
+    "watch": "Look outside",
+    "drink": "Drink water",
+    "water": "Water the plant",
+    "notConnected": "The office is not connected right now.",
+    "notInRoom": "You are not in the room yet.",
+    "busy": "Finish placing or arranging first."
+  },
+  "menu": {
+    "label": "In the room",
+    "yours": "{{name}}, yours",
+    "whose": "{{name}}, bought by {{owner}}"
   },
   "motion": {
     "stillWindows": "The room is still: animation effects are off in Windows.",
@@ -53,7 +68,7 @@
   "chat": {
     "label": "Say something to the office",
     "placeholder": "Say something to the room…",
-    "hint": "Everyone in the room sees it as a bubble over your figure for a few seconds. Nothing is kept.",
+    "hint": "Everyone in the room sees it as a bubble over your figure for a few seconds. The office keeps it for half an hour, in memory only.",
     "send": "Send",
     "remaining_one": "{{count}} character left",
     "remaining_other": "{{count}} characters left",
@@ -69,7 +84,15 @@
       "unknownInstall": "The office does not know this computer yet. Try again in a moment.",
       "other": "The office server did not take the message."
     },
-    "failed": "The message could not be sent. It is still in the box."
+    "failed": "The message could not be sent. It is still in the box.",
+    "history": {
+      "title": "Recent messages",
+      "show": "Show recent messages",
+      "hide": "Hide recent messages",
+      "empty": "Nothing has been said in the last half hour.",
+      "unread_one": "{{count}} new message",
+      "unread_other": "{{count}} new messages"
+    }
   },
   "board": {
     "title": "Token leaderboard",
@@ -136,11 +159,24 @@
       "gadget": "Gadget"
     }
   },
+  "place": {
+    "title": "Placing: {{name}}",
+    "moveTitle": "Moving: {{name}}",
+    "hint": "Drag it in the lounge beside the desks. Scroll over the room, or press Q and E, to turn it. The arrow keys move it (Shift for bigger steps).",
+    "roomHint": "Drag it in the lounge, scroll to turn it.",
+    "everyone": "Everyone in the office sees it. Only you can move it or put it away.",
+    "notConnected": "The office is not connected right now. Try again once it is."
+  },
   "tabs": {
     "label": "Office, shop or figure",
     "office": "Office",
     "shop": "Shop",
     "look": "Figure"
+  },
+  "shopTabs": {
+    "label": "Things for the office or for your desk",
+    "room": "Office",
+    "desk": "Desk"
   },
   "shop": {
     "title": "Desk shop",
@@ -192,6 +228,13 @@
       "unknownSlot": "The office server has no such place on a desk.",
       "wrongSlot": "That does not go there.",
       "unknownInstall": "The office server does not know this computer yet. Try again in a few seconds.",
+      "wrongArea": "That is not sold for there.",
+      "unknownThing": "That thing is no longer in the office.",
+      "notYours": "Only the one who bought it can move it.",
+      "roomFull": "The office has no room for more things.",
+      "tooMany": "You have as many things in the office as one person may have.",
+      "noInteractions": "This office server cannot show that yet.",
+      "tooFast": "One thing at a time. Try again in a moment.",
       "other": "The office server said no."
     },
     "items": {
@@ -254,7 +297,52 @@
         "phone": "Phone on a stand",
         "console": "Handheld console",
         "laptop": "Laptop"
+      },
+      "seating": {
+        "beanbag": "Bean bag",
+        "armchair": "Armchair",
+        "sofa": "Sofa"
+      },
+      "greenery": {
+        "monstera": "Monstera",
+        "ficus": "Ficus",
+        "palm": "Palm"
+      },
+      "furniture": {
+        "rug": "Rug",
+        "coffeetable": "Coffee table",
+        "whiteboard": "Whiteboard",
+        "bookcase": "Bookcase"
+      },
+      "lighting": {
+        "floorlamp": "Floor lamp",
+        "arclamp": "Arc lamp"
+      },
+      "fun": {
+        "aquarium": "Aquarium",
+        "jukebox": "Jukebox",
+        "foosball": "Foosball table",
+        "arcade": "Arcade machine"
       }
+    }
+  },
+  "roomShop": {
+    "hint": "Things for the office stand in the lounge beside the desks. Everyone sees them; only the one who bought a thing can move it.",
+    "noRoom": "This office server does not sell things for the office yet.",
+    "yours": "Your things in the office",
+    "standing": "In the office",
+    "away": "Put away",
+    "move": "Move",
+    "putAwayAction": "Put away",
+    "place": "Place",
+    "placeHint": "Choose where it stands, then buy it.",
+    "putAway": "{{name}} is put away.",
+    "slots": {
+      "seating": "Seating",
+      "greenery": "Plants",
+      "furniture": "Furniture",
+      "lighting": "Lighting",
+      "fun": "Fun"
     }
   },
   "look": {

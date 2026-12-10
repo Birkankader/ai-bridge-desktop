@@ -49,6 +49,27 @@
     { "id": "gadget.clock", "slot": "gadget", "price": 6000000 },
     { "id": "gadget.phone", "slot": "gadget", "price": 10000000 },
     { "id": "gadget.console", "slot": "gadget", "price": 25000000 },
-    { "id": "gadget.laptop", "slot": "gadget", "price": 45000000 }
+    { "id": "gadget.laptop", "slot": "gadget", "price": 45000000 },
+
+    { "id": "seating.beanbag", "slot": "seating", "area": "room", "price": 25000000 },
+    { "id": "seating.armchair", "slot": "seating", "area": "room", "price": 45000000 },
+    { "id": "seating.sofa", "slot": "seating", "area": "room", "price": 80000000 },
+
+    { "id": "greenery.monstera", "slot": "greenery", "area": "room", "price": 15000000 },
+    { "id": "greenery.ficus", "slot": "greenery", "area": "room", "price": 20000000 },
+    { "id": "greenery.palm", "slot": "greenery", "area": "room", "price": 30000000 },
+
+    { "id": "furniture.rug", "slot": "furniture", "area": "room", "price": 15000000 },
+    { "id": "furniture.coffeetable", "slot": "furniture", "area": "room", "price": 25000000 },
+    { "id": "furniture.whiteboard", "slot": "furniture", "area": "room", "price": 35000000 },
+    { "id": "furniture.bookcase", "slot": "furniture", "area": "room", "price": 40000000 },
+
+    { "id": "lighting.floorlamp", "slot": "lighting", "area": "room", "price": 12000000 },
+    { "id": "lighting.arclamp", "slot": "lighting", "area": "room", "price": 28000000 },
+
+    { "id": "fun.aquarium", "slot": "fun", "area": "room", "price": 90000000 },
+    { "id": "fun.jukebox", "slot": "fun", "area": "room", "price": 110000000 },
+    { "id": "fun.foosball", "slot": "fun", "area": "room", "price": 130000000 },
+    { "id": "fun.arcade", "slot": "fun", "area": "room", "price": 160000000 }
   ]
 }

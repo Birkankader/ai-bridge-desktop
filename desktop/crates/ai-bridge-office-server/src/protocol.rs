@@ -142,6 +142,50 @@ pub struct Arrange {
     pub arrangement: Arrangement,
 }
 
+/// How far into the office's lounge the middle of a thing may stand: `x` from the lounge's left edge
+/// (where the desks' floor ends) toward the right wall, `z` from the back wall toward the front. The
+/// app draws the lounge this size; the server only keeps the place.
+pub const MAX_ROOM_X: f64 = 6.0;
+pub const MAX_ROOM_Z: f64 = 6.4;
+
+/// A checked `POST /v1/room/buy`: a thing for the office, and where in the lounge it stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoomBuy {
+    /// The login name, lower case.
+    pub user: String,
+    pub install: String,
+    pub item: String,
+    pub place: Place,
+}
+
+/// A checked `POST /v1/room/place`: where one of the caller's things in the office stands now, or
+/// with `place` `None` put away (still theirs, drawn nowhere).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoomPlace {
+    /// The login name, lower case.
+    pub user: String,
+    pub install: String,
+    /// The thing's own id, which the server gave it when it was bought.
+    pub id: u64,
+    pub place: Option<Place>,
+}
+
+/// The most characters of an interaction's kind.
+const MAX_KIND_CHARS: usize = 24;
+
+/// A checked `POST /v1/interact`: the caller's figure goes to something in the room and does
+/// something there. The server knows none of the kinds or targets; the app draws them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Interact {
+    /// The login name, lower case.
+    pub user: String,
+    pub install: String,
+    /// What the figure does, such as `watch`, `drink` or `water`.
+    pub kind: String,
+    /// Where, such as `window.2`, `cooler` or `item.17`.
+    pub target: String,
+}
+
 /// Reads and checks the body of `POST /v1/presence`. The error is the reason for the 400 answer.
 pub fn parse_presence(body: &[u8]) -> Result<Presence, String> {
     let map = object(body)?;
@@ -213,6 +257,87 @@ pub fn parse_arrange(body: &[u8]) -> Result<Arrange, String> {
         install,
         arrangement,
     })
+}
+
+/// Reads and checks the body of `POST /v1/room/buy`.
+pub fn parse_room_buy(body: &[u8]) -> Result<RoomBuy, String> {
+    let map = object(body)?;
+    let user = user(map.get("user"))?;
+    let install = install(map.get("install"))?;
+    let item = shop_id("item", map.get("item"))?;
+    let place = room_place(map.get("place"))?.ok_or_else(|| "place: missing".to_string())?;
+    Ok(RoomBuy {
+        user,
+        install,
+        item,
+        place,
+    })
+}
+
+/// Reads and checks the body of `POST /v1/room/place`.
+pub fn parse_room_place(body: &[u8]) -> Result<RoomPlace, String> {
+    let map = object(body)?;
+    let user = user(map.get("user"))?;
+    let install = install(map.get("install"))?;
+    let id = map
+        .get("id")
+        .and_then(Value::as_u64)
+        .filter(|id| *id > 0)
+        .ok_or_else(|| "id: must be a positive integer".to_string())?;
+    Ok(RoomPlace {
+        user,
+        install,
+        id,
+        place: room_place(map.get("place"))?,
+    })
+}
+
+/// Reads and checks the body of `POST /v1/interact`.
+pub fn parse_interact(body: &[u8]) -> Result<Interact, String> {
+    let map = object(body)?;
+    let user = user(map.get("user"))?;
+    let install = install(map.get("install"))?;
+    let kind = string("kind", map.get("kind"))?;
+    let named = kind.len() <= MAX_KIND_CHARS
+        && kind.chars().next().is_some_and(|c| c.is_ascii_lowercase())
+        && kind
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit());
+    if !named {
+        return Err(format!(
+            "kind: must be 1 to {MAX_KIND_CHARS} lower-case letters and digits, starting with a letter"
+        ));
+    }
+    Ok(Interact {
+        user,
+        install,
+        kind: kind.to_string(),
+        target: shop_id("target", map.get("target"))?,
+    })
+}
+
+/// A place in the lounge: finite numbers inside it. Null is no place (put away); absent is an
+/// error, so a misspelt field never puts a thing away.
+fn room_place(value: Option<&Value>) -> Result<Option<Place>, String> {
+    let fields = match value {
+        None => return Err("place: missing".to_string()),
+        Some(Value::Null) => return Ok(None),
+        Some(Value::Object(fields)) => fields,
+        Some(_) => return Err("place: must be an object with x, z and turn, or null".to_string()),
+    };
+    let number = |field: &str, low: f64, high: f64| -> Result<f64, String> {
+        fields
+            .get(field)
+            .and_then(Value::as_f64)
+            .filter(|n| n.is_finite() && *n >= low && *n <= high)
+            .ok_or_else(|| format!("place.{field}: must be a number from {low} to {high}"))
+    };
+    let pi = std::f64::consts::PI;
+    Ok(Some(Place {
+        x: number("x", 0.0, MAX_ROOM_X)?,
+        z: number("z", 0.0, MAX_ROOM_Z)?,
+        turn: number("turn", -pi, pi)?,
+    }))
 }
 
 /// The canonical `YYYY-MM-DD` of a day, the key days are stored under. Written by hand rather than
@@ -963,5 +1088,146 @@ mod tests {
         );
         let once = br#"{"protocol":1,"user":"a","install":"b","arrangement":{"mouse":{"x":0,"z":0,"turn":0},"mice":{"x":0,"z":0,"turn":0}}}"#;
         assert_eq!(parse_arrange(once).unwrap().arrangement.len(), 2);
+    }
+
+    fn room_body(fields: Value) -> Vec<u8> {
+        let mut body = json!({ "protocol": 1, "user": "Ayse", "install": "i-1" });
+        if let (Value::Object(body), Value::Object(fields)) = (&mut body, fields) {
+            body.extend(fields);
+        }
+        body.to_string().into_bytes()
+    }
+
+    #[test]
+    fn a_thing_for_the_office_is_bought_with_a_place_inside_the_lounge() {
+        let place = json!({ "x": 2.5, "z": 1.25, "turn": -1.5 });
+        let buy = parse_room_buy(&room_body(
+            json!({ "item": "seating.sofa", "place": place }),
+        ))
+        .unwrap();
+        assert_eq!(
+            buy,
+            RoomBuy {
+                user: "ayse".into(),
+                install: "i-1".into(),
+                item: "seating.sofa".into(),
+                place: Place {
+                    x: 2.5,
+                    z: 1.25,
+                    turn: -1.5
+                },
+            }
+        );
+        // The lounge's corners are inside it.
+        for corner in [
+            json!({ "x": 0, "z": 0, "turn": 0 }),
+            json!({ "x": MAX_ROOM_X, "z": MAX_ROOM_Z, "turn": std::f64::consts::PI }),
+        ] {
+            assert!(
+                parse_room_buy(&room_body(json!({ "item": "fun.arcade", "place": corner })))
+                    .is_ok()
+            );
+        }
+        for bad in [
+            json!({ "item": "fun.arcade" }),
+            json!({ "item": "fun.arcade", "place": null }),
+            json!({ "item": "fun.arcade", "place": { "x": -0.01, "z": 0, "turn": 0 } }),
+            json!({ "item": "fun.arcade", "place": { "x": 6.01, "z": 0, "turn": 0 } }),
+            json!({ "item": "fun.arcade", "place": { "x": 0, "z": 6.5, "turn": 0 } }),
+            json!({ "item": "fun.arcade", "place": { "x": 0, "z": 0, "turn": 3.2 } }),
+            json!({ "item": "fun.arcade", "place": { "x": 0, "z": 0 } }),
+            json!({ "item": "fun.arcade", "place": [1, 2, 3] }),
+        ] {
+            assert!(
+                parse_room_buy(&room_body(bad.clone()))
+                    .unwrap_err()
+                    .starts_with("place"),
+                "{bad} was taken"
+            );
+        }
+        assert!(
+            parse_room_buy(&room_body(json!({ "item": "Fun Arcade", "place": place })))
+                .unwrap_err()
+                .starts_with("item:")
+        );
+    }
+
+    #[test]
+    fn a_thing_in_the_office_is_moved_by_its_id_or_put_away_with_null() {
+        let moved = parse_room_place(&room_body(
+            json!({ "id": 7, "place": { "x": 1, "z": 2, "turn": 0.5 } }),
+        ))
+        .unwrap();
+        assert_eq!(moved.id, 7);
+        assert_eq!(
+            moved.place,
+            Some(Place {
+                x: 1.0,
+                z: 2.0,
+                turn: 0.5
+            })
+        );
+        let away = parse_room_place(&room_body(json!({ "id": 7, "place": null }))).unwrap();
+        assert_eq!(away.place, None);
+        // Absent is not null: a misspelt field never puts a thing away.
+        assert_eq!(
+            parse_room_place(&room_body(json!({ "id": 7 }))).unwrap_err(),
+            "place: missing"
+        );
+        for bad in [json!(0), json!(-1), json!(1.5), json!("7"), Value::Null] {
+            assert!(
+                parse_room_place(&room_body(json!({ "id": bad.clone(), "place": null })))
+                    .unwrap_err()
+                    .starts_with("id:"),
+                "{bad} was taken"
+            );
+        }
+    }
+
+    #[test]
+    fn an_interaction_names_a_kind_and_a_target() {
+        let interact =
+            parse_interact(&room_body(json!({ "kind": "watch", "target": "window.2" }))).unwrap();
+        assert_eq!(
+            interact,
+            Interact {
+                user: "ayse".into(),
+                install: "i-1".into(),
+                kind: "watch".into(),
+                target: "window.2".into(),
+            }
+        );
+        for bad in [
+            json!(""),
+            json!("Watch"),
+            json!("2watch"),
+            json!("watch.out"),
+            json!("w".repeat(25)),
+            json!(1),
+        ] {
+            assert!(
+                parse_interact(&room_body(
+                    json!({ "kind": bad.clone(), "target": "cooler" })
+                ))
+                .unwrap_err()
+                .starts_with("kind:"),
+                "{bad} was taken"
+            );
+        }
+        for bad in [
+            json!(""),
+            json!("Window 2"),
+            json!("x".repeat(49)),
+            Value::Null,
+        ] {
+            assert!(
+                parse_interact(&room_body(
+                    json!({ "kind": "drink", "target": bad.clone() })
+                ))
+                .unwrap_err()
+                .starts_with("target:"),
+                "{bad} was taken"
+            );
+        }
     }
 }

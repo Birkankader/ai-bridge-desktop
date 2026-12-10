@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowsPointingInIcon, ArrowUturnLeftIcon, ArrowUturnRightIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import { ICON_BUTTON_CLASS } from '@/components/Button';
-import type { OfficePerson } from './officeTypes';
+import type { OfficePerson, RoomThing } from './officeTypes';
 import type { ArrangeHandle, ArrangeListener } from './room/arrange';
-import { OfficeScene, type PersonLabel } from './room/OfficeScene';
+import { OfficeScene, type PersonLabel, type PlaceHandle, type PlaceListener, type PlaceRequest, type RoomPick } from './room/OfficeScene';
 import './office.css';
 
 /** Arrange one person's desk in the room: the camera comes close and its things can be moved. */
@@ -14,6 +14,14 @@ export interface ArrangeRequest {
   listener: ArrangeListener;
   /** The handle to move things with while arranging, null when it ended. */
   onHandle: (handle: ArrangeHandle | null) => void;
+}
+
+/** Place a thing in the lounge: the camera turns to it and the thing follows a drag. */
+export interface PlaceThingRequest {
+  request: PlaceRequest;
+  listener: PlaceListener;
+  /** The handle to move it with while it is placed, null when placing ended. */
+  onHandle: (handle: PlaceHandle | null) => void;
 }
 
 interface Props {
@@ -30,14 +38,24 @@ interface Props {
   arrange?: ArrangeRequest | null;
   /** How far the office server's clock is ahead of this computer's, in milliseconds: the room runs on it. */
   clockOffset?: number;
+  /** The things bought for the office, as the server sent them. */
+  roomThings?: readonly RoomThing[];
+  /** Told of every click in the room: what was clicked, or null for nothing. */
+  onPick?: (pick: RoomPick | null) => void;
+  /** While not null, a thing is placed in the lounge; a new object starts again. */
+  placing?: PlaceThingRequest | null;
 }
+
+const NO_THINGS: readonly RoomThing[] = [];
 
 /**
  * The room, drawn by {@link OfficeScene} into this box. The scene is made once and told about
  * each change; a computer that cannot draw WebGL gets a sentence instead, and the page lists
  * everyone beside it either way.
  */
-export function OfficeRoom({ people, night, still, label, focus = null, onScene, arrange = null, clockOffset = 0 }: Props) {
+export function OfficeRoom({
+  people, night, still, label, focus = null, onScene, arrange = null, clockOffset = 0, roomThings = NO_THINGS, onPick, placing = null,
+}: Props) {
   const { t } = useTranslation('office');
   const box = useRef<HTMLDivElement>(null);
   const scene = useRef<OfficeScene | null>(null);
@@ -45,9 +63,11 @@ export function OfficeRoom({ people, night, still, label, focus = null, onScene,
   // The scene is made once, with the options of the moment it is made.
   const optionsRef = useRef({ night, still });
   const onSceneRef = useRef(onScene);
+  const onPickRef = useRef(onPick);
   useEffect(() => {
     optionsRef.current = { night, still };
     onSceneRef.current = onScene;
+    onPickRef.current = onPick;
   });
 
   useEffect(() => {
@@ -55,6 +75,7 @@ export function OfficeRoom({ people, night, still, label, focus = null, onScene,
     if (!element) return undefined;
     try {
       scene.current = new OfficeScene(element, optionsRef.current);
+      scene.current.onPick = pick => onPickRef.current?.(pick);
       onSceneRef.current?.(scene.current);
     } catch (error) {
       console.warn('[office] the room could not be drawn', error);
@@ -82,6 +103,10 @@ export function OfficeRoom({ people, night, still, label, focus = null, onScene,
   }, [people, label]);
 
   useEffect(() => {
+    scene.current?.setRoomThings(roomThings);
+  }, [roomThings]);
+
+  useEffect(() => {
     scene.current?.focus(focus);
   }, [focus]);
 
@@ -95,6 +120,16 @@ export function OfficeRoom({ people, night, still, label, focus = null, onScene,
     };
   }, [arrange]);
 
+  useEffect(() => {
+    const current = scene.current;
+    if (!placing || !current) return undefined;
+    placing.onHandle(current.placeThing(placing.request, placing.listener));
+    return () => {
+      scene.current?.stopPlacing();
+      placing.onHandle(null);
+    };
+  }, [placing]);
+
   return (
     <div className="relative h-full min-h-0 w-full overflow-hidden">
       {/* Isolated: the name tags carry z-indexes of their own, which must stay under the cards. */}
@@ -105,8 +140,9 @@ export function OfficeRoom({ people, night, still, label, focus = null, onScene,
         </p>
       ) : (
         <div className="pointer-events-none absolute bottom-3 start-3 end-3 flex items-end justify-between gap-2">
-          <span className="rounded-full bg-surface-overlay/80 px-2.5 py-1 text-xs text-text-tertiary shadow-token-sm backdrop-blur-sm">
-            {arrange ? t('arrange.roomHint') : t('room.hint')}
+          {/* Two lines at most, so it stays under the chat bar (OfficeChat keeps above two lines of it). */}
+          <span className="line-clamp-2 min-w-0 rounded-[14px] bg-surface-overlay/80 px-2.5 py-1 text-xs text-text-tertiary shadow-token-sm backdrop-blur-sm">
+            {placing ? t('place.roomHint') : arrange ? t('arrange.roomHint') : t('room.hint')}
           </span>
           <div className="pointer-events-auto flex items-center gap-1">
             <button

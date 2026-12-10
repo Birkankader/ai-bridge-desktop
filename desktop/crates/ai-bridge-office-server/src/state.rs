@@ -1,6 +1,7 @@
 //! Everything the server knows, and the rules of docs/desktop/OFFICE.md applied to it: who is in the
 //! room and in which state, each install's token totals per day, the daily leaderboard snapshot, and
-//! each person's wallet and desk in the shop, and the look each person chose.
+//! each person's wallet and desk in the shop, the look each person chose, and the things people
+//! bought for the office's lounge.
 //!
 //! No method here reads a clock. Each takes the moment (`now`, milliseconds since the Unix epoch) and
 //! the server's calendar day (`today`) from its caller, so tests drive time without sleeping and one
@@ -12,11 +13,12 @@ use jiff::civil::Date;
 use jiff::Span;
 use serde::{Deserialize, Serialize};
 
-use crate::catalog::{Catalog, Item};
+use crate::catalog::{Area, Catalog, Item};
+use crate::chat::Interaction;
 use crate::protocol::{
     day_key, Buy, Equip, InstallState, Look, Presence, UpdateLook, Usage, PROTOCOL,
 };
-use crate::protocol::{Arrange, Arrangement};
+use crate::protocol::{Arrange, Arrangement, Place, RoomBuy, RoomPlace};
 
 /// How long after its last presence an install still counts as in the room.
 pub const ONLINE_MS: u64 = 45_000;
@@ -34,6 +36,10 @@ pub const CREDIT_DAYS: i64 = 31;
 pub const EVERY_SECONDS: u64 = 15;
 /// The version of `office.json`.
 pub const SCHEMA_VERSION: u32 = 1;
+/// The most things the office holds, everyone's together, placed or put away.
+pub const MAX_ROOM_ITEMS: usize = 60;
+/// The most things one person may have in the office.
+pub const MAX_ROOM_ITEMS_EACH: usize = 10;
 
 /// A person's state in the room.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -152,6 +158,19 @@ impl Wallet {
     }
 }
 
+/// One thing someone bought for the office.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoomItem {
+    /// Its own id, given when it was bought and never given again.
+    pub id: u64,
+    /// The catalog's item.
+    pub item: String,
+    /// Who bought it, the person id the room uses: the one person who may move it or put it away.
+    pub owner: String,
+    /// Where it stands in the lounge; null while put away.
+    pub place: Option<Place>,
+}
+
 /// Why the shop said no. Each has a code a client can show in its own words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
@@ -161,9 +180,19 @@ pub enum Refusal {
     UnknownSlot,
     /// The item goes in another slot than the one named.
     WrongSlot,
+    /// A desk's thing bought for the office, or the office's for a desk.
+    WrongArea,
     Owned,
     NotOwned,
     NotEnough,
+    /// No thing in the office has this id.
+    UnknownThing,
+    /// The thing in the office is someone else's.
+    NotYours,
+    /// The office holds [`MAX_ROOM_ITEMS`] things already.
+    RoomFull,
+    /// The caller has [`MAX_ROOM_ITEMS_EACH`] things in the office already.
+    TooMany,
 }
 
 impl Refusal {
@@ -173,9 +202,14 @@ impl Refusal {
             Refusal::UnknownItem => "unknownItem",
             Refusal::UnknownSlot => "unknownSlot",
             Refusal::WrongSlot => "wrongSlot",
+            Refusal::WrongArea => "wrongArea",
             Refusal::Owned => "owned",
             Refusal::NotOwned => "notOwned",
             Refusal::NotEnough => "notEnough",
+            Refusal::UnknownThing => "unknownThing",
+            Refusal::NotYours => "notYours",
+            Refusal::RoomFull => "roomFull",
+            Refusal::TooMany => "tooMany",
         }
     }
 
@@ -185,9 +219,14 @@ impl Refusal {
             Refusal::UnknownItem => "no such item in this server's shop",
             Refusal::UnknownSlot => "no such slot in this server's shop",
             Refusal::WrongSlot => "the item goes in another slot",
+            Refusal::WrongArea => "the item goes elsewhere: on a desk or in the office",
             Refusal::Owned => "the item is already yours",
             Refusal::NotOwned => "the item is not yours",
             Refusal::NotEnough => "not enough tokens to spend",
+            Refusal::UnknownThing => "no such thing in the office",
+            Refusal::NotYours => "only the one who bought it may move it",
+            Refusal::RoomFull => "the office holds as many things as it can",
+            Refusal::TooMany => "you have as many things in the office as one person may",
         }
     }
 }
@@ -285,6 +324,10 @@ pub struct RoomRow {
     /// The person's own seat in the room, from 0: kept for as long as they are listed, so someone
     /// coming or going never moves anyone else. No two people in `people` share one.
     pub seat: u32,
+    /// The person's newest interaction of the last `chat::ACT_SHOWN_MS`; absent while there is none.
+    /// Kept in memory by the chat, so the server's route adds it to the state's answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interaction: Option<Interaction>,
 }
 
 /// One row of the leaderboard as a caller sees it: only their own row has `you` and `name`.
@@ -309,6 +352,7 @@ pub struct MaskedLeaderboard {
 
 /// The answer to `POST /v1/presence`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PresenceAnswer {
     pub protocol: u64,
     pub now: u64,
@@ -321,6 +365,9 @@ pub struct PresenceAnswer {
     /// The caller's own arrangement, empty while everything stands in its standard place. Its presence
     /// says this server keeps arrangements.
     pub arrangement: Arrangement,
+    /// The things in the office: every placed one, and the caller's own put away. Its presence says
+    /// this server sells things for the office.
+    pub room_items: Vec<RoomItem>,
 }
 
 /// The answer to `POST /v1/look`.
@@ -342,6 +389,19 @@ pub struct ArrangeAnswer {
 pub struct ShopAnswer {
     pub protocol: u64,
     pub shop: ShopView,
+}
+
+/// The answer to `POST /v1/room/buy` and `/v1/room/place`: the caller's shop and the things in the
+/// office as the presence answer has them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomAnswer {
+    pub protocol: u64,
+    pub shop: ShopView,
+    pub room_items: Vec<RoomItem>,
+    /// The thing just bought, so the client knows which one is new.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bought: Option<u64>,
 }
 
 /// One install on the admin page.
@@ -372,7 +432,8 @@ pub struct AdminPerson {
     /// Today's totals so far, every install summed.
     pub today_usage: Usage,
     pub installs: Vec<AdminInstall>,
-    /// Their wallet: what they can spend, what they spent and how many things they own.
+    /// Their wallet: what they can spend, what they spent and how many things they own (for their desk
+    /// and in the office).
     pub balance: u64,
     pub spent: u64,
     pub owned: usize,
@@ -413,6 +474,11 @@ struct FileIn {
     /// Added with seats; a file without it seats everyone listed in the order of their ids.
     #[serde(default)]
     seats: BTreeMap<String, u32>,
+    /// Added with the office's things; a file without it has none.
+    #[serde(default)]
+    room_items: Vec<RoomItem>,
+    #[serde(default)]
+    next_room_item: u64,
 }
 
 #[derive(Serialize)]
@@ -425,6 +491,8 @@ struct FileOut<'a> {
     looks: &'a BTreeMap<String, Look>,
     arrangements: &'a BTreeMap<String, Arrangement>,
     seats: &'a BTreeMap<String, u32>,
+    room_items: &'a Vec<RoomItem>,
+    next_room_item: u64,
 }
 
 /// The whole state of the office.
@@ -441,6 +509,10 @@ pub struct State {
     /// Per person, their seat in the room. Kept when they leave or are no longer listed, so they get
     /// it back when they return, unless someone listed sits there by then.
     seats: BTreeMap<String, u32>,
+    /// The things bought for the office, in the order of their ids; kept when their owner leaves.
+    room_items: Vec<RoomItem>,
+    /// The id the next thing bought for the office gets.
+    next_room_item: u64,
     /// What the shop sells; not saved, it comes with the build and `--price-percent`.
     catalog: Catalog,
     /// Counts changes, so the writer knows whether there is something to save.
@@ -457,6 +529,14 @@ impl State {
                 file.schema_version
             ));
         }
+        let mut room_items = file.room_items;
+        room_items.sort_by_key(|thing| thing.id);
+        room_items.dedup_by_key(|thing| thing.id);
+        // Past every id in the file, also when the counter was edited by hand.
+        let next_room_item = room_items
+            .last()
+            .map_or(1, |thing| thing.id.saturating_add(1))
+            .max(file.next_room_item);
         Ok(State {
             people: file.people,
             snapshot: file.snapshot,
@@ -464,6 +544,8 @@ impl State {
             looks: file.looks,
             arrangements: file.arrangements,
             seats: file.seats,
+            room_items,
+            next_room_item,
             catalog: Catalog::default(),
             changes: 0,
         })
@@ -492,6 +574,8 @@ impl State {
             looks: &self.looks,
             arrangements: &self.arrangements,
             seats: &self.seats,
+            room_items: &self.room_items,
+            next_room_item: self.next_room_item,
         };
         let mut bytes = serde_json::to_vec_pretty(&file).unwrap_or_default();
         bytes.push(b'\n');
@@ -659,6 +743,9 @@ impl State {
             .item(&buy.item)
             .cloned()
             .ok_or(Refusal::UnknownItem)?;
+        if item.area != Area::Desk {
+            return Err(Refusal::WrongArea);
+        }
         let Some(wallet) = self.wallets.get_mut(&buy.user) else {
             return Err(Refusal::NotEnough);
         };
@@ -764,6 +851,78 @@ impl State {
     /// Where `caller` put the things on their desk, empty when everything stands in its standard place.
     pub fn arrangement_of(&self, caller: &str) -> Arrangement {
         self.arrangements.get(caller).cloned().unwrap_or_default()
+    }
+
+    /// Buys a thing for the office with the caller's tokens and stands it at the place they chose.
+    /// Returns its id.
+    pub fn room_buy(&mut self, buy: &RoomBuy) -> Result<u64, Refusal> {
+        if !self.knows(&buy.user, &buy.install) {
+            return Err(Refusal::UnknownInstall);
+        }
+        let item = self
+            .catalog
+            .item(&buy.item)
+            .cloned()
+            .ok_or(Refusal::UnknownItem)?;
+        if item.area != Area::Room {
+            return Err(Refusal::WrongArea);
+        }
+        if self.room_items.len() >= MAX_ROOM_ITEMS {
+            return Err(Refusal::RoomFull);
+        }
+        let own = self
+            .room_items
+            .iter()
+            .filter(|thing| thing.owner == buy.user)
+            .count();
+        if own >= MAX_ROOM_ITEMS_EACH {
+            return Err(Refusal::TooMany);
+        }
+        let wallet = self
+            .wallets
+            .get_mut(&buy.user)
+            .filter(|wallet| wallet.balance() >= item.price)
+            .ok_or(Refusal::NotEnough)?;
+        wallet.spent = wallet.spent.saturating_add(item.price);
+        let id = self.next_room_item.max(1);
+        self.next_room_item = id.saturating_add(1);
+        self.room_items.push(RoomItem {
+            id,
+            item: item.id,
+            owner: buy.user.clone(),
+            place: Some(buy.place),
+        });
+        self.changes += 1;
+        Ok(id)
+    }
+
+    /// Moves one of the caller's things in the office, or puts it away. Only its buyer may.
+    pub fn room_place(&mut self, place: &RoomPlace) -> Result<(), Refusal> {
+        if !self.knows(&place.user, &place.install) {
+            return Err(Refusal::UnknownInstall);
+        }
+        let thing = self
+            .room_items
+            .iter_mut()
+            .find(|thing| thing.id == place.id)
+            .ok_or(Refusal::UnknownThing)?;
+        if thing.owner != place.user {
+            return Err(Refusal::NotYours);
+        }
+        if thing.place != place.place {
+            thing.place = place.place;
+            self.changes += 1;
+        }
+        Ok(())
+    }
+
+    /// The things in the office as `caller` sees them: every placed one, and their own put away.
+    pub fn room_items_for(&self, caller: &str) -> Vec<RoomItem> {
+        self.room_items
+            .iter()
+            .filter(|thing| thing.place.is_some() || thing.owner == caller)
+            .cloned()
+            .collect()
     }
 
     /// The shop as `caller` sees it.
@@ -912,6 +1071,7 @@ impl State {
                 arrangement: self.arrangements.get(id).cloned(),
                 // `seat_everyone` above gave everyone listed a seat.
                 seat: self.seats.get(id).copied().unwrap_or_default(),
+                interaction: None,
             })
             .collect();
         people.sort_by(|a, b| (a.name.to_lowercase(), &a.id).cmp(&(b.name.to_lowercase(), &b.id)));
@@ -924,6 +1084,7 @@ impl State {
             shop: self.shop_for(caller),
             look: self.look_of(caller),
             arrangement: self.arrangement_of(caller),
+            room_items: self.room_items_for(caller),
         }
     }
 
@@ -999,7 +1160,12 @@ impl State {
                         .collect(),
                     balance: wallet.map_or(0, Wallet::balance),
                     spent: wallet.map_or(0, |wallet| wallet.spent),
-                    owned: wallet.map_or(0, |wallet| wallet.owned.len()),
+                    owned: wallet.map_or(0, |wallet| wallet.owned.len())
+                        + self
+                            .room_items
+                            .iter()
+                            .filter(|thing| thing.owner == *id)
+                            .count(),
                 }
             })
             .collect();
@@ -1957,5 +2123,248 @@ mod tests {
         );
         let old = State::from_file(br#"{"schemaVersion":1,"people":{},"looks":{}}"#).unwrap();
         assert!(old.arrangements.is_empty());
+    }
+
+    fn spot(x: f64, z: f64, turn: f64) -> Place {
+        Place { x, z, turn }
+    }
+
+    fn room_buy(user: &str, install: &str, item: &str, place: Place) -> RoomBuy {
+        RoomBuy {
+            user: user.into(),
+            install: install.into(),
+            item: item.into(),
+            place,
+        }
+    }
+
+    fn room_place(user: &str, install: &str, id: u64, place: Option<Place>) -> RoomPlace {
+        RoomPlace {
+            user: user.into(),
+            install: install.into(),
+            id,
+            place,
+        }
+    }
+
+    /// `a` with plenty of tokens and `b` with none, both in the room.
+    fn office_with_two() -> State {
+        let today = day("2026-12-08");
+        let mut state = State::default();
+        let plenty = json!({ "2026-12-08": { "input": 10_000_000_000u64, "output": 0 } });
+        state.presence(&presence("a", "A", "i1", "working", plenty), T0, today);
+        state.presence(&presence("b", "B", "i1", "idle", json!({})), T0, today);
+        state
+    }
+
+    #[test]
+    fn a_thing_for_the_office_is_bought_placed_and_seen_by_everyone() {
+        let mut state = office_with_two();
+        let price = state.catalog().item("seating.sofa").unwrap().price;
+        let earned = earned(&state, "a");
+
+        assert_eq!(
+            state.room_buy(&room_buy("a", "nope", "seating.sofa", spot(1.0, 1.0, 0.0))),
+            Err(Refusal::UnknownInstall)
+        );
+        assert_eq!(
+            state.room_buy(&room_buy("a", "i1", "seating.throne", spot(1.0, 1.0, 0.0))),
+            Err(Refusal::UnknownItem)
+        );
+        assert_eq!(
+            state.room_buy(&room_buy("a", "i1", "monitor.dual", spot(1.0, 1.0, 0.0))),
+            Err(Refusal::WrongArea),
+            "a desk's thing is not for the office"
+        );
+        assert_eq!(
+            state.buy(&buy("a", "i1", "seating.sofa")),
+            Err(Refusal::WrongArea),
+            "nor the office's for a desk"
+        );
+        assert_eq!(
+            state.room_buy(&room_buy("b", "i1", "seating.sofa", spot(1.0, 1.0, 0.0))),
+            Err(Refusal::NotEnough)
+        );
+
+        let before = state.changes();
+        let sofa = state
+            .room_buy(&room_buy("a", "i1", "seating.sofa", spot(2.0, 1.5, 0.5)))
+            .unwrap();
+        assert!(state.changes() > before);
+        // Two of the same are two things, each with its own id.
+        let second = state
+            .room_buy(&room_buy("a", "i1", "seating.sofa", spot(4.0, 1.5, 0.0)))
+            .unwrap();
+        assert_ne!(sofa, second);
+        let shop = state.shop_for("a");
+        assert_eq!(shop.wallet.spent, price * 2);
+        assert_eq!(shop.wallet.balance, earned - price * 2);
+        assert!(
+            shop.owned.is_empty(),
+            "the office's things are not a desk's"
+        );
+
+        let seen_by_b = state.answer("b", T0);
+        assert_eq!(seen_by_b.room_items.len(), 2);
+        assert_eq!(
+            seen_by_b.room_items[0],
+            RoomItem {
+                id: sofa,
+                item: "seating.sofa".into(),
+                owner: "a".into(),
+                place: Some(spot(2.0, 1.5, 0.5)),
+            }
+        );
+        let text = serde_json::to_value(&seen_by_b).unwrap();
+        assert_eq!(
+            text["roomItems"][0],
+            json!({ "id": sofa, "item": "seating.sofa", "owner": "a", "place": { "x": 2.0, "z": 1.5, "turn": 0.5 } })
+        );
+        assert!(text["people"][0].get("interaction").is_none());
+        // A desk's thing in the shop has no `area`, as before; the office's says so.
+        let items = &text["shop"]["items"];
+        let find = |id: &str| {
+            items
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|item| item["id"] == id)
+                .unwrap()
+                .clone()
+        };
+        assert!(find("monitor.dual").get("area").is_none());
+        assert_eq!(find("seating.sofa")["area"], "room");
+    }
+
+    #[test]
+    fn only_the_buyer_moves_a_thing_or_puts_it_away() {
+        let mut state = office_with_two();
+        let palm = state
+            .room_buy(&room_buy("a", "i1", "greenery.palm", spot(0.5, 0.5, 0.0)))
+            .unwrap();
+
+        assert_eq!(
+            state.room_place(&room_place("b", "i1", palm, Some(spot(3.0, 3.0, 0.0)))),
+            Err(Refusal::NotYours)
+        );
+        assert_eq!(
+            state.room_place(&room_place("b", "i1", palm, None)),
+            Err(Refusal::NotYours)
+        );
+        assert_eq!(
+            state.room_place(&room_place("a", "i1", palm + 100, None)),
+            Err(Refusal::UnknownThing)
+        );
+        assert_eq!(
+            state.room_place(&room_place("a", "i9", palm, None)),
+            Err(Refusal::UnknownInstall)
+        );
+        assert_eq!(
+            state.answer("b", T0).room_items[0].place,
+            Some(spot(0.5, 0.5, 0.0)),
+            "nothing moved"
+        );
+
+        state
+            .room_place(&room_place("a", "i1", palm, Some(spot(3.0, 2.0, 1.0))))
+            .unwrap();
+        assert_eq!(
+            state.answer("b", T0).room_items[0].place,
+            Some(spot(3.0, 2.0, 1.0))
+        );
+        let before = state.changes();
+        state
+            .room_place(&room_place("a", "i1", palm, Some(spot(3.0, 2.0, 1.0))))
+            .unwrap();
+        assert_eq!(state.changes(), before, "the same place changes nothing");
+
+        // Put away: still the buyer's, seen only by them, and placed again later.
+        state
+            .room_place(&room_place("a", "i1", palm, None))
+            .unwrap();
+        assert!(state.answer("b", T0).room_items.is_empty());
+        let own = state.answer("a", T0).room_items;
+        assert_eq!(own.len(), 1);
+        assert_eq!(own[0].place, None);
+        let text = serde_json::to_value(&own[0]).unwrap();
+        assert!(text["place"].is_null());
+        state
+            .room_place(&room_place("a", "i1", palm, Some(spot(1.0, 1.0, 0.0))))
+            .unwrap();
+        assert_eq!(state.answer("b", T0).room_items.len(), 1);
+
+        // The buyer leaving keeps the thing where it stands.
+        state.leave("a", "i1", T0);
+        assert_eq!(state.answer("b", T0).room_items.len(), 1);
+    }
+
+    #[test]
+    fn the_office_and_each_person_hold_only_so_many_things() {
+        let mut state = office_with_two();
+        let mut cheap = room_buy("a", "i1", "lighting.floorlamp", spot(1.0, 1.0, 0.0));
+        for _ in 0..MAX_ROOM_ITEMS_EACH {
+            state.room_buy(&cheap).unwrap();
+        }
+        assert_eq!(state.room_buy(&cheap), Err(Refusal::TooMany));
+        // Put away still counts: it is still theirs.
+        let first = state.room_items[0].id;
+        state
+            .room_place(&room_place("a", "i1", first, None))
+            .unwrap();
+        assert_eq!(state.room_buy(&cheap), Err(Refusal::TooMany));
+
+        // Others fill the office up to its limit.
+        let today = day("2026-12-08");
+        let plenty = json!({ "2026-12-08": { "input": 10_000_000_000u64, "output": 0 } });
+        let mut user = 0;
+        while state.room_items.len() < MAX_ROOM_ITEMS {
+            let id = format!("p{user}");
+            state.presence(&presence(&id, "P", "i1", "idle", plenty.clone()), T0, today);
+            cheap.user = id;
+            while state.room_items.len() < MAX_ROOM_ITEMS && state.room_buy(&cheap).is_ok() {}
+            user += 1;
+        }
+        state.presence(&presence("late", "L", "i1", "idle", plenty), T0, today);
+        cheap.user = "late".into();
+        assert_eq!(state.room_buy(&cheap), Err(Refusal::RoomFull));
+    }
+
+    #[test]
+    fn the_office_things_are_saved_and_ids_are_never_given_twice() {
+        let mut state = office_with_two();
+        let rug = state
+            .room_buy(&room_buy("a", "i1", "furniture.rug", spot(2.0, 2.0, 0.0)))
+            .unwrap();
+        assert_eq!(rug, 1);
+        let bytes = state.to_file();
+        let text: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(text["roomItems"][0]["item"], "furniture.rug");
+        assert_eq!(text["nextRoomItem"], 2);
+        let mut read = State::from_file(&bytes).unwrap();
+        assert_eq!(read.room_items, state.room_items);
+        read.wallets = state.wallets.clone();
+        read.people = state.people.clone();
+        let next = read
+            .room_buy(&room_buy("a", "i1", "furniture.rug", spot(1.0, 1.0, 0.0)))
+            .unwrap();
+        assert_eq!(next, 2);
+
+        // A counter behind the ids (edited by hand) still never gives one twice.
+        let edited = br#"{"schemaVersion":1,"roomItems":[{"id":7,"item":"fun.arcade","owner":"a","place":null}],"nextRoomItem":3}"#;
+        assert_eq!(State::from_file(edited).unwrap().next_room_item, 8);
+        let old = State::from_file(br#"{"schemaVersion":1,"people":{}}"#).unwrap();
+        assert!(old.room_items.is_empty());
+    }
+
+    #[test]
+    fn the_admin_page_counts_the_office_things_as_owned() {
+        let mut state = office_with_two();
+        state.buy(&buy("a", "i1", "lamp.arm")).unwrap();
+        state
+            .room_buy(&room_buy("a", "i1", "fun.jukebox", spot(1.0, 1.0, 0.0)))
+            .unwrap();
+        let view = state.admin_view(T0, day("2026-12-08"));
+        let a = view.people.iter().find(|person| person.id == "a").unwrap();
+        assert_eq!(a.owned, 2);
     }
 }

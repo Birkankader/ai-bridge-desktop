@@ -18,13 +18,25 @@ line, it shows as a speech bubble over their figure for everyone, and then it is
 User decision, 2026-12-09 (Turkish, paraphrased): people put what they bought on their desk themselves.
 The camera turns to the front of the desk and shows it alone, and they arrange the things that can stand on it.
 
+User decision, 2026-12-10 (Turkish, paraphrased): people can do things in the room: click a window and look
+outside, go to the water cooler and drink, water a plant. The shop gets two tabs, Office and Desk (the desk
+shop as it was). Anyone can buy things for the office and place them; only the one who bought a thing can
+move it.
+
+User decision, 2026-12-10 (Turkish, paraphrased): people miss what is said in the office's chat, because a
+line shows for a few seconds and is gone. So the Office page gets a list of the recent lines with a count of
+the new ones, kept in memory only; the server keeps the lines for about half an hour and sends them to a
+client that comes back, still in memory only; and the app listens to the chat whenever the office is on,
+counts what came while the Office page was not in view on the rail's Office row, and shows an OS
+notification when someone names the user with `@`. This replaces "not kept" of the chat decision above.
+
 ## The pieces
 
 | Piece | Where | What it does |
 |------|------|------|
-| Office server | `desktop/crates/ai-bridge-office-server` (binary `ai-bridge-office-server`) | Keeps who is in the room, their state, their daily token totals, the daily leaderboard snapshot, and each person's wallet, desk, look and arrangement of their desk. Masks the leaderboard per caller. Sells the desk shop's items. Passes chat lines between the people in the room, in memory only. Serves an admin page with names |
-| Core client | `desktop/crates/ai-bridge-core/src/office/` | Counts this install's tokens per local day, sends presence every few seconds, keeps the last room, leaderboard, shop, look and arrangement for the windows, and passes a purchase, a change of the desk, of the look or of where things stand on the desk on; sends the user's chat lines and, while an Office page is open, waits for the others' |
-| Office page | `webview/src/pages/OfficePage/` (`/office`) | The room, drawn with Three.js, the leaderboard, the desk shop with arranging one's own desk, the figure editor and the chat bar with its bubbles |
+| Office server | `desktop/crates/ai-bridge-office-server` (binary `ai-bridge-office-server`) | Keeps who is in the room, their state, their daily token totals, the daily leaderboard snapshot, and each person's wallet, desk, look and arrangement of their desk. Masks the leaderboard per caller. Sells the desk shop's items and the office's things, and keeps where each of those stands. Passes chat lines and what people do in the room between the people in the room, in memory only. Serves an admin page with names |
+| Core client | `desktop/crates/ai-bridge-core/src/office/` | Counts this install's tokens per local day, sends presence every few seconds, keeps the last room, leaderboard, shop, look and arrangement for the windows, and passes a purchase, a change of the desk, of the look, of where things stand on the desk or in the office on; sends the user's chat lines and what they do in the room and, while the office is on, waits for the others', keeping the recent lines in memory and counting the unread ones |
+| Office page | `webview/src/pages/OfficePage/` (`/office`) | The room, drawn with Three.js, with what can be clicked in it, the leaderboard, the shop (the office's things and one's own desk, with arranging it), the figure editor and the chat bar with its bubbles and the recent lines |
 | Notice | `webview/src/pages/OfficePage/OfficeNotice.tsx` | Tells the user once that the office is on and what it sends |
 
 The app only ever connects out. No window, port or listener is opened on the user's computer for this.
@@ -49,10 +61,19 @@ and the trousers) are sent the same way, and everyone in the office sees them. W
 the things on their desk stand, the place of each slot they moved (two numbers on the desk top and a
 turn) is sent the same way, and everyone sees their desk so.
 
+When the user buys a thing for the office, its id and where it stands in the lounge (two numbers and a
+turn) are sent the same way; when they move one of their things or put it away, its number and its new
+place (or none). Everyone in the office sees the things that stand there. When the user sends their figure
+to a window, the water cooler or a plant, what they do and where (`watch` and `window.1`, say) is sent the
+same way, and everyone sees their figure walk there; the server keeps it in memory for a minute and a half
+at most, never on disk.
+
 When the user says something in the office's chat, that line is sent with the login name and the install
-id, and everyone in the room sees it over the user's figure. The server keeps it in memory for two minutes
-at most, so that a client that comes back for it finds it, and never writes it to disk or a log; the app
-keeps none of it either. While an Office page is open the app asks the server for what the others say.
+id, and everyone in the room sees it over the user's figure and in the list of recent lines. The server
+keeps it in memory for half an hour at most, so that a client that comes back for it finds it, and never
+writes it to disk or a log. While the office is on the app asks the server for what the others say, and
+keeps the lines of the last half hour in memory for the Office page; nothing of the chat is written to
+disk, and a line is never logged.
 
 Never sent: the text of the app's chats with an agent, prompts, file or project names, models, endpoints,
 keys.
@@ -140,6 +161,11 @@ Answer `200`:
   stands in its standard place. Public, like their desk.
 - `arrangement`: the caller's own arrangement, `{}` while everything stands in its standard place, absent
   from a server older than arranging. A client that gets no `arrangement` offers no **Arrange my desk**.
+- `roomItems`: the things bought for the office (below): every one that stands in the lounge, and the
+  caller's own put away. Absent from a server older than them; a client that gets none offers no Office
+  side of the shop.
+- `people[].interaction`: the person's newest interaction (below) of the last 90 seconds, absent while there
+  is none, so a computer that opens the room in the middle of one shows it too.
 
 ### The shop's answer
 
@@ -156,7 +182,9 @@ Answer `200`:
 ```
 
 - `items`: everything the server sells, in its order. `id` is `<slot>.<name>`, `price` is in tokens at this
-  server (after `--price-percent`).
+  server (after `--price-percent`). A thing for the office carries `"area": "room"`; a thing for a desk has
+  no `area`. The desk requests refuse a thing for the office with `wrongArea`, and the office's requests a
+  thing for a desk.
 - `wallet`: the caller's tokens. `earned` is every token ever credited, `spent` what purchases took,
   `balance` what is left to spend.
 - `owned`: the items the caller bought. `equipped`: per slot, the owned item on their desk.
@@ -186,6 +214,11 @@ request the shop says no to is `{ "protocol": 1, "error": "<reason>", "code": "<
 | `owned` | 409 | The item was bought before |
 | `notOwned` | 409 | Equipping an item the caller has not bought |
 | `notEnough` | 409 | The balance is less than the price |
+| `wrongArea` | 409 | A thing for the office asked of a desk, or a thing for a desk asked of the office |
+| `unknownThing` | 404 | No thing in the office has that number |
+| `notYours` | 409 | Moving or putting away a thing someone else bought |
+| `roomFull` | 409 | The office holds 60 things already |
+| `tooMany` | 409 | The caller has 10 things in the office already, put away ones included |
 
 ### `POST /v1/look`
 
@@ -218,10 +251,13 @@ seconds gets `429` with `tooFast`. `at` is the server's clock in milliseconds.
 the messages whose `id` is greater than `after`, oldest first, or, when there are none, holds the request
 up to 25 seconds and answers with what came meanwhile, or an empty list. `newest` is always the newest id
 the server has given. `after: null` (or none) answers at once with no messages and the newest id, so a
-client that starts learns where the room is without being sent what was said before it came. An `after`
-greater than the newest id (the server started again with its clock behind) is answered at once too, and
-the client goes on from `newest`. The same `403 unknownInstall` as above; while 256 waits are held the
-server answers `503` with `busy`.
+client that starts learns where the room is without being sent what was said before it came. With
+`"recent": true` as well, it answers at once with the lines the server still keeps (the newest 300 of the
+last half hour, oldest first, never an interaction), so a client's history starts with what was said while
+it was away; a server from before `recent` ignores it and answers no messages. `recent` must be `true` or
+`false` when it is there, else `400`. An `after` greater than the newest id (the server started again with
+its clock behind) is answered at once too, and the client goes on from `newest`. The same
+`403 unknownInstall` as above; while 256 waits are held the server answers `503` with `busy`.
 
 `id` grows by one a message from the server's start time in milliseconds, so ids keep growing across a
 restart. A server older than chat answers both with `404` and no `code`.
@@ -255,6 +291,42 @@ slot is (1 to 48 lower-case letters, digits and `.`), each named once, with `x` 
 from -0.4 to 0.4 and `turn` from -π to π, all finite numbers; anything else is `400`. Other fields of a
 place are not kept. A slot the arrangement does not name stands in the app's standard place, and the
 place of a slot belongs to whatever item is in it, the plain one included.
+
+### `POST /v1/room/buy`
+
+`{ "protocol": 1, "user": "bkader", "install": "…", "item": "seating.sofa", "place": { "x": 2.4, "z": 1.1,
+"turn": 0 } }` → `200 { "protocol": 1, "shop": { … }, "roomItems": [ … ], "bought": 7 }`. Takes the price from
+the wallet and stands a new thing at `place` in the lounge; `bought` is its number. One person may buy the
+same thing more than once. Refusals as the shop's, with `wrongArea`, `roomFull` and `tooMany`.
+
+A thing for the office is `{ "id": 7, "item": "seating.sofa", "owner": "bkader", "place": { … } | null }`:
+`id` is the number the server gave it (from 1, never given twice), `owner` the person id of who bought it.
+A place is in the lounge, which the app draws beside the desks' floor, on its right: `x` from where the
+desks' floor ends toward the right, from 0 to 6, `z` from the back wall forward, from 0 to 6.4, and `turn`
+radians about the vertical as on a desk; all finite numbers, anything else is `400`.
+
+### `POST /v1/room/place`
+
+`{ "protocol": 1, "user": "bkader", "install": "…", "id": 7, "place": { "x": 1, "z": 3, "turn": 1.57 } }` →
+`200 { "protocol": 1, "shop": { … }, "roomItems": [ … ] }`. Stands one of the caller's things at `place`;
+`"place": null` puts it away (still theirs, listed only to them, drawn nowhere). `notYours` when someone else
+bought it, `unknownThing` for a number no thing has. Nothing is sold back.
+
+### `POST /v1/interact`
+
+`{ "protocol": 1, "user": "bkader", "install": "…", "kind": "drink", "target": "cooler" }` →
+`200 { "protocol": 1, "interaction": { "id": 1765190000124, "user": "bkader", "kind": "drink",
+"target": "cooler", "at": 1765190000460 } }`. Someone sends their figure somewhere in the room to do
+something. `kind` is 1 to 24 lower-case letters and digits starting with a letter, `target` 1 to 48
+lower-case letters, digits and `.`; the server knows none of them and the app draws them: `watch` at
+`window.<n>` (the windows of the back wall, numbered from the left, the lounge's last), `drink` at
+`cooler`, and `water` at `plant.back`, `plant.front` (the two big plants in the corners) or `item.<id>`
+(a plant bought for the office). An interaction goes into the chat's log as an entry without `text`, so
+`/v1/chat/wait` hands it to every client with the lines, and a client from before them passes it by. It
+stays in the log for two minutes (the newest 100) and is never in a `recent` answer, so a walk that is over
+is not walked again. Four
+interactions a person in 30 seconds at most, else `429` with `tooFast`; `403 unknownInstall` as above. A
+server older than interactions answers `404` with no `code`.
 
 ### `POST /v1/leave`
 
@@ -302,30 +374,45 @@ other server, client or file knows them.
   binary reads the same `office.json` but drops the wallets, looks, arrangements and seats it does not
   know, and the next save writes the file without them: do not go back to an older server after people
   have bought things, chosen a look or arranged their desk. One older than seats sends no `seat`, and the
-  app seats everyone in the order of their ids, so a newcomer can move others.
+  app seats everyone in the order of their ids, so a newcomer can move others. One older than the office's
+  things sends no `roomItems`, and the Office side of the shop says so; one older than interactions answers
+  `/v1/interact` with 404, and a click in the room says the server cannot show that yet.
 
 ## Chat
 
-A line someone types shows as a speech bubble over their figure, for everyone in the room, and is gone a
-few seconds later. Nothing of it is kept.
+A line someone types shows as a speech bubble over their figure, for everyone in the room, and goes into
+the list of recent lines on the Office page. The server and the app keep the lines of the last half hour in
+memory, never on disk.
 
 - **On the server.** Chat lives in memory only (`ai-bridge-office-server/src/chat.rs`): never in
-  `office.json`, and its text never in a log. It keeps the newest 100 messages and none older than two
-  minutes, only so that a client between two waits misses nothing; a restart forgets them all. Five lines
-  per person in ten seconds at most. A wait holds one of the server's 1024 connections for up to 25
-  seconds and the server holds at most 256 at once, plenty for an office of a few dozen people with a
-  window or two each. Hyper's header timeout covers only reading a request's head and the body timeout
-  only its body, so neither cuts a held wait.
-- **In the app.** The core (`ai-bridge-core/src/office/chat.rs`) runs one loop for the whole app that asks
-  `/v1/chat/wait` again as soon as it answers, only while some window holds a lease, the office is on and
-  connected and has an address. Each answer that has messages goes to every window as `OFFICE_CHAT`,
-  exactly as the server sent them. A failure waits 2 seconds, then 4, 8 and 16, at most 30; a server
-  without chat is asked again after a minute. When the office moves to another server the loop starts
-  again from that server's newest line. Nothing is written to disk.
+  `office.json`, and its text never in a log. It keeps the newest 300 lines and none older than half an
+  hour, so a client between two waits misses nothing and one that comes back (`recent`) finds what was
+  said meanwhile; interactions share the log but stay two minutes (the newest 100), and never push a line
+  out. A restart forgets them all. Five lines per person in ten seconds at most. A wait holds one of the
+  server's 1024 connections for up to 25 seconds and the server holds at most 256 at once, plenty for an
+  office of a few dozen people with one app each. Hyper's header timeout covers only reading a request's
+  head and the body timeout only its body, so neither cuts a held wait.
+- **In the app.** The core (`ai-bridge-core/src/office/chat.rs`) runs one loop for the whole app, from the
+  start of the office's own loop to the app's end, that asks `/v1/chat/wait` again as soon as it answers
+  while the office is on and connected and has an address, whether or not a window shows the Office page.
+  Its first wait at a server asks for `recent`, and those lines go to every window as `OFFICE_CHAT` with
+  `recent: true`: history for the list, never bubbles. Each later answer that has entries goes to every
+  window as `OFFICE_CHAT`, exactly as the server sent them. A failure waits 2 seconds, then 4, 8 and 16,
+  at most 30; a server without chat is asked again after a minute. When the office moves to another server
+  or is turned off, what was heard is forgotten, and the loop starts again from what that server keeps.
+- **History.** The core keeps the newest 300 lines it heard (never an interaction), each as the server
+  sent it, in memory only, and answers them with `GET_OFFICE_CHAT`; the user's own line goes in as soon as
+  the server accepts it. The page reads them when it opens and when the office's address changes.
+- **Unread and mentions.** While no window holds a lease, a line someone else says is unread: the view's
+  `chatUnread` counts it and the rail's Office row shows the count. A line among them that has `@` followed
+  by the user's login, display name or the first word of it (case aside, and no letter or digit right
+  after) is also an OS notification (`Host::show_notification`, "Can ofiste senden bahsetti" with the
+  line, in English when the app is in English). The lines the server kept from before are history: never
+  unread, never a notification. A lease that starts or is renewed marks every line read.
 - **Leases.** An open Office page sends `WATCH_OFFICE_CHAT { watching: true }` when it opens and every 20
   seconds while it is in view, and `{ watching: false }` when it is hidden or closed. A lease lapses 45
-  seconds after its last renewal, so a window that died stops the loop too. Leases are per connection, so a
-  paired device holds its own.
+  seconds after its last renewal, so a window that died stops counting as one in view. Leases are per
+  connection, so a paired device holds its own. A lease no longer starts or stops the loop.
 
 ## The server
 
@@ -338,7 +425,9 @@ ai-bridge-office-server [--listen 0.0.0.0:7420] [--data ./office-data] [--admin-
 needs no root: a user-level process on a port above 1024. Its data is one JSON file, `office.json` in the
 data folder (`wallets` among it: per person `earned`, `spent`, the `credited` days, `owned` and
 `equipped`; `looks`: per person their choices; `arrangements`: per person, per slot its place `x`,
-`z`, `turn`; and `seats`: per person their seat; a file without `looks` or `arrangements` reads as none,
+`z`, `turn`; `seats`: per person their seat; `roomItems`: the things bought for the office, each `id`,
+`item`, `owner` and `place`, and `nextRoomItem`, the number the next one gets; a file without `looks`,
+`arrangements` or `roomItems` reads as none,
 and one without `seats` seats everyone listed at start in the order of their ids, as clients drew the room
 before), written atomically at most every few seconds and at shutdown. A file it cannot read stops the
 start with the reason (it never starts empty over it). Days are the server machine's local calendar.
@@ -371,14 +460,24 @@ Docker with Rust 1.88, written to `desktop/target/office-server-linux/`). For a 
   arrangements answers. The view's `clockOffset` is how far the server's clock is ahead of this computer's
   in milliseconds, measured at every presence (the answer's `now` against the middle of the request), null
   until a server answers; a change of it alone pushes nothing.
+- The office's things: `BUY_OFFICE_ROOM_ITEM { item, place }` and `PLACE_OFFICE_ROOM_ITEM { id, place | null }`
+  pass the choice on and answer the view, with `bought` (the new thing's number) after a purchase and
+  `refused` and `reason` as the shop's. The view's `roomItems` is the server's list as it sent it, null
+  until a server that keeps them answers.
+- Interactions: `INTERACT_IN_OFFICE { kind, target }` answers `{ interaction }`, the interaction as the
+  server keeps it, which also goes to every window in `OFFICE_CHAT`; or `{ refused, reason }` (`tooFast`,
+  `unknownInstall`, and `noInteractions` when the server answered 404). `OFFICE_CHAT`'s `messages` hold
+  the lines and the interactions as the server sent them; the page tells them apart by `text`.
 - Chat messages: `SEND_OFFICE_CHAT { text }` sends one line (checked as the server checks it) and answers
   `{ message }`, the message as the server keeps it, which also goes to every window as `OFFICE_CHAT`; or
   `{ refused, reason }` when the server said no (`tooFast`, `unknownInstall`, and `noChat` when the server
   answered 404); it fails while the office is not connected. `WATCH_OFFICE_CHAT { watching }` is the lease
-  (no answer). `OFFICE_CHAT { messages }` pushes what was said; the same message can come twice (once when
-  it is accepted, once from the wait), and the page shows it once by its `id`. The view's `chat` is
-  `unknown` until the server is asked, then `available` or `unsupported`. A paired device may send both:
-  neither opens anything on the computer.
+  (no answer). `GET_OFFICE_CHAT` answers `{ messages }`, the lines heard at the server the office is on
+  now (empty while it is off). `OFFICE_CHAT { messages, recent? }` pushes what was said; the same message
+  can come twice (once when it is accepted, once from the wait), and the page shows it once by its `id`.
+  The view's `chat` is `unknown` until the server is asked, then `available` or `unsupported`, and
+  `chatUnread` is the count of unread lines. A paired device may send all three: none opens anything on
+  the computer.
 - Tokens are counted where the provider reports them (`native::provider`), so the built-in agent's chats,
   child tasks, titles, summaries and the app's own pull request reviews all count. Claude Code, OpenCode
   and DeepSeek chats do not, and neither does `aib`, which is another process.
@@ -468,6 +567,55 @@ time again, so bubbles never pile up over the neighbours. A line from someone wh
 not shown. The bubble hangs from the figure, so it goes where the figure goes and moves to a new figure
 when the look changes. Its text is set as text, never as markup. Drawn still, a bubble shows and goes
 without fading. The user's own line shows when the server accepts it, once.
+
+The button at the start of the bar opens the recent lines over it (`OfficeChatHistory`): who said each, the
+user's own as **You**, at what time, and what, oldest first, at most 300 of the last half hour. The list
+follows the newest line while it is scrolled to its end. While it is closed the button counts the lines
+someone else said since, and says so to a screen reader. Whether it is open is kept on this computer
+(`localStorage` `aibridge:officeChatHistory`).
+
+### Doing something in the room
+
+A click (a press that moves less than 6 pixels and lets go within 0.7 seconds, so a pan is never a click)
+on a window, the water cooler, one of the two big plants in the corners or a thing in the lounge opens a
+small menu there (`RoomMenu`): **Look outside**, **Drink water** or **Water the plant**, and for the user's
+own thing in the lounge **Move** and **Put away**. The pointer becomes a hand over what can be clicked.
+While the office is not connected, the user is not in the room, or a thing is being placed or the desk
+arranged, the item is shown dimmed with the reason.
+
+The choice goes to the server (`INTERACT_IN_OFFICE`), and the user's figure walks there on every computer:
+it gets up 1.2 seconds after the server took it, walks the aisles (to the back walkway in front of the
+window, the left walkway beside the cooler, the corner of the plant, or across into the lounge), does it
+there (`room/acts.ts`: looks out with its hands behind its back for 9 seconds; fills a paper cup at the
+cooler and drinks for 6; tips a watering can over the plant for 5), and walks back to sit down, carrying
+the cup or the can both ways. Like a walk of the room's own, the whole walk is laid out in advance from the
+server's `at`, the chair and the room, so every computer shows the same figure at the same moment; one that
+hears of it only after it began shows it only when it next draws the room afresh, never with a jump. A
+second thing the person asked for waits until the first is over, and a wander of the room's own under way
+then is let finish first. It works whatever the person's state: a working figure gets up too.
+
+### The lounge and the office's things
+
+The **Office** side of the Shop tab (`RoomShopPanel`) sells things for the office: seating (a bean bag,
+an armchair, a sofa), plants (a monstera, a ficus, a palm), furniture (a rug, a coffee table, a whiteboard,
+a bookcase), lighting (a floor lamp, an arc lamp) and fun (an aquarium, a jukebox, a foosball table, an
+arcade machine), drawn by `room/roomItems.ts`. They stand in the **lounge**, a carpeted floor of 6 by 6.4
+metres beside the desks' floor, on its right, from the back wall forward, with walls of its own and a
+window of its own; the desks' right wall opens into it (`room/lounge.ts`). It is drawn only while something
+stands in it or the user is placing something, so an office that bought nothing looks as before.
+
+Choosing a thing starts **placing** it (`PlacePanel`): the camera turns to the lounge and the thing stands
+in a free spot with a yellow ring around its foot. It follows a drag (taken by itself it keeps the offset
+at which it was held; a press elsewhere in the lounge brings it there), the wheel over the room turns it
+15° a notch, Q and E and the panel's buttons turn it too, the arrows move it 10 cm (50 cm with Shift) as the
+screen shows the floor, and Escape cancels. Its outline, turned, stays inside the lounge with 5 cm to
+spare, its middle within the server's limits, in centimetres and thousandths of a radian as it is sent.
+**Buy** buys it there (`BUY_OFFICE_ROOM_ITEM`), with the price and what is left shown above; for a thing
+the user owns already **Save** moves it (`PLACE_OFFICE_ROOM_ITEM`). The user's own things are listed above
+the catalogue with **Move** and **Put away**, or **Place** for one put away. Only the one who bought a thing
+can move it or put it away; the server refuses anyone else. A plant bought for the office can be watered
+like the corner plants, the aquarium's fish swim, the jukebox and the arcade machine blink, and the lamps
+light up in the evening.
 
 ### Arranging one's own desk
 

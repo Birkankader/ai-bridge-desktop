@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { chatBlock, OfficeChat } from '../OfficeChat';
-import type { OfficeView } from '../officeTypes';
-import type { SayOutcome } from '../useOfficeChat';
+import { chatTime, HISTORY_OPEN_KEY, readHistoryOpen, writeHistoryOpen } from '../OfficeChatHistory';
+import { chatUnreadOf, unreadLabel, type OfficeView } from '../officeTypes';
+import type { OfficeChatHistory, SayOutcome } from '../useOfficeChat';
 
 function view(change: Partial<OfficeView> = {}): OfficeView {
   return {
@@ -24,9 +25,31 @@ function view(change: Partial<OfficeView> = {}): OfficeView {
   };
 }
 
-function renderChat(say: (text: string) => Promise<SayOutcome>, blocked: ReturnType<typeof chatBlock> = null) {
-  render(<OfficeChat blocked={blocked} say={say} />);
-  return screen.getByRole('textbox', { name: 'Say something to the office' }) as HTMLInputElement;
+const NO_HISTORY: OfficeChatHistory = { lines: [], unread: 0 };
+const NAMES: Record<string, string> = { can: 'Can Demir' };
+
+function renderChat(
+  say: (text: string) => Promise<SayOutcome>,
+  blocked: ReturnType<typeof chatBlock> = null,
+  history: OfficeChatHistory = NO_HISTORY,
+  historyOpen = false,
+  onToggleHistory: () => void = () => undefined,
+) {
+  const element = (open: boolean, lines: OfficeChatHistory) => (
+    <OfficeChat
+      blocked={blocked}
+      say={say}
+      history={lines}
+      historyOpen={open}
+      onToggleHistory={onToggleHistory}
+      me="ayse"
+      nameOf={id => NAMES[id] ?? id}
+      locale="en"
+    />
+  );
+  const { rerender } = render(element(historyOpen, history));
+  const input = screen.getByRole('textbox', { name: 'Say something to the office' }) as HTMLInputElement;
+  return Object.assign(input, { show: (open: boolean, lines: OfficeChatHistory) => rerender(element(open, lines)) });
 }
 
 describe('chatBlock', () => {
@@ -95,5 +118,72 @@ describe('OfficeChat', () => {
     expect(input).toBeDisabled();
     expect(input).toHaveAttribute('placeholder', 'This office server cannot show messages yet.');
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+  });
+});
+
+describe('the recent lines', () => {
+  const lines = [
+    { id: 1, user: 'can', text: 'toplantı başladı', at: Date.UTC(2026, 11, 10, 9, 5) },
+    { id: 2, user: 'ayse', text: 'geliyorum', at: Date.UTC(2026, 11, 10, 9, 6) },
+    { id: 3, user: 'eda', text: 'ben de', at: Date.UTC(2026, 11, 10, 9, 7) },
+  ];
+
+  it('counts what came while they were closed on the button that opens them', () => {
+    const toggle = vi.fn();
+    const input = renderChat(vi.fn(), null, { lines, unread: 3 }, false, toggle);
+    const button = screen.getByRole('button', { name: 'Show recent messages, 3 new messages' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(button.querySelector('[data-office-chat-unread]')).toHaveTextContent('3');
+    expect(screen.queryByRole('log')).toBeNull();
+    fireEvent.click(button);
+    expect(toggle).toHaveBeenCalledTimes(1);
+    expect(input.form).toContainElement(button);
+  });
+
+  it("shows who said what and when, oldest first, the user's own as theirs", () => {
+    const input = renderChat(vi.fn(), null, { lines, unread: 0 }, true);
+    const button = screen.getByRole('button', { name: 'Hide recent messages' });
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('region', { name: 'Recent messages' })).toBeInTheDocument();
+    const items = screen.getByRole('log').querySelectorAll('li');
+    expect([...items].map(item => item.textContent)).toEqual([
+      `Can Demir${chatTime(lines[0].at, 'en')?.label}toplantı başladı`,
+      `You${chatTime(lines[1].at, 'en')?.label}geliyorum`,
+      `eda${chatTime(lines[2].at, 'en')?.label}ben de`,
+    ]);
+    expect(button.querySelector('[data-office-chat-unread]')).toBeNull();
+    input.show(true, NO_HISTORY);
+    expect(screen.getByText('Nothing has been said in the last half hour.')).toBeInTheDocument();
+  });
+
+  it('reads a time only when it is one', () => {
+    expect(chatTime('soon', 'en')).toBeNull();
+    expect(chatTime(Number.NaN, 'en')).toBeNull();
+    expect(chatTime(0, 'en')?.iso).toBe('1970-01-01T00:00:00.000Z');
+  });
+
+  it('are left open or closed as the user last left them', () => {
+    const storage = new Map<string, string>();
+    const store = {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => void storage.set(key, value),
+      removeItem: (key: string) => void storage.delete(key),
+    };
+    expect(readHistoryOpen(store)).toBe(false);
+    writeHistoryOpen(true, store);
+    expect(storage.get(HISTORY_OPEN_KEY)).toBe('open');
+    expect(readHistoryOpen(store)).toBe(true);
+    writeHistoryOpen(false, store);
+    expect(readHistoryOpen(store)).toBe(false);
+    expect(readHistoryOpen({ getItem: () => { throw new Error('private'); } })).toBe(false);
+  });
+
+  it('reads the unread count of the view and draws it short', () => {
+    expect(chatUnreadOf(null)).toBe(0);
+    expect(chatUnreadOf(view())).toBe(0);
+    expect(chatUnreadOf(view({ chatUnread: 4 }))).toBe(4);
+    expect(chatUnreadOf(view({ chatUnread: -1 }))).toBe(0);
+    expect(unreadLabel(7)).toBe('7');
+    expect(unreadLabel(100)).toBe('99+');
   });
 });

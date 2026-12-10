@@ -1,14 +1,18 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import type { OfficePerson, OfficeState } from '../officeTypes';
+import type { OfficePerson, OfficeState, RoomThing } from '../officeTypes';
+import { actOf, actPhase, actStart, actWalk, followAct, isActKind, type ActKind, type ActTargets, type Interaction } from './acts';
 import { Bubbles } from './bubbles';
 import { DeskArranger, type ArrangeHandle, type ArrangeListener } from './arrange';
 import { buildCharacter, type Character } from './character';
-import { buildDesk, deskKey, type Desk } from './desk';
+import { buildDesk, deskKey, footprintOf, type Desk } from './desk';
 import { layoutFor, PAIRS_PER_DESK, seatNumbers, SEAT_WIDTH, SIDE_DEPTH, type Layout } from './layout';
 import { hashId, lookKey, lookOf, type Look } from './look';
+import { clampRoomPlace, LOUNGE_DEPTH, LOUNGE_WIDTH, loungePoint, windowsOf, type RoomPlace } from './lounge';
 import { blobTexture, DAY, Geometries, Materials, NIGHT, type RoomPalette } from './materials';
+import { onFootprint, turnedFootprint, TURN_STEP as THING_TURN, type Footprint } from './places';
+import { buildRoomItem, canWater, liesFlat, roomItemSlot, type RoomItemContext, type RoomPart } from './roomItems';
 import {
   buildBlob,
   buildBookshelf,
@@ -28,7 +32,22 @@ import {
   type Screens,
 } from './props';
 import { nearestAngle, VIEW_AZIMUTH, VIEW_ELEVATION, viewBasis, viewDirection, wallFacesViewer } from './view';
-import { createFollower, floorPlan, follow, homeOf, placeFigure, settle, type FloorPlan, type Follower, type Home } from './wander';
+import {
+  createFollower,
+  floorPlan,
+  follow,
+  homeOf,
+  JOIN_GRACE,
+  placeFigure,
+  settle,
+  walkAt,
+  type Bounds,
+  type FloorPlan,
+  type Follower,
+  type Home,
+  type Point,
+  type Walk,
+} from './wander';
 
 /**
  * The office room: a small diorama seen from above at an angle, one desk seat per person, drawn
@@ -36,6 +55,10 @@ import { createFollower, floorPlan, follow, homeOf, placeFigure, settle, type Fl
  * second, none while the page is hidden or off screen, and a single still frame in `still` mode.
  * Everyone sits at the seat the office server gave them, and every figure moves by the server's
  * clock ({@link OfficeScene.setClock}), so every computer shows the same room at the same moment.
+ * A click on a window, the water cooler, a plant or a thing in the lounge is told to the page
+ * ({@link OfficeScene.onPick}); what someone asked to do there ({@link OfficeScene.interact}) walks
+ * their figure there and back. The things bought for the office stand in the lounge beside the desks
+ * ({@link OfficeScene.setRoomThings}), drawn only while something stands there or is being placed.
  */
 
 export interface SceneOptions {
@@ -48,6 +71,97 @@ export interface PersonLabel {
   name: string;
   /** Read out and shown on hover: the state in words. */
   title: string;
+}
+
+/** Something in the room that was clicked: a place to do something at, or a thing in the lounge. */
+export interface RoomPick {
+  /** `window.<n>`, `cooler`, `plant.back`, `plant.front` or `item.<id>`. */
+  target: string;
+  /** What can be done there; null for a thing in the lounge that is not a plant. */
+  act: ActKind | null;
+  /** The thing in the lounge that was clicked, if one was. */
+  thing: RoomThing | null;
+  /** Where it was clicked, in viewport pixels as the pointer event reports them. */
+  x: number;
+  y: number;
+}
+
+/** A thing to stand in the lounge: one about to be bought, or one already bought and moved. */
+export interface PlaceRequest {
+  /** The catalog's id. */
+  item: string;
+  /** The thing's own id when it was bought already. */
+  id?: number;
+  /** Where it stands now, if anywhere. */
+  place?: RoomPlace | null;
+}
+
+/** What the page hears while a thing is placed. */
+export interface PlaceListener {
+  /** Where it would stand now. */
+  change?(place: RoomPlace): void;
+  /** Placing ended on its own. */
+  end?(): void;
+}
+
+/** What the page asks of the thing being placed. */
+export interface PlaceHandle {
+  /** Where it would stand now. */
+  place(): RoomPlace;
+  /** Turns it by `by` radians; positive is anticlockwise seen from above. */
+  turn(by: number): void;
+  /** Moves it by `right` and `up` as the screen shows them, in metres of floor. */
+  move(right: number, up: number): void;
+}
+
+/** Something that can be clicked, with what it is. */
+interface Pickable {
+  object: THREE.Object3D;
+  target: string;
+  /** The thing's own id, for a thing in the lounge. */
+  thing?: number;
+}
+
+/** A thing drawn in the lounge, and what to let go of when it goes. */
+interface DrawnThing {
+  item: string;
+  object: THREE.Object3D;
+  part: RoomPart;
+  materials: THREE.Material[];
+  footprint: Footprint;
+}
+
+/** What someone asked to do, as this computer shows it. */
+interface SceneAct {
+  interaction: Interaction;
+  kind: ActKind;
+  /** When the person gets up for it, seconds on the server's clock. */
+  start: number;
+  /** When this computer heard of it, on the same clock. */
+  heard: number;
+  /** The walk, for the plan, chair and targets it was built with. */
+  walk: Walk | null;
+  plan: FloorPlan | null;
+  home: Home | null;
+  targets: ActTargets | null;
+  shown: boolean;
+  /** Heard of too late to show without the figure jumping. */
+  skipped: boolean;
+}
+
+/** The thing being placed in the lounge. */
+interface Placing {
+  request: PlaceRequest;
+  listener: PlaceListener;
+  object: THREE.Group;
+  part: RoomPart;
+  materials: THREE.Material[];
+  footprint: Footprint;
+  place: RoomPlace;
+  drag: { pointer: number; dx: number; dz: number } | null;
+  wheel: number;
+  /** The angle the room was seen from before. */
+  azimuth: number;
 }
 
 interface Seated {
@@ -100,6 +214,13 @@ const ARRANGE_HEIGHT = 0.55;
  * for what is laid over it there.
  */
 const ARRANGE_RAISE = 0.04;
+/** A press that moves less than this many pixels and lets go within this many ms is a click. */
+const CLICK_SLOP = 6;
+const CLICK_MS = 700;
+/** How much wheel turns the thing being placed by one step: one notch of a mouse wheel. */
+const WHEEL_NOTCH = 60;
+/** Seconds an act is kept after it was taken when its walk cannot be built. */
+const ACT_KEEP = 120;
 
 export class OfficeScene {
   private readonly container: HTMLElement;
@@ -163,6 +284,26 @@ export class OfficeScene {
     /** The angle the room was seen from before, to turn back to. */
     azimuth: number;
   } | null = null;
+  /** The things bought for the office, as the server sent them, and those drawn in the lounge. */
+  private things: RoomThing[] = [];
+  private readonly lounge = new THREE.Group();
+  private readonly drawnThings = new Map<number, DrawnThing>();
+  /** The outline of each kind of thing once it was drawn, for a figure to keep off it. */
+  private readonly thingFootprints = new Map<string, Footprint>();
+  /** Whether the lounge is drawn: something stands in it, or something is being placed. */
+  private loungeShown = false;
+  /** What can be clicked: the room's own (windows, cooler, plants) and the things in the lounge. */
+  private roomPickables: Pickable[] = [];
+  private pickables: Pickable[] = [];
+  private readonly raycaster = new THREE.Raycaster();
+  private press: { x: number; y: number; at: number; pointer: number } | null = null;
+  /** Told of every click in the room: what was clicked, or null for nothing. */
+  onPick: ((pick: RoomPick | null) => void) | null = null;
+  /** Per person, what they asked to do, by when they get up for it. */
+  private readonly acts = new Map<string, SceneAct[]>();
+  /** What there is to do something at, made again when the room or the lounge changes. */
+  private targets: ActTargets | null = null;
+  private placing: Placing | null = null;
   private disposed = false;
   private readonly resizeObserver: ResizeObserver;
   private readonly intersectionObserver: IntersectionObserver | null;
@@ -220,6 +361,7 @@ export class OfficeScene {
 
     this.scene.add(this.lights);
     this.scene.add(this.room);
+    this.scene.add(this.lounge);
     this.scene.add(this.people);
     this.buildLights();
     this.buildRoom();
@@ -236,6 +378,13 @@ export class OfficeScene {
     document.addEventListener('visibilitychange', this.onVisibility);
     // A context the GPU took away (a driver reset) comes back blank: draw again, also when still.
     this.renderer.domElement.addEventListener('webglcontextrestored', () => this.schedule(true));
+    const canvas = this.renderer.domElement;
+    canvas.addEventListener('pointerdown', this.onPointerDown);
+    canvas.addEventListener('pointermove', this.onPointerMove);
+    canvas.addEventListener('pointerup', this.onPointerUp);
+    canvas.addEventListener('pointercancel', this.onPointerCancel);
+    canvas.addEventListener('pointerleave', this.onPointerLeave);
+    canvas.addEventListener('wheel', this.onWheel, { passive: false });
     this.resize();
   }
 
@@ -252,6 +401,7 @@ export class OfficeScene {
     if (!same) {
       this.order = order;
       this.seatEveryone(sorted, seats, label);
+      for (const id of this.acts.keys()) if (!this.seated.has(id)) this.acts.delete(id);
     } else {
       for (const person of sorted) {
         const seat = this.seated.get(person.id);
@@ -296,6 +446,12 @@ export class OfficeScene {
       this.order = [];
       const labels = new Map(kept.map(entry => [entry.person.id, { name: entry.name, title: entry.title }]));
       this.setPeople(kept.map(entry => entry.person), person => labels.get(person.id) ?? { name: person.name, title: '' });
+      const placing = this.placing;
+      if (placing) {
+        this.buildGhost(placing);
+        this.putPlacing(placing, placing.place);
+      }
+      this.drawThings();
     }
     if (stillChanged) this.dirty = true;
     this.schedule();
@@ -303,6 +459,11 @@ export class OfficeScene {
 
   /** Put the camera back where it starts, turned as at first; while arranging, back in front of the desk. */
   resetView(): void {
+    if (this.placing) {
+      this.turnTo(VIEW_AZIMUTH, VIEW_ELEVATION, !this.still);
+      this.aimLounge(!this.still);
+      return;
+    }
     const arranging = this.arranging && this.seated.get(this.arranging.id);
     if (arranging) {
       this.turnTo(this.frontOf(arranging), ARRANGE_ELEVATION, !this.still);
@@ -324,7 +485,9 @@ export class OfficeScene {
     const glide = !this.still;
     this.turnTo(azimuth, from.elevation, glide);
     const arranging = this.arranging && this.seated.get(this.arranging.id);
-    if (arranging) {
+    if (this.placing) {
+      this.aimLounge(glide);
+    } else if (arranging) {
       this.aimArranging(arranging, glide);
     } else if (this.focusId === null) {
       // The whole room in view, framed again for where it is turned: a long room turned across fits.
@@ -342,6 +505,8 @@ export class OfficeScene {
   focus(id: string | null): void {
     if (this.disposed || id === this.focusId) return;
     this.focusId = id;
+    // While a thing is placed the camera stays on the lounge; it comes back here when placing ends.
+    if (this.placing) return;
     if (id === null) {
       if (this.arranging) this.resetView();
       else this.showRoom();
@@ -371,6 +536,7 @@ export class OfficeScene {
    */
   arrange(id: string, listener: ArrangeListener): ArrangeHandle | null {
     this.stopArranging();
+    this.stopPlacing();
     const seat = this.seated.get(id);
     if (this.disposed || !seat) {
       listener.end?.();
@@ -555,6 +721,7 @@ export class OfficeScene {
    */
   private isolate(seat: Seated | null): void {
     this.room.visible = !seat;
+    this.lounge.visible = !seat;
     for (const child of this.people.children) child.visible = !seat || child === seat.group;
     for (const other of this.seated.values()) {
       const sitter = other.character.root.parent;
@@ -586,12 +753,464 @@ export class OfficeScene {
     return this.bubbles.say(personId, text);
   }
 
+  /**
+   * The things bought for the office, as the server sent them: those with a place stand in the lounge,
+   * which is drawn while any does.
+   */
+  setRoomThings(things: readonly RoomThing[]): void {
+    if (this.disposed) return;
+    this.things = [...things];
+    this.drawThings();
+  }
+
+  /**
+   * Someone asked to do something in the room (`interaction`, as the office server keeps it): their
+   * figure walks there a little after the server took it, does it and walks back, on every computer at
+   * the same moment. The same interaction told twice is shown once. False when it is nothing a figure
+   * does.
+   */
+  interact(personId: string, interaction: Interaction): boolean {
+    if (this.disposed || !isActKind(interaction.kind) || actOf(interaction.target) !== interaction.kind) return false;
+    const before = this.acts.get(personId) ?? [];
+    if (before.some(act => act.interaction.id === interaction.id)) return true;
+    const now = this.now();
+    const seat = this.seated.get(personId);
+    const list = before.filter(act => !this.actOver(seat, act, now));
+    const last = list[list.length - 1];
+    const busyUntil = last ? this.actWalkFor(seat, last)?.end ?? last.start : null;
+    const idle = seat && seat.person.state === 'idle' ? this.idleSinceOf(seat) : null;
+    const start = actStart(interaction.at, busyUntil, t => (seat && idle !== null ? walkAt(this.plan, seat.home, seat.seed, idle, t) : null));
+    list.push({
+      interaction, kind: interaction.kind, start, heard: now,
+      walk: null, plan: null, home: null, targets: null, shown: false, skipped: false,
+    });
+    list.sort((a, b) => a.start - b.start);
+    this.acts.set(personId, list);
+    this.schedule();
+    return true;
+  }
+
+  /**
+   * Place a thing in the lounge: the lounge is drawn and framed, the thing stands where it was (or in a
+   * free spot) and follows a drag, turns with the wheel, and is moved and turned through the returned
+   * handle. Nothing is sent from here; the page reads the place. A new call ends the one before.
+   */
+  placeThing(request: PlaceRequest, listener: PlaceListener): PlaceHandle | null {
+    this.stopPlacing();
+    this.stopArranging();
+    if (this.disposed || !roomItemSlot(request.item)) {
+      listener.end?.();
+      return null;
+    }
+    const placing: Placing = {
+      request,
+      listener,
+      object: new THREE.Group(),
+      part: { object: new THREE.Group() },
+      materials: [],
+      footprint: { minX: 0, maxX: 0, minZ: 0, maxZ: 0 },
+      place: { x: LOUNGE_WIDTH / 2, z: LOUNGE_DEPTH / 2, turn: 0 },
+      drag: null,
+      wheel: 0,
+      azimuth: this.turnGoal?.azimuth ?? this.azimuth,
+    };
+    this.buildGhost(placing);
+    this.placing = placing;
+    this.press = null;
+    this.drawThings();
+    this.putPlacing(placing, request.place ?? this.freePlace(placing.footprint));
+    this.controls.enabled = false;
+    this.setCursor('move');
+    this.aimLounge(!this.still);
+    const current = () => (this.placing === placing ? placing : null);
+    return {
+      place: () => ({ ...placing.place }),
+      turn: by => {
+        const live = current();
+        if (live) this.putPlacing(live, { ...live.place, turn: live.place.turn + by });
+      },
+      move: (right, up) => {
+        const live = current();
+        if (!live) return;
+        const view = this.viewDir();
+        const across = new THREE.Vector2(viewBasis(view).right.x, viewBasis(view).right.z).normalize();
+        const away = new THREE.Vector2(-view.x, -view.z).normalize();
+        this.putPlacing(live, {
+          ...live.place,
+          x: live.place.x + across.x * right + away.x * up,
+          z: live.place.z + across.y * right + away.y * up,
+        });
+      },
+    };
+  }
+
+  /** Ends placing; the thing goes back where it stood, or away. */
+  stopPlacing(): void {
+    const placing = this.placing;
+    if (!placing) return;
+    this.placing = null;
+    placing.object.removeFromParent();
+    this.releaseParts(placing.object, placing.materials);
+    this.controls.enabled = !this.arranging;
+    this.setCursor('');
+    this.drawThings();
+    if (this.disposed) return;
+    if (this.focusId) {
+      this.turnTo(placing.azimuth, VIEW_ELEVATION, !this.still);
+      this.aimAt(this.focusId, !this.still);
+    } else {
+      this.showRoom(placing.azimuth);
+    }
+  }
+
+  // --- the lounge and its things ------------------------------------------------------------------
+
+  /** The room's floor as drawn: the desks' floor, and the lounge beside it while it is drawn. */
+  private shownBounds(): Bounds {
+    const b = this.floorBounds(this.layout);
+    return this.loungeShown ? { ...b, maxX: b.maxX + LOUNGE_WIDTH } : b;
+  }
+
+  /** A context to build a thing with; what it makes its own goes into `owned`. */
+  private thingContext(owned: THREE.Material[]): RoomItemContext {
+    return {
+      palette: this.palette,
+      materials: this.materials,
+      geometries: this.geometries,
+      own: material => {
+        owned.push(material);
+        return this.materials.own(material);
+      },
+    };
+  }
+
+  /** Lets go of what only one thing used. */
+  private releaseParts(object: THREE.Object3D, materials: THREE.Material[]): void {
+    this.disposeOwnGeometries(object);
+    for (const material of materials) this.materials.release(material);
+    materials.length = 0;
+  }
+
+  /** Draws the lounge's things as the server sent them, and the lounge itself while any stands there. */
+  private drawThings(): void {
+    if (this.disposed) return;
+    const moving = this.placing?.request.id;
+    const placed = this.things.filter(thing => thing.place && roomItemSlot(thing.item));
+    const shown = placed.length > 0 || this.placing !== null;
+    if (shown !== this.loungeShown) {
+      this.loungeShown = shown;
+      this.buildRoom();
+      this.reframe();
+    }
+    const floor = this.floorBounds(this.layout);
+    this.lounge.position.set(floor.maxX, 0, floor.minZ);
+    const keep = new Set<number>();
+    for (const thing of placed) {
+      if (thing.id === moving || !thing.place) continue;
+      keep.add(thing.id);
+      let drawn = this.drawnThings.get(thing.id);
+      if (drawn && drawn.item !== thing.item) {
+        drawn.object.removeFromParent();
+        this.releaseParts(drawn.object, drawn.materials);
+        drawn = undefined;
+      }
+      if (!drawn) {
+        const materials: THREE.Material[] = [];
+        const part = buildRoomItem(thing.item, this.thingContext(materials));
+        if (!part) continue;
+        const object = new THREE.Group();
+        object.add(part.object);
+        drawn = { item: thing.item, object, part, materials, footprint: footprintOf(part.object) };
+        this.thingFootprints.set(thing.item, drawn.footprint);
+        this.drawnThings.set(thing.id, drawn);
+        this.lounge.add(object);
+      }
+      const place = clampRoomPlace(thing.place, drawn.footprint);
+      drawn.object.position.set(place.x, 0, place.z);
+      drawn.object.rotation.y = place.turn;
+    }
+    for (const [id, drawn] of this.drawnThings) {
+      if (keep.has(id)) continue;
+      drawn.object.removeFromParent();
+      this.releaseParts(drawn.object, drawn.materials);
+      this.drawnThings.delete(id);
+    }
+    this.targets = null;
+    this.pickables = [
+      ...this.roomPickables,
+      ...[...this.drawnThings].map(([id, drawn]) => ({ object: drawn.object, target: `item.${id}`, thing: id })),
+    ];
+    this.schedule(true);
+  }
+
+  /** The room framed again after it changed size, and the camera back on what it was looking at. */
+  private reframe(): void {
+    this.fitted = false;
+    this.fit();
+    const arranged = this.arranging && this.seated.get(this.arranging.id);
+    if (this.placing) this.aimLounge(false);
+    else if (arranged) this.aimArranging(arranged, false);
+    else if (this.focusId) this.aimAt(this.focusId, false);
+  }
+
+  /** Builds the model of the thing being placed, with a ring around its foot. */
+  private buildGhost(placing: Placing): void {
+    const part = buildRoomItem(placing.request.item, this.thingContext(placing.materials));
+    if (!part) return;
+    placing.part = part;
+    placing.object = new THREE.Group();
+    placing.object.add(part.object);
+    placing.footprint = footprintOf(part.object);
+    this.thingFootprints.set(placing.request.item, placing.footprint);
+    const f = placing.footprint;
+    const material = this.materials.own(new THREE.MeshBasicMaterial({ color: '#ffcf4d', transparent: true, opacity: 0.9, depthWrite: false }));
+    placing.materials.push(material);
+    const ring = new THREE.Mesh(this.geometries.get('placeRing', () => new THREE.RingGeometry(0.9, 1, 48)), material);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set((f.minX + f.maxX) / 2, 0.015, (f.minZ + f.maxZ) / 2);
+    ring.scale.set(Math.max(0.2, (f.maxX - f.minX) / 2 + 0.1), Math.max(0.2, (f.maxZ - f.minZ) / 2 + 0.1), 1);
+    ring.renderOrder = 2;
+    placing.object.add(ring);
+    this.lounge.add(placing.object);
+  }
+
+  /** Stands the thing being placed at `place`, inside the lounge, and tells the page. */
+  private putPlacing(placing: Placing, place: RoomPlace): void {
+    const next = clampRoomPlace(place, placing.footprint);
+    placing.place = next;
+    placing.object.position.set(next.x, 0, next.z);
+    placing.object.rotation.y = next.turn;
+    placing.listener.change?.({ ...next });
+    this.schedule(true);
+  }
+
+  /** A spot in the lounge clear of the things standing there, nearest its middle. */
+  private freePlace(footprint: Footprint): RoomPlace {
+    const reach = Math.hypot(footprint.maxX - footprint.minX, footprint.maxZ - footprint.minZ) / 2;
+    const taken = [...this.drawnThings.values()].map(drawn => ({
+      x: drawn.object.position.x,
+      z: drawn.object.position.z,
+      r: Math.hypot(drawn.footprint.maxX - drawn.footprint.minX, drawn.footprint.maxZ - drawn.footprint.minZ) / 2,
+    }));
+    const spots: Point[] = [];
+    for (let x = 0.6; x < LOUNGE_WIDTH; x += 0.6) for (let z = 0.6; z < LOUNGE_DEPTH; z += 0.6) spots.push({ x, z });
+    const middle = { x: LOUNGE_WIDTH / 2, z: LOUNGE_DEPTH / 2 };
+    spots.sort((a, b) => Math.hypot(a.x - middle.x, a.z - middle.z) - Math.hypot(b.x - middle.x, b.z - middle.z));
+    const free = spots.find(spot => taken.every(t => Math.hypot(spot.x - t.x, spot.z - t.z) >= (t.r + reach) * 0.8));
+    return { ...(free ?? middle), turn: 0 };
+  }
+
+  /** The camera on the lounge, from the side the room was seen from. */
+  private aimLounge(glide: boolean): void {
+    const floor = this.floorBounds(this.layout);
+    const box: Bounds = { minX: floor.maxX - 0.6, maxX: floor.maxX + LOUNGE_WIDTH, minZ: floor.minZ, maxZ: floor.minZ + LOUNGE_DEPTH };
+    const azimuth = this.turnGoal?.azimuth ?? this.azimuth;
+    this.turnTo(azimuth, VIEW_ELEVATION, glide);
+    const frame = this.frameOf(box, azimuth, VIEW_ELEVATION);
+    const zoom = Math.max(this.controls.minZoom, Math.min(
+      (this.camera.right - this.camera.left) / frame.width,
+      (this.camera.top - this.camera.bottom) / frame.height,
+    ));
+    this.controls.maxZoom = Math.max(MAX_ZOOM, zoom);
+    this.focusGoal = { target: frame.target, zoom };
+    if (!glide) this.stepFocus(1);
+    this.schedule(true);
+  }
+
+  // --- clicks ----------------------------------------------------------------------------------------
+
+  private setCursor(cursor: string): void {
+    if (this.arranging) return;
+    this.renderer.domElement.style.cursor = cursor;
+  }
+
+  /** Points the raycaster from the camera through a point of the page. */
+  private aim(clientX: number, clientY: number): void {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
+      -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(ndc, this.camera);
+  }
+
+  /** What can be clicked under a point of the page, if anything. */
+  private pickableAt(clientX: number, clientY: number): Omit<RoomPick, 'x' | 'y'> | null {
+    const shown = this.pickables.filter(pickable => drawnInScene(pickable.object));
+    if (shown.length === 0) return null;
+    this.aim(clientX, clientY);
+    for (const hit of this.raycaster.intersectObjects(shown.map(pickable => pickable.object), true)) {
+      if (!drawnInScene(hit.object)) continue;
+      const found = shown.find(pickable => isWithin(hit.object, pickable.object));
+      if (!found) continue;
+      const thing = found.thing !== undefined ? this.things.find(t => t.id === found.thing) ?? null : null;
+      const act = thing ? (canWater(thing.item) ? 'water' : null) : actOf(found.target);
+      return { target: found.target, act, thing };
+    }
+    return null;
+  }
+
+  /** Where a point of the page falls on the floor, in the lounge's own coordinates. */
+  private loungeAt(clientX: number, clientY: number): Point | null {
+    this.aim(clientX, clientY);
+    const hit = this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    if (!hit) return null;
+    const floor = this.floorBounds(this.layout);
+    return { x: hit.x - floor.maxX, z: hit.z - floor.minZ };
+  }
+
+  private readonly onPointerDown = (event: PointerEvent) => {
+    const placing = this.placing;
+    if (placing) {
+      if (event.button !== 0) return;
+      const point = this.loungeAt(event.clientX, event.clientY);
+      if (!point || point.x < -0.6 || point.x > LOUNGE_WIDTH + 0.6 || point.z < -0.6 || point.z > LOUNGE_DEPTH + 0.6) return;
+      // Taken by the thing itself it keeps where it was held; elsewhere in the lounge it comes there.
+      const held = onFootprint(point, placing.place, placing.footprint);
+      placing.drag = { pointer: event.pointerId, dx: held ? placing.place.x - point.x : 0, dz: held ? placing.place.z - point.z : 0 };
+      this.renderer.domElement.setPointerCapture?.(event.pointerId);
+      if (!held) this.putPlacing(placing, { ...placing.place, x: point.x, z: point.z });
+      return;
+    }
+    this.press = event.button === 0 && !this.arranging
+      ? { x: event.clientX, y: event.clientY, at: performance.now(), pointer: event.pointerId }
+      : null;
+  };
+
+  private readonly onPointerMove = (event: PointerEvent) => {
+    const placing = this.placing;
+    if (placing) {
+      if (!placing.drag || placing.drag.pointer !== event.pointerId) return;
+      const point = this.loungeAt(event.clientX, event.clientY);
+      if (point) this.putPlacing(placing, { ...placing.place, x: point.x + placing.drag.dx, z: point.z + placing.drag.dz });
+      return;
+    }
+    if (this.arranging || event.buttons !== 0) return;
+    this.setCursor(this.pickableAt(event.clientX, event.clientY) ? 'pointer' : '');
+  };
+
+  private readonly onPointerUp = (event: PointerEvent) => {
+    const placing = this.placing;
+    if (placing) {
+      if (placing.drag?.pointer === event.pointerId) placing.drag = null;
+      return;
+    }
+    const press = this.press;
+    this.press = null;
+    if (!press || press.pointer !== event.pointerId || this.arranging) return;
+    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > CLICK_SLOP || performance.now() - press.at > CLICK_MS) return;
+    const found = this.pickableAt(event.clientX, event.clientY);
+    this.onPick?.(found ? { ...found, x: event.clientX, y: event.clientY } : null);
+  };
+
+  private readonly onPointerCancel = () => {
+    this.press = null;
+    if (this.placing) this.placing.drag = null;
+  };
+
+  private readonly onPointerLeave = () => {
+    if (!this.placing) this.setCursor('');
+  };
+
+  private readonly onWheel = (event: WheelEvent) => {
+    const placing = this.placing;
+    if (!placing) return;
+    event.preventDefault();
+    placing.wheel += event.deltaY;
+    while (Math.abs(placing.wheel) >= WHEEL_NOTCH) {
+      const step = Math.sign(placing.wheel);
+      placing.wheel -= step * WHEEL_NOTCH;
+      this.putPlacing(placing, { ...placing.place, turn: placing.place.turn - step * THING_TURN });
+    }
+  };
+
+  // --- acts ------------------------------------------------------------------------------------------
+
+  /** What there is to do something at in the room as drawn now. */
+  private actTargets(): ActTargets {
+    if (this.targets) return this.targets;
+    const floor = this.floorBounds(this.layout);
+    const plants = new Map<number, Point>();
+    const blocks = new Map<number, Bounds>();
+    if (this.loungeShown) {
+      for (const thing of this.things) {
+        if (!thing.place) continue;
+        if (canWater(thing.item)) plants.set(thing.id, loungePoint(floor, thing.place));
+        // Where the thing stands as the server has it, so a thing being moved here counts where it was.
+        const footprint = this.thingFootprints.get(thing.item);
+        if (!footprint || liesFlat(thing.item)) continue;
+        const place = clampRoomPlace(thing.place, footprint);
+        const reach = turnedFootprint(footprint, place.turn);
+        const at = loungePoint(floor, place);
+        blocks.set(thing.id, { minX: at.x + reach.minX, maxX: at.x + reach.maxX, minZ: at.z + reach.minZ, maxZ: at.z + reach.maxZ });
+      }
+    }
+    this.targets = { windows: windowsOf(floor, this.loungeShown), plants, blocks };
+    return this.targets;
+  }
+
+  /** The walk of an act for the room as it is now, built again when the room, the chair or the targets changed. */
+  private actWalkFor(seat: Seated | undefined, act: SceneAct): Walk | null {
+    if (!seat) return null;
+    const targets = this.actTargets();
+    if (act.plan !== this.plan || act.home !== seat.home || act.targets !== targets) {
+      act.walk = actWalk(this.plan, seat.home, act.kind, act.interaction.target, targets, act.start, `act:${act.interaction.id}`);
+      act.plan = this.plan;
+      act.home = seat.home;
+      act.targets = targets;
+    }
+    return act.walk;
+  }
+
+  private actOver(seat: Seated | undefined, act: SceneAct, now: number): boolean {
+    const walk = this.actWalkFor(seat, act);
+    return walk ? now >= walk.end : now >= act.start + ACT_KEEP;
+  }
+
+  /**
+   * The act a person is doing at `now`, if any. One heard of only after it began is taken up only while
+   * the figure is placed afresh (the room drawn, or shown again), so a figure never jumps.
+   */
+  private actNow(seat: Seated, now: number): { kind: ActKind; walk: Walk } | null {
+    const list = this.acts.get(seat.person.id);
+    if (!list) return null;
+    for (const act of list) {
+      if (act.skipped) continue;
+      const walk = this.actWalkFor(seat, act);
+      if (!walk || now < walk.start || now >= walk.end) continue;
+      // While the user looks at this desk up close the figure sits, as it does instead of a walk: it
+      // goes back to its chair and does not jump back out once the desk is let go.
+      if (seat.person.id === this.focusId) {
+        act.skipped = true;
+        continue;
+      }
+      if (!act.shown) {
+        if (act.heard > walk.start + JOIN_GRACE && seat.follower.joined) {
+          act.skipped = true;
+          continue;
+        }
+        act.shown = true;
+      }
+      return { kind: act.kind, walk };
+    }
+    return null;
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
     this.bubbles.dispose();
     cancelAnimationFrame(this.frame);
     this.stopArranging();
+    this.stopPlacing();
+    this.onPick = null;
+    const canvas = this.renderer.domElement;
+    canvas.removeEventListener('pointerdown', this.onPointerDown);
+    canvas.removeEventListener('pointermove', this.onPointerMove);
+    canvas.removeEventListener('pointerup', this.onPointerUp);
+    canvas.removeEventListener('pointercancel', this.onPointerCancel);
+    canvas.removeEventListener('pointerleave', this.onPointerLeave);
+    canvas.removeEventListener('wheel', this.onWheel);
     this.resizeObserver.disconnect();
     this.intersectionObserver?.disconnect();
     document.removeEventListener('visibilitychange', this.onVisibility);
@@ -625,8 +1244,12 @@ export class OfficeScene {
     this.seated.clear();
     this.disposeOwnGeometries(this.people);
     this.disposeOwnGeometries(this.room);
+    this.disposeOwnGeometries(this.lounge);
     this.people.clear();
     this.room.clear();
+    this.lounge.clear();
+    this.drawnThings.clear();
+    if (this.placing) this.placing.materials.length = 0;
     this.lights.clear();
     this.sun?.shadow.map?.dispose();
     this.sun = null;
@@ -693,6 +1316,21 @@ export class OfficeScene {
     floor.receiveShadow = true;
     room.add(floor);
     this.addPlanks(b);
+    this.roomPickables = [];
+    this.targets = null;
+    const lounge = { minX: b.maxX, maxX: b.maxX + LOUNGE_WIDTH, minZ: b.minZ, maxZ: b.minZ + LOUNGE_DEPTH };
+    if (this.loungeShown) {
+      // The lounge: a soft carpet beside the desks' floor, on a slab of its own.
+      const loungeSlab = new THREE.Mesh(g.roundBox(LOUNGE_WIDTH + WALL_THICKNESS, FLOOR_THICKNESS, LOUNGE_DEPTH + WALL_THICKNESS * 2, 0.12), m.matte(p.wallTrim));
+      loungeSlab.position.set(lounge.minX + (LOUNGE_WIDTH + WALL_THICKNESS) / 2, -FLOOR_THICKNESS / 2 - 0.001, (lounge.minZ + lounge.maxZ) / 2);
+      loungeSlab.receiveShadow = true;
+      room.add(loungeSlab);
+      const carpet = new THREE.Mesh(new THREE.PlaneGeometry(LOUNGE_WIDTH, LOUNGE_DEPTH), m.matte(p.rug));
+      carpet.rotation.x = -Math.PI / 2;
+      carpet.position.set((lounge.minX + lounge.maxX) / 2, 0.001, (lounge.minZ + lounge.maxZ) / 2);
+      carpet.receiveShadow = true;
+      room.add(carpet);
+    }
 
     // Four walls; the ones between the camera and the room are left out (`updateWalls`), so the room
     // is always seen cut open toward the viewer, whichever way it is turned. What hangs on a wall
@@ -700,7 +1338,7 @@ export class OfficeScene {
     const wall = m.matte(p.wall);
     const trim = m.matte(p.wallTrim);
     this.walls = [];
-    const addWall = (out: THREE.Vector3, along: number, x: number, z: number): THREE.Group => {
+    const addWall = (out: THREE.Vector3, along: number, x: number, z: number, inner: number): THREE.Group => {
       const group = new THREE.Group();
       const alongX = out.z !== 0;
       const body = new THREE.Mesh(
@@ -711,7 +1349,6 @@ export class OfficeScene {
       body.receiveShadow = true;
       body.castShadow = true;
       group.add(body);
-      const inner = alongX ? width : depth;
       const skirting = new THREE.Mesh(alongX ? g.box(inner, 0.14, 0.05) : g.box(0.05, 0.14, inner), trim);
       skirting.position.set(x - out.x * 0.025, 0.07, z - out.z * 0.025);
       group.add(skirting);
@@ -719,19 +1356,38 @@ export class OfficeScene {
       this.walls.push({ group, out });
       return group;
     };
-    const backWall = addWall(new THREE.Vector3(0, 0, -1), width + WALL_THICKNESS * 2, cx, b.minZ);
-    const leftWall = addWall(new THREE.Vector3(-1, 0, 0), depth, b.minX, cz);
-    addWall(new THREE.Vector3(1, 0, 0), depth, b.maxX, cz);
-    addWall(new THREE.Vector3(0, 0, 1), width + WALL_THICKNESS * 2, cx, b.maxZ);
+    const backWall = addWall(new THREE.Vector3(0, 0, -1), width + WALL_THICKNESS * 2, cx, b.minZ, width);
+    const leftWall = addWall(new THREE.Vector3(-1, 0, 0), depth, b.minX, cz, depth);
+    if (this.loungeShown) {
+      // Open into the lounge from the back wall as far as the lounge goes; the rest of the right wall
+      // stands, and the lounge has walls of its own.
+      const rest = b.maxZ - lounge.maxZ;
+      if (rest > 0.05) addWall(new THREE.Vector3(1, 0, 0), rest, b.maxX, (lounge.maxZ + b.maxZ) / 2, rest);
+      const loungeBack = addWall(new THREE.Vector3(0, 0, -1), LOUNGE_WIDTH + WALL_THICKNESS, lounge.minX + (LOUNGE_WIDTH + WALL_THICKNESS) / 2, lounge.minZ, LOUNGE_WIDTH);
+      addWall(new THREE.Vector3(1, 0, 0), LOUNGE_DEPTH, lounge.maxX, (lounge.minZ + lounge.maxZ) / 2, LOUNGE_DEPTH);
+      addWall(new THREE.Vector3(0, 0, 1), LOUNGE_WIDTH + WALL_THICKNESS, lounge.minX + (LOUNGE_WIDTH + WALL_THICKNESS) / 2, lounge.maxZ, LOUNGE_WIDTH);
+      const pane = windowsOf(b, true).find(w => w.lounge);
+      if (pane) {
+        const win = buildWindow(1.4, 1.1, p, m, g);
+        win.position.set(pane.x, 1.45, b.minZ);
+        loungeBack.add(win);
+        this.roomPickables.push({ object: win, target: `window.${windowsOf(b, false).length}` });
+      }
+    } else {
+      addWall(new THREE.Vector3(1, 0, 0), depth, b.maxX, cz, depth);
+    }
+    addWall(new THREE.Vector3(0, 0, 1), width + WALL_THICKNESS * 2, cx, b.maxZ, width);
 
     // Windows along the back wall, a clock between two of them.
-    const windowCount = Math.max(1, Math.floor((width - 3) / 3.4));
+    const deskWindows = windowsOf(b, false);
+    const windowCount = deskWindows.length;
     const spacing = (width - 2.6) / windowCount;
-    for (let i = 0; i < windowCount; i += 1) {
+    deskWindows.forEach((pane, i) => {
       const win = buildWindow(1.4, 1.1, p, m, g);
-      win.position.set(b.minX + 1.9 + spacing * (i + 0.5), 1.45, b.minZ);
+      win.position.set(pane.x, 1.45, b.minZ);
       backWall.add(win);
-    }
+      this.roomPickables.push({ object: win, target: `window.${i}` });
+    });
     const clock = buildClock(p, m, g);
     // Between the first two windows, or before the only one.
     const clockX = windowCount > 1 ? b.minX + 1.9 + spacing : b.minX + 1.0;
@@ -752,17 +1408,22 @@ export class OfficeScene {
     if (poster.position.z < b.maxZ - 0.8) leftWall.add(poster);
     const cooler = buildCooler(m, g);
     cooler.position.set(b.minX + 0.4, 0, Math.min(b.maxZ - 0.6, b.minZ + 0.35 + shelfWidth + 2.1));
-    if (cooler.position.z > b.minZ + shelfWidth + 1) room.add(cooler);
+    if (cooler.position.z > b.minZ + shelfWidth + 1) {
+      room.add(cooler);
+      this.roomPickables.push({ object: cooler, target: 'cooler' });
+    }
     room.add(this.place(buildBlob(this.blob, 0.9, 0.35, m), b.minX + 0.4, cooler.position.z));
 
     // Big plants in two corners.
     const corner = buildPlant(11, 3.2, m, g);
     corner.position.set(b.maxX - 0.55, 0, b.minZ + 0.55);
     room.add(corner);
+    this.roomPickables.push({ object: corner, target: 'plant.back' });
     room.add(this.place(buildBlob(this.blob, 1.1, 0.4, m), b.maxX - 0.55, b.minZ + 0.55));
     const front = buildPlant(23, 2.6, m, g);
     front.position.set(b.minX + 0.5, 0, b.maxZ - 0.5);
     room.add(front);
+    this.roomPickables.push({ object: front, target: 'plant.front' });
     room.add(this.place(buildBlob(this.blob, 0.9, 0.4, m), b.minX + 0.5, b.maxZ - 0.5));
 
     // A rug and a frame under every desk.
@@ -781,23 +1442,31 @@ export class OfficeScene {
       room.add(shadow);
     }
 
-    // In the evening a warm light hangs over every desk.
+    // In the evening a warm light hangs over every desk, and one over the lounge.
     if (p.night) {
       for (const desk of this.layout.desks) {
         const glow = new THREE.PointLight('#ffc98a', 9, 7, 1.6);
         glow.position.set((desk.minX + desk.maxX) / 2, 2.3, desk.z);
         room.add(glow);
       }
+      if (this.loungeShown) {
+        const glow = new THREE.PointLight('#ffc98a', 9, 8, 1.6);
+        glow.position.set((lounge.minX + lounge.maxX) / 2, 2.3, (lounge.minZ + lounge.maxZ) / 2);
+        room.add(glow);
+      }
     }
 
     this.updateWalls();
+    this.pickables = [...this.roomPickables, ...this.pickables.filter(pickable => pickable.thing !== undefined)];
 
-    // The sun's shadow box covers the floor.
+    // The sun's shadow box covers the floor, the lounge's too.
     if (this.sun) {
       const sun = this.sun;
-      const reach = Math.max(width, depth) * 0.75 + 2;
-      sun.position.set(cx + 6, 12, cz + 9);
-      sun.target.position.set(cx, 0, cz);
+      const shown = this.shownBounds();
+      const sx = (shown.minX + shown.maxX) / 2;
+      const reach = Math.max(shown.maxX - shown.minX, depth) * 0.75 + 2;
+      sun.position.set(sx + 6, 12, cz + 9);
+      sun.target.position.set(sx, 0, cz);
       sun.shadow.camera.left = -reach;
       sun.shadow.camera.right = reach;
       sun.shadow.camera.top = reach;
@@ -1028,7 +1697,11 @@ export class OfficeScene {
    * floor and walls, with a little air around it, seen from these angles.
    */
   private roomFrame(azimuth: number, elevation: number): { target: THREE.Vector3; width: number; height: number } {
-    const b = this.floorBounds(this.layout);
+    return this.frameOf(this.shownBounds(), azimuth, elevation);
+  }
+
+  /** Where the camera looks, and how wide and high the view must be, to show this floor and its walls. */
+  private frameOf(b: Bounds, azimuth: number, elevation: number): { target: THREE.Vector3; width: number; height: number } {
     const center = new THREE.Vector3((b.minX + b.maxX) / 2, 0.6, (b.minZ + b.maxZ) / 2);
     const { right, up } = viewBasis(viewDirection(azimuth, elevation));
     let minX = Infinity;
@@ -1071,7 +1744,13 @@ export class OfficeScene {
   private idleSince(seat: Seated): number | null {
     const person = seat.person;
     if (person.state !== 'idle' || person.id === this.focusId) return null;
-    return person.since !== undefined && Number.isFinite(person.since) ? person.since / 1000 : seat.idleSeen;
+    return this.idleSinceOf(seat);
+  }
+
+  /** Since when the person is idle, on the server's clock, whoever looks at their desk. */
+  private idleSinceOf(seat: Seated): number {
+    const since = seat.person.since;
+    return since !== undefined && Number.isFinite(since) ? since / 1000 : seat.idleSeen;
   }
 
   private tick(time: number): void {
@@ -1095,17 +1774,25 @@ export class OfficeScene {
     if (this.focusGoal) this.stepFocus(animate ? 1 - Math.exp(-delta * 5) : 1);
     if (animate || this.dirty) {
       for (const seat of this.seated.values()) {
-        // Around and nobody looking at their desk: free to get up. Still, everyone sits.
+        // Doing something they asked for; else around and nobody looking at their desk: free to get
+        // up. Still, everyone sits.
+        let act: { kind: ActKind; walk: Walk } | null = null;
         if (animate) {
           if (rejoin) seat.follower.joined = false;
-          follow(seat.follower, seat.home, this.plan, seat.seed, now, this.idleSince(seat), delta);
+          act = this.actNow(seat, now);
+          if (act) followAct(seat.follower, seat.home, act.walk, now, delta);
+          else follow(seat.follower, seat.home, this.plan, seat.seed, now, this.idleSince(seat), delta);
         } else {
           settle(seat.follower, seat.home);
         }
         placeFigure(seat.follower.pose, seat.home, seat.character);
+        seat.character.motion.act = act ? act.kind : null;
+        seat.character.motion.actPhase = act ? actPhase(act.walk, now) : -1;
         seat.character.update(elapsed, delta);
         seat.desk.update(elapsed);
       }
+      for (const drawn of this.drawnThings.values()) drawn.part.update?.(elapsed);
+      this.placing?.part.update?.(elapsed);
       this.clock?.update();
       if (this.marker) {
         const ring = this.marker.children[0] as THREE.Mesh;
@@ -1124,6 +1811,18 @@ export class OfficeScene {
       this.frame = requestAnimationFrame(next => this.tick(next));
     }
   }
+}
+
+/** Whether an object is drawn: it and everything it hangs from are visible. */
+function drawnInScene(object: THREE.Object3D): boolean {
+  for (let node: THREE.Object3D | null = object; node; node = node.parent) if (!node.visible) return false;
+  return true;
+}
+
+/** Whether `object` is `ancestor` or hangs from it. */
+function isWithin(object: THREE.Object3D, ancestor: THREE.Object3D): boolean {
+  for (let node: THREE.Object3D | null = object; node; node = node.parent) if (node === ancestor) return true;
+  return false;
 }
 
 /** A softly pulsing ring on the floor around the user's own chair. */

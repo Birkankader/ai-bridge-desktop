@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { buildItem, type ItemContext } from './items';
+import { buildRoomItem } from './roomItems';
 import { lookOf } from './look';
 import { DAY, Geometries, Materials, NIGHT } from './materials';
 import { buildScreens } from './props';
 
 /**
- * Small pictures of the shop's items, drawn once with the room's own models on a patch of desk
- * by one offscreen renderer, then kept for the visit as image addresses. A computer that cannot
+ * Small pictures of the shop's items, the desk's and the office's, drawn once with the room's own
+ * models by one offscreen renderer, then kept for the visit as image addresses. A computer that cannot
  * draw WebGL gets none, and the shop shows its items without pictures.
  */
 
@@ -74,9 +75,10 @@ export async function drawThumbnails(
       // One item a task: the page draws in between.
       await new Promise(resolve => setTimeout(resolve, 0));
       if (signal.aborted) return;
-      const part = buildItem(id, ctx);
+      const deskPart = buildItem(id, ctx);
+      const part = deskPart ?? buildRoomItem(id, ctx);
       if (!part) continue;
-      for (const unit of part.screens ?? []) unit.mesh.material = unit.code;
+      for (const unit of deskPart?.screens ?? []) unit.mesh.material = unit.code;
       part.update?.(1.5);
       scene.add(part.object);
       const box = new THREE.Box3().setFromObject(part.object);

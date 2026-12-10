@@ -5,13 +5,14 @@
 //! whether an agent of theirs is working, and this install's token totals per local day; the server
 //! answers with the room and the leaderboard, masked for this user. Nothing else is sent: no chat
 //! text, no file or project names, no models. The one text that goes is what the user types into the
-//! office's own chat ([`chat`]), which the server keeps in memory for two minutes at most.
+//! office's own chat ([`chat`]), which the server keeps in memory for half an hour at most.
 //!
 //! The server also keeps a shop: the tokens counted become a wallet, and what the user buys with
 //! it stands on their desk in the room. The app only passes the user's choice on (`buy`, `equip`)
 //! and keeps the server's answer as it came. The same goes for the look the user chose for their
-//! figure (`update_look`): the server keeps it and shows it to everyone, and for where the user put
-//! the things on their desk (`arrange`).
+//! figure (`update_look`): the server keeps it and shows it to everyone, for where the user put
+//! the things on their desk (`arrange`), and for the things the user buys for the office's lounge and
+//! where they stand there (`room`): everyone sees them, and only their buyer moves them.
 //!
 //! On unless the user turned it off. `~/.ai-bridge/office.json` holds the user's choices (`enabled`,
 //! absent means on; `url`, absent means [`BUILT_IN_URL`]; the install's random id; `informedAt`, when
@@ -191,6 +192,9 @@ struct Inner {
     /// Where the user put the things on their desk, as the server keeps it; null until a server that
     /// keeps arrangements answers.
     arrangement: Value,
+    /// The things in the office as the server sent them (every placed one, and the user's own put
+    /// away); null until a server that sells things for the office answers.
+    room_items: Value,
     server_now: Option<u64>,
     /// How far the server's clock is ahead of this computer's, in milliseconds, as the last answer
     /// measured it (its `now` against the middle of the request). The room runs on the server's
@@ -217,6 +221,16 @@ pub enum ShopRequest {
     },
 }
 
+/// What the user asked of the things in the office. The place is passed on as it came; the server
+/// checks it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RoomRequest {
+    /// Buy `item` for the office and stand it at `place` (`{ x, z, turn }` in the lounge).
+    Buy { item: String, place: Value },
+    /// Stand the user's thing `id` at `place`, or with null put it away.
+    Place { id: u64, place: Value },
+}
+
 /// The office server said no to a shop request: its `code` for the page, its reason in English.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refused {
@@ -231,6 +245,7 @@ struct PresenceAnswer {
     shop: Value,
     look: Value,
     arrangement: Value,
+    room_items: Value,
     now: Option<u64>,
     every: u64,
 }
@@ -254,7 +269,7 @@ pub struct Office {
     wake: Notify,
     /// The display name is looked up once, off the async threads.
     named: OnceLock<()>,
-    /// The chat's leases and what the server said about chat; in memory only.
+    /// The chat's leases, what the server said about chat and the lines heard; in memory only.
     chat: chat::Chat,
 }
 
@@ -283,6 +298,7 @@ impl Office {
                 shop: Value::Null,
                 look: Value::Null,
                 arrangement: Value::Null,
+                room_items: Value::Null,
                 server_now: None,
                 clock_offset: None,
                 every: DEFAULT_EVERY,
@@ -352,6 +368,7 @@ impl Office {
         view.insert("shop".into(), inner.shop.clone());
         view.insert("look".into(), inner.look.clone());
         view.insert("arrangement".into(), inner.arrangement.clone());
+        view.insert("roomItems".into(), inner.room_items.clone());
         view.insert(
             "serverNow".into(),
             inner.server_now.map_or(Value::Null, Value::from),
@@ -362,6 +379,7 @@ impl Office {
         );
         view.insert("every".into(), inner.every.into());
         view.insert("chat".into(), self.chat_view(&inner).into());
+        view.insert("chatUnread".into(), self.chat_unread(&inner).into());
         view.insert(
             "today".into(),
             json!({ "date": today, "input": tokens.input, "output": tokens.output }),
@@ -411,6 +429,7 @@ impl Office {
             inner.shop = Value::Null;
             inner.look = Value::Null;
             inner.arrangement = Value::Null;
+            inner.room_items = Value::Null;
             inner.server_now = None;
             inner.clock_offset = None;
         }
@@ -497,6 +516,7 @@ impl Office {
                 inner.shop = answer.shop;
                 inner.look = answer.look;
                 inner.arrangement = answer.arrangement;
+                inner.room_items = answer.room_items;
                 inner.server_now = answer.now;
                 inner.clock_offset = answer.now.map(|now| clock_offset(now, sent, received));
                 inner.every = answer.every;
@@ -581,6 +601,41 @@ impl Office {
             inner.arrangement = arrangement;
         }
         Ok(None)
+    }
+
+    /// Buys a thing for the office or moves one of the user's, on the server this install is
+    /// connected to. `Ok(Ok(bought))` when the server did it (its new shop and things are kept;
+    /// `bought` is the new thing's id after a purchase), `Ok(Err(_))` when it said no, an error when it
+    /// could not be asked.
+    pub async fn room(&self, request: RoomRequest) -> Result<Result<Option<u64>, Refused>, String> {
+        let (path, fields) = match request {
+            RoomRequest::Buy { item, place } => {
+                ("/v1/room/buy", json!({ "item": item, "place": place }))
+            }
+            RoomRequest::Place { id, place } => {
+                ("/v1/room/place", json!({ "id": id, "place": place }))
+            }
+        };
+        let (url, answer) = match self.ask(path, fields).await? {
+            Ok(done) => done,
+            Err(refused) => return Ok(Err(refused)),
+        };
+        let shop = answer
+            .get("shop")
+            .filter(|shop| shop.is_object())
+            .cloned()
+            .ok_or_else(|| WRONG_ANSWER.to_owned())?;
+        let room_items = answer
+            .get("roomItems")
+            .filter(|things| things.is_array())
+            .cloned()
+            .ok_or_else(|| WRONG_ANSWER.to_owned())?;
+        let mut inner = self.lock();
+        if matches!(&inner.config, Ok(c) if c.on() && c.effective_url() == url) {
+            inner.shop = shop;
+            inner.room_items = room_items;
+        }
+        Ok(Ok(answer["bought"].as_u64()))
     }
 
     /// Posts one of the user's choices, `fields` beside who is asking, to the server this install is
@@ -683,6 +738,7 @@ fn set_quiet(inner: &mut Inner, phase: Phase) {
     inner.shop = Value::Null;
     inner.look = Value::Null;
     inner.arrangement = Value::Null;
+    inner.room_items = Value::Null;
     inner.server_now = None;
     inner.clock_offset = None;
     inner.at = now_ms();
@@ -821,6 +877,11 @@ fn read_presence_answer(answer: Value) -> Result<PresenceAnswer, String> {
         Some(arrangement @ Value::Object(_)) => arrangement.clone(),
         _ => Value::Null,
     };
+    // A server from before the office's things sends no `roomItems`.
+    let room_items = match answer.get("roomItems") {
+        Some(things @ Value::Array(_)) => things.clone(),
+        _ => Value::Null,
+    };
     let every = answer["every"]
         .as_u64()
         .unwrap_or(DEFAULT_EVERY)
@@ -831,6 +892,7 @@ fn read_presence_answer(answer: Value) -> Result<PresenceAnswer, String> {
         shop,
         look,
         arrangement,
+        room_items,
         now: answer["now"].as_u64(),
         every,
     })
@@ -840,6 +902,8 @@ fn read_presence_answer(answer: Value) -> Result<PresenceAnswer, String> {
 /// user's agents start or stop working, and a look every minute while off.
 pub async fn run(services: Arc<Services>) {
     let office = Arc::clone(&services.office);
+    // The chat is listened to while the office is on, whether or not a window shows it.
+    office.start_chat(&services);
     office.learn_name().await;
     let mut working = services.tasks.keep_awake().watch_working();
     let mut watching = true;

@@ -1,8 +1,10 @@
-//! The office's chat, from its page: `SEND_OFFICE_CHAT` says a line, `WATCH_OFFICE_CHAT` holds the
-//! lease that keeps the lines coming as `OFFICE_CHAT`. Neither opens anything on the computer, so a
-//! paired device may send both. The rules are in [`crate::office::chat`].
+//! The office's chat, from its page: `SEND_OFFICE_CHAT` says a line, `INTERACT_IN_OFFICE` sends the
+//! user's figure to something in the room, `WATCH_OFFICE_CHAT` holds the lease that says the page is
+//! in view (its lines are read), and `GET_OFFICE_CHAT` answers the lines heard so far. What is said
+//! and done comes to every window as `OFFICE_CHAT`. None opens anything on the computer, so a paired
+//! device may send them. The rules are in [`crate::office::chat`].
 
-use crate::office::chat::checked_text;
+use crate::office::chat::{checked_interaction, checked_text};
 use crate::protocol::{Envelope, MessageType};
 use crate::router::{Ctx, HandlerResult};
 use serde_json::{Map, Value};
@@ -41,6 +43,51 @@ pub(super) async fn send_office_chat(ctx: Ctx, request: Envelope) -> HandlerResu
         }
         Err(reason) => ctx.error(&request, reason),
     }
+    Ok(())
+}
+
+/// `INTERACT_IN_OFFICE { kind, target }`: the user's figure walks to `target` and does `kind` there.
+/// Accepted, it goes to every window at once as `OFFICE_CHAT`, as a line said does.
+pub(super) async fn interact_in_office(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let (Some(kind), Some(target)) = (request.payload_str("kind"), request.payload_str("target"))
+    else {
+        ctx.error(&request, "kind and target must be text");
+        return Ok(());
+    };
+    if let Err(reason) = checked_interaction(kind, target) {
+        ctx.error(&request, reason);
+        return Ok(());
+    }
+    let (kind, target) = (kind.to_owned(), target.to_owned());
+    match ctx.services.office.interact(&kind, &target).await {
+        Ok(Ok(interaction)) => {
+            let mut pushed = Map::new();
+            pushed.insert("messages".into(), Value::Array(vec![interaction.clone()]));
+            ctx.services.broadcast(MessageType::OFFICE_CHAT, pushed);
+            let mut answer = Map::new();
+            answer.insert("interaction".into(), interaction);
+            ctx.ack(&request, answer);
+        }
+        Ok(Err(refused)) => {
+            let mut answer = Map::new();
+            answer.insert("refused".into(), refused.code.into());
+            answer.insert("reason".into(), refused.reason.into());
+            ctx.ack(&request, answer);
+        }
+        Err(reason) => ctx.error(&request, reason),
+    }
+    Ok(())
+}
+
+/// `GET_OFFICE_CHAT`: the lines heard at the server the office is on now, oldest first, each as the
+/// server sent it.
+pub(super) async fn get_office_chat(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let mut answer = Map::new();
+    answer.insert(
+        "messages".into(),
+        Value::Array(ctx.services.office.chat_history()),
+    );
+    ctx.ack(&request, answer);
     Ok(())
 }
 
@@ -137,6 +184,33 @@ mod tests {
             pushed[0].payload.as_ref().unwrap()["messages"],
             json!([said["message"]])
         );
+
+        // The user's own line is in the history at once.
+        router
+            .handle("main", envelope("GET_OFFICE_CHAT", Some("h1"), json!({})))
+            .await;
+        let history = rig
+            .sink
+            .sent_to("main")
+            .into_iter()
+            .find(|e| e.request_id.as_deref() == Some("h1"))
+            .unwrap();
+        assert_eq!(history.kind, "ACK");
+        assert_eq!(
+            history.payload.unwrap()["messages"],
+            json!([said["message"]])
+        );
+    }
+
+    #[tokio::test]
+    async fn the_history_is_empty_while_the_office_is_not_on_a_server() {
+        let rig = TestRig::new();
+        rig.router()
+            .handle("main", envelope("GET_OFFICE_CHAT", Some("h"), json!({})))
+            .await;
+        let reply = rig.sink.sent_to("main").pop().unwrap();
+        assert_eq!(reply.kind, "ACK");
+        assert_eq!(reply.payload.unwrap()["messages"], json!([]));
     }
 
     #[tokio::test]
@@ -154,8 +228,84 @@ mod tests {
         }
         assert!(rig.sink.sent_to("main").is_empty());
         // Nothing of it opens on the computer, so a paired device is not refused.
-        for kind in ["SEND_OFFICE_CHAT", "WATCH_OFFICE_CHAT", "OFFICE_CHAT"] {
+        for kind in [
+            "SEND_OFFICE_CHAT",
+            "WATCH_OFFICE_CHAT",
+            "GET_OFFICE_CHAT",
+            "OFFICE_CHAT",
+            "INTERACT_IN_OFFICE",
+        ] {
             assert_eq!(crate::remote::refusal(kind), None, "{kind}");
         }
+    }
+
+    #[tokio::test]
+    async fn an_interaction_is_checked_sent_and_shown_in_every_window() {
+        let rig = TestRig::new();
+        let router = rig.router();
+        for (id, payload) in [
+            ("i1", json!({ "kind": "watch" })),
+            ("i2", json!({ "kind": "Watch", "target": "window.1" })),
+            ("i3", json!({ "kind": "watch", "target": "Window 1" })),
+            ("i4", json!({ "kind": "watch", "target": "window.1" })),
+        ] {
+            router
+                .handle("main", envelope("INTERACT_IN_OFFICE", Some(id), payload))
+                .await;
+        }
+        let sent = rig.sink.sent_to("main");
+        let error = |id: &str| {
+            let reply = sent
+                .iter()
+                .find(|e| e.request_id.as_deref() == Some(id))
+                .unwrap_or_else(|| panic!("no answer to {id}"));
+            assert_eq!(reply.kind, "ERROR", "{id}");
+            reply.payload.as_ref().unwrap()["error"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        assert!(error("i1").starts_with("kind and target"));
+        assert!(error("i2").starts_with("kind"));
+        assert!(error("i3").starts_with("target"));
+        assert!(error("i4").contains("not connected"));
+
+        let server = FakeChat::start(true).await;
+        connect(&rig.services.office, &server.url).await;
+        for (id, target) in [("j1", "cooler"), ("j2", "busy")] {
+            router
+                .handle(
+                    "main",
+                    envelope(
+                        "INTERACT_IN_OFFICE",
+                        Some(id),
+                        json!({ "kind": "drink", "target": target }),
+                    ),
+                )
+                .await;
+        }
+        let sent = rig.sink.sent_to("main");
+        let ack = |id: &str| {
+            let reply = sent
+                .iter()
+                .find(|e| e.request_id.as_deref() == Some(id))
+                .unwrap_or_else(|| panic!("no answer to {id}"));
+            assert_eq!(reply.kind, "ACK", "{id}");
+            reply.payload.clone().unwrap()
+        };
+        let done = ack("j1");
+        assert_eq!(done["interaction"]["target"], "cooler");
+        assert_eq!(ack("j2")["refused"], "tooFast");
+        let pushed: Vec<_> = rig
+            .sink
+            .broadcasts()
+            .into_iter()
+            .filter(|e| e.kind == "OFFICE_CHAT")
+            .collect();
+        assert_eq!(pushed.len(), 1);
+        assert_eq!(
+            pushed[0].payload.as_ref().unwrap()["messages"],
+            json!([done["interaction"]])
+        );
     }
 }

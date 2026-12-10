@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { OfficeState } from '../officeTypes';
+import type { ActKind } from './acts';
 import type { Look } from './look';
 import type { Geometries, Materials } from './materials';
 
@@ -8,7 +9,9 @@ import type { Geometries, Materials } from './materials';
  * origin. Big round head, small body, soft capsules for limbs. Three poses, eased into each other:
  * typing at the desk, leaning back with a mug, asleep on folded arms. The room can also stand the
  * figure up and walk it ({@link Character.motion}): the hips rise off the seat, the legs swing
- * from hip and knee and the arms swing with them. The build changes a little with the look's
+ * from hip and knee and the arms swing with them. Standing at a target it can look out of a window
+ * with its hands behind its back, drink from a paper cup or water a plant from a can
+ * ({@link Motion.act}). The build changes a little with the look's
  * `body`: a woman's figure is narrower with lashes, a man's broader with brows.
  */
 
@@ -30,6 +33,13 @@ export interface Motion {
   walk: number;
   /** The stride's phase, radians. */
   step: number;
+  /**
+   * Something the figure does at a target (acts.ts), for the whole walk there and back; absent or null
+   * otherwise. The figure carries what it needs on the way.
+   */
+  act?: ActKind | null;
+  /** How far into doing it, 0 to 1 at the target; below 0 on the way there, above 1 on the way back. */
+  actPhase?: number;
 }
 
 interface Pose {
@@ -98,6 +108,15 @@ const BUILD: Record<Look['body'], { width: number; shoulder: number }> = {
 /** `a` moved `share` of the way to `b`. */
 function lerp(a: number, b: number, share: number): number {
   return a + (b - a) * share;
+}
+
+/** Of the time at a target, the share at each end over which the figure eases into and out of the act. */
+const ACT_EASE = 0.1;
+
+/** `x` held to 0..1 and smoothed. */
+function ease01(x: number): number {
+  const s = Math.min(1, Math.max(0, x));
+  return s * s * (3 - 2 * s);
 }
 
 /** `a` moved `share` of the way to `b`, both `#rrggbb`. */
@@ -262,10 +281,44 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
   mug.rotation.x = Math.PI / 2;
   right.elbow.add(mug);
 
+  // A paper cup from the water cooler, held as the mug is.
+  const paperCup = mesh(geometries.get('paperCup', () => new THREE.CylinderGeometry(0.042, 0.03, 0.09, 12)), materials.matte('#f7f4ee'));
+  paperCup.position.set(0, -0.2, 0.05);
+  paperCup.rotation.x = Math.PI / 2;
+  paperCup.visible = false;
+  right.elbow.add(paperCup);
+
+  // A watering can hanging from the right hand by its handle; turned at the wrist to pour, a thin
+  // stream falling from its spout.
+  const can = new THREE.Group();
+  can.position.set(0, -0.2, 0);
+  can.visible = false;
+  right.elbow.add(can);
+  const canColor = materials.matte('#5fae6e');
+  const canBody = mesh(geometries.get('canBody', () => new THREE.CylinderGeometry(0.07, 0.075, 0.13, 14)), canColor);
+  canBody.position.set(0, -0.12, 0);
+  can.add(canBody);
+  const canHandle = mesh(geometries.get('canHandle', () => new THREE.TorusGeometry(0.045, 0.01, 6, 12, Math.PI)), canColor);
+  canHandle.rotation.y = Math.PI / 2;
+  canHandle.position.set(0, -0.06, 0);
+  can.add(canHandle);
+  const spout = mesh(geometries.get('canSpout', () => new THREE.CylinderGeometry(0.008, 0.014, 0.16, 8)), canColor);
+  spout.position.set(0, -0.1, 0.1);
+  spout.rotation.x = 0.9;
+  can.add(spout);
+  const stream = mesh(
+    geometries.get('canStream', () => new THREE.CylinderGeometry(0.006, 0.009, 0.4, 6).translate(0, -0.2, 0)),
+    materials.own(new THREE.MeshStandardMaterial({ color: '#7cc4f0', transparent: true, opacity: 0.75, roughness: 0.2 })),
+    false,
+  );
+  stream.position.set(0, -0.045, 0.165);
+  stream.visible = false;
+  can.add(stream);
+
   // Zs that rise over a sleeper.
   const zs: THREE.Sprite[] = [];
   const zMaterial = materials.own(new THREE.SpriteMaterial({ map: zTexture(), transparent: true, depthWrite: false }));
-  const ownMaterials: THREE.Material[] = [zMaterial];
+  const ownMaterials: THREE.Material[] = [zMaterial, stream.material as THREE.Material];
   for (let i = 0; i < 3; i += 1) {
     const sprite = new THREE.Sprite(zMaterial.clone());
     materials.own(sprite.material);
@@ -324,17 +377,36 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
       const stride = up * Math.min(1, Math.max(0, motion.walk));
       const swing = Math.sin(motion.step);
       const lift = Math.cos(motion.step);
+      // Something done at a target, eased in and out over the time there; on the way the figure
+      // carries what it needs and no mug.
+      const act = up > 0.5 ? motion.act ?? null : null;
+      const actPhase = motion.actPhase ?? -1;
+      const doing = act && actPhase >= 0 && actPhase <= 1 ? ease01(Math.min(actPhase, 1 - actPhase) / ACT_EASE) : 0;
       // How much the right hand holds the mug, eased with the pose.
-      const hold = Math.min(1, Math.max(0, pose.mug));
+      const hold = act ? 0 : Math.min(1, Math.max(0, pose.mug));
       // No sipping in mid-stride, and eyes on the way.
-      sip *= 1 - stride;
+      sip *= act ? 0 : 1 - stride;
       headX -= sip * 0.12;
       headY *= 1 - stride;
 
       // A leg swung out reaches less far down: the hips sink by that much, so the straight leg
       // stays on the floor and the body bobs, highest as the legs pass each other.
+      // Looking out leans a little toward the window; watering bends over the plant; drinking tips the
+      // head back.
+      let actLean = 0;
+      if (act === 'watch') {
+        actLean = 0.06 * doing;
+        headX -= 0.12 * doing;
+        headY += Math.sin(t * 0.5) * 0.4 * doing;
+      } else if (act === 'water') {
+        actLean = 0.14 * doing;
+        headX += 0.22 * doing;
+      } else if (act === 'drink') {
+        const sipping = ease01((actPhase - 0.32) / 0.1);
+        headX += lerp(0.14, -0.22 - Math.max(0, Math.sin(t * 2.2)) * 0.06, sipping) * doing;
+      }
       hips.position.y = up * (THIGH - (1 - Math.cos(swing * LEG_SWING * stride)) * (THIGH + SHIN));
-      body.rotation.set(lerp(pose.lean, 0.03, up) + breathe * 0.5, swing * 0.07 * stride, 0);
+      body.rotation.set(lerp(pose.lean, 0.03, up) + breathe * 0.5 + actLean, swing * 0.07 * stride, 0);
       torso.scale.set(build.width * (1 + breathe * 0.4), 1 + breathe, 0.8 + breathe * 0.4);
       head.rotation.set(headX - pose.headX * up, headY, lerp(pose.headZ, 0, up));
       leftLeg.hip.rotation.x = lerp(-Math.PI / 2, -swing * LEG_SWING * stride, up);
@@ -351,6 +423,36 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
       right.shoulder.rotation.set(lerp(pose.shoulderRX + typingR, rightArm, up) - sip * 0.55, 0, lerp(pose.shoulderRZ, lerp(-0.1, -0.15, hold), up));
       right.elbow.rotation.set(lerp(pose.elbowRX, lerp(armBend, -1.45, hold), up) - sip * 0.45, 0, lerp(pose.elbowRZ, lerp(0.05, 0.35, hold), up));
       mug.visible = hold > 0.5;
+      paperCup.visible = act === 'drink' && actPhase >= 0.05;
+      can.visible = act === 'water';
+      stream.visible = false;
+      if (act === 'watch') {
+        // Hands behind the back.
+        left.shoulder.rotation.x = lerp(left.shoulder.rotation.x, 0.45, doing);
+        left.elbow.rotation.set(lerp(left.elbow.rotation.x, -0.35, doing), 0, lerp(left.elbow.rotation.z, -0.95, doing));
+        right.shoulder.rotation.x = lerp(right.shoulder.rotation.x, 0.45, doing);
+        right.elbow.rotation.set(lerp(right.elbow.rotation.x, -0.35, doing), 0, lerp(right.elbow.rotation.z, 0.95, doing));
+      } else if (act === 'drink') {
+        // Fill at the tap, then sip; carry the cup at the chest on the way back.
+        const filled = actPhase > 1 ? 1 : 0;
+        const sipping = ease01((actPhase - 0.32) / 0.1);
+        const shoulder = lerp(-0.85, -0.55, sipping);
+        const elbow = lerp(-0.35, -2.05, sipping);
+        right.shoulder.rotation.x = lerp(lerp(right.shoulder.rotation.x, -0.42, filled), shoulder, doing);
+        right.shoulder.rotation.z = lerp(right.shoulder.rotation.z, -0.15, Math.max(doing, filled));
+        right.elbow.rotation.set(lerp(lerp(right.elbow.rotation.x, -1.45, filled), elbow, doing), 0, lerp(right.elbow.rotation.z, 0.3, Math.max(doing, filled)));
+      } else if (act === 'water') {
+        // The can hangs from a still arm on the way; at the plant the arm comes forward and the wrist
+        // tips the can to pour.
+        right.shoulder.rotation.x = lerp(0.02, -1.0, doing);
+        right.shoulder.rotation.z = -0.12;
+        right.elbow.rotation.set(lerp(-0.08, -0.3, doing), 0, 0.05);
+        const pour = ease01((actPhase - 0.12) / 0.12) * (1 - ease01((actPhase - 0.8) / 0.12)) * doing;
+        const tilt = pour * (0.8 + Math.sin(t * 3) * 0.06);
+        can.rotation.x = -(right.shoulder.rotation.x + right.elbow.rotation.x + body.rotation.x) + tilt;
+        stream.rotation.x = -tilt;
+        stream.visible = tilt > 0.55;
+      }
       const open = Math.max(0.08, pose.eyes, up);
       const blink = (state !== 'offline' || up > 0.5) && (t % 4.3) < 0.12 ? 0.1 : 1;
       for (const eye of eyes) eye.scale.y = 1.15 * open * blink;

@@ -1,5 +1,5 @@
 //! The HTTP side: one hyper HTTP/1.1 connection task per client, the routes of `/v1` (the room, the
-//! shop and looks) and the admin page, and the background work (saving `office.json`, making the day's
+//! shop, looks, the office's things and interactions) and the admin page, and the background work (saving `office.json`, making the day's
 //! snapshot).
 //!
 //! The state sits behind one `std::sync::Mutex`, held only for the few microseconds of a change and
@@ -32,7 +32,7 @@ use crate::admin::{self, Decision};
 use crate::catalog::Catalog;
 use crate::chat::{self, Chat};
 use crate::protocol::{self, MAX_BODY, PROTOCOL};
-use crate::state::ArrangeAnswer;
+use crate::state::{ArrangeAnswer, RoomAnswer};
 use crate::state::{Joined, Left, LookAnswer, Refusal, ShopAnswer, State};
 use crate::store;
 
@@ -257,6 +257,9 @@ enum Route {
     Chat,
     ChatWait,
     Arrange,
+    RoomBuy,
+    RoomPlace,
+    Interact,
     Health,
     AdminPage,
     AdminJson,
@@ -273,6 +276,9 @@ impl Route {
             "/v1/chat" => Some(Route::Chat),
             "/v1/chat/wait" => Some(Route::ChatWait),
             "/v1/desk/arrange" => Some(Route::Arrange),
+            "/v1/room/buy" => Some(Route::RoomBuy),
+            "/v1/room/place" => Some(Route::RoomPlace),
+            "/v1/interact" => Some(Route::Interact),
             "/v1/health" => Some(Route::Health),
             "/" => Some(Route::AdminPage),
             "/admin.json" => Some(Route::AdminJson),
@@ -286,7 +292,7 @@ impl Route {
                 Method::POST
             }
             Route::Chat | Route::ChatWait => Method::POST,
-            Route::Arrange => Method::POST,
+            Route::Arrange | Route::RoomBuy | Route::RoomPlace | Route::Interact => Method::POST,
             Route::Health | Route::AdminPage | Route::AdminJson => Method::GET,
         }
     }
@@ -365,6 +371,20 @@ pub async fn route(office: &Office, peer: SocketAddr, request: Request<Incoming>
             };
             arrange(office, peer, &body)
         }
+        Route::RoomBuy | Route::RoomPlace => {
+            let body = match read_body(request).await {
+                Ok(body) => body,
+                Err(answer) => return answer,
+            };
+            room(office, peer, route, &body)
+        }
+        Route::Interact => {
+            let body = match read_body(request).await {
+                Ok(body) => body,
+                Err(answer) => return answer,
+            };
+            chat::interact(office, peer, &body)
+        }
         Route::Health => json_answer(
             StatusCode::OK,
             &json!({ "protocol": PROTOCOL, "ok": true, "version": env!("CARGO_PKG_VERSION") }),
@@ -412,12 +432,16 @@ fn presence(office: &Office, peer: SocketAddr, body: &[u8]) -> Answer {
         }
     };
     let now = Now::system();
-    let (joined, answer) = {
+    let (joined, mut answer) = {
         let mut state = office.state();
         state.ensure_snapshot(now.today, now.ms);
         let joined = state.presence(&presence, now.ms, now.today);
         (joined, state.answer(&presence.user, now.ms))
     };
+    let mut latest = office.chat().latest(now.ms);
+    for row in &mut answer.people {
+        row.interaction = latest.remove(&row.id);
+    }
     match joined {
         Joined::Person => {
             info!(user = %presence.user, install = %presence.install, %peer, "joined")
@@ -492,17 +516,78 @@ fn shop(office: &Office, peer: SocketAddr, route: Route, body: &[u8]) -> Answer 
         ),
         Err(refusal) => {
             debug!(%user, %install, code = refusal.code(), "shop refused");
-            let status = match refusal {
-                Refusal::UnknownInstall => StatusCode::FORBIDDEN,
-                Refusal::UnknownItem | Refusal::UnknownSlot => StatusCode::NOT_FOUND,
-                Refusal::WrongSlot | Refusal::Owned | Refusal::NotOwned | Refusal::NotEnough => {
-                    StatusCode::CONFLICT
-                }
-            };
-            json_answer(
-                status,
-                &json!({ "protocol": PROTOCOL, "error": refusal.reason(), "code": refusal.code() }),
+            refused(refusal)
+        }
+    }
+}
+
+/// A refusal of the shop or the office's things with its `code`: 403 for an install not in the
+/// room, 404 for an unknown item, slot or thing, 409 for the rest.
+fn refused(refusal: Refusal) -> Answer {
+    let status = match refusal {
+        Refusal::UnknownInstall => StatusCode::FORBIDDEN,
+        Refusal::UnknownItem | Refusal::UnknownSlot | Refusal::UnknownThing => {
+            StatusCode::NOT_FOUND
+        }
+        Refusal::WrongSlot
+        | Refusal::WrongArea
+        | Refusal::Owned
+        | Refusal::NotOwned
+        | Refusal::NotEnough
+        | Refusal::NotYours
+        | Refusal::RoomFull
+        | Refusal::TooMany => StatusCode::CONFLICT,
+    };
+    json_answer(
+        status,
+        &json!({ "protocol": PROTOCOL, "error": refusal.reason(), "code": refusal.code() }),
+    )
+}
+
+/// Buys a thing for the office or moves one. A refusal answers as the shop's do; `notYours` (409) is
+/// a thing someone else bought, `unknownThing` (404) an id no thing has.
+fn room(office: &Office, peer: SocketAddr, route: Route, body: &[u8]) -> Answer {
+    let (user, install, result) = if route == Route::RoomBuy {
+        let buy = match protocol::parse_room_buy(body) {
+            Ok(buy) => buy,
+            Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
+        };
+        let mut state = office.state();
+        let result = state.room_buy(&buy).map(|id| {
+            let price = state.catalog().item(&buy.item).map_or(0, |item| item.price);
+            info!(user = %buy.user, item = %buy.item, id, price, %peer, "bought for the office");
+            (
+                state.shop_for(&buy.user),
+                state.room_items_for(&buy.user),
+                Some(id),
             )
+        });
+        (buy.user, buy.install, result)
+    } else {
+        let place = match protocol::parse_room_place(body) {
+            Ok(place) => place,
+            Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
+        };
+        let mut state = office.state();
+        let result = state.room_place(&place).map(|()| {
+            debug!(user = %place.user, id = place.id, away = place.place.is_none(), %peer, "placed in the office");
+            (state.shop_for(&place.user), state.room_items_for(&place.user), None)
+        });
+        (place.user, place.install, result)
+    };
+    match result {
+        Ok((shop, room_items, bought)) => json_answer(
+            StatusCode::OK,
+            &RoomAnswer {
+                protocol: PROTOCOL,
+                shop,
+                room_items,
+                bought,
+            },
+        ),
+        Err(refusal) => {
+            debug!(%user, %install, code = refusal.code(), "office thing refused");
+            refused(refusal)
         }
     }
 }

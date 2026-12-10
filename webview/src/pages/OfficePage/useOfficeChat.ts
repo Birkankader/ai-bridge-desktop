@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useBridge } from '@/hooks/useBridge';
 import { MessageType } from '@/shared';
+import { readInteraction, type Interaction } from './room/acts';
 
 /** The most characters of one line, as the office server counts them (code points, trimmed). */
 export const CHAT_MAX_CHARS = 280;
@@ -8,6 +9,8 @@ export const CHAT_MAX_CHARS = 280;
 export const LEASE_RENEW_MS = 20_000;
 /** How many message ids are remembered to show a message that comes twice only once. */
 const SEEN_IDS = 300;
+/** The most lines the chat's history keeps, as the core does. */
+export const HISTORY_MAX = 300;
 
 /** One line said in the office, as the office server sent it. */
 export interface OfficeChatMessage {
@@ -25,6 +28,13 @@ export interface SayOutcome {
   refused?: string;
 }
 
+/** What the server did with something asked to do: the interaction as it keeps it, or its code when it said no. */
+export interface ActOutcome {
+  interaction?: Interaction;
+  /** `tooFast`, `unknownInstall`, `noInteractions`, … */
+  refused?: string;
+}
+
 /** The length of a line as the server counts it: characters, not UTF-16 units, after trimming. */
 export function chatLength(text: string): number {
   return Array.from(text.trim()).length;
@@ -36,43 +46,92 @@ function isMessage(value: unknown): value is OfficeChatMessage {
   return typeof message.id === 'number' && typeof message.user === 'string' && typeof message.text === 'string';
 }
 
-/** The messages of an `OFFICE_CHAT` push, leaving out any it cannot read. */
-export function readChatMessages(payload: unknown): OfficeChatMessage[] {
+function entriesOf(payload: unknown): unknown[] {
   const messages = payload && typeof payload === 'object' ? (payload as { messages?: unknown }).messages : undefined;
-  return Array.isArray(messages) ? messages.filter(isMessage) : [];
+  return Array.isArray(messages) ? messages : [];
+}
+
+/** The messages of an `OFFICE_CHAT` push, leaving out any it cannot read and every interaction. */
+export function readChatMessages(payload: unknown): OfficeChatMessage[] {
+  return entriesOf(payload).filter(isMessage);
+}
+
+/**
+ * Whether an `OFFICE_CHAT` push carries the lines the server kept from before the core listened:
+ * history for the chat's list, not news for bubbles.
+ */
+export function isRecentPush(payload: unknown): boolean {
+  return !!payload && typeof payload === 'object' && (payload as { recent?: unknown }).recent === true;
+}
+
+/** `lines` with `more` added: each id once, in id order (the order they were said), the newest {@link HISTORY_MAX}. */
+export function mergeLines(lines: OfficeChatMessage[], more: OfficeChatMessage[]): OfficeChatMessage[] {
+  const byId = new Map<number, OfficeChatMessage>();
+  for (const line of [...lines, ...more]) if (!byId.has(line.id)) byId.set(line.id, line);
+  return [...byId.values()].sort((a, b) => a.id - b.id).slice(-HISTORY_MAX);
+}
+
+/** The interactions of an `OFFICE_CHAT` push: its entries with a kind and a target and no text. */
+export function readChatInteractions(payload: unknown): Interaction[] {
+  return entriesOf(payload).flatMap(entry => {
+    if (isMessage(entry)) return [];
+    const interaction = readInteraction(entry);
+    return interaction ? [interaction] : [];
+  });
 }
 
 /**
  * The office's chat while its page is open: a lease (`WATCH_OFFICE_CHAT`) held while the page is in
- * view and renewed every {@link LEASE_RENEW_MS}, ended when it is hidden or closed; every line said
- * (`OFFICE_CHAT`) handed to `onMessage` once, however often it comes; and `say` for the user's own.
+ * view and renewed every {@link LEASE_RENEW_MS}, ended when it is hidden or closed (while it is held
+ * the core counts nothing as unread); every line said (`OFFICE_CHAT`) handed to `onMessage` once,
+ * however often it comes, and every interaction (someone sent their figure somewhere in the room) to
+ * `onInteraction` the same way; `say` for the user's own line and `interact` for the user's own
+ * figure. The lines of a `recent` push were said before and are not handed on: they are history.
  */
-export function useOfficeChat(onMessage: (message: OfficeChatMessage) => void): {
+export function useOfficeChat(
+  onMessage: (message: OfficeChatMessage) => void,
+  onInteraction?: (interaction: Interaction) => void,
+): {
   say: (text: string) => Promise<SayOutcome>;
+  interact: (kind: string, target: string) => Promise<ActOutcome>;
 } {
   const { isConnected, send, sendRaw, subscribe } = useBridge();
   const onMessageRef = useRef(onMessage);
+  const onInteractionRef = useRef(onInteraction);
   useEffect(() => {
     onMessageRef.current = onMessage;
+    onInteractionRef.current = onInteraction;
   });
   const seen = useRef({ ids: new Set<number>(), order: [] as number[] });
 
-  // The user's own line comes with the answer and again as a push; it is shown once.
-  const deliver = useCallback((message: OfficeChatMessage) => {
+  // The user's own line comes with the answer and again as a push; it is shown once. Lines and
+  // interactions share the server's ids.
+  const fresh = useCallback((id: number): boolean => {
     const memory = seen.current;
-    if (memory.ids.has(message.id)) return;
-    memory.ids.add(message.id);
-    memory.order.push(message.id);
+    if (memory.ids.has(id)) return false;
+    memory.ids.add(id);
+    memory.order.push(id);
     while (memory.order.length > SEEN_IDS) memory.ids.delete(memory.order.shift() as number);
-    onMessageRef.current(message);
+    return true;
   }, []);
+  const deliver = useCallback((message: OfficeChatMessage) => {
+    if (fresh(message.id)) onMessageRef.current(message);
+  }, [fresh]);
+  const deliverInteraction = useCallback((interaction: Interaction) => {
+    if (fresh(interaction.id)) onInteractionRef.current?.(interaction);
+  }, [fresh]);
 
   useEffect(() => {
     if (!isConnected) return undefined;
     return subscribe(MessageType.OFFICE_CHAT, message => {
-      for (const said of readChatMessages(message.payload)) deliver(said);
+      const recent = isRecentPush(message.payload);
+      for (const said of readChatMessages(message.payload)) {
+        if (recent) fresh(said.id);
+        else deliver(said);
+      }
+      for (const done of readChatInteractions(message.payload)) deliverInteraction(done);
     });
-  }, [isConnected, subscribe, deliver]);
+  }, [isConnected, subscribe, fresh, deliver, deliverInteraction]);
 
   useEffect(() => {
     if (!isConnected) return undefined;
@@ -112,5 +171,77 @@ export function useOfficeChat(onMessage: (message: OfficeChatMessage) => void): 
     return { message: fields.message };
   }, [send, deliver]);
 
-  return { say };
+  const interact = useCallback(async (kind: string, target: string): Promise<ActOutcome> => {
+    const answer = await send<unknown>(MessageType.INTERACT_IN_OFFICE, { kind, target });
+    const fields = answer && typeof answer === 'object' ? (answer as Record<string, unknown>) : {};
+    if (typeof fields.refused === 'string') return { refused: fields.refused };
+    const interaction = readInteraction(fields.interaction);
+    if (!interaction) throw new Error('office interaction');
+    deliverInteraction(interaction);
+    return { interaction };
+  }, [send, deliverInteraction]);
+
+  return { say, interact };
+}
+
+/** The office chat's history on the page, and how many of its lines came while it was closed. */
+export interface OfficeChatHistory {
+  /** Oldest first, each as the office server sent it. */
+  lines: OfficeChatMessage[];
+  /** Lines someone else said that came while `open` was false; 0 again once it is true. */
+  unread: number;
+}
+
+/**
+ * The office chat's history as the core heard it (the lines of the last half hour, in memory only):
+ * read with `GET_OFFICE_CHAT` whenever `source` changes (the office's address while it is on, null
+ * while it is off, which empties it), then kept current by `OFFICE_CHAT`. `me` is the user's person
+ * id, whose own lines are never unread; `open` says whether the list is in view.
+ */
+export function useOfficeChatHistory(source: string | null, me: string | null, open: boolean): OfficeChatHistory {
+  const { isConnected, send, subscribe } = useBridge();
+  const [lines, setLines] = useState<OfficeChatMessage[]>([]);
+  const [unread, setUnread] = useState(0);
+  const known = useRef(new Set<number>());
+  const openRef = useRef(open);
+  const meRef = useRef(me);
+  useEffect(() => {
+    openRef.current = open;
+    meRef.current = me;
+  });
+  useEffect(() => {
+    if (open) setUnread(0);
+  }, [open]);
+
+  useEffect(() => {
+    known.current = new Set();
+    setLines([]);
+    setUnread(0);
+    if (!isConnected || source === null) return undefined;
+    let live = true;
+    const add = (more: OfficeChatMessage[]): OfficeChatMessage[] => {
+      const added = more.filter(line => !known.current.has(line.id));
+      for (const line of added) known.current.add(line.id);
+      if (added.length > 0) setLines(current => mergeLines(current, added));
+      return added;
+    };
+    const unsubscribe = subscribe(MessageType.OFFICE_CHAT, message => {
+      const added = add(readChatMessages(message.payload));
+      if (isRecentPush(message.payload) || openRef.current) return;
+      const others = added.filter(line => line.user !== meRef.current).length;
+      if (others > 0) setUnread(count => count + others);
+    });
+    send<unknown>(MessageType.GET_OFFICE_CHAT).then(
+      answer => {
+        if (live) add(readChatMessages(answer));
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+      unsubscribe();
+    };
+  }, [isConnected, source, send, subscribe]);
+
+  return { lines, unread };
 }

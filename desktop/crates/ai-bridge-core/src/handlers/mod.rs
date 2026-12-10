@@ -890,9 +890,22 @@ pub fn register_all(router: &mut Router) {
             MessageType::WATCH_OFFICE_CHAT,
             office_chat::watch_office_chat,
         )
+        .register(MessageType::GET_OFFICE_CHAT, office_chat::get_office_chat)
         .register(
             MessageType::ARRANGE_OFFICE_DESK,
             office::arrange_office_desk,
+        )
+        .register(
+            MessageType::BUY_OFFICE_ROOM_ITEM,
+            office::buy_office_room_item,
+        )
+        .register(
+            MessageType::PLACE_OFFICE_ROOM_ITEM,
+            office::place_office_room_item,
+        )
+        .register(
+            MessageType::INTERACT_IN_OFFICE,
+            office_chat::interact_in_office,
         )
         // the `aib` command: the built-in agent from a console, put on PATH from Settings
         .register(

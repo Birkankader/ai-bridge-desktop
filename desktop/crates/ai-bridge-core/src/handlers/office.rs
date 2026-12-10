@@ -1,8 +1,9 @@
 //! The office, from its page, its notice and Settings: `GET_OFFICE` and `UPDATE_OFFICE`, its shop:
-//! `BUY_OFFICE_ITEM` and `EQUIP_OFFICE_ITEM`, the user's look: `UPDATE_OFFICE_LOOK`, and where they put
-//! the things on their desk: `ARRANGE_OFFICE_DESK`. The rules are in [`crate::office`].
+//! `BUY_OFFICE_ITEM` and `EQUIP_OFFICE_ITEM`, the user's look: `UPDATE_OFFICE_LOOK`, where they put
+//! the things on their desk: `ARRANGE_OFFICE_DESK`, and the things they buy for the office:
+//! `BUY_OFFICE_ROOM_ITEM` and `PLACE_OFFICE_ROOM_ITEM`. The rules are in [`crate::office`].
 
-use crate::office::{OfficeUpdate, Refused, ShopRequest};
+use crate::office::{OfficeUpdate, Refused, RoomRequest, ShopRequest};
 use crate::protocol::Envelope;
 use crate::router::{Ctx, HandlerResult};
 use serde_json::{Map, Value};
@@ -94,6 +95,58 @@ pub(super) async fn arrange_office_desk(ctx: Ctx, request: Envelope) -> HandlerR
     answer(ctx, request, result)
 }
 
+/// `BUY_OFFICE_ROOM_ITEM { item, place }`: buy a thing for the office and stand it at `place`
+/// (`{ x, z, turn }` in the lounge). The office server checks the place; this passes it on as it came.
+pub(super) async fn buy_office_room_item(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let Some(item) = request.payload_str("item").filter(|item| !item.is_empty()) else {
+        ctx.error(&request, "item must be the id of an item");
+        return Ok(());
+    };
+    let item = item.to_owned();
+    let place = match request.payload_value("place") {
+        Some(place @ Value::Object(_)) => place.clone(),
+        _ => {
+            ctx.error(&request, "place must be an object with x, z and turn");
+            return Ok(());
+        }
+    };
+    let result = ctx
+        .services
+        .office
+        .room(RoomRequest::Buy { item, place })
+        .await;
+    room_answer(ctx, request, result)
+}
+
+/// `PLACE_OFFICE_ROOM_ITEM { id, place }`: stand one of the user's things in the office at `place`,
+/// or with `place` null put it away. Only its buyer may; the server says `notYours` to anyone else.
+pub(super) async fn place_office_room_item(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let Some(id) = request
+        .payload_value("id")
+        .and_then(Value::as_u64)
+        .filter(|id| *id > 0)
+    else {
+        ctx.error(&request, "id must be the id of a thing in the office");
+        return Ok(());
+    };
+    let place = match request.payload_value("place") {
+        Some(place @ (Value::Object(_) | Value::Null)) => place.clone(),
+        _ => {
+            ctx.error(
+                &request,
+                "place must be an object with x, z and turn, or null to put it away",
+            );
+            return Ok(());
+        }
+    };
+    let result = ctx
+        .services
+        .office
+        .room(RoomRequest::Place { id, place })
+        .await;
+    room_answer(ctx, request, result)
+}
+
 async fn shop(ctx: Ctx, request: Envelope, ask: ShopRequest) -> HandlerResult {
     let result = ctx.services.office.shop(ask).await;
     answer(ctx, request, result)
@@ -101,24 +154,43 @@ async fn shop(ctx: Ctx, request: Envelope, ask: ShopRequest) -> HandlerResult {
 
 /// Answers what the server did with the view: with `refused` and `reason` when it said no.
 fn answer(ctx: Ctx, request: Envelope, result: Result<Option<Refused>, String>) -> HandlerResult {
-    let office = &ctx.services.office;
     match result {
-        Ok(refused) => {
-            if refused.is_none() {
-                // A presence soon brings the room up to date with the new desk.
-                office.wake();
-            }
-            office.push_if_changed(&ctx.services);
-            let mut view = office.view();
-            if let Some(refused) = refused {
-                view.insert("refused".into(), refused.code.into());
-                view.insert("reason".into(), refused.reason.into());
-            }
-            ctx.ack(&request, view);
-        }
+        Ok(refused) => reply(&ctx, &request, refused, None),
         Err(reason) => ctx.error(&request, reason),
     }
     Ok(())
+}
+
+/// As [`answer`], with `bought` (the new thing's id) after a purchase for the office.
+fn room_answer(
+    ctx: Ctx,
+    request: Envelope,
+    result: Result<Result<Option<u64>, Refused>, String>,
+) -> HandlerResult {
+    match result {
+        Ok(Ok(bought)) => reply(&ctx, &request, None, bought),
+        Ok(Err(refused)) => reply(&ctx, &request, Some(refused), None),
+        Err(reason) => ctx.error(&request, reason),
+    }
+    Ok(())
+}
+
+fn reply(ctx: &Ctx, request: &Envelope, refused: Option<Refused>, bought: Option<u64>) {
+    let office = &ctx.services.office;
+    if refused.is_none() {
+        // A presence soon brings the room up to date with the new desk or thing.
+        office.wake();
+    }
+    office.push_if_changed(&ctx.services);
+    let mut view = office.view();
+    if let Some(refused) = refused {
+        view.insert("refused".into(), refused.code.into());
+        view.insert("reason".into(), refused.reason.into());
+    }
+    if let Some(bought) = bought {
+        view.insert("bought".into(), bought.into());
+    }
+    ctx.ack(request, view);
 }
 
 #[cfg(test)]
@@ -261,6 +333,78 @@ mod tests {
         assert!(error("a2").starts_with("arrangement"));
         for id in ["a3", "a4", "a5"] {
             assert!(error(id).contains("not connected"), "{id}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_office_things_say_what_is_wrong_and_need_a_connected_office() {
+        let rig = TestRig::new();
+        let router = rig.router();
+        let place = json!({ "x": 1, "z": 2, "turn": 0 });
+        for (id, kind, payload) in [
+            ("b1", "BUY_OFFICE_ROOM_ITEM", json!({ "place": place })),
+            (
+                "b2",
+                "BUY_OFFICE_ROOM_ITEM",
+                json!({ "item": "fun.arcade" }),
+            ),
+            (
+                "b3",
+                "BUY_OFFICE_ROOM_ITEM",
+                json!({ "item": "fun.arcade", "place": null }),
+            ),
+            (
+                "b4",
+                "BUY_OFFICE_ROOM_ITEM",
+                json!({ "item": "fun.arcade", "place": place }),
+            ),
+            ("p1", "PLACE_OFFICE_ROOM_ITEM", json!({ "place": place })),
+            (
+                "p2",
+                "PLACE_OFFICE_ROOM_ITEM",
+                json!({ "id": 0, "place": place }),
+            ),
+            ("p3", "PLACE_OFFICE_ROOM_ITEM", json!({ "id": 4 })),
+            (
+                "p4",
+                "PLACE_OFFICE_ROOM_ITEM",
+                json!({ "id": 4, "place": "away" }),
+            ),
+            (
+                "p5",
+                "PLACE_OFFICE_ROOM_ITEM",
+                json!({ "id": 4, "place": null }),
+            ),
+        ] {
+            router
+                .handle("main", envelope(kind, Some(id), payload))
+                .await;
+        }
+        let sent = rig.sink.sent_to("main");
+        let error = |id: &str| {
+            let reply = sent
+                .iter()
+                .find(|e| e.request_id.as_deref() == Some(id))
+                .unwrap_or_else(|| panic!("no answer to {id}"));
+            assert_eq!(reply.kind, "ERROR", "{id}");
+            reply.payload.as_ref().unwrap()["error"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        assert!(error("b1").starts_with("item"));
+        assert!(error("b2").starts_with("place"));
+        assert!(error("b3").starts_with("place"));
+        assert!(error("p1").starts_with("id"));
+        assert!(error("p2").starts_with("id"));
+        assert!(error("p3").starts_with("place"));
+        assert!(error("p4").starts_with("place"));
+        for id in ["b4", "p5"] {
+            assert!(error(id).contains("not connected"), "{id}");
+        }
+        // Nothing of it opens on the computer, so a paired device is not refused.
+        for kind in ["BUY_OFFICE_ROOM_ITEM", "PLACE_OFFICE_ROOM_ITEM"] {
+            assert_eq!(crate::remote::refusal(kind), None, "{kind}");
         }
     }
 }

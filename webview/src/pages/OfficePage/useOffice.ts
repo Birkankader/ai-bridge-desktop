@@ -33,6 +33,10 @@ export interface UseOffice {
   updateLook: (look: Record<string, string> | null) => Promise<ShopOutcome>;
   /** Keep where the user put the things on their desk; an empty object puts them back in their standard places. */
   arrange: (arrangement: Record<string, { x: number; z: number; turn: number }>) => Promise<ShopOutcome>;
+  /** Buy a thing for the office, standing at `place` in the lounge. */
+  buyRoomItem: (item: string, place: { x: number; z: number; turn: number }) => Promise<ShopOutcome>;
+  /** Stand one of the user's things in the lounge at `place`, or with null put it away. */
+  placeRoomItem: (id: number, place: { x: number; z: number; turn: number } | null) => Promise<ShopOutcome>;
 }
 
 function isView(value: unknown): value is OfficeView {
@@ -111,5 +115,14 @@ export function useOffice(): UseOffice {
     [shop],
   );
 
-  return { view, error, update, buy, equip, updateLook, arrange };
+  const buyRoomItem = useCallback(
+    (item: string, place: { x: number; z: number; turn: number }) => shop(MessageType.BUY_OFFICE_ROOM_ITEM, { item, place }),
+    [shop],
+  );
+  const placeRoomItem = useCallback(
+    (id: number, place: { x: number; z: number; turn: number } | null) => shop(MessageType.PLACE_OFFICE_ROOM_ITEM, { id, place }),
+    [shop],
+  );
+
+  return { view, error, update, buy, equip, updateLook, arrange, buyRoomItem, placeRoomItem };
 }

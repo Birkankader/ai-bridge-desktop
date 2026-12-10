@@ -1,6 +1,8 @@
 {
   "title": "Ofis",
   "rail": "Ofis",
+  "railUnread_one": "Ofiste {{count}} okunmamış mesaj",
+  "railUnread_other": "Ofiste {{count}} okunmamış mesaj",
   "palette": "Ofisi aç",
   "states": {
     "working": "Çalışıyor",
@@ -25,12 +27,25 @@
   },
   "room": {
     "label": "Ofis odası",
-    "hint": "Sürükleyerek gezinin, sağ tuşla döndürün, tekerlekle yakınlaşın.",
+    "hint": "Sürükleyerek gezinin, sağ tuşla döndürün, tekerlekle yakınlaşın. Oraya gitmek için bir pencereye, su sebiline ya da saksıya tıklayın.",
     "reset": "Görünümü sıfırla",
     "turnLeft": "Sola döndür",
     "turnRight": "Sağa döndür",
     "noWebgl": "Bu bilgisayar odayı çizemedi. Herkes yandaki listede.",
     "alone": "Ofis sunucusu yanıt verene kadar burada yalnızca siz varsınız."
+  },
+  "acts": {
+    "watch": "Dışarıyı izle",
+    "drink": "Su iç",
+    "water": "Saksıya su ver",
+    "notConnected": "Ofis şu anda bağlı değil.",
+    "notInRoom": "Henüz odada değilsiniz.",
+    "busy": "Önce yerleştirmeyi ya da düzenlemeyi bitirin."
+  },
+  "menu": {
+    "label": "Odada",
+    "yours": "{{name}}, sizin",
+    "whose": "{{name}}, {{owner}} aldı"
   },
   "motion": {
     "stillWindows": "Oda hareketsiz: Windows'ta animasyon efektleri kapalı.",
@@ -53,7 +68,7 @@
   "chat": {
     "label": "Ofise bir şey yazın",
     "placeholder": "Odaya bir şey yazın…",
-    "hint": "Odadaki herkes bunu birkaç saniye boyunca karakterinizin üstünde bir balon olarak görür. Hiçbir yerde saklanmaz.",
+    "hint": "Odadaki herkes bunu birkaç saniye boyunca karakterinizin üstünde bir balon olarak görür. Ofis onu yarım saat boyunca yalnızca bellekte tutar.",
     "send": "Gönder",
     "remaining_one": "{{count}} karakter kaldı",
     "remaining_other": "{{count}} karakter kaldı",
@@ -69,7 +84,15 @@
       "unknownInstall": "Ofis bu bilgisayarı henüz tanımıyor. Biraz sonra yeniden deneyin.",
       "other": "Ofis sunucusu mesajı kabul etmedi."
     },
-    "failed": "Mesaj gönderilemedi. Metin kutuda duruyor."
+    "failed": "Mesaj gönderilemedi. Metin kutuda duruyor.",
+    "history": {
+      "title": "Son mesajlar",
+      "show": "Son mesajları göster",
+      "hide": "Son mesajları gizle",
+      "empty": "Son yarım saatte bir şey yazılmadı.",
+      "unread_one": "{{count}} yeni mesaj",
+      "unread_other": "{{count}} yeni mesaj"
+    }
   },
   "board": {
     "title": "Token sıralaması",
@@ -136,11 +159,24 @@
       "gadget": "Alet"
     }
   },
+  "place": {
+    "title": "Yerleştiriliyor: {{name}}",
+    "moveTitle": "Taşınıyor: {{name}}",
+    "hint": "Eşyayı masaların yanındaki oturma köşesinde sürükleyin. Döndürmek için odanın üstünde tekerleği çevirin ya da Q ve E tuşlarına basın. Ok tuşları eşyayı kaydırır (Shift ile daha büyük adımlarla).",
+    "roomHint": "Eşyayı oturma köşesinde sürükleyin, döndürmek için tekerleği çevirin.",
+    "everyone": "Ofisteki herkes görür. Yalnızca siz taşıyabilir ya da kaldırabilirsiniz.",
+    "notConnected": "Ofis şu anda bağlı değil. Bağlantı gelince yeniden deneyin."
+  },
   "tabs": {
     "label": "Ofis, mağaza ya da karakter",
     "office": "Ofis",
     "shop": "Mağaza",
     "look": "Karakter"
+  },
+  "shopTabs": {
+    "label": "Ofis için ya da masanız için eşyalar",
+    "room": "Ofis",
+    "desk": "Masa"
   },
   "shop": {
     "title": "Masa mağazası",
@@ -192,6 +228,13 @@
       "unknownSlot": "Ofis sunucusunda masada böyle bir yer yok.",
       "wrongSlot": "Bu oraya konmaz.",
       "unknownInstall": "Ofis sunucusu bu bilgisayarı henüz tanımıyor. Birkaç saniye sonra yeniden deneyin.",
+      "wrongArea": "Bu oraya satılmıyor.",
+      "unknownThing": "O eşya artık ofiste değil.",
+      "notYours": "Bir eşyayı yalnızca onu alan kişi taşıyabilir.",
+      "roomFull": "Ofiste daha fazla eşyaya yer yok.",
+      "tooMany": "Ofiste bir kişinin alabileceği kadar eşyanız var.",
+      "noInteractions": "Bu ofis sunucusu bunu henüz gösteremiyor.",
+      "tooFast": "Her seferinde bir şey. Biraz sonra yeniden deneyin.",
       "other": "Ofis sunucusu kabul etmedi."
     },
     "items": {
@@ -254,7 +297,52 @@
         "phone": "Standda telefon",
         "console": "El konsolu",
         "laptop": "Dizüstü bilgisayar"
+      },
+      "seating": {
+        "beanbag": "Armut koltuk",
+        "armchair": "Berjer",
+        "sofa": "Kanepe"
+      },
+      "greenery": {
+        "monstera": "Deve tabanı",
+        "ficus": "Fikus",
+        "palm": "Palmiye"
+      },
+      "furniture": {
+        "rug": "Halı",
+        "coffeetable": "Sehpa",
+        "whiteboard": "Beyaz tahta",
+        "bookcase": "Kitaplık"
+      },
+      "lighting": {
+        "floorlamp": "Lambader",
+        "arclamp": "Kavisli lambader"
+      },
+      "fun": {
+        "aquarium": "Akvaryum",
+        "jukebox": "Müzik kutusu",
+        "foosball": "Langırt",
+        "arcade": "Atari makinesi"
       }
+    }
+  },
+  "roomShop": {
+    "hint": "Ofis için alınan eşyalar masaların yanındaki oturma köşesinde durur. Herkes görür; bir eşyayı yalnızca onu alan kişi taşıyabilir.",
+    "noRoom": "Bu ofis sunucusu henüz ofis için eşya satmıyor.",
+    "yours": "Ofisteki eşyalarınız",
+    "standing": "Ofiste",
+    "away": "Kaldırıldı",
+    "move": "Taşı",
+    "putAwayAction": "Kaldır",
+    "place": "Yerleştir",
+    "placeHint": "Önce yerini seçin, sonra satın alın.",
+    "putAway": "{{name}} kaldırıldı.",
+    "slots": {
+      "seating": "Oturma",
+      "greenery": "Bitkiler",
+      "furniture": "Mobilya",
+      "lighting": "Aydınlatma",
+      "fun": "Eğlence"
     }
   },
   "look": {

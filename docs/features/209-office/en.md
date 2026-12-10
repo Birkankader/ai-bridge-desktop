@@ -4,8 +4,9 @@ AI Bridge has a small office room. Everyone who uses AI Bridge with the same off
 desk in it: a cute low-poly figure that types while its owner's agent is working, leans back with a mug
 while the app is open, and sleeps with its head on the desk once its owner has closed the app. Beside the
 room is a leaderboard of who spent the most tokens, counted once a day, and a shop where the tokens you
-spent become things for your desk. Say something to the room and it shows as a speech bubble over your
-figure for a few seconds.
+spent become things for your desk or for the office. Say something to the room and it shows as a speech
+bubble over your figure for a few seconds; click a window, the water cooler or a plant and your figure
+walks there to look outside, drink or water it.
 
 Last updated 2026-12-10.
 
@@ -45,6 +46,27 @@ The light theme shows the room by day, the dark theme in the evening with the la
 motion or low-resource mode the room stands still, and a line in its corner says why. **Play anyway**
 there makes the room move on this computer whatever the setting says; **Keep still** stops it again.
 
+## Do something in the room
+
+Click a window, the water cooler or one of the big plants in the corners, and a small menu opens there:
+
+| Click | Choose | Your figure |
+|---|---|---|
+| A window | **Look outside** | walks to the window and looks out with its hands behind its back for a few seconds |
+| The water cooler | **Drink water** | fills a paper cup at the cooler and drinks |
+| A plant | **Water the plant** | tips a watering can over it |
+
+Your figure gets up, walks along the aisles, does it and walks back to sit down, whatever it was doing.
+Everyone in the office sees it, at the same moment, and you see theirs. The pointer turns into a hand over
+what you can click. Choosing another one while your figure is still out waits until it is back. At most
+four in half a minute; the menu says when the office is not connected, and a plant bought for the office
+can be watered too. Your figure does not walk into the things in the lounge: with a sofa under the window,
+it looks out from in front of the sofa.
+
+While the Desk side of the shop or the Figure tab shows your desk up close, your figure stays in its
+chair on your screen, as it does instead of a walk; choosing something to do from there takes you back to
+the Office tab first.
+
 ## The leaderboard
 
 The leaderboard ranks everyone by the tokens their built-in agent used (input and output), for the last
@@ -57,8 +79,8 @@ whole day, the last 7 days and the last 30 days. The office server counts it onc
 
 ## The desk shop
 
-Open the **Shop** tab beside the room. Every token your built-in agent uses goes into your wallet, and you
-spend it on things for your desk: monitors (a retro tube, an ultrawide, two or three side by side),
+Open the **Shop** tab beside the room and choose **Desk**. Every token your built-in agent uses goes into
+your wallet, and you spend it on things for your desk: monitors (a retro tube, an ultrawide, two or three side by side),
 keyboards, mice and mouse pads, lamps (a lava lamp, a neon sign), plants, drinks, speakers and
 headphones, a rubber duck, a cat, a trophy, a laptop and more, forty things in all. Everyone in the office
 sees your desk as you set it.
@@ -77,6 +99,27 @@ sees your desk as you set it.
 
 The shop needs an office server that has one, and a connection to it. Prices are set by whoever runs the
 office server.
+
+## Things for the office
+
+The **Office** side of the **Shop** tab sells things for everyone: a bean bag, an armchair, a sofa, a
+monstera, a ficus, a palm, a rug, a coffee table, a whiteboard, a bookcase, a floor lamp, an arc lamp, an
+aquarium, a jukebox, a foosball table and an arcade machine. They stand in the lounge, a carpeted corner
+beside the desks with a window of its own; the lounge appears once something stands in it.
+
+- **Place, then buy.** Choose a thing and it stands in the lounge with a yellow ring, while the camera
+  turns to it. Drag it where you want it, turn it with the wheel, Q and E or the buttons in the panel, or
+  move it with the arrow keys (Shift for bigger steps). **Buy for … tokens** buys it right there; **Cancel**
+  or Escape leaves it in the shop.
+- **Yours to move.** Your things are listed above the shop with **Move** and **Put away**, and a thing you
+  put away with **Place**. Clicking your own thing in the room offers **Move** and **Put away** too.
+  Nobody else can move or put away what you bought, and you cannot move theirs; clicking someone else's
+  thing says who bought it.
+- You can have up to 10 things in the office, put away ones included, and the office holds 60 at most.
+  You can buy the same thing more than once.
+- Everyone sees what stands in the lounge, as soon as their app next asks the office server (every few
+  seconds). The aquarium's fish swim, the jukebox and the arcade machine blink, and the lamps light up in
+  the evening.
 
 ## Arrange your desk
 
@@ -129,8 +172,14 @@ longer for a longer line, and then fades; a new line from the same person replac
 clears the bar.
 
 - A line is up to 280 characters; the bar counts down near the end.
-- Nothing is kept: there is no history to scroll back, and a line said while your Office page was closed
-  never shows. The office server forgets every line within two minutes and never writes one down.
+- Missed something? The speech bubble button at the start of the bar opens the recent messages: who said
+  what and when, the last half hour of it, including what was said before you opened the app. While the
+  list is closed, the button counts the new ones. It stays open or closed as you left it.
+- While the Office page is not in front of you, the **Office** row in the session rail counts the messages
+  you have not seen. When someone writes `@` and your name (your login, your name, or just your first name,
+  as in `@Birkan`), you also get a notification from Windows.
+- Messages live in memory only. The office server forgets every line after half an hour, and AI Bridge
+  forgets them when it closes or when you turn the office off; neither writes one down.
 - At most five lines in ten seconds. A line the server does not take stays in the bar with the reason, so
   you can send it again.
 - The bar is turned off, with the reason in it, while the office is off or not connected, or when the
@@ -148,8 +197,10 @@ While the office is on, AI Bridge sends the office server, every 15 seconds:
 
 When you buy something or put something on or off your desk, the item's name goes to the office server
 too, when you save your figure, what you chose for it, and when you save your arranged desk, where each
-thing you moved stands. A line you say in the office goes to the office server, which shows it to
-everyone in the room and forgets it within two minutes.
+thing you moved stands. When you buy, move or put away a thing for the office, its name and where it stands
+go too, and when you send your figure to a window, the cooler or a plant, what it does there; the office
+server keeps that for a minute and a half and never writes it down. A line you say in the office goes to the office server, which shows it to
+everyone in the room and forgets it after half an hour.
 
 Nothing else: none of your chats with an agent, no prompt, project, file or model name. When you close the app nothing more is sent,
 so after 45 seconds the server shows you asleep.
@@ -186,6 +237,11 @@ once. To turn it off, or to use another server, open **Settings › Devices & sy
   says how many more you need.
 - **The bar says the office server cannot show messages yet**: the office server is older than chat. Ask
   whoever runs it to update it.
+- **The Office side of the shop says the server does not sell things for the office yet**, or a click in
+  the room says the server **cannot show that yet**: the office server is older than these. Ask whoever runs
+  it to update it.
+- **"Only the one who bought it can move it"**: that thing is someone else's.
+- **"One thing at a time"**: you sent your figure somewhere four times in half a minute. Wait a moment.
 - **People change seats when someone arrives**: the office server is older than seats; the app then seats
   everyone in the order of their login names. Ask whoever runs it to update it: the first time the new
   server starts, it keeps everyone where they sit now.

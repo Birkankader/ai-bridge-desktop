@@ -1,9 +1,10 @@
 import { useId, useState, type FormEvent } from 'react';
-import { PaperAirplaneIcon } from '@heroicons/react/24/outline';
+import { ChatBubbleLeftRightIcon, PaperAirplaneIcon } from '@heroicons/react/24/outline';
 import { ICON_BUTTON_CLASS } from '@/components/Button';
 import { useTranslation } from '@/i18n';
-import type { OfficeView } from './officeTypes';
-import { CHAT_MAX_CHARS, chatLength, type SayOutcome } from './useOfficeChat';
+import { OfficeChatHistory } from './OfficeChatHistory';
+import { unreadLabel, type OfficeView } from './officeTypes';
+import { CHAT_MAX_CHARS, chatLength, type OfficeChatHistory as History, type SayOutcome } from './useOfficeChat';
 
 /** Why nothing can be said now: the office is off, not connected, or its server has no chat. */
 export type ChatBlock = 'off' | 'unreachable' | 'tooOld';
@@ -27,18 +28,36 @@ function refusedKey(code: string): string {
 interface Props {
   blocked: ChatBlock | null;
   say: (text: string) => Promise<SayOutcome>;
+  /** The recent lines, and how many came while the list was closed. */
+  history: History;
+  historyOpen: boolean;
+  onToggleHistory: () => void;
+  /** The user's person id: their own lines are marked. */
+  me: string | null;
+  /** The name the room shows for a person id. */
+  nameOf: (id: string) => string;
+  locale: string;
 }
 
 /**
- * The line over the room where the user says something to everyone in it. Enter sends, Escape
- * clears; what could not be sent stays in the box with the reason under it.
+ * The line over the room where the user says something to everyone in it, with the recent lines
+ * over it while they are open. Enter sends, Escape clears; what could not be sent stays in the box
+ * with the reason under it. The button at its start opens and closes the recent lines, and counts
+ * the ones that came while they were closed.
  */
-export function OfficeChat({ blocked, say }: Props) {
+export function OfficeChat({ blocked, say, history, historyOpen, onToggleHistory, me, nameOf, locale }: Props) {
   const { t } = useTranslation('office');
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const problemId = useId();
+  const historyId = useId();
+  const unread = history.unread;
+  const toggleLabel = historyOpen
+    ? t('chat.history.hide')
+    : unread > 0
+      ? `${t('chat.history.show')}, ${t('chat.history.unread', { count: unread })}`
+      : t('chat.history.show');
   const count = chatLength(text);
   const left = CHAT_MAX_CHARS - count;
   const reason = blocked ? t(`chat.blocked.${blocked}`) : null;
@@ -60,8 +79,12 @@ export function OfficeChat({ blocked, say }: Props) {
     }
   };
 
+  // Above the room's hint, which may take two lines in a narrow window (OfficeRoom).
   return (
-    <div className="pointer-events-none absolute inset-x-3 bottom-12 flex flex-col items-center gap-1">
+    <div className="pointer-events-none absolute inset-x-3 bottom-14 flex flex-col items-center gap-1">
+      {historyOpen && (
+        <OfficeChatHistory id={historyId} lines={history.lines} me={me} nameOf={nameOf} locale={locale} />
+      )}
       {problem && (
         <p
           id={problemId}
@@ -73,8 +96,29 @@ export function OfficeChat({ blocked, say }: Props) {
       )}
       <form
         onSubmit={event => void submit(event)}
-        className="pointer-events-auto flex h-9 w-full max-w-md items-center gap-1 rounded-full border border-border-subtle bg-surface-overlay/90 pe-1 ps-3.5 shadow-token-sm backdrop-blur-sm"
+        className="pointer-events-auto flex h-9 w-full max-w-md items-center gap-1 rounded-full border border-border-subtle bg-surface-overlay/90 pe-1 ps-1 shadow-token-sm backdrop-blur-sm"
       >
+        <button
+          type="button"
+          onClick={onToggleHistory}
+          aria-expanded={historyOpen}
+          aria-controls={historyOpen ? historyId : undefined}
+          aria-label={toggleLabel}
+          title={toggleLabel}
+          data-office-chat-history-toggle
+          className={`relative ${ICON_BUTTON_CLASS} rounded-full ${historyOpen ? 'bg-surface-pressed text-text-primary' : ''}`}
+        >
+          <ChatBubbleLeftRightIcon className="h-4 w-4" aria-hidden="true" />
+          {!historyOpen && unread > 0 && (
+            <span
+              aria-hidden="true"
+              data-office-chat-unread
+              className="absolute -end-1 -top-1 min-w-[16px] rounded-full bg-accent-primary px-1 text-center text-caption font-semibold leading-4 tabular-nums text-accent-primary-fg"
+            >
+              {unreadLabel(unread)}
+            </span>
+          )}
+        </button>
         <input
           value={text}
           onChange={event => {
