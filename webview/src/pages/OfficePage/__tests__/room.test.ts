@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layoutFor, PAIRS_PER_DESK, SEAT_WIDTH } from '../room/layout';
+import { layoutFor, MAX_SEATS, PAIRS_PER_DESK, SEAT_WIDTH, seatNumbers } from '../room/layout';
 import { hashId, lookOf } from '../room/look';
 
 describe('layoutFor', () => {
@@ -38,6 +38,34 @@ describe('layoutFor', () => {
       expect(seat.deskZ).toBeGreaterThan(layout.bounds.minZ);
       expect(seat.deskZ).toBeLessThan(layout.bounds.maxZ);
     }
+  });
+});
+
+describe('seatNumbers', () => {
+  it("seats everyone where the server said, in the order given", () => {
+    expect(seatNumbers([{ id: 'm', seat: 0 }, { id: 'a', seat: 3 }, { id: 'c', seat: 1 }])).toEqual([0, 3, 1]);
+  });
+
+  it('moves nobody when someone new comes or someone goes', () => {
+    const before = seatNumbers([{ id: 'b', seat: 0 }, { id: 'd', seat: 1 }, { id: 'f', seat: 2 }]);
+    // A newcomer whose id sorts first, and d gone: the seat stays empty.
+    const after = seatNumbers([{ id: 'a', seat: 3 }, { id: 'b', seat: 0 }, { id: 'f', seat: 2 }]);
+    expect(before).toEqual([0, 1, 2]);
+    expect(after).toEqual([3, 0, 2]);
+  });
+
+  it('gives anyone without a good seat the lowest one left, in the order of ids', () => {
+    expect(seatNumbers([
+      { id: 'z' },
+      { id: 'b', seat: 1 },
+      { id: 'a', seat: 1 },
+      { id: 'c', seat: -2 },
+      { id: 'd', seat: 0.5 },
+      { id: 'e', seat: MAX_SEATS },
+    ])).toEqual([5, 0, 1, 2, 3, 4]);
+    // An older server sends no seats: everyone sits in the order of their ids, as before.
+    expect(seatNumbers([{ id: 'c' }, { id: 'a' }, { id: 'b' }])).toEqual([2, 0, 1]);
+    expect(seatNumbers([])).toEqual([]);
   });
 });
 

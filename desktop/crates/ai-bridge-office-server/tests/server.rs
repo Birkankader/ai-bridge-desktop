@@ -119,7 +119,8 @@ async fn the_server_answers_over_real_http() {
             "name": "Birkan Kader",
             "state": "working",
             "since": answer["now"],
-            "you": true
+            "you": true,
+            "seat": 0
         }])
     );
     // The snapshot is made at start, so there is a leaderboard even before anyone spent a token.

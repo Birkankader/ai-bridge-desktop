@@ -14,7 +14,7 @@ export const SIDE_DEPTH = 0.8;
 export const ROW_GAP = 4.6;
 
 export interface Seat {
-  /** Index in the list of people. */
+  /** The seat's number, from 0: two by two along a desk, then the next row. */
   index: number;
   desk: number;
   pair: number;
@@ -42,7 +42,40 @@ export interface Layout {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
 }
 
-/** Seats for `count` people; an empty room still has one desk. */
+/** The most seats a room is drawn with, so a seat number gone wrong cannot build a huge room. */
+export const MAX_SEATS = 600;
+
+/**
+ * Each person's seat, in the order given: the office server's `seat`, so nobody moves when someone
+ * comes or goes. Someone without one (a server older than seats, or the user before the server lists
+ * them), or on a seat another person in the list already has, takes the lowest seat left, in the
+ * order of ids, so every computer seats them alike.
+ */
+export function seatNumbers(people: readonly { id: string; seat?: number }[]): number[] {
+  const order = people.map((_, at) => at).sort((a, b) => {
+    const left = people[a].id;
+    const right = people[b].id;
+    return left < right ? -1 : left > right ? 1 : 0;
+  });
+  const seats = new Array<number>(people.length).fill(-1);
+  const taken = new Set<number>();
+  for (const at of order) {
+    const seat = people[at].seat;
+    if (seat === undefined || !Number.isInteger(seat) || seat < 0 || seat >= MAX_SEATS || taken.has(seat)) continue;
+    seats[at] = seat;
+    taken.add(seat);
+  }
+  let next = 0;
+  for (const at of order) {
+    if (seats[at] >= 0) continue;
+    while (taken.has(next)) next += 1;
+    seats[at] = next;
+    taken.add(next);
+  }
+  return seats;
+}
+
+/** Seats `0` to `count - 1`; an empty room still has one desk. */
 export function layoutFor(count: number): Layout {
   const people = Math.max(count, 0);
   const seatsPerDesk = PAIRS_PER_DESK * 2;

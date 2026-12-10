@@ -28,6 +28,8 @@ interface Props {
   onScene?: (scene: OfficeScene | null) => void;
   /** While not null, that desk is arranged; a new object starts again. */
   arrange?: ArrangeRequest | null;
+  /** How far the office server's clock is ahead of this computer's, in milliseconds: the room runs on it. */
+  clockOffset?: number;
 }
 
 /**
@@ -35,7 +37,7 @@ interface Props {
  * each change; a computer that cannot draw WebGL gets a sentence instead, and the page lists
  * everyone beside it either way.
  */
-export function OfficeRoom({ people, night, still, label, focus = null, onScene, arrange = null }: Props) {
+export function OfficeRoom({ people, night, still, label, focus = null, onScene, arrange = null, clockOffset = 0 }: Props) {
   const { t } = useTranslation('office');
   const box = useRef<HTMLDivElement>(null);
   const scene = useRef<OfficeScene | null>(null);
@@ -69,6 +71,11 @@ export function OfficeRoom({ people, night, still, label, focus = null, onScene,
   useEffect(() => {
     scene.current?.setOptions({ night, still });
   }, [night, still]);
+
+  // The clock first, so the people are placed at the server's moment.
+  useEffect(() => {
+    scene.current?.setClock(clockOffset);
+  }, [clockOffset]);
 
   useEffect(() => {
     scene.current?.setPeople(people, label);

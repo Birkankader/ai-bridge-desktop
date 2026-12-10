@@ -6,7 +6,7 @@ import { Bubbles } from './bubbles';
 import { DeskArranger, type ArrangeHandle, type ArrangeListener } from './arrange';
 import { buildCharacter, type Character } from './character';
 import { buildDesk, deskKey, type Desk } from './desk';
-import { layoutFor, SEAT_WIDTH, SIDE_DEPTH, type Layout } from './layout';
+import { layoutFor, PAIRS_PER_DESK, seatNumbers, SEAT_WIDTH, SIDE_DEPTH, type Layout } from './layout';
 import { hashId, lookKey, lookOf, type Look } from './look';
 import { blobTexture, DAY, Geometries, Materials, NIGHT, type RoomPalette } from './materials';
 import {
@@ -28,12 +28,14 @@ import {
   type Screens,
 } from './props';
 import { nearestAngle, VIEW_AZIMUTH, VIEW_ELEVATION, viewBasis, viewDirection, wallFacesViewer } from './view';
-import { createWalker, floorPlan, homeOf, placeFigure, settleWalker, stepWalker, walkerRandom, type FloorPlan, type Home, type Walker } from './wander';
+import { createFollower, floorPlan, follow, homeOf, placeFigure, settle, type FloorPlan, type Follower, type Home } from './wander';
 
 /**
  * The office room: a small diorama seen from above at an angle, one desk seat per person, drawn
  * with Three.js. The page owns the data; this class only draws it. It draws at most 30 frames a
  * second, none while the page is hidden or off screen, and a single still frame in `still` mode.
+ * Everyone sits at the seat the office server gave them, and every figure moves by the server's
+ * clock ({@link OfficeScene.setClock}), so every computer shows the same room at the same moment.
  */
 
 export interface SceneOptions {
@@ -64,7 +66,12 @@ interface Seated {
   labelObject: CSS2DObject;
   /** The chair and the way out of it; while around, the person now and then walks the aisles. */
   home: Home;
-  walker: Walker;
+  follower: Follower;
+  /**
+   * When this computer saw the person become idle (seconds on the server's clock), for a person whose
+   * `since` it does not have; with one, their walks follow `since`, as on every other computer.
+   */
+  idleSeen: number;
 }
 
 const WALL_HEIGHT = 2.6;
@@ -74,6 +81,8 @@ const MARGIN_BACK = 1.7;
 const MARGIN_FRONT = 1.1;
 const FLOOR_THICKNESS = 0.32;
 const FRAME_MS = 1000 / 30;
+/** A frame this long after the last one (the page was hidden) places every figure afresh. */
+const REJOIN_SECONDS = 1;
 /** One press of a turn button turns the view this far around the room. */
 const TURN_STEP = Math.PI / 4;
 /** While arranging, the desk is seen from its owner's side, from this high above it. */
@@ -108,7 +117,12 @@ export class OfficeScene {
   private room = new THREE.Group();
   private people = new THREE.Group();
   private seated = new Map<string, Seated>();
+  /** Who sits where, as `id@seat`, sorted by id: the room is seated anew only when it changes. */
   private order: string[] = [];
+  /** How far the office server's clock is ahead of this computer's, in milliseconds. */
+  private clockOffset = 0;
+  /** The moment of the last frame, on the server's clock. */
+  private lastNow = 0;
   private layout: Layout = layoutFor(0);
   /** The aisles of {@link layout}, where people who are around walk. */
   private plan: FloorPlan = floorPlan(this.layout, this.floorBounds(this.layout));
@@ -225,15 +239,19 @@ export class OfficeScene {
     this.resize();
   }
 
-  /** Seat these people; a list with the same ids only changes states and names. */
+  /**
+   * Seat these people, each at their own seat (`seat`, see {@link seatNumbers}); a list with the
+   * same people on the same seats only changes states and names.
+   */
   setPeople(people: readonly OfficePerson[], label: (person: OfficePerson) => PersonLabel): void {
     if (this.disposed) return;
     const sorted = [...people].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    const ids = sorted.map(person => person.id);
-    const same = ids.length === this.order.length && ids.every((id, i) => id === this.order[i]);
+    const seats = seatNumbers(sorted);
+    const order = sorted.map((person, i) => `${person.id}@${seats[i]}`);
+    const same = order.length === this.order.length && order.every((key, i) => key === this.order[i]);
     if (!same) {
-      this.order = ids;
-      this.seatEveryone(sorted, label);
+      this.order = order;
+      this.seatEveryone(sorted, seats, label);
     } else {
       for (const person of sorted) {
         const seat = this.seated.get(person.id);
@@ -246,6 +264,19 @@ export class OfficeScene {
     this.schedule();
   }
 
+  /**
+   * How far the office server's clock is ahead of this computer's, in milliseconds. Every figure
+   * moves by the server's clock, so two computers whose own clocks differ still show the same walk.
+   */
+  setClock(offsetMs: number): void {
+    this.clockOffset = Number.isFinite(offsetMs) ? offsetMs : 0;
+  }
+
+  /** Now on the office server's clock, in seconds. */
+  private now(): number {
+    return (Date.now() + this.clockOffset) / 1000;
+  }
+
   setOptions(options: SceneOptions): void {
     if (this.disposed) return;
     const palette = options.night ? NIGHT : DAY;
@@ -255,7 +286,7 @@ export class OfficeScene {
     if (palette !== this.palette) {
       this.palette = palette;
       // Every colour of the room changes, so build it again with the people in it.
-      const kept = this.order.flatMap(id => {
+      const kept = [...this.seated.keys()].flatMap(id => {
         const seat = this.seated.get(id);
         return seat ? [{ person: seat.person, name: seat.labelName.textContent ?? seat.person.name, title: seat.label.title }] : [];
       });
@@ -798,7 +829,9 @@ export class OfficeScene {
     return object;
   }
 
-  private seatEveryone(people: OfficePerson[], label: (person: OfficePerson) => PersonLabel): void {
+  private seatEveryone(people: OfficePerson[], seats: readonly number[], label: (person: OfficePerson) => PersonLabel): void {
+    // Whoever had no `since` keeps the moment this computer saw them become idle.
+    const idleSeen = new Map([...this.seated].map(([id, seat]) => [id, seat.idleSeen]));
     for (const seat of this.seated.values()) {
       seat.labelObject.removeFromParent();
       seat.desk.dispose();
@@ -807,7 +840,8 @@ export class OfficeScene {
     this.seated.clear();
     this.disposeOwnGeometries(this.people);
     this.people.clear();
-    const layout = layoutFor(people.length);
+    // Room for the highest seat taken: a seat left empty by someone who went stays empty.
+    const layout = layoutFor(seats.length > 0 ? Math.max(...seats) + 1 : 0);
     const roomChanged = JSON.stringify(layout.bounds) !== JSON.stringify(this.layout.bounds)
       || layout.desks.length !== this.layout.desks.length
       || layout.desks.some((d, i) => d.pairs !== this.layout.desks[i]?.pairs);
@@ -822,10 +856,11 @@ export class OfficeScene {
     const g = this.geometries;
     const p = this.palette;
 
-    // Empty places at the end of a desk get a bare top.
+    // Empty places, at the end of a desk or left by someone who went, get a bare top.
+    const taken = new Set(seats);
     for (const desk of layout.desks) {
-      const used = layout.seats.filter(s => s.desk === desk.desk).length;
-      for (let place = used; place < desk.pairs * 2; place += 1) {
+      for (let place = 0; place < desk.pairs * 2; place += 1) {
+        if (taken.has(desk.desk * PAIRS_PER_DESK * 2 + place)) continue;
         const pair = Math.floor(place / 2);
         const side = place % 2 === 0 ? 1 : -1;
         const top = buildDeskTop(p.deskEmpty, m, g);
@@ -836,8 +871,9 @@ export class OfficeScene {
       }
     }
 
+    const now = this.now();
     people.forEach((person, index) => {
-      const seat = layout.seats[index];
+      const seat = layout.seats[seats[index]];
       const look = lookOf(person.id, person.look);
       const seed = hashId(person.id);
       // The seat's own frame: the person at +z looking toward -z, the desk top at the origin.
@@ -879,7 +915,7 @@ export class OfficeScene {
       const seated: Seated = {
         person, group, character, look, seed, desk, deskKey: deskKey(person.desk, person.arrangement), lookKey: lookKey(person.look),
         label: element, labelName: name, labelObject,
-        home, walker: createWalker(home, walkerRandom(seed)),
+        home, follower: createFollower(home), idleSeen: idleSeen.get(person.id) ?? now,
       };
       this.seated.set(person.id, seated);
       this.applyPerson(seated, person, label(person));
@@ -906,6 +942,7 @@ export class OfficeScene {
   }
 
   private applyPerson(seat: Seated, person: OfficePerson, label: PersonLabel): void {
+    if (person.state === 'idle' && seat.person.state !== 'idle') seat.idleSeen = this.now();
     seat.person = person;
     const figure = lookKey(person.look);
     if (figure !== seat.lookKey) {
@@ -920,7 +957,7 @@ export class OfficeScene {
       this.bubbles.anchor(person.id, character.labelAnchor);
       character.setState(person.state);
       // Where the old figure was: out in the room if it was walking.
-      placeFigure(seat.walker, seat.home, character);
+      placeFigure(seat.follower.pose, seat.home, character);
       character.update(0, 10);
       seat.character = character;
       seat.lookKey = figure;
@@ -1027,6 +1064,16 @@ export class OfficeScene {
     this.frame = requestAnimationFrame(time => this.tick(time));
   }
 
+  /**
+   * Since when, on the server's clock, the person may get up for a walk: they are idle and nobody is
+   * looking at their desk. Null while they may not.
+   */
+  private idleSince(seat: Seated): number | null {
+    const person = seat.person;
+    if (person.state !== 'idle' || person.id === this.focusId) return null;
+    return person.since !== undefined && Number.isFinite(person.since) ? person.since / 1000 : seat.idleSeen;
+  }
+
   private tick(time: number): void {
     if (this.disposed || !this.visible || !this.onScreen) return;
     const animate = !this.still;
@@ -1038,15 +1085,24 @@ export class OfficeScene {
     this.timer.update(time);
     // The first frame's time can come from before the timer started: never a step back.
     const delta = animate ? Math.max(0, Math.min(this.timer.getDelta(), 0.1)) : 10;
-    const elapsed = animate ? this.timer.getElapsed() : 0;
+    // Everything that moves goes by the server's clock, so every computer shows the same moment.
+    const now = this.now();
+    const elapsed = animate ? now : 0;
+    // Back from a hidden page: every figure is placed where it is now, walking or not.
+    const rejoin = Math.abs(now - this.lastNow) > REJOIN_SECONDS;
+    this.lastNow = now;
     if (this.turnGoal) this.stepTurn(animate ? 1 - Math.exp(-delta * 5) : 1);
     if (this.focusGoal) this.stepFocus(animate ? 1 - Math.exp(-delta * 5) : 1);
     if (animate || this.dirty) {
       for (const seat of this.seated.values()) {
         // Around and nobody looking at their desk: free to get up. Still, everyone sits.
-        if (animate) stepWalker(seat.walker, seat.home, this.plan, delta, seat.person.state === 'idle' && seat.person.id !== this.focusId);
-        else settleWalker(seat.walker, seat.home);
-        placeFigure(seat.walker, seat.home, seat.character);
+        if (animate) {
+          if (rejoin) seat.follower.joined = false;
+          follow(seat.follower, seat.home, this.plan, seat.seed, now, this.idleSince(seat), delta);
+        } else {
+          settle(seat.follower, seat.home);
+        }
+        placeFigure(seat.follower.pose, seat.home, seat.character);
         seat.character.update(elapsed, delta);
         seat.desk.update(elapsed);
       }

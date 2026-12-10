@@ -192,6 +192,10 @@ struct Inner {
     /// keeps arrangements answers.
     arrangement: Value,
     server_now: Option<u64>,
+    /// How far the server's clock is ahead of this computer's, in milliseconds, as the last answer
+    /// measured it (its `now` against the middle of the request). The room runs on the server's
+    /// clock, so every computer shows the same walk at the same moment.
+    clock_offset: Option<i64>,
     every: u64,
     failures: u32,
     /// A server this install has to leave, and how often that was tried.
@@ -280,6 +284,7 @@ impl Office {
                 look: Value::Null,
                 arrangement: Value::Null,
                 server_now: None,
+                clock_offset: None,
                 every: DEFAULT_EVERY,
                 failures: 0,
                 leaving: None,
@@ -351,6 +356,10 @@ impl Office {
             "serverNow".into(),
             inner.server_now.map_or(Value::Null, Value::from),
         );
+        view.insert(
+            "clockOffset".into(),
+            inner.clock_offset.map_or(Value::Null, Value::from),
+        );
         view.insert("every".into(), inner.every.into());
         view.insert("chat".into(), self.chat_view(&inner).into());
         view.insert(
@@ -403,6 +412,7 @@ impl Office {
             inner.look = Value::Null;
             inner.arrangement = Value::Null;
             inner.server_now = None;
+            inner.clock_offset = None;
         }
         inner.config = Ok(config);
         inner.phase = initial_phase(&inner.config);
@@ -418,6 +428,8 @@ impl Office {
         let mut fingerprint = Value::Object(view.clone());
         fingerprint["status"]["at"] = Value::Null;
         fingerprint["serverNow"] = Value::Null;
+        // It moves by a few milliseconds at every presence; the next push carries the newest.
+        fingerprint["clockOffset"] = Value::Null;
         {
             let mut inner = self.lock();
             if inner.pushed.as_ref() == Some(&fingerprint) {
@@ -465,7 +477,9 @@ impl Office {
             });
             (url, body)
         };
+        let sent = now_ms();
         let answer = post(&url, "/v1/presence", &body).await;
+        let received = now_ms();
         let mut inner = self.lock();
         // The user may have turned it off or moved it while the request was out.
         let still = matches!(&inner.config, Ok(c) if c.on() && c.effective_url() == url);
@@ -484,6 +498,7 @@ impl Office {
                 inner.look = answer.look;
                 inner.arrangement = answer.arrangement;
                 inner.server_now = answer.now;
+                inner.clock_offset = answer.now.map(|now| clock_offset(now, sent, received));
                 inner.every = answer.every;
                 Duration::from_secs(answer.every)
             }
@@ -669,7 +684,16 @@ fn set_quiet(inner: &mut Inner, phase: Phase) {
     inner.look = Value::Null;
     inner.arrangement = Value::Null;
     inner.server_now = None;
+    inner.clock_offset = None;
     inner.at = now_ms();
+}
+
+/// How far a server whose clock said `server` is ahead of this computer, which sent the request at
+/// `sent` and had the answer at `received` (milliseconds): the server read its clock about halfway.
+fn clock_offset(server: u64, sent: u64, received: u64) -> i64 {
+    let middle = sent / 2 + received / 2 + (sent % 2 + received % 2) / 2;
+    let ahead = i128::from(server) - i128::from(middle);
+    i64::try_from(ahead).unwrap_or(if ahead < 0 { i64::MIN } else { i64::MAX })
 }
 
 fn initial_phase(config: &Result<Config, String>) -> Phase {

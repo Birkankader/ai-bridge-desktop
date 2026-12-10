@@ -77,12 +77,14 @@ pub struct Office {
 }
 
 impl Office {
-    /// Reads `office.json` in `data` (made when missing) and makes the snapshot if it is missing or
-    /// old. A file that cannot be read is an error, never an empty start.
+    /// Reads `office.json` in `data` (made when missing), makes the snapshot if it is missing or
+    /// old, and seats everyone a file from before seats left without one. A file that cannot be read
+    /// is an error, never an empty start.
     pub fn open(data: &std::path::Path, admin_password: Option<String>) -> Result<Office, String> {
         let mut state = store::load(data)?;
         let now = Now::system();
         state.ensure_snapshot(now.today, now.ms);
+        state.seat_everyone(now.ms);
         Ok(Office {
             state: Mutex::new(state),
             file: store::file_path(data),

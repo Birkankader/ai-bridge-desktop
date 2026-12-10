@@ -7,7 +7,7 @@ room is a leaderboard of who spent the most tokens, counted once a day, and a sh
 spent become things for your desk. Say something to the room and it shows as a speech bubble over your
 figure for a few seconds.
 
-Last updated 2026-12-09.
+Last updated 2026-12-10.
 
 ## Open it
 
@@ -27,10 +27,19 @@ asleep. Your own chair has a yellow ring and your name tag is yellow.
 | Up and walking around | The same: someone who is around stretches their legs now and then |
 | Asleep, `z`s rising | AI Bridge has not been seen for 45 seconds |
 
-Someone who is around gets up every half minute or so, walks along the aisles to the water cooler, the
+Everyone keeps their own seat. The first time you come in you get the first empty seat, and it stays
+yours: when someone new arrives they take an empty seat, and nobody else moves. While you are in the
+room, asleep included, nobody else gets your seat. Once you turn the office off, or have not been seen for
+30 days, your seat stays empty for you until a newcomer needs it; then you get the first empty seat when
+you come back.
+
+Someone who is around gets up about once a minute, walks along the aisles to the water cooler, the
 bookshelf, a window or just somewhere in the room, looks around with their mug for a few seconds and walks
-back to their chair. When their agent starts working they head straight back to their desk. Your own
-figure stays at your desk while the Shop or Figure tab shows it up close.
+back to their chair. Everyone sees the same walk at the same moment: when and where a person walks
+follows from who they are and when they became idle, and every computer goes by the office server's clock,
+not its own. When their agent starts working they head straight back to their desk. Your own figure stays
+at your desk on your screen while the Shop or Figure tab shows it up close; back on the Office tab it
+joins in again from its next walk.
 
 The light theme shows the room by day, the dark theme in the evening with the lamps on. With reduced
 motion or low-resource mode the room stands still, and a line in its corner says why. **Play anyway**
@@ -177,6 +186,9 @@ once. To turn it off, or to use another server, open **Settings › Devices & sy
   says how many more you need.
 - **The bar says the office server cannot show messages yet**: the office server is older than chat. Ask
   whoever runs it to update it.
+- **People change seats when someone arrives**: the office server is older than seats; the app then seats
+  everyone in the order of their login names. Ask whoever runs it to update it: the first time the new
+  server starts, it keeps everyone where they sit now.
 
 For the people who run the server, [docs/desktop/OFFICE.md](../../desktop/OFFICE.md) describes the
 server, its options and its admin page.

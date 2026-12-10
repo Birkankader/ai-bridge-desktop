@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  clockOffsetOf,
   formatTokens,
   keepsArranging,
   keepsLooks,
@@ -67,6 +68,41 @@ describe('roomPeople', () => {
 
   it('shows the user around, not working, while the office is off', () => {
     expect(roomPeople(view({ enabled: false }))[0].state).toBe('idle');
+  });
+
+  it("keeps each seat the server sent, and the server's since only for the state it heard", () => {
+    const people = roomPeople(view({
+      me: { id: 'me', name: 'Me Myself', state: 'idle' },
+      people: [
+        { id: 'me', name: 'Me Myself', state: 'working', since: 5, you: true, seat: 2 },
+        { id: 'ayse', name: 'Ayşe', state: 'idle', since: 7, seat: 0 },
+        { id: 'can', name: 'Can', state: 'idle', since: 8, seat: -1 },
+        { id: 'deniz', name: 'Deniz', state: 'idle', since: 9, seat: 1.5 },
+        { id: 'ece', name: 'Ece', state: 'idle', since: 9, seat: '3' as never },
+      ],
+    }));
+    expect(people.map(p => [p.id, p.seat, p.since])).toEqual([
+      ['me', 2, undefined],
+      ['ayse', 0, 7],
+      ['can', undefined, 8],
+      ['deniz', undefined, 9],
+      ['ece', undefined, 9],
+    ]);
+    const same = roomPeople(view({
+      me: { id: 'me', name: 'Me Myself', state: 'working' },
+      people: [{ id: 'me', name: 'Me Myself', state: 'working', since: 5, you: true, seat: 2 }],
+    }));
+    expect(same[0]).toMatchObject({ since: 5, seat: 2 });
+  });
+});
+
+describe('clockOffsetOf', () => {
+  it("is the core's measure of the server's clock, and 0 until there is one", () => {
+    expect(clockOffsetOf(null)).toBe(0);
+    expect(clockOffsetOf(view())).toBe(0);
+    expect(clockOffsetOf(view({ clockOffset: null }))).toBe(0);
+    expect(clockOffsetOf(view({ clockOffset: -1234 }))).toBe(-1234);
+    expect(clockOffsetOf(view({ clockOffset: Number.NaN }))).toBe(0);
   });
 });
 

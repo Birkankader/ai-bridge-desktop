@@ -18,6 +18,7 @@ import { LookPanel } from './LookPanel';
 import { useRoomMotion } from './motion';
 import { MotionNote } from './MotionNote';
 import {
+  clockOffsetOf,
   formatTokens,
   keepsArranging,
   keepsLooks,
@@ -141,7 +142,7 @@ export function OfficePage() {
   // A new list only when someone came, left, or changed state, name, desk or look, so the room is
   // not told the same thing at every push.
   const peopleKey = JSON.stringify(roomPeople(view)
-    .map(p => [p.id, p.name, p.state, p.since ?? 0, p.you === true, deskKey(p.desk, p.arrangement), lookKey(p.look)]));
+    .map(p => [p.id, p.name, p.state, p.since ?? 0, p.you === true, deskKey(p.desk, p.arrangement), lookKey(p.look), p.seat ?? -1]));
   const people = useMemo(() => roomPeople(view), [peopleKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const counts = stateCounts(people);
   // In the shop the chosen item stands on the user's own desk until they choose another; on the
@@ -255,7 +256,7 @@ export function OfficePage() {
       <PageHeader title={t('title')} />
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <div className="relative min-h-[280px] min-w-0 flex-1">
-          <OfficeRoom people={shown} night={isDark} still={still} label={label} focus={tab === 'office' ? null : me} onScene={onScene} arrange={tab === 'shop' ? request : null} />
+          <OfficeRoom people={shown} night={isDark} still={still} label={label} focus={tab === 'office' ? null : me} onScene={onScene} arrange={tab === 'shop' ? request : null} clockOffset={clockOffsetOf(view)} />
           <MotionNote motion={motion} onPlayAnyway={motion.setPlayAnyway} />
           {view && <RoomCard view={view} onTurnOn={turnOn} busy={busy} />}
           <OfficeChat blocked={chatBlock(view)} say={say} />

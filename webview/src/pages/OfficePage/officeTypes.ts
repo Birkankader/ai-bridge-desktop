@@ -22,6 +22,8 @@ export interface OfficePerson {
   look?: LookChoice;
   /** Where the person put the things on their desk, per slot; absent while everything stands in its standard place. */
   arrangement?: DeskArrangement;
+  /** The person's own seat in the room as the office server keeps it; absent from a server older than seats. */
+  seat?: number;
 }
 
 /** One thing the office's shop sells, its price in tokens at this server. */
@@ -79,6 +81,12 @@ export interface OfficeView {
   /** The user's own arrangement as the server keeps it (`{}` while none); null until a server that keeps arrangements answers. */
   arrangement?: Record<string, unknown> | null;
   serverNow: number | null;
+  /**
+   * How far the office server's clock is ahead of this computer's, in milliseconds, as the last
+   * presence measured it; null until a server answers. The room runs on the server's clock, so
+   * every computer shows the same walk at the same moment.
+   */
+  clockOffset?: number | null;
   every: number;
   today: { date: string; input: number; output: number };
   /** What the office server said about chat: `unsupported` for a server older than chat. */
@@ -89,6 +97,17 @@ const STATES: readonly OfficeState[] = ['working', 'idle', 'offline'];
 
 function isNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
+}
+
+/** A seat the server sent, or undefined when it is not one. */
+function seatOf(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined;
+}
+
+/** The view's clock offset in milliseconds; 0 until a server measured one. */
+export function clockOffsetOf(view: OfficeView | null): number {
+  const offset = view?.clockOffset;
+  return isNumber(offset) ? offset : 0;
 }
 
 /** Only the slots whose item is an id: what the room can be asked to draw. */
@@ -147,6 +166,7 @@ export function roomPeople(view: OfficeView | null): OfficePerson[] {
         desk: deskOf(p.desk),
         look: readChoice(p.look) ?? undefined,
         arrangement: readArrangement(p.arrangement),
+        seat: seatOf(p.seat),
       }))
     : [];
   const meState: OfficeState = view.enabled ? view.me.state : 'idle';
@@ -161,6 +181,8 @@ export function roomPeople(view: OfficeView | null): OfficePerson[] {
         ...person,
         you: true,
         state: meState,
+        // The server's `since` is of the state it last heard; of this app's own newer one it says nothing.
+        since: meState === person.state ? person.since : undefined,
         desk: shop ? deskOf(shop.equipped) : person.desk,
         look: keepsLooks(view) ? look : person.look,
         arrangement: keepsArranging(view) ? arrangement : person.arrangement,
@@ -169,7 +191,7 @@ export function roomPeople(view: OfficeView | null): OfficePerson[] {
     return person;
   });
   if (!found && view.me.id) {
-    people.push({ id: view.me.id, name: view.me.name, state: meState, you: true, desk: shop ? deskOf(shop.equipped) : undefined, look, arrangement });
+    people.push({ id: view.me.id, name: view.me.name, state: meState, you: true, desk: shop ? deskOf(shop.equipped) : undefined, look, arrangement, seat: undefined });
   }
   return people;
 }

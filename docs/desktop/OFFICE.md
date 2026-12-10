@@ -97,8 +97,8 @@ Answer `200`:
   "now": 1765190000000,
   "every": 15,
   "people": [
-    { "id": "bkader", "name": "Birkan Kader", "state": "working", "since": 1765189000000, "you": true },
-    { "id": "ayilmaz", "name": "Ayşe Yılmaz", "state": "offline", "since": 1765100000000 }
+    { "id": "bkader", "name": "Birkan Kader", "state": "working", "since": 1765189000000, "you": true, "seat": 0 },
+    { "id": "ayilmaz", "name": "Ayşe Yılmaz", "state": "offline", "since": 1765100000000, "seat": 1 }
   ],
   "leaderboard": {
     "asOf": "2026-12-07",
@@ -116,6 +116,13 @@ Answer `200`:
 - `people`: everyone in the room. `state` is `working` or `idle` from the newest presence of any of the
   person's installs within the last 45 seconds (`working` wins), else `offline`. `since` is when the state
   began, for `offline` the last presence. A person not seen for 30 days is left out.
+- `people[].seat`: the person's own seat in the room, from 0; no two people in `people` share one. A person
+  keeps their seat while they are listed, asleep included, so someone coming or going never moves anyone
+  else. A newcomer, and someone who comes back to find their old seat taken, gets the lowest seat nobody
+  listed holds; a person who left (`/v1/leave`) or is no longer listed keeps their claim until a newcomer
+  takes the seat. A client seats someone without a `seat` (a server older than seats) at the lowest seat
+  left, in the order of ids. The room is drawn with room for the highest seat, so a seat left empty stays
+  an empty desk. `now` is the server's clock: clients run the room on it (below).
 - `leaderboard`: `null` until the first snapshot. `asOf` is the last whole day (yesterday on the server's
   calendar); `day` is that day, `week` the 7 days ending on it, `month` the 30. Each list is every person
   with more than zero tokens (input plus output), highest first, rank shared on a tie (1, 1, 3). **Only the
@@ -292,9 +299,10 @@ other server, client or file knows them.
 - **Older servers.** A server older than the shop sends no `shop` and the page shows no shop; one older
   than looks sends no `look` and the page offers no figure editor; one older than arranging sends no
   `arrangement` and the Shop tab offers no **Arrange my desk**. A server started again from an older
-  binary reads the same `office.json` but drops the wallets, looks and arrangements it does not know, and
-  the next save writes the file without them: do not go back to an older server after people have bought
-  things, chosen a look or arranged their desk.
+  binary reads the same `office.json` but drops the wallets, looks, arrangements and seats it does not
+  know, and the next save writes the file without them: do not go back to an older server after people
+  have bought things, chosen a look or arranged their desk. One older than seats sends no `seat`, and the
+  app seats everyone in the order of their ids, so a newcomer can move others.
 
 ## Chat
 
@@ -329,8 +337,10 @@ ai-bridge-office-server [--listen 0.0.0.0:7420] [--data ./office-data] [--admin-
 `AI_BRIDGE_OFFICE_PRICE_PERCENT` do the same. It
 needs no root: a user-level process on a port above 1024. Its data is one JSON file, `office.json` in the
 data folder (`wallets` among it: per person `earned`, `spent`, the `credited` days, `owned` and
-`equipped`; `looks`: per person their choices; and `arrangements`: per person, per slot its place `x`,
-`z`, `turn`; a file without `looks` or `arrangements` reads as none), written atomically at most every few seconds and at shutdown. A file it cannot read stops the
+`equipped`; `looks`: per person their choices; `arrangements`: per person, per slot its place `x`,
+`z`, `turn`; and `seats`: per person their seat; a file without `looks` or `arrangements` reads as none,
+and one without `seats` seats everyone listed at start in the order of their ids, as clients drew the room
+before), written atomically at most every few seconds and at shutdown. A file it cannot read stops the
 start with the reason (it never starts empty over it). Days are the server machine's local calendar.
 
 The leaderboard snapshot is made when the server's date changes (checked every minute) and at start when
@@ -358,7 +368,9 @@ Docker with Rust 1.88, written to `desktop/target/office-server-linux/`). For a 
   it away), and `ARRANGE_OFFICE_DESK { arrangement | null }` for where the things on the user's desk stand
   (null or `{}` puts them back in their standard places; `Office::arrange`). The view's `shop`, `look` and
   `arrangement` are the server's, as it sent them; `arrangement` is null until a server that keeps
-  arrangements answers.
+  arrangements answers. The view's `clockOffset` is how far the server's clock is ahead of this computer's
+  in milliseconds, measured at every presence (the answer's `now` against the middle of the request), null
+  until a server answers; a change of it alone pushes nothing.
 - Chat messages: `SEND_OFFICE_CHAT { text }` sends one line (checked as the server checks it) and answers
   `{ message }`, the message as the server keeps it, which also goes to every window as `OFFICE_CHAT`; or
   `{ refused, reason }` when the server said no (`tooFast`, `unknownInstall`, and `noChat` when the server
@@ -394,15 +406,31 @@ seats each fill the room in rows.
 - `idle`: leaning back, a mug in hand, the monitor dimmed.
 - `offline`: head on folded arms, slow breathing, rising `z`s, the monitor off.
 
-A person who is around gets up now and then (`room/wander.ts`): every 20 to 60 seconds, each on a clock
-of their own seeded from their id, the figure stands up beside its chair, walks the aisles to a spot (the
-water cooler, the bookshelf, the back walkway to look out of the windows, or anywhere along the
-walkways), stays three to seven seconds with its mug and walks back the same way to sit down. The aisles
-are a ladder: a walkway past each end of the desks and one behind every row of chairs, so a walk never
-crosses a desk, a chair, the bookshelf, the cooler or a plant. A figure out walking whose person starts
-working or falls asleep, or whose desk the camera comes close to (the Shop and Figure tabs), heads
-straight back and sits; working and sleeping figures stay seated. The desk, the chair and the user's ring
-stay where they are; the name tag walks with the figure.
+Everyone sits at their `seat` (`seatNumbers` in `room/layout.ts`): seats go two by two across a desk,
+six pairs to a desk, then the next row, and an empty seat is a bare desk top.
+
+A person who is around gets up now and then (`room/wander.ts`): the figure stands up beside its chair,
+walks the aisles to a spot (the water cooler, the bookshelf, the back walkway to look out of the windows,
+or anywhere along the walkways), stays three to seven seconds with its mug and walks back the same way to
+sit down. The aisles are a ladder: a walkway past each end of the desks and one behind every row of
+chairs, so a walk never crosses a desk, a chair, the bookshelf, the cooler or a plant. A figure out
+walking whose person starts working or falls asleep, or whose desk the camera comes close to (the Shop and
+Figure tabs), heads straight back, hurrying, and sits; working and sleeping figures stay seated. The desk,
+the chair and the user's ring stay where they are; the name tag walks with the figure.
+
+Every computer shows the same walk at the same moment. Nothing is drawn by chance and nothing is stepped
+frame by frame: the time after a person became idle (their `since`) is cut into 75-second slots starting
+20 seconds in, by when every computer has heard of the new state. Each slot holds at most one walk, which
+starts in the slot's first 25 seconds and is over before the slot ends (a way out is at most 12 metres);
+whether there is one, when it starts, where it goes and how long it stays follow from a hash of the
+person's id, `since` and the slot. Every moment of a walk is laid out in advance (up, turns, legs, the
+stay, the way back, down), and the figure is put where its walk is at now on the server's clock
+(`Date.now()` plus the view's `clockOffset`); the figures' own small motions (typing, a sip, breathing,
+the screens' code) go by the same clock. A computer takes up a walk only as it begins, or anywhere along
+it when it first draws the room or shows it again after the page was hidden, so one that hears late of a
+change never makes a figure jump: it may sit out that one walk and is in step from the next. A walk called
+back goes from wherever the figure is on that computer, so the way back can differ by the few seconds the
+computers heard of it apart; the person then sits on every one.
 
 The light theme is daytime, the dark theme evening with desk lamps and a warm light over each desk. With
 reduced motion (on Windows, Settings › Accessibility › Visual effects › Animation effects off, or

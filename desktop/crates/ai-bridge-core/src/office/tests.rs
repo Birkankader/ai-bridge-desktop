@@ -289,6 +289,10 @@ async fn a_presence_says_who_and_what_and_the_answer_comes_through_as_the_server
     assert_eq!(view["shop"], Value::Null, "a server from before the shop");
     assert_eq!(view["serverNow"], 1_765_190_000_000u64);
     assert_eq!(view["me"]["state"], "working");
+    // The fake server's clock stands still in the past: it is that far behind this computer's.
+    let behind = 1_765_190_000_000i64 - i64::try_from(crate::protocol::now_ms()).unwrap();
+    let offset = view["clockOffset"].as_i64().unwrap();
+    assert!((offset - behind).abs() < 60_000, "{offset} vs {behind}");
 
     // The install id is kept for the next presence.
     office.beat(false).await;
@@ -537,6 +541,16 @@ async fn a_server_from_before_looks_sends_none() {
     assert_eq!(office.view()["look"], Value::Null);
 }
 
+#[test]
+fn the_server_read_its_clock_halfway_through_the_request() {
+    assert_eq!(clock_offset(1_000, 900, 1_000), 50);
+    assert_eq!(clock_offset(1_000, 1_000, 1_100), -50);
+    assert_eq!(clock_offset(7, 3, 4), 4);
+    assert_eq!(clock_offset(u64::MAX, u64::MAX - 1, u64::MAX), 1);
+    assert_eq!(clock_offset(u64::MAX, 0, 0), i64::MAX);
+    assert_eq!(clock_offset(0, u64::MAX, u64::MAX), i64::MIN);
+}
+
 #[tokio::test]
 async fn turning_it_off_leaves_the_server_and_clears_the_room() {
     let server = FakeServer::start(room()).await;
@@ -556,6 +570,7 @@ async fn turning_it_off_leaves_the_server_and_clears_the_room() {
         })
         .unwrap();
     assert!(office.view()["people"].as_array().unwrap().is_empty());
+    assert_eq!(office.view()["clockOffset"], Value::Null);
     let wait = office.beat(false).await;
     assert_eq!(wait, QUIET_EVERY);
     let seen = server.seen();

@@ -282,6 +282,9 @@ pub struct RoomRow {
     /// standard place.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub arrangement: Option<Arrangement>,
+    /// The person's own seat in the room, from 0: kept for as long as they are listed, so someone
+    /// coming or going never moves anyone else. No two people in `people` share one.
+    pub seat: u32,
 }
 
 /// One row of the leaderboard as a caller sees it: only their own row has `you` and `name`.
@@ -407,6 +410,9 @@ struct FileIn {
     /// Added with arranging desks; a file without it has every desk in its standard places.
     #[serde(default)]
     arrangements: BTreeMap<String, Arrangement>,
+    /// Added with seats; a file without it seats everyone listed in the order of their ids.
+    #[serde(default)]
+    seats: BTreeMap<String, u32>,
 }
 
 #[derive(Serialize)]
@@ -418,6 +424,7 @@ struct FileOut<'a> {
     wallets: &'a BTreeMap<String, Wallet>,
     looks: &'a BTreeMap<String, Look>,
     arrangements: &'a BTreeMap<String, Arrangement>,
+    seats: &'a BTreeMap<String, u32>,
 }
 
 /// The whole state of the office.
@@ -431,6 +438,9 @@ pub struct State {
     looks: BTreeMap<String, Look>,
     /// Per person, where they put the things on their desk; kept when they leave.
     arrangements: BTreeMap<String, Arrangement>,
+    /// Per person, their seat in the room. Kept when they leave or are no longer listed, so they get
+    /// it back when they return, unless someone listed sits there by then.
+    seats: BTreeMap<String, u32>,
     /// What the shop sells; not saved, it comes with the build and `--price-percent`.
     catalog: Catalog,
     /// Counts changes, so the writer knows whether there is something to save.
@@ -453,6 +463,7 @@ impl State {
             wallets: file.wallets,
             looks: file.looks,
             arrangements: file.arrangements,
+            seats: file.seats,
             catalog: Catalog::default(),
             changes: 0,
         })
@@ -480,6 +491,7 @@ impl State {
             wallets: &self.wallets,
             looks: &self.looks,
             arrangements: &self.arrangements,
+            seats: &self.seats,
         };
         let mut bytes = serde_json::to_vec_pretty(&file).unwrap_or_default();
         bytes.push(b'\n');
@@ -570,7 +582,64 @@ impl State {
                 }
             }
         }
+        self.take_seat(&presence.user, now);
         joined
+    }
+
+    /// Gives `user` a seat: the one they had while no one else listed sits there, else the lowest
+    /// seat no one listed holds. Nobody else's seat changes, so a newcomer never moves the room.
+    fn take_seat(&mut self, user: &str, now: u64) {
+        let held: BTreeSet<u32> = self
+            .people
+            .iter()
+            .filter(|(id, person)| id.as_str() != user && is_listed(person, now))
+            .filter_map(|(id, _)| self.seats.get(id).copied())
+            .collect();
+        if self
+            .seats
+            .get(user)
+            .is_some_and(|seat| !held.contains(seat))
+        {
+            return;
+        }
+        self.give_seat(user, lowest_free(&held), now);
+    }
+
+    /// Makes sure everyone listed at `now` has a seat no other listed person has: after a file from
+    /// before seats (everyone then sits in the order of their ids, as the room drew them before) or
+    /// one edited by hand (of two people on one seat, the first by id keeps it).
+    pub fn seat_everyone(&mut self, now: u64) {
+        let mut held = BTreeSet::new();
+        let mut waiting = Vec::new();
+        for (id, person) in &self.people {
+            if !is_listed(person, now) {
+                continue;
+            }
+            match self.seats.get(id) {
+                Some(seat) if held.insert(*seat) => {}
+                _ => waiting.push(id.clone()),
+            }
+        }
+        for id in waiting {
+            let seat = lowest_free(&held);
+            held.insert(seat);
+            self.give_seat(&id, seat, now);
+        }
+    }
+
+    /// Seats `user` at `seat`. Someone not listed who had it before has lost it for good.
+    fn give_seat(&mut self, user: &str, seat: u32, now: u64) {
+        let people = &self.people;
+        self.seats.retain(|id, kept| {
+            *kept != seat || people.get(id).is_some_and(|person| is_listed(person, now))
+        });
+        self.seats.insert(user.to_owned(), seat);
+        self.changes += 1;
+    }
+
+    /// The seat of `user`, if they have one.
+    pub fn seat_of(&self, user: &str) -> Option<u32> {
+        self.seats.get(user).copied()
     }
 
     /// Whether `install` of `user` is known: it sent a presence and has not left.
@@ -823,10 +892,11 @@ impl State {
     /// for them and their shop.
     pub fn answer(&mut self, caller: &str, now: u64) -> PresenceAnswer {
         self.refresh_all(now);
+        self.seat_everyone(now);
         let mut people: Vec<RoomRow> = self
             .people
             .iter()
-            .filter(|(_, person)| now.saturating_sub(person.last_seen()) <= LISTED_MS)
+            .filter(|(_, person)| is_listed(person, now))
             .map(|(id, person)| RoomRow {
                 id: id.clone(),
                 name: person.name.clone(),
@@ -840,6 +910,8 @@ impl State {
                     .map(|wallet| wallet.equipped.clone()),
                 look: self.looks.get(id).cloned(),
                 arrangement: self.arrangements.get(id).cloned(),
+                // `seat_everyone` above gave everyone listed a seat.
+                seat: self.seats.get(id).copied().unwrap_or_default(),
             })
             .collect();
         people.sort_by(|a, b| (a.name.to_lowercase(), &a.id).cmp(&(b.name.to_lowercase(), &b.id)));
@@ -911,7 +983,7 @@ impl State {
                     since: person.since,
                     first_seen: person.first_seen,
                     last_seen: person.last_seen(),
-                    listed: now.saturating_sub(person.last_seen()) <= LISTED_MS,
+                    listed: is_listed(person, now),
                     today_usage,
                     installs: person
                         .installs
@@ -965,6 +1037,18 @@ pub fn rank(rows: Vec<(String, String, u64)>) -> Vec<Ranked> {
         });
     }
     ranked
+}
+
+/// Whether clients list `person` at `now`: seen within `LISTED_MS`.
+fn is_listed(person: &Person, now: u64) -> bool {
+    now.saturating_sub(person.last_seen()) <= LISTED_MS
+}
+
+/// The lowest seat not in `held`.
+fn lowest_free(held: &BTreeSet<u32>) -> u32 {
+    (0..=u32::MAX)
+        .find(|seat| !held.contains(seat))
+        .unwrap_or(u32::MAX)
 }
 
 /// `date` moved by `days`, held at the calendar's ends rather than failing.
@@ -1131,6 +1215,131 @@ mod tests {
         assert_eq!(marked, ["d"]);
         assert_eq!(answer.every, 15);
         assert_eq!(answer.protocol, 1);
+    }
+
+    fn seats(answer: &PresenceAnswer) -> Vec<(&str, u32)> {
+        let mut seats: Vec<(&str, u32)> = answer
+            .people
+            .iter()
+            .map(|r| (r.id.as_str(), r.seat))
+            .collect();
+        seats.sort_unstable();
+        seats
+    }
+
+    #[test]
+    fn a_newcomer_takes_the_lowest_free_seat_and_nobody_moves() {
+        let today = day("2026-12-08");
+        let mut state = State::default();
+        for id in ["m", "c", "x"] {
+            state.presence(&presence(id, id, "i", "idle", json!({})), T0, today);
+        }
+        assert_eq!(
+            seats(&state.answer("m", T0)),
+            [("c", 1), ("m", 0), ("x", 2)]
+        );
+        // Sorted by id or by name the newcomer would come first; their seat is the next one.
+        state.presence(&presence("a", "a", "i", "idle", json!({})), T0 + 1, today);
+        assert_eq!(
+            seats(&state.answer("a", T0 + 1)),
+            [("a", 3), ("c", 1), ("m", 0), ("x", 2)]
+        );
+        // Every presence after that keeps them where they sit.
+        for (n, id) in ["x", "a", "m", "c"].into_iter().enumerate() {
+            state.presence(
+                &presence(id, id, "i", "working", json!({})),
+                T0 + 2 + n as u64,
+                today,
+            );
+        }
+        assert_eq!(
+            seats(&state.answer("c", T0 + 10)),
+            [("a", 3), ("c", 1), ("m", 0), ("x", 2)]
+        );
+    }
+
+    #[test]
+    fn a_seat_left_empty_is_kept_for_its_owner_until_someone_new_needs_it() {
+        let today = day("2026-12-08");
+        let mut state = State::default();
+        for id in ["a", "b", "c"] {
+            state.presence(&presence(id, id, "i", "idle", json!({})), T0, today);
+        }
+        // b turns the office off and on again: back in their own seat, the hole kept meanwhile.
+        state.leave("b", "i", T0 + 1);
+        assert_eq!(seats(&state.answer("a", T0 + 1)), [("a", 0), ("c", 2)]);
+        state.presence(&presence("b", "b", "i", "idle", json!({})), T0 + 2, today);
+        assert_eq!(
+            seats(&state.answer("a", T0 + 2)),
+            [("a", 0), ("b", 1), ("c", 2)]
+        );
+        // b leaves again and d arrives meanwhile: d takes the empty seat, b gets the next one.
+        state.leave("b", "i", T0 + 3);
+        state.presence(&presence("d", "d", "i", "idle", json!({})), T0 + 4, today);
+        state.presence(&presence("b", "b", "i", "idle", json!({})), T0 + 5, today);
+        assert_eq!(
+            seats(&state.answer("a", T0 + 5)),
+            [("a", 0), ("b", 3), ("c", 2), ("d", 1)]
+        );
+    }
+
+    #[test]
+    fn the_seat_of_someone_no_longer_listed_goes_to_the_next_newcomer() {
+        let today = day("2026-12-08");
+        let mut state = State::default();
+        state.presence(&presence("old", "Old", "i", "idle", json!({})), T0, today);
+        state.presence(&presence("me", "Me", "i", "idle", json!({})), T0, today);
+        assert_eq!(state.seat_of("old"), Some(0));
+        let later = T0 + LISTED_MS + 1;
+        state.presence(&presence("me", "Me", "i", "idle", json!({})), later, today);
+        state.presence(
+            &presence("new", "New", "i", "idle", json!({})),
+            later,
+            today,
+        );
+        assert_eq!(seats(&state.answer("me", later)), [("me", 1), ("new", 0)]);
+        // The seat is no longer theirs; coming back they sit at the lowest free one.
+        assert_eq!(state.seat_of("old"), None);
+        state.presence(
+            &presence("old", "Old", "i", "idle", json!({})),
+            later + 1,
+            today,
+        );
+        assert_eq!(
+            seats(&state.answer("me", later + 1)),
+            [("me", 1), ("new", 0), ("old", 2)]
+        );
+    }
+
+    #[test]
+    fn seats_are_saved_and_a_file_without_them_seats_everyone_by_id() {
+        let today = day("2026-12-08");
+        let mut state = State::default();
+        for id in ["b", "a"] {
+            state.presence(&presence(id, id, "i", "idle", json!({})), T0, today);
+        }
+        let bytes = state.to_file();
+        let text: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(text["seats"], json!({ "b": 0, "a": 1 }));
+        let read = State::from_file(&bytes).unwrap();
+        assert_eq!(read.seats, state.seats);
+
+        // A file of an older server: everyone listed is seated as the room drew them, by id.
+        let mut people = text["people"].clone();
+        people["c"] = people["a"].clone();
+        let old = json!({ "schemaVersion": 1, "people": people });
+        let mut old = State::from_file(old.to_string().as_bytes()).unwrap();
+        assert!(old.seats.is_empty());
+        let changes = old.changes();
+        old.seat_everyone(T0);
+        assert!(old.changes() > changes);
+        assert_eq!(seats(&old.answer("a", T0)), [("a", 0), ("b", 1), ("c", 2)]);
+
+        // One edited by hand with two people on one seat: the first by id keeps it.
+        let twice =
+            json!({ "schemaVersion": 1, "people": text["people"], "seats": { "a": 0, "b": 0 } });
+        let mut twice = State::from_file(twice.to_string().as_bytes()).unwrap();
+        assert_eq!(seats(&twice.answer("a", T0)), [("a", 0), ("b", 1)]);
     }
 
     #[test]
