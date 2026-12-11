@@ -56,6 +56,28 @@ impl Usage {
     }
 }
 
+/// The longest `awaySeconds` the server takes; a longer one is read as this.
+pub const MAX_AWAY_SECONDS: u64 = 400 * 24 * 3600;
+/// The furthest ahead a calendar's end is taken; a later one is read as this.
+pub const MAX_CALENDAR_SECONDS: u64 = 400 * 24 * 3600;
+
+/// What a person's calendar holds now. Ordered so the out of office wins over a meeting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Busy {
+    /// A meeting the calendar shows as busy.
+    Meeting,
+    /// Time the calendar shows as out of office.
+    OutOfOffice,
+}
+
+/// The calendar a presence carries: what it holds now and for how many seconds more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Calendar {
+    pub busy: Busy,
+    pub ends_in_seconds: u64,
+}
+
 /// A checked `POST /v1/presence`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Presence {
@@ -68,6 +90,15 @@ pub struct Presence {
     /// The app's version; `None` when absent, null or empty.
     pub app: Option<String>,
     pub usage: BTreeMap<Date, Usage>,
+    /// While the app says its user is away from the computer (nobody used it for a while, or the
+    /// screen is locked): how many seconds ago it was last used. `None` while they are at it, or
+    /// from an app that does not say.
+    pub away_seconds: Option<u64>,
+    /// What the user's calendar holds now; `None` when nothing, or from an app that does not say.
+    pub calendar: Option<Calendar>,
+    /// While the app says its user used the computer in the last minutes (and its screen is not
+    /// locked). `false` when it says nothing.
+    pub active: bool,
 }
 
 /// A checked `POST /v1/leave`.
@@ -196,6 +227,9 @@ pub fn parse_presence(body: &[u8]) -> Result<Presence, String> {
         state: state(map.get("state"))?,
         app: app(map.get("app"))?,
         usage: usage(map.get("usage"))?,
+        away_seconds: away_seconds(map.get("awaySeconds"))?,
+        calendar: calendar(map.get("calendar"))?,
+        active: active(map.get("active"))?,
     })
 }
 
@@ -587,6 +621,51 @@ fn app(value: Option<&Value>) -> Result<Option<String>, String> {
     }
 }
 
+fn away_seconds(value: Option<&Value>) -> Result<Option<u64>, String> {
+    match value {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => value
+            .as_u64()
+            .map(|seconds| Some(seconds.min(MAX_AWAY_SECONDS)))
+            .ok_or_else(|| "awaySeconds: must be a whole number of seconds".to_string()),
+    }
+}
+
+fn active(value: Option<&Value>) -> Result<bool, String> {
+    match value {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(active)) => Ok(*active),
+        Some(_) => Err("active: must be true or false".to_string()),
+    }
+}
+
+/// A kind of `busy` this server does not know (a newer app's) is read as no calendar, so that app
+/// still talks to this server.
+fn calendar(value: Option<&Value>) -> Result<Option<Calendar>, String> {
+    let fields = match value {
+        None | Some(Value::Null) => return Ok(None),
+        Some(Value::Object(fields)) => fields,
+        Some(_) => {
+            return Err("calendar: must be an object with busy and endsInSeconds".to_string())
+        }
+    };
+    let busy = match fields.get("busy") {
+        Some(Value::String(busy)) if busy == "meeting" => Busy::Meeting,
+        Some(Value::String(busy)) if busy == "outOfOffice" => Busy::OutOfOffice,
+        Some(Value::String(_)) => return Ok(None),
+        _ => return Err("calendar.busy: must be a string".to_string()),
+    };
+    let ends_in_seconds = fields
+        .get("endsInSeconds")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| "calendar.endsInSeconds: must be a whole number of seconds".to_string())?
+        .min(MAX_CALENDAR_SECONDS);
+    Ok(Some(Calendar {
+        busy,
+        ends_in_seconds,
+    }))
+}
+
 fn usage(value: Option<&Value>) -> Result<BTreeMap<Date, Usage>, String> {
     let entries = match value {
         None | Some(Value::Null) => return Ok(BTreeMap::new()),
@@ -810,6 +889,109 @@ mod tests {
                 m.insert("app".into(), bad.clone());
             });
             assert!(read.unwrap_err().starts_with("app:"), "{bad} was accepted");
+        }
+    }
+
+    #[test]
+    fn away_is_optional_and_a_long_one_is_cut_to_the_longest() {
+        let plain = presence_with(|_| {}).unwrap();
+        assert_eq!(
+            (plain.away_seconds, plain.calendar, plain.active),
+            (None, None, false)
+        );
+        let null = presence_with(|m| {
+            m.insert("awaySeconds".into(), Value::Null);
+        });
+        assert_eq!(null.unwrap().away_seconds, None);
+        let away = presence_with(|m| {
+            m.insert("awaySeconds".into(), json!(312));
+        });
+        assert_eq!(away.unwrap().away_seconds, Some(312));
+        let long = presence_with(|m| {
+            m.insert("awaySeconds".into(), json!(u64::MAX));
+        });
+        assert_eq!(long.unwrap().away_seconds, Some(MAX_AWAY_SECONDS));
+        for bad in [json!(-1), json!(1.5), json!("312"), json!(true)] {
+            let read = presence_with(|m| {
+                m.insert("awaySeconds".into(), bad.clone());
+            });
+            assert!(
+                read.unwrap_err().starts_with("awaySeconds:"),
+                "{bad} was accepted"
+            );
+        }
+    }
+
+    #[test]
+    fn a_calendar_says_what_it_holds_and_for_how_long() {
+        let meeting = presence_with(|m| {
+            m.insert(
+                "calendar".into(),
+                json!({ "busy": "meeting", "endsInSeconds": 1800 }),
+            );
+        });
+        assert_eq!(
+            meeting.unwrap().calendar,
+            Some(Calendar {
+                busy: Busy::Meeting,
+                ends_in_seconds: 1800
+            })
+        );
+        let away = presence_with(|m| {
+            m.insert(
+                "calendar".into(),
+                json!({ "busy": "outOfOffice", "endsInSeconds": u64::MAX }),
+            );
+        });
+        assert_eq!(
+            away.unwrap().calendar,
+            Some(Calendar {
+                busy: Busy::OutOfOffice,
+                ends_in_seconds: MAX_CALENDAR_SECONDS
+            })
+        );
+        // A kind a newer app knows and this server does not is no calendar, not a refused presence.
+        let newer = presence_with(|m| {
+            m.insert(
+                "calendar".into(),
+                json!({ "busy": "travelling", "endsInSeconds": 60 }),
+            );
+        });
+        assert_eq!(newer.unwrap().calendar, None);
+        for bad in [
+            json!("meeting"),
+            json!({ "endsInSeconds": 60 }),
+            json!({ "busy": 1, "endsInSeconds": 60 }),
+            json!({ "busy": "meeting" }),
+            json!({ "busy": "meeting", "endsInSeconds": -5 }),
+        ] {
+            let read = presence_with(|m| {
+                m.insert("calendar".into(), bad.clone());
+            });
+            assert!(
+                read.unwrap_err().starts_with("calendar"),
+                "{bad} was accepted"
+            );
+        }
+    }
+
+    #[test]
+    fn active_is_true_or_false_and_absent_is_false() {
+        for (value, active) in [
+            (json!(true), true),
+            (json!(false), false),
+            (Value::Null, false),
+        ] {
+            let read = presence_with(|m| {
+                m.insert("active".into(), value.clone());
+            });
+            assert_eq!(read.unwrap().active, active, "{value}");
+        }
+        for bad in [json!("yes"), json!(1)] {
+            let read = presence_with(|m| {
+                m.insert("active".into(), bad.clone());
+            });
+            assert!(read.unwrap_err().starts_with("active:"), "{bad}");
         }
     }
 

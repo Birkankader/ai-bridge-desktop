@@ -7,6 +7,8 @@ export interface OfficeChange {
   enabled?: boolean;
   /** An address of the user's own; `null` goes back to the built-in one. */
   url?: string | null;
+  /** Whether a presence says the user is away and what their calendar holds. */
+  shareStatus?: boolean;
   /** The user saw the notice. */
   informed?: boolean;
 }

@@ -738,3 +738,141 @@ async fn an_answer_it_does_not_understand_is_not_taken() {
     office.beat(false).await;
     assert_eq!(office.view()["status"]["phase"], "unreachable");
 }
+
+/// A stand-in for Windows and Outlook: an idle time the test sets and a calendar it counts reads of.
+struct FakeSensor {
+    idle: Mutex<Option<desk::Idle>>,
+    spans: Vec<desk::Span>,
+    reads: std::sync::atomic::AtomicUsize,
+}
+
+#[async_trait::async_trait]
+impl desk::Sensor for FakeSensor {
+    fn idle(&self) -> Option<desk::Idle> {
+        *self.idle.lock().unwrap()
+    }
+
+    async fn calendar(&self) -> Result<desk::Read, String> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        Ok(desk::Read::Items(self.spans.clone()))
+    }
+}
+
+#[tokio::test]
+async fn away_and_the_calendar_go_out_while_shared_and_never_what_the_meeting_is() {
+    let server = FakeServer::start(room()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let data = data_dir(dir.path());
+    let now = crate::protocol::now_ms();
+    let sensor = Arc::new(FakeSensor {
+        idle: Mutex::new(Some(desk::Idle {
+            seconds: 700,
+            locked: false,
+        })),
+        spans: vec![desk::Span {
+            busy: desk::Busy::Meeting,
+            start: now - 60_000,
+            end: now + 1_800_000,
+        }],
+        reads: Default::default(),
+    });
+    let office = Arc::new(Office::with_sensor(
+        &Paths::new(dir.path()),
+        "9.9.9",
+        Arc::clone(&sensor) as Arc<dyn desk::Sensor>,
+    ));
+    office
+        .update(OfficeUpdate {
+            url: Some(server.url.clone()),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    assert_eq!(office.view()["shareStatus"], true, "absent means on");
+    office.read_calendar_if_due();
+    for _ in 0..200 {
+        if !office.calendar().spans.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    office.beat(false).await;
+    let body = server.seen()[0].1.clone();
+    assert_eq!(body["awaySeconds"], 700);
+    assert!(body.get("active").is_none());
+    // The kind and how long until it ends: nothing else of the meeting.
+    let calendar = body["calendar"].as_object().unwrap();
+    assert_eq!(calendar.len(), 2, "{calendar:?}");
+    assert_eq!(calendar["busy"], "meeting");
+    let ends = calendar["endsInSeconds"].as_u64().unwrap();
+    assert!((1_700..=1_800).contains(&ends), "{ends}");
+    // Not read again until it is due.
+    office.read_calendar_if_due();
+    tokio::task::yield_now().await;
+    assert_eq!(sensor.reads.load(Ordering::SeqCst), 1);
+
+    // Back at the computer: no away.
+    *sensor.idle.lock().unwrap() = Some(desk::Idle {
+        seconds: 3,
+        locked: false,
+    });
+    office.beat(false).await;
+    assert!(server.seen()[1].1.get("awaySeconds").is_none());
+    assert_eq!(server.seen()[1].1["active"], true);
+    // A locked screen is away at once.
+    *sensor.idle.lock().unwrap() = Some(desk::Idle {
+        seconds: 3,
+        locked: true,
+    });
+    office.beat(false).await;
+    assert_eq!(server.seen()[2].1["awaySeconds"], 3);
+    assert!(server.seen()[2].1.get("active").is_none());
+
+    // Kept to themselves: none of it goes, and what was read is forgotten.
+    *sensor.idle.lock().unwrap() = Some(desk::Idle {
+        seconds: 3,
+        locked: false,
+    });
+    office
+        .update(OfficeUpdate {
+            share_status: Some(false),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    let saved: Value =
+        serde_json::from_slice(&std::fs::read(data.join(FILE_NAME)).unwrap()).unwrap();
+    assert_eq!(saved["shareStatus"], false);
+    assert_eq!(office.view()["shareStatus"], false);
+    assert!(office.calendar().spans.is_empty());
+    office.beat(false).await;
+    let body = server.seen()[3].1.clone();
+    assert!(body.get("awaySeconds").is_none());
+    assert!(body.get("calendar").is_none());
+    assert!(body.get("active").is_none());
+    office.read_calendar_if_due();
+    tokio::task::yield_now().await;
+    assert_eq!(sensor.reads.load(Ordering::SeqCst), 1, "not read while off");
+
+    // On again: the file says nothing, which means on.
+    office
+        .update(OfficeUpdate {
+            share_status: Some(true),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    let saved: Value =
+        serde_json::from_slice(&std::fs::read(data.join(FILE_NAME)).unwrap()).unwrap();
+    assert!(saved.get("shareStatus").is_none());
+}
+
+#[test]
+fn a_share_status_that_is_not_true_or_false_makes_the_file_unreadable() {
+    assert_eq!(
+        parse_config(br#"{"shareStatus": false}"#).map(|c| c.shares_status()),
+        Some(false)
+    );
+    assert!(parse_config(br#"{"shareStatus": "no"}"#).is_none());
+    assert_eq!(
+        parse_config(br#"{}"#).map(|c| c.shares_status()),
+        Some(true)
+    );
+}

@@ -11,6 +11,21 @@ import { readArrangement, type DeskArrangement } from './room/places';
 
 export type OfficeState = 'working' | 'idle' | 'offline';
 
+/** What a calendar holds: a meeting, or time out of office. */
+export type Busy = 'meeting' | 'outOfOffice';
+
+/** What a person's calendar holds now and when it ends, on the office server's clock. Never what it is. */
+export interface CalendarNow {
+  busy: Busy;
+  until: number;
+}
+
+/**
+ * What the room says of a person: their state, or while no agent of theirs works, their calendar,
+ * whether they use their computer, or their computer going unused.
+ */
+export type ShownState = OfficeState | Busy | 'active' | 'away';
+
 export interface OfficePerson {
   id: string;
   name: string;
@@ -28,6 +43,19 @@ export interface OfficePerson {
   seat?: number;
   /** What the person last asked to do in the room, for 90 seconds; absent from a server older than that. */
   interaction?: Interaction;
+  /**
+   * While nobody has used the person's computer for a while, or its screen is locked: since when they
+   * last used it, on the server's clock. Absent while they are at it, from a server or an app that
+   * does not say, and for the user themself, who is looking at the room.
+   */
+  away?: { since: number };
+  /** What the person's calendar holds now; absent while it holds nothing or the person does not share it. */
+  calendar?: CalendarNow;
+  /**
+   * While the person used their computer in the last minutes: their figure types at the keyboard,
+   * agent or not. Absent otherwise, and from a server or an app that does not say.
+   */
+  active?: boolean;
 }
 
 /** One thing the office's shop sells, its price in tokens at this server. */
@@ -85,6 +113,8 @@ export interface OfficeView {
   enabled: boolean;
   url: string;
   customUrl: string | null;
+  /** Whether a presence says the user is away and what their calendar holds; absent from a core before it. */
+  shareStatus?: boolean;
   builtInUrl: string;
   informed: boolean;
   notice: string | null;
@@ -133,6 +163,50 @@ export function chatUnreadOf(view: OfficeView | null): number {
 }
 
 const STATES: readonly OfficeState[] = ['working', 'idle', 'offline'];
+const BUSY: readonly Busy[] = ['meeting', 'outOfOffice'];
+
+/**
+ * What the room says of `person`: working first, then their calendar, then whether they use their
+ * computer or it goes unused.
+ */
+export function shownState(person: OfficePerson): ShownState {
+  if (person.state !== 'idle') return person.state;
+  if (person.calendar) return person.calendar.busy;
+  if (person.active) return 'active';
+  return person.away ? 'away' : 'idle';
+}
+
+/** How `person`'s figure sits: typing while an agent of theirs works or they use their computer. */
+export function poseOf(person: OfficePerson): OfficeState {
+  return person.state === 'idle' && person.active ? 'working' : person.state;
+}
+
+/**
+ * Whether `person` takes no walks: an agent of theirs works, they use their computer, their calendar
+ * holds a meeting (a call at the desk) or time off, their chair is empty, or they are asleep.
+ */
+export function staysSeated(person: OfficePerson): boolean {
+  return person.state !== 'idle' || person.active === true || person.calendar !== undefined || person.away !== undefined;
+}
+
+/** Whether `person`'s chair stands empty: away from their computer while no agent of theirs works. */
+export function awayFromDesk(person: OfficePerson): boolean {
+  return person.state === 'idle' && !person.active && person.away !== undefined;
+}
+
+function readAway(value: unknown): { since: number } | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const { since } = value as Record<string, unknown>;
+  return typeof since === 'number' && Number.isFinite(since) ? { since } : undefined;
+}
+
+function readCalendar(value: unknown): CalendarNow | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const { busy, until } = value as Record<string, unknown>;
+  return BUSY.includes(busy as Busy) && typeof until === 'number' && Number.isFinite(until)
+    ? { busy: busy as Busy, until }
+    : undefined;
+}
 
 function isNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
@@ -219,9 +293,14 @@ export function roomPeople(view: OfficeView | null): OfficePerson[] {
         arrangement: readArrangement(p.arrangement),
         seat: seatOf(p.seat),
         interaction: readInteraction(p.interaction) ?? undefined,
+        away: readAway(p.away),
+        calendar: readCalendar(p.calendar),
+        active: p.active === true || undefined,
       }))
     : [];
   const meState: OfficeState = view.enabled ? view.me.state : 'idle';
+  // The user is looking at the room, so at their computer, as everyone else sees while they share it.
+  const meActive = view.shareStatus === true || undefined;
   const shop = readShop(view);
   const look = keepsLooks(view) ? readChoice(view.look) ?? undefined : undefined;
   const arrangement = keepsArranging(view) ? readArrangement(view.arrangement) : undefined;
@@ -238,12 +317,15 @@ export function roomPeople(view: OfficeView | null): OfficePerson[] {
         desk: shop ? deskOf(shop.equipped) : person.desk,
         look: keepsLooks(view) ? look : person.look,
         arrangement: keepsArranging(view) ? arrangement : person.arrangement,
+        // The user is looking at the room, so not away, whatever the last presence said.
+        away: undefined,
+        active: meActive ?? person.active,
       };
     }
     return person;
   });
   if (!found && view.me.id) {
-    people.push({ id: view.me.id, name: view.me.name, state: meState, you: true, desk: shop ? deskOf(shop.equipped) : undefined, look, arrangement, seat: undefined, interaction: undefined });
+    people.push({ id: view.me.id, name: view.me.name, state: meState, you: true, desk: shop ? deskOf(shop.equipped) : undefined, look, arrangement, seat: undefined, interaction: undefined, away: undefined, calendar: undefined, active: meActive });
   }
   return people;
 }
@@ -267,10 +349,16 @@ export function withPreview(people: OfficePerson[], preview: ShopItem | null): O
   return people.map(person => (person.you ? { ...person, desk: { ...person.desk, [preview.slot]: preview.id } } : person));
 }
 
-/** How many are working, idle and asleep. */
-export function stateCounts(people: readonly OfficePerson[]): Record<OfficeState, number> {
-  const counts: Record<OfficeState, number> = { working: 0, idle: 0, offline: 0 };
-  for (const person of people) counts[person.state] += 1;
+/**
+ * How many people work, use their computer, sit at their desk, are away from it and sleep: `active`
+ * is the ones typing with no agent working, `away` the empty chairs.
+ */
+export function stateCounts(people: readonly OfficePerson[]): Record<OfficeState | 'active' | 'away', number> {
+  const counts: Record<OfficeState | 'active' | 'away', number> = { working: 0, active: 0, idle: 0, away: 0, offline: 0 };
+  for (const person of people) {
+    const key = awayFromDesk(person) ? 'away' : person.state === 'idle' && person.active ? 'active' : person.state;
+    counts[key] += 1;
+  }
   return counts;
 }
 

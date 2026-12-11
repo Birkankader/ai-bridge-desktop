@@ -26,6 +26,7 @@ pub(super) async fn update_office(ctx: Ctx, request: Envelope) -> HandlerResult 
     let update = OfficeUpdate {
         enabled: request.payload_bool("enabled"),
         url,
+        share_status: request.payload_bool("shareStatus"),
         informed: request.payload_bool("informed").unwrap_or(false),
     };
     let office = &ctx.services.office;

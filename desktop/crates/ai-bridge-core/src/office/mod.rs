@@ -14,13 +14,19 @@
 //! the things on their desk (`arrange`), and for the things the user buys for the office's lounge and
 //! where they stand there (`room`): everyone sees them, and only their buyer moves them.
 //!
+//! While the user lets it (`shareStatus`, absent means on), a presence also says whether they are away
+//! from the computer and what their calendar holds now, as [`desk`] reads them from Windows and
+//! classic Outlook: how long ago the computer was last used, and the kind and end of a meeting or
+//! time out of office, never what it is.
+//!
 //! On unless the user turned it off. `~/.ai-bridge/office.json` holds the user's choices (`enabled`,
-//! absent means on; `url`, absent means [`BUILT_IN_URL`]; the install's random id; `informedAt`, when
-//! the user was told about it). A file that cannot be read means off with a notice, and it is not
+//! absent means on; `url`, absent means [`BUILT_IN_URL`]; `shareStatus`, absent means on; the
+//! install's random id; `informedAt`, when the user was told about it). A file that cannot be read means off with a notice, and it is not
 //! rewritten until the user changes something. Turning the office off, or moving to another server,
 //! sends `leave`, and the server forgets this install.
 
 pub mod chat;
+pub mod desk;
 pub mod identity;
 pub mod usage;
 
@@ -29,8 +35,9 @@ use crate::protocol::{now_ms, MessageType};
 use crate::services::Services;
 use serde_json::{json, Map, Value};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
 /// The office server every install talks to unless the user set another. Empty until the office's
@@ -64,6 +71,8 @@ const WRONG_ANSWER: &str = "The office server sent an answer this app does not u
 struct Config {
     enabled: Option<bool>,
     url: Option<String>,
+    /// `Some(false)` when the user keeps away and the calendar to themselves.
+    share_status: Option<bool>,
     install: Option<String>,
     informed_at: Option<u64>,
 }
@@ -71,6 +80,10 @@ struct Config {
 impl Config {
     fn on(&self) -> bool {
         self.enabled != Some(false)
+    }
+
+    fn shares_status(&self) -> bool {
+        self.share_status != Some(false)
     }
 
     fn effective_url(&self) -> String {
@@ -84,6 +97,9 @@ impl Config {
         }
         if let Some(url) = &self.url {
             out.insert("url".into(), url.clone().into());
+        }
+        if let Some(share) = self.share_status {
+            out.insert("shareStatus".into(), share.into());
         }
         if let Some(install) = &self.install {
             out.insert("install".into(), install.clone().into());
@@ -107,6 +123,10 @@ fn parse_config(bytes: &[u8]) -> Option<Config> {
         Some(v) => normalize_url(v.as_str()?).ok()?,
         None => None,
     };
+    let share_status = match field("shareStatus") {
+        Some(v) => Some(v.as_bool()?),
+        None => None,
+    };
     let install = match field("install") {
         Some(v) => Some(v.as_str().filter(|s| install_ok(s))?.to_owned()),
         None => None,
@@ -118,6 +138,7 @@ fn parse_config(bytes: &[u8]) -> Option<Config> {
     Some(Config {
         enabled,
         url,
+        share_status,
         install,
         informed_at,
     })
@@ -256,6 +277,8 @@ pub struct OfficeUpdate {
     pub enabled: Option<bool>,
     /// `Some("")` clears the user's own address.
     pub url: Option<String>,
+    /// Whether a presence says the user is away and what their calendar holds.
+    pub share_status: Option<bool>,
     /// The user saw the notice.
     pub informed: bool,
 }
@@ -271,10 +294,35 @@ pub struct Office {
     named: OnceLock<()>,
     /// The chat's leases, what the server said about chat and the lines heard; in memory only.
     chat: chat::Chat,
+    /// Where away and the calendar are read from.
+    sensor: Arc<dyn desk::Sensor>,
+    /// The calendar's items of the last read, and when to read it next; in memory only.
+    calendar: Mutex<Calendar>,
+    /// A read of the calendar is out.
+    reading: AtomicBool,
+}
+
+/// The calendar as the last read found it.
+#[derive(Default)]
+struct Calendar {
+    spans: Vec<desk::Span>,
+    /// `None`: read at the next chance.
+    next: Option<Instant>,
+    /// The last read failed, and that was logged.
+    failed: bool,
 }
 
 impl Office {
     pub fn new(paths: &Paths, version: &str) -> Self {
+        // Tests never ask this computer or its Outlook; the ones about it put in a sensor of their own.
+        #[cfg(not(test))]
+        let sensor: Arc<dyn desk::Sensor> = Arc::new(desk::SystemSensor);
+        #[cfg(test)]
+        let sensor: Arc<dyn desk::Sensor> = Arc::new(desk::NoSensor);
+        Self::with_sensor(paths, version, sensor)
+    }
+
+    pub fn with_sensor(paths: &Paths, version: &str, sensor: Arc<dyn desk::Sensor>) -> Self {
         let data_dir = paths.data_dir();
         let config = read_config(&data_dir.join(FILE_NAME));
         let login = paths.user_name();
@@ -309,7 +357,89 @@ impl Office {
             wake: Notify::new(),
             named: OnceLock::new(),
             chat: chat::Chat::default(),
+            sensor,
+            calendar: Mutex::new(Calendar::default()),
+            reading: AtomicBool::new(false),
         }
+    }
+
+    fn calendar(&self) -> MutexGuard<'_, Calendar> {
+        self.calendar.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Whether the office is on, has an address and may say away and the calendar.
+    fn shares_status(&self) -> bool {
+        matches!(&self.lock().config, Ok(c) if c.on() && c.shares_status() && !c.effective_url().is_empty())
+    }
+
+    /// Starts a read of the calendar when one is due and none is out; the next presence after it
+    /// ends carries what it found.
+    pub fn read_calendar_if_due(self: &Arc<Self>) {
+        if !self.shares_status() {
+            return;
+        }
+        if self
+            .calendar()
+            .next
+            .is_some_and(|next| Instant::now() < next)
+        {
+            return;
+        }
+        if self.reading.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let office = Arc::clone(self);
+        tokio::spawn(async move {
+            let read = office.sensor.calendar().await;
+            office.took_calendar(read);
+            office.reading.store(false, Ordering::Release);
+        });
+    }
+
+    fn took_calendar(&self, read: Result<desk::Read, String>) {
+        // Turned off while the read was out: what it found is not kept.
+        if !self.shares_status() {
+            return;
+        }
+        let mut calendar = self.calendar();
+        match read {
+            Ok(read) => {
+                calendar.spans = match read {
+                    desk::Read::Items(spans) => spans,
+                    desk::Read::NoOutlook => Vec::new(),
+                };
+                calendar.next = Some(Instant::now() + desk::CALENDAR_EVERY);
+                calendar.failed = false;
+            }
+            Err(error) => {
+                // What was read before still holds its times; the next try comes sooner.
+                if !calendar.failed {
+                    tracing::info!(%error, "Outlook's calendar could not be read for the office");
+                }
+                calendar.next = Some(Instant::now() + desk::CALENDAR_RETRY);
+                calendar.failed = true;
+            }
+        }
+    }
+
+    /// What a presence adds when the user shares it: `awaySeconds` while they are away from the
+    /// computer, and `calendar` while it holds something now.
+    fn status_fields(&self, now: u64) -> Map<String, Value> {
+        let mut fields = Map::new();
+        let idle = self.sensor.idle();
+        if desk::active(idle) {
+            fields.insert("active".into(), true.into());
+        }
+        if let Some(seconds) = desk::away_seconds(idle) {
+            fields.insert("awaySeconds".into(), seconds.into());
+        }
+        if let Some((busy, end)) = desk::busy_at(&self.calendar().spans, now) {
+            fields.insert(
+                "calendar".into(),
+                json!({ "busy": busy.name(), "endsInSeconds": (end - now).div_ceil(1000) }),
+            );
+        }
+        fields
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -334,20 +464,22 @@ impl Office {
         let inner = self.lock();
         let today = usage::today();
         let tokens = self.book().on(&today);
-        let (enabled, url, custom, informed, notice) = match &inner.config {
+        let (enabled, url, custom, share, informed, notice) = match &inner.config {
             Ok(config) => (
                 config.on(),
                 config.effective_url(),
                 config.url.clone(),
+                config.shares_status(),
                 config.informed_at.is_some(),
                 None,
             ),
-            Err(reason) => (false, String::new(), None, true, Some(reason.clone())),
+            Err(reason) => (false, String::new(), None, true, true, Some(reason.clone())),
         };
         let mut view = Map::new();
         view.insert("enabled".into(), enabled.into());
         view.insert("url".into(), url.into());
         view.insert("customUrl".into(), custom.map_or(Value::Null, Value::from));
+        view.insert("shareStatus".into(), share.into());
         view.insert("builtInUrl".into(), BUILT_IN_URL.into());
         view.insert("informed".into(), informed.into());
         view.insert("notice".into(), notice.map_or(Value::Null, Value::from));
@@ -405,6 +537,10 @@ impl Office {
         if let Some(url) = url {
             config.url = url;
         }
+        if let Some(share) = update.share_status {
+            // Absent means on, as for `enabled`.
+            config.share_status = (!share).then_some(false);
+        }
         if update.informed && config.informed_at.is_none() {
             config.informed_at = Some(now_ms());
         }
@@ -433,7 +569,13 @@ impl Office {
             inner.server_now = None;
             inner.clock_offset = None;
         }
+        let shared = !unreadable && before.shares_status();
+        let shares = config.shares_status();
         inner.config = Ok(config);
+        if shared != shares {
+            // Turned off: what was read is forgotten. Turned on: read at the next round.
+            *self.calendar() = Calendar::default();
+        }
         inner.phase = initial_phase(&inner.config);
         inner.error = None;
         inner.failures = 0;
@@ -465,6 +607,11 @@ impl Office {
         self.book().flush();
         self.lock().working = working;
         self.leave_if_asked().await;
+        let status = if self.shares_status() {
+            self.status_fields(now_ms())
+        } else {
+            Map::new()
+        };
         let (url, body) = {
             let mut inner = self.lock();
             let config = match &inner.config {
@@ -485,7 +632,7 @@ impl Office {
                 return QUIET_EVERY;
             }
             let install = self.install(&mut inner, config);
-            let body = json!({
+            let mut body = json!({
                 "protocol": PROTOCOL,
                 "user": self.id,
                 "name": inner.name,
@@ -494,6 +641,9 @@ impl Office {
                 "app": self.version,
                 "usage": self.book().days_json(usage::SENT_DAYS),
             });
+            if let Some(body) = body.as_object_mut() {
+                body.extend(status);
+            }
             (url, body)
         };
         let sent = now_ms();
@@ -909,6 +1059,7 @@ pub async fn run(services: Arc<Services>) {
     let mut watching = true;
     loop {
         let now_working = *working.borrow_and_update();
+        office.read_calendar_if_due();
         let delay = office.beat(now_working).await;
         office.push_if_changed(&services);
         if watching {

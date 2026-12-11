@@ -27,6 +27,7 @@ import {
   readRoomThings,
   readShop,
   roomPeople,
+  shownState,
   stateCounts,
   withArrangement,
   withLook,
@@ -35,6 +36,7 @@ import {
   type OfficeView,
   type RoomThing,
   type ShopItem,
+  type ShownState,
 } from './officeTypes';
 import { PlacePanel } from './PlacePanel';
 import type { ActKind, Interaction } from './room/acts';
@@ -55,11 +57,29 @@ type AsideTab = 'office' | 'shop' | 'look';
 /** The two halves of the shop: things for the office's lounge, and things for one's own desk. */
 type ShopArea = 'room' | 'desk';
 
-const DOT: Record<OfficePerson['state'], string> = {
+const DOT: Record<ShownState, string> = {
   working: 'bg-[#3fb468]',
+  active: 'bg-[#4f9be8]',
   idle: 'bg-[#f0b43a]',
+  meeting: 'bg-[#8a7cf5]',
+  outOfOffice: 'bg-[#d9824b]',
+  away: 'bg-transparent shadow-[inset_0_0_0_1.5px_#f0b43a]',
   offline: 'bg-text-tertiary/50',
 };
+
+/** The order of the people list: who works first, who sleeps last. */
+const ORDER: Record<ShownState, number> = { working: 0, active: 1, idle: 2, meeting: 3, away: 4, outOfOffice: 5, offline: 6 };
+
+/** A count that goes up every minute while `ticking`, so a label that says how long ago is said again. */
+function useMinute(ticking: boolean): number {
+  const [minute, setMinute] = useState(0);
+  useEffect(() => {
+    if (!ticking) return undefined;
+    const timer = window.setInterval(() => setMinute(m => m + 1), 60_000);
+    return () => window.clearInterval(timer);
+  }, [ticking]);
+  return minute;
+}
 
 /** A time of day, or a day and time when it was not today. */
 function whenLabel(ms: number, locale: string, now: number): string {
@@ -161,7 +181,8 @@ export function OfficePage() {
   // A new list only when someone came, left, or changed state, name, desk or look, so the room is
   // not told the same thing at every push.
   const peopleKey = JSON.stringify(roomPeople(view)
-    .map(p => [p.id, p.name, p.state, p.since ?? 0, p.you === true, deskKey(p.desk, p.arrangement), lookKey(p.look), p.seat ?? -1]));
+    .map(p => [p.id, p.name, p.state, p.since ?? 0, p.you === true, deskKey(p.desk, p.arrangement), lookKey(p.look), p.seat ?? -1,
+      p.away?.since ?? 0, p.calendar?.busy ?? '', p.calendar?.until ?? 0, p.active === true]));
   const people = useMemo(() => roomPeople(view), [peopleKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // The things of the office, a new list only when one was bought, moved or put away.
   const thingsKey = JSON.stringify(readRoomThings(view));
@@ -344,26 +365,42 @@ export function OfficePage() {
   const onPick = useCallback((pick: RoomPick | null) => setMenu(pick), []);
   const ownerName = menu?.thing ? people.find(person => person.id === menu.thing?.owner)?.name ?? null : null;
 
+  // A label that says how long someone has been away is said again every minute.
+  const offset = clockOffsetOf(view);
+  const minute = useMinute(people.some(person => shownState(person) === 'away'));
   const label = useCallback((person: OfficePerson): PersonLabel => {
     const name = person.you ? t('youName', { name: person.name }) : person.name;
+    const shown = shownState(person);
+    const now = Date.now();
+    // The server's times, on this computer's clock.
+    if ((shown === 'meeting' || shown === 'outOfOffice') && person.calendar) {
+      const time = whenLabel(person.calendar.until - offset, locale, now);
+      return { name, note: t(`note.${shown}`, { time }), title: t(`personTitle.${shown}`, { name: person.name, time }) };
+    }
+    if (shown === 'away' && person.away) {
+      const since = person.away.since - offset;
+      const minutes = Math.max(1, Math.round((now - since) / 60_000));
+      const note = minutes < 60
+        ? t('note.awayMinutes', { count: minutes })
+        : t('note.awayHours', { count: Math.floor(minutes / 60) });
+      return { name, note, title: t('personTitle.away', { name: person.name, time: whenLabel(since, locale, now) }) };
+    }
+    if (shown === 'active') return { name, title: t('personTitle.active', { name: person.name }) };
     const state = t(`states.${person.state}`);
     const title = person.since
-      ? t(`personTitle.${person.state}`, { name: person.name, time: whenLabel(person.since, locale, Date.now()) })
+      ? t(`personTitle.${person.state}`, { name: person.name, time: whenLabel(person.since, locale, now) })
       : t('personTitle.noTime', { name: person.name, state });
     return { name, title };
-  }, [t, locale]);
+  }, [t, locale, offset, minute]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const turnOn = () => {
     setBusy(true);
     void update({ enabled: true, informed: true }).catch(() => undefined).finally(() => setBusy(false));
   };
 
-  const sorted = useMemo(() => {
-    const order = { working: 0, idle: 1, offline: 2 } as const;
-    return [...people].sort((a, b) => (a.you ? -1 : b.you ? 1 : 0)
-      || order[a.state] - order[b.state]
-      || a.name.localeCompare(b.name, locale));
-  }, [people, locale]);
+  const sorted = useMemo(() => [...people].sort((a, b) => (a.you ? -1 : b.you ? 1 : 0)
+    || ORDER[shownState(a)] - ORDER[shownState(b)]
+    || a.name.localeCompare(b.name, locale)), [people, locale]);
 
   const today = view ? view.today.input + view.today.output : 0;
 
@@ -531,12 +568,13 @@ export function OfficePage() {
                 ) : (
                   <ul className="m-0 list-none space-y-0.5 p-0">
                     {sorted.map(person => {
-                      const { name, title } = label(person);
+                      const { name, title, note } = label(person);
+                      const shown = shownState(person);
                       return (
                         <li key={person.id} className="flex items-center gap-2 rounded-[6px] px-1.5 py-1 text-xs text-text-secondary" title={title}>
-                          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[person.state]}`} aria-hidden="true" />
+                          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[shown]}`} aria-hidden="true" />
                           <span className={`min-w-0 flex-1 truncate ${person.you ? 'font-semibold text-text-primary' : ''}`}>{name}</span>
-                          <span className="shrink-0 text-text-tertiary">{t(`states.${person.state}`)}</span>
+                          <span className="shrink-0 text-text-tertiary">{note ?? t(`states.${shown}`)}</span>
                         </li>
                       );
                     })}

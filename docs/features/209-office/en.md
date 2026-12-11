@@ -8,7 +8,7 @@ spent become things for your desk or for the office. Say something to the room a
 bubble over your figure for a few seconds; click a window, the water cooler or a plant and your figure
 walks there to look outside, drink or water it.
 
-Last updated 2026-12-10.
+Last updated 2026-12-11.
 
 ## Open it
 
@@ -23,10 +23,21 @@ asleep. Your own chair has a yellow ring and your name tag is yellow.
 
 | In the room | Means |
 |---|---|
-| Typing, code on the screen | The person's built-in agent is running a turn |
-| Leaning back with a mug | AI Bridge is open, nothing is running |
+| Typing, code on the screen, a green dot | The person's built-in agent is running a turn |
+| Typing, a blue dot, **At the computer** in the list | No agent is running, but the person used their computer in the last two minutes |
+| Leaning back with a mug | AI Bridge is open, nothing is running, and the computer has gone unused for a few minutes |
 | Up and walking around | The same: someone who is around stretches their legs now and then |
 | Asleep, `z`s rising | AI Bridge has not been seen for 45 seconds |
+| An empty chair, **Away · 12 min** over it | Nobody has used the person's computer for ten minutes, or its screen is locked |
+| **In a meeting · until 14:30** after the name | The person's Outlook calendar shows a meeting now; **Out of office** the same for time off |
+
+A working agent comes first: someone whose agent is running a turn is shown working, meeting or not.
+Someone in a meeting stays at their desk, since a call at the desk is a meeting too, and takes no walks
+until their computer goes unused; then their chair is empty and the tag over it still says until when the
+meeting runs. The list beside the room says the same. Whether you are at the computer or away comes from
+Windows, and the calendar from classic Outlook while it is open (the new Outlook cannot be asked); turn
+them off in Settings if you would rather not share them (see **Turn it off**). On your own screen your
+figure is at the computer while you share this, since you are looking at the room.
 
 Everyone keeps their own seat. The first time you come in you get the first empty seat, and it stays
 yours: when someone new arrives they take an empty seat, and nobody else moves. While you are in the
@@ -34,7 +45,7 @@ room, asleep included, nobody else gets your seat. Once you turn the office off,
 30 days, your seat stays empty for you until a newcomer needs it; then you get the first empty seat when
 you come back.
 
-Someone who is around gets up about once a minute, walks along the aisles to the water cooler, the
+Someone who is around, and nothing more, gets up about once a minute, walks along the aisles to the water cooler, the
 bookshelf, a window or just somewhere in the room, looks around with their mug for a few seconds and walks
 back to their chair. Everyone sees the same walk at the same moment: when and where a person walks
 follows from who they are and when they became idle, and every computer goes by the office server's clock,
@@ -193,7 +204,16 @@ While the office is on, AI Bridge sends the office server, every 15 seconds:
 - your login name and the name Windows shows for you,
 - whether your agent is working,
 - the app's version,
-- how many tokens your built-in agent used on each of the last 31 days.
+- how many tokens your built-in agent used on each of the last 31 days,
+- unless you turned it off, whether you used the computer in the last two minutes, or are away from it
+  (how long ago it was last used, once that is ten minutes or the screen is locked), and whether your
+  calendar shows a meeting or time out of office now, with when it ends. Only that much: never which
+  program you used or what you typed.
+
+For the calendar AI Bridge asks classic Outlook, only while it is already open, every ten minutes, for the
+start, the end and whether each item of the next twelve hours is busy or out of office, and keeps those
+on this computer in memory. **What a meeting is about, where it is and who is in it is never read or
+sent.** The office server keeps these in memory only, never on disk.
 
 When you buy something or put something on or off your desk, the item's name goes to the office server
 too, when you save your figure, what you chose for it, and when you save your arranged desk, where each
@@ -213,6 +233,9 @@ once. To turn it off, or to use another server, open **Settings › Devices & sy
 - **Office**: the switch. Turned off, the app tells the server to forget this computer's seat and
   token totals; turned on again, it sends them again. Your shop wallet and your things are kept, and
   no token is counted twice.
+- **Show when I am at the computer, away or in a meeting**: on unless you turn it off. Turned off, AI
+  Bridge neither looks at how long the computer has been unused nor asks Outlook, and your desk shows
+  only whether your agent works.
 - **Office server**: the server's address, such as `http://office-pc:7420`. Leave it empty to use the
   address built into this version.
 
@@ -242,6 +265,9 @@ once. To turn it off, or to use another server, open **Settings › Devices & sy
   it to update it.
 - **"Only the one who bought it can move it"**: that thing is someone else's.
 - **"One thing at a time"**: you sent your figure somewhere four times in half a minute. Wait a moment.
+- **Nobody is ever shown at the computer, away or in a meeting**: the office server is older than these, and quietly
+  leaves them out. Ask whoever runs it to update it. Someone whose meeting does not show may use the new
+  Outlook, have classic Outlook closed, or have turned the switch off.
 - **People change seats when someone arrives**: the office server is older than seats; the app then seats
   everyone in the order of their login names. Ask whoever runs it to update it: the first time the new
   server starts, it keeps everyone where they sit now.

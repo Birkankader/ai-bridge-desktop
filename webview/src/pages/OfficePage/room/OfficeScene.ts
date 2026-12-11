@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import type { OfficePerson, OfficeState, RoomThing } from '../officeTypes';
+import { awayFromDesk, poseOf, shownState, staysSeated, type OfficePerson, type RoomThing, type ShownState } from '../officeTypes';
 import { actOf, actPhase, actStart, actWalk, followAct, isActKind, type ActKind, type ActTargets, type Interaction } from './acts';
 import { Bubbles } from './bubbles';
 import { DeskArranger, type ArrangeHandle, type ArrangeListener } from './arrange';
-import { buildCharacter, type Character } from './character';
+import { buildCharacter, SEAT_HEIGHT, type Character } from './character';
 import { buildDesk, deskKey, footprintOf, type Desk } from './desk';
 import { layoutFor, PAIRS_PER_DESK, seatNumbers, SEAT_WIDTH, SIDE_DEPTH, type Layout } from './layout';
 import { hashId, lookKey, lookOf, type Look } from './look';
@@ -71,6 +71,8 @@ export interface PersonLabel {
   name: string;
   /** Read out and shown on hover: the state in words. */
   title: string;
+  /** A few words after the name: what keeps the person from their desk, and until when. */
+  note?: string;
 }
 
 /** Something in the room that was clicked: a place to do something at, or a thing in the lounge. */
@@ -177,7 +179,10 @@ interface Seated {
   lookKey: string;
   label: HTMLDivElement;
   labelName: HTMLSpanElement;
+  labelNote: HTMLSpanElement;
   labelObject: CSS2DObject;
+  /** Where the label hangs while the chair stands empty: over it, where the head would be. */
+  chairAnchor: THREE.Object3D;
   /** The chair and the way out of it; while around, the person now and then walks the aisles. */
   home: Home;
   follower: Follower;
@@ -778,7 +783,7 @@ export class OfficeScene {
     const list = before.filter(act => !this.actOver(seat, act, now));
     const last = list[list.length - 1];
     const busyUntil = last ? this.actWalkFor(seat, last)?.end ?? last.start : null;
-    const idle = seat && seat.person.state === 'idle' ? this.idleSinceOf(seat) : null;
+    const idle = seat && !staysSeated(seat.person) ? this.idleSinceOf(seat) : null;
     const start = actStart(interaction.at, busyUntil, t => (seat && idle !== null ? walkAt(this.plan, seat.home, seat.seed, idle, t) : null));
     list.push({
       interaction, kind: interaction.kind, start, heard: now,
@@ -1573,17 +1578,23 @@ export class OfficeScene {
       dot.setAttribute('aria-hidden', 'true');
       const name = document.createElement('span');
       name.className = 'office-name-text';
-      element.append(dot, name);
+      const note = document.createElement('span');
+      note.className = 'office-name-note';
+      note.hidden = true;
+      element.append(dot, name, note);
       const labelObject = new CSS2DObject(element);
       labelObject.center.set(0.5, 1);
       character.labelAnchor.add(labelObject);
       this.bubbles.anchor(person.id, character.labelAnchor);
+      const chairAnchor = new THREE.Object3D();
+      chairAnchor.position.set(0, SEAT_HEIGHT + 0.9, 0);
+      sitter.add(chairAnchor);
 
       // The chair on the floor: the group turned for side -1 turns the sitter's offset with it.
       const home = homeOf(seat, group.position.z + seat.side * sitter.position.z, plan);
       const seated: Seated = {
         person, group, character, look, seed, desk, deskKey: deskKey(person.desk, person.arrangement), lookKey: lookKey(person.look),
-        label: element, labelName: name, labelObject,
+        label: element, labelName: name, labelNote: note, labelObject, chairAnchor,
         home, follower: createFollower(home), idleSeen: idleSeen.get(person.id) ?? now,
       };
       this.seated.set(person.id, seated);
@@ -1622,9 +1633,7 @@ export class OfficeScene {
       seat.character.root.removeFromParent();
       seat.character.dispose();
       sitter?.add(character.root);
-      character.labelAnchor.add(seat.labelObject);
-      this.bubbles.anchor(person.id, character.labelAnchor);
-      character.setState(person.state);
+      character.setState(poseOf(person));
       // Where the old figure was: out in the room if it was walking.
       placeFigure(seat.follower.pose, seat.home, character);
       character.update(0, 10);
@@ -1639,12 +1648,27 @@ export class OfficeScene {
       seat.group.add(seat.desk.group);
       seat.deskKey = key;
     }
-    seat.character.setState(person.state);
-    seat.desk.setState(person.state);
+    seat.character.setState(poseOf(person));
+    seat.desk.setState(poseOf(person));
+    this.anchorLabel(seat);
     seat.labelName.textContent = label.name;
+    seat.labelNote.textContent = label.note ?? '';
+    seat.labelNote.hidden = !label.note;
     seat.label.title = label.title;
-    seat.label.dataset.state = person.state satisfies OfficeState;
+    seat.label.dataset.state = shownState(person) satisfies ShownState;
     seat.label.classList.toggle('office-name-you', person.you === true);
+  }
+
+  /**
+   * The figure sits at its desk with the label and speech bubbles over its head, or while the person
+   * is away from their computer it is gone, and they hang over the empty chair.
+   */
+  private anchorLabel(seat: Seated): void {
+    const gone = awayFromDesk(seat.person);
+    const anchor = gone ? seat.chairAnchor : seat.character.labelAnchor;
+    if (seat.labelObject.parent !== anchor) anchor.add(seat.labelObject);
+    this.bubbles.anchor(seat.person.id, anchor);
+    seat.character.root.visible = !gone;
   }
 
   // --- camera and drawing -------------------------------------------------------------------
@@ -1738,12 +1762,12 @@ export class OfficeScene {
   }
 
   /**
-   * Since when, on the server's clock, the person may get up for a walk: they are idle and nobody is
-   * looking at their desk. Null while they may not.
+   * Since when, on the server's clock, the person may get up for a walk: nothing keeps them in their
+   * chair (or out of it) and nobody is looking at their desk. Null while they may not.
    */
   private idleSince(seat: Seated): number | null {
     const person = seat.person;
-    if (person.state !== 'idle' || person.id === this.focusId) return null;
+    if (staysSeated(person) || person.id === this.focusId) return null;
     return this.idleSinceOf(seat);
   }
 

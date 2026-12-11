@@ -16,12 +16,16 @@ use serde::{Deserialize, Serialize};
 use crate::catalog::{Area, Catalog, Item};
 use crate::chat::Interaction;
 use crate::protocol::{
-    day_key, Buy, Equip, InstallState, Look, Presence, UpdateLook, Usage, PROTOCOL,
+    day_key, Busy, Buy, Equip, InstallState, Look, Presence, UpdateLook, Usage, PROTOCOL,
 };
 use crate::protocol::{Arrange, Arrangement, Place, RoomBuy, RoomPlace};
 
 /// How long after its last presence an install still counts as in the room.
 pub const ONLINE_MS: u64 = 45_000;
+/// How far a new reading of when the user was last at the computer, or of when a meeting ends, may
+/// stray from the one kept before it is taken: each presence measures them again, a few seconds
+/// off, and the room's labels should not move by those seconds.
+const DRIFT_MS: u64 = 60_000;
 /// A person not seen for this long is left out of `people` (kept in the data).
 pub const LISTED_MS: u64 = 30 * 24 * 60 * 60 * 1000;
 /// Days of usage kept, counted back from today; older days are dropped from storage.
@@ -63,6 +67,26 @@ pub struct Install {
     /// Per day `YYYY-MM-DD`, the largest totals ever reported.
     #[serde(default)]
     pub usage: BTreeMap<String, Usage>,
+    /// While the install says its user is away from the computer: when they last used it, on the
+    /// server's clock. In memory only, never written to the data file.
+    #[serde(skip)]
+    pub away_since: Option<u64>,
+    /// What the user's calendar holds now and when it ends, on the server's clock. In memory only,
+    /// never written to the data file.
+    #[serde(skip)]
+    pub calendar: Option<(Busy, u64)>,
+    /// While the install says its user used the computer in the last minutes. In memory only, never
+    /// written to the data file.
+    #[serde(skip)]
+    pub active: bool,
+}
+
+/// `fresh` unless `kept` is within `DRIFT_MS` of it.
+fn steady(kept: Option<u64>, fresh: u64) -> u64 {
+    match kept {
+        Some(kept) if kept.abs_diff(fresh) <= DRIFT_MS => kept,
+        _ => fresh,
+    }
 }
 
 /// One person (one login), with every install they use.
@@ -119,6 +143,39 @@ impl Person {
         self.state = current;
         self.since = since;
         changed
+    }
+
+    /// Away while every install in the room says so: since the latest of their moments, the last
+    /// time the person used any of those computers. `None` while one of them is in use, or while
+    /// none is in the room.
+    fn away(&self, now: u64) -> Option<u64> {
+        let mut since = None;
+        for install in self.installs.values() {
+            if now.saturating_sub(install.last_seen) > ONLINE_MS {
+                continue;
+            }
+            let at = install.away_since?;
+            since = Some(since.map_or(at, |kept: u64| kept.max(at)));
+        }
+        since
+    }
+
+    /// At the computer while one install in the room says its user used it in the last minutes.
+    fn active(&self, now: u64) -> bool {
+        self.installs
+            .values()
+            .any(|install| now.saturating_sub(install.last_seen) <= ONLINE_MS && install.active)
+    }
+
+    /// What the calendars of the installs in the room hold now: out of office before a meeting, and
+    /// of two of a kind the one that ends later.
+    fn calendar(&self, now: u64) -> Option<(Busy, u64)> {
+        self.installs
+            .values()
+            .filter(|install| now.saturating_sub(install.last_seen) <= ONLINE_MS)
+            .filter_map(|install| install.calendar)
+            .filter(|(_, until)| *until > now)
+            .max()
     }
 
     fn tokens_between(&self, from: &str, to: &str) -> u64 {
@@ -328,6 +385,33 @@ pub struct RoomRow {
     /// Kept in memory by the chat, so the server's route adds it to the state's answer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub interaction: Option<Interaction>,
+    /// While every computer of the person in the room says nobody has used it for a while, or its
+    /// screen is locked; absent otherwise, and from apps that do not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub away: Option<AwayRow>,
+    /// What the person's calendar holds now; absent while it holds nothing, and from apps that do
+    /// not say. Only the kind and the end, never what the meeting is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub calendar: Option<CalendarRow>,
+    /// `true` while one of the person's computers in the room says they used it in the last
+    /// minutes; absent otherwise, and from apps that do not say. Never with `away`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active: Option<bool>,
+}
+
+/// `away` of a room row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct AwayRow {
+    /// When the person last used one of their computers, on the server's clock.
+    pub since: u64,
+}
+
+/// `calendar` of a room row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct CalendarRow {
+    pub busy: Busy,
+    /// When it ends, on the server's clock.
+    pub until: u64,
 }
 
 /// One row of the leaderboard as a caller sees it: only their own row has `you` and `name`.
@@ -625,6 +709,9 @@ impl State {
                     state_since: now,
                     app: None,
                     usage: BTreeMap::new(),
+                    away_since: None,
+                    calendar: None,
+                    active: false,
                 }
             });
         if install.state != presence.state {
@@ -633,6 +720,21 @@ impl State {
         }
         install.last_seen = now;
         install.app.clone_from(&presence.app);
+        install.away_since = presence.away_seconds.map(|seconds| {
+            steady(
+                install.away_since,
+                now.saturating_sub(seconds.saturating_mul(1000)),
+            )
+        });
+        install.active = presence.active;
+        install.calendar = presence.calendar.map(|calendar| {
+            let kept = install
+                .calendar
+                .filter(|(busy, _)| *busy == calendar.busy)
+                .map(|(_, until)| until);
+            let until = now.saturating_add(calendar.ends_in_seconds.saturating_mul(1000));
+            (calendar.busy, steady(kept, until))
+        });
         let oldest = day_key(shift(today, -KEEP_DAYS));
         let newest = day_key(shift(today, AHEAD_DAYS));
         for (date, usage) in &presence.usage {
@@ -1072,6 +1174,11 @@ impl State {
                 // `seat_everyone` above gave everyone listed a seat.
                 seat: self.seats.get(id).copied().unwrap_or_default(),
                 interaction: None,
+                away: person.away(now).map(|since| AwayRow { since }),
+                calendar: person
+                    .calendar(now)
+                    .map(|(busy, until)| CalendarRow { busy, until }),
+                active: person.active(now).then_some(true),
             })
             .collect();
         people.sort_by(|a, b| (a.name.to_lowercase(), &a.id).cmp(&(b.name.to_lowercase(), &b.id)));
@@ -1360,6 +1467,211 @@ mod tests {
         let answer = state.answer("a", later + ONLINE_MS + 1);
         let a = row(&answer, "a").unwrap();
         assert_eq!((a.state, a.since), (RoomState::Offline, later));
+    }
+
+    fn with(mut body: serde_json::Value, extra: serde_json::Value) -> Presence {
+        body.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        parse_presence(body.to_string().as_bytes()).unwrap()
+    }
+
+    fn plain(user: &str, install: &str, state: &str) -> serde_json::Value {
+        json!({
+            "protocol": 1, "user": user, "name": user.to_uppercase(), "install": install,
+            "state": state, "app": "0.81.0",
+        })
+    }
+
+    #[test]
+    fn away_holds_while_every_computer_in_the_room_says_so() {
+        let today = day("2026-12-08");
+        let mut state = State::default();
+        let laptop = plain("a", "laptop", "idle");
+        let desktop = plain("a", "desktop", "idle");
+        state.presence(
+            &with(laptop.clone(), json!({ "awaySeconds": 300 })),
+            T0,
+            today,
+        );
+        let answer = state.answer("a", T0);
+        assert_eq!(
+            row(&answer, "a").unwrap().away,
+            Some(AwayRow {
+                since: T0 - 300_000
+            })
+        );
+        // Another computer of theirs is in use: not away.
+        state.presence(&with(desktop.clone(), json!({})), T0 + 1_000, today);
+        assert_eq!(row(&state.answer("a", T0 + 1_000), "a").unwrap().away, None);
+        // Both idle: away since the later of the two moments they were last used.
+        state.presence(
+            &with(desktop.clone(), json!({ "awaySeconds": 120 })),
+            T0 + 2_000,
+            today,
+        );
+        assert_eq!(
+            row(&state.answer("a", T0 + 2_000), "a").unwrap().away,
+            Some(AwayRow {
+                since: T0 + 2_000 - 120_000
+            })
+        );
+        // The desktop leaves the room; the laptop alone decides.
+        let later = T0 + 2_000 + ONLINE_MS + 1;
+        state.presence(
+            &with(laptop.clone(), json!({ "awaySeconds": 600 })),
+            later,
+            today,
+        );
+        let away = row(&state.answer("a", later), "a").unwrap().away.unwrap();
+        assert_eq!(away.since, later - 600_000);
+        // The next presence measures a few seconds off; the moment shown stays.
+        state.presence(
+            &with(laptop.clone(), json!({ "awaySeconds": 618 })),
+            later + 15_000,
+            today,
+        );
+        assert_eq!(
+            row(&state.answer("a", later + 15_000), "a").unwrap().away,
+            Some(away)
+        );
+        // Back at the computer: the presence carries no away.
+        state.presence(&with(laptop, json!({})), later + 30_000, today);
+        assert_eq!(
+            row(&state.answer("a", later + 30_000), "a").unwrap().away,
+            None
+        );
+        // A person who left the room is not away, just gone.
+        let gone = later + 30_000 + ONLINE_MS + 1;
+        assert_eq!(row(&state.answer("a", gone), "a").unwrap().away, None);
+    }
+
+    #[test]
+    fn a_calendar_shows_until_it_ends_and_out_of_office_wins() {
+        let today = day("2026-12-08");
+        let mut state = State::default();
+        let meeting = json!({ "calendar": { "busy": "meeting", "endsInSeconds": 1800 } });
+        state.presence(
+            &with(plain("a", "laptop", "idle"), meeting.clone()),
+            T0,
+            today,
+        );
+        let shown = row(&state.answer("a", T0), "a").unwrap().calendar;
+        assert_eq!(
+            shown,
+            Some(CalendarRow {
+                busy: Busy::Meeting,
+                until: T0 + 1_800_000
+            })
+        );
+        // Measured again a few seconds off: the end shown stays.
+        let again = json!({ "calendar": { "busy": "meeting", "endsInSeconds": 1790 } });
+        state.presence(
+            &with(plain("a", "laptop", "idle"), again),
+            T0 + 15_000,
+            today,
+        );
+        assert_eq!(
+            row(&state.answer("a", T0 + 15_000), "a").unwrap().calendar,
+            shown
+        );
+        // Out of office on the other computer wins over the meeting.
+        let away = json!({ "calendar": { "busy": "outOfOffice", "endsInSeconds": 600 } });
+        state.presence(
+            &with(plain("a", "desktop", "idle"), away),
+            T0 + 20_000,
+            today,
+        );
+        assert_eq!(
+            row(&state.answer("a", T0 + 20_000), "a")
+                .unwrap()
+                .calendar
+                .unwrap()
+                .busy,
+            Busy::OutOfOffice
+        );
+        // Past its end the meeting is not shown, even before the next presence.
+        let mut alone = State::default();
+        alone.presence(&with(plain("b", "i", "idle"), meeting), T0, today);
+        assert_eq!(
+            row(&alone.answer("b", T0 + 1_800_000), "b")
+                .unwrap()
+                .calendar,
+            None
+        );
+        // A person working in a meeting is still working; the room decides what it shows.
+        let mut busy = State::default();
+        let call = json!({ "calendar": { "busy": "meeting", "endsInSeconds": 60 } });
+        busy.presence(&with(plain("c", "i", "working"), call), T0, today);
+        let c = busy.answer("c", T0);
+        let c = row(&c, "c").unwrap();
+        assert_eq!(c.state, RoomState::Working);
+        assert!(c.calendar.is_some());
+    }
+
+    #[test]
+    fn away_and_the_calendar_are_never_written_to_the_file() {
+        let today = day("2026-12-08");
+        let mut state = State::default();
+        let extra = json!({
+            "awaySeconds": 300,
+            "calendar": { "busy": "meeting", "endsInSeconds": 1800 },
+        });
+        state.presence(&with(plain("a", "i", "idle"), extra), T0, today);
+        state.presence(
+            &with(plain("a", "j", "idle"), json!({ "active": true })),
+            T0,
+            today,
+        );
+        let text = String::from_utf8(state.to_file()).unwrap();
+        assert!(!text.contains("away"), "{text}");
+        assert!(!text.contains("calendar"), "{text}");
+        assert!(!text.contains("\"active\""), "{text}");
+        let read = State::from_file(text.as_bytes()).unwrap();
+        let install = &read.people["a"].installs["i"];
+        assert_eq!((install.away_since, install.calendar), (None, None));
+        assert!(!read.people["a"].installs["j"].active);
+    }
+
+    #[test]
+    fn at_the_computer_while_one_computer_in_the_room_says_so() {
+        let today = day("2026-12-08");
+        let mut state = State::default();
+        let laptop = plain("a", "laptop", "idle");
+        let desktop = plain("a", "desktop", "idle");
+        state.presence(&with(laptop.clone(), json!({ "active": true })), T0, today);
+        state.presence(
+            &with(desktop.clone(), json!({ "awaySeconds": 900 })),
+            T0,
+            today,
+        );
+        let a = row(&state.answer("a", T0), "a").unwrap().clone();
+        assert_eq!((a.active, a.away), (Some(true), None));
+        // The laptop goes quiet: the desktop alone is in the room, and it is away.
+        let later = T0 + ONLINE_MS + 1_000;
+        state.presence(
+            &with(desktop.clone(), json!({ "awaySeconds": 960 })),
+            later,
+            today,
+        );
+        let a = row(&state.answer("a", later), "a").unwrap().clone();
+        assert_eq!(a.active, None);
+        assert!(a.away.is_some());
+        // A presence without it means not at the computer.
+        state.presence(
+            &with(laptop.clone(), json!({ "active": true })),
+            later,
+            today,
+        );
+        assert_eq!(
+            row(&state.answer("a", later), "a").unwrap().active,
+            Some(true)
+        );
+        state.presence(&with(laptop, json!({})), later + 15_000, today);
+        assert_eq!(
+            row(&state.answer("a", later + 15_000), "a").unwrap().active,
+            None
+        );
     }
 
     #[test]

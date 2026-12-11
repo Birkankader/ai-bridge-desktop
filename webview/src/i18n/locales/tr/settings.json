@@ -1166,6 +1166,8 @@
   "officeRoom": {
     "label": "Ofis",
     "description": "Ortak ofis odasında oturun; adınız, durumunuz ve günlük token sayınız ofis sunucusuna gider.",
+    "statusLabel": "Bilgisayar başında, uzakta ya da toplantıda olduğumu göster",
+    "statusDescription": "Bilgisayarınızı kullanıp kullanmadığınızı ve klasik Outlook'taki toplantınızın yalnızca bitiş saatini ofise bildirir.",
     "serverLabel": "Ofis sunucusu",
     "serverDescription": "Ofis sunucusunun adresi; boş bırakılırsa bu sürüme gömülü adres kullanılır."
   }

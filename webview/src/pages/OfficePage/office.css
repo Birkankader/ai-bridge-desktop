@@ -27,7 +27,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  max-width: 140px;
+  max-width: 230px;
   padding: 1px 7px 1px 5px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--surface-overlay) 90%, transparent);
@@ -43,8 +43,26 @@
 }
 
 .office-name-text {
+  min-width: 0;
+  max-width: 126px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* What keeps the person from their desk: their calendar, or their computer going unused. */
+.office-name-note {
+  flex: none;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+.office-name-note::before {
+  content: '·';
+  margin-right: 4px;
+}
+
+.office-name-note[hidden] {
+  display: none;
 }
 
 .office-name-dot {
@@ -59,8 +77,26 @@
   background: #3fb468;
 }
 
+.office-name[data-state='active'] .office-name-dot {
+  background: #4f9be8;
+}
+
 .office-name[data-state='idle'] .office-name-dot {
   background: #f0b43a;
+}
+
+.office-name[data-state='meeting'] .office-name-dot {
+  background: #8a7cf5;
+}
+
+.office-name[data-state='outOfOffice'] .office-name-dot {
+  background: #d9824b;
+}
+
+/* Around, but not at the computer: the colour of `idle` as a ring. */
+.office-name[data-state='away'] .office-name-dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px #f0b43a;
 }
 
 .office-name[data-state='offline'] {
@@ -71,4 +107,8 @@
   background: #ffcf4d;
   color: #3a2c00;
   opacity: 1;
+}
+
+.office-name.office-name-you .office-name-note {
+  color: #5a4600;
 }

@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  awayFromDesk,
   clockOffsetOf,
   formatTokens,
   keepsArranging,
+  poseOf,
   keepsLooks,
   readShop,
   roomPeople,
+  shownState,
   stateCounts,
+  staysSeated,
   withArrangement,
   withLook,
   withPreview,
@@ -54,6 +58,40 @@ describe('roomPeople', () => {
       { id: 'me', name: 'Me Myself', state: 'idle', you: true },
       { id: 'ayse', name: 'Ayşe', state: 'offline' },
     ]);
+  });
+
+  it("reads away and the calendar, and never shows the user, who is looking, as away", () => {
+    const people = roomPeople(view({
+      people: [
+        { id: 'me', name: 'Me Myself', state: 'idle', you: true, away: { since: 5 }, calendar: { busy: 'meeting', until: 9 } },
+        { id: 'ayse', name: 'Ayşe', state: 'idle', away: { since: 7 } },
+        { id: 'can', name: 'Can', state: 'idle', away: { since: 'soon' } as never, calendar: { busy: 'lunch', until: 9 } as never },
+        { id: 'ece', name: 'Ece', state: 'idle', calendar: { busy: 'outOfOffice', until: 12 } },
+      ],
+    }));
+    const of = (id: string) => people.find(p => p.id === id)!;
+    expect(of('me').away).toBeUndefined();
+    expect(of('me').calendar).toEqual({ busy: 'meeting', until: 9 });
+    expect(of('ayse').away).toEqual({ since: 7 });
+    expect([of('can').away, of('can').calendar]).toEqual([undefined, undefined]);
+    expect(of('ece').calendar).toEqual({ busy: 'outOfOffice', until: 12 });
+  });
+
+  it('reads who is at their computer, and the user is while they share it', () => {
+    const people = [
+      { id: 'me', name: 'Me Myself', state: 'idle' as const, you: true },
+      { id: 'ayse', name: 'Ayşe', state: 'idle' as const, active: true },
+      { id: 'can', name: 'Can', state: 'idle' as const, active: 'yes' as never },
+    ];
+    const shared = roomPeople(view({ shareStatus: true, people }));
+    const of = (list: typeof shared, id: string) => list.find(p => p.id === id)!;
+    expect(of(shared, 'me').active).toBe(true);
+    expect(of(shared, 'ayse').active).toBe(true);
+    expect(of(shared, 'can').active).toBeUndefined();
+    // Not shared: the user is drawn as the others see them.
+    expect(of(roomPeople(view({ shareStatus: false, people })), 'me').active).toBeUndefined();
+    // Alone before the server answers.
+    expect(roomPeople(view({ shareStatus: true }))[0].active).toBe(true);
   });
 
   it('draws an unknown state as asleep and leaves out entries without an id', () => {
@@ -112,7 +150,24 @@ describe('stateCounts and formatTokens', () => {
       { id: 'a', name: 'A', state: 'working' },
       { id: 'b', name: 'B', state: 'offline' },
       { id: 'c', name: 'C', state: 'offline' },
-    ])).toEqual({ working: 1, idle: 0, offline: 2 });
+    ])).toEqual({ working: 1, active: 0, idle: 0, away: 0, offline: 2 });
+  });
+
+  it('counts an empty chair as away, not at the desk', () => {
+    expect(stateCounts([
+      { id: 'a', name: 'A', state: 'idle', away: { since: 1 } },
+      { id: 'b', name: 'B', state: 'idle', calendar: { busy: 'meeting', until: 9 } },
+      { id: 'c', name: 'C', state: 'working', away: { since: 1 } },
+    ])).toEqual({ working: 1, active: 0, idle: 1, away: 1, offline: 0 });
+  });
+
+  it('counts someone at their computer apart from a working agent', () => {
+    expect(stateCounts([
+      { id: 'a', name: 'A', state: 'idle', active: true },
+      { id: 'b', name: 'B', state: 'idle', active: true, calendar: { busy: 'meeting', until: 9 } },
+      { id: 'c', name: 'C', state: 'working', active: true },
+      { id: 'd', name: 'D', state: 'idle' },
+    ])).toEqual({ working: 1, active: 2, idle: 1, away: 0, offline: 0 });
   });
 
   it('says a token count as people say it', () => {
@@ -275,5 +330,43 @@ describe('arrangements in the view', () => {
     expect(moved[1].arrangement).toEqual({ mouse });
     expect(withArrangement(people, {})[0].arrangement).toBeUndefined();
     expect(withArrangement(people, null)).toBe(people);
+  });
+});
+
+describe('shownState and awayFromDesk', () => {
+  it('puts work first, then the calendar, then the computer going unused', () => {
+    const meeting = { busy: 'meeting', until: 9 } as const;
+    expect(shownState({ id: 'a', name: 'A', state: 'working', away: { since: 1 }, calendar: meeting })).toBe('working');
+    expect(shownState({ id: 'a', name: 'A', state: 'idle', away: { since: 1 }, calendar: meeting })).toBe('meeting');
+    expect(shownState({ id: 'a', name: 'A', state: 'idle', away: { since: 1 } })).toBe('away');
+    expect(shownState({ id: 'a', name: 'A', state: 'idle', active: true, calendar: meeting })).toBe('meeting');
+    expect(shownState({ id: 'a', name: 'A', state: 'idle', active: true })).toBe('active');
+    expect(shownState({ id: 'a', name: 'A', state: 'working', active: true })).toBe('working');
+    expect(shownState({ id: 'a', name: 'A', state: 'idle' })).toBe('idle');
+    expect(shownState({ id: 'a', name: 'A', state: 'offline', away: { since: 1 } })).toBe('offline');
+  });
+
+  it('leaves the chair empty only while nobody uses the computer and no agent works', () => {
+    expect(awayFromDesk({ id: 'a', name: 'A', state: 'idle', away: { since: 1 } })).toBe(true);
+    expect(awayFromDesk({ id: 'a', name: 'A', state: 'working', away: { since: 1 } })).toBe(false);
+    // In a meeting at the desk, on a call: the figure stays.
+    expect(awayFromDesk({ id: 'a', name: 'A', state: 'idle', calendar: { busy: 'meeting', until: 9 } })).toBe(false);
+    expect(awayFromDesk({ id: 'a', name: 'A', state: 'idle', active: true, away: { since: 1 } })).toBe(false);
+  });
+
+  it('types at the keyboard while an agent works or the person uses their computer', () => {
+    expect(poseOf({ id: 'a', name: 'A', state: 'working' })).toBe('working');
+    expect(poseOf({ id: 'a', name: 'A', state: 'idle', active: true })).toBe('working');
+    expect(poseOf({ id: 'a', name: 'A', state: 'idle' })).toBe('idle');
+    expect(poseOf({ id: 'a', name: 'A', state: 'offline', active: true })).toBe('offline');
+  });
+
+  it('takes walks only while nothing keeps the person in their chair or out of it', () => {
+    expect(staysSeated({ id: 'a', name: 'A', state: 'idle' })).toBe(false);
+    expect(staysSeated({ id: 'a', name: 'A', state: 'working' })).toBe(true);
+    expect(staysSeated({ id: 'a', name: 'A', state: 'offline' })).toBe(true);
+    expect(staysSeated({ id: 'a', name: 'A', state: 'idle', active: true })).toBe(true);
+    expect(staysSeated({ id: 'a', name: 'A', state: 'idle', calendar: { busy: 'meeting', until: 9 } })).toBe(true);
+    expect(staysSeated({ id: 'a', name: 'A', state: 'idle', away: { since: 1 } })).toBe(true);
   });
 });

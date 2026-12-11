@@ -1166,6 +1166,8 @@
   "officeRoom": {
     "label": "Office",
     "description": "Sit in the shared office room; your name, state and daily tokens go to the office server.",
+    "statusLabel": "Show when I am at the computer, away or in a meeting",
+    "statusDescription": "Tells the office whether you are using your computer, and only when a meeting in classic Outlook ends.",
     "serverLabel": "Office server",
     "serverDescription": "The office server's address; empty uses the one built into this version."
   }

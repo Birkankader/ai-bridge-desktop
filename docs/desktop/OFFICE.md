@@ -52,7 +52,23 @@ Sent to the office server, and nothing else:
   else `idle`;
 - the app's version;
 - this install's token totals per local day for the last 31 days (input and output tokens the built-in
-  agent's provider reported, every purpose included).
+  agent's provider reported, every purpose included);
+- unless the user turned it off (Settings › Devices & system › **Show when I am at the computer, away or in
+  a meeting**, `shareStatus` in `office.json`), whether they use the computer or are away from it and what
+  their calendar holds now (below).
+
+**At the computer, away and the calendar** (`ai-bridge-core/src/office/desk.rs`). On Windows the app reads
+how long ago the session last had a key press or a mouse move (`GetLastInputInfo`) and whether its screen is
+locked (`WTSQuerySessionInformationW`). Within two minutes of the last use, unlocked, a presence says the
+user is at the computer (`active`); after ten minutes unused, or at once while locked, it says how many
+seconds ago the computer was last used (`awaySeconds`); in between it says neither. The calendar is classic Outlook's, read every ten minutes by
+a fixed Windows PowerShell script from an Outlook that is already running (`GetActiveObject`): the app
+never starts Outlook, and the new Outlook for Windows, which has no COM object, gives nothing. The script
+hands over the start, the end and the kind (busy, or out of office) of each item of the next twelve hours
+that was not cancelled or declined, and reads nothing else of it; the app keeps them in memory only and
+works out at each presence what holds now. A presence then says the kind and how many seconds until it
+ends. The subject, place, organizer, attendees and text of an item never leave Outlook. Turned off, the
+app neither reads the idle time nor runs the script, and forgets what it read.
 
 When the user buys something in the shop or puts something on or off their desk, the item's id (or
 the slot's name) is sent with the login name and the install id. When the user saves how their figure
@@ -97,7 +113,9 @@ and answer carries `"protocol": 1`; a server answers a request with a higher pro
   "install": "0b6f0d8e-2a7c-4b38-a0a6-7f9c0e6d1f52",
   "state": "working",
   "app": "0.67.0",
-  "usage": { "2026-12-08": { "input": 120345, "output": 8812 } }
+  "usage": { "2026-12-08": { "input": 120345, "output": 8812 } },
+  "active": true,
+  "calendar": { "busy": "meeting", "endsInSeconds": 1500 }
 }
 ```
 
@@ -109,6 +127,17 @@ and answer carries `"protocol": 1`; a server answers a request with a higher pro
 - `usage`: at most 40 entries, each key a date `YYYY-MM-DD`, each value `input` and `output` as
   integers from 0 to 10^13. Totals are cumulative for that day: the server keeps, per person, install and
   day, the larger of what it has and what came, so a repeat or a reordered request changes nothing.
+- `active`: optional, `true` or `false`: whether the user used the computer in the last two minutes (and
+  its screen is not locked). Absent means `false`, as from an app that does not say.
+- `awaySeconds`: optional, a whole number: while the user is away from the computer, how many seconds ago
+  it was last used. Absent while they are at it, and from an app that does not say. Never with `active`.
+- `calendar`: optional: what the user's calendar holds now, `busy` `meeting` or `outOfOffice` and
+  `endsInSeconds`, a whole number. A `busy` the server does not know is read as no calendar, so a newer
+  app still talks to it. `active` is kept in memory only too. `awaySeconds` and `calendar` are relative to
+  the request, so the two computers' clocks never need to
+  agree; the server turns them into times on its own clock, keeps them in memory only, never in its data
+  file, and lets a new reading that strays by less than a minute keep the time it had, so labels do not
+  move by the request's few seconds.
 
 Answer `200`:
 
@@ -137,6 +166,13 @@ Answer `200`:
 - `people`: everyone in the room. `state` is `working` or `idle` from the newest presence of any of the
   person's installs within the last 45 seconds (`working` wins), else `offline`. `since` is when the state
   began, for `offline` the last presence. A person not seen for 30 days is left out.
+- `people[].away`: `{ "since": <ms> }` while every install of the person in the room says they are away,
+  `since` the latest of the moments those computers were last used; absent otherwise. `people[].calendar`:
+  `{ "busy": "meeting", "until": <ms> }` while an install in the room says the calendar holds something
+  and it has not ended, out of office before a meeting and of two of a kind the later end; absent
+  otherwise. `people[].active`: `true` while one install of the person in the room says they used the
+  computer in the last minutes, absent otherwise; never with `away`. All three are sent whatever the
+  `state`: the client decides what to show (below).
 - `people[].seat`: the person's own seat in the room, from 0; no two people in `people` share one. A person
   keeps their seat while they are listed, asleep included, so someone coming or going never moves anyone
   else. A newcomer, and someone who comes back to find their old seat taken, gets the lowest seat nobody
@@ -442,14 +478,16 @@ Docker with Rust 1.88, written to `desktop/target/office-server-linux/`). For a 
 ## The client in the app
 
 - Files: `~/.ai-bridge/office.json` (`enabled`, absent means on; `url`, absent means the built-in
-  address; `install`; `informedAt`) and `~/.ai-bridge/office-usage.json` (`schemaVersion` 1, `days`: per
+  address; `shareStatus`, `false` once the user keeps whether they are at the computer and their calendar to
+  themselves, absent means on; `install`; `informedAt`) and `~/.ai-bridge/office-usage.json` (`schemaVersion` 1, `days`: per
   local date `input` and `output`, the newest 40 days). Both global, never read from a project.
 - `office.json` that cannot be read means off with a notice in Settings, never rewritten until the user
   changes something. `office-usage.json` that cannot be read is kept as `office-usage.json.bad` and
   counting starts again.
 - The built-in address is `office::BUILT_IN_URL`. While it is empty and the user has set none, nothing is
   sent and the page says there is no server.
-- Messages: `GET_OFFICE` and `UPDATE_OFFICE { enabled?, url?, informed? }` answer the view;
+- Messages: `GET_OFFICE` and `UPDATE_OFFICE { enabled?, url?, shareStatus?, informed? }` answer the view
+  (with `shareStatus`);
   `OFFICE_CHANGED` pushes it to every window when it changes. `BUY_OFFICE_ITEM { item }` and
   `EQUIP_OFFICE_ITEM { slot, item | null }` pass the choice on to the server and answer the view, with
   `refused` (the server's `code`) and `reason` when the server said no; they fail while the office is off or
@@ -488,8 +526,9 @@ Docker with Rust 1.88, written to `desktop/target/office-server-linux/`). For a 
 - The notice (`OfficeNoticeHost`, in the app shell) is shown once, at the first start that has an office
   server address: it says the office is on and what is sent. Any of its buttons records `informedAt`, so
   every window closes it and it never comes back. Turning the office on or off in Settings records it too.
-- Settings › Devices & system has **Office** (the switch) and **Office server** (the user's own address,
-  saved when the field is left; empty means the built-in one).
+- Settings › Devices & system has **Office** (the switch), **Show when I am at the computer, away or in a
+  meeting** (`shareStatus`) and **Office server** (the user's own address, saved when the field is left; empty means
+  the built-in one).
 
 ## The room
 
@@ -504,6 +543,20 @@ seats each fill the room in rows.
 - `working`: upright, typing, the monitor lit with lines of code.
 - `idle`: leaning back, a mug in hand, the monitor dimmed.
 - `offline`: head on folded arms, slow breathing, rising `z`s, the monitor off.
+
+While no agent of theirs works, a person's `calendar`, `active` and `away` show too (`shownState` in
+`officeTypes.ts`): working comes first, then the calendar, then using the computer, then the computer
+going unused. A person at the computer sits as one whose agent works, typing at the keyboard under a lit
+screen (`poseOf`), with a blue dot and **At the computer** in the list. A person in a meeting stays at
+their desk (a call at the desk is a meeting too) with **In a meeting · until 14:30** after their name and a
+violet dot; out of office is the same in orange. A person who is away has an empty chair: the figure is
+gone and their name tag, with **Away · 12 min** (said again every minute) and a ring for a dot, hangs over
+the chair, and so does a speech bubble of theirs. Only someone around and nothing more gets up for walks
+(`staysSeated`); a walk to a window or the cooler they choose still happens. The list beside the room says
+the same, and its count says how many work, are at the computer, are around, are away and are asleep.
+The user's own figure is never away, and while they share their status it is at the computer, since they
+are looking at the room; times are shown on this computer's clock (the
+server's minus `clockOffset`).
 
 Everyone sits at their `seat` (`seatNumbers` in `room/layout.ts`): seats go two by two across a desk,
 six pairs to a desk, then the next row, and an empty seat is a bare desk top.

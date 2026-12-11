@@ -6,18 +6,32 @@
   "palette": "Ofisi aç",
   "states": {
     "working": "Çalışıyor",
+    "active": "Bilgisayar başında",
     "idle": "Masasında",
+    "meeting": "Toplantıda",
+    "outOfOffice": "Ofis dışında",
+    "away": "Uzakta",
     "offline": "Uyuyor"
   },
   "personTitle": {
     "working": "{{name}}: {{time}} saatinden beri çalışıyor",
+    "active": "{{name}}: bilgisayarının başında",
     "idle": "{{name}}: {{time}} saatinden beri masasında",
+    "meeting": "{{name}}: {{time}} saatine kadar toplantıda",
+    "outOfOffice": "{{name}}: {{time}} saatine kadar ofis dışında",
+    "away": "{{name}}: {{time}} saatinden beri bilgisayarının başında değil",
     "offline": "{{name}}: uyuyor, en son {{time}} görüldü",
     "noTime": "{{name}}: {{state}}"
   },
+  "note": {
+    "meeting": "Toplantıda · bitiş {{time}}",
+    "outOfOffice": "Ofis dışında · bitiş {{time}}",
+    "awayMinutes": "Uzakta · {{count}} dk",
+    "awayHours": "Uzakta · {{count}} sa"
+  },
   "you": "Siz",
   "youName": "{{name}} (siz)",
-  "counts": "{{working}} çalışıyor · {{idle}} masasında · {{offline}} uyuyor",
+  "counts": "{{working}} çalışıyor · {{active}} bilgisayar başında · {{idle}} masasında · {{away}} uzakta · {{offline}} uyuyor",
   "status": {
     "off": "Ofis bu bilgisayarda kapalı.",
     "noServer": "Ofis sunucusunun adresi henüz girilmedi.",
@@ -122,7 +136,7 @@
   },
   "notice": {
     "title": "Ofiste bir masanız var",
-    "body": "AI Bridge artık aynı ofis sunucusundaki çalışma arkadaşlarınızı ortak bir odada gösteriyor: kim çalışıyor, kim masasında, kim uyuyor. Kullanıcı adınız, çalışıp çalışmadığınız ve her gün kaç token harcadığınız ofis sunucusuna gönderilir. Günlük token sıralamasında yalnızca kendi adınızı görürsünüz. Bunu istediğiniz zaman Ayarlar › Cihazlar ve sistem sayfasından kapatabilirsiniz.",
+    "body": "AI Bridge artık aynı ofis sunucusundaki çalışma arkadaşlarınızı ortak bir odada gösteriyor: kim çalışıyor, kim masasında, kim uyuyor. Kullanıcı adınız, çalışıp çalışmadığınız, bilgisayarınızı kullanıp kullanmadığınız, klasik Outlook takviminize göre toplantıda olup olmadığınız (yalnızca bitiş saati) ve her gün kaç token harcadığınız ofis sunucusuna gönderilir. Günlük token sıralamasında yalnızca kendi adınızı görürsünüz. Bunu istediğiniz zaman Ayarlar › Cihazlar ve sistem sayfasından kapatabilirsiniz.",
     "open": "Ofisi aç",
     "settings": "Ayarlar",
     "ok": "Anladım"

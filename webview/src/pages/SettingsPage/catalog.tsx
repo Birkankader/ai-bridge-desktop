@@ -94,6 +94,7 @@ import { RetainedTasksRow } from './Advanced/RetainedTasksRow';
 import { RemoteAccessRow } from './Advanced/RemoteAccessRow';
 import { OfficeRow } from './Advanced/OfficeRow';
 import { OfficeServerRow } from './Advanced/OfficeServerRow';
+import { OfficeStatusRow } from './Advanced/OfficeStatusRow';
 import { AibCommandRow } from './Advanced/AibCommandRow';
 import { EnvironmentRow } from './About/EnvironmentRow';
 import { UpdateVersionRow } from './About/UpdateVersionRow';
@@ -510,6 +511,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'office', category: 'system', kind: 'row', component: OfficeRow,
     label: 'officeRoom.label', description: 'officeRoom.description',
     keywords: 'office room desk colleagues presence leaderboard tokens ofis oda masa arkadaşlar çevrimiçi sıralama token' },
+  { id: 'office-status', category: 'system', kind: 'row', component: OfficeStatusRow,
+    label: 'officeRoom.statusLabel', description: 'officeRoom.statusDescription',
+    keywords: 'office active computer away idle lock meeting calendar outlook busy out of office status ofis bilgisayar başında uzakta boşta kilit toplantı takvim izin durum' },
   { id: 'office-server', category: 'system', kind: 'row', component: OfficeServerRow,
     label: 'officeRoom.serverLabel', description: 'officeRoom.serverDescription',
     keywords: 'office server address url host port ofis sunucu adres' },
