@@ -18,18 +18,20 @@ use std::time::Duration;
 use async_trait::async_trait;
 use base64::Engine;
 use serde_json::Value;
-use windows::Win32::Foundation::POINT;
+use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::{
     BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
     ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CAPTUREBLT, DIB_RGB_COLORS, HDC,
     HGDIOBJ, SRCCOPY,
 };
+use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYBD_EVENT_FLAGS,
     MOUSEINPUT, MOUSE_EVENT_FLAGS, VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetSystemMetrics, SetCursorPos, SetProcessDPIAware, SM_CXSCREEN, SM_CYSCREEN,
+    GetCursorPos, GetSystemMetrics, GetWindowRect, IsHungAppWindow, IsIconic, IsWindow,
+    SetCursorPos, SetProcessDPIAware, SM_CXSCREEN, SM_CYSCREEN,
 };
 
 use super::desktop::{DesktopQuery, DesktopSnapshot, DesktopWindow, Element};
@@ -340,6 +342,129 @@ fn capture_png_area(area: Rect, target: ScreenSize) -> DriverResult<String> {
         area.height as u32,
         (target.width as u32, target.height as u32),
     );
+    encode_png(&image)
+}
+
+/// `PW_RENDERFULLCONTENT`: the window's content as the compositor has it, so a window drawn with
+/// DirectX (a browser, an Electron app) is not black.
+const PW_RENDERFULLCONTENT: PRINT_WINDOW_FLAGS = PRINT_WINDOW_FLAGS(2);
+
+/// The part `area` of a top-down BGRA picture `width` pixels wide.
+pub fn crop_bgra(bgra: &[u8], width: u32, area: (u32, u32, u32, u32)) -> Vec<u8> {
+    let (x, y, w, h) = area;
+    let stride = width as usize * 4;
+    let mut cut = Vec::with_capacity(w as usize * h as usize * 4);
+    for row in y..y + h {
+        let start = row as usize * stride + x as usize * 4;
+        cut.extend_from_slice(&bgra[start..start + w as usize * 4]);
+    }
+    cut
+}
+
+/// One window as it draws itself, even where other windows cover it (`PrintWindow`), cut to the
+/// frame the user sees (the window's rectangle has invisible resize borders around it), as top-down
+/// BGRA with that frame in screen coordinates.
+fn print_window_bgra(hwnd: HWND) -> DriverResult<(Vec<u8>, Rect)> {
+    // SAFETY: plain window queries, then GDI objects of our own released on every path.
+    unsafe {
+        if !IsWindow(Some(hwnd)).as_bool() {
+            return Err("it has closed".to_string());
+        }
+        if IsIconic(hwnd).as_bool() {
+            return Err("it is minimized (switch_window restores it)".to_string());
+        }
+        if IsHungAppWindow(hwnd).as_bool() {
+            return Err("it is not responding".to_string());
+        }
+        let mut outer = RECT::default();
+        GetWindowRect(hwnd, &mut outer).map_err(|e| e.message())?;
+        let (width, height) = (outer.right - outer.left, outer.bottom - outer.top);
+        if width <= 0 || height <= 0 {
+            return Err("it has no size".to_string());
+        }
+        let outer_rect = Rect::new(
+            i64::from(outer.left),
+            i64::from(outer.top),
+            i64::from(width),
+            i64::from(height),
+        );
+        let frame = super::win_tree::frame(hwnd)
+            .and_then(|f| f.intersect(&outer_rect))
+            .unwrap_or(outer_rect);
+        let screen_dc = GetDC(None);
+        if screen_dc.is_invalid() {
+            return Err("there was no screen to draw it on".to_string());
+        }
+        let memory_dc = CreateCompatibleDC(Some(screen_dc));
+        let bitmap = CreateCompatibleBitmap(screen_dc, width, height);
+        let previous = SelectObject(memory_dc, HGDIOBJ(bitmap.0));
+        let printed = PrintWindow(hwnd, memory_dc, PW_RENDERFULLCONTENT).as_bool();
+        let mut pixels = vec![0u8; width as usize * height as usize * 4];
+        let mut info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: width,
+                biHeight: -height,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let lines = if printed {
+            GetDIBits(
+                memory_dc,
+                bitmap,
+                0,
+                height as u32,
+                Some(pixels.as_mut_ptr().cast()),
+                &mut info,
+                DIB_RGB_COLORS,
+            )
+        } else {
+            0
+        };
+        SelectObject(memory_dc, previous);
+        let _ = DeleteObject(HGDIOBJ(bitmap.0));
+        let _ = DeleteDC(memory_dc);
+        ReleaseDC(None, screen_dc);
+        if !printed || lines == 0 {
+            return Err("it would not draw itself for a picture".to_string());
+        }
+        let cut = crop_bgra(
+            &pixels,
+            width as u32,
+            (
+                (frame.x - outer_rect.x) as u32,
+                (frame.y - outer_rect.y) as u32,
+                frame.width as u32,
+                frame.height as u32,
+            ),
+        );
+        Ok((cut, frame))
+    }
+}
+
+/// [`print_window_bgra`] scaled to fit inside max_width x max_height, as a PNG.
+fn window_png(handle: usize, max_width: i64, max_height: i64) -> DriverResult<Screenshot> {
+    let (bgra, frame) = print_window_bgra(HWND(handle as _))?;
+    let target = fit_inside(frame.size(), max_width, max_height);
+    let image = bgra_to_rgb_image(
+        &bgra,
+        frame.width as u32,
+        frame.height as u32,
+        (target.width as u32, target.height as u32),
+    );
+    Ok(Screenshot {
+        data: encode_png(&image)?,
+        width: target.width,
+        height: target.height,
+    })
+}
+
+/// An image as a PNG, base64.
+fn encode_png(image: &image::RgbImage) -> DriverResult<String> {
     let mut png = Vec::new();
     {
         use image::ImageEncoder;
@@ -421,6 +546,11 @@ where
 
 /// How long finding a control of a snapshot again may take before its snapshot position is used.
 const LOCATE_LIMIT: Duration = Duration::from_millis(2_500);
+/// How long a window may take to draw itself for window_picture.
+const PICTURE_LIMIT: Duration = Duration::from_secs(4);
+/// How long an action through accessibility, or a menu, may take before it is called unknown. A
+/// provider that blocks (a button whose click opens a modal dialog, in some toolkits) answers late.
+const BACKGROUND_LIMIT: Duration = Duration::from_secs(6);
 
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> DriverResult<T> + Send + 'static,
@@ -529,6 +659,49 @@ impl Driver for WindowsDriver {
         .unwrap_or(Ok(None))
     }
 
+    async fn window_picture(
+        &self,
+        window: &DesktopWindow,
+        max_width: i64,
+        max_height: i64,
+    ) -> DriverResult<Screenshot> {
+        let handle = window.handle;
+        on_own_thread(PICTURE_LIMIT, move || {
+            window_png(handle, max_width, max_height)
+        })
+        .await
+        .unwrap_or_else(|| Err("it did not draw itself in time".to_string()))
+    }
+
+    async fn background(
+        &self,
+        window: &DesktopWindow,
+        element: &Element,
+        action: &super::background::Background,
+    ) -> DriverResult<super::background::Done> {
+        let (window, element, action) = (window.clone(), element.clone(), action.clone());
+        on_own_thread(BACKGROUND_LIMIT, move || {
+            super::win_tree::background(&window, &element, &action)
+        })
+        .await
+        .unwrap_or_else(|| {
+            Err("the app did not answer in time, so whether it happened is not known. Take a snapshot to see.".to_string())
+        })
+    }
+
+    async fn window_menu(
+        &self,
+        query: &WindowQuery,
+        path: &[String],
+    ) -> DriverResult<(String, super::background::MenuAnswer)> {
+        let (query, path) = (query.clone(), path.to_vec());
+        on_own_thread(BACKGROUND_LIMIT, move || {
+            super::win_apps::window_menu(&query, &path)
+        })
+        .await
+        .unwrap_or_else(|| Err("The window did not answer in time.".to_string()))
+    }
+
     async fn foreground(&self) -> DriverResult<(String, u32)> {
         Ok(super::win_tree::foreground())
     }
@@ -631,6 +804,9 @@ impl Driver for WindowsDriver {
         hold_keys(&codes, &mut key, || Ok(()))
     }
 }
+
+#[cfg(test)]
+mod background_test;
 
 #[cfg(test)]
 mod tests {
@@ -770,6 +946,16 @@ mod tests {
         assert_eq!((small.width(), small.height()), (4, 4));
         // A flat red screen stays flat red when scaled.
         assert!(small.pixels().all(|p| p.0 == [255, 0, 0]));
+    }
+
+    #[test]
+    fn cuts_the_frame_out_of_a_window_picture() {
+        // 4x3 pixels, each one's first byte its index.
+        let bgra: Vec<u8> = (0..12u8).flat_map(|i| [i, 0, 0, 0]).collect();
+        let cut = crop_bgra(&bgra, 4, (1, 1, 2, 2));
+        let firsts: Vec<u8> = cut.chunks_exact(4).map(|p| p[0]).collect();
+        assert_eq!(firsts, [5, 6, 9, 10]);
+        assert_eq!(crop_bgra(&bgra, 4, (0, 0, 4, 3)), bgra);
     }
 
     /// The BitBlt/GetDIBits path on a memory bitmap the test paints itself (left half blue, right half

@@ -212,6 +212,38 @@ pub trait Driver: Send + Sync {
         Ok(None)
     }
 
+    /// A PNG of one window of a snapshot as it draws itself, even where other windows cover it,
+    /// scaled to fit inside max_width x max_height.
+    async fn window_picture(
+        &self,
+        _window: &super::desktop::DesktopWindow,
+        _max_width: i64,
+        _max_height: i64,
+    ) -> DriverResult<Screenshot> {
+        Err(NO_DESKTOP_READER.to_string())
+    }
+
+    /// Acts on a control of a snapshot through the platform's accessibility, without the mouse or
+    /// the keyboard and without bringing its window to the front.
+    async fn background(
+        &self,
+        _window: &super::desktop::DesktopWindow,
+        _element: &super::desktop::Element,
+        _action: &super::background::Background,
+    ) -> DriverResult<super::background::Done> {
+        Err(NO_DESKTOP_READER.to_string())
+    }
+
+    /// Lists a menu of a window's classic menu bar, or chooses a command of it, without opening it.
+    /// Answers the window's title too.
+    async fn window_menu(
+        &self,
+        _query: &WindowQuery,
+        _path: &[String],
+    ) -> DriverResult<(String, super::background::MenuAnswer)> {
+        Err(NO_DESKTOP_READER.to_string())
+    }
+
     /// The title and process id of the window in front.
     async fn foreground(&self) -> DriverResult<(String, u32)> {
         Err(NO_DESKTOP_READER.to_string())

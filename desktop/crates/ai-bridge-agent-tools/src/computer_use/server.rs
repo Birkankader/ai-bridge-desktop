@@ -477,6 +477,66 @@ impl ComputerUse {
         Ok(())
     }
 
+    /// What a label of the latest snapshot stands for: its name for the answers, its window and the
+    /// element.
+    fn labelled(
+        state: &ControlState,
+        label: usize,
+    ) -> Result<(String, DesktopWindow, Element), String> {
+        let Some((snapshot, labels)) = &state.desktop else {
+            return Err("There is no snapshot to take a number from: call snapshot first.".into());
+        };
+        let Some(&at) = labels.get(label - 1) else {
+            return Err(if labels.is_empty() {
+                format!("[{label}] is not in the latest snapshot, which numbered nothing. Take a snapshot again.")
+            } else {
+                format!(
+                    "[{label}] is not in the latest snapshot, which numbers 1 to {}. Take a snapshot again.",
+                    labels.len()
+                )
+            });
+        };
+        let element = snapshot.elements[at].clone();
+        let window = snapshot.windows[element.window].clone();
+        Ok((label_name(label, &element), window, element))
+    }
+
+    /// press_control, set_control_text and scroll_control: a control acted on through accessibility.
+    async fn background(
+        &self,
+        state: &ControlState,
+        name: &str,
+        args: &Args,
+    ) -> Result<Vec<Value>, String> {
+        let action = super::background::action(name, args)?;
+        let label =
+            label_arg(args, "label")?.ok_or("label must be a [number] from the latest snapshot")?;
+        let (what, window, element) = Self::labelled(state, label)?;
+        let done = self
+            .driver
+            .background(&window, &element, &action)
+            .await
+            .map_err(|reason| format!("{what}: {reason}"))?;
+        Ok(text(super::background::report(&what, &done)))
+    }
+
+    /// The window_menu tool.
+    async fn window_menu(&self, args: &Args) -> Result<Vec<Value>, String> {
+        let (title, pid) = desktop::window_arg(args)?;
+        if title.is_none() && pid.is_none() {
+            return Err("window must be a part of a window's title, or a process id".into());
+        }
+        let path = super::background::menu_path(args)?;
+        let query = WindowQuery {
+            title,
+            pid,
+            max_elements: 0,
+            budget_ms: 0,
+        };
+        let (window, answer) = self.driver.window_menu(&query, &path).await?;
+        Ok(text(super::background::menu_text(&window, &answer)))
+    }
+
     /// The screen point of a label, found again in its window.
     async fn aim(
         &self,
@@ -494,22 +554,7 @@ impl ComputerUse {
                 coordinates.0, coordinates.1
             ));
         }
-        let Some((snapshot, labels)) = &state.desktop else {
-            return Err("There is no snapshot to take a number from: call snapshot first.".into());
-        };
-        let Some(&at) = labels.get(label - 1) else {
-            return Err(if labels.is_empty() {
-                format!("[{label}] is not in the latest snapshot, which numbered nothing. Take a snapshot again.")
-            } else {
-                format!(
-                    "[{label}] is not in the latest snapshot, which numbers 1 to {}. Take a snapshot again.",
-                    labels.len()
-                )
-            });
-        };
-        let element = snapshot.elements[at].clone();
-        let window = snapshot.windows[element.window].clone();
-        let what = label_name(label, &element);
+        let (what, window, element) = Self::labelled(state, label)?;
         let point = match self.driver.locate(&window, &element).await {
             Err(reason) => {
                 return Err(format!(
@@ -550,11 +595,55 @@ impl ComputerUse {
         }
         let mut content = text(described.text);
         if picture {
-            let shot = self
-                .driver
-                .screenshot_area(view.area(), MAX_WIDTH, MAX_HEIGHT)
-                .await?;
-            let boxes = desktop::label_boxes(&snapshot, &described.labels, &view);
+            // A named window is pictured alone, as it draws itself, so it shows where other
+            // windows cover it; the display is the fallback.
+            let named = query
+                .names_a_window()
+                .then(|| {
+                    snapshot.windows.iter().position(|w| {
+                        matches!(w.status, WindowStatus::Read | WindowStatus::Partial)
+                    })
+                })
+                .flatten();
+            let mut alone = None;
+            if let Some(index) = named {
+                let window = &snapshot.windows[index];
+                match self
+                    .driver
+                    .window_picture(window, MAX_WIDTH, MAX_HEIGHT)
+                    .await
+                {
+                    Ok(shot) => alone = Some((index, shot)),
+                    Err(reason) => content.push(json!({ "type": "text", "text": format!(
+                        "Could not picture {} alone ({reason}), so the screenshot shows the display.",
+                        desktop::window_name(window)
+                    ) })),
+                }
+            }
+            let (shot, boxes) = match alone {
+                Some((index, shot)) => {
+                    let size = super::driver::ScreenSize {
+                        width: shot.width,
+                        height: shot.height,
+                    };
+                    content.push(json!({ "type": "text", "text": format!(
+                        "The screenshot shows {} alone, {}x{}, as it draws itself even where other windows cover it. Its pixels are not screenshot pixels: act on it with the numbers.",
+                        desktop::window_name(&snapshot.windows[index]),
+                        shot.width,
+                        shot.height
+                    ) }));
+                    let boxes = desktop::window_boxes(&snapshot, &described.labels, index, size);
+                    (shot, boxes)
+                }
+                None => {
+                    let shot = self
+                        .driver
+                        .screenshot_area(view.area(), MAX_WIDTH, MAX_HEIGHT)
+                        .await?;
+                    let boxes = desktop::label_boxes(&snapshot, &described.labels, &view);
+                    (shot, boxes)
+                }
+            };
             let data = match desktop::annotate_png(&shot.data, &boxes) {
                 Ok(drawn) => drawn,
                 Err(_) => {
@@ -796,11 +885,20 @@ impl ComputerUse {
                     .ok_or("Stale control snapshot. Call list_controls again.")?;
                 sequence.run(self.driver.as_ref(), snapshot).await.map(text)
             }
+            name if super::background::CONTROL_TOOLS.contains(&name) => {
+                self.background(current, name, args).await
+            }
+            "window_menu" => self.window_menu(args).await,
             _ => self.act(name, args, aim).await,
         };
+        // A look right after these waits for what they did to show.
         if matches!(
             name,
-            "run_control_sequence"
+            "press_control"
+                | "set_control_text"
+                | "scroll_control"
+                | "window_menu"
+                | "run_control_sequence"
                 | "mouse_move"
                 | "left_click"
                 | "right_click"
@@ -1107,6 +1205,7 @@ impl ToolServer for ComputerUse {
         let mut listed = tools();
         if self.driver.has_window_tree() {
             listed.extend(desktop::tools(self.text_screenshots));
+            listed.extend(super::background::tools());
             desktop::augment(&mut listed);
             listed.extend(super::controls::tools());
         }
@@ -1166,6 +1265,10 @@ pub(crate) mod fake {
         pub fronts: Mutex<VecDeque<String>>,
         /// Screenshots are real PNGs of their size rather than the text "PNG".
         pub real_png: Mutex<bool>,
+        /// What background answers; None: Invoked.
+        pub done: Mutex<Option<DriverResult<crate::computer_use::background::Done>>>,
+        /// What window_picture answers when it is not a picture of the window.
+        pub picture_error: Mutex<Option<String>>,
     }
 
     pub const SCREEN: ScreenSize = ScreenSize {
@@ -1187,6 +1290,8 @@ pub(crate) mod fake {
                 input_ages: Mutex::new(VecDeque::new()),
                 fronts: Mutex::new(VecDeque::new()),
                 real_png: Mutex::new(false),
+                done: Mutex::new(None),
+                picture_error: Mutex::new(None),
             })
         }
 
@@ -1348,6 +1453,60 @@ pub(crate) mod fake {
             _element: &crate::computer_use::desktop::Element,
         ) -> DriverResult<Option<String>> {
             Ok(self.value.lock().unwrap().clone())
+        }
+        async fn window_picture(
+            &self,
+            window: &crate::computer_use::desktop::DesktopWindow,
+            max_width: i64,
+            max_height: i64,
+        ) -> DriverResult<Screenshot> {
+            self.push(format!("picture {:?}", window.title));
+            if let Some(error) = self.picture_error.lock().unwrap().clone() {
+                return Err(error);
+            }
+            let size = fit_inside(window.rect.size(), max_width, max_height);
+            Ok(Screenshot {
+                data: self.picture(size),
+                width: size.width,
+                height: size.height,
+            })
+        }
+        async fn background(
+            &self,
+            _window: &crate::computer_use::desktop::DesktopWindow,
+            element: &crate::computer_use::desktop::Element,
+            action: &crate::computer_use::background::Background,
+        ) -> DriverResult<crate::computer_use::background::Done> {
+            self.push(format!("background {:?} {action:?}", element.runtime_id));
+            self.done
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or(Ok(crate::computer_use::background::Done::Invoked))
+        }
+        async fn window_menu(
+            &self,
+            query: &WindowQuery,
+            path: &[String],
+        ) -> DriverResult<(String, crate::computer_use::background::MenuAnswer)> {
+            use crate::computer_use::background::{MenuAnswer, MenuItem};
+            self.push(format!("menu {:?} {:?} {path:?}", query.title, query.pid));
+            let title = "Untitled - Notepad".to_string();
+            Ok(match path {
+                [] => (
+                    title,
+                    MenuAnswer::Listed {
+                        path: Vec::new(),
+                        items: vec![MenuItem::from_text("&File", true, false, true)],
+                    },
+                ),
+                _ => (
+                    title,
+                    MenuAnswer::Chose {
+                        path: path.to_vec(),
+                    },
+                ),
+            })
         }
         async fn foreground(&self) -> DriverResult<(String, u32)> {
             Ok((Self::next(&self.fronts).unwrap_or_default(), 7))
@@ -2000,12 +2159,16 @@ mod tests {
         let names: Vec<&str> = listed.iter().map(|t| t["name"].as_str().unwrap()).collect();
         let at = names.iter().position(|n| *n == "snapshot").unwrap();
         assert_eq!(
-            names[at..at + 6],
+            names[at..at + 10],
             [
                 "snapshot",
                 "wait_for",
                 "open_app",
                 "switch_window",
+                "press_control",
+                "set_control_text",
+                "scroll_control",
+                "window_menu",
                 "list_controls",
                 "run_control_sequence"
             ]
@@ -2206,6 +2369,168 @@ mod tests {
         // The outline of [2] (Save at 100,20 60x30 on the screen) is drawn at a third less.
         assert_ne!(picture.get_pixel(67, 20).0, [255, 255, 255]);
         assert_eq!(picture.get_pixel(640, 790).0, [255, 255, 255]);
+    }
+
+    #[tokio::test]
+    async fn a_snapshot_of_one_window_comes_with_a_picture_of_that_window_alone() {
+        let driver = FakeDriver::with_desktop(vec![notepad()]);
+        *driver.real_png.lock().unwrap() = true;
+        let cu = ComputerUse::new(driver.clone(), false);
+        let content = cu
+            .run(
+                "snapshot",
+                &args(json!({ "window": "Notepad", "screenshot": true })),
+            )
+            .await
+            .unwrap();
+        assert!(driver
+            .log()
+            .contains(&"picture \"Untitled - Notepad\"".to_string()));
+        assert!(!driver.log().iter().any(|l| l.starts_with("capture")));
+        assert_eq!(content[0]["type"], "image");
+        let note = content[2]["text"].as_str().unwrap();
+        assert!(
+            note.contains("\"Untitled - Notepad\" alone, 960x600") && note.contains("numbers"),
+            "{note}"
+        );
+        use base64::Engine;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(content[0]["data"].as_str().unwrap())
+            .unwrap();
+        let picture = image::load_from_memory(&bytes).unwrap().to_rgb8();
+        // The window's own pixels: Save's outline at 100,20, not at the display's scale.
+        assert_eq!((picture.width(), picture.height()), (960, 600));
+        assert_ne!(picture.get_pixel(100, 20).0, [255, 255, 255]);
+
+        // A window that will not draw itself is shown on the display, and the answer says why.
+        *driver.picture_error.lock().unwrap() = Some("it is not responding".into());
+        let content = cu
+            .run(
+                "snapshot",
+                &args(json!({ "window": "Notepad", "screenshot": true })),
+            )
+            .await
+            .unwrap();
+        assert!(content
+            .iter()
+            .any(|c| c["text"].as_str().is_some_and(|t| t.starts_with(
+                "Could not picture \"Untitled - Notepad\" alone (it is not responding)"
+            ))));
+        assert_eq!(content[0]["type"], "image");
+    }
+
+    #[tokio::test]
+    async fn the_background_tools_act_on_a_label_without_the_mouse_or_the_quiet_wait() {
+        use crate::computer_use::background::{Done, TextMode};
+        let driver = FakeDriver::with_desktop(vec![notepad()]);
+        let cu = ComputerUse::new(driver.clone(), false);
+        assert!(cu
+            .run("press_control", &args(json!({ "label": 1 })))
+            .await
+            .unwrap_err()
+            .contains("call snapshot first"));
+        cu.run("snapshot", &args(json!({}))).await.unwrap();
+        // The user is typing: the mouse tools would wait, these do not.
+        driver
+            .input_ages
+            .lock()
+            .unwrap()
+            .extend([Duration::ZERO; 4]);
+        let pressed = cu
+            .run("press_control", &args(json!({ "label": 2 })))
+            .await
+            .unwrap();
+        assert_eq!(
+            first_text(&pressed),
+            "Pressed [2] Button \"Save\", without the mouse."
+        );
+        *driver.done.lock().unwrap() = Some(Ok(Done::Text {
+            before: "draft".into(),
+            now: Some("new".into()),
+            expected: "new".into(),
+            mode: Some(TextMode::Replace),
+        }));
+        let set = cu
+            .run(
+                "set_control_text",
+                &args(json!({ "label": 1, "text": "new", "mode": "replace" })),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            first_text(&set),
+            "Set the text of [1] Edit \"Text editor\"; it reads \"new\" now. It held \"draft\" before."
+        );
+        *driver.done.lock().unwrap() = Some(Err("it is disabled.".into()));
+        assert_eq!(
+            cu.run(
+                "scroll_control",
+                &args(json!({ "label": 3, "direction": "down" }))
+            )
+            .await
+            .unwrap_err(),
+            "[3] Button \"Seven\": it is disabled."
+        );
+        let log = driver.log();
+        assert!(log.contains(&"background [2] Press".to_string()), "{log:?}");
+        assert!(log.iter().any(|l| l.starts_with("background [1] SetText")));
+        assert!(log
+            .iter()
+            .any(|l| l == "background [3] Scroll { direction: Down, amount: 3 }"));
+        // No mouse, no keys, and no check of what covers the control.
+        assert!(!log.iter().any(|l| l.starts_with("move")
+            || l.starts_with("click")
+            || l.starts_with("keys")
+            || l.starts_with("locate")));
+        assert!(cu
+            .run("press_control", &args(json!({ "label": 9 })))
+            .await
+            .unwrap_err()
+            .contains("numbers 1 to 3"));
+        assert!(cu
+            .run("press_control", &args(json!({})))
+            .await
+            .unwrap_err()
+            .contains("label must be"));
+        assert!(cu
+            .run("set_control_text", &args(json!({ "label": 1 })))
+            .await
+            .unwrap_err()
+            .contains("text must be"));
+    }
+
+    #[tokio::test]
+    async fn window_menu_lists_the_menu_bar_or_chooses_a_command() {
+        let driver = FakeDriver::with_desktop(vec![notepad()]);
+        let cu = ComputerUse::new(driver.clone(), false);
+        let listed = cu
+            .run("window_menu", &args(json!({ "window": "Notepad" })))
+            .await
+            .unwrap();
+        assert!(first_text(&listed)
+            .starts_with("the menu bar of \"Untitled - Notepad\":\n- File \u{203a}"));
+        let chose = cu
+            .run(
+                "window_menu",
+                &args(json!({ "window": 7, "path": ["File", "Save"] })),
+            )
+            .await
+            .unwrap();
+        assert!(
+            first_text(&chose).starts_with("Chose File \u{203a} Save in \"Untitled - Notepad\"")
+        );
+        assert_eq!(
+            driver.log(),
+            [
+                "menu Some(\"Notepad\") None []",
+                "menu None Some(7) [\"File\", \"Save\"]"
+            ]
+        );
+        assert!(cu
+            .run("window_menu", &args(json!({})))
+            .await
+            .unwrap_err()
+            .contains("window must be"));
     }
 
     #[tokio::test]

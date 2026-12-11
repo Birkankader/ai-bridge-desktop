@@ -9,7 +9,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use windows::core::{BOOL, HSTRING, PCWSTR};
-use windows::Win32::Foundation::{HWND, LPARAM, RECT};
+use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
 };
@@ -25,11 +25,15 @@ use windows::Win32::UI::Shell::{
     SIGDN, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, BringWindowToTop, GetAncestor, GetForegroundWindow,
-    GetWindowThreadProcessId, IsIconic, SetForegroundWindow, SetWindowPos, ShowWindow, ASFW_ANY,
-    GA_ROOT, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_RESTORE, SW_SHOWNORMAL,
+    AllowSetForegroundWindow, BringWindowToTop, GetAncestor, GetForegroundWindow, GetMenu,
+    GetMenuItemCount, GetMenuItemID, GetMenuState, GetMenuStringW, GetSubMenu,
+    GetWindowThreadProcessId, IsHungAppWindow, IsIconic, PostMessageW, SendMessageTimeoutW,
+    SetForegroundWindow, SetWindowPos, ShowWindow, ASFW_ANY, GA_ROOT, HMENU, MF_BYPOSITION,
+    MF_CHECKED, MF_DISABLED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, SMTO_ABORTIFHUNG, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_RESTORE, SW_SHOWNORMAL, WM_COMMAND, WM_INITMENUPOPUP,
 };
 
+use super::background::{missing_item, path_name, MenuAnswer, MenuItem};
 use super::desktop::{pick_app, App, Pick};
 use super::driver::{DriverResult, Placement, Rect, WindowQuery};
 
@@ -293,19 +297,20 @@ pub fn open_app(name: &str) -> DriverResult<String> {
 
 /// Brings a window to the front, restoring it when minimized, and places it. Answers with its
 /// title.
-pub fn switch_window(query: &WindowQuery, placement: Placement) -> DriverResult<String> {
-    let Some((hwnd, title)) = super::win_tree::find_window(query.title.as_deref(), query.pid)
-    else {
+/// The window a query names, or why there is none.
+fn window_for(query: &WindowQuery) -> DriverResult<(HWND, String)> {
+    super::win_tree::find_window(query.title.as_deref(), query.pid).ok_or_else(|| {
         let titles: Vec<String> = super::win_tree::titled_windows()
             .into_iter()
             .take(25)
             .map(|(_, title, _)| format!("{:?}", title.trim()))
             .collect();
-        return Err(format!(
-            "No window matches. Windows: {}.",
-            titles.join(", ")
-        ));
-    };
+        format!("No window matches. Windows: {}.", titles.join(", "))
+    })
+}
+
+pub fn switch_window(query: &WindowQuery, placement: Placement) -> DriverResult<String> {
+    let (hwnd, title) = window_for(query)?;
     // SAFETY: plain window calls on a window handle that may have closed since; each then fails.
     unsafe {
         if IsIconic(hwnd).as_bool() {
@@ -362,6 +367,133 @@ unsafe fn bring_to_front(hwnd: HWND) {
         if joined {
             let _ = AttachThreadInput(ours, theirs, false);
         }
+    }
+}
+
+// --- Menu bar (window_menu) -----------------------------------------------------------------------
+
+/// How long a window is given to bring a menu's items up to date before they are read.
+const MENU_INIT_MS: u32 = 500;
+/// The longest menu text read.
+const MENU_TEXT: usize = 256;
+
+/// The items of a menu, each with its command id and its submenu. Separators are left out.
+///
+/// # Safety
+/// Plain menu calls; `menu` may be stale, in which case they find nothing.
+unsafe fn menu_items(menu: HMENU) -> Vec<(MenuItem, u32, Option<HMENU>)> {
+    let mut items = Vec::new();
+    unsafe {
+        let count = GetMenuItemCount(Some(menu)).max(0);
+        for position in 0..count {
+            let state = GetMenuState(menu, position as u32, MF_BYPOSITION);
+            if state == u32::MAX {
+                continue;
+            }
+            // A submenu's state keeps its flags in the low byte and its item count above them.
+            let flags = if state & MF_POPUP.0 != 0 {
+                state & 0xff
+            } else {
+                state
+            };
+            if flags & MF_SEPARATOR.0 != 0 {
+                continue;
+            }
+            let mut buffer = [0u16; MENU_TEXT];
+            let length = GetMenuStringW(menu, position as u32, Some(&mut buffer), MF_BYPOSITION);
+            let text =
+                String::from_utf16_lossy(&buffer[..length.clamp(0, MENU_TEXT as i32) as usize]);
+            let sub = GetSubMenu(menu, position);
+            let submenu = (!sub.0.is_null()).then_some(sub);
+            items.push((
+                MenuItem::from_text(
+                    &text,
+                    flags & (MF_GRAYED.0 | MF_DISABLED.0) == 0,
+                    flags & MF_CHECKED.0 != 0,
+                    submenu.is_some(),
+                ),
+                GetMenuItemID(menu, position),
+                submenu,
+            ));
+        }
+    }
+    items
+}
+
+/// Lists a menu of a window's menu bar, or chooses one of its commands, without opening a menu: the
+/// menus are read with the menu calls, and a command is posted as the `WM_COMMAND` a click on it
+/// sends. Before a submenu is read the window gets the `WM_INITMENUPOPUP` it gets before showing it,
+/// so it can enable and check its items as it does then.
+pub fn window_menu(query: &WindowQuery, path: &[String]) -> DriverResult<(String, MenuAnswer)> {
+    let (hwnd, title) = window_for(query)?;
+    let title = title.trim().to_string();
+    // SAFETY: plain window and menu calls on handles that may have gone since; each then fails.
+    unsafe {
+        if IsHungAppWindow(hwnd).as_bool() {
+            return Err(format!("{title:?} is not responding."));
+        }
+        let mut menu = GetMenu(hwnd);
+        if menu.0.is_null() {
+            return Err(format!(
+                "{title:?} has no classic menu bar; its commands are controls. Take a snapshot with window and use press_control."
+            ));
+        }
+        let mut walked: Vec<String> = Vec::new();
+        for (depth, wanted) in path.iter().enumerate() {
+            let items = menu_items(menu);
+            let Some((position, (item, id, submenu))) = items
+                .iter()
+                .enumerate()
+                .find(|(_, (item, _, _))| item.matches(wanted))
+            else {
+                let titles: Vec<MenuItem> = items.into_iter().map(|(item, _, _)| item).collect();
+                return Err(missing_item(wanted, &walked, &titles));
+            };
+            walked.push(item.title.clone());
+            if let Some(sub) = submenu {
+                let mut answer = 0usize;
+                let _ = SendMessageTimeoutW(
+                    hwnd,
+                    WM_INITMENUPOPUP,
+                    WPARAM(sub.0 as usize),
+                    LPARAM(position as isize),
+                    SMTO_ABORTIFHUNG,
+                    MENU_INIT_MS,
+                    Some(&mut answer),
+                );
+                menu = *sub;
+                continue;
+            }
+            let named = path_name(&walked);
+            if depth + 1 != path.len() {
+                return Err(format!("{named} is a command, not a menu."));
+            }
+            if !item.enabled {
+                return Err(format!("{named} is disabled now."));
+            }
+            if *id == 0 || *id == u32::MAX {
+                return Err(format!("{named} has no command to choose."));
+            }
+            PostMessageW(Some(hwnd), WM_COMMAND, WPARAM(*id as usize), LPARAM(0)).map_err(|e| {
+                if e.code().0 as u32 == 0x8007_0005 {
+                    format!("Windows refused: {title:?} runs with higher rights (as administrator), so only the user can choose {named}.")
+                } else {
+                    format!("{named} could not be chosen: {}", e.message())
+                }
+            })?;
+            return Ok((title, MenuAnswer::Chose { path: walked }));
+        }
+        let items = menu_items(menu)
+            .into_iter()
+            .map(|(item, _, _)| item)
+            .collect();
+        Ok((
+            title,
+            MenuAnswer::Listed {
+                path: walked,
+                items,
+            },
+        ))
     }
 }
 

@@ -687,8 +687,11 @@ mod desktop;
 pub(super) use controls::list_test_controls;
 pub(super) use controls::{control_step, list_controls};
 pub(super) use desktop::{
-    find_window, foreground, locate, read_desktop, read_value, titled_windows,
+    find_window, foreground, frame, locate, read_desktop, read_value, titled_windows,
 };
+// press_control, set_control_text and scroll_control. Uses controls' apartment.
+mod background;
+pub(super) use background::act as background;
 
 #[cfg(test)]
 mod tests {

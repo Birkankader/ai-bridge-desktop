@@ -62,6 +62,8 @@ windows = { version = "0.61", features = [
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_Security",
+    # PrintWindow: a window's own picture, even where others cover it.
+    "Win32_Storage_Xps",
     "Win32_System_Com",
     # `aib` leaves Ctrl+C to the helper it runs (src/bin/aib.rs).
     "Win32_System_Console",

@@ -329,7 +329,7 @@ fn quoted(text: &str) -> String {
 }
 
 /// A window's title in quotes, or, for a window without one, the program it belongs to.
-fn window_name(window: &DesktopWindow) -> String {
+pub fn window_name(window: &DesktopWindow) -> String {
     if !window.title.trim().is_empty() {
         quoted(&window.title)
     } else if window.process.is_empty() {
@@ -568,6 +568,40 @@ pub fn label_boxes(
         .collect()
 }
 
+/// The numbered elements of one window, with their boxes in the pixels of a picture of that window
+/// alone (`picture` being its size).
+pub fn window_boxes(
+    snapshot: &DesktopSnapshot,
+    labels: &[usize],
+    window: usize,
+    picture: ScreenSize,
+) -> Vec<(usize, Rect)> {
+    let Some(frame) = snapshot.windows.get(window).map(|w| w.rect) else {
+        return Vec::new();
+    };
+    if frame.is_empty() {
+        return Vec::new();
+    }
+    let fx = picture.width as f64 / frame.width as f64;
+    let fy = picture.height as f64 / frame.height as f64;
+    labels
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &at)| {
+            let element = snapshot.elements.get(at).filter(|e| e.window == window)?;
+            let part = element.rect.intersect(&frame)?;
+            let x = ((part.x - frame.x) as f64 * fx).floor() as i64;
+            let y = ((part.y - frame.y) as f64 * fy).floor() as i64;
+            let right = ((part.right() - frame.x) as f64 * fx).ceil() as i64;
+            let bottom = ((part.bottom() - frame.y) as f64 * fy).ceil() as i64;
+            Some((
+                i + 1,
+                Rect::new(x, y, (right - x).max(1), (bottom - y).max(1)),
+            ))
+        })
+        .collect()
+}
+
 // --- The numbers drawn on the screenshot ---------------------------------------------------------
 
 /// Digits 0-9 as 3x5 dots, a row of three bits per line.
@@ -741,12 +775,12 @@ pub fn tools(text_screenshots: bool) -> Vec<Value> {
         "max_elements": { "type": "number", "description": "How many entries to list at most, 50-1000 (default 300)." },
     });
     if !text_screenshots {
-        snapshot_properties["screenshot"] = json!({ "type": "boolean", "description": "Also return a screenshot of the current display with each number drawn on its control." });
+        snapshot_properties["screenshot"] = json!({ "type": "boolean", "description": "Also return a screenshot with each number drawn on its control: of the current display, or with window, of that window alone as it draws itself, even where other windows cover it." });
     }
     vec![
         json!({
             "name": "snapshot",
-            "description": "List what is on the screen as text: the window in front first, then the other windows that show, then the taskbar. Each control the mouse or keyboard can use gets a [number], with its type, name, value, state and its middle in screenshot pixels; text on the screen follows without a number. Pass label: <number> to left_click, double_click, right_click, middle_click, triple_click, mouse_move, scroll, type or left_click_drag in place of x and y: the control is found again first, so a window that moved does not matter, and one that another window now covers is refused. The numbers last until the next snapshot. Controls under another window are left out. Games and other GPU-drawn windows list no controls; use screenshot for those.",
+            "description": "List what is on the screen as text: the window in front first, then the other windows that show, then the taskbar. Each control the mouse or keyboard can use gets a [number], with its type, name, value, state and its middle in screenshot pixels; text on the screen follows without a number. Pass label: <number> to left_click, double_click, right_click, middle_click, triple_click, mouse_move, scroll, type or left_click_drag in place of x and y: the control is found again first, so a window that moved does not matter, and one that another window now covers is refused. The numbers last until the next snapshot. Controls under another window are left out. To work in a window while the user keeps the mouse and keyboard, snapshot it by window (it may lie behind others) and use press_control, set_control_text, scroll_control and window_menu, which do not move the mouse or bring it to the front. Games and other GPU-drawn windows list no controls; use screenshot for those.",
             "inputSchema": { "type": "object", "properties": snapshot_properties, "additionalProperties": false },
         }),
         json!({
@@ -1079,6 +1113,37 @@ mod tests {
         second.displays.push(Rect::new(1920, 0, 1920, 1080));
         second.display = 1;
         assert!(label_boxes(&snapshot, &described.labels, &second).is_empty());
+    }
+
+    #[test]
+    fn puts_the_numbers_of_one_window_on_its_own_picture() {
+        let snapshot = notepad();
+        let described = describe(&snapshot, "x", &view());
+        // Notepad's frame is 1440x900 at 240,150; its picture is half that size.
+        let picture = ScreenSize {
+            width: 720,
+            height: 450,
+        };
+        let boxes = window_boxes(&snapshot, &described.labels, 0, picture);
+        assert_eq!(
+            boxes,
+            vec![
+                (1, Rect::new(0, 30, 720, 400)),
+                (2, Rect::new(30, 15, 45, 10)),
+            ]
+        );
+        // Only that window's numbers, and nothing for a window that is not there.
+        let calculator = window_boxes(
+            &snapshot,
+            &described.labels,
+            1,
+            ScreenSize {
+                width: 600,
+                height: 900,
+            },
+        );
+        assert_eq!(calculator, vec![(3, Rect::new(30, 600, 90, 60))]);
+        assert!(window_boxes(&snapshot, &described.labels, 9, picture).is_empty());
     }
 
     #[test]

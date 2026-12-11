@@ -66,9 +66,24 @@ It answers as soon as the condition holds, or says that it timed out after 0.5 t
 
 `snapshot` with `screenshot: true` also returns a screenshot with a coloured box around each numbered control and its number at the box's corner. The agent sees the picture and the list together and can tell which number is which control. A model that does not read images gets only the list.
 
+When the snapshot names a window, the picture shows that window alone, as it draws itself, even where other windows cover it. If the window will not draw itself (it is minimized or not responding, for example), the picture is the display, and the agent is told why.
+
 ## Every display
 
 `screenshot` takes `display` (1 is the primary display). The other tools then take that display's pixels, until the agent captures another display. The snapshot lists controls on every display and names the display of a control that is not on the one captured. Displays with different scaling now give exact positions.
+
+## Working in a window behind yours
+
+The agent can work in a window while you keep the mouse and keyboard, even when that window lies behind others. It takes a snapshot of that window by name and then uses these tools on its numbers. None of them moves the mouse, presses a key or brings the window to the front:
+
+- **`press_control`** presses a button, ticks or clears a check box, picks a list item or radio button, or opens or closes a tree node. For a check box it says whether it is now on or off.
+- **`set_control_text`** puts text into a field. When the field already holds text, it writes over it only when told to replace it or add to it, so nothing you wrote there is lost by mistake. It then reads the field back and says what it holds now, and what it held before. It never writes into a password field.
+- **`scroll_control`** scrolls a list, a document or a page, and says how far down or across it is now, or that it was already at the end.
+- **`window_menu`** lists a classic menu bar (File, Edit, View…) with each command's shortcut and whether it is ticked or disabled, and chooses a command, for example File › Save As, without opening the menu on the screen.
+
+What would open over your work, such as a drop-down list or a menu that is not a classic menu bar, is left to the mouse tools. So is a control that offers none of these actions. When one of these tools refuses, it says why and which mouse tool to use with the same number.
+
+Because these tools do not touch the mouse or keyboard, they do not wait for you to stop using them.
 
 ## When you take the mouse or keyboard
 

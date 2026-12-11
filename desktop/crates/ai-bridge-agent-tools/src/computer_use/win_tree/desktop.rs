@@ -744,7 +744,7 @@ fn walk_window(
 }
 
 /// Finds a control of a snapshot again in its window.
-fn find(
+pub(super) fn find(
     uia: &IUIAutomation,
     window: &DesktopWindow,
     element: &Element,
