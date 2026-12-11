@@ -7,8 +7,10 @@
 //! whether or not a window shows the Office page, from the app's start to its end. Its first wait at
 //! a server asks for the lines the server still keeps (`recent`), so the history starts with what was
 //! said in the last half hour; they go to the windows marked `recent`, as history and not as news.
-//! The newest [`HISTORY`] lines stay in memory for the page (`GET_OFFICE_CHAT`) until the office is
-//! turned off or moves to another server or install.
+//! The newest [`HISTORY`] lines stay in memory for the page (`GET_OFFICE_CHAT`), each for [`KEEP_MS`]
+//! after it was said (on the server's clock, as the presence measured it), as long as the server
+//! keeps it, and none once the office is turned off or moves to another server or install. An app
+//! left open overnight shows no line of yesterday.
 //!
 //! A window that shows the Office page holds a lease (`WATCH_OFFICE_CHAT`): `watching: true` when the
 //! page opens and again every ~20 seconds while it is in view; a lease lapses [`LEASE`] after its last
@@ -25,7 +27,7 @@
 use super::{
     client, refusal_text, send, Inner, Office, Phase, Refused, MAX_BODY, PROTOCOL, WRONG_ANSWER,
 };
-use crate::protocol::MessageType;
+use crate::protocol::{now_ms, MessageType};
 use crate::services::Services;
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, VecDeque};
@@ -39,6 +41,8 @@ pub const LEASE: Duration = Duration::from_secs(45);
 pub const MAX_TEXT_CHARS: usize = 280;
 /// The most lines kept for the page's history: as many as the server keeps.
 pub const HISTORY: usize = 300;
+/// How long a line stays in the history after it was said: as long as the server keeps it.
+pub const KEEP_MS: u64 = 30 * 60 * 1000;
 /// The code of a refusal from a server that has no chat (it answers 404).
 pub const NO_CHAT: &str = "noChat";
 /// The code of a refusal from a server older than interactions (it answers 404).
@@ -97,6 +101,25 @@ struct History {
     lines: VecDeque<Value>,
     /// The lines someone else said there while no lease was alive.
     unread: u64,
+}
+
+impl History {
+    /// Forgets the lines said more than [`KEEP_MS`] before `now` (the server's clock, in
+    /// milliseconds); a line without a time stays. The unread lines are the newest lines someone
+    /// else said, so there are never more of them than such lines kept.
+    fn prune(&mut self, now: u64) {
+        self.lines.retain(|line| {
+            line["at"]
+                .as_u64()
+                .is_none_or(|at| now.saturating_sub(at) <= KEEP_MS)
+        });
+        let others = self
+            .lines
+            .iter()
+            .filter(|line| line["user"].as_str() != Some(self.target.user.as_str()))
+            .count() as u64;
+        self.unread = self.unread.min(others);
+    }
 }
 
 #[derive(Default)]
@@ -189,13 +212,22 @@ impl Chat {
     }
 
     /// Keeps the lines of `entries` (an entry without `text` is an interaction and is not kept) that
-    /// were not heard before, newest [`HISTORY`] at most. `live` is false for the lines the server
-    /// still kept from before and for the user's own. Returns the lines someone other than `me` said
-    /// that came `live` while no lease was alive: they are unread now.
-    fn hear(&self, target: &Target, entries: &[Value], me: &str, live: bool) -> Vec<Value> {
+    /// were not heard before and were said less than [`KEEP_MS`] before `now` (the server's clock),
+    /// newest [`HISTORY`] at most. `live` is false for the lines the server still kept from before and
+    /// for the user's own. Returns the lines someone other than `me` said that came `live` while no
+    /// lease was alive: they are unread now.
+    fn hear(
+        &self,
+        target: &Target,
+        entries: &[Value],
+        me: &str,
+        live: bool,
+        now: u64,
+    ) -> Vec<Value> {
         let mut state = self.lock();
         let watched = state.alive();
         let history = state.history_of(target);
+        history.prune(now);
         let mut unseen = Vec::new();
         for entry in entries {
             let (Some(id), Some(_), Some(user)) = (
@@ -205,6 +237,12 @@ impl Chat {
             ) else {
                 continue;
             };
+            if entry["at"]
+                .as_u64()
+                .is_some_and(|at| now.saturating_sub(at) > KEEP_MS)
+            {
+                continue;
+            }
             if history
                 .lines
                 .iter()
@@ -224,17 +262,35 @@ impl Chat {
         unseen
     }
 
-    fn history(&self, target: Option<&Target>) -> Vec<Value> {
-        self.lock()
-            .history_for(target)
-            .map(|history| history.lines.iter().cloned().collect())
-            .unwrap_or_default()
+    /// The lines heard at `target` that are still kept at `now` (the server's clock), oldest first.
+    fn history(&self, target: Option<&Target>, now: u64) -> Vec<Value> {
+        self.with_kept(target, now, |history| {
+            history.lines.iter().cloned().collect()
+        })
+        .unwrap_or_default()
     }
 
-    fn unread(&self, target: Option<&Target>) -> u64 {
-        self.lock()
-            .history_for(target)
-            .map_or(0, |history| history.unread)
+    /// How many of the lines still kept at `now` (the server's clock) are unread.
+    fn unread(&self, target: Option<&Target>, now: u64) -> u64 {
+        self.with_kept(target, now, |history| history.unread)
+            .unwrap_or(0)
+    }
+
+    /// `read` of the history of `target`, the lines said more than [`KEEP_MS`] before `now` forgotten
+    /// first; `None` when there is no history of `target`.
+    fn with_kept<T>(
+        &self,
+        target: Option<&Target>,
+        now: u64,
+        read: impl FnOnce(&History) -> T,
+    ) -> Option<T> {
+        let mut state = self.lock();
+        let history = state
+            .history
+            .as_mut()
+            .filter(|history| Some(&history.target) == target)?;
+        history.prune(now);
+        Some(read(history))
     }
 
     /// Keeps what the server at `target` said. True when that changed.
@@ -256,6 +312,14 @@ impl Chat {
             _ => Support::Unknown,
         }
     }
+}
+
+/// The server's clock now, in milliseconds: this computer's moved by the offset the last presence
+/// measured, or this computer's own until a server answered.
+fn server_clock(inner: &Inner) -> u64 {
+    let offset = inner.clock_offset.unwrap_or(0);
+    let now = i128::from(now_ms()) + i128::from(offset);
+    u64::try_from(now.max(0)).unwrap_or(u64::MAX)
 }
 
 /// Sleeps `duration`, or less when the office was turned off or moved to another server meanwhile.
@@ -330,14 +394,23 @@ impl Office {
     /// no Office page was in view.
     pub(super) fn chat_unread(&self, inner: &Inner) -> u64 {
         let target = self.chat_target_of(inner);
-        self.chat.unread(target.as_ref())
+        self.chat.unread(target.as_ref(), server_clock(inner))
     }
 
-    /// The lines heard at the server the office is on now, oldest first, each as the server sent it
-    /// (`GET_OFFICE_CHAT`). Empty while the office is off.
+    /// The lines heard at the server the office is on now and said in the last [`KEEP_MS`], oldest
+    /// first, each as the server sent it (`GET_OFFICE_CHAT`). Empty while the office is off.
     pub fn chat_history(&self) -> Vec<Value> {
-        let target = self.chat_target();
-        self.chat.history(target.as_ref())
+        let (target, now) = {
+            let inner = self.lock();
+            (self.chat_target_of(&inner), server_clock(&inner))
+        };
+        self.chat.history(target.as_ref(), now)
+    }
+
+    /// The server's clock now, in milliseconds, as the last presence measured it against this
+    /// computer's; this computer's own until a server answered.
+    fn server_clock(&self) -> u64 {
+        server_clock(&self.lock())
     }
 
     /// Whether `text` names the user with `@`: their login, display name, or its first word.
@@ -423,8 +496,14 @@ impl Office {
             .ok_or_else(|| WRONG_ANSWER.to_owned())?;
         self.chat.set_support(&target, Support::Available);
         // In the history at once; the wait brings it again and it is kept once.
-        self.chat
-            .hear(&target, std::slice::from_ref(&message), &self.id, false);
+        let now = self.server_clock();
+        self.chat.hear(
+            &target,
+            std::slice::from_ref(&message),
+            &self.id,
+            false,
+            now,
+        );
         Ok(Ok(message))
     }
 
@@ -631,7 +710,10 @@ pub async fn run(services: Arc<Services>) {
                     office.push_if_changed(&services);
                 }
                 if !heard.messages.is_empty() {
-                    let unseen = office.chat.hear(&target, &heard.messages, &office.id, live);
+                    let now = office.server_clock();
+                    let unseen = office
+                        .chat
+                        .hear(&target, &heard.messages, &office.id, live, now);
                     let mut payload = Map::new();
                     payload.insert("messages".into(), Value::Array(heard.messages));
                     if !live {

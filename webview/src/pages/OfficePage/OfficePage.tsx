@@ -261,7 +261,7 @@ export function OfficePage() {
     writeHistoryOpen(next);
   };
   const chatSource = view?.enabled ? view.url || null : null;
-  const history = useOfficeChatHistory(chatSource, view?.me.id ?? null, historyOpen);
+  const history = useOfficeChatHistory(chatSource, view?.me.id ?? null, historyOpen, clockOffsetOf(view));
   const nameOf = useCallback(
     (id: string) => people.find(person => person.id === id)?.name || id,
     [people],

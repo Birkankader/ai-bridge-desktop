@@ -11,6 +11,10 @@ export const LEASE_RENEW_MS = 20_000;
 const SEEN_IDS = 300;
 /** The most lines the chat's history keeps, as the core does. */
 export const HISTORY_MAX = 300;
+/** How long a line stays in the chat's history after it was said, as the core and the server keep it. */
+export const CHAT_KEEP_MS = 30 * 60_000;
+/** How often an open page lets go of the lines no longer kept. */
+export const CHAT_PRUNE_EVERY_MS = 60_000;
 
 /** One line said in the office, as the office server sent it. */
 export interface OfficeChatMessage {
@@ -69,6 +73,15 @@ export function mergeLines(lines: OfficeChatMessage[], more: OfficeChatMessage[]
   const byId = new Map<number, OfficeChatMessage>();
   for (const line of [...lines, ...more]) if (!byId.has(line.id)) byId.set(line.id, line);
   return [...byId.values()].sort((a, b) => a.id - b.id).slice(-HISTORY_MAX);
+}
+
+/**
+ * The lines of `lines` said at most {@link CHAT_KEEP_MS} before `serverNow` (the office server's
+ * clock, in milliseconds), `lines` itself when none is older. A line without a time stays.
+ */
+export function keptLines(lines: OfficeChatMessage[], serverNow: number): OfficeChatMessage[] {
+  const kept = lines.filter(line => typeof line.at !== 'number' || serverNow - line.at <= CHAT_KEEP_MS);
+  return kept.length === lines.length ? lines : kept;
 }
 
 /** The interactions of an `OFFICE_CHAT` push: its entries with a kind and a target and no text. */
@@ -196,22 +209,39 @@ export interface OfficeChatHistory {
  * The office chat's history as the core heard it (the lines of the last half hour, in memory only):
  * read with `GET_OFFICE_CHAT` whenever `source` changes (the office's address while it is on, null
  * while it is off, which empties it), then kept current by `OFFICE_CHAT`. `me` is the user's person
- * id, whose own lines are never unread; `open` says whether the list is in view.
+ * id, whose own lines are never unread; `open` says whether the list is in view. A line leaves the
+ * list {@link CHAT_KEEP_MS} after it was said, on the server's clock (`clockOffset`, how far it is
+ * ahead of this computer's), so a page left open overnight shows nothing of yesterday; an unread
+ * line that leaves is no longer counted.
  */
-export function useOfficeChatHistory(source: string | null, me: string | null, open: boolean): OfficeChatHistory {
+export function useOfficeChatHistory(
+  source: string | null,
+  me: string | null,
+  open: boolean,
+  clockOffset = 0,
+): OfficeChatHistory {
   const { isConnected, send, subscribe } = useBridge();
   const [lines, setLines] = useState<OfficeChatMessage[]>([]);
   const [unread, setUnread] = useState(0);
   const known = useRef(new Set<number>());
   const openRef = useRef(open);
   const meRef = useRef(me);
+  const clockRef = useRef(clockOffset);
   useEffect(() => {
     openRef.current = open;
     meRef.current = me;
+    clockRef.current = clockOffset;
   });
   useEffect(() => {
     if (open) setUnread(0);
   }, [open]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setLines(current => keptLines(current, Date.now() + clockRef.current));
+    }, CHAT_PRUNE_EVERY_MS);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     known.current = new Set();
@@ -220,9 +250,10 @@ export function useOfficeChatHistory(source: string | null, me: string | null, o
     if (!isConnected || source === null) return undefined;
     let live = true;
     const add = (more: OfficeChatMessage[]): OfficeChatMessage[] => {
-      const added = more.filter(line => !known.current.has(line.id));
+      const now = Date.now() + clockRef.current;
+      const added = keptLines(more, now).filter(line => !known.current.has(line.id));
       for (const line of added) known.current.add(line.id);
-      if (added.length > 0) setLines(current => mergeLines(current, added));
+      if (added.length > 0) setLines(current => keptLines(mergeLines(current, added), now));
       return added;
     };
     const unsubscribe = subscribe(MessageType.OFFICE_CHAT, message => {
@@ -243,5 +274,7 @@ export function useOfficeChatHistory(source: string | null, me: string | null, o
     };
   }, [isConnected, source, send, subscribe]);
 
-  return { lines, unread };
+  // The unread lines are the newest someone else said: never more than such lines still listed.
+  const others = lines.filter(line => line.user !== me).length;
+  return { lines, unread: Math.min(unread, others) };
 }

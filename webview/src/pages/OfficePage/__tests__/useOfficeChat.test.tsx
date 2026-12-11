@@ -13,7 +13,10 @@ const bridge = { isConnected: true, send, sendRaw, subscribe };
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => bridge }));
 
 import {
+  CHAT_KEEP_MS,
+  CHAT_PRUNE_EVERY_MS,
   HISTORY_MAX,
+  keptLines,
   LEASE_RENEW_MS,
   mergeLines,
   readChatInteractions,
@@ -141,7 +144,7 @@ describe('useOfficeChatHistory', () => {
     send.mockReset();
   });
 
-  const line = (id: number, user = 'can') => ({ id, user, text: `line ${id}`, at: id });
+  const line = (id: number, user = 'can', at = Date.now() + id) => ({ id, user, text: `line ${id}`, at });
 
   it('starts with what the core heard, adds what comes, and counts what others said while closed', async () => {
     send.mockResolvedValueOnce({ messages: [line(2), line(1)] });
@@ -193,6 +196,52 @@ describe('useOfficeChatHistory', () => {
     });
     expect(send).toHaveBeenCalledTimes(2);
     expect(result.current.lines).toHaveLength(1);
+  });
+
+  it('lets a line go half an hour after it was said, on the server\'s clock, and its unread with it', async () => {
+    vi.useFakeTimers();
+    try {
+      const NOW = 1_800_000_000_000;
+      // The server's clock is a minute ahead of this computer's.
+      const AHEAD = 60_000;
+      vi.setSystemTime(NOW - AHEAD);
+      const yesterday = line(1, 'can', NOW - 24 * 60 * 60_000);
+      const early = line(2, 'can', NOW - CHAT_KEEP_MS + 30_000);
+      const mine = line(3, 'ayse', NOW - 10 * 60_000);
+      send.mockResolvedValueOnce({ messages: [yesterday, early, mine] });
+      const { result } = renderHook(() => useOfficeChatHistory('http://office:7420', 'ayse', false, AHEAD));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      // What the core still had of yesterday is never listed.
+      expect(result.current.lines.map(l => l.id)).toEqual([2, 3]);
+
+      act(() => push([line(4, 'can', NOW - 5 * 60_000), line(5, 'can', NOW - CHAT_KEEP_MS - 1)]));
+      expect(result.current.lines.map(l => l.id)).toEqual([2, 3, 4]);
+      expect(result.current.unread).toBe(1);
+
+      act(() => {
+        vi.advanceTimersByTime(CHAT_PRUNE_EVERY_MS);
+      });
+      expect(result.current.lines.map(l => l.id)).toEqual([3, 4]);
+      expect(result.current.unread).toBe(1);
+
+      act(() => {
+        vi.advanceTimersByTime(CHAT_KEEP_MS);
+      });
+      expect(result.current.lines).toEqual([]);
+      expect(result.current.unread).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the lines said in the last half hour, and the same list when none is older', () => {
+    const now = 10_000_000;
+    const lines = [line(1, 'can', now - CHAT_KEEP_MS - 1), line(2, 'can', now - CHAT_KEEP_MS), line(3, 'can', now)];
+    expect(keptLines(lines, now).map(l => l.id)).toEqual([2, 3]);
+    const fresh = lines.slice(1);
+    expect(keptLines(fresh, now)).toBe(fresh);
   });
 
   it('keeps each line once, in the order said, the newest at most', () => {

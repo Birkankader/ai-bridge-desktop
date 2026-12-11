@@ -370,6 +370,7 @@ async fn a_lease_lapses_without_renewal_and_ends_at_once_when_asked() {
 
 #[tokio::test(start_paused = true)]
 async fn lines_heard_while_no_page_is_in_view_are_unread_until_one_is() {
+    const NOW: u64 = 1;
     let chat = Chat::default();
     let target = Target {
         url: "http://a".into(),
@@ -379,21 +380,22 @@ async fn lines_heard_while_no_page_is_in_view_are_unread_until_one_is() {
     let line = |id: u64, user: &str| json!({ "id": id, "user": user, "text": "x", "at": 1 });
     // What the server kept from before is history, not news.
     assert!(chat
-        .hear(&target, &[line(1, "can")], "me", false)
+        .hear(&target, &[line(1, "can")], "me", false, NOW)
         .is_empty());
-    assert_eq!(chat.unread(Some(&target)), 0);
+    assert_eq!(chat.unread(Some(&target), NOW), 0);
     let act = json!({ "id": 4, "user": "can", "kind": "drink", "target": "cooler", "at": 2 });
     let unseen = chat.hear(
         &target,
         &[line(1, "can"), line(2, "can"), line(3, "me"), act],
         "me",
         true,
+        NOW,
     );
     // 1 was heard before, 3 is the user's own and 4 is an interaction, which is not kept.
     assert_eq!(unseen, vec![line(2, "can")]);
-    assert_eq!(chat.unread(Some(&target)), 1);
+    assert_eq!(chat.unread(Some(&target), NOW), 1);
     assert_eq!(
-        chat.history(Some(&target)),
+        chat.history(Some(&target), NOW),
         vec![line(1, "can"), line(2, "can"), line(3, "me")]
     );
 
@@ -401,32 +403,88 @@ async fn lines_heard_while_no_page_is_in_view_are_unread_until_one_is() {
     chat.renew("main");
     assert!(chat.mark_read());
     assert!(!chat.mark_read());
-    assert!(chat.hear(&target, &[line(5, "can")], "me", true).is_empty());
-    assert_eq!(chat.unread(Some(&target)), 0);
+    assert!(chat
+        .hear(&target, &[line(5, "can")], "me", true, NOW)
+        .is_empty());
+    assert_eq!(chat.unread(Some(&target), NOW), 0);
     // The lease lapses: unread again.
     tokio::time::advance(LEASE + Duration::from_secs(1)).await;
-    assert_eq!(chat.hear(&target, &[line(6, "can")], "me", true).len(), 1);
+    assert_eq!(
+        chat.hear(&target, &[line(6, "can")], "me", true, NOW).len(),
+        1
+    );
 
     // Another server knows nothing of this one, and moving there forgets it.
     let other = Target {
         url: "http://b".into(),
         ..target.clone()
     };
-    assert_eq!(chat.unread(Some(&other)), 0);
-    assert!(chat.history(Some(&other)).is_empty());
+    assert_eq!(chat.unread(Some(&other), NOW), 0);
+    assert!(chat.history(Some(&other), NOW).is_empty());
     assert!(!chat.keep_history_for(Some(&target)));
     assert!(chat.keep_history_for(Some(&other)));
-    assert!(chat.history(Some(&target)).is_empty());
-    assert_eq!(chat.unread(Some(&target)), 0);
+    assert!(chat.history(Some(&target), NOW).is_empty());
+    assert_eq!(chat.unread(Some(&target), NOW), 0);
 
     // At most HISTORY lines, the newest.
     let many: Vec<Value> = (100..100 + HISTORY as u64 + 5)
         .map(|id| line(id, "can"))
         .collect();
-    chat.hear(&other, &many, "me", false);
-    let kept = chat.history(Some(&other));
+    chat.hear(&other, &many, "me", false, NOW);
+    let kept = chat.history(Some(&other), NOW);
     assert_eq!(kept.len(), HISTORY);
     assert_eq!(kept[0]["id"], 105);
+}
+
+#[test]
+fn a_line_leaves_the_history_half_an_hour_after_it_was_said_and_its_unread_with_it() {
+    const SAID: u64 = 1_800_000_000_000;
+    let chat = Chat::default();
+    let target = Target {
+        url: "http://a".into(),
+        user: "me".into(),
+        install: "i".into(),
+    };
+    let line =
+        |id: u64, user: &str, at: u64| json!({ "id": id, "user": user, "text": "x", "at": at });
+    // An app left open overnight: what was said yesterday is not heard as history today.
+    assert!(chat
+        .hear(
+            &target,
+            &[line(1, "can", SAID - KEEP_MS - 1)],
+            "me",
+            true,
+            SAID
+        )
+        .is_empty());
+    assert!(chat.history(Some(&target), SAID).is_empty());
+
+    let first = line(2, "can", SAID);
+    let mine = line(3, "me", SAID + 60_000);
+    let second = line(4, "can", SAID + 120_000);
+    let unseen = chat.hear(
+        &target,
+        &[first.clone(), mine.clone(), second.clone()],
+        "me",
+        true,
+        SAID + 120_000,
+    );
+    assert_eq!(unseen, vec![first.clone(), second.clone()]);
+    assert_eq!(chat.unread(Some(&target), SAID + 120_000), 2);
+
+    // Kept for the whole half hour after it was said.
+    assert_eq!(
+        chat.history(Some(&target), SAID + KEEP_MS),
+        vec![first, mine.clone(), second.clone()]
+    );
+    // Then gone, and no longer unread either.
+    let later = SAID + KEEP_MS + 1;
+    assert_eq!(chat.unread(Some(&target), later), 1);
+    assert_eq!(chat.history(Some(&target), later), vec![mine, second]);
+    // Everything gone by the next morning, the unread count with it.
+    let morning = SAID + 12 * 60 * 60 * 1000;
+    assert_eq!(chat.unread(Some(&target), morning), 0);
+    assert!(chat.history(Some(&target), morning).is_empty());
 }
 
 #[test]
