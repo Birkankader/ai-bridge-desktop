@@ -272,5 +272,37 @@ once. To turn it off, or to use another server, open **Settings › Devices & sy
   everyone in the order of their login names. Ask whoever runs it to update it: the first time the new
   server starts, it keeps everyone where they sit now.
 
-For the people who run the server, [docs/desktop/OFFICE.md](../../desktop/OFFICE.md) describes the
-server, its options and its admin page.
+## Run an office server
+
+One person runs the office server for everyone, on an x86-64 Linux machine the others can reach. It
+needs no administrator. Log in to that machine as yourself and run:
+
+```
+curl -fsSL https://github.com/Birkankader/ai-bridge-releases/releases/download/office-server/install-office-server.sh | bash
+```
+
+It downloads the newest office server into `~/ai-bridge-office`, checks it, starts it on port 7420 and
+adds two lines to your crontab, so it starts again when the machine restarts and comes back within a
+minute if it stops. At the end it prints the address to put in **Office server** on every computer, the
+admin page and its password, which it shows only this once (it is also in
+`~/ai-bridge-office/admin-password`).
+
+- **Update**: run the same command again. Your settings, the wallets, desks and looks stay; if the new
+  version does not start, the old one runs again.
+- **Another port**: `... | bash -s -- --port 7500`. It is remembered for the next update.
+- **A server you started by hand before**: stop it, then run the command with
+  `bash -s -- --data <its data folder>` to keep its office.
+- **Start, stop, see the log**: `~/ai-bridge-office/office-server.sh status`, `stop`, `start`,
+  `restart` or `log`.
+- **Remove**: `... | bash -s -- --uninstall`. The office's data and the password stay; add `--purge` to
+  remove them too.
+- **A machine without internet**: download `ai-bridge-office-server-<version>-linux-x64` and its
+  `.sha256` from the release `office-server-v<version>`, copy both and the installer over, and run
+  `bash install-office-server.sh --from ai-bridge-office-server-<version>-linux-x64`.
+
+What it cannot do for you: if the other computers cannot reach the address, the machine's firewall must
+let the port in, and that needs an administrator. If your account may not use crontab, the installer
+says so, and after a restart of the machine you start the server yourself.
+
+[docs/desktop/OFFICE.md](../../desktop/OFFICE.md) describes the server, its options, its admin page and
+everything the installer does.

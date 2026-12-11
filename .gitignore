@@ -85,12 +85,15 @@ www/
 
 # scripts/ — whitelist policy: everything under scripts/ is local by
 # default; only the shared developer tools below are tracked. build.sh sources
-# release-desktop.sh, so it is tracked like build.sh; it holds no secret (the
-# signing key comes only from the environment).
+# release-desktop.sh and release-office-server.sh, so they are tracked like build.sh;
+# they hold no secret (the signing key comes only from the environment). office-server/
+# holds the office server's installer, which office-server-release publishes.
 scripts/*
 !scripts/build.sh
 !scripts/resolve-python.sh
 !scripts/release-desktop.sh
+!scripts/release-office-server.sh
+!scripts/office-server/
 !scripts/plugin-pack.sh
 !scripts/plugin-pack/
 !scripts/test/

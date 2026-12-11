@@ -11,6 +11,9 @@ source "$ROOT/scripts/resolve-python.sh"
 # The updater configuration checks and release-desktop (functions only; nothing runs on source).
 # shellcheck source=scripts/release-desktop.sh
 source "$ROOT/scripts/release-desktop.sh"
+# office-server-release, which uses release-desktop's GitHub helpers (functions only, likewise).
+# shellcheck source=scripts/release-office-server.sh
+source "$ROOT/scripts/release-office-server.sh"
 
 # ─── Build environment resolution (single decision point) ───────────────────
 # Maps each build command to a build environment, which selects which root .env
@@ -125,9 +128,10 @@ Desktop (Tauri app, desktop/; Rust backend, UI from webview/):
                    desktop-* commands run that check)
 
 Source and release:
-  source-zip     Package the corresponding source of the desktop app (AGPL) as
-                   dist/ai-bridge-desktop-<ver>-source.zip (Python 3: python3, python or py -3),
-                   then run source-zip-check on it; a zip that fails is deleted
+  source-zip [<zip>]
+                 Package the corresponding source of the desktop app (AGPL) as
+                   dist/ai-bridge-desktop-<ver>-source.zip, or as <zip> (Python 3: python3, python or
+                   py -3), then run source-zip-check on it; a zip that fails is deleted
   source-zip-check <zip>
                  Check that <zip> holds exactly the files source-zip packs from this checkout (the
                    same git ls-files list: none missing, and no file entry that is not in it;
@@ -160,7 +164,7 @@ Source and release:
                    installer as an installed app does. Run again after a failure: a release that
                    holds exactly these files is taken up, one that holds anything else is refused.
 
-Office server (docs/desktop/OFFICE.md; its own binary, never part of a release):
+Office server (docs/desktop/OFFICE.md; its own binary, never part of the app's release):
   office-server-dev
                  Run the office server here (cargo run); extra args go to the server, e.g.
                    --listen 127.0.0.1:7420 --data ignore/office-data
@@ -170,10 +174,25 @@ Office server (docs/desktop/OFFICE.md; its own binary, never part of a release):
                  A static Linux binary (x86_64-unknown-linux-musl, release) built in Docker with
                    Rust 1.88, written to desktop/target/office-server-linux/ai-bridge-office-server.
                    Needs Docker; nothing of it goes to dist/
+  office-server-release
+                 PREPARE: office-server-build, then into dist/office-server-<ver>/ the program
+                   (ai-bridge-office-server-<ver>-linux-x64), its .sha256, install-office-server.sh
+                   (scripts/office-server/install.sh with the version written in) and the source zip.
+                   Uploads nothing. Refuses on untracked files here, when
+                   github.com/Birkankader/ai-bridge-releases is missing, not public or empty, or already
+                   has a release office-server-v<ver> or a newer one (all before the build). Needs
+                   Docker, and gh logged in as the owner.
+  office-server-release --publish
+                 PUBLISH exactly what that folder holds: release office-server-v<ver> as a draft
+                   prerelease, every file downloaded back and compared, then published (a prerelease,
+                   never Latest: the app's update feed reads Latest); then install-office-server.sh of
+                   the release tagged office-server is replaced, and both addresses are read back.
+                   Install command: curl -fsSL <that address> | bash (no root)
 
 Scripts:
   script-test    Run every scripts/test/*.test.sh: release-desktop, the updater configuration,
-                   source-zip and the secret key scan of the precheck skill
+                   office-server-release and its installer, source-zip and the secret key scan of the
+                   precheck skill
 
 Maintenance:
   clear-cache    Delete build outputs: desktop/target, webview/dist, webview/node_modules/.vite, dist/
@@ -488,22 +507,23 @@ case "${1:-}" in
   # --- Source ---
   source-zip)
     version="$(desktop_semver)"
+    # The app's release takes the default; office-server-release names its own zip.
+    zip_out="${2:-$ROOT/dist/ai-bridge-desktop-$version-source.zip}"
     resolve_python
     # The files to pack: tracked and not-yet-tracked files that git does not ignore (source_zip_files).
     # source-zip-check reads the very same list, to find every one of them in the archive.
     zip_list="$(mktemp)"
     trap 'rm -f "$zip_list"' EXIT
     source_zip_files "$ROOT" > "$zip_list"
-    "${PYTHON[@]}" - "$ROOT" "$version" "$zip_list" <<'PY'
+    "${PYTHON[@]}" - "$ROOT" "$zip_out" "$zip_list" <<'PY'
 import pathlib
 import sys
 import zipfile
 
 root = pathlib.Path(sys.argv[1])
-version = sys.argv[2]
+output = pathlib.Path(sys.argv[2])
 names = pathlib.Path(sys.argv[3]).read_bytes().decode('utf-8').split('\0')
-output = root / 'dist' / f'ai-bridge-desktop-{version}-source.zip'
-output.parent.mkdir(exist_ok=True)
+output.parent.mkdir(parents=True, exist_ok=True)
 with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
     for name in sorted(set(names)):
         if name:
@@ -513,7 +533,7 @@ PY
     # The archive is only worth publishing if it can build itself: a file the build scripts need that
     # an ignore rule kept out of it (the release scripts once were) is found here, not by whoever
     # unpacks it. The same script as `source-zip-check`, so a test can run it on any zip.
-    "$BASH" "$ROOT/scripts/build.sh" source-zip-check "$ROOT/dist/ai-bridge-desktop-$version-source.zip"
+    "$BASH" "$ROOT/scripts/build.sh" source-zip-check "$zip_out"
     ;;
 
   source-zip-check)
@@ -633,6 +653,10 @@ PY
 
   release-desktop)
     release_desktop "$ROOT" "$(desktop_semver)" "${@:2}"
+    ;;
+
+  office-server-release)
+    office_release "$ROOT" "$(desktop_semver)" "${@:2}"
     ;;
 
   plugin-pack)

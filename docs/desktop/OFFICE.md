@@ -30,6 +30,10 @@ client that comes back, still in memory only; and the app listens to the chat wh
 counts what came while the Office page was not in view on the rail's Office row, and shows an OS
 notification when someone names the user with `@`. This replaces "not kept" of the chat decision above.
 
+User decision, 2026-12-11 (Turkish, paraphrased): setting up the office server is easy but too manual. It is
+published as a release of its own, and whoever runs one installs and updates it with one script, without
+root.
+
 ## The pieces
 
 | Piece | Where | What it does |
@@ -38,6 +42,8 @@ notification when someone names the user with `@`. This replaces "not kept" of t
 | Core client | `desktop/crates/ai-bridge-core/src/office/` | Counts this install's tokens per local day, sends presence every few seconds, keeps the last room, leaderboard, shop, look and arrangement for the windows, and passes a purchase, a change of the desk, of the look, of where things stand on the desk or in the office on; sends the user's chat lines and what they do in the room and, while the office is on, waits for the others', keeping the recent lines in memory and counting the unread ones |
 | Office page | `webview/src/pages/OfficePage/` (`/office`) | The room, drawn with Three.js, with what can be clicked in it, the leaderboard, the shop (the office's things and one's own desk, with arranging it), the figure editor and the chat bar with its bubbles and the recent lines |
 | Notice | `webview/src/pages/OfficePage/OfficeNotice.tsx` | Tells the user once that the office is on and what it sends |
+| Installer | `scripts/office-server/install.sh`, published as `install-office-server.sh` | Installs, updates and removes the server for the user who runs it, without root, and keeps it running with that user's crontab ([Installing the server](#installing-the-server)) |
+| Release | `scripts/release-office-server.sh` (`build.sh office-server-release`) | Publishes the program, its checksum, the installer and the source as prereleases of the app's releases repository |
 
 The app only ever connects out. No window, port or listener is opened on the user's computer for this.
 
@@ -474,6 +480,83 @@ it is missing or old.
 Build for a Linux server: `bash ./scripts/build.sh office-server-build` (a static musl binary, built in
 Docker with Rust 1.88, written to `desktop/target/office-server-linux/`). For a local try:
 `bash ./scripts/build.sh office-server-dev -- --listen 127.0.0.1:7420`. `--version` prints the version.
+
+## Installing the server
+
+Whoever runs the office installs it as an ordinary user of an x86-64 Linux machine, with no root:
+
+```
+curl -fsSL https://github.com/Birkankader/ai-bridge-releases/releases/download/office-server/install-office-server.sh | bash
+```
+
+Options go after `bash -s --` (`... | bash -s -- --port 7500`); `--help` lists them. Running the same
+command again updates the server; what was set once (`--port`/`--listen`, `--data`, `--price-percent`) is
+kept in `office.env` and used again.
+
+**What it makes.** Everything is in one folder the user owns, `~/ai-bridge-office` unless `--dir` says
+otherwise (mode 700, files 600 where they hold something):
+
+| Path | What |
+|------|------|
+| `bin/ai-bridge-office-server` | The program. An update keeps the one it replaced as `.previous` and a program that did not come up as `.failed` |
+| `office.env` | `AI_BRIDGE_OFFICE_LISTEN`, `AI_BRIDGE_OFFICE_DATA` and, when set, `AI_BRIDGE_OFFICE_PRICE_PERCENT`, as `KEY=VALUE` lines without quotes. Other lines (`RUST_LOG=debug`) are kept and exported too |
+| `admin-password` | 36 hex digits from `/dev/urandom`, made at the first install and shown once; passed with `--admin-password-file`, so the admin page opens from anywhere with it |
+| `data/office.json` | The office itself. The installer never writes it; `--data` points at the folder of a server that ran before, to keep its wallets, desks and looks |
+| `office-server.sh` | `start`, `stop` (SIGTERM, so the server saves; killed after 30 s), `restart`, `status`, `log [lines]`, and `watchdog`. Written again at every install |
+| `office-server.log`, `.log.1` | What the server writes; it starts again at a start when larger than 5 MiB |
+| `office-server.pid`, `office-server.lock` | The server's process (trusted only while `/proc/<pid>/exe` is the program) and the folder that keeps an update and the watchdog apart |
+
+Outside it: `~/.config/ai-bridge-office/location`, the folder (one user runs one office server, and a run
+without `--dir` finds it), and two lines in the user's crontab, both ending in `# ai-bridge-office-server`:
+`@reboot … start` and a `watchdog` every minute. The watchdog starts the server when it is not running and
+restarts it when `/v1/health` did not answer twice, ten seconds apart; it skips a minute while an update
+holds the lock. The server runs in a session of its own (`setsid`), so the end of the SSH login that
+started it does not end it. Why crontab: `systemd --user` survives a logout only with lingering, which
+needs an administrator.
+
+**An install, step by step.** The checks come before anything is stopped:
+
+1. Linux on x86-64, a version (the published installer names its own in `OFFICE_VERSION`; this
+   repository's copy names none and needs `--version` or `--from`), a port from 1024 to 65535.
+2. The program is downloaded beside the running one (`curl`, else `wget`) with its `.sha256`, checked, and
+   run with `--version`, which must name the version. A program that cannot run says whether the folder's
+   file system is `noexec` or SELinux refuses it. `--from <file>` takes a copy brought over by hand instead,
+   checked against `<file>.sha256` when that is beside it; `--base-url` reads from a mirror of the same
+   layout.
+3. `office.env`, the password and `office-server.sh` are written.
+4. Holding the lock: when another office server already answers on the port and this one did not start it
+   (an earlier hand-made install), it stops, takes back what a first install wrote, and says to stop that
+   one and run again with `--data`. Otherwise the running server is stopped, the program swapped, and the
+   server started; it must answer `/v1/health` within 30 seconds, or the program it replaced is put back
+   and started, and the run fails with the end of the log.
+5. The crontab lines are written (`--no-autostart` removes them), with a warning when there is no
+   `crontab`, it refuses the user, or no cron daemon seems to run. A crontab that cannot be read for
+   another reason than that there is none is never written.
+
+The health check asks `127.0.0.1` (`[::1]` for `[::]`) when the server listens on every address, else the
+address it listens on, with the proxy variables left out, through `curl`, `wget` or bash's `/dev/tcp`.
+
+`--uninstall` stops the server, removes the crontab lines, the program, the scripts and the settings, and
+keeps the data and the password; with `--purge` it removes `office.json` and the password too.
+
+What it cannot do without an administrator: open the port in the firewall, give the machine a DNS name,
+let the user use crontab, or run programs from a home folder that is `noexec`.
+
+**Publishing it.** `bash ./scripts/build.sh office-server-release` prepares and `--publish` publishes, as
+`release-desktop` does: the prepare run refuses on untracked files and when the releases repository
+already has `office-server-v<ver>` or a newer one, then builds with `office-server-build` (Docker), checks
+that the program is an x86-64 ELF of the version, and writes into `dist/office-server-<ver>/`:
+`ai-bridge-office-server-<ver>-linux-x64`, its `.sha256` (`sha256sum` format), `install-office-server.sh`
+(the installer with `OFFICE_VERSION="<ver>"` written into its one empty line) and
+`ai-bridge-office-server-<ver>-source.zip` (`source-zip <zip>`, the AGPL corresponding source). The publish
+run checks the folder holds exactly those, makes release `office-server-v<ver>` a draft prerelease with
+them, downloads them back and compares them, publishes it with `--latest=false`, replaces
+`install-office-server.sh` in the release tagged `office-server` (a published prerelease that holds only
+it; the first publish makes it), and reads the installer's and the program's addresses back. Every office
+release is a prerelease because GitHub makes a new release that is not one Latest, and the app's update
+feed is the `latest.json` of the release marked Latest: the run reads that feed before and after and fails
+loudly if it stopped answering. The version is the workspace's, so a new office server needs a version
+that has no `office-server-v<ver>` yet.
 
 ## The client in the app
 

@@ -39,7 +39,7 @@ new_repo() { # new_repo <name> <.gitignore text>
   local root="$TMP/$1"
   mkdir -p "$root/scripts/test" "$root/desktop/src-tauri" "$root/webview"
   cp "$REPO/scripts/build.sh" "$REPO/scripts/resolve-python.sh" "$REPO/scripts/release-desktop.sh" \
-    "$REPO/scripts/plugin-pack.sh" "$root/scripts/"
+    "$REPO/scripts/release-office-server.sh" "$REPO/scripts/plugin-pack.sh" "$root/scripts/"
   cp "$REPO/clear-cache.sh" "$root/clear-cache.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$root/scripts/test/alpha.test.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$root/scripts/test/beta.test.sh"
