@@ -885,4 +885,4 @@ the install itself is still only pinned by the core test and the source test.
   once failed (`left: 27644, right: 55080`) because it took the last record of the fake CLI after `wait_for_starts(1)`, which the
   first CLI's record can satisfy before the survivor has written its own. It now waits for the record that has the survivor's pid.
 
-The version is `[workspace.package] version` in `desktop/Cargo.toml` (0.81.0 today).
+The version is `[workspace.package] version` in `desktop/Cargo.toml` (0.82.0 today).
