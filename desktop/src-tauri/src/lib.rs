@@ -16,6 +16,7 @@ mod hang_watch;
 mod host;
 mod ipc;
 mod keep_awake;
+mod key_reentry;
 mod logging;
 mod microphone;
 mod native_drop;

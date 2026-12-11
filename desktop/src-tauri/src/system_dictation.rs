@@ -59,6 +59,8 @@ fn open(app: &AppHandle) -> tauri::Result<()> {
         .on_navigation(crate::windows::navigation_guard(app))
         .on_new_window(crate::windows::new_window_guard)
         .build()?;
+    // tao's keyboard lock is one for every window of the thread, this one's too.
+    crate::key_reentry::guard(&window);
     crate::microphone::allow_for_app_page(&window);
     if let Ok(Some(monitor)) = app.primary_monitor() {
         let area = monitor.work_area();

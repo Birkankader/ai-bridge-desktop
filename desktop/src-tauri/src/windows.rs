@@ -240,11 +240,13 @@ fn decorations() -> bool {
 }
 
 /// What every window gets once it is built: a watch on its web view process (a page whose process
-/// ended is loaded again, see `hang_watch`), the files its page hands over after a drop on Windows
-/// (`native_drop`), the microphone of its own page (`microphone`) and the
+/// ended is loaded again, see `hang_watch`), the guard that keeps tao's keyboard handling from
+/// stopping the window thread (`key_reentry`), the files its page hands over after a drop on
+/// Windows (`native_drop`), the microphone of its own page (`microphone`) and the
 /// fallback that shows it.
 fn opened(window: &WebviewWindow) {
     crate::hang_watch::watch_webview(window);
+    crate::key_reentry::guard(window);
     crate::native_drop::take_page_drops(window);
     crate::microphone::allow_for_app_page(window);
     show_if_the_page_never_does(window);

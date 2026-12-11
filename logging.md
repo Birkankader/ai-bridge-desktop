@@ -50,8 +50,11 @@ The bug report template (`.github/ISSUE_TEMPLATE/bug-report.yml`) asks for the a
 | `page process exited: the page is loaded again` | A window's page process ended (with `reason` and `exit_code`); the app loads the page again |
 | `page process unresponsive` | WebView2 says the page stopped answering the user; only logged, the page may finish what it is doing |
 | `browser process exited`, `GPU process exited`, ... | Another WebView2 process ended; only logged |
+| `messages that arrived while a key was being handled were handled after it` | A focus, key or mouse message reached a window while tao was handling a key, with its keyboard lock held; it was handed over after the key (`handed`) or dropped because it no longer held (`dropped`, a focus the window no longer had). Before this guard (`desktop/src-tauri/src/key_reentry.rs`) such a message stopped the window thread for good: tao asked for the lock it already held |
 
 For a report, send `desktop.log` and `webview.log` (not only the rotations `.1` to `.3`): they hold the minutes around the freeze.
+
+A window thread that never answers again, with the process using no CPU, is waiting for something that will not come. While it is still frozen, a dump shows what: Task Manager → Details → `ai-bridge-desktop.exe` → right click → Create dump file (it is written to `%TEMP%`; it holds the process's memory, chats included). The main thread's stack, read against the `ai_bridge_desktop.pdb` of the same build (`desktop/target/release/` on the machine that built the release, until it is rebuilt), names the lock or call it waits in.
 
 ## Click-to-log a chat message
 
