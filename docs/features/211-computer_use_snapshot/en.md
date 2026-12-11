@@ -1,0 +1,79 @@
+# Computer use reads the screen as numbered controls, opens apps and waits
+
+On Windows, computer use used to work mostly from screenshots: the agent looked at the picture, guessed the pixel to click, and looked again to see what happened. Now it can read the whole screen as text, with every control numbered, and act on a number instead of a pixel. It can also open an app by name, bring a window to the front, wait for something to appear, and use every display. It stops when you take the mouse or keyboard.
+
+This works with every agent that uses the app's computer use (the built-in agent, Claude Code and the ACP agents), under the same [approval cards and Full control of the computer](../078-built_in_agent_computer_use_and_recovery/en.md). Linux and macOS do not have these tools yet.
+
+## The snapshot
+
+`snapshot` lists what is on the screen, read through Windows UI Automation:
+
+- the window in front first, then the other windows that show, front to back, then the taskbar
+- under each window, every control the mouse or keyboard can use, with a number in brackets: its type, name, value, its state (focused, disabled, on or off, selected, expanded, how far it is scrolled) and where its middle is in screenshot pixels
+- text on the screen, without a number
+- which windows are behind others, minimized or not responding, so the agent knows to bring one forward
+
+For example:
+
+```
+Window "Untitled - Notepad" (Notepad) in front at 160,100 960x600:
+[1] Edit "Text editor" = "hello" (focused) at 640,407
+[2] MenuItem "File" (collapsed) at 180,127
+Taskbar:
+[3] Button "Start" at 16,780
+```
+
+A control under another window is left out, and a window wholly under another is only named. The text of a password field is never listed. AI Bridge's own windows are left out too, unless the agent asks for one by name, because they hold the chat the agent is working in.
+
+Browsers and apps built on Chromium (Chrome, Edge, Brave, VS Code, Teams and many others) fill in their page for a reader only after it first asks. So when the first snapshot of such a window finds its page empty, it waits a moment and reads the window again.
+
+The snapshot has limits: 300 entries by default (up to 1,000 on request), and about 6 seconds of reading. The window in front gets the larger share. When the list is cut, it says so. Games and other windows drawn by the graphics card have no controls to list, so for those the agent still uses a screenshot.
+
+## Acting on a number
+
+The mouse and keyboard tools (`left_click`, `double_click`, `right_click`, `middle_click`, `triple_click`, `mouse_move`, `scroll`, `type` and `left_click_drag`) take `label: <number>` in place of coordinates. Before the mouse moves, the control is found again in its window:
+
+- If the window moved since the snapshot, the mouse goes to where the control is now.
+- If another window now covers the control, or the control is gone, nothing happens and the agent is told to take a new snapshot.
+
+The numbers last until the next snapshot. `run_control_sequence` also accepts a snapshot's id, with the numbers of the window in front as its targets.
+
+## Typing into a field
+
+`type` now also takes:
+
+- **`label`**: click that field first.
+- **`clear`**: empty the field first, with Ctrl+A and then Backspace.
+- **`press_enter`**: press Enter after the text.
+
+When it typed into a numbered field and did not press Enter, it reads the field back and says what it now holds, so the agent sees a value the field refused or changed. A password field is never read back.
+
+## Opening apps and switching windows
+
+- **`open_app`** opens an app by the name the Start menu shows, for example "Calculator", "Excel" or "Visual Studio Code", the same way the Start menu opens it. It waits up to 10 seconds for the app's window. When several apps match equally, it names them and opens none.
+- **`switch_window`** brings a window to the front by a part of its title or by its process id, and restores it if it was minimized. It can also move or resize the window.
+
+## Waiting for something
+
+`wait_for` waits until something is true, so the agent does not have to take screenshot after screenshot:
+
+- **`text_appears`** or **`text_disappears`**: some text appears in, or disappears from, the window in front (or a window the agent names).
+- **`window_in_front`**: a window whose title contains some text comes to the front.
+
+It answers as soon as the condition holds, or says that it timed out after 0.5 to 60 seconds (10 by default).
+
+## A screenshot with the numbers on it
+
+`snapshot` with `screenshot: true` also returns a screenshot with a coloured box around each numbered control and its number at the box's corner. The agent sees the picture and the list together and can tell which number is which control. A model that does not read images gets only the list.
+
+## Every display
+
+`screenshot` takes `display` (1 is the primary display). The other tools then take that display's pixels, until the agent captures another display. The snapshot lists controls on every display and names the display of a control that is not on the one captured. Displays with different scaling now give exact positions.
+
+## When you take the mouse or keyboard
+
+Before a tool moves the mouse, presses a key or changes which window is in front, it checks when you last used the mouse or keyboard. If that was less than 0.7 seconds ago, the tool waits until you stop. If you keep going for 10 seconds, it does nothing and tells the agent that you are using the computer. The agent then waits or asks you in the chat. Your input and the agent's never mix. Input the agent itself just sent does not count as yours.
+
+## What is not here
+
+These tools follow what [Windows-MCP](https://github.com/CursorTouch/Windows-MCP) does well. AI Bridge does not take its PowerShell, file, registry and process tools, because the agent already has its own tools for those, behind their own approvals. Nothing about your screen or your use of these tools leaves the computer, except what the agent sends its model.

@@ -12,9 +12,12 @@ pub mod android;
 #[cfg(windows)]
 pub mod app_test;
 pub mod controls;
+pub mod desktop;
 pub mod driver;
 pub mod posix_driver;
 pub mod server;
+#[cfg(windows)]
+mod win_apps;
 #[cfg(windows)]
 pub mod win_driver;
 #[cfg(windows)]

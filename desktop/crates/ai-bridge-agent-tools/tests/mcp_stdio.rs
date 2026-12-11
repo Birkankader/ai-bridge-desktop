@@ -98,6 +98,10 @@ fn the_computer_use_server_lists_its_tools_without_touching_the_computer() {
     ];
     if cfg!(windows) {
         expected.extend([
+            "snapshot",
+            "wait_for",
+            "open_app",
+            "switch_window",
             "list_controls",
             "run_control_sequence",
             "list_tab_controls",

@@ -3,11 +3,11 @@
 //! Ports `backend/src/agent-tools/computer-use/win-driver.ts`, which kept one long-lived PowerShell that
 //! compiled a small user32 interop once and then ran commands sent on stdin (spawning a shell per action
 //! would cost a second or more every time). The process is native now, so the same calls are made
-//! in-process: `SetProcessDPIAware`, `SendInput`, `SetCursorPos`, `GetCursorPos`, `GetSystemMetrics`, and a
+//! in-process: `SetProcessDpiAwarenessContext`, `SendInput`, `SetCursorPos`, `GetCursorPos`, `GetSystemMetrics`, and a
 //! GDI capture (`BitBlt` from the screen into a bitmap, `GetDIBits`) scaled and encoded to PNG here.
 //!
-//! The process is made DPI-aware before anything else, so screen sizes and cursor coordinates are
-//! physical pixels on scaled displays as well.
+//! The process is made aware of each display's DPI before anything else, so screen sizes, cursor
+//! coordinates and UI Automation rectangles are physical pixels on every display, whatever its scale.
 //!
 //! Nothing in this file runs in the automated tests: every function acts on the real desktop (the tests
 //! use a fake driver). The pure parts - the key table and the BGRA conversion - are tested.
@@ -32,8 +32,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, GetSystemMetrics, SetCursorPos, SetProcessDPIAware, SM_CXSCREEN, SM_CYSCREEN,
 };
 
+use super::desktop::{DesktopQuery, DesktopSnapshot, DesktopWindow, Element};
 use super::driver::{
-    fit_inside, virtual_key, Driver, DriverResult, MouseButton, ScreenSize, Screenshot, WindowQuery,
+    fit_inside, virtual_key, Driver, DriverResult, Located, MouseButton, Placement, Rect,
+    ScreenSize, Screenshot, WindowQuery,
 };
 
 /// Virtual keys whose events need the extended-key flag (the arrows, the navigation block).
@@ -118,6 +120,7 @@ fn send(input: INPUT) -> DriverResult<()> {
     // SAFETY: one fully initialized INPUT and its true size.
     let sent = unsafe { SendInput(&[input], size_of::<INPUT>() as i32) };
     if sent == 1 {
+        super::win_apps::sent_input();
         Ok(())
     } else {
         Err("Windows did not accept the input (another program with higher rights may be in front).".to_string())
@@ -199,7 +202,13 @@ fn screen_metrics() -> ScreenSize {
 }
 
 /// The primary screen as top-down BGRA, `width` x `height`.
+#[cfg(test)]
 pub(super) fn capture_bgra(width: i32, height: i32) -> DriverResult<Vec<u8>> {
+    capture_bgra_at(0, 0, width, height)
+}
+
+/// A part of the desktop (screen coordinates, any display) as top-down BGRA.
+fn capture_bgra_at(x: i32, y: i32, width: i32, height: i32) -> DriverResult<Vec<u8>> {
     if width <= 0 || height <= 0 {
         return Err("The screen has no size.".to_string());
     }
@@ -209,7 +218,7 @@ pub(super) fn capture_bgra(width: i32, height: i32) -> DriverResult<Vec<u8>> {
         if screen_dc.is_invalid() {
             return Err("Could not get the screen to capture.".to_string());
         }
-        let pixels = copy_dc_bgra(screen_dc, width, height);
+        let pixels = copy_dc_bgra_at(screen_dc, x, y, width, height);
         ReleaseDC(None, screen_dc);
         pixels
     }
@@ -220,7 +229,22 @@ pub(super) fn capture_bgra(width: i32, height: i32) -> DriverResult<Vec<u8>> {
 ///
 /// # Safety
 /// `source` must be a valid device context for the whole call.
+#[cfg(test)]
 unsafe fn copy_dc_bgra(source: HDC, width: i32, height: i32) -> DriverResult<Vec<u8>> {
+    copy_dc_bgra_at(source, 0, 0, width, height)
+}
+
+/// [`copy_dc_bgra`] from `x`, `y` of the source.
+///
+/// # Safety
+/// `source` must be a valid device context for the whole call.
+unsafe fn copy_dc_bgra_at(
+    source: HDC,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+) -> DriverResult<Vec<u8>> {
     let memory_dc = CreateCompatibleDC(Some(source));
     let bitmap = CreateCompatibleBitmap(source, width, height);
     let previous = SelectObject(memory_dc, HGDIOBJ(bitmap.0));
@@ -231,8 +255,8 @@ unsafe fn copy_dc_bgra(source: HDC, width: i32, height: i32) -> DriverResult<Vec
         width,
         height,
         Some(source),
-        0,
-        0,
+        x,
+        y,
         SRCCOPY | CAPTUREBLT,
     );
     let mut pixels = vec![0u8; width as usize * height as usize * 4];
@@ -299,11 +323,21 @@ pub fn bgra_to_rgb_image(
 /// A PNG of the primary screen scaled to `target`, as base64.
 fn capture_png(target: ScreenSize) -> DriverResult<String> {
     let screen = screen_metrics();
-    let bgra = capture_bgra(screen.width as i32, screen.height as i32)?;
+    capture_png_area(Rect::new(0, 0, screen.width, screen.height), target)
+}
+
+/// A PNG of a part of the desktop (screen coordinates) scaled to `target`, as base64.
+fn capture_png_area(area: Rect, target: ScreenSize) -> DriverResult<String> {
+    let bgra = capture_bgra_at(
+        area.x as i32,
+        area.y as i32,
+        area.width as i32,
+        area.height as i32,
+    )?;
     let image = bgra_to_rgb_image(
         &bgra,
-        screen.width as u32,
-        screen.height as u32,
+        area.width as u32,
+        area.height as u32,
         (target.width as u32, target.height as u32),
     );
     let mut png = Vec::new();
@@ -330,8 +364,18 @@ pub struct WindowsDriver;
 
 impl WindowsDriver {
     pub fn new() -> DriverResult<Self> {
-        // SAFETY: a process-wide switch; it may report failure when a manifest already set it.
-        let _ = unsafe { SetProcessDPIAware() };
+        // SAFETY: process-wide switches; each may report failure when a manifest already set it.
+        // Per display, so every display is in its own physical pixels when their scales differ;
+        // system-wide where Windows is older than 10 1703.
+        unsafe {
+            if windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(
+                windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+            )
+            .is_err()
+            {
+                let _ = SetProcessDPIAware();
+            }
+        }
         Ok(Self)
     }
 }
@@ -347,18 +391,43 @@ where
     F: FnOnce() -> DriverResult<T> + Send + 'static,
     T: Send + 'static,
 {
+    match on_own_thread(limit, read).await {
+        Some(result) => result,
+        None => Err(format!(
+            "The window did not answer UI Automation within {} seconds, so it may be busy or not responding. Nothing was changed. The screenshot tool still shows it; call window_layout again later.",
+            limit.as_secs()
+        )),
+    }
+}
+
+/// Runs `read` on a thread of its own; `None` when it did not answer within `limit`.
+async fn on_own_thread<F, T>(limit: Duration, read: F) -> Option<DriverResult<T>>
+where
+    F: FnOnce() -> DriverResult<T> + Send + 'static,
+    T: Send + 'static,
+{
     let (sender, answer) = tokio::sync::oneshot::channel();
     std::thread::spawn(move || {
         let _ = sender.send(read());
     });
     match tokio::time::timeout(limit, answer).await {
-        Ok(Ok(result)) => result,
-        Ok(Err(_)) => Err("The window tree reader stopped before it answered.".to_string()),
-        Err(_) => Err(format!(
-            "The window did not answer UI Automation within {} seconds, so it may be busy or not responding. Nothing was changed. The screenshot tool still shows it; call window_layout again later.",
-            limit.as_secs()
+        Ok(Ok(result)) => Some(result),
+        Ok(Err(_)) => Some(Err(
+            "The window reader stopped before it answered.".to_string()
         )),
+        Err(_) => None,
     }
+}
+
+/// How long finding a control of a snapshot again may take before its snapshot position is used.
+const LOCATE_LIMIT: Duration = Duration::from_millis(2_500);
+
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> DriverResult<T> + Send + 'static,
+) -> DriverResult<T> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[async_trait]
@@ -404,6 +473,84 @@ impl Driver for WindowsDriver {
         within(limit, move || super::win_tree::read(&query)).await
     }
 
+    async fn displays(&self) -> DriverResult<Vec<Rect>> {
+        let found = super::win_apps::displays();
+        if found.is_empty() {
+            let screen = screen_metrics();
+            return Ok(vec![Rect::new(0, 0, screen.width, screen.height)]);
+        }
+        Ok(found)
+    }
+
+    async fn screenshot_area(
+        &self,
+        area: Rect,
+        max_width: i64,
+        max_height: i64,
+    ) -> DriverResult<Screenshot> {
+        let target = fit_inside(area.size(), max_width, max_height);
+        let data = blocking(move || capture_png_area(area, target)).await?;
+        Ok(Screenshot {
+            data,
+            width: target.width,
+            height: target.height,
+        })
+    }
+
+    async fn desktop(&self, query: &DesktopQuery) -> DriverResult<DesktopSnapshot> {
+        let query = query.clone();
+        let limit = Duration::from_millis(query.budget_ms + WINDOW_TREE_GRACE_MS);
+        within(limit, move || super::win_tree::read_desktop(&query)).await
+    }
+
+    async fn locate(
+        &self,
+        window: &DesktopWindow,
+        element: &Element,
+    ) -> DriverResult<Option<Located>> {
+        let (window, element) = (window.clone(), element.clone());
+        on_own_thread(LOCATE_LIMIT, move || {
+            super::win_tree::locate(&window, &element)
+        })
+        .await
+        .unwrap_or(Ok(None))
+    }
+
+    async fn read_value(
+        &self,
+        window: &DesktopWindow,
+        element: &Element,
+    ) -> DriverResult<Option<String>> {
+        let (window, element) = (window.clone(), element.clone());
+        on_own_thread(LOCATE_LIMIT, move || {
+            super::win_tree::read_value(&window, &element)
+        })
+        .await
+        .unwrap_or(Ok(None))
+    }
+
+    async fn foreground(&self) -> DriverResult<(String, u32)> {
+        Ok(super::win_tree::foreground())
+    }
+
+    async fn open_app(&self, name: &str) -> DriverResult<String> {
+        let name = name.to_string();
+        blocking(move || super::win_apps::open_app(&name)).await
+    }
+
+    async fn switch_window(
+        &self,
+        query: &WindowQuery,
+        placement: Placement,
+    ) -> DriverResult<String> {
+        let query = query.clone();
+        blocking(move || super::win_apps::switch_window(&query, placement)).await
+    }
+
+    fn user_input_age(&self) -> Option<Duration> {
+        super::win_apps::user_input_age()
+    }
+
     async fn screenshot(&self, max_width: i64, max_height: i64) -> DriverResult<Screenshot> {
         let target = fit_inside(screen_metrics(), max_width, max_height);
         let data = tokio::task::spawn_blocking(move || capture_png(target))
@@ -425,7 +572,9 @@ impl Driver for WindowsDriver {
 
     async fn move_mouse(&self, x: i64, y: i64) -> DriverResult<()> {
         // SAFETY: plain call.
-        unsafe { SetCursorPos(x as i32, y as i32) }.map_err(|error| error.message())
+        unsafe { SetCursorPos(x as i32, y as i32) }.map_err(|error| error.message())?;
+        super::win_apps::sent_input();
+        Ok(())
     }
 
     async fn click(

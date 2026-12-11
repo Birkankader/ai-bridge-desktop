@@ -682,8 +682,13 @@ fn walk_elements<T>(
 
 // Uses its own MTA on the calling worker. UIA interfaces never cross threads.
 mod controls;
+// The snapshot tool's reader: every window on the screen. Uses controls' apartment.
+mod desktop;
 pub(super) use controls::list_test_controls;
 pub(super) use controls::{control_step, list_controls};
+pub(super) use desktop::{
+    find_window, foreground, locate, read_desktop, read_value, titled_windows,
+};
 
 #[cfg(test)]
 mod tests {

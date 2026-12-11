@@ -34,7 +34,7 @@ impl Drop for Apartment {
     }
 }
 
-fn with_automation<T>(
+pub(super) fn with_automation<T>(
     test: bool,
     work: impl FnOnce(&IUIAutomation) -> DriverResult<T>,
 ) -> DriverResult<T> {

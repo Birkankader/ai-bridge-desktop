@@ -16,8 +16,9 @@ use ai_bridge_core::images::summary::{summarize_images, ImageAttachment, Summary
 use async_trait::async_trait;
 use serde_json::{json, Map, Value};
 
+use super::desktop::{self, DesktopSnapshot, DesktopWindow, Element, View, WindowStatus};
 use super::driver::{
-    fit_inside, is_modifier, parse_key_combo, Driver, MouseButton, ScreenSize, WindowQuery,
+    fit_inside, is_modifier, parse_key_combo, Driver, MouseButton, Placement, Rect, WindowQuery,
 };
 use super::window_layout::{
     format_window_layout, parse_window_tree, platform_name, unsupported_message, LayoutContext,
@@ -39,6 +40,28 @@ const WINDOW_BUDGET_MS: u64 = 8000;
 /// What a look at the screen waits after input, so that a click and a screenshot in one reply show the
 /// click's result and the model does not have to look again.
 const SCREEN_SETTLES: Duration = Duration::from_millis(250);
+/// How long the user's mouse and keyboard must have been still before this server moves them.
+const QUIET: Duration = Duration::from_millis(700);
+/// How long it waits for that before giving up.
+const QUIET_WAIT: Duration = Duration::from_secs(10);
+const USER_ACTIVE: &str = "The user is using the mouse or keyboard, so nothing was done: their input and this tool's would mix. Wait a moment and try again; if they keep on, ask them in the chat whether to go on.";
+/// The tools that move the mouse, press keys or change which window has the keyboard.
+const INPUT_TOOLS: [&str; 12] = [
+    "mouse_move",
+    "left_click",
+    "right_click",
+    "middle_click",
+    "double_click",
+    "triple_click",
+    "left_click_drag",
+    "scroll",
+    "type",
+    "key",
+    "open_app",
+    "switch_window",
+];
+/// How often wait_for looks again.
+const WAIT_FOR_EVERY: Duration = Duration::from_millis(400);
 
 type Args = Map<String, Value>;
 
@@ -157,6 +180,104 @@ fn text(value: impl Into<String>) -> Vec<Value> {
     vec![json!({ "type": "text", "text": value.into() })]
 }
 
+fn flag(args: &Args, name: &str) -> Result<bool, String> {
+    match args.get(name) {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(value)) => Ok(*value),
+        Some(_) => Err(format!("{name} must be true or false")),
+    }
+}
+
+/// A label argument: a number of the latest snapshot.
+fn label_arg(args: &Args, name: &str) -> Result<Option<usize>, String> {
+    match args.get(name) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => match value.as_f64() {
+            Some(n) if n >= 1.0 && n.fract() == 0.0 && n <= 1e6 => Ok(Some(n as usize)),
+            _ => Err(format!(
+                "{name} must be a [number] from the latest snapshot"
+            )),
+        },
+    }
+}
+
+/// Moves every `boundingRectangle` of a raw window tree by (dx, dy).
+fn shift_rects(value: &mut Value, dx: f64, dy: f64) {
+    match value {
+        Value::Object(map) => {
+            for (key, inner) in map.iter_mut() {
+                if key == "boundingRectangle" {
+                    if let Some(rect) = inner.as_array_mut() {
+                        for (index, delta) in [(0, dx), (1, dy)] {
+                            if let Some(n) = rect.get(index).and_then(Value::as_f64) {
+                                rect[index] = json!(n + delta);
+                            }
+                        }
+                    }
+                } else {
+                    shift_rects(inner, dx, dy);
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(|item| shift_rects(item, dx, dy)),
+        _ => {}
+    }
+}
+
+/// The controls of the window in front, numbered as the snapshot numbers them, for
+/// run_control_sequence. `None` when the window in front is not the first one listed.
+fn control_snapshot(
+    snapshot: &DesktopSnapshot,
+    labels: &[usize],
+) -> Option<super::controls::Snapshot> {
+    let front = snapshot.windows.first().filter(|w| {
+        w.foreground && matches!(w.status, WindowStatus::Read | WindowStatus::Partial)
+    })?;
+    let targets = labels
+        .iter()
+        .map(|&at| &snapshot.elements[at])
+        .take_while(|e| e.window == 0)
+        .map(|e| super::controls::Target {
+            runtime_id: e.runtime_id.clone(),
+            name: e.name.clone(),
+            automation_id: e.automation_id.clone(),
+            role: e.role_id,
+            kind: e.role.clone(),
+            enabled: e.enabled,
+        })
+        .collect();
+    Some(super::controls::Snapshot {
+        window: super::controls::Window {
+            #[cfg(windows)]
+            test: None,
+            handle: front.handle,
+            pid: front.pid,
+            title: front.title.clone(),
+        },
+        targets,
+        partial: front.status == WindowStatus::Partial,
+    })
+}
+
+/// What a label stands for, as a tool names it.
+fn label_name(label: usize, element: &Element) -> String {
+    if element.name.trim().is_empty() {
+        format!("[{label}] {}", element.role)
+    } else {
+        let name: String = element.name.trim().chars().take(60).collect();
+        format!("[{label}] {} {:?}", element.role, name)
+    }
+}
+
+/// Where a tool acts when it was given labels in place of coordinates: screen points, and the
+/// control `type` reads back.
+#[derive(Default)]
+struct Aim {
+    point: Option<(i64, i64)>,
+    start: Option<(i64, i64)>,
+    field: Option<(DesktopWindow, Element)>,
+}
+
 /// window_layout's arguments: a title part or a process id, and how many elements to list.
 pub fn window_query(args: &Args) -> Result<WindowQuery, String> {
     let max = match args.get("max_elements") {
@@ -224,6 +345,8 @@ pub struct ComputerUse {
     /// The tools of an Android device, when this computer has adb.
     android: Option<super::android::Android>,
     last_input: Mutex<Option<Instant>>,
+    /// The display the screenshot shows, 0 being the primary.
+    display: Mutex<usize>,
     // A sequence owns this helper until its last checked step.
     controls: tokio::sync::Mutex<ControlState>,
 }
@@ -231,6 +354,8 @@ pub struct ComputerUse {
 #[derive(Default)]
 struct ControlState {
     snapshot: Option<(String, super::controls::Snapshot)>,
+    /// The latest snapshot of the desktop and which element each of its numbers stands for.
+    desktop: Option<(DesktopSnapshot, Vec<usize>)>,
     #[cfg(windows)]
     test: Option<Arc<super::app_test::AppTest>>,
 }
@@ -245,6 +370,7 @@ impl ComputerUse {
             describe: Arc::new(SystemDescribe),
             android: None,
             last_input: Mutex::new(None),
+            display: Mutex::new(0),
             controls: Default::default(),
         }
     }
@@ -260,10 +386,27 @@ impl ComputerUse {
         self
     }
 
-    /// Screenshot pixels to screen coordinates, against the current screen size.
+    /// The displays, the one the screenshot shows, and the size of its screenshot.
+    async fn view(&self) -> Result<View, String> {
+        let mut displays = self.driver.displays().await?;
+        if displays.is_empty() {
+            let screen = self.driver.screen_size().await?;
+            displays.push(Rect::new(0, 0, screen.width, screen.height));
+        }
+        let display =
+            (*self.display.lock().unwrap_or_else(|e| e.into_inner())).min(displays.len() - 1);
+        let shot = fit_inside(displays[display].size(), MAX_WIDTH, MAX_HEIGHT);
+        Ok(View {
+            displays,
+            display,
+            shot,
+        })
+    }
+
+    /// Screenshot pixels to screen coordinates, against the display the screenshot shows.
     async fn to_screen(&self, x: f64, y: f64) -> Result<(i64, i64), String> {
-        let screen = self.driver.screen_size().await?;
-        let shot = fit_inside(screen, MAX_WIDTH, MAX_HEIGHT);
+        let view = self.view().await?;
+        let (screen, shot) = (view.area(), view.shot);
         let sx = js_round(x * screen.width as f64 / shot.width as f64) as i64;
         let sy = js_round(y * screen.height as f64 / shot.height as f64) as i64;
         if sx < 0 || sy < 0 || sx >= screen.width || sy >= screen.height {
@@ -275,20 +418,22 @@ impl ComputerUse {
                 shot.height
             ));
         }
-        Ok((sx, sy))
+        Ok((screen.x + sx, screen.y + sy))
     }
 
     async fn to_shot(&self, x: i64, y: i64) -> Result<(i64, i64), String> {
-        let screen = self.driver.screen_size().await?;
-        let shot = fit_inside(screen, MAX_WIDTH, MAX_HEIGHT);
+        let view = self.view().await?;
+        let (screen, shot) = (view.area(), view.shot);
         Ok((
-            js_round(x as f64 * shot.width as f64 / screen.width as f64) as i64,
-            js_round(y as f64 * shot.height as f64 / screen.height as f64) as i64,
+            js_round((x - screen.x) as f64 * shot.width as f64 / screen.width as f64) as i64,
+            js_round((y - screen.y) as f64 * shot.height as f64 / screen.height as f64) as i64,
         ))
     }
 
-    async fn move_if_given(&self, args: &Args) -> Result<(), String> {
-        if let Some((x, y)) = optional_point(args)? {
+    async fn move_if_given(&self, args: &Args, aim: Option<(i64, i64)>) -> Result<(), String> {
+        if let Some((sx, sy)) = aim {
+            self.driver.move_mouse(sx, sy).await?;
+        } else if let Some((x, y)) = optional_point(args)? {
             let (sx, sy) = self.to_screen(x, y).await?;
             self.driver.move_mouse(sx, sy).await?;
         }
@@ -300,6 +445,7 @@ impl ComputerUse {
         args: &Args,
         button: MouseButton,
         count: u32,
+        aim: Option<(i64, i64)>,
     ) -> Result<Vec<Value>, String> {
         let modifiers = match args.get("modifiers").and_then(Value::as_str) {
             Some(m) if !m.is_empty() => parse_key_combo(m),
@@ -313,9 +459,233 @@ impl ComputerUse {
         if !unknown.is_empty() {
             return Err(format!("Not a modifier key: {}", unknown.join(", ")));
         }
-        self.move_if_given(args).await?;
+        self.move_if_given(args, aim).await?;
         self.driver.click(button, count, &modifiers).await?;
         Ok(text("Clicked."))
+    }
+
+    /// Waits until the user has left the mouse and keyboard alone for [`QUIET`]; refuses after
+    /// [`QUIET_WAIT`].
+    async fn wait_for_quiet(&self) -> Result<(), String> {
+        let started = tokio::time::Instant::now();
+        while let Some(age) = self.driver.user_input_age().filter(|age| *age < QUIET) {
+            if started.elapsed() >= QUIET_WAIT {
+                return Err(USER_ACTIVE.to_string());
+            }
+            tokio::time::sleep((QUIET - age).max(Duration::from_millis(50))).await;
+        }
+        Ok(())
+    }
+
+    /// The screen point of a label, found again in its window.
+    async fn aim(
+        &self,
+        state: &ControlState,
+        args: &Args,
+        key: &str,
+        coordinates: (&str, &str),
+    ) -> Result<Option<((i64, i64), (DesktopWindow, Element))>, String> {
+        let Some(label) = label_arg(args, key)? else {
+            return Ok(None);
+        };
+        if args.contains_key(coordinates.0) || args.contains_key(coordinates.1) {
+            return Err(format!(
+                "Give {key} or {} and {}, not both.",
+                coordinates.0, coordinates.1
+            ));
+        }
+        let Some((snapshot, labels)) = &state.desktop else {
+            return Err("There is no snapshot to take a number from: call snapshot first.".into());
+        };
+        let Some(&at) = labels.get(label - 1) else {
+            return Err(if labels.is_empty() {
+                format!("[{label}] is not in the latest snapshot, which numbered nothing. Take a snapshot again.")
+            } else {
+                format!(
+                    "[{label}] is not in the latest snapshot, which numbers 1 to {}. Take a snapshot again.",
+                    labels.len()
+                )
+            });
+        };
+        let element = snapshot.elements[at].clone();
+        let window = snapshot.windows[element.window].clone();
+        let what = label_name(label, &element);
+        let point = match self.driver.locate(&window, &element).await {
+            Err(reason) => {
+                return Err(format!(
+                    "{what} cannot be used: {reason}. Take a snapshot again."
+                ))
+            }
+            Ok(Some(found)) => {
+                if let Some(over) = found.covered_by {
+                    return Err(format!(
+                        "{what} is under the window {over:?} now. Bring its window to the front with switch_window, or take a snapshot again."
+                    ));
+                }
+                found.rect.center()
+            }
+            Ok(None) => element.rect.center(),
+        };
+        Ok(Some((point, (window, element))))
+    }
+
+    /// Lists the desktop for the snapshot tool and keeps its numbers.
+    async fn snapshot(
+        &self,
+        current: &mut ControlState,
+        args: &Args,
+    ) -> Result<Vec<Value>, String> {
+        current.desktop = None;
+        let picture = flag(args, "screenshot")?;
+        if picture && self.text_screenshots {
+            return Err("This model reads no images, so snapshot gives no screenshot: leave out screenshot.".into());
+        }
+        let query = desktop::desktop_query(args)?;
+        let snapshot = self.driver.desktop(&query).await?;
+        let view = self.view().await?;
+        let id = uuid::Uuid::new_v4().simple().to_string()[..8].to_string();
+        let described = desktop::describe(&snapshot, &id, &view);
+        if let Some(controls) = control_snapshot(&snapshot, &described.labels) {
+            current.snapshot = Some((id, controls));
+        }
+        let mut content = text(described.text);
+        if picture {
+            let shot = self
+                .driver
+                .screenshot_area(view.area(), MAX_WIDTH, MAX_HEIGHT)
+                .await?;
+            let boxes = desktop::label_boxes(&snapshot, &described.labels, &view);
+            let data = match desktop::annotate_png(&shot.data, &boxes) {
+                Ok(drawn) => drawn,
+                Err(_) => {
+                    content.push(json!({ "type": "text", "text": "The numbers could not be drawn on this screenshot." }));
+                    shot.data
+                }
+            };
+            content.insert(
+                0,
+                json!({ "type": "image", "data": data, "mimeType": "image/png" }),
+            );
+        }
+        current.desktop = Some((snapshot, described.labels));
+        Ok(content)
+    }
+
+    /// The wait_for tool.
+    async fn wait_for(&self, args: &Args) -> Result<Vec<Value>, String> {
+        let until = args
+            .get("until")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if !matches!(
+            until,
+            "text_appears" | "text_disappears" | "window_in_front"
+        ) {
+            return Err("until must be text_appears, text_disappears or window_in_front".into());
+        }
+        let wanted = match args.get("text").and_then(Value::as_str) {
+            Some(wanted) if !wanted.trim().is_empty() => wanted.trim().to_string(),
+            _ => return Err("text must be the text to wait for".into()),
+        };
+        let timeout = match args.get("timeout") {
+            None | Some(Value::Null) => 10.0,
+            Some(value) => num(Some(value), "timeout")?.clamp(0.5, 60.0),
+        };
+        let (title, pid) = desktop::window_arg(args)?;
+        let named = title.is_some() || pid.is_some();
+        let query = desktop::DesktopQuery {
+            title,
+            pid,
+            foreground_only: !named,
+            max_elements: 1000,
+            budget_ms: 3000,
+        };
+        let what = match until {
+            "text_appears" => format!("{wanted:?} is on the screen"),
+            "text_disappears" => format!("{wanted:?} is gone from the screen"),
+            _ => format!("a window whose title has {wanted:?} is in front"),
+        };
+        let started = tokio::time::Instant::now();
+        let deadline = Duration::from_secs_f64(timeout);
+        let mut problem: Option<String> = None;
+        loop {
+            let holds = if until == "window_in_front" {
+                let (front, _) = self.driver.foreground().await?;
+                front.to_lowercase().contains(&wanted.to_lowercase())
+            } else {
+                let present = match self.driver.desktop(&query).await {
+                    Ok(snapshot) => {
+                        problem = None;
+                        snapshot.mentions(&wanted)
+                    }
+                    // A window that is named and is not there (yet) holds no text.
+                    Err(error) => {
+                        if !named {
+                            problem = Some(error);
+                        }
+                        false
+                    }
+                };
+                present == (until == "text_appears")
+            };
+            let waited = started.elapsed();
+            if holds {
+                return Ok(text(format!(
+                    "Now {what} (after {}s).",
+                    js_num((waited.as_secs_f64() * 10.0).round() / 10.0)
+                )));
+            }
+            if waited >= deadline {
+                let mut answer = format!(
+                    "Timed out after {}s: it is not true that {what}. Take a snapshot or a screenshot to see the screen.",
+                    js_num(timeout)
+                );
+                if let Some(problem) = problem {
+                    answer.push_str(&format!(" The screen could not be read: {problem}"));
+                }
+                return Ok(text(answer));
+            }
+            tokio::time::sleep(WAIT_FOR_EVERY.min(deadline - waited)).await;
+        }
+    }
+
+    /// The switch_window tool.
+    async fn switch_window(&self, args: &Args) -> Result<Vec<Value>, String> {
+        let (title, pid) = desktop::window_arg(args)?;
+        if title.is_none() && pid.is_none() {
+            return Err("window must be a part of a window's title, or a process id".into());
+        }
+        let has = |key: &str| args.get(key).is_some_and(|v| !v.is_null());
+        let mut placement = Placement::default();
+        if has("x") || has("y") {
+            placement.position = Some(
+                self.to_screen(num(args.get("x"), "x")?, num(args.get("y"), "y")?)
+                    .await?,
+            );
+        }
+        if has("width") || has("height") {
+            let (width, height) = (
+                num(args.get("width"), "width")?,
+                num(args.get("height"), "height")?,
+            );
+            if width < 50.0 || height < 50.0 {
+                return Err("width and height must be at least 50".into());
+            }
+            let view = self.view().await?;
+            let (area, shot) = (view.area(), view.shot);
+            placement.size = Some((
+                js_round(width * area.width as f64 / shot.width as f64) as i64,
+                js_round(height * area.height as f64 / shot.height as f64) as i64,
+            ));
+        }
+        let query = WindowQuery {
+            title,
+            pid,
+            max_elements: 0,
+            budget_ms: 0,
+        };
+        let front = self.driver.switch_window(&query, placement).await?;
+        Ok(text(format!("{front:?} is in front.")))
     }
 
     /// Waits out the rest of [`SCREEN_SETTLES`] after the latest input, if there is any left.
@@ -385,10 +755,30 @@ impl ComputerUse {
         name: &str,
         args: &Args,
     ) -> Result<Vec<Value>, String> {
-        if matches!(name, "screenshot" | "window_layout" | "list_controls") {
+        if matches!(
+            name,
+            "screenshot" | "window_layout" | "list_controls" | "snapshot" | "wait_for"
+        ) {
             self.screen_settled().await;
         }
+        if INPUT_TOOLS.contains(&name) {
+            self.wait_for_quiet().await?;
+        }
+        let mut aim = Aim::default();
+        if desktop::LABELLED.contains(&name) || name == "left_click_drag" {
+            if let Some((point, field)) = self.aim(current, args, "label", ("x", "y")).await? {
+                aim.point = Some(point);
+                aim.field = Some(field);
+            }
+            if name == "left_click_drag" {
+                aim.start = self
+                    .aim(current, args, "start_label", ("start_x", "start_y"))
+                    .await?
+                    .map(|(point, _)| point);
+            }
+        }
         let result = match name {
+            "snapshot" => self.snapshot(current, args).await,
             "list_controls" => {
                 current.snapshot = None;
                 let snapshot = self.list_controls(current, args).await?;
@@ -406,7 +796,7 @@ impl ComputerUse {
                     .ok_or("Stale control snapshot. Call list_controls again.")?;
                 sequence.run(self.driver.as_ref(), snapshot).await.map(text)
             }
-            _ => self.act(name, args).await,
+            _ => self.act(name, args, aim).await,
         };
         if matches!(
             name,
@@ -421,6 +811,8 @@ impl ComputerUse {
                 | "scroll"
                 | "type"
                 | "key"
+                | "open_app"
+                | "switch_window"
         ) {
             *self.last_input.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
         }
@@ -456,20 +848,41 @@ impl ComputerUse {
         self.driver.list_controls().await
     }
 
-    async fn act(&self, name: &str, args: &Args) -> Result<Vec<Value>, String> {
+    async fn act(&self, name: &str, args: &Args, aim: Aim) -> Result<Vec<Value>, String> {
         match name {
             "list_tab_controls" | "fill_tab_control" | "click_tab_control" if cfg!(windows) => {
                 crate::browser_tab::call(name, args).await.map(text)
             }
             "screenshot" => {
+                if let Some(display) = label_arg(args, "display").map_err(|_| {
+                    "display must be a display's number, 1 being the primary".to_string()
+                })? {
+                    let count = self.driver.displays().await?.len().max(1);
+                    if display > count {
+                        return Err(format!(
+                            "There is no display {display}: this computer has {count}."
+                        ));
+                    }
+                    *self.display.lock().unwrap_or_else(|e| e.into_inner()) = display - 1;
+                }
+                let view = self.view().await?;
+                let which = if view.displays.len() > 1 {
+                    format!(
+                        " It shows display {} of {}; pass display to capture another.",
+                        view.display + 1,
+                        view.displays.len()
+                    )
+                } else {
+                    String::new()
+                };
                 if self.text_screenshots {
                     // UI text in a screen scaled down to 1280 px is too small to read, so the
                     // description comes from a full-size capture, with its positions scaled to the
                     // screenshot pixels the other tools take.
-                    let shot = fit_inside(self.driver.screen_size().await?, MAX_WIDTH, MAX_HEIGHT);
+                    let shot = view.shot;
                     let sharp = self
                         .driver
-                        .screenshot(TEXT_MAX_WIDTH, TEXT_MAX_HEIGHT)
+                        .screenshot_area(view.area(), TEXT_MAX_WIDTH, TEXT_MAX_HEIGHT)
                         .await?;
                     let image = ImageAttachment {
                         file_name: "screenshot.png".to_string(),
@@ -487,14 +900,17 @@ impl ComputerUse {
                         .next()
                         .unwrap_or_default();
                     return Ok(text(format!(
-                        "{summary}\nScreenshot {}x{}. The positions above are in these pixels, which the other tools take too.",
+                        "{summary}\nScreenshot {}x{}. The positions above are in these pixels, which the other tools take too.{which}",
                         shot.width, shot.height
                     )));
                 }
-                let shot = self.driver.screenshot(MAX_WIDTH, MAX_HEIGHT).await?;
+                let shot = self
+                    .driver
+                    .screenshot_area(view.area(), MAX_WIDTH, MAX_HEIGHT)
+                    .await?;
                 Ok(vec![
                     json!({ "type": "image", "data": shot.data, "mimeType": "image/png" }),
-                    json!({ "type": "text", "text": format!("Screenshot {}x{}. Use these pixel coordinates for the other tools.", shot.width, shot.height) }),
+                    json!({ "type": "text", "text": format!("Screenshot {}x{}. Use these pixel coordinates for the other tools.{which}", shot.width, shot.height) }),
                 ])
             }
             "cursor_position" => {
@@ -503,27 +919,39 @@ impl ComputerUse {
                 Ok(text(json!({ "x": x, "y": y }).to_string()))
             }
             "mouse_move" => {
-                let (x, y) = self
-                    .to_screen(num(args.get("x"), "x")?, num(args.get("y"), "y")?)
-                    .await?;
+                let (x, y) = match aim.point {
+                    Some(point) => point,
+                    None => {
+                        self.to_screen(num(args.get("x"), "x")?, num(args.get("y"), "y")?)
+                            .await?
+                    }
+                };
                 self.driver.move_mouse(x, y).await?;
                 Ok(text("Moved."))
             }
-            "left_click" => self.click(args, MouseButton::Left, 1).await,
-            "right_click" => self.click(args, MouseButton::Right, 1).await,
-            "middle_click" => self.click(args, MouseButton::Middle, 1).await,
-            "double_click" => self.click(args, MouseButton::Left, 2).await,
-            "triple_click" => self.click(args, MouseButton::Left, 3).await,
+            "left_click" => self.click(args, MouseButton::Left, 1, aim.point).await,
+            "right_click" => self.click(args, MouseButton::Right, 1, aim.point).await,
+            "middle_click" => self.click(args, MouseButton::Middle, 1, aim.point).await,
+            "double_click" => self.click(args, MouseButton::Left, 2, aim.point).await,
+            "triple_click" => self.click(args, MouseButton::Left, 3, aim.point).await,
             "left_click_drag" => {
-                let from = self
-                    .to_screen(
-                        num(args.get("start_x"), "start_x")?,
-                        num(args.get("start_y"), "start_y")?,
-                    )
-                    .await?;
-                let to = self
-                    .to_screen(num(args.get("x"), "x")?, num(args.get("y"), "y")?)
-                    .await?;
+                let from = match aim.start {
+                    Some(point) => point,
+                    None => {
+                        self.to_screen(
+                            num(args.get("start_x"), "start_x")?,
+                            num(args.get("start_y"), "start_y")?,
+                        )
+                        .await?
+                    }
+                };
+                let to = match aim.point {
+                    Some(point) => point,
+                    None => {
+                        self.to_screen(num(args.get("x"), "x")?, num(args.get("y"), "y")?)
+                            .await?
+                    }
+                };
                 self.driver.move_mouse(from.0, from.1).await?;
                 self.driver.mouse_button(MouseButton::Left, true).await?;
                 let moved = async {
@@ -545,7 +973,7 @@ impl ComputerUse {
             "scroll" => {
                 let amount = args.get("amount").and_then(Value::as_f64).unwrap_or(3.0);
                 let amount = (js_round(amount) as i64).clamp(1, 20);
-                self.move_if_given(args).await?;
+                self.move_if_given(args, aim.point).await?;
                 let direction = args
                     .get("direction")
                     .and_then(Value::as_str)
@@ -573,8 +1001,36 @@ impl ComputerUse {
                 if utf16_len(typed) > MAX_TEXT {
                     return Err(format!("text is limited to {MAX_TEXT} characters per call"));
                 }
-                self.driver.type_text(typed).await?;
-                Ok(text("Typed."))
+                let (clear, enter) = (flag(args, "clear")?, flag(args, "press_enter")?);
+                if let Some((x, y)) = aim.point {
+                    self.driver.move_mouse(x, y).await?;
+                    self.driver.click(MouseButton::Left, 1, &[]).await?;
+                }
+                if clear {
+                    self.driver.press_keys(&parse_key_combo("ctrl+a")).await?;
+                    self.driver
+                        .press_keys(&parse_key_combo("backspace"))
+                        .await?;
+                }
+                if !typed.is_empty() {
+                    self.driver.type_text(typed).await?;
+                }
+                if enter {
+                    self.driver.press_keys(&parse_key_combo("enter")).await?;
+                }
+                let read_back = match &aim.field {
+                    Some((window, element)) if !element.password && !enter => {
+                        self.driver.read_value(window, element).await.ok().flatten()
+                    }
+                    _ => None,
+                };
+                Ok(text(match read_back {
+                    Some(value) => {
+                        let value: String = value.chars().take(300).collect();
+                        format!("Typed. The field now reads {value:?}.")
+                    }
+                    None => "Typed.".to_string(),
+                }))
             }
             "key" => {
                 let keys = match args.get("keys").and_then(Value::as_str) {
@@ -593,15 +1049,30 @@ impl ComputerUse {
                     return Ok(text(unsupported_message(platform_name())));
                 }
                 let query = window_query(args)?;
-                let tree = parse_window_tree(&self.driver.window_tree(&query).await?)?;
-                let screen: ScreenSize = self.driver.screen_size().await?;
+                let mut raw = self.driver.window_tree(&query).await?;
+                let view = self.view().await?;
+                let area = view.area();
+                // In the pixels of the display the screenshot shows.
+                if (area.x, area.y) != (0, 0) {
+                    shift_rects(&mut raw, -area.x as f64, -area.y as f64);
+                }
+                let tree = parse_window_tree(&raw)?;
                 let context = LayoutContext {
                     query,
-                    screen,
-                    shot: fit_inside(screen, MAX_WIDTH, MAX_HEIGHT),
+                    screen: area.size(),
+                    shot: view.shot,
                 };
                 Ok(text(format_window_layout(&tree, &context)))
             }
+            "wait_for" => self.wait_for(args).await,
+            "open_app" => {
+                let name = match args.get("name").and_then(Value::as_str) {
+                    Some(name) if !name.trim().is_empty() => name.trim(),
+                    _ => return Err("name must be the app's name in the Start menu".into()),
+                };
+                self.driver.open_app(name).await.map(text)
+            }
+            "switch_window" => self.switch_window(args).await,
             "wait" => {
                 let seconds = num(args.get("seconds"), "seconds")?.clamp(0.1, 30.0);
                 tokio::time::sleep(Duration::from_secs_f64(seconds)).await;
@@ -635,6 +1106,8 @@ impl ToolServer for ComputerUse {
     fn tools(&self) -> Vec<Value> {
         let mut listed = tools();
         if self.driver.has_window_tree() {
+            listed.extend(desktop::tools(self.text_screenshots));
+            desktop::augment(&mut listed);
             listed.extend(super::controls::tools());
         }
         if self.android.is_some() {
@@ -669,16 +1142,30 @@ pub(crate) mod fake {
     //! A driver that records what the OS would have been asked to do, on a 1920x1200 screen. Nothing
     //! here touches the real mouse, keyboard or screen.
 
+    use std::collections::VecDeque;
     use std::sync::Mutex;
 
     use super::*;
-    use crate::computer_use::driver::{DriverResult, Screenshot};
+    use crate::computer_use::desktop::{DesktopQuery, DesktopSnapshot};
+    use crate::computer_use::driver::{DriverResult, Located, ScreenSize, Screenshot};
 
     pub struct FakeDriver {
         pub log: Mutex<Vec<String>>,
         pub tree: Option<Value>,
         pub queries: Mutex<Vec<WindowQuery>>,
         pub in_control: Mutex<usize>,
+        /// What snapshot reads, one after another; the last one stays. None: no reader.
+        pub desktops: Mutex<VecDeque<DesktopSnapshot>>,
+        pub located: Mutex<Option<DriverResult<Option<Located>>>>,
+        pub value: Mutex<Option<String>>,
+        /// Empty: the primary screen alone.
+        pub displays: Mutex<Vec<Rect>>,
+        /// What user_input_age answers, one after another; then None.
+        pub input_ages: Mutex<VecDeque<Duration>>,
+        /// The titles of the window in front, one after another; the last one stays.
+        pub fronts: Mutex<VecDeque<String>>,
+        /// Screenshots are real PNGs of their size rather than the text "PNG".
+        pub real_png: Mutex<bool>,
     }
 
     pub const SCREEN: ScreenSize = ScreenSize {
@@ -687,22 +1174,60 @@ pub(crate) mod fake {
     };
 
     impl FakeDriver {
-        pub fn new() -> Arc<Self> {
+        fn make(tree: Option<Value>) -> Arc<Self> {
             Arc::new(Self {
                 log: Mutex::new(Vec::new()),
-                tree: None,
+                tree,
                 queries: Mutex::new(Vec::new()),
                 in_control: Mutex::new(0),
+                desktops: Mutex::new(VecDeque::new()),
+                located: Mutex::new(None),
+                value: Mutex::new(None),
+                displays: Mutex::new(Vec::new()),
+                input_ages: Mutex::new(VecDeque::new()),
+                fronts: Mutex::new(VecDeque::new()),
+                real_png: Mutex::new(false),
             })
         }
 
+        pub fn new() -> Arc<Self> {
+            Self::make(None)
+        }
+
         pub fn with_tree(tree: Value) -> Arc<Self> {
-            Arc::new(Self {
-                log: Mutex::new(Vec::new()),
-                tree: Some(tree),
-                queries: Mutex::new(Vec::new()),
-                in_control: Mutex::new(0),
-            })
+            Self::make(Some(tree))
+        }
+
+        /// A driver with a desktop reader that reads `snapshots` one after another.
+        pub fn with_desktop(snapshots: Vec<DesktopSnapshot>) -> Arc<Self> {
+            let driver = Self::make(Some(json!({})));
+            driver.desktops.lock().unwrap().extend(snapshots);
+            driver
+        }
+
+        fn next<T: Clone>(queue: &Mutex<VecDeque<T>>) -> Option<T> {
+            let mut queue = queue.lock().unwrap();
+            if queue.len() > 1 {
+                queue.pop_front()
+            } else {
+                queue.front().cloned()
+            }
+        }
+
+        fn picture(&self, size: ScreenSize) -> String {
+            if !*self.real_png.lock().unwrap() {
+                return "PNG".to_string();
+            }
+            use base64::Engine;
+            let mut png = Vec::new();
+            image::RgbImage::from_pixel(
+                size.width as u32,
+                size.height as u32,
+                image::Rgb([255, 255, 255]),
+            )
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+            base64::engine::general_purpose::STANDARD.encode(png)
         }
 
         pub fn log(&self) -> Vec<String> {
@@ -768,10 +1293,82 @@ pub(crate) mod fake {
         async fn screenshot(&self, max_width: i64, max_height: i64) -> DriverResult<Screenshot> {
             let size = fit_inside(SCREEN, max_width, max_height);
             Ok(Screenshot {
-                data: "PNG".to_string(),
+                data: self.picture(size),
                 width: size.width,
                 height: size.height,
             })
+        }
+        async fn displays(&self) -> DriverResult<Vec<Rect>> {
+            let displays = self.displays.lock().unwrap().clone();
+            Ok(if displays.is_empty() {
+                vec![Rect::new(0, 0, SCREEN.width, SCREEN.height)]
+            } else {
+                displays
+            })
+        }
+        async fn screenshot_area(
+            &self,
+            area: Rect,
+            max_width: i64,
+            max_height: i64,
+        ) -> DriverResult<Screenshot> {
+            if area == Rect::new(0, 0, SCREEN.width, SCREEN.height) {
+                return self.screenshot(max_width, max_height).await;
+            }
+            self.push(format!(
+                "capture {},{} {}x{}",
+                area.x, area.y, area.width, area.height
+            ));
+            let size = fit_inside(area.size(), max_width, max_height);
+            Ok(Screenshot {
+                data: self.picture(size),
+                width: size.width,
+                height: size.height,
+            })
+        }
+        async fn desktop(&self, query: &DesktopQuery) -> DriverResult<DesktopSnapshot> {
+            self.push(format!(
+                "desktop {:?} {:?} {} {}",
+                query.title, query.pid, query.foreground_only, query.max_elements
+            ));
+            Self::next(&self.desktops)
+                .ok_or_else(|| crate::computer_use::driver::NO_DESKTOP_READER.to_string())
+        }
+        async fn locate(
+            &self,
+            _window: &crate::computer_use::desktop::DesktopWindow,
+            element: &crate::computer_use::desktop::Element,
+        ) -> DriverResult<Option<Located>> {
+            self.push(format!("locate {:?}", element.runtime_id));
+            self.located.lock().unwrap().clone().unwrap_or(Ok(None))
+        }
+        async fn read_value(
+            &self,
+            _window: &crate::computer_use::desktop::DesktopWindow,
+            _element: &crate::computer_use::desktop::Element,
+        ) -> DriverResult<Option<String>> {
+            Ok(self.value.lock().unwrap().clone())
+        }
+        async fn foreground(&self) -> DriverResult<(String, u32)> {
+            Ok((Self::next(&self.fronts).unwrap_or_default(), 7))
+        }
+        async fn open_app(&self, name: &str) -> DriverResult<String> {
+            self.push(format!("open {name}"));
+            Ok(format!("Opened {name:?}."))
+        }
+        async fn switch_window(
+            &self,
+            query: &WindowQuery,
+            placement: Placement,
+        ) -> DriverResult<String> {
+            self.push(format!(
+                "switch {:?} {:?} {:?} {:?}",
+                query.title, query.pid, placement.position, placement.size
+            ));
+            Ok(query.title.clone().unwrap_or_default())
+        }
+        fn user_input_age(&self) -> Option<Duration> {
+            self.input_ages.lock().unwrap().pop_front()
         }
         async fn cursor_position(&self) -> DriverResult<(i64, i64)> {
             Ok((960, 600))
@@ -1341,6 +1938,483 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(err, "The window reader returned no result.");
+    }
+
+    use crate::computer_use::desktop::{DesktopWindow, Element, ElementKind};
+    use crate::computer_use::driver::Located;
+
+    /// Notepad in front with a text field and a button, Calculator behind it.
+    fn notepad() -> DesktopSnapshot {
+        let mut front = DesktopWindow::new(
+            11,
+            "Untitled - Notepad",
+            "Notepad",
+            Rect::new(0, 0, 960, 600),
+        );
+        front.foreground = true;
+        front.pid = 7;
+        let behind = DesktopWindow::new(
+            12,
+            "Calculator",
+            "CalculatorApp",
+            Rect::new(1000, 0, 600, 900),
+        );
+        let mut field = Element::new(
+            0,
+            ElementKind::Control,
+            "Edit",
+            "Text editor",
+            Rect::new(0, 60, 960, 500),
+        );
+        field.runtime_id = vec![1];
+        field.role_id = 50004;
+        field.automation_id = "1".into();
+        let mut save = Element::new(
+            0,
+            ElementKind::Control,
+            "Button",
+            "Save",
+            Rect::new(100, 20, 60, 30),
+        );
+        save.runtime_id = vec![2];
+        save.automation_id = "2".into();
+        let mut seven = Element::new(
+            1,
+            ElementKind::Control,
+            "Button",
+            "Seven",
+            Rect::new(1030, 600, 90, 60),
+        );
+        seven.runtime_id = vec![3];
+        DesktopSnapshot {
+            windows: vec![front, behind],
+            elements: vec![field, save, seven],
+            full: false,
+        }
+    }
+
+    #[tokio::test]
+    async fn the_snapshot_tools_come_with_a_desktop_reader() {
+        let cu = ComputerUse::new(FakeDriver::with_desktop(vec![notepad()]), false);
+        let listed = cu.tools();
+        let names: Vec<&str> = listed.iter().map(|t| t["name"].as_str().unwrap()).collect();
+        let at = names.iter().position(|n| *n == "snapshot").unwrap();
+        assert_eq!(
+            names[at..at + 6],
+            [
+                "snapshot",
+                "wait_for",
+                "open_app",
+                "switch_window",
+                "list_controls",
+                "run_control_sequence"
+            ]
+        );
+        let click = listed.iter().find(|t| t["name"] == "left_click").unwrap();
+        assert!(click["inputSchema"]["properties"]["label"].is_object());
+        // A model that reads no images is offered no picture with the snapshot.
+        let text_only = ComputerUse::new(FakeDriver::with_desktop(vec![notepad()]), true);
+        let snapshot = text_only
+            .tools()
+            .into_iter()
+            .find(|t| t["name"] == "snapshot")
+            .unwrap();
+        assert!(snapshot["inputSchema"]["properties"]
+            .get("screenshot")
+            .is_none());
+        assert!(text_only
+            .run("snapshot", &args(json!({ "screenshot": true })))
+            .await
+            .unwrap_err()
+            .contains("reads no images"));
+    }
+
+    #[tokio::test]
+    async fn a_label_of_the_snapshot_stands_for_coordinates_and_is_found_again_first() {
+        let driver = FakeDriver::with_desktop(vec![notepad()]);
+        let cu = ComputerUse::new(driver.clone(), false);
+        assert_eq!(
+            cu.run("left_click", &args(json!({ "label": 1 })))
+                .await
+                .unwrap_err(),
+            "There is no snapshot to take a number from: call snapshot first."
+        );
+        let listed = first_text(&cu.run("snapshot", &Args::new()).await.unwrap());
+        assert!(
+            listed.contains("[1] Edit \"Text editor\" at 320,207"),
+            "{listed}"
+        );
+        assert!(
+            listed.contains("[3] Button \"Seven\" at 717,420"),
+            "{listed}"
+        );
+        driver.log.lock().unwrap().clear();
+        cu.run("double_click", &args(json!({ "label": 2 })))
+            .await
+            .unwrap();
+        assert_eq!(driver.log(), ["locate [2]", "move 130,35", "click left x2"]);
+        // It moved since: the mouse goes where it is now.
+        *driver.located.lock().unwrap() = Some(Ok(Some(Located {
+            rect: Rect::new(200, 20, 60, 30),
+            covered_by: None,
+        })));
+        driver.log.lock().unwrap().clear();
+        cu.run("mouse_move", &args(json!({ "label": 2 })))
+            .await
+            .unwrap();
+        assert_eq!(driver.log(), ["locate [2]", "move 230,35"]);
+        // Covered or gone: refused, and nothing moves.
+        *driver.located.lock().unwrap() = Some(Ok(Some(Located {
+            rect: Rect::new(200, 20, 60, 30),
+            covered_by: Some("Mail".into()),
+        })));
+        driver.log.lock().unwrap().clear();
+        let covered = cu
+            .run("left_click", &args(json!({ "label": 2 })))
+            .await
+            .unwrap_err();
+        assert_eq!(covered, "[2] Button \"Save\" is under the window \"Mail\" now. Bring its window to the front with switch_window, or take a snapshot again.");
+        *driver.located.lock().unwrap() = Some(Err("it is no longer in its window".into()));
+        let gone = cu
+            .run("scroll", &args(json!({ "label": 1, "direction": "down" })))
+            .await
+            .unwrap_err();
+        assert_eq!(gone, "[1] Edit \"Text editor\" cannot be used: it is no longer in its window. Take a snapshot again.");
+        assert_eq!(driver.log(), ["locate [2]", "locate [1]"]);
+        assert!(cu
+            .run("left_click", &args(json!({ "label": 9 })))
+            .await
+            .unwrap_err()
+            .contains("numbers 1 to 3"));
+        assert_eq!(
+            cu.run("left_click", &args(json!({ "label": 1, "x": 3, "y": 4 })))
+                .await
+                .unwrap_err(),
+            "Give label or x and y, not both."
+        );
+        assert!(cu
+            .run("left_click", &args(json!({ "label": 0 })))
+            .await
+            .unwrap_err()
+            .starts_with("label must be"));
+    }
+
+    #[tokio::test]
+    async fn a_drag_takes_two_labels_and_run_control_sequence_takes_the_snapshot() {
+        let driver = FakeDriver::with_desktop(vec![notepad()]);
+        let cu = ComputerUse::new(driver.clone(), false);
+        let listed = first_text(&cu.run("snapshot", &Args::new()).await.unwrap());
+        let id = listed
+            .split_whitespace()
+            .nth(1)
+            .unwrap()
+            .trim_end_matches(',')
+            .to_string();
+        driver.log.lock().unwrap().clear();
+        cu.run(
+            "left_click_drag",
+            &args(json!({ "start_label": 2, "label": 3 })),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            driver.log(),
+            [
+                "locate [3]",
+                "locate [2]",
+                "move 130,35",
+                "left down",
+                "move 603,333",
+                "move 1075,630",
+                "left up"
+            ]
+        );
+        // The numbers of the window in front are run_control_sequence's targets.
+        driver.log.lock().unwrap().clear();
+        let request = json!({ "snapshot": id, "steps": [{ "action": "invoke", "target": 1 }] });
+        cu.run("run_control_sequence", &args(request))
+            .await
+            .unwrap();
+        assert_eq!(driver.log(), ["target 1"]);
+        let request = json!({ "snapshot": id, "steps": [{ "action": "invoke", "target": 3 }] });
+        assert!(
+            cu.run("run_control_sequence", &args(request))
+                .await
+                .is_err(),
+            "a control of a window behind"
+        );
+    }
+
+    #[tokio::test]
+    async fn type_can_click_a_field_empty_it_press_enter_and_read_it_back() {
+        let driver = FakeDriver::with_desktop(vec![notepad()]);
+        let cu = ComputerUse::new(driver.clone(), false);
+        cu.run("snapshot", &Args::new()).await.unwrap();
+        *driver.value.lock().unwrap() = Some("hello".into());
+        driver.log.lock().unwrap().clear();
+        let typed = cu
+            .run(
+                "type",
+                &args(json!({ "label": 1, "text": "hello", "clear": true })),
+            )
+            .await
+            .unwrap();
+        assert_eq!(first_text(&typed), "Typed. The field now reads \"hello\".");
+        assert_eq!(
+            driver.log(),
+            [
+                "locate [1]",
+                "move 480,310",
+                "click left x1",
+                "keys ctrl+a",
+                "keys backspace",
+                "type hello"
+            ]
+        );
+        driver.log.lock().unwrap().clear();
+        let sent = cu
+            .run("type", &args(json!({ "text": "", "press_enter": true })))
+            .await
+            .unwrap();
+        assert_eq!(first_text(&sent), "Typed.");
+        assert_eq!(driver.log(), ["keys enter"]);
+        assert_eq!(
+            cu.run("type", &args(json!({ "text": "x", "clear": "yes" })))
+                .await
+                .unwrap_err(),
+            "clear must be true or false"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_snapshot_can_come_with_the_numbers_drawn_on_the_screenshot() {
+        let driver = FakeDriver::with_desktop(vec![notepad()]);
+        *driver.real_png.lock().unwrap() = true;
+        let cu = ComputerUse::new(driver.clone(), false);
+        let content = cu
+            .run("snapshot", &args(json!({ "screenshot": true })))
+            .await
+            .unwrap();
+        assert_eq!(content[0]["type"], "image");
+        assert_eq!(content[1]["type"], "text");
+        use base64::Engine;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(content[0]["data"].as_str().unwrap())
+            .unwrap();
+        let picture = image::load_from_memory(&bytes).unwrap().to_rgb8();
+        assert_eq!((picture.width(), picture.height()), (1280, 800));
+        // The outline of [2] (Save at 100,20 60x30 on the screen) is drawn at a third less.
+        assert_ne!(picture.get_pixel(67, 20).0, [255, 255, 255]);
+        assert_eq!(picture.get_pixel(640, 790).0, [255, 255, 255]);
+    }
+
+    #[tokio::test]
+    async fn the_screenshot_can_show_another_display_and_the_tools_follow_it() {
+        let driver = FakeDriver::new();
+        *driver.displays.lock().unwrap() =
+            vec![Rect::new(0, 0, 1920, 1200), Rect::new(1920, 0, 2560, 1440)];
+        let cu = ComputerUse::new(driver.clone(), false);
+        let shot = cu
+            .run("screenshot", &args(json!({ "display": 2 })))
+            .await
+            .unwrap();
+        assert_eq!(
+            shot[1]["text"],
+            "Screenshot 1280x720. Use these pixel coordinates for the other tools. It shows display 2 of 2; pass display to capture another."
+        );
+        cu.run("left_click", &args(json!({ "x": 640, "y": 360 })))
+            .await
+            .unwrap();
+        assert_eq!(
+            first_text(&cu.run("cursor_position", &Args::new()).await.unwrap()),
+            "{\"x\":-480,\"y\":300}"
+        );
+        assert_eq!(
+            driver.log(),
+            ["capture 1920,0 2560x1440", "move 3200,720", "click left x1"]
+        );
+        assert_eq!(
+            cu.run("screenshot", &args(json!({ "display": 3 })))
+                .await
+                .unwrap_err(),
+            "There is no display 3: this computer has 2."
+        );
+        let back = cu
+            .run("screenshot", &args(json!({ "display": 1 })))
+            .await
+            .unwrap();
+        assert!(back[1]["text"].as_str().unwrap().contains("display 1 of 2"));
+        assert_eq!(back[0]["data"], "PNG");
+    }
+
+    #[tokio::test]
+    async fn wait_for_answers_when_it_holds_or_when_the_time_is_up() {
+        tokio::time::pause();
+        let mut saved = notepad();
+        saved.elements[1].name = "Saved".into();
+        let driver = FakeDriver::with_desktop(vec![notepad(), notepad(), saved]);
+        let cu = ComputerUse::new(driver.clone(), false);
+        let seen = cu
+            .run(
+                "wait_for",
+                &args(json!({ "until": "text_appears", "text": "saved" })),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            first_text(&seen),
+            "Now \"saved\" is on the screen (after 0.8s)."
+        );
+        assert_eq!(driver.log()[0], "desktop None None true 1000");
+        let gone = cu
+            .run(
+                "wait_for",
+                &args(json!({ "until": "text_disappears", "text": "Saved", "timeout": 1 })),
+            )
+            .await
+            .unwrap();
+        assert!(
+            first_text(&gone)
+                .starts_with("Timed out after 1s: it is not true that \"Saved\" is gone"),
+            "{}",
+            first_text(&gone)
+        );
+        driver
+            .fronts
+            .lock()
+            .unwrap()
+            .extend(["AI Bridge".to_string(), "Calculator".to_string()]);
+        let front = cu
+            .run(
+                "wait_for",
+                &args(json!({ "until": "window_in_front", "text": "calc", "window": "x" })),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            first_text(&front),
+            "Now a window whose title has \"calc\" is in front (after 0.4s)."
+        );
+        assert!(cu
+            .run("wait_for", &args(json!({ "until": "soon", "text": "a" })))
+            .await
+            .is_err());
+        assert!(cu
+            .run(
+                "wait_for",
+                &args(json!({ "until": "text_appears", "text": " " }))
+            )
+            .await
+            .is_err());
+    }
+
+    #[tokio::test]
+    async fn input_waits_for_the_user_to_leave_the_mouse_and_keyboard_alone() {
+        tokio::time::pause();
+        let driver = FakeDriver::new();
+        let cu = ComputerUse::new(driver.clone(), false);
+        driver
+            .input_ages
+            .lock()
+            .unwrap()
+            .extend([Duration::from_millis(100), Duration::from_millis(500)]);
+        let started = tokio::time::Instant::now();
+        cu.run("key", &args(json!({ "keys": "enter" })))
+            .await
+            .unwrap();
+        assert!(
+            started.elapsed() >= Duration::from_millis(800),
+            "{:?}",
+            started.elapsed()
+        );
+        assert_eq!(driver.log(), ["keys enter"]);
+        // Looking needs no quiet.
+        driver
+            .input_ages
+            .lock()
+            .unwrap()
+            .extend([Duration::ZERO; 3]);
+        cu.run("cursor_position", &Args::new()).await.unwrap();
+        assert_eq!(driver.input_ages.lock().unwrap().len(), 3);
+        driver.input_ages.lock().unwrap().clear();
+        // The user keeps on: refused, and nothing is pressed.
+        driver
+            .input_ages
+            .lock()
+            .unwrap()
+            .extend([Duration::ZERO; 400]);
+        assert_eq!(
+            cu.run("type", &args(json!({ "text": "x" })))
+                .await
+                .unwrap_err(),
+            USER_ACTIVE
+        );
+        assert_eq!(driver.log(), ["keys enter"]);
+    }
+
+    #[tokio::test]
+    async fn open_app_and_switch_window_take_names_and_screenshot_pixels() {
+        let driver = FakeDriver::with_desktop(vec![notepad()]);
+        let cu = ComputerUse::new(driver.clone(), false);
+        assert_eq!(
+            first_text(
+                &cu.run("open_app", &args(json!({ "name": " Calculator " })))
+                    .await
+                    .unwrap()
+            ),
+            "Opened \"Calculator\"."
+        );
+        assert!(cu
+            .run("open_app", &Args::new())
+            .await
+            .unwrap_err()
+            .starts_with("name must be"));
+        let moved = cu
+            .run(
+                "switch_window",
+                &args(json!({ "window": "Note", "x": 10, "y": 20, "width": 640, "height": 400 })),
+            )
+            .await
+            .unwrap();
+        assert_eq!(first_text(&moved), "\"Note\" is in front.");
+        cu.run("switch_window", &args(json!({ "window": 4242 })))
+            .await
+            .unwrap();
+        assert_eq!(
+            driver.log(),
+            [
+                "open Calculator",
+                "switch Some(\"Note\") None Some((15, 30)) Some((960, 600))",
+                "switch None Some(4242) None None",
+            ]
+        );
+        assert!(cu
+            .run("switch_window", &Args::new())
+            .await
+            .unwrap_err()
+            .starts_with("window must be"));
+        assert!(cu
+            .run(
+                "switch_window",
+                &args(json!({ "window": "a", "width": 10, "height": 10 }))
+            )
+            .await
+            .unwrap_err()
+            .contains("at least 50"));
+    }
+
+    #[test]
+    fn a_window_tree_moves_into_the_pixels_of_another_display() {
+        let mut tree = json!({ "window": { "boundingRectangle": [2000, 100, 300, 200] }, "elements": [{ "boundingRectangle": [2010.5, 110, 30, 20] }, { "name": "x" }] });
+        shift_rects(&mut tree, -1920.0, 0.0);
+        assert_eq!(
+            tree["window"]["boundingRectangle"],
+            json!([80.0, 100.0, 300, 200])
+        );
+        assert_eq!(
+            tree["elements"][0]["boundingRectangle"],
+            json!([90.5, 110.0, 30, 20])
+        );
     }
 
     /// The whole path a client takes, down to the fake driver: JSON-RPC lines in, the driver's calls out.

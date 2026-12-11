@@ -33,6 +33,91 @@ pub struct ScreenSize {
     pub height: i64,
 }
 
+/// A rectangle in screen coordinates: its top-left corner and its size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Rect {
+    pub x: i64,
+    pub y: i64,
+    pub width: i64,
+    pub height: i64,
+}
+
+impl Rect {
+    pub fn new(x: i64, y: i64, width: i64, height: i64) -> Self {
+        Self {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.width <= 0 || self.height <= 0
+    }
+
+    pub fn right(&self) -> i64 {
+        self.x + self.width
+    }
+
+    pub fn bottom(&self) -> i64 {
+        self.y + self.height
+    }
+
+    pub fn contains(&self, x: i64, y: i64) -> bool {
+        x >= self.x && y >= self.y && x < self.right() && y < self.bottom()
+    }
+
+    /// Whether `other` lies wholly inside this one.
+    pub fn covers(&self, other: &Rect) -> bool {
+        other.x >= self.x
+            && other.y >= self.y
+            && other.right() <= self.right()
+            && other.bottom() <= self.bottom()
+    }
+
+    pub fn center(&self) -> (i64, i64) {
+        (self.x + self.width / 2, self.y + self.height / 2)
+    }
+
+    /// The part both share, if any.
+    pub fn intersect(&self, other: &Rect) -> Option<Rect> {
+        let x = self.x.max(other.x);
+        let y = self.y.max(other.y);
+        let right = self.right().min(other.right());
+        let bottom = self.bottom().min(other.bottom());
+        (right > x && bottom > y).then(|| Rect::new(x, y, right - x, bottom - y))
+    }
+
+    pub fn size(&self) -> ScreenSize {
+        ScreenSize {
+            width: self.width,
+            height: self.height,
+        }
+    }
+}
+
+/// Where a control of a snapshot is now ([`Driver::locate`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Located {
+    /// Its visible part, in screen coordinates.
+    pub rect: Rect,
+    /// The title of a window that lies over its middle, when one does.
+    pub covered_by: Option<String>,
+}
+
+/// Where switch_window puts a window, in screen coordinates: its top-left corner, its size, both or
+/// neither.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Placement {
+    pub position: Option<(i64, i64)>,
+    pub size: Option<(i64, i64)>,
+}
+
+/// Said by the snapshot tools on a platform that has no reader for them.
+pub const NO_DESKTOP_READER: &str =
+    "snapshot, open_app, switch_window and wait_for need Windows UI Automation.";
+
 /// The window window_layout reads: by a part of its title, by process id, or else the foreground one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WindowQuery {
@@ -75,6 +160,81 @@ pub trait Driver: Send + Sync {
     /// A window's UI tree as the platform's reader reports it, in screen coordinates.
     async fn window_tree(&self, _query: &WindowQuery) -> DriverResult<Value> {
         Err("window_layout is not supported on this platform yet.".to_string())
+    }
+
+    /// The displays in screen coordinates, the primary first. The primary screen alone where the
+    /// platform cannot tell more.
+    async fn displays(&self) -> DriverResult<Vec<Rect>> {
+        let screen = self.screen_size().await?;
+        Ok(vec![Rect::new(0, 0, screen.width, screen.height)])
+    }
+
+    /// A PNG of `area` (screen coordinates), scaled to fit inside max_width x max_height. Only the
+    /// primary screen where the platform has nothing else.
+    async fn screenshot_area(
+        &self,
+        area: Rect,
+        max_width: i64,
+        max_height: i64,
+    ) -> DriverResult<Screenshot> {
+        let screen = self.screen_size().await?;
+        if area == Rect::new(0, 0, screen.width, screen.height) {
+            self.screenshot(max_width, max_height).await
+        } else {
+            Err("Only the primary display can be captured on this platform.".to_string())
+        }
+    }
+
+    /// The controls of the windows on the screen (the snapshot tool).
+    async fn desktop(
+        &self,
+        _query: &super::desktop::DesktopQuery,
+    ) -> DriverResult<super::desktop::DesktopSnapshot> {
+        Err(NO_DESKTOP_READER.to_string())
+    }
+
+    /// Where a control of a snapshot is now. `Ok(None)` when that could not be checked in time, so
+    /// the snapshot's own position stands; `Err` when it is gone.
+    async fn locate(
+        &self,
+        _window: &super::desktop::DesktopWindow,
+        _element: &super::desktop::Element,
+    ) -> DriverResult<Option<Located>> {
+        Ok(None)
+    }
+
+    /// The value a control of a snapshot shows now, when it has one.
+    async fn read_value(
+        &self,
+        _window: &super::desktop::DesktopWindow,
+        _element: &super::desktop::Element,
+    ) -> DriverResult<Option<String>> {
+        Ok(None)
+    }
+
+    /// The title and process id of the window in front.
+    async fn foreground(&self) -> DriverResult<(String, u32)> {
+        Err(NO_DESKTOP_READER.to_string())
+    }
+
+    /// Opens an installed app by name and says what came up.
+    async fn open_app(&self, _name: &str) -> DriverResult<String> {
+        Err(NO_DESKTOP_READER.to_string())
+    }
+
+    /// Brings a window to the front and, with a placement, moves or resizes it.
+    async fn switch_window(
+        &self,
+        _query: &WindowQuery,
+        _placement: Placement,
+    ) -> DriverResult<String> {
+        Err(NO_DESKTOP_READER.to_string())
+    }
+
+    /// How long ago someone other than this program last used the mouse or keyboard, when the
+    /// platform can tell.
+    fn user_input_age(&self) -> Option<std::time::Duration> {
+        None
     }
 
     /// A PNG of the primary screen, scaled to fit inside max_width x max_height.
