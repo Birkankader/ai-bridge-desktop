@@ -270,15 +270,17 @@ office_release_check_prepared() {
 #   2. the releases repository can be published to, no office server there is newer, and a release
 #      office-server-v<ver> that exists already is one prerelease;
 #   3. release office-server-v<ver> is made, a draft prerelease that only the owner sees, with the four
-#      files; one that exists is taken up as it is;
+#      files, its tag to be put on a commit of its own (release_desktop_dated_commit, so GitHub lists it
+#      by its date and not on the last page); one that exists is taken up as it is;
 #   4. it holds exactly these files, byte for byte; a draft this run made and could not verify is
 #      deleted, a release that exists is never replaced;
 #   5. a draft is published, as a prerelease and not Latest;
-#   6. install-office-server.sh of release office-server is replaced (the first publish makes it);
+#   6. install-office-server.sh of release office-server is replaced (the first publish makes it), and
+#      its tag moves to the commit of office-server-v<ver>, so the two are listed together;
 #   7. the installer's address and the program's are read back as the installer and a user read them,
 #      and the app's update feed must still answer if it did before.
 office_release_publish() {
-  local root="$1" version="$2" folder tag scratch created=0 feed_before=0 files=() name
+  local root="$1" version="$2" folder tag scratch created=0 feed_before=0 target files=() name
   office_release_check_prepared "$root" "$version" || return 1
   folder="$(office_release_dir "$root" "$version")"
   tag="$OFFICE_RELEASE_TAG_PREFIX$version"
@@ -311,7 +313,11 @@ office_release_publish() {
   if [[ "$FOUND_COUNT" == 0 ]]; then
     created=1
     office_release_notes "$version" > "$scratch/notes.md"
-    if ! release_desktop_gh release create "$tag" --repo "$RELEASE_DESKTOP_REPO" --draft --prerelease \
+    if ! target="$(release_desktop_dated_commit "$tag")"; then
+      rm -rf "$scratch"
+      return 1
+    fi
+    if ! release_desktop_gh release create "$tag" --repo "$RELEASE_DESKTOP_REPO" --draft --prerelease --target "$target" \
       --title "AI Bridge office server $version" --notes-file "$scratch/notes.md" "${files[@]}"; then
       echo "gh could not make release $tag a draft with its files." >&2
       release_desktop_drop_own_draft "$tag"
@@ -382,13 +388,22 @@ NOTES
 
 # office_release_update_installer <installer> <version>: put the installer into release office-server, a
 # published prerelease that holds only it; the first publish makes it. --clobber deletes the old file
-# before it uploads the new one, so for a moment the install command finds nothing.
+# before it uploads the new one, so for a moment the install command finds nothing. Its tag goes on the
+# commit of office-server-v<ver>, so GitHub dates it as the version it installs and lists the two
+# together; when that cannot be done the installer is still replaced, and a note says so.
 office_release_update_installer() {
-  local installer="$1" version="$2" tag="$OFFICE_RELEASE_INSTALLER_TAG"
+  local installer="$1" version="$2" tag="$OFFICE_RELEASE_INSTALLER_TAG" commit target=()
+  if commit="$(release_desktop_gh api "repos/$RELEASE_DESKTOP_REPO/git/ref/tags/$OFFICE_RELEASE_TAG_PREFIX$version" --jq .object.sha)" \
+    && [[ "$commit" =~ ^[0-9a-f]{40,64}$ ]]; then
+    target=(--target "$commit")
+  else
+    commit=""
+    echo "Note: gh could not read the commit of $OFFICE_RELEASE_TAG_PREFIX$version, so the release $tag keeps its place in GitHub's list." >&2
+  fi
   release_desktop_list_releases || return 1
   release_desktop_find "$tag"
   if [[ "$FOUND_COUNT" == 0 ]]; then
-    if release_desktop_gh release create "$tag" --repo "$RELEASE_DESKTOP_REPO" --prerelease --latest=false \
+    if release_desktop_gh release create "$tag" --repo "$RELEASE_DESKTOP_REPO" --prerelease --latest=false "${target[@]}" \
       --title "AI Bridge office server installer" \
       --notes "The installer of the AI Bridge office server: curl -fsSL $OFFICE_RELEASE_INSTALLER_URL | bash. Every office server release replaces $OFFICE_RELEASE_INSTALLER here; the program is in the release of its version." \
       "$installer"; then
@@ -405,6 +420,11 @@ office_release_update_installer() {
     echo "gh could not replace the installer. $OFFICE_RELEASE_TAG_PREFIX$version is published; publish again to finish." >&2
     return 1
   fi
+  if [[ -n "$commit" ]] && ! release_desktop_gh api -X PATCH "repos/$RELEASE_DESKTOP_REPO/git/refs/tags/$tag" \
+    -f "sha=$commit" -F force=true --silent; then
+    echo "Note: the installer is replaced, but the release $tag keeps its place in GitHub's list: gh could not move its tag to the commit of $OFFICE_RELEASE_TAG_PREFIX$version. To move it yourself: gh api -X PATCH repos/$RELEASE_DESKTOP_REPO/git/refs/tags/$tag -f sha=$commit -F force=true" >&2
+  fi
+  return 0
 }
 
 # office_release_read_back <folder> <version> <scratch> <feed answered before: 1 or 0>: the install command's

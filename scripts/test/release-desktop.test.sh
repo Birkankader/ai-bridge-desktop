@@ -97,6 +97,8 @@ GH_SERVE_TAMPER=""
 GH_VISIBILITY="PUBLIC"
 GH_EMPTY="false"
 GH_NO_REPO=""
+GH_FIRST_COMMIT="$(printf '%040d' 1)"
+GH_TREE="$(printf 'a%.0s' {1..40})"
 RELEASE_DESKTOP_READBACK_TRIES=2
 RELEASE_DESKTOP_READBACK_WAIT=0
 
@@ -126,6 +128,7 @@ gh_add() {
   echo "$tag" > "$dir/tag"
   echo "$draft" > "$dir/draft"
   echo "$prerelease" > "$dir/prerelease"
+  gh_head > "$dir/target"
   for file in "$@"; do
     cp "$file" "$dir/assets/${file##*/}"
     if [[ -n "$GH_TAMPER" && "${file##*/}" == "$GH_TAMPER" ]]; then echo "tampered" >> "$dir/assets/${file##*/}"; fi
@@ -155,6 +158,10 @@ gh_state() {
   done
   echo "latest=$(cat "$GH_STORE/latest" 2>/dev/null)"
 }
+
+# gh_head: the head of the releases repository's default branch, main. $GH_STORE/commits holds one line a
+# commit made through the API: its id, its parent and its message.
+gh_head() { cat "$GH_STORE/head" 2>/dev/null || echo "$GH_FIRST_COMMIT"; }
 
 gh_fail_if() { # gh_fail_if <subcommand>: fail as gh does when the network or the API fails
   if [[ "$GH_FAIL_ON" == "$1" ]]; then
@@ -189,6 +196,7 @@ release_desktop_gh() {
         if [[ -d "$dir" ]]; then printf '%s\t%s\t%s\n' "$(cat "$dir/tag")" "$(cat "$dir/draft")" "$(cat "$dir/prerelease")"; fi
       done
       ;;
+    "api repos/"* | "api -X") gh_fake_api "${@:2}" ;;
     "release create") gh_fake_create "${@:3}" ;;
     "release view") gh_fake_view "${@:3}" ;;
     "release download") gh_fake_download "${@:3}" ;;
@@ -202,16 +210,50 @@ release_desktop_gh() {
   esac
 }
 
+# gh_fake_api: the calls of release_desktop_dated_commit. GH_FAIL_ON=commit fails making the commit,
+# GH_FAIL_ON=branch moving the branch (as a push in between makes it fail).
+gh_fake_api() {
+  local repo="repos/$RELEASE_DESKTOP_REPO" all="$*" head sha message n
+  head="$(gh_head)"
+  case "$all" in
+    "$repo --jq .default_branch") echo main ;;
+    "$repo/commits/main --jq .sha + \" \" + .commit.tree.sha") echo "$head $GH_TREE" ;;
+    "-X POST $repo/git/commits -f message=Release "*" -f tree=$GH_TREE -f parents[]=$head --jq .sha")
+      if gh_fail_if commit; then return 1; fi
+      n=$(( $(cat "$GH_STORE/commits" 2>/dev/null | wc -l) + 2 ))
+      sha="$(printf '%040x' "$n")"
+      message="${all#*-f message=}"
+      echo "$sha $head ${message%% -f tree=*}" >> "$GH_STORE/commits"
+      echo "$sha"
+      ;;
+    "-X PATCH $repo/git/refs/heads/main -f sha="*" -F force=false --silent")
+      if gh_fail_if branch; then return 1; fi
+      sha="${all#*-f sha=}"
+      sha="${sha%% *}"
+      if ! grep -q "^$sha $head " "$GH_STORE/commits" 2>/dev/null; then
+        echo "HTTP 422: Update is not a fast forward (fake)" >&2
+        return 1
+      fi
+      echo "$sha" > "$GH_STORE/head"
+      ;;
+    *)
+      echo "fake gh: unexpected command line: gh api $*" >&2
+      return 64
+      ;;
+  esac
+}
+
 gh_fake_repo() { # gh_fake_repo --repo <name>: the one repository
   [[ "$1" == --repo && "$2" == "$RELEASE_DESKTOP_REPO" ]] || { echo "fake gh: not --repo $RELEASE_DESKTOP_REPO: $*" >&2; return 64; }
 }
 
 gh_fake_create() {
-  local tag="$1" draft=false prerelease=false latest="" title="" notes="" dir files=()
+  local tag="$1" draft=false prerelease=false latest="" title="" notes="" target="" dir files=()
   shift
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --repo) gh_fake_repo "$1" "$2" || return 64; shift ;;
+      --target) target="$2"; shift ;;
       --draft) draft=true ;;
       --prerelease) prerelease=true ;;
       --latest=false) latest=false ;;
@@ -234,6 +276,7 @@ gh_fake_create() {
     return 1
   fi
   dir="$(gh_add "$tag" "$draft" "$prerelease" "${files[@]}")"
+  if [[ -n "$target" ]]; then echo "$target" > "$dir/target"; fi
   printf '%s' "$title" > "$dir/title"
   printf '%s' "$notes" > "$dir/notes"
   # GitHub's own choice when nothing is said: a published release that is not a prerelease is Latest.
@@ -659,16 +702,18 @@ prepared() {
 # expect_refused <description> <fragment of the reason> [publish args...]: a --publish run on P_ROOT (the
 # defect is already applied) is refused with that reason, builds nothing and changes nothing on GitHub.
 expect_refused() {
-  local description="$1" fragment="$2" before
+  local description="$1" fragment="$2" before head
   shift 2
   local args=("$@")
   [[ ${#args[@]} -gt 0 ]] || args=(--publish)
   before="$(gh_state)"
+  head="$(gh_head)"
   run_release "$P_ROOT" "${args[@]}"
   check "$description: refused" test "$STATUS" -ne 0
   check "$description: says why ($fragment)" contains "$OUT" "$fragment"
   check "$description: nothing built" test "$BUILD_CALLS-$ZIP_CALLS" = "0-0"
   check "$description: GitHub holds what it held" test "$(gh_state)" = "$before"
+  check "$description: no commit was made" test "$(gh_head)" = "$head"
 }
 
 # gh_line <pattern>: the number of the first line of the gh log that matches, 0 when none.
@@ -678,6 +723,7 @@ prepared happy
 SAVED_KEY="$TAURI_SIGNING_PRIVATE_KEY"
 unset TAURI_SIGNING_PRIVATE_KEY
 : > "$GH_STORE/log"
+HEAD_BEFORE="$(gh_head)"
 run_release "$P_ROOT" --publish
 export TAURI_SIGNING_PRIVATE_KEY="$SAVED_KEY"
 check "--publish publishes what the prepare run left" test "$STATUS" -eq 0
@@ -700,6 +746,13 @@ check "... downloaded back before it was published" \
 check "... and read back from the public addresses after" \
   test "$(gh_line "^fetch $RELEASE_DESKTOP_FEED_URL")" -gt "$(gh_line 'release edit')"
 check "it says the release is live" contains "$OUT" "Release $FAKE_VERSION is live"
+check "its tag is on a commit of its own, which GitHub dates the release by" test "$(cat "$HAPPY/target")" != "$HEAD_BEFORE"
+check "... the head of main, moved forward to it" test "$(cat "$HAPPY/target")" = "$(gh_head)"
+check "... made on the old head for this tag, changing no file" \
+  grep -qx "$(cat "$HAPPY/target") $HEAD_BEFORE Release $TAG" "$GH_STORE/commits"
+check "... and made before the draft" test "$(gh_line 'api -X POST .*/git/commits')" -gt 0 -a "$(gh_line 'api -X POST .*/git/commits')" -lt "$(gh_line 'release create')"
+check "... the draft naming it" test "$(gh_line "release create $TAG .* --target $(cat "$HAPPY/target") ")" -gt 0
+check "... and main moved only forward" test "$(gh_line 'api -X PATCH .*/git/refs/heads/main -f sha=.* -F force=false --silent$')" -gt 0
 check "the older release is still there" test -n "$(gh_folder v0.12.0)"
 check "the key and its password are never printed" not_contains "$OUT" "SECRET-"
 
@@ -708,6 +761,7 @@ run_release "$P_ROOT" --publish
 check "publishing the same release again finishes without changing it" test "$STATUS" -eq 0
 check "... saying it was published already" contains "$OUT" "was published already"
 check "... with no new draft and no edit" bash -c '! grep -Eq "release (create|edit|delete)" "$0"' "$GH_STORE/log"
+check "... and no new commit" bash -c '! grep -q "^gh api -X" "$0"' "$GH_STORE/log"
 
 # A second release: Latest moves to it, and the first stays.
 FAKE_VERSION="0.14.0"
@@ -717,6 +771,8 @@ run_release "$P_ROOT" --publish
 check "... and publishes" test "$STATUS" -eq 0
 check "... as Latest" test "$(cat "$GH_STORE/latest")" = "$(basename "$(gh_folder v0.14.0)")"
 check "... keeping the first release" test -n "$(gh_folder v0.13.0)"
+check "... on a commit of its own, after the first release's" \
+  grep -qx "$(cat "$(gh_folder v0.14.0)/target") $(cat "$(gh_folder v0.13.0)/target") Release v0.14.0" "$GH_STORE/commits"
 FAKE_VERSION="0.13.0"
 
 echo "--- --publish refuses, and changes nothing"
@@ -927,6 +983,28 @@ run_release "$P_ROOT" --publish
 check "a create that fails before anything is made: fails" test "$STATUS" -ne 0
 check "... and says nothing was left" contains "$OUT" "No release $TAG was left"
 check "... and GitHub holds what it held" test "$(gh_state)" = "$before_create"
+GH_FAIL_ON=""
+
+prepared commit-fails
+GH_FAIL_ON=commit
+before_create="$(gh_state)"
+head_before="$(gh_head)"
+run_release "$P_ROOT" --publish
+check "a commit for the tag that cannot be made: fails" test "$STATUS" -ne 0
+check "... saying so, and that nothing was uploaded" contains "$OUT" "could not make the commit for $TAG in $RELEASE_DESKTOP_REPO. Nothing was uploaded."
+check "... with no draft" test "$(gh_state)" = "$before_create"
+check "... and main where it was" test "$(gh_head)" = "$head_before"
+GH_FAIL_ON=""
+
+prepared branch-moved
+GH_FAIL_ON=branch
+before_create="$(gh_state)"
+head_before="$(gh_head)"
+run_release "$P_ROOT" --publish
+check "a branch that cannot be moved to the commit (a push in between): fails" test "$STATUS" -ne 0
+check "... saying so" contains "$OUT" "could not move main of $RELEASE_DESKTOP_REPO to the commit for $TAG"
+check "... with no draft" test "$(gh_state)" = "$before_create"
+check "... and main where it was" test "$(gh_head)" = "$head_before"
 GH_FAIL_ON=""
 
 prepared delete-fails

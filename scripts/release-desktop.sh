@@ -695,8 +695,8 @@ release_desktop_check_prepared() {
 #   2. the releases repository can be published to, no release of this channel there is newer, and a
 #      release v<ver> that exists already is of this channel and is the only one of its tag;
 #   3. release v<ver> is made, as a draft that only the owner sees, with the files: the installer, its
-#      .sig, the source zip and, for a stable release, the feed as latest.json. A release that exists is
-#      taken up as it is;
+#      .sig, the source zip and, for a stable release, the feed as latest.json, its tag to be put on a
+#      commit of its own (release_desktop_dated_commit). A release that exists is taken up as it is;
 #   4. the release holds exactly these files, byte for byte (release_desktop_verify_release); a draft this
 #      run made and could not verify is deleted, and a release that exists is never replaced;
 #   5. a draft is published: a stable release is marked Latest, which moves the public feed in one step; a
@@ -706,7 +706,7 @@ release_desktop_check_prepared() {
 #      must be the record and the installer of dist/ (release_desktop_read_back).
 release_desktop_publish_run() {
   local root="$1" version="$2"
-  local tag="v$2" kind=false scratch created=0 feed_url status=0 assets=() create=() edit=()
+  local tag="v$2" kind=false scratch created=0 feed_url status=0 target assets=() create=() edit=()
   release_desktop_check_prepared "$root" "$version" || return 1
   release_desktop_check_repository || return 1
   release_desktop_list_releases || return 1
@@ -744,7 +744,11 @@ release_desktop_publish_run() {
       rm -rf "$scratch"
       return 1
     fi
-    create=(release create "$tag" --repo "$RELEASE_DESKTOP_REPO" --draft --notes-file "$scratch/notes.md")
+    if ! target="$(release_desktop_dated_commit "$tag")"; then
+      rm -rf "$scratch"
+      return 1
+    fi
+    create=(release create "$tag" --repo "$RELEASE_DESKTOP_REPO" --draft --target "$target" --notes-file "$scratch/notes.md")
     if [[ "$RELEASE_DESKTOP_BETA" == 1 ]]; then
       create+=(--title "AI Bridge $version (beta)" --prerelease)
     else
@@ -857,6 +861,42 @@ release_desktop_drop_own_draft() {
     fi
   fi
   echo "The draft $tag this run made could not be deleted, and nothing was published. Look at it yourself: gh release view $tag --repo $RELEASE_DESKTOP_REPO" >&2
+}
+
+# release_desktop_dated_commit <tag>: make a commit for <tag> on the default branch of the releases
+# repository and print its id; a release is made on it with --target. GitHub dates a release by the commit
+# its tag points at, not by when it was published, and lists the releases of one date by version, a tag
+# that is no version last. While every tag pointed at the repository's first commit, every release had
+# that one date, and the office server's releases were listed after all of the app's, on the last page.
+# The commit changes no file (the tree of the branch's head, that head its parent) and is dated now; the
+# branch only moves forward to it, so a push in between refuses this. A commit made for a release that
+# then fails stays on the branch, changing nothing; the next run makes another.
+release_desktop_dated_commit() {
+  local tag="$1" repo="repos/$RELEASE_DESKTOP_REPO" branch head tree commit
+  if ! branch="$(release_desktop_gh api "$repo" --jq .default_branch)" || [[ -z "$branch" ]]; then
+    echo "gh could not read the default branch of $RELEASE_DESKTOP_REPO. Nothing was uploaded." >&2
+    return 1
+  fi
+  if ! head="$(release_desktop_gh api "$repo/commits/$branch" --jq '.sha + " " + .commit.tree.sha')"; then
+    echo "gh could not read the head of $branch in $RELEASE_DESKTOP_REPO. Nothing was uploaded." >&2
+    return 1
+  fi
+  tree="${head#* }"
+  head="${head%% *}"
+  if [[ ! "$head" =~ ^[0-9a-f]{40,64}$ || ! "$tree" =~ ^[0-9a-f]{40,64}$ ]]; then
+    echo "GitHub named the head of $branch in $RELEASE_DESKTOP_REPO as '$head $tree', not a commit and its tree. Nothing was uploaded." >&2
+    return 1
+  fi
+  if ! commit="$(release_desktop_gh api -X POST "$repo/git/commits" -f "message=Release $tag" -f "tree=$tree" \
+    -f "parents[]=$head" --jq .sha)" || [[ ! "$commit" =~ ^[0-9a-f]{40,64}$ ]]; then
+    echo "gh could not make the commit for $tag in $RELEASE_DESKTOP_REPO. Nothing was uploaded." >&2
+    return 1
+  fi
+  if ! release_desktop_gh api -X PATCH "$repo/git/refs/heads/$branch" -f "sha=$commit" -F force=false --silent; then
+    echo "gh could not move $branch of $RELEASE_DESKTOP_REPO to the commit for $tag (did something else push to it?). Nothing was uploaded; publish again." >&2
+    return 1
+  fi
+  echo "$commit"
 }
 
 # release_desktop_update_beta_feed <latest.json> <version>: put the beta feed into the release tagged beta, a

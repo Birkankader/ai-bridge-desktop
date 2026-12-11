@@ -75,7 +75,9 @@ office_release_source_zip() {
 # As in release-desktop.test.sh: the releases are folders under $GH_STORE (r1, r2, ...) with tag, draft,
 # prerelease, title, notes and assets/<name>; $GH_STORE/latest names the folder marked Latest. Only the
 # command lines the scripts use are taken; every call is written to $GH_STORE/log.
-#   GH_FAIL_ON          a subcommand (create, view, download, edit, upload, delete) that fails
+#   GH_FAIL_ON          a subcommand (create, view, download, edit, upload, delete) that fails, or a call
+#                       of the API: commit (make a commit), branch (move main to it), ref (read a
+#                       tag's commit), move (move a tag)
 #   GH_TAMPER           a file name whose bytes GitHub stores changed
 #   GH_LATEST_ANYWAY=1  `release edit --latest=false` makes the release Latest all the same
 GH_STORE=""
@@ -84,6 +86,8 @@ GH_TAMPER=""
 GH_LATEST_ANYWAY=""
 RELEASE_DESKTOP_READBACK_TRIES=2
 RELEASE_DESKTOP_READBACK_WAIT=0
+GH_FIRST_COMMIT="$(printf '%040d' 1)"
+GH_TREE="$(printf 'a%.0s' {1..40})"
 
 new_github() {
   GH_STORE="$TMP/github-$1"
@@ -109,6 +113,7 @@ gh_add() { # gh_add <tag> <draft> <prerelease> <file...>: prints the folder
   echo "$tag" > "$dir/tag"
   echo "$draft" > "$dir/draft"
   echo "$prerelease" > "$dir/prerelease"
+  gh_head > "$dir/target"
   for file in "$@"; do
     cp "$file" "$dir/assets/${file##*/}"
     if [[ -n "$GH_TAMPER" && "${file##*/}" == "$GH_TAMPER" ]]; then echo "tampered" >> "$dir/assets/${file##*/}"; fi
@@ -132,6 +137,10 @@ gh_seed() {
   gh_add "$1" "$2" "$3" "$TMP/seed/$1/$OFFICE_RELEASE_INSTALLER" > /dev/null
 }
 
+# gh_head: the head of main in the releases repository. $GH_STORE/commits holds one line a commit made
+# through the API: its id, its parent and its message. A release's tag points at the commit in its target.
+gh_head() { cat "$GH_STORE/head" 2>/dev/null || echo "$GH_FIRST_COMMIT"; }
+
 gh_fail_if() {
   if [[ "$GH_FAIL_ON" == "$1" ]]; then
     echo "HTTP 502: Bad Gateway (fake)" >&2
@@ -150,6 +159,7 @@ release_desktop_gh() {
         if [[ -d "$dir" ]]; then printf '%s\t%s\t%s\n' "$(cat "$dir/tag")" "$(cat "$dir/draft")" "$(cat "$dir/prerelease")"; fi
       done
       ;;
+    "api repos/"* | "api -X") gh_fake_api "${@:2}" ;;
     "release create") gh_fake_create "${@:3}" ;;
     "release view") gh_fake_view "${@:3}" ;;
     "release download") gh_fake_download "${@:3}" ;;
@@ -160,16 +170,67 @@ release_desktop_gh() {
   esac
 }
 
+gh_fake_api() {
+  local repo="repos/$RELEASE_DESKTOP_REPO" all="$*" head sha message tag dir n
+  head="$(gh_head)"
+  case "$all" in
+    "$repo --jq .default_branch") echo main ;;
+    "$repo/commits/main --jq .sha + \" \" + .commit.tree.sha") echo "$head $GH_TREE" ;;
+    "-X POST $repo/git/commits -f message=Release "*" -f tree=$GH_TREE -f parents[]=$head --jq .sha")
+      if gh_fail_if commit; then return 1; fi
+      n=$(( $(cat "$GH_STORE/commits" 2>/dev/null | wc -l) + 2 ))
+      sha="$(printf '%040x' "$n")"
+      message="${all#*-f message=}"
+      echo "$sha $head ${message%% -f tree=*}" >> "$GH_STORE/commits"
+      echo "$sha"
+      ;;
+    "-X PATCH $repo/git/refs/heads/main -f sha="*" -F force=false --silent")
+      if gh_fail_if branch; then return 1; fi
+      sha="${all#*-f sha=}"
+      sha="${sha%% *}"
+      if ! grep -q "^$sha $head " "$GH_STORE/commits" 2>/dev/null; then
+        echo "HTTP 422: Update is not a fast forward (fake)" >&2
+        return 1
+      fi
+      echo "$sha" > "$GH_STORE/head"
+      ;;
+    "$repo/git/ref/tags/"*" --jq .object.sha")
+      if gh_fail_if ref; then return 1; fi
+      tag="${all#"$repo/git/ref/tags/"}"
+      tag="${tag%% *}"
+      if ! dir="$(gh_folder "$tag")" || [[ "$(cat "$dir/draft")" == true ]]; then
+        echo "HTTP 404: Not Found (fake)" >&2
+        return 1
+      fi
+      cat "$dir/target"
+      ;;
+    "-X PATCH $repo/git/refs/tags/"*" -f sha="*" -F force=true --silent")
+      if gh_fail_if move; then return 1; fi
+      tag="${all#*"$repo/git/refs/tags/"}"
+      tag="${tag%% *}"
+      sha="${all#*-f sha=}"
+      sha="${sha%% *}"
+      if ! dir="$(gh_folder "$tag")" || [[ "$(cat "$dir/draft")" == true ]]; then
+        echo "HTTP 404: Not Found (fake)" >&2
+        return 1
+      fi
+      echo "$sha" > "$dir/target"
+      ;;
+    *) echo "fake gh: unexpected command line: gh api $all" >&2; return 64 ;;
+  esac
+}
+
 gh_fake_repo() {
   [[ "$1" == --repo && "$2" == "$RELEASE_DESKTOP_REPO" ]] || { echo "fake gh: not --repo $RELEASE_DESKTOP_REPO: $*" >&2; return 64; }
 }
 
 gh_fake_create() {
-  local tag="$1" draft=false prerelease=false latest="" title="" notes="" dir files=()
+  local tag="$1" draft=false prerelease=false latest="" title="" notes="" target="" dir files=()
   shift
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --repo) gh_fake_repo "$1" "$2" || return 64; shift ;;
+      --target) target="$2"; shift ;;
       --draft) draft=true ;;
       --prerelease) prerelease=true ;;
       --latest=false) latest=false ;;
@@ -187,6 +248,7 @@ gh_fake_create() {
     return 1
   fi
   dir="$(gh_add "$tag" "$draft" "$prerelease" "${files[@]}")"
+  if [[ -n "$target" ]]; then echo "$target" > "$dir/target"; fi
   printf '%s' "$title" > "$dir/title"
   printf '%s' "$notes" > "$dir/notes"
   # GitHub's own choice when nothing is said: a published release that is not a prerelease is Latest.
@@ -446,6 +508,7 @@ prepared() { # prepared <name>: a prepared repository, an app release marked Lat
 
 echo "--- publish"
 prepared publish
+HEAD_BEFORE="$(gh_head)"
 run_office "$P_ROOT" --publish
 RELEASE="$(gh_folder "$TAG")"
 INSTALLER_RELEASE="$(gh_folder "$OFFICE_RELEASE_INSTALLER_TAG")"
@@ -469,12 +532,22 @@ check "... holding only the installer" test "$(ls -A "$INSTALLER_RELEASE/assets"
 check "... the one of this version" cmp -s "$INSTALLER_RELEASE/assets/$OFFICE_RELEASE_INSTALLER" "$P_FOLDER/$OFFICE_RELEASE_INSTALLER"
 check "the install command's address was read back" grep -qF "fetch $OFFICE_RELEASE_INSTALLER_URL" "$GH_STORE/log"
 check "it says it is live, with the install command" contains "$OUT" "curl -fsSL $OFFICE_RELEASE_INSTALLER_URL | bash"
+check "the tag of $TAG is on a commit of its own, which GitHub dates the release by" test "$(cat "$RELEASE/target")" != "$HEAD_BEFORE"
+check "... the head of main, moved forward to it" test "$(cat "$RELEASE/target")" = "$(gh_head)"
+check "... made on the old head for this tag, changing no file" \
+  grep -qx "$(cat "$RELEASE/target") $HEAD_BEFORE Release $TAG" "$GH_STORE/commits"
+check "... the draft naming it" grep -q "^gh release create $TAG --repo $RELEASE_DESKTOP_REPO --draft --prerelease --target $(cat "$RELEASE/target") " "$GH_STORE/log"
+check "the installer's release is on the same commit, so the two are listed together" \
+  test "$(cat "$INSTALLER_RELEASE/target")" = "$(cat "$RELEASE/target")"
+check "... made there" grep -q "^gh release create $OFFICE_RELEASE_INSTALLER_TAG .* --target $(cat "$RELEASE/target") " "$GH_STORE/log"
+check "... and only one commit was made" test "$(wc -l < "$GH_STORE/commits")" -eq 1
 
 STATE_BEFORE="$(cd "$GH_STORE" && find . -type f -not -name log | LC_ALL=C sort | xargs cksum)"
 run_office "$P_ROOT" --publish
 check "publishing again succeeds" test "$STATUS" -eq 0
 check "... taking the release up as it is" contains "$OUT" "was published already, with exactly these files"
 check "... making nothing new" test "$(gh_calls create)" -eq 2
+check "... and no second commit" test "$(wc -l < "$GH_STORE/commits")" -eq 1
 check "... and GitHub holds what it held" \
   test "$(cd "$GH_STORE" && find . -type f -not -name log | LC_ALL=C sort | xargs cksum)" = "$STATE_BEFORE"
 
@@ -488,6 +561,11 @@ check "... uploading over the installer" grep -q "^gh release upload $OFFICE_REL
 check "... which now installs it" grep -qx 'OFFICE_VERSION="0.82.0"' "$(gh_folder "$OFFICE_RELEASE_INSTALLER_TAG")/assets/$OFFICE_RELEASE_INSTALLER"
 check "... and there is still one installer release" test "$(grep -c "^$OFFICE_RELEASE_INSTALLER_TAG\$" <(cat "$GH_STORE"/r*/tag))" -eq 1
 check "the older version's release stays" test -n "$(gh_folder "office-server-v0.81.0")"
+check "the new version is on a commit of its own, after the older one's" \
+  grep -qx "$(cat "$(gh_folder office-server-v0.82.0)/target") $(cat "$(gh_folder office-server-v0.81.0)/target") Release office-server-v0.82.0" "$GH_STORE/commits"
+check "... and the installer's release moved to it" \
+  test "$(cat "$(gh_folder "$OFFICE_RELEASE_INSTALLER_TAG")/target")" = "$(cat "$(gh_folder office-server-v0.82.0)/target")"
+check "... by moving its tag" grep -q "^gh api -X PATCH repos/$RELEASE_DESKTOP_REPO/git/refs/tags/$OFFICE_RELEASE_INSTALLER_TAG -f sha=$(cat "$(gh_folder office-server-v0.82.0)/target") -F force=true --silent$" "$GH_STORE/log"
 FAKE_VERSION="0.81.0"
 run_office "$P_ROOT" --publish
 check "publishing the older version again is refused" test "$STATUS" -ne 0
@@ -498,6 +576,7 @@ expect_publish_refused() { # <description> <text>
   check "$1: refused" test "$STATUS" -ne 0
   check "... saying '$2'" contains "$OUT" "$2"
   check "... uploading nothing" test "$(grep -c '^gh release \(create\|upload\|edit\)' "$GH_STORE/log")" -eq 0
+  check "... and making no commit" test "$(grep -c '^gh api -X' "$GH_STORE/log")" -eq 0
 }
 P_ROOT="$(new_root nothing)"
 new_github nothing
@@ -561,6 +640,42 @@ check "... saying to publish again" contains "$OUT" "could not replace the insta
 run_office "$P_ROOT" --publish
 check "... and publishing again finishes it" test "$STATUS" -eq 0
 check "... with the installer moved" cmp -s "$(gh_folder "$OFFICE_RELEASE_INSTALLER_TAG")/assets/$OFFICE_RELEASE_INSTALLER" "$P_FOLDER/$OFFICE_RELEASE_INSTALLER"
+
+prepared commit-fails
+GH_FAIL_ON=commit
+run_office "$P_ROOT" --publish
+GH_FAIL_ON=""
+check "a commit for the tag that cannot be made fails" test "$STATUS" -ne 0
+check "... saying nothing was uploaded" contains "$OUT" "could not make the commit for $TAG in $RELEASE_DESKTOP_REPO. Nothing was uploaded."
+check "... with no release made" test -z "$(gh_folder "$TAG")$(gh_folder "$OFFICE_RELEASE_INSTALLER_TAG")"
+check "... and main where it was" test "$(gh_head)" = "$GH_FIRST_COMMIT"
+
+prepared branch-fails
+GH_FAIL_ON=branch
+run_office "$P_ROOT" --publish
+GH_FAIL_ON=""
+check "a main that cannot be moved to the commit fails" test "$STATUS" -ne 0
+check "... saying so" contains "$OUT" "could not move main of $RELEASE_DESKTOP_REPO to the commit for $TAG"
+check "... with no release made" test -z "$(gh_folder "$TAG")"
+
+prepared move-fails
+gh_seed "$OFFICE_RELEASE_INSTALLER_TAG" false true
+GH_FAIL_ON=move
+run_office "$P_ROOT" --publish
+GH_FAIL_ON=""
+check "an installer's tag that cannot be moved: the publish still succeeds" test "$STATUS" -eq 0
+check "... with the installer replaced" cmp -s "$(gh_folder "$OFFICE_RELEASE_INSTALLER_TAG")/assets/$OFFICE_RELEASE_INSTALLER" "$P_FOLDER/$OFFICE_RELEASE_INSTALLER"
+check "... and a note saying how to move it" contains "$OUT" "keeps its place in GitHub's list: gh could not move its tag"
+
+prepared ref-fails
+gh_seed "$OFFICE_RELEASE_INSTALLER_TAG" false true
+GH_FAIL_ON=ref
+run_office "$P_ROOT" --publish
+GH_FAIL_ON=""
+check "a version's commit that cannot be read: the publish still succeeds" test "$STATUS" -eq 0
+check "... with the installer replaced" cmp -s "$(gh_folder "$OFFICE_RELEASE_INSTALLER_TAG")/assets/$OFFICE_RELEASE_INSTALLER" "$P_FOLDER/$OFFICE_RELEASE_INSTALLER"
+check "... its tag left alone" bash -c '! grep -q "git/refs/tags/" "$0"' "$GH_STORE/log"
+check "... and a note" contains "$OUT" "could not read the commit of $TAG"
 
 echo "--- the app's update feed"
 prepared feed

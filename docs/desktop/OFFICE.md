@@ -550,9 +550,14 @@ that the program is an x86-64 ELF of the version, and writes into `dist/office-s
 (the installer with `OFFICE_VERSION="<ver>"` written into its one empty line) and
 `ai-bridge-office-server-<ver>-source.zip` (`source-zip <zip>`, the AGPL corresponding source). The publish
 run checks the folder holds exactly those, makes release `office-server-v<ver>` a draft prerelease with
-them, downloads them back and compares them, publishes it with `--latest=false`, replaces
+them, its tag to go on an empty commit of its own that it first adds to the releases repository's
+default branch, downloads them back and compares them, publishes it with `--latest=false`, replaces
 `install-office-server.sh` in the release tagged `office-server` (a published prerelease that holds only
-it; the first publish makes it), and reads the installer's and the program's addresses back. Every office
+it; the first publish makes it) and moves that tag to the same commit, and reads the installer's and the
+program's addresses back. GitHub dates and lists a release by the commit its tag points at, not by when it
+was published: while every tag was on the repository's first commit, every release had one date, releases
+of one date are listed by version and a tag that is no version comes last, so the office server's two
+releases were on the last page. A tag that cannot be moved leaves the installer replaced and says so. Every office
 release is a prerelease because GitHub makes a new release that is not one Latest, and the app's update
 feed is the `latest.json` of the release marked Latest: the run reads that feed before and after and fails
 loudly if it stopped answering. The version is the workspace's, so a new office server needs a version

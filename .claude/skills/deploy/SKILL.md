@@ -56,7 +56,8 @@ this channel, which must be the feed a prepare run writes for these facts: exact
 does. Then it:
 
 1. creates release `v<ver>` (title `AI Bridge <ver>`, a beta `AI Bridge <ver> (beta)`, the notes as its body) as a **draft**, invisible to the public, with the
-   assets;
+   assets, its tag to go on an empty commit of its own that it first adds to the releases repository's default branch
+   (GitHub dates and lists a release by the commit its tag points at, so the releases page stays in order);
 2. downloads every asset back and compares it byte for byte with `dist/`;
 3. only then publishes it: a stable release marked Latest, which moves the stable feed in one step; a beta as a prerelease that
    is not Latest, after which it replaces the `latest.json` of the `beta` release (a delete and then an upload, so for a
