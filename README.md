@@ -1,3 +1,12 @@
+<!-- kader-portfolio:begin -->
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/portfolio/cover-dark.svg"><source media="(prefers-color-scheme: light)" srcset=".github/portfolio/cover-light.svg"><img src=".github/portfolio/cover-light.svg" alt="AI Bridge | AI-powered coding environment" width="100%"></picture></p>
+
+A desktop coding workspace with a built-in agent runtime, reviewable edits and optional CLI adapters.
+
+[Portfolio](https://birkankader.com)
+
+<!-- kader-portfolio:end -->
+
 # AI Bridge
 
 A desktop coding app with a built-in agent and optional adapters for [Claude Code](https://www.anthropic.com/claude-code), OpenCode and DeepSeek. It gives you Cursor's coding UX: chat with your codebase, plan changes, review proposed edits before they are applied, and keep sessions, projects and tasks in one place.
