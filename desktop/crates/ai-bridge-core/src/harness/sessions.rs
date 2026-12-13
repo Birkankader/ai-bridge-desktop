@@ -1,5 +1,5 @@
-//! Where conversations that ran on a third-party harness (OpenCode, DeepSeek Harness) are kept, and
-//! which runtime a session belongs to.
+//! Where conversations that ran on a third-party harness (OpenCode, DeepSeek Harness, Codex) are
+//! kept, and which runtime a session belongs to.
 //!
 //! Ports the parts of `backend/src/core/features/harness-sessions.ts` that
 //! [`crate::sessions::locations`] (the read side R1b ported) does not have: the path the ACP bridge

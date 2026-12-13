@@ -23,5 +23,5 @@ In scope: the desktop app and its helper program (`ai-bridge-agent-tools`), the 
 and sandboxing, the handling of keys and tokens, the update feed and its signature checks, the installer, and the
 office server (`ai-bridge-office-server`).
 
-Out of scope: vulnerabilities in the external agents AI Bridge can drive (Claude Code, OpenCode, DeepSeek), in model
+Out of scope: vulnerabilities in the external agents AI Bridge can drive (Claude Code, OpenCode, DeepSeek, Codex), in model
 gateways, or in Jira and Bitbucket themselves. Report those to their vendors.

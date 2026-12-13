@@ -289,7 +289,9 @@ impl Default for ApiRecovery {
 /// `harness` of a `system/init` event names a third-party agent behind the ACP bridge
 /// (`isAcpHarness`).
 fn is_acp_harness(value: Option<&Value>) -> bool {
-    matches!(value.and_then(Value::as_str), Some("opencode" | "deepseek"))
+    value
+        .and_then(Value::as_str)
+        .is_some_and(crate::harness::is_acp_harness)
 }
 
 fn has_parent(event: &Value) -> bool {

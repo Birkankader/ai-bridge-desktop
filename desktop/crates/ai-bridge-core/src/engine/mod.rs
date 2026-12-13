@@ -154,8 +154,8 @@ impl Engine {
     }
 }
 /// What a runtime's chats can do. `rewind` and `fork` say whether the menu's Rewind and Branch would
-/// run: `REWIND_CODE` and `FORK_SESSION` refuse an OpenCode or DeepSeek conversation, whose history
-/// and edits live in the agent's own session, so those runtimes answer false.
+/// run: `REWIND_CODE` and `FORK_SESSION` refuse an OpenCode, DeepSeek or Codex conversation, whose
+/// history and edits live in the agent's own session, so those runtimes answer false.
 pub fn capabilities(runtime: &str) -> Value {
     let branches = !crate::harness::is_acp_harness(runtime);
     json!({"streaming":true,"read":true,"search":true,"edit":true,"command":true,"history":true,"stop":true,"modelSwitch":true,"rewind":branches,"fork":branches,"compaction":true,"mcp":true,"delegation":true,"attachments":runtime!="native"})
@@ -199,7 +199,7 @@ mod tests {
             assert_eq!(capabilities(runtime)["rewind"], true, "{runtime}");
             assert_eq!(capabilities(runtime)["fork"], true, "{runtime}");
         }
-        for runtime in ["opencode", "deepseek"] {
+        for runtime in ["opencode", "deepseek", "codex"] {
             assert_eq!(capabilities(runtime)["rewind"], false, "{runtime}");
             assert_eq!(capabilities(runtime)["fork"], false, "{runtime}");
         }

@@ -27,7 +27,7 @@ const entry = (id: string, agent: SettingEntry['agent']): SettingEntry => ({
 });
 const ENTRIES = [entry('native-row', 'native'), entry('claude-row', 'claude'), entry('opencode-row', 'opencode')];
 
-const found = (...installed: HarnessId[]): HarnessStatus[] => (['claude', 'opencode', 'deepseek'] as const)
+const found = (...installed: HarnessId[]): HarnessStatus[] => (['claude', 'opencode', 'deepseek', 'codex'] as const)
   .map((harness) => ({ harness, installed: installed.includes(harness), installable: harness !== 'claude' }));
 const answerWith = (statuses: HarnessStatus[]) => { hoisted.answer = async () => ({ status: 'ok', harnesses: statuses }); };
 
@@ -51,7 +51,7 @@ beforeEach(() => {
   hoisted.settings = { harness: 'native' };
   hoisted.target = null;
   window.localStorage.clear();
-  answerWith(found('claude', 'opencode', 'deepseek'));
+  answerWith(found('claude', 'opencode', 'deepseek', 'codex'));
   hoisted.send.mockReset();
   hoisted.send.mockImplementation((type: string) => (type === MessageType.GET_HARNESS_STATUS ? hoisted.answer!() : Promise.resolve({})));
 });
@@ -109,7 +109,7 @@ describe('AgentTabs and the agents this computer has', () => {
     expect(others).toHaveAttribute('aria-expanded', 'true');
     const box = document.getElementById(others.getAttribute('aria-controls')!)!;
     expect(box).toHaveTextContent('Optional agents not found on this computer.');
-    expect([...box.querySelectorAll('[data-other-agent]')].map((row) => row.getAttribute('data-other-agent'))).toEqual(['claude', 'deepseek']);
+    expect([...box.querySelectorAll('[data-other-agent]')].map((row) => row.getAttribute('data-other-agent'))).toEqual(['claude', 'deepseek', 'codex']);
     expect(within(box.querySelector('[data-other-agent="claude"]') as HTMLElement).getByText('Not found')).toBeInTheDocument();
 
     // Showing one's setup brings its tab, and the focus onto it.
@@ -118,7 +118,7 @@ describe('AgentTabs and the agents this computer has', () => {
     expect(pressed()).toEqual(['Claude Code']);
     expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Claude Code' }));
     expect(screen.getByText('claude-row')).toBeInTheDocument();
-    expect([...box.querySelectorAll('[data-other-agent]')].map((row) => row.getAttribute('data-other-agent'))).toEqual(['deepseek']);
+    expect([...box.querySelectorAll('[data-other-agent]')].map((row) => row.getAttribute('data-other-agent'))).toEqual(['deepseek', 'codex']);
   });
 
   it('keeps the tab of a default agent that is not found', async () => {
@@ -137,7 +137,7 @@ describe('AgentTabs and the agents this computer has', () => {
     render(tree());
     expect(tabs()).toEqual(['AI Bridge', 'OpenCode']);
     fireEvent.click(screen.getByRole('button', { name: 'Other agents' }));
-    expect(screen.getAllByText('Checking…')).toHaveLength(2);
+    expect(screen.getAllByText('Checking…')).toHaveLength(3);
 
     await act(async () => reply({ status: 'ok', harnesses: found('deepseek') }));
     await settle();
@@ -187,7 +187,7 @@ describe('AgentTabs and the agents this computer has', () => {
   it('has no Other agents when every agent is offered', async () => {
     render(tree());
     await settle();
-    expect(tabs()).toEqual(['AI Bridge', 'Claude Code', 'OpenCode', 'DeepSeek Harness']);
+    expect(tabs()).toEqual(['AI Bridge', 'Claude Code', 'OpenCode', 'DeepSeek Harness', 'Codex']);
     expect(screen.queryByRole('button', { name: 'Other agents' })).toBeNull();
   });
 });

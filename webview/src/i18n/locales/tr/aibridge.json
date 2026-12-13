@@ -54,9 +54,9 @@
   },
   "independence": {
     "owner": "Sahibi ve geliştiricisi",
-    "description": "AI Bridge bir masaüstü kodlama ajanıdır. Yerleşik çalışma zamanı yapılandırdığınız model ağ geçidine bağlanır; Claude Code, OpenCode ve DeepSeek isteğe bağlı adaptörlerdir.",
+    "description": "AI Bridge bir masaüstü kodlama ajanıdır. Yerleşik çalışma zamanı yapılandırdığınız model ağ geçidine bağlanır; Claude Code, OpenCode, DeepSeek ve Codex isteğe bağlı adaptörlerdir.",
     "helpTitle": "Yerel yardım",
-    "help": "Yerleşik ajanın bağlantısını Ayarlar › Ajanlar ve modeller bölümünde kurun, bir proje seçip mesaj gönderin. Claude Code, OpenCode ve DeepSeek gibi harici ajanlar Ayarlar › Ajanlar ve modeller bölümünde kurulur. Arama ile geçmiş mesajları bulun; yer imleri ve karar notları kaydedin. Kaynaklar bölümü çalışan görevleri ve eşzamanlı görev sınırını gösterir. Düşük kaynak modu gizli görünümleri duraklatırken arka uç görevleri devam eder.",
+    "help": "Yerleşik ajanın bağlantısını Ayarlar › Ajanlar ve modeller bölümünde kurun, bir proje seçip mesaj gönderin. Claude Code, OpenCode, DeepSeek ve Codex gibi harici ajanlar Ayarlar › Ajanlar ve modeller bölümünde kurulur. Arama ile geçmiş mesajları bulun; yer imleri ve karar notları kaydedin. Kaynaklar bölümü çalışan görevleri ve eşzamanlı görev sınırını gösterir. Düşük kaynak modu gizli görünümleri duraklatırken arka uç görevleri devam eder.",
     "privacyTitle": "Gizlilik",
     "localDataTitle": "Bu cihazdaki veriler",
     "localData": "AI Bridge; ayarları, taslakları, yer imlerini, notları ve yerel tanılama kayıtlarını bu cihazda saklar. Claude kendi kimlik bilgilerini ve sohbet dosyalarını ayrı yönetir. Tanılama kayıtları ancak siz dışa aktardığınızda veya kopyaladığınızda paylaşılır.",

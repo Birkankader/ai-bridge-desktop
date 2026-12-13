@@ -697,7 +697,7 @@ Source: `94a5a22` plus the W1/W2/W4 change set from [HARNESS_REVIEW_AND_WORK_PLA
 
 ### Native and CLI adapters
 
-| Area | Native | Claude CLI | ACP adapters (OpenCode, DeepSeek) |
+| Area | Native | Claude CLI | ACP adapters (OpenCode, DeepSeek, Codex) |
 |---|---|---|---|
 | Streaming, stop, history | App-owned | CLI-owned | ACP bridge, Claude-style stream |
 | Exact approval and durable intent | App-owned | CLI-owned prompts; policy in the CLI | CLI/ACP-owned |

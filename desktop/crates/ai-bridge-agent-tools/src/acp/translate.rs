@@ -91,17 +91,44 @@ pub fn parse_bridge_args(argv: &[String], harness_model: Option<&str>) -> Bridge
 /// OpenCode tools that only look, matching what Claude Code runs without asking.
 const OPENCODE_READ_ONLY: [&str; 6] = ["read", "glob", "grep", "list", "todoread", "todowrite"];
 
+/// OpenCode's documented inline config.
+pub const OPENCODE_CONFIG_ENV: &str = "OPENCODE_CONFIG_CONTENT";
+
+/// The mode `codex-acp` starts a session in, as its README documents it.
+pub const CODEX_MODE_ENV: &str = "INITIAL_AGENT_MODE";
+
+/// The variable [`harness_agent_env`] sets for a harness; its current value is the `existing` that
+/// function builds on. `None` for a harness that asks by itself.
+pub fn harness_agent_env_var(harness: &str) -> Option<&'static str> {
+    match harness {
+        "opencode" => Some(OPENCODE_CONFIG_ENV),
+        "codex" => Some(CODEX_MODE_ENV),
+        _ => None,
+    }
+}
+
 /// Env that makes a harness ask the client before it acts, so the GUI's permission mode decides
-/// (the bridge auto-allows whatever that mode allows).
+/// (the bridge auto-allows whatever that mode allows). `existing` is the current value of the
+/// harness's variable ([`harness_agent_env_var`]).
 ///
 /// OpenCode runs every tool without asking by default. Its documented inline config
 /// (`OPENCODE_CONFIG_CONTENT`) turns that into "ask" for everything but read-only tools, MCP tools
 /// such as computer use included. Rules the user already put in that variable are kept; a blanket
-/// rule there is left alone (`harnessAgentEnv`). `existing` is the variable's current value.
+/// rule there is left alone (`harnessAgentEnv`).
+///
+/// Codex works in the project without asking by default (its `agent` mode). `INITIAL_AGENT_MODE`
+/// starts it in `read-only` instead, which asks before it edits a file and before a command needs
+/// more than reading. A mode the user set there stands.
 pub fn harness_agent_env(harness: &str, existing: Option<&str>) -> Vec<(String, String)> {
-    if harness != "opencode" {
-        return Vec::new();
+    match harness {
+        "opencode" => opencode_agent_env(existing),
+        "codex" if existing.is_some_and(|mode| !mode.trim().is_empty()) => Vec::new(),
+        "codex" => vec![(CODEX_MODE_ENV.to_owned(), "read-only".to_owned())],
+        _ => Vec::new(),
     }
+}
+
+fn opencode_agent_env(existing: Option<&str>) -> Vec<(String, String)> {
     let mut config = Map::new();
     if let Some(raw) = existing.filter(|raw| !raw.is_empty()) {
         match serde_json::from_str::<Value>(raw) {
@@ -122,7 +149,7 @@ pub fn harness_agent_env(harness: &str, existing: Option<&str>) -> Vec<(String, 
     permission.extend(own);
     config.insert("permission".into(), Value::Object(permission));
     vec![(
-        "OPENCODE_CONFIG_CONTENT".to_owned(),
+        OPENCODE_CONFIG_ENV.to_owned(),
         Value::Object(config).to_string(),
     )]
 }
@@ -921,6 +948,24 @@ impl RpcError {
             error.insert("data".into(), data.clone());
         }
         Value::Object(error)
+    }
+}
+
+/// ACP's `auth_required` error: the agent starts no session before it is signed in.
+pub const AUTH_REQUIRED: i64 = -32000;
+
+/// What a refused `session/new` says: the agent's own words, and for an agent that asks for a
+/// sign-in, the command its users sign in with in a terminal (`sign_in`, such as `codex login`).
+pub fn session_failure_message(error: &RpcError, label: &str, sign_in: &str) -> String {
+    if error.code != AUTH_REQUIRED || sign_in.is_empty() {
+        return error.message.clone();
+    }
+    let hint = format!(
+        "If {label} is not signed in, run `{sign_in}` in a terminal, then send the message again."
+    );
+    match js_trim(&error.message).trim_end_matches('.') {
+        "" => hint,
+        message => format!("{message}. {hint}"),
     }
 }
 

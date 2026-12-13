@@ -784,7 +784,7 @@
     "harness": {
       "defaultAgent": "Yeni sohbetlerin varsayılan ajanı",
       "label": "Ajan altyapısı (harness)",
-      "description": "Yeni sohbetleri çalıştıran ajan; OpenCode ve DeepSeek Harness için kendi CLI'larının kurulu olması gerekir.",
+      "description": "Yeni sohbetleri çalıştıran ajan; OpenCode, DeepSeek Harness ve Codex için kendi CLI'larının kurulu olması gerekir.",
       "externalNote": "{{harness}} kendi varsayılan modeliyle başlar; sohbete göre model seçiciden değiştirilebilir.",
       "notInstalledOption": "{{agent}} (kurulu değil)"
     },

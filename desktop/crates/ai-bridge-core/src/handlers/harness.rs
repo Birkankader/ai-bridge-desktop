@@ -149,16 +149,18 @@ mod tests {
         file
     }
 
-    /// The global settings: a `cliPath` and the places both harnesses run from. Settings win over
-    /// PATH, so these tests never run a harness of the machine they happen to run on.
+    /// The global settings: a `cliPath` and the places the ACP harnesses run from (Codex from
+    /// `deepseek`'s). Settings win over PATH, so these tests never run a harness of the machine they
+    /// happen to run on.
     fn write_settings(rig: &TestRig, cli: &Path, opencode: &Path, deepseek: &Path) {
         std::fs::create_dir_all(rig.paths.data_dir()).unwrap();
         std::fs::write(
             rig.paths.settings_file(),
             format!(
-                "export default {{ cliPath: {}, harnessPaths: {{ opencode: {}, deepseek: {} }} }};\n",
+                "export default {{ cliPath: {}, harnessPaths: {{ opencode: {}, deepseek: {}, codex: {} }} }};\n",
                 json!(cli.to_string_lossy()),
                 json!(opencode.to_string_lossy()),
+                json!(deepseek.to_string_lossy()),
                 json!(deepseek.to_string_lossy()),
             ),
         )
@@ -200,7 +202,7 @@ mod tests {
             .iter()
             .map(|r| r["harness"].as_str().unwrap())
             .collect();
-        assert_eq!(ids, ["claude", "opencode", "deepseek", "native"]);
+        assert_eq!(ids, ["claude", "opencode", "deepseek", "codex", "native"]);
 
         assert_eq!(rows[0]["installed"], true);
         assert_eq!(rows[0]["source"], "setting");
@@ -215,11 +217,13 @@ mod tests {
         assert!(rows[1].get("error").is_none());
 
         // The location entered in Settings could not be used: the row says why, in both cases.
-        assert_eq!(
-            rows[2]["error"].as_str().unwrap().lines().next().unwrap(),
-            format!("{} does not exist.", missing.display())
-        );
-        assert_eq!(rows[2]["installable"], true);
+        for row in [&rows[2], &rows[3]] {
+            assert_eq!(
+                row["error"].as_str().unwrap().lines().next().unwrap(),
+                format!("{} does not exist.", missing.display())
+            );
+            assert_eq!(row["installable"], true);
+        }
     }
 
     #[tokio::test]

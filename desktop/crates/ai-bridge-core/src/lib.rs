@@ -20,7 +20,7 @@
 //! * [`background`] - background tasks: output files, live output watchers, agent transcripts.
 //! * [`recovery`] - API recovery (retry, compaction) and the timed retry after a usage limit.
 //! * [`scheduled`] - "send later": the reservations, their timers and their file.
-//! * [`harness`] - the ACP harnesses (OpenCode, DeepSeek Harness): finding, installing and launching them.
+//! * [`harness`] - the ACP harnesses (OpenCode, DeepSeek Harness, Codex): finding, installing and launching them.
 //! * [`workspaces`] - a main project plus linked projects driven as one chat, and the git state of a project.
 //! * [`vcs`] - the one hardened way the core starts `git` in a project (`vcs::safe_git`).
 //! * [`image_proxy`] - the local proxy that sends images for listed models through `/v1/chat/completions`.

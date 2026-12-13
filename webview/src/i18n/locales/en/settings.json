@@ -784,7 +784,7 @@
     "harness": {
       "defaultAgent": "Default agent for new chats",
       "label": "Agent harness",
-      "description": "The agent that runs new chats; OpenCode and DeepSeek Harness need their own CLI installed.",
+      "description": "The agent that runs new chats; OpenCode, DeepSeek Harness and Codex need their own CLI installed.",
       "externalNote": "{{harness}} starts on its own default model; switch per chat in the model picker.",
       "notInstalledOption": "{{agent}} (not installed)"
     },

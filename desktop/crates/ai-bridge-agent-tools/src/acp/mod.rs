@@ -33,7 +33,7 @@ use ai_bridge_core::harness::{acp_command, is_acp_harness};
 use ai_bridge_core::paths::Paths;
 use bridge::{AcpBridge, BridgeOptions};
 use serde_json::{json, Value};
-use translate::{harness_agent_env, parse_bridge_args};
+use translate::{harness_agent_env, harness_agent_env_var, parse_bridge_args};
 
 /// The environment variable of the `textOnlyModels` list.
 pub const TEXT_ONLY_MODELS_ENV: &str = "AI_BRIDGE_TEXT_ONLY_MODELS";
@@ -130,7 +130,8 @@ pub async fn run(args: &[String]) -> i32 {
     };
     // This process exists only for the bridge, so the agent gets what the harness needs to ask
     // before it acts on top of the environment it inherits.
-    let agent_env = harness_agent_env(harness, env_text("OPENCODE_CONFIG_CONTENT").as_deref());
+    let existing = harness_agent_env_var(harness).and_then(env_text);
+    let agent_env = harness_agent_env(harness, existing.as_deref());
     let mut options = BridgeOptions::new(harness, harness_command(harness), &cwd, paths);
     options.args = parse_bridge_args(args, env_text(HARNESS_MODEL_ENV).as_deref());
     options.mcp_servers = session_mcp_servers();

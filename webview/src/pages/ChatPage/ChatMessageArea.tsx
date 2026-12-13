@@ -97,7 +97,7 @@ export function ChatMessageArea(props: Props) {
   // until it is known whether this chat is one).
   const owner = useSessionParentState(currentSessionId, workingDirectory);
   const isDelegatedChild = !owner.settled || owner.parent !== null;
-  // An OpenCode or DeepSeek chat can neither be rewound nor branched: the menu offers neither.
+  // An OpenCode, DeepSeek or Codex chat can neither be rewound nor branched: the menu offers neither.
   const runtimeCapabilities = engineCapabilitiesFor(currentSessionHarness ?? 'claude', catalog?.controlResponse?.response.response.capabilities);
   const sendActions = useSendActions(mergedMessages, canNativeRewind ? openNativeCheckpoint : undefined, { isStreaming, inputMode, sendMessage, isDelegatedChild }, { fork: runtimeCapabilities.fork, rewind: runtimeCapabilities.rewind });
   useEffect(() => setCheckpointTarget(null), [currentSessionId, workingDirectory]);

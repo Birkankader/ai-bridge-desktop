@@ -9,7 +9,7 @@ import { HARNESS_LABELS, isAcpHarness, isHarnessId } from '@/shared';
 
 /**
  * Which agent runs new chats: the built-in runtime (the default), Claude Code,
- * or a harness the backend drives over ACP (`opencode acp`, `dsh --profile acp`).
+ * or a harness the backend drives over ACP (`opencode acp`, `dsh --profile acp`, `codex-acp`).
  * Existing chats keep the agent they started with — the backend resolves that
  * from where the transcript lives.
  *

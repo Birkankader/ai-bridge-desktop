@@ -19,9 +19,6 @@ use crate::services::Services;
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 
-/// `claude` is the Claude Code CLI itself; the others speak ACP (`shared/harness.ts`).
-pub const HARNESS_IDS: [&str; 3] = ["claude", "opencode", "deepseek"];
-
 /// A harness whose transcript has no meta entry counts as OpenCode (`resolveSessionFile`).
 const DEFAULT_ACP_HARNESS: &str = "opencode";
 
@@ -31,10 +28,10 @@ pub const HARNESS_META_TYPE: &str = "harness-session";
 /// How much of a transcript's head is read for its harness; the meta entry is its first line.
 const META_HEAD_BYTES: usize = 16 * 1024;
 
+/// `harness` of a meta entry names an ACP runtime; `claude` is the Claude Code CLI itself
+/// (`shared/harness.ts`).
 fn is_acp_harness(value: &Value) -> bool {
-    value
-        .as_str()
-        .is_some_and(|id| id != "claude" && HARNESS_IDS.contains(&id))
+    value.as_str().is_some_and(crate::harness::is_acp_harness)
 }
 
 /// The last meta entry in a transcript's text, or `None` when it has none. A torn last line is
@@ -70,7 +67,7 @@ pub struct ResolvedSessionFile {
     /// Directory holding the transcript (also where per-directory side files live).
     pub dir: PathBuf,
     pub file: PathBuf,
-    /// `claude`, `opencode` or `deepseek`.
+    /// `claude`, `opencode`, `deepseek` or `codex`.
     pub harness: String,
     pub exists: bool,
 }

@@ -26,7 +26,7 @@ pub mod status;
 use serde_json::{json, Map, Value};
 
 /// Every runtime a chat can run on (`HARNESS_IDS`).
-pub const HARNESS_IDS: [&str; 4] = ["claude", "opencode", "deepseek", "native"];
+pub const HARNESS_IDS: [&str; 5] = ["claude", "opencode", "deepseek", "codex", "native"];
 
 /// The runtime a chat runs on when nothing says otherwise (`DEFAULT_HARNESS`).
 ///
@@ -41,7 +41,7 @@ pub fn is_harness_id(value: &str) -> bool {
 
 /// `isAcpHarness`: every runtime but Claude Code itself.
 pub fn is_acp_harness(value: &str) -> bool {
-    matches!(value, "opencode" | "deepseek")
+    matches!(value, "opencode" | "deepseek" | "codex")
 }
 
 /// The ACP runtimes, in the order of [`HARNESS_IDS`].
@@ -55,16 +55,22 @@ pub fn harness_label(harness: &str) -> &'static str {
         "native" => "AI Bridge",
         "opencode" => "OpenCode",
         "deepseek" => "DeepSeek Harness",
+        "codex" => "Codex",
         _ => "Claude Code",
     }
 }
 
 /// The command that serves each harness over ACP stdio, as its project documents it
 /// (`HARNESS_ACP_COMMANDS`). Empty for a runtime that is not an ACP harness.
+///
+/// The Codex CLI has no ACP command of its own; `codex-acp` is the ACP adapter the Agent Client
+/// Protocol project publishes for it. It runs Codex's own app server and signs in with what
+/// `codex login` saved, so a chat runs the same Codex as the terminal.
 pub fn acp_command(harness: &str) -> &'static [&'static str] {
     match harness {
         "opencode" => &["opencode", "acp"],
         "deepseek" => &["dsh", "--profile", "acp"],
+        "codex" => &["codex-acp"],
         _ => &[],
     }
 }
@@ -74,6 +80,7 @@ pub fn install_hint(harness: &str) -> &'static str {
     match harness {
         "opencode" => "npm install -g @opencode/cli",
         "deepseek" => "npm install -g @deepseek-ai/dsh",
+        "codex" => "npm install -g @agentclientprotocol/codex-acp",
         _ => "",
     }
 }
@@ -84,6 +91,16 @@ pub fn npm_package(harness: &str) -> &'static str {
     match harness {
         "opencode" => "@opencode/cli",
         "deepseek" => "@deepseek-ai/dsh",
+        "codex" => "@agentclientprotocol/codex-acp",
+        _ => "",
+    }
+}
+
+/// The command a user signs a harness in with in a terminal, for one that refuses to start a
+/// session until they have. Empty when the harness names none.
+pub fn sign_in_command(harness: &str) -> &'static str {
+    match harness {
+        "codex" => "codex login",
         _ => "",
     }
 }
@@ -167,10 +184,12 @@ mod tests {
     fn only_the_third_party_runtimes_are_acp_harnesses() {
         assert!(!is_acp_harness("claude"));
         assert!(is_acp_harness("opencode") && is_acp_harness("deepseek"));
+        assert!(is_acp_harness("codex") && is_harness_id("codex"));
+        assert!(!is_acp_harness("native"));
         assert!(!is_acp_harness("bogus") && !is_harness_id("bogus"));
         assert_eq!(
             acp_harnesses().collect::<Vec<_>>(),
-            ["opencode", "deepseek"]
+            ["opencode", "deepseek", "codex"]
         );
     }
 
@@ -178,10 +197,19 @@ mod tests {
     fn each_harness_is_served_by_the_command_its_project_documents() {
         assert_eq!(acp_command("opencode"), ["opencode", "acp"]);
         assert_eq!(acp_command("deepseek"), ["dsh", "--profile", "acp"]);
+        assert_eq!(acp_command("codex"), ["codex-acp"]);
         assert_eq!(npm_package("opencode"), "@opencode/cli");
         assert_eq!(npm_package("deepseek"), "@deepseek-ai/dsh");
+        assert_eq!(npm_package("codex"), "@agentclientprotocol/codex-acp");
         assert_eq!(harness_label("deepseek"), "DeepSeek Harness");
+        assert_eq!(harness_label("codex"), "Codex");
         assert_eq!(install_hint("opencode"), "npm install -g @opencode/cli");
+        assert_eq!(
+            install_hint("codex"),
+            "npm install -g @agentclientprotocol/codex-acp"
+        );
+        assert_eq!(sign_in_command("codex"), "codex login");
+        assert_eq!(sign_in_command("opencode"), "");
     }
 
     #[test]

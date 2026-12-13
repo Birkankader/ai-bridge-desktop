@@ -36,7 +36,7 @@ import { DefaultModelRow } from './Model/DefaultModelRow';
 import { SyncModelRow } from './Model/SyncModelRow';
 import { TextOnlyModelsRow } from './Model/TextOnlyModelsRow';
 import { ChatCompletionsImageModelsRow } from './Model/ChatCompletionsImageModelsRow';
-import { ClaudeStatusPanel, DeepSeekStatusPanel, OpenCodeStatusPanel } from './Harnesses';
+import { ClaudeStatusPanel, CodexStatusPanel, DeepSeekStatusPanel, OpenCodeStatusPanel } from './Harnesses';
 import { ResponseLanguageRow } from './Chat/ResponseLanguageRow';
 import { SendKeyRow } from './Chat/SendKeyRow';
 import { EnterWhileRunningRow } from './Chat/EnterWhileRunningRow';
@@ -212,7 +212,7 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   // Agents & models: the agent for new chats, then one agent's settings at a time.
   { id: 'harness', category: 'model', kind: 'row', component: HarnessRow, settingKey: SettingKey.HARNESS, scoped: true,
     label: 'cli.harness.defaultAgent', description: 'cli.harness.description',
-    keywords: 'agent ajan default varsayılan native ai bridge opencode deepseek acp harness connection bağlantı' },
+    keywords: 'agent ajan default varsayılan native ai bridge opencode deepseek codex acp harness connection bağlantı' },
   { id: 'native-profiles', category: 'model', agent: 'native', kind: 'panel', component: NativeProfilesPanel,
     group: 'native.connectionTitle', label: 'native.profilesTitle', description: 'native.profilesDescription',
     keywords: 'native profil profile provider sağlayıcı hesap connection bağlantı add ekle rename yeniden adlandır duplicate çoğalt delete sil active etkin' },
@@ -320,6 +320,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
   { id: 'deepseek-status', category: 'model', agent: 'deepseek', kind: 'panel', component: DeepSeekStatusPanel,
     label: 'harnesses.title', description: 'harnesses.description',
     keywords: 'agent ajan harness deepseek dsh acp kur install güncelle update sürüm version konum path executable' },
+  { id: 'codex-status', category: 'model', agent: 'codex', kind: 'panel', component: CodexStatusPanel,
+    label: 'harnesses.title', description: 'harnesses.description',
+    keywords: 'agent ajan harness codex codex-acp openai chatgpt gpt acp kur install güncelle update sürüm version konum path executable' },
 
   // Chat: how a conversation behaves, and how it tells you it is done.
   { id: 'response-language', category: 'chat', kind: 'row', component: ResponseLanguageRow, settingKey: 'language', scoped: true,

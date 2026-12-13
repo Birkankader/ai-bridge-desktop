@@ -42,6 +42,7 @@ fn isolate_process_environment() {
                             | "AI_BRIDGE_TEXT_ONLY_MODELS"
                             | "AI_BRIDGE_HARNESS_MODEL"
                             | "OPENCODE_CONFIG_CONTENT"
+                            | "INITIAL_AGENT_MODE"
                     )
             })
             .collect();
@@ -197,6 +198,11 @@ impl Rig {
     /// A rig whose global settings also hold `extra` (the body of the settings object, after a
     /// comma).
     fn new(extra: &str) -> Self {
+        Self::on("opencode", extra)
+    }
+
+    /// A rig whose new chats run on `harness`; every ACP harness is found as the fake agent.
+    fn on(harness: &str, extra: &str) -> Self {
         isolate_process_environment();
         let dir = tempfile::tempdir().expect("temp dir");
         let home = dir.path().join("home");
@@ -223,19 +229,21 @@ impl Rig {
             recorder,
             next_request: Mutex::new(0),
         };
-        rig.write_settings(extra);
+        rig.write_settings(harness, extra);
         rig
     }
 
-    fn write_settings(&self, extra: &str) {
+    fn write_settings(&self, harness: &str, extra: &str) {
         let no_claude = self.dir.path().join("no-claude").join("claude.exe");
         let config_dir = self.dir.path().join("claude-config");
         std::fs::create_dir_all(self.paths.data_dir()).unwrap();
         std::fs::write(
             self.paths.settings_file(),
             format!(
-                "export default {{ cliPath: {}, harness: \"opencode\", harnessPaths: {{ opencode: {}, deepseek: {} }}, env: {{ CLAUDE_CONFIG_DIR: {} }}{extra} }};\n",
+                "export default {{ cliPath: {}, harness: {}, harnessPaths: {{ opencode: {}, deepseek: {}, codex: {} }}, env: {{ CLAUDE_CONFIG_DIR: {} }}{extra} }};\n",
                 json!(no_claude.to_string_lossy()),
+                json!(harness),
+                json!(FAKE_ACP),
                 json!(FAKE_ACP),
                 json!(FAKE_ACP),
                 json!(config_dir.to_string_lossy()),
@@ -439,6 +447,38 @@ async fn a_chat_on_a_harness_streams_its_answer_as_the_clis_own_events_and_is_re
 }
 
 #[tokio::test]
+async fn a_codex_chat_starts_codex_acp_in_its_read_only_mode_so_it_asks_before_it_acts() {
+    let rig = Rig::on("codex", "");
+    let project = rig.project("codex");
+
+    rig.send_message(&project, "sess-codex", "hello").await;
+    let result = rig
+        .recorder
+        .wait_for_cli_event("w1", "the result", |e| e["type"] == "result")
+        .await;
+    rig.wait_for_idle_queue().await;
+    assert_eq!(result["result"], "echo: hello");
+    assert_eq!(result["harness"], "codex");
+
+    // `codex-acp` takes no arguments; its documented variable starts Codex asking before it acts,
+    // and OpenCode's config is not handed to it.
+    let record = agent_record(&project);
+    assert_eq!(record[0]["argv"], json!([]));
+    assert_eq!(record[0]["env"]["INITIAL_AGENT_MODE"], "read-only");
+    assert!(record[0]["env"].get("OPENCODE_CONFIG_CONTENT").is_none());
+
+    let listed = rig
+        .request(
+            "w1",
+            MessageType::GET_SESSIONS,
+            json!({ "workingDir": project.to_string_lossy() }),
+        )
+        .await;
+    assert_eq!(listed["sessions"][0]["sessionId"], "sess-codex");
+    assert_eq!(listed["sessions"][0]["harness"], "codex");
+}
+
+#[tokio::test]
 async fn a_permission_prompt_of_the_harness_is_answered_by_the_chats_own_approval() {
     let rig = Rig::new("");
     let project = rig.project("permission");
@@ -610,6 +650,10 @@ async fn the_status_of_a_harness_names_where_it_runs_from_and_its_version() {
     assert_eq!(opencode["location"], FAKE_ACP);
     assert_eq!(opencode["version"], "9.9.9 (fake ACP agent)");
     assert_eq!(opencode["installable"], true);
+    // `codex-acp --version` takes no ACP arguments to strip.
+    let codex = rows.iter().find(|r| r["harness"] == "codex").unwrap();
+    assert_eq!(codex["installed"], true);
+    assert_eq!(codex["version"], "9.9.9 (fake ACP agent)");
     // Claude Code is listed too; here it is not installed (the rig's cliPath is nothing).
     let claude = rows.iter().find(|r| r["harness"] == "claude").unwrap();
     assert_eq!(claude["installed"], false);

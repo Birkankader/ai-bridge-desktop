@@ -16,7 +16,7 @@ A desktop coding workspace with a built-in agent runtime, reviewable edits and o
 
 # AI Bridge
 
-A desktop coding app with a built-in agent and optional adapters for [Claude Code](https://www.anthropic.com/claude-code), OpenCode and DeepSeek. It gives you Cursor's coding UX: chat with your codebase, plan changes, review proposed edits before they are applied, and keep sessions, projects and tasks in one place.
+A desktop coding app with a built-in agent and optional adapters for [Claude Code](https://www.anthropic.com/claude-code), OpenCode, DeepSeek and Codex. It gives you Cursor's coding UX: chat with your codebase, plan changes, review proposed edits before they are applied, and keep sessions, projects and tasks in one place.
 
 Developer and publisher: **Birkan Kader**. The current version is the latest of the [releases](https://github.com/Birkankader/ai-bridge-releases/releases).
 
@@ -29,7 +29,7 @@ AI Bridge is a [Tauri](https://tauri.app) app: a Rust backend and a React interf
 - Workspaces: a main project plus linked projects in one chat, with review grouped by project.
 - A review sheet for proposed edits: step through the files, approve or decline hunks, add line comments.
 - Permission prompts inline in the conversation.
-- A built-in runtime with its own tools, checkpoints, fork, compaction, MCP and delegated tasks; Claude Code, OpenCode and DeepSeek remain optional adapters.
+- A built-in runtime with its own tools, checkpoints, fork, compaction, MCP and delegated tasks; Claude Code, OpenCode, DeepSeek and Codex remain optional adapters.
 - Scheduled messages, and automatic continue after a usage limit resets (on by default for Claude Code chats).
 - A task queue with a concurrency limit and a local CPU and memory panel; a low resource mode.
 - Search across conversations, bookmarks and decision notes.
@@ -52,7 +52,7 @@ macOS and Linux: there is no installer yet. The code builds and its tests run on
 
 1. Open **Settings → Agents & connections → AI Bridge connection**, enter your gateway's exact endpoint, model and API key, and use **Test connection**. The provider profile is global and its key is stored privately in `~/.ai-bridge/native-provider.json`.
 2. Choose **Chat without a folder** or open a project folder, then send a message. Folderless chats share a working folder named `AI Bridge Chats` in your home directory. New chats use the agent selected in **Settings → Agents & connections → Default agent for new chats**; the built-in AI Bridge agent is the recommended choice for a new installation. Existing installations keep their stored agent.
-3. Claude Code, OpenCode and DeepSeek are optional. To use Claude Code, install the `claude` CLI and sign in to it in a terminal, then choose **Claude Code** as the agent. AI Bridge has no account of its own and does not log you in; the CLI keeps its own credentials, and the terms of that provider apply.
+3. Claude Code, OpenCode, DeepSeek and Codex are optional. To use Claude Code, install the `claude` CLI and sign in to it in a terminal, then choose **Claude Code** as the agent. To use Codex, install `codex-acp` (Settings › Agents & models › Install, or `npm install -g @agentclientprotocol/codex-acp`), sign in with `codex login`, then choose **Codex**. AI Bridge has no account of its own and does not log you in; the CLI keeps its own credentials, and the terms of that provider apply.
 - Settings are kept in `~/.ai-bridge` (and per project in `<project>/.ai-bridge`).
 - Diagnostic logs are in `~/.ai-bridge/logs/`; see [logging.md](logging.md).
 

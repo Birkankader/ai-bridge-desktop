@@ -54,9 +54,9 @@
   },
   "independence": {
     "owner": "Owner and developer",
-    "description": "AI Bridge is a desktop coding agent. Its built-in runtime connects to the model gateway you configure; Claude Code, OpenCode and DeepSeek are optional adapters.",
+    "description": "AI Bridge is a desktop coding agent. Its built-in runtime connects to the model gateway you configure; Claude Code, OpenCode, DeepSeek and Codex are optional adapters.",
     "helpTitle": "Local help",
-    "help": "Set up the built-in agent's connection in Settings › Agents & models, choose a project and send a message. External agents such as Claude Code, OpenCode and DeepSeek are set up in Settings › Agents & models. Use Search to find past messages and save bookmarks or decision notes. Resources shows active tasks and their concurrency limit. Low resource mode pauses hidden views while backend tasks continue.",
+    "help": "Set up the built-in agent's connection in Settings › Agents & models, choose a project and send a message. External agents such as Claude Code, OpenCode, DeepSeek and Codex are set up in Settings › Agents & models. Use Search to find past messages and save bookmarks or decision notes. Resources shows active tasks and their concurrency limit. Low resource mode pauses hidden views while backend tasks continue.",
     "privacyTitle": "Privacy",
     "localDataTitle": "Data on this device",
     "localData": "AI Bridge stores its settings, drafts, bookmarks, notes and local diagnostics on this device. Claude manages its own credentials and conversation files separately. Exporting or copying diagnostics is an explicit action.",

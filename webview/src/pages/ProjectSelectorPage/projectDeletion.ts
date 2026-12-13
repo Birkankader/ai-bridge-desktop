@@ -3,7 +3,7 @@ import { HARNESS_LABELS, isHarnessId } from '@/shared';
 
 /** What deleting a project would remove, as the core counted it (PREVIEW_DELETE_PROJECT). */
 export interface ProjectDeletionPreview {
-  /** The chats that go, per agent (`claude`, `opencode`, `deepseek`). */
+  /** The chats that go, per agent (`claude`, `opencode`, `deepseek`, `codex`). */
   chats: { agent: string; count: number }[];
   /** Records in the same storage folders that stay: another folder's, or of no known folder. */
   kept: number;

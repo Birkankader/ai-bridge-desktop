@@ -47,6 +47,7 @@ const AGENT_TAGS: Record<string, string> = {
   [HARNESS_LABELS.claude]: 'CC',
   [HARNESS_LABELS.opencode]: 'OC',
   [HARNESS_LABELS.deepseek]: 'DS',
+  [HARNESS_LABELS.codex]: 'CX',
 };
 
 export function agentTag(label: string): string {

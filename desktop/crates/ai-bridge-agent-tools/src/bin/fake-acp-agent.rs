@@ -1,4 +1,5 @@
-//! `fake-acp-agent`: a stand-in for a third-party ACP harness (`opencode acp`, `dsh --profile acp`),
+//! `fake-acp-agent`: a stand-in for a third-party ACP harness (`opencode acp`, `dsh --profile acp`,
+//! `codex-acp`),
 //! for tests that must not start a real one, reach a network or need Node. The tests point the
 //! `harnessPaths` setting (or `AI_BRIDGE_HARNESS_COMMAND`) at it.
 //!
@@ -16,7 +17,8 @@
 //! What it saw is appended, one JSON line per event, to `<working directory>/.fake-acp/record.jsonl`
 //! (the working directory is the project, so each test project is its own fake): `{"event":"start",
 //! "pid","argv","cwd","env"}` once, then `{"event":"request"|"notification","method","params"}` for
-//! each message. `env` holds the `AI_BRIDGE_*`, `OPENCODE_*` and `CLAUDE_CONFIG_DIR` variables.
+//! each message. `env` holds the `AI_BRIDGE_*`, `OPENCODE_*`, `INITIAL_AGENT_MODE` and
+//! `CLAUDE_CONFIG_DIR` variables.
 
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
@@ -121,6 +123,7 @@ fn main() {
         .filter(|(name, _)| {
             name.starts_with("AI_BRIDGE_")
                 || name.starts_with("OPENCODE_")
+                || name == "INITIAL_AGENT_MODE"
                 || name == "CLAUDE_CONFIG_DIR"
         })
         .map(|(name, value)| (name, Value::String(value)))

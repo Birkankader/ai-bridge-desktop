@@ -30,7 +30,7 @@ pub struct ProjectDeletion {
 /// How many chats of one agent a delete removes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AgentChats {
-    /// `claude`, `opencode` or `deepseek`.
+    /// `claude`, `opencode`, `deepseek` or `codex`.
     pub agent: String,
     pub count: usize,
 }

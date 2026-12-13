@@ -280,8 +280,7 @@ const MAX_MODEL_LIST_ENTRIES: usize = 50;
 const MAX_SHORTCUTS: usize = 100;
 const MAX_SHORTCUT_LENGTH: usize = 64;
 const REASONING_EFFORTS: [&str; 6] = ["auto", "low", "medium", "high", "xhigh", "max"];
-use crate::harness::HARNESS_IDS;
-const ACP_HARNESS_IDS: [&str; 2] = ["opencode", "deepseek"];
+use crate::harness::{is_acp_harness, HARNESS_IDS};
 
 /// `validModelList`: a list of at most 50 non-blank model ids of at most 200 characters.
 fn valid_model_list(value: &Value) -> bool {
@@ -464,16 +463,16 @@ pub fn validate_setting(key: &str, value: &Value) -> Option<String> {
             "reasoningEffort must be auto, low, medium, high, xhigh or max".to_owned()
         }
         "harness" if !value.is_null() && !one_of(value, &HARNESS_IDS) => {
-            "harness must be native, claude, opencode or deepseek".to_owned()
+            "harness must be native, claude, opencode, deepseek or codex".to_owned()
         }
         "harnessPaths" => {
             let Some(paths) = value.as_object() else {
                 return Some("harnessPaths must be an object".to_owned());
             };
             for (id, path) in paths {
-                if !ACP_HARNESS_IDS.contains(&id.as_str()) {
+                if !is_acp_harness(id) {
                     return Some(format!(
-                        "harnessPaths: unknown harness {id} (opencode or deepseek)"
+                        "harnessPaths: unknown harness {id} (opencode, deepseek or codex)"
                     ));
                 }
                 if !is_string_or_null(path) {
@@ -1133,6 +1132,7 @@ mod tests {
         assert!(accepts("reasoningEffort", json!(null)));
         assert!(!accepts("reasoningEffort", json!("ultra")));
         assert!(accepts("harness", json!("opencode")));
+        assert!(accepts("harness", json!("codex")));
         assert!(!accepts("harness", json!("gpt")));
     }
 
@@ -1259,11 +1259,15 @@ mod tests {
         assert!(accepts("harnessPaths", json!({})));
         assert!(accepts(
             "harnessPaths",
-            json!({ "deepseek": "C:/src", "opencode": null })
+            json!({ "deepseek": "C:/src", "opencode": null, "codex": "C:/tools/codex-acp.exe" })
         ));
         assert_eq!(
             validate_setting("harnessPaths", &json!({ "claude": "x" })).unwrap(),
-            "harnessPaths: unknown harness claude (opencode or deepseek)"
+            "harnessPaths: unknown harness claude (opencode, deepseek or codex)"
+        );
+        assert_eq!(
+            validate_setting("harnessPaths", &json!({ "native": "x" })).unwrap(),
+            "harnessPaths: unknown harness native (opencode, deepseek or codex)"
         );
         assert_eq!(
             validate_setting("harnessPaths", &json!({ "deepseek": 1 })).unwrap(),

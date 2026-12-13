@@ -23,13 +23,13 @@ use super::transcript::HarnessTranscript;
 use super::translate::{
     config_options, find_option, find_option_mut, harness_api_error, is_command_prompt,
     join_prompts, js_string, merge_tool_call, normalize_mode, pick_effort_value, pick_mode_value,
-    picker_models, plan_to_todos, same_json, to_acp_prompt, to_claude_tool, tool_call_ready,
-    tool_result_text, AcpToolCall, BridgeArgs, ClaudeMode, ConfigOption, ConfigOptionValue,
-    HarnessApiError, RpcError,
+    picker_models, plan_to_todos, same_json, session_failure_message, to_acp_prompt,
+    to_claude_tool, tool_call_ready, tool_result_text, AcpToolCall, BridgeArgs, ClaudeMode,
+    ConfigOption, ConfigOptionValue, HarnessApiError, RpcError,
 };
 use ai_bridge_core::chat::text_only::is_text_only_model;
 use ai_bridge_core::chat::tool_decision::build_user_declined_content;
-use ai_bridge_core::harness::{harness_label, install_hint};
+use ai_bridge_core::harness::{harness_label, install_hint, sign_in_command};
 use ai_bridge_core::images::{summarize_images, ImageAttachment, SummaryOptions};
 use ai_bridge_core::paths::Paths;
 use async_trait::async_trait;
@@ -1230,6 +1230,17 @@ impl Inner {
 
     // --- Agent lifecycle ------------------------------------------------------------------------
 
+    /// What a refused `session/new` tells the user: the agent's words, with the harness's sign-in
+    /// command when it wants a sign-in ([`session_failure_message`]).
+    fn session_refused(&self, error: &RpcFailure) -> String {
+        match error {
+            RpcFailure::Rpc(rpc) => {
+                session_failure_message(rpc, &self.label, sign_in_command(&self.harness))
+            }
+            RpcFailure::Closed(_) => describe(error),
+        }
+    }
+
     fn not_found_message(&self, detail: &str) -> String {
         let command = self.agent_command.join(" ");
         format!(
@@ -1554,7 +1565,7 @@ impl Inner {
                 let created = peer
                     .request("session/new", params)
                     .await
-                    .map_err(|error| describe(&error))?;
+                    .map_err(|error| self.session_refused(&error))?;
                 self.state().agent_session_id = Some(
                     created
                         .get("sessionId")

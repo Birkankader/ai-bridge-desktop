@@ -741,6 +741,61 @@ fn leaves_a_blanket_rule_unreadable_config_and_other_harnesses_alone() {
     assert!(harness_agent_env("opencode", Some("not json")).is_empty());
     assert!(harness_agent_env("opencode", Some("[1]")).is_empty());
     assert!(harness_agent_env("deepseek", None).is_empty());
+    assert_eq!(harness_agent_env_var("deepseek"), None);
+}
+
+#[test]
+fn starts_codex_in_its_read_only_mode_unless_the_user_chose_one() {
+    assert_eq!(harness_agent_env_var("codex"), Some("INITIAL_AGENT_MODE"));
+    assert_eq!(
+        harness_agent_env_var("opencode"),
+        Some("OPENCODE_CONFIG_CONTENT")
+    );
+    assert_eq!(
+        harness_agent_env("codex", None),
+        [("INITIAL_AGENT_MODE".to_owned(), "read-only".to_owned())]
+    );
+    assert_eq!(
+        harness_agent_env("codex", Some("  ")),
+        [("INITIAL_AGENT_MODE".to_owned(), "read-only".to_owned())]
+    );
+    // The user's own mode is inherited as it is.
+    assert!(harness_agent_env("codex", Some("agent-full-access")).is_empty());
+}
+
+#[test]
+fn a_session_refused_for_want_of_a_sign_in_names_the_harnesses_own_sign_in_command() {
+    let refused = |code: i64, message: &str| RpcError {
+        code,
+        message: message.to_owned(),
+        data: None,
+    };
+    assert_eq!(
+        session_failure_message(
+            &refused(AUTH_REQUIRED, "Authentication required"),
+            "Codex",
+            "codex login"
+        ),
+        "Authentication required. If Codex is not signed in, run `codex login` in a terminal, \
+         then send the message again."
+    );
+    assert_eq!(
+        session_failure_message(&refused(AUTH_REQUIRED, " "), "Codex", "codex login"),
+        "If Codex is not signed in, run `codex login` in a terminal, then send the message again."
+    );
+    // Another failure, or a harness that names no sign-in command, keeps the agent's own words.
+    assert_eq!(
+        session_failure_message(&refused(-32603, "boom"), "Codex", "codex login"),
+        "boom"
+    );
+    assert_eq!(
+        session_failure_message(
+            &refused(AUTH_REQUIRED, "Authentication required"),
+            "OpenCode",
+            ""
+        ),
+        "Authentication required"
+    );
 }
 
 // --- failed turns --------------------------------------------------------------------------------

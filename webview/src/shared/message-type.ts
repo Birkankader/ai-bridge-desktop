@@ -285,7 +285,7 @@ export enum MessageType {
   NOTES_CHANGED = 'NOTES_CHANGED',
 
   // -- Harnesses, versions and CLI updates --
-  /** Install state of every agent harness (Claude Code, OpenCode, DeepSeek Harness) for the Connection page. inbound webview→backend */
+  /** Install state of every agent harness (Claude Code, OpenCode, DeepSeek Harness, Codex) for the Connection page. inbound webview→backend */
   GET_HARNESS_STATUS = 'GET_HARNESS_STATUS',
   /** Install an ACP harness's npm package into ~/.ai-bridge/harnesses after the user clicked Install. ACKs at once; the outcome follows as HARNESS_INSTALL_STATUS. inbound webview→backend */
   INSTALL_HARNESS = 'INSTALL_HARNESS',
@@ -583,7 +583,7 @@ export enum MessageType {
   /**
    * What DELETE_PROJECT would remove for `{ path }`, for its confirmation. inbound
    * webview→backend, read only; ACK `{ status, chats: [{ agent, count }], kept, error? }`,
-   * where `agent` is `claude`, `opencode` or `deepseek` and `kept` counts the records in
+   * where `agent` is `claude`, `opencode`, `deepseek` or `codex` and `kept` counts the records in
    * the same storage folders that stay because they do not name this folder.
    */
   PREVIEW_DELETE_PROJECT = 'PREVIEW_DELETE_PROJECT',

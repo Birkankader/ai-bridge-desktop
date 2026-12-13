@@ -363,7 +363,7 @@ export const NATIVE_CAPABILITIES = {
 export type EngineCapabilities = { [Key in keyof typeof NATIVE_CAPABILITIES]: boolean };
 
 /**
- * What an OpenCode or DeepSeek chat cannot do, whatever is advertised: REWIND_CODE and FORK_SESSION
+ * What an OpenCode, DeepSeek or Codex chat cannot do, whatever is advertised: REWIND_CODE and FORK_SESSION
  * refuse a harness conversation (the core's table says the same).
  */
 const ACP_UNSUPPORTED: ReadonlySet<keyof EngineCapabilities> = new Set(['rewind', 'fork']);

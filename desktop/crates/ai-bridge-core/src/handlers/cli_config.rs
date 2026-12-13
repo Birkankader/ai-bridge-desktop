@@ -214,6 +214,7 @@ mod tests {
             ("claude", "claude"),
             ("opencode", "opencode"),
             ("deepseek", "deepseek"),
+            ("codex", "codex"),
             ("native", "native"),
             // An unknown value is not a runtime: the clean-install default stands.
             ("bogus", "native"),
