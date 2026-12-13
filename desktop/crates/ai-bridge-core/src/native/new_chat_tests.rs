@@ -197,9 +197,7 @@ async fn another_jira_issue_carries_the_hint_and_may_be_read_before_the_offer() 
         .iter()
         .position(|message| message.to_string().contains("A note from the app"))
         .unwrap();
-    assert!(messages[at - 1]
-        .to_string()
-        .contains("ACMEW-6141 numaralı"));
+    assert!(messages[at - 1].to_string().contains("ACMEW-6141 numaralı"));
     assert_eq!(
         requests[3]["messages"][at], messages[at],
         "the note does not move as the turn goes on"

@@ -171,6 +171,7 @@
       "unsupported": "Reports can be sent only on Windows, through Outlook.",
       "noOutlook": "Outlook for Windows (classic) is not installed. The new Outlook cannot send mail for other apps.",
       "outlook": "Outlook did not send the report. Make sure your mail account is set up in Outlook, then try again.",
+      "noRecipient": "This build has no address for bug reports. Please report the problem on the project's issue tracker.",
       "unknown": "The report could not be sent."
     }
   }

@@ -441,7 +441,7 @@ while the R3/R5 fix re-validation runs; any further fix round lands on top of R6
 HEAD:backend/...`); nothing on this branch is committed before R6 lands.
 
 **What stays a public contract.** `~/.ai-bridge` and every file in CLAUDE.md's table keep their names (the desktop
-app reads them; the `~/.claude-code-for-acme` import is already ported in `settings::legacy_data`). The plugin's
+app reads them). The plugin's
 update feed and the standalone runtime archives stop getting new versions. Plugin users keep the last plugin version,
 and `ai-bridge` launcher users keep their installed runtime (`ai-bridge uninstall` still works from the installed
 copy). The final plugin release note, which the user publishes, points to the desktop app.

@@ -127,7 +127,11 @@ async fn a_child_runs_with_the_instructions_and_tools_of_the_agent_its_parent_na
     offered.extend(
         crate::native::agents::bundled_names()
             .into_iter()
-            .filter(|name| !name.starts_with("acme-j-")),
+            .filter(|name| {
+                !crate::organization::AGENTS
+                    .iter()
+                    .any(|(agent, _)| agent == name)
+            }),
     );
     assert_eq!(choice["enum"], json!(offered));
     assert!(choice["description"]

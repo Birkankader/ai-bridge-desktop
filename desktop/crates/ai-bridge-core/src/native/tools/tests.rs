@@ -1988,7 +1988,7 @@ fn the_apps_atlassian_and_browser_tab_files_are_secrets() {
     for name in [
         "home/.ai-bridge/atlassian.json",
         "home/.ai-bridge/atlassian.json.bad",
-        "home/.claude-code-for-acme/Atlassian.json",
+        "home/.AI-Bridge/Atlassian.json",
         "home/.ai-bridge/browser-tabs/abc123",
     ] {
         assert!(paths::is_app_secret_file(Path::new(name)), "{name}");
@@ -4150,7 +4150,7 @@ async fn the_apps_own_credentials_never_come_back_from_a_read_or_a_search() {
         "project/.ai-bridge/settings.json"
     )));
     assert!(paths::is_app_secret_file(Path::new(
-        "home/.claude-code-for-acme/accounts/id.json"
+        "home/.ai-bridge/accounts/id.json"
     )));
 }
 

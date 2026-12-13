@@ -5,8 +5,8 @@ interfaces, enums, records, functions, methods, constructors and properties in o
 the file, each with its first and last line and the line that declares it. The agent then reads just the method it
 needs instead of paging through the file to find it.
 
-In a real bug-fix chat the agent read `Map3D.java` (1,887 lines) in seven pieces and `BuiltInTests.java` (12,744 lines)
-in four, looking for a method it could have found in one step.
+In a real bug-fix chat the agent read a Java class of about 1,900 lines in seven pieces and a test file of about 12,700
+lines in four, looking for a method it could have found in one step.
 
 ## What the agent sees
 

@@ -28,7 +28,6 @@ mod window_state;
 mod windows;
 
 use ai_bridge_core::desktop_state::{self, WindowTracker};
-use ai_bridge_core::settings::legacy_data::import_legacy_data_dir;
 use ai_bridge_core::{AppInfo, Paths, Router, Services};
 use std::sync::Arc;
 use tauri::{Manager, RunEvent, WindowEvent};
@@ -59,16 +58,13 @@ fn updater_config(config: &tauri::Config) -> UpdaterConfig {
 
 /// What only the primary instance does at startup, in this order:
 ///
-/// 1. bring over the previous installation's data, before anything writes into `~/.ai-bridge`
-///    (the logger creates it), so users keep their settings, accounts and chat titles;
-/// 2. open the log files and the panic hook, which write the first "starting" line;
-/// 3. make the home folder the working directory. A window without a project falls back to the
+/// 1. open the log files and the panic hook, which write the first "starting" line;
+/// 2. make the home folder the working directory. A window without a project falls back to the
 ///    process's own directory (and a CLI started without a folder, such as `claude mcp list` for
 ///    the MCP settings page, inherits it): `desktop/src-tauri` in development, the install folder
 ///    once installed. `claude` started in a fresh terminal works in the home folder, so the app
 ///    does too. This comes after the logger so that a failure is written down.
 fn start_primary_instance(paths: &Paths) {
-    import_legacy_data_dir(paths.home());
     logging::init(&paths.logs_dir());
     logging::install_panic_hook();
     if let Err(error) = std::env::set_current_dir(paths.home()) {
@@ -86,8 +82,7 @@ pub fn run() {
         std::process::exit(1);
     };
     // Nothing that writes to disk happens before the single-instance check below: a second launch
-    // must leave no trace (not even a "starting" line in desktop.log), and two first launches at
-    // once must not both import the previous installation's data. See `start_primary_instance`.
+    // must leave no trace (not even a "starting" line in desktop.log). See `start_primary_instance`.
     let setup_paths = paths.clone();
     let context = tauri::generate_context!();
     let updater = updater_config(context.config());
@@ -402,11 +397,11 @@ mod tests {
     }
 
     /// The single-instance plugin decides inside Tauri's plugin setup, which runs before the app's
-    /// `setup` closure. A second launch exits there. So the data import and the logger may be
+    /// `setup` closure. A second launch exits there. So the logger may be
     /// started from the closure (through `start_primary_instance`) and from nowhere that runs
     /// earlier - this keeps `run()` from growing them back above the builder.
     #[test]
-    fn the_import_and_the_logger_start_only_after_the_single_instance_decision() {
+    fn the_logger_starts_only_after_the_single_instance_decision() {
         let source = include_str!("lib.rs");
         let production = source.split("#[cfg(test)]").next().unwrap();
         let body = |name: &str| -> usize {
@@ -425,11 +420,7 @@ mod tests {
         let run = body("pub fn run()");
         assert!(function < run, "the helper is defined above run()");
         let before_builder = &production[run..builder];
-        for call in [
-            "import_legacy_data_dir(",
-            "logging::init(",
-            "install_panic_hook(",
-        ] {
+        for call in ["logging::init(", "install_panic_hook("] {
             assert!(
                 !before_builder.contains(call),
                 "{call} must not run before the single-instance plugin has decided"

@@ -77,6 +77,10 @@ webview/html/
 .env*
 !.env.example
 
+# What a build made for one organization carries (AGENTS.md "Organization builds"): its values and
+# its own agents. Never in this repository; source-zip still packs it, as part of such a build's source.
+desktop/organization/
+
 # Logs
 *.log
 npm-debug.log*

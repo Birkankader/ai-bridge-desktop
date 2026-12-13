@@ -3,9 +3,9 @@
 //! ACK `{ status: 'ok', to, queued }` once Outlook took the mail, `to` being the one recipient and
 //! `queued` whether it still waits in the Outbox of an Outlook that was not running, or
 //! `{ status: 'error', reason, detail }` with a `reason` the form has words for (`invalid`,
-//! `tooLarge`, `unsupported`, `noOutlook`, `outlook`) and the detail as the check or Outlook said
-//! it. Nothing is read from the settings: the recipient is fixed and the sender is the user's own
-//! Outlook account.
+//! `tooLarge`, `unsupported`, `noOutlook`, `outlook`, `noRecipient`) and the detail as the check or
+//! Outlook said it. Nothing is read from the settings: the recipient is fixed when the app is built
+//! (`noRecipient` in a build without one) and the sender is the user's own Outlook account.
 
 use super::fields;
 use crate::bug_report::{self, Environment, Failure};
@@ -27,6 +27,10 @@ fn failure(ctx: &Ctx, request: &Envelope, failure: &Failure) {
 }
 
 pub(super) async fn send_bug_report(ctx: Ctx, request: Envelope) -> HandlerResult {
+    if let Err(error) = bug_report::recipient(bug_report::RECIPIENT) {
+        failure(&ctx, &request, &error);
+        return Ok(());
+    }
     let payload = request.payload_object().cloned().unwrap_or_else(Map::new);
     let report = match bug_report::parse_report(&payload) {
         Ok(report) => report,
@@ -114,7 +118,7 @@ mod tests {
         let mails = rig.mailer.mails();
         assert_eq!(mails.len(), 1);
         let mail = &mails[0];
-        assert_eq!(mail.to, "reports@example.com");
+        assert_eq!(mail.to, RECIPIENT);
         assert_eq!(
             mail.subject,
             "[AI Bridge] Bug report (Medium): The save button does nothing"

@@ -147,7 +147,7 @@ mod tests {
     #[test]
     fn the_default_introduces_the_harness() {
         let first = BASE.lines().next().unwrap();
-        assert!(first.starts_with("You are AI Bridge"));
+        assert!(first.starts_with("You are AI Bridge, a coding agent harness. "));
     }
 
     #[test]

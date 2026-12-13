@@ -16,8 +16,22 @@ use async_trait::async_trait;
 use serde_json::{Map, Value};
 use std::path::Path;
 
-/// Where every report goes.
-pub const RECIPIENT: &str = "reports@example.com";
+/// Where every report goes: the address of the organization the build is made for
+/// ([`crate::organization::BUG_REPORT_TO`]). Empty in a build for no organization, which sends
+/// nothing ([`recipient`]).
+pub const RECIPIENT: &str = crate::organization::BUG_REPORT_TO;
+
+/// The address a report goes to, or why none can: a build with no address ([`Reason::NoRecipient`]).
+pub fn recipient(address: &'static str) -> Result<&'static str, Failure> {
+    if address.trim().is_empty() {
+        Err(Failure::new(
+            Reason::NoRecipient,
+            "this build was made without an address for bug reports",
+        ))
+    } else {
+        Ok(address)
+    }
+}
 
 const MAX_TITLE_CHARS: usize = 200;
 const MAX_TEXT_CHARS: usize = 20_000;
@@ -48,6 +62,8 @@ pub enum Reason {
     NoOutlook,
     /// Outlook was there but did not send: its own words are the detail.
     Outlook,
+    /// The build has no address to send reports to ([`RECIPIENT`] is empty).
+    NoRecipient,
 }
 
 impl Reason {
@@ -58,6 +74,7 @@ impl Reason {
             Self::Unsupported => "unsupported",
             Self::NoOutlook => "noOutlook",
             Self::Outlook => "outlook",
+            Self::NoRecipient => "noRecipient",
         }
     }
 }

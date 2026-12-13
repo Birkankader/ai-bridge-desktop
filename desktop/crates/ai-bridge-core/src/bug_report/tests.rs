@@ -28,6 +28,16 @@ fn environment() -> Environment {
 }
 
 #[test]
+fn a_build_without_an_address_has_no_recipient() {
+    assert_eq!(recipient(RECIPIENT), Ok(RECIPIENT));
+    for empty in ["", "  "] {
+        let failure = recipient(empty).unwrap_err();
+        assert_eq!(failure.reason, Reason::NoRecipient);
+        assert_eq!(failure.reason.as_str(), "noRecipient");
+    }
+}
+
+#[test]
 fn the_form_is_read_and_checked() {
     let report = parse_report(&object(report_payload())).unwrap();
     assert_eq!(report.title, "Kaydet düğmesi çalışmıyor");

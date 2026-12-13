@@ -82,6 +82,16 @@ load_build_env() {
 }
 load_build_env
 
+# ─── The organization a build is made for ───────────────────────────────────
+# desktop/organization/ (git-ignored; AGENTS.md "Organization builds") holds what a build made for
+# one organization carries: organization.env, its AI_BRIDGE_ORG_* values, loaded like a .env file,
+# and agents/, its own agents, which the core's build.rs compiles in (AI_BRIDGE_ORG_AGENTS, relative
+# to the repository root). Without the folder the build carries no organization.
+load_env_file "$ROOT/desktop/organization/organization.env"
+if [[ -d "$ROOT/desktop/organization/agents" && -z "${AI_BRIDGE_ORG_AGENTS:-}" ]]; then
+  export AI_BRIDGE_ORG_AGENTS="desktop/organization/agents"
+fi
+
 usage() {
   cat <<'HELP'
 Usage: bash ./scripts/build.sh <command>
@@ -320,6 +330,7 @@ source_zip_files() {
   while IFS= read -r -d '' name; do
     case "$name" in
       dist/* | desktop/target/* | desktop/src-tauri/binaries/* | desktop/src-tauri/gen/* | webview/dist/*) continue ;;
+      desktop/organization/*) continue ;;
     esac
     case "/$name/" in
       */node_modules/* | */.git/*) continue ;;
@@ -328,6 +339,11 @@ source_zip_files() {
     printf '%s\0' "$name"
   done < "$listing"
   rm -f "$listing"
+  # The organization a build is made for (desktop/organization/, AGENTS.md "Organization builds") is
+  # git-ignored, yet it is part of the corresponding source of that build: every file of it goes in.
+  if [[ -d "$root/desktop/organization" ]]; then
+    (cd "$root" && find desktop/organization -type f -print0 | LC_ALL=C sort -z)
+  fi
 }
 
 case "${1:-}" in

@@ -171,6 +171,7 @@
       "unsupported": "Rapor yalnızca Windows'ta, Outlook ile gönderilebilir.",
       "noOutlook": "Windows için Outlook (klasik) yüklü değil. Yeni Outlook başka uygulamalar adına posta gönderemez.",
       "outlook": "Outlook raporu göndermedi. Posta hesabınızın Outlook'ta kurulu olduğundan emin olup yeniden deneyin.",
+      "noRecipient": "Bu sürümde hata raporları için bir adres yok. Lütfen sorunu projenin hata takip sayfasında bildirin.",
       "unknown": "Rapor gönderilemedi."
     }
   }

@@ -1,10 +1,11 @@
 # Report a bug by mail
 
 A bug button at the foot of the session rail opens a short form. What is filled in there goes by mail
-from your own Outlook account to the AI Bridge developer (`reports@example.com`), with the app's
-version, the system and, unless left out, the end of the app's logs. There is nothing to set up:
-no address to type, no mail server, no setting. Nothing goes to a ticket system or to the original
-project.
+from your own Outlook account to the address the build was made with (`AI_BRIDGE_ORG_BUG_REPORT_TO`,
+see "Organization builds" in `AGENTS.md`), with the app's version, the system and, unless left out,
+the end of the app's logs. There is nothing to set up: no address to type, no mail server, no
+setting. Nothing goes to a ticket system or to the original project. A build made without an
+address sends nothing and says so; report the problem on the project's issue tracker instead.
 
 Last updated 2026-11-27.
 
@@ -42,7 +43,7 @@ would see it.
 
 - Subject: `[AI Bridge] Bug report (<severity>): <title>`, in Turkish
   `[AI Bridge] Hata bildirimi (<önem>): <başlık>` when the app is in Turkish.
-- From: your Outlook account. To: `reports@example.com`.
+- From: your Outlook account. To: the build's address (`AI_BRIDGE_ORG_BUG_REPORT_TO`).
 - The text: the title, severity, what happened, the steps, then the app's version, the operating
   system, the web view, the page the window was on, the chat and its folder when there was one, and
   when it was sent. Its labels follow the app's language (Turkish or English).

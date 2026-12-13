@@ -83,10 +83,7 @@ fn a_cleared_address_stays_cleared_and_keeps_the_rest_of_its_entry() {
         .unwrap();
     let view = atlassian.update(Product::Jira, None).unwrap();
     assert_eq!(view["jira"]["url"], Value::Null);
-    assert_eq!(
-        view["bitbucket"]["url"],
-        "https://bitbucket.example.com"
-    );
+    assert_eq!(view["bitbucket"]["url"], "https://bitbucket.example.com");
     let file: Value =
         serde_json::from_slice(&std::fs::read(dir.path().join(FILE_NAME)).unwrap()).unwrap();
     assert_eq!(file["jira"]["url"], Value::Null);

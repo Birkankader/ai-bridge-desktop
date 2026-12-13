@@ -7,8 +7,9 @@
 //! words for the failures.
 //!
 //! `~/.ai-bridge/atlassian.json` holds each server's address and, on a host with no secret store,
-//! its token (mode 0600 on Unix). An address the file does not name is the company's own server
-//! ([`Product::default_url`]); one the user cleared is kept as `"url": null` and stays cleared.
+//! its token (mode 0600 on Unix). An address the file does not name is the server of the
+//! organization the build is made for, when it is made for one ([`Product::default_url`]); one the
+//! user cleared is kept as `"url": null` and stays cleared.
 //! On Windows the tokens are in Credential Manager under `ai-bridge/atlassian/<product>`. The file
 //! is global only: a project is never read.
 //!
@@ -73,11 +74,12 @@ impl Product {
     }
 
     /// The address used while the user has neither saved nor cleared one: the servers of the
-    /// company this build is made for, so a new install needs only the tokens.
+    /// organization this build is made for ([`crate::organization`]), so a new install there needs
+    /// only the tokens. Empty in a build for no organization, which reads as no address.
     pub fn default_url(self) -> &'static str {
         match self {
-            Product::Jira => "https://jira.example.com",
-            Product::Bitbucket => "https://bitbucket.example.com",
+            Product::Jira => crate::organization::JIRA_URL,
+            Product::Bitbucket => crate::organization::BITBUCKET_URL,
         }
     }
 }

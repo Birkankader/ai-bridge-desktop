@@ -117,8 +117,8 @@ describe('environmentNameHints', () => {
 
 describe('environmentInitials', () => {
   it('takes the first letter of the first two words', () => {
-    expect(environmentInitials('acme-app-map-widget')).toBe('KA');
-    expect(environmentInitials('acme_w develop')).toBe('KW');
+    expect(environmentInitials('acme-app-map-widget')).toBe('AA');
+    expect(environmentInitials('acme_w develop')).toBe('AW');
     expect(environmentInitials('postkit')).toBe('P');
     expect(environmentInitials('çizim.sunucu')).toBe('ÇS');
   });

@@ -212,15 +212,9 @@ mod tests {
             home.path().join("b/acme-j-copy"),
             home.path().join("a/acme-w"),
         );
-        repo(
-            &first,
-            Some("https://git.example.com/scm/acme/acme-j.git"),
-        );
+        repo(&first, Some("https://git.example.com/scm/acme/acme-j.git"));
         repo(&second, Some("git@git.example.com:acme/acme-j.git"));
-        repo(
-            &other,
-            Some("https://git.example.com/scm/acme/acme-w.git"),
-        );
+        repo(&other, Some("https://git.example.com/scm/acme/acme-w.git"));
         let (first, second, other) = (of(&first), of(&second), of(&other));
         assert_eq!(first.ids.len(), 2);
         assert_eq!(first.write_id(), second.write_id());

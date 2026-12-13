@@ -18,7 +18,6 @@ use super::atomic_json::{atomic_write_file, read_text_lossy, update_json_file, J
 use super::defaults::{
     comment_for, default_settings, is_global_only_key, is_known_key, is_launch_key,
 };
-use super::legacy_data::adopt_legacy_project_settings;
 use crate::paths::{Paths, DATA_DIR_NAME};
 use serde_json::{Map, Value};
 use std::io::ErrorKind;
@@ -803,7 +802,6 @@ impl AppSettings {
     async fn read_project_file(&self, project_path: &str) -> Map<String, Value> {
         let project = Path::new(project_path);
         let file = project.join(DATA_DIR_NAME).join("settings.json");
-        adopt_legacy_project_settings(project).await;
         let raw = match read_text_lossy(&file).await {
             Ok(raw) => raw,
             Err(e) if e.kind() == ErrorKind::NotFound => return Map::new(),
@@ -942,7 +940,6 @@ impl AppSettings {
             }
         }
         let project = Path::new(project_path);
-        adopt_legacy_project_settings(project).await;
         let dir = project.join(DATA_DIR_NAME);
         if let Err(e) = tokio::fs::create_dir_all(&dir).await {
             return SaveResult::Error(e.to_string());
@@ -2046,21 +2043,6 @@ mod tests {
             std::fs::read_to_string(project.join("settings.json")).unwrap(),
             "{\"a\":1}\n{\"a\":1}"
         );
-    }
-
-    #[tokio::test]
-    async fn a_project_adopts_the_previous_installations_settings_first() {
-        let f = fixture();
-        let legacy = Path::new(&f.project).join(".claude-code-for-acme");
-        std::fs::create_dir_all(&legacy).unwrap();
-        std::fs::write(
-            legacy.join("settings.json"),
-            r#"{"reasoningEffort":"high"}"#,
-        )
-        .unwrap();
-        let merged = f.settings.read_merged(Some(&f.project)).await;
-        assert_eq!(merged.settings["reasoningEffort"], "high");
-        assert_eq!(merged.overrides, vec!["reasoningEffort"]);
     }
 
     // ── merged ────────────────────────────────────────────────────────────────────────────

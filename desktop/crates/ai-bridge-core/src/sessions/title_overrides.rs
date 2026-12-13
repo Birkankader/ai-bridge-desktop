@@ -6,16 +6,12 @@
 //! save is atomic, and a file that exists but cannot be parsed aborts the save instead of being
 //! replaced by a file holding only the title just entered (issue #386).
 //!
-//! The titles saved by the previous installation (`.claude-code-for-acme-session-titles.json`)
-//! are copied over the first time a directory is touched; the old file is left where it is.
-//!
 //! One difference from the TypeScript: its writers dropped the result of `updateJsonFile`, so a
 //! refused or failed save still looked successful to the caller. Here a failed save is an error,
 //! which is what the handler's error ACK and its test always expected.
 
 use super::js::js_trim;
 use crate::settings::atomic_json::{read_text_lossy, update_json_file};
-use crate::settings::legacy_data::adopt_legacy_session_titles;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -25,11 +21,9 @@ pub const OVERRIDES_FILE: &str = ".ai-bridge-session-titles.json";
 /// Session id -> the title the user typed.
 pub type TitleOverrides = HashMap<String, String>;
 
-/// The overrides file, after taking over titles saved by the previous installation.
+/// The overrides file of `sessions_path`.
 async fn overrides_file(sessions_path: &Path) -> PathBuf {
-    let file = sessions_path.join(OVERRIDES_FILE);
-    adopt_legacy_session_titles(sessions_path, &file).await;
-    file
+    sessions_path.join(OVERRIDES_FILE)
 }
 
 /// Every title typed for the sessions in `sessions_path`. A missing or unreadable file, or one that
@@ -94,9 +88,6 @@ pub async fn remove_session_title_override(
 #[cfg(test)]
 mod tests {
     use super::*;
-    // The previous installation's file name (private in settings::legacy_data), spelled out so the
-    // test fails if it ever drifts.
-    const LEGACY_SESSION_TITLES_FILE: &str = ".claude-code-for-acme-session-titles.json";
     use serde_json::json;
 
     fn map(pairs: &[(&str, &str)]) -> TitleOverrides {
@@ -272,31 +263,5 @@ mod tests {
         )
         .unwrap();
         assert_eq!(saved, json!({ "keep": "Kept", "other": 7, "new": "New" }));
-    }
-
-    #[tokio::test]
-    async fn titles_typed_in_the_previous_installation_are_adopted_and_the_old_file_stays() {
-        let dir = tempfile::tempdir().unwrap();
-        let legacy = dir.path().join(LEGACY_SESSION_TITLES_FILE);
-        std::fs::write(&legacy, json!({ "s1": "Old title" }).to_string()).unwrap();
-
-        assert_eq!(
-            read_session_title_overrides(dir.path()).await,
-            map(&[("s1", "Old title")])
-        );
-        assert!(dir.path().join(OVERRIDES_FILE).exists());
-        assert!(
-            legacy.exists(),
-            "the previous installation's file is not touched"
-        );
-
-        // Once adopted, the new file wins: a title typed now is not overwritten by the old file.
-        write_session_title_override(dir.path(), "s1", "New title")
-            .await
-            .unwrap();
-        assert_eq!(
-            read_session_title_overrides(dir.path()).await,
-            map(&[("s1", "New title")])
-        );
     }
 }

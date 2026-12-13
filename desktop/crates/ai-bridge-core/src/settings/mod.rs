@@ -7,7 +7,6 @@ pub mod app;
 pub mod atomic_json;
 pub mod claude;
 pub mod defaults;
-pub mod legacy_data;
 pub mod watcher;
 
 pub use app::{

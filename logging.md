@@ -24,7 +24,7 @@ The Rust code logs with the `tracing` crate (`tracing::info!` and friends); ther
   webview.log.1 … .3
 ```
 
-Windows: `%USERPROFILE%\.ai-bridge\logs\`. Installations of 0.39 or older logged to `~/.claude-code-for-acme/logs/`; those logs are not carried over. The JetBrains plugin wrote `server.log` and `lifecycle.log` here; the desktop app neither writes nor deletes them.
+Windows: `%USERPROFILE%\.ai-bridge\logs\`. The JetBrains plugin wrote `server.log` and `lifecycle.log` here; the desktop app neither writes nor deletes them.
 
 ## Viewing Logs
 

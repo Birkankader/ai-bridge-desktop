@@ -16,19 +16,15 @@ The built-in agent can start a task as a named agent with its own instructions (
 
 Each one says what to check first, the conventions and traps of its field, how to verify the result, and what to report back. Their instructions are in English; the agent still answers in your language.
 
-## Acme-J
+## An organization's own agents
 
-A chat opened in a `acme-j` or `Acme-J` checkout, or a Maven checkout containing both
-`desk-core/pom.xml` and `desk-app/pom.xml`, also offers three specialists. This works
-from a subdirectory of the checkout. Their instructions are in Turkish.
+A build made for an organization (see "Organization builds" in `AGENTS.md`) can carry that organization's own agents
+beside these, for example specialists for its own code base. A chat offers them only inside the organization's
+projects: a checkout whose folder has one of the names the build lists (`AI_BRIDGE_ORG_AGENT_PROJECTS`), or one that
+holds every file the build lists (`AI_BRIDGE_ORG_AGENT_MARKERS`), also from a subdirectory of it. A build that lists
+neither offers them everywhere. The public build carries none.
 
-| Agent | Focus |
-|------|------|
-| `acme-j-rendering` | Map2D and Map3D, JOGL precision, projection changes and zoom regressions |
-| `acme-j-symbology` | Symbol catalogs, tactical graphics, mode-specific palettes and rendering |
-| `acme-j-build` | Maven module builds, native dependencies, executed tests and desktop packaging |
-
-The global Agents page lists these specialists so you can manage them before opening the project.
+The global Agents page lists these agents so you can manage them before opening the project.
 
 ## What you see
 

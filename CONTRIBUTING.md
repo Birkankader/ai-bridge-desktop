@@ -1,6 +1,8 @@
 # Contributing to AI Bridge
 
-AI Bridge is an independent fork of Swttch v0.30.1 — see [COMMUNITY_NOTICE.md](COMMUNITY_NOTICE.md). It was a JetBrains plugin until the move to a desktop app in 0.13 (the last plugin source is commit `e74c71a`).
+AI Bridge began as a fork of Swttch v0.30.1 (see [COMMUNITY_NOTICE.md](COMMUNITY_NOTICE.md)); its Rust core and built-in agent runtime were written for the desktop app. It was a JetBrains plugin until the move to a desktop app in 0.13 (the last plugin source is commit `e74c71a`).
+
+Never commit an organization's details (hosts, addresses, people, project or issue keys, or descriptions of its code base): a build made for one organization takes them from the git-ignored `desktop/organization/` folder. See "Organization builds" in [AGENTS.md](AGENTS.md).
 
 Thank you for your interest in contributing! This guide will help you get started.
 
@@ -127,7 +129,7 @@ Run `bash ./scripts/build.sh -h` for the full list. Key commands:
 
 Two names are public contracts: the update feed `https://github.com/Birkankader/ai-bridge-releases/releases/latest/download/latest.json` (with its repository `Birkankader/ai-bridge-releases` and the beta feed of its `beta` release) and the application identifier `com.birkankader.ai-bridge.desktop`. Installed apps poll the one and the updater matches the other — never move or rename them. The private signing key belongs to the maintainer and never enters the repository. Details: [CLAUDE.md](CLAUDE.md) "Distribution Artifacts and Public Contracts".
 
-At runtime AI Bridge keeps its data in `~/.ai-bridge` (per project: `<project>/.ai-bridge/settings.json`). On first start it copies, once, what an installation of 0.39 or older left in `~/.claude-code-for-acme`; the old directory is never changed. Never rename or move these directories — see “User Data Directory” in [CLAUDE.md](CLAUDE.md).
+At runtime AI Bridge keeps its data in `~/.ai-bridge` (per project: `<project>/.ai-bridge/settings.json`). Never rename or move these directories — see “User Data Directory” in [CLAUDE.md](CLAUDE.md).
 
 Environment values for a build go in `.env` files; see [.env.example](.env.example).
 

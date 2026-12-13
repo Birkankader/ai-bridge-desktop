@@ -58,7 +58,7 @@ export function formatSize(bytes: number): string {
 }
 
 /** Why the core did not send a report: the reasons the form has words for. */
-export type BugReportFailure = 'invalid' | 'tooLarge' | 'unsupported' | 'noOutlook' | 'outlook';
+export type BugReportFailure = 'invalid' | 'tooLarge' | 'unsupported' | 'noOutlook' | 'outlook' | 'noRecipient';
 
 /**
  * The core's answer. `to` is where the report went (the core holds the one recipient); `queued`

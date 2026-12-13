@@ -2,9 +2,9 @@
 
 A desktop coding app with a built-in agent and optional adapters for [Claude Code](https://www.anthropic.com/claude-code), OpenCode and DeepSeek. It gives you Cursor's coding UX: chat with your codebase, plan changes, review proposed edits before they are applied, and keep sessions, projects and tasks in one place.
 
-Developer and publisher: **Birkan Kader**. Version: **0.46.0**.
+Developer and publisher: **Birkan Kader**. The current version is the latest of the [releases](https://github.com/Birkankader/ai-bridge-releases/releases).
 
-AI Bridge is a [Tauri](https://tauri.app) app: a Rust backend and a React interface in one process, drawn by the operating system's web view. It started as a JetBrains plugin and became a standalone desktop app in 0.13; the plugin and browser sources are maintained separately in [Birkankader/ai-bridge](https://github.com/Birkankader/ai-bridge) (the shared plugin baseline is commit `e74c71a`). This private repository contains the complete desktop app and its build tools.
+AI Bridge is a [Tauri](https://tauri.app) app: a Rust backend and a React interface in one process, drawn by the operating system's web view. It started as a JetBrains plugin and became a standalone desktop app in 0.13. This repository contains the complete desktop app and its build tools: the Rust core with the built-in agent runtime and its tools (`desktop/crates`), the Tauri shell (`desktop/src-tauri`) and the React interface (`webview`).
 
 ## Features
 
@@ -37,7 +37,7 @@ macOS and Linux: there is no installer yet. The code builds and its tests run on
 1. Open **Settings → Agents & connections → AI Bridge connection**, enter your gateway's exact endpoint, model and API key, and use **Test connection**. The provider profile is global and its key is stored privately in `~/.ai-bridge/native-provider.json`.
 2. Choose **Chat without a folder** or open a project folder, then send a message. Folderless chats share a working folder named `AI Bridge Chats` in your home directory. New chats use the agent selected in **Settings → Agents & connections → Default agent for new chats**; the built-in AI Bridge agent is the recommended choice for a new installation. Existing installations keep their stored agent.
 3. Claude Code, OpenCode and DeepSeek are optional. To use Claude Code, install the `claude` CLI and sign in to it in a terminal, then choose **Claude Code** as the agent. AI Bridge has no account of its own and does not log you in; the CLI keeps its own credentials, and the terms of that provider apply.
-- Settings are kept in `~/.ai-bridge` (and per project in `<project>/.ai-bridge`). On the first start the app copies, once, what an installation of 0.39 or older left in `~/.claude-code-for-acme`: settings, harness conversations, project settings and chat titles. The old files are neither moved nor deleted.
+- Settings are kept in `~/.ai-bridge` (and per project in `<project>/.ai-bridge`).
 - Diagnostic logs are in `~/.ai-bridge/logs/`; see [logging.md](logging.md).
 
 ## Build from source
@@ -65,10 +65,16 @@ Build outputs:
 
 `bash ./scripts/build.sh -h` lists every command. A build made without `desktop/src-tauri/tauri.updater.conf.json` has no update feed and never checks for updates. How the project is put together: [docs/desktop/ARCHITECTURE.md](docs/desktop/ARCHITECTURE.md).
 
+A build can also be made for one organization, with its model gateway, Jira and Bitbucket servers, bug report address and its own agents compiled in from a git-ignored `desktop/organization/` folder. A build without that folder, like the one CI makes, carries none of them. See "Organization builds" in [AGENTS.md](AGENTS.md).
+
+## Reporting problems and security issues
+
+Report bugs and ask for features in this repository's [issues](https://github.com/Birkankader/ai-bridge-desktop/issues). Report a security vulnerability privately as described in [SECURITY.md](SECURITY.md), not in a public issue.
+
 ## License
 
-GNU AGPL v3. The [license text](LICENSE) and the [source and copyright notices](COMMUNITY_NOTICE.md) are part of the distribution. The corresponding source is published next to the installer as `ai-bridge-desktop-<version>-source.zip` and development is hosted in the private GitHub repository [Birkankader/ai-bridge-desktop](https://github.com/Birkankader/ai-bridge-desktop). The software is provided without warranty.
+GNU AGPL v3. The [license text](LICENSE) and the [source and copyright notices](COMMUNITY_NOTICE.md) are part of the distribution. The corresponding source is published next to the installer as `ai-bridge-desktop-<version>-source.zip`, and development happens in this repository. The software is provided without warranty.
 
-AI Bridge is an independent fork of [Swttch](https://github.com/Swttch/swttch) v0.30.1 and is not an official Anthropic or Swttch product.
+AI Bridge began as a fork of [Swttch](https://github.com/Swttch/swttch) v0.30.1. The React interface started from Swttch's and keeps its notices; the Rust core was written for AI Bridge, partly porting the behaviour of Swttch's Node.js backend, and the built-in agent runtime is new. It is not an official Anthropic or Swttch product.
 
 All documentation: [docs/README.md](docs/README.md). To contribute: [CONTRIBUTING.md](CONTRIBUTING.md).

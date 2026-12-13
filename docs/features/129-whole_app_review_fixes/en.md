@@ -50,9 +50,6 @@ path were not part of the review and did not change.
   all out and the notice came again at every turn.
 - **Leftovers of a crash are cleared.** Temporary folders left while a chat was branched or
   imported, and a snapshot's temporary index, are removed once they are an hour old.
-- **The import from releases up to 0.39** (`~/.claude-code-for-acme`) runs once even when one of
-  its files cannot be copied. It used to run at every start and bring back files you had deleted
-  since. A link to a folder in the old data is left out instead of followed round and round.
 - **A tool call whose arguments are not an object** (`null`, a list, a text) is answered to the model
   as an error and the turn goes on; the window draws it too. See
   [A built-in chat goes on when you leave it](../128-a_chat_goes_on_when_you_leave_it/en.md).

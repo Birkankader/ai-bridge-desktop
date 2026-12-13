@@ -25,6 +25,7 @@
 //! * [`vcs`] - the one hardened way the core starts `git` in a project (`vcs::safe_git`).
 //! * [`image_proxy`] - the local proxy that sends images for listed models through `/v1/chat/completions`.
 //! * [`desktop_state`] - the windows that were open when the app last quit (`desktop-state.json`): the file format, the closing rule, the monitor fit.
+//! * [`organization`] - what a build made for one organization carries: its gateway, its Jira and Bitbucket servers, the bug report address and its own agents.
 //! * [`handlers`] - the message handlers ported from `backend/src/core/handlers`.
 //!
 //! The crate has no Tauri dependency and is tested without a window, a network or a real `claude`.
@@ -53,6 +54,7 @@ pub mod mcp;
 pub mod native;
 pub mod notes;
 pub mod office;
+pub mod organization;
 pub mod paths;
 pub mod pdf;
 pub mod powershell;

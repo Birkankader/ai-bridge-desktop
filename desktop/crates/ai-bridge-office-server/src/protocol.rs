@@ -1089,10 +1089,9 @@ mod tests {
 
     #[test]
     fn buy_needs_user_install_and_an_item() {
-        let buy = parse_buy(
-            br#"{"protocol":1,"user":"BKader","install":"abc-1","item":"monitor.dual"}"#,
-        )
-        .unwrap();
+        let buy =
+            parse_buy(br#"{"protocol":1,"user":"BKader","install":"abc-1","item":"monitor.dual"}"#)
+                .unwrap();
         assert_eq!(
             buy,
             Buy {

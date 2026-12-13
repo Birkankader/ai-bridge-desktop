@@ -95,12 +95,6 @@ impl Paths {
         self.data_dir().join("logs")
     }
 
-    /// `~/.claude-code-for-acme`, where releases up to 0.39 kept their data.
-    pub fn legacy_data_dir(&self) -> PathBuf {
-        self.home
-            .join(crate::settings::legacy_data::LEGACY_DATA_DIR_NAME)
-    }
-
     /// The value of `CLAUDE_CONFIG_DIR` the app started with, if any.
     pub fn inherited_claude_config_dir(&self) -> Option<&Path> {
         self.inherited_claude_config_dir.as_deref()

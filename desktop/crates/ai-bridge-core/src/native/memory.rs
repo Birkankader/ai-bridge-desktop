@@ -2371,10 +2371,7 @@ mod tests {
     fn a_folder_that_shares_another_projects_remote_asks_once() {
         let home = tempfile::tempdir().unwrap();
         let data = crate::Paths::new(home.path()).data_dir();
-        let (a, b) = (
-            home.path().join("a/acme"),
-            home.path().join("b/acme-copy"),
-        );
+        let (a, b) = (home.path().join("a/acme"), home.path().join("b/acme-copy"));
         repo(&a, "https://git.example.com/scm/team/acme.git");
         repo(&b, "git@git.example.com:team/acme.git");
         let (a_folder, b_folder) = (folder::of(&a), folder::of(&b));

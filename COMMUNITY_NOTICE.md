@@ -12,6 +12,12 @@ version 3 are retained; see `LICENSE` and the upstream source headers.
 
 The display name of the application is AI Bridge.
 
+The React interface (`webview/`) started from Swttch's and keeps its notices. The Rust
+core (`desktop/crates`) and the Tauri desktop app (`desktop/src-tauri`) were written for
+AI Bridge after the move to a desktop app: parts of the core port the behaviour of
+Swttch's Node.js backend (`docs/desktop/PARITY.md`), and the built-in agent runtime and
+its tools are new.
+
 AI Bridge modifications and release preparation: 2026-09-08, Birkan Kader.
 This software is distributed under GNU AGPL v3 without warranty.
 

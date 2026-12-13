@@ -77,9 +77,11 @@ pub const DEFAULT_MODEL: &str = "GLM-5.3-Flash";
 pub const DEFAULT_SIDE_MODEL: &str = "GLM-5.3-Flash-Low";
 /// The `reasoning_effort` a new profile starts with.
 const DEFAULT_REASONING_EFFORT: &str = "high";
-/// The gateway a new profile starts on: the user's company gateway, so a new install needs only a
-/// key. Visible in the field and always editable, like the model.
-pub const DEFAULT_ENDPOINT: &str = "https://gateway.example.com/api/v1/chat/completions";
+/// The gateway a new profile starts on: the one of the organization the build is made for
+/// ([`crate::organization::GATEWAY`]), so a new install there needs only a key, and empty in a build
+/// for no organization, where the setup starts at the endpoint. Visible in the field and always
+/// editable, like the model.
+pub const DEFAULT_ENDPOINT: &str = crate::organization::GATEWAY;
 /// The models a new profile starts with for `search_code` and for the composer's microphone, on
 /// that gateway, and the language spoken into it. Each can be cleared like any other.
 const DEFAULT_EMBEDDING_MODEL: &str = "EmbeddingGemma-2";

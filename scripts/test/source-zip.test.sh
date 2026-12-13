@@ -212,6 +212,22 @@ check "desktop/target is not in the zip" not_contains "$NAMES" "desktop/target"
 check "webview/dist is not in the zip" not_contains "$NAMES" "webview/dist"
 check "the zip still holds the rest" contains "$NAMES" "ai-bridge-source/desktop/Cargo.toml"
 
+echo "-- the organization a build is made for is in the zip, though git ignores it"
+# desktop/organization/ (AGENTS.md "Organization builds") is part of the corresponding source of a
+# build made with it, so source-zip packs every file of it, and the check finds every one in the zip.
+ORG="$(new_repo organization 'dist/
+desktop/organization/')"
+mkdir -p "$ORG/desktop/organization/agents"
+echo "AI_BRIDGE_ORG_GATEWAY=https://gateway.example.com/api/v1/chat/completions" > "$ORG/desktop/organization/organization.env"
+printf -- '---\ndescription: Builds the Acme desk.\n---\n# Acme\n' > "$ORG/desktop/organization/agents/acme-build.md"
+run_source_zip "$ORG"
+check "source-zip succeeds" test "$STATUS" -eq 0
+check "its check passed" contains "$OUT" "holds every script its build.sh needs"
+NAMES="$(zip_names "$ORG/$ZIP_REL")"
+check "the zip holds organization.env" contains "$NAMES" "ai-bridge-source/desktop/organization/organization.env"
+check "the zip holds the organization's agents" contains "$NAMES" "ai-bridge-source/desktop/organization/agents/acme-build.md"
+check "... once" test "$(grep -c 'desktop/organization/agents/acme-build.md' <<< "$NAMES")" -eq 1
+
 echo "-- source-zip-check on its own"
 GOOD2="$(new_repo check-alone 'dist/')"
 (cd "$GOOD2" && bash ./scripts/build.sh source-zip >/dev/null 2>&1)

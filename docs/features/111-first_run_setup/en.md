@@ -13,12 +13,13 @@ Last updated 2026-11-26.
 
 **Skip for now** is on every step and never waits for a request in progress.
 
-## The company gateway is already filled in
+## An organization's gateway is already filled in
 
-A new profile starts on the company gateway (`https://gateway.example.com/api/v1/chat/completions`).
-When that is still the address, the setup does not ask for it again: it starts at the key, as **Step 1 of 2**, with a
-line that names the gateway (**Gateway: gateway.example.com**) and a **Change** button beside it. The model
-is **Step 2 of 2**.
+In a build made for an organization (`AI_BRIDGE_ORG_GATEWAY`, see "Organization builds" in `AGENTS.md`), a new profile
+starts on that organization's gateway. When that is still the address, the setup does not ask for it again: it starts
+at the key, as **Step 1 of 2**, with a line that names the gateway (**Gateway: gateway.example.com**) and a **Change**
+button beside it. The model is **Step 2 of 2**. A build for no organization has no gateway, and the setup starts at the
+endpoint.
 
 **Change** shows the endpoint step with the address in it. From then on the setup counts three steps, and **Back** on
 the key goes to the address. An address you typed yourself, or none at all, starts at the endpoint as before.
@@ -26,7 +27,7 @@ the key goes to the address. An address you typed yourself, or none at all, star
 ## Where it opens
 
 - **The welcome screen of a chat on the built-in agent**, by itself, on an install where no profile has a key or an
-  endpoint you typed. The company gateway's address alone is no setup, so the setup is still offered. It is not shown
+  endpoint you typed. The organization gateway's address alone is no setup, so the setup is still offered. It is not shown
   to a Claude Code, OpenCode or DeepSeek chat, or to anyone with a profile, even an unfinished one.
 - **The first screen** (no project open yet): **Set up the agent** on its **Connect the built-in agent** card opens the
   setup in a dialog over that screen, so you stay where **Open a project folder** is. When the dialog closes the screen

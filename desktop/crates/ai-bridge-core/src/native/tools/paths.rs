@@ -129,8 +129,8 @@ const APP_SECRET_FILES: [&str; 9] = [
     "accounts",
     "auth-secret",
 ];
-/// The app's data folder, and the one releases up to 0.39 used, which the legacy import copies from.
-const APP_DATA_FOLDERS: [&str; 2] = [".ai-bridge", ".claude-code-for-acme"];
+/// The app's data folder.
+const APP_DATA_FOLDERS: [&str; 1] = [".ai-bridge"];
 
 /// Whether this is one of AI Bridge's own credential files in its data folder, reached through a
 /// workspace that holds the folder (a home folder opened as a project). No file tool returns its

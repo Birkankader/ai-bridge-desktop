@@ -13,7 +13,6 @@ use ai_bridge_core::native::headless::{
 };
 use ai_bridge_core::native::simulate::{journal_summary, Simulation};
 use ai_bridge_core::router::{Sink, SinkError};
-use ai_bridge_core::settings::legacy_data::import_legacy_data_dir;
 use ai_bridge_core::{AppInfo, Envelope, MessageType, Paths, Services};
 use async_trait::async_trait;
 use serde_json::{json, Value};
@@ -812,8 +811,6 @@ pub async fn run(args: &[String]) -> i32 {
         eprintln!("The home folder could not be found.");
         return 1;
     };
-    // The same first step as the app: it must come before anything writes the data folder.
-    import_legacy_data_dir(paths.home());
     run_with(options, paths, platform_store(), streams).await
 }
 
