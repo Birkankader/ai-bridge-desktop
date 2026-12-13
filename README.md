@@ -5,6 +5,13 @@ A desktop coding workspace with a built-in agent runtime, reviewable edits and o
 
 [Portfolio](https://birkankader.com)
 
+<details>
+<summary>Product screenshot</summary>
+
+![AI Bridge chat workspace](docs/img/screenshot-chat.png)
+
+</details>
+
 <!-- kader-portfolio:end -->
 
 # AI Bridge
