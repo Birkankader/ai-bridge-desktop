@@ -349,6 +349,7 @@
     "webSearchNewsResults": "News",
     "allowSessionWebSearch": "Allow web search with {{provider}} for this chat",
     "allowSessionGit": "Allow this exact Git change for this chat",
+    "gitRepository": "This workspace is a folder of the repository at {{path}}; its paths are named from there.",
     "gitPaths": "Paths staged by this call:",
     "gitCommitMessage": "Commit message",
     "gitStaged": "Staged paths included in this commit:",

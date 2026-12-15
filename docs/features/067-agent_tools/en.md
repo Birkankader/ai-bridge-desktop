@@ -30,6 +30,25 @@ same hardened runner the read-only Git tools use: no pager, no repository or glo
 names a program, no hooks, no external diff, no transport. A grant covers exactly one tuple — the
 same paths, message, branch, staged set and author. Changing the commit message asks again.
 
+### A folder inside a larger repository
+
+When the folder you opened is part of a larger repository (one package of a monorepo, say), the
+Git tools used to refuse with *Git commands are limited to the exact workspace root*. They now work
+there, kept to that folder:
+
+- `git_status` lists only the folder's paths, `git_diff` shows only its changes, and `git_log` lists
+  only the commits that change it. Paths are named from the folder, and the result tells the agent
+  that it is looking at part of a larger repository.
+- `git_add` stages the folder's files, and the approval names the repository they go into.
+- `git_commit` is refused while a file outside the folder is staged, including the old path of a
+  file renamed into it: committing those is yours to do. The staged list on the card now shows both
+  sides of a rename.
+- `git_switch` is refused, because switching branches rewrites the whole repository, not only the
+  folder. Switch from a terminal, or open the repository's root folder as the project.
+
+A folder whose `.git` points at another repository is still refused, as is a folder whose
+repository keeps its files somewhere else.
+
 ## Fetching one web page
 
 `web_fetch` reads one public `http`/`https` URL after an approval that shows the URL. The card offers

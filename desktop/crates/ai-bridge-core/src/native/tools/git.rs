@@ -70,13 +70,47 @@ async fn git_path(
         .map_err(|_| "The Git repository metadata is not readable.".to_string())
 }
 
-/// The repository this workspace root itself is, plus the filter blanks every command needs.
-/// A folder inside a repository above it, or metadata that points elsewhere, is refused.
+/// The repository the first workspace root is in, with the filter blanks every command needs.
+struct Repository {
+    /// The repository's work tree root.
+    top: PathBuf,
+    blanks: Vec<String>,
+    /// The workspace is a folder inside a larger repository (a package of a monorepo): the top is
+    /// above every root, so the repository holds files outside the workspace. Every command is then
+    /// kept to the workspace: reads list only its paths, a commit refuses files staged outside it,
+    /// and a branch switch, which rewrites the whole work tree, is refused.
+    scoped: bool,
+}
+
+/// The workspace's path inside the repository, `packages/app`, for what a scoped read says.
+fn prefix_in(top: &Path, root: &Path) -> String {
+    root.strip_prefix(top)
+        .map(|relative| relative.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_default()
+}
+
+/// Whether `path` is `root` or inside it. Windows compares names without case, as its file system
+/// does, so a path Git spells with another case than the folder on disk is still inside.
+fn within(path: &Path, root: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        let lower = |path: &Path| PathBuf::from(path.to_string_lossy().to_lowercase());
+        lower(path).starts_with(lower(root))
+    }
+    #[cfg(not(windows))]
+    {
+        path.starts_with(root)
+    }
+}
+
+/// The repository the workspace is: its own root, or a repository above it whose commands are then
+/// kept to the workspace. A work tree elsewhere, or metadata that points at another repository, is
+/// refused.
 async fn repository(
     git: &SafeGit,
     working_dir: &str,
     roots: &[PathBuf],
-) -> Result<(PathBuf, Vec<String>), String> {
+) -> Result<Repository, String> {
     let blanks = git
         .blanked_filters(working_dir)
         .await
@@ -94,10 +128,16 @@ async fn repository(
         .map_err(|_| "The Git repository root is not readable.".to_string())?;
     #[cfg(windows)]
     let top = local_git_path(top);
-    if !roots.contains(&top) {
-        return Err("Git commands are limited to the exact workspace root; this folder is part of a repository above it.".into());
+    let scoped = !roots.contains(&top);
+    // A repository's work tree holds the folder Git was asked from; one that does not (a
+    // `core.worktree` set somewhere else) is not this workspace's repository.
+    if scoped && !roots[0].starts_with(&top) {
+        return Err(
+            "The Git work tree of this workspace is in another folder; Git tools are refused."
+                .into(),
+        );
     }
-    let expected = roots[0].join(".git");
+    let expected = top.join(".git");
     let absolute = git_path(
         git,
         working_dir,
@@ -128,7 +168,11 @@ async fn repository(
             );
         }
     }
-    Ok((top, blanks))
+    Ok(Repository {
+        top,
+        blanks,
+        scoped,
+    })
 }
 
 pub(super) async fn read(
@@ -146,7 +190,11 @@ pub(super) async fn read(
         .to_string_lossy()
         .into_owned();
     let git = SafeGit::new();
-    let (_, blanks) = repository(&git, &working_dir, roots).await?;
+    let Repository {
+        top: repository_top,
+        blanks,
+        scoped,
+    } = repository(&git, &working_dir, roots).await?;
     let path = path_arg(args, roots)?;
     if let Some(path) = &path {
         if let Ok(resolved) = paths::resolve(roots, path, false) {
@@ -166,6 +214,10 @@ pub(super) async fn read(
                 .into_iter()
                 .map(str::to_owned),
             );
+            // In a larger repository, only the workspace's own paths.
+            if scoped {
+                owned.extend(["--".to_owned(), ".".to_owned()]);
+            }
         }
         "git_diff" => {
             let staged = args
@@ -213,14 +265,23 @@ pub(super) async fn read(
             owned.push("--".into());
             if let Some(path) = &path {
                 owned.push(path.clone());
+            } else if scoped {
+                // In a larger repository, only the commits that change the workspace.
+                owned.push(".".into());
             }
         }
         _ => return Err(format!("Unknown read-only git tool: {name}")),
     }
     let argv = owned.iter().map(String::as_str).collect::<Vec<_>>();
     let command = owned.join(" ");
+    // Status names its paths from the folder it runs in unless the repository's own config says
+    // otherwise; in a larger repository they are the workspace's own, as `git_diff`'s are.
+    let mut config = blanks.clone();
+    if scoped && name == "git_status" {
+        config.push("status.relativePaths=true".into());
+    }
     let (mut text, truncated, exit_error, stderr) =
-        match git.exec(&working_dir, &blanks, &argv, GIT_LIMIT).await {
+        match git.exec(&working_dir, &config, &argv, GIT_LIMIT).await {
             Ok(result) => (result.stdout, false, false, result.stderr),
             Err(GitError::Failed(error)) => {
                 if !matches!(&error.kind, CommandErrorKind::OutputTooLarge) {
@@ -254,6 +315,18 @@ pub(super) async fn read(
     let mut value = result_text(context, &text)?;
     if !withheld.is_empty() {
         value["withheld"] = json!(withheld);
+    }
+    if scoped {
+        let prefix = prefix_in(&repository_top, Path::new(&working_dir));
+        let scope = format!("This workspace is the folder `{prefix}` of a larger repository.");
+        value["note"] = json!(match name {
+            "git_status" =>
+                format!("{scope} Only its paths are listed, named from this workspace."),
+            "git_diff" =>
+                format!("{scope} Only its changes are shown, with paths from this workspace."),
+            _ if path.is_none() => format!("{scope} Only commits that change it are listed."),
+            _ => scope,
+        });
     }
     value["command"] = json!(command);
     value["truncated"] = json!(value["truncated"] == true || truncated);
@@ -333,6 +406,8 @@ pub(super) struct PreparedGit {
     tool: String,
     cwd: String,
     top: PathBuf,
+    /// The workspace is a folder inside the larger repository at `top`.
+    scoped: bool,
     /// Repository-relative paths `git_add` stages.
     paths: Vec<String>,
     /// The commit message exactly as it will be passed.
@@ -347,7 +422,7 @@ pub(super) struct PreparedGit {
 
 impl PreparedGit {
     pub(super) fn summary(&self) -> Value {
-        json!({
+        let mut summary = json!({
             "tool": self.tool,
             "cwd": self.cwd,
             "paths": self.paths,
@@ -360,7 +435,13 @@ impl PreparedGit {
             // commits are explicitly unsigned.
             "hooksDisabled": true,
             "signed": false,
-        })
+        });
+        // The card names the larger repository the workspace is a folder of; its paths are named
+        // from that repository's root.
+        if self.scoped {
+            summary["repository"] = json!(self.top.to_string_lossy());
+        }
+        summary
     }
 }
 
@@ -498,7 +579,15 @@ async fn staged_paths(
         git,
         working_dir,
         blanks,
-        &["diff", "--cached", "--name-only", "-z", "--no-ext-diff"],
+        // `--no-renames`: a staged rename lists the path it leaves too, which the commit changes.
+        &[
+            "diff",
+            "--cached",
+            "--name-only",
+            "-z",
+            "--no-ext-diff",
+            "--no-renames",
+        ],
     )
     .await?;
     Ok(text
@@ -771,6 +860,15 @@ async fn switch_filter_refusal(
     Ok(())
 }
 
+/// A switch checks out the whole work tree: in a workspace that is a folder of a larger repository
+/// it would change files outside the workspace, so it is the user's to do.
+fn switch_scope_refusal(top: &Path) -> String {
+    format!(
+        "Switching branches changes the whole repository at {}, not only this workspace. Switch from a terminal, or open the repository's root folder as the project.",
+        top.display()
+    )
+}
+
 /// Prepare one Git write without touching the repository. Reads (`rev-parse`, `status`, `diff
 /// --cached`) run only to describe the exact action and to refuse an impossible one up front.
 pub(super) async fn prepare(
@@ -788,11 +886,19 @@ pub(super) async fn prepare(
         .to_string_lossy()
         .into_owned();
     let git = SafeGit::new();
-    let (top, blanks) = repository(&git, &working_dir, roots).await?;
+    let Repository {
+        top,
+        blanks,
+        scoped,
+    } = repository(&git, &working_dir, roots).await?;
+    // The paths a write takes or lists are named from the repository's root, so the commands that
+    // take or list them run there (the same folder as the workspace unless it is `scoped`).
+    let repo_dir = top.to_string_lossy().into_owned();
     let mut prepared = PreparedGit {
         tool: name.into(),
         cwd: working_dir.clone(),
         top: top.clone(),
+        scoped,
         paths: vec![],
         message: None,
         branch: None,
@@ -829,8 +935,7 @@ pub(super) async fn prepare(
             for path in &prepared.paths {
                 paths::record_touched(context, roots, &top.join(path));
             }
-            if let Some(file) =
-                filtered_add_path(&git, &working_dir, &blanks, &prepared.paths).await?
+            if let Some(file) = filtered_add_path(&git, &repo_dir, &blanks, &prepared.paths).await?
             {
                 return Err(format!(
                     "`{file}` uses a Git filter. AI Bridge does not run filters, so staging it would store the wrong bytes. Stage this file from a terminal."
@@ -843,9 +948,25 @@ pub(super) async fn prepare(
                 return Err("message must contain 1–8192 characters".into());
             }
             prepared.message = Some(message.to_owned());
-            prepared.staged = staged_paths(&git, &working_dir, &blanks).await?;
+            prepared.staged = staged_paths(&git, &repo_dir, &blanks).await?;
             if prepared.staged.is_empty() {
                 return Err("Nothing is staged. Stage paths with git_add first.".into());
+            }
+            // A commit made here changes only the workspace's files. In a larger repository the
+            // index may hold files staged elsewhere; committing them is the user's own act.
+            let outside = prepared
+                .staged
+                .iter()
+                .filter(|path| !roots.iter().any(|root| within(&top.join(path), root)))
+                .take(5)
+                .cloned()
+                .collect::<Vec<_>>();
+            if !outside.is_empty() {
+                return Err(format!(
+                    "Files outside this workspace are staged in the repository at {}: {}. A commit made here may include only this workspace's files; unstage those or commit from a terminal.",
+                    top.display(),
+                    outside.join(", ")
+                ));
             }
             prepared.branch = Some(current_branch(&git, &working_dir, &blanks).await?);
             let repository = (
@@ -885,10 +1006,13 @@ pub(super) async fn prepare(
         }
         "git_switch" => {
             let branch = branch_arg(args)?;
+            if scoped {
+                return Err(switch_scope_refusal(&top));
+            }
             if !branch_exists(&git, &working_dir, &blanks, &branch).await? {
                 return Err(format!("Branch `{branch}` does not exist."));
             }
-            let changed = changed_paths(&git, &working_dir, &blanks).await?;
+            let changed = changed_paths(&git, &repo_dir, &blanks).await?;
             if !changed.is_empty() {
                 return Err(format!(
                     "Uncommitted changes are in the way: {}. Commit them first.",
@@ -933,18 +1057,30 @@ pub(super) async fn execute(
     }
     let git = SafeGit::new();
     // Re-derive the repository and filter scope immediately before the write.
-    let (top, blanks) = repository(&git, &prepared.cwd, roots).await?;
-    if top != prepared.top {
+    let Repository {
+        top,
+        blanks,
+        scoped,
+    } = repository(&git, &prepared.cwd, roots).await?;
+    if top != prepared.top || scoped != prepared.scoped {
         return Err("The repository root changed during review".into());
     }
+    // As in `prepare`: paths are named from the repository's root.
+    let repo_dir = top.to_string_lossy().into_owned();
     let tool = prepared.tool.clone();
     let owned: Vec<String> = match tool.as_str() {
         "git_add" => {
             for path in &prepared.paths {
-                paths::resolve(roots, path, false)?;
+                // Repository-relative: still inside a root, asked as a path from the first root
+                // where it is in it (a network share's root takes no absolute path).
+                let absolute = top.join(path);
+                let input = absolute.strip_prefix(&roots[0]).map_or_else(
+                    |_| absolute.to_string_lossy().into_owned(),
+                    |relative| relative.to_string_lossy().into_owned(),
+                );
+                paths::resolve(roots, &input, false)?;
             }
-            if let Some(file) =
-                filtered_add_path(&git, &prepared.cwd, &blanks, &prepared.paths).await?
+            if let Some(file) = filtered_add_path(&git, &repo_dir, &blanks, &prepared.paths).await?
             {
                 return Err(format!(
                     "`{file}` now uses a Git filter; nothing was staged."
@@ -966,12 +1102,12 @@ pub(super) async fn execute(
             let message = prepared.message.take().ok_or("Missing commit message")?;
             // The approval named this exact staged list; an index that changed since is a new
             // decision, not something to commit silently.
-            if staged_paths(&git, &prepared.cwd, &blanks).await? != prepared.staged {
+            if staged_paths(&git, &repo_dir, &blanks).await? != prepared.staged {
                 return Err("The staged files changed during review; prepare a new commit".into());
             }
             let result = git
                 .exec(
-                    &prepared.cwd,
+                    &repo_dir,
                     &config,
                     &["commit", "--no-gpg-sign", "-m", &message],
                     GIT_LIMIT,
@@ -988,13 +1124,13 @@ pub(super) async fn execute(
         }
         "git_switch" => {
             let branch = prepared.branch.take().ok_or("Missing branch")?;
+            if scoped {
+                return Err(switch_scope_refusal(&top));
+            }
             if !branch_exists(&git, &prepared.cwd, &blanks, &branch).await? {
                 return Err(format!("Branch `{branch}` does not exist."));
             }
-            if !changed_paths(&git, &prepared.cwd, &blanks)
-                .await?
-                .is_empty()
-            {
+            if !changed_paths(&git, &repo_dir, &blanks).await?.is_empty() {
                 return Err("Uncommitted changes are in the way; nothing was switched".into());
             }
             switch_filter_refusal(&git, &prepared.cwd, &blanks, &branch).await?;
@@ -1003,7 +1139,7 @@ pub(super) async fn execute(
         _ => return Err("Unknown Git write tool".into()),
     };
     let argv = owned.iter().map(String::as_str).collect::<Vec<_>>();
-    let result = git.exec(&prepared.cwd, &blanks, &argv, GIT_LIMIT).await;
+    let result = git.exec(&repo_dir, &blanks, &argv, GIT_LIMIT).await;
     finish(result, &prepared.tool)
 }
 

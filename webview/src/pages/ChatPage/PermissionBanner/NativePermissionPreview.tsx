@@ -102,6 +102,8 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
   const previousBranch = typeof proposal.previousBranch === 'string' ? proposal.previousBranch : '';
   const message = typeof proposal.message === 'string' ? proposal.message : '';
   const author = proposal.author && typeof proposal.author === 'object' ? proposal.author as Record<string, unknown> : null;
+  // Set only when the workspace is a folder of a larger repository: the paths are named from its root.
+  const gitRepository = typeof proposal.repository === 'string' ? proposal.repository : '';
   const gitTool = ['git_add', 'git_commit', 'git_create_branch', 'git_switch'].includes(String(proposal.tool));
   const webFetch = proposal.tool === 'web_fetch';
   const webSearch = proposal.tool === 'web_search';
@@ -226,6 +228,7 @@ export function NativePermissionPreview({ preview, workingDirectory, homeDirecto
         && <p className="text-text-secondary">{t('native.memory.size', { entries: proposal.entries, bytes: proposal.bytes })}</p>}
     </>}
     {gitTool && <>
+      {gitRepository && <p data-git-repository className="break-all text-text-secondary">{t('native.gitRepository', { path: `⁨${escapeHiddenChars(gitRepository)}⁩` })}</p>}
       {proposal.tool === 'git_add' && <>
         <p>{t('native.gitPaths')}</p>
         {paths.map((path) => <p key={path} className="break-all font-mono" dir="ltr"><VisibleText text={path} /></p>)}

@@ -349,6 +349,7 @@
     "webSearchNewsResults": "Haberler",
     "allowSessionWebSearch": "Bu sohbet için {{provider}} ile web aramasına izin ver",
     "allowSessionGit": "Bu sohbette bu tam Git işlemine izin ver",
+    "gitRepository": "Bu çalışma alanı {{path}} konumundaki deponun bir klasörü; yollar oradan adlandırılır.",
     "gitPaths": "Bu çağrının hazırladığı yollar:",
     "gitCommitMessage": "Commit mesajı",
     "gitStaged": "Bu commit'e giren hazırlanmış yollar:",

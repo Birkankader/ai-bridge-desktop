@@ -2574,24 +2574,105 @@ fn test_git(cwd: &Path, args: &[&str]) -> bool {
         .unwrap_or(false)
 }
 
+/// A workspace that is a folder of a larger repository (a package of a monorepo) has the Git tools,
+/// kept to that folder: the reads show only its paths, changes and commits, a commit refuses files
+/// staged outside it (a rename out of it included), and a branch switch, which rewrites the whole
+/// work tree, is refused. A delegated child still has none.
 #[tokio::test]
-async fn git_tools_refuse_a_repository_above_the_workspace_and_child_worktrees() {
+async fn git_tools_in_a_folder_of_a_larger_repository_cover_only_that_folder() {
     let parent = tempfile::tempdir().unwrap();
     let output = tempfile::tempdir().unwrap();
-    if !test_git(parent.path(), &["init", "-q"]) {
+    if !repository(parent.path()) {
         return;
     }
-    let sub = parent.path().join("sub");
+    let top = parent.path();
+    let sub = top.join("sub");
     std::fs::create_dir_all(&sub).unwrap();
+    std::fs::write(top.join("outside.txt"), "outside\n").unwrap();
+    std::fs::write(sub.join("inside.txt"), "inside\n").unwrap();
+    assert!(test_git(top, &["add", "."]));
+    assert!(test_git(top, &["commit", "-q", "-m", "first"]));
+    std::fs::write(top.join("outside.txt"), "OUTSIDE COMMITTED\n").unwrap();
+    assert!(test_git(top, &["commit", "-q", "-am", "elsewhere only"]));
+    std::fs::write(top.join("outside.txt"), "OUTSIDE CHANGE\n").unwrap();
+    std::fs::write(top.join("stray.txt"), "untracked outside\n").unwrap();
+    std::fs::write(sub.join("inside.txt"), "inside change\n").unwrap();
     let ctx = context(&sub, output.path());
-    let error = match ToolExecutor::new()
-        .prepare(&ctx, "git_status", &json!({}))
-        .await
-    {
-        Err(error) => error,
-        Ok(_) => panic!("git_status should refuse a parent repository"),
-    };
-    assert!(error.contains("exact workspace root"), "{error}");
+
+    // Status names the paths from the workspace, as the other tools do, whatever the repository's
+    // own config says.
+    assert!(test_git(
+        top,
+        &["config", "--local", "status.relativePaths", "false"]
+    ));
+    let status = read(&ctx, "git_status", json!({})).await;
+    let content = status["content"].as_str().unwrap();
+    assert!(
+        content.lines().any(|line| line.ends_with(" inside.txt")),
+        "{content}"
+    );
+    assert!(
+        !content.contains("outside.txt") && !content.contains("stray.txt"),
+        "{content}"
+    );
+    assert!(
+        status["note"].as_str().unwrap().contains("`sub`"),
+        "{status}"
+    );
+    let diff = read(&ctx, "git_diff", json!({})).await;
+    let content = diff["content"].as_str().unwrap();
+    assert!(content.contains("+inside change"), "{content}");
+    assert!(!content.contains("OUTSIDE"), "{content}");
+    let log = read(&ctx, "git_log", json!({})).await;
+    let content = log["content"].as_str().unwrap();
+    assert!(content.contains("first"), "{content}");
+    assert!(!content.contains("elsewhere only"), "{content}");
+
+    // Paths are named from the repository's root, and the card names that repository.
+    let add = action(&ctx, "git_add", json!({"paths":["inside.txt"]})).await;
+    assert_eq!(add.summary()["paths"], json!(["sub/inside.txt"]));
+    assert!(add.summary()["repository"].is_string(), "{}", add.summary());
+    ToolExecutor::new().execute(&ctx, add).await.unwrap();
+    let staged = read(&ctx, "git_diff", json!({"staged":true})).await;
+    assert!(staged["content"]
+        .as_str()
+        .unwrap()
+        .contains("+inside change"));
+
+    // A file the user staged outside the workspace is theirs to commit.
+    assert!(test_git(top, &["add", "outside.txt"]));
+    let refused = ToolExecutor::new()
+        .prepare(&ctx, "git_commit", &json!({"message":"inside"}))
+        .await;
+    assert!(refused.is_err_and(
+        |error| error.contains("outside this workspace") && error.contains("outside.txt")
+    ));
+    assert!(test_git(top, &["reset", "-q", "--", "outside.txt"]));
+    let commit = action(&ctx, "git_commit", json!({"message":"inside"})).await;
+    assert_eq!(commit.summary()["staged"], json!(["sub/inside.txt"]));
+    let result = ToolExecutor::new().execute(&ctx, commit).await.unwrap();
+    assert_eq!(result["status"], "ok");
+
+    // A rename into the workspace also deletes the file it leaves, outside it.
+    assert!(test_git(top, &["checkout", "-q", "--", "outside.txt"]));
+    assert!(test_git(top, &["mv", "outside.txt", "sub/moved.txt"]));
+    let refused = ToolExecutor::new()
+        .prepare(&ctx, "git_commit", &json!({"message":"moved in"}))
+        .await;
+    assert!(
+        refused.is_err_and(|error| error.contains("outside.txt")),
+        "a rename must list the path it leaves"
+    );
+    assert!(test_git(top, &["mv", "sub/moved.txt", "outside.txt"]));
+
+    // A branch can be made; switching to it would change the whole repository.
+    let branch = action(&ctx, "git_create_branch", json!({"branch":"feature/x"})).await;
+    ToolExecutor::new().execute(&ctx, branch).await.unwrap();
+    let refused = ToolExecutor::new()
+        .prepare(&ctx, "git_switch", &json!({"branch":"feature/x"}))
+        .await;
+    assert!(refused.is_err_and(|error| error.contains("whole repository")));
+
     let mut isolated = ctx.clone();
     isolated.isolated_worktree = true;
     let error = match ToolExecutor::new()
