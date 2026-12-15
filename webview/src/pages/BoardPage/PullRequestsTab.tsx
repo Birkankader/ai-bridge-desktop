@@ -26,7 +26,7 @@ import { ReadinessTag, scoreOf, scoreTone } from './MergeReadiness';
 import { PullRequestTalk } from './PullRequestTalk';
 import { PullRequestView } from './PullRequestView';
 import { readinessOf, reviewIsCurrent, reviewKey, type Readiness } from './readiness';
-import { Avatar, BranchPair, ScoreRing, ago } from './ReviewMarks';
+import { Avatar, BranchPair, ReviewerMark, ScoreRing, ago, reviewTeamOf, useReviewerName } from './ReviewMarks';
 import { ReviewProgress, usualDurations, useReviewClock, useStageWords, type UsualDurations } from './ReviewProgress';
 import { REVIEWS_QUERY_KEY, refOf, useAutoReview, useReviews, useSetAutoReview } from './useReviews';
 import { useRefreshOnReturn } from './useRefreshOnReturn';
@@ -66,6 +66,7 @@ function Row({ pullRequest, view, onOpen, onOpenTalk, language, usual }: {
   const waiting = view?.state === 'queued';
   const comments = pullRequest.properties?.commentCount ?? 0;
   const author = nameOf(pullRequest.author?.user);
+  const reviewer = useReviewerName(view);
   return (
     <li>
       <button
@@ -85,13 +86,13 @@ function Row({ pullRequest, view, onOpen, onOpenTalk, language, usual }: {
           </span>
         )}
         <ScoreRing score={scoreOf(view)} tone={scoreTone(pullRequest, view)} working={working} waiting={waiting}>
-          {working ? <AgentMark name={view?.agent ?? null} size="sm" /> : undefined}
+          {working ? <ReviewerMark view={view} size="sm" /> : undefined}
         </ScoreRing>
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-text-tertiary">
             <span className="font-mono">{ref ? `${ref.projectKey}/${ref.slug} #${ref.id}` : `#${pullRequest.id}`}</span>
             {working
-              ? <span className="board-agent__status" data-working="">{t('prs.reading', { reviewer: view?.agent || t('ready.reviewer.model') })}</span>
+              ? <span className="board-agent__status" data-working="">{t('prs.reading', { reviewer })}</span>
               : <ReadinessTag readiness={readiness} />}
           </span>
           <span className="mt-1 block break-words text-title font-medium leading-snug text-text-primary">{pullRequest.title}</span>
@@ -179,19 +180,21 @@ function CrewUnit({ pullRequest, view, onOpen }: { pullRequest: BitbucketPullReq
   const stageWords = useStageWords();
   const time = useReviewClock(view);
   const step = stageWords(view);
-  const reviewer = view.agent || t('ready.reviewer.model');
+  const reviewer = useReviewerName(view);
+  const team = reviewTeamOf(view);
   return (
     <button
       type="button"
       onClick={onOpen}
       data-crew-unit={pullRequest.id}
       data-stage={view.stage}
+      data-review-team={team?.id}
       title={pullRequest.title}
       aria-label={t('crew.unit', { id: pullRequest.id, reviewer, step })}
       className="board-crew__unit focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus"
     >
-      <span className="board-orbit inline-grid" style={{ ['--orbit-radius' as string]: '8px' }}>
-        <AgentMark name={view.agent ?? null} size="sm" />
+      <span className="board-orbit inline-grid" style={{ ['--orbit-radius' as string]: team ? '999px' : '8px' }}>
+        <ReviewerMark view={view} size="sm" />
       </span>
       <span className="min-w-0 leading-tight">
         <span className="flex items-baseline gap-1.5">
@@ -231,6 +234,8 @@ function ReviewLane({ pullRequests, reviews, autoReview, atOnce, known, asking, 
   const inLine = waiting.length;
   const count = (tone: Readiness['tone']) => rows.filter(row => row.readiness.tone === tone).length;
   const agent = reading[0]?.view?.agent ?? rows.find(row => row.view?.review?.agent)?.view?.review?.agent ?? null;
+  // While a team of the user's reads, the lane wears its mark; otherwise the reviewing agent's.
+  const leadTeam = reading[0]?.view ? reviewTeamOf(reading[0].view) : null;
   // The gateway asked a review for a long wait: the waiting ones say until when the line rests,
   // and the clock takes the words away when that time comes.
   const rests = waiting.map(row => Date.parse(row.view?.restUntil ?? '')).filter(at => !Number.isNaN(at));
@@ -251,8 +256,8 @@ function ReviewLane({ pullRequests, reviews, autoReview, atOnce, known, asking, 
   return (
     <section aria-label={t('lane.label')} data-review-lane={reading.length > 0 ? 'reading' : autoReview ? 'idle' : 'off'} className="board-lane mx-4 mt-3 flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3">
       <div className="flex min-w-[240px] flex-1 items-center gap-3">
-        <span className={reading.length > 0 ? 'board-orbit inline-grid' : 'inline-grid'} style={{ ['--orbit-radius' as string]: '11px' }}>
-          <AgentMark name={agent} size="md" />
+        <span className={reading.length > 0 ? 'board-orbit inline-grid' : 'inline-grid'} style={{ ['--orbit-radius' as string]: leadTeam ? '999px' : '11px' }}>
+          {leadTeam ? <ReviewerMark view={reading[0]?.view} size="md" /> : <AgentMark name={agent} size="md" />}
         </span>
         <div className="min-w-0">
           <p className="board-agent__name text-title text-text-primary">{t('lane.title')}</p>

@@ -547,7 +547,78 @@ pub(crate) fn message_text(team: &Value) -> String {
     lines.join("\n")
 }
 
+/// A team template as a review of a Bitbucket pull request takes it: one reviewer for each of its
+/// enabled agents, in its order (its list, then the agents its steps name), at most `at_once` of
+/// them reading at the same time.
+pub struct ReviewTeam {
+    /// Who reviews, as the saved review keeps it: `id`, `name`, `agents` (the ones that read),
+    /// `unavailable` (the ones it names that are turned off or removed, left out; absent when none)
+    /// and its look (`color`, `icon`) when it has one.
+    pub snapshot: Value,
+    /// The file of each agent that reads, as it is now.
+    pub agents: Vec<super::agents::AgentFile>,
+    /// The template's tasks at once within today's Child agents at once, or that setting alone.
+    pub at_once: usize,
+}
+
 impl super::NativeRuntime {
+    /// The team template `id` for a review of a pull request. An error when it no longer exists, the
+    /// file cannot be read, or none of its agents is on: a team with no agent cannot review.
+    pub fn review_team(&self, id: &str) -> Result<ReviewTeam, String> {
+        let (rules, _) = self.plan_rules(vec![], false, None);
+        let team = self.teams.resolve(id, &rules)?;
+        let mut named: Vec<String> = team["agents"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
+        for step in team["plan"]["steps"].as_array().into_iter().flatten() {
+            if let Some(agent) = step["agent"].as_str() {
+                if !named.iter().any(|known| known == agent) {
+                    named.push(agent.to_owned());
+                }
+            }
+        }
+        let mut agents = Vec::new();
+        let mut unavailable = Vec::new();
+        for name in named {
+            match self.agents.enabled(&name, None) {
+                Ok(agent) => agents.push(agent),
+                Err(_) => unavailable.push(name),
+            }
+        }
+        let name = team["name"].as_str().unwrap_or_default();
+        if agents.is_empty() {
+            return Err(format!(
+                "The team \"{name}\" has no agent that is on, so it cannot review. Add an agent to it, or turn its agents on, on the Teams page."
+            ));
+        }
+        let at_once = team["maxParallel"]
+            .as_u64()
+            .map_or(rules.parallel, |parallel| parallel as u32)
+            .max(1) as usize;
+        let mut snapshot = json!({
+            "id": team["id"],
+            "name": name,
+            "agents": agents.iter().map(|agent| agent.name.as_str()).collect::<Vec<_>>(),
+        });
+        if !unavailable.is_empty() {
+            snapshot["unavailable"] = json!(unavailable);
+        }
+        for key in ["color", "icon"] {
+            if team[key].is_string() {
+                snapshot[key] = team[key].clone();
+            }
+        }
+        Ok(ReviewTeam {
+            snapshot,
+            agents,
+            at_once,
+        })
+    }
+
     /// A save from Settings or a plan card, checked against the agents that are enabled now.
     pub fn save_team_template(&self, payload: &Value) -> Result<Value, String> {
         let (rules, _) = self.plan_rules(vec![], false, None);

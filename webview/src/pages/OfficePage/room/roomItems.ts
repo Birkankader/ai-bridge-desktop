@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Geometries, Materials, RoomPalette } from './materials';
+import { buildModel } from './models';
 import { buildBookshelf, buildRug, mesh, seeded } from './props';
 
 /**
@@ -368,6 +369,37 @@ function arcade(ctx: RoomItemContext): RoomPart {
 }
 
 /** The office's things by id, as `catalog.json` names them. */
+/** The status lights of the server rack that blink: their colour and whether they are lit at a time. */
+const RACK_LIGHTS: Readonly<Record<string, { color: string; lit: (time: number) => boolean }>> = {
+  // Traffic: quick and uneven.
+  ledB: { color: '#3ee07a', lit: time => Math.sin(time * 11) + Math.sin(time * 7.3) > 0 },
+  // Disks at work: slower.
+  ledC: { color: '#ffb23e', lit: time => Math.sin(time * 2.6) > -0.2 },
+  ledD: { color: '#4aa8ff', lit: time => Math.sin(time * 5.2 + 1) > 0.3 },
+  // The one red light: a short flash now and then.
+  ledE: { color: '#ff4d4d', lit: time => time % 2.4 < 0.5 },
+};
+
+/**
+ * The office admin's server rack, which the office server sells to no one else: designed in Blender
+ * and baked (see ./models). Its steady lights are the room's; the blinking groups are its own.
+ */
+function serverRack(ctx: RoomItemContext): RoomPart {
+  const lights = Object.entries(RACK_LIGHTS).map(([name, light]) => ({
+    name,
+    lit: light.lit,
+    on: new THREE.Color(light.color),
+    material: ctx.own(new THREE.MeshBasicMaterial({ color: light.color })),
+  }));
+  const object = buildModel('serverrack', ctx.materials, ctx.geometries, Object.fromEntries(lights.map(light => [light.name, light.material])));
+  return {
+    object,
+    update(time) {
+      for (const light of lights) light.material.color.copy(light.on).multiplyScalar(light.lit(time) ? 1 : 0.22);
+    },
+  };
+}
+
 export const ROOM_ITEMS: Readonly<Record<string, Builder>> = {
   'seating.beanbag': beanbag,
   'seating.armchair': armchair,
@@ -385,6 +417,7 @@ export const ROOM_ITEMS: Readonly<Record<string, Builder>> = {
   'fun.jukebox': jukebox,
   'fun.foosball': foosball,
   'fun.arcade': arcade,
+  'fun.serverrack': serverRack,
 };
 
 /** The kind of an office thing's id, or null for an id this app does not know. */

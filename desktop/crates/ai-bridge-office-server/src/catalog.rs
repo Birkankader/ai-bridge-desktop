@@ -1,7 +1,9 @@
-//! The shop's catalog (docs/desktop/OFFICE.md, "The shop"): what can be bought for a desk or for the
-//! office's lounge, in which slot (for the lounge, which kind) it goes and what it costs in tokens. The list is `catalog.json`, compiled in, so a server
-//! never sells an item the app cannot draw from a file someone edited by hand. Prices are scaled by
-//! `--price-percent`, so an office can make everything cheaper or dearer without a new build.
+//! The shop's catalog (docs/desktop/OFFICE.md, "The shop"): what can be bought for a desk, for one's
+//! figure to wear, for the office's lounge or as a gift for someone else, in which slot (for the
+//! lounge, which kind) it goes and what it costs in tokens. The list is `catalog.json`, compiled in,
+//! so a server never sells an item the app cannot draw from a file someone edited by hand. Prices are
+//! scaled by `--price-percent`, so an office can make everything cheaper or dearer without a new
+//! build; how long a gift lasts is not.
 
 use serde::{Deserialize, Serialize};
 
@@ -21,11 +23,22 @@ pub enum Area {
     Desk,
     /// In the office's lounge, for everyone, as many as its buyers place.
     Room,
+    /// Worn by its buyer's figure, one a slot, as a desk's thing is on the desk.
+    Wear,
+    /// Sent to someone else (`POST /v1/gift`), who drinks or eats it at their desk. Never owned and
+    /// never put on, so its slot (`drink` or `food`) only says which it is.
+    Gift,
 }
 
 impl Area {
     fn is_desk(&self) -> bool {
         *self == Area::Desk
+    }
+
+    /// Whether a thing of this area is put on by its owner, one a slot: on the desk or on the figure.
+    /// Such things share the owner's `equipped`, so no wear slot is named as a desk's slot is.
+    pub fn equips(self) -> bool {
+        matches!(self, Area::Desk | Area::Wear)
     }
 }
 
@@ -39,8 +52,31 @@ pub struct Item {
     /// did; such a client draws only ids it knows and leaves the office's things out.
     #[serde(default, skip_serializing_if = "Area::is_desk")]
     pub area: Area,
-    /// Tokens, already scaled.
+    /// Tokens, already scaled. An admin's own thing is free.
     pub price: u64,
+    /// Seconds a gift lasts on the desk while it is drunk or eaten; only a gift has it, and
+    /// `--price-percent` leaves it as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lasts: Option<u64>,
+    /// Who alone may have it; absent for a thing anyone can buy. Such a thing is listed only in the
+    /// shop of someone who may have it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only: Option<Only>,
+}
+
+/// Who alone may have a thing of the shop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Only {
+    /// The office's admins (the admin page names them).
+    Admin,
+}
+
+impl Item {
+    /// Whether only an admin may have it.
+    pub fn admin_only(&self) -> bool {
+        self.only == Some(Only::Admin)
+    }
 }
 
 #[derive(Deserialize)]
@@ -72,10 +108,18 @@ impl Catalog {
             .into_iter()
             .map(|mut item| {
                 let scaled = u128::from(item.price) * percent / 100;
-                item.price = u64::try_from(scaled).unwrap_or(u64::MAX).max(1);
+                // An admin's own thing stays free at any percent.
+                let least = u64::from(!item.admin_only());
+                item.price = u64::try_from(scaled).unwrap_or(u64::MAX).max(least);
                 item
             })
             .collect();
+        Catalog { items }
+    }
+
+    /// A catalog of exactly `items`, prices as given (for tests of a rule no compiled-in item meets).
+    #[cfg(test)]
+    pub(crate) fn of(items: Vec<Item>) -> Catalog {
         Catalog { items }
     }
 
@@ -87,11 +131,34 @@ impl Catalog {
         self.items.iter().find(|item| item.id == id)
     }
 
+    /// What the shop lists for a caller: everything anyone can buy, and an admin's own things only
+    /// for an admin.
+    pub fn items_for(&self, admin: bool) -> Vec<Item> {
+        self.items
+            .iter()
+            .filter(|item| admin || !item.admin_only())
+            .cloned()
+            .collect()
+    }
+
     /// Whether `slot` is a desk's slot.
     pub fn has_slot(&self, slot: &str) -> bool {
         self.items
             .iter()
             .any(|item| item.area == Area::Desk && item.slot == slot)
+    }
+
+    /// Whether `slot` is one something can be put on in: a desk's slot or one of the clothes'.
+    pub fn has_equip_slot(&self, slot: &str) -> bool {
+        self.items
+            .iter()
+            .any(|item| item.area.equips() && item.slot == slot)
+    }
+
+    /// Where the thing `id` goes. A thing this build no longer sells counts as a desk's, as every
+    /// thing did before there were others.
+    pub fn area_of(&self, id: &str) -> Area {
+        self.item(id).map_or(Area::Desk, |item| item.area)
     }
 }
 
@@ -107,11 +174,21 @@ mod tests {
         let mut ids = BTreeSet::new();
         for item in &file.items {
             assert!(ids.insert(item.id.clone()), "{} is listed twice", item.id);
+            // A gift's slot only says whether it is drunk or eaten; its id says it is a gift.
+            let prefix = if item.area == Area::Gift {
+                "gift"
+            } else {
+                item.slot.as_str()
+            };
             assert!(
-                item.id.starts_with(&format!("{}.", item.slot)),
-                "{} must start with its slot {}",
+                item.id.starts_with(&format!("{prefix}.")),
+                "{} must start with {prefix}",
                 item.id,
-                item.slot
+            );
+            assert!(
+                lasts_as_it_should(item),
+                "{}: a gift, and only a gift, lasts some seconds",
+                item.id
             );
             assert!(
                 item.id
@@ -120,8 +197,28 @@ mod tests {
                 "{} must be lower-case letters, digits and dots",
                 item.id
             );
-            assert!(item.price > 0, "{} must cost something", item.id);
+            assert_eq!(
+                item.price == 0,
+                item.admin_only(),
+                "{}: only an admin's own thing is free",
+                item.id
+            );
         }
+        let admin: Vec<&str> = file
+            .items
+            .iter()
+            .filter(|item| item.admin_only())
+            .map(|item| item.id.as_str())
+            .collect();
+        assert_eq!(
+            admin,
+            [
+                "deco.nameplate",
+                "gadget.banhammer",
+                "drink.goblet",
+                "fun.serverrack"
+            ]
+        );
         let slots = |area: Area| -> BTreeSet<&str> {
             file.items
                 .iter()
@@ -136,6 +233,60 @@ mod tests {
         assert_eq!(slots(Area::Desk), desk.into_iter().collect());
         let room = ["fun", "furniture", "greenery", "lighting", "seating"];
         assert_eq!(slots(Area::Room), room.into_iter().collect());
+        let wear = ["hat", "scarf", "top"];
+        assert_eq!(slots(Area::Wear), wear.into_iter().collect());
+        // A desk's things and the clothes share one `equipped` by slot, so no slot is both.
+        assert!(slots(Area::Desk).is_disjoint(&slots(Area::Wear)));
+        assert!(file
+            .items
+            .iter()
+            .filter(|item| item.area == Area::Wear)
+            .all(|item| !item.admin_only()));
+        assert_eq!(slots(Area::Gift), ["drink", "food"].into_iter().collect());
+        let gifts: Vec<(&str, u64, u64)> = file
+            .items
+            .iter()
+            .filter(|item| item.area == Area::Gift)
+            .map(|item| (item.id.as_str(), item.price, item.lasts.unwrap_or_default()))
+            .collect();
+        assert_eq!(
+            gifts,
+            [
+                ("gift.tea", 1_000_000, 180),
+                ("gift.ayran", 1_000_000, 120),
+                ("gift.turkishcoffee", 1_500_000, 150),
+                ("gift.lemonade", 1_500_000, 150),
+                ("gift.latte", 2_000_000, 240),
+                ("gift.salep", 2_000_000, 200),
+                ("gift.simit", 1_500_000, 180),
+                ("gift.cake", 3_000_000, 180),
+                ("gift.baklava", 4_000_000, 200),
+            ]
+        );
+    }
+
+    /// A gift lasts some seconds on the desk; nothing else lasts at all.
+    fn lasts_as_it_should(item: &Item) -> bool {
+        (item.area == Area::Gift) == item.lasts.is_some_and(|lasts| lasts > 0)
+    }
+
+    #[test]
+    fn a_gift_without_seconds_or_a_thing_with_them_is_caught() {
+        // The rule the test above holds the compiled-in file to, on items made to break it.
+        let read = |text: &str| serde_json::from_str::<Item>(text).unwrap();
+        let gift = read(
+            r#"{ "id": "gift.tea", "slot": "drink", "area": "gift", "price": 1, "lasts": 180 }"#,
+        );
+        assert_eq!(gift.area, Area::Gift);
+        assert!(lasts_as_it_should(&gift));
+        for wrong in [
+            r#"{ "id": "gift.tea", "slot": "drink", "area": "gift", "price": 1 }"#,
+            r#"{ "id": "gift.tea", "slot": "drink", "area": "gift", "price": 1, "lasts": 0 }"#,
+            r#"{ "id": "lamp.arm", "slot": "lamp", "price": 1, "lasts": 60 }"#,
+        ] {
+            assert!(!lasts_as_it_should(&read(wrong)), "{wrong}");
+        }
+        assert!(!Area::Gift.equips());
     }
 
     #[test]
@@ -145,7 +296,14 @@ mod tests {
         let item = &full.items()[0];
         assert_eq!(half.item(&item.id).unwrap().price, item.price / 2);
         let cheapest = Catalog::built_in(0);
-        assert!(cheapest.items().iter().all(|item| item.price >= 1));
+        assert!(cheapest
+            .items()
+            .iter()
+            .all(|item| item.price >= 1 || item.admin_only()));
+        let dear = Catalog::built_in(10_000);
+        assert_eq!(dear.item("deco.nameplate").unwrap().price, 0);
+        assert!(full.items_for(false).iter().all(|item| !item.admin_only()));
+        assert_eq!(full.items_for(true).len(), full.items().len());
         assert_eq!(
             Catalog::built_in(1_000_000).item(&item.id).unwrap().price,
             item.price * 100,
@@ -160,5 +318,29 @@ mod tests {
         assert_eq!(full.item("seating.sofa").unwrap().area, Area::Room);
         assert!(full.item("monitor.dual").is_some());
         assert!(full.item("nothing").is_none());
+        assert!(!full.has_slot("top"), "clothes are not on a desk");
+        assert!(full.has_equip_slot("top"));
+        assert!(full.has_equip_slot("monitor"));
+        assert!(!full.has_equip_slot("seating"));
+        assert_eq!(full.area_of("hat.fedora"), Area::Wear);
+        assert_eq!(full.area_of("fun.arcade"), Area::Room);
+        assert_eq!(full.area_of("gone.thing"), Area::Desk);
+        let text = serde_json::to_value(full.item("top.hoodie").unwrap()).unwrap();
+        assert_eq!(
+            text,
+            serde_json::json!({ "id": "top.hoodie", "slot": "top", "area": "wear", "price": 60_000_000 })
+        );
+        // A gift's price scales as every price does; how long it lasts does not.
+        assert_eq!(half.item("gift.tea").unwrap().price, 500_000);
+        assert_eq!(half.item("gift.tea").unwrap().lasts, Some(180));
+        assert_eq!(dear.item("gift.tea").unwrap().lasts, Some(180));
+        assert_eq!(full.area_of("gift.simit"), Area::Gift);
+        assert!(!full.has_slot("food"), "a gift is never on a desk");
+        assert!(!full.has_equip_slot("food"));
+        let text = serde_json::to_value(full.item("gift.tea").unwrap()).unwrap();
+        assert_eq!(
+            text,
+            serde_json::json!({ "id": "gift.tea", "slot": "drink", "area": "gift", "price": 1_000_000, "lasts": 180 })
+        );
     }
 }

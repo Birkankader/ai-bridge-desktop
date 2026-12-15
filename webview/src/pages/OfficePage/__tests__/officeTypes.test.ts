@@ -7,6 +7,8 @@ import {
   poseOf,
   keepsLooks,
   readShop,
+  readTheme,
+  readVisitor,
   roomPeople,
   shownState,
   stateCounts,
@@ -188,6 +190,69 @@ function shop(change: Partial<OfficeShop> = {}): OfficeShop {
     ...change,
   };
 }
+
+describe('clothes, the season and the visitor in the view', () => {
+  it("dresses the user's figure from their shop and everyone else's from the server", () => {
+    const people = roomPeople(view({
+      shop: shop({
+        items: [...shop().items, { id: 'top.fenerbahce', slot: 'top', area: 'wear', price: 180 }],
+        owned: ['deco.duck', 'top.fenerbahce'],
+        equipped: { deco: 'deco.duck', top: 'top.fenerbahce' },
+      }),
+      people: [
+        { id: 'me', name: 'Me Myself', state: 'working', you: true },
+        { id: 'ayse', name: 'Ayşe', state: 'idle', wear: { scarf: 'scarf.besiktas', hat: 'top.suit' } as never },
+      ],
+    }));
+    // The clothes are worn, never put on the desk.
+    expect(people[0].desk).toEqual({ deco: 'deco.duck' });
+    expect(people[0].wear).toEqual({ top: 'top.fenerbahce' });
+    expect(people[1].wear).toEqual({ scarf: 'scarf.besiktas' });
+  });
+
+  it('reads the area of a shop item', () => {
+    const read = readShop(view({
+      shop: shop({
+        items: [
+          { id: 'top.suit', slot: 'top', area: 'wear', price: 250 },
+          { id: 'seating.sofa', slot: 'seating', area: 'room', price: 5 },
+          { id: 'deco.duck', slot: 'deco', area: 'garden' as never, price: 4 },
+        ],
+      }),
+    }));
+    expect(read?.items.map(item => item.area)).toEqual(['wear', 'room', undefined]);
+  });
+
+  it('tries clothes on the user’s own figure only', () => {
+    const people = roomPeople(view({
+      shop: shop(),
+      people: [
+        { id: 'me', name: 'Me Myself', state: 'working', you: true },
+        { id: 'ayse', name: 'Ayşe', state: 'idle' },
+      ],
+    }));
+    const tried = withPreview(people, { id: 'hat.tophat', slot: 'hat', area: 'wear', price: 300 });
+    expect(tried[0].wear).toEqual({ hat: 'hat.tophat' });
+    expect(tried[0].desk).toEqual({ deco: 'deco.duck' });
+    expect(tried[1].wear).toBeUndefined();
+  });
+
+  it('reads the season only when this version draws it', () => {
+    expect(readTheme(null)).toBeNull();
+    expect(readTheme(view())).toBeNull();
+    expect(readTheme(view({ theme: 'newyear' }))).toBe('newyear');
+    expect(readTheme(view({ theme: 'halloween' }))).toBeNull();
+  });
+
+  it('reads the visitor while one is here with a name', () => {
+    expect(readVisitor(view())).toBeNull();
+    expect(readVisitor(view({ visitor: { name: '  Hoca ', since: 1000, until: 5000 } }))).toEqual({ name: 'Hoca', since: 1000, until: 5000 });
+    for (const visitor of [null, 'Hoca', { name: '', since: 1, until: 2 }, { name: 'Hoca', since: 5, until: 5 }, { name: 'Hoca', since: '1', until: 2 }]) {
+      expect(readVisitor(view({ visitor })), JSON.stringify(visitor)).toBeNull();
+    }
+    expect(readVisitor(view({ visitor: { name: 'x'.repeat(60), since: 1, until: 2 } }))!.name).toHaveLength(40);
+  });
+});
 
 describe('the shop in the view', () => {
   it('is null for a server without a shop, and keeps only what has the right shape', () => {

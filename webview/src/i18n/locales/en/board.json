@@ -226,7 +226,8 @@
     "said": "Already said on the pull request",
     "commentsHeading": "Bitbucket comments ({{n}})",
     "draftsHeading": "Review drafts ({{n}})",
-    "pageLabel": "Page {page} of {pages}"
+    "pageLabel": "Page {page} of {pages}",
+    "reviewerTeam": "AI Bridge review (team {{team}})"
   },
   "fix": {
     "open": "Fix in a chat",
@@ -339,7 +340,13 @@
       "model": "Reviewed from the diff alone, without the rest of the code.",
       "fallback": "Reviewed from the diff alone, because the agent could not review in a checkout: {{reason}}",
       "team": "Reviewed by {{reviewers}} reviewers of the built-in agent at the same time, in a read-only checkout of the branch. An auditor checked their findings against the code and merged them into this review.",
-      "teamUnaudited": "Reviewed by {{reviewers}} reviewers of the built-in agent at the same time, in a read-only checkout of the branch. The auditor could not finish, so their findings are merged here unchecked."
+      "teamUnaudited": "Reviewed by {{reviewers}} reviewers of the built-in agent at the same time, in a read-only checkout of the branch. The auditor could not finish, so their findings are merged here unchecked.",
+      "teamOf_one": "Reviewed by the team {{team}}: its agent {{agents}} read the branch in a read-only checkout, as its own instructions say. An auditor checked the findings against the code and merged them into this review.",
+      "teamOf_other": "Reviewed by the team {{team}}: its agents {{agents}} read the branch in a read-only checkout, each as its own instructions say. An auditor checked their findings against the code and merged them into this review.",
+      "teamOfUnaudited_one": "Reviewed by the team {{team}}: its agent {{agents}} read the branch in a read-only checkout, as its own instructions say. The auditor could not finish, so the findings are merged here unchecked.",
+      "teamOfUnaudited_other": "Reviewed by the team {{team}}: its agents {{agents}} read the branch in a read-only checkout, each as its own instructions say. The auditor could not finish, so their findings are merged here unchecked.",
+      "teamFallback": "Reviewed from the diff alone, because the team {{team}} could not review in a checkout: {{reason}}",
+      "teamLeftOut": "Left out because they are off or missing: {{agents}}."
     },
     "noDrafts": "The review has no comments.",
     "general": "On the pull request",
@@ -354,7 +361,11 @@
       "bug": "bug",
       "risk": "risk",
       "nit": "small thing"
-    }
+    },
+    "options": "Review options",
+    "reviewedBy": "Reviewed by",
+    "defaultReviewers": "The app's reviewers",
+    "manageTeams": "Manage teams..."
   },
   "talk": {
     "label": "Comments on pull request #{{id}}",
@@ -385,7 +396,11 @@
       "agent": "Read the branch",
       "diff": "Diff only",
       "team": "{{reviewers}} reviewers",
-      "teamUnaudited": "{{reviewers}} reviewers, unchecked"
+      "teamUnaudited": "{{reviewers}} reviewers, unchecked",
+      "teamOf_one": "Team, {{count}} agent",
+      "teamOf_other": "Team, {{count}} agents",
+      "teamOfUnaudited_one": "Team, {{count}} agent, unchecked",
+      "teamOfUnaudited_other": "Team, {{count}} agents, unchecked"
     },
     "place": {
       "app": "recommended",
@@ -442,7 +457,16 @@
     "prMore": "More actions",
     "reviewers": "{{approved}}/{{total}} approved",
     "yourVerdict": "Your verdict",
-    "verdictTakeBack": "Your verdict. Press it again to take it back."
+    "verdictTakeBack": "Your verdict. Press it again to take it back.",
+    "team": {
+      "default": "2 to 4 reviewers, by the size of the change",
+      "agents_one": "{{count}} agent",
+      "agents_other": "{{count}} agents",
+      "noAgents": "no agent is on",
+      "noAgentsHint": "None of this team's agents is on. Turn them on, or add one, on the Teams page.",
+      "none": "No team yet",
+      "chosen": "Reviewed by the team {{team}}"
+    }
   },
   "worklogs": {
     "title": "Worklogs waiting for you",
@@ -597,7 +621,8 @@
       "caption": "agent's score"
     },
     "reviewer": {
-      "model": "The model"
+      "model": "The model",
+      "team": "Team {{team}}"
     },
     "agent": {
       "readingBranch": "Reading the branch in a checkout of its own",
@@ -640,7 +665,8 @@
       "agentFiles": "The agent is reading the branch (files changed: {{files}}, +{{added}} −{{removed}})",
       "reviewers": "The reviewers are reading the branch: {{done}} of {{total}} done",
       "drafts": "Checking the comments against the diff",
-      "merge": "Asking Bitbucket whether it can be merged"
+      "merge": "Asking Bitbucket whether it can be merged",
+      "teamReviewers": "The team {{team}} is reading the branch: {{done}} of {{total}} done"
     },
     "clock": {
       "step": "{{time}} on this step",

@@ -6,7 +6,7 @@ import { formatTokens, type OfficeShop, type RoomThing, type ShopItem } from './
 import type { RoomPlace } from './room/lounge';
 import { ROOM_SLOTS, roomItemSlot, type RoomSlot } from './room/roomItems';
 import { drawThumbnails, keptThumbnail } from './room/thumbnails';
-import { WalletCard } from './ShopPanel';
+import { AdminOnlyBadge, WalletCard } from './ShopPanel';
 import type { ShopOutcome } from './useOffice';
 
 /** What to stand in the lounge: a thing to buy, or one of the user's own to move. */
@@ -165,7 +165,8 @@ export function RoomShopPanel({ shop, things, me, connected, night, locale, onPl
           <h3 id={`office-room-slot-${group.slot}`} className="m-0 text-xs font-medium text-text-secondary">{t(`roomShop.slots.${group.slot}`)}</h3>
           <ul className="m-0 grid list-none grid-cols-2 gap-2 p-0">
             {group.items.map(item => {
-              const short = shop.wallet.balance < item.price;
+              // What costs nothing is to be had with any balance.
+              const short = item.price > 0 && shop.wallet.balance < item.price;
               const picture = pictures[item.id];
               return (
                 <li key={item.id}>
@@ -180,11 +181,12 @@ export function RoomShopPanel({ shop, things, me, connected, night, locale, onPl
                       {picture
                         ? <img src={picture} alt="" className="h-full w-full object-contain" draggable={false} />
                         : <CubeIcon className="h-7 w-7 text-text-tertiary/60" aria-hidden="true" />}
+                      {item.only === 'admin' && <AdminOnlyBadge />}
                     </span>
                     <span className="flex flex-col gap-0.5 px-2 py-1.5">
                       <span className="truncate text-xs font-medium text-text-primary">{name(item.id)}</span>
                       <span className={`text-2xs tabular-nums ${short ? 'text-text-tertiary' : 'text-text-secondary'}`}>
-                        {t('shop.price', { price: tokens(item.price) })}
+                        {item.price <= 0 ? t('shop.free') : t('shop.price', { price: tokens(item.price) })}
                       </span>
                     </span>
                   </button>

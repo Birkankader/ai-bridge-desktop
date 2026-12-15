@@ -10,6 +10,7 @@ import {
   type Home,
   type Point,
   type Pose,
+  type Spot,
   type Walk,
 } from './wander';
 
@@ -59,7 +60,7 @@ export interface Interaction {
 export interface ActTargets {
   /** The windows of the back wall, numbered from the left. */
   windows: readonly WallWindow[];
-  /** The plants bought for the office, by their thing's id: where each stands in the room. */
+  /** The plants bought for the office, by their thing's id: where each stands in the room, in the lounge or among the desks. */
   plants: ReadonlyMap<number, Point>;
   /**
    * What stands in the lounge and is not walked over, in the room's coordinates, by its thing's id
@@ -128,6 +129,18 @@ function loungeWay(plan: FloorPlan, home: Home, stand: Point): Point[] {
   const path = routeTo(plan, home, { x: plan.right, z: door, rung: null, face: null });
   path.push({ x: stand.x, z: door }, { x: stand.x, z: stand.z });
   return dedupe(path);
+}
+
+/** The point of the walkways nearest `point`: on a side walkway or a rung, whichever is nearer. */
+function nearestWalkway(plan: FloorPlan, point: Point): Spot {
+  const last = plan.rungs.length - 1;
+  const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+  const candidates: Spot[] = [
+    { x: plan.left, z: clamp(point.z, plan.rungs[0], plan.rungs[last]), rung: null, face: null },
+    { x: plan.right, z: clamp(point.z, plan.rungs[0], plan.rungs[last]), rung: null, face: null },
+    ...plan.rungs.map((z, rung) => ({ x: clamp(point.x, plan.left, plan.right), z, rung, face: null })),
+  ];
+  return candidates.reduce((best, spot) => (Math.hypot(spot.x - point.x, spot.z - point.z) < Math.hypot(best.x - point.x, best.z - point.z) ? spot : best));
 }
 
 /** Whether a figure going straight from `a` to `b` (along x or along z) would walk into a block. */
@@ -208,6 +221,11 @@ export function actSpot(plan: FloorPlan, home: Home, kind: ActKind, target: stri
   const id = item ? Number(item[1]) : null;
   const plant = id === null ? undefined : targets.plants.get(id);
   if (!plant || id === null) return null;
+  if (plant.x <= plan.floor.maxX) {
+    // A plant among the desks: watered from the walkway nearest it.
+    const stand = nearestWalkway(plan, plant);
+    return { path: routeTo(plan, home, stand), face: faceToward(stand, plant) };
+  }
   const stand = freeStand(plan, plant.x - PLANT_REACH, plant.z, targets, false, id);
   return { path: loungeWay(plan, home, stand), face: faceToward(stand, plant) };
 }

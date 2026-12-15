@@ -178,8 +178,15 @@ async fn the_server_answers_over_real_http() {
     .await;
     assert_eq!(leave.status, 200);
     assert_eq!(leave.json(), json!({ "protocol": 1 }));
-    let admin = get(address, "/admin.json").await;
-    assert_eq!(admin.json()["people"], json!([]));
+    // Out of the room, and off everyone's screen. The admin still sees what is kept of them (the
+    // wallet their tokens made), marked as someone who left, without the name they went by.
+    let admin = get(address, "/admin.json").await.json();
+    let kept = admin["people"].as_array().unwrap();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0]["id"], "bkader");
+    assert_eq!(kept[0]["left"], true);
+    assert_eq!(kept[0]["installs"], json!([]));
+    assert_ne!(kept[0]["name"], "Birkan Kader");
 
     stop.send(()).unwrap();
     server.await.unwrap().unwrap();
@@ -190,35 +197,7 @@ async fn the_server_answers_over_real_http() {
     assert!(saved["snapshot"]["madeFor"].is_string());
 }
 
-#[tokio::test]
-async fn a_password_guards_the_admin_page_even_from_this_machine() {
-    let data = tempfile::tempdir().unwrap();
-    let office = Arc::new(Office::open(data.path(), Some("s3cret".into())).unwrap());
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
-    let server = tokio::spawn(serve(office, listener, async {
-        let _ = stopped.await;
-    }));
-
-    let refused = get(address, "/admin.json").await;
-    assert_eq!(refused.status, 401);
-    assert_eq!(
-        refused.header("www-authenticate").as_deref(),
-        Some("Basic realm=\"AI Bridge office\"")
-    );
-    // "admin:s3cret" in base64.
-    let allowed = exchange(
-        address,
-        "GET /admin.json HTTP/1.1\r\nAuthorization: Basic YWRtaW46czNjcmV0",
-        b"",
-    )
-    .await;
-    assert_eq!(allowed.status, 200);
-
-    stop.send(()).unwrap();
-    server.await.unwrap().unwrap();
-}
+// The admin pages behind a password (the login, the session, the forms) are in `tests/admin.rs`.
 
 #[tokio::test]
 async fn the_shop_sells_and_dresses_the_desk_over_real_http() {
@@ -620,4 +599,112 @@ async fn things_for_the_office_are_bought_and_moved_only_by_their_buyer_over_rea
         serde_json::from_slice(&std::fs::read(data.path().join("office.json")).unwrap()).unwrap();
     assert_eq!(saved["roomItems"][0]["id"], id);
     assert_eq!(saved["roomItems"][0]["owner"], "ayse");
+}
+
+#[tokio::test]
+async fn a_gift_goes_to_someone_at_their_desk_and_everyone_sees_it_over_real_http() {
+    use ai_bridge_office_server::catalog::Catalog;
+    use ai_bridge_office_server::protocol::day_key;
+
+    let data = tempfile::tempdir().unwrap();
+    let office = Office::open(data.path(), None)
+        .unwrap()
+        .with_catalog(Catalog::built_in(1));
+    let office = Arc::new(office);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(serve(office, listener, async {
+        let _ = stopped.await;
+    }));
+
+    let install = "5f1c2a90-0000-4000-8000-000000000004";
+    let today = day_key(jiff::Zoned::now().date());
+    let presence = |user: &str, tokens: u64| {
+        json!({
+            "protocol": 1, "user": user, "name": user, "install": install, "state": "idle",
+            "usage": { today.clone(): { "input": tokens, "output": 0 } }
+        })
+    };
+    let first = post(address, "/v1/presence", &presence("ayse", 3_000_000))
+        .await
+        .json();
+    assert_eq!(first["gifts"], json!([]), "this server has gifts");
+    post(address, "/v1/presence", &presence("mehmet", 0)).await;
+
+    let gift = |user: &str, to: &str, item: &str| json!({ "protocol": 1, "user": user, "install": install, "to": to, "item": item });
+    let sent = post(address, "/v1/gift", &gift("ayse", "Mehmet", "gift.tea")).await;
+    assert_eq!(sent.status, 200, "{}", String::from_utf8_lossy(&sent.body));
+    let answer = sent.json();
+    let made = &answer["gift"];
+    let start = made["start"].as_u64().unwrap();
+    assert_eq!(
+        *made,
+        json!({ "id": 1, "item": "gift.tea", "from": "ayse", "to": "mehmet", "start": start, "lasts": 180 })
+    );
+    assert_eq!(answer["gifts"], json!([made]));
+    // One percent of a million.
+    assert_eq!(answer["shop"]["wallet"]["spent"], 10_000);
+    assert_eq!(answer["protocol"], 1);
+
+    // The one it is for and the one who sent it both see it.
+    for user in ["mehmet", "ayse"] {
+        let room = post(address, "/v1/presence", &presence(user, 0))
+            .await
+            .json();
+        assert_eq!(room["gifts"], json!([made]), "{user}");
+    }
+
+    let again = post(address, "/v1/gift", &gift("ayse", "mehmet", "gift.simit")).await;
+    assert_eq!(again.status, 409);
+    assert_eq!(again.json()["code"], "alreadySent");
+    assert!(again.json()["error"].is_string());
+    let poor = post(address, "/v1/gift", &gift("mehmet", "ayse", "gift.tea")).await;
+    assert_eq!(poor.status, 409);
+    assert_eq!(poor.json()["code"], "notEnough");
+    let nobody = post(address, "/v1/gift", &gift("ayse", "nobody", "gift.tea")).await;
+    assert_eq!(nobody.status, 404);
+    assert_eq!(nobody.json()["code"], "unknownPerson");
+    let own = post(address, "/v1/gift", &gift("ayse", "ayse", "gift.tea")).await;
+    assert_eq!(own.status, 409);
+    assert_eq!(own.json()["code"], "selfGift");
+    let desk = post(address, "/v1/gift", &gift("ayse", "mehmet", "lamp.arm")).await;
+    assert_eq!(desk.status, 409);
+    assert_eq!(desk.json()["code"], "wrongArea");
+    let stranger = post(
+        address,
+        "/v1/gift",
+        &json!({ "protocol": 1, "user": "ayse", "install": "other", "to": "mehmet", "item": "gift.tea" }),
+    )
+    .await;
+    assert_eq!(stranger.status, 403);
+    assert_eq!(stranger.json()["code"], "unknownInstall");
+    let malformed = post(
+        address,
+        "/v1/gift",
+        &json!({ "protocol": 1, "user": "ayse", "install": install, "to": "a b", "item": "gift.tea" }),
+    )
+    .await;
+    assert_eq!(malformed.status, 400);
+    assert!(malformed.json()["error"]
+        .as_str()
+        .unwrap()
+        .starts_with("to:"));
+    assert_eq!(get(address, "/v1/gift").await.status, 405);
+
+    // A gift is never bought for oneself in the shop, nor put on.
+    let bought = post(
+        address,
+        "/v1/shop/buy",
+        &json!({ "protocol": 1, "user": "ayse", "install": install, "item": "gift.tea" }),
+    )
+    .await;
+    assert_eq!(bought.json()["code"], "wrongArea");
+
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+    let saved: Value =
+        serde_json::from_slice(&std::fs::read(data.path().join("office.json")).unwrap()).unwrap();
+    assert_eq!(saved["gifts"][0], *made, "a gift under way is saved");
+    assert_eq!(saved["nextGift"], 2);
 }

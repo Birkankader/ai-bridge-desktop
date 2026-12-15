@@ -1,5 +1,5 @@
 //! The HTTP side: one hyper HTTP/1.1 connection task per client, the routes of `/v1` (the room, the
-//! shop, looks, the office's things and interactions) and the admin page, and the background work (saving `office.json`, making the day's
+//! shop, looks, the office's things, gifts and interactions) and the admin page, and the background work (saving `office.json`, making the day's
 //! snapshot).
 //!
 //! The state sits behind one `std::sync::Mutex`, held only for the few microseconds of a change and
@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
-use hyper::body::{Body, Incoming};
+use hyper::body::Body;
 use hyper::header::{self, HeaderValue};
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
@@ -28,11 +28,15 @@ use tokio::net::TcpListener;
 use tokio::sync::{watch, Semaphore};
 use tracing::{debug, info, warn};
 
-use crate::admin::{self, Decision};
+use crate::admin::{self, Notice, PasswordForm};
+use crate::auth::{self, PasswordHash, Sessions, Throttle};
 use crate::catalog::Catalog;
 use crate::chat::{self, Chat};
+use crate::config::AdminSecret;
+use crate::moderation::{self, Act, Rules};
 use crate::protocol::{self, MAX_BODY, PROTOCOL};
-use crate::state::{ArrangeAnswer, RoomAnswer};
+use crate::scene::{self, Scene, ThemeChoice, VisitorRule};
+use crate::state::{ArrangeAnswer, GiftAnswer, RoomAnswer};
 use crate::state::{Joined, Left, LookAnswer, Refusal, ShopAnswer, State};
 use crate::store;
 
@@ -65,13 +69,23 @@ impl Now {
     }
 }
 
-/// The running office: its state, where it is saved and the admin password.
+/// The running office: its state, where it is saved and who may open the admin pages.
 pub struct Office {
     state: Mutex<State>,
     file: PathBuf,
     /// The change count last written; held across a write so two writes never overlap.
     saved: tokio::sync::Mutex<u64>,
-    admin_password: Option<String>,
+    /// The admin password's salted hash and the file that keeps it; never the password.
+    admin: Mutex<Option<AdminSecret>>,
+    /// The sessions right passwords opened. In memory only.
+    sessions: Sessions,
+    /// The brake on wrong passwords.
+    throttle: Throttle,
+    /// What the forms of the admin pages carry while no password is set, when the pages open only
+    /// from this machine and there is no session to bind a token to. New at every start.
+    local_csrf: String,
+    /// The rounds a new password is hashed with.
+    rounds: u32,
     /// In memory only, never saved.
     chat: Chat,
 }
@@ -80,7 +94,7 @@ impl Office {
     /// Reads `office.json` in `data` (made when missing), makes the snapshot if it is missing or
     /// old, and seats everyone a file from before seats left without one. A file that cannot be read
     /// is an error, never an empty start.
-    pub fn open(data: &std::path::Path, admin_password: Option<String>) -> Result<Office, String> {
+    pub fn open(data: &std::path::Path, admin: Option<AdminSecret>) -> Result<Office, String> {
         let mut state = store::load(data)?;
         let now = Now::system();
         state.ensure_snapshot(now.today, now.ms);
@@ -89,9 +103,61 @@ impl Office {
             state: Mutex::new(state),
             file: store::file_path(data),
             saved: tokio::sync::Mutex::new(0),
-            admin_password,
+            admin: Mutex::new(admin),
+            sessions: Sessions::default(),
+            throttle: Throttle::default(),
+            local_csrf: auth::hex(&auth::random::<16>()?),
+            rounds: auth::ITERATIONS,
             chat: Chat::new(now.ms, chat::HOLD),
         })
+    }
+
+    /// Hashes a new admin password with `rounds` rounds instead of [`auth::ITERATIONS`] (for tests,
+    /// where a debug build would take seconds).
+    pub fn with_password_rounds(mut self, rounds: u32) -> Office {
+        self.rounds = rounds;
+        self
+    }
+
+    /// The admin password as it is held now.
+    fn secret(&self) -> Option<AdminSecret> {
+        self.admin
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// Whether `visitor` may open the admin pages.
+    fn access(&self, visitor: &Visitor, now: u64) -> Access {
+        if self.has_admin_password() {
+            let csrf = visitor
+                .cookie
+                .as_deref()
+                .and_then(|token| self.sessions.check(token, now));
+            return match csrf {
+                Some(csrf) => Access::Allowed {
+                    csrf,
+                    session: true,
+                },
+                None => Access::Login,
+            };
+        }
+        if !visitor.peer.ip().to_canonical().is_loopback() {
+            return Access::Forbidden(
+                "without an admin password the admin page opens only on the server machine",
+            );
+        }
+        // A page of another site whose name was pointed at this machine would otherwise be read by
+        // that site, form token and all: the browser would call it the same origin.
+        if !visitor.host.as_deref().is_some_and(names_this_machine) {
+            return Access::Forbidden(
+                "without an admin password the admin page opens only as localhost or 127.0.0.1",
+            );
+        }
+        Access::Allowed {
+            csrf: self.local_csrf.clone(),
+            session: false,
+        }
     }
 
     /// Holds a chat wait up to `hold` instead of [`chat::HOLD`] (for tests).
@@ -124,17 +190,22 @@ impl Office {
     }
 
     pub fn has_admin_password(&self) -> bool {
-        self.admin_password.is_some()
+        self.admin
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .is_some()
     }
 
-    /// Writes `office.json` when anything changed since the last write.
+    /// Writes `office.json` when anything changed since the last write, without the gifts and the
+    /// sends no one sees or counts any more.
     pub async fn save(&self) -> Result<(), String> {
         let mut saved = self.saved.lock().await;
         let (bytes, changes) = {
-            let state = self.state();
+            let mut state = self.state();
             if state.changes() == *saved {
                 return Ok(());
             }
+            state.forget_old_gifts(Now::system().ms);
             (state.to_file(), state.changes())
         };
         let path = self.file.clone();
@@ -259,10 +330,57 @@ enum Route {
     Arrange,
     RoomBuy,
     RoomPlace,
+    Gift,
     Interact,
     Health,
     AdminPage,
     AdminJson,
+    AdminLogin,
+    AdminLogout,
+    AdminPerson,
+    AdminSettings,
+    AdminAct,
+    AdminRules,
+    AdminScene,
+    AdminPassword,
+}
+
+/// The methods a route takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Takes {
+    Get,
+    Post,
+    /// A page and the form it holds, at one address.
+    Both,
+}
+
+impl Takes {
+    /// HEAD is a GET without its body; hyper leaves the body out of the answer.
+    fn allows(self, method: &Method) -> bool {
+        let get = *method == Method::GET || *method == Method::HEAD;
+        let post = *method == Method::POST;
+        match self {
+            Takes::Get => get,
+            Takes::Post => post,
+            Takes::Both => get || post,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Takes::Get => "GET",
+            Takes::Post => "POST",
+            Takes::Both => "GET or POST",
+        }
+    }
+
+    fn allow(self) -> &'static str {
+        match self {
+            Takes::Get => "GET, HEAD",
+            Takes::Post => "POST",
+            Takes::Both => "GET, HEAD, POST",
+        }
+    }
 }
 
 impl Route {
@@ -278,22 +396,36 @@ impl Route {
             "/v1/desk/arrange" => Some(Route::Arrange),
             "/v1/room/buy" => Some(Route::RoomBuy),
             "/v1/room/place" => Some(Route::RoomPlace),
+            "/v1/gift" => Some(Route::Gift),
             "/v1/interact" => Some(Route::Interact),
             "/v1/health" => Some(Route::Health),
             "/" => Some(Route::AdminPage),
             "/admin.json" => Some(Route::AdminJson),
+            "/admin/login" => Some(Route::AdminLogin),
+            "/admin/logout" => Some(Route::AdminLogout),
+            "/admin/person" => Some(Route::AdminPerson),
+            "/admin/settings" => Some(Route::AdminSettings),
+            "/admin/act" => Some(Route::AdminAct),
+            "/admin/rules" => Some(Route::AdminRules),
+            "/admin/scene" => Some(Route::AdminScene),
+            "/admin/password" => Some(Route::AdminPassword),
             _ => None,
         }
     }
 
-    fn method(self) -> Method {
+    fn takes(self) -> Takes {
         match self {
-            Route::Presence | Route::Leave | Route::Buy | Route::Equip | Route::Look => {
-                Method::POST
+            Route::Presence | Route::Leave | Route::Buy | Route::Equip | Route::Look => Takes::Post,
+            Route::Chat | Route::ChatWait => Takes::Post,
+            Route::Arrange | Route::RoomBuy | Route::RoomPlace | Route::Interact => Takes::Post,
+            Route::Gift => Takes::Post,
+            Route::Health | Route::AdminPage | Route::AdminJson => Takes::Get,
+            Route::AdminPerson | Route::AdminSettings => Takes::Get,
+            Route::AdminLogin => Takes::Both,
+            Route::AdminLogout | Route::AdminAct | Route::AdminRules | Route::AdminPassword => {
+                Takes::Post
             }
-            Route::Chat | Route::ChatWait => Method::POST,
-            Route::Arrange | Route::RoomBuy | Route::RoomPlace | Route::Interact => Method::POST,
-            Route::Health | Route::AdminPage | Route::AdminJson => Method::GET,
+            Route::AdminScene => Takes::Post,
         }
     }
 }
@@ -301,27 +433,23 @@ impl Route {
 pub(crate) type Answer = Response<Full<Bytes>>;
 
 /// Answers one request.
-pub async fn route(office: &Office, peer: SocketAddr, request: Request<Incoming>) -> Answer {
+pub async fn route<B>(office: &Office, peer: SocketAddr, request: Request<B>) -> Answer
+where
+    B: Body<Data = Bytes>,
+    B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+{
     let Some(route) = Route::find(request.uri().path()) else {
         return error(StatusCode::NOT_FOUND, "no such path");
     };
-    let method = request.method();
-    // HEAD is a GET without its body; hyper leaves the body out of the answer.
-    let allowed =
-        *method == route.method() || (route.method() == Method::GET && method == Method::HEAD);
-    if !allowed {
+    let takes = route.takes();
+    if !takes.allows(request.method()) {
         let mut answer = error(
             StatusCode::METHOD_NOT_ALLOWED,
-            &format!("{} takes {}", request.uri().path(), route.method()),
+            &format!("{} takes {}", request.uri().path(), takes.name()),
         );
-        let allow = if route.method() == Method::GET {
-            "GET, HEAD"
-        } else {
-            "POST"
-        };
         answer
             .headers_mut()
-            .insert(header::ALLOW, HeaderValue::from_static(allow));
+            .insert(header::ALLOW, HeaderValue::from_static(takes.allow()));
         return answer;
     }
     match route {
@@ -378,6 +506,13 @@ pub async fn route(office: &Office, peer: SocketAddr, request: Request<Incoming>
             };
             room(office, peer, route, &body)
         }
+        Route::Gift => {
+            let body = match read_body(request).await {
+                Ok(body) => body,
+                Err(answer) => return answer,
+            };
+            gift(office, &body)
+        }
         Route::Interact => {
             let body = match read_body(request).await {
                 Ok(body) => body,
@@ -389,36 +524,494 @@ pub async fn route(office: &Office, peer: SocketAddr, request: Request<Incoming>
             StatusCode::OK,
             &json!({ "protocol": PROTOCOL, "ok": true, "version": env!("CARGO_PKG_VERSION") }),
         ),
-        Route::AdminPage | Route::AdminJson => {
-            let authorization = request
-                .headers()
-                .get(header::AUTHORIZATION)
-                .map(HeaderValue::as_bytes);
-            match admin::decide(office.admin_password.as_deref(), peer.ip(), authorization) {
-                Decision::Allow => {}
-                Decision::Unauthorized => {
-                    let mut answer =
-                        error(StatusCode::UNAUTHORIZED, "the admin password is needed");
-                    answer.headers_mut().insert(
-                        header::WWW_AUTHENTICATE,
-                        HeaderValue::from_static("Basic realm=\"AI Bridge office\""),
-                    );
-                    return answer;
-                }
-                Decision::Forbidden => {
-                    return error(
-                        StatusCode::FORBIDDEN,
-                        "without an admin password the admin page opens only on the server machine",
-                    )
-                }
-            }
-            let now = Now::system();
+        Route::AdminPage
+        | Route::AdminJson
+        | Route::AdminLogin
+        | Route::AdminLogout
+        | Route::AdminPerson
+        | Route::AdminSettings
+        | Route::AdminAct
+        | Route::AdminRules
+        | Route::AdminScene
+        | Route::AdminPassword => admin_route(office, peer, route, request).await,
+    }
+}
+
+/// Who asks for an admin page: where from, with which session cookie, under which name.
+#[derive(Debug, Clone)]
+struct Visitor {
+    peer: SocketAddr,
+    /// The session token of the request's cookie.
+    cookie: Option<String>,
+    /// The `Host` the request named.
+    host: Option<String>,
+}
+
+impl Visitor {
+    fn of<B>(peer: SocketAddr, request: &Request<B>) -> Visitor {
+        let headers = request.headers();
+        Visitor {
+            peer,
+            cookie: headers
+                .get_all(header::COOKIE)
+                .iter()
+                .find_map(|value| auth::cookie_token(value.as_bytes()))
+                .map(str::to_owned),
+            host: headers
+                .get(header::HOST)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned),
+        }
+    }
+}
+
+/// What a request for an admin page is answered with before the page itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Access {
+    /// Let in. `csrf` is what this visitor's forms must carry; `session` says whether a password
+    /// opened the visit (so there is something to log out of).
+    Allowed { csrf: String, session: bool },
+    /// A password is set and this request has no open session.
+    Login,
+    /// No password is set and the request is not this machine's own.
+    Forbidden(&'static str),
+}
+
+/// Whether a `Host` header names this machine itself: `localhost` or a loopback address, with or
+/// without a port.
+fn names_this_machine(host: &str) -> bool {
+    let name = match host.strip_prefix('[') {
+        // "[::1]:7420"
+        Some(rest) => rest.split(']').next().unwrap_or_default(),
+        None => match host.rsplit_once(':') {
+            Some((name, port)) if port.bytes().all(|b| b.is_ascii_digit()) => name,
+            _ => host,
+        },
+    };
+    name.eq_ignore_ascii_case("localhost")
+        || name
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|address| address.to_canonical().is_loopback())
+}
+
+/// Two form tokens compared without telling where they differ.
+fn same_token(sent: &str, kept: &str) -> bool {
+    use subtle::ConstantTimeEq as _;
+    !kept.is_empty() && bool::from(sent.as_bytes().ct_eq(kept.as_bytes()))
+}
+
+/// `path` with a notice for the page it leads to: `kind` is `ok` or `err`.
+fn noticed(path: &str, kind: &str, text: &str) -> String {
+    let joint = if path.contains('?') { '&' } else { '?' };
+    format!("{path}{joint}{kind}={}", auth::encode_component(text))
+}
+
+/// Sends the browser to `to` with a GET, so a reload never sends a form twice.
+fn redirect(to: &str) -> Answer {
+    let mut answer = answer(
+        StatusCode::SEE_OTHER,
+        "text/plain; charset=utf-8",
+        Vec::new(),
+    );
+    if let Ok(value) = HeaderValue::from_str(to) {
+        answer.headers_mut().insert(header::LOCATION, value);
+    }
+    answer
+}
+
+fn with_cookie(mut answer: Answer, cookie: &str) -> Answer {
+    if let Ok(value) = HeaderValue::from_str(cookie) {
+        answer.headers_mut().insert(header::SET_COOKIE, value);
+    }
+    answer
+}
+
+/// The admin pages and their forms. Everything but the login needs [`Access::Allowed`], and every
+/// form but the login's must carry the visitor's form token.
+async fn admin_route<B>(
+    office: &Office,
+    peer: SocketAddr,
+    route: Route,
+    request: Request<B>,
+) -> Answer
+where
+    B: Body<Data = Bytes>,
+    B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+{
+    let now = Now::system();
+    let visitor = Visitor::of(peer, &request);
+    let posted = *request.method() == Method::POST;
+    let query = auth::form_fields(request.uri().query().unwrap_or_default().as_bytes());
+    if route == Route::AdminLogin {
+        return login(office, &visitor, posted, request, now).await;
+    }
+    let (csrf, session) = match office.access(&visitor, now.ms) {
+        Access::Allowed { csrf, session } => (csrf, session),
+        Access::Login if route == Route::AdminJson => {
+            return error(
+                StatusCode::UNAUTHORIZED,
+                "log in at /admin/login first; the session cookie opens this",
+            )
+        }
+        Access::Login => return redirect("/admin/login"),
+        Access::Forbidden(reason) => return error(StatusCode::FORBIDDEN, reason),
+    };
+    let fields = if posted {
+        let body = match read_body(request).await {
+            Ok(body) => body,
+            Err(answer) => return answer,
+        };
+        let fields = auth::form_fields(&body);
+        if !same_token(auth::field(&fields, "csrf").unwrap_or_default(), &csrf) {
+            warn!(%peer, ?route, "an admin form without its token was refused");
+            return error(
+                StatusCode::FORBIDDEN,
+                "this form is out of date; open the page again",
+            );
+        }
+        fields
+    } else {
+        Vec::new()
+    };
+    let tz = jiff::tz::TimeZone::system();
+    let notice = Notice::of(&query);
+    match route {
+        Route::AdminJson => {
             let view = office.state().admin_view(now.ms, now.today);
-            if route == Route::AdminJson {
-                json_answer(StatusCode::OK, &view)
-            } else {
-                html_answer(admin::render(&view, &jiff::tz::TimeZone::system()))
+            json_answer(StatusCode::OK, &view)
+        }
+        Route::AdminPerson => {
+            let id = auth::field(&query, "id").unwrap_or_default();
+            let detail = office.state().admin_detail(id, now.ms, now.today);
+            match detail {
+                Some(detail) => html_answer(
+                    StatusCode::OK,
+                    admin::person_page(&detail, now.ms, &tz, &csrf, session, &notice),
+                ),
+                None => redirect(&noticed("/", "err", "Ofis böyle birini tanımıyor.")),
             }
+        }
+        Route::AdminSettings => {
+            let (rules, scene) = {
+                let state = office.state();
+                (state.rules().clone(), state.scene().clone())
+            };
+            let form = match office.secret() {
+                None => PasswordForm::Unset,
+                Some(secret) if secret.file.is_some() => PasswordForm::Change,
+                Some(_) => PasswordForm::Fixed,
+            };
+            html_answer(
+                StatusCode::OK,
+                admin::settings_page(
+                    &rules,
+                    &scene,
+                    env!("CARGO_PKG_VERSION"),
+                    form,
+                    &csrf,
+                    session,
+                    &notice,
+                ),
+            )
+        }
+        Route::AdminAct => act(office, peer, &fields, now),
+        Route::AdminRules => rules(office, peer, &fields, now),
+        Route::AdminScene => set_scene(office, peer, &fields, now),
+        Route::AdminPassword => password(office, &visitor, &fields, now).await,
+        Route::AdminLogout => {
+            if let Some(token) = &visitor.cookie {
+                office.sessions.close(token);
+            }
+            info!(%peer, "the admin logged out");
+            with_cookie(redirect("/admin/login"), &auth::clear_cookie())
+        }
+        // The dashboard, and nothing else is left.
+        _ => {
+            let view = office.state().admin_view(now.ms, now.today);
+            html_answer(
+                StatusCode::OK,
+                admin::dashboard(&view, &tz, &csrf, session, &notice),
+            )
+        }
+    }
+}
+
+/// How long a visitor has to wait before the next password, in whole seconds.
+fn wait_seconds(office: &Office, visitor: &Visitor, now: u64) -> u64 {
+    office.throttle.wait(visitor.peer.ip(), now).div_ceil(1000)
+}
+
+/// `GET /admin/login` shows the form; `POST` checks the password and opens a session. A wrong
+/// password counts against the address it came from; after [`auth::TRIES`] of them it waits.
+async fn login<B>(
+    office: &Office,
+    visitor: &Visitor,
+    posted: bool,
+    request: Request<B>,
+    now: Now,
+) -> Answer
+where
+    B: Body<Data = Bytes>,
+    B::Error: Into<Box<dyn std::error::Error + Send + Sync>>,
+{
+    let peer = visitor.peer;
+    let Some(secret) = office.secret() else {
+        // Nothing to log in with: the pages are open to this machine and closed to the rest.
+        return match office.access(visitor, now.ms) {
+            Access::Forbidden(reason) => error(StatusCode::FORBIDDEN, reason),
+            _ => redirect("/"),
+        };
+    };
+    if !posted {
+        if matches!(office.access(visitor, now.ms), Access::Allowed { .. }) {
+            return redirect("/");
+        }
+        return html_answer(
+            StatusCode::OK,
+            admin::login_page(false, wait_seconds(office, visitor, now.ms)),
+        );
+    }
+    let wait = wait_seconds(office, visitor, now.ms);
+    if wait > 0 {
+        let mut answer = html_answer(
+            StatusCode::TOO_MANY_REQUESTS,
+            admin::login_page(false, wait),
+        );
+        if let Ok(value) = HeaderValue::from_str(&wait.to_string()) {
+            answer.headers_mut().insert(header::RETRY_AFTER, value);
+        }
+        return answer;
+    }
+    let body = match read_body(request).await {
+        Ok(body) => body,
+        Err(answer) => return answer,
+    };
+    let fields = auth::form_fields(&body);
+    let password = auth::field(&fields, "password")
+        .unwrap_or_default()
+        .to_owned();
+    // The hash takes a good part of a second on purpose; never on a thread that serves requests.
+    let hash = secret.hash;
+    let right = tokio::task::spawn_blocking(move || hash.verify(password.as_bytes()))
+        .await
+        .unwrap_or(false);
+    if !right {
+        office.throttle.failed(peer.ip(), now.ms);
+        warn!(%peer, "a wrong admin password");
+        return html_answer(
+            StatusCode::UNAUTHORIZED,
+            admin::login_page(true, wait_seconds(office, visitor, now.ms)),
+        );
+    }
+    office.throttle.succeeded(peer.ip());
+    match office.sessions.open(now.ms) {
+        Ok(token) => {
+            info!(%peer, "the admin logged in");
+            with_cookie(redirect("/"), &auth::set_cookie(&token))
+        }
+        Err(reason) => error(StatusCode::INTERNAL_SERVER_ERROR, &reason),
+    }
+}
+
+/// `POST /admin/act`: does one thing to one person and goes back to their page with what happened.
+fn act(office: &Office, peer: SocketAddr, fields: &[(String, String)], now: Now) -> Answer {
+    let id = auth::field(fields, "id").unwrap_or_default();
+    let page = format!("/admin/person?id={}", auth::encode_component(id));
+    let act = match Act::parse(fields) {
+        Ok(act) => act,
+        Err(reason) => return redirect(&noticed(&page, "err", &reason)),
+    };
+    let forgot = act == Act::Forget;
+    let done = office.state().act(id, act, now.ms);
+    match done {
+        Ok(what) => {
+            info!(target = %id, %what, %peer, "admin");
+            // Someone forgotten has no page left to go back to.
+            let back = if forgot { "/" } else { page.as_str() };
+            redirect(&noticed(back, "ok", &what))
+        }
+        Err(reason) => redirect(&noticed(&page, "err", &reason)),
+    }
+}
+
+/// `POST /admin/rules`: the daily ceiling and the oldest app that counts (empty means none), and
+/// whether what is spent at a computer nobody is at counts (a box that was not ticked means no).
+fn rules(office: &Office, peer: SocketAddr, fields: &[(String, String)], now: Now) -> Answer {
+    let back = |kind: &str, text: &str| redirect(&noticed("/admin/settings", kind, text));
+    let cap = auth::field(fields, "dailyCap").unwrap_or_default().trim();
+    let daily_cap = if cap.is_empty() {
+        None
+    } else {
+        match moderation::parse_tokens(cap) {
+            Ok(0) => {
+                return back(
+                    "err",
+                    "Günlük tavan sıfır olamaz; tavan istemiyorsanız boş bırakın.",
+                )
+            }
+            Ok(cap) => Some(cap),
+            Err(reason) => return back("err", &reason),
+        }
+    };
+    let least = auth::field(fields, "minApp").unwrap_or_default().trim();
+    let min_app = if least.is_empty() {
+        None
+    } else if moderation::version(least).is_none() {
+        return back(
+            "err",
+            &format!("\"{least}\" bir sürüm değil (örnek: 0.84.0)."),
+        );
+    } else {
+        Some(least.to_owned())
+    };
+    let counts_unattended = auth::field(fields, "countsUnattended") == Some("1");
+    let rules = Rules {
+        daily_cap,
+        min_app,
+        counts_unattended,
+    }
+    .checked();
+    info!(daily_cap = ?rules.daily_cap, min_app = ?rules.min_app, counts_unattended, %peer, "admin set the rules");
+    office.state().set_rules(rules, now.ms);
+    back("ok", "Kurallar kaydedildi.")
+}
+
+/// `POST /admin/scene`: the office's theme, its visitor (a name, the days as several `day` fields,
+/// the hours `from` and `until`) and whether gifts are on (a box that was not ticked means off). An
+/// empty name means no visitor.
+fn set_scene(office: &Office, peer: SocketAddr, fields: &[(String, String)], now: Now) -> Answer {
+    let back = |kind: &str, text: &str| redirect(&noticed("/admin/settings", kind, text));
+    let theme = auth::field(fields, "theme").unwrap_or("auto").trim();
+    let Some(theme) = ThemeChoice::parse(theme) else {
+        return back("err", "Böyle bir tema yok.");
+    };
+    let name = auth::field(fields, "visitor").unwrap_or_default().trim();
+    if let Some(problem) = scene::name_problem(name) {
+        return back("err", problem);
+    }
+    let mut days = Vec::new();
+    for (key, value) in fields {
+        if key != "day" {
+            continue;
+        }
+        match value.trim().parse::<u8>() {
+            Ok(day) if (1..=7).contains(&day) => days.push(day),
+            _ => return back("err", &format!("\"{value}\" bir gün değil.")),
+        }
+    }
+    let hour = |field: &str, word: &str| -> Result<u8, String> {
+        let text = auth::field(fields, field).unwrap_or_default().trim();
+        text.parse::<u8>()
+            .ok()
+            .filter(|hour| *hour <= 24)
+            .ok_or_else(|| format!("{word} saati 0 ile 24 arasında bir tam sayı olmalı."))
+    };
+    let (from, until) = match (hour("from", "Geliş"), hour("until", "Gidiş")) {
+        (Ok(from), Ok(until)) => (from, until),
+        (Err(reason), _) | (_, Err(reason)) => return back("err", &reason),
+    };
+    if !scene::has_hours(from, until) {
+        return back("err", "Geliş saati gidiş saatinden önce olmalı.");
+    }
+    let gifts = auth::field(fields, "gifts") == Some("1");
+    let scene = Scene {
+        theme,
+        visitor: VisitorRule {
+            name: name.to_owned(),
+            days,
+            from,
+            until,
+        },
+        gifts,
+    }
+    .checked();
+    info!(theme = scene.theme.code(), visitor = %scene.visitor.name, days = ?scene.visitor.days, from, until, gifts, %peer, "admin set the office's theme, visitor and gifts");
+    office.state().set_scene(scene, now.ms);
+    back("ok", "Tema, ziyaretçi ve hediyeler kaydedildi.")
+}
+
+/// `POST /admin/password`: a new password for the one who knows the old. Its salted hash replaces
+/// the old one in the password file, every session ends, and this browser gets a new one.
+async fn password(
+    office: &Office,
+    visitor: &Visitor,
+    fields: &[(String, String)],
+    now: Now,
+) -> Answer {
+    let back = |kind: &str, text: &str| redirect(&noticed("/admin/settings", kind, text));
+    let peer = visitor.peer;
+    let Some(secret) = office.secret() else {
+        return back(
+            "err",
+            "Şifre yok; sunucuyu --admin-password-file ile başlatın.",
+        );
+    };
+    let Some(file) = secret.file.clone() else {
+        return back(
+            "err",
+            "Şifre ortam değişkeninden geliyor; buradan değiştirilemez.",
+        );
+    };
+    if office.throttle.wait(peer.ip(), now.ms) > 0 {
+        return back(
+            "err",
+            "Çok fazla yanlış deneme. Biraz sonra yeniden deneyin.",
+        );
+    }
+    let get = |name: &str| auth::field(fields, name).unwrap_or_default().to_owned();
+    let (current, new, again) = (get("current"), get("new"), get("again"));
+    if new != again {
+        return back("err", "Yeni şifrenin iki yazılışı aynı değil.");
+    }
+    if let Some(problem) = auth::password_problem(&new) {
+        return back("err", problem);
+    }
+    let rounds = office.rounds;
+    let kept = secret.hash.clone();
+    let made = tokio::task::spawn_blocking(move || {
+        if !kept.verify(current.as_bytes()) {
+            return Ok(None);
+        }
+        let hash = PasswordHash::with_iterations(&new, rounds)?;
+        auth::write_hash_file(&file, &hash)
+            .map_err(|e| format!("Şifre dosyası yazılamadı ({}): {e}", file.display()))?;
+        Ok::<_, String>(Some(hash))
+    })
+    .await
+    .unwrap_or_else(|e| Err(e.to_string()));
+    match made {
+        Ok(Some(hash)) => {
+            {
+                let mut admin = office
+                    .admin
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                if let Some(secret) = admin.as_mut() {
+                    secret.hash = hash;
+                    secret.replaced = None;
+                }
+            }
+            office.throttle.succeeded(peer.ip());
+            office.sessions.close_all();
+            office
+                .state()
+                .note_act("", "Yönetici şifresi değişti.".to_owned(), now.ms);
+            info!(%peer, "the admin password was changed; every session ended");
+            let done = back("ok", "Şifre değişti. Açık bütün oturumlar kapandı.");
+            match office.sessions.open(now.ms) {
+                Ok(token) => with_cookie(done, &auth::set_cookie(&token)),
+                // The password is changed all the same; the login page takes it from here.
+                Err(_) => done,
+            }
+        }
+        Ok(None) => {
+            office.throttle.failed(peer.ip(), now.ms);
+            warn!(%peer, "a wrong admin password on the password form");
+            back("err", "Şimdiki şifre yanlış.")
+        }
+        Err(reason) => {
+            warn!("{reason}");
+            back("err", &reason)
         }
     }
 }
@@ -432,16 +1025,26 @@ fn presence(office: &Office, peer: SocketAddr, body: &[u8]) -> Answer {
         }
     };
     let now = Now::system();
-    let (joined, mut answer) = {
+    let (joined, mut answer, scene) = {
         let mut state = office.state();
+        // Someone the admin closed the office to is told so and takes no seat.
+        if state.is_banned(&presence.user) {
+            drop(state);
+            debug!(user = %presence.user, %peer, "presence of someone shut out");
+            return refused(Refusal::Banned);
+        }
         state.ensure_snapshot(now.today, now.ms);
         let joined = state.presence(&presence, now.ms, now.today);
-        (joined, state.answer(&presence.user, now.ms))
+        let answer = state.answer(&presence.user, now.ms);
+        (joined, answer, state.scene().clone())
     };
     let mut latest = office.chat().latest(now.ms);
     for row in &mut answer.people {
         row.interaction = latest.remove(&row.id);
     }
+    // The theme and the visitor follow the server machine's local calendar and clock.
+    answer.theme = scene::theme_on(scene.theme, now.today);
+    answer.visitor = scene::visitor_on(&scene.visitor, &jiff::Zoned::now());
     match joined {
         Joined::Person => {
             info!(user = %presence.user, install = %presence.install, %peer, "joined")
@@ -521,14 +1124,22 @@ fn shop(office: &Office, peer: SocketAddr, route: Route, body: &[u8]) -> Answer 
     }
 }
 
-/// A refusal of the shop or the office's things with its `code`: 403 for an install not in the
-/// room, 404 for an unknown item, slot or thing, 409 for the rest.
+/// A refusal of the shop, the office's things or a gift with its `code`: 403 for an install not in
+/// the room, for a thing only an admin may have, for someone the admin shut out or silenced and for
+/// gifts the admin turned off, 404 for an unknown item, slot, thing or person, 429 for gifts sent too
+/// fast or too many in a day, 409 for the rest.
 fn refused(refusal: Refusal) -> Answer {
     let status = match refusal {
-        Refusal::UnknownInstall => StatusCode::FORBIDDEN,
-        Refusal::UnknownItem | Refusal::UnknownSlot | Refusal::UnknownThing => {
-            StatusCode::NOT_FOUND
-        }
+        Refusal::UnknownInstall
+        | Refusal::AdminOnly
+        | Refusal::Muted
+        | Refusal::Banned
+        | Refusal::GiftsOff => StatusCode::FORBIDDEN,
+        Refusal::UnknownItem
+        | Refusal::UnknownSlot
+        | Refusal::UnknownThing
+        | Refusal::UnknownPerson => StatusCode::NOT_FOUND,
+        Refusal::TooFast | Refusal::GiftLimit => StatusCode::TOO_MANY_REQUESTS,
         Refusal::WrongSlot
         | Refusal::WrongArea
         | Refusal::Owned
@@ -536,7 +1147,11 @@ fn refused(refusal: Refusal) -> Answer {
         | Refusal::NotEnough
         | Refusal::NotYours
         | Refusal::RoomFull
-        | Refusal::TooMany => StatusCode::CONFLICT,
+        | Refusal::TooMany
+        | Refusal::SelfGift
+        | Refusal::NotHere
+        | Refusal::AlreadySent
+        | Refusal::DeskFull => StatusCode::CONFLICT,
     };
     json_answer(
         status,
@@ -587,6 +1202,38 @@ fn room(office: &Office, peer: SocketAddr, route: Route, body: &[u8]) -> Answer 
         ),
         Err(refusal) => {
             debug!(%user, %install, code = refusal.code(), "office thing refused");
+            refused(refusal)
+        }
+    }
+}
+
+/// Sends a gift to someone at their desk. A refusal answers as the shop's do (see [`refused`]): 403
+/// `giftsOff` while the admin turned gifts off, 404 `unknownPerson` for an id the office does not
+/// know, 409 `selfGift`, `notHere`, `alreadySent`, `deskFull` or `notEnough`, 429 `tooFast` or
+/// `giftLimit`.
+fn gift(office: &Office, body: &[u8]) -> Answer {
+    let request = match protocol::parse_gift(body) {
+        Ok(request) => request,
+        Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
+    };
+    let now = Now::system();
+    let result = {
+        let mut state = office.state();
+        state.gift(&request, now.ms).map(|gift| {
+            let price = state.catalog().item(&gift.item).map_or(0, |item| item.price);
+            info!(user = %request.user, to = %request.to, item = %gift.item, id = gift.id, price, "sent a gift");
+            GiftAnswer {
+                protocol: PROTOCOL,
+                shop: state.shop_for(&request.user),
+                gifts: state.gifts_at(now.ms),
+                gift,
+            }
+        })
+    };
+    match result {
+        Ok(answer) => json_answer(StatusCode::OK, &answer),
+        Err(refusal) => {
+            debug!(user = %request.user, install = %request.install, code = refusal.code(), "gift refused");
             refused(refusal)
         }
     }
@@ -703,16 +1350,23 @@ pub(crate) fn json_answer(status: StatusCode, value: &impl Serialize) -> Answer 
     answer(status, "application/json", body)
 }
 
-fn html_answer(page: String) -> Answer {
-    let mut answer = answer(
-        StatusCode::OK,
-        "text/html; charset=utf-8",
-        page.into_bytes(),
-    );
-    answer.headers_mut().insert(
+/// What a page of the admin may do: draw with its own inline style and send its forms back here.
+/// No script, no picture, no frame, nothing from or to another site.
+pub const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+
+fn html_answer(status: StatusCode, page: String) -> Answer {
+    let mut answer = answer(status, "text/html; charset=utf-8", page.into_bytes());
+    let headers = answer.headers_mut();
+    headers.insert(
         header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'"),
+        HeaderValue::from_static(PAGE_POLICY),
     );
+    // An address of these pages holds a person's id; it goes to no other site.
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
     answer
 }
 
@@ -769,11 +1423,144 @@ mod tests {
         assert_eq!(answer.headers()[header::CACHE_CONTROL], "no-store");
         assert_eq!(answer.headers()[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
         assert_eq!(answer.headers()[header::CONTENT_TYPE], "application/json");
-        let page = html_answer(String::new());
+        let page = html_answer(StatusCode::OK, String::new());
         assert_eq!(
             page.headers()[header::CONTENT_SECURITY_POLICY],
-            "default-src 'none'; style-src 'unsafe-inline'"
+            "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
         );
         assert_eq!(page.headers()[header::CACHE_CONTROL], "no-store");
+        assert_eq!(page.headers()[header::REFERRER_POLICY], "no-referrer");
+        assert_eq!(page.headers()[header::X_FRAME_OPTIONS], "DENY");
+    }
+
+    #[test]
+    fn a_host_names_this_machine_only_as_localhost_or_a_loopback_address() {
+        for host in [
+            "localhost",
+            "LOCALHOST:7420",
+            "127.0.0.1",
+            "127.0.0.1:7420",
+            "127.8.9.1:80",
+            "[::1]",
+            "[::1]:7420",
+        ] {
+            assert!(names_this_machine(host), "{host}");
+        }
+        for host in [
+            "",
+            "office.example.com",
+            "office.example.com:7420",
+            "localhost.example.com",
+            "192.168.1.5:7420",
+            "[2001:db8::1]:7420",
+            "127.0.0.1.example.com",
+        ] {
+            assert!(!names_this_machine(host), "{host}");
+        }
+    }
+
+    #[test]
+    fn a_notice_rides_in_the_address_escaped() {
+        assert_eq!(noticed("/", "ok", "Oldu."), "/?ok=Oldu.");
+        assert_eq!(
+            noticed("/admin/person?id=a%20b", "err", "ş & <b>"),
+            "/admin/person?id=a%20b&err=%C5%9F%20%26%20%3Cb%3E"
+        );
+        let answer = redirect(&noticed("/", "ok", "Tamam, oldu"));
+        assert_eq!(answer.status(), StatusCode::SEE_OTHER);
+        assert_eq!(answer.headers()[header::LOCATION], "/?ok=Tamam%2C%20oldu");
+    }
+
+    #[test]
+    fn form_tokens_are_compared_whole() {
+        assert!(same_token("abc", "abc"));
+        assert!(!same_token("abd", "abc"));
+        assert!(!same_token("ab", "abc"));
+        assert!(!same_token("", ""), "no token is never a right token");
+    }
+
+    fn visitor(peer: &str, host: Option<&str>, cookie: Option<&str>) -> Visitor {
+        Visitor {
+            peer: peer.parse().unwrap(),
+            cookie: cookie.map(str::to_owned),
+            host: host.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn without_a_password_only_this_machine_under_its_own_name_gets_in() {
+        let data = tempfile::tempdir().unwrap();
+        let office = Office::open(data.path(), None).unwrap();
+        let local = office.access(&visitor("127.0.0.1:5000", Some("127.0.0.1:7420"), None), 1);
+        assert_eq!(
+            local,
+            Access::Allowed {
+                csrf: office.local_csrf.clone(),
+                session: false
+            }
+        );
+        assert_eq!(office.local_csrf.len(), 32);
+        // An IPv4 peer on an IPv6 socket is still this machine.
+        assert!(matches!(
+            office.access(
+                &visitor("[::ffff:127.0.0.1]:5000", Some("localhost:7420"), None),
+                1
+            ),
+            Access::Allowed { .. }
+        ));
+        assert!(matches!(
+            office.access(
+                &visitor("192.168.1.9:5000", Some("127.0.0.1:7420"), None),
+                1
+            ),
+            Access::Forbidden(_)
+        ));
+        // Another site's name pointed at this machine.
+        assert!(matches!(
+            office.access(
+                &visitor("127.0.0.1:5000", Some("evil.example.com:7420"), None),
+                1
+            ),
+            Access::Forbidden(_)
+        ));
+        assert!(matches!(
+            office.access(&visitor("127.0.0.1:5000", None, None), 1),
+            Access::Forbidden(_)
+        ));
+    }
+
+    #[test]
+    fn with_a_password_only_a_session_gets_in_from_this_machine_too() {
+        let data = tempfile::tempdir().unwrap();
+        let secret = AdminSecret {
+            hash: PasswordHash::with_iterations("s3cret-pass", 1_000).unwrap(),
+            file: None,
+            replaced: None,
+        };
+        let office = Office::open(data.path(), Some(secret)).unwrap();
+        let local = visitor("127.0.0.1:5000", Some("127.0.0.1:7420"), None);
+        assert_eq!(office.access(&local, 1), Access::Login);
+        let token = office.sessions.open(1).unwrap();
+        let far = visitor(
+            "10.0.0.7:5000",
+            Some("office.example.com:7420"),
+            Some(&token),
+        );
+        let Access::Allowed { csrf, session } = office.access(&far, 2) else {
+            panic!("a session opens the pages from anywhere");
+        };
+        assert!(session);
+        assert_ne!(csrf, office.local_csrf, "a session has a token of its own");
+        let wrong = visitor(
+            "10.0.0.7:5000",
+            Some("office.example.com:7420"),
+            Some("nope"),
+        );
+        assert_eq!(office.access(&wrong, 2), Access::Login);
+        assert_eq!(
+            office.access(&far, 2 + auth::SESSION_MS + 1),
+            Access::Login,
+            "a session ends"
+        );
     }
 }

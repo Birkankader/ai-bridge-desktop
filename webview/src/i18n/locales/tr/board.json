@@ -226,7 +226,8 @@
     "said": "PR'da zaten söylendi",
     "commentsHeading": "Bitbucket yorumları ({{n}})",
     "draftsHeading": "İnceleme taslakları ({{n}})",
-    "pageLabel": "Sayfa {page} / {pages}"
+    "pageLabel": "Sayfa {page} / {pages}",
+    "reviewerTeam": "AI Bridge incelemesi ({{team}} takımı)"
   },
   "fix": {
     "open": "Sohbette düzelt",
@@ -339,7 +340,13 @@
       "model": "Yalnızca diff'ten incelendi, kodun geri kalanı okunmadı.",
       "fallback": "Ajan bir kopyada inceleyemediği için yalnızca diff'ten incelendi: {{reason}}",
       "team": "Yerleşik ajanın {{reviewers}} inceleyicisi dalın salt okunur bir kopyasında aynı anda inceledi. Bir denetçi bulguları kodla karşılaştırıp bu incelemede birleştirdi.",
-      "teamUnaudited": "Yerleşik ajanın {{reviewers}} inceleyicisi dalın salt okunur bir kopyasında aynı anda inceledi. Denetçi bitiremediği için bulgular burada denetlenmeden birleştirildi."
+      "teamUnaudited": "Yerleşik ajanın {{reviewers}} inceleyicisi dalın salt okunur bir kopyasında aynı anda inceledi. Denetçi bitiremediği için bulgular burada denetlenmeden birleştirildi.",
+      "teamOf_one": "{{team}} takımı inceledi: ajanı {{agents}}, dalı salt okunur bir kopyada kendi talimatlarıyla okudu. Bir denetçi bulguları kodla karşılaştırıp bu incelemede birleştirdi.",
+      "teamOf_other": "{{team}} takımı inceledi: ajanları {{agents}}, dalı salt okunur bir kopyada her biri kendi talimatlarıyla okudu. Bir denetçi bulguları kodla karşılaştırıp bu incelemede birleştirdi.",
+      "teamOfUnaudited_one": "{{team}} takımı inceledi: ajanı {{agents}}, dalı salt okunur bir kopyada kendi talimatlarıyla okudu. Denetçi bitiremediği için bulgular burada denetlenmeden birleştirildi.",
+      "teamOfUnaudited_other": "{{team}} takımı inceledi: ajanları {{agents}}, dalı salt okunur bir kopyada her biri kendi talimatlarıyla okudu. Denetçi bitiremediği için bulgular burada denetlenmeden birleştirildi.",
+      "teamFallback": "{{team}} takımı bir kopyada inceleyemediği için yalnızca diff'ten incelendi: {{reason}}",
+      "teamLeftOut": "Kapalı ya da bulunamadığı için dışarıda kalanlar: {{agents}}."
     },
     "noDrafts": "İncelemede yorum yok.",
     "general": "Pull request geneli",
@@ -354,7 +361,11 @@
       "bug": "hata",
       "risk": "risk",
       "nit": "küçük şey"
-    }
+    },
+    "options": "İnceleme seçenekleri",
+    "reviewedBy": "İnceleyen",
+    "defaultReviewers": "Uygulamanın inceleyicileri",
+    "manageTeams": "Takımları yönet..."
   },
   "talk": {
     "label": "#{{id}} numaralı PR'a gelen yorumlar",
@@ -385,7 +396,11 @@
       "agent": "Dalı okudu",
       "diff": "Yalnızca fark",
       "team": "{{reviewers}} inceleyici",
-      "teamUnaudited": "{{reviewers}} inceleyici, denetlenmedi"
+      "teamUnaudited": "{{reviewers}} inceleyici, denetlenmedi",
+      "teamOf_one": "Takım, {{count}} ajan",
+      "teamOf_other": "Takım, {{count}} ajan",
+      "teamOfUnaudited_one": "Takım, {{count}} ajan, denetlenmedi",
+      "teamOfUnaudited_other": "Takım, {{count}} ajan, denetlenmedi"
     },
     "place": {
       "app": "önerilen",
@@ -442,7 +457,16 @@
     "prMore": "Diğer işlemler",
     "reviewers": "{{approved}}/{{total}} onayladı",
     "yourVerdict": "Kararınız",
-    "verdictTakeBack": "Kararınız. Geri almak için yeniden basın."
+    "verdictTakeBack": "Kararınız. Geri almak için yeniden basın.",
+    "team": {
+      "default": "değişikliğin boyuna göre 2-4 inceleyici",
+      "agents_one": "{{count}} ajan",
+      "agents_other": "{{count}} ajan",
+      "noAgents": "açık ajanı yok",
+      "noAgentsHint": "Bu takımın hiçbir ajanı açık değil. Takımlar sayfasında ajanlarını açın ya da bir ajan ekleyin.",
+      "none": "Henüz takım yok",
+      "chosen": "İnceleyen takım: {{team}}"
+    }
   },
   "worklogs": {
     "title": "Onayınızı bekleyen worklog'lar",
@@ -597,7 +621,8 @@
       "caption": "ajanın puanı"
     },
     "reviewer": {
-      "model": "Model"
+      "model": "Model",
+      "team": "{{team}} takımı"
     },
     "agent": {
       "readingBranch": "Dalı kendi kopyasında okuyor",
@@ -640,7 +665,8 @@
       "agentFiles": "Ajan dalı okuyor (değişen dosya: {{files}}, +{{added}} −{{removed}})",
       "reviewers": "İnceleyiciler dalı okuyor: {{total}} inceleyiciden {{done}} tanesi bitirdi",
       "drafts": "Yorumlar diff ile karşılaştırılıyor",
-      "merge": "Bitbucket'a merge edilip edilemeyeceği soruluyor"
+      "merge": "Bitbucket'a merge edilip edilemeyeceği soruluyor",
+      "teamReviewers": "{{team}} takımı dalı okuyor: {{total}} ajandan {{done}} tanesi bitirdi"
     },
     "clock": {
       "step": "Bu adımda {{time}}",

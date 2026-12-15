@@ -584,6 +584,20 @@ export interface BitbucketDraftPlace {
 export type BitbucketReviewVerdict = 'ready' | 'changes' | 'blocked';
 
 /**
+ * The user's team a review was asked of (one of their team templates), as it was when the review
+ * started: its agents that read the pull request, the ones it named that were turned off or
+ * removed (left out), and its look.
+ */
+export interface BitbucketReviewTeam {
+  id: string;
+  name: string;
+  agents: string[];
+  unavailable?: string[];
+  color?: string;
+  icon?: string;
+}
+
+/**
  * A finished review as `~/.ai-bridge/atlassian-reviews.json` keeps it. The app's own reading of
  * the pull request at `commit`: nothing in it is on Bitbucket.
  */
@@ -598,10 +612,17 @@ export interface BitbucketReviewRecord {
    */
   fallback?: string | null;
   /**
-   * A review of the agent: how many of its reviewers read the pull request at the same time (two
-   * to four, by the size of the change). Absent on a review of the diff and on an older record.
+   * A review of the agent: how many of its reviewers read the pull request (two to four, by the
+   * size of the change, or one per agent of the user's team). Absent on a review of the diff and
+   * on an older record.
    */
   reviewers?: number;
+  /**
+   * The user's team the review was asked of. Absent on the default review, on every review the app
+   * started by itself and on an older record. With `fallback` the team could not read the branch
+   * and the model read the diff alone.
+   */
+  team?: BitbucketReviewTeam | null;
   /**
    * With `reviewers`: true when the auditor checked their findings and wrote the review, false
    * when it could not finish and their reports were merged unchecked.
@@ -673,6 +694,8 @@ export interface BitbucketReviewView {
   /** While reviewing: who reads, and since when. */
   source?: 'agent' | 'model';
   agent?: string | null;
+  /** While reviewing: the user's team the review was asked of, when it was. */
+  team?: BitbucketReviewTeam | null;
   since?: string;
   /** While reviewing: the step the review is at. An older core names none. */
   stage?: BitbucketReviewStage;

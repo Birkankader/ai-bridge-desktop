@@ -5,6 +5,8 @@
  * characters: a few soft shapes and colours.
  */
 
+import type { Wear } from './wear';
+
 export type Body = 'neutral' | 'woman' | 'man';
 export type HairStyle = 'short' | 'bob' | 'bun' | 'ponytail' | 'curly' | 'long' | 'beanie' | 'spiky' | 'none';
 export type Glasses = 'none' | 'round' | 'square';
@@ -29,6 +31,12 @@ export interface Look {
   plant: boolean;
   /** A second, smaller thing on the desk: a lamp, a stack of books, or nothing. */
   deskThing: 'lamp' | 'books' | 'none';
+  /** The golden crown, which the office server lets only an office admin wear. */
+  crown: boolean;
+  /** The royal cape with its ermine collar, an office admin's too. */
+  cape: boolean;
+  /** What the figure wears from the shop, and the season's hat or suit: nothing until it is dressed ({@link dressed}). */
+  wear: Wear;
 }
 
 /**
@@ -37,6 +45,10 @@ export interface Look {
  * so an older app draws a newer one's choice its own way.
  */
 export type LookChoice = Record<string, string>;
+
+/** The choice and value of the crown and of the cape: worn while a look has exactly these. */
+export const CROWN = { key: 'crown', value: 'gold' } as const;
+export const CAPE = { key: 'cape', value: 'royal' } as const;
 
 export const BODIES: readonly Body[] = ['woman', 'man', 'neutral'];
 export const HAIR_STYLES: readonly HairStyle[] = ['short', 'bob', 'bun', 'ponytail', 'curly', 'long', 'spiky', 'beanie', 'none'];
@@ -113,6 +125,7 @@ export function lookOf(id: string, choice?: LookChoice | null): Look {
   const deskThing = pick.one(['lamp', 'books', 'none', 'none'] as const);
   const look: Look = {
     body: 'neutral', skin, hair, hairStyle, shirt, pants, desk, chair, mug, glasses, beard: 'none', headphones, plant, deskThing,
+    crown: false, cape: false, wear: {},
   };
   if (!choice) return look;
   const body = oneOf(choice.body, BODIES) ?? look.body;
@@ -129,10 +142,15 @@ export function lookOf(id: string, choice?: LookChoice | null): Look {
     glasses: oneOf(choice.glasses, GLASSES) ?? look.glasses,
     beard,
     headphones: headphones2,
+    crown: choice[CROWN.key] === CROWN.value,
+    cape: choice[CAPE.key] === CAPE.value,
   };
 }
 
-/** Every choice of a look, written out: where the figure editor starts from. */
+/**
+ * Every choice of a look, written out: where the figure editor starts from. The crown and the cape
+ * are written only while worn, so a look without them says nothing of them.
+ */
 export function choiceOf(look: Look): LookChoice {
   return {
     body: look.body,
@@ -144,6 +162,8 @@ export function choiceOf(look: Look): LookChoice {
     glasses: look.glasses,
     beard: look.beard,
     headphones: look.headphones ? 'on' : 'off',
+    ...(look.crown ? { [CROWN.key]: CROWN.value } : {}),
+    ...(look.cape ? { [CAPE.key]: CAPE.value } : {}),
   };
 }
 
@@ -158,6 +178,11 @@ export function readChoice(value: unknown): LookChoice | null {
 export function lookKey(choice: LookChoice | null | undefined): string {
   if (!choice) return '';
   return Object.keys(choice).sort().map(key => `${key}=${choice[key]}`).join(';');
+}
+
+/** `look` wearing `wear` over what it wore (what the person bought, or the season's), the rest as it was. */
+export function dressed(look: Look, wear: Wear | undefined): Look {
+  return wear && Object.keys(wear).length > 0 ? { ...look, wear: { ...look.wear, ...wear } } : look;
 }
 
 /** A look picked at random from everything the editor offers, keeping the build. */

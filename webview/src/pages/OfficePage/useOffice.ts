@@ -39,6 +39,8 @@ export interface UseOffice {
   buyRoomItem: (item: string, place: { x: number; z: number; turn: number }) => Promise<ShopOutcome>;
   /** Stand one of the user's things in the lounge at `place`, or with null put it away. */
   placeRoomItem: (id: number, place: { x: number; z: number; turn: number } | null) => Promise<ShopOutcome>;
+  /** Send `item`, a gift of the shop, to the person `to`, paid with the user's tokens. */
+  sendGift: (to: string, item: string) => Promise<ShopOutcome>;
 }
 
 function isView(value: unknown): value is OfficeView {
@@ -126,5 +128,10 @@ export function useOffice(): UseOffice {
     [shop],
   );
 
-  return { view, error, update, buy, equip, updateLook, arrange, buyRoomItem, placeRoomItem };
+  const sendGift = useCallback(
+    (to: string, item: string) => shop(MessageType.SEND_OFFICE_GIFT, { to, item }),
+    [shop],
+  );
+
+  return { view, error, update, buy, equip, updateLook, arrange, buyRoomItem, placeRoomItem, sendGift };
 }

@@ -21,7 +21,8 @@ export function chatBlock(view: OfficeView | null): ChatBlock | null {
 
 function refusedKey(code: string): string {
   if (code === 'noChat') return 'chat.blocked.tooOld';
-  if (code === 'tooFast' || code === 'unknownInstall') return `chat.refused.${code}`;
+  // `muted` and `banned` are an office admin's doing.
+  if (code === 'tooFast' || code === 'unknownInstall' || code === 'muted' || code === 'banned') return `chat.refused.${code}`;
   return 'chat.refused.other';
 }
 

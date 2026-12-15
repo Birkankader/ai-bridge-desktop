@@ -341,6 +341,8 @@ impl ChatSender for CoreSender {
         let services = self.services.upgrade();
         Box::pin(async move {
             let services = services.ok_or_else(|| "The app is closing.".to_owned())?;
+            // The office counts what people at the computer ask for; a schedule's turn is nobody's.
+            crate::office::usage::mark_scheduled(&send.user_message_id);
             let mut payload = Map::new();
             payload.insert("sessionId".into(), send.session_id.into());
             payload.insert("workingDir".into(), send.working_dir.into());

@@ -96,6 +96,14 @@ pub fn away_seconds(idle: Option<Idle>) -> Option<u64> {
     (idle.locked || idle.seconds >= AWAY_AFTER.as_secs()).then_some(idle.seconds)
 }
 
+/// Whether nobody has used the computer for [`super::usage::UNATTENDED_AFTER`]: what the agent
+/// spends from then on does not count for the office, unless its admin lets it. Read on this
+/// computer only, whether or not the user shares their status, and never sent. Where it cannot be
+/// told, someone is there.
+pub fn unattended(idle: Option<Idle>) -> bool {
+    idle.is_some_and(|idle| idle.seconds >= super::usage::UNATTENDED_AFTER.as_secs())
+}
+
 /// Whether the user used the computer within [`ACTIVE_WITHIN`], and its screen is not locked.
 pub fn active(idle: Option<Idle>) -> bool {
     idle.is_some_and(|idle| !idle.locked && idle.seconds < ACTIVE_WITHIN.as_secs())

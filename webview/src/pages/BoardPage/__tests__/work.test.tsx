@@ -395,8 +395,8 @@ describe('reviewing a pull request', () => {
     expect(mark().getAttribute('title')).toBe('Reviewed from the diff alone, because the agent could not review in a checkout: The helper program is missing.');
     expect(document.querySelector('[data-review-place]')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Review in' }));
-    const menu = await screen.findByRole('menu', { name: 'Review in' });
+    fireEvent.click(screen.getByRole('button', { name: 'Review options' }));
+    const menu = await screen.findByRole('menu', { name: 'Review options' });
     expect(within(menu).getByRole('menuitemcheckbox', { name: /^The app's own copy/ }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(within(menu).getByRole('menuitemcheckbox', { name: /^The diff alone \(no checkout\)/ }));
     expect(document.querySelector('[data-review-place]')?.textContent).toBe('Reviews in: The diff alone (no checkout)');
@@ -427,7 +427,7 @@ describe('reviewing a pull request', () => {
     const view = renderWith(<PullRequestsTab connected url="https://bitbucket.example.com" />);
     fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
     fireEvent.click(await screen.findByRole('tab', { name: /Review drafts/ }));
-    const picker = await screen.findByRole('button', { name: 'Review in' });
+    const picker = await screen.findByRole('button', { name: 'Review options' });
 
     fireEvent.click(picker);
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Choose a folder...' }));
@@ -449,9 +449,69 @@ describe('reviewing a pull request', () => {
     renderWith(<PullRequestsTab connected url="https://bitbucket.example.com" />);
     fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
     fireEvent.click(await screen.findByRole('tab', { name: /Review drafts/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Review in' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Review options' }));
     expect(await screen.findByRole('menuitemcheckbox', { name: /^E:\/elsewhere\/app/ })).toBeTruthy();
     expect(screen.queryByRole('menuitemcheckbox', { name: /^E:\/other\/web/ })).toBeNull();
+  }, 10_000);
+
+  it('reviews with a team the user picks, names it while it runs and once saved, and leaves it out of the diff alone', async () => {
+    const teams = { templates: [
+      { id: 't-1', name: 'Backend', description: '', agents: ['code-reviewer', 'gone-agent'], color: 'cyan', plan: { goal: '', steps: [{ title: 'Check', prompt: '', agent: 'debugger' }] }, createdAt: null, updatedAt: null },
+      { id: 't-2', name: 'Nobody', description: '', agents: ['gone-agent'], createdAt: null, updatedAt: null },
+    ] };
+    const agents = { folder: '', notice: null, agents: [
+      { name: 'code-reviewer', enabled: true }, { name: 'debugger', enabled: true }, { name: 'gone-agent', enabled: false },
+    ] };
+    const payloads: Array<Record<string, unknown> | undefined> = [];
+    let finish: (answer: unknown) => void = () => {};
+    answers((type, payload) => {
+      if (type === MessageType.GET_NATIVE_TEAM_TEMPLATES) return teams;
+      if (type === MessageType.GET_NATIVE_AGENTS) return agents;
+      if (type === MessageType.REVIEW_BITBUCKET_PULL_REQUEST) {
+        payloads.push(payload);
+        if (payload?.diffOnly) return { status: 'ok', source: 'model', summary: 'Read from the diff.', drafts: [] };
+        return new Promise(resolve => { finish = resolve; });
+      }
+      return undefined;
+    });
+    renderWith(<PullRequestsTab connected url="https://bitbucket.example.com" />);
+    fireEvent.click(await screen.findByRole('button', { name: /PRJ-1: Reset a password/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Review drafts/ }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Review options' }));
+    let menu = await screen.findByRole('menu', { name: 'Review options' });
+    // The default reviewers are chosen; a team with no agent on cannot be picked.
+    expect(within(menu).getByRole('menuitemcheckbox', { name: /^The app's reviewers/ }).getAttribute('aria-checked')).toBe('true');
+    await waitFor(() => expect(within(menu).getByRole('menuitemcheckbox', { name: /^Backend/ }).textContent).toContain('2 agents'));
+    expect(within(menu).getByRole('menuitemcheckbox', { name: /^Nobody/ })).toBeDisabled();
+    fireEvent.click(within(menu).getByRole('menuitemcheckbox', { name: /^Backend/ }));
+    expect(document.querySelector('[data-review-chosen-team="t-1"]')?.textContent).toBe('Reviewed by the team Backend');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Review with the agent' }));
+    await waitFor(() => expect(payloads).toEqual([{ projectKey: 'PRJ', slug: 'app', id: 7, teamId: 't-1' }]));
+    // While it runs, the review is the team's.
+    await waitFor(() => expect(document.querySelector('[data-agent-presence="reviewing"][data-review-team="t-1"]')?.textContent).toContain('Team Backend'));
+
+    finish({
+      status: 'ok', source: 'agent', summary: 'The team read it.', drafts: [], reviewers: 2, audited: true,
+      team: { id: 't-1', name: 'Backend', agents: ['code-reviewer', 'debugger'], unavailable: ['gone-agent'], color: 'cyan' },
+    });
+    expect(await screen.findByText('The team read it.')).toBeTruthy();
+    const mark = document.querySelector<HTMLElement>('.board-findings-source')!;
+    expect(mark.textContent).toMatch(/^Team, 2 agents/);
+    expect(mark.getAttribute('title')).toBe(
+      'Reviewed by the team Backend: its agents code-reviewer, debugger read the branch in a read-only checkout, each as its own instructions say. '
+      + 'An auditor checked their findings against the code and merged them into this review. Left out because they are off or missing: gone-agent.',
+    );
+
+    // The diff alone takes no team.
+    fireEvent.click(screen.getByRole('button', { name: 'Review options' }));
+    menu = await screen.findByRole('menu', { name: 'Review options' });
+    fireEvent.click(within(menu).getByRole('menuitemcheckbox', { name: /^The diff alone \(no checkout\)/ }));
+    expect(document.querySelector('[data-review-chosen-team]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Review again' }));
+    expect(await screen.findByText('Read from the diff.')).toBeTruthy();
+    expect(payloads[1]).toEqual({ projectKey: 'PRJ', slug: 'app', id: 7, diffOnly: true });
   }, 10_000);
 
   it('sends a verdict only on its button', async () => {

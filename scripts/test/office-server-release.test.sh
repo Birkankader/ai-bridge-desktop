@@ -366,6 +366,30 @@ check "its program name is the release's" grep -qx 'PROGRAM="ai-bridge-office-se
 check "it runs everything from one call on its last line, so a broken download runs nothing" \
   test "$(tail -n 1 "$INSTALLER_SOURCE")" = 'main "$@"'
 
+# The server keeps only the admin password's salted hash in its file. The installer tells the two
+# apart, so it shows a password one last time when an update hashes it, and never calls a hash one.
+password_hashed_in() { # <folder>: the installer's own check, on the admin-password of that folder
+  (
+    DIR="$1"
+    eval "$(sed -n '/^password_is_hashed() {$/,/^}$/p' "$INSTALLER_SOURCE")"
+    password_is_hashed
+  )
+}
+password_kept_itself_in() { ! password_hashed_in "$1"; }
+mkdir -p "$TMP/password"
+printf '%s\n' 'correct horse battery' > "$TMP/password/admin-password"
+check "a file with the password itself is not a hash" password_kept_itself_in "$TMP/password"
+printf '%s\n' '$pbkdf2-sha256$i=600000$c2FsdHNhbHRzYWx0c2FsdA$aGFzaA' > "$TMP/password/admin-password"
+check "the line the server writes is one" password_hashed_in "$TMP/password"
+rm -f "$TMP/password/admin-password"
+check "no file is not one" password_kept_itself_in "$TMP/password"
+check "it no longer says the admin page takes any user name (HTTP Basic is gone)" \
+  test "$(grep -c 'any user name' "$INSTALLER_SOURCE")" -eq 0
+check "it says how a forgotten password is replaced" \
+  grep -qF 'Forgot the password:  write a new one into $DIR/admin-password, then $CTL restart' "$INSTALLER_SOURCE"
+check "it puts the password back for the program from before when the new one did not come up" \
+  grep -qF 'if [ -n "$OLD_PASSWORD" ] && password_is_hashed; then' "$INSTALLER_SOURCE"
+
 INSTALLER_HOME="$TMP/installer-home"
 mkdir -p "$INSTALLER_HOME"
 run_installer() { # run_installer <installer> [args...]: with a HOME of its own

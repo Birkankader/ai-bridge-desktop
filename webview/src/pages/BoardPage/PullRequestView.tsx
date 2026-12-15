@@ -30,6 +30,7 @@ import { APP_COPY, DraftsBar, ReviewDraftsTab } from './ReviewDraftsTab';
 import { clearReview, currentReview, seedReview, setReview, takeMarks, updateDraft, useReview } from './reviewDrafts';
 import { rememberedFolders, rememberFolder } from './reviewFolders';
 import { useReviews } from './useReviews';
+import { useReviewTeams } from './useReviewTeams';
 import { DIFF_ONLY, messageOf, usePullRequest, useWorkActions, type PullRequestRef } from './useWork';
 import { Button } from '@/components/Button';
 import { Tabs } from '@/components/Tabs';
@@ -148,6 +149,9 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
   const ledger = useLedgerView();
   const { send } = useBridge();
   const [folder, setFolder] = useState(APP_COPY);
+  // The team the next review is asked of: the user's choice, else the team of the saved review.
+  const teams = useReviewTeams();
+  const [teamChoice, setTeamChoice] = useState<string | null | undefined>(undefined);
   const [picked, setPicked] = useState(() => rememberedFolders(pullRequest));
   const [asked, setAsked] = useState(false);
   const [posting, setPosting] = useState(false);
@@ -171,11 +175,22 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
   // What a review usually takes, from the saved ones the list knows.
   const usual = useMemo(() => usualDurations(reviews.data?.reviews), [reviews.data?.reviews]);
   const reviewing = asked || live?.state === 'reviewing';
+  // A team reads the branch, so never with the diff alone; and only one of the user's that still has an agent on.
+  const savedTeam = live?.review?.team?.id ?? null;
+  const wantedTeam = teamChoice === undefined ? savedTeam : teamChoice;
+  const team = folder === DIFF_ONLY ? undefined : teams.find(choice => choice.template.id === wantedTeam && choice.agents.length > 0);
   // The review as it runs or waits; between the click and the core's first word, one made up from the choice.
   const running: BitbucketReviewView | null = live?.state === 'reviewing' || live?.state === 'queued'
     ? live
     : asked
-      ? { key: reviewKey(pullRequest), state: 'reviewing', review: null, source: folder === DIFF_ONLY ? 'model' : 'agent', agent: live?.agent ?? live?.review?.agent ?? null }
+      ? {
+        key: reviewKey(pullRequest),
+        state: 'reviewing',
+        review: null,
+        source: folder === DIFF_ONLY ? 'model' : 'agent',
+        agent: live?.agent ?? live?.review?.agent ?? null,
+        ...(team ? { team: { id: team.template.id, name: team.template.name, agents: team.agents, color: team.template.color, icon: team.template.icon } } : {}),
+      }
       : null;
   // The saved review's drafts come into the window once; a newer review brings its own.
   const saved = live?.review ?? null;
@@ -186,7 +201,9 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
   // A discarded draft is gone from every list but its own row, which can still take it back.
   const kept = useMemo(() => (review ? { ...review, drafts: review.drafts.filter(draft => !draft.discarded) } : null), [review]);
   // What the PDF export offers: every comment and reply, then the drafts as this window holds them.
-  const reviewer = review?.agent ? t('export.reviewerAgent', { agent: review.agent }) : t('export.reviewer');
+  const reviewer = review?.team?.name
+    ? t('export.reviewerTeam', { team: review.team.name })
+    : review?.agent ? t('export.reviewerAgent', { agent: review.agent }) : t('export.reviewer');
   const entries = useMemo(
     () => exportEntries(data?.activities?.values ?? [], kept, reviewer),
     [data, kept, reviewer],
@@ -229,7 +246,7 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
     setAsked(true);
     setError('');
     try {
-      setReview(pullRequest, await actions.review(pullRequest, folder || null));
+      setReview(pullRequest, await actions.review(pullRequest, folder || null, team?.template.id ?? null));
     } catch (caught) {
       setError(messageOf(caught));
     } finally {
@@ -520,6 +537,9 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
                 diffOnly: DIFF_ONLY,
                 onChange: setFolder,
                 onChoose: () => void chooseFolder(),
+                teams,
+                team: team?.template.id ?? null,
+                onTeam: setTeamChoice,
               }}
               onStart={() => void startReview()}
               onDiscardAll={discardAll}

@@ -12,7 +12,9 @@
 //! and keeps the server's answer as it came. The same goes for the look the user chose for their
 //! figure (`update_look`): the server keeps it and shows it to everyone, for where the user put
 //! the things on their desk (`arrange`), and for the things the user buys for the office's lounge and
-//! where they stand there (`room`): everyone sees them, and only their buyer moves them.
+//! where they stand there (`room`): everyone sees them, and only their buyer moves them. A gift the
+//! user sends someone at their desk (`gift`) is paid from the wallet too, and the gifts under way are
+//! kept as the server sent them.
 //!
 //! While the user lets it (`shareStatus`, absent means on), a presence also says whether they are away
 //! from the computer and what their calendar holds now, as [`desk`] reads them from Windows and
@@ -64,6 +66,9 @@ const SETTLE: Duration = Duration::from_millis(1500);
 const BAD_URL: &str =
     "The office server's address must be a full address such as http://office.example:7420.";
 const NOT_CONNECTED: &str = "The office is not connected, so nothing can be bought now.";
+/// The code of a refusal from a server older than gifts (it answers 404 with no code).
+pub const NO_GIFTS: &str = "noGifts";
+const NO_GIFTS_REASON: &str = "This office server is older than gifts, so none can be sent.";
 const WRONG_ANSWER: &str = "The office server sent an answer this app does not understand.";
 
 /// What the user chose.
@@ -181,6 +186,8 @@ enum Phase {
     Connecting,
     Connected,
     Unreachable,
+    /// The office's admin closed the office to this user: the server answers and says so.
+    Banned,
 }
 
 impl Phase {
@@ -191,6 +198,7 @@ impl Phase {
             Phase::Connecting => "connecting",
             Phase::Connected => "connected",
             Phase::Unreachable => "unreachable",
+            Phase::Banned => "banned",
         }
     }
 }
@@ -216,6 +224,14 @@ struct Inner {
     /// The things in the office as the server sent them (every placed one, and the user's own put
     /// away); null until a server that sells things for the office answers.
     room_items: Value,
+    /// The office's theme today (`"newyear"`) as the server sent it; null when it has none or is a
+    /// server from before themes.
+    theme: Value,
+    /// Who visits the office now (`{ name, since, until }`) as the server sent it; null when nobody.
+    visitor: Value,
+    /// The gifts under way (`[{ id, item, from, to, start, lasts }]`) as the server sent them; null
+    /// when it sends none: a server from before gifts, or one whose admin turned them off.
+    gifts: Value,
     server_now: Option<u64>,
     /// How far the server's clock is ahead of this computer's, in milliseconds, as the last answer
     /// measured it (its `now` against the middle of the request). The room runs on the server's
@@ -225,6 +241,10 @@ struct Inner {
     failures: u32,
     /// A server this install has to leave, and how often that was tried.
     leaving: Option<(String, u32)>,
+    /// Whether the office lets what the agent spends at a computer nobody is at count, as its
+    /// server last said (`shop.fairPlay.countsUnattended`). `false` until a server says so, and it
+    /// stays what the last answer said while the office is off or cannot be reached.
+    counts_unattended: bool,
     /// The last view sent to the windows, without its clock fields.
     pushed: Option<Value>,
 }
@@ -242,8 +262,8 @@ pub enum ShopRequest {
     },
 }
 
-/// What the user asked of the things in the office. The place is passed on as it came; the server
-/// checks it.
+/// What the user asked of the things in the office. The place is passed on as it came, a `floor`
+/// in it included; the server checks it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RoomRequest {
     /// Buy `item` for the office and stand it at `place` (`{ x, z, turn }` in the lounge).
@@ -267,6 +287,9 @@ struct PresenceAnswer {
     look: Value,
     arrangement: Value,
     room_items: Value,
+    theme: Value,
+    visitor: Value,
+    gifts: Value,
     now: Option<u64>,
     every: u64,
 }
@@ -347,11 +370,15 @@ impl Office {
                 look: Value::Null,
                 arrangement: Value::Null,
                 room_items: Value::Null,
+                theme: Value::Null,
+                visitor: Value::Null,
+                gifts: Value::Null,
                 server_now: None,
                 clock_offset: None,
                 every: DEFAULT_EVERY,
                 failures: 0,
                 leaving: None,
+                counts_unattended: false,
                 pushed: None,
             }),
             wake: Notify::new(),
@@ -501,6 +528,9 @@ impl Office {
         view.insert("look".into(), inner.look.clone());
         view.insert("arrangement".into(), inner.arrangement.clone());
         view.insert("roomItems".into(), inner.room_items.clone());
+        view.insert("theme".into(), inner.theme.clone());
+        view.insert("visitor".into(), inner.visitor.clone());
+        view.insert("gifts".into(), inner.gifts.clone());
         view.insert(
             "serverNow".into(),
             inner.server_now.map_or(Value::Null, Value::from),
@@ -566,6 +596,9 @@ impl Office {
             inner.look = Value::Null;
             inner.arrangement = Value::Null;
             inner.room_items = Value::Null;
+            inner.theme = Value::Null;
+            inner.visitor = Value::Null;
+            inner.gifts = Value::Null;
             inner.server_now = None;
             inner.clock_offset = None;
         }
@@ -601,9 +634,19 @@ impl Office {
         services.broadcast(MessageType::OFFICE_CHANGED, view);
     }
 
+    /// Whether what the agent spends now is spent at a computer nobody is at, and so does not count:
+    /// nobody has used the computer for [`usage::UNATTENDED_AFTER`], and the office's admin has not
+    /// let those tokens count.
+    fn unattended(&self) -> bool {
+        !self.lock().counts_unattended && desk::unattended(self.sensor.idle())
+    }
+
     /// One round: the token book is written, a pending `leave` is sent, then this user's presence.
     /// Answers how long to wait before the next round.
     pub async fn beat(&self, working: bool) -> Duration {
+        // What the agent spends while nobody has used the computer for half an hour is not counted
+        // from here to the next round. Read here, never sent, and so whatever the user shares.
+        usage::set_unattended(self.unattended());
         self.book().flush();
         self.lock().working = working;
         self.leave_if_asked().await;
@@ -647,7 +690,7 @@ impl Office {
             (url, body)
         };
         let sent = now_ms();
-        let answer = post(&url, "/v1/presence", &body).await;
+        let answer = send(&url, "/v1/presence", &body).await;
         let received = now_ms();
         let mut inner = self.lock();
         // The user may have turned it off or moved it while the request was out.
@@ -656,6 +699,21 @@ impl Office {
             return Duration::ZERO;
         }
         inner.at = now_ms();
+        let answer = match answer {
+            // The office's admin closed the office to this user. Nothing of the room is shown, and
+            // the app asks again now and then, so it opens by itself when the admin opens it.
+            Ok((403, said)) if said["code"] == "banned" => {
+                if inner.phase != Phase::Banned {
+                    tracing::info!("the office's admin has closed the office to this user");
+                }
+                set_quiet(&mut inner, Phase::Banned);
+                inner.failures = 0;
+                return MAX_BACKOFF;
+            }
+            Ok((status, said)) if !(200..300).contains(&status) => Err(refusal_text(status, &said)),
+            Ok((_, said)) => Ok(said),
+            Err(error) => Err(error),
+        };
         match answer.and_then(read_presence_answer) {
             Ok(answer) => {
                 inner.phase = Phase::Connected;
@@ -664,9 +722,18 @@ impl Office {
                 inner.people = answer.people;
                 inner.leaderboard = answer.leaderboard;
                 inner.shop = answer.shop;
+                // The office's admin decides whether what is spent with nobody there counts. When
+                // it does, it does from this answer on; when it no longer does, from the next round.
+                inner.counts_unattended = inner.shop["fairPlay"]["countsUnattended"] == true;
+                if inner.counts_unattended {
+                    usage::set_unattended(false);
+                }
                 inner.look = answer.look;
                 inner.arrangement = answer.arrangement;
                 inner.room_items = answer.room_items;
+                inner.theme = answer.theme;
+                inner.visitor = answer.visitor;
+                inner.gifts = answer.gifts;
                 inner.server_now = answer.now;
                 inner.clock_offset = answer.now.map(|now| clock_offset(now, sent, received));
                 inner.every = answer.every;
@@ -788,6 +855,43 @@ impl Office {
         Ok(Ok(answer["bought"].as_u64()))
     }
 
+    /// Sends `item` as a gift to `to`, both already checked by the caller, on the server this install
+    /// is connected to. `Ok(Ok(gift))` with the gift as the server sent it when it did it (its new shop
+    /// and the gifts under way are kept), `Ok(Err(_))` when it said no (`noGifts` when it is older than
+    /// gifts), an error when it could not be asked.
+    pub async fn gift(&self, to: &str, item: &str) -> Result<Result<Value, Refused>, String> {
+        let (url, body) = self.request(json!({ "to": to, "item": item }))?;
+        let (status, answer) = send(&url, "/v1/gift", &body).await?;
+        if status == 404 && answer["code"].as_str().is_none() {
+            return Ok(Err(Refused {
+                code: NO_GIFTS.to_owned(),
+                reason: NO_GIFTS_REASON.to_owned(),
+            }));
+        }
+        if !(200..300).contains(&status) {
+            return refused(status, &answer).map(Err);
+        }
+        let wrong = || WRONG_ANSWER.to_owned();
+        let shop = answer
+            .get("shop")
+            .filter(|shop| shop.is_object())
+            .ok_or_else(wrong)?;
+        let gifts = answer
+            .get("gifts")
+            .filter(|gifts| gifts.is_array())
+            .ok_or_else(wrong)?;
+        let gift = answer
+            .get("gift")
+            .filter(|gift| gift.is_object())
+            .ok_or_else(wrong)?;
+        let mut inner = self.lock();
+        if matches!(&inner.config, Ok(c) if c.on() && c.effective_url() == url) {
+            inner.shop = shop.clone();
+            inner.gifts = gifts.clone();
+        }
+        Ok(Ok(gift.clone()))
+    }
+
     /// Posts one of the user's choices, `fields` beside who is asking, to the server this install is
     /// connected to. `Ok(Ok(_))` with the server's address and answer when it did it, `Ok(Err(_))`
     /// when it said no, an error when it could not be asked.
@@ -796,33 +900,31 @@ impl Office {
         path: &str,
         fields: Value,
     ) -> Result<Result<(String, Value), Refused>, String> {
-        let (url, mut body) = {
-            let inner = self.lock();
-            let config = match &inner.config {
-                Ok(config) if config.on() && inner.phase == Phase::Connected => config,
-                _ => return Err(NOT_CONNECTED.to_owned()),
-            };
-            let url = config.effective_url();
-            let Some(install) = config.install.clone().filter(|_| !url.is_empty()) else {
-                return Err(NOT_CONNECTED.to_owned());
-            };
-            let body = json!({ "protocol": PROTOCOL, "user": self.id, "install": install });
-            (url, body)
+        let (url, body) = self.request(fields)?;
+        let (status, answer) = send(&url, path, &body).await?;
+        if !(200..300).contains(&status) {
+            return refused(status, &answer).map(Err);
+        }
+        Ok(Ok((url, answer)))
+    }
+
+    /// The address of the server this install is connected to and the body of a request to it:
+    /// `fields` beside who is asking. An error while the office is not connected.
+    fn request(&self, fields: Value) -> Result<(String, Value), String> {
+        let inner = self.lock();
+        let config = match &inner.config {
+            Ok(config) if config.on() && inner.phase == Phase::Connected => config,
+            _ => return Err(NOT_CONNECTED.to_owned()),
         };
+        let url = config.effective_url();
+        let Some(install) = config.install.clone().filter(|_| !url.is_empty()) else {
+            return Err(NOT_CONNECTED.to_owned());
+        };
+        let mut body = json!({ "protocol": PROTOCOL, "user": self.id, "install": install });
         if let (Some(body), Value::Object(fields)) = (body.as_object_mut(), fields) {
             body.extend(fields);
         }
-        let (status, answer) = send(&url, path, &body).await?;
-        if !(200..300).contains(&status) {
-            return match answer["code"].as_str() {
-                Some(code) => Ok(Err(Refused {
-                    code: code.to_owned(),
-                    reason: answer["error"].as_str().unwrap_or_default().to_owned(),
-                })),
-                None => Err(refusal_text(status, &answer)),
-            };
-        }
-        Ok(Ok((url, answer)))
+        Ok((url, body))
     }
 
     /// This install's random id, made and saved the first time it is needed.
@@ -889,6 +991,9 @@ fn set_quiet(inner: &mut Inner, phase: Phase) {
     inner.look = Value::Null;
     inner.arrangement = Value::Null;
     inner.room_items = Value::Null;
+    inner.theme = Value::Null;
+    inner.visitor = Value::Null;
+    inner.gifts = Value::Null;
     inner.server_now = None;
     inner.clock_offset = None;
     inner.at = now_ms();
@@ -950,6 +1055,18 @@ async fn post(base: &str, path: &str, body: &Value) -> Result<Value, String> {
         return Err(refusal_text(status, &value));
     }
     Ok(value)
+}
+
+/// An answer that is not 2xx: the server's refusal when it gives a `code`, else an error with its
+/// reason.
+fn refused(status: u16, answer: &Value) -> Result<Refused, String> {
+    match answer["code"].as_str() {
+        Some(code) => Ok(Refused {
+            code: code.to_owned(),
+            reason: answer["error"].as_str().unwrap_or_default().to_owned(),
+        }),
+        None => Err(refusal_text(status, answer)),
+    }
 }
 
 fn refusal_text(status: u16, answer: &Value) -> String {
@@ -1032,6 +1149,22 @@ fn read_presence_answer(answer: Value) -> Result<PresenceAnswer, String> {
         Some(things @ Value::Array(_)) => things.clone(),
         _ => Value::Null,
     };
+    // A server from before themes and visitors sends neither, and one sends none while the office
+    // has no theme or nobody visits.
+    let theme = match answer.get("theme") {
+        Some(theme @ Value::String(_)) => theme.clone(),
+        _ => Value::Null,
+    };
+    let visitor = match answer.get("visitor") {
+        Some(visitor @ Value::Object(_)) => visitor.clone(),
+        _ => Value::Null,
+    };
+    // A server from before gifts sends no `gifts`, and one sends none while its admin turned them
+    // off.
+    let gifts = match answer.get("gifts") {
+        Some(gifts @ Value::Array(_)) => gifts.clone(),
+        _ => Value::Null,
+    };
     let every = answer["every"]
         .as_u64()
         .unwrap_or(DEFAULT_EVERY)
@@ -1043,6 +1176,9 @@ fn read_presence_answer(answer: Value) -> Result<PresenceAnswer, String> {
         look,
         arrangement,
         room_items,
+        theme,
+        visitor,
+        gifts,
         now: answer["now"].as_u64(),
         every,
     })

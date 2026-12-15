@@ -134,7 +134,11 @@ export function useStageWords(): (view: BitbucketReviewView, detail?: boolean) =
       : null;
     if (view.stage === 'model') {
       if (agent && view.reviewers) {
-        return t('progress.now.reviewers', { done: number(view.reviewers.done), total: number(view.reviewers.total) });
+        const counted = { done: number(view.reviewers.done), total: number(view.reviewers.total) };
+        // The user's team: its agents are the reviewers.
+        return view.team?.name
+          ? t('progress.now.teamReviewers', { ...counted, team: view.team.name })
+          : t('progress.now.reviewers', counted);
       }
       if (agent) return stats ? t('progress.now.agentFiles', stats) : t('progress.now.agent');
       if (detail && typeof view.received === 'number' && view.received > 0) return t('progress.now.modelWriting', { received: number(view.received) });

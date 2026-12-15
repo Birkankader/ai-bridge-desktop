@@ -70,6 +70,45 @@
     { "id": "fun.aquarium", "slot": "fun", "area": "room", "price": 90000000 },
     { "id": "fun.jukebox", "slot": "fun", "area": "room", "price": 110000000 },
     { "id": "fun.foosball", "slot": "fun", "area": "room", "price": 130000000 },
-    { "id": "fun.arcade", "slot": "fun", "area": "room", "price": 160000000 }
+    { "id": "fun.arcade", "slot": "fun", "area": "room", "price": 160000000 },
+
+    { "id": "top.dressshirt", "slot": "top", "area": "wear", "price": 40000000 },
+    { "id": "top.hoodie", "slot": "top", "area": "wear", "price": 60000000 },
+    { "id": "top.hawaiian", "slot": "top", "area": "wear", "price": 75000000 },
+    { "id": "top.xmassweater", "slot": "top", "area": "wear", "price": 90000000 },
+    { "id": "top.leather", "slot": "top", "area": "wear", "price": 150000000 },
+    { "id": "top.turkiye", "slot": "top", "area": "wear", "price": 160000000 },
+    { "id": "top.fenerbahce", "slot": "top", "area": "wear", "price": 180000000 },
+    { "id": "top.galatasaray", "slot": "top", "area": "wear", "price": 180000000 },
+    { "id": "top.besiktas", "slot": "top", "area": "wear", "price": 180000000 },
+    { "id": "top.suit", "slot": "top", "area": "wear", "price": 250000000 },
+    { "id": "top.tuxedo", "slot": "top", "area": "wear", "price": 400000000 },
+
+    { "id": "scarf.wool", "slot": "scarf", "area": "wear", "price": 30000000 },
+    { "id": "scarf.turkiye", "slot": "scarf", "area": "wear", "price": 70000000 },
+    { "id": "scarf.fenerbahce", "slot": "scarf", "area": "wear", "price": 90000000 },
+    { "id": "scarf.galatasaray", "slot": "scarf", "area": "wear", "price": 90000000 },
+    { "id": "scarf.besiktas", "slot": "scarf", "area": "wear", "price": 90000000 },
+
+    { "id": "hat.cap", "slot": "hat", "area": "wear", "price": 35000000 },
+    { "id": "hat.beret", "slot": "hat", "area": "wear", "price": 55000000 },
+    { "id": "hat.fedora", "slot": "hat", "area": "wear", "price": 90000000 },
+    { "id": "hat.cowboy", "slot": "hat", "area": "wear", "price": 120000000 },
+    { "id": "hat.tophat", "slot": "hat", "area": "wear", "price": 300000000 },
+
+    { "id": "deco.nameplate", "slot": "deco", "price": 0, "only": "admin" },
+    { "id": "gadget.banhammer", "slot": "gadget", "price": 0, "only": "admin" },
+    { "id": "drink.goblet", "slot": "drink", "price": 0, "only": "admin" },
+    { "id": "fun.serverrack", "slot": "fun", "area": "room", "price": 0, "only": "admin" },
+
+    { "id": "gift.tea", "slot": "drink", "area": "gift", "price": 1000000, "lasts": 180 },
+    { "id": "gift.ayran", "slot": "drink", "area": "gift", "price": 1000000, "lasts": 120 },
+    { "id": "gift.turkishcoffee", "slot": "drink", "area": "gift", "price": 1500000, "lasts": 150 },
+    { "id": "gift.lemonade", "slot": "drink", "area": "gift", "price": 1500000, "lasts": 150 },
+    { "id": "gift.latte", "slot": "drink", "area": "gift", "price": 2000000, "lasts": 240 },
+    { "id": "gift.salep", "slot": "drink", "area": "gift", "price": 2000000, "lasts": 200 },
+    { "id": "gift.simit", "slot": "food", "area": "gift", "price": 1500000, "lasts": 180 },
+    { "id": "gift.cake", "slot": "food", "area": "gift", "price": 3000000, "lasts": 180 },
+    { "id": "gift.baklava", "slot": "food", "area": "gift", "price": 4000000, "lasts": 200 }
   ]
 }

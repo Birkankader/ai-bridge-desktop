@@ -5,9 +5,11 @@
  */
 
 import { readInteraction, type Interaction } from './room/acts';
+import { giftEnd, isGiftItem, readGifts, type OfficeGift } from './room/gifts';
 import { readChoice, type LookChoice } from './room/look';
 import { readRoomPlace, type RoomPlace } from './room/lounge';
 import { readArrangement, type DeskArrangement } from './room/places';
+import { isWearSlot, readWear, type Wear } from './room/wear';
 
 export type OfficeState = 'working' | 'idle' | 'offline';
 
@@ -56,6 +58,10 @@ export interface OfficePerson {
    * agent or not. Absent otherwise, and from a server or an app that does not say.
    */
   active?: boolean;
+  /** An office admin: the room marks their name with a crown. Absent for everyone else, and from a server before admins. */
+  admin?: boolean;
+  /** Per slot (`top`, `scarf`, `hat`), what the person wears from the shop; absent while nothing. */
+  wear?: Wear;
 }
 
 /** One thing the office's shop sells, its price in tokens at this server. */
@@ -63,8 +69,35 @@ export interface ShopItem {
   id: string;
   slot: string;
   price: number;
-  /** `room` for a thing for the office's lounge; absent for a thing for one's desk. */
-  area?: 'room';
+  /**
+   * `room` for a thing for the office, `wear` for clothes for one's figure, `gift` for something to send
+   * someone; absent for a thing for one's desk.
+   */
+  area?: 'room' | 'wear' | 'gift';
+  /** Of a gift, the seconds it lasts on the recipient's desk while they drink or eat it. */
+  lasts?: number;
+  /** `admin` for a thing the office server sells only to an office admin, and lists only for one; absent for everyone's. */
+  only?: 'admin';
+}
+
+/**
+ * What the office server says of the user's earning: how much of today counted, and what keeps
+ * tokens from counting. Absent from a server before it.
+ */
+export interface FairPlay {
+  /** The user's tokens of the server's today that counted. */
+  today: number;
+  /** The most tokens of one day that count; absent while there is no ceiling. */
+  dailyCap?: number;
+  /** An office admin stopped this person's earning. */
+  frozen?: boolean;
+  /** This app is older than the office asks for: its tokens do not count until it is updated. */
+  updateNeeded?: boolean;
+  /**
+   * The office's admin lets what the agent uses while nobody is at the computer count. Absent while
+   * the app leaves those tokens out.
+   */
+  countsUnattended?: boolean;
 }
 
 /** One thing someone bought for the office, as the office server keeps it. */
@@ -75,7 +108,7 @@ export interface RoomThing {
   item: string;
   /** The person id of who bought it: the one person who may move it or put it away. */
   owner: string;
-  /** Where it stands in the lounge; null while put away. */
+  /** Where it stands, in the lounge or among the desks; null while put away. */
   place: RoomPlace | null;
 }
 
@@ -84,10 +117,14 @@ export interface OfficeShop {
   items: ShopItem[];
   wallet: { earned: number; spent: number; balance: number };
   owned: string[];
-  /** Per slot, the owned item on the desk. */
+  /** Per slot, the owned item on the desk or worn. */
   equipped: Record<string, string>;
   /** How many days back tokens go into the wallet. */
   creditDays?: number;
+  /** The user is an office admin: the shop lists the admin's own things and the figure may wear the crown and cape. */
+  admin?: boolean;
+  /** What the server says of the user's earning; absent from a server before it. */
+  fairPlay?: FairPlay;
 }
 
 export type LeaderboardPeriod = 'day' | 'week' | 'month';
@@ -107,7 +144,18 @@ export interface Leaderboard {
   periods: Partial<Record<LeaderboardPeriod, LeaderboardRow[]>>;
 }
 
-export type OfficePhase = 'off' | 'noServer' | 'connecting' | 'connected' | 'unreachable';
+/** The season the office server dresses the room for: snow, hats and a tree at New Year. */
+export type OfficeTheme = 'newyear';
+
+/** Someone who visits the office on the days the server sets, walking the aisles; not a person of the office. */
+export interface OfficeVisitor {
+  name: string;
+  /** When the visit began and when it ends, on the office server's clock. */
+  since: number;
+  until: number;
+}
+
+export type OfficePhase = 'off' | 'noServer' | 'connecting' | 'connected' | 'unreachable' | 'banned';
 
 export interface OfficeView {
   enabled: boolean;
@@ -133,6 +181,15 @@ export interface OfficeView {
    * null until a server that keeps them answers.
    */
   roomItems?: unknown[] | null;
+  /** The season the office server dresses the room for; null or absent while none, and from a core or server before themes. */
+  theme?: unknown;
+  /** The office's visitor while visiting; null or absent otherwise, and from a core or server before visitors. */
+  visitor?: unknown;
+  /**
+   * The gifts under way (`{ id, item, from, to, start, lasts }`), as the office server sent them; null
+   * or absent from a server without gifts, or one whose admin turned them off.
+   */
+  gifts?: unknown;
   serverNow: number | null;
   /**
    * How far the office server's clock is ahead of this computer's, in milliseconds, as the last
@@ -230,12 +287,89 @@ function deskOf(value: unknown): Record<string, string> | undefined {
   return Object.keys(desk).length > 0 ? desk : undefined;
 }
 
+/** What the server says of the user's earning, when it says it in a shape this page reads. */
+function readFairPlay(value: unknown): FairPlay | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const { today, dailyCap, frozen, updateNeeded, countsUnattended } = value as Record<string, unknown>;
+  return {
+    today: isNumber(today) && today > 0 ? today : 0,
+    dailyCap: isNumber(dailyCap) && dailyCap > 0 ? dailyCap : undefined,
+    frozen: frozen === true || undefined,
+    updateNeeded: updateNeeded === true || undefined,
+    countsUnattended: countsUnattended === true || undefined,
+  };
+}
+
+/** The season the room is dressed for, when the view names one this version draws. */
+export function readTheme(view: OfficeView | null): OfficeTheme | null {
+  return view?.theme === 'newyear' ? 'newyear' : null;
+}
+
+/** The office's visitor while the view says one is here, with a name to show; else null. */
+export function readVisitor(view: OfficeView | null): OfficeVisitor | null {
+  const value = view?.visitor;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const { name, since, until } = value as Record<string, unknown>;
+  if (typeof name !== 'string' || name.trim() === '' || !isNumber(since) || !isNumber(until) || until <= since) return null;
+  return { name: name.trim().slice(0, 40), since, until };
+}
+
+/** The gifts under way as the view has them; null from a server without gifts, or with them turned off. */
+export function readViewGifts(view: OfficeView | null): OfficeGift[] | null {
+  return readGifts(view?.gifts);
+}
+
+/** The gifts the shop sells that this version can draw, drinks first, then by price. */
+export function giftsForSale(shop: OfficeShop | null): ShopItem[] {
+  if (!shop) return [];
+  const rank = (item: ShopItem) => (item.slot === 'drink' ? 0 : 1);
+  return shop.items
+    .filter(item => item.area === 'gift' && isGiftItem(item.id) && item.lasts !== undefined)
+    .sort((a, b) => rank(a) - rank(b) || a.price - b.price || a.id.localeCompare(b.id));
+}
+
+/** What keeps the user from sending one more gift to a person, as the office server would decide it. */
+export type GiftBlock = 'self' | 'notHere' | 'pending' | 'full';
+
+/** How many unfinished gifts one desk takes: the office server's own number. */
+export const GIFT_QUEUE = 3;
+
+/**
+ * Why the user (`me`) cannot send `to` a gift now, from what the view shows; null when nothing in it
+ * stands in the way (the office server still has the last word: the price, the limits).
+ */
+export function giftBlock(me: string | null, to: OfficePerson, gifts: readonly OfficeGift[], now: number): GiftBlock | null {
+  if (me !== null && to.id === me) return 'self';
+  if (to.state === 'offline' || awayFromDesk(to)) return 'notHere';
+  const open = gifts.filter(gift => gift.to === to.id && giftEnd(gift) > now);
+  if (me !== null && open.some(gift => gift.from === me)) return 'pending';
+  if (open.length >= GIFT_QUEUE) return 'full';
+  return null;
+}
+
+/** Of what is equipped, the slots of the desk only. */
+function deskPart(equipped: Record<string, string>): Record<string, string> | undefined {
+  return deskOf(Object.fromEntries(Object.entries(equipped).filter(([slot]) => !isWearSlot(slot))));
+}
+
+/** Of what is equipped, what is worn: the clothes this version can draw. */
+export function wearOf(equipped: Record<string, string> | undefined): Wear | undefined {
+  return equipped ? readWear(Object.fromEntries(Object.entries(equipped).filter(([slot]) => isWearSlot(slot)))) : undefined;
+}
+
 /** The view's shop when it has the shape this page reads, else null (a server without a shop). */
 export function readShop(view: OfficeView | null): OfficeShop | null {
   const shop = view?.shop;
   if (!shop || typeof shop !== 'object' || !Array.isArray(shop.items) || !shop.wallet || typeof shop.wallet !== 'object') return null;
   const items = shop.items.filter((item): item is ShopItem =>
-    !!item && typeof item.id === 'string' && typeof item.slot === 'string' && isNumber(item.price));
+    !!item && typeof item.id === 'string' && typeof item.slot === 'string' && isNumber(item.price))
+    // A mark this version does not know says nothing: the server lists only what this user may buy.
+    .map(item => ({
+      ...item,
+      area: item.area === 'room' || item.area === 'wear' || item.area === 'gift' ? item.area : undefined,
+      lasts: isNumber(item.lasts) && item.lasts > 0 ? item.lasts : undefined,
+      only: item.only === 'admin' ? 'admin' as const : undefined,
+    }));
   const wallet = {
     earned: isNumber(shop.wallet.earned) ? shop.wallet.earned : 0,
     spent: isNumber(shop.wallet.spent) ? shop.wallet.spent : 0,
@@ -248,6 +382,8 @@ export function readShop(view: OfficeView | null): OfficeShop | null {
     owned,
     equipped: deskOf(shop.equipped) ?? {},
     creditDays: isNumber(shop.creditDays) ? shop.creditDays : undefined,
+    admin: shop.admin === true || undefined,
+    fairPlay: readFairPlay(shop.fairPlay),
   };
 }
 
@@ -289,6 +425,7 @@ export function roomPeople(view: OfficeView | null): OfficePerson[] {
         ...p,
         state: STATES.includes(p.state) ? p.state : 'offline' as OfficeState,
         desk: deskOf(p.desk),
+        wear: readWear(p.wear),
         look: readChoice(p.look) ?? undefined,
         arrangement: readArrangement(p.arrangement),
         seat: seatOf(p.seat),
@@ -296,6 +433,7 @@ export function roomPeople(view: OfficeView | null): OfficePerson[] {
         away: readAway(p.away),
         calendar: readCalendar(p.calendar),
         active: p.active === true || undefined,
+        admin: p.admin === true || undefined,
       }))
     : [];
   const meState: OfficeState = view.enabled ? view.me.state : 'idle';
@@ -314,18 +452,21 @@ export function roomPeople(view: OfficeView | null): OfficePerson[] {
         state: meState,
         // The server's `since` is of the state it last heard; of this app's own newer one it says nothing.
         since: meState === person.state ? person.since : undefined,
-        desk: shop ? deskOf(shop.equipped) : person.desk,
+        desk: shop ? deskPart(shop.equipped) : person.desk,
+        wear: shop ? wearOf(shop.equipped) : person.wear,
         look: keepsLooks(view) ? look : person.look,
         arrangement: keepsArranging(view) ? arrangement : person.arrangement,
         // The user is looking at the room, so not away, whatever the last presence said.
         away: undefined,
         active: meActive ?? person.active,
+        // The shop is the user's own and a presence fresher.
+        admin: (shop ? shop.admin : person.admin) === true || undefined,
       };
     }
     return person;
   });
   if (!found && view.me.id) {
-    people.push({ id: view.me.id, name: view.me.name, state: meState, you: true, desk: shop ? deskOf(shop.equipped) : undefined, look, arrangement, seat: undefined, interaction: undefined, away: undefined, calendar: undefined, active: meActive });
+    people.push({ id: view.me.id, name: view.me.name, state: meState, you: true, desk: shop ? deskPart(shop.equipped) : undefined, wear: wearOf(shop?.equipped), look, arrangement, seat: undefined, interaction: undefined, away: undefined, calendar: undefined, active: meActive, admin: shop?.admin === true || undefined });
   }
   return people;
 }
@@ -343,9 +484,12 @@ export function withArrangement(people: OfficePerson[], arrangement: DeskArrange
   return people.map(person => (person.you ? { ...person, arrangement: places } : person));
 }
 
-/** The people with one item tried on the user's own desk, as the shop previews it. */
+/** The people with one item tried on the user's own desk, or on their figure for clothes, as the shop previews it. */
 export function withPreview(people: OfficePerson[], preview: ShopItem | null): OfficePerson[] {
   if (!preview) return people;
+  if (preview.area === 'wear') {
+    return people.map(person => (person.you ? { ...person, wear: { ...person.wear, [preview.slot]: preview.id } } : person));
+  }
   return people.map(person => (person.you ? { ...person, desk: { ...person.desk, [preview.slot]: preview.id } } : person));
 }
 

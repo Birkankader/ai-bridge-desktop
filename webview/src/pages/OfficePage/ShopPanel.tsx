@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { CheckCircleIcon, CubeIcon, ShoppingBagIcon, Squares2X2Icon } from '@heroicons/react/24/outline';
 import { Button } from '@/components/Button';
 import { useTranslation } from '@/i18n';
-import { formatTokens, type OfficeShop, type ShopItem } from './officeTypes';
+import { AdminCrown } from './AdminCrown';
+import { formatTokens, type FairPlay, type OfficeShop, type ShopItem } from './officeTypes';
 import { DESK_SLOTS, itemSlot, type DeskSlot } from './room/items';
 import { drawThumbnails, keptThumbnail } from './room/thumbnails';
+import { WEAR_SLOTS, wearSlot, type WearSlot } from './room/wear';
 import type { ShopOutcome } from './useOffice';
 
-type Filter = DeskSlot | 'all';
+type Filter = DeskSlot | WearSlot | 'all';
 
 interface Props {
   /** Null while the office server has no shop or has not answered. */
@@ -21,13 +23,22 @@ interface Props {
   equip: (slot: string, item: string | null) => Promise<ShopOutcome>;
   /** Starts arranging the user's desk; absent while the office server cannot keep an arrangement. */
   onArrange?: () => void;
+  /** Things for the desk, or clothes for the figure (`wear`); the desk's by default. */
+  area?: 'desk' | 'wear';
 }
 
 /** The items of the shop this app can draw on a desk, in the order of the desk's slots. */
 export function drawableItems(shop: OfficeShop | null): ShopItem[] {
   if (!shop) return [];
-  const known = shop.items.filter(item => item.area !== 'room' && itemSlot(item.id) === item.slot);
+  const known = shop.items.filter(item => item.area === undefined && itemSlot(item.id) === item.slot);
   return DESK_SLOTS.flatMap(slot => known.filter(item => item.slot === slot));
+}
+
+/** The clothes of the shop this app can draw on a figure, in the order of the figure's slots. */
+export function wearableItems(shop: OfficeShop | null): ShopItem[] {
+  if (!shop) return [];
+  const known = shop.items.filter(item => item.area === 'wear' && wearSlot(item.id) === item.slot);
+  return WEAR_SLOTS.flatMap(slot => known.filter(item => item.slot === slot));
 }
 
 export type ItemStanding = 'equipped' | 'owned' | 'affordable' | 'short';
@@ -35,7 +46,59 @@ export type ItemStanding = 'equipped' | 'owned' | 'affordable' | 'short';
 export function itemStanding(shop: OfficeShop, item: ShopItem): ItemStanding {
   if (shop.equipped[item.slot] === item.id) return 'equipped';
   if (shop.owned.includes(item.id)) return 'owned';
-  return shop.wallet.balance >= item.price ? 'affordable' : 'short';
+  // What costs nothing is to be had with any balance, one in debt too.
+  return item.price <= 0 || shop.wallet.balance >= item.price ? 'affordable' : 'short';
+}
+
+/** The mark on a thing the office server sells only to an office admin. */
+export function AdminOnlyBadge() {
+  const { t } = useTranslation('office');
+  return (
+    <span className="absolute start-1 top-1 inline-flex items-center gap-0.5 rounded-full bg-[#e9b53a] px-1.5 py-px text-2xs font-semibold text-[#3a2c00]" title={t('shop.adminOnlyHint')}>
+      <AdminCrown className="h-3 w-3 shrink-0 text-[#3a2c00]" />{t('shop.adminOnly')}
+    </span>
+  );
+}
+
+/** Which of the things that keep tokens from counting hold now, in the order they are said. */
+export function fairPlayNotes(fairPlay: FairPlay): ('frozen' | 'updateNeeded' | 'capReached')[] {
+  const notes: ('frozen' | 'updateNeeded' | 'capReached')[] = [];
+  if (fairPlay.frozen) notes.push('frozen');
+  if (fairPlay.updateNeeded) notes.push('updateNeeded');
+  if (fairPlay.dailyCap !== undefined && fairPlay.today >= fairPlay.dailyCap) notes.push('capReached');
+  return notes;
+}
+
+/**
+ * How much of today's tokens the office server counted, of the most it counts in a day, and a
+ * sentence for whatever keeps tokens from counting now. Nothing from a server that does not say.
+ */
+export function FairPlayLine({ fairPlay, locale }: { fairPlay: FairPlay | undefined; locale: string }) {
+  const { t } = useTranslation('office');
+  if (!fairPlay) return null;
+  const tokens = (n: number) => formatTokens(n, locale);
+  const cap = fairPlay.dailyCap;
+  const notes = fairPlayNotes(fairPlay);
+  return (
+    <div className="mt-2 space-y-1 border-t border-border-subtle pt-2" data-testid="office-fair-play">
+      <p className="m-0 text-caption tabular-nums text-text-secondary">
+        {cap !== undefined
+          ? t('shop.fair.counted', { today: tokens(fairPlay.today), cap: tokens(cap) })
+          : t('shop.fair.countedNoCap', { today: tokens(fairPlay.today) })}
+      </p>
+      {cap !== undefined && (
+        <div className="h-1 overflow-hidden rounded-full bg-surface-sunken" aria-hidden="true">
+          <div
+            className={`h-full rounded-full ${fairPlay.today >= cap ? 'bg-[#f0b43a]' : 'bg-[#3fb468]'}`}
+            style={{ width: `${Math.min(100, Math.round((fairPlay.today / cap) * 100))}%` }}
+          />
+        </div>
+      )}
+      {notes.map(note => (
+        <p key={note} className="m-0 text-caption leading-snug text-state-warning-fg" data-fair={note}>{t(`shop.fair.${note}`)}</p>
+      ))}
+    </div>
+  );
 }
 
 /** The user's tokens to spend: the balance, what was earned and spent, and where tokens come from. */
@@ -54,24 +117,29 @@ export function WalletCard({ shop, locale }: { shop: OfficeShop; locale: string 
         {t('shop.earned', { earned: tokens(shop.wallet.earned), spent: tokens(shop.wallet.spent) })}
       </p>
       <p className="m-0 mt-2 text-caption leading-snug text-text-tertiary">
-        {t('shop.how', { days: shop.creditDays ?? 31 })}
+        {t(shop.fairPlay?.countsUnattended ? 'shop.howUnattendedCounts' : 'shop.how', { days: shop.creditDays ?? 31 })}
       </p>
+      <FairPlayLine fairPlay={shop.fairPlay} locale={locale} />
     </div>
   );
 }
 
 /**
- * The desk shop: the user's tokens to spend, the things for sale with a picture each, and what a
- * chosen one does: tried on the user's own desk in the room, bought after a second click, put on
- * the desk or taken off. Every purchase is the office server's; this only asks.
+ * The desk shop, or the clothes shop with `area` `wear`: the user's tokens to spend, the things for
+ * sale with a picture each, and what a chosen one does: tried on the user's own desk (or figure) in
+ * the room, bought after a second click, put on the desk (worn) or taken off. Every purchase is the
+ * office server's; this only asks.
  */
-export function ShopPanel({ shop, connected, night, locale, selected, onSelect, buy, equip, onArrange }: Props) {
+export function ShopPanel({ shop, connected, night, locale, selected, onSelect, buy, equip, onArrange, area = 'desk' }: Props) {
   const { t } = useTranslation('office');
+  const wear = area === 'wear';
+  // The words of the clothes shop where they differ from the desk's.
+  const say = (key: string) => (wear ? `shop.wear.${key}` : `shop.${key}`);
   const [filter, setFilter] = useState<Filter>('all');
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
-  const items = useMemo(() => drawableItems(shop), [shop]);
+  const items = useMemo(() => (wear ? wearableItems(shop) : drawableItems(shop)), [shop, wear]);
   const ids = useMemo(() => items.map(item => item.id), [items]);
   const [pictures, setPictures] = useState<Record<string, string>>({});
 
@@ -95,19 +163,21 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
 
   const tokens = (n: number) => formatTokens(n, locale);
   const name = (id: string) => t(`shop.items.${id}`, { defaultValue: id });
+  /** What an item costs, in words: nothing for what is free. */
+  const priceOf = (item: ShopItem) => (item.price <= 0 ? t('shop.free') : t('shop.price', { price: tokens(item.price) }));
 
   if (!connected || !shop) {
     return (
       <section aria-labelledby="office-shop-title" className="space-y-2">
         <h2 id="office-shop-title" className="m-0 flex items-center gap-2 text-sm font-semibold text-text-primary">
-          <ShoppingBagIcon className="h-4 w-4 text-text-tertiary" aria-hidden="true" />{t('shop.title')}
+          <ShoppingBagIcon className="h-4 w-4 text-text-tertiary" aria-hidden="true" />{t(say('title'))}
         </h2>
         <p className="m-0 text-xs leading-relaxed text-text-secondary">{t(connected ? 'shop.noShop' : 'shop.notConnected')}</p>
       </section>
     );
   }
 
-  const slots = DESK_SLOTS.filter(slot => items.some(item => item.slot === slot));
+  const slots = (wear ? WEAR_SLOTS : DESK_SLOTS).filter(slot => items.some(item => item.slot === slot));
   const shown = filter === 'all' ? items : items.filter(item => item.slot === filter);
   const standing = selected ? itemStanding(shop, selected) : null;
 
@@ -130,18 +200,20 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
     }
   };
 
-  const onBuy = (item: ShopItem) => act(() => buy(item.id), () => t('shop.bought', { name: name(item.id) }));
-  const onPut = (item: ShopItem) => act(() => equip(item.slot, item.id), () => t('shop.put', { name: name(item.id) }));
+  const onBuy = (item: ShopItem) => act(() => buy(item.id), () => t(say('bought'), { name: name(item.id) }));
+  const onPut = (item: ShopItem) => act(() => equip(item.slot, item.id), () => t(say('put'), { name: name(item.id) }));
   const onTakeOff = (item: ShopItem) => act(() => equip(item.slot, null), () => {
     onSelect(null);
-    return t('shop.takenOff', { name: name(item.id) });
+    return t(say('takenOff'), { name: name(item.id) });
   });
 
   return (
     <section aria-labelledby="office-shop-title" className="flex min-h-0 flex-col gap-3">
       <WalletCard shop={shop} locale={locale} />
 
-      {onArrange && (
+      {wear && <p className="m-0 text-caption leading-snug text-text-tertiary">{t('shop.wear.hint')}</p>}
+
+      {onArrange && !wear && (
         <div className="space-y-1.5">
           <Button variant="line" size="md" className="w-full" onClick={onArrange}>
             <Squares2X2Icon className="h-4 w-4" aria-hidden="true" />{t('shop.arrange')}
@@ -166,7 +238,7 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
         ))}
       </div>
 
-      <ul className="m-0 grid list-none grid-cols-2 gap-2 p-0" aria-label={t('shop.title')}>
+      <ul className="m-0 grid list-none grid-cols-2 gap-2 p-0" aria-label={t(say('title'))}>
         {shown.map(item => {
           const state = itemStanding(shop, item);
           const chosen = selected?.id === item.id;
@@ -185,16 +257,17 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
                   {picture
                     ? <img src={picture} alt="" className="h-full w-full object-contain" draggable={false} />
                     : <CubeIcon className="h-7 w-7 text-text-tertiary/60" aria-hidden="true" />}
+                  {item.only === 'admin' && <AdminOnlyBadge />}
                   {(state === 'equipped' || state === 'owned') && (
                     <span className={`absolute end-1 top-1 rounded-full px-1.5 py-px text-2xs font-semibold ${state === 'equipped' ? 'bg-[#3fb468] text-white' : 'bg-surface-overlay/90 text-text-secondary'}`}>
-                      {t(`shop.state.${state}`)}
+                      {t(wear && state === 'equipped' ? 'shop.wear.worn' : `shop.state.${state}`)}
                     </span>
                   )}
                 </span>
                 <span className="flex flex-col gap-0.5 px-2 py-1.5">
                   <span className="truncate text-xs font-medium text-text-primary">{name(item.id)}</span>
                   <span className={`text-2xs tabular-nums ${state === 'short' ? 'text-text-tertiary' : 'text-text-secondary'}`}>
-                    {state === 'equipped' || state === 'owned' ? t('shop.yours') : t('shop.price', { price: tokens(item.price) })}
+                    {state === 'equipped' || state === 'owned' ? t('shop.yours') : priceOf(item)}
                   </span>
                 </span>
               </button>
@@ -211,20 +284,26 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
           </div>
           {standing === 'equipped' && (
             <Button variant="line" size="md" className="w-full" disabled={busy} onClick={() => void onTakeOff(selected)}>
-              {t('shop.takeOff')}
+              {t(say('takeOff'))}
             </Button>
           )}
           {standing === 'owned' && (
             <Button variant="primary" size="md" className="w-full" disabled={busy} onClick={() => void onPut(selected)}>
-              {t('shop.putOn')}
+              {t(say('putOn'))}
             </Button>
           )}
-          {standing === 'affordable' && !confirming && (
+          {standing === 'affordable' && selected.price <= 0 && (
+            // Nothing leaves the wallet, so there is nothing to confirm.
+            <Button variant="primary" size="md" className="w-full" disabled={busy} onClick={() => void onBuy(selected)}>
+              {t('shop.buyFree')}
+            </Button>
+          )}
+          {standing === 'affordable' && selected.price > 0 && !confirming && (
             <Button variant="primary" size="md" className="w-full" disabled={busy} onClick={() => setConfirming(true)}>
               {t('shop.buy', { price: tokens(selected.price) })}
             </Button>
           )}
-          {standing === 'affordable' && confirming && (
+          {standing === 'affordable' && selected.price > 0 && confirming && (
             <div className="space-y-2">
               <p className="m-0 text-xs text-text-secondary">
                 {t('shop.confirm', { price: tokens(selected.price), after: tokens(shop.wallet.balance - selected.price) })}
@@ -249,7 +328,10 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
               </p>
             </>
           )}
-          {standing !== 'equipped' && <p className="m-0 text-caption text-text-tertiary">{t('shop.previewing')}</p>}
+          {selected.only === 'admin' && (
+            <p className="m-0 flex items-center gap-1 text-caption text-text-secondary"><AdminCrown />{t('shop.adminOnlyHint')}</p>
+          )}
+          {standing !== 'equipped' && <p className="m-0 text-caption text-text-tertiary">{t(say('previewing'))}</p>}
         </div>
       )}
       {message && (

@@ -88,6 +88,17 @@ export class Materials {
     return material;
   }
 
+  /** A cut stone: glossy, and lit a little from within so it shows in a dim room. */
+  jewel(color: string): THREE.MeshStandardMaterial {
+    const key = `j:${color}`;
+    let material = this.cache.get(key) as THREE.MeshStandardMaterial | undefined;
+    if (!material) {
+      material = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35, roughness: 0.18, metalness: 0.1 });
+      this.cache.set(key, material);
+    }
+    return material;
+  }
+
   /** A lit surface that ignores the lights: screens, lamp shades at night. */
   glow(color: string): THREE.MeshBasicMaterial {
     const key = `g:${color}`;
@@ -95,6 +106,17 @@ export class Materials {
     if (!material) {
       material = new THREE.MeshBasicMaterial({ color });
       this.cache.set(key, material);
+    }
+    return material;
+  }
+
+  /** A material made once per key and shared, as a pattern every figure in one kit wears; disposed with the rest. */
+  shared<T extends THREE.Material>(key: string, make: () => T): T {
+    const name = `x:${key}`;
+    let material = this.cache.get(name) as T | undefined;
+    if (!material) {
+      material = make();
+      this.cache.set(name, material);
     }
     return material;
   }
@@ -115,7 +137,10 @@ export class Materials {
   }
 
   dispose(): void {
-    for (const material of this.cache.values()) material.dispose();
+    for (const material of this.cache.values()) {
+      (material as THREE.MeshBasicMaterial).map?.dispose();
+      material.dispose();
+    }
     for (const material of this.owned) {
       const map = (material as THREE.MeshBasicMaterial).map;
       map?.dispose();

@@ -16,6 +16,8 @@ path = "src/main.rs"
 # Every crate here is already in Cargo.lock through the app, so the server adds no new version.
 base64 = "0.22"
 bytes = "1"
+# Random salts and session tokens, from the operating system.
+getrandom = "0.3"
 http-body-util = "0.1"
 hyper = { version = "1", default-features = false, features = ["http1", "server"] }
 hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
@@ -23,6 +25,8 @@ hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
 jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
 serde.workspace = true
 serde_json.workspace = true
+# The admin password's salted hash (PBKDF2-HMAC-SHA256) and the hashes of session tokens.
+sha2 = "0.10"
 subtle = "2"
 tokio = { workspace = true, features = ["net", "signal"] }
 tracing.workspace = true

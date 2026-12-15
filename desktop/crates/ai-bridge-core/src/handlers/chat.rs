@@ -1736,6 +1736,86 @@ mod tests {
         rig.services.shutdown_all().await;
     }
 
+    /// The whole way from the scheduler's message id to the turn: the built-in turn a schedule's
+    /// send starts is one the office does not count, and a person's is.
+    #[tokio::test]
+    async fn a_schedules_send_starts_a_turn_the_office_does_not_count() {
+        use crate::office::usage;
+        let rig = TestRig::new();
+        let project = tempfile::tempdir().unwrap();
+        let cwd = project.path().to_string_lossy().into_owned();
+        rig.services
+            .settings
+            .save_setting_to_file("harness", &json!("native"))
+            .await;
+        rig.services.tasks.ready().await;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!(
+            "http://{}/v1/chat/completions",
+            listener.local_addr().unwrap()
+        );
+        rig.services
+            .native
+            .config
+            .update(&json!({"endpoint":endpoint,"model":"mock-model","apiKey":"mock-only","embeddingModel":null}))
+            .unwrap();
+        // Hold the request header-less so each turn stays running until the test stops it.
+        let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let server = tokio::spawn({
+            let asked = std::sync::Arc::clone(&asked);
+            async move {
+                let mut sockets = Vec::new();
+                loop {
+                    let (socket, _) = listener.accept().await.unwrap();
+                    asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    sockets.push(socket);
+                }
+            }
+        });
+        rig.services.connections.add("main");
+        let router = rig.router();
+        let send = |session: &'static str, message: &'static str| {
+            router.handle(
+                "main",
+                envelope(
+                    "SEND_MESSAGE",
+                    Some(message),
+                    json!({"sessionId":session,"workingDir":cwd,"content":"hello","userMessageId":message}),
+                ),
+            )
+        };
+        let model_asked = |times: usize| {
+            let asked = std::sync::Arc::clone(&asked);
+            async move {
+                for _ in 0..500 {
+                    if asked.load(std::sync::atomic::Ordering::SeqCst) >= times {
+                        return true;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+                false
+            }
+        };
+
+        // A person's message: its turn reaches the model, and the chat is nobody's but theirs.
+        send("office-chat-person", "office-send-person").await;
+        assert!(model_asked(1).await, "the person's turn asked the model");
+        assert!(!usage::is_scheduled_chat("office-chat-person"));
+        rig.services.native.stop("office-chat-person");
+
+        // The scheduler names its send before it goes out, as `CoreSender::send` does.
+        usage::mark_scheduled("office-send-scheduled");
+        send("office-chat-scheduled", "office-send-scheduled").await;
+        assert!(model_asked(2).await, "the schedule's turn asked the model");
+        assert!(
+            usage::is_scheduled_chat("office-chat-scheduled"),
+            "the turn was started by the message the scheduler marked"
+        );
+        rig.services.native.stop("office-chat-scheduled");
+        server.abort();
+        rig.services.shutdown_all().await;
+    }
+
     #[tokio::test]
     async fn native_queued_dispatch_restore_guard_reports_failure_before_sent_echo_and_releases_slot(
     ) {

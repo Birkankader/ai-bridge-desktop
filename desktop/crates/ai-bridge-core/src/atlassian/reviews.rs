@@ -22,7 +22,9 @@
 //! Bitbucket's own answer to "can this be merged", as it came. `durationMs` is how long the review
 //! took, from its start to the save. `dismissed` holds the findings the user discarded one by one,
 //! of this review and the earlier ones of the pull request (the newest [`MAX_DISMISSED`]), so the
-//! next review is told not to raise them again.
+//! next review is told not to raise them again. A review the user asked of one of their teams
+//! keeps that team as it was then (`team`: `id`, `name`, the `agents` that read, the ones it named
+//! that were off as `unavailable`, and its `color` and `icon`); a review without one has no `team`.
 //!
 //! A missing file means nothing was reviewed. A file that cannot be read means the same, and it is
 //! never rewritten until a review is saved, which first keeps the old bytes as
@@ -106,6 +108,9 @@ struct Reviewing {
     /// `agent` (a checkout of the branch) or `model` (the diff alone).
     source: &'static str,
     agent: Option<String>,
+    /// The user's team the review was asked of, as the saved review will keep it. Boxed: most
+    /// reviews have none, and the live map holds one of these per review.
+    team: Option<Box<Value>>,
     since: String,
     /// Started by the app itself: it holds one of the automatic reviews' places until it ends.
     automatic: bool,
@@ -394,6 +399,9 @@ impl Reviews {
                 view["state"] = json!("reviewing");
                 view["source"] = json!(reviewing.source);
                 view["agent"] = json!(reviewing.agent);
+                if let Some(team) = &reviewing.team {
+                    view["team"] = Value::clone(team);
+                }
                 view["since"] = json!(reviewing.since);
                 view["stage"] = json!(reviewing.stage.as_str());
                 view["stageSince"] = json!(reviewing.stage_since);
@@ -443,7 +451,8 @@ impl Reviews {
     /// finished review stays while a new one runs), or null. A waiting review also says since when
     /// it waits and its place in the line (`queuedAt`, `position`: 1 starts next), and while the
     /// line rests until when (`restUntil`, an ISO time); a running one
-    /// says who reviews since when (`source`, `agent`, `since`), what it waits for since when
+    /// says who reviews since when (`source`, `agent`, `team` when the user's team was asked,
+    /// `since`), what it waits for since when
     /// (`stage`, `stageSince`), how many of the agent's reviewers are done once they started
     /// (`reviewers`: `total`, `done`), how large the diff is once it was read (`diffStats`), how
     /// much of the model's reply came so far (`received`), when the provider last sent anything
@@ -591,6 +600,18 @@ impl Reviews {
         // A waiting one that was taken over left the line: the ones behind it moved up.
         self.turn.notify_waiters();
         Ok(())
+    }
+
+    /// A running review is asked of the user's team (`id`, `name`, `agents`, …, as the saved
+    /// review keeps it). Said right after the review starts, before the windows are told. False
+    /// when it is not running.
+    pub fn set_team(&self, key: &str, team: &Value) -> bool {
+        let mut live = lock(&self.live);
+        let Some(Live::Reviewing(reviewing)) = live.get_mut(key) else {
+            return false;
+        };
+        reviewing.team = Some(Box::new(team.clone()));
+        true
     }
 
     /// A running review went on to wait for something else. False when it is not running, and
@@ -934,6 +955,7 @@ fn reviewing(source: &'static str, agent: Option<&str>, now: &str, automatic: bo
     Live::Reviewing(Reviewing {
         source,
         agent: agent.map(str::to_owned),
+        team: None,
         since: now.to_owned(),
         automatic,
         started: Instant::now(),
@@ -1004,21 +1026,24 @@ pub fn judge(said: &Value, drafts: &[Value]) -> (u64, &'static str) {
 }
 
 /// Who reviewed: `source` is `agent` (a checkout of the branch) or `model` (the diff alone),
-/// `agent` names the agent file whose instructions the reviewer followed, when there was one,
-/// `fallback` says why the diff alone was read when the agent was to review, and `team` how the
-/// agent's reviewers and auditor went, for a review of the agent.
+/// `agent` names the agent file whose instructions the reviewer followed, when there was one (for
+/// a review of the user's team, the auditor's), `fallback` says why the diff alone was read when
+/// the agent was to review, `audit` how the agent's reviewers and auditor went, for a review of the
+/// agent, and `team` the user's team the review was asked of, when it was (`id`, `name`, `agents`,
+/// `unavailable`, `color`, `icon`).
 #[derive(Clone, Copy, Debug)]
 pub struct By<'a> {
     pub source: &'a str,
     pub agent: Option<&'a str>,
     pub fallback: Option<&'a str>,
-    pub team: Option<Team>,
+    pub audit: Option<Audit>,
+    pub team: Option<&'a Value>,
 }
 
-/// The agent's team that reviewed: how many reviewers read the pull request, and whether the
-/// auditor checked their reports (false: they were merged as they were).
+/// How the agent's reviewers and auditor went: how many reviewers read the pull request, and
+/// whether the auditor checked their reports (false: they were merged as they were).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Team {
+pub struct Audit {
     pub reviewers: u64,
     pub audited: bool,
 }
@@ -1062,9 +1087,12 @@ pub fn record(
     if let Some(fallback) = by.fallback {
         record["fallback"] = json!(fallback);
     }
+    if let Some(audit) = by.audit {
+        record["reviewers"] = json!(audit.reviewers);
+        record["audited"] = json!(audit.audited);
+    }
     if let Some(team) = by.team {
-        record["reviewers"] = json!(team.reviewers);
-        record["audited"] = json!(team.audited);
+        record["team"] = team.clone();
     }
     record
 }
@@ -1087,6 +1115,7 @@ mod tests {
                 source: "model",
                 agent: Some("code-reviewer"),
                 fallback: None,
+                audit: None,
                 team: None,
             },
             Some(json!({"canMerge":true,"conflicted":false,"vetoes":[]})),
@@ -1594,6 +1623,7 @@ mod tests {
                 source: "model",
                 agent: Some("code-reviewer"),
                 fallback: Some("git fetch failed"),
+                audit: None,
                 team: None,
             },
             None,
@@ -1637,16 +1667,63 @@ mod tests {
                 source: "agent",
                 agent: Some("code-reviewer"),
                 fallback: None,
-                team: Some(Team {
+                audit: Some(Audit {
                     reviewers: 3,
                     audited: false,
                 }),
+                team: None,
             },
             None,
             "t5",
         );
         assert_eq!(saved["reviewers"], 3);
         assert_eq!(saved["audited"], false);
+        assert!(saved.get("team").is_none());
+    }
+
+    #[test]
+    fn a_review_asked_of_the_users_team_names_it_while_it_runs_and_once_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let reviews = Reviews::at(&dir.path().join(FILE_NAME));
+        let key = "PRJ/app/7";
+        let team = json!({"id":"t-1","name":"Acme reviewers","agents":["security-reviewer","sql-reviewer"],"color":"cyan"});
+        assert!(!reviews.set_team(key, &team), "nothing runs");
+        reviews
+            .start(key, "agent", Some("code-reviewer"), "t1")
+            .unwrap();
+        assert!(reviews.view(key).get("team").is_none());
+        assert!(reviews.set_team(key, &team));
+        assert_eq!(reviews.view(key)["team"], team);
+        // It stays when the diff is read instead: the team was asked, and the record says why not.
+        assert!(reviews.read_diff_instead(key, "t2"));
+        assert_eq!(reviews.view(key)["team"]["name"], "Acme reviewers");
+
+        let saved = record(
+            &repo(),
+            7,
+            &json!({"fromRef":{"latestCommit":"abc"}}),
+            json!({"summary":"S","drafts":[]}),
+            By {
+                source: "agent",
+                agent: Some("code-reviewer"),
+                fallback: None,
+                audit: Some(Audit {
+                    reviewers: 2,
+                    audited: true,
+                }),
+                team: Some(&team),
+            },
+            None,
+            "t3",
+        );
+        assert_eq!(saved["team"], team);
+        assert_eq!(saved["reviewers"], 2);
+        let saved = reviews.finish(key, saved).unwrap();
+        assert_eq!(reviews.stored(key).unwrap()["team"], saved["team"]);
+        // Saved, it is the review's: no running review names a team any more.
+        assert_eq!(reviews.view(key)["state"], "done");
+        assert!(reviews.view(key).get("team").is_none());
+        assert_eq!(reviews.view(key)["review"]["team"]["id"], "t-1");
     }
 
     #[test]

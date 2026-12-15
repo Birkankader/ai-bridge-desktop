@@ -182,10 +182,15 @@ export function useWorkActions() {
       void client.invalidateQueries({ queryKey: [MessageType.GET_BITBUCKET_BRANCH_PULL_REQUESTS] });
       return answer.pullRequest;
     },
-    /** A review can take the agent many minutes: no request timeout shorter than the core's own. */
-    review(ref: PullRequestRef, place: ReviewPlace) {
+    /**
+     * A review can take the agent many minutes: no request timeout shorter than the core's own.
+     * `teamId` names a team template of the user's to review instead of the default reviewers; it
+     * reads the branch, so it is never sent with the diff alone.
+     */
+    review(ref: PullRequestRef, place: ReviewPlace, teamId: string | null = null) {
       const where = place === DIFF_ONLY ? { diffOnly: true } : place ? { workingDir: place } : {};
-      return send<BitbucketReviewAnswer>(MessageType.REVIEW_BITBUCKET_PULL_REQUEST, { ...ref, ...where }, { timeout: REVIEW_TIMEOUT_MS });
+      const team = teamId && place !== DIFF_ONLY ? { teamId } : {};
+      return send<BitbucketReviewAnswer>(MessageType.REVIEW_BITBUCKET_PULL_REQUEST, { ...ref, ...where, ...team }, { timeout: REVIEW_TIMEOUT_MS });
     },
   };
 }

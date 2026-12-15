@@ -23,7 +23,11 @@
 //!   ask, usually with the same key.
 //! * **Asked for** (`REVIEW_BITBUCKET_PULL_REQUEST`): the same, or with `workingDir` naming a
 //!   clone of the repository, the agent reads the branch in a checkout of that clone; with
-//!   `diffOnly`, the model reads the diff alone. It starts at once, whatever else runs.
+//!   `diffOnly`, the model reads the diff alone. With `teamId`, a team template of the user's
+//!   reviews instead of the reviewers the size of the change asks for: each of its agents that is
+//!   on reads the whole pull request on its own instructions and model, as many at once as the
+//!   team's tasks at once allow, and the saved review names the team. It starts at once, whatever
+//!   else runs. The reviews the app starts by itself never take a team.
 //!
 //! Both follow the instructions of the user's `code-reviewer` agent when that agent is on (the
 //! app's own unless a file of that name replaces it), so editing that agent changes how pull
@@ -52,9 +56,10 @@ use super::atlassian_work::{
 };
 use super::git;
 use crate::atlassian::bitbucket::{self, Repo};
-use crate::atlassian::reviews::{self, By, Claim, Stage, Team};
+use crate::atlassian::reviews::{self, Audit, By, Claim, Stage};
 use crate::atlassian::Product;
 use crate::native::agents::AgentFile;
+use crate::native::teams::ReviewTeam;
 use crate::native::Patience;
 use crate::protocol::{Envelope, MessageType};
 use crate::router::{Ctx, HandlerResult};
@@ -236,6 +241,7 @@ async fn review(
     key: &str,
     reading: Reading<'_>,
     reviewer: Option<&AgentFile>,
+    team: Option<&ReviewTeam>,
 ) -> Result<Value, (Option<String>, String)> {
     let server = services
         .atlassian
@@ -293,13 +299,14 @@ async fn review(
         // A model the agent file names is used as named, unless the gateway's own list is known
         // not to have it; then the review is the chat model's, as a child's is.
         let profile = services.native.config.load();
+        let usable = |model: &str| {
+            profile.as_ref().is_ok_and(|profile| {
+                services.native.config.lists_model(profile, model) != Some(false)
+            })
+        };
         let named = reviewer
             .and_then(|agent| agent.model.as_deref())
-            .filter(|model| {
-                profile.as_ref().is_ok_and(|profile| {
-                    services.native.config.lists_model(profile, model) != Some(false)
-                })
-            });
+            .filter(|model| usable(model));
         let reviewed = async {
             let place = match reading {
                 Reading::Clone {
@@ -314,7 +321,29 @@ async fn review(
             };
             let mut fallback = None;
             if let Some(place) = place {
-                let parts = team::plan(&diff);
+                // The user's team: each of its agents reads the whole pull request, as many at
+                // once as the team allows. Otherwise the size of the change decides.
+                let (parts, at_once) = match team {
+                    Some(team) => {
+                        let name = team.snapshot["name"].as_str().unwrap_or_default();
+                        let members = team
+                            .agents
+                            .iter()
+                            .map(|agent| team::Member {
+                                team: name.to_owned(),
+                                agent: agent.name.clone(),
+                                instructions: agent.instructions.clone(),
+                                model: agent.model.clone().filter(|model| usable(model)),
+                            })
+                            .collect();
+                        (team::team_parts(members), team.at_once)
+                    }
+                    None => {
+                        let parts = team::plan(&diff);
+                        let count = parts.len();
+                        (parts, count)
+                    }
+                };
                 let progress = |total: u64, done: u64| {
                     if reviews.reviewers(key, total, done) {
                         changed(services, key);
@@ -329,6 +358,7 @@ async fn review(
                     &pull_request,
                     &notes,
                     &parts,
+                    at_once,
                     instructions,
                     named,
                     &stage,
@@ -342,11 +372,11 @@ async fn review(
                         if let Some(error) = &answer.rest {
                             rest_line(services, error);
                         }
-                        let team = Team {
+                        let audit = Audit {
                             reviewers: answer.reviewers,
                             audited: answer.audited,
                         };
-                        return Ok::<_, String>((answer.reply, "agent", None, Some(team)));
+                        return Ok::<_, String>((answer.reply, "agent", None, Some(audit)));
                     }
                     // Reading the diff would only wait for the gateway too.
                     Err(error) if reading::gateway_rest(&error).is_some() => return Err(error),
@@ -415,7 +445,7 @@ async fn review(
             Ok((reply, "model", fallback, None))
         };
         tokio::pin!(reviewed);
-        let (reply, source, fallback, team) = loop {
+        let (reply, source, fallback, audit) = loop {
             tokio::select! {
                 reviewed = &mut reviewed => break reviewed?,
                 answer = &mut merge_check, if merge.is_none() => merge = Some(answer.ok()),
@@ -444,7 +474,8 @@ async fn review(
                 source,
                 agent: reviewer.map(|agent| agent.name.as_str()),
                 fallback: fallback.as_deref(),
-                team,
+                audit,
+                team: team.map(|team| &team.snapshot),
             },
             merge,
             &crate::time::iso_now(),
@@ -486,6 +517,7 @@ async fn run(
     key: &str,
     reading: Reading<'_>,
     reviewer: Option<&AgentFile>,
+    team: Option<&ReviewTeam>,
 ) -> Result<Value, String> {
     changed(services, key);
     let mut running = Running {
@@ -493,7 +525,7 @@ async fn run(
         key,
         over: false,
     };
-    let outcome = review(services, repo, id, key, reading, reviewer).await;
+    let outcome = review(services, repo, id, key, reading, reviewer, team).await;
     running.over = true;
     let result = match outcome {
         Ok(record) => services.atlassian_reviews.finish(key, record),
@@ -651,7 +683,17 @@ async fn automatic(services: Arc<Services>, repo: Repo, id: u64, key: String) {
     };
     // The ones still waiting are each one place nearer.
     line_moved(&services);
-    if let Err(error) = run(&services, &repo, id, &key, Reading::Copy, reviewer.as_ref()).await {
+    if let Err(error) = run(
+        &services,
+        &repo,
+        id,
+        &key,
+        Reading::Copy,
+        reviewer.as_ref(),
+        None,
+    )
+    .await
+    {
         tracing::info!(%error, pull_request = %key, "an automatic review did not finish");
     }
 }
@@ -797,14 +839,28 @@ pub(super) async fn queue_reviews(ctx: Ctx, request: Envelope) -> HandlerResult 
 /// never posted by this request; the answer is the saved review.
 ///
 /// The built-in agent reads the branch (`source: "agent"`): in a checkout of the clone that
-/// `workingDir` names, or without one in the app's own copy of the repository. With `diffOnly`,
-/// the model reads the diff alone (`source: "model"`), as it also does when the agent could not
-/// review (`fallback` says why).
+/// `workingDir` names, or without one in the app's own copy of the repository. With `teamId`, the
+/// agents of that team template of the user's read it, each the whole pull request, and the saved
+/// review names the team (`team`). With `diffOnly`, the model reads the diff alone (`source:
+/// "model"`), as it also does when the agent could not review (`fallback` says why); a team cannot
+/// read the diff alone, so the two together are refused.
 pub(super) async fn review_pull_request(ctx: Ctx, request: Envelope) -> HandlerResult {
     let result = async {
         let services = &ctx.services;
         let (repo, id) = named_pull_request(&request)?;
         services.atlassian.server(Product::Bitbucket)?;
+        let team = match request.payload_value("teamId") {
+            None | Some(Value::Null) => None,
+            Some(Value::String(team)) if !team.trim().is_empty() => {
+                if request.payload_bool("diffOnly") == Some(true) {
+                    return Err(
+                        "A team reads the branch, so it cannot review the diff alone.".to_owned(),
+                    );
+                }
+                Some(services.native.review_team(team.trim())?)
+            }
+            Some(_) => return Err("teamId must name a team template.".to_owned()),
+        };
         let clone = match request.payload_non_empty_str("workingDir") {
             None => None,
             Some(working_dir) => {
@@ -831,9 +887,21 @@ pub(super) async fn review_pull_request(ctx: Ctx, request: Envelope) -> HandlerR
             reviewer.as_ref().map(|agent| agent.name.as_str()),
             &crate::time::iso_now(),
         )?;
+        if let Some(team) = &team {
+            services.atlassian_reviews.set_team(&key, &team.snapshot);
+        }
         // If this pull request was waiting in the line, the ones behind it moved up.
         line_moved(services);
-        let mut record = run(services, &repo, id, &key, reading, reviewer.as_ref()).await?;
+        let mut record = run(
+            services,
+            &repo,
+            id,
+            &key,
+            reading,
+            reviewer.as_ref(),
+            team.as_ref(),
+        )
+        .await?;
         record["status"] = json!("ok");
         Ok(record)
     }
@@ -1002,6 +1070,7 @@ mod tests {
                 source: "model",
                 agent: Some(REVIEWER_AGENT),
                 fallback: None,
+                audit: None,
                 team: None,
             },
             None,
@@ -1791,5 +1860,89 @@ mod tests {
             over: true,
         });
         assert_eq!(reviews.view("PRJ/app/2")["state"], "reviewing");
+    }
+
+    /// Two team templates of the user's: one with an app agent and one that is gone, one with only
+    /// the agent that is gone.
+    fn write_teams(rig: &TestRig) {
+        let file = rig.paths.data_dir().join("native-team-templates.json");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(
+            &file,
+            serde_json::to_vec(&json!({"schemaVersion":1,"templates":[
+                {"id":"t-1","name":"Acme reviewers","description":"","agents":["code-reviewer","gone-agent"],"maxParallel":1,"color":"cyan","plan":{"goal":"","steps":[{"id":"a","title":"","prompt":"","agent":"debugger"}]}},
+                {"id":"t-2","name":"Nobody","description":"","agents":["gone-agent"]}
+            ]}))
+            .unwrap(),
+        )
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_team_reviews_with_its_agents_that_are_on_and_is_named_as_it_was() {
+        let rig = TestRig::new();
+        write_teams(&rig);
+        let team = rig.services.native.review_team("t-1").unwrap();
+        // Its list, then the agents its steps name; the one that is gone is left out and named.
+        let names: Vec<&str> = team
+            .agents
+            .iter()
+            .map(|agent| agent.name.as_str())
+            .collect();
+        assert_eq!(names, ["code-reviewer", "debugger"]);
+        assert_eq!(team.at_once, 1);
+        assert_eq!(
+            team.snapshot,
+            json!({"id":"t-1","name":"Acme reviewers","agents":["code-reviewer","debugger"],"unavailable":["gone-agent"],"color":"cyan"})
+        );
+        let error = rig.services.native.review_team("t-2").err().unwrap();
+        assert!(error.contains("has no agent that is on"), "{error}");
+        let error = rig.services.native.review_team("t-9").err().unwrap();
+        assert!(error.contains("no longer exists"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn a_review_asked_of_a_team_that_cannot_review_is_refused_before_it_starts() {
+        let rig = TestRig::new();
+        connect(&rig).await;
+        write_teams(&rig);
+        for (body, words) in [
+            (
+                json!({"projectKey":"PRJ","slug":"app","id":1,"teamId":"t-1","diffOnly":true}),
+                "cannot review the diff alone",
+            ),
+            (
+                json!({"projectKey":"PRJ","slug":"app","id":1,"teamId":"t-2"}),
+                "has no agent that is on",
+            ),
+            (
+                json!({"projectKey":"PRJ","slug":"app","id":1,"teamId":"t-9"}),
+                "no longer exists",
+            ),
+            (
+                json!({"projectKey":"PRJ","slug":"app","id":1,"teamId":7}),
+                "teamId must name a team template",
+            ),
+        ] {
+            let refused = request(
+                &rig,
+                MessageType::REVIEW_BITBUCKET_PULL_REQUEST,
+                body.clone(),
+            )
+            .await;
+            assert_eq!(refused.kind, "ERROR", "{body}");
+            assert!(
+                refused
+                    .payload
+                    .as_ref()
+                    .unwrap()
+                    .to_string()
+                    .contains(words),
+                "{body}: {:?}",
+                refused.payload
+            );
+        }
+        // Nothing started, so nothing is reviewing.
+        assert!(rig.services.atlassian_reviews.views().is_empty());
     }
 }

@@ -8,7 +8,8 @@ spent become things for your desk or for the office. Say something to the room a
 bubble over your figure for a few seconds; click a window, the water cooler or a plant and your figure
 walks there to look outside, drink or water it.
 
-Last updated 2026-12-11.
+Last updated 2026-12-15. Which tokens count, the office's admin and the admin's own things are in
+[The Office: fair play, an admin who can step in, and an admin's own things](../214-office_fair_play_and_admin/en.md).
 
 ## Open it
 
@@ -90,8 +91,9 @@ whole day, the last 7 days and the last 30 days. The office server counts it onc
 
 ## The desk shop
 
-Open the **Shop** tab beside the room and choose **Desk**. Every token your built-in agent uses goes into
-your wallet, and you spend it on things for your desk: monitors (a retro tube, an ultrawide, two or three side by side),
+Open the **Shop** tab beside the room and choose **Desk**. The tokens your built-in agent uses for what
+you ask at your computer go into your wallet
+([which ones count](../214-office_fair_play_and_admin/en.md#which-tokens-count)), and you spend them on things for your desk: monitors (a retro tube, an ultrawide, two or three side by side),
 keyboards, mice and mouse pads, lamps (a lava lamp, a neon sign), plants, drinks, speakers and
 headphones, a rubber duck, a cat, a trophy, a laptop and more, forty things in all. Everyone in the office
 sees your desk as you set it.
@@ -204,7 +206,9 @@ While the office is on, AI Bridge sends the office server, every 15 seconds:
 - your login name and the name Windows shows for you,
 - whether your agent is working,
 - the app's version,
-- how many tokens your built-in agent used on each of the last 31 days,
+- how many tokens your built-in agent used on each of the last 31 days, less what a scheduled task used
+  and, unless the office's admin lets it count, what was used while the computer went unused for half an hour (the app leaves those out by itself,
+  from the idle time it reads on your computer, and sends nothing about when you were away),
 - unless you turned it off, whether you used the computer in the last two minutes, or are away from it
   (how long ago it was last used, once that is ten minutes or the screen is locked), and whether your
   calendar shows a meeting or time out of office now, with when it ends. Only that much: never which
@@ -284,8 +288,10 @@ curl -fsSL https://github.com/Birkankader/ai-bridge-releases/releases/download/o
 It downloads the newest office server into `~/ai-bridge-office`, checks it, starts it on port 7420 and
 adds two lines to your crontab, so it starts again when the machine restarts and comes back within a
 minute if it stops. At the end it prints the address to put in **Office server** on every computer, the
-admin page and its password, which it shows only this once (it is also in
-`~/ai-bridge-office/admin-password`).
+admin page and its password, which it shows only this once: the server keeps only a salted hash of it in
+`~/ai-bridge-office/admin-password`. The admin pages, where you make yourself the office's admin and step
+in on anyone, are described in
+[fair play and the admin](../214-office_fair_play_and_admin/en.md#for-whoever-runs-the-office-server).
 
 - **Update**: run the same command again. Your settings, the wallets, desks and looks stay; if the new
   version does not start, the old one runs again.

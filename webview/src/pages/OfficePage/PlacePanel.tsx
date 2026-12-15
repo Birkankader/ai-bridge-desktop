@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { ArrowUturnLeftIcon, ArrowUturnRightIcon } from '@heroicons/react/24/outline';
 import { Button } from '@/components/Button';
+import { Tabs } from '@/components/Tabs';
 import { useTranslation } from '@/i18n';
 import { formatTokens } from './officeTypes';
 import type { PlaceHandle } from './room/OfficeScene';
@@ -24,6 +25,8 @@ interface Props {
   error: string | null;
   onConfirm: () => void;
   onCancel: () => void;
+  /** Where it stands now, among the desks or in the lounge; null while the room cannot say. */
+  floor?: 'office' | 'lounge' | null;
 }
 
 /** Keys that are the user's own writing, not a move of the thing. */
@@ -51,11 +54,11 @@ export function placeKey(event: Pick<KeyboardEvent, 'key' | 'shiftKey'>): { move
 }
 
 /**
- * The controls of placing a thing in the office's lounge, in the side panel: turn buttons, what it
- * costs, and Buy (or Save, for a thing the user owns already) and Cancel. The room does the moving;
- * this only asks, and listens for the keys.
+ * The controls of placing a thing in the office, among the desks or in its lounge, in the side panel:
+ * where it stands, turn buttons, what it costs, and Buy (or Save, for a thing the user owns already)
+ * and Cancel. The room does the moving; this only asks, and listens for the keys.
  */
-export function PlacePanel({ handle, item, price, balance, locale, busy, error, onConfirm, onCancel }: Props) {
+export function PlacePanel({ handle, item, price, balance, locale, busy, error, onConfirm, onCancel, floor = null }: Props) {
   const { t } = useTranslation('office');
   const name = t(`shop.items.${item}`, { defaultValue: item });
   const buying = price !== undefined;
@@ -83,6 +86,20 @@ export function PlacePanel({ handle, item, price, balance, locale, busy, error, 
         {t(buying ? 'place.title' : 'place.moveTitle', { name })}
       </h2>
       <p className="m-0 text-xs leading-relaxed text-text-secondary">{t('place.hint')}</p>
+      {floor && (
+        <Tabs
+          items={[
+            { id: 'office', label: t('place.office') },
+            { id: 'lounge', label: t('place.lounge') },
+          ]}
+          value={floor}
+          onSelect={next => handle?.toFloor(next)}
+          label={t('place.where')}
+          look="segmented"
+          size="sm"
+          fill
+        />
+      )}
       <div className="flex gap-2">
         <Button variant="line" size="sm" className="flex-1" disabled={!ready} onClick={() => handle?.turn(TURN_STEP)}>
           <ArrowUturnLeftIcon className="h-4 w-4" aria-hidden="true" />{t('arrange.turnLeft')}
@@ -91,7 +108,7 @@ export function PlacePanel({ handle, item, price, balance, locale, busy, error, 
           <ArrowUturnRightIcon className="h-4 w-4" aria-hidden="true" />{t('arrange.turnRight')}
         </Button>
       </div>
-      {buying && (
+      {buying && price > 0 && (
         <p className="m-0 text-xs text-text-secondary">
           {t('shop.confirm', { price: tokens(price), after: tokens(balance - price) })}
         </p>
@@ -105,7 +122,7 @@ export function PlacePanel({ handle, item, price, balance, locale, busy, error, 
           {t('arrange.cancel')}
         </Button>
         <Button variant="primary" size="md" className="flex-1" disabled={!ready} onClick={onConfirm}>
-          {buying ? t('shop.buy', { price: tokens(price) }) : t('arrange.save')}
+          {!buying ? t('arrange.save') : price > 0 ? t('shop.buy', { price: tokens(price) }) : t('shop.buyFree')}
         </Button>
       </div>
     </section>

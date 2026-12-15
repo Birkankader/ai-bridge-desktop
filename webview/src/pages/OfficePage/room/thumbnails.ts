@@ -1,19 +1,36 @@
 import * as THREE from 'three';
+import { buildCharacter } from './character';
 import { buildItem, type ItemContext } from './items';
 import { buildRoomItem } from './roomItems';
-import { lookOf } from './look';
+import { dressed, lookOf } from './look';
 import { DAY, Geometries, Materials, NIGHT } from './materials';
 import { buildScreens } from './props';
+import { wearSlot } from './wear';
 
 /**
- * Small pictures of the shop's items, the desk's and the office's, drawn once with the room's own
- * models by one offscreen renderer, then kept for the visit as image addresses. A computer that cannot
- * draw WebGL gets none, and the shop shows its items without pictures.
+ * Small pictures of the shop's items, the desk's, the office's and the clothes, drawn once with the
+ * room's own models by one offscreen renderer, then kept for the visit as image addresses. A computer
+ * that cannot draw WebGL gets none, and the shop shows its items without pictures.
  */
 
 const WIDTH = 240;
 const HEIGHT = 180;
 const kept = new Map<string, string>();
+
+/**
+ * A piece of clothing worn by a standing figure, and the share of the figure's height from the top that
+ * the picture shows: the head for a hat, the chest for the rest. Null for an id that is no clothing.
+ */
+function wornBy(id: string, materials: Materials, geometries: Geometries): { object: THREE.Object3D; share: number } | null {
+  const slot = wearSlot(id);
+  if (!slot) return null;
+  const look = dressed(lookOf('shop', { body: 'man', hairStyle: 'short', headphones: 'off', glasses: 'none' }), { [slot]: id });
+  const character = buildCharacter(look, materials, geometries, 11);
+  character.setState('idle');
+  character.motion.stand = 1;
+  character.update(0, 10);
+  return { object: character.root, share: slot === 'hat' ? 0.3 : 0.55 };
+}
 
 function key(id: string, night: boolean): string {
   return `${night ? 'n' : 'd'}:${id}`;
@@ -77,11 +94,15 @@ export async function drawThumbnails(
       if (signal.aborted) return;
       const deskPart = buildItem(id, ctx);
       const part = deskPart ?? buildRoomItem(id, ctx);
-      if (!part) continue;
+      const worn = part ? null : wornBy(id, materials, geometries);
+      const object = part?.object ?? worn?.object;
+      if (!object) continue;
       for (const unit of deskPart?.screens ?? []) unit.mesh.material = unit.code;
-      part.update?.(1.5);
-      scene.add(part.object);
-      const box = new THREE.Box3().setFromObject(part.object);
+      part?.update?.(1.5);
+      scene.add(object);
+      const box = new THREE.Box3().setFromObject(object);
+      // Clothes: only the part of the figure that wears them.
+      if (worn) box.min.y = box.max.y - (box.max.y - box.min.y) * worn.share;
       const center = box.getCenter(new THREE.Vector3());
       const radius = Math.max(0.06, box.getSize(new THREE.Vector3()).length() / 2);
       camera.position.copy(center).addScaledVector(direction, 10);
@@ -95,7 +116,7 @@ export async function drawThumbnails(
       camera.updateProjectionMatrix();
       renderer.render(scene, camera);
       const url = renderer.domElement.toDataURL('image/png');
-      scene.remove(part.object);
+      scene.remove(object);
       kept.set(key(id, night), url);
       onDrawn(id, url);
     }

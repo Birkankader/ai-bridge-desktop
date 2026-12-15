@@ -101,6 +101,30 @@ impl FakeServer {
                                 "roomItems": [{"id": asked["id"], "item": "fun.arcade", "owner": asked["user"], "place": asked["place"]}],
                             }),
                         ),
+                        // A server from before gifts has no such route.
+                        "/v1/gift" if asked["item"] == "gift.old" => {
+                            (404, json!({"error": "no such page"}))
+                        }
+                        "/v1/gift" if asked["to"] == "nobody" => (
+                            404,
+                            json!({"protocol": 1, "error": "nobody in this office has this id", "code": "unknownPerson"}),
+                        ),
+                        "/v1/gift" if asked["item"] == "gift.baklava" => (
+                            409,
+                            json!({"protocol": 1, "error": "not enough tokens to spend", "code": "notEnough"}),
+                        ),
+                        "/v1/gift" => {
+                            let gift = json!({
+                                "id": 7, "item": asked["item"], "from": asked["user"], "to": asked["to"],
+                                "start": 1_765_190_030_000u64, "lasts": 180, "later": true,
+                            });
+                            (
+                                200,
+                                json!({"protocol": 1, "shop": duck_shop(true), "gift": gift, "gifts": [gift]}),
+                            )
+                        }
+                        // A server whose admin closed the office to whoever asks.
+                        _ if answer["code"] == "banned" => (403, answer),
                         _ => (200, answer),
                     };
                     let text = text.to_string();
@@ -622,6 +646,126 @@ async fn a_server_from_before_the_office_things_sends_none() {
     office.beat(false).await;
     assert_eq!(office.view()["status"]["phase"], "connected");
     assert_eq!(office.view()["roomItems"], Value::Null);
+    assert_eq!(office.view()["gifts"], Value::Null, "nor any gifts");
+}
+
+#[tokio::test]
+async fn gifts_are_sent_and_kept_as_the_server_answers() {
+    let mut answer = room();
+    answer["gifts"] = json!([{ "id": 2, "item": "gift.simit", "from": "ayse", "to": "mehmet", "start": 1_765_189_990_000u64, "lasts": 180, "later": true }]);
+    let server = FakeServer::start(answer.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    office
+        .update(OfficeUpdate {
+            url: Some(server.url.clone()),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    assert_eq!(office.view()["gifts"], Value::Null);
+    assert!(
+        office.gift("mehmet", "gift.tea").await.is_err(),
+        "not connected yet"
+    );
+
+    office.beat(false).await;
+    assert_eq!(
+        office.view()["gifts"],
+        answer["gifts"],
+        "as the server sent them"
+    );
+    let me = office.view()["me"]["id"].clone();
+    let gift = office.gift("mehmet", "gift.tea").await.unwrap().unwrap();
+    assert_eq!(
+        gift,
+        json!({ "id": 7, "item": "gift.tea", "from": me, "to": "mehmet", "start": 1_765_190_030_000u64, "lasts": 180, "later": true }),
+        "the server's gift, unchanged"
+    );
+    assert_eq!(office.view()["gifts"], json!([gift]));
+    assert_eq!(office.view()["shop"], duck_shop(true));
+    let seen = server.seen();
+    assert_eq!(seen[1].0, "/v1/gift");
+    let mut keys: Vec<&str> = seen[1]
+        .1
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["install", "item", "protocol", "to", "user"]);
+    assert_eq!(seen[1].1["to"], "mehmet");
+    assert_eq!(seen[1].1["item"], "gift.tea");
+    assert_eq!(seen[1].1["user"], me);
+
+    // The server's refusals come back with its code and reason, and keep what the page has.
+    let nobody = office
+        .gift("nobody", "gift.tea")
+        .await
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(
+        nobody,
+        Refused {
+            code: "unknownPerson".into(),
+            reason: "nobody in this office has this id".into(),
+        }
+    );
+    let poor = office.gift("mehmet", "gift.baklava").await;
+    assert_eq!(poor.unwrap().unwrap_err().code, "notEnough");
+    assert_eq!(office.view()["gifts"], json!([gift]));
+    // A server from before gifts answers 404 with no code.
+    let old = office
+        .gift("mehmet", "gift.old")
+        .await
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(old.code, NO_GIFTS);
+    assert_eq!(old.code, "noGifts");
+    assert!(!old.reason.is_empty());
+
+    // Turned off, the gifts go with the room.
+    office
+        .update(OfficeUpdate {
+            enabled: Some(false),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    assert_eq!(office.view()["gifts"], Value::Null);
+}
+
+#[tokio::test]
+async fn gifts_a_server_leaves_out_are_null_again() {
+    let mut answer = room();
+    answer["gifts"] = json!([]);
+    let server = FakeServer::start(answer).await;
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    office
+        .update(OfficeUpdate {
+            url: Some(server.url.clone()),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    office.beat(false).await;
+    assert_eq!(office.view()["gifts"], json!([]), "on, with none under way");
+
+    // The admin turned gifts off: the server leaves them out, and so does the view.
+    let other = FakeServer::start(room()).await;
+    office
+        .update(OfficeUpdate {
+            url: Some(other.url.clone()),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    assert_eq!(
+        office.view()["gifts"],
+        Value::Null,
+        "gone with the old server"
+    );
+    office.beat(false).await;
+    assert_eq!(office.view()["status"]["phase"], "connected");
+    assert_eq!(office.view()["gifts"], Value::Null);
 }
 
 #[tokio::test]
@@ -654,6 +798,89 @@ async fn a_server_from_before_looks_sends_none() {
     office.beat(false).await;
     assert_eq!(office.view()["status"]["phase"], "connected");
     assert_eq!(office.view()["look"], Value::Null);
+}
+
+#[tokio::test]
+async fn the_theme_the_visitor_the_clothes_and_the_floor_come_through_as_the_server_sent_them() {
+    let mut answer = room();
+    answer["theme"] = json!("newyear");
+    answer["visitor"] =
+        json!({ "name": "Hoca", "since": 1_765_180_000_000u64, "until": 1_765_200_000_000u64 });
+    answer["people"][0]["wear"] = json!({ "hat": "hat.beret", "top": "top.hoodie" });
+    answer["roomItems"] = json!([{ "id": 1, "item": "greenery.palm", "owner": "ayse", "place": { "x": 30, "z": 120, "turn": 0, "floor": "office" } }]);
+    let server = FakeServer::start(answer.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    office
+        .update(OfficeUpdate {
+            url: Some(server.url.clone()),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    assert_eq!(office.view()["theme"], Value::Null);
+    assert_eq!(office.view()["visitor"], Value::Null);
+    office.beat(false).await;
+    let view = office.view();
+    assert_eq!(view["theme"], answer["theme"]);
+    assert_eq!(view["visitor"], answer["visitor"]);
+    assert_eq!(view["people"], answer["people"], "the clothes are kept");
+    assert_eq!(view["roomItems"], answer["roomItems"], "the floor is kept");
+
+    // A place on the desks' floor goes to the server as it came.
+    let place = json!({ "x": 12.5, "z": 80, "turn": 1, "floor": "office" });
+    let bought = office
+        .room(RoomRequest::Buy {
+            item: "fun.arcade".into(),
+            place: place.clone(),
+        })
+        .await;
+    assert_eq!(bought, Ok(Ok(Some(3))));
+    assert_eq!(server.seen()[1].1["place"], place);
+    assert_eq!(office.view()["roomItems"][0]["place"], place);
+
+    // Turned off, both go with the room.
+    office
+        .update(OfficeUpdate {
+            enabled: Some(false),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    assert_eq!(office.view()["theme"], Value::Null);
+    assert_eq!(office.view()["visitor"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_server_from_before_themes_sends_no_theme_and_no_visitor() {
+    let mut answer = room();
+    // Something this version does not understand is not taken either.
+    answer["theme"] = json!(7);
+    answer["visitor"] = json!("Hoca");
+    let server = FakeServer::start(answer).await;
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    office
+        .update(OfficeUpdate {
+            url: Some(server.url.clone()),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    office.beat(false).await;
+    assert_eq!(office.view()["status"]["phase"], "connected");
+    assert_eq!(office.view()["theme"], Value::Null);
+    assert_eq!(office.view()["visitor"], Value::Null);
+
+    let plain = FakeServer::start(room()).await;
+    office
+        .update(OfficeUpdate {
+            url: Some(plain.url.clone()),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    office.beat(false).await;
+    assert_eq!(office.view()["status"]["phase"], "connected");
+    assert!(office.view().contains_key("theme"));
+    assert_eq!(office.view()["theme"], Value::Null);
+    assert_eq!(office.view()["visitor"], Value::Null);
 }
 
 #[test]
@@ -722,6 +949,125 @@ async fn a_server_that_cannot_be_reached_is_said_and_waited_for_longer() {
         .as_str()
         .unwrap()
         .contains("could not be reached"));
+}
+
+#[tokio::test]
+async fn an_office_closed_to_the_user_is_said_so_and_shows_nothing() {
+    let server = FakeServer::start(json!({
+        "protocol": 1,
+        "error": "the office's admin has closed the office to you",
+        "code": "banned",
+    }))
+    .await;
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    office
+        .update(OfficeUpdate {
+            url: Some(server.url.clone()),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    // It asks again now and then, so the office opens by itself once the admin opens it.
+    assert_eq!(office.beat(false).await, MAX_BACKOFF);
+    assert_eq!(office.beat(false).await, MAX_BACKOFF, "never a longer wait");
+    let view = office.view();
+    assert_eq!(view["status"]["phase"], "banned");
+    assert!(view["status"]["error"].is_null(), "the server answered");
+    assert_eq!(view["people"], json!([]));
+    assert!(view["shop"].is_null());
+    // Nothing can be bought or said from here: the office is not connected.
+    assert!(office
+        .shop(ShopRequest::Buy {
+            item: "deco.duck".into()
+        })
+        .await
+        .is_err());
+}
+
+#[test]
+fn half_an_hour_without_anyone_at_the_computer_is_unattended() {
+    let idle = |seconds, locked| Some(desk::Idle { seconds, locked });
+    let limit = usage::UNATTENDED_AFTER.as_secs();
+    assert!(
+        !desk::unattended(None),
+        "where it cannot be told, someone is there"
+    );
+    assert!(!desk::unattended(idle(0, false)));
+    assert!(!desk::unattended(idle(limit - 1, false)));
+    assert!(desk::unattended(idle(limit, false)));
+    // A locked screen alone is someone who stepped away: what they asked for still counts.
+    assert!(!desk::unattended(idle(60, true)));
+    assert!(desk::unattended(idle(limit, true)));
+}
+
+#[tokio::test]
+async fn the_offices_admin_can_let_what_is_spent_with_nobody_there_count() {
+    let answer =
+        |fair_play: Value| json!({"protocol": 1, "people": [], "shop": {"fairPlay": fair_play}});
+    let lets = FakeServer::start(answer(json!({"today": 0, "countsUnattended": true}))).await;
+    let keeps = FakeServer::start(answer(json!({"today": 0}))).await;
+    let dir = tempfile::tempdir().unwrap();
+    let sensor = Arc::new(FakeSensor {
+        idle: Mutex::new(None),
+        spans: Vec::new(),
+        reads: std::sync::atomic::AtomicUsize::new(0),
+    });
+    let office = Office::with_sensor(
+        &Paths::new(dir.path()),
+        "9.9.9",
+        Arc::clone(&sensor) as Arc<dyn desk::Sensor>,
+    );
+    // Someone is at the computer while the office is asked, and gone when the rule is read: the
+    // rounds here leave what the rest of the process counts alone.
+    let left = |gone: bool| {
+        *sensor.idle.lock().unwrap() = Some(desk::Idle {
+            seconds: if gone {
+                usage::UNATTENDED_AFTER.as_secs()
+            } else {
+                0
+            },
+            locked: false,
+        });
+    };
+    let ask = |url: String| {
+        left(false);
+        office
+            .update(OfficeUpdate {
+                url: Some(url),
+                ..OfficeUpdate::default()
+            })
+            .unwrap();
+    };
+
+    left(true);
+    assert!(
+        office.unattended(),
+        "until an office says otherwise, what is spent with nobody there does not count"
+    );
+    ask(lets.url.clone());
+    office.beat(false).await;
+    assert_eq!(office.view()["status"]["phase"], "connected");
+    left(true);
+    assert!(!office.unattended(), "the admin lets it count");
+    // An office that does not say so (the admin took it back, or another office) has the rule.
+    ask(keeps.url.clone());
+    office.beat(false).await;
+    assert_eq!(office.view()["status"]["phase"], "connected");
+    left(true);
+    assert!(office.unattended());
+    // Turning the office off does not change what its admin last said.
+    ask(lets.url.clone());
+    office.beat(false).await;
+    office
+        .update(OfficeUpdate {
+            enabled: Some(false),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    office.beat(false).await;
+    assert_eq!(office.view()["status"]["phase"], "off");
+    left(true);
+    assert!(!office.unattended());
 }
 
 #[tokio::test]

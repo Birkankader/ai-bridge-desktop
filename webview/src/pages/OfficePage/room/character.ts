@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import type { OfficeState } from '../officeTypes';
 import type { ActKind } from './acts';
+import { HELD_FROM, HELD_UNTIL, MOUTH_FROM, MOUTH_UNTIL } from './gifts';
 import type { Look } from './look';
 import type { Geometries, Materials } from './materials';
+import { buildModel } from './models';
+import { addHat, addScarf, addTopExtra, dressTop, hairUnderHat, hatRoom } from './wear';
 
 /**
  * One person: a chibi low-poly figure seated on a chair, built facing +z with the hips over the
@@ -11,7 +14,8 @@ import type { Geometries, Materials } from './materials';
  * figure up and walk it ({@link Character.motion}): the hips rise off the seat, the legs swing
  * from hip and knee and the arms swing with them. Standing at a target it can look out of a window
  * with its hands behind its back, drink from a paper cup or water a plant from a can
- * ({@link Motion.act}). The build changes a little with the look's
+ * ({@link Motion.act}). Seated with a gift on the desk it now and then takes it in the right hand,
+ * brings it to the mouth and puts it back ({@link Motion.treat}). The build changes a little with the look's
  * `body`: a woman's figure is narrower with lashes, a man's broader with brows.
  */
 
@@ -24,6 +28,12 @@ const SHIN = 0.49;
 const LEG_SWING = 0.42;
 const KNEE_BEND = 0.75;
 const ARM_SWING = 0.5;
+/** Where the cape's cloth hangs from, in the body's space: inside its collar, which hides the edge. */
+const MANTLE_TOP = 0.35;
+/** How much longer the cape's cloth hangs while the figure stands: seated it ends above the chair's seat. */
+const MANTLE_STRETCH = 0.35;
+/** How much higher the name hangs over a crowned head. */
+const CROWN_ROOM = 0.07;
 
 /** How the room moves a figure: set every frame, read by `update`. */
 export interface Motion {
@@ -40,6 +50,22 @@ export interface Motion {
   act?: ActKind | null;
   /** How far into doing it, 0 to 1 at the target; below 0 on the way there, above 1 on the way back. */
   actPhase?: number;
+  /** A gift on the desk in front of the seated figure (gifts.ts); absent or null while there is none. */
+  treat?: Treat | null;
+}
+
+/** A gift on the desk, as the figure drinks or eats it. */
+export interface Treat {
+  /** How far into one sip or bite, 0 to 1; below 0 between them. */
+  phase: number;
+  /** Where the gift stands on the desk (the middle of its foot), in the figure's own space. */
+  at: { x: number; y: number; z: number };
+  /** How tall the part the hand lifts is: its rim is brought to the mouth. */
+  height: number;
+  /** Drunk (the head tips back) or eaten (the jaw works). */
+  kind: 'drink' | 'eat';
+  /** How far what is in the hand tips toward the mouth there, radians. */
+  tilt: number;
 }
 
 interface Pose {
@@ -92,6 +118,11 @@ export interface Character {
   labelAnchor: THREE.Object3D;
   /** Seated (all zero) until the room stands the figure up to walk. */
   motion: Motion;
+  /**
+   * In the right hand, kept upright: where the room puts what a sip lifts from the desk. Shown only
+   * while a sip holds it ({@link Motion.treat}).
+   */
+  held: THREE.Group;
   setState(state: OfficeState): void;
   update(time: number, delta: number): void;
   /** Releases what only this figure uses, when it is built again with another look. */
@@ -112,6 +143,69 @@ function lerp(a: number, b: number, share: number): number {
 
 /** Of the time at a target, the share at each end over which the figure eases into and out of the act. */
 const ACT_EASE = 0.1;
+
+/** From the shoulder to the elbow, and from the elbow to the middle of the hand. */
+const UPPER_ARM = 0.23;
+const FOREARM = 0.2;
+/** Where what the hand holds stands from the middle of the hand: in toward the body and a little lower. */
+const HELD_OFFSET = { x: 0.075, y: -0.04, z: 0.02 };
+/** The lips, in the body's space, while the head is straight. */
+const LIPS = { y: 0.525, z: 0.188 };
+/** Where the hand comes to the mouth, beside it on the right, in front of the lips. */
+const TO_MOUTH = { x: -0.09, z: 0.19 };
+/** How much higher than the lips' place in a straight head the rim comes: the head tips back to drink. */
+const MOUTH_RISE = 0.03;
+/** How far forward the body leans to reach the desk. */
+const REACH_LEAN = 0.3;
+/** The right arm resting on the desk while a gift is there and the figure is not working. */
+const REST_ARM = { sx: -1.0, sz: -0.2, ex: -0.6, ez: 0.22 };
+
+/** The turns of the right shoulder and elbow that put the hand at a point, both in the body's space. */
+interface Reach {
+  sx: number;
+  sz: number;
+  ex: number;
+}
+
+/** `angle` in (-pi, pi]. */
+function wrap(angle: number): number {
+  const tau = Math.PI * 2;
+  let a = angle % tau;
+  if (a > Math.PI) a -= tau;
+  if (a <= -Math.PI) a += tau;
+  return a;
+}
+
+/**
+ * The shoulder's turn forward (`sx`) and out (`sz`) and the elbow's bend (`ex`) that put the middle of the
+ * hand at `target`, both in the body's space, the elbow bending forward only; a point out of reach is
+ * reached toward. The upper arm hangs along -y turned by x then z, as `rotation.set(sx, 0, sz)` turns it,
+ * and the forearm bends about the elbow's x.
+ */
+export function reachFor(target: { x: number; y: number; z: number }, shoulder: { x: number; y: number; z: number }, out: Reach): Reach {
+  const most = UPPER_ARM + FOREARM - 1e-3;
+  const least = Math.abs(UPPER_ARM - FOREARM) + 1e-3;
+  let x = target.x - shoulder.x;
+  let y = target.y - shoulder.y;
+  let z = target.z - shoulder.z;
+  const length = Math.hypot(x, y, z);
+  const d = Math.min(most, Math.max(least, length));
+  if (length > 1e-9 && d !== length) {
+    x *= d / length;
+    y *= d / length;
+    z *= d / length;
+  }
+  const bend = Math.acos(Math.min(1, Math.max(-1, (d * d - UPPER_ARM * UPPER_ARM - FOREARM * FOREARM) / (2 * UPPER_ARM * FOREARM))));
+  // The hand in the shoulder's own space before it turns: down the upper arm, then the forearm bent forward.
+  const vy = -UPPER_ARM - FOREARM * Math.cos(bend);
+  const vz = FOREARM * Math.sin(bend);
+  const sz = Math.asin(Math.min(1, Math.max(-1, -x / vy)));
+  const sx = Math.atan2(z, y) - Math.atan2(vz, vy * Math.cos(sz));
+  out.sx = wrap(sx);
+  out.sz = sz;
+  out.ex = -bend;
+  return out;
+}
 
 /** `x` held to 0..1 and smoothed. */
 function ease01(x: number): number {
@@ -141,7 +235,9 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
   const root = new THREE.Group();
   const skin = materials.matte(look.skin);
   const hair = materials.matte(look.hair);
-  const shirt = materials.matte(look.shirt);
+  // A top from the shop covers the shirt: its pattern on the body, its sleeves on the arms.
+  const top = dressTop(look.wear.top, materials);
+  const shirt = top?.body ?? materials.matte(look.shirt);
   const pants = materials.matte(look.pants);
   const shoe = materials.matte('#2a2d33');
   const dark = materials.matte('#24262b');
@@ -188,6 +284,8 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
   torso.position.y = 0.2;
   torso.scale.set(build.width, 1, 0.8);
   body.add(torso);
+  addTopExtra(body, look.wear.top, build.width, materials, geometries);
+  addScarf(body, look.wear.scarf, build.width, materials, geometries);
 
   const head = new THREE.Group();
   head.position.set(0, 0.44, 0);
@@ -240,27 +338,32 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
       head.add(m);
     }
   }
-  addHair(head, look, hair, materials, geometries);
+  // A hat, unless the crown is worn: what would stick through it is cut short, and the band of a
+  // pair of headphones goes under it.
+  const hat = look.crown ? undefined : look.wear.hat;
+  addHair(head, hat ? { ...look, hairStyle: hairUnderHat(look.hairStyle) } : look, hair, materials, geometries);
   if (look.body === 'man' && look.beard !== 'none') addBeard(head, look, materials, geometries);
   if (look.glasses !== 'none') addGlasses(head, look.glasses, materials, geometries);
-  if (look.headphones) addHeadphones(head, look, materials, geometries);
+  if (look.headphones) addHeadphones(head, look, materials, geometries, !hat);
+  if (look.crown) addCrown(head, look, materials, geometries);
+  addHat(head, hat, materials, geometries);
 
   // Arms: a shoulder pivot with the upper arm hanging down, an elbow pivot with the forearm and hand.
   const upper = geometries.get('upperArm', () => new THREE.CapsuleGeometry(0.058, 0.16, 4, 10));
   const lower = geometries.get('foreArm', () => new THREE.CapsuleGeometry(0.052, 0.13, 4, 10));
   const handGeometry = geometries.get('hand', () => new THREE.SphereGeometry(0.06, 12, 10));
   const arms: { shoulder: THREE.Group; elbow: THREE.Group; hand: THREE.Object3D }[] = [];
-  for (const side of [1, -1]) {
+  for (const side of [1, -1] as const) {
     const shoulder = new THREE.Group();
     shoulder.position.set(side * build.shoulder, 0.34, 0);
     body.add(shoulder);
-    const u = mesh(upper, shirt);
+    const u = mesh(upper, top?.sleeve(side) ?? shirt);
     u.position.y = -0.11;
     shoulder.add(u);
     const elbow = new THREE.Group();
     elbow.position.y = -0.23;
     shoulder.add(elbow);
-    const l = mesh(lower, skin);
+    const l = mesh(lower, top?.cuff(side) ?? skin);
     l.position.y = -0.09;
     elbow.add(l);
     const hand = mesh(handGeometry, skin);
@@ -269,6 +372,19 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
     arms.push({ shoulder, elbow, hand });
   }
   const [left, right] = arms;
+
+  // The royal cape: the ermine collar lies on the shoulders, and the cloth hangs down the back
+  // between the figure and its chair. Both lean with the body, so they follow every pose.
+  let mantle: THREE.Object3D | null = null;
+  if (look.cape) {
+    const cape = new THREE.Group();
+    cape.scale.x = build.width;
+    cape.add(buildModel('cape', materials, geometries));
+    mantle = buildModel('capeMantle', materials, geometries);
+    mantle.position.y = MANTLE_TOP;
+    cape.add(mantle);
+    body.add(cape);
+  }
 
   // A mug in the right hand while leaning back.
   const mug = new THREE.Group();
@@ -280,6 +396,23 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
   mug.position.set(0, -0.2, 0.05);
   mug.rotation.x = Math.PI / 2;
   right.elbow.add(mug);
+
+  // What a sip lifts from the desk: in the middle of the hand, turned upright every frame.
+  const hand = new THREE.Group();
+  hand.position.set(0, -0.2, 0);
+  right.elbow.add(hand);
+  const held = new THREE.Group();
+  held.position.set(HELD_OFFSET.x, HELD_OFFSET.y, HELD_OFFSET.z);
+  held.visible = false;
+  hand.add(held);
+  const chain = new THREE.Quaternion();
+  const turn = new THREE.Quaternion();
+  const tilted = new THREE.Euler();
+  const reach: Reach = { sx: 0, sz: 0, ex: 0 };
+  const grip = new THREE.Vector3();
+  const shoulderAt = new THREE.Vector3(-build.shoulder, 0.34, 0);
+  // How much the right arm rests on the desk beside a gift, eased in and out.
+  let rest = 0;
 
   // A paper cup from the water cooler, held as the mug is.
   const paperCup = mesh(geometries.get('paperCup', () => new THREE.CylinderGeometry(0.042, 0.03, 0.09, 12)), materials.matte('#f7f4ee'));
@@ -330,7 +463,7 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
   }
 
   const labelAnchor = new THREE.Object3D();
-  labelAnchor.position.set(0, SEAT_HEIGHT + 0.98, 0);
+  labelAnchor.position.set(0, SEAT_HEIGHT + 0.98 + (look.crown ? CROWN_ROOM : hatRoom(hat)), 0);
   hips.add(labelAnchor);
 
   const pose: Pose = { ...POSES.idle };
@@ -343,6 +476,7 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
     root,
     labelAnchor,
     motion,
+    held,
     setState(next) {
       state = next;
       target = POSES[next];
@@ -382,12 +516,30 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
       const act = up > 0.5 ? motion.act ?? null : null;
       const actPhase = motion.actPhase ?? -1;
       const doing = act && actPhase >= 0 && actPhase <= 1 ? ease01(Math.min(actPhase, 1 - actPhase) / ACT_EASE) : 0;
+      // A gift on the desk, seated: the mug is put down and the right arm rests on the desk; during a sip
+      // the hand reaches for the gift (`reaching`), brings it up (`lifted`) and holds it at the mouth (`mouth`).
+      const treat = up < 0.5 && !act ? motion.treat ?? null : null;
+      rest += ((treat ? 1 : 0) - rest) * (1 - Math.exp(-delta * 3));
+      const sipPhase = treat ? treat.phase : -1;
+      const sipping = treat !== null && sipPhase >= 0 && sipPhase <= 1;
+      const reaching = sipping ? ease01(sipPhase / 0.12) * (1 - ease01((sipPhase - 0.88) / 0.12)) : 0;
+      const lifted = sipping
+        ? ease01((sipPhase - HELD_FROM) / (MOUTH_FROM - HELD_FROM)) * (1 - ease01((sipPhase - MOUTH_UNTIL) / (HELD_UNTIL - MOUTH_UNTIL)))
+        : 0;
+      const mouth = sipping ? ease01((sipPhase - MOUTH_FROM) / 0.06) * (1 - ease01((sipPhase - MOUTH_UNTIL + 0.06) / 0.06)) : 0;
       // How much the right hand holds the mug, eased with the pose.
-      const hold = act ? 0 : Math.min(1, Math.max(0, pose.mug));
-      // No sipping in mid-stride, and eyes on the way.
-      sip *= act ? 0 : 1 - stride;
+      const hold = act ? 0 : Math.min(1, Math.max(0, pose.mug)) * (1 - rest);
+      // No sipping in mid-stride, nor from the mug with a gift there, and eyes on the way.
+      sip *= act ? 0 : (1 - stride) * (1 - rest);
       headX -= sip * 0.12;
       headY *= 1 - stride;
+      if (treat) {
+        // Eyes on the gift while reaching for it; at the mouth a drink tips the head back and a bite is chewed.
+        headY *= 1 - reaching * 0.8;
+        headX += reaching * (1 - lifted) * 0.12;
+        if (treat.kind === 'drink') headX -= 0.14 * mouth;
+        else headX += 0.05 * lifted + Math.sin(t * 10) * 0.035 * mouth;
+      }
 
       // A leg swung out reaches less far down: the hips sink by that much, so the straight leg
       // stays on the floor and the body bobs, highest as the legs pass each other.
@@ -406,8 +558,10 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
         headX += lerp(0.14, -0.22 - Math.max(0, Math.sin(t * 2.2)) * 0.06, sipping) * doing;
       }
       hips.position.y = up * (THIGH - (1 - Math.cos(swing * LEG_SWING * stride)) * (THIGH + SHIN));
-      body.rotation.set(lerp(pose.lean, 0.03, up) + breathe * 0.5 + actLean, swing * 0.07 * stride, 0);
+      const lean = lerp(pose.lean, 0.03, up) + breathe * 0.5 + actLean;
+      body.rotation.set(lerp(lean, REACH_LEAN, reaching * (1 - lifted)), swing * 0.07 * stride, 0);
       torso.scale.set(build.width * (1 + breathe * 0.4), 1 + breathe, 0.8 + breathe * 0.4);
+      if (mantle) mantle.scale.y = 1 + MANTLE_STRETCH * up;
       head.rotation.set(headX - pose.headX * up, headY, lerp(pose.headZ, 0, up));
       leftLeg.hip.rotation.x = lerp(-Math.PI / 2, -swing * LEG_SWING * stride, up);
       leftLeg.knee.rotation.x = lerp(Math.PI / 2, Math.max(0, lift) * KNEE_BEND * stride, up);
@@ -422,6 +576,38 @@ export function buildCharacter(look: Look, materials: Materials, geometries: Geo
       const rightArm = lerp(0.04 - swing * ARM_SWING * stride, -0.42 - swing * 0.12 * stride, hold);
       right.shoulder.rotation.set(lerp(pose.shoulderRX + typingR, rightArm, up) - sip * 0.55, 0, lerp(pose.shoulderRZ, lerp(-0.1, -0.15, hold), up));
       right.elbow.rotation.set(lerp(pose.elbowRX, lerp(armBend, -1.45, hold), up) - sip * 0.45, 0, lerp(pose.elbowRZ, lerp(0.05, 0.35, hold), up));
+      if (treat) {
+        // Not working, the hand comes to rest on the desk beside the gift; working, it is on the mouse already.
+        const resting = rest * Math.min(1, Math.max(0, pose.mug));
+        right.shoulder.rotation.x = lerp(right.shoulder.rotation.x, REST_ARM.sx, resting);
+        right.shoulder.rotation.z = lerp(right.shoulder.rotation.z, REST_ARM.sz, resting);
+        right.elbow.rotation.x = lerp(right.elbow.rotation.x, REST_ARM.ex, resting);
+        right.elbow.rotation.z = lerp(right.elbow.rotation.z, REST_ARM.ez, resting);
+      }
+      if (treat && reaching > 0) {
+        // The point the hand goes to: beside the gift on the desk, then up to the mouth with its rim at the lips.
+        const deskX = treat.at.x - HELD_OFFSET.x;
+        const deskY = treat.at.y - HELD_OFFSET.y;
+        const deskZ = treat.at.z - HELD_OFFSET.z;
+        // From the figure's own space into the body's, which rises from the hips and leans.
+        const leanNow = body.rotation.x;
+        const ry = deskY - hips.position.y - body.position.y;
+        const deskBodyY = ry * Math.cos(leanNow) + deskZ * Math.sin(leanNow);
+        const deskBodyZ = -ry * Math.sin(leanNow) + deskZ * Math.cos(leanNow);
+        const mouthY = LIPS.y + MOUTH_RISE - HELD_OFFSET.y - treat.height;
+        grip.set(lerp(deskX, TO_MOUTH.x, lifted), lerp(deskBodyY, mouthY, lifted), lerp(deskBodyZ, TO_MOUTH.z, lifted));
+        shoulderAt.x = -build.shoulder;
+        reachFor(grip, shoulderAt, reach);
+        right.shoulder.rotation.set(lerp(right.shoulder.rotation.x, reach.sx, reaching), 0, lerp(right.shoulder.rotation.z, reach.sz, reaching));
+        right.elbow.rotation.set(lerp(right.elbow.rotation.x, reach.ex, reaching), 0, lerp(right.elbow.rotation.z, 0, reaching));
+      }
+      held.visible = sipping && sipPhase >= HELD_FROM && sipPhase < HELD_UNTIL;
+      if (held.visible && treat) {
+        // Upright in the figure's space whatever the arm does, tipped toward the mouth there.
+        chain.setFromEuler(body.rotation).multiply(turn.setFromEuler(right.shoulder.rotation)).multiply(turn.setFromEuler(right.elbow.rotation));
+        tilted.set(-treat.tilt * mouth, 0, 0);
+        hand.quaternion.copy(chain.invert()).multiply(turn.setFromEuler(tilted));
+      }
       mug.visible = hold > 0.5;
       paperCup.visible = act === 'drink' && actPhase >= 0.05;
       can.visible = act === 'water';
@@ -527,6 +713,8 @@ function addHair(head: THREE.Group, look: Look, material: THREE.Material, materi
       m.rotation.x = -0.25;
       m.scale.set(1.05, 1.1, 1.05);
       head.add(m);
+      // A crown sits where the pom would be.
+      if (look.crown) break;
       const pom = mesh(geometries.get('pom', () => new THREE.IcosahedronGeometry(0.05, 1)), materials.matte('#f4f1ea'));
       pom.position.set(0, 0.42, -0.06);
       head.add(pom);
@@ -588,11 +776,26 @@ function addGlasses(head: THREE.Group, shape: 'round' | 'square', materials: Mat
   head.add(bridge);
 }
 
-function addHeadphones(head: THREE.Group, look: Look, materials: Materials, geometries: Geometries) {
+/**
+ * The crown, on top of the head: over the hair, and higher on a beanie or on curls. Its velvet cap
+ * covers what hair would poke through, and the band of a pair of headphones.
+ */
+function addCrown(head: THREE.Group, look: Look, materials: Materials, geometries: Geometries) {
+  const crown = buildModel('crown', materials, geometries);
+  const lift = look.hairStyle === 'beanie' ? 0.05 : look.hairStyle === 'curly' ? 0.035 : look.hairStyle === 'none' ? -0.005 : 0;
+  crown.position.set(0, 0.29 + lift, -0.008);
+  // Tipped back a little, as a crown is worn.
+  crown.rotation.x = -0.07;
+  head.add(crown);
+}
+
+function addHeadphones(head: THREE.Group, look: Look, materials: Materials, geometries: Geometries, withBand = true) {
   const color = materials.matte(look.shirt === '#2b2f36' ? '#f4f1ea' : '#2b2f36');
-  const band = mesh(geometries.get('band', () => new THREE.TorusGeometry(0.225, 0.018, 6, 20, Math.PI)), color);
-  band.position.set(0, 0.16, -0.01);
-  head.add(band);
+  if (withBand) {
+    const band = mesh(geometries.get('band', () => new THREE.TorusGeometry(0.225, 0.018, 6, 20, Math.PI)), color);
+    band.position.set(0, 0.16, -0.01);
+    head.add(band);
+  }
   for (const side of [-1, 1]) {
     const cup = mesh(geometries.get('earCup', () => new THREE.CylinderGeometry(0.06, 0.06, 0.05, 14)), color);
     cup.rotation.z = Math.PI / 2;

@@ -17,7 +17,9 @@
 #   bin/ai-bridge-office-server            the server, a static Linux x86-64 program
 #   bin/ai-bridge-office-server.previous   the one the last update replaced
 #   office.env                             the server's settings, KEY=VALUE lines without quotes
-#   admin-password                         the admin page's password, made once
+#   admin-password                         the admin pages' password, made once; the server keeps only its
+#                                          salted hash here (a password written into it by hand is
+#                                          replaced by its hash at the next start)
 #   data/office.json                       the office itself (wallets, desks, looks); never written here
 #   office-server.sh                       start, stop, restart, status, log, and the crontab's watchdog
 #   office-server.log, office-server.pid
@@ -630,9 +632,29 @@ write_env() {
 }
 
 NEW_PASSWORD=""
+OLD_PASSWORD=""
+
+# The server keeps only the password's salted hash in the file: one line that starts like this.
+password_is_hashed() {
+  local line=""
+  if [ -r "$DIR/admin-password" ]; then
+    IFS= read -r line < "$DIR/admin-password" || true
+  fi
+  case "$line" in
+    '$pbkdf2-sha256$'*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 ensure_password() {
   local password
   if [ -s "$DIR/admin-password" ]; then
+    # A version before the salted hash kept the password itself here. A newer server replaces it with
+    # its hash at its first start, so this run is the last that can show it (summary), and the one
+    # that has to put it back if the program from before runs again (go_back).
+    if ! password_is_hashed; then
+      IFS= read -r OLD_PASSWORD < "$DIR/admin-password" || true
+    fi
     return 0
   fi
   password="$(od -An -N18 -tx1 /dev/urandom | tr -d ' \n')"
@@ -857,6 +879,11 @@ go_back() {
   if [ "$1" = 1 ] && [ -f "$BIN.previous" ]; then
     mv -f "$BIN" "$BIN.failed"
     mv -f "$BIN.previous" "$BIN"
+    # The program that did not come up may have replaced the password with its hash already, and
+    # the one from before would take that line for the password itself.
+    if [ -n "$OLD_PASSWORD" ] && password_is_hashed; then
+      printf '%s\n' "$OLD_PASSWORD" | write_file "$DIR/admin-password" 600
+    fi
     if unlocked_ctl start > /dev/null 2>&1 && wait_healthy 30; then
       printf 'install-office-server: version %s did not answer within 30 seconds, so version %s runs again. It is kept as %s.failed. The end of %s:\n' \
         "$VERSION" "${PREVIOUS_VERSION:-before}" "$BIN" "$log" >&2
@@ -890,13 +917,20 @@ summary() {
       say "                        (or http://$ip:$port)"
     fi
     say "                        Settings > Devices & system > Office server, on every computer"
-    say "  Admin page:           $address/  (any user name; the password is in $DIR/admin-password)"
+    say "  Admin page:           $address/  (log in with the admin password)"
   else
     say "  It listens on $host:$port only, for a reverse proxy on this machine."
   fi
   if [ -n "$NEW_PASSWORD" ]; then
-    say "  Admin password:       $NEW_PASSWORD   (shown this once)"
+    if password_is_hashed; then
+      say "  Admin password:       $NEW_PASSWORD   (shown this once: the server keeps only its salted hash)"
+    else
+      say "  Admin password:       $NEW_PASSWORD   (shown this once)"
+    fi
+  elif [ -n "$OLD_PASSWORD" ] && password_is_hashed; then
+    say "  Admin password:       $OLD_PASSWORD   (shown this last time: $DIR/admin-password now keeps only its salted hash)"
   fi
+  say "  Forgot the password:  write a new one into $DIR/admin-password, then $CTL restart"
   say "  Data:                 $data"
   say "  Kept running by:      $AUTOSTART_TEXT"
   say "  Control:              $CTL status | stop | start | restart | log"

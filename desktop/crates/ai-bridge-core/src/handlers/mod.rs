@@ -903,6 +903,7 @@ pub fn register_all(router: &mut Router) {
             MessageType::PLACE_OFFICE_ROOM_ITEM,
             office::place_office_room_item,
         )
+        .register(MessageType::SEND_OFFICE_GIFT, office::send_office_gift)
         .register(
             MessageType::INTERACT_IN_OFFICE,
             office_chat::interact_in_office,

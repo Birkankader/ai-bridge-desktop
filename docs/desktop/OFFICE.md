@@ -34,12 +34,34 @@ User decision, 2026-12-11 (Turkish, paraphrased): setting up the office server i
 published as a release of its own, and whoever runs one installs and updates it with one script, without
 root.
 
+User decision, 2026-12-15 (Turkish, paraphrased): someone earned an enormous number of tokens with scheduled
+tasks that printed prime numbers all day, and nothing stood against that. The office now guards against
+cheating ([Fair play](#fair-play)). Whoever owns and runs the server is its admin: there are clothes and
+things only an admin can get and wear, so that everyone sees who it is; the admin pages let them step in
+on any person in any way; and the admin password is kept more safely, salted and hashed at the least. The
+admin's things are designed in Blender. This replaces "it is for fun; nothing is worth cheating for" of the
+shop decision above.
+
+User decision, 2026-12-15 (Turkish, paraphrased): a visitor walks around the office on Tuesdays and
+Thursdays, the days set on the server, in a shirt and trousers. Things bought for the office can stand
+directly in the office too, not only in the separate lounge. The shop sells clothes people wear, and they
+are expensive: the jerseys and scarves of Fenerbahçe, Galatasaray and Beşiktaş among many others. The
+office gets themes: at New Year snow falls, everyone wears a New Year hat and the visitor dresses as Santa
+Claus. (Halloween was given only as an example and is not made.) The visitor's name is not in the
+repository: it is set on the server's admin page, which starts with "Hoca".
+
+User decision, 2026-12-15 (Turkish, paraphrased): people can send each other gifts. A click on someone's
+figure opens a menu with, say, **Send tea**; a robot carries the tea to their desk and leaves it there; the
+person drinks it until it is finished, not all at once but a sip, then down, then another, as one would;
+when it is finished the same robot comes back for the empties. Gifts cost tokens, come in some variety,
+and are protected against abuse.
+
 ## The pieces
 
 | Piece | Where | What it does |
 |------|------|------|
-| Office server | `desktop/crates/ai-bridge-office-server` (binary `ai-bridge-office-server`) | Keeps who is in the room, their state, their daily token totals, the daily leaderboard snapshot, and each person's wallet, desk, look and arrangement of their desk. Masks the leaderboard per caller. Sells the desk shop's items and the office's things, and keeps where each of those stands. Passes chat lines and what people do in the room between the people in the room, in memory only. Serves an admin page with names |
-| Core client | `desktop/crates/ai-bridge-core/src/office/` | Counts this install's tokens per local day, sends presence every few seconds, keeps the last room, leaderboard, shop, look and arrangement for the windows, and passes a purchase, a change of the desk, of the look, of where things stand on the desk or in the office on; sends the user's chat lines and what they do in the room and, while the office is on, waits for the others', keeping the recent lines in memory and counting the unread ones |
+| Office server | `desktop/crates/ai-bridge-office-server` (binary `ai-bridge-office-server`) | Keeps who is in the room, their state, their daily token totals, the daily leaderboard snapshot, and each person's wallet, desk, clothes, look and arrangement of their desk. Masks the leaderboard per caller. Sells the desk shop's items, clothes and the office's things, and keeps where each of those stands. Says which season the room is dressed for and when the office's visitor is there (`src/scene.rs`). Sends gifts from one person to another, paid with tokens, one after another to a desk and within limits. Passes chat lines and what people do in the room between the people in the room, in memory only. Keeps the rules of fair play and decides which tokens count. Serves the admin pages, behind a login, where the office's admin sees everything with names and steps in |
+| Core client | `desktop/crates/ai-bridge-core/src/office/` | Counts this install's tokens per local day (not those of a schedule's turn or of a computer nobody is at), sends presence every few seconds, keeps the last room, leaderboard, shop, look and arrangement for the windows, and passes a purchase, a change of the desk, of the look, of where things stand on the desk or in the office on; sends the user's chat lines and what they do in the room and, while the office is on, waits for the others', keeping the recent lines in memory and counting the unread ones |
 | Office page | `webview/src/pages/OfficePage/` (`/office`) | The room, drawn with Three.js, with what can be clicked in it, the leaderboard, the shop (the office's things and one's own desk, with arranging it), the figure editor and the chat bar with its bubbles and the recent lines |
 | Notice | `webview/src/pages/OfficePage/OfficeNotice.tsx` | Tells the user once that the office is on and what it sends |
 | Installer | `scripts/office-server/install.sh`, published as `install-office-server.sh` | Installs, updates and removes the server for the user who runs it, without root, and keeps it running with that user's crontab ([Installing the server](#installing-the-server)) |
@@ -58,7 +80,8 @@ Sent to the office server, and nothing else:
   else `idle`;
 - the app's version;
 - this install's token totals per local day for the last 31 days (input and output tokens the built-in
-  agent's provider reported, every purpose included);
+  agent's provider reported, every purpose included, less what the app itself leaves out: the turns a
+  schedule started and what was spent while nobody was at the computer, [Fair play](#fair-play));
 - unless the user turned it off (Settings › Devices & system › **Show when I am at the computer, away or in
   a meeting**, `shareStatus` in `office.json`), whether they use the computer or are away from it and what
   their calendar holds now (below).
@@ -74,21 +97,30 @@ hands over the start, the end and the kind (busy, or out of office) of each item
 that was not cancelled or declined, and reads nothing else of it; the app keeps them in memory only and
 works out at each presence what holds now. A presence then says the kind and how many seconds until it
 ends. The subject, place, organizer, attendees and text of an item never leave Outlook. Turned off, the
-app neither reads the idle time nor runs the script, and forgets what it read.
+app sends none of it, does not run the script, and forgets what it read of the calendar.
 
-When the user buys something in the shop or puts something on or off their desk, the item's id (or
-the slot's name) is sent with the login name and the install id. When the user saves how their figure
+Whatever the user shares, and while the office is off too, the app reads the idle time for one more thing:
+what the agent spends while the computer has gone unused for half an hour is left out of the totals
+([Fair play](#fair-play)), unless the office's admin lets it count. That is decided on the user's computer
+and nothing of it is sent: the server sees smaller totals, never when the user was away.
+
+When the user buys something in the shop, puts something on or off their desk, or puts on or takes off
+something to wear, the item's id (or the slot's name) is sent with the login name and the install id. When the user saves how their figure
 looks, the choices (build, skin, hair and its colour, beard, glasses, headphones, the colours of the top
 and the trousers) are sent the same way, and everyone in the office sees them. When the user saves where
 the things on their desk stand, the place of each slot they moved (two numbers on the desk top and a
 turn) is sent the same way, and everyone sees their desk so.
 
-When the user buys a thing for the office, its id and where it stands in the lounge (two numbers and a
-turn) are sent the same way; when they move one of their things or put it away, its number and its new
+When the user buys a thing for the office, its id and where it stands in the lounge or among the desks
+(two numbers, a turn and, among the desks, `"floor": "office"`) are sent the same way; when they move one of their things or put it away, its number and its new
 place (or none). Everyone in the office sees the things that stand there. When the user sends their figure
 to a window, the water cooler or a plant, what they do and where (`watch` and `window.1`, say) is sent the
 same way, and everyone sees their figure walk there; the server keeps it in memory for a minute and a half
 at most, never on disk.
+
+When the user sends someone a gift, the gift's id and the id of the person it is for are sent the same way.
+Everyone in the office sees the robot carry it and who it is from. The server keeps the gift until the robot
+has taken the empties away, and for a day when the user sent each one, to count the limits.
 
 When the user says something in the office's chat, that line is sent with the login name and the install
 id, and everyone in the room sees it over the user's figure and in the list of recent lines. The server
@@ -208,6 +240,26 @@ Answer `200`:
   side of the shop.
 - `people[].interaction`: the person's newest interaction (below) of the last 90 seconds, absent while there
   is none, so a computer that opens the room in the middle of one shows it too.
+- `people[].admin`: `true` for an admin of the office, absent for everyone else and from a server before
+  admins. Public: the room marks an admin's name with a crown.
+- `people[].wear`: per slot (`top`, `scarf`, `hat`), what the person wears, absent while they wear
+  nothing bought. Public, like their desk. The caller's own is in `shop.equipped` too.
+- `theme`: the season the room is dressed for, `newyear`, absent while there is none or from a server
+  before themes. A theme the app does not know is drawn as none.
+- `visitor`: `{ "name": "Hoca", "since": <ms>, "until": <ms> }` while the office's visitor is there
+  (today is one of their days and the server's clock is within their hours), absent otherwise. `since` and
+  `until` are the visit's start and end on the server's clock; the visitor's walk follows from them.
+- `gifts`: every gift under way, in the order of their ids, each
+  `{ "id": 7, "item": "gift.tea", "from": "bkader", "to": "ayse", "start": <ms>, "lasts": 180 }`. Public,
+  as the robot that carries it is. `start` is when it was sent, or when the gift before it to the same desk
+  ends; the robot brings it within 30 seconds of `start`, it is drunk or eaten for `lasts` seconds, and the
+  robot takes the empties away in 60 more, after which the gift is gone from the list. An empty list while
+  there is none; absent while the admin has turned gifts off and from a server before gifts, and the room
+  then offers none.
+
+A person the admin closed the office to gets `403` with `code` `banned` instead, and so on every other
+request; nothing of their presence or usage is taken. The app then shows nothing of the room, says so, and
+asks again every two minutes, so the office opens by itself when the admin opens it.
 
 ### The shop's answer
 
@@ -219,30 +271,43 @@ Answer `200`:
   "wallet": { "earned": 48000000, "spent": 3000000, "balance": 45000000 },
   "owned": [ "mousepad.basic" ],
   "equipped": { "mousepad": "mousepad.basic" },
-  "creditDays": 31
+  "creditDays": 31,
+  "fairPlay": { "dailyCap": 30000000, "today": 4200000 }
 }
 ```
 
 - `items`: everything the server sells, in its order. `id` is `<slot>.<name>`, `price` is in tokens at this
-  server (after `--price-percent`). A thing for the office carries `"area": "room"`; a thing for a desk has
-  no `area`. The desk requests refuse a thing for the office with `wrongArea`, and the office's requests a
-  thing for a desk.
+  server (after `--price-percent`). A thing for the office carries `"area": "room"`, something to wear
+  `"area": "wear"`, a gift `"area": "gift"` with `lasts`, the seconds it is drunk or eaten (slots `drink`
+  and `food`); a thing for a desk has no `area`. The desk requests refuse a thing for the office with
+  `wrongArea`, and the office's requests a thing for a desk or to wear. A gift is only ever sent
+  (`/v1/gift`): buying it is `wrongArea`, putting it on a desk, wearing or arranging it `unknownSlot`.
 - `wallet`: the caller's tokens. `earned` is every token ever credited, `spent` what purchases took,
   `balance` what is left to spend.
-- `owned`: the items the caller bought. `equipped`: per slot, the owned item on their desk.
+- `owned`: the items the caller bought. `equipped`: per slot, the owned item on their desk or worn (the
+  slots `top`, `scarf` and `hat`; no slot is both).
 - `creditDays`: how many days back usage is credited (below).
+- `fairPlay`: what counts for the caller ([Fair play](#fair-play)), absent from a server before the rules.
+  `dailyCap`: the most tokens of one day that count, absent while there is no ceiling. `today`: the
+  caller's tokens of the server's today that counted so far. `frozen`: `true` while the admin has stopped
+  the caller's tokens from counting. `updateNeeded`: `true` while the caller's app is older than the one
+  the office asks for, so its tokens do not count. `countsUnattended`: `true` while the admin lets what an
+  agent spends at a computer nobody is at count, which tells the app not to leave it out. The last three
+  are absent otherwise.
+- `admin`: `true` for an admin of the office, absent for everyone else. An admin's `items` also list the
+  admin's own things, each with `"only": "admin"` and a price of 0; nobody else's list has them.
 
 ### `POST /v1/shop/buy`
 
 `{ "protocol": 1, "user": "bkader", "install": "…", "item": "lamp.lava" }` → `200 { "protocol": 1,
 "shop": { … } }`. Takes the price from the wallet, adds the item to `owned` and puts it on the desk in its
-slot, replacing what was there (which stays owned).
+slot, replacing what was there (which stays owned). Something to wear is put on the same way.
 
 ### `POST /v1/shop/equip`
 
 `{ "protocol": 1, "user": "bkader", "install": "…", "slot": "lamp", "item": "lamp.lava" }` → `200`, as
-above. Puts an owned item on the desk; `"item": null` (or no `item`) takes the slot's item off. Nothing is
-sold back.
+above. Puts an owned item on the desk, or on the person for a slot to wear; `"item": null` (or no `item`)
+takes the slot's item off. Nothing is sold back.
 
 `item` and `slot` are 1 to 48 characters of lower-case letters, digits and `.`; anything else is `400`. A
 request the shop says no to is `{ "protocol": 1, "error": "<reason>", "code": "<code>" }`:
@@ -261,6 +326,9 @@ request the shop says no to is `{ "protocol": 1, "error": "<reason>", "code": "<
 | `notYours` | 409 | Moving or putting away a thing someone else bought |
 | `roomFull` | 409 | The office holds 60 things already |
 | `tooMany` | 409 | The caller has 10 things in the office already, put away ones included |
+| `adminOnly` | 403 | Buying, putting on the desk or placing a thing only an admin of the office may have |
+| `muted` | 403 | Saying something in the chat after the admin took the caller's voice there |
+| `banned` | 403 | Any request of a person the admin closed the office to |
 
 ### `POST /v1/look`
 
@@ -276,6 +344,10 @@ ASCII letters and digits starting with a letter, each value 1 to 24 characters o
 `long`, `spiky`, `beanie`, `none`), `glasses` (`none`, `round`, `square`), `beard` (`none`, `stubble`,
 `full`, `mustache`; drawn on a man only) and `headphones` (`on`, `off`). A choice it does not know, or a
 value it cannot draw, falls back to the one from the person's id, so a newer app breaks no older one.
+
+Two choices are an admin's own: `crown` (`gold`) and `cape` (`royal`). The server keeps them only from an
+admin and leaves them out, without a refusal, from anyone else; it also leaves them out of what it sends
+for someone who is no longer an admin, though it keeps them for the day they are one again.
 
 ### `POST /v1/chat`
 
@@ -321,8 +393,8 @@ restart. A server older than chat answers both with `404` and no `code`.
 → `200 { "protocol": 1, "arrangement": { … } }`, the arrangement as the server now keeps it. Replaces the
 caller's arrangement as a whole; `{}` or `null` puts everything back in its standard place. `arrangement`
 itself must be there, so a misspelt field never resets a desk. A server that does not know the install
-answers `403` with `unknownInstall`, as the shop does; a slot no item of the server is in is `404`
-`unknownSlot`.
+answers `403` with `unknownInstall`, as the shop does; a slot no item of the server is in, and a slot to
+wear, is `404` `unknownSlot`.
 
 An arrangement says, per slot, where the thing in that slot stands on its owner's part of the desk, in the
 seat's own frame: the middle of the desk top is the origin, `x` runs along the desk, `z` toward the person,
@@ -345,7 +417,12 @@ A thing for the office is `{ "id": 7, "item": "seating.sofa", "owner": "bkader",
 `id` is the number the server gave it (from 1, never given twice), `owner` the person id of who bought it.
 A place is in the lounge, which the app draws beside the desks' floor, on its right: `x` from where the
 desks' floor ends toward the right, from 0 to 6, `z` from the back wall forward, from 0 to 6.4, and `turn`
-radians about the vertical as on a desk; all finite numbers, anything else is `400`.
+radians about the vertical as on a desk; all finite numbers, anything else is `400`. A place with
+`"floor": "office"` is among the desks instead: `x` from the desks' floor's left wall, from 0 to 40, `z`
+from its back wall, from 0 to 240, so it stays by the same walls when rows are added in front. The server
+checks only those limits; the app keeps a thing off the desks and the walkways (below). Any other `floor`
+is `400`, and `null` or none is the lounge. A server before `floor` drops it and stands the thing in the
+lounge.
 
 ### `POST /v1/room/place`
 
@@ -370,6 +447,37 @@ is not walked again. Four
 interactions a person in 30 seconds at most, else `429` with `tooFast`; `403 unknownInstall` as above. A
 server older than interactions answers `404` with no `code`.
 
+### `POST /v1/gift`
+
+`{ "protocol": 1, "user": "bkader", "install": "…", "to": "ayse", "item": "gift.tea" }` →
+`200 { "protocol": 1, "shop": { … }, "gift": { "id": 7, "item": "gift.tea", "from": "bkader", "to":
+"ayse", "start": 1765190000460, "lasts": 180 }, "gifts": [ … ] }`. Sends a gift of the shop to someone
+else in the office, paid with the caller's tokens: `shop` is the caller's after it, `gift` the new one and
+`gifts` every gift under way, as in a presence answer. `to` is checked like `user`.
+
+A gift goes to a desk only while its person sits there as the room draws them: an install of theirs in
+the room, not shut out, and not away from the desk (someone whose agent is working sits at it whatever
+their computer says). A desk takes one gift at a time: a gift sent while another is under way starts when
+that one ends, so the robot never brings two at once. The checks, in their order:
+
+| Answer | `code` | When |
+|------|------|------|
+| `403` | `unknownInstall`, `banned`, `muted` | As for the chat: a muted person cannot send gifts either |
+| `403` | `giftsOff` | The admin has turned gifts off |
+| `404` | `unknownItem` | No such item |
+| `409` | `wrongArea` | The item is not a gift |
+| `403` | `adminOnly` | An admin's gift, for someone who is not an admin |
+| `404` | `unknownPerson` | The server knows nothing of `to` |
+| `409` | `selfGift` | `to` is the caller |
+| `409` | `notHere` | `to` is not at their desk now |
+| `409` | `alreadySent` | The caller has a gift under way to `to` already |
+| `409` | `deskFull` | Three gifts are under way to `to` already |
+| `429` | `tooFast` | The caller sent three gifts in the last ten minutes |
+| `429` | `giftLimit` | The caller sent fifteen gifts in the last 24 hours |
+| `409` | `notEnough` | The caller's balance is below the price |
+
+A refused gift takes nothing. A server older than gifts answers `404` with no `code`.
+
 ### `POST /v1/leave`
 
 `{ "protocol": 1, "user": "bkader", "install": "…" }` → `200 { "protocol": 1 }`. Forgets the install's
@@ -379,15 +487,84 @@ presence and totals.
 
 `200 { "protocol": 1, "ok": true, "version": "<server version>" }`.
 
-### Admin: `GET /`, `GET /admin.json`
+### Admin
 
-The page with names: the room, today's totals so far, and the three periods unmasked, live. Allowed when
-the request comes from the server machine itself (a loopback peer) and no admin password is set, or with
-HTTP Basic auth (any user name, the admin password) when one is set. A server behind a reverse proxy on
-the same machine sees every request as loopback, so such a server must set a password.
+The admin pages are the server's own, in Turkish, plain HTML forms without a script. They are for whoever
+runs the office: the room with names, everything of every person, and a way to step in.
 
-The admin page also shows each person's balance (with what they spent on hover) and how many items they
-own.
+| Route | What |
+|------|------|
+| `GET /` | The office at a glance: everyone with their state, app version, today's tokens (what counted, and what they reported), balance, things, how the admin set them apart and what looks off about them; the three periods of the leaderboard unmasked; the last acts of the admin |
+| `GET /admin.json` | The same as JSON |
+| `GET /admin/person?id=<id>` | One person: their installs, the last days hour by hour (the hours of the server's clock in which their tokens grew), per day what they reported and what counted, their things, their desk, their look, what they put in the office, and every form below |
+| `GET /admin/settings` | The season, the visitor and the gifts, the rules of fair play and the admin password |
+| `GET` `POST /admin/login`, `POST /admin/logout` | The login form and the way out |
+| `POST /admin/act` | One act on one person (below) |
+| `POST /admin/rules` | The daily ceiling, the oldest app that counts, and whether what is spent at a computer nobody is at counts (`dailyCap`, `minApp`, `countsUnattended` `1` for a ticked box) |
+| `POST /admin/scene` | The season (`theme`: `auto`, `off` or `newyear`) and the visitor (`visitor`: the name, empty for none; `day`: the ISO weekdays, `1` Monday to `7` Sunday, one field each; `from` and `until`: whole hours 0 to 24 of the server's clock, `from` before `until`), and whether people may send each other gifts (`gifts` `1` for a ticked box) |
+| `POST /admin/password` | A new admin password, with the current one |
+
+**Who gets in.** With an admin password set, only a browser that logged in with it, from anywhere. Without
+one, only a request from the server machine itself (a loopback peer) whose `Host` names that machine
+(`localhost` or a loopback address, so a web page elsewhere cannot reach it through a name it points
+there). A server behind a reverse proxy on the same machine sees every request as loopback, so such a
+server must set a password.
+
+**The login.** `POST /admin/login` takes the password from the form. A right one opens a session: a random
+token in the cookie `aib_office_admin` (`HttpOnly`, `SameSite=Strict`, `Path=/`), of which the server keeps
+only a SHA-256, in memory; it lasts 12 hours from its last use, and a restart of the server ends every
+session. A wrong one is `401`; after five wrong passwords in ten minutes an address waits (`429` with
+`Retry-After`), and after thirty from anywhere everyone waits a minute. Every form carries a token of its
+session, and a `POST` without it is refused, so another site cannot act with the admin's browser. Every
+page is sent with a content security policy that allows no script and no frame, and `no-store`.
+
+**The password.** Never kept as it is: the server keeps a PBKDF2-HMAC-SHA256 hash with 600,000 rounds and a
+random 16-byte salt, as one line, `$pbkdf2-sha256$i=<rounds>$<salt>$<hash>` (base64 without padding), and
+compares in constant time. `--admin-password-file` may name a file that holds the password itself: at
+start the server replaces the file's content with that line, so the password stands in it only until the
+first start (when the file cannot be written, the server says so in its log and goes on with the hash in
+memory). `AI_BRIDGE_OFFICE_ADMIN_PASSWORD` may hold either. `POST /admin/password` asks for the current
+password, takes a new one of at least 8 characters, writes its hash into the file, ends every session
+and opens a new one for the browser that changed it; a server whose password came from the environment
+cannot change it from the page. **A forgotten password**: write a new one into the file and restart the
+server.
+
+**What the admin can do to a person** (`POST /admin/act`, each one a form on the person's page, each one
+a line in the log):
+
+| Act | What it does |
+|------|------|
+| Give tokens, take tokens | Adds to or takes from what the person has to spend (`granted`, `taken`); never part of the leaderboard |
+| Count the days again | Counts every kept day again by the ceiling in force now: what a day reported above it stops counting |
+| Strike a day out, or every day; count a day again | Nothing of a struck-out day counts, whatever comes later, for the wallet and for the leaderboard. Counting it again takes it up to the ceiling |
+| Stop earning | Nothing the person spends counts until it is started again (`frozen`) |
+| Hide from the leaderboard | Left out of every period (`hidden`) |
+| Mute | Cannot say anything in the chat (`muted`) |
+| Close the office | Not let in at all: every request is `banned`, and they are gone from the room (`banned`). Works on an id the server has never seen, too |
+| Make an admin, or no longer one | An admin's shop lists the admin's things, their figure may wear the crown and the cape, and the room marks their name |
+| Note | The admin's own words about the person, shown on the admin pages only |
+| Give a thing, take a thing | Any thing of the shop for nothing; taking one takes it off the desk too, with or without the tokens back |
+| Clear the desk, reset the figure | Everything off the desk and back in its standard place; the look forgotten and the clothes taken off (both stay theirs) |
+| Take a thing out of the office | One of the things they placed in the lounge, with or without the tokens back |
+| Empty the wallet | Tokens, what was spent and every thing |
+| Forget the person | Everything the server keeps of them. They come back as a newcomer at their next presence |
+
+Being an admin is a fact of the server (`admins` in `office.json`), set here and nowhere else: the first
+admin is made by whoever can open the admin pages, on their own person's page. An admin in the room has
+no power there: every act goes through these pages and their password.
+
+**The season, the visitor and the gifts** are kept in `office.json` as `scene`:
+`{ "theme": "auto", "visitor": { "name": "Hoca", "days": [2, 4], "from": 9, "until": 18 }, "gifts": true }`,
+the defaults while nothing was saved (a `scene` without `gifts` means on). With gifts off nobody can send
+one and the presence answer has no `gifts`, so the robot and its dock are gone from the room. `auto` dresses the room for New Year from 15 December to 6 January of
+the server's calendar, `off` never, `newyear` always. The visitor comes on the listed days between the
+hours, on the server's clock; an empty name means no visitor. The name is shown over the visitor's figure
+to everyone: write the name the office knows them by. A file edited by hand is read leniently (an unknown
+theme is `auto`, impossible hours mean no visitor).
+
+**What looks off.** The pages mark a person whose tokens of the last 7 days were not all counted
+(`held`), one of whose days grew in 16 or more different hours of the clock (`allDay`), and one whose app
+is older than the office asks for (`oldApp`). A mark decides nothing; the admin does.
 
 ## The desk shop
 
@@ -408,8 +585,18 @@ other server, client or file knows them.
   of three monitors, chosen for someone whose built-in agent uses about 10 million tokens on a busy day.
   `--price-percent` scales every price (100 means as listed; 50 halves them, 200 doubles them; 1 to 10000,
   never below one token).
-- **Trust.** Like the rest of the office, the shop believes what a client says about its usage. It is for
-  fun; nothing is worth cheating for.
+- **Clothes.** Twenty-one items to wear (`"area": "wear"`) in three slots: tops (a dress shirt, a hoodie,
+  a Hawaiian shirt, a Christmas sweater, a leather jacket, the Türkiye national jersey, the Fenerbahçe,
+  Galatasaray and Beşiktaş jerseys, a suit and tie, a tuxedo; 40 to 400 million tokens), scarves (wool,
+  Türkiye, Fenerbahçe, Galatasaray, Beşiktaş; 30 to 90 million) and hats (a cap, a beret, a fedora, a
+  cowboy hat, a top hat; 35 to 300 million). They are dearer than the desk's things on purpose: a club's
+  jersey is 180 million tokens.
+- **An admin's own things.** Four more items carry `"only": "admin"` and cost nothing: a golden name plate
+  that says ADMIN (`deco.nameplate`), a ban hammer on a stand (`gadget.banhammer`) and a jewelled goblet
+  (`drink.goblet`) for the desk, and a server rack with a crown on it (`fun.serverrack`) for the lounge.
+  Only an admin's shop lists them, and the server refuses them to anyone else (`adminOnly`), on the desk
+  and in the lounge of someone who is no longer an admin too.
+- **What counts.** Not every token a client reports: see [Fair play](#fair-play).
 - **Older servers.** A server older than the shop sends no `shop` and the page shows no shop; one older
   than looks sends no `look` and the page offers no figure editor; one older than arranging sends no
   `arrangement` and the Shop tab offers no **Arrange my desk**. A server started again from an older
@@ -419,6 +606,49 @@ other server, client or file knows them.
   app seats everyone in the order of their ids, so a newcomer can move others. One older than the office's
   things sends no `roomItems`, and the Office side of the shop says so; one older than interactions answers
   `/v1/interact` with 404, and a click in the room says the server cannot show that yet.
+
+## Fair play
+
+The office believes what an app says about its tokens, and an app can be made to say anything: no rule
+here is a proof. What stands against cheating is that the easy ways are closed, a day has a ceiling, and
+the admin sees what looks off and decides the rest by hand.
+
+**In the app** (`ai-bridge-core/src/office/usage.rs`), before anything is sent:
+
+- **A schedule's turns do not count.** A turn the scheduler started (a scheduled message, a task of the
+  Scheduled tasks page), the goal such a turn set and the tasks it delegated add nothing to the day's
+  totals. A message the person writes in that chat counts again, with the goal it sets.
+- **A computer nobody is at does not count.** While the computer has gone unused for 30 minutes (Windows'
+  idle time; where it cannot be read, someone is there), what the agent spends adds nothing. A long task
+  the person started counts for its first half hour without them.
+- The console command `aib` never counted: only the app keeps the book.
+
+What does not count is not added later either, and none of it is sent as such: the totals are just smaller.
+
+**On the server** (`ai-bridge-office-server/src/moderation.rs`), for every app, an older one included:
+
+- **A day's ceiling** (`rules.dailyCap`, 30 million tokens until the admin sets another, or none): of one
+  person's day, across all their computers, only that much counts. The wallet and the leaderboard are both
+  made of what counted (`counted`), never of what was reported (`credited`). What a day reported above the
+  ceiling never comes in later.
+- **The oldest app that counts** (`rules.minApp`, none at first): tokens of an app older than it, or of
+  one that does not say its version, do not count, and the shop tells that person to update. Set it to the
+  first version that has the app's own rules once the office has updated, so that nobody stays on an older
+  app to get around them.
+- **Whether a computer nobody is at counts** (`rules.countsUnattended`, `false` at first): the rule itself
+  is the app's, which is the only one that knows whether someone is there. The admin's switch on the rules
+  page reaches every app as `fairPlay.countsUnattended` in its next answer; from then on that app counts
+  what it spends with nobody there, and leaves it out again from the round after an answer without it.
+  What was left out before is not added. A schedule's turns are left out either way.
+- **The admin's hand**: stopping a person's earning, striking days out, counting days again by a new
+  ceiling, taking tokens and things, hiding someone from the leaderboard, closing the office to them
+  ([Admin](#admin)).
+- **Hours.** For today and yesterday the server notes in which hours of its clock a person's tokens grew
+  (`hours`, 24 bits a day). It changes nothing by itself: the person's page shows it, and a day that grew
+  in 16 hours or more is marked.
+
+The shop shows each person their own side of it: how much of today counted of the ceiling, and a sentence
+when the ceiling is reached, the admin stopped their earning, or their app is too old.
 
 ## Chat
 
@@ -466,12 +696,16 @@ ai-bridge-office-server [--listen 0.0.0.0:7420] [--data ./office-data] [--admin-
 `AI_BRIDGE_OFFICE_PRICE_PERCENT` do the same. It
 needs no root: a user-level process on a port above 1024. Its data is one JSON file, `office.json` in the
 data folder (`wallets` among it: per person `earned`, `spent`, the `credited` days, `owned` and
-`equipped`; `looks`: per person their choices; `arrangements`: per person, per slot its place `x`,
+`equipped`, and for fair play `counted` (per day, what counted of `credited`), `hours`, the `voided` days,
+`granted` and `taken`; `rules`: `dailyCap`, `minApp` and `countsUnattended`; `standings`: per person the admin set apart
+`frozen`, `hidden`, `muted`, `banned` and `note`; `admins`: the ids of the office's admins; `log`: the
+admin's last 300 acts, each `at`, `target` and `what`; `looks`: per person their choices; `arrangements`: per person, per slot its place `x`,
 `z`, `turn`; `seats`: per person their seat; `roomItems`: the things bought for the office, each `id`,
 `item`, `owner` and `place`, and `nextRoomItem`, the number the next one gets; a file without `looks`,
 `arrangements` or `roomItems` reads as none,
 and one without `seats` seats everyone listed at start in the order of their ids, as clients drew the room
-before), written atomically at most every few seconds and at shutdown. A file it cannot read stops the
+before; one from before fair play reads every credited day as counted in full, until the admin counts the
+days again), written atomically at most every few seconds and at shutdown. A file it cannot read stops the
 start with the reason (it never starts empty over it). Days are the server machine's local calendar.
 
 The leaderboard snapshot is made when the server's date changes (checked every minute) and at start when
@@ -500,7 +734,7 @@ otherwise (mode 700, files 600 where they hold something):
 |------|------|
 | `bin/ai-bridge-office-server` | The program. An update keeps the one it replaced as `.previous` and a program that did not come up as `.failed` |
 | `office.env` | `AI_BRIDGE_OFFICE_LISTEN`, `AI_BRIDGE_OFFICE_DATA` and, when set, `AI_BRIDGE_OFFICE_PRICE_PERCENT`, as `KEY=VALUE` lines without quotes. Other lines (`RUST_LOG=debug`) are kept and exported too |
-| `admin-password` | 36 hex digits from `/dev/urandom`, made at the first install and shown once; passed with `--admin-password-file`, so the admin page opens from anywhere with it |
+| `admin-password` | The admin password: 36 hex digits from `/dev/urandom`, made at the first install and shown once, passed with `--admin-password-file`, so the admin pages open from anywhere after a login with it. The server replaces it with its salted hash at its first start, so the file holds no password after that. An update from a version that kept the password itself shows it one last time, and puts it back if the program from before has to run again |
 | `data/office.json` | The office itself. The installer never writes it; `--data` points at the folder of a server that ran before, to keep its wallets, desks and looks |
 | `office-server.sh` | `start`, `stop` (SIGTERM, so the server saves; killed after 30 s), `restart`, `status`, `log [lines]`, and `watchdog`. Written again at every install |
 | `office-server.log`, `.log.1` | What the server writes; it starts again at a start when larger than 5 MiB |
@@ -538,6 +772,9 @@ address it listens on, with the proxy variables left out, through `curl`, `wget`
 
 `--uninstall` stops the server, removes the crontab lines, the program, the scripts and the settings, and
 keeps the data and the password; with `--purge` it removes `office.json` and the password too.
+
+A forgotten admin password: write a new one into `admin-password` and run `office-server.sh restart`; the
+server hashes it at that start. It can also be changed on the admin pages, with the current one.
 
 What it cannot do without an administrator: open the port in the firewall, give the machine a DNS name,
 let the user use crontab, or run programs from a home folder that is `noexec`.
@@ -594,6 +831,9 @@ that has no `office-server-v<ver>` yet.
   server keeps it, which also goes to every window in `OFFICE_CHAT`; or `{ refused, reason }` (`tooFast`,
   `unknownInstall`, and `noInteractions` when the server answered 404). `OFFICE_CHAT`'s `messages` hold
   the lines and the interactions as the server sent them; the page tells them apart by `text`.
+- Gifts: `SEND_OFFICE_GIFT { to, item }` answers the view with `gift`, the server's gift as it sent it, or
+  with `refused` and `reason` (the codes of `/v1/gift`, and `noGifts` when the server answered 404 with no
+  code). The view's `gifts` is the server's list as it sent it, null while the server sends none.
 - Chat messages: `SEND_OFFICE_CHAT { text }` sends one line (checked as the server checks it) and answers
   `{ message }`, the message as the server keeps it, which also goes to every window as `OFFICE_CHAT`; or
   `{ refused, reason }` when the server said no (`tooFast`, `unknownInstall`, and `noChat` when the server
@@ -607,6 +847,25 @@ that has no `office-server-v<ver>` yet.
 - Tokens are counted where the provider reports them (`native::provider`), so the built-in agent's chats,
   child tasks, titles, summaries and the app's own pull request reviews all count. Claude Code, OpenCode
   and DeepSeek chats do not, and neither does `aib`, which is another process.
+- What the book leaves out ([Fair play](#fair-play), `office/usage.rs`). The scheduler marks the message id
+  of each send (`mark_scheduled`, the newest 512 kept); `NativeRuntime::execute_owned` asks at the start of
+  every turn whether it counts (`enter_turn`): a root turn whose message id is marked does not, and its
+  chat is remembered as one a schedule drives, so that the goal turns that follow (`origin` `goal`) do not
+  count either until a person writes in it; a child's turn does not count while its root chat runs a turn
+  that does not. The turn's loop then runs inside a task-local (`in_turn`), which every provider request
+  made in it reads (`counts_now`), so two turns side by side never mix. Requests outside a turn (a title,
+  a review) count. Separately, every round of the office's loop reads the idle time
+  (`desk::unattended`: 30 minutes without a key press or a mouse move) and sets one flag for the whole
+  process, off or on, so nothing counts while nobody is at the computer. The flag stays off while the
+  office's admin lets those tokens count: the loop keeps what the last presence answer said
+  (`shop.fairPlay.countsUnattended`) in memory, `false` until a server says so, and unchanged while the
+  office is off or cannot be reached, so an app that has not heard from its office since it started leaves
+  them out. A request that did not count is still remembered by its id, so only what grows after it counts
+  again adds to the day.
+- A view's `status.phase` is `banned` when the server answered a presence with `403` `banned`: the view
+  then holds no people, shop or leaderboard, the page says the admin closed the office to the user, and the
+  loop asks again every two minutes. A refusal `adminOnly`, `muted` or `banned` of a single request reaches
+  the page as the request's `refused`, like the shop's other codes.
 - The page is `/office` (`OfficePage`), a global page like the Board: the **Office** row under New chat in
   the session rail, and **Open the office** in the command palette. The room fills it; beside it are the
   connection, how many are working, around and asleep, the user's own tokens today, the leaderboard (Day,
@@ -645,6 +904,19 @@ the same, and its count says how many work, are at the computer, are around, are
 The user's own figure is never away, and while they share their status it is at the computer, since they
 are looking at the room; times are shown on this computer's clock (the
 server's minus `clockOffset`).
+
+An admin of the office (`people[].admin`) has a small crown before their name, over their head in the
+room and in the list beside it (`adminMark.ts`, `AdminCrown.tsx`), and their shop and figure editor offer
+the admin's own things: on the figure a golden crown with a red velvet cap and jewels, and a red royal
+cape with an ermine collar and a clasp; on the desk the ADMIN name plate, the ban hammer and the goblet;
+in the lounge the server rack with a crown on it. Unlike everything else in the room, which is put
+together from Three.js shapes in code, these are modelled in Blender: `room/models/admin_models.py` is
+their source, a script that builds and bevels each one and writes `room/models/adminModels.json`
+(positions, normals, and a named material for each group of triangles, sorted so that the same script
+always writes the same bytes), which `room/models.ts` reads into the room's own materials when the page
+loads. To change one, edit the script and run it:
+`blender --background --factory-startup --python webview/src/pages/OfficePage/room/models/admin_models.py`
+(Blender 5; `-- --previews <folder>` also renders a picture of each).
 
 Everyone sits at their `seat` (`seatNumbers` in `room/layout.ts`): seats go two by two across a desk,
 six pairs to a desk, then the next row, and an empty seat is a bare desk top.
@@ -699,6 +971,16 @@ tab (`LookPanel`) changes the user's own figure in the room at once, with a pict
 (`room/portrait.ts`, drawn once a change), and only the user sees it until they save; **Surprise me**
 picks at random for the chosen build, and **Back to my automatic look** takes the saved look away.
 
+What a person wears (`people[].wear`, `room/wear.ts`) is drawn over their look: a top's pattern is painted
+on the torso (a canvas texture laid on the capsule, so a club's stripes, a suit's lapels and tie or a
+jersey's crest go round the body) and its colour on the sleeves, to the wrist for long sleeves, with a
+collar, a hood, a bow tie or a fur trim where the top has one; a scarf winds round the neck with its two
+ends hanging in front, in the club's colours; a hat sits on the head, hair that would poke through it cut
+short, and the name tag rises over a tall one. A crown stays a crown: an admin who wears one wears no hat.
+An id this version does not know is not drawn. The **Clothes** side of the Shop tab sells and puts on and
+off what can be worn, tried on the user's own figure in the room first, with a picture of each piece on a
+figure.
+
 A bar over the bottom of the room says something to everyone: Enter sends, Escape clears, a counter shows
 from 240 characters, and while the office is off, not connected or its server has no chat it is turned off
 with the reason. A line the server refuses stays in the box with the reason over it. Each line shows as a
@@ -735,6 +1017,60 @@ hears of it only after it began shows it only when it next draws the room afresh
 second thing the person asked for waits until the first is over, and a wander of the room's own under way
 then is let finish first. It works whatever the person's state: a working figure gets up too.
 
+### Gifts
+
+While the server has gifts on, a click on someone else's figure opens the menu with the gifts the shop
+sells (`giftsForSale`, drinks first, then something to eat; each with its price): tea, ayran, Turkish
+coffee, lemonade, a latte, salep, a simit, a slice of cake and baklava. An item is dimmed with the reason
+while the person is not at their desk, the user has a gift under way to them already, three are under way
+to them, or the balance is below its price (`giftBlock`, the server's own rules); the server decides. The
+user's own figure opens nothing. A refusal is a toast; a gift that reaches the user is a toast too, with
+who sent it.
+
+Each gift has a robot of its own (`room/robot.ts`), white with a dark visor, glowing eyes and a tray on a
+boom over its head. Robots wait on a pad by the back wall, at the start of the left walkway, drawn only
+while the server has gifts on. Everything follows from the gift's `start` and the room (`room/gifts.ts`),
+so every computer shows the same robot at the same moment:
+
+- The robot leaves the pad in time to reach the desk 30 seconds after `start`, along the back walkway,
+  down the side walkway and along the desks' aisle, and stops beside the chair on the person's right. Its
+  boom slides out over the desk and down, sets the gift beside the keyboard and comes back.
+- While the gift is on the desk the person stays in their chair; one up and walking comes back to it.
+  They drink or eat it in sips spread over `lasts`, three to ten of them with a pause between each, at
+  moments that follow from the gift: the right hand reaches the desk, lifts the glass or the plate to the
+  mouth, tips it (a glass more, a forkful not at all), sets it down and rests beside it. What is left goes
+  down sip by sip: the tea in its tulip glass, the coffee in its cup, the simit bite by bite, the slice of
+  cake smaller. A sip is let pass while the person is away from the desk, walking or doing something in
+  the room.
+- When `lasts` is over the same robot comes back, takes the empties onto its tray, and goes back to the
+  pad, before the server forgets the gift 60 seconds later.
+
+A drink is held a little larger than it stands on the desk (`HELD_SCALE`), since a figure's hand would
+hide a tea glass at its own size.
+
+### The office's visitor
+
+While the presence answer names a `visitor` (`room/visitor.ts`), a figure of their own walks the office's
+walkways: a man with grey hair, glasses and a moustache, in a light-blue dress shirt and dark trousers, with
+the name the server sent over his head in a tag of its own. He has no desk, no seat and no place in the
+list or on the leaderboard. His visit is cut into 40-second stops from `since`: in each he walks from the
+last spot to the next along the walkways and stays there at least 10 seconds, facing what he looks at.
+The spots are behind every chair, on the walkway behind it, looking at that person's screen, the water
+cooler and the bookshelf, and under each window of the back wall; even stops are picked from the spots at
+even places of their list and odd ones from the rest, so he never stops twice in a row at one spot. Which
+spot follows from a hash of `since` and the stop, so every computer shows him at the same place at the
+same moment, and he is drawn only between `since` and `until` on the server's clock.
+
+### The season
+
+While the presence answer says `theme` `newyear` (`room/season.ts`), the room is dressed for New Year:
+snow falls over the whole room, the lounge included (at most 1,600 flakes, each falling and swaying by
+the server's clock, so the snow too is the same on every computer and stands still with the room); a
+slim tree with a glowing star, baubles, blinking lights and three presents stands in the front corner on
+the right, a corner the office's things keep free; everyone wears a Santa hat over what they wear (a
+crown stays a crown); and the visitor comes as Santa Claus, in a red suit with white fur and a belt, a
+Santa hat and a white beard. When the theme goes, all of it goes, on every computer at the same push.
+
 ### The lounge and the office's things
 
 The **Office** side of the Shop tab (`RoomShopPanel`) sells things for the office: seating (a bean bag,
@@ -745,12 +1081,27 @@ metres beside the desks' floor, on its right, from the back wall forward, with w
 window of its own; the desks' right wall opens into it (`room/lounge.ts`). It is drawn only while something
 stands in it or the user is placing something, so an office that bought nothing looks as before.
 
-Choosing a thing starts **placing** it (`PlacePanel`): the camera turns to the lounge and the thing stands
-in a free spot with a yellow ring around its foot. It follows a drag (taken by itself it keeps the offset
+They can stand **among the desks** too (`room/officeFloor.ts`): anywhere on the desks' floor that is not
+a desk with its chairs and the room to stand up beside them, a walkway (with a figure's width to spare),
+the bookshelf, the cooler, a corner plant, the strip on the right that leads into the lounge, or the front
+right corner kept for the New Year tree. While something stands among the desks, or one is being placed,
+the room has 1.8 metres more floor in front of the last row, for a sofa or a table where the walkways
+leave none. A place there is kept from the back wall and the left wall, so things stay put when rows of
+desks are added in front; a thing whose place is no longer free (a new row took it, or another thing
+stands there) stands at the nearest free spot, found in rings of 10 cm around it, ties going further back
+and then further left, in the order the things were bought, so every computer draws it at the same spot.
+A thing among the desks is in the way of the walks like one in the lounge, and a plant there is watered
+from the walkway nearest it.
+
+Choosing a thing starts **placing** it (`PlacePanel`): the camera frames the desks' floor and the lounge
+together and the thing stands in a free spot with a yellow ring around its foot. **Among the desks** and
+**Lounge** in the panel move it to a free spot of the other floor; while it is placed, the two floors are
+one, so a drag carries it from one to the other. It follows a drag (taken by itself it keeps the offset
 at which it was held; a press elsewhere in the lounge brings it there), the wheel over the room turns it
 15° a notch, Q and E and the panel's buttons turn it too, the arrows move it 10 cm (50 cm with Shift) as the
-screen shows the floor, and Escape cancels. Its outline, turned, stays inside the lounge with 5 cm to
-spare, its middle within the server's limits, in centimetres and thousandths of a radian as it is sent.
+screen shows the floor, and Escape cancels. In the lounge its outline, turned, stays inside the lounge with
+5 cm to spare; among the desks it stands at the free spot nearest where it is dragged; either way its middle
+stays within the server's limits, in centimetres and thousandths of a radian as it is sent.
 **Buy** buys it there (`BUY_OFFICE_ROOM_ITEM`), with the price and what is left shown above; for a thing
 the user owns already **Save** moves it (`PLACE_OFFICE_ROOM_ITEM`). The user's own things are listed above
 the catalogue with **Move** and **Put away**, or **Place** for one put away. Only the one who bought a thing

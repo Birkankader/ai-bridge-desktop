@@ -1,62 +1,25 @@
-//! The admin page (`GET /`, `GET /admin.json`): who may open it, and the page itself.
+//! The admin pages: the office with names (`GET /`), one person and everything the admin can do to
+//! them (`GET /admin/person`), the rules and the password (`GET /admin/settings`) and the login.
 //!
-//! This is the one place names leave the server next to token counts, so it is closed by default:
-//! without a password only the server machine itself may open it, and with one every request must
-//! carry it, from this machine too (a reverse proxy on the machine makes every peer look local).
+//! This is the one place names leave the server next to token counts, and the one place anything in
+//! the office can be changed by hand, so it is closed by default: without a password only the server
+//! machine itself may open it, and with one every request must come from a session a right password
+//! opened, from this machine too (a reverse proxy on the machine makes every peer look local).
+//! Who is let in is decided in `server.rs`; this file only draws.
+//!
+//! The pages are plain HTML and forms, no script: the content policy allows none, so a name someone
+//! sent can never run as one. Every string that came from a client goes through [`escape`].
 
 use std::fmt::Write as _;
-use std::net::IpAddr;
 
-use base64::Engine as _;
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
-use subtle::ConstantTimeEq;
 
-use crate::state::{AdminView, Ranked, RoomState};
-
-/// The realm of the Basic auth challenge.
-pub const REALM: &str = "AI Bridge office";
-
-/// Whether a request may see the admin page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Decision {
-    Allow,
-    /// 401 with a Basic challenge: a password is set and the request did not carry it.
-    Unauthorized,
-    /// 403: no password is set and the request is not from this machine.
-    Forbidden,
-}
-
-/// Decides from the configured password, the peer's address and the `Authorization` header.
-pub fn decide(password: Option<&str>, peer: IpAddr, authorization: Option<&[u8]>) -> Decision {
-    match password {
-        None if peer.to_canonical().is_loopback() => Decision::Allow,
-        None => Decision::Forbidden,
-        Some(expected) => {
-            let given = authorization.and_then(basic_password);
-            let matches = given.is_some_and(|given| bool::from(given.ct_eq(expected.as_bytes())));
-            if matches {
-                Decision::Allow
-            } else {
-                Decision::Unauthorized
-            }
-        }
-    }
-}
-
-/// The password of a `Basic` header (any user name), as bytes.
-fn basic_password(header: &[u8]) -> Option<Vec<u8>> {
-    let text = std::str::from_utf8(header).ok()?.trim();
-    let (scheme, credentials) = text.split_once(' ')?;
-    if !scheme.eq_ignore_ascii_case("basic") {
-        return None;
-    }
-    let decoded = base64::engine::general_purpose::STANDARD
-        .decode(credentials.trim())
-        .ok()?;
-    let colon = decoded.iter().position(|byte| *byte == b':')?;
-    Some(decoded[colon + 1..].to_vec())
-}
+use crate::auth::encode_component;
+use crate::catalog::Area;
+use crate::moderation::{AdminDetail, Flag, LogEntry, Rules};
+use crate::scene::{day_name, Scene, ThemeChoice};
+use crate::state::{AdminPerson, AdminView, Ranked, RoomState};
 
 /// Escapes text for HTML element content and quoted attributes. Every string a client sent (names,
 /// ids, app versions) goes through here before it is put in the page.
@@ -90,6 +53,9 @@ pub fn thousands(n: u64) -> String {
 
 /// How long ago `then` was, in short Turkish words.
 fn ago(now: u64, then: u64) -> String {
+    if then == 0 {
+        return "—".to_string();
+    }
     let seconds = now.saturating_sub(then) / 1000;
     match seconds {
         0..=59 => "az önce".to_string(),
@@ -101,6 +67,9 @@ fn ago(now: u64, then: u64) -> String {
 
 /// A moment on the server's clock, `08.12.2026 14:05`.
 fn clock(ms: u64, tz: &TimeZone) -> String {
+    if ms == 0 {
+        return String::new();
+    }
     i64::try_from(ms)
         .ok()
         .and_then(|ms| Timestamp::from_millisecond(ms).ok())
@@ -110,6 +79,14 @@ fn clock(ms: u64, tz: &TimeZone) -> String {
                 .to_string()
         })
         .unwrap_or_default()
+}
+
+/// How many whole hours the server's clock is ahead of UTC at `ms`.
+fn hours_ahead(ms: u64, tz: &TimeZone) -> i32 {
+    i64::try_from(ms)
+        .ok()
+        .and_then(|ms| Timestamp::from_millisecond(ms).ok())
+        .map_or(0, |ts| tz.to_offset(ts).seconds().div_euclid(3600))
 }
 
 /// A day `YYYY-MM-DD` as `07.12.2026`.
@@ -131,7 +108,7 @@ fn state_label(state: RoomState) -> (&'static str, &'static str) {
 const STYLE: &str = r#"
 :root { --bg:#f7f1e8; --card:#fffdf9; --ink:#3b2f27; --soft:#8a7a6d; --line:#eadfce;
   --accent:#c4683f; --work:#2f8a5c; --work-bg:#e2f3e9; --idle:#a46a12; --idle-bg:#fbeed3;
-  --off:#6c6f82; --off-bg:#ecedf3; }
+  --off:#6c6f82; --off-bg:#ecedf3; --bad:#b3372f; --bad-bg:#fbe4e1; --gold:#9a6b00; --gold-bg:#fbefc9; }
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--ink);
   font:15px/1.5 "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif; }
@@ -140,15 +117,24 @@ header { display:flex; align-items:baseline; justify-content:space-between; flex
   margin-bottom:24px; }
 h1 { margin:0; font-size:28px; letter-spacing:-0.01em; }
 h1 span { color:var(--accent); }
+h1 a { color:inherit; text-decoration:none; }
+a { color:var(--accent); }
 .meta { color:var(--soft); font-size:13px; }
+nav { display:flex; gap:14px; align-items:center; font-size:14px; }
+nav form { display:inline; }
 h2 { margin:0 0 12px; font-size:17px; }
 h2 small { color:var(--soft); font-weight:normal; font-size:13px; margin-left:6px; }
+h3 { margin:18px 0 8px; font-size:14px; color:var(--soft); text-transform:uppercase; letter-spacing:0.04em; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px 20px;
-  box-shadow:0 6px 18px rgba(120,80,40,0.06); }
-.room { margin-bottom:24px; }
+  box-shadow:0 6px 18px rgba(120,80,40,0.06); margin-bottom:16px; }
+.room { margin-bottom:24px; overflow-x:auto; }
 .boards { display:grid; grid-template-columns:1fr; gap:16px; }
+.boards .card { margin-bottom:0; }
 @media (min-width:640px) { .boards { grid-template-columns:repeat(2, 1fr); } }
 @media (min-width:1080px) { .boards { grid-template-columns:repeat(4, 1fr); } }
+.cols { display:grid; grid-template-columns:1fr; gap:16px; }
+@media (min-width:860px) { .cols { grid-template-columns:repeat(2, 1fr); } }
+.cols .card { margin-bottom:0; }
 table { width:100%; border-collapse:collapse; }
 th { text-align:left; font-size:12px; font-weight:600; color:var(--soft); text-transform:uppercase;
   letter-spacing:0.04em; padding:6px 8px; border-bottom:1px solid var(--line); }
@@ -158,32 +144,172 @@ td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; white-spac
 td.rank { width:2.5em; color:var(--soft); font-variant-numeric:tabular-nums; }
 .id { color:var(--soft); font-size:12px; margin-left:6px; }
 .pill { display:inline-flex; align-items:center; gap:6px; padding:2px 10px; border-radius:999px;
-  font-size:13px; font-weight:600; }
+  font-size:13px; font-weight:600; white-space:nowrap; }
 .pill::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor; }
+.tag { display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:600;
+  margin-left:6px; white-space:nowrap; }
+.tag.flag { color:var(--idle); background:var(--idle-bg); }
+.tag.bad { color:var(--bad); background:var(--bad-bg); }
+.tag.gold { color:var(--gold); background:var(--gold-bg); }
+.tag.grey { color:var(--off); background:var(--off-bg); }
 .working { color:var(--work); background:var(--work-bg); }
 .idle { color:var(--idle); background:var(--idle-bg); }
 .offline { color:var(--off); background:var(--off-bg); }
 .away td { opacity:0.55; }
+.struck td { color:var(--soft); text-decoration:line-through; }
+.struck td.act { text-decoration:none; }
+.less { color:var(--bad); font-weight:600; }
 .empty { color:var(--soft); font-style:italic; padding:8px 0; }
 .first td { font-weight:600; }
+.notice { padding:10px 14px; border-radius:12px; margin-bottom:16px; font-weight:600; }
+.notice.ok { color:var(--work); background:var(--work-bg); }
+.notice.err { color:var(--bad); background:var(--bad-bg); }
+.hint { color:var(--soft); font-size:13px; margin:6px 0 0; }
+form.row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:8px 0; }
+form.inline { display:inline; }
+label { font-size:13px; color:var(--soft); }
+input[type=text], input[type=password], input[type=number], select, textarea { font:inherit; color:inherit; background:#fff;
+  border:1px solid var(--line); border-radius:10px; padding:6px 10px; min-width:0; }
+textarea { width:100%; min-height:64px; resize:vertical; }
+button { font:inherit; font-weight:600; color:#fff; background:var(--accent); border:none;
+  border-radius:10px; padding:6px 14px; cursor:pointer; }
+button.quiet { color:var(--ink); background:#f1e8da; }
+button.danger { background:var(--bad); }
+button.small { padding:2px 10px; font-size:13px; }
+button.link { background:none; color:var(--accent); padding:0; font-weight:normal; text-decoration:underline; }
+.strip { display:inline-grid; grid-template-columns:repeat(24, 7px); gap:1px; vertical-align:middle; }
+.strip i { height:14px; border-radius:2px; background:var(--off-bg); }
+.strip i.on { background:var(--accent); }
+.stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; }
+.stat b { display:block; font-size:20px; font-variant-numeric:tabular-nums; }
+.stat span { color:var(--soft); font-size:13px; }
+.login { max-width:380px; margin:12vh auto 0; }
+.login input { width:100%; margin:6px 0 12px; }
 "#;
 
-/// The admin page. `tz` is the zone times are shown in (the server's own).
-pub fn render(view: &AdminView, tz: &TimeZone) -> String {
-    let mut page = String::with_capacity(8 * 1024);
+/// The start of every page, up to and with its header. `nav` is put at the header's end as it is.
+fn head(page: &mut String, title: &str, refresh: bool, nav: &str) {
     page.push_str("<!DOCTYPE html>\n<html lang=\"tr\">\n<head>\n<meta charset=\"utf-8\">\n");
-    page.push_str("<meta http-equiv=\"refresh\" content=\"30\">\n");
+    if refresh {
+        page.push_str("<meta http-equiv=\"refresh\" content=\"30\">\n");
+    }
     page.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
-    page.push_str("<title>AI Bridge Ofis</title>\n<style>");
-    page.push_str(STYLE);
-    page.push_str("</style>\n</head>\n<body>\n<main>\n<header>\n");
-    page.push_str("<h1>AI Bridge <span>Ofis</span></h1>\n");
+    let _ = writeln!(
+        page,
+        "<title>{}</title>\n<style>{STYLE}</style>",
+        escape(title)
+    );
+    page.push_str("</head>\n<body>\n<main>\n<header>\n");
+    page.push_str("<h1><a href=\"/\">AI Bridge <span>Ofis</span></a></h1>\n");
+    page.push_str(nav);
+    page.push_str("</header>\n");
+}
+
+/// The links at the end of a page's header. `csrf` is what the logout form carries; `session` says
+/// whether there is one to log out of.
+fn nav(csrf: &str, session: bool) -> String {
+    let mut out = String::from(
+        "<nav><a href=\"/\">Ofis</a><a href=\"/admin/settings\">Kurallar ve şifre</a>",
+    );
+    if session {
+        let _ = write!(
+            out,
+            "<form method=\"post\" action=\"/admin/logout\"><input type=\"hidden\" name=\"csrf\" value=\"{}\">\
+             <button class=\"link\">Çıkış</button></form>",
+            escape(csrf)
+        );
+    }
+    out.push_str("</nav>\n");
+    out
+}
+
+/// What the last form did, read from the address it sent the browser back to.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Notice {
+    pub ok: Option<String>,
+    pub err: Option<String>,
+}
+
+impl Notice {
+    /// Reads `ok` and `err` of a query.
+    pub fn of(fields: &[(String, String)]) -> Notice {
+        let get = |name: &str| {
+            crate::auth::field(fields, name)
+                .filter(|text| !text.is_empty())
+                .map(|text| text.chars().take(300).collect())
+        };
+        Notice {
+            ok: get("ok"),
+            err: get("err"),
+        }
+    }
+
+    fn draw(&self, page: &mut String) {
+        if let Some(text) = &self.err {
+            let _ = writeln!(page, "<div class=\"notice err\">{}</div>", escape(text));
+        }
+        if let Some(text) = &self.ok {
+            let _ = writeln!(page, "<div class=\"notice ok\">{}</div>", escape(text));
+        }
+    }
+}
+
+fn foot(page: &mut String) {
+    page.push_str("</main>\n</body>\n</html>\n");
+}
+
+/// The marks after a person's name: admin, what the admin did to them, what looks off.
+fn marks(person: &AdminPerson) -> String {
+    let mut out = String::new();
+    if person.admin {
+        out.push_str("<span class=\"tag gold\">yönetici</span>");
+    }
+    let standing = &person.standing;
+    for (on, label) in [
+        (standing.banned, "uzaklaştırıldı"),
+        (standing.frozen, "kazanç donduruldu"),
+        (standing.hidden, "sıralama dışı"),
+        (standing.muted, "susturuldu"),
+    ] {
+        if on {
+            let _ = write!(out, "<span class=\"tag bad\">{label}</span>");
+        }
+    }
+    for flag in &person.flags {
+        let _ = write!(
+            out,
+            "<span class=\"tag flag\" title=\"{}\">{}</span>",
+            flag.meaning(),
+            flag.label()
+        );
+    }
+    if person.left && !standing.banned {
+        out.push_str("<span class=\"tag grey\">ofiste değil</span>");
+    }
+    out
+}
+
+fn person_link(id: &str) -> String {
+    format!("/admin/person?id={}", encode_component(id))
+}
+
+/// The office with names: the room, today so far and the three periods. `tz` is the zone times are
+/// shown in (the server's own).
+pub fn dashboard(
+    view: &AdminView,
+    tz: &TimeZone,
+    csrf: &str,
+    session: bool,
+    notice: &Notice,
+) -> String {
+    let mut page = String::with_capacity(16 * 1024);
+    head(&mut page, "AI Bridge Ofis", true, &nav(csrf, session));
     let _ = writeln!(
         page,
         "<div class=\"meta\">Güncellendi: {} · sayfa 30 saniyede bir yenilenir</div>",
         clock(view.now, tz)
     );
-    page.push_str("</header>\n");
+    notice.draw(&mut page);
 
     page.push_str("<section class=\"card room\">\n");
     let online = view
@@ -193,15 +319,18 @@ pub fn render(view: &AdminView, tz: &TimeZone) -> String {
         .count();
     let _ = writeln!(
         page,
-        "<h2>Oda<small>{} kişi, {} masada</small></h2>",
+        "<h2>Oda<small>{} kişi, {} masada · bir ada tıklayınca o kişinin sayfası açılır</small></h2>",
         view.people.len(),
         online
     );
     if view.people.is_empty() {
         page.push_str("<div class=\"empty\">Henüz kimse gelmedi.</div>\n");
     } else {
-        page.push_str("<table>\n<tr><th>Ad</th><th>Durum</th><th>Ne zamandan beri</th>");
-        page.push_str("<th>Son görülme</th><th>Uygulama</th><th class=\"num\">Bugün</th>");
+        page.push_str("<table>\n<tr><th>Ad</th><th>Durum</th>");
+        page.push_str(
+            "<th>Son görülme</th><th>Uygulama</th><th class=\"num\">Bugün bildirilen</th>",
+        );
+        page.push_str("<th class=\"num\">Bugün sayılan</th>");
         page.push_str("<th class=\"num\">Harcanabilir</th><th class=\"num\">Eşya</th></tr>\n");
         for person in &view.people {
             let (class, label) = state_label(person.state);
@@ -212,20 +341,30 @@ pub fn render(view: &AdminView, tz: &TimeZone) -> String {
                 .collect();
             apps.sort_unstable();
             apps.dedup();
+            let raw = person.today_usage.tokens();
             let _ = writeln!(
                 page,
-                "<tr{}><td>{}<span class=\"id\">{}</span></td><td><span class=\"pill {class}\">{label}</span></td>\
-                 <td title=\"{}\">{}</td><td title=\"{}\">{}</td><td>{}</td><td class=\"num\">{}</td>\
+                "<tr{}><td><a href=\"{}\">{}</a><span class=\"id\">{}</span>{}</td>\
+                 <td><span class=\"pill {class}\" title=\"{} beri\">{label}</span></td>\
+                 <td title=\"{}\">{}</td><td>{}</td><td class=\"num\">{}</td>\
+                 <td class=\"num{}\">{}</td>\
                  <td class=\"num\" title=\"{} harcandı\">{}</td><td class=\"num\">{}</td></tr>",
                 if person.listed { "" } else { " class=\"away\"" },
+                escape(&person_link(&person.id)),
                 escape(&person.name),
                 escape(&person.id),
+                marks(person),
                 clock(person.since, tz),
-                ago(view.now, person.since),
                 clock(person.last_seen, tz),
                 ago(view.now, person.last_seen),
                 escape(&apps.join(", ")),
-                thousands(person.today_usage.tokens()),
+                thousands(raw),
+                if person.today_counted < raw {
+                    " less"
+                } else {
+                    ""
+                },
+                thousands(person.today_counted),
                 thousands(person.spent),
                 thousands(person.balance),
                 person.owned,
@@ -266,8 +405,50 @@ pub fn render(view: &AdminView, tz: &TimeZone) -> String {
             }
         }
     }
-    page.push_str("</section>\n</main>\n</body>\n</html>\n");
+    page.push_str("</section>\n");
+    page.push_str("<p class=\"hint\">Sıralamalar sayılan tokenlarla yapılır: günlük tavanı aşan, dondurulmuş ya da silinmiş günlerin tokenları girmez.</p>\n");
+
+    page.push_str("<section class=\"card\" style=\"margin-top:16px\">\n<h2>Yönetici kayıtları<small>son işlemler</small></h2>\n");
+    log_table(&mut page, &view.log, 30, view.now, tz, true);
+    page.push_str("</section>\n");
+    foot(&mut page);
     page
+}
+
+fn log_table(
+    page: &mut String,
+    log: &[LogEntry],
+    most: usize,
+    now: u64,
+    tz: &TimeZone,
+    with_target: bool,
+) {
+    if log.is_empty() {
+        page.push_str("<div class=\"empty\">Henüz bir işlem yapılmadı.</div>\n");
+        return;
+    }
+    page.push_str("<table>\n");
+    for entry in log.iter().take(most) {
+        let target = if !with_target {
+            String::new()
+        } else if entry.target.is_empty() {
+            "<td>ofis</td>".to_owned()
+        } else {
+            format!(
+                "<td><a href=\"{}\">{}</a></td>",
+                escape(&person_link(&entry.target)),
+                escape(&entry.target)
+            )
+        };
+        let _ = writeln!(
+            page,
+            "<tr><td title=\"{}\" style=\"white-space:nowrap\">{}</td>{target}<td>{}</td></tr>",
+            clock(entry.at, tz),
+            ago(now, entry.at),
+            escape(&entry.what),
+        );
+    }
+    page.push_str("</table>\n");
 }
 
 fn board(page: &mut String, title: &str, note: &str, rows: Option<&[Ranked]>) {
@@ -282,9 +463,10 @@ fn board(page: &mut String, title: &str, note: &str, rows: Option<&[Ranked]>) {
                 let _ =
                     writeln!(
                     page,
-                    "<tr{}><td class=\"rank\">{}.</td><td>{}</td><td class=\"num\">{}</td></tr>",
+                    "<tr{}><td class=\"rank\">{}.</td><td><a href=\"{}\">{}</a></td><td class=\"num\">{}</td></tr>",
                     if row.rank == 1 { " class=\"first\"" } else { "" },
                     row.rank,
+                    escape(&person_link(&row.id)),
                     escape(&row.name),
                     thousands(row.tokens),
                 );
@@ -295,67 +477,569 @@ fn board(page: &mut String, title: &str, note: &str, rows: Option<&[Ranked]>) {
     page.push_str("</div>\n");
 }
 
+/// The start of a form that does `action` to `id`, with whatever `more` hidden fields it needs.
+fn act_form(id: &str, csrf: &str, action: &str, more: &[(&str, &str)], class: &str) -> String {
+    let mut out = format!(
+        "<form method=\"post\" action=\"/admin/act\" class=\"{class}\">\
+         <input type=\"hidden\" name=\"csrf\" value=\"{}\">\
+         <input type=\"hidden\" name=\"id\" value=\"{}\">\
+         <input type=\"hidden\" name=\"action\" value=\"{action}\">",
+        escape(csrf),
+        escape(id)
+    );
+    for (name, value) in more {
+        let _ = write!(
+            out,
+            "<input type=\"hidden\" name=\"{name}\" value=\"{}\">",
+            escape(value)
+        );
+    }
+    out
+}
+
+/// A switch of the person's standing: one button that turns it the other way. `words` are what the
+/// button says to turn it on, what it says to turn it off, and what the switch does.
+fn switch(page: &mut String, id: &str, csrf: &str, action: &str, on: bool, words: [&str; 3]) {
+    let [turn_on, turn_off, what] = words;
+    let _ = writeln!(
+        page,
+        "{}<button class=\"{}\">{}</button><span class=\"hint\" style=\"margin:0\">{what}</span></form>",
+        act_form(id, csrf, action, &[("on", if on { "0" } else { "1" })], "row"),
+        if on { "quiet" } else { "" },
+        if on { turn_off } else { turn_on },
+    );
+}
+
+/// The 24 hours of a day on the server's clock, lit where the day's tokens grew.
+fn hour_strip(hours: u32, ahead: i32) -> String {
+    let mut out = String::from("<span class=\"strip\">");
+    let mut count = 0;
+    for local in 0..24i32 {
+        let utc = (local - ahead).rem_euclid(24);
+        let on = hours & (1 << utc) != 0;
+        count += u32::from(on);
+        let _ = write!(
+            out,
+            "<i{} title=\"{local:02}:00\"></i>",
+            if on { " class=\"on\"" } else { "" }
+        );
+    }
+    let _ = write!(out, "</span> <span class=\"id\">{count} saat</span>");
+    out
+}
+
+/// One person: what the office knows of them and everything the admin can do.
+pub fn person_page(
+    detail: &AdminDetail,
+    now: u64,
+    tz: &TimeZone,
+    csrf: &str,
+    session: bool,
+    notice: &Notice,
+) -> String {
+    let person = &detail.person;
+    let id = person.id.as_str();
+    let mut page = String::with_capacity(24 * 1024);
+    head(
+        &mut page,
+        &format!("{} · AI Bridge Ofis", person.name),
+        false,
+        &nav(csrf, session),
+    );
+    notice.draw(&mut page);
+
+    page.push_str("<section class=\"card\">\n");
+    let (class, label) = state_label(person.state);
+    let _ = writeln!(
+        page,
+        "<h2>{}<span class=\"id\">{}</span>{}</h2>",
+        escape(&person.name),
+        escape(id),
+        marks(person)
+    );
+    let _ = writeln!(
+        page,
+        "<p class=\"meta\"><span class=\"pill {class}\">{label}</span> · ilk görülme {} · son görülme {}</p>",
+        if person.first_seen == 0 { "—".to_owned() } else { clock(person.first_seen, tz) },
+        if person.last_seen == 0 { "—".to_owned() } else { format!("{} ({})", clock(person.last_seen, tz), ago(now, person.last_seen)) },
+    );
+    page.push_str("<div class=\"stats\">\n");
+    for (value, label) in [
+        (person.balance, "harcanabilir"),
+        (detail.earned, "sayılan (toplam)"),
+        (person.spent, "harcanan"),
+        (person.granted, "yöneticinin verdiği"),
+        (person.taken, "yöneticinin aldığı"),
+        (person.today_usage.tokens(), "bugün bildirilen"),
+        (person.today_counted, "bugün sayılan"),
+    ] {
+        let _ = writeln!(
+            page,
+            "<div class=\"stat\"><b>{}</b><span>{label}</span></div>",
+            thousands(value)
+        );
+    }
+    page.push_str("</div>\n");
+    for flag in &person.flags {
+        let _ = writeln!(
+            page,
+            "<p class=\"hint\"><span class=\"tag flag\" style=\"margin-left:0\">{}</span> {}</p>",
+            flag.label(),
+            flag.meaning()
+        );
+    }
+    if !person.installs.is_empty() {
+        page.push_str("<h3>Bilgisayarları</h3>\n<table>\n");
+        for install in &person.installs {
+            let _ = writeln!(
+                page,
+                "<tr><td>{}</td><td>{}</td><td>{}</td><td title=\"{}\">{}</td></tr>",
+                escape(&install.install),
+                escape(install.app.as_deref().unwrap_or("sürüm yok")),
+                if install.online { "odada" } else { "kapalı" },
+                clock(install.last_seen, tz),
+                ago(now, install.last_seen),
+            );
+        }
+        page.push_str("</table>\n");
+    }
+    page.push_str("</section>\n");
+
+    page.push_str("<div class=\"cols\">\n");
+
+    // Tokens.
+    page.push_str("<section class=\"card\">\n<h2>Tokenlar</h2>\n");
+    let _ = writeln!(
+        page,
+        "{}<label>Token ver <input type=\"text\" name=\"tokens\" placeholder=\"1.000.000\" size=\"12\" required></label>\
+         <button>Ver</button></form>",
+        act_form(id, csrf, "grant", &[], "row")
+    );
+    let _ = writeln!(
+        page,
+        "{}<label>Token al <input type=\"text\" name=\"tokens\" placeholder=\"1.000.000\" size=\"12\" required></label>\
+         <button class=\"danger\">Al</button></form>",
+        act_form(id, csrf, "take", &[], "row")
+    );
+    let _ = writeln!(
+        page,
+        "{}<button class=\"quiet\">Günleri tavana göre yeniden say</button></form>\
+         <p class=\"hint\">Tutulan her günü şimdiki günlük tavana göre baştan sayar; tavandan önce birikmiş fazlalık böyle geri alınır. Silinmiş günler silinmiş kalır.</p>",
+        act_form(id, csrf, "recount", &[], "row")
+    );
+    let _ = writeln!(
+        page,
+        "{}<button class=\"danger\">Bütün günlerini sil</button></form>\
+         <p class=\"hint\">Tutulan günlerin hiçbiri sayılmaz: kazancı ve sıralamadaki yeri sıfırlanır. Harcadıkları ve eşyaları kalır.</p>",
+        act_form(id, csrf, "voidAll", &[], "row")
+    );
+    let _ = writeln!(
+        page,
+        "{}<button class=\"danger\">Cüzdanı sıfırla</button></form>\
+         <p class=\"hint\">Tokenları, harcamaları, masasındaki ve ofisteki bütün eşyaları gider. Geri alınamaz.</p>",
+        act_form(id, csrf, "resetWallet", &[], "row")
+    );
+    page.push_str("</section>\n");
+
+    // Standing.
+    let standing = &person.standing;
+    page.push_str("<section class=\"card\">\n<h2>Durumu</h2>\n");
+    switch(
+        &mut page,
+        id,
+        csrf,
+        "freeze",
+        standing.frozen,
+        [
+            "Kazancı dondur",
+            "Kazancı aç",
+            "Dondurulunca harcadığı tokenlar ne cüzdana ne sıralamaya girer.",
+        ],
+    );
+    switch(
+        &mut page,
+        id,
+        csrf,
+        "hide",
+        standing.hidden,
+        [
+            "Sıralamadan çıkar",
+            "Sıralamaya al",
+            "Sıralamada görünmez; cüzdanı etkilenmez.",
+        ],
+    );
+    switch(
+        &mut page,
+        id,
+        csrf,
+        "mute",
+        standing.muted,
+        [
+            "Sohbette sustur",
+            "Sohbette konuştur",
+            "Ofis sohbetine yazamaz.",
+        ],
+    );
+    switch(
+        &mut page,
+        id,
+        csrf,
+        "ban",
+        standing.banned,
+        [
+            "Ofisten uzaklaştır",
+            "Ofise geri al",
+            "Odadan çıkar ve geri gelemez; cüzdanı durur.",
+        ],
+    );
+    switch(
+        &mut page,
+        id,
+        csrf,
+        "admin",
+        person.admin,
+        [
+            "Yönetici yap",
+            "Yöneticilikten al",
+            "Yöneticiye özel eşyaları alıp takabilir, adının yanında taç görünür.",
+        ],
+    );
+    let _ = writeln!(
+        page,
+        "<h3>Not</h3>{}<textarea name=\"note\" maxlength=\"500\" placeholder=\"Yalnızca bu sayfada görünür\">{}</textarea>\
+         <button class=\"quiet\">Notu kaydet</button></form>",
+        act_form(id, csrf, "note", &[], ""),
+        escape(&standing.note)
+    );
+    page.push_str("</section>\n");
+    page.push_str("</div>\n");
+
+    // Days.
+    page.push_str("<section class=\"card\" style=\"margin-top:16px\">\n<h2>Günleri<small>son 31 gün · saatler sunucunun saatiyle</small></h2>\n");
+    if detail.days.is_empty() {
+        page.push_str("<div class=\"empty\">Hiç token bildirmedi.</div>\n");
+    } else {
+        let ahead = hours_ahead(now, tz);
+        page.push_str("<table>\n<tr><th>Gün</th><th class=\"num\">Bildirilen</th><th class=\"num\">Sayılan</th><th>Arttığı saatler</th><th></th></tr>\n");
+        for row in &detail.days {
+            let button = if row.voided {
+                format!(
+                    "{}<button class=\"small quiet\">Geri say</button></form>",
+                    act_form(id, csrf, "restoreDay", &[("day", &row.day)], "inline")
+                )
+            } else {
+                format!(
+                    "{}<button class=\"small danger\">Sil</button></form>",
+                    act_form(id, csrf, "voidDay", &[("day", &row.day)], "inline")
+                )
+            };
+            let _ = writeln!(
+                page,
+                "<tr{}><td>{}</td><td class=\"num\">{}</td><td class=\"num{}\">{}</td><td class=\"act\">{}</td><td class=\"act num\">{button}</td></tr>",
+                if row.voided { " class=\"struck\"" } else { "" },
+                day(&row.day),
+                thousands(row.raw),
+                if row.counted < row.raw { " less" } else { "" },
+                thousands(row.counted),
+                hour_strip(row.hours, ahead),
+            );
+        }
+        page.push_str("</table>\n");
+    }
+    page.push_str("</section>\n");
+
+    // Things.
+    page.push_str("<div class=\"cols\">\n<section class=\"card\">\n<h2>Masası ve giysileri</h2>\n");
+    if detail.owned.is_empty() {
+        page.push_str("<div class=\"empty\">Hiç eşyası yok.</div>\n");
+    } else {
+        page.push_str("<table>\n");
+        for owned in &detail.owned {
+            let on = match (owned.equipped, owned.area) {
+                (false, _) => "",
+                (true, Area::Wear) => "<span class=\"tag grey\">giyili</span>",
+                (true, _) => "<span class=\"tag grey\">masada</span>",
+            };
+            let _ = writeln!(
+                page,
+                "<tr><td>{}{}</td><td class=\"num\">{}</td><td class=\"num\">{}<button class=\"small quiet\">İade ederek al</button></form> \
+                 {}<button class=\"small danger\">İadesiz al</button></form></td></tr>",
+                escape(&owned.item),
+                on,
+                thousands(owned.price),
+                act_form(id, csrf, "takeItem", &[("item", &owned.item), ("refund", "1")], "inline"),
+                act_form(id, csrf, "takeItem", &[("item", &owned.item)], "inline"),
+            );
+        }
+        page.push_str("</table>\n");
+    }
+    if !detail.giveable.is_empty() {
+        let _ = write!(
+            page,
+            "{}<label>Eşya ver <select name=\"item\">",
+            act_form(id, csrf, "giveItem", &[], "row")
+        );
+        for item in &detail.giveable {
+            let _ = write!(page, "<option>{}</option>", escape(item));
+        }
+        page.push_str("</select></label><button>Ver</button></form>\n");
+    }
+    let _ = writeln!(
+        page,
+        "{}<button class=\"quiet\">Masasını boşalt</button></form>{}<button class=\"quiet\">Görünümünü sıfırla</button></form>\
+         <p class=\"hint\">Masayı boşaltmak giysilere dokunmaz; görünümü sıfırlamak giysileri de çıkarır. İkisinde de eşyalar onun kalır.</p>",
+        act_form(id, csrf, "clearDesk", &[], "row"),
+        act_form(id, csrf, "resetLook", &[], "row"),
+    );
+    if !detail.look.is_empty() {
+        let look: Vec<String> = detail
+            .look
+            .iter()
+            .map(|(key, value)| format!("{}: {}", escape(key), escape(value)))
+            .collect();
+        let _ = writeln!(page, "<p class=\"hint\">Görünümü: {}</p>", look.join(", "));
+    }
+    page.push_str("</section>\n<section class=\"card\">\n<h2>Ofisteki eşyaları</h2>\n");
+    if detail.things.is_empty() {
+        page.push_str("<div class=\"empty\">Ofise bir şey almadı.</div>\n");
+    } else {
+        page.push_str("<table>\n");
+        for thing in &detail.things {
+            let number = thing.id.to_string();
+            let _ = writeln!(
+                page,
+                "<tr><td>{}<span class=\"id\">#{}</span>{}</td><td class=\"num\">{}</td><td class=\"num\">{}<button class=\"small quiet\">İade ederek kaldır</button></form> \
+                 {}<button class=\"small danger\">İadesiz kaldır</button></form></td></tr>",
+                escape(&thing.item),
+                thing.id,
+                if thing.placed { "" } else { "<span class=\"tag grey\">kaldırılmış</span>" },
+                thousands(thing.price),
+                act_form(id, csrf, "removeThing", &[("thing", &number), ("refund", "1")], "inline"),
+                act_form(id, csrf, "removeThing", &[("thing", &number)], "inline"),
+            );
+        }
+        page.push_str("</table>\n");
+    }
+    page.push_str("</section>\n</div>\n");
+
+    page.push_str(
+        "<section class=\"card\" style=\"margin-top:16px\">\n<h2>Bu kişiye yapılanlar</h2>\n",
+    );
+    log_table(&mut page, &detail.log, 100, now, tz, false);
+    page.push_str("</section>\n");
+
+    let _ = writeln!(
+        page,
+        "<section class=\"card\">\n<h2>Tamamen sil</h2>\n{}<button class=\"danger\">Bu kişiyi ofisten tamamen sil</button></form>\
+         <p class=\"hint\">Cüzdanı, eşyaları, görünümü, yeri ve durumu gider. Uzaklaştırılmış biri silinirse yeniden gelebilir. Geri alınamaz.</p>\n</section>",
+        act_form(id, csrf, "forget", &[], "row")
+    );
+    foot(&mut page);
+    page
+}
+
+/// How the password can be changed from the settings page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PasswordForm {
+    /// A password is set and kept in a file: ask for the old one and a new one.
+    Change,
+    /// No password is set: the pages open only from this machine. One is set where the server is
+    /// started, since a file this page chose would not be read at the next start.
+    Unset,
+    /// The password came from the environment: it cannot be changed from here.
+    Fixed,
+}
+
+/// The card of the office's theme, visitor and gifts: one form to `POST /admin/scene`.
+fn scene_card(page: &mut String, scene: &Scene, csrf: &str) {
+    page.push_str("<section class=\"card\">\n<h2>Ofis teması, ziyaretçi ve hediyeler</h2>\n");
+    let _ = write!(
+        page,
+        "<form method=\"post\" action=\"/admin/scene\">\
+         <input type=\"hidden\" name=\"csrf\" value=\"{}\">\
+         <h3>Tema</h3>",
+        escape(csrf)
+    );
+    for (choice, label) in [
+        (ThemeChoice::Auto, "Otomatik (15 Aralık – 6 Ocak yılbaşı)"),
+        (ThemeChoice::Off, "Kapalı"),
+        (ThemeChoice::NewYear, "Yılbaşı (hep açık)"),
+    ] {
+        let checked = if scene.theme == choice {
+            " checked"
+        } else {
+            ""
+        };
+        let _ = write!(
+            page,
+            "<p><label><input type=\"radio\" name=\"theme\" value=\"{}\"{checked}> \
+             {label}</label></p>",
+            choice.code(),
+        );
+    }
+    page.push_str("<p class=\"hint\">Tarihler sunucunun takvimine göredir. Tema herkesin odasında aynı anda değişir.</p>");
+    let visitor = &scene.visitor;
+    let _ = write!(
+        page,
+        "<h3>Ziyaretçi</h3>\
+         <p><label>Adı<br><input type=\"text\" name=\"visitor\" value=\"{}\" placeholder=\"ziyaretçi yok\" maxlength=\"40\" size=\"24\"></label></p>\
+         <p class=\"hint\">Boş bırakılırsa ziyaretçi gelmez. Ad, ziyaretçinin figürünün üstünde herkese görünür.</p><p>",
+        escape(&visitor.name)
+    );
+    for day in 1..=7u8 {
+        let _ = write!(
+            page,
+            "<label style=\"margin-right:12px\"><input type=\"checkbox\" name=\"day\" value=\"{day}\"{}> {}</label>",
+            if visitor.days.contains(&day) { " checked" } else { "" },
+            day_name(day),
+        );
+    }
+    let _ = writeln!(
+        page,
+        "</p>\
+         <p><label>Geliş saati<br><input type=\"number\" name=\"from\" min=\"0\" max=\"24\" value=\"{}\"></label> \
+         <label>Gidiş saati<br><input type=\"number\" name=\"until\" min=\"0\" max=\"24\" value=\"{}\"></label></p>\
+         <p class=\"hint\">Saatler sunucunun saatiyle, tam saat olarak: 9 ile 18, 09:00'da gelir ve 18:00'de gider demek; 24 gece yarısıdır.</p>\
+         <h3>Hediyeler</h3>\
+         <p><label><input type=\"checkbox\" name=\"gifts\" value=\"1\"{}> Hediyeler</label></p>\
+         <p class=\"hint\">Açıkken herkes başkasına token karşılığı çay, kahve, simit gibi hediyeler gönderebilir; kapalıyken yenisi gönderilemez.</p>\
+         <button>Kaydet</button></form>\n</section>",
+        visitor.from,
+        visitor.until,
+        if scene.gifts { " checked" } else { "" },
+    );
+}
+
+/// The office's theme and visitor (`POST /admin/scene`), the rules of fair play and the password.
+pub fn settings_page(
+    rules: &Rules,
+    scene: &Scene,
+    version: &str,
+    password: PasswordForm,
+    csrf: &str,
+    session: bool,
+    notice: &Notice,
+) -> String {
+    let mut page = String::with_capacity(12 * 1024);
+    head(
+        &mut page,
+        "Kurallar ve şifre · AI Bridge Ofis",
+        false,
+        &nav(csrf, session),
+    );
+    notice.draw(&mut page);
+
+    scene_card(&mut page, scene, csrf);
+
+    page.push_str("<section class=\"card\">\n<h2>Hileye karşı kurallar</h2>\n");
+    let _ = writeln!(
+        page,
+        "<form method=\"post\" action=\"/admin/rules\">\
+         <input type=\"hidden\" name=\"csrf\" value=\"{}\">\
+         <p><label>Günlük tavan (token)<br><input type=\"text\" name=\"dailyCap\" value=\"{}\" placeholder=\"tavan yok\" size=\"16\"></label></p>\
+         <p class=\"hint\">Bir kişinin bir günde bildirdiği tokenların en çok bu kadarı cüzdanına ve sıralamaya sayılır. Boş bırakılırsa tavan olmaz.</p>\
+         <p><label>Sayılan en eski uygulama sürümü<br><input type=\"text\" name=\"minApp\" value=\"{}\" placeholder=\"hepsi sayılır\" size=\"16\"></label></p>\
+         <p class=\"hint\">Bundan eski bir uygulamanın bildirdiği tokenlar sayılmaz; kişi dükkânda güncellemesi gerektiğini görür. Zamanlanmış görevlerin ve bilgisayar başında değilken harcananların sayılmaması uygulamanın işidir: bu kuralları bilmeyen eski sürümleri burada dışarıda bırakın. Bu sunucunun sürümü {}.</p>\
+         <p><label><input type=\"checkbox\" name=\"countsUnattended\" value=\"1\"{}> Bilgisayar başında kimse yokken harcananlar da sayılsın</label></p>\
+         <p class=\"hint\">İşaretli değilken uygulama, bilgisayar yarım saattir kullanılmıyorken ajanın harcadığı tokenları saymaz. İşaretlerseniz sayar: uzun bir işi başlatıp kalkanların tokenları da cüzdana girer. Uygulamalar bunu sunucuya bir sonraki soruşlarında öğrenir ve o andan sonra harcananlara uygular. Zamanlanmış görevlerin harcadıkları her durumda sayılmaz.</p>\
+         <button>Kuralları kaydet</button></form>",
+        escape(csrf),
+        rules.daily_cap.map(thousands).unwrap_or_default(),
+        escape(rules.min_app.as_deref().unwrap_or_default()),
+        escape(version),
+        if rules.counts_unattended {
+            " checked"
+        } else {
+            ""
+        },
+    );
+    page.push_str("<p class=\"hint\">Kurallar kaydedildikten sonra gelen tokenlar için geçerlidir. Daha önce sayılmış olanı bir kişinin sayfasındaki “Günleri tavana göre yeniden say” geri alır.</p>\n</section>\n");
+
+    page.push_str("<section class=\"card\">\n<h2>Yönetici şifresi</h2>\n");
+    match password {
+        PasswordForm::Fixed => page.push_str(
+            "<p>Şifre sunucunun ortam değişkeninden geliyor; buradan değiştirilemez.</p>\n",
+        ),
+        PasswordForm::Unset => page.push_str(
+            "<p>Henüz şifre yok: bu sayfalar yalnızca sunucunun kendi makinesinden açılıyor. Başka bilgisayarlardan girmek için sunucuyu <code>--admin-password-file</code> ile başlatın; dosyaya yazdığınız şifre ilk açılışta tuzlanmış özetiyle değiştirilir.</p>\n",
+        ),
+        PasswordForm::Change => {
+            let _ = writeln!(
+                page,
+                "<form method=\"post\" action=\"/admin/password\">\
+                 <input type=\"hidden\" name=\"csrf\" value=\"{}\">\
+                 <p><label>Şimdiki şifre<br><input type=\"password\" name=\"current\" autocomplete=\"current-password\" required></label></p>\
+                 <p><label>Yeni şifre (en az 8 karakter)<br><input type=\"password\" name=\"new\" autocomplete=\"new-password\" minlength=\"8\" required></label></p>\
+                 <p><label>Yeni şifre, bir daha<br><input type=\"password\" name=\"again\" autocomplete=\"new-password\" minlength=\"8\" required></label></p>\
+                 <button>Şifreyi değiştir</button></form>",
+                escape(csrf)
+            );
+        }
+    }
+    page.push_str("<p class=\"hint\">Şifre hiçbir yerde kendisi olarak durmaz: dosyada yalnızca tuzlanmış özeti (PBKDF2-HMAC-SHA256) tutulur. Şifre değişince açık bütün oturumlar kapanır.</p>\n</section>\n");
+    foot(&mut page);
+    page
+}
+
+/// The login page. `wait` is how many seconds this address has to wait after too many wrong
+/// passwords, 0 when it may try.
+pub fn login_page(wrong: bool, wait: u64) -> String {
+    let mut page = String::with_capacity(4 * 1024);
+    head(&mut page, "Giriş · AI Bridge Ofis", false, "");
+    page.push_str("<section class=\"card login\">\n<h2>Yönetici girişi</h2>\n");
+    if wait > 0 {
+        let _ = writeln!(
+            page,
+            "<div class=\"notice err\">Çok fazla yanlış deneme. {} dakika sonra yeniden deneyin.</div>",
+            wait.div_ceil(60).max(1)
+        );
+    } else if wrong {
+        page.push_str("<div class=\"notice err\">Şifre yanlış.</div>\n");
+    }
+    page.push_str(
+        "<form method=\"post\" action=\"/admin/login\">\
+         <label>Şifre<br><input type=\"password\" name=\"password\" autocomplete=\"current-password\" autofocus required></label>\
+         <button>Gir</button></form>\n</section>\n",
+    );
+    foot(&mut page);
+    page
+}
+
+/// Flags as the admin's JSON names them, for a test and for whoever reads `/admin.json`.
+pub fn flag_codes(flags: &[Flag]) -> Vec<&'static str> {
+    flags
+        .iter()
+        .map(|flag| match flag {
+            Flag::Held => "held",
+            Flag::AllDay => "allDay",
+            Flag::OldApp => "oldApp",
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::moderation::Act;
     use crate::protocol::parse_presence;
     use crate::state::State;
-    use std::net::{Ipv4Addr, Ipv6Addr};
 
-    const LOOPBACK: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
-    const REMOTE: IpAddr = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 7));
-
-    fn basic(user: &str, password: &str) -> Vec<u8> {
-        let encoded =
-            base64::engine::general_purpose::STANDARD.encode(format!("{user}:{password}"));
-        format!("Basic {encoded}").into_bytes()
-    }
-
-    #[test]
-    fn without_a_password_only_this_machine_may_look() {
-        assert_eq!(decide(None, LOOPBACK, None), Decision::Allow);
-        assert_eq!(
-            decide(None, IpAddr::V6(Ipv6Addr::LOCALHOST), None),
-            Decision::Allow
-        );
-        let mapped: IpAddr = "::ffff:127.0.0.1".parse().unwrap();
-        assert_eq!(decide(None, mapped, None), Decision::Allow);
-        assert_eq!(decide(None, REMOTE, None), Decision::Forbidden);
-        let header = basic("admin", "anything");
-        assert_eq!(decide(None, REMOTE, Some(&header)), Decision::Forbidden);
-    }
-
-    #[test]
-    fn with_a_password_every_request_must_carry_it() {
-        let password = Some("çok gizli:1");
-        assert_eq!(decide(password, LOOPBACK, None), Decision::Unauthorized);
-        assert_eq!(decide(password, REMOTE, None), Decision::Unauthorized);
-        let wrong = basic("admin", "çok gizli:2");
-        assert_eq!(
-            decide(password, REMOTE, Some(&wrong)),
-            Decision::Unauthorized
-        );
-        let right = basic("any user", "çok gizli:1");
-        assert_eq!(decide(password, REMOTE, Some(&right)), Decision::Allow);
-        assert_eq!(decide(password, LOOPBACK, Some(&right)), Decision::Allow);
-        let lower_scheme = String::from_utf8(right.clone())
-            .unwrap()
-            .replacen("Basic", "basic", 1);
-        assert_eq!(
-            decide(password, REMOTE, Some(lower_scheme.as_bytes())),
-            Decision::Allow
-        );
-        for broken in [
-            b"Bearer x".to_vec(),
-            b"Basic !!!".to_vec(),
-            b"Basic".to_vec(),
-            basic("", "").split_at(6).1.to_vec(),
-        ] {
-            assert_eq!(
-                decide(password, REMOTE, Some(&broken)),
-                Decision::Unauthorized
-            );
-        }
+    fn office() -> (State, u64, jiff::civil::Date) {
+        let today = jiff::civil::Date::new(2026, 12, 8).unwrap();
+        let now = 1_765_190_000_000;
+        let mut state = State::default();
+        let body = serde_json::json!({
+            "protocol": 1, "user": "evil", "name": "<script>alert(1)</script>",
+            "install": "i", "state": "working", "app": "<b>1</b>",
+            "usage": {
+                "2026-12-07": { "input": 1_234_000, "output": 567 },
+                "2026-12-08": { "input": 5_000, "output": 0 }
+            }
+        });
+        let presence = parse_presence(body.to_string().as_bytes()).unwrap();
+        state.presence(&presence, now, today);
+        state.ensure_snapshot(today, now);
+        (state, now, today)
     }
 
     #[test]
@@ -377,21 +1061,14 @@ mod tests {
 
     #[test]
     fn the_page_shows_names_escaped_and_numbers_grouped() {
-        let today = jiff::civil::Date::new(2026, 12, 8).unwrap();
-        let now = 1_765_190_000_000;
-        let mut state = State::default();
-        let body = serde_json::json!({
-            "protocol": 1, "user": "evil", "name": "<script>alert(1)</script>",
-            "install": "i", "state": "working", "app": "<b>1</b>",
-            "usage": {
-                "2026-12-07": { "input": 1_234_000, "output": 567 },
-                "2026-12-08": { "input": 5_000, "output": 0 }
-            }
-        });
-        let presence = parse_presence(body.to_string().as_bytes()).unwrap();
-        state.presence(&presence, now, today);
-        state.ensure_snapshot(today, now);
-        let page = render(&state.admin_view(now, today), &TimeZone::UTC);
+        let (mut state, now, today) = office();
+        let page = dashboard(
+            &state.admin_view(now, today),
+            &TimeZone::UTC,
+            "csrf-token",
+            true,
+            &Notice::default(),
+        );
         assert!(!page.contains("<script>"), "{page}");
         assert!(!page.contains("<b>1</b>"));
         assert!(page.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
@@ -406,13 +1083,258 @@ mod tests {
         assert!(page.contains("Harcanabilir"));
         // Every token of the two days is in the wallet, none spent.
         assert!(page.contains("title=\"0 harcandı\">1.239.567<"), "{page}");
+        assert!(page.contains("href=\"/admin/person?id=evil\""));
+        assert!(
+            page.contains("name=\"csrf\" value=\"csrf-token\""),
+            "the logout form"
+        );
     }
 
     #[test]
     fn the_page_without_people_or_snapshot() {
         let today = jiff::civil::Date::new(2026, 12, 8).unwrap();
-        let page = render(&State::default().admin_view(5, today), &TimeZone::UTC);
+        let page = dashboard(
+            &State::default().admin_view(5, today),
+            &TimeZone::UTC,
+            "",
+            false,
+            &Notice::default(),
+        );
         assert!(page.contains("Henüz kimse gelmedi."));
         assert!(page.contains("Tablo henüz hazırlanmadı."));
+        assert!(page.contains("Henüz bir işlem yapılmadı."));
+        assert!(!page.contains("/admin/logout"), "nothing to log out of");
+    }
+
+    #[test]
+    fn a_persons_page_has_a_form_for_everything_and_escapes_what_came() {
+        let (mut state, now, today) = office();
+        state
+            .act("evil", Act::Note("<i>dikkat</i>".into()), now)
+            .unwrap();
+        state.act("evil", Act::Freeze(true), now).unwrap();
+        state
+            .act("evil", Act::GiveItem("lamp.lava".into()), now)
+            .unwrap();
+        let detail = state.admin_detail("evil", now, today).unwrap();
+        let notice = Notice {
+            ok: Some("<b>oldu</b>".into()),
+            err: None,
+        };
+        let page = person_page(&detail, now, &TimeZone::UTC, "tok", true, &notice);
+        assert!(
+            !page.contains("<script>")
+                && !page.contains("<i>dikkat</i>")
+                && !page.contains("<b>oldu</b>")
+        );
+        assert!(page.contains("&lt;i&gt;dikkat&lt;/i&gt;"));
+        assert!(page.contains("&lt;b&gt;oldu&lt;/b&gt;"));
+        for action in [
+            "grant",
+            "take",
+            "recount",
+            "voidAll",
+            "resetWallet",
+            "freeze",
+            "hide",
+            "mute",
+            "ban",
+            "admin",
+            "note",
+            "voidDay",
+            "takeItem",
+            "giveItem",
+            "clearDesk",
+            "resetLook",
+            "forget",
+        ] {
+            assert!(
+                page.contains(&format!("name=\"action\" value=\"{action}\"")),
+                "no form for {action}"
+            );
+        }
+        assert!(page.contains("kazanç donduruldu"));
+        assert!(
+            page.contains("Kazancı aç"),
+            "the switch offers the other way"
+        );
+        assert!(page.contains("name=\"day\" value=\"2026-12-08\""));
+        assert!(page.contains("lamp.lava"));
+        assert!(
+            !page.contains("http-equiv=\"refresh\""),
+            "a form must not vanish while typed in"
+        );
+        assert_eq!(
+            page.matches("name=\"csrf\" value=\"tok\"").count(),
+            page.matches("<form").count()
+        );
+    }
+
+    #[test]
+    fn the_settings_page_shows_the_theme_and_the_visitor_as_saved() {
+        let scene = Scene {
+            theme: ThemeChoice::NewYear,
+            visitor: crate::scene::VisitorRule {
+                name: "<b>Ada</b> \"&\"".into(),
+                days: vec![1, 5],
+                from: 10,
+                until: 16,
+            },
+            gifts: false,
+        };
+        let page = settings_page(
+            &Rules::default(),
+            &scene,
+            "1",
+            PasswordForm::Change,
+            "tok",
+            true,
+            &Notice::default(),
+        );
+        assert!(page.contains("<h2>Ofis teması, ziyaretçi ve hediyeler</h2>"));
+        assert!(
+            page.find("Ofis teması, ziyaretçi ve hediyeler").unwrap()
+                < page.find("Hileye karşı kurallar").unwrap(),
+            "above the rules"
+        );
+        // In the same form, so the one save sends it with the rest; unticked while off.
+        assert!(page.contains("name=\"gifts\" value=\"1\"> Hediyeler"));
+        let form = page[page.find("action=\"/admin/scene\"").unwrap()..]
+            .split("</form>")
+            .next()
+            .unwrap();
+        assert!(form.contains("name=\"gifts\""), "inside the scene's form");
+        let on = settings_page(
+            &Rules::default(),
+            &Scene::default(),
+            "1",
+            PasswordForm::Change,
+            "tok",
+            true,
+            &Notice::default(),
+        );
+        assert!(on.contains("name=\"gifts\" value=\"1\" checked> Hediyeler"));
+        assert!(page.contains("action=\"/admin/scene\""));
+        assert!(page.contains("name=\"theme\" value=\"newyear\" checked>"));
+        assert!(page.contains("name=\"theme\" value=\"auto\">"));
+        assert!(page.contains("Otomatik (15 Aralık – 6 Ocak yılbaşı)"));
+        assert!(page.contains("Yılbaşı (hep açık)"));
+        assert!(!page.contains("<b>Ada</b>"), "the name is escaped");
+        assert!(page.contains(
+            "name=\"visitor\" value=\"&lt;b&gt;Ada&lt;/b&gt; &quot;&amp;&quot;\" placeholder=\"ziyaretçi yok\""
+        ));
+        assert!(page.contains("name=\"day\" value=\"1\" checked> Pazartesi"));
+        assert!(page.contains("name=\"day\" value=\"2\"> Salı"));
+        assert!(page.contains("name=\"day\" value=\"5\" checked> Cuma"));
+        assert!(page.contains("name=\"day\" value=\"7\"> Pazar"));
+        assert_eq!(page.matches("name=\"day\"").count(), 7);
+        assert!(page.contains("name=\"from\" min=\"0\" max=\"24\" value=\"10\""));
+        assert!(page.contains("name=\"until\" min=\"0\" max=\"24\" value=\"16\""));
+        assert!(!page.contains("<script"), "no script on any page");
+        assert_eq!(
+            page.matches("name=\"csrf\" value=\"tok\"").count(),
+            page.matches("<form").count()
+        );
+    }
+
+    #[test]
+    fn worn_clothes_are_marked_apart_from_the_desk() {
+        let (mut state, now, today) = office();
+        state
+            .act("evil", Act::GiveItem("lamp.lava".into()), now)
+            .unwrap();
+        state
+            .act("evil", Act::GiveItem("hat.beret".into()), now)
+            .unwrap();
+        let detail = state.admin_detail("evil", now, today).unwrap();
+        let page = person_page(
+            &detail,
+            now,
+            &TimeZone::UTC,
+            "tok",
+            true,
+            &Notice::default(),
+        );
+        assert!(page.contains("Masası ve giysileri"));
+        assert!(page.contains("hat.beret<span class=\"tag grey\">giyili</span>"));
+        assert!(page.contains("lamp.lava<span class=\"tag grey\">masada</span>"));
+    }
+
+    #[test]
+    fn the_hour_strip_is_on_the_servers_clock() {
+        // Bits 0 and 22 (UTC) are 03:00 and 01:00 three hours ahead.
+        let strip = hour_strip(1 | (1 << 22), 3);
+        assert!(strip.contains("<i class=\"on\" title=\"03:00\">"));
+        assert!(strip.contains("<i class=\"on\" title=\"01:00\">"));
+        assert!(strip.contains("<i title=\"00:00\">"));
+        assert!(strip.contains("2 saat"));
+        assert_eq!(strip.matches("<i").count(), 24);
+    }
+
+    #[test]
+    fn the_settings_and_login_pages() {
+        let rules = Rules {
+            daily_cap: Some(30_000_000),
+            min_app: Some("0.84.0".into()),
+            counts_unattended: false,
+        };
+        let page = settings_page(
+            &rules,
+            &Scene::default(),
+            "0.84.0",
+            PasswordForm::Change,
+            "tok",
+            true,
+            &Notice::default(),
+        );
+        assert!(page.contains("value=\"30.000.000\""));
+        assert!(page.contains("value=\"0.84.0\""));
+        assert!(page.contains("name=\"countsUnattended\" value=\"1\">"));
+        assert!(page.contains("name=\"current\""));
+        let unset = settings_page(
+            &Rules {
+                daily_cap: None,
+                min_app: None,
+                counts_unattended: true,
+            },
+            &Scene::default(),
+            "1",
+            PasswordForm::Unset,
+            "tok",
+            false,
+            &Notice::default(),
+        );
+        assert!(!unset.contains("action=\"/admin/password\""));
+        assert!(unset.contains("--admin-password-file"));
+        assert!(unset.contains("name=\"dailyCap\" value=\"\""));
+        assert!(unset.contains("name=\"countsUnattended\" value=\"1\" checked>"));
+        let fixed = settings_page(
+            &rules,
+            &Scene::default(),
+            "1",
+            PasswordForm::Fixed,
+            "tok",
+            true,
+            &Notice::default(),
+        );
+        assert!(!fixed.contains("action=\"/admin/password\""));
+
+        let login = login_page(false, 0);
+        assert!(login.contains("action=\"/admin/login\""));
+        assert!(!login.contains("Şifre yanlış"));
+        assert!(login_page(true, 0).contains("Şifre yanlış."));
+        assert!(login_page(true, 599).contains("10 dakika"));
+        assert_eq!(
+            flag_codes(&[Flag::Held, Flag::AllDay, Flag::OldApp]),
+            ["held", "allDay", "oldApp"]
+        );
+    }
+
+    #[test]
+    fn a_notice_is_read_from_the_query() {
+        let fields = crate::auth::form_fields(b"id=x&ok=Oldu+bitti&err=");
+        let notice = Notice::of(&fields);
+        assert_eq!(notice.ok.as_deref(), Some("Oldu bitti"));
+        assert_eq!(notice.err, None);
     }
 }

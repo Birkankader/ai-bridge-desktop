@@ -431,6 +431,35 @@ describe('the crew in the lane', () => {
     await waitFor(() => expect(send).toHaveBeenCalledWith(MessageType.GET_BITBUCKET_PULL_REQUEST, { projectKey: 'PRJ', slug: 'app', id: 8 }));
   }, 10_000);
 
+  it('names the user\'s team on its crew unit, its row and the lane while it reads, and in the panel once saved', async () => {
+    answers({ atOnce: 3 });
+    renderTab();
+    const row = await screen.findByRole('button', { name: /PRJ-1: Reset a password/ });
+    const lane = screen.getByRole('region', { name: 'Automatic review' });
+    await listIsKnown();
+
+    const backend = { id: 't-1', name: 'Backend', agents: ['code-reviewer', 'debugger'], color: 'cyan' };
+    push(reviewingAt(7, { source: 'agent', stage: 'model', team: backend, reviewers: { done: 1, total: 2 } }));
+    const crew = await within(lane).findByRole('group', { name: 'Agents at work' });
+    const unit = await within(crew).findByRole('button', { name: 'Open pull request #7. Team Backend: The team Backend is reading the branch: 1 of 2 done' });
+    // The team's round mark, not the agent's.
+    expect(unit.closest('[data-review-team]')?.getAttribute('data-review-team')).toBe('t-1');
+    expect(unit.querySelector('[data-identity-mark]')?.getAttribute('data-identity-mark')).toBe('team');
+    expect(unit.querySelector('[data-identity-mark]')?.getAttribute('data-identity-color')).toBe('cyan');
+    expect(within(row).getByText('Team Backend is reading')).toBeTruthy();
+
+    push({ ...done, review: { ...done.review!, source: 'agent', reviewers: 2, audited: true, team: { ...backend, unavailable: ['gone-agent'] } } });
+    await waitFor(() => expect(row.getAttribute('data-tone')).toBe('ready'));
+    fireEvent.click(row);
+    const panel = await screen.findByRole('region', { name: 'Merge readiness' });
+    const presence = panel.querySelector<HTMLElement>('[data-agent-presence]')!;
+    expect(presence.getAttribute('data-review-team')).toBe('t-1');
+    expect(presence.textContent).toContain('Team Backend');
+    expect(presence.querySelector('[data-identity-mark]')?.getAttribute('data-identity-mark')).toBe('team');
+    // The lane's own mark is the agent's again once nothing reads.
+    expect(lane.querySelector('[data-identity-mark="team"]')).toBeNull();
+  }, 10_000);
+
   it('says the reviews go one at a time, and until when they rest while the gateway asked for a long wait', async () => {
     answers({ atOnce: 1, pullRequests: [pullRequest, numbered(8), numbered(9)] });
     renderTab();

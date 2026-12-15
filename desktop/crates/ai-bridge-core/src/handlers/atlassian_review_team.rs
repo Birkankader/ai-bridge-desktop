@@ -24,6 +24,12 @@
 //! team: no auditor runs, and the review ends with the gateway's words, to be made again once the
 //! wait is over. An auditor that stopped so still leaves the merged reports, and says why
 //! ([`TeamAnswer::rest`]).
+//!
+//! The user can also have a team of theirs review ([`team_parts`]): one of their team templates,
+//! picked for this review. Then each of its agents that is on is one reviewer, whatever the size
+//! of the change: it reads the whole pull request, following its own agent file's instructions on
+//! its own model, and at most the team's tasks at once of them read at the same time. The auditor
+//! is the same as without a team.
 
 use super::atlassian_review_reading::{
     agent_args, answered, cut, failure, gateway_rest, review_system, write_new, Role,
@@ -69,6 +75,37 @@ pub(super) struct Part {
     pub files: Vec<String>,
     /// What it looks for, when it reads the whole pull request beside another reviewer.
     pub look_for: Option<&'static str>,
+    /// The agent of the user's team that reads it, for a review of a team.
+    pub member: Option<Member>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// One agent of the user's team, as a reviewer: the team's name, the agent's, its agent file's
+/// instructions, and the model it runs on (none for the active provider profile's, as a chat's
+/// child of that agent would).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Member {
+    pub team: String,
+    pub agent: String,
+    pub instructions: String,
+    pub model: Option<String>,
+}
+
+/// The parts of a review of the user's team: one per member, each the whole pull request.
+pub(super) fn team_parts(members: Vec<Member>) -> Vec<Part> {
+    members
+        .into_iter()
+        .map(|member| Part {
+            files: Vec::new(),
+            look_for: None,
+            member: Some(member),
+        })
+        .collect()
 }
 
 /// The parts of a pull request, one per reviewer, from its diff: two that each read it whole
@@ -95,6 +132,7 @@ pub(super) fn plan(diff: &Value) -> Vec<Part> {
             .map(|look_for| Part {
                 files: Vec::new(),
                 look_for: Some(look_for),
+                member: None,
             })
             .collect();
     }
@@ -103,6 +141,7 @@ pub(super) fn plan(diff: &Value) -> Vec<Part> {
         .map(|files| Part {
             files,
             look_for: None,
+            member: None,
         })
         .collect()
 }
@@ -137,6 +176,12 @@ fn split(files: &[ChangedFile], count: usize) -> Vec<Vec<String>> {
 /// What a reviewer finds in its part's file.
 fn part_text(index: usize, count: usize, part: &Part) -> String {
     let who = format!("You are reviewer {index} of {count}.");
+    if let Some(member) = &part.member {
+        return format!(
+            "{who} You are the agent \"{}\" of the user's team \"{}\", which the user picked to review this pull request. Your part is the whole pull request; the team's other agents read it too, each as its own instructions say. Look for what your instructions make you the one to look for, and say any other problem you find.\n",
+            member.agent, member.team
+        );
+    }
     match part.look_for {
         Some(look_for) => format!(
             "{who} Your part is the whole pull request; another reviewer reads it too, looking for other things. Look for {look_for}\n"
@@ -158,22 +203,31 @@ fn part_name(index: usize) -> String {
     format!("part-{index}.txt")
 }
 
-/// What the auditor finds of one reviewer: its review, or that it gave none and why.
-fn report_text(index: usize, count: usize, answer: &Result<String, String>) -> String {
-    let part = format!("{REVIEW_NOTES_DIR}/{}", part_name(index));
+/// What the auditor finds of one reviewer: its review, or that it gave none and why. A member of
+/// the user's team is named, so the auditor knows whose eyes a finding comes from.
+fn report_text(index: usize, count: usize, part: &Part, answer: &Result<String, String>) -> String {
+    let file = format!("{REVIEW_NOTES_DIR}/{}", part_name(index));
+    let who = match &part.member {
+        Some(member) => format!(
+            "Reviewer {index} of {count} (the agent \"{}\")",
+            member.agent
+        ),
+        None => format!("Reviewer {index} of {count}"),
+    };
     match answer
         .as_ref()
         .map(|reply| bitbucket::review_json(reply))
     {
         Ok(Some(review)) => format!(
-            "Report of reviewer {index} of {count}, whose part is in {part}:\n{}\n",
+            "Report of {}, whose part is in {file}:\n{}\n",
+            who.replacen("Reviewer", "reviewer", 1),
             serde_json::to_string_pretty(&review).unwrap_or_default()
         ),
         Ok(None) => format!(
-            "Reviewer {index} of {count} gave no report. Nobody has reviewed the part in {part}: review it yourself.\n"
+            "{who} gave no report. Nobody has reviewed the part in {file}: review it yourself.\n"
         ),
         Err(error) => format!(
-            "Reviewer {index} of {count} gave no report ({}). Nobody has reviewed the part in {part}: review it yourself.\n",
+            "{who} gave no report ({}). Nobody has reviewed the part in {file}: review it yourself.\n",
             cut(error, REPORT_ERROR)
         ),
     }
@@ -288,8 +342,10 @@ fn merged(answers: &[Result<String, String>]) -> String {
     review.to_string()
 }
 
-/// The reviewers of `parts`, all at once in `checkout` (where the review notes already are), then
-/// the auditor. `turn` runs one turn of the agent with the given command line and gives its result
+/// The reviewers of `parts` in `checkout` (where the review notes already are), at most `at_once`
+/// at the same time, then the auditor. A reviewer that is a member of the user's team follows its
+/// own instructions on its own model; the others, and the auditor, follow `instructions` on
+/// `model`. `turn` runs one turn of the agent with the given command line and gives its result
 /// object; `stage` is told when the reviewers start and when the auditor does, `progress` how many
 /// of the reviewers are done of how many. Every chat the agent made is in `sessions` afterwards,
 /// whatever the outcome.
@@ -298,12 +354,14 @@ pub(super) async fn review_as_team(
     turn: &Turn<'_>,
     checkout: &Path,
     parts: &[Part],
+    at_once: usize,
     instructions: Option<&str>,
     model: Option<&str>,
     stage: &(dyn Fn(Stage) + Sync),
     progress: &(dyn Fn(u64, u64) + Sync),
     sessions: &Mutex<Vec<String>>,
 ) -> Result<TeamAnswer, String> {
+    use futures_util::StreamExt;
     let notes = checkout.join(REVIEW_NOTES_DIR);
     let count = parts.len();
     for (index, part) in parts.iter().enumerate() {
@@ -313,36 +371,64 @@ pub(super) async fn review_as_team(
         )?;
     }
     let shown = checkout.to_string_lossy().into_owned();
-    let reviewer = review_system(Role::Reviewer, instructions);
     let total = count as u64;
     let done = AtomicU64::new(0);
+    let rest: Mutex<Option<String>> = Mutex::new(None);
     stage(Stage::Model);
     progress(total, 0);
-    let answers: Vec<Result<String, String>> =
-        futures_util::future::join_all((1..=count).map(|index| {
+    // Made first and started as places free up, in the order of the parts whichever ends first:
+    // the auditor's report files follow it. (A stream that makes them as it goes holds a closure
+    // over borrowed parts, which the compiler cannot prove Send for the router.)
+    let asked: Vec<_> = parts
+        .iter()
+        .enumerate()
+        .map(|(at, part)| {
+            let index = at + 1;
             let prompt = format!(
                 "Review your part of this pull request, which `{REVIEW_NOTES_DIR}/{}` names, and answer with the JSON object.",
                 part_name(index)
             );
-            let (shown, reviewer, done) = (&shown, &reviewer, &done);
+            let (reviewer, model) = match &part.member {
+                Some(member) => (
+                    review_system(Role::Reviewer, Some(&member.instructions)),
+                    member.model.as_deref(),
+                ),
+                None => (review_system(Role::Reviewer, instructions), model),
+            };
+            let (shown, done, rest) = (&shown, &done, &rest);
             async move {
-                let answer = ask(
-                    turn,
-                    shown,
-                    model,
-                    AGENT_MAX_TURNS,
-                    reviewer,
-                    &prompt,
-                    sessions,
-                )
-                .await;
+                // The gateway asked an earlier reviewer for a long wait: one that has not started yet
+                // would only be told the same.
+                let rested = lock(rest).clone();
+                let answer = match rested {
+                    Some(error) => Err(error),
+                    None => {
+                        ask(
+                            turn,
+                            shown,
+                            model,
+                            AGENT_MAX_TURNS,
+                            &reviewer,
+                            &prompt,
+                            sessions,
+                        )
+                        .await
+                    }
+                };
                 if let Err(error) = &answer {
                     tracing::info!(%error, reviewer = index, "a reviewer of a pull request gave no report");
+                    if gateway_rest(error).is_some() {
+                        lock(rest).get_or_insert_with(|| error.clone());
+                    }
                 }
                 progress(total, done.fetch_add(1, Ordering::SeqCst) + 1);
                 answer
             }
-        }))
+        })
+        .collect();
+    let answers: Vec<Result<String, String>> = futures_util::stream::iter(asked)
+        .buffered(at_once.max(1))
+        .collect()
         .await;
     // The gateway asked for a long wait: the auditor would only wait for it too.
     if let Some(rest) = answers
@@ -366,10 +452,10 @@ pub(super) async fn review_as_team(
     }
     let reports = notes.join("reports");
     std::fs::create_dir(&reports).map_err(|error| error.to_string())?;
-    for (index, answer) in answers.iter().enumerate() {
+    for (index, (part, answer)) in parts.iter().zip(&answers).enumerate() {
         write_new(
             &reports.join(format!("reviewer-{}.txt", index + 1)),
-            &report_text(index + 1, count, answer),
+            &report_text(index + 1, count, part, answer),
         )?;
     }
     stage(Stage::Verify);
@@ -549,8 +635,192 @@ mod tests {
             .map(|n| Part {
                 files: vec![format!("src/f{n}.rs")],
                 look_for: None,
+                member: None,
             })
             .collect()
+    }
+
+    fn member(agent: &str, instructions: &str, model: Option<&str>) -> Member {
+        Member {
+            team: "Acme reviewers".into(),
+            agent: agent.into(),
+            instructions: instructions.into(),
+            model: model.map(str::to_owned),
+        }
+    }
+
+    fn system_of(args: &[String]) -> &str {
+        &args[args
+            .iter()
+            .position(|a| a == "--append-system-prompt")
+            .unwrap()
+            + 1]
+    }
+
+    fn model_of(args: &[String]) -> Option<&str> {
+        args.iter()
+            .position(|a| a == "--model")
+            .map(|at| args[at + 1].as_str())
+    }
+
+    #[tokio::test]
+    async fn each_agent_of_the_users_team_reads_the_whole_pull_request_its_own_way() {
+        let checkout = tempfile::tempdir().unwrap();
+        notes_in(checkout.path());
+        let fake = Fake::new();
+        let turn = fake.turn(|prompt, _| {
+            if prompt == AUDIT_PROMPT {
+                return result(
+                    "audit",
+                    r#"{"summary":"Checked.","score":82,"comments":[]}"#,
+                );
+            }
+            let part = prompt
+                .split("part-")
+                .nth(1)
+                .unwrap()
+                .chars()
+                .next()
+                .unwrap();
+            result(
+                &format!("member-{part}"),
+                &format!(r#"{{"summary":"Member {part}.","comments":[]}}"#),
+            )
+        });
+        let parts = team_parts(vec![
+            member("security-reviewer", "Look for secrets.", Some("acme-large")),
+            member("sql-reviewer", "Look at the queries.", None),
+            member("ui-reviewer", "Look at the screens.", None),
+        ]);
+        assert!(parts
+            .iter()
+            .all(|part| part.files.is_empty() && part.look_for.is_none()));
+        let progress = Mutex::new(Vec::new());
+        let sessions = Mutex::new(Vec::new());
+        let answer = review_as_team(
+            &turn,
+            checkout.path(),
+            &parts,
+            2,
+            Some("Be strict."),
+            Some("acme-review"),
+            &|_| {},
+            &|total, done| progress.lock().unwrap().push((total, done)),
+            &sessions,
+        )
+        .await
+        .unwrap();
+        assert_eq!(answer.reviewers, 3);
+        assert!(answer.audited);
+        assert_eq!(*progress.lock().unwrap(), [(3, 0), (3, 1), (3, 2), (3, 3)]);
+
+        let notes = checkout.path().join(REVIEW_NOTES_DIR);
+        let read = |name: &str| std::fs::read_to_string(notes.join(name)).unwrap();
+        let part = read("part-2.txt");
+        assert!(part.starts_with(
+            "You are reviewer 2 of 3. You are the agent \"sql-reviewer\" of the user's team \"Acme reviewers\""
+        ));
+        assert!(part.contains("Your part is the whole pull request"));
+        assert!(read("reports/reviewer-1.txt").starts_with(
+            "Report of reviewer 1 of 3 (the agent \"security-reviewer\"), whose part is in .ai-bridge-review/part-1.txt:\n"
+        ));
+
+        // Each member follows its own instructions on its own model, or the profile's when its
+        // file names none; the auditor follows the review's own instructions and model.
+        let calls = fake.calls.lock().unwrap().clone();
+        assert_eq!(calls.len(), 4);
+        let of = |part: &str| {
+            calls
+                .iter()
+                .find(|args| args.last().unwrap().contains(part))
+                .unwrap()
+        };
+        assert!(system_of(of("part-1")).starts_with("Look for secrets."));
+        assert_eq!(model_of(of("part-1")), Some("acme-large"));
+        assert!(system_of(of("part-2")).starts_with("Look at the queries."));
+        assert_eq!(model_of(of("part-2")), None);
+        assert!(system_of(of("part-3")).starts_with("Look at the screens."));
+        let audit = calls.last().unwrap();
+        assert_eq!(audit.last().unwrap(), AUDIT_PROMPT);
+        assert!(system_of(audit).starts_with("Be strict."));
+        assert_eq!(model_of(audit), Some("acme-review"));
+    }
+
+    #[tokio::test]
+    async fn no_more_reviewers_than_the_team_allows_read_at_the_same_time() {
+        let checkout = tempfile::tempdir().unwrap();
+        notes_in(checkout.path());
+        let running = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let most = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (now, top) = (running.clone(), most.clone());
+        let turn =
+            move |args: Vec<String>, _: Duration| -> BoxFuture<'static, Result<Value, String>> {
+                let (now, top) = (now.clone(), top.clone());
+                Box::pin(async move {
+                    if args.last().unwrap() == AUDIT_PROMPT {
+                        return result("audit", r#"{"summary":"S","comments":[]}"#);
+                    }
+                    let at = now.fetch_add(1, Ordering::SeqCst) + 1;
+                    top.fetch_max(at, Ordering::SeqCst);
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                    now.fetch_sub(1, Ordering::SeqCst);
+                    result("m", r#"{"summary":"M.","comments":[]}"#)
+                })
+            };
+        let parts = team_parts(
+            (1..=5)
+                .map(|n| member(&format!("agent-{n}"), "Read.", None))
+                .collect(),
+        );
+        let answer = review_as_team(
+            &turn,
+            checkout.path(),
+            &parts,
+            2,
+            None,
+            None,
+            &|_| {},
+            &|_, _| {},
+            &Mutex::new(Vec::new()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(answer.reviewers, 5);
+        assert_eq!(most.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn once_the_gateway_asks_for_a_long_wait_the_members_not_yet_started_do_not_start() {
+        let checkout = tempfile::tempdir().unwrap();
+        notes_in(checkout.path());
+        let fake = Fake::new();
+        let turn = fake.turn(|prompt, _| {
+            if prompt.contains("part-1") {
+                return stopped_by_the_gateway("m1");
+            }
+            result("m", r#"{"summary":"M.","comments":[]}"#)
+        });
+        let parts = team_parts(
+            (1..=4)
+                .map(|n| member(&format!("agent-{n}"), "Read.", None))
+                .collect(),
+        );
+        let error = review_as_team(
+            &turn,
+            checkout.path(),
+            &parts,
+            1,
+            None,
+            None,
+            &|_| {},
+            &|_, _| {},
+            &Mutex::new(Vec::new()),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error, LONG_WAIT);
+        // One at a time: the first was told to wait, and no other was asked.
+        assert_eq!(fake.calls.lock().unwrap().len(), 1);
     }
 
     #[tokio::test]
@@ -575,6 +845,7 @@ mod tests {
             &turn,
             checkout.path(),
             &parts(3),
+            3,
             Some("Be strict."),
             Some("GLM-5.3-Flash"),
             &|stage| stages.lock().unwrap().push(stage),
@@ -655,6 +926,7 @@ mod tests {
             &turn,
             checkout.path(),
             &parts(2),
+            2,
             None,
             None,
             &|_| {},
@@ -707,6 +979,7 @@ mod tests {
             &turn,
             checkout.path(),
             &parts(2),
+            2,
             None,
             None,
             &|_| {},
@@ -739,6 +1012,7 @@ mod tests {
             &turn,
             checkout.path(),
             &parts(2),
+            2,
             None,
             None,
             &|_| {},
@@ -766,6 +1040,7 @@ mod tests {
             &turn,
             checkout.path(),
             &parts(2),
+            2,
             None,
             None,
             &|_| {},
@@ -788,6 +1063,7 @@ mod tests {
             &turn,
             checkout.path(),
             &parts(3),
+            3,
             None,
             None,
             &|_| {},
@@ -819,6 +1095,7 @@ mod tests {
             &turn,
             checkout.path(),
             &parts(2),
+            2,
             None,
             None,
             &|_| {},

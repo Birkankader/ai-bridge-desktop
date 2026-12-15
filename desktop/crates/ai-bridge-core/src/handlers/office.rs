@@ -1,7 +1,8 @@
 //! The office, from its page, its notice and Settings: `GET_OFFICE` and `UPDATE_OFFICE`, its shop:
 //! `BUY_OFFICE_ITEM` and `EQUIP_OFFICE_ITEM`, the user's look: `UPDATE_OFFICE_LOOK`, where they put
-//! the things on their desk: `ARRANGE_OFFICE_DESK`, and the things they buy for the office:
-//! `BUY_OFFICE_ROOM_ITEM` and `PLACE_OFFICE_ROOM_ITEM`. The rules are in [`crate::office`].
+//! the things on their desk: `ARRANGE_OFFICE_DESK`, the things they buy for the office:
+//! `BUY_OFFICE_ROOM_ITEM` and `PLACE_OFFICE_ROOM_ITEM`, and the gifts they send:
+//! `SEND_OFFICE_GIFT`. The rules are in [`crate::office`].
 
 use crate::office::{OfficeUpdate, Refused, RoomRequest, ShopRequest};
 use crate::protocol::Envelope;
@@ -148,6 +149,27 @@ pub(super) async fn place_office_room_item(ctx: Ctx, request: Envelope) -> Handl
     room_answer(ctx, request, result)
 }
 
+/// `SEND_OFFICE_GIFT { to, item }`: send the gift `item` to the person `to` at their desk, paid from
+/// the user's wallet. The office server checks both; this passes them on as they came and answers the
+/// view with `gift`, the server's gift as it sent it, or with `refused` and `reason`.
+pub(super) async fn send_office_gift(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let Some(to) = request.payload_str("to").filter(|to| !to.is_empty()) else {
+        ctx.error(&request, "to must be the id of someone in the office");
+        return Ok(());
+    };
+    let Some(item) = request.payload_str("item").filter(|item| !item.is_empty()) else {
+        ctx.error(&request, "item must be the id of a gift");
+        return Ok(());
+    };
+    let (to, item) = (to.to_owned(), item.to_owned());
+    match ctx.services.office.gift(&to, &item).await {
+        Ok(Ok(gift)) => reply(&ctx, &request, None, Some(("gift", gift))),
+        Ok(Err(refused)) => reply(&ctx, &request, Some(refused), None),
+        Err(reason) => ctx.error(&request, reason),
+    }
+    Ok(())
+}
+
 async fn shop(ctx: Ctx, request: Envelope, ask: ShopRequest) -> HandlerResult {
     let result = ctx.services.office.shop(ask).await;
     answer(ctx, request, result)
@@ -169,14 +191,26 @@ fn room_answer(
     result: Result<Result<Option<u64>, Refused>, String>,
 ) -> HandlerResult {
     match result {
-        Ok(Ok(bought)) => reply(&ctx, &request, None, bought),
+        Ok(Ok(bought)) => reply(
+            &ctx,
+            &request,
+            None,
+            bought.map(|id| ("bought", Value::from(id))),
+        ),
         Ok(Err(refused)) => reply(&ctx, &request, Some(refused), None),
         Err(reason) => ctx.error(&request, reason),
     }
     Ok(())
 }
 
-fn reply(ctx: &Ctx, request: &Envelope, refused: Option<Refused>, bought: Option<u64>) {
+/// Answers with the view, `refused` and `reason` when the server said no, and `done` (a key and what
+/// the server gave back) when it did something worth naming.
+fn reply(
+    ctx: &Ctx,
+    request: &Envelope,
+    refused: Option<Refused>,
+    done: Option<(&'static str, Value)>,
+) {
     let office = &ctx.services.office;
     if refused.is_none() {
         // A presence soon brings the room up to date with the new desk or thing.
@@ -188,8 +222,8 @@ fn reply(ctx: &Ctx, request: &Envelope, refused: Option<Refused>, bought: Option
         view.insert("refused".into(), refused.code.into());
         view.insert("reason".into(), refused.reason.into());
     }
-    if let Some(bought) = bought {
-        view.insert("bought".into(), bought.into());
+    if let Some((key, value)) = done {
+        view.insert(key.into(), value);
     }
     ctx.ack(request, view);
 }
@@ -407,5 +441,45 @@ mod tests {
         for kind in ["BUY_OFFICE_ROOM_ITEM", "PLACE_OFFICE_ROOM_ITEM"] {
             assert_eq!(crate::remote::refusal(kind), None, "{kind}");
         }
+    }
+
+    #[tokio::test]
+    async fn a_gift_names_someone_and_an_item_and_needs_a_connected_office() {
+        let rig = TestRig::new();
+        let router = rig.router();
+        for (id, payload) in [
+            ("g1", json!({ "item": "gift.tea" })),
+            ("g2", json!({ "to": "", "item": "gift.tea" })),
+            ("g3", json!({ "to": 5, "item": "gift.tea" })),
+            ("g4", json!({ "to": "mehmet" })),
+            ("g5", json!({ "to": "mehmet", "item": "" })),
+            ("g6", json!({ "to": "mehmet", "item": null })),
+            ("g7", json!({ "to": "mehmet", "item": "gift.tea" })),
+        ] {
+            router
+                .handle("main", envelope("SEND_OFFICE_GIFT", Some(id), payload))
+                .await;
+        }
+        let sent = rig.sink.sent_to("main");
+        let error = |id: &str| {
+            let reply = sent
+                .iter()
+                .find(|e| e.request_id.as_deref() == Some(id))
+                .unwrap_or_else(|| panic!("no answer to {id}"));
+            assert_eq!(reply.kind, "ERROR", "{id}");
+            reply.payload.as_ref().unwrap()["error"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        for id in ["g1", "g2", "g3"] {
+            assert!(error(id).starts_with("to"), "{id}");
+        }
+        for id in ["g4", "g5", "g6"] {
+            assert!(error(id).starts_with("item"), "{id}");
+        }
+        assert!(error("g7").contains("not connected"));
+        // Nothing of it opens on the computer, so a paired device is not refused.
+        assert_eq!(crate::remote::refusal("SEND_OFFICE_GIFT"), None);
     }
 }

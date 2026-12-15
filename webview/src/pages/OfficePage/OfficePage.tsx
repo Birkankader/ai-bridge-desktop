@@ -11,6 +11,7 @@ import { useTranslation } from '@/i18n';
 import { Route } from '@/router/routes';
 import { SettingKey } from '@/types/settings';
 import { openSettingsAt } from '@/utils/openSettingsAt';
+import { AdminCrown } from './AdminCrown';
 import { ArrangePanel } from './ArrangePanel';
 import { Leaderboard } from './Leaderboard';
 import { chatBlock, OfficeChat } from './OfficeChat';
@@ -22,10 +23,14 @@ import { MotionNote } from './MotionNote';
 import {
   clockOffsetOf,
   formatTokens,
+  giftsForSale,
   keepsArranging,
   keepsLooks,
   readRoomThings,
   readShop,
+  readTheme,
+  readViewGifts,
+  readVisitor,
   roomPeople,
   shownState,
   stateCounts,
@@ -34,6 +39,7 @@ import {
   withPreview,
   type OfficePerson,
   type OfficeView,
+  type OfficeVisitor,
   type RoomThing,
   type ShopItem,
   type ShownState,
@@ -41,7 +47,7 @@ import {
 import { PlacePanel } from './PlacePanel';
 import type { ActKind, Interaction } from './room/acts';
 import type { RoomPlace } from './room/lounge';
-import { RoomMenu } from './RoomMenu';
+import { RoomMenu, type GiftMenu } from './RoomMenu';
 import { RoomShopPanel, type PlaceTarget } from './RoomShopPanel';
 import type { ArrangeHandle, ArrangeListener } from './room/arrange';
 import { deskKey, PLACES } from './room/desk';
@@ -49,13 +55,14 @@ import type { DeskSlot } from './room/items';
 import { compactArrangement, sameArrangement, type DeskArrangement } from './room/places';
 import { lookKey, readChoice, type LookChoice } from './room/look';
 import type { OfficeScene, PersonLabel, PlaceHandle, PlaceListener, RoomPick } from './room/OfficeScene';
+import { wearKey } from './room/wear';
 import { ShopPanel } from './ShopPanel';
 import { useOffice } from './useOffice';
 import { useOfficeChat, useOfficeChatHistory, type OfficeChatMessage } from './useOfficeChat';
 
 type AsideTab = 'office' | 'shop' | 'look';
-/** The two halves of the shop: things for the office's lounge, and things for one's own desk. */
-type ShopArea = 'room' | 'desk';
+/** The sides of the shop: things for the office, things for one's own desk, and clothes for one's figure. */
+type ShopArea = 'room' | 'desk' | 'wear';
 
 const DOT: Record<ShownState, string> = {
   working: 'bg-[#3fb468]',
@@ -97,7 +104,7 @@ function whenLabel(ms: number, locale: string, now: number): string {
 function StatusLine({ view }: { view: OfficeView }) {
   const { t } = useTranslation('office');
   const phase = view.status.phase;
-  const tone = phase === 'connected' ? 'bg-[#3fb468]' : phase === 'unreachable' ? 'bg-status-error' : 'bg-text-tertiary/50';
+  const tone = phase === 'connected' ? 'bg-[#3fb468]' : phase === 'unreachable' || phase === 'banned' ? 'bg-status-error' : 'bg-text-tertiary/50';
   return (
     <p className="m-0 flex items-start gap-2 text-xs text-text-secondary" role="status">
       <span className={`mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full ${tone}`} aria-hidden="true" />
@@ -139,6 +146,13 @@ function RoomCard({ view, onTurnOn, busy }: { view: OfficeView; onTurnOn: () => 
   );
 }
 
+/** Who visits the office today, and until when. */
+function VisitorLine({ visitor, locale }: { visitor: OfficeVisitor; locale: string }) {
+  const { t } = useTranslation('office');
+  const until = new Date(visitor.until).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  return <p className="m-0 text-xs text-text-secondary">{t('visitor.line', { name: visitor.name, until })}</p>;
+}
+
 /**
  * The office: a small room where everyone on the same office server sits at a desk, working,
  * around or asleep, and beside it the daily token leaderboard. Global, like the Board.
@@ -146,7 +160,7 @@ function RoomCard({ view, onTurnOn, busy }: { view: OfficeView; onTurnOn: () => 
 export function OfficePage() {
   const { t, i18n } = useTranslation('office');
   useStaticDocumentTitle(t('title'));
-  const { view, update, buy, equip, updateLook, arrange, buyRoomItem, placeRoomItem } = useOffice();
+  const { view, update, buy, equip, updateLook, arrange, buyRoomItem, placeRoomItem, sendGift } = useOffice();
   const { isDark } = useTheme();
   const { settings } = useSettings();
   // Still with reduced motion or low-resource mode, unless Play anyway was chosen on this computer.
@@ -172,6 +186,8 @@ export function OfficePage() {
   const [placeHandle, setPlaceHandle] = useState<PlaceHandle | null>(null);
   const [placeBusy, setPlaceBusy] = useState(false);
   const [placeError, setPlaceError] = useState<string | null>(null);
+  // Where the thing being placed stands: among the desks or in the lounge.
+  const [placeFloor, setPlaceFloor] = useState<'office' | 'lounge'>('lounge');
   // What was clicked in the room, while its menu is open.
   const [menu, setMenu] = useState<RoomPick | null>(null);
   const locale = i18n.language;
@@ -181,17 +197,24 @@ export function OfficePage() {
   // A new list only when someone came, left, or changed state, name, desk or look, so the room is
   // not told the same thing at every push.
   const peopleKey = JSON.stringify(roomPeople(view)
-    .map(p => [p.id, p.name, p.state, p.since ?? 0, p.you === true, deskKey(p.desk, p.arrangement), lookKey(p.look), p.seat ?? -1,
-      p.away?.since ?? 0, p.calendar?.busy ?? '', p.calendar?.until ?? 0, p.active === true]));
+    .map(p => [p.id, p.name, p.state, p.since ?? 0, p.you === true, deskKey(p.desk, p.arrangement), lookKey(p.look), wearKey(p.wear), p.seat ?? -1,
+      p.away?.since ?? 0, p.calendar?.busy ?? '', p.calendar?.until ?? 0, p.active === true, p.admin === true]));
   const people = useMemo(() => roomPeople(view), [peopleKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // The things of the office, a new list only when one was bought, moved or put away.
   const thingsKey = JSON.stringify(readRoomThings(view));
   const things = useMemo(() => readRoomThings(view), [thingsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The season the server dresses the room for, and its visitor, a new object only when they change.
+  const theme = readTheme(view);
+  const visitorKey = JSON.stringify(readVisitor(view));
+  const visitor = useMemo(() => readVisitor(view), [visitorKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The gifts under way, a new list only when one was sent or one is over.
+  const giftsKey = JSON.stringify(readViewGifts(view));
+  const gifts = useMemo(() => readViewGifts(view), [giftsKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const counts = stateCounts(people);
-  // In the shop the chosen item stands on the user's own desk until they choose another; on the
-  // figure tab the user's own figure wears the look being edited.
+  // In the shop the chosen item stands on the user's own desk (or is worn by their figure) until they
+  // choose another; on the figure tab the user's own figure wears the look being edited.
   const shown = useMemo(() => {
-    const base = tab === 'shop' && shopArea === 'desk' ? withPreview(people, preview) : tab === 'look' ? withLook(people, lookDraft) : people;
+    const base = tab === 'shop' && shopArea !== 'room' ? withPreview(people, preview) : tab === 'look' ? withLook(people, lookDraft) : people;
     return kept ? withArrangement(base, kept) : base;
   }, [people, preview, lookDraft, tab, shopArea, kept]);
   const mine = people.find(person => person.you);
@@ -294,7 +317,10 @@ export function OfficePage() {
   }, [view]);
 
   // Placing a thing: the room calls these, made once.
-  const placeListener = useMemo<PlaceListener>(() => ({ end: () => setPlacing(null) }), []);
+  const placeListener = useMemo<PlaceListener>(() => ({
+    change: place => setPlaceFloor(place.floor === 'office' ? 'office' : 'lounge'),
+    end: () => setPlacing(null),
+  }), []);
   const placeRequest = useMemo<PlaceThingRequest | null>(
     () => (placing ? { request: placing, listener: placeListener, onHandle: setPlaceHandle } : null),
     [placing, placeListener],
@@ -365,10 +391,50 @@ export function OfficePage() {
   const onPick = useCallback((pick: RoomPick | null) => setMenu(pick), []);
   const ownerName = menu?.thing ? people.find(person => person.id === menu.thing?.owner)?.name ?? null : null;
 
+  // A gift to someone: the robot sets out with it once the office server took the tokens.
+  const giveGift = useCallback(async (person: OfficePerson, item: string) => {
+    if (deskUpClose) setTab('office');
+    const gift = t(`shop.items.${item}`, { defaultValue: item });
+    try {
+      const outcome = await sendGift(person.id, item);
+      if (outcome.refused) {
+        toast.error(t(`gifts.refused.${outcome.refused}`, {
+          defaultValue: t(`shop.refused.${outcome.refused}`, { defaultValue: t('shop.refused.other') }),
+        }));
+      } else {
+        toast.success(t('gifts.sent', { gift, name: person.name }));
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error));
+    }
+  }, [deskUpClose, sendGift, t]);
+  // A gift for the user is told once, when it first shows up; those there when the page opened are not.
+  const seenGifts = useRef<Set<number> | null>(null);
+  useEffect(() => {
+    if (gifts === null) return;
+    const seen = seenGifts.current;
+    seenGifts.current = new Set([...(seen ?? []), ...gifts.map(gift => gift.id)]);
+    if (seen === null || me === null) return;
+    for (const gift of gifts) {
+      if (seen.has(gift.id) || gift.to !== me) continue;
+      const from = people.find(person => person.id === gift.from)?.name ?? t('gifts.someone');
+      toast(t('gifts.received', { name: from, gift: t(`shop.items.${gift.item}`, { defaultValue: gift.item }) }), { icon: '🎁' });
+    }
+  }, [gifts, me]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // A label that says how long someone has been away is said again every minute.
   const offset = clockOffsetOf(view);
   const minute = useMinute(people.some(person => shownState(person) === 'away'));
-  const label = useCallback((person: OfficePerson): PersonLabel => {
+  // What a click on a person offers: the gifts for sale, read when the menu opens.
+  const giftMenu: GiftMenu | null = gifts === null || !menu?.person ? null : {
+    items: giftsForSale(shop),
+    balance: shop?.wallet.balance ?? 0,
+    gifts,
+    now: Date.now() + offset,
+    locale,
+    onSend: (person, item) => void giveGift(person, item),
+  };
+  const plainLabel = useCallback((person: OfficePerson): PersonLabel => {
     const name = person.you ? t('youName', { name: person.name }) : person.name;
     const shown = shownState(person);
     const now = Date.now();
@@ -392,6 +458,11 @@ export function OfficePage() {
       : t('personTitle.noTime', { name: person.name, state });
     return { name, title };
   }, [t, locale, offset, minute]); // eslint-disable-line react-hooks/exhaustive-deps
+  // An office admin's label says so; the crown beside the name is the room's and the list's.
+  const label = useCallback((person: OfficePerson): PersonLabel => {
+    const plain = plainLabel(person);
+    return person.admin ? { ...plain, title: t('admin.personTitle', { title: plain.title }) } : plain;
+  }, [plainLabel, t]);
 
   const turnOn = () => {
     setBusy(true);
@@ -421,6 +492,9 @@ export function OfficePage() {
             roomThings={things ?? undefined}
             onPick={onPick}
             placing={placeRequest}
+            theme={theme}
+            visitor={visitor}
+            gifts={gifts}
           />
           {menu && (
             <RoomMenu
@@ -431,6 +505,7 @@ export function OfficePage() {
               onAct={(kind, target) => void doAct(kind, target)}
               onMove={thing => startPlacing({ item: thing.item, id: thing.id, place: thing.place })}
               onPutAway={thing => void putAway(thing)}
+              gifts={giftMenu}
               onClose={() => setMenu(null)}
             />
           )}
@@ -476,6 +551,7 @@ export function OfficePage() {
               connected={connected}
               night={isDark}
               keepsLooks={keepsLooks(view)}
+              admin={shop?.admin === true}
               draft={lookDraft}
               onDraft={setLookDraft}
               save={updateLook}
@@ -491,6 +567,7 @@ export function OfficePage() {
               error={placeError}
               onConfirm={() => void confirmPlacing()}
               onCancel={cancelPlacing}
+              floor={placeHandle ? placeFloor : null}
             />
           ) : tab === 'shop' && arranging ? (
             <ArrangePanel
@@ -509,6 +586,7 @@ export function OfficePage() {
                 items={[
                   { id: 'room', label: t('shopTabs.room') },
                   { id: 'desk', label: t('shopTabs.desk') },
+                  { id: 'wear', label: t('shopTabs.wear') },
                 ]}
                 value={shopArea}
                 onSelect={next => {
@@ -542,6 +620,7 @@ export function OfficePage() {
                   buy={buy}
                   equip={equip}
                   onArrange={canArrange ? startArranging : undefined}
+                  area={shopArea}
                 />
               )}
             </>
@@ -558,6 +637,7 @@ export function OfficePage() {
                       {t('today', { tokens: formatTokens(today, locale) })}
                     </p>
                   )}
+                  {visitor && <VisitorLine visitor={visitor} locale={locale} />}
                 </div>
               )}
               <Leaderboard board={view?.enabled ? view.leaderboard : null} locale={locale} />
@@ -573,7 +653,10 @@ export function OfficePage() {
                       return (
                         <li key={person.id} className="flex items-center gap-2 rounded-[6px] px-1.5 py-1 text-xs text-text-secondary" title={title}>
                           <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[shown]}`} aria-hidden="true" />
-                          <span className={`min-w-0 flex-1 truncate ${person.you ? 'font-semibold text-text-primary' : ''}`}>{name}</span>
+                          <span className="flex min-w-0 flex-1 items-center gap-1">
+                            <span className={`min-w-0 truncate ${person.you ? 'font-semibold text-text-primary' : ''}`}>{name}</span>
+                            {person.admin && <AdminCrown label={t('admin.mark')} />}
+                          </span>
                           <span className="shrink-0 text-text-tertiary">{note ?? t(`states.${shown}`)}</span>
                         </li>
                       );

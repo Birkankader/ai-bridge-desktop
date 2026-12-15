@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowPathIcon, CheckCircleIcon, SparklesIcon, UserCircleIcon } from '@heroicons/react/24/outline';
 import { Button } from '@/components/Button';
 import { useTranslation } from '@/i18n';
+import { AdminCrown } from './AdminCrown';
 import {
   BEARDS,
   BODIES,
+  CAPE,
   choiceOf,
+  CROWN,
   GLASSES,
   HAIR_COLORS,
   HAIR_STYLES,
@@ -31,6 +34,8 @@ interface Props {
   night: boolean;
   /** Whether the office server keeps looks at all. */
   keepsLooks: boolean;
+  /** The user is an office admin: the crown and the cape are theirs to wear. */
+  admin?: boolean;
   /** The look being edited, drawn on the user's own figure in the room; null before editing. */
   draft: LookChoice | null;
   onDraft: (draft: LookChoice | null) => void;
@@ -47,6 +52,19 @@ export function withChoice(choice: LookChoice, key: string, value: string): Look
   const next = { ...choice, [key]: value };
   if (key === 'body' && value !== 'man') next.beard = 'none';
   return next;
+}
+
+/** A look with the crown or the cape put on or taken off; a look without one says nothing of it. */
+export function withWorn(choice: LookChoice, piece: { key: string; value: string }, on: boolean): LookChoice {
+  const next = { ...choice };
+  if (on) next[piece.key] = piece.value;
+  else delete next[piece.key];
+  return next;
+}
+
+/** What of the crown and the cape a look wears: kept when the rest is picked at random. */
+function worn(choice: LookChoice): LookChoice {
+  return Object.fromEntries([CROWN, CAPE].filter(piece => choice[piece.key] === piece.value).map(piece => [piece.key, piece.value]));
 }
 
 function Options({ label, values, value, name, onChange }: {
@@ -148,7 +166,7 @@ function FigurePortrait({ look, lookId, night, label }: { look: Look; lookId: st
  * is drawn at once on the user's own figure, which only they see until they save; the office server
  * keeps the saved look and shows it to everyone.
  */
-export function LookPanel({ id, saved, connected, night, keepsLooks, draft, onDraft, save }: Props) {
+export function LookPanel({ id, saved, connected, night, keepsLooks, admin = false, draft, onDraft, save }: Props) {
   const { t } = useTranslation('office');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
@@ -177,6 +195,10 @@ export function LookPanel({ id, saved, connected, night, keepsLooks, draft, onDr
   const set = (key: string) => (value: string) => {
     setMessage(null);
     onDraft(withChoice(choice, key, value));
+  };
+  const wear = (piece: { key: string; value: string }) => (value: string) => {
+    setMessage(null);
+    onDraft(withWorn(choice, piece, value === 'on'));
   };
 
   const run = async (look: LookChoice | null, done: string) => {
@@ -218,6 +240,18 @@ export function LookPanel({ id, saved, connected, night, keepsLooks, draft, onDr
       <Options label={t('look.headphones')} values={['off', 'on']} value={choice.headphones} name={v => t(`look.headphonesKinds.${v}`)} onChange={set('headphones')} />
       <Swatches label={t('look.shirt')} colors={SHIRT_COLORS} value={choice.shirt} onChange={set('shirt')} />
       <Swatches label={t('look.pants')} colors={PANTS_COLORS} value={choice.pants} onChange={set('pants')} />
+      {admin && (
+        <section aria-labelledby="office-look-admin" className="space-y-2.5 rounded-[10px] border border-[#e0a82e]/60 bg-[#e0a82e]/10 p-2.5">
+          <div className="space-y-1">
+            <h3 id="office-look-admin" className="m-0 flex items-center gap-1.5 text-xs font-semibold text-text-primary">
+              <AdminCrown />{t('look.admin.title')}
+            </h3>
+            <p className="m-0 text-caption leading-snug text-text-tertiary">{t('look.admin.hint')}</p>
+          </div>
+          <Options label={t('look.admin.crown')} values={['off', 'on']} value={choice[CROWN.key] === CROWN.value ? 'on' : 'off'} name={v => t(`look.admin.wear.${v}`)} onChange={wear(CROWN)} />
+          <Options label={t('look.admin.cape')} values={['off', 'on']} value={choice[CAPE.key] === CAPE.value ? 'on' : 'off'} name={v => t(`look.admin.wear.${v}`)} onChange={wear(CAPE)} />
+        </section>
+      )}
 
       <div className="sticky -bottom-4 -mx-4 -mb-4 space-y-2 border-t border-border-default bg-surface-sunken/95 px-4 py-3 backdrop-blur-sm" aria-live="polite">
         <div className="flex gap-2">
@@ -228,7 +262,8 @@ export function LookPanel({ id, saved, connected, night, keepsLooks, draft, onDr
             disabled={busy}
             onClick={() => {
               setMessage(null);
-              onDraft(randomChoice(choice.body as Body));
+              // The crown and the cape are not a matter of chance.
+              onDraft({ ...randomChoice(choice.body as Body), ...worn(choice) });
             }}
           >
             <SparklesIcon className="h-4 w-4" aria-hidden="true" />{t('look.random')}

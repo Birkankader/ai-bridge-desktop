@@ -1,0 +1,954 @@
+//! The admin pages over real HTTP: the login and its session, the forms that change the office, the
+//! rules of fair play as a client meets them, and the password that is kept only as a salted hash.
+//! The server runs on a loopback port in this process; nothing leaves the machine.
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+use ai_bridge_office_server::auth::PasswordHash;
+use ai_bridge_office_server::config::{AdminPassword, AdminSecret};
+use ai_bridge_office_server::protocol::day_key;
+use ai_bridge_office_server::{serve, Office};
+use serde_json::{json, Value};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+
+/// Few rounds: a debug build would spend seconds on the real count, and the count is not what these
+/// tests are about.
+const ROUNDS: u32 = 1_000;
+
+struct Reply {
+    status: u16,
+    head: String,
+    body: Vec<u8>,
+}
+
+impl Reply {
+    fn json(&self) -> Value {
+        serde_json::from_slice(&self.body)
+            .unwrap_or_else(|e| panic!("not JSON ({e}): {}", self.text()))
+    }
+
+    fn text(&self) -> String {
+        String::from_utf8_lossy(&self.body).into_owned()
+    }
+
+    fn header(&self, name: &str) -> Option<String> {
+        self.head.lines().find_map(|line| {
+            let (key, value) = line.split_once(':')?;
+            key.eq_ignore_ascii_case(name)
+                .then(|| value.trim().to_string())
+        })
+    }
+
+    /// The session token a `Set-Cookie` of this answer hands out.
+    fn session(&self) -> Option<String> {
+        let cookie = self.header("set-cookie")?;
+        let value = cookie
+            .split(';')
+            .next()?
+            .strip_prefix("aib_office_admin=")?;
+        (!value.is_empty()).then(|| value.to_string())
+    }
+
+    /// The form token of a page.
+    fn csrf(&self) -> String {
+        let page = self.text();
+        let mark = "name=\"csrf\" value=\"";
+        let start = page.find(mark).expect("a form with its token") + mark.len();
+        page[start..].split('"').next().unwrap().to_string()
+    }
+}
+
+/// One request as a browser or the app would send it. `host` is the `Host` header; `cookie` a
+/// session token.
+async fn send(
+    address: SocketAddr,
+    method: &str,
+    path: &str,
+    host: &str,
+    cookie: Option<&str>,
+    content_type: &str,
+    body: &[u8],
+) -> Reply {
+    let mut stream = TcpStream::connect(address).await.unwrap();
+    let mut head = format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n");
+    if let Some(cookie) = cookie {
+        head.push_str(&format!(
+            "Cookie: theme=dark; aib_office_admin={cookie}\r\n"
+        ));
+    }
+    if method == "POST" {
+        head.push_str(&format!(
+            "Content-Type: {content_type}\r\nContent-Length: {}\r\n",
+            body.len()
+        ));
+    }
+    head.push_str("\r\n");
+    stream.write_all(head.as_bytes()).await.unwrap();
+    stream.write_all(body).await.unwrap();
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw).await.unwrap();
+    let split = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .expect("an answer with headers");
+    let head = String::from_utf8(raw[..split].to_vec()).unwrap();
+    let status = head
+        .split(' ')
+        .nth(1)
+        .and_then(|code| code.parse().ok())
+        .expect("a status code");
+    Reply {
+        status,
+        head,
+        body: raw[split + 4..].to_vec(),
+    }
+}
+
+async fn get(address: SocketAddr, path: &str, cookie: Option<&str>) -> Reply {
+    send(address, "GET", path, &address.to_string(), cookie, "", b"").await
+}
+
+/// Sends a form the way a browser does. Values here need no escaping beyond spaces.
+async fn form(
+    address: SocketAddr,
+    path: &str,
+    cookie: Option<&str>,
+    fields: &[(&str, &str)],
+) -> Reply {
+    let body = fields
+        .iter()
+        .map(|(name, value)| format!("{name}={}", value.replace(' ', "+")))
+        .collect::<Vec<_>>()
+        .join("&");
+    send(
+        address,
+        "POST",
+        path,
+        &address.to_string(),
+        cookie,
+        "application/x-www-form-urlencoded",
+        body.as_bytes(),
+    )
+    .await
+}
+
+async fn api(address: SocketAddr, path: &str, body: &Value) -> Reply {
+    send(
+        address,
+        "POST",
+        path,
+        &address.to_string(),
+        None,
+        "application/json",
+        body.to_string().as_bytes(),
+    )
+    .await
+}
+
+fn today() -> String {
+    day_key(jiff::Zoned::now().date())
+}
+
+fn install(user: &str) -> String {
+    format!("install-of-{user}")
+}
+
+/// A beat of `user` whose app says it used `tokens` today.
+async fn beat(address: SocketAddr, user: &str, app: &str, tokens: u64) -> Reply {
+    api(
+        address,
+        "/v1/presence",
+        &json!({
+            "protocol": 1, "user": user, "name": user, "install": install(user),
+            "state": "idle", "app": app,
+            "usage": { today(): { "input": tokens, "output": 0 } }
+        }),
+    )
+    .await
+}
+
+fn secret(password: &str) -> AdminSecret {
+    AdminSecret {
+        hash: PasswordHash::with_iterations(password, ROUNDS).unwrap(),
+        file: None,
+        replaced: None,
+    }
+}
+
+struct Running {
+    address: SocketAddr,
+    stop: tokio::sync::oneshot::Sender<()>,
+    server: tokio::task::JoinHandle<Result<(), String>>,
+}
+
+impl Running {
+    async fn start(office: Office) -> Running {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let server = tokio::spawn(serve(Arc::new(office), listener, async {
+            let _ = stopped.await;
+        }));
+        Running {
+            address,
+            stop,
+            server,
+        }
+    }
+
+    async fn stop(self) {
+        self.stop.send(()).unwrap();
+        self.server.await.unwrap().unwrap();
+    }
+}
+
+/// Logs in and answers the session token.
+async fn log_in(address: SocketAddr, password: &str) -> String {
+    let reply = form(address, "/admin/login", None, &[("password", password)]).await;
+    assert_eq!(reply.status, 303, "{}", reply.text());
+    assert_eq!(reply.header("location").as_deref(), Some("/"));
+    reply.session().expect("a session cookie")
+}
+
+fn person<'a>(admin: &'a Value, id: &str) -> &'a Value {
+    admin["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|person| person["id"] == id)
+        .unwrap_or_else(|| panic!("{id} is not on the admin page: {admin}"))
+}
+
+#[tokio::test]
+async fn a_password_guards_the_admin_pages_even_from_this_machine() {
+    let data = tempfile::tempdir().unwrap();
+    let office = Office::open(data.path(), Some(secret("correct horse"))).unwrap();
+    let running = Running::start(office).await;
+    let address = running.address;
+
+    // No session: the page sends a browser to the login, the JSON says what is missing. Nothing asks
+    // for HTTP Basic any more.
+    let page = get(address, "/", None).await;
+    assert_eq!(page.status, 303);
+    assert_eq!(page.header("location").as_deref(), Some("/admin/login"));
+    let json = get(address, "/admin.json", None).await;
+    assert_eq!(json.status, 401);
+    assert_eq!(json.header("www-authenticate"), None);
+    for path in ["/admin/person?id=x", "/admin/settings"] {
+        assert_eq!(get(address, path, None).await.status, 303, "{path}");
+    }
+    let stale = get(address, "/", Some("not-a-session")).await;
+    assert_eq!(stale.status, 303);
+
+    let login = get(address, "/admin/login", None).await;
+    assert_eq!(login.status, 200);
+    assert!(login.text().contains("action=\"/admin/login\""));
+    assert!(login
+        .header("content-security-policy")
+        .unwrap()
+        .contains("form-action 'self'"));
+
+    let wrong = form(
+        address,
+        "/admin/login",
+        None,
+        &[("password", "correct horsf")],
+    )
+    .await;
+    assert_eq!(wrong.status, 401);
+    assert!(wrong.text().contains("Şifre yanlış."));
+    assert_eq!(wrong.session(), None);
+
+    let right = form(
+        address,
+        "/admin/login",
+        None,
+        &[("password", "correct horse")],
+    )
+    .await;
+    assert_eq!(right.status, 303);
+    let cookie = right.header("set-cookie").unwrap();
+    assert!(
+        cookie.contains("HttpOnly") && cookie.contains("SameSite=Strict"),
+        "{cookie}"
+    );
+    let session = right.session().unwrap();
+    assert_eq!(session.len(), 64);
+
+    let page = get(address, "/", Some(&session)).await;
+    assert_eq!(page.status, 200);
+    assert!(page.text().contains("<title>AI Bridge Ofis</title>"));
+    assert_eq!(
+        get(address, "/admin.json", Some(&session)).await.status,
+        200
+    );
+    // Someone logged in has no use for the login page.
+    assert_eq!(
+        get(address, "/admin/login", Some(&session)).await.status,
+        303
+    );
+
+    // Logging out needs the form's token, then ends the session.
+    let no_token = form(address, "/admin/logout", Some(&session), &[]).await;
+    assert_eq!(no_token.status, 403);
+    assert_eq!(get(address, "/", Some(&session)).await.status, 200);
+    let out = form(
+        address,
+        "/admin/logout",
+        Some(&session),
+        &[("csrf", &page.csrf())],
+    )
+    .await;
+    assert_eq!(out.status, 303);
+    assert!(out.header("set-cookie").unwrap().contains("Max-Age=0"));
+    assert_eq!(get(address, "/", Some(&session)).await.status, 303);
+
+    running.stop().await;
+}
+
+#[tokio::test]
+async fn wrong_passwords_make_an_address_wait() {
+    let data = tempfile::tempdir().unwrap();
+    let office = Office::open(data.path(), Some(secret("correct horse"))).unwrap();
+    let running = Running::start(office).await;
+    let address = running.address;
+
+    for _ in 0..5 {
+        let wrong = form(address, "/admin/login", None, &[("password", "guess")]).await;
+        assert_eq!(wrong.status, 401);
+    }
+    // The right password waits too: the wait is the address's, whatever it sends.
+    let held = form(
+        address,
+        "/admin/login",
+        None,
+        &[("password", "correct horse")],
+    )
+    .await;
+    assert_eq!(held.status, 429);
+    assert_eq!(held.session(), None);
+    let seconds: u64 = held.header("retry-after").unwrap().parse().unwrap();
+    assert!((1..=600).contains(&seconds), "{seconds}");
+    assert!(held.text().contains("Çok fazla yanlış deneme."));
+    assert!(get(address, "/admin/login", None)
+        .await
+        .text()
+        .contains("Çok fazla yanlış deneme."));
+
+    running.stop().await;
+}
+
+#[tokio::test]
+async fn the_admin_intervenes_and_the_clients_meet_it() {
+    let data = tempfile::tempdir().unwrap();
+    let office = Office::open(data.path(), Some(secret("correct horse"))).unwrap();
+    let running = Running::start(office).await;
+    let address = running.address;
+
+    // Ada's app says fifty million tokens today; only the daily ceiling of them counts.
+    let ada = beat(address, "ada", "0.84.0", 50_000_000).await;
+    assert_eq!(ada.status, 200, "{}", ada.text());
+    let fair = &ada.json()["shop"]["fairPlay"];
+    assert_eq!(fair["dailyCap"], 30_000_000);
+    assert_eq!(fair["today"], 30_000_000);
+    assert_eq!(ada.json()["shop"]["wallet"]["balance"], 30_000_000);
+    assert_eq!(ada.json()["shop"]["admin"], Value::Null);
+    assert_eq!(beat(address, "bob", "0.84.0", 1_000_000).await.status, 200);
+    assert_eq!(beat(address, "cem", "0.83.0", 2_000_000).await.status, 200);
+
+    let session = log_in(address, "correct horse").await;
+    let page = get(address, "/", Some(&session)).await;
+    let csrf = page.csrf();
+    let admin = get(address, "/admin.json", Some(&session)).await.json();
+    assert_eq!(person(&admin, "ada")["todayCounted"], 30_000_000);
+    assert_eq!(person(&admin, "ada")["todayUsage"]["input"], 50_000_000);
+    assert_eq!(person(&admin, "ada")["flags"], json!(["held"]));
+    assert_eq!(person(&admin, "bob")["flags"], json!([]));
+    assert_eq!(admin["rules"]["dailyCap"], 30_000_000);
+
+    let act = |fields: Vec<(&'static str, &'static str)>| {
+        let session = session.clone();
+        let csrf = csrf.clone();
+        async move {
+            let mut all = vec![("csrf", csrf.as_str())];
+            all.extend(fields);
+            form(address, "/admin/act", Some(&session), &all).await
+        }
+    };
+
+    // A form without the page's token changes nothing, whoever sends the cookie along.
+    let forged = form(
+        address,
+        "/admin/act",
+        Some(&session),
+        &[("id", "bob"), ("action", "grant"), ("tokens", "999")],
+    )
+    .await;
+    assert_eq!(forged.status, 403);
+    let wrong_token = form(
+        address,
+        "/admin/act",
+        Some(&session),
+        &[
+            ("csrf", "0000"),
+            ("id", "bob"),
+            ("action", "grant"),
+            ("tokens", "999"),
+        ],
+    )
+    .await;
+    assert_eq!(wrong_token.status, 403);
+    // And without a session there is nothing to send a form to.
+    let no_session = form(
+        address,
+        "/admin/act",
+        None,
+        &[("id", "bob"), ("action", "grant")],
+    )
+    .await;
+    assert_eq!(no_session.status, 303);
+    assert_eq!(
+        no_session.header("location").as_deref(),
+        Some("/admin/login")
+    );
+
+    let granted = act(vec![
+        ("id", "bob"),
+        ("action", "grant"),
+        ("tokens", "1.000"),
+    ])
+    .await;
+    assert_eq!(granted.status, 303);
+    let back = granted.header("location").unwrap();
+    assert!(back.starts_with("/admin/person?id=bob&ok="), "{back}");
+    let admin = get(address, "/admin.json", Some(&session)).await.json();
+    assert_eq!(person(&admin, "bob")["balance"], 1_001_000);
+    assert_eq!(person(&admin, "bob")["granted"], 1_000);
+    assert_eq!(admin["log"][0]["target"], "bob");
+
+    // What a form got wrong comes back as a notice on the person's page.
+    let bad = act(vec![("id", "bob"), ("action", "grant"), ("tokens", "lots")]).await;
+    assert!(bad
+        .header("location")
+        .unwrap()
+        .starts_with("/admin/person?id=bob&err="));
+    let page = get(address, &bad.header("location").unwrap(), Some(&session)).await;
+    assert_eq!(page.status, 200);
+    assert!(page.text().contains("bir token sayısı değil"));
+
+    // Shut out: bob is told so and has no seat.
+    assert_eq!(
+        act(vec![("id", "bob"), ("action", "ban"), ("on", "1")])
+            .await
+            .status,
+        303
+    );
+    let shut = beat(address, "bob", "0.84.0", 1_000_000).await;
+    assert_eq!(shut.status, 403);
+    assert_eq!(shut.json()["code"], "banned");
+    let room = beat(address, "ada", "0.84.0", 50_000_000).await.json();
+    assert!(room["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|p| p["id"] != "bob"));
+
+    // Silenced: ada's lines are refused, her seat stays.
+    assert_eq!(
+        act(vec![("id", "ada"), ("action", "mute"), ("on", "1")])
+            .await
+            .status,
+        303
+    );
+    let line =
+        json!({ "protocol": 1, "user": "ada", "install": install("ada"), "text": "merhaba" });
+    let said = api(address, "/v1/chat", &line).await;
+    assert_eq!(said.status, 403);
+    assert_eq!(said.json()["code"], "muted");
+    assert_eq!(
+        act(vec![("id", "ada"), ("action", "mute"), ("on", "0")])
+            .await
+            .status,
+        303
+    );
+    assert_eq!(api(address, "/v1/chat", &line).await.status, 200);
+
+    // An admin's own things: nobody else sees or gets them.
+    let buy = |user: &'static str| async move {
+        api(
+            address,
+            "/v1/shop/buy",
+            &json!({ "protocol": 1, "user": user, "install": install(user), "item": "deco.nameplate" }),
+        )
+        .await
+    };
+    let refused = buy("ada").await;
+    assert_eq!(refused.status, 403);
+    assert_eq!(refused.json()["code"], "adminOnly");
+    let listed = |answer: &Value| {
+        answer["shop"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["id"] == "deco.nameplate")
+    };
+    assert!(!listed(&room));
+    assert_eq!(
+        act(vec![("id", "ada"), ("action", "admin"), ("on", "1")])
+            .await
+            .status,
+        303
+    );
+    let room = beat(address, "ada", "0.84.0", 50_000_000).await.json();
+    assert_eq!(room["shop"]["admin"], true);
+    assert!(listed(&room));
+    let rows = room["people"].as_array().unwrap();
+    assert_eq!(
+        rows.iter().find(|p| p["id"] == "ada").unwrap()["admin"],
+        true
+    );
+    assert_eq!(
+        rows.iter().find(|p| p["id"] == "cem").unwrap().get("admin"),
+        None
+    );
+    let bought = buy("ada").await;
+    assert_eq!(bought.status, 200, "{}", bought.text());
+    assert_eq!(
+        bought.json()["shop"]["wallet"]["balance"],
+        30_000_000,
+        "it costs nothing"
+    );
+    assert_eq!(buy("cem").await.json()["code"], "adminOnly");
+    // The crown is kept for an admin and dropped for anyone else.
+    let look = |user: &'static str| async move {
+        api(
+            address,
+            "/v1/look",
+            &json!({ "protocol": 1, "user": user, "install": install(user), "look": { "crown": "gold", "hair": "short" } }),
+        )
+        .await
+        .json()
+    };
+    assert_eq!(look("ada").await["look"]["crown"], "gold");
+    assert_eq!(look("cem").await["look"].get("crown"), None);
+
+    // The rules: a lower ceiling and an oldest app. Cem's app is older, so nothing new of his counts
+    // and his shop says why.
+    let rules = form(
+        address,
+        "/admin/rules",
+        Some(&session),
+        &[
+            ("csrf", &csrf),
+            ("dailyCap", "1.500.000"),
+            ("minApp", "0.84.0"),
+        ],
+    )
+    .await;
+    assert_eq!(rules.status, 303);
+    assert!(rules
+        .header("location")
+        .unwrap()
+        .starts_with("/admin/settings?ok="));
+    let cem = beat(address, "cem", "0.83.0", 9_000_000).await.json();
+    assert_eq!(cem["shop"]["fairPlay"]["updateNeeded"], true);
+    assert_eq!(cem["shop"]["fairPlay"]["dailyCap"], 1_500_000);
+    assert_eq!(
+        cem["shop"]["fairPlay"]["today"], 2_000_000,
+        "what counted before stays"
+    );
+    assert_eq!(cem["shop"]["wallet"]["balance"], 2_000_000);
+    assert_eq!(
+        cem["shop"]["fairPlay"].get("countsUnattended"),
+        None,
+        "the app leaves out what is spent at a computer nobody is at"
+    );
+    let settings = get(address, "/admin/settings", Some(&session)).await;
+    assert!(settings.text().contains("value=\"1.500.000\""));
+    assert!(settings.text().contains("value=\"0.84.0\""));
+    assert!(settings
+        .text()
+        .contains("name=\"countsUnattended\" value=\"1\">"));
+    // The admin lets those tokens count: every app hears it in its next answer, and the form shows
+    // the box ticked. Saving the form without the box takes it back.
+    let rules_with = |unattended: bool| {
+        let mut fields = vec![
+            ("csrf", csrf.as_str()),
+            ("dailyCap", "1.500.000"),
+            ("minApp", "0.84.0"),
+        ];
+        if unattended {
+            fields.push(("countsUnattended", "1"));
+        }
+        fields
+    };
+    let lets = form(address, "/admin/rules", Some(&session), &rules_with(true)).await;
+    assert!(lets
+        .header("location")
+        .unwrap()
+        .starts_with("/admin/settings?ok="));
+    let cem = beat(address, "cem", "0.83.0", 9_000_000).await.json();
+    assert_eq!(cem["shop"]["fairPlay"]["countsUnattended"], true);
+    let settings = get(address, "/admin/settings", Some(&session)).await;
+    assert!(settings
+        .text()
+        .contains("name=\"countsUnattended\" value=\"1\" checked>"));
+    let admin = get(address, "/admin.json", Some(&session)).await.json();
+    assert_eq!(admin["rules"]["countsUnattended"], true);
+    form(address, "/admin/rules", Some(&session), &rules_with(false)).await;
+    let cem = beat(address, "cem", "0.83.0", 9_000_000).await.json();
+    assert_eq!(cem["shop"]["fairPlay"].get("countsUnattended"), None);
+    let bad = form(
+        address,
+        "/admin/rules",
+        Some(&session),
+        &[("csrf", &csrf), ("dailyCap", "many"), ("minApp", "")],
+    )
+    .await;
+    assert!(bad
+        .header("location")
+        .unwrap()
+        .starts_with("/admin/settings?err="));
+
+    // Counting ada again by the new ceiling takes back what the old one let through.
+    assert_eq!(
+        act(vec![("id", "ada"), ("action", "recount")]).await.status,
+        303
+    );
+    let admin = get(address, "/admin.json", Some(&session)).await.json();
+    assert_eq!(person(&admin, "ada")["todayCounted"], 1_500_000);
+    assert_eq!(person(&admin, "ada")["balance"], 1_500_000);
+    assert_eq!(person(&admin, "cem")["flags"], json!(["held", "oldApp"]));
+
+    // A person's page, and the page of nobody.
+    let page = get(address, "/admin/person?id=ada", Some(&session)).await;
+    assert_eq!(page.status, 200);
+    assert!(page.text().contains("yönetici"));
+    assert!(page.text().contains("deco.nameplate"));
+    let nobody = get(address, "/admin/person?id=nobody", Some(&session)).await;
+    assert_eq!(nobody.status, 303);
+    assert!(nobody.header("location").unwrap().starts_with("/?err="));
+
+    // Forgetting bob lets him in again, as someone new.
+    let forgot = act(vec![("id", "bob"), ("action", "forget")]).await;
+    assert!(forgot.header("location").unwrap().starts_with("/?ok="));
+    let again = beat(address, "bob", "0.84.0", 0).await;
+    assert_eq!(again.status, 200);
+    assert_eq!(again.json()["shop"]["wallet"]["balance"], 0);
+
+    running.stop().await;
+
+    // The rules, the admin, the standings and the log outlive the server.
+    let saved: Value =
+        serde_json::from_slice(&std::fs::read(data.path().join("office.json")).unwrap()).unwrap();
+    assert_eq!(saved["rules"]["dailyCap"], 1_500_000);
+    assert_eq!(saved["rules"]["minApp"], "0.84.0");
+    assert_eq!(saved["rules"]["countsUnattended"], false);
+    assert_eq!(saved["admins"], json!(["ada"]));
+    assert!(saved["log"].as_array().unwrap().len() >= 6);
+}
+
+#[tokio::test]
+async fn the_admin_sets_the_theme_and_the_visitor_and_every_client_sees_them() {
+    let data = tempfile::tempdir().unwrap();
+    let office = Office::open(data.path(), Some(secret("correct horse"))).unwrap();
+    let running = Running::start(office).await;
+    let address = running.address;
+
+    // Out of the box: the theme follows the calendar and the visitor comes on Tuesdays and
+    // Thursdays, so what a beat answers depends on today; only the shape is checked here.
+    let first = beat(address, "ada", "0.84.0", 0).await.json();
+    if let Some(theme) = first.get("theme") {
+        assert_eq!(theme, "newyear");
+    }
+    if let Some(visitor) = first.get("visitor") {
+        assert_eq!(visitor["name"], "Hoca");
+    }
+
+    let session = log_in(address, "correct horse").await;
+    let settings = get(address, "/admin/settings", Some(&session)).await;
+    assert_eq!(settings.status, 200);
+    let page = settings.text();
+    assert!(page.contains("action=\"/admin/scene\""));
+    assert!(page.contains("name=\"theme\" value=\"auto\" checked>"));
+    assert!(page.contains("name=\"visitor\" value=\"Hoca\""));
+    // Gifts are on out of the box, and the presence answer says so with its list.
+    assert!(page.contains("name=\"gifts\" value=\"1\" checked>"));
+    assert_eq!(first["gifts"], json!([]));
+    let csrf = settings.csrf();
+
+    // Without the form's token nothing changes.
+    let forged = form(
+        address,
+        "/admin/scene",
+        Some(&session),
+        &[("theme", "off"), ("from", "9"), ("until", "18")],
+    )
+    .await;
+    assert_eq!(forged.status, 403);
+
+    let every_day: Vec<(&str, &str)> = vec![
+        ("csrf", &csrf),
+        ("theme", "newyear"),
+        ("visitor", "Misafir Ada"),
+        ("day", "1"),
+        ("day", "2"),
+        ("day", "3"),
+        ("day", "4"),
+        ("day", "5"),
+        ("day", "6"),
+        ("day", "7"),
+        ("from", "0"),
+        ("until", "24"),
+        ("gifts", "1"),
+    ];
+    let saved = form(address, "/admin/scene", Some(&session), &every_day).await;
+    assert_eq!(saved.status, 303, "{}", saved.text());
+    assert!(saved
+        .header("location")
+        .unwrap()
+        .starts_with("/admin/settings?ok="));
+
+    let before = jiff::Timestamp::now().as_millisecond();
+    let answer = beat(address, "ada", "0.84.0", 0).await.json();
+    let after = jiff::Timestamp::now().as_millisecond();
+    assert_eq!(answer["theme"], "newyear");
+    let visitor = &answer["visitor"];
+    assert_eq!(visitor["name"], "Misafir Ada");
+    let since = visitor["since"].as_i64().unwrap();
+    let until = visitor["until"].as_i64().unwrap();
+    assert!(since <= before && after < until, "{visitor}");
+    assert_eq!(
+        visitor.as_object().unwrap().len(),
+        3,
+        "only name, since and until: {visitor}"
+    );
+
+    // A day or an hour that cannot be is refused, and the scene stays as it was.
+    for bad in [
+        [("from", "25"), ("until", "24"), ("day", "1")],
+        [("from", "x"), ("until", "24"), ("day", "1")],
+        [("from", "9"), ("until", "9"), ("day", "1")],
+        [("from", "9"), ("until", "18"), ("day", "8")],
+        [("from", "9"), ("until", "18"), ("theme", "spring")],
+    ] {
+        let mut fields: Vec<(&str, &str)> = vec![("csrf", &csrf), ("visitor", "Bob")];
+        fields.extend(bad);
+        if !fields.iter().any(|(name, _)| *name == "theme") {
+            fields.push(("theme", "off"));
+        }
+        let refused = form(address, "/admin/scene", Some(&session), &fields).await;
+        assert_eq!(refused.status, 303);
+        let back = refused.header("location").unwrap();
+        assert!(back.starts_with("/admin/settings?err="), "{bad:?}: {back}");
+    }
+    let admin = get(address, "/admin.json", Some(&session)).await.json();
+    assert_eq!(
+        admin["scene"],
+        json!({ "theme": "newyear", "visitor": { "name": "Misafir Ada", "days": [1, 2, 3, 4, 5, 6, 7], "from": 0, "until": 24 }, "gifts": true })
+    );
+    let page = get(address, "/admin/settings", Some(&session)).await.text();
+    assert!(page.contains("name=\"theme\" value=\"newyear\" checked>"));
+    assert!(page.contains("name=\"visitor\" value=\"Misafir Ada\""));
+    assert!(page.contains("name=\"day\" value=\"7\" checked>"));
+
+    // Off, with nobody to visit and the gifts box left unticked: none of them is in the answer.
+    let quiet = form(
+        address,
+        "/admin/scene",
+        Some(&session),
+        &[
+            ("csrf", &csrf),
+            ("theme", "off"),
+            ("visitor", ""),
+            ("from", "9"),
+            ("until", "18"),
+        ],
+    )
+    .await;
+    assert!(quiet
+        .header("location")
+        .unwrap()
+        .starts_with("/admin/settings?ok="));
+    let answer = beat(address, "ada", "0.84.0", 0).await.json();
+    assert!(answer.get("theme").is_none(), "{answer}");
+    assert!(answer.get("visitor").is_none(), "{answer}");
+    assert!(answer.get("gifts").is_none(), "{answer}");
+    let page = get(address, "/admin/settings", Some(&session)).await.text();
+    assert!(page.contains("name=\"gifts\" value=\"1\">"));
+    let admin = get(address, "/admin.json", Some(&session)).await.json();
+    assert_eq!(admin["scene"]["gifts"], false);
+
+    running.stop().await;
+    let saved: Value =
+        serde_json::from_slice(&std::fs::read(data.path().join("office.json")).unwrap()).unwrap();
+    assert_eq!(
+        saved["scene"],
+        json!({ "theme": "off", "visitor": { "name": "", "days": [], "from": 9, "until": 18 }, "gifts": false })
+    );
+}
+
+#[tokio::test]
+async fn the_password_rests_only_as_a_salted_hash_and_can_be_changed() {
+    let data = tempfile::tempdir().unwrap();
+    let file = data.path().join("admin-password");
+    std::fs::write(&file, "correct horse\n").unwrap();
+    let secret = AdminPassword::File(file.clone())
+        .resolve_with(ROUNDS)
+        .unwrap()
+        .unwrap();
+    assert_eq!(secret.replaced, Some(Ok(())));
+    let kept = std::fs::read_to_string(&file).unwrap();
+    assert!(kept.starts_with("$pbkdf2-sha256$i=1000$"), "{kept}");
+    assert!(!kept.contains("correct horse"));
+
+    let office = Office::open(data.path(), Some(secret))
+        .unwrap()
+        .with_password_rounds(ROUNDS);
+    let running = Running::start(office).await;
+    let address = running.address;
+    let session = log_in(address, "correct horse").await;
+    let settings = get(address, "/admin/settings", Some(&session)).await;
+    assert!(settings.text().contains("action=\"/admin/password\""));
+    let csrf = settings.csrf();
+    let change = |current: &'static str, new: &'static str, again: &'static str| {
+        let (session, csrf) = (session.clone(), csrf.clone());
+        async move {
+            form(
+                address,
+                "/admin/password",
+                Some(&session),
+                &[
+                    ("csrf", &csrf),
+                    ("current", current),
+                    ("new", new),
+                    ("again", again),
+                ],
+            )
+            .await
+        }
+    };
+
+    for (current, new, again) in [
+        ("wrong horse", "battery staple", "battery staple"),
+        ("correct horse", "battery staple", "battery stable"),
+        ("correct horse", "short", "short"),
+    ] {
+        let refused = change(current, new, again).await;
+        assert_eq!(refused.status, 303);
+        let back = refused.header("location").unwrap();
+        assert!(back.starts_with("/admin/settings?err="), "{back}");
+        assert_eq!(refused.session(), None);
+    }
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        kept,
+        "nothing changed yet"
+    );
+
+    let changed = change("correct horse", "battery staple", "battery staple").await;
+    assert_eq!(changed.status, 303);
+    assert!(changed
+        .header("location")
+        .unwrap()
+        .starts_with("/admin/settings?ok="));
+    let fresh = changed.session().expect("this browser stays in");
+    assert_ne!(fresh, session);
+    // Every session from before ended; the new one works.
+    assert_eq!(get(address, "/", Some(&session)).await.status, 303);
+    assert_eq!(get(address, "/", Some(&fresh)).await.status, 200);
+
+    let now = std::fs::read_to_string(&file).unwrap();
+    assert_ne!(now, kept);
+    assert!(!now.contains("battery staple"));
+    let hash = PasswordHash::parse(&now).expect("a hash line");
+    assert!(hash.verify(b"battery staple"));
+    assert!(!hash.verify(b"correct horse"));
+
+    let old = form(
+        address,
+        "/admin/login",
+        None,
+        &[("password", "correct horse")],
+    )
+    .await;
+    assert_eq!(old.status, 401);
+    log_in(address, "battery staple").await;
+    running.stop().await;
+
+    // The next start reads the hash and takes the new password.
+    let again = AdminPassword::File(file)
+        .resolve_with(ROUNDS)
+        .unwrap()
+        .unwrap();
+    assert_eq!(again.replaced, None, "a hash is left as it is");
+    assert!(again.hash.verify(b"battery staple"));
+}
+
+#[tokio::test]
+async fn without_a_password_the_pages_open_only_to_this_machine_under_its_own_name() {
+    let data = tempfile::tempdir().unwrap();
+    let running = Running::start(Office::open(data.path(), None).unwrap()).await;
+    let address = running.address;
+    assert_eq!(beat(address, "ada", "0.84.0", 10).await.status, 200);
+
+    let page = get(address, "/", None).await;
+    assert_eq!(page.status, 200);
+    assert!(
+        !page.text().contains("/admin/logout"),
+        "there is no session to end"
+    );
+    // Nothing to log in with.
+    assert_eq!(get(address, "/admin/login", None).await.status, 303);
+    let settings = get(address, "/admin/settings", None).await;
+    assert!(!settings.text().contains("action=\"/admin/password\""));
+
+    // Forms work with the page's token, and only with it.
+    let person = get(address, "/admin/person?id=ada", None).await;
+    let csrf = person.csrf();
+    let fields = [
+        ("csrf", csrf.as_str()),
+        ("id", "ada"),
+        ("action", "grant"),
+        ("tokens", "500"),
+    ];
+    assert_eq!(form(address, "/admin/act", None, &fields).await.status, 303);
+    assert_eq!(
+        form(address, "/admin/act", None, &fields[1..]).await.status,
+        403
+    );
+    let admin = get(address, "/admin.json", None).await.json();
+    assert_eq!(admin["people"][0]["balance"], 510);
+
+    // Another site's name that was pointed at this machine reads nothing and changes nothing.
+    let rebound = send(address, "GET", "/", "evil.example.com:7420", None, "", b"").await;
+    assert_eq!(rebound.status, 403);
+    let body = format!("csrf={csrf}&id=ada&action=grant&tokens=500");
+    let rebound = send(
+        address,
+        "POST",
+        "/admin/act",
+        "evil.example.com:7420",
+        None,
+        "application/x-www-form-urlencoded",
+        body.as_bytes(),
+    )
+    .await;
+    assert_eq!(rebound.status, 403);
+    // The room's own protocol does not care what the server is called.
+    let health = send(
+        address,
+        "GET",
+        "/v1/health",
+        "office.example.com",
+        None,
+        "",
+        b"",
+    )
+    .await;
+    assert_eq!(health.status, 200);
+
+    running.stop().await;
+}

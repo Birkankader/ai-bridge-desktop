@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { buildCharacter, SEAT_HEIGHT, type Character } from '../room/character';
+import { buildCharacter, reachFor, SEAT_HEIGHT, type Character, type Treat } from '../room/character';
+import { HELD_FROM, HELD_UNTIL } from '../room/gifts';
+import { DESK_HEIGHT } from '../room/props';
 import { lookOf } from '../room/look';
 import { Geometries, Materials } from '../room/materials';
 
@@ -87,5 +89,90 @@ describe('buildCharacter', () => {
     });
     expect(feet).toHaveLength(2);
     expect(Math.sign(feet[0])).toBe(-Math.sign(feet[1]));
+  });
+});
+
+describe('a gift on the desk', () => {
+  /** Where the room puts a gift: right of the keyboard, in the seated figure's own space. */
+  const AT = { x: -0.38, y: DESK_HEIGHT, z: 0.4 };
+
+  function treat(phase: number): Treat {
+    return { phase, at: AT, height: 0.094, kind: 'drink', tilt: 0.9 };
+  }
+
+  function seated(state: 'idle' | 'working', phase: number): Character {
+    const character = figure();
+    character.setState(state);
+    for (let i = 0; i < 4; i += 1) character.update(i, 10);
+    character.motion.treat = treat(phase);
+    character.update(5, 10);
+    character.root.updateMatrixWorld(true);
+    return character;
+  }
+
+  it('reaches the hand to a point within reach', () => {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(-0.2, 0.34, 0);
+    const elbow = new THREE.Group();
+    elbow.position.y = -0.23;
+    shoulder.add(elbow);
+    const hand = new THREE.Object3D();
+    hand.position.y = -0.2;
+    elbow.add(hand);
+    const out = { sx: 0, sz: 0, ex: 0 };
+    for (const target of [
+      { x: -0.1, y: 0.47, z: 0.25 },
+      { x: -0.43, y: 0.25, z: 0.3 },
+      { x: -0.2, y: 0.1, z: 0.2 },
+      { x: 0.05, y: 0.4, z: 0.2 },
+    ]) {
+      reachFor(target, shoulder.position, out);
+      shoulder.rotation.set(out.sx, 0, out.sz);
+      elbow.rotation.set(out.ex, 0, 0);
+      shoulder.updateMatrixWorld(true);
+      const at = hand.getWorldPosition(new THREE.Vector3());
+      expect(at.distanceTo(new THREE.Vector3(target.x, target.y, target.z)), JSON.stringify(target)).toBeLessThan(1e-6);
+      // The elbow bends forward, never backward.
+      expect(out.ex).toBeLessThanOrEqual(0);
+    }
+  });
+
+  it('holds nothing between sips, nor before taking it or after putting it down', () => {
+    for (const phase of [-1, HELD_FROM - 0.05, HELD_UNTIL + 0.05]) {
+      expect(seated('idle', phase).held.visible, `${phase}`).toBe(false);
+    }
+    expect(seated('working', 0.5).held.visible).toBe(true);
+  });
+
+  it('takes it from where it stands on the desk', () => {
+    for (const state of ['idle', 'working'] as const) {
+      const character = seated(state, HELD_FROM + 0.001);
+      const at = character.held.getWorldPosition(new THREE.Vector3());
+      expect(at.distanceTo(new THREE.Vector3(AT.x, AT.y, AT.z)), state).toBeLessThan(0.04);
+    }
+  });
+
+  it('brings it up to the mouth, upright on the way', () => {
+    const lifting = seated('idle', 0.28);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(lifting.held.getWorldQuaternion(new THREE.Quaternion()));
+    expect(up.y).toBeGreaterThan(0.999);
+    const drinking = seated('idle', 0.5);
+    const at = drinking.held.getWorldPosition(new THREE.Vector3());
+    // Its rim at the face: well above the desk, in front of the chest.
+    expect(at.y + 0.094).toBeGreaterThan(SEAT_HEIGHT + 0.45);
+    expect(at.y).toBeGreaterThan(DESK_HEIGHT + 0.15);
+    expect(at.z).toBeGreaterThan(0.05);
+    expect(at.z).toBeLessThan(0.4);
+    // Tipped toward the mouth there.
+    const tipped = new THREE.Vector3(0, 1, 0).applyQuaternion(drinking.held.getWorldQuaternion(new THREE.Quaternion()));
+    expect(tipped.z).toBeLessThan(-0.3);
+  });
+
+  it('lets it be while the figure stands', () => {
+    const character = figure();
+    character.motion.stand = 1;
+    character.motion.treat = treat(0.5);
+    character.update(1, 10);
+    expect(character.held.visible).toBe(false);
   });
 });

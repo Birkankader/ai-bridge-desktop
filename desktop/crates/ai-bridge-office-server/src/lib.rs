@@ -5,10 +5,13 @@
 //! tests can start a real server in-process.
 
 pub mod admin;
+pub mod auth;
 pub mod catalog;
 pub mod chat;
 pub mod config;
+pub mod moderation;
 pub mod protocol;
+pub mod scene;
 pub mod server;
 pub mod state;
 pub mod store;
@@ -23,9 +26,26 @@ pub use server::{serve, Office};
 /// Opens the office, listens and serves until Ctrl-C (or SIGTERM on Unix), then saves. The error is
 /// a reason the server could not start or could not save at the end.
 pub async fn run(config: config::Config) -> Result<(), String> {
-    let password = config.admin.resolve()?;
+    let secret = config.admin.resolve()?;
+    // Said before anything else: a file that still holds the password itself is the one thing here
+    // someone has to act on.
+    let replaced = secret.as_ref().and_then(|secret| {
+        let file = secret.file.as_ref()?;
+        Some((file.clone(), secret.replaced.clone()?))
+    });
     let catalog = catalog::Catalog::built_in(config.price_percent);
-    let office = Arc::new(Office::open(&config.data, password)?.with_catalog(catalog));
+    let office = Arc::new(Office::open(&config.data, secret)?.with_catalog(catalog));
+    match replaced {
+        Some((file, Ok(()))) => info!(
+            file = %file.display(),
+            "the admin password file held the password itself; it now holds only its salted hash"
+        ),
+        Some((file, Err(e))) => warn!(
+            file = %file.display(),
+            "the admin password file still holds the password itself: its salted hash could not be written ({e})"
+        ),
+        None => {}
+    }
     {
         let state = office.state();
         info!(
@@ -37,7 +57,9 @@ pub async fn run(config: config::Config) -> Result<(), String> {
         );
     }
     if office.has_admin_password() {
-        info!("admin page: HTTP Basic auth with the admin password (any user name), from anywhere");
+        info!(
+            "admin page: opens after a login with the admin password (/admin/login), from anywhere"
+        );
     } else {
         info!("admin page: no admin password set, so it opens only from this machine (a loopback peer)");
         info!("admin page: behind a reverse proxy on this machine every peer looks local; set a password there");

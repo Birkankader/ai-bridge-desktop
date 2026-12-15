@@ -149,11 +149,26 @@ pub const MAX_ARRANGEMENT_ENTRIES: usize = 16;
 /// Where the thing of one slot stands on its owner's desk top, in the seat's own frame: `x` along the
 /// desk from its middle, `z` toward the person, `turn` in radians about the vertical. The app draws
 /// it; the server only keeps it.
+///
+/// A thing for the office uses the same shape for where it stands in the room: in the lounge, or with
+/// `floor` `office` on the desks' floor.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Place {
     pub x: f64,
     pub z: f64,
     pub turn: f64,
+    /// Which floor a thing for the office stands on; absent for the lounge, and always absent on a
+    /// desk.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub floor: Option<Floor>,
+}
+
+/// A floor of the room other than the lounge that a thing for the office may stand on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Floor {
+    /// The desks' floor: between and beside the desks, where the app keeps it off desks and walkways.
+    Office,
 }
 
 /// Only finite numbers are ever kept (`parse_arrange`; JSON has no others), so a place equals itself.
@@ -178,6 +193,12 @@ pub struct Arrange {
 /// app draws the lounge this size; the server only keeps the place.
 pub const MAX_ROOM_X: f64 = 6.0;
 pub const MAX_ROOM_Z: f64 = 6.4;
+/// How far onto the desks' floor (`"floor": "office"`) the middle of a thing may stand: `x` from the
+/// floor's left wall toward the lounge, `z` from the back wall toward the front. The app keeps things
+/// off desks and walkways and draws the floor as long as the seats need; the server only keeps the
+/// place, inside these bounds.
+pub const MAX_OFFICE_X: f64 = 40.0;
+pub const MAX_OFFICE_Z: f64 = 240.0;
 
 /// A checked `POST /v1/room/buy`: a thing for the office, and where in the lounge it stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -199,6 +220,19 @@ pub struct RoomPlace {
     /// The thing's own id, which the server gave it when it was bought.
     pub id: u64,
     pub place: Option<Place>,
+}
+
+/// A checked `POST /v1/gift`: a gift of the shop for someone else in the office, paid with the
+/// caller's tokens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SendGift {
+    /// The login name, lower case.
+    pub user: String,
+    pub install: String,
+    /// Who it is for: the person id the room uses (`id` of a row of the presence answer's `people`),
+    /// lower case as every login is.
+    pub to: String,
+    pub item: String,
 }
 
 /// The most characters of an interaction's kind.
@@ -350,14 +384,35 @@ pub fn parse_interact(body: &[u8]) -> Result<Interact, String> {
     })
 }
 
-/// A place in the lounge: finite numbers inside it. Null is no place (put away); absent is an
-/// error, so a misspelt field never puts a thing away.
+/// Reads and checks the body of `POST /v1/gift`.
+pub fn parse_gift(body: &[u8]) -> Result<SendGift, String> {
+    let map = object(body)?;
+    Ok(SendGift {
+        user: user(map.get("user"))?,
+        install: install(map.get("install"))?,
+        to: login("to", map.get("to"))?,
+        item: shop_id("item", map.get("item"))?,
+    })
+}
+
+/// A place in the room: finite numbers inside the lounge, or with `"floor": "office"` inside the
+/// desks' floor. Null is no place (put away); absent is an error, so a misspelt field never puts a
+/// thing away.
 fn room_place(value: Option<&Value>) -> Result<Option<Place>, String> {
     let fields = match value {
         None => return Err("place: missing".to_string()),
         Some(Value::Null) => return Ok(None),
         Some(Value::Object(fields)) => fields,
         Some(_) => return Err("place: must be an object with x, z and turn, or null".to_string()),
+    };
+    let floor = match fields.get("floor") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(floor)) if floor == "office" => Some(Floor::Office),
+        Some(_) => return Err("place.floor: must be \"office\" or absent".to_string()),
+    };
+    let (max_x, max_z) = match floor {
+        None => (MAX_ROOM_X, MAX_ROOM_Z),
+        Some(Floor::Office) => (MAX_OFFICE_X, MAX_OFFICE_Z),
     };
     let number = |field: &str, low: f64, high: f64| -> Result<f64, String> {
         fields
@@ -368,9 +423,10 @@ fn room_place(value: Option<&Value>) -> Result<Option<Place>, String> {
     };
     let pi = std::f64::consts::PI;
     Ok(Some(Place {
-        x: number("x", 0.0, MAX_ROOM_X)?,
-        z: number("z", 0.0, MAX_ROOM_Z)?,
+        x: number("x", 0.0, max_x)?,
+        z: number("z", 0.0, max_z)?,
         turn: number("turn", -pi, pi)?,
+        floor,
     }))
 }
 
@@ -436,12 +492,17 @@ fn string<'a>(field: &str, value: Option<&'a Value>) -> Result<&'a str, String> 
 /// The login name. Letters and digits are any script's, since a login is whatever the operating
 /// system allows and the office is Turkish; it is compared in lower case.
 pub(crate) fn user(value: Option<&Value>) -> Result<String, String> {
-    let text = string("user", value)?;
+    login("user", value)
+}
+
+/// A login named in `field`, by the rule of `user`: the caller's own, or another person's.
+fn login(field: &str, value: Option<&Value>) -> Result<String, String> {
+    let text = string(field, value)?;
     let count = text.chars().count();
     let allowed = |c: char| c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | '@' | '\\');
     if count == 0 || count > MAX_USER_CHARS || !text.chars().all(allowed) {
         return Err(format!(
-            "user: must be 1 to {MAX_USER_CHARS} characters of letters, digits, '.', '-', '_', '@' and '\\'"
+            "{field}: must be 1 to {MAX_USER_CHARS} characters of letters, digits, '.', '-', '_', '@' and '\\'"
         ));
     }
     Ok(text.to_lowercase())
@@ -558,6 +619,8 @@ fn arrangement(value: Option<&Value>) -> Result<Arrangement, String> {
             x: number("x", MAX_PLACE_X)?,
             z: number("z", MAX_PLACE_Z)?,
             turn: number("turn", std::f64::consts::PI)?,
+            // A desk has one floor; a `floor` sent with a desk's place is not kept.
+            floor: None,
         };
         arrangement.insert(slot, place);
     }
@@ -1208,10 +1271,21 @@ mod tests {
             Place {
                 x: -0.3,
                 z: 0.16,
-                turn: 0.5
+                turn: 0.5,
+                floor: None,
             }
         );
         assert_eq!(read.arrangement["lamp"].turn, -std::f64::consts::PI);
+        // A desk has one floor: a `floor` sent with it is not kept, and none is written back.
+        let floored = arrange_with(json!({
+            "mouse": { "x": 0, "z": 0, "turn": 0, "floor": "office" },
+        }))
+        .unwrap();
+        assert_eq!(floored.arrangement["mouse"].floor, None);
+        assert_eq!(
+            serde_json::to_value(floored.arrangement["mouse"]).unwrap(),
+            json!({ "x": 0.0, "z": 0.0, "turn": 0.0 })
+        );
         assert_eq!(read.arrangement.len(), 2);
         for empty in [json!(null), json!({})] {
             assert!(
@@ -1295,7 +1369,8 @@ mod tests {
                 place: Place {
                     x: 2.5,
                     z: 1.25,
-                    turn: -1.5
+                    turn: -1.5,
+                    floor: None,
                 },
             }
         );
@@ -1334,6 +1409,94 @@ mod tests {
     }
 
     #[test]
+    fn a_thing_for_the_office_may_stand_on_the_desks_floor() {
+        let on_floor = |place: Value| {
+            parse_room_buy(&room_body(json!({ "item": "fun.arcade", "place": place })))
+        };
+        let buy = on_floor(json!({ "x": 31.5, "z": 120, "turn": 1, "floor": "office" })).unwrap();
+        assert_eq!(
+            buy.place,
+            Place {
+                x: 31.5,
+                z: 120.0,
+                turn: 1.0,
+                floor: Some(Floor::Office),
+            }
+        );
+        assert_eq!(
+            serde_json::to_value(buy.place).unwrap(),
+            json!({ "x": 31.5, "z": 120.0, "turn": 1.0, "floor": "office" })
+        );
+        // The desks' floor reaches further than the lounge does.
+        for corner in [
+            json!({ "x": 0, "z": 0, "turn": 0, "floor": "office" }),
+            json!({ "x": MAX_OFFICE_X, "z": MAX_OFFICE_Z, "turn": -std::f64::consts::PI, "floor": "office" }),
+        ] {
+            assert!(on_floor(corner.clone()).is_ok(), "{corner}");
+        }
+        for bad in [
+            json!({ "x": 40.01, "z": 0, "turn": 0, "floor": "office" }),
+            json!({ "x": -0.5, "z": 0, "turn": 0, "floor": "office" }),
+            json!({ "x": 0, "z": 240.5, "turn": 0, "floor": "office" }),
+            json!({ "x": 0, "z": 0, "turn": 3.2, "floor": "office" }),
+        ] {
+            assert!(
+                on_floor(bad.clone()).unwrap_err().starts_with("place."),
+                "{bad} was taken"
+            );
+        }
+        // Absent or null is the lounge, with the lounge's bounds.
+        for lounge in [
+            json!({ "x": 6, "z": 6.4, "turn": 0 }),
+            json!({ "x": 6, "z": 6.4, "turn": 0, "floor": null }),
+        ] {
+            assert_eq!(
+                on_floor(lounge.clone()).unwrap().place.floor,
+                None,
+                "{lounge}"
+            );
+        }
+        assert_eq!(
+            on_floor(json!({ "x": 7, "z": 1, "turn": 0, "floor": null })).unwrap_err(),
+            "place.x: must be a number from 0 to 6"
+        );
+        assert_eq!(
+            serde_json::to_value(
+                on_floor(json!({ "x": 1, "z": 1, "turn": 0 }))
+                    .unwrap()
+                    .place
+            )
+            .unwrap(),
+            json!({ "x": 1.0, "z": 1.0, "turn": 0.0 }),
+            "a place in the lounge says no floor"
+        );
+        for bad in [
+            json!("lounge"),
+            json!("Office"),
+            json!(1),
+            json!({}),
+            json!(true),
+        ] {
+            assert_eq!(
+                on_floor(json!({ "x": 1, "z": 1, "turn": 0, "floor": bad.clone() })).unwrap_err(),
+                "place.floor: must be \"office\" or absent",
+                "{bad} was taken"
+            );
+        }
+        // Moving a thing takes the same places.
+        let moved = parse_room_place(&room_body(
+            json!({ "id": 7, "place": { "x": 12, "z": 80, "turn": 0, "floor": "office" } }),
+        ))
+        .unwrap();
+        assert_eq!(moved.place.unwrap().floor, Some(Floor::Office));
+        assert!(parse_room_place(&room_body(
+            json!({ "id": 7, "place": { "x": 1, "z": 1, "turn": 0, "floor": "roof" } }),
+        ))
+        .unwrap_err()
+        .starts_with("place.floor"));
+    }
+
+    #[test]
     fn a_thing_in_the_office_is_moved_by_its_id_or_put_away_with_null() {
         let moved = parse_room_place(&room_body(
             json!({ "id": 7, "place": { "x": 1, "z": 2, "turn": 0.5 } }),
@@ -1345,7 +1508,8 @@ mod tests {
             Some(Place {
                 x: 1.0,
                 z: 2.0,
-                turn: 0.5
+                turn: 0.5,
+                floor: None,
             })
         );
         let away = parse_room_place(&room_body(json!({ "id": 7, "place": null }))).unwrap();
@@ -1410,5 +1574,62 @@ mod tests {
                 "{bad} was taken"
             );
         }
+    }
+
+    #[test]
+    fn a_gift_names_someone_by_the_rule_of_a_login_and_an_item() {
+        let gift = parse_gift(&room_body(json!({ "to": "Mehmet.Y", "item": "gift.tea" }))).unwrap();
+        assert_eq!(
+            gift,
+            SendGift {
+                user: "ayse".into(),
+                install: "i-1".into(),
+                to: "mehmet.y".into(),
+                item: "gift.tea".into(),
+            }
+        );
+        assert_eq!(
+            parse_gift(&room_body(json!({ "to": "çağrı", "item": "gift.simit" })))
+                .unwrap()
+                .to,
+            "çağrı"
+        );
+        for bad in [
+            json!(""),
+            json!("has space"),
+            json!("a/b"),
+            json!("u".repeat(65)),
+            json!(7),
+            Value::Null,
+        ] {
+            assert!(
+                parse_gift(&room_body(json!({ "to": bad.clone(), "item": "gift.tea" })))
+                    .unwrap_err()
+                    .starts_with("to:"),
+                "{bad} was taken"
+            );
+        }
+        assert_eq!(
+            parse_gift(&room_body(json!({ "item": "gift.tea" }))).unwrap_err(),
+            "to: missing"
+        );
+        for bad in [json!(""), json!("Gift.Tea"), json!("gift tea"), Value::Null] {
+            assert!(
+                parse_gift(&room_body(json!({ "to": "mehmet", "item": bad.clone() })))
+                    .unwrap_err()
+                    .starts_with("item:"),
+                "{bad} was taken"
+            );
+        }
+        assert!(
+            parse_gift(br#"{"protocol":1,"install":"i-1","to":"a","item":"gift.tea"}"#)
+                .unwrap_err()
+                .starts_with("user:")
+        );
+        assert!(parse_gift(
+            br#"{"protocol":2,"user":"a","install":"i-1","to":"b","item":"gift.tea"}"#
+        )
+        .unwrap_err()
+        .contains("newer"));
     }
 }

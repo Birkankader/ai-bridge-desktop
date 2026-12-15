@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { BitbucketReviewDraft, BitbucketReviewRecord } from '@/shared';
+import type { BitbucketReviewDraft, BitbucketReviewRecord, BitbucketReviewTeam } from '@/shared';
 import type { PullRequestRef } from './useWork';
 
 /**
@@ -36,6 +36,8 @@ export interface Review {
   reviewers?: number;
   /** Whether the auditor checked the reviewers' findings (false: merged unchecked). */
   audited?: boolean;
+  /** The user's team the review was asked of; absent for the default review. */
+  team?: BitbucketReviewTeam | null;
   summary: string;
   score?: number;
   verdict?: BitbucketReviewRecord['verdict'];
@@ -67,6 +69,7 @@ function fromRecord(record: BitbucketReviewRecord): Review {
     fallback: record.fallback,
     reviewers: record.reviewers,
     audited: record.audited,
+    team: record.team,
     summary: record.summary,
     score: record.score,
     verdict: record.verdict,

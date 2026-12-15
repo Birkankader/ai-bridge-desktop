@@ -37,7 +37,8 @@
     "noServer": "No office server address is set yet.",
     "connecting": "Connecting to the office server…",
     "connected": "Connected to the office.",
-    "unreachable": "The office server cannot be reached. Trying again."
+    "unreachable": "The office server cannot be reached. Trying again.",
+    "banned": "An office admin has closed the office to you. It opens again when they open it."
   },
   "room": {
     "label": "The office room",
@@ -61,6 +62,31 @@
     "yours": "{{name}}, yours",
     "whose": "{{name}}, bought by {{owner}}"
   },
+  "gifts": {
+    "menuLabel": "A gift for {{name}}",
+    "menuCaption": "Send {{name}} a gift",
+    "send": "{{gift}}",
+    "notEnough": "You need {{price}} tokens for this",
+    "notHere": "{{name}} is not at their desk now",
+    "pending": "Your last gift to {{name}} is not finished yet",
+    "full": "{{name}} already has as many gifts as a desk takes",
+    "sent": "On its way to {{name}}: {{gift}}",
+    "received": "{{name}} sent you a gift: {{gift}}",
+    "someone": "Someone",
+    "refused": {
+      "selfGift": "You cannot send a gift to yourself.",
+      "notHere": "They are not at their desk right now.",
+      "alreadySent": "Your last gift to them is not finished yet.",
+      "deskFull": "Their desk already has as many gifts as it takes.",
+      "tooFast": "You sent a few gifts just now. Try again in a few minutes.",
+      "giftLimit": "You have sent as many gifts as one day allows.",
+      "giftsOff": "The office's admin has turned gifts off.",
+      "unknownPerson": "That person is not in the office.",
+      "noGifts": "This office server cannot send gifts yet.",
+      "muted": "An office admin has muted you in the office.",
+      "notEnough": "You do not have enough tokens for that gift yet."
+    }
+  },
   "motion": {
     "stillWindows": "The room is still: animation effects are off in Windows.",
     "stillSystem": "The room is still: this computer asks for reduced motion.",
@@ -79,6 +105,13 @@
     "title": "People",
     "empty": "Nobody yet."
   },
+  "visitor": {
+    "line": "{{name}} is visiting the office until {{until}}."
+  },
+  "admin": {
+    "mark": "Office admin",
+    "personTitle": "{{title}} Office admin."
+  },
   "chat": {
     "label": "Say something to the office",
     "placeholder": "Say something to the room…",
@@ -96,6 +129,8 @@
     "refused": {
       "tooFast": "That was a lot at once. Wait a few seconds and send it again.",
       "unknownInstall": "The office does not know this computer yet. Try again in a moment.",
+      "banned": "An office admin has closed the office to you.",
+      "muted": "An office admin has muted you in the chat.",
       "other": "The office server did not take the message."
     },
     "failed": "The message could not be sent. It is still in the box.",
@@ -176,10 +211,13 @@
   "place": {
     "title": "Placing: {{name}}",
     "moveTitle": "Moving: {{name}}",
-    "hint": "Drag it in the lounge beside the desks. Scroll over the room, or press Q and E, to turn it. The arrow keys move it (Shift for bigger steps).",
-    "roomHint": "Drag it in the lounge, scroll to turn it.",
+    "hint": "Drag it among the desks or in the lounge. Scroll over the room, or press Q and E, to turn it. The arrow keys move it (Shift for bigger steps).",
+    "roomHint": "Drag it among the desks or in the lounge, scroll to turn it.",
     "everyone": "Everyone in the office sees it. Only you can move it or put it away.",
-    "notConnected": "The office is not connected right now. Try again once it is."
+    "notConnected": "The office is not connected right now. Try again once it is.",
+    "where": "Where it stands",
+    "office": "Among the desks",
+    "lounge": "Lounge"
   },
   "tabs": {
     "label": "Office, shop or figure",
@@ -188,9 +226,10 @@
     "look": "Figure"
   },
   "shopTabs": {
-    "label": "Things for the office or for your desk",
+    "label": "Things for the office, for your desk or to wear",
     "room": "Office",
-    "desk": "Desk"
+    "desk": "Desk",
+    "wear": "Clothes"
   },
   "shop": {
     "title": "Desk shop",
@@ -200,7 +239,15 @@
     "exact": "{{tokens}} tokens",
     "unit": "tokens",
     "earned": "{{earned}} earned · {{spent}} spent",
-    "how": "Every token the built-in agent uses goes into your wallet, counted from the last {{days}} days. Spend them on things for your desk; everyone sees them in the room.",
+    "how": "The tokens the built-in agent uses for what you ask at your computer go into your wallet, counted from the last {{days}} days. What a scheduled task uses, and what is used while the computer has gone unused for half an hour, does not count. Spend them on things for your desk; everyone sees them in the room.",
+    "howUnattendedCounts": "The tokens the built-in agent uses for what you ask go into your wallet, counted from the last {{days}} days. What a scheduled task uses does not count. Spend them on things for your desk; everyone sees them in the room.",
+    "fair": {
+      "counted": "Counted today: {{today}} of {{cap}} tokens",
+      "countedNoCap": "Counted today: {{today}} tokens",
+      "frozen": "An office admin has stopped your earning. Your tokens do not count until they start it again.",
+      "updateNeeded": "This version of AI Bridge is older than the office asks for. Your tokens count again once you update.",
+      "capReached": "You have reached the most tokens that count in one day. They count again tomorrow."
+    },
     "arrange": "Arrange my desk",
     "arrangeHint": "Put the things on your desk where you like them. Everyone sees it.",
     "filter": "What to show",
@@ -215,15 +262,22 @@
       "drink": "Drinks",
       "audio": "Sound",
       "deco": "Ornaments",
-      "gadget": "Gadgets"
+      "gadget": "Gadgets",
+      "top": "Tops",
+      "scarf": "Scarves",
+      "hat": "Hats"
     },
     "state": {
       "equipped": "On the desk",
       "owned": "Yours"
     },
     "yours": "Yours",
+    "adminOnly": "Admin",
+    "adminOnlyHint": "Only an office admin can have this.",
     "price": "{{price}} tokens",
+    "free": "Free",
     "buy": "Buy for {{price}} tokens",
+    "buyFree": "Take it for free",
     "confirm": "{{price}} tokens leave your wallet; {{after}} stay.",
     "confirmBuy": "Buy",
     "cancel": "Cancel",
@@ -247,6 +301,8 @@
       "notYours": "Only the one who bought it can move it.",
       "roomFull": "The office has no room for more things.",
       "tooMany": "You have as many things in the office as one person may have.",
+      "banned": "An office admin has closed the office to you.",
+      "adminOnly": "Only an office admin can have this.",
       "noInteractions": "This office server cannot show that yet.",
       "tooFast": "One thing at a time. Try again in a moment.",
       "other": "The office server said no."
@@ -291,7 +347,8 @@
         "coffee": "Coffee to go",
         "bottle": "Water bottle",
         "tea": "Teapot and cup",
-        "espresso": "Espresso machine"
+        "espresso": "Espresso machine",
+        "goblet": "Golden goblet"
       },
       "audio": {
         "radio": "Radio",
@@ -304,13 +361,15 @@
         "cat": "Desk cat",
         "robot": "Little robot",
         "globe": "Globe",
-        "trophy": "Trophy"
+        "trophy": "Trophy",
+        "nameplate": "Admin name plate"
       },
       "gadget": {
         "clock": "Desk clock",
         "phone": "Phone on a stand",
         "console": "Handheld console",
-        "laptop": "Laptop"
+        "laptop": "Laptop",
+        "banhammer": "Ban hammer"
       },
       "seating": {
         "beanbag": "Bean bag",
@@ -336,12 +395,62 @@
         "aquarium": "Aquarium",
         "jukebox": "Jukebox",
         "foosball": "Foosball table",
-        "arcade": "Arcade machine"
+        "arcade": "Arcade machine",
+        "serverrack": "Server rack"
+      },
+      "top": {
+        "dressshirt": "Dress shirt",
+        "hoodie": "Hoodie",
+        "hawaiian": "Hawaiian shirt",
+        "xmassweater": "Christmas sweater",
+        "leather": "Leather jacket",
+        "turkiye": "Türkiye national jersey",
+        "fenerbahce": "Fenerbahçe jersey",
+        "galatasaray": "Galatasaray jersey",
+        "besiktas": "Beşiktaş jersey",
+        "suit": "Suit and tie",
+        "tuxedo": "Tuxedo"
+      },
+      "scarf": {
+        "wool": "Wool scarf",
+        "turkiye": "Türkiye scarf",
+        "fenerbahce": "Fenerbahçe scarf",
+        "galatasaray": "Galatasaray scarf",
+        "besiktas": "Beşiktaş scarf"
+      },
+      "hat": {
+        "cap": "Cap",
+        "beret": "Beret",
+        "fedora": "Fedora",
+        "cowboy": "Cowboy hat",
+        "tophat": "Top hat"
+      },
+      "gift": {
+        "tea": "Tea",
+        "ayran": "Ayran",
+        "turkishcoffee": "Turkish coffee",
+        "lemonade": "Lemonade",
+        "latte": "Latte",
+        "salep": "Salep",
+        "simit": "Simit",
+        "cake": "Slice of cake",
+        "baklava": "Baklava"
       }
+    },
+    "wear": {
+      "title": "Clothes",
+      "bought": "{{name}} is yours and your figure wears it.",
+      "put": "Your figure wears {{name}}.",
+      "takenOff": "{{name}} is off; it stays yours.",
+      "takeOff": "Take it off",
+      "putOn": "Wear it",
+      "previewing": "Your figure wears it in the room until you choose something else.",
+      "hint": "One top, one scarf and one hat at a time. Everyone in the office sees what you wear.",
+      "worn": "Worn"
     }
   },
   "roomShop": {
-    "hint": "Things for the office stand in the lounge beside the desks. Everyone sees them; only the one who bought a thing can move it.",
+    "hint": "Things for the office stand among the desks or in the lounge beside them. Everyone sees them; only the one who bought a thing can move it.",
     "noRoom": "This office server does not sell things for the office yet.",
     "yours": "Your things in the office",
     "standing": "In the office",
@@ -405,6 +514,16 @@
     },
     "shirt": "Top",
     "pants": "Trousers",
+    "admin": {
+      "title": "Office admin",
+      "hint": "Only an office admin can wear these. Everyone in the office sees them.",
+      "crown": "Crown",
+      "cape": "Cape",
+      "wear": {
+        "off": "Off",
+        "on": "On"
+      }
+    },
     "colour": "{{name}}: colour {{n}}",
     "random": "Surprise me",
     "save": "Save",
@@ -414,6 +533,8 @@
     "previewing": "Only you see this until you save.",
     "refused": {
       "unknownInstall": "The office server does not know this computer yet. Try again in a few seconds.",
+      "banned": "An office admin has closed the office to you.",
+      "adminOnly": "Only an office admin can wear that.",
       "other": "The office server said no."
     }
   }

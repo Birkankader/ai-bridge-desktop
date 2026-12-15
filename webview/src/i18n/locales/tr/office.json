@@ -37,7 +37,8 @@
     "noServer": "Ofis sunucusunun adresi henüz girilmedi.",
     "connecting": "Ofis sunucusuna bağlanılıyor…",
     "connected": "Ofise bağlı.",
-    "unreachable": "Ofis sunucusuna ulaşılamıyor. Yeniden deneniyor."
+    "unreachable": "Ofis sunucusuna ulaşılamıyor. Yeniden deneniyor.",
+    "banned": "Bir ofis yöneticisi ofisi size kapattı. Yeniden açtığında kendiliğinden açılır."
   },
   "room": {
     "label": "Ofis odası",
@@ -61,6 +62,31 @@
     "yours": "{{name}}, sizin",
     "whose": "{{name}}, {{owner}} aldı"
   },
+  "gifts": {
+    "menuLabel": "{{name}} için hediye",
+    "menuCaption": "{{name}} için hediye gönder",
+    "send": "{{gift}} gönder",
+    "notEnough": "Bunun için {{price}} token gerekiyor",
+    "notHere": "{{name}} şu an masasında değil",
+    "pending": "{{name}} için gönderdiğiniz son hediye henüz bitmedi",
+    "full": "{{name}} masasında zaten alabileceği kadar hediye var",
+    "sent": "{{name}} için yola çıktı: {{gift}}",
+    "received": "{{name}} size hediye gönderdi: {{gift}}",
+    "someone": "Biri",
+    "refused": {
+      "selfGift": "Kendinize hediye gönderemezsiniz.",
+      "notHere": "Şu an masasında değil.",
+      "alreadySent": "Ona gönderdiğiniz son hediye henüz bitmedi.",
+      "deskFull": "Masasında zaten alabileceği kadar hediye var.",
+      "tooFast": "Az önce birkaç hediye gönderdiniz. Birkaç dakika sonra yeniden deneyin.",
+      "giftLimit": "Bugün gönderebileceğiniz kadar hediye gönderdiniz.",
+      "giftsOff": "Ofis yöneticisi hediyeleri kapattı.",
+      "unknownPerson": "Bu kişi ofiste değil.",
+      "noGifts": "Bu ofis sunucusu henüz hediye gönderemiyor.",
+      "muted": "Bir ofis yöneticisi sizi ofiste susturdu.",
+      "notEnough": "Bu hediye için henüz yeterli tokeniniz yok."
+    }
+  },
   "motion": {
     "stillWindows": "Oda hareketsiz: Windows'ta animasyon efektleri kapalı.",
     "stillSystem": "Oda hareketsiz: bu bilgisayar hareketin azaltılmasını istiyor.",
@@ -79,6 +105,13 @@
     "title": "Kişiler",
     "empty": "Henüz kimse yok."
   },
+  "visitor": {
+    "line": "{{name}} bugün saat {{until}} kadar ofiste."
+  },
+  "admin": {
+    "mark": "Ofis yöneticisi",
+    "personTitle": "{{title}} Ofis yöneticisi."
+  },
   "chat": {
     "label": "Ofise bir şey yazın",
     "placeholder": "Odaya bir şey yazın…",
@@ -96,6 +129,8 @@
     "refused": {
       "tooFast": "Kısa sürede çok mesaj gönderildi. Birkaç saniye bekleyip yeniden gönderin.",
       "unknownInstall": "Ofis bu bilgisayarı henüz tanımıyor. Biraz sonra yeniden deneyin.",
+      "banned": "Bir ofis yöneticisi ofisi size kapattı.",
+      "muted": "Bir ofis yöneticisi sohbette sesinizi kapattı.",
       "other": "Ofis sunucusu mesajı kabul etmedi."
     },
     "failed": "Mesaj gönderilemedi. Metin kutuda duruyor.",
@@ -176,10 +211,13 @@
   "place": {
     "title": "Yerleştiriliyor: {{name}}",
     "moveTitle": "Taşınıyor: {{name}}",
-    "hint": "Eşyayı masaların yanındaki oturma köşesinde sürükleyin. Döndürmek için odanın üstünde tekerleği çevirin ya da Q ve E tuşlarına basın. Ok tuşları eşyayı kaydırır (Shift ile daha büyük adımlarla).",
-    "roomHint": "Eşyayı oturma köşesinde sürükleyin, döndürmek için tekerleği çevirin.",
+    "hint": "Eşyayı masaların arasında ya da oturma köşesinde sürükleyin. Döndürmek için odanın üstünde tekerleği çevirin ya da Q ve E tuşlarına basın. Ok tuşları eşyayı kaydırır (Shift ile daha büyük adımlarla).",
+    "roomHint": "Eşyayı masaların arasında ya da oturma köşesinde sürükleyin, döndürmek için tekerleği çevirin.",
     "everyone": "Ofisteki herkes görür. Yalnızca siz taşıyabilir ya da kaldırabilirsiniz.",
-    "notConnected": "Ofis şu anda bağlı değil. Bağlantı gelince yeniden deneyin."
+    "notConnected": "Ofis şu anda bağlı değil. Bağlantı gelince yeniden deneyin.",
+    "where": "Nerede duracak",
+    "office": "Masaların arası",
+    "lounge": "Oturma köşesi"
   },
   "tabs": {
     "label": "Ofis, mağaza ya da karakter",
@@ -188,9 +226,10 @@
     "look": "Karakter"
   },
   "shopTabs": {
-    "label": "Ofis için ya da masanız için eşyalar",
+    "label": "Ofis için, masanız için ya da giymek için",
     "room": "Ofis",
-    "desk": "Masa"
+    "desk": "Masa",
+    "wear": "Giyim"
   },
   "shop": {
     "title": "Masa mağazası",
@@ -200,7 +239,15 @@
     "exact": "{{tokens}} token",
     "unit": "token",
     "earned": "{{earned}} kazanıldı · {{spent}} harcandı",
-    "how": "Yerleşik ajanın harcadığı her token cüzdanınıza girer; son {{days}} gün sayılır. Masanıza eşya almak için harcayın; odadaki herkes görür.",
+    "how": "Yerleşik ajanın, bilgisayarınızın başındayken istediğiniz işler için harcadığı tokenler cüzdanınıza girer; son {{days}} gün sayılır. Zamanlanmış görevlerin harcadıkları ve bilgisayar yarım saattir kullanılmıyorken harcananlar sayılmaz. Masanıza eşya almak için harcayın; odadaki herkes görür.",
+    "howUnattendedCounts": "Yerleşik ajanın, istediğiniz işler için harcadığı tokenler cüzdanınıza girer; son {{days}} gün sayılır. Zamanlanmış görevlerin harcadıkları sayılmaz. Masanıza eşya almak için harcayın; odadaki herkes görür.",
+    "fair": {
+      "counted": "Bugün sayılan: {{today}} / {{cap}} token",
+      "countedNoCap": "Bugün sayılan: {{today}} token",
+      "frozen": "Bir ofis yöneticisi kazancınızı durdurdu. Yeniden açana kadar tokenleriniz sayılmaz.",
+      "updateNeeded": "AI Bridge'in bu sürümü ofisin istediğinden eski. Güncellediğinizde tokenleriniz yeniden sayılır.",
+      "capReached": "Bir günde sayılan en fazla tokene ulaştınız. Yarın yeniden sayılır."
+    },
     "arrange": "Masamı düzenle",
     "arrangeHint": "Masanızdaki eşyaları istediğiniz yere koyun; odadaki herkes görür.",
     "filter": "Neler gösterilsin",
@@ -215,15 +262,22 @@
       "drink": "İçecekler",
       "audio": "Ses",
       "deco": "Süsler",
-      "gadget": "Aletler"
+      "gadget": "Aletler",
+      "top": "Üstler",
+      "scarf": "Atkılar",
+      "hat": "Şapkalar"
     },
     "state": {
       "equipped": "Masada",
       "owned": "Sizin"
     },
     "yours": "Sizin",
+    "adminOnly": "Yönetici",
+    "adminOnlyHint": "Buna yalnızca ofis yöneticisi sahip olabilir.",
     "price": "{{price}} token",
+    "free": "Ücretsiz",
     "buy": "{{price}} tokena al",
+    "buyFree": "Ücretsiz al",
     "confirm": "Cüzdanınızdan {{price}} token çıkar; {{after}} kalır.",
     "confirmBuy": "Satın al",
     "cancel": "Vazgeç",
@@ -247,6 +301,8 @@
       "notYours": "Bir eşyayı yalnızca onu alan kişi taşıyabilir.",
       "roomFull": "Ofiste daha fazla eşyaya yer yok.",
       "tooMany": "Ofiste bir kişinin alabileceği kadar eşyanız var.",
+      "banned": "Bir ofis yöneticisi ofisi size kapattı.",
+      "adminOnly": "Buna yalnızca ofis yöneticisi sahip olabilir.",
       "noInteractions": "Bu ofis sunucusu bunu henüz gösteremiyor.",
       "tooFast": "Her seferinde bir şey. Biraz sonra yeniden deneyin.",
       "other": "Ofis sunucusu kabul etmedi."
@@ -291,7 +347,8 @@
         "coffee": "Karton bardak kahve",
         "bottle": "Su matarası",
         "tea": "Demlik ve fincan",
-        "espresso": "Espresso makinesi"
+        "espresso": "Espresso makinesi",
+        "goblet": "Altın kadeh"
       },
       "audio": {
         "radio": "Radyo",
@@ -304,13 +361,15 @@
         "cat": "Masa kedisi",
         "robot": "Küçük robot",
         "globe": "Dünya küresi",
-        "trophy": "Kupa"
+        "trophy": "Kupa",
+        "nameplate": "Yönetici isimliği"
       },
       "gadget": {
         "clock": "Masa saati",
         "phone": "Standda telefon",
         "console": "El konsolu",
-        "laptop": "Dizüstü bilgisayar"
+        "laptop": "Dizüstü bilgisayar",
+        "banhammer": "Ban çekici"
       },
       "seating": {
         "beanbag": "Armut koltuk",
@@ -336,12 +395,62 @@
         "aquarium": "Akvaryum",
         "jukebox": "Müzik kutusu",
         "foosball": "Langırt",
-        "arcade": "Atari makinesi"
+        "arcade": "Atari makinesi",
+        "serverrack": "Sunucu kabini"
+      },
+      "top": {
+        "dressshirt": "Gömlek",
+        "hoodie": "Kapüşonlu sweatshirt",
+        "hawaiian": "Hawaii gömleği",
+        "xmassweater": "Yılbaşı kazağı",
+        "leather": "Deri ceket",
+        "turkiye": "Türkiye milli forması",
+        "fenerbahce": "Fenerbahçe forması",
+        "galatasaray": "Galatasaray forması",
+        "besiktas": "Beşiktaş forması",
+        "suit": "Takım elbise ve kravat",
+        "tuxedo": "Smokin"
+      },
+      "scarf": {
+        "wool": "Yün atkı",
+        "turkiye": "Türkiye atkısı",
+        "fenerbahce": "Fenerbahçe atkısı",
+        "galatasaray": "Galatasaray atkısı",
+        "besiktas": "Beşiktaş atkısı"
+      },
+      "hat": {
+        "cap": "Kasket",
+        "beret": "Bere",
+        "fedora": "Fötr şapka",
+        "cowboy": "Kovboy şapkası",
+        "tophat": "Silindir şapka"
+      },
+      "gift": {
+        "tea": "Çay",
+        "ayran": "Ayran",
+        "turkishcoffee": "Türk kahvesi",
+        "lemonade": "Limonata",
+        "latte": "Latte",
+        "salep": "Salep",
+        "simit": "Simit",
+        "cake": "Dilim pasta",
+        "baklava": "Baklava"
       }
+    },
+    "wear": {
+      "title": "Giyim",
+      "bought": "{{name}} artık sizin; figürünüz giyiyor.",
+      "put": "Figürünüz {{name}} giyiyor.",
+      "takenOff": "{{name}} çıkarıldı; sizde kalır.",
+      "takeOff": "Çıkar",
+      "putOn": "Giy",
+      "previewing": "Siz başka bir şey seçene kadar figürünüz odada bunu giyer.",
+      "hint": "Aynı anda bir üst, bir atkı ve bir şapka. Ne giydiğinizi ofisteki herkes görür.",
+      "worn": "Giyili"
     }
   },
   "roomShop": {
-    "hint": "Ofis için alınan eşyalar masaların yanındaki oturma köşesinde durur. Herkes görür; bir eşyayı yalnızca onu alan kişi taşıyabilir.",
+    "hint": "Ofis için alınan eşyalar masaların arasında ya da yanlarındaki oturma köşesinde durur. Herkes görür; bir eşyayı yalnızca onu alan kişi taşıyabilir.",
     "noRoom": "Bu ofis sunucusu henüz ofis için eşya satmıyor.",
     "yours": "Ofisteki eşyalarınız",
     "standing": "Ofiste",
@@ -405,6 +514,16 @@
     },
     "shirt": "Üst",
     "pants": "Alt",
+    "admin": {
+      "title": "Ofis yöneticisi",
+      "hint": "Bunları yalnızca ofis yöneticisi giyebilir. Ofisteki herkes görür.",
+      "crown": "Taç",
+      "cape": "Pelerin",
+      "wear": {
+        "off": "Yok",
+        "on": "Var"
+      }
+    },
     "colour": "{{name}}: renk {{n}}",
     "random": "Rastgele",
     "save": "Kaydet",
@@ -414,6 +533,8 @@
     "previewing": "Kaydedene kadar bu görünümü başkaları görmez.",
     "refused": {
       "unknownInstall": "Ofis sunucusu bu bilgisayarı henüz tanımıyor. Birkaç saniye sonra yeniden dene.",
+      "banned": "Bir ofis yöneticisi ofisi size kapattı.",
+      "adminOnly": "Bunu yalnızca ofis yöneticisi giyebilir.",
       "other": "Ofis sunucusu kabul etmedi."
     }
   }

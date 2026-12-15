@@ -11,14 +11,22 @@ import type { Bounds, Point } from './wander';
 /** The lounge's size: the office server's `MAX_ROOM_X` and `MAX_ROOM_Z`, the most a middle may reach. */
 export const LOUNGE_WIDTH = 6.0;
 export const LOUNGE_DEPTH = 6.4;
+/**
+ * The office server's limits for a place among the desks (`"floor": "office"`, see officeFloor.ts):
+ * `x` from the desks' floor's left wall and `z` from its back wall.
+ */
+export const MAX_OFFICE_X = 40;
+export const MAX_OFFICE_Z = 240;
 /** Things keep this far off the lounge's walls. */
 const WALL_GAP = 0.05;
 
-/** Where a thing stands in the lounge, and its turn about y. */
+/** Where a thing stands, in the lounge or with `floor` among the desks, and its turn about y. */
 export interface RoomPlace {
   x: number;
   z: number;
   turn: number;
+  /** `office` for a place among the desks; absent for the lounge. */
+  floor?: 'office';
 }
 
 /** A window in the back wall: its middle along x, and whether it is the lounge's. */
@@ -76,12 +84,20 @@ export function clampRoomPlace(place: RoomPlace, footprint?: Footprint | null): 
   };
 }
 
-/** A place the office server sent, or null when it is not one inside the lounge. */
+/**
+ * A place the office server sent, or null when it is not one inside the lounge or among the desks (a
+ * floor this version does not know included).
+ */
 export function readRoomPlace(value: unknown): RoomPlace | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const { x, z, turn } = value as Record<string, unknown>;
+  const { x, z, turn, floor } = value as Record<string, unknown>;
   if (typeof x !== 'number' || typeof z !== 'number' || typeof turn !== 'number') return null;
   if (![x, z, turn].every(Number.isFinite)) return null;
+  if (floor === 'office') {
+    if (x < 0 || x > MAX_OFFICE_X || z < 0 || z > MAX_OFFICE_Z) return null;
+    return { x, z, turn: normalizeTurn(turn), floor: 'office' };
+  }
+  if (floor !== undefined && floor !== null) return null;
   if (x < 0 || x > LOUNGE_WIDTH || z < 0 || z > LOUNGE_DEPTH) return null;
   return { x, z, turn: normalizeTurn(turn) };
 }

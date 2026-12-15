@@ -1,0 +1,591 @@
+import * as THREE from 'three';
+import type { Geometries, Materials } from './materials';
+
+/**
+ * What a figure wears from the office's shop (`"area": "wear"`): a top over the body, a scarf round
+ * the neck and a hat. Each is drawn with the room's own shapes and a small picture of its pattern on
+ * the body; the club kits are their colours and stripes only, with no badge or name. `top.santa` and
+ * `hat.santa` are sold nowhere: the New Year theme puts the hat on everyone and the suit on the
+ * office's visitor.
+ */
+
+export type WearSlot = 'top' | 'scarf' | 'hat';
+
+export const WEAR_SLOTS: readonly WearSlot[] = ['top', 'scarf', 'hat'];
+
+/** Per slot, the id of what is worn. */
+export type Wear = Partial<Record<WearSlot, string>>;
+
+/** The New Year's hat and suit, which no shop sells. */
+export const SANTA_HAT = 'hat.santa';
+export const SANTA_SUIT = 'top.santa';
+
+interface TopSpec {
+  /** The colour of the sleeves, the same on both arms or per arm. */
+  sleeve: string | { left: string; right: string };
+  /** Long sleeves cover the forearms too. */
+  long: boolean;
+  /** A little glossier, as leather is. */
+  gloss?: boolean;
+  /** What is built on the body besides the pattern. */
+  extra?: 'collar' | 'hood' | 'bowtie' | 'fur';
+  /** The pattern, on a canvas `SIZE` square wrapped round the body (see {@link FRONT}). */
+  draw: (context: CanvasRenderingContext2D) => void;
+}
+
+/** The pattern's canvas, square. */
+const SIZE = 128;
+/**
+ * Where the pattern meets the body: the front of the body is at x = 32 of the canvas, the wearer's
+ * left side at 64, the back at 96 and the right side at 0 and 128. The shoulders are at y = 47 and
+ * the waist at y = 81; above 47 the canvas curves over the shoulders to the neck.
+ */
+const FRONT = 32;
+const SHOULDERS = 47;
+
+/** FNV-1a of a string, for patterns that look scattered but are the same on every computer. */
+function seeded(text: string) {
+  let state = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) state = Math.imul(state ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return () => {
+    state ^= state << 13; state >>>= 0;
+    state ^= state >>> 17;
+    state ^= state << 5; state >>>= 0;
+    return state / 0x1_0000_0000;
+  };
+}
+
+function fill(context: CanvasRenderingContext2D, color: string) {
+  context.fillStyle = color;
+  context.fillRect(0, 0, SIZE, SIZE);
+}
+
+/** Upright stripes all round the body, `width` pixels each, starting with `first` at the front. */
+function stripes(context: CanvasRenderingContext2D, first: string, second: string, width: number) {
+  for (let x = FRONT - width / 2 - SIZE; x < SIZE; x += width * 2) {
+    context.fillStyle = first;
+    context.fillRect(x, 0, width, SIZE);
+    context.fillStyle = second;
+    context.fillRect(x + width, 0, width, SIZE);
+  }
+}
+
+/** A band round the neck, over the top of the shoulders. */
+function neckBand(context: CanvasRenderingContext2D, color: string, to = 30) {
+  context.fillStyle = color;
+  context.fillRect(0, 0, SIZE, to);
+}
+
+/** The open front of a jacket: a shirt in a V from the collar down to `depth`. */
+function openFront(context: CanvasRenderingContext2D, shirt: string, depth: number, half = 11) {
+  context.fillStyle = shirt;
+  context.beginPath();
+  context.moveTo(FRONT - half, 30);
+  context.lineTo(FRONT + half, 30);
+  context.lineTo(FRONT, depth);
+  context.closePath();
+  context.fill();
+}
+
+/** Lapels: the two edges of the V, in `color`, `width` wide. */
+function lapels(context: CanvasRenderingContext2D, color: string, depth: number, width: number, half = 11) {
+  context.strokeStyle = color;
+  context.lineWidth = width;
+  context.beginPath();
+  context.moveTo(FRONT - half - 1, 32);
+  context.lineTo(FRONT, depth + 2);
+  context.lineTo(FRONT + half + 1, 32);
+  context.stroke();
+}
+
+function buttons(context: CanvasRenderingContext2D, color: string, from: number, to: number, every: number, radius = 1.6) {
+  context.fillStyle = color;
+  for (let y = from; y <= to; y += every) {
+    context.beginPath();
+    context.arc(FRONT, y, radius, 0, Math.PI * 2);
+    context.fill();
+  }
+}
+
+const TOPS: Record<string, TopSpec> = {
+  'top.dressshirt': {
+    sleeve: '#a9c7ea',
+    long: true,
+    extra: 'collar',
+    draw: c => {
+      fill(c, '#a9c7ea');
+      c.fillStyle = '#9dbbe0';
+      c.fillRect(FRONT - 2, SHOULDERS - 10, 4, SIZE);
+      buttons(c, '#f4f6fa', SHOULDERS, 100, 11, 1.4);
+    },
+  },
+  'top.hoodie': {
+    sleeve: '#7d8590',
+    long: true,
+    extra: 'hood',
+    draw: c => {
+      fill(c, '#7d8590');
+      // The pocket, and the hood's two strings.
+      c.fillStyle = '#6c737e';
+      c.fillRect(FRONT - 14, 82, 28, 18);
+      c.strokeStyle = '#eef0f3';
+      c.lineWidth = 1.6;
+      for (const x of [FRONT - 4, FRONT + 4]) {
+        c.beginPath();
+        c.moveTo(x, 36);
+        c.lineTo(x, 60);
+        c.stroke();
+      }
+    },
+  },
+  'top.hawaiian': {
+    sleeve: '#26a69a',
+    long: false,
+    extra: 'collar',
+    draw: c => {
+      fill(c, '#26a69a');
+      const random = seeded('hawaiian');
+      const colors = ['#ff8fb1', '#ffd54a', '#fff6e8', '#ff7043'];
+      for (let i = 0; i < 46; i += 1) {
+        const x = random() * SIZE;
+        const y = random() * SIZE;
+        c.fillStyle = colors[i % colors.length];
+        for (let petal = 0; petal < 5; petal += 1) {
+          const a = (petal / 5) * Math.PI * 2;
+          c.beginPath();
+          c.arc(x + Math.cos(a) * 2.6, y + Math.sin(a) * 2.6, 2, 0, Math.PI * 2);
+          c.fill();
+        }
+        c.fillStyle = '#5d4037';
+        c.beginPath();
+        c.arc(x, y, 1.2, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.fillStyle = '#1f8f84';
+      c.fillRect(FRONT - 1.5, SHOULDERS - 8, 3, SIZE);
+    },
+  },
+  'top.xmassweater': {
+    sleeve: '#c0272d',
+    long: true,
+    draw: c => {
+      fill(c, '#c0272d');
+      // White zigzags above and below a row of little green trees.
+      c.strokeStyle = '#f7f3ea';
+      c.lineWidth = 3;
+      for (const y of [54, 98]) {
+        c.beginPath();
+        for (let x = 0; x <= SIZE; x += 8) c.lineTo(x, y + (x % 16 === 0 ? -3 : 3));
+        c.stroke();
+      }
+      for (let x = 8; x < SIZE; x += 16) {
+        c.fillStyle = '#2e7d32';
+        c.beginPath();
+        c.moveTo(x, 64);
+        c.lineTo(x - 6, 86);
+        c.lineTo(x + 6, 86);
+        c.closePath();
+        c.fill();
+        c.fillStyle = '#f7f3ea';
+        c.fillRect(x - 1, 86, 2, 4);
+      }
+      c.fillStyle = '#f7f3ea';
+      for (let x = 0; x < SIZE; x += 8) c.fillRect(x + 3, 108, 2, 2);
+      neckBand(c, '#f7f3ea', 26);
+    },
+  },
+  'top.leather': {
+    sleeve: '#2b211d',
+    long: true,
+    gloss: true,
+    extra: 'collar',
+    draw: c => {
+      fill(c, '#2b211d');
+      // A white T-shirt in the open front, and the zip on each side of it.
+      c.fillStyle = '#f2f0eb';
+      c.fillRect(FRONT - 6, 26, 12, SIZE);
+      c.fillStyle = '#b8bcc4';
+      c.fillRect(FRONT - 8, 34, 2, SIZE);
+      c.fillRect(FRONT + 6, 34, 2, SIZE);
+      c.fillStyle = '#3a2d27';
+      c.fillRect(0, 104, SIZE, 6);
+    },
+  },
+  'top.turkiye': {
+    sleeve: '#d71f2b',
+    long: false,
+    draw: c => {
+      fill(c, '#d71f2b');
+      neckBand(c, '#ffffff', 28);
+      // A white crescent and star on the left of the chest.
+      const x = FRONT + 9;
+      const y = 62;
+      c.fillStyle = '#ffffff';
+      c.beginPath();
+      c.arc(x, y, 6, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = '#d71f2b';
+      c.beginPath();
+      c.arc(x + 1.6, y, 4.8, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = '#ffffff';
+      c.beginPath();
+      for (let i = 0; i < 10; i += 1) {
+        const a = -Math.PI / 2 + (i / 10) * Math.PI * 2;
+        const r = i % 2 === 0 ? 2.6 : 1.1;
+        c.lineTo(x + 5.5 + Math.cos(a) * r, y + Math.sin(a) * r);
+      }
+      c.closePath();
+      c.fill();
+    },
+  },
+  'top.fenerbahce': {
+    sleeve: '#f6d21e',
+    long: false,
+    draw: c => {
+      stripes(c, '#f6d21e', '#14234b', 8);
+      neckBand(c, '#14234b', 26);
+    },
+  },
+  'top.galatasaray': {
+    // Halves: the wearer's right side yellow, the left side red, each sleeve as its half.
+    sleeve: { left: '#a90432', right: '#fdb913' },
+    long: false,
+    draw: c => {
+      fill(c, '#fdb913');
+      c.fillStyle = '#a90432';
+      c.fillRect(FRONT, 0, 64, SIZE);
+    },
+  },
+  'top.besiktas': {
+    sleeve: '#151515',
+    long: false,
+    draw: c => {
+      stripes(c, '#151515', '#f5f5f5', 8);
+      neckBand(c, '#151515', 26);
+    },
+  },
+  'top.suit': {
+    sleeve: '#2f3a4f',
+    long: true,
+    draw: c => {
+      fill(c, '#2f3a4f');
+      openFront(c, '#f6f7f9', 76);
+      // The tie: a knot at the collar, the blade widening down to the jacket's button.
+      c.fillStyle = '#b3262e';
+      c.fillRect(FRONT - 2, 31, 4, 5);
+      c.beginPath();
+      c.moveTo(FRONT - 1.6, 36);
+      c.lineTo(FRONT + 1.6, 36);
+      c.lineTo(FRONT + 3, 72);
+      c.lineTo(FRONT, 76);
+      c.lineTo(FRONT - 3, 72);
+      c.closePath();
+      c.fill();
+      lapels(c, '#263044', 76, 3);
+      buttons(c, '#1c2333', 84, 96, 12, 1.8);
+    },
+  },
+  'top.tuxedo': {
+    sleeve: '#141518',
+    long: true,
+    extra: 'bowtie',
+    draw: c => {
+      fill(c, '#141518');
+      openFront(c, '#fbfbfb', 80, 12);
+      buttons(c, '#141518', 44, 74, 10, 1.3);
+      // Satin lapels, a little brighter than the cloth.
+      lapels(c, '#2c2e34', 80, 4, 12);
+      buttons(c, '#2c2e34', 88, 88, 12, 2);
+    },
+  },
+  [SANTA_SUIT]: {
+    sleeve: '#c8202b',
+    long: true,
+    extra: 'fur',
+    draw: c => {
+      fill(c, '#c8202b');
+      // White fur down the front and round the hem, a black belt with a gold buckle.
+      c.fillStyle = '#f7f4ee';
+      c.fillRect(FRONT - 5, 30, 10, SIZE);
+      c.fillRect(0, 104, SIZE, SIZE);
+      c.fillStyle = '#1d1d1f';
+      c.fillRect(0, 86, SIZE, 9);
+      c.strokeStyle = '#e2b43c';
+      c.lineWidth = 2;
+      c.strokeRect(FRONT - 6, 85, 12, 11);
+    },
+  },
+};
+
+/** The scarves: their colours, as bands across the knot and down the ends. */
+const SCARVES: Record<string, readonly string[]> = {
+  'scarf.wool': ['#b83a32', '#e9dfcc'],
+  'scarf.turkiye': ['#d71f2b', '#d71f2b', '#ffffff'],
+  'scarf.fenerbahce': ['#14234b', '#f6d21e'],
+  'scarf.galatasaray': ['#fdb913', '#a90432'],
+  'scarf.besiktas': ['#151515', '#f5f5f5'],
+};
+
+type HatShape = 'cap' | 'beret' | 'fedora' | 'cowboy' | 'tophat' | 'santa';
+
+const HATS: Record<string, { shape: HatShape; color: string; band?: string }> = {
+  'hat.cap': { shape: 'cap', color: '#22365e' },
+  'hat.beret': { shape: 'beret', color: '#7a1f2b' },
+  'hat.fedora': { shape: 'fedora', color: '#5b4a3c', band: '#2a211b' },
+  'hat.cowboy': { shape: 'cowboy', color: '#b07a44', band: '#5d3b22' },
+  'hat.tophat': { shape: 'tophat', color: '#141414', band: '#8a1c24' },
+  [SANTA_HAT]: { shape: 'santa', color: '#c8202b' },
+};
+
+/** How much higher the name hangs over each hat. */
+const HAT_ROOM: Record<HatShape, number> = { cap: 0.02, beret: 0.02, fedora: 0.06, cowboy: 0.08, tophat: 0.2, santa: 0.12 };
+
+/** The slot of something this version can draw on a figure, or undefined. */
+export function wearSlot(id: string): WearSlot | undefined {
+  if (id in TOPS) return 'top';
+  if (id in SCARVES) return 'scarf';
+  if (id in HATS) return 'hat';
+  return undefined;
+}
+
+/** Whether `slot` is a slot of the figure, not of the desk. */
+export function isWearSlot(slot: string): slot is WearSlot {
+  return (WEAR_SLOTS as readonly string[]).includes(slot);
+}
+
+/** What a person wears as it came: only what this version can draw, in its own slot; undefined for nothing. */
+export function readWear(value: unknown): Wear | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const wear: Wear = {};
+  for (const slot of WEAR_SLOTS) {
+    const id = (value as Record<string, unknown>)[slot];
+    if (typeof id === 'string' && wearSlot(id) === slot) wear[slot] = id;
+  }
+  return Object.keys(wear).length > 0 ? wear : undefined;
+}
+
+/** The same string for the same clothes; '' for none. */
+export function wearKey(wear: Wear | undefined): string {
+  return wear ? WEAR_SLOTS.map(slot => wear[slot] ?? '').join(';').replace(/^;+$/, '') : '';
+}
+
+/** A hair style that fits under a hat: what would stick through the hat is cut short. */
+export function hairUnderHat<T extends string>(style: T): T | 'short' {
+  return style === 'beanie' || style === 'bun' || style === 'spiky' || style === 'curly' ? 'short' : style;
+}
+
+/** How much higher a figure's name hangs over the hat it wears. */
+export function hatRoom(id: string | undefined): number {
+  const hat = id ? HATS[id] : undefined;
+  return hat ? HAT_ROOM[hat.shape] : 0;
+}
+
+function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, shadow = true): THREE.Mesh {
+  const m = new THREE.Mesh(geometry, material);
+  m.castShadow = shadow;
+  m.receiveShadow = shadow;
+  return m;
+}
+
+/** A pattern drawn once per set of materials; plain `fallback` where nothing can be drawn. */
+function patterned(key: string, materials: Materials, fallback: string, draw: (context: CanvasRenderingContext2D) => void, gloss = false) {
+  return materials.shared(`wear:${key}`, () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = SIZE;
+    canvas.height = SIZE;
+    const context = canvas.getContext('2d');
+    if (!context) return new THREE.MeshStandardMaterial({ color: fallback, roughness: gloss ? 0.45 : 0.82 });
+    draw(context);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.anisotropy = 4;
+    return new THREE.MeshStandardMaterial({ map: texture, roughness: gloss ? 0.45 : 0.82, metalness: gloss ? 0.08 : 0 });
+  });
+}
+
+/** What a top changes on a figure: the body's material, and the sleeves' per arm. */
+export interface Dressed {
+  body: THREE.Material;
+  /** The upper arm of each side, `1` the wearer's left (+x), `-1` the right. */
+  sleeve(side: 1 | -1): THREE.Material | null;
+  /** The forearm of each side, for long sleeves; null for the skin. */
+  cuff(side: 1 | -1): THREE.Material | null;
+}
+
+/** The materials of the top `id`, or null when it is not one this version draws. */
+export function dressTop(id: string | undefined, materials: Materials): Dressed | null {
+  const top = id ? TOPS[id] : undefined;
+  if (!id || !top) return null;
+  const color = (side: 1 | -1) => (typeof top.sleeve === 'string' ? top.sleeve : side === 1 ? top.sleeve.left : top.sleeve.right);
+  const body = patterned(id, materials, color(1), top.draw, top.gloss);
+  const sleeve = (side: 1 | -1) => (top.gloss ? materials.shared(`wear:gloss:${color(side)}`, () => new THREE.MeshStandardMaterial({ color: color(side), roughness: 0.45, metalness: 0.08 })) : materials.matte(color(side)));
+  return {
+    body,
+    sleeve,
+    cuff: side => (top.long ? sleeve(side) : null),
+  };
+}
+
+/**
+ * What a top adds to the body besides its pattern (a collar, a hood, a bow tie, a fur collar), in
+ * the body's space: the neck at y 0.4, the chest's front at z 0.14.
+ */
+export function addTopExtra(body: THREE.Group, id: string | undefined, width: number, materials: Materials, geometries: Geometries): void {
+  const top = id ? TOPS[id] : undefined;
+  if (!top?.extra) return;
+  const color = typeof top.sleeve === 'string' ? top.sleeve : top.sleeve.left;
+  switch (top.extra) {
+    case 'collar': {
+      // Two points of a shirt collar, folded down on each side of the neck.
+      const point = geometries.box(0.075, 0.012, 0.05);
+      const material = materials.matte(id === 'top.leather' ? '#3a2d27' : mixLight(color));
+      for (const side of [-1, 1]) {
+        const m = mesh(point, material, false);
+        m.position.set(side * 0.05, 0.405, 0.095);
+        m.rotation.set(0.75, side * -0.55, side * -0.35);
+        body.add(m);
+      }
+      break;
+    }
+    case 'hood': {
+      // The hood, lying folded on the back of the neck.
+      const hood = mesh(geometries.get('wear:hood', () => new THREE.TorusGeometry(0.11, 0.05, 8, 16, Math.PI * 1.25)), materials.matte(color));
+      hood.position.set(0, 0.4, -0.05);
+      hood.rotation.set(-Math.PI / 2 - 0.25, 0, Math.PI * 0.875);
+      hood.scale.set(width, 1, 1);
+      body.add(hood);
+      break;
+    }
+    case 'bowtie': {
+      const material = materials.matte('#101114');
+      for (const side of [-1, 1]) {
+        const wing = mesh(geometries.get('wear:bow', () => new THREE.ConeGeometry(0.026, 0.05, 4)), material, false);
+        wing.position.set(side * 0.026, 0.375, 0.128);
+        wing.rotation.z = side * Math.PI / 2;
+        body.add(wing);
+      }
+      const knot = mesh(geometries.get('wear:knot', () => new THREE.SphereGeometry(0.012, 8, 6)), material, false);
+      knot.position.set(0, 0.375, 0.132);
+      body.add(knot);
+      break;
+    }
+    case 'fur': {
+      const fur = mesh(geometries.get('wear:fur', () => new THREE.TorusGeometry(0.13, 0.04, 8, 20)), materials.matte('#f7f4ee'));
+      fur.position.y = 0.4;
+      fur.rotation.x = Math.PI / 2;
+      fur.scale.set(width, 0.9, 1);
+      body.add(fur);
+      break;
+    }
+  }
+}
+
+/** A colour a little lighter, for a collar that catches the light. */
+function mixLight(color: string): string {
+  const channel = (at: number) => parseInt(color.slice(at, at + 2), 16) || 0;
+  return `#${[1, 3, 5].map(at => Math.min(255, Math.round(channel(at) + (255 - channel(at)) * 0.25)).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** A scarf round the neck with its two ends down the chest, in the body's space. */
+export function addScarf(body: THREE.Group, id: string | undefined, width: number, materials: Materials, geometries: Geometries): void {
+  const colors = id ? SCARVES[id] : undefined;
+  if (!id || !colors) return;
+  const band = (vertical: boolean) => patterned(`${id}:${vertical ? 'end' : 'knot'}`, materials, colors[0], c => {
+    const count = 8;
+    for (let i = 0; i < count; i += 1) {
+      c.fillStyle = colors[i % colors.length];
+      if (vertical) c.fillRect(0, (i * SIZE) / count, SIZE, SIZE / count + 1);
+      else c.fillRect((i * SIZE) / count, 0, SIZE / count + 1, SIZE);
+    }
+  });
+  const ring = mesh(geometries.get('wear:scarf', () => new THREE.TorusGeometry(0.13, 0.046, 8, 22)), band(false));
+  ring.position.y = 0.405;
+  ring.rotation.x = Math.PI / 2;
+  ring.scale.set(width, 0.85, 1);
+  body.add(ring);
+  const end = geometries.roundBox(0.075, 0.2, 0.024, 0.01);
+  const ends = band(true);
+  for (const side of [-1, 1]) {
+    const m = mesh(end, ends);
+    m.position.set(side * 0.045 + 0.01, 0.3, 0.15 + (side === 1 ? 0.006 : 0));
+    m.rotation.set(-0.12, 0, side * 0.1);
+    body.add(m);
+  }
+}
+
+/**
+ * A hat on the head, in the head's space: the skull's middle at y 0.16, its top at 0.36. Each sits
+ * on the hair; what would stick through it the figure leaves short ({@link hairUnderHat}).
+ */
+export function addHat(head: THREE.Group, id: string | undefined, materials: Materials, geometries: Geometries): void {
+  const hat = id ? HATS[id] : undefined;
+  if (!hat) return;
+  const color = materials.matte(hat.color);
+  const band = hat.band ? materials.matte(hat.band) : color;
+  const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number) => {
+    const m = mesh(geometry, material);
+    m.position.set(x, y, z);
+    head.add(m);
+    return m;
+  };
+  switch (hat.shape) {
+    case 'cap': {
+      const crown = add(geometries.get('wear:capCrown', () => new THREE.SphereGeometry(0.222, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.42)), color, 0, 0.17, -0.005);
+      crown.rotation.x = -0.18;
+      const brim = add(geometries.get('wear:capBrim', () => new THREE.CylinderGeometry(0.14, 0.14, 0.014, 18, 1, false, -Math.PI / 2, Math.PI)), color, 0, 0.285, 0.12);
+      brim.rotation.x = 0.22;
+      brim.scale.set(1, 1, 1.15);
+      add(geometries.get('wear:capButton', () => new THREE.SphereGeometry(0.018, 8, 6)), color, 0, 0.39, -0.03);
+      break;
+    }
+    case 'beret': {
+      const beret = add(geometries.get('wear:beret', () => new THREE.SphereGeometry(0.2, 18, 10)), color, 0.02, 0.33, -0.01);
+      beret.scale.set(1.15, 0.33, 1.12);
+      beret.rotation.z = -0.2;
+      add(geometries.get('wear:stalk', () => new THREE.CylinderGeometry(0.008, 0.008, 0.04, 6)), color, 0.03, 0.4, -0.01);
+      break;
+    }
+    case 'fedora': {
+      add(geometries.get('wear:fedoraBrim', () => new THREE.CylinderGeometry(0.27, 0.27, 0.012, 24)), color, 0, 0.305, 0);
+      const crown = add(geometries.get('wear:fedoraCrown', () => new THREE.CylinderGeometry(0.15, 0.172, 0.13, 18)), color, 0, 0.375, 0);
+      crown.scale.set(1, 1, 0.92);
+      add(geometries.get('wear:fedoraBand', () => new THREE.CylinderGeometry(0.174, 0.174, 0.03, 18)), band, 0, 0.33, 0).scale.set(1, 1, 0.92);
+      break;
+    }
+    case 'cowboy': {
+      const brim = add(geometries.get('wear:cowboyBrim', () => new THREE.TorusGeometry(0.25, 0.035, 6, 24)), color, 0, 0.31, 0);
+      brim.rotation.x = Math.PI / 2;
+      brim.scale.set(1.08, 0.86, 1);
+      const flat = add(geometries.get('wear:cowboyDisc', () => new THREE.CylinderGeometry(0.255, 0.255, 0.012, 24)), color, 0, 0.3, 0);
+      flat.scale.set(1.08, 1, 0.86);
+      const crown = add(geometries.get('wear:cowboyCrown', () => new THREE.CylinderGeometry(0.13, 0.168, 0.16, 18)), color, 0, 0.385, 0);
+      crown.scale.set(1, 1, 0.88);
+      add(geometries.get('wear:cowboyBand', () => new THREE.CylinderGeometry(0.17, 0.17, 0.028, 18)), band, 0, 0.325, 0).scale.set(1, 1, 0.88);
+      break;
+    }
+    case 'tophat': {
+      add(geometries.get('wear:topBrim', () => new THREE.CylinderGeometry(0.235, 0.235, 0.014, 24)), color, 0, 0.315, 0);
+      add(geometries.get('wear:topCrown', () => new THREE.CylinderGeometry(0.15, 0.14, 0.3, 20)), color, 0, 0.47, 0);
+      add(geometries.get('wear:topBand', () => new THREE.CylinderGeometry(0.143, 0.143, 0.045, 20)), band, 0, 0.35, 0);
+      break;
+    }
+    case 'santa': {
+      // A soft cone tipped over to the back, a white fur rim and a pom on its tip.
+      const white = materials.matte('#f7f4ee');
+      const cone = new THREE.Group();
+      cone.position.set(0, 0.29, -0.01);
+      cone.rotation.set(-0.62, 0, 0.12);
+      head.add(cone);
+      const body = mesh(geometries.get('wear:santaCone', () => new THREE.ConeGeometry(0.19, 0.34, 18, 1, true).translate(0, 0.17, 0)), color);
+      cone.add(body);
+      const pom = mesh(geometries.get('wear:pom', () => new THREE.IcosahedronGeometry(0.055, 1)), white);
+      pom.position.y = 0.34;
+      cone.add(pom);
+      const rim = add(geometries.get('wear:santaRim', () => new THREE.TorusGeometry(0.2, 0.045, 8, 22)), white, 0, 0.29, -0.01);
+      rim.rotation.x = Math.PI / 2 - 0.2;
+      break;
+    }
+  }
+}

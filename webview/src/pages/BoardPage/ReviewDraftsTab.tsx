@@ -7,7 +7,10 @@ import {
 import { RailMenu, type RailMenuEntry } from '@/components/AppShell/RailMenu';
 import { Button } from '@/components/Button';
 import { useDismissableLayer } from '@/components/Dialog';
+import { TeamMark } from '@/components/Identity';
 import { isRemotePage } from '@/config/environment';
+import { isIdentityColor, isIdentityIcon } from '@/shared';
+import { openTeams } from '@/utils/openTeams';
 import { useTranslation } from '@/i18n';
 import type { BitbucketAnchor, BitbucketDiff, BitbucketReviewView } from '@/shared';
 import { useCloneOptions } from './cloneOptions';
@@ -17,6 +20,7 @@ import { AgentPresence, ScoreRing, useSourceWords } from './ReviewMarks';
 import { ReviewProgress, useReviewedWords, type UsualDurations } from './ReviewProgress';
 import { chooseDrafts, discardDraft, restoreDraft, takeDiscarded, updateDraft, type Draft, type Review } from './reviewDrafts';
 import type { Project } from '@/hooks/useProjectsList';
+import type { ReviewTeamChoice } from './useReviewTeams';
 import type { PullRequestRef } from './useWork';
 
 /** The place picker's entries that are not folders: the app's own copy, the diff alone, the folder dialog. */
@@ -36,6 +40,11 @@ export interface ReviewPlace {
   diffOnly: string;
   onChange: (value: string) => void;
   onChoose: () => void;
+  /** The user's teams the review can be asked of; the default review is always offered first. */
+  teams: ReviewTeamChoice[];
+  /** The team picked for the next review, or null for the default review. */
+  team: string | null;
+  onTeam: (team: string | null) => void;
 }
 
 /** The verdict of a saved review, in words: what the reviewer concluded. */
@@ -54,9 +63,11 @@ function SourceMark({ review }: { review: Review }) {
   const diff = review.source === 'model';
   const words = diff
     ? t('findings.source.diff')
-    : typeof review.reviewers === 'number' && review.reviewers > 0
-      ? t(review.audited === false ? 'findings.source.teamUnaudited' : 'findings.source.team', { reviewers: review.reviewers })
-      : t('findings.source.agent');
+    : review.team
+      ? t(review.audited === false ? 'findings.source.teamOfUnaudited' : 'findings.source.teamOf', { count: review.team.agents.length })
+      : typeof review.reviewers === 'number' && review.reviewers > 0
+        ? t(review.audited === false ? 'findings.source.teamUnaudited' : 'findings.source.team', { reviewers: review.reviewers })
+        : t('findings.source.agent');
   return (
     <span className="board-findings-source" data-source={review.source} data-fallback={review.fallback ? '' : undefined} title={sourceWords(review)}>
       <InformationCircleIcon aria-hidden="true" />
@@ -82,7 +93,9 @@ function ReviewHead({ pullRequest, review, live, reviewing, place, onStart, onDi
 }) {
   const { t, i18n } = useTranslation('board');
   const reviewedWords = useReviewedWords();
-  const reviewer = review?.agent || live?.agent || t('ready.reviewer.model');
+  const reviewer = review?.team?.name
+    ? t('ready.reviewer.team', { team: review.team.name })
+    : review?.agent || live?.agent || t('ready.reviewer.model');
   const clones = useCloneOptions(pullRequest, place.projects, place.names);
   const [whole, setWhole] = useState(false);
   const [menu, setMenu] = useState<null | { which: 'place' | 'more'; x: number; y: number }>(null);
@@ -97,6 +110,12 @@ function ReviewHead({ pullRequest, review, live, reviewing, place, onStart, onDi
       ? t('review.diffOnly')
       : clones.find(option => option.value === value)?.label ?? value);
   const current = [APP_COPY, place.diffOnly, ...clones.map(option => option.value), ...chosenByHand].includes(place.value) ? place.value : APP_COPY;
+  // A team reads the branch: never beside the diff alone, and only while it is still one of the user's.
+  const team = current === place.diffOnly ? undefined : place.teams.find(choice => choice.template.id === place.team && choice.agents.length > 0);
+  const chosenWords = [
+    t('findings.place.chosen', { place: placeLabel(current) }),
+    ...(team ? [t('findings.team.chosen', { team: team.template.name })] : []),
+  ].join('\n');
   const open = (which: 'place' | 'more', button: HTMLButtonElement | null) => {
     if (menu?.which === which) { setMenu(null); return; }
     const box = button?.getBoundingClientRect();
@@ -107,12 +126,39 @@ function ReviewHead({ pullRequest, review, live, reviewing, place, onStart, onDi
     { id: 'app', label: t('review.appCopy'), meta: t('findings.place.app'), checked: current === APP_COPY, onSelect: () => place.onChange(APP_COPY) },
     ...clones.map(option => ({ id: `clone:${option.value}`, label: option.label, meta: t('findings.place.clone'), checked: current === option.value, onSelect: () => place.onChange(option.value) })),
     ...chosenByHand.map(path => ({ id: `picked:${path}`, label: path, meta: t('findings.place.clone'), checked: current === path, onSelect: () => place.onChange(path) })),
-    { id: 'diff', label: t('review.diffOnly'), meta: t('findings.place.diff'), checked: current === place.diffOnly, onSelect: () => place.onChange(place.diffOnly) },
+    // The diff alone is the model's reading: it takes no team.
+    { id: 'diff', label: t('review.diffOnly'), meta: t('findings.place.diff'), checked: current === place.diffOnly, onSelect: () => { place.onChange(place.diffOnly); place.onTeam(null); } },
     // The folder dialog opens on the computer, so a paired device is not offered it.
     ...(isRemotePage() ? [] : [
       { id: 'line', separator: true as const },
       { id: 'choose', label: t('review.chooseFolder'), onSelect: place.onChoose },
     ]),
+    { id: 'teamLine', separator: true },
+    { id: 'teamCaption', caption: t('review.reviewedBy') },
+    { id: 'team:default', label: t('review.defaultReviewers'), meta: t('findings.team.default'), checked: !team, onSelect: () => place.onTeam(null) },
+    ...place.teams.map(choice => ({
+      id: `team:${choice.template.id}`,
+      label: choice.template.name,
+      meta: choice.agents.length > 0 ? t('findings.team.agents', { count: choice.agents.length }) : t('findings.team.noAgents'),
+      icon: (
+        <TeamMark
+          id={choice.template.id}
+          color={isIdentityColor(choice.template.color) ? choice.template.color : null}
+          icon={isIdentityIcon(choice.template.icon) ? choice.template.icon : null}
+          size="sm"
+        />
+      ),
+      title: choice.agents.length > 0 ? choice.agents.join(', ') : t('findings.team.noAgentsHint'),
+      disabled: choice.agents.length === 0,
+      checked: team?.template.id === choice.template.id,
+      // A team reads the branch: choosing one leaves the diff alone for the app's own copy.
+      onSelect: () => {
+        place.onTeam(choice.template.id);
+        if (current === place.diffOnly) place.onChange(APP_COPY);
+      },
+    })),
+    ...(place.teams.length === 0 ? [{ id: 'team:none', label: t('findings.team.none'), disabled: true, onSelect: () => undefined }] : []),
+    { id: 'manageTeams', label: t('review.manageTeams'), onSelect: () => openTeams() },
   ];
   const verdict = review ? verdictKey(review) : null;
   const tone = verdict === 'ready' ? 'ready' : verdict === 'blocked' ? 'blocked' : 'caution';
@@ -135,10 +181,11 @@ function ReviewHead({ pullRequest, review, live, reviewing, place, onStart, onDi
           <p className="board-findings-head__meta"><span>{t('findings.notYet')}</span></p>
         )}
         {current !== APP_COPY && <p className="board-findings-head__place" data-review-place="">{t('findings.place.chosen', { place: placeLabel(current) })}</p>}
+        {team && <p className="board-findings-head__place" data-review-chosen-team={team.template.id}>{t('findings.team.chosen', { team: team.template.name })}</p>}
       </div>
       <div className="board-findings-head__actions">
         <span className="board-split">
-          <Button size="sm" onClick={onStart} disabled={reviewing} title={t('findings.place.chosen', { place: placeLabel(current) })}>
+          <Button size="sm" onClick={onStart} disabled={reviewing} title={chosenWords}>
             <ArrowPathIcon width={14} height={14} aria-hidden="true" />
             {reviewing ? t('review.reviewing') : review ? t('review.again') : t('review.start')}
           </Button>
@@ -148,8 +195,8 @@ function ReviewHead({ pullRequest, review, live, reviewing, place, onStart, onDi
             className="board-split__arrow"
             aria-haspopup="menu"
             aria-expanded={menu?.which === 'place'}
-            aria-label={t('review.folder')}
-            title={t('review.folder')}
+            aria-label={t('review.options')}
+            title={t('review.options')}
             disabled={reviewing}
             onClick={() => open('place', placeButton.current)}
           >
@@ -187,7 +234,7 @@ function ReviewHead({ pullRequest, review, live, reviewing, place, onStart, onDi
           y={menu.y}
           align="end"
           minWidth={menu.which === 'place' ? 280 : undefined}
-          label={menu.which === 'place' ? t('review.folder') : t('findings.more')}
+          label={menu.which === 'place' ? t('review.options') : t('findings.more')}
           trigger={menu.which === 'place' ? placeButton : moreButton}
           onClose={() => setMenu(null)}
           items={menu.which === 'place' ? placeItems : [

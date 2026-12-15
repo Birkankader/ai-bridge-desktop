@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
 import { ArrowLongRightIcon } from '@heroicons/react/24/outline';
-import { AgentMark } from '@/components/Identity';
+import { AgentMark, TeamMark } from '@/components/Identity';
 import { IDENTITY_TILE_CLASS } from '@/components/Identity/identityLook';
-import { IDENTITY_COLORS } from '@/shared';
+import { IDENTITY_COLORS, isIdentityColor, isIdentityIcon } from '@/shared';
 import { useTranslation } from '@/i18n';
-import type { BitbucketParticipant, BitbucketReviewRecord, BitbucketReviewView } from '@/shared';
+import type { BitbucketParticipant, BitbucketReviewRecord, BitbucketReviewTeam, BitbucketReviewView } from '@/shared';
 import type { Tone } from './readiness';
 
 /** The initials a person is drawn with: the first letters of the first and last word of the name. */
@@ -110,21 +110,71 @@ export function ago(iso: string | number | undefined, language: string, now = Da
   return format.format(Math.min(0, seconds), 'second');
 }
 
-/** The name the reviewer goes by: its agent file's, or "the model" when no agent's instructions were followed. */
+/**
+ * The user's team a review was asked of: the running or waiting review's own (none for the default
+ * review), otherwise the saved review's. Null when no team was asked.
+ */
+export function reviewTeamOf(view: BitbucketReviewView | null | undefined): BitbucketReviewTeam | null {
+  if (!view) return null;
+  return view.state === 'reviewing' || view.state === 'queued' ? view.team ?? null : view.review?.team ?? null;
+}
+
+/**
+ * The name the reviewer goes by: the user's team the review was asked of ("Team Backend"), else its
+ * agent file's, or "the model" when no agent's instructions were followed.
+ */
 export function useReviewerName(view: BitbucketReviewView | null | undefined): string {
   const { t } = useTranslation('board');
+  const team = reviewTeamOf(view);
+  if (team?.name) return t('ready.reviewer.team', { team: team.name });
   const agent = view?.state === 'reviewing' || view?.state === 'queued' ? view.agent ?? view.review?.agent : view?.review?.agent ?? view?.agent;
   return agent || t('ready.reviewer.model');
 }
 
 /**
- * How a saved review read the change, in words: the agent in a checkout of the branch, or the diff
- * alone; and when the agent could not review and the diff was read instead, why.
+ * Who reviews, as a mark: the team's (round) when the user's team was asked, else the agent's
+ * (square). Decoration beside the name, which the caller always draws too.
  */
-export function useSourceWords(): (review: Pick<BitbucketReviewRecord, 'source' | 'fallback' | 'reviewers' | 'audited'>) => string {
+export function ReviewerMark({ view, size = 'md' }: { view: BitbucketReviewView | null | undefined; size?: 'sm' | 'md' }) {
+  const team = reviewTeamOf(view);
+  if (team) {
+    return (
+      <TeamMark
+        id={team.id}
+        color={isIdentityColor(team.color) ? team.color : null}
+        icon={isIdentityIcon(team.icon) ? team.icon : null}
+        size={size}
+      />
+    );
+  }
+  const agent = view?.state === 'reviewing' || view?.state === 'queued' ? view.agent ?? view.review?.agent ?? null : view?.review?.agent ?? view?.agent ?? null;
+  return <AgentMark name={agent} size={size} />;
+}
+
+/**
+ * How a saved review read the change, in words: the agent in a checkout of the branch, the user's
+ * team, or the diff alone; and when the agent or the team could not review and the diff was read
+ * instead, why.
+ */
+export function useSourceWords(): (review: Pick<BitbucketReviewRecord, 'source' | 'fallback' | 'reviewers' | 'audited' | 'team'>) => string {
   const { t } = useTranslation('board');
   return review => {
-    if (review.fallback) return t('review.source.fallback', { reason: review.fallback });
+    const team = review.team;
+    const leftOut = team?.unavailable?.length ? ` ${t('review.source.teamLeftOut', { agents: team.unavailable.join(', ') })}` : '';
+    if (review.fallback) {
+      return team
+        ? t('review.source.teamFallback', { team: team.name, reason: review.fallback })
+        : t('review.source.fallback', { reason: review.fallback });
+    }
+    // A review of the user's team names it and its agents, and whether the auditor checked them.
+    if (team && review.source === 'agent') {
+      const words = t(review.audited === false ? 'review.source.teamOfUnaudited' : 'review.source.teamOf', {
+        team: team.name,
+        agents: team.agents.join(', '),
+        count: team.agents.length,
+      });
+      return `${words}${leftOut}`;
+    }
     // A review of the agent's team says how many read it and whether the auditor checked them.
     if (review.source === 'agent' && typeof review.reviewers === 'number' && review.reviewers > 0) {
       return t(review.audited === false ? 'review.source.teamUnaudited' : 'review.source.team', { reviewers: review.reviewers });
@@ -144,7 +194,7 @@ export function AgentPresence({ view, language, size = 'md', status: said }: {
 }) {
   const { t } = useTranslation('board');
   const name = useReviewerName(view);
-  const agent = view?.state === 'reviewing' || view?.state === 'queued' ? view.agent ?? view.review?.agent ?? null : view?.review?.agent ?? view?.agent ?? null;
+  const team = reviewTeamOf(view);
   const working = view?.state === 'reviewing';
   const waiting = view?.state === 'queued';
   const status = said || (working
@@ -158,14 +208,14 @@ export function AgentPresence({ view, language, size = 'md', status: said }: {
           ? t('ready.agent.reviewed', { when: ago(view.review.reviewedAt, language) })
           : t('ready.agent.idle'));
   return (
-    <span className="inline-flex min-w-0 items-center gap-2.5" data-agent-presence={view?.state ?? 'none'}>
-      {/* An agent's tile is square (a team's is round), so the arc follows its corners. */}
+    <span className="inline-flex min-w-0 items-center gap-2.5" data-agent-presence={view?.state ?? 'none'} data-review-team={team?.id}>
+      {/* An agent's tile is square and a team's is round, so the arc follows its shape. */}
       <span
         className={working || waiting ? 'board-orbit inline-grid' : 'inline-grid'}
         data-waiting={waiting ? '' : undefined}
-        style={{ ['--orbit-radius' as string]: size === 'md' ? '11px' : '9px' }}
+        style={{ ['--orbit-radius' as string]: team ? '999px' : size === 'md' ? '11px' : '9px' }}
       >
-        <AgentMark name={agent} size={size} />
+        <ReviewerMark view={view} size={size} />
       </span>
       <span className="min-w-0 leading-tight">
         <span className="board-agent__name block truncate text-body text-text-primary">{name}</span>

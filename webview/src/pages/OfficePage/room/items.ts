@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Look } from './look';
 import type { Geometries, Materials, RoomPalette } from './materials';
+import { buildModel } from './models';
 import { buildPlant, mesh, seeded, type Screens } from './props';
 
 /**
@@ -861,6 +862,23 @@ function laptop(ctx: ItemContext): Part {
 }
 
 /** The shop's items by id, as `catalog.json` names them. */
+/**
+ * The office admin's things, which the office server sells to no one else. They are designed in
+ * Blender and baked (see ./models): a golden name plate that reads ADMIN on both sides, the ban
+ * hammer in its stand, and a golden goblet.
+ */
+function namePlate({ materials, geometries }: ItemContext): Part {
+  return { object: buildModel('nameplate', materials, geometries) };
+}
+
+function banHammer({ materials, geometries }: ItemContext): Part {
+  return { object: buildModel('banhammer', materials, geometries) };
+}
+
+function goblet({ materials, geometries }: ItemContext): Part {
+  return { object: buildModel('goblet', materials, geometries) };
+}
+
 export const ITEMS: Readonly<Record<string, Builder>> = {
   'monitor.retro': retroMonitor,
   'monitor.wide': wideMonitor,
@@ -889,6 +907,7 @@ export const ITEMS: Readonly<Record<string, Builder>> = {
   'drink.bottle': waterBottle,
   'drink.tea': teaSet,
   'drink.espresso': espressoMachine,
+  'drink.goblet': goblet,
   'audio.radio': radio,
   'audio.headphones': headphoneStand,
   'audio.speakers': speakers,
@@ -898,10 +917,12 @@ export const ITEMS: Readonly<Record<string, Builder>> = {
   'deco.robot': robot,
   'deco.globe': deskGlobe,
   'deco.trophy': trophy,
+  'deco.nameplate': namePlate,
   'gadget.clock': deskClock,
   'gadget.phone': phoneStand,
   'gadget.console': handheldConsole,
   'gadget.laptop': laptop,
+  'gadget.banhammer': banHammer,
 };
 
 /** The slot an item id goes in, or null for an id this app does not know. */

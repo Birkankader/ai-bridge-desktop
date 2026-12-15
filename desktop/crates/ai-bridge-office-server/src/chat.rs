@@ -496,14 +496,24 @@ impl Drop for Place<'_> {
 }
 
 /// `POST /v1/chat`: 200 with the message as everyone gets it, 403 `unknownInstall` for an install
-/// not in the room, 429 `tooFast` past the rate.
+/// not in the room, 403 `muted` for someone the admin took the voice of, 429 `tooFast` past the rate.
 pub(crate) fn say(office: &Office, peer: SocketAddr, body: &[u8]) -> Answer {
     let say = match parse_say(body) {
         Ok(say) => say,
         Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
     };
-    if !office.state().knows(&say.user, &say.install) {
-        return refused(StatusCode::FORBIDDEN, Refusal::UnknownInstall);
+    let stopped = {
+        let state = office.state();
+        if !state.knows(&say.user, &say.install) {
+            Some(Refusal::UnknownInstall)
+        } else if state.is_muted(&say.user) {
+            Some(Refusal::Muted)
+        } else {
+            None
+        }
+    };
+    if let Some(refusal) = stopped {
+        return refused(StatusCode::FORBIDDEN, refusal);
     }
     match office.chat().say(&say.user, say.text, Now::system().ms) {
         // Never the text: chat is not written anywhere, a log included.

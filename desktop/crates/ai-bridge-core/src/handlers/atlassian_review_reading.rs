@@ -9,7 +9,8 @@
 //! The agent reads the branch in a checkout of the commit under review: in a clone of the user's
 //! when the user picked one, otherwise in the app's own copy of the repository
 //! ([`crate::atlassian::review_repos`]). Two to four reviewers read it at the same time, each a
-//! part, and an auditor merges and checks their reports ([`super::atlassian_review_team`]). Each
+//! part, or the agents of a team of the user's when the user picked one, and an auditor merges and
+//! checks their reports ([`super::atlassian_review_team`]). Each
 //! runs as `ai-bridge-agent-tools run` in plan mode, so it reads and searches and changes nothing,
 //! and its answer is the JSON object [`REVIEW_FORMAT`] asks for. An answer without that object is
 //! asked for once more in the same chat. The checkout and the chats go when the review is over.
@@ -671,12 +672,13 @@ pub(super) fn failure(result: &Value) -> String {
     "The reviewing agent did not answer with a review.".to_owned()
 }
 
-/// The built-in agent reads the pull request's branch in a checkout of its own: two to four
-/// reviewers at the same time, each over one of `parts`, then an auditor who merges their reports
-/// ([`team::review_as_team`]). Each is a process of its own in plan mode: it can read and search,
-/// and change nothing. `stage` is told what the review waits for next: the fetch, the checkout,
-/// the reviewers, then the auditor; `progress` how many of the reviewers are done. `model` is the
-/// one the reviewer agent names, when the gateway has it.
+/// The built-in agent reads the pull request's branch in a checkout of its own: one reviewer for
+/// each of `parts` (two to four, or the agents of the user's team), at most `at_once` at the same
+/// time, then an auditor who merges their reports ([`team::review_as_team`]). Each is a process of
+/// its own in plan mode: it can read and search, and change nothing. `stage` is told what the
+/// review waits for next: the fetch, the checkout, the reviewers, then the auditor; `progress` how
+/// many of the reviewers are done. `model` is the one the reviewer agent names, when the gateway
+/// has it.
 #[allow(clippy::too_many_arguments)]
 pub(super) async fn agent_review(
     services: &Services,
@@ -687,6 +689,7 @@ pub(super) async fn agent_review(
     pull_request: &Value,
     notes: &Notes,
     parts: &[Part],
+    at_once: usize,
     instructions: Option<&str>,
     model: Option<&str>,
     stage: &(dyn Fn(Stage) + Sync),
@@ -724,6 +727,7 @@ pub(super) async fn agent_review(
             &turn,
             &path,
             parts,
+            at_once,
             instructions,
             model,
             stage,

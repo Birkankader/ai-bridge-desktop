@@ -2197,6 +2197,14 @@ impl NativeRuntime {
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + 'a>> {
         Box::pin(async move {
             let _awake = child.is_none().then(|| self.awake.hold());
+            // Whether the office counts this turn's tokens: not a schedule's turn, the goal it set
+            // or the tasks it delegates (`office::usage`). Held to the end of the turn.
+            let office = crate::office::usage::enter_turn(
+                &turn.session_id,
+                &turn.message_id,
+                turn.origin,
+                child.as_ref().map(|(group, _)| group.root_session.as_str()),
+            );
             turn.roots = tools::paths::canonical_roots(&turn.roots)?;
             if child.is_none() {
                 self.reconcile_native_delegation(&turn.working_dir, &turn.session_id)?;
@@ -2350,9 +2358,10 @@ impl NativeRuntime {
                 Arc::downgrade(&journal),
             );
             use futures_util::FutureExt;
-            let result = std::panic::AssertUnwindSafe(
-                self.run_loop(&turn, &stored, &run, &journal, &profile),
-            )
+            let result = std::panic::AssertUnwindSafe(crate::office::usage::in_turn(
+                office.counts(),
+                Box::pin(self.run_loop(&turn, &stored, &run, &journal, &profile)),
+            ))
             .catch_unwind()
             .await
             .unwrap_or_else(|_| Err("Native model loop panicked; execution stopped".into()));

@@ -4,6 +4,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
+use crate::auth::{self, PasswordHash};
 use crate::catalog::{MAX_PRICE_PERCENT, MIN_PRICE_PERCENT};
 
 pub const DEFAULT_LISTEN: &str = "0.0.0.0:7420";
@@ -25,9 +26,11 @@ Options:
                                   [env AI_BRIDGE_OFFICE_LISTEN]
   --data <dir>                    Folder of office.json (default ./office-data)
                                   [env AI_BRIDGE_OFFICE_DATA]
-  --admin-password-file <file>    File holding the admin page's password; without one the admin
-                                  page opens only from this machine
-                                  [env AI_BRIDGE_OFFICE_ADMIN_PASSWORD holds the password itself]
+  --admin-password-file <file>    File of the admin pages' password, kept as a salted hash: a file
+                                  that holds the password itself is replaced by its hash at start.
+                                  Without one the admin pages open only from this machine
+                                  [env AI_BRIDGE_OFFICE_ADMIN_PASSWORD holds the password or its
+                                  hash, and is hashed in memory only]
   --price-percent <n>             Every shop price at n percent of the built-in one, 1 to 10000
                                   (default 100) [env AI_BRIDGE_OFFICE_PRICE_PERCENT]
   --version                       Print the version and exit
@@ -74,14 +77,44 @@ impl fmt::Debug for AdminPassword {
     }
 }
 
+/// The admin password as the server holds it: never the password, only its salted hash, and the
+/// file that keeps the hash when there is one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdminSecret {
+    pub hash: PasswordHash,
+    /// Where a new password is written; `None` for one that came from the environment, which the
+    /// admin page cannot change.
+    pub file: Option<PathBuf>,
+    /// What happened to a file that held the password itself: `Some(Ok(()))` when its hash took its
+    /// place, `Some(Err(_))` when the file could not be written and still holds the password.
+    pub replaced: Option<Result<(), String>>,
+}
+
 impl AdminPassword {
-    /// The password, read from its file when it has one. Only the line ending at the end of the file
-    /// (and a byte order mark Notepad writes) is taken off; an empty password is refused, since it
-    /// would look set and keep nobody out.
-    pub fn resolve(&self) -> Result<Option<String>, String> {
+    /// The hash passwords are checked against. A file or a variable holds either a hash this server
+    /// wrote or the password itself; a file with the password itself is written again with its hash,
+    /// so the password rests nowhere. Only the line ending at the end of a file (and a byte order
+    /// mark Notepad writes) is taken off; an empty password is refused, since it would look set and
+    /// keep nobody out.
+    pub fn resolve(&self) -> Result<Option<AdminSecret>, String> {
+        self.resolve_with(auth::ITERATIONS)
+    }
+
+    /// As [`AdminPassword::resolve`], hashing a password with `iterations` rounds (fewer, for tests).
+    pub fn resolve_with(&self, iterations: u32) -> Result<Option<AdminSecret>, String> {
         match self {
             AdminPassword::None => Ok(None),
-            AdminPassword::Value(value) => Ok(Some(value.clone())),
+            AdminPassword::Value(value) => {
+                let hash = match PasswordHash::parse(value) {
+                    Some(hash) => hash,
+                    None => PasswordHash::with_iterations(value, iterations)?,
+                };
+                Ok(Some(AdminSecret {
+                    hash,
+                    file: None,
+                    replaced: None,
+                }))
+            }
             AdminPassword::File(path) => {
                 let text = std::fs::read_to_string(path).map_err(|e| {
                     format!(
@@ -97,7 +130,20 @@ impl AdminPassword {
                         path.display()
                     ));
                 }
-                Ok(Some(password.to_string()))
+                if let Some(hash) = PasswordHash::parse(password) {
+                    return Ok(Some(AdminSecret {
+                        hash,
+                        file: Some(path.clone()),
+                        replaced: None,
+                    }));
+                }
+                let hash = PasswordHash::with_iterations(password, iterations)?;
+                let replaced = auth::write_hash_file(path, &hash).map_err(|e| e.to_string());
+                Ok(Some(AdminSecret {
+                    hash,
+                    file: Some(path.clone()),
+                    replaced: Some(replaced),
+                }))
             }
         }
     }
@@ -271,12 +317,31 @@ mod tests {
     }
 
     #[test]
-    fn the_password_is_read_from_its_file_without_the_line_ending() {
+    fn a_file_with_the_password_itself_is_replaced_by_its_salted_hash() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("pw");
         std::fs::write(&path, "\u{feff}s3cret pass\r\n").unwrap();
-        let read = AdminPassword::File(path.clone()).resolve().unwrap();
-        assert_eq!(read.as_deref(), Some("s3cret pass"));
+        let read = AdminPassword::File(path.clone())
+            .resolve_with(1_000)
+            .unwrap()
+            .unwrap();
+        assert!(read.hash.verify(b"s3cret pass"), "without the line ending");
+        assert!(!read.hash.verify(b"s3cret pass\r\n"));
+        assert_eq!(read.file.as_deref(), Some(path.as_path()));
+        assert_eq!(read.replaced, Some(Ok(())));
+        let kept = std::fs::read_to_string(&path).unwrap();
+        assert!(kept.starts_with("$pbkdf2-sha256$"), "{kept}");
+        assert!(!kept.contains("s3cret"), "the password rests nowhere");
+
+        // The next start reads the hash and leaves the file alone.
+        let again = AdminPassword::File(path.clone())
+            .resolve_with(1_000)
+            .unwrap()
+            .unwrap();
+        assert_eq!(again.hash, read.hash);
+        assert_eq!(again.replaced, None);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), kept);
+
         std::fs::write(&path, "\n").unwrap();
         assert!(AdminPassword::File(path)
             .resolve()
@@ -285,6 +350,22 @@ mod tests {
         let missing = AdminPassword::File(dir.path().join("none")).resolve();
         assert!(missing.unwrap_err().contains("cannot read"));
         assert_eq!(AdminPassword::None.resolve(), Ok(None));
+    }
+
+    #[test]
+    fn a_password_from_the_environment_is_hashed_in_memory() {
+        let plain = AdminPassword::Value("from-env".into())
+            .resolve_with(1_000)
+            .unwrap()
+            .unwrap();
+        assert!(plain.hash.verify(b"from-env"));
+        assert_eq!(plain.file, None);
+        // The variable may hold the hash instead, so the password is in no environment either.
+        let hashed = AdminPassword::Value(plain.hash.encode())
+            .resolve_with(1_000)
+            .unwrap()
+            .unwrap();
+        assert_eq!(hashed.hash, plain.hash);
     }
 
     #[test]

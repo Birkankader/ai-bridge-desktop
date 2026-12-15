@@ -1,7 +1,7 @@
 //! Everything the server knows, and the rules of docs/desktop/OFFICE.md applied to it: who is in the
 //! room and in which state, each install's token totals per day, the daily leaderboard snapshot, and
-//! each person's wallet and desk in the shop, the look each person chose, and the things people
-//! bought for the office's lounge.
+//! each person's wallet and desk in the shop, the look each person chose, the things people bought
+//! for the office's lounge, and the gifts people sent each other that are not finished yet.
 //!
 //! No method here reads a clock. Each takes the moment (`now`, milliseconds since the Unix epoch) and
 //! the server's calendar day (`today`) from its caller, so tests drive time without sleeping and one
@@ -15,10 +15,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::catalog::{Area, Catalog, Item};
 use crate::chat::Interaction;
+use crate::moderation::{self, Flag, LogEntry, Rules, Standing};
 use crate::protocol::{
     day_key, Busy, Buy, Equip, InstallState, Look, Presence, UpdateLook, Usage, PROTOCOL,
 };
-use crate::protocol::{Arrange, Arrangement, Place, RoomBuy, RoomPlace};
+use crate::protocol::{Arrange, Arrangement, Place, RoomBuy, RoomPlace, SendGift};
+use crate::scene::{Scene, VisitorRow};
 
 /// How long after its last presence an install still counts as in the room.
 pub const ONLINE_MS: u64 = 45_000;
@@ -44,6 +46,22 @@ pub const SCHEMA_VERSION: u32 = 1;
 pub const MAX_ROOM_ITEMS: usize = 60;
 /// The most things one person may have in the office.
 pub const MAX_ROOM_ITEMS_EACH: usize = 10;
+/// Seconds from a gift's `start` until it is on the recipient's desk: the robot's trip there. The app
+/// draws the trip from the same number.
+pub const GIFT_LEAD_SECONDS: u64 = 30;
+/// Seconds after a gift is finished until the robot has fetched the empties and gone back. The app
+/// draws it from the same number.
+pub const GIFT_TAIL_SECONDS: u64 = 60;
+/// The most gifts one person may have under way at once, on their desk or waiting for it.
+pub const GIFT_QUEUE: usize = 3;
+/// How many gifts one person may send within [`GIFT_RATE_WINDOW_MS`].
+pub const GIFT_RATE_COUNT: usize = 3;
+pub const GIFT_RATE_WINDOW_MS: u64 = 10 * 60 * 1000;
+/// How many gifts one person may send within [`GIFT_DAY_MS`].
+pub const GIFTS_A_DAY: usize = 15;
+/// The last 24 hours, counted back from now: how long a send counts against [`GIFTS_A_DAY`] and is
+/// kept.
+pub const GIFT_DAY_MS: u64 = 24 * 60 * 60 * 1000;
 
 /// A person's state in the room.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -207,11 +225,42 @@ pub struct Wallet {
     /// Per slot, the owned item on the desk. A slot without one shows the desk as it was.
     #[serde(default)]
     pub equipped: BTreeMap<String, String>,
+    /// Per day, how many of the day's `credited` tokens counted: what the rules of fair play let
+    /// through. `earned` and the leaderboard are made of these, never of `credited`.
+    #[serde(default)]
+    pub counted: BTreeMap<String, u64>,
+    /// Per day, the hours of the clock (UTC) in which the day's tokens grew while the server
+    /// watched, bit `h` for hour `h`. A day that grew in nearly every hour was nobody's working day.
+    #[serde(default)]
+    pub hours: BTreeMap<String, u32>,
+    /// Days the admin struck out: nothing of them counts, whatever comes later.
+    #[serde(default)]
+    pub voided: BTreeSet<String>,
+    /// Tokens the admin gave.
+    #[serde(default)]
+    pub granted: u64,
+    /// Tokens the admin took.
+    #[serde(default)]
+    pub taken: u64,
 }
 
 impl Wallet {
+    /// What counted and what the admin gave, less what the admin took.
+    pub fn earned_in_all(&self) -> u64 {
+        self.earned
+            .saturating_add(self.granted)
+            .saturating_sub(self.taken)
+    }
+
     pub fn balance(&self) -> u64 {
-        self.earned.saturating_sub(self.spent)
+        self.earned_in_all().saturating_sub(self.spent)
+    }
+
+    /// The tokens of `from` to `to` (both included) that counted.
+    pub fn counted_between(&self, from: &str, to: &str) -> u64 {
+        self.counted
+            .range(from.to_string()..=to.to_string())
+            .fold(0u64, |sum, (_, tokens)| sum.saturating_add(*tokens))
     }
 }
 
@@ -226,6 +275,41 @@ pub struct RoomItem {
     pub owner: String,
     /// Where it stands in the lounge; null while put away.
     pub place: Option<Place>,
+}
+
+/// A gift one person sent another. Everything about it follows from when it starts and how long it
+/// lasts: the robot brings it to the desk in [`GIFT_LEAD_SECONDS`], the recipient drinks or eats it
+/// for `lasts` seconds, and the robot takes the empties away in [`GIFT_TAIL_SECONDS`] more. Every
+/// computer draws it from these numbers on the server's clock, so all show the same moment.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Gift {
+    /// Its own id, given when it was sent and never given again.
+    pub id: u64,
+    /// The catalog's gift.
+    pub item: String,
+    /// Who sent it and who it is for, the person ids the room uses.
+    pub from: String,
+    pub to: String,
+    /// When the robot sets off with it, milliseconds since the Unix epoch: when it was sent, or when
+    /// the recipient's gift before it ended.
+    pub start: u64,
+    /// Seconds it lasts on the desk, copied from the catalog when it was sent.
+    pub lasts: u64,
+}
+
+impl Gift {
+    /// When it is over, the robot back where it came from, in milliseconds since the Unix epoch.
+    pub fn end(&self) -> u64 {
+        let seconds = GIFT_LEAD_SECONDS
+            .saturating_add(self.lasts)
+            .saturating_add(GIFT_TAIL_SECONDS);
+        self.start.saturating_add(seconds.saturating_mul(1000))
+    }
+
+    /// Whether it is still under way at `now`: on its way, on the desk or being fetched.
+    pub fn unfinished(&self, now: u64) -> bool {
+        self.end() > now
+    }
 }
 
 /// Why the shop said no. Each has a code a client can show in its own words.
@@ -250,6 +334,28 @@ pub enum Refusal {
     RoomFull,
     /// The caller has [`MAX_ROOM_ITEMS_EACH`] things in the office already.
     TooMany,
+    /// The thing is an admin's own, and the caller is not one.
+    AdminOnly,
+    /// The admin took the caller's voice in the chat.
+    Muted,
+    /// The admin closed the office to the caller.
+    Banned,
+    /// The admin turned gifts off.
+    GiftsOff,
+    /// The office knows nobody of the id a gift is for.
+    UnknownPerson,
+    /// A gift for oneself.
+    SelfGift,
+    /// The one a gift is for is not at their desk now.
+    NotHere,
+    /// The caller's last gift to the same person is not finished yet.
+    AlreadySent,
+    /// The one a gift is for has [`GIFT_QUEUE`] gifts under way already.
+    DeskFull,
+    /// The caller sent [`GIFT_RATE_COUNT`] gifts within [`GIFT_RATE_WINDOW_MS`].
+    TooFast,
+    /// The caller sent [`GIFTS_A_DAY`] gifts within [`GIFT_DAY_MS`].
+    GiftLimit,
 }
 
 impl Refusal {
@@ -267,6 +373,17 @@ impl Refusal {
             Refusal::NotYours => "notYours",
             Refusal::RoomFull => "roomFull",
             Refusal::TooMany => "tooMany",
+            Refusal::AdminOnly => "adminOnly",
+            Refusal::Muted => "muted",
+            Refusal::Banned => "banned",
+            Refusal::GiftsOff => "giftsOff",
+            Refusal::UnknownPerson => "unknownPerson",
+            Refusal::SelfGift => "selfGift",
+            Refusal::NotHere => "notHere",
+            Refusal::AlreadySent => "alreadySent",
+            Refusal::DeskFull => "deskFull",
+            Refusal::TooFast => "tooFast",
+            Refusal::GiftLimit => "giftLimit",
         }
     }
 
@@ -284,8 +401,41 @@ impl Refusal {
             Refusal::NotYours => "only the one who bought it may move it",
             Refusal::RoomFull => "the office holds as many things as it can",
             Refusal::TooMany => "you have as many things in the office as one person may",
+            Refusal::AdminOnly => "only the office's admin may have this",
+            Refusal::Muted => "the office's admin has taken your voice in the chat",
+            Refusal::Banned => "the office's admin has closed the office to you",
+            Refusal::GiftsOff => "the office's admin has turned gifts off",
+            Refusal::UnknownPerson => "nobody in this office has this id",
+            Refusal::SelfGift => "a gift is for someone else",
+            Refusal::NotHere => "they are not at their desk now",
+            Refusal::AlreadySent => "your last gift to them is not finished yet",
+            Refusal::DeskFull => "they have as many gifts under way as one desk takes",
+            Refusal::TooFast => "at most 3 gifts in 10 minutes; wait a little",
+            Refusal::GiftLimit => "at most 15 gifts in 24 hours; wait a while",
         }
     }
+}
+
+/// What the rules of fair play mean for the caller, in their shop.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FairPlay {
+    /// The most tokens of one day that count; absent while there is no ceiling.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub daily_cap: Option<u64>,
+    /// The caller's tokens of the server's today that counted so far.
+    pub today: u64,
+    /// `true` while the admin has stopped the caller's tokens from counting.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frozen: Option<bool>,
+    /// `true` while the caller's app is older than the one the office asks for, so that its tokens
+    /// do not count.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub update_needed: Option<bool>,
+    /// `true` while the office lets what an agent spends at a computer nobody has used for half an
+    /// hour count; absent while the app is to leave those tokens out, as it does by itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub counts_unattended: Option<bool>,
 }
 
 /// A wallet as its owner sees it.
@@ -307,6 +457,11 @@ pub struct ShopView {
     pub equipped: BTreeMap<String, String>,
     /// How many days back tokens go into a wallet.
     pub credit_days: i64,
+    /// `true` for an admin of the office, whose shop also lists an admin's own things.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub admin: Option<bool>,
+    /// What counts for the caller. Its presence says this server keeps the rules of fair play.
+    pub fair_play: FairPlay,
 }
 
 /// One row of a ranking, with the person's id and name: the server's own copy, never sent to a
@@ -371,6 +526,9 @@ pub struct RoomRow {
     /// Per slot, what the person put on their desk; absent while nothing is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub desk: Option<BTreeMap<String, String>>,
+    /// Per slot, what the person's figure wears of the shop's clothes; absent while nothing is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wear: Option<BTreeMap<String, String>>,
     /// The look the person chose; absent while they chose none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub look: Option<Look>,
@@ -397,6 +555,9 @@ pub struct RoomRow {
     /// minutes; absent otherwise, and from apps that do not say. Never with `away`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active: Option<bool>,
+    /// `true` for an admin of the office; absent for everyone else.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub admin: Option<bool>,
 }
 
 /// `away` of a room row.
@@ -452,6 +613,18 @@ pub struct PresenceAnswer {
     /// The things in the office: every placed one, and the caller's own put away. Its presence says
     /// this server sells things for the office.
     pub room_items: Vec<RoomItem>,
+    /// The season's theme the room is dressed in, such as `newyear`; absent while none. Read from
+    /// the server's clock, so the server's route adds it to the state's answer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theme: Option<&'static str>,
+    /// The visitor while they are in the office; absent otherwise. Added by the server's route, as
+    /// `theme` is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub visitor: Option<VisitorRow>,
+    /// Every gift not finished yet, in the order of their ids; absent while the admin turned gifts
+    /// off. Its presence says this server has gifts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gifts: Option<Vec<Gift>>,
 }
 
 /// The answer to `POST /v1/look`.
@@ -488,6 +661,16 @@ pub struct RoomAnswer {
     pub bought: Option<u64>,
 }
 
+/// The answer to `POST /v1/gift`: the caller's shop, the gift just sent, and every gift not finished
+/// yet as the presence answer has them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct GiftAnswer {
+    pub protocol: u64,
+    pub shop: ShopView,
+    pub gift: Gift,
+    pub gifts: Vec<Gift>,
+}
+
 /// One install on the admin page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -521,6 +704,20 @@ pub struct AdminPerson {
     pub balance: u64,
     pub spent: u64,
     pub owned: usize,
+    /// How many of today's tokens counted.
+    pub today_counted: u64,
+    /// What the admin gave and took.
+    pub granted: u64,
+    pub taken: u64,
+    /// How the admin set the person apart.
+    pub standing: Standing,
+    /// Whether the person is an admin of the office.
+    pub admin: bool,
+    /// `true` for someone who left the office or was never in it: only what is kept of them (a
+    /// wallet, things, a standing) is known.
+    pub left: bool,
+    /// What looks off about their tokens (`Flag::code`), for the admin to look into.
+    pub flags: Vec<Flag>,
 }
 
 /// The admin view: everything, with names, live.
@@ -535,6 +732,12 @@ pub struct AdminView {
     pub today_ranking: Vec<Ranked>,
     /// The snapshot clients see masked, here with every name.
     pub leaderboard: Option<Snapshot>,
+    /// The rules of fair play in force.
+    pub rules: Rules,
+    /// The theme and the visitor as the admin set them.
+    pub scene: Scene,
+    /// What the admin did, newest first.
+    pub log: Vec<LogEntry>,
 }
 
 /// What `office.json` holds.
@@ -563,6 +766,26 @@ struct FileIn {
     room_items: Vec<RoomItem>,
     #[serde(default)]
     next_room_item: u64,
+    /// Added with the rules of fair play. A file without it is from before them: every token it
+    /// credited counted, and the rules start at their defaults.
+    #[serde(default)]
+    rules: Option<Rules>,
+    #[serde(default)]
+    standings: BTreeMap<String, Standing>,
+    #[serde(default)]
+    admins: BTreeSet<String>,
+    #[serde(default)]
+    log: Vec<LogEntry>,
+    /// Added with the theme and the visitor; a file without it has the defaults.
+    #[serde(default)]
+    scene: Scene,
+    /// Added with gifts; a file without them has none under way and nobody's sends to count.
+    #[serde(default)]
+    gifts: Vec<Gift>,
+    #[serde(default)]
+    next_gift: u64,
+    #[serde(default)]
+    gift_sends: BTreeMap<String, Vec<u64>>,
 }
 
 #[derive(Serialize)]
@@ -577,30 +800,57 @@ struct FileOut<'a> {
     seats: &'a BTreeMap<String, u32>,
     room_items: &'a Vec<RoomItem>,
     next_room_item: u64,
+    rules: &'a Rules,
+    standings: &'a BTreeMap<String, Standing>,
+    admins: &'a BTreeSet<String>,
+    log: &'a Vec<LogEntry>,
+    scene: &'a Scene,
+    gifts: &'a Vec<Gift>,
+    next_gift: u64,
+    gift_sends: &'a BTreeMap<String, Vec<u64>>,
 }
 
 /// The whole state of the office.
 #[derive(Debug, Default)]
 pub struct State {
-    people: BTreeMap<String, Person>,
-    snapshot: Option<Snapshot>,
+    pub(crate) people: BTreeMap<String, Person>,
+    pub(crate) snapshot: Option<Snapshot>,
     /// Per person, kept when they leave.
-    wallets: BTreeMap<String, Wallet>,
+    pub(crate) wallets: BTreeMap<String, Wallet>,
     /// Per person, the look they chose; kept when they leave.
-    looks: BTreeMap<String, Look>,
+    pub(crate) looks: BTreeMap<String, Look>,
     /// Per person, where they put the things on their desk; kept when they leave.
-    arrangements: BTreeMap<String, Arrangement>,
+    pub(crate) arrangements: BTreeMap<String, Arrangement>,
     /// Per person, their seat in the room. Kept when they leave or are no longer listed, so they get
     /// it back when they return, unless someone listed sits there by then.
-    seats: BTreeMap<String, u32>,
+    pub(crate) seats: BTreeMap<String, u32>,
     /// The things bought for the office, in the order of their ids; kept when their owner leaves.
-    room_items: Vec<RoomItem>,
+    pub(crate) room_items: Vec<RoomItem>,
     /// The id the next thing bought for the office gets.
     next_room_item: u64,
+    /// The rules of fair play, as the admin page set them.
+    pub(crate) rules: Rules,
+    /// Per person, how the admin set them apart; only people the admin set apart are in it.
+    pub(crate) standings: BTreeMap<String, Standing>,
+    /// The office's admins, by person id: the only ones who may have an admin's own things.
+    pub(crate) admins: BTreeSet<String>,
+    /// What the admin did, oldest first, the newest [`moderation::MAX_LOG`] kept.
+    pub(crate) log: Vec<LogEntry>,
+    /// The theme and the visitor, as the admin's settings page set them.
+    pub(crate) scene: Scene,
+    /// The gifts not finished yet, in the order of their ids. Saved, so a gift under way is still
+    /// brought, drunk and fetched after a restart.
+    pub(crate) gifts: Vec<Gift>,
+    /// The id the next gift gets.
+    next_gift: u64,
+    /// Per sender, when they sent each gift of the last [`GIFT_DAY_MS`]: what the limits count.
+    pub(crate) gift_sends: BTreeMap<String, Vec<u64>>,
+    /// The server's calendar day as the last request gave it, `YYYY-MM-DD`; empty before the first.
+    pub(crate) day: String,
     /// What the shop sells; not saved, it comes with the build and `--price-percent`.
     catalog: Catalog,
     /// Counts changes, so the writer knows whether there is something to save.
-    changes: u64,
+    pub(crate) changes: u64,
 }
 
 impl State {
@@ -621,15 +871,45 @@ impl State {
             .last()
             .map_or(1, |thing| thing.id.saturating_add(1))
             .max(file.next_room_item);
+        let mut wallets = file.wallets;
+        if file.rules.is_none() {
+            // From before the rules: what a wallet was credited is what counted.
+            for wallet in wallets.values_mut() {
+                if wallet.counted.is_empty() {
+                    wallet.counted.clone_from(&wallet.credited);
+                }
+            }
+        }
+        let mut log = file.log;
+        if log.len() > moderation::MAX_LOG {
+            log.drain(..log.len() - moderation::MAX_LOG);
+        }
+        let mut gifts = file.gifts;
+        gifts.sort_by_key(|gift| gift.id);
+        gifts.dedup_by_key(|gift| gift.id);
+        // Past every id in the file, as for the office's things.
+        let next_gift = gifts
+            .last()
+            .map_or(1, |gift| gift.id.saturating_add(1))
+            .max(file.next_gift);
         Ok(State {
             people: file.people,
             snapshot: file.snapshot,
-            wallets: file.wallets,
+            wallets,
             looks: file.looks,
             arrangements: file.arrangements,
             seats: file.seats,
             room_items,
             next_room_item,
+            rules: file.rules.unwrap_or_default().checked(),
+            standings: file.standings,
+            admins: file.admins,
+            log,
+            scene: file.scene.checked(),
+            gifts,
+            next_gift,
+            gift_sends: file.gift_sends,
+            day: String::new(),
             catalog: Catalog::default(),
             changes: 0,
         })
@@ -660,6 +940,14 @@ impl State {
             seats: &self.seats,
             room_items: &self.room_items,
             next_room_item: self.next_room_item,
+            rules: &self.rules,
+            standings: &self.standings,
+            admins: &self.admins,
+            log: &self.log,
+            scene: &self.scene,
+            gifts: &self.gifts,
+            next_gift: self.next_gift,
+            gift_sends: &self.gift_sends,
         };
         let mut bytes = serde_json::to_vec_pretty(&file).unwrap_or_default();
         bytes.push(b'\n');
@@ -758,18 +1046,75 @@ impl State {
                 (key, tokens)
             })
             .collect();
+        self.day = day_key(today);
         if days.iter().any(|(_, tokens)| *tokens > 0) {
+            // What grew counts unless a rule of fair play holds it back: the admin stopped this
+            // person's tokens, struck the day out, asks for a newer app than this one, or the day
+            // is at its ceiling. `credited` moves either way, so what was held back once never
+            // comes in later.
+            let held = self
+                .standings
+                .get(&presence.user)
+                .is_some_and(|standing| standing.frozen)
+                || !self.rules.takes_app(presence.app.as_deref());
+            let cap = self.rules.daily_cap;
+            let watched = day_key(shift(today, -1));
+            let hour = 1u32 << ((now / 3_600_000) % 24);
             let wallet = self.wallets.entry(presence.user.clone()).or_default();
             for (key, tokens) in days {
-                let credited = wallet.credited.entry(key).or_insert(0);
-                if tokens > *credited {
-                    wallet.earned = wallet.earned.saturating_add(tokens - *credited);
-                    *credited = tokens;
+                let credited = wallet.credited.entry(key.clone()).or_insert(0);
+                if tokens <= *credited {
+                    continue;
                 }
+                let grew = tokens - *credited;
+                *credited = tokens;
+                if key >= watched {
+                    *wallet.hours.entry(key.clone()).or_insert(0) |= hour;
+                }
+                if held || wallet.voided.contains(&key) {
+                    continue;
+                }
+                let counted = wallet.counted.entry(key).or_insert(0);
+                let counts = match cap {
+                    Some(cap) => grew.min(cap.saturating_sub(*counted)),
+                    None => grew,
+                };
+                *counted = counted.saturating_add(counts);
+                wallet.earned = wallet.earned.saturating_add(counts);
             }
         }
         self.take_seat(&presence.user, now);
         joined
+    }
+
+    /// Whether `user` is an admin of the office.
+    pub fn is_admin(&self, user: &str) -> bool {
+        self.admins.contains(user)
+    }
+
+    /// How the admin set `user` apart; the default for someone they left alone.
+    pub fn standing(&self, user: &str) -> Standing {
+        self.standings.get(user).cloned().unwrap_or_default()
+    }
+
+    /// `look` as `user` may wear it: an admin's own choices only on an admin.
+    fn look_for(&self, user: &str, look: &Look) -> Look {
+        if self.is_admin(user) {
+            return look.clone();
+        }
+        look.iter()
+            .filter(|(key, _)| !moderation::ADMIN_LOOK.contains(&key.as_str()))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect()
+    }
+
+    /// Whether `item` is an admin's own thing that `user` may not have.
+    fn out_of_reach(&self, user: &str, item: &str) -> bool {
+        !self.is_admin(user)
+            && self
+                .catalog
+                .item(item)
+                .is_some_and(crate::catalog::Item::admin_only)
     }
 
     /// Gives `user` a seat: the one they had while no one else listed sits there, else the lowest
@@ -835,7 +1180,8 @@ impl State {
             .is_some_and(|person| person.installs.contains_key(install))
     }
 
-    /// Buys an item for the caller's tokens and puts it on their desk.
+    /// Buys an item for the caller's tokens and puts it on: a desk's thing on their desk, clothes on
+    /// their figure.
     pub fn buy(&mut self, buy: &Buy) -> Result<(), Refusal> {
         if !self.knows(&buy.user, &buy.install) {
             return Err(Refusal::UnknownInstall);
@@ -845,8 +1191,15 @@ impl State {
             .item(&buy.item)
             .cloned()
             .ok_or(Refusal::UnknownItem)?;
-        if item.area != Area::Desk {
+        if !item.area.equips() {
             return Err(Refusal::WrongArea);
+        }
+        if item.admin_only() && !self.is_admin(&buy.user) {
+            return Err(Refusal::AdminOnly);
+        }
+        if item.price == 0 {
+            // Free things need no tokens, so no wallet to take them from either.
+            self.wallets.entry(buy.user.clone()).or_default();
         }
         let Some(wallet) = self.wallets.get_mut(&buy.user) else {
             return Err(Refusal::NotEnough);
@@ -864,12 +1217,12 @@ impl State {
         Ok(())
     }
 
-    /// Puts an owned item on the caller's desk, or takes a slot's item off.
+    /// Puts an owned item on the caller's desk or figure, or takes a slot's item off.
     pub fn equip(&mut self, equip: &Equip) -> Result<(), Refusal> {
         if !self.knows(&equip.user, &equip.install) {
             return Err(Refusal::UnknownInstall);
         }
-        if !self.catalog.has_slot(&equip.slot) {
+        if !self.catalog.has_equip_slot(&equip.slot) {
             return Err(Refusal::UnknownSlot);
         }
         let Some(id) = &equip.item else {
@@ -883,8 +1236,15 @@ impl State {
             return Ok(());
         };
         let item = self.catalog.item(id).ok_or(Refusal::UnknownItem)?;
+        if !item.area.equips() {
+            // A gift's slot (`drink`) may share a desk slot's name; nothing is ever put on in it.
+            return Err(Refusal::UnknownSlot);
+        }
         if item.slot != equip.slot {
             return Err(Refusal::WrongSlot);
+        }
+        if item.admin_only() && !self.is_admin(&equip.user) {
+            return Err(Refusal::AdminOnly);
         }
         let wallet = self
             .wallets
@@ -903,12 +1263,14 @@ impl State {
         if !self.knows(&update.user, &update.install) {
             return Err(Refusal::UnknownInstall);
         }
-        let changed = if update.look.is_empty() {
+        // An admin's own choices are kept only for an admin; from anyone else they are left out.
+        let look = self.look_for(&update.user, &update.look);
+        let changed = if look.is_empty() {
             self.looks.remove(&update.user).is_some()
-        } else if self.looks.get(&update.user) == Some(&update.look) {
+        } else if self.looks.get(&update.user) == Some(&look) {
             false
         } else {
-            self.looks.insert(update.user.clone(), update.look.clone());
+            self.looks.insert(update.user.clone(), look);
             true
         };
         if changed {
@@ -917,13 +1279,18 @@ impl State {
         Ok(())
     }
 
-    /// The look `caller` chose, empty when none.
+    /// The look `caller` chose, empty when none. Someone who is no longer an admin has an admin's
+    /// own choices left out, though they stay kept.
     pub fn look_of(&self, caller: &str) -> Look {
-        self.looks.get(caller).cloned().unwrap_or_default()
+        self.looks
+            .get(caller)
+            .map(|look| self.look_for(caller, look))
+            .unwrap_or_default()
     }
 
     /// Keeps where the caller put the things on their desk, or with an empty arrangement puts them back
-    /// in their standard places. Every slot must be one the shop sells for.
+    /// in their standard places. Every slot must be one of a desk the shop sells for, never one of the
+    /// clothes.
     pub fn arrange(&mut self, arrange: &Arrange) -> Result<(), Refusal> {
         if !self.knows(&arrange.user, &arrange.install) {
             return Err(Refusal::UnknownInstall);
@@ -969,6 +1336,12 @@ impl State {
         if item.area != Area::Room {
             return Err(Refusal::WrongArea);
         }
+        if item.admin_only() && !self.is_admin(&buy.user) {
+            return Err(Refusal::AdminOnly);
+        }
+        if item.price == 0 {
+            self.wallets.entry(buy.user.clone()).or_default();
+        }
         if self.room_items.len() >= MAX_ROOM_ITEMS {
             return Err(Refusal::RoomFull);
         }
@@ -986,8 +1359,7 @@ impl State {
             .filter(|wallet| wallet.balance() >= item.price)
             .ok_or(Refusal::NotEnough)?;
         wallet.spent = wallet.spent.saturating_add(item.price);
-        let id = self.next_room_item.max(1);
-        self.next_room_item = id.saturating_add(1);
+        let id = self.next_room_item_id();
         self.room_items.push(RoomItem {
             id,
             item: item.id,
@@ -996,6 +1368,13 @@ impl State {
         });
         self.changes += 1;
         Ok(id)
+    }
+
+    /// The id the next thing of the office gets, never given again.
+    pub(crate) fn next_room_item_id(&mut self) -> u64 {
+        let id = self.next_room_item.max(1);
+        self.next_room_item = id.saturating_add(1);
+        id
     }
 
     /// Moves one of the caller's things in the office, or puts it away. Only its buyer may.
@@ -1018,28 +1397,230 @@ impl State {
         Ok(())
     }
 
-    /// The things in the office as `caller` sees them: every placed one, and their own put away.
+    /// The things in the office as `caller` sees them: every placed one, and their own put away. An
+    /// admin's own thing of someone who is no longer an admin is left out, though it stays kept.
     pub fn room_items_for(&self, caller: &str) -> Vec<RoomItem> {
         self.room_items
             .iter()
             .filter(|thing| thing.place.is_some() || thing.owner == caller)
+            .filter(|thing| !self.out_of_reach(&thing.owner, &thing.item))
             .cloned()
             .collect()
+    }
+
+    /// Sends a gift of the shop from the caller to `gift.to`, paid with the caller's tokens, and
+    /// returns it. It starts now, or when the recipient's latest gift ends, so the gifts to one desk
+    /// come one after another and never at once.
+    pub fn gift(&mut self, gift: &SendGift, now: u64) -> Result<Gift, Refusal> {
+        self.forget_old_gifts(now);
+        if !self.knows(&gift.user, &gift.install) {
+            return Err(Refusal::UnknownInstall);
+        }
+        if self.is_banned(&gift.user) {
+            return Err(Refusal::Banned);
+        }
+        if self.is_muted(&gift.user) {
+            return Err(Refusal::Muted);
+        }
+        if !self.scene.gifts {
+            return Err(Refusal::GiftsOff);
+        }
+        let item = self
+            .catalog
+            .item(&gift.item)
+            .cloned()
+            .ok_or(Refusal::UnknownItem)?;
+        if item.area != Area::Gift {
+            return Err(Refusal::WrongArea);
+        }
+        if item.admin_only() && !self.is_admin(&gift.user) {
+            return Err(Refusal::AdminOnly);
+        }
+        if !self.knows_person(&gift.to) {
+            return Err(Refusal::UnknownPerson);
+        }
+        if gift.to == gift.user {
+            return Err(Refusal::SelfGift);
+        }
+        if !self.at_desk(&gift.to, now) {
+            return Err(Refusal::NotHere);
+        }
+        let theirs: Vec<&Gift> = self
+            .gifts
+            .iter()
+            .filter(|kept| kept.to == gift.to && kept.unfinished(now))
+            .collect();
+        if theirs.iter().any(|kept| kept.from == gift.user) {
+            return Err(Refusal::AlreadySent);
+        }
+        if theirs.len() >= GIFT_QUEUE {
+            return Err(Refusal::DeskFull);
+        }
+        let start = theirs.iter().map(|kept| kept.end()).fold(now, u64::max);
+        let sends = self
+            .gift_sends
+            .get(&gift.user)
+            .map_or(&[][..], Vec::as_slice);
+        let within = |window: u64| {
+            sends
+                .iter()
+                .filter(|at| now.saturating_sub(**at) < window)
+                .count()
+        };
+        if within(GIFT_RATE_WINDOW_MS) >= GIFT_RATE_COUNT {
+            return Err(Refusal::TooFast);
+        }
+        if within(GIFT_DAY_MS) >= GIFTS_A_DAY {
+            return Err(Refusal::GiftLimit);
+        }
+        if item.price == 0 {
+            // A free gift needs no tokens, so no wallet to take them from either.
+            self.wallets.entry(gift.user.clone()).or_default();
+        }
+        let wallet = self
+            .wallets
+            .get_mut(&gift.user)
+            .filter(|wallet| wallet.balance() >= item.price)
+            .ok_or(Refusal::NotEnough)?;
+        wallet.spent = wallet.spent.saturating_add(item.price);
+        let id = self.next_gift.max(1);
+        self.next_gift = id.saturating_add(1);
+        let sent = Gift {
+            id,
+            item: item.id,
+            from: gift.user.clone(),
+            to: gift.to.clone(),
+            start,
+            lasts: item.lasts.unwrap_or_default(),
+        };
+        self.gifts.push(sent.clone());
+        self.gift_sends
+            .entry(gift.user.clone())
+            .or_default()
+            .push(now);
+        self.changes += 1;
+        Ok(sent)
+    }
+
+    /// Every gift not finished at `now`, in the order of their ids.
+    pub fn gifts_at(&self, now: u64) -> Vec<Gift> {
+        let mut gifts: Vec<Gift> = self
+            .gifts
+            .iter()
+            .filter(|gift| gift.unfinished(now))
+            .cloned()
+            .collect();
+        gifts.sort_by_key(|gift| gift.id);
+        gifts
+    }
+
+    /// Drops the gifts finished at `now` and the sends older than [`GIFT_DAY_MS`]: nothing shows or
+    /// counts them any more, so the change count is left alone.
+    pub fn forget_old_gifts(&mut self, now: u64) {
+        self.gifts.retain(|gift| gift.unfinished(now));
+        self.gift_sends.retain(|_, sent| {
+            sent.retain(|at| now.saturating_sub(*at) < GIFT_DAY_MS);
+            !sent.is_empty()
+        });
+    }
+
+    /// Whether the office knows anything of `id`, as the admin page lists people: someone in it, or
+    /// someone who left a wallet, a thing in the office or a standing behind.
+    fn knows_person(&self, id: &str) -> bool {
+        self.people.contains_key(id)
+            || self.wallets.contains_key(id)
+            || self.standings.contains_key(id)
+            || self.admins.contains(id)
+            || self.room_items.iter().any(|thing| thing.owner == id)
+    }
+
+    /// Whether `user` sits at their desk now, as the room draws their row: in the room (an install of
+    /// theirs online, so not `offline`), not shut out, and not shown away from the desk, which the room
+    /// does only for someone `idle`, not `active` and `away`. Someone whose agent is working sits at
+    /// the desk whatever their computer says.
+    fn at_desk(&self, user: &str, now: u64) -> bool {
+        !self.is_banned(user)
+            && self
+                .people
+                .get(user)
+                .is_some_and(|person| match person.current_state(now) {
+                    RoomState::Offline => false,
+                    RoomState::Working => true,
+                    RoomState::Idle => person.active(now) || person.away(now).is_none(),
+                })
+    }
+
+    /// What `user` has put on, per slot, for everyone to see: an admin's own things only on an
+    /// admin's. `area` narrows it to the desk's things or the clothes; `None` is both.
+    fn equipped_of(&self, user: &str, area: Option<Area>) -> BTreeMap<String, String> {
+        self.wallets
+            .get(user)
+            .map(|wallet| {
+                wallet
+                    .equipped
+                    .iter()
+                    .filter(|(_, item)| area.is_none_or(|area| self.catalog.area_of(item) == area))
+                    .filter(|(_, item)| !self.out_of_reach(user, item))
+                    .map(|(slot, item)| (slot.clone(), item.clone()))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// What is on `user`'s desk for everyone to see.
+    fn desk_of(&self, user: &str) -> BTreeMap<String, String> {
+        self.equipped_of(user, Some(Area::Desk))
+    }
+
+    /// What `user`'s figure wears of the shop's clothes, for everyone to see.
+    fn wear_of(&self, user: &str) -> BTreeMap<String, String> {
+        self.equipped_of(user, Some(Area::Wear))
     }
 
     /// The shop as `caller` sees it.
     pub fn shop_for(&self, caller: &str) -> ShopView {
         let wallet = self.wallets.get(caller);
+        let admin = self.is_admin(caller);
+        // The app the caller's newest presence came from.
+        let app = self.people.get(caller).and_then(|person| {
+            person
+                .installs
+                .values()
+                .max_by_key(|install| install.last_seen)
+                .map(|install| install.app.as_deref())
+        });
         ShopView {
-            items: self.catalog.items().to_vec(),
+            items: self.catalog.items_for(admin),
             wallet: wallet.map_or_else(WalletView::default, |wallet| WalletView {
-                earned: wallet.earned,
+                earned: wallet.earned_in_all(),
                 spent: wallet.spent,
                 balance: wallet.balance(),
             }),
-            owned: wallet.map_or_else(Vec::new, |wallet| wallet.owned.iter().cloned().collect()),
-            equipped: wallet.map_or_else(BTreeMap::new, |wallet| wallet.equipped.clone()),
+            owned: wallet.map_or_else(Vec::new, |wallet| {
+                wallet
+                    .owned
+                    .iter()
+                    .filter(|item| !self.out_of_reach(caller, item))
+                    .cloned()
+                    .collect()
+            }),
+            // Every slot put on, the desk's and the clothes'.
+            equipped: self.equipped_of(caller, None),
             credit_days: CREDIT_DAYS,
+            admin: admin.then_some(true),
+            fair_play: FairPlay {
+                daily_cap: self.rules.daily_cap,
+                today: wallet.map_or(0, |wallet| wallet.counted_between(&self.day, &self.day)),
+                frozen: self
+                    .standings
+                    .get(caller)
+                    .is_some_and(|standing| standing.frozen)
+                    .then_some(true),
+                update_needed: app
+                    .is_some_and(|app| !self.rules.takes_app(app))
+                    .then_some(true),
+                counts_unattended: self.rules.counts_unattended.then_some(true),
+            },
         }
     }
 
@@ -1060,13 +1641,7 @@ impl State {
             Left::Install
         };
         self.changes += 1;
-        let made_for = self
-            .snapshot
-            .as_ref()
-            .and_then(|snapshot| crate::protocol::parse_day(&snapshot.made_for));
-        if let Some(made_for) = made_for {
-            self.snapshot = Some(self.compute_snapshot(made_for, now));
-        }
+        self.remake_snapshot(now);
         left
     }
 
@@ -1100,6 +1675,9 @@ impl State {
             let before = wallet.credited.len();
             wallet.credited.retain(|key, _| *key >= oldest);
             changed |= wallet.credited.len() != before;
+            wallet.counted.retain(|key, _| *key >= oldest);
+            wallet.hours.retain(|key, _| *key >= oldest);
+            wallet.voided.retain(|key| *key >= oldest);
         }
         if changed {
             self.changes += 1;
@@ -1122,20 +1700,40 @@ impl State {
         }
     }
 
-    /// Every person with more than zero tokens between `from` and `to` (both included).
-    fn ranking(&self, from: &str, to: &str) -> Vec<Ranked> {
+    /// Every person in the office with more than zero tokens that counted between `from` and `to`
+    /// (both included), but for those the admin left out of the leaderboard.
+    pub(crate) fn ranking(&self, from: &str, to: &str) -> Vec<Ranked> {
         rank(
             self.people
                 .iter()
+                .filter(|(id, _)| {
+                    !self
+                        .standings
+                        .get(*id)
+                        .is_some_and(|standing| standing.hidden)
+                })
                 .map(|(id, person)| {
-                    (
-                        id.clone(),
-                        person.name.clone(),
-                        person.tokens_between(from, to),
-                    )
+                    let tokens = self
+                        .wallets
+                        .get(id)
+                        .map_or(0, |wallet| wallet.counted_between(from, to));
+                    (id.clone(), person.name.clone(), tokens)
                 })
                 .collect(),
         )
+    }
+
+    /// Makes the leaderboard again for the day it was made for: someone left, or the admin changed
+    /// what counts.
+    pub(crate) fn remake_snapshot(&mut self, now: u64) {
+        let made_for = self
+            .snapshot
+            .as_ref()
+            .and_then(|snapshot| crate::protocol::parse_day(&snapshot.made_for));
+        if let Some(made_for) = made_for {
+            self.snapshot = Some(self.compute_snapshot(made_for, now));
+            self.changes += 1;
+        }
     }
 
     /// Brings every person's shown state up to `now`.
@@ -1164,12 +1762,13 @@ impl State {
                 state: person.state,
                 since: person.since,
                 you: (id == caller).then_some(true),
-                desk: self
-                    .wallets
+                desk: Some(self.desk_of(id)).filter(|desk| !desk.is_empty()),
+                wear: Some(self.wear_of(id)).filter(|wear| !wear.is_empty()),
+                look: self
+                    .looks
                     .get(id)
-                    .filter(|wallet| !wallet.equipped.is_empty())
-                    .map(|wallet| wallet.equipped.clone()),
-                look: self.looks.get(id).cloned(),
+                    .map(|look| self.look_for(id, look))
+                    .filter(|look| !look.is_empty()),
                 arrangement: self.arrangements.get(id).cloned(),
                 // `seat_everyone` above gave everyone listed a seat.
                 seat: self.seats.get(id).copied().unwrap_or_default(),
@@ -1179,6 +1778,7 @@ impl State {
                     .calendar(now)
                     .map(|(busy, until)| CalendarRow { busy, until }),
                 active: person.active(now).then_some(true),
+                admin: self.is_admin(id).then_some(true),
             })
             .collect();
         people.sort_by(|a, b| (a.name.to_lowercase(), &a.id).cmp(&(b.name.to_lowercase(), &b.id)));
@@ -1192,6 +1792,10 @@ impl State {
             look: self.look_of(caller),
             arrangement: self.arrangement_of(caller),
             room_items: self.room_items_for(caller),
+            // Both follow the clock, which this file never reads: the server's route adds them.
+            theme: None,
+            visitor: None,
+            gifts: self.scene.gifts.then(|| self.gifts_at(now)),
         }
     }
 
@@ -1231,50 +1835,11 @@ impl State {
     pub fn admin_view(&mut self, now: u64, today: Date) -> AdminView {
         self.refresh_all(now);
         let key = day_key(today);
+        self.day.clone_from(&key);
         let mut people: Vec<AdminPerson> = self
-            .people
-            .iter()
-            .map(|(id, person)| {
-                let wallet = self.wallets.get(id);
-                let today_usage = person
-                    .installs
-                    .values()
-                    .filter_map(|install| install.usage.get(&key))
-                    .fold(Usage::default(), |sum, usage| Usage {
-                        input: sum.input.saturating_add(usage.input),
-                        output: sum.output.saturating_add(usage.output),
-                    });
-                AdminPerson {
-                    id: id.clone(),
-                    name: person.name.clone(),
-                    state: person.state,
-                    since: person.since,
-                    first_seen: person.first_seen,
-                    last_seen: person.last_seen(),
-                    listed: is_listed(person, now),
-                    today_usage,
-                    installs: person
-                        .installs
-                        .iter()
-                        .map(|(install_id, install)| AdminInstall {
-                            install: install_id.clone(),
-                            state: install.state,
-                            state_since: install.state_since,
-                            last_seen: install.last_seen,
-                            online: now.saturating_sub(install.last_seen) <= ONLINE_MS,
-                            app: install.app.clone(),
-                        })
-                        .collect(),
-                    balance: wallet.map_or(0, Wallet::balance),
-                    spent: wallet.map_or(0, |wallet| wallet.spent),
-                    owned: wallet.map_or(0, |wallet| wallet.owned.len())
-                        + self
-                            .room_items
-                            .iter()
-                            .filter(|thing| thing.owner == *id)
-                            .count(),
-                }
-            })
+            .known_ids()
+            .into_iter()
+            .map(|id| self.admin_person(&id, now, &key))
             .collect();
         people.sort_by(|a, b| (a.name.to_lowercase(), &a.id).cmp(&(b.name.to_lowercase(), &b.id)));
         AdminView {
@@ -1284,6 +1849,73 @@ impl State {
             people,
             today_ranking: self.ranking(&key, &key),
             leaderboard: self.snapshot.clone(),
+            rules: self.rules.clone(),
+            scene: self.scene.clone(),
+            log: self.log.iter().rev().cloned().collect(),
+        }
+    }
+
+    /// Everyone the office knows anything of: the people in it, and those who left a wallet, a thing
+    /// in the office or a standing behind.
+    pub(crate) fn known_ids(&self) -> BTreeSet<String> {
+        self.people
+            .keys()
+            .chain(self.wallets.keys())
+            .chain(self.standings.keys())
+            .chain(self.admins.iter())
+            .chain(self.room_items.iter().map(|thing| &thing.owner))
+            .cloned()
+            .collect()
+    }
+
+    /// One person as the admin sees them. `today` is the server's day, `YYYY-MM-DD`.
+    pub(crate) fn admin_person(&self, id: &str, now: u64, today: &str) -> AdminPerson {
+        let person = self.people.get(id);
+        let wallet = self.wallets.get(id);
+        let today_usage = person
+            .into_iter()
+            .flat_map(|person| person.installs.values())
+            .filter_map(|install| install.usage.get(today))
+            .fold(Usage::default(), |sum, usage| Usage {
+                input: sum.input.saturating_add(usage.input),
+                output: sum.output.saturating_add(usage.output),
+            });
+        AdminPerson {
+            id: id.to_owned(),
+            name: person.map_or_else(|| id.to_owned(), |person| person.name.clone()),
+            state: person.map_or(RoomState::Offline, |person| person.state),
+            since: person.map_or(0, |person| person.since),
+            first_seen: person.map_or(0, |person| person.first_seen),
+            last_seen: person.map_or(0, Person::last_seen),
+            listed: person.is_some_and(|person| is_listed(person, now)),
+            today_usage,
+            installs: person
+                .into_iter()
+                .flat_map(|person| person.installs.iter())
+                .map(|(install_id, install)| AdminInstall {
+                    install: install_id.clone(),
+                    state: install.state,
+                    state_since: install.state_since,
+                    last_seen: install.last_seen,
+                    online: now.saturating_sub(install.last_seen) <= ONLINE_MS,
+                    app: install.app.clone(),
+                })
+                .collect(),
+            balance: wallet.map_or(0, Wallet::balance),
+            spent: wallet.map_or(0, |wallet| wallet.spent),
+            owned: wallet.map_or(0, |wallet| wallet.owned.len())
+                + self
+                    .room_items
+                    .iter()
+                    .filter(|thing| thing.owner == id)
+                    .count(),
+            today_counted: wallet.map_or(0, |wallet| wallet.counted_between(today, today)),
+            granted: wallet.map_or(0, |wallet| wallet.granted),
+            taken: wallet.map_or(0, |wallet| wallet.taken),
+            standing: self.standing(id),
+            admin: self.is_admin(id),
+            left: person.is_none(),
+            flags: self.flags(id, today),
         }
     }
 }
@@ -1325,7 +1957,7 @@ fn lowest_free(held: &BTreeSet<u32>) -> u32 {
 }
 
 /// `date` moved by `days`, held at the calendar's ends rather than failing.
-fn shift(date: Date, days: i64) -> Date {
+pub(crate) fn shift(date: Date, days: i64) -> Date {
     date.checked_add(Span::new().days(days))
         .unwrap_or(if days < 0 { Date::MIN } else { Date::MAX })
 }
@@ -1861,7 +2493,9 @@ mod tests {
             row(&state.answer("a", T0), "a").unwrap().state,
             RoomState::Idle
         );
-        assert_eq!(state.snapshot().unwrap().periods.day[0].tokens, 100);
+        // What counted stays counted: the leaderboard ranks by the wallet's days, not by what the
+        // installs still in the room report.
+        assert_eq!(state.snapshot().unwrap().periods.day[0].tokens, 200);
 
         assert_eq!(state.leave("a", "two", T0), Left::Person);
         assert!(state.people.is_empty());
@@ -2179,7 +2813,10 @@ mod tests {
         assert_eq!(shop.owned, ["monitor.dual"]);
         assert_eq!(shop.equipped["monitor"], "monitor.dual");
         assert_eq!(shop.credit_days, CREDIT_DAYS);
-        assert_eq!(shop.items.len(), state.catalog().items().len());
+        // Everything for sale but what only an admin may have.
+        assert_eq!(shop.items.len(), state.catalog().items_for(false).len());
+        assert!(shop.items.len() < state.catalog().items().len());
+        assert!(shop.items.iter().all(|item| !item.admin_only()));
 
         // Everyone sees the desk; the shop is the caller's own.
         let seen_by_b = state.answer("b", T0);
@@ -2347,6 +2984,7 @@ mod tests {
                             x: *x,
                             z: *z,
                             turn: *turn,
+                            floor: None,
                         },
                     )
                 })
@@ -2438,7 +3076,12 @@ mod tests {
     }
 
     fn spot(x: f64, z: f64, turn: f64) -> Place {
-        Place { x, z, turn }
+        Place {
+            x,
+            z,
+            turn,
+            floor: None,
+        }
     }
 
     fn room_buy(user: &str, install: &str, item: &str, place: Place) -> RoomBuy {
@@ -2463,6 +3106,8 @@ mod tests {
     fn office_with_two() -> State {
         let today = day("2026-12-08");
         let mut state = State::default();
+        // More than any day's ceiling lets through: these tests are about the things, not the rules.
+        state.rules.daily_cap = None;
         let plenty = json!({ "2026-12-08": { "input": 10_000_000_000u64, "output": 0 } });
         state.presence(&presence("a", "A", "i1", "working", plenty), T0, today);
         state.presence(&presence("b", "B", "i1", "idle", json!({})), T0, today);
@@ -2678,5 +3323,578 @@ mod tests {
         let view = state.admin_view(T0, day("2026-12-08"));
         let a = view.people.iter().find(|person| person.id == "a").unwrap();
         assert_eq!(a.owned, 2);
+    }
+
+    #[test]
+    fn clothes_are_bought_worn_and_shown_apart_from_the_desk() {
+        let mut state = office_with_two();
+        assert_eq!(
+            state.buy(&buy("b", "i1", "top.hoodie")),
+            Err(Refusal::NotEnough)
+        );
+        state.buy(&buy("a", "i1", "lamp.arm")).unwrap();
+        state.buy(&buy("a", "i1", "top.hoodie")).unwrap();
+        state.buy(&buy("a", "i1", "hat.cap")).unwrap();
+        // A second hat goes on in place of the first, which stays owned.
+        state.buy(&buy("a", "i1", "hat.fedora")).unwrap();
+        let shop = state.shop_for("a");
+        assert_eq!(
+            shop.equipped,
+            BTreeMap::from([
+                ("hat".to_owned(), "hat.fedora".to_owned()),
+                ("lamp".to_owned(), "lamp.arm".to_owned()),
+                ("top".to_owned(), "top.hoodie".to_owned()),
+            ]),
+            "the shop lists every slot put on"
+        );
+        assert_eq!(shop.owned.len(), 4);
+
+        let seen_by_b = state.answer("b", T0);
+        let a = row(&seen_by_b, "a").unwrap();
+        assert_eq!(
+            a.desk,
+            Some(BTreeMap::from([("lamp".to_owned(), "lamp.arm".to_owned())]))
+        );
+        assert_eq!(a.wear.as_ref().unwrap()["hat"], "hat.fedora");
+        assert_eq!(a.wear.as_ref().unwrap()["top"], "top.hoodie");
+        let text = serde_json::to_value(&seen_by_b).unwrap();
+        assert_eq!(
+            text["people"][0]["wear"],
+            json!({ "hat": "hat.fedora", "top": "top.hoodie" })
+        );
+        assert_eq!(text["people"][0]["desk"], json!({ "lamp": "lamp.arm" }));
+        assert!(text["people"][1].get("wear").is_none());
+        assert!(text.get("theme").is_none() && text.get("visitor").is_none());
+
+        // Clothes go in their own slots, and only clothes go there.
+        assert_eq!(
+            state.equip(&equip("a", "i1", "top", Some("lamp.arm"))),
+            Err(Refusal::WrongSlot)
+        );
+        assert_eq!(
+            state.equip(&equip("a", "i1", "lamp", Some("top.hoodie"))),
+            Err(Refusal::WrongSlot)
+        );
+        state
+            .equip(&equip("a", "i1", "hat", Some("hat.cap")))
+            .unwrap();
+        assert_eq!(state.shop_for("a").equipped["hat"], "hat.cap");
+        state.equip(&equip("a", "i1", "top", None)).unwrap();
+        state.equip(&equip("a", "i1", "hat", None)).unwrap();
+        assert!(row(&state.answer("b", T0), "a").unwrap().wear.is_none());
+        assert_eq!(state.shop_for("a").owned.len(), 4, "taking off keeps them");
+
+        // Clothes are not for the office, nor arranged on a desk.
+        assert_eq!(
+            state.room_buy(&room_buy("a", "i1", "top.suit", spot(1.0, 1.0, 0.0))),
+            Err(Refusal::WrongArea)
+        );
+        assert_eq!(
+            state.arrange(&arrange("a", "i1", &[("top", 0.0, 0.0, 0.0)])),
+            Err(Refusal::UnknownSlot)
+        );
+    }
+
+    #[test]
+    fn a_thing_for_the_office_may_stand_on_the_desks_floor() {
+        let mut state = office_with_two();
+        let on_floor = Place {
+            x: 30.0,
+            z: 100.0,
+            turn: 0.5,
+            floor: Some(crate::protocol::Floor::Office),
+        };
+        let palm = state
+            .room_buy(&room_buy("a", "i1", "greenery.palm", on_floor))
+            .unwrap();
+        let text = serde_json::to_value(state.answer("b", T0)).unwrap();
+        assert_eq!(
+            text["roomItems"][0],
+            json!({ "id": palm, "item": "greenery.palm", "owner": "a", "place": { "x": 30.0, "z": 100.0, "turn": 0.5, "floor": "office" } })
+        );
+        let read = State::from_file(&state.to_file()).unwrap();
+        assert_eq!(read.room_items, state.room_items, "the floor is saved");
+
+        // Moved to the lounge, it says no floor.
+        state
+            .room_place(&room_place("a", "i1", palm, Some(spot(1.0, 2.0, 0.0))))
+            .unwrap();
+        let text = serde_json::to_value(state.answer("b", T0)).unwrap();
+        assert_eq!(
+            text["roomItems"][0]["place"],
+            json!({ "x": 1.0, "z": 2.0, "turn": 0.0 })
+        );
+    }
+
+    #[test]
+    fn the_scene_is_saved_and_a_file_without_it_reads_the_defaults() {
+        use crate::scene::{ThemeChoice, VisitorRule};
+        let mut state = State::default();
+        state.set_scene(
+            Scene {
+                theme: ThemeChoice::NewYear,
+                visitor: VisitorRule {
+                    name: "Ada".into(),
+                    days: vec![1, 3],
+                    from: 10,
+                    until: 12,
+                },
+                gifts: false,
+            },
+            T0,
+        );
+        let bytes = state.to_file();
+        let text: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            text["scene"],
+            json!({ "theme": "newyear", "visitor": { "name": "Ada", "days": [1, 3], "from": 10, "until": 12 }, "gifts": false })
+        );
+        let mut read = State::from_file(&bytes).unwrap();
+        assert_eq!(read.scene(), state.scene());
+        assert_eq!(read.admin_view(T0, day("2026-12-08")).scene, *state.scene());
+
+        let old = State::from_file(br#"{"schemaVersion":1,"people":{}}"#).unwrap();
+        assert_eq!(*old.scene(), Scene::default());
+        // A file edited by hand is read as a scene that can be.
+        let edited = br#"{"schemaVersion":1,"scene":{"theme":"spring","visitor":{"name":" Ada ","days":[9,2],"from":20,"until":8}}}"#;
+        let edited = State::from_file(edited).unwrap();
+        let scene = edited.scene();
+        assert_eq!(scene.theme, ThemeChoice::Auto);
+        assert_eq!(scene.visitor.name, "Ada");
+        assert_eq!(scene.visitor.days, [2]);
+        assert_eq!((scene.visitor.from, scene.visitor.until), (0, 0));
+    }
+
+    fn send(user: &str, install: &str, to: &str, item: &str) -> SendGift {
+        SendGift {
+            user: user.into(),
+            install: install.into(),
+            to: to.into(),
+            item: item.into(),
+        }
+    }
+
+    /// A presence of each of `users` at `now` that changes nothing else, so they are at their desks.
+    fn at_desks(state: &mut State, users: &[&str], now: u64) {
+        for user in users {
+            state.presence(
+                &presence(user, &user.to_uppercase(), "i1", "idle", json!({})),
+                now,
+                day("2026-12-08"),
+            );
+        }
+    }
+
+    /// `a`, `c`, `d` and `e` with plenty of tokens and `b` with none, all at their desks at `T0`.
+    fn office_of_five() -> State {
+        let mut state = office_with_two();
+        let plenty = json!({ "2026-12-08": { "input": 10_000_000_000u64, "output": 0 } });
+        for user in ["c", "d", "e"] {
+            let name = user.to_uppercase();
+            state.presence(
+                &presence(user, &name, "i1", "idle", plenty.clone()),
+                T0,
+                day("2026-12-08"),
+            );
+        }
+        state
+    }
+
+    /// Seconds from a gift's start to its end, the robot back where it came from.
+    fn whole(lasts: u64) -> u64 {
+        (GIFT_LEAD_SECONDS + lasts + GIFT_TAIL_SECONDS) * 1000
+    }
+
+    #[test]
+    fn a_gift_is_paid_queued_for_its_desk_and_seen_by_everyone() {
+        let mut state = office_of_five();
+        let price = state.catalog().item("gift.tea").unwrap().price;
+        let before = state.changes();
+        let tea = state.gift(&send("a", "i1", "b", "gift.tea"), T0).unwrap();
+        assert!(state.changes() > before);
+        assert_eq!(
+            tea,
+            Gift {
+                id: 1,
+                item: "gift.tea".into(),
+                from: "a".into(),
+                to: "b".into(),
+                start: T0,
+                lasts: 180,
+            }
+        );
+        assert_eq!(tea.end(), T0 + whole(180));
+        let shop = state.shop_for("a");
+        assert_eq!(shop.wallet.spent, price);
+        assert_eq!(shop.wallet.balance, earned(&state, "a") - price);
+        assert!(shop.owned.is_empty(), "a gift is never owned");
+
+        // The next gift to the same desk starts when the one before it ends; one to another desk now.
+        let simit = state
+            .gift(&send("c", "i1", "b", "gift.simit"), T0 + 1_000)
+            .unwrap();
+        assert_eq!((simit.id, simit.start), (2, tea.end()));
+        let cake = state
+            .gift(&send("d", "i1", "b", "gift.cake"), T0 + 2_000)
+            .unwrap();
+        assert_eq!(cake.start, simit.end());
+        let latte = state
+            .gift(&send("a", "i1", "c", "gift.latte"), T0 + 3_000)
+            .unwrap();
+        assert_eq!((latte.id, latte.start, latte.lasts), (4, T0 + 3_000, 240));
+
+        // Everyone sees every gift under way, in the order of their ids.
+        let answer = state.answer("e", T0 + 3_000);
+        assert_eq!(
+            answer.gifts,
+            Some(vec![tea.clone(), simit, cake, latte.clone()])
+        );
+        let text = serde_json::to_value(&answer).unwrap();
+        assert_eq!(
+            text["gifts"][0],
+            json!({ "id": 1, "item": "gift.tea", "from": "a", "to": "b", "start": T0, "lasts": 180 })
+        );
+        assert_eq!(
+            text["shop"]["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|item| item["id"] == "gift.tea")
+                .unwrap(),
+            &json!({ "id": "gift.tea", "slot": "drink", "area": "gift", "price": price, "lasts": 180 })
+        );
+
+        // `lasts` is the catalog's when it was sent: a cheaper catalog later changes no gift under way.
+        state.set_catalog(Catalog::built_in(1));
+        assert_eq!(state.gifts_at(T0 + 3_000)[0].lasts, 180);
+    }
+
+    #[test]
+    fn every_refusal_of_a_gift_comes_in_its_order() {
+        let mut state = office_of_five();
+        let tea = |user: &str, to: &str| send(user, "i1", to, "gift.tea");
+        assert_eq!(
+            state.gift(&send("a", "nope", "b", "gift.tea"), T0),
+            Err(Refusal::UnknownInstall)
+        );
+        // Shut out or silenced by the admin.
+        state.standings.insert(
+            "a".into(),
+            Standing {
+                banned: true,
+                ..Standing::default()
+            },
+        );
+        assert_eq!(state.gift(&tea("a", "b"), T0), Err(Refusal::Banned));
+        state.standings.insert(
+            "a".into(),
+            Standing {
+                muted: true,
+                ..Standing::default()
+            },
+        );
+        assert_eq!(state.gift(&tea("a", "b"), T0), Err(Refusal::Muted));
+        state.standings.remove("a");
+        // Turned off by the admin: nothing else is asked.
+        state.scene.gifts = false;
+        assert_eq!(state.gift(&tea("a", "a"), T0), Err(Refusal::GiftsOff));
+        state.scene.gifts = true;
+        assert_eq!(
+            state.gift(&send("a", "i1", "b", "gift.gold"), T0),
+            Err(Refusal::UnknownItem)
+        );
+        assert_eq!(
+            state.gift(&send("a", "i1", "b", "lamp.arm"), T0),
+            Err(Refusal::WrongArea)
+        );
+        assert_eq!(
+            state.gift(&tea("a", "nobody"), T0),
+            Err(Refusal::UnknownPerson)
+        );
+        assert_eq!(state.gift(&tea("a", "a"), T0), Err(Refusal::SelfGift));
+        // Nobody to pay with: asked last, after everything about the one it is for.
+        assert_eq!(
+            state.gift(&tea("b", "nobody"), T0),
+            Err(Refusal::UnknownPerson)
+        );
+        assert_eq!(state.gift(&tea("b", "a"), T0), Err(Refusal::NotEnough));
+        assert!(
+            state.wallet("b").is_none_or(|wallet| wallet.spent == 0),
+            "nothing was spent"
+        );
+
+        state.gift(&tea("a", "b"), T0).unwrap();
+        assert_eq!(
+            state.gift(&tea("a", "b"), T0 + 1),
+            Err(Refusal::AlreadySent)
+        );
+        state.gift(&tea("c", "b"), T0 + 2).unwrap();
+        state.gift(&tea("d", "b"), T0 + 3).unwrap();
+        assert_eq!(state.gift(&tea("e", "b"), T0 + 4), Err(Refusal::DeskFull));
+        // Three sent in ten minutes is as many as one person sends that fast.
+        state.gift(&tea("a", "c"), T0 + 5).unwrap();
+        state.gift(&tea("a", "d"), T0 + 6).unwrap();
+        assert_eq!(state.gift(&tea("a", "e"), T0 + 7), Err(Refusal::TooFast));
+        assert_eq!(state.gifts.len(), 5, "no refusal sent anything");
+    }
+
+    #[test]
+    fn an_admins_own_gift_is_only_an_admins_and_free() {
+        let mut items = Catalog::built_in(100).items().to_vec();
+        items.push(Item {
+            id: "gift.crown".into(),
+            slot: "food".into(),
+            area: Area::Gift,
+            price: 0,
+            lasts: Some(60),
+            only: Some(crate::catalog::Only::Admin),
+        });
+        let mut state = office_of_five();
+        state.set_catalog(Catalog::of(items));
+        assert_eq!(
+            state.gift(&send("b", "i1", "a", "gift.crown"), T0),
+            Err(Refusal::AdminOnly)
+        );
+        state.admins.insert("b".into());
+        let crown = state.gift(&send("b", "i1", "a", "gift.crown"), T0).unwrap();
+        assert_eq!(crown.lasts, 60);
+        assert_eq!(state.wallet("b").unwrap().spent, 0, "with no tokens at all");
+    }
+
+    #[test]
+    fn a_gift_is_only_for_someone_at_their_desk() {
+        let mut state = office_of_five();
+        let tea = |to: &str| send("a", "i1", to, "gift.tea");
+        // Away from the computer: the figure is not at the desk.
+        state.presence(
+            &with(plain("b", "i1", "idle"), json!({ "awaySeconds": 900 })),
+            T0,
+            day("2026-12-08"),
+        );
+        assert_eq!(state.gift(&tea("b"), T0), Err(Refusal::NotHere));
+        // Back at it.
+        state.presence(
+            &with(plain("b", "i1", "idle"), json!({})),
+            T0 + 1,
+            day("2026-12-08"),
+        );
+        state.gift(&tea("b"), T0 + 1).unwrap();
+        // Out of the room: no install of theirs online any more.
+        let later = T0 + ONLINE_MS + 10;
+        at_desks(&mut state, &["a"], later);
+        assert_eq!(state.gift(&tea("c"), later), Err(Refusal::NotHere));
+        // Gone, with only a wallet left: known, but not here.
+        at_desks(&mut state, &["d"], later);
+        state.leave("d", "i1", later);
+        assert!(state.wallet("d").is_some());
+        assert_eq!(state.gift(&tea("d"), later), Err(Refusal::NotHere));
+        // Shut out by the admin: not here, whatever their app says.
+        at_desks(&mut state, &["e"], later);
+        state.standings.insert(
+            "e".into(),
+            Standing {
+                banned: true,
+                ..Standing::default()
+            },
+        );
+        assert_eq!(state.gift(&tea("e"), later), Err(Refusal::NotHere));
+    }
+
+    #[test]
+    fn someone_whose_agent_works_while_they_are_away_still_sits_at_the_desk() {
+        let mut state = office_of_five();
+        state.presence(
+            &with(plain("b", "i1", "working"), json!({ "awaySeconds": 900 })),
+            T0,
+            day("2026-12-08"),
+        );
+        // The room draws them at the desk: working, with `away` on their row.
+        let answer = state.answer("a", T0);
+        let b = row(&answer, "b").unwrap();
+        assert_eq!(b.state, RoomState::Working);
+        assert!(b.away.is_some());
+        state.gift(&send("a", "i1", "b", "gift.tea"), T0).unwrap();
+
+        // The turn over and still away: now the chair is empty.
+        state.presence(
+            &with(plain("b", "i1", "idle"), json!({ "awaySeconds": 960 })),
+            T0 + 1,
+            day("2026-12-08"),
+        );
+        assert_eq!(
+            state.gift(&send("c", "i1", "b", "gift.tea"), T0 + 1),
+            Err(Refusal::NotHere)
+        );
+    }
+
+    #[test]
+    fn a_finished_gift_is_dropped_and_the_desk_takes_the_next_at_once() {
+        let mut state = office_of_five();
+        let tea = state.gift(&send("a", "i1", "b", "gift.tea"), T0).unwrap();
+        let end = tea.end();
+        assert_eq!(state.answer("c", end - 1).gifts.unwrap().len(), 1);
+        assert_eq!(
+            state.answer("c", end).gifts,
+            Some(Vec::new()),
+            "over at its end"
+        );
+        assert_eq!(state.gifts.len(), 1, "the answer only leaves it out");
+        let text = serde_json::to_value(state.answer("c", end)).unwrap();
+        assert_eq!(text["gifts"], json!([]));
+
+        // The same sender again, now that theirs is finished, and the desk free: it starts now.
+        at_desks(&mut state, &["a", "b"], end);
+        let again = state
+            .gift(&send("a", "i1", "b", "gift.ayran"), end)
+            .unwrap();
+        assert_eq!((again.id, again.start), (2, end));
+        assert_eq!(state.gifts, [again], "the finished one is gone");
+    }
+
+    #[test]
+    fn the_limits_on_sending_slide() {
+        let mut state = office_of_five();
+        let tea = |to: &str| send("a", "i1", to, "gift.tea");
+        state.gift(&tea("b"), T0).unwrap();
+        at_desks(&mut state, &["a", "c"], T0 + 60_000);
+        state.gift(&tea("c"), T0 + 60_000).unwrap();
+        at_desks(&mut state, &["a", "d"], T0 + 120_000);
+        state.gift(&tea("d"), T0 + 120_000).unwrap();
+        at_desks(&mut state, &["a", "e"], T0 + 130_000);
+        assert_eq!(state.gift(&tea("e"), T0 + 130_000), Err(Refusal::TooFast));
+        // Ten minutes after the first, it no longer counts.
+        let later = T0 + GIFT_RATE_WINDOW_MS;
+        at_desks(&mut state, &["a", "e"], later - 1);
+        assert_eq!(state.gift(&tea("e"), later - 1), Err(Refusal::TooFast));
+        at_desks(&mut state, &["a", "e"], later);
+        state.gift(&tea("e"), later).unwrap();
+
+        // Fifteen in a day, each an hour apart, the last just now.
+        let now = T0 + 2 * GIFT_DAY_MS;
+        let hour = 3_600_000;
+        state.gift_sends.insert(
+            "a".into(),
+            (0..GIFTS_A_DAY as u64)
+                .map(|n| now - 1 - n * hour)
+                .collect(),
+        );
+        // None in the last ten minutes, so the day is what stops it.
+        at_desks(&mut state, &["a", "b"], now + 15 * 60_000);
+        assert_eq!(
+            state.gift(&tea("b"), now + 15 * 60_000),
+            Err(Refusal::GiftLimit)
+        );
+        // Once the oldest is a day old, one more may go.
+        let oldest = now - 1 - (GIFTS_A_DAY as u64 - 1) * hour;
+        let next_day = oldest + GIFT_DAY_MS;
+        at_desks(&mut state, &["a", "b"], next_day - 1);
+        assert_eq!(state.gift(&tea("b"), next_day - 1), Err(Refusal::GiftLimit));
+        at_desks(&mut state, &["a", "b"], next_day);
+        state.gift(&tea("b"), next_day).unwrap();
+        assert_eq!(
+            state.gift_sends["a"].len(),
+            GIFTS_A_DAY,
+            "the send a day old was forgotten, the new one kept"
+        );
+    }
+
+    #[test]
+    fn gifts_are_saved_and_ids_are_never_given_twice() {
+        let mut state = office_of_five();
+        let tea = state.gift(&send("a", "i1", "b", "gift.tea"), T0).unwrap();
+        let bytes = state.to_file();
+        let text: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(text["gifts"][0]["item"], "gift.tea");
+        assert_eq!(text["nextGift"], 2);
+        assert_eq!(text["giftSends"], json!({ "a": [T0] }));
+        let mut read = State::from_file(&bytes).unwrap();
+        assert_eq!(read.gifts, [tea.clone()]);
+        assert_eq!(read.gift_sends, state.gift_sends);
+        assert_eq!(
+            read.gifts_at(T0),
+            [tea.clone()],
+            "under way after a restart"
+        );
+
+        // Every gift finished and dropped before a save: the counter still goes on.
+        read.forget_old_gifts(tea.end());
+        assert!(read.gifts.is_empty());
+        let mut again = State::from_file(&read.to_file()).unwrap();
+        again.people = state.people.clone();
+        again.wallets = state.wallets.clone();
+        let next = again
+            .gift(&send("c", "i1", "b", "gift.ayran"), T0 + 1)
+            .unwrap();
+        assert_eq!(next.id, 2);
+
+        // Sends a day old are dropped too.
+        let mut old = State::default();
+        old.gift_sends
+            .insert("a".into(), vec![T0, T0 + GIFT_DAY_MS]);
+        old.forget_old_gifts(T0 + GIFT_DAY_MS);
+        assert_eq!(old.gift_sends["a"], [T0 + GIFT_DAY_MS]);
+        old.forget_old_gifts(T0 + 2 * GIFT_DAY_MS);
+        assert!(old.gift_sends.is_empty());
+
+        // A counter behind the ids (edited by hand) still never gives one twice, and a file from
+        // before gifts reads with none.
+        let edited = br#"{"schemaVersion":1,"gifts":[{"id":7,"item":"gift.tea","from":"a","to":"b","start":1,"lasts":180}],"nextGift":3}"#;
+        assert_eq!(State::from_file(edited).unwrap().next_gift, 8);
+        let older = State::from_file(br#"{"schemaVersion":1,"people":{}}"#).unwrap();
+        assert!(older.gifts.is_empty() && older.gift_sends.is_empty());
+        assert_eq!(older.next_gift, 1);
+    }
+
+    #[test]
+    fn gifts_are_left_out_of_the_answer_while_the_admin_turns_them_off() {
+        let mut state = office_of_five();
+        state.gift(&send("a", "i1", "b", "gift.tea"), T0).unwrap();
+        state.set_scene(
+            Scene {
+                gifts: false,
+                ..Scene::default()
+            },
+            T0,
+        );
+        let answer = state.answer("c", T0);
+        assert_eq!(answer.gifts, None);
+        let text = serde_json::to_value(&answer).unwrap();
+        assert!(text.get("gifts").is_none());
+        assert_eq!(
+            state.gift(&send("c", "i1", "b", "gift.tea"), T0),
+            Err(Refusal::GiftsOff)
+        );
+        state.set_scene(Scene::default(), T0);
+        assert_eq!(state.answer("c", T0).gifts.unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_gift_is_never_bought_put_on_placed_or_arranged() {
+        let mut state = office_of_five();
+        assert_eq!(
+            state.buy(&buy("a", "i1", "gift.tea")),
+            Err(Refusal::WrongArea)
+        );
+        assert_eq!(
+            state.equip(&equip("a", "i1", "drink", Some("gift.tea"))),
+            Err(Refusal::UnknownSlot)
+        );
+        assert_eq!(
+            state.equip(&equip("a", "i1", "food", Some("gift.simit"))),
+            Err(Refusal::UnknownSlot)
+        );
+        assert_eq!(
+            state.equip(&equip("a", "i1", "food", None)),
+            Err(Refusal::UnknownSlot)
+        );
+        assert_eq!(
+            state.room_buy(&room_buy("a", "i1", "gift.cake", spot(1.0, 1.0, 0.0))),
+            Err(Refusal::WrongArea)
+        );
+        assert_eq!(
+            state.arrange(&arrange("a", "i1", &[("food", 0.0, 0.0, 0.0)])),
+            Err(Refusal::UnknownSlot)
+        );
+        assert_eq!(state.shop_for("a").wallet.spent, 0);
     }
 }

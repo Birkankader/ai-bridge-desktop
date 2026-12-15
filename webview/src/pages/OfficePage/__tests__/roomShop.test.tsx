@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { placeKey, PLACE_BIG_STEP, PLACE_STEP } from '../PlacePanel';
-import { readRoomThings, type OfficeShop, type OfficeView } from '../officeTypes';
+import { readRoomThings, type OfficePerson, type OfficeShop, type OfficeView } from '../officeTypes';
 import { TURN_STEP } from '../room/places';
 import type { RoomPick } from '../room/OfficeScene';
-import { roomMenuEntries } from '../RoomMenu';
+import { roomMenuEntries, type GiftMenu } from '../RoomMenu';
 import { ownThings, roomShopItems } from '../RoomShopPanel';
 import { drawableItems } from '../ShopPanel';
 
@@ -96,6 +96,49 @@ describe('the menu of a click in the room', () => {
     expect((other[0] as { caption: string }).caption).toContain('menu.whose');
     const sofa = { ...thing, item: 'seating.sofa' };
     expect(roomMenuEntries({ ...pick, act: null, thing: sofa }, 'bo', null, null, t, actions).map(entry => entry.id)).toEqual(['thing']);
+  });
+
+  describe('on a person', () => {
+    const bea = { id: 'bea', name: 'Bea', state: 'working' } as OfficePerson;
+    const pick: RoomPick = { target: 'person.bea', act: null, thing: null, person: bea, ...at };
+    const items = [
+      { id: 'gift.tea', slot: 'drink', price: 1_000_000, area: 'gift' as const, lasts: 180 },
+      { id: 'gift.simit', slot: 'food', price: 1_500_000, area: 'gift' as const, lasts: 180 },
+    ];
+    const onSend = vi.fn();
+    function menu(over: Partial<GiftMenu> = {}): GiftMenu {
+      return { items, balance: 1_200_000, gifts: [], now: 1_000, locale: 'en', onSend, ...over };
+    }
+
+    it('offers a gift to send them, drinks first, each with its price', () => {
+      const entries = roomMenuEntries(pick, 'ada', null, null, t, actions, menu());
+      expect(entries.map(entry => entry.id)).toEqual(['gifts', 'gift.gift.tea', 'gifts.food', 'gift.gift.simit']);
+      const tea = entries[1] as { onSelect: () => void; disabled?: boolean; meta?: string };
+      expect(tea.disabled).toBe(false);
+      expect(tea.meta).toBe('1M');
+      tea.onSelect();
+      expect(onSend).toHaveBeenLastCalledWith(bea, 'gift.tea');
+      // The simit costs more than the wallet holds.
+      const simit = entries[3] as { disabled?: boolean; title?: string };
+      expect(simit.disabled).toBe(true);
+      expect(simit.title).toContain('gifts.notEnough');
+    });
+
+    it('says why no gift can go to them now', () => {
+      const away = roomMenuEntries({ ...pick, person: { ...bea, state: 'offline' } }, 'ada', null, null, t, actions, menu());
+      expect((away[1] as { title?: string }).title).toContain('gifts.notHere');
+      const gift = { id: 1, item: 'gift.tea', from: 'ada', to: 'bea', start: 0, lasts: 180 };
+      const pending = roomMenuEntries(pick, 'ada', null, null, t, actions, menu({ gifts: [gift] }));
+      expect(pending[1]).toMatchObject({ disabled: true, title: expect.stringContaining('gifts.pending') });
+      const blocked = roomMenuEntries(pick, 'ada', null, 'not connected', t, actions, menu());
+      expect((blocked[1] as { title?: string }).title).toBe('not connected');
+    });
+
+    it("offers nothing on the user's own figure, nor from a server without gifts", () => {
+      expect(roomMenuEntries(pick, 'bea', null, null, t, actions, menu())).toEqual([]);
+      expect(roomMenuEntries(pick, 'ada', null, null, t, actions, null)).toEqual([]);
+      expect(roomMenuEntries(pick, 'ada', null, null, t, actions, menu({ items: [] }))).toEqual([]);
+    });
   });
 });
 

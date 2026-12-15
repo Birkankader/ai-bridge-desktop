@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowsPointingInIcon, ArrowUturnLeftIcon, ArrowUturnRightIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import { ICON_BUTTON_CLASS } from '@/components/Button';
-import type { OfficePerson, RoomThing } from './officeTypes';
+import type { OfficePerson, OfficeTheme, OfficeVisitor, RoomThing } from './officeTypes';
 import type { ArrangeHandle, ArrangeListener } from './room/arrange';
+import type { OfficeGift } from './room/gifts';
 import { OfficeScene, type PersonLabel, type PlaceHandle, type PlaceListener, type PlaceRequest, type RoomPick } from './room/OfficeScene';
 import './office.css';
 
@@ -16,7 +17,7 @@ export interface ArrangeRequest {
   onHandle: (handle: ArrangeHandle | null) => void;
 }
 
-/** Place a thing in the lounge: the camera turns to it and the thing follows a drag. */
+/** Place a thing in the lounge or among the desks: the camera turns to it and the thing follows a drag. */
 export interface PlaceThingRequest {
   request: PlaceRequest;
   listener: PlaceListener;
@@ -42,8 +43,14 @@ interface Props {
   roomThings?: readonly RoomThing[];
   /** Told of every click in the room: what was clicked, or null for nothing. */
   onPick?: (pick: RoomPick | null) => void;
-  /** While not null, a thing is placed in the lounge; a new object starts again. */
+  /** While not null, a thing is placed in the lounge or among the desks; a new object starts again. */
   placing?: PlaceThingRequest | null;
+  /** The season the office server dresses the room for, null for none. */
+  theme?: OfficeTheme | null;
+  /** The office's visitor while one visits, null for none. */
+  visitor?: OfficeVisitor | null;
+  /** The gifts under way (the robot, the desk, the sips), null from a server without gifts. */
+  gifts?: readonly OfficeGift[] | null;
 }
 
 const NO_THINGS: readonly RoomThing[] = [];
@@ -55,6 +62,7 @@ const NO_THINGS: readonly RoomThing[] = [];
  */
 export function OfficeRoom({
   people, night, still, label, focus = null, onScene, arrange = null, clockOffset = 0, roomThings = NO_THINGS, onPick, placing = null,
+  theme = null, visitor = null, gifts = null,
 }: Props) {
   const { t } = useTranslation('office');
   const box = useRef<HTMLDivElement>(null);
@@ -98,6 +106,11 @@ export function OfficeRoom({
     scene.current?.setClock(clockOffset);
   }, [clockOffset]);
 
+  // The season before the people, so their figures are made dressed for it.
+  useEffect(() => {
+    scene.current?.setSeason(theme);
+  }, [theme]);
+
   useEffect(() => {
     scene.current?.setPeople(people, label);
   }, [people, label]);
@@ -105,6 +118,14 @@ export function OfficeRoom({
   useEffect(() => {
     scene.current?.setRoomThings(roomThings);
   }, [roomThings]);
+
+  useEffect(() => {
+    scene.current?.setVisitor(visitor);
+  }, [visitor]);
+
+  useEffect(() => {
+    scene.current?.setGifts(gifts);
+  }, [gifts]);
 
   useEffect(() => {
     scene.current?.focus(focus);
