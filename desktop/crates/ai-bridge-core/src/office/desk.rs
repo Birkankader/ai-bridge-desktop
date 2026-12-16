@@ -284,45 +284,8 @@ mod windows {
         let now = unsafe { GetTickCount() };
         Some(Idle {
             seconds: u64::from(now.wrapping_sub(info.dwTime)) / 1000,
-            locked: locked(),
+            locked: crate::screen_lock::locked(),
         })
-    }
-
-    /// Whether this session's screen is locked, as Terminal Services tells it.
-    fn locked() -> bool {
-        use windows_sys::Win32::System::RemoteDesktop::{
-            WTSFreeMemory, WTSQuerySessionInformationW, WTSSessionInfoEx, WTSINFOEXW,
-            WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTS_SESSIONSTATE_LOCK,
-        };
-        let mut buffer: *mut u16 = std::ptr::null_mut();
-        let mut bytes = 0u32;
-        // SAFETY: the out pointers are valid; the buffer the call allocates is freed below.
-        let ok = unsafe {
-            WTSQuerySessionInformationW(
-                WTS_CURRENT_SERVER_HANDLE,
-                WTS_CURRENT_SESSION,
-                WTSSessionInfoEx,
-                &mut buffer,
-                &mut bytes,
-            )
-        };
-        if ok == 0 || buffer.is_null() {
-            return false;
-        }
-        let size = usize::try_from(bytes).unwrap_or(0);
-        let locked = if size >= std::mem::size_of::<WTSINFOEXW>() {
-            // SAFETY: the call wrote a WTSINFOEXW of at least its size at `buffer`; level 1 is the
-            // one variant of its union.
-            let info = unsafe { std::ptr::read_unaligned(buffer.cast::<WTSINFOEXW>()) };
-            info.Level == 1
-                && unsafe { info.Data.WTSInfoExLevel1.SessionFlags }
-                    == i32::try_from(WTS_SESSIONSTATE_LOCK).unwrap_or(0)
-        } else {
-            false
-        };
-        // SAFETY: `buffer` came from WTSQuerySessionInformationW.
-        unsafe { WTSFreeMemory(buffer.cast()) };
-        locked
     }
 
     /// Windows PowerShell of the system, or the one on `PATH`.

@@ -269,6 +269,13 @@ pub trait Driver: Send + Sync {
         None
     }
 
+    /// Whether the screen is locked. Then the mouse, the keyboard and a capture of the display reach
+    /// nothing, while the windows behind the lock screen still answer accessibility and draw
+    /// themselves. False where the platform cannot tell.
+    fn screen_locked(&self) -> bool {
+        false
+    }
+
     /// A PNG of the primary screen, scaled to fit inside max_width x max_height.
     async fn screenshot(&self, max_width: i64, max_height: i64) -> DriverResult<Screenshot>;
     async fn cursor_position(&self) -> DriverResult<(i64, i64)>;

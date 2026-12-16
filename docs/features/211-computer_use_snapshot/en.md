@@ -89,6 +89,22 @@ Because these tools do not touch the mouse or keyboard, they do not wait for you
 
 Before a tool moves the mouse, presses a key or changes which window is in front, it checks when you last used the mouse or keyboard. If that was less than 0.7 seconds ago, the tool waits until you stop. If you keep going for 10 seconds, it does nothing and tells the agent that you are using the computer. The agent then waits or asks you in the chat. Your input and the agent's never mix. Input the agent itself just sent does not count as yours.
 
+## While the screen is locked
+
+The agent can go on working in your windows while the screen is locked (Win+L, or the lock after the computer went unused), also once the display has turned off. Behind the lock screen your windows keep running, answer Windows accessibility and draw themselves, so these still work:
+
+- `snapshot` with a window's name lists its controls, and with `screenshot` it pictures that window alone;
+- `window_layout`;
+- `press_control`, `set_control_text`, `scroll_control` and `window_menu`.
+
+The mouse, the keyboard and pictures of the screen itself reach nothing while the screen is locked. So `screenshot`, `cursor_position`, the mouse and keyboard tools, `open_app` and `switch_window` now refuse at once and do nothing. They tell the agent that the screen is locked and which tools still work. Before, they failed after a few seconds with the system's words for some other error, such as "The operation completed successfully." A snapshot says that the screen is locked too, and gives no picture of the screen, only of a window it names.
+
+When those tools cannot do the job, the agent asks you to unlock the screen. **Keep the screen on and unlocked**, in Settings › Devices & system, keeps the screen from locking on its own while an agent works ([103](../103-working_without_interruption/en.md)).
+
+This was measured on Windows 11 with a WinForms window, 15 and 90 seconds after the lock: a press, a text, a scroll and a menu command all landed, and the window's picture showed what had changed while the screen was locked. A browser window (Edge) stops drawing behind the lock: its picture is the last one it drew before the lock, and the snapshot says so. Its controls were not tried.
+
+The same holds for a browser or an Electron app (Slack, Teams, VS Code) that another window covers completely, with the screen unlocked: it draws nothing new until part of it shows again, so the picture of that window alone may be older than it looks. Its controls are read anew each time.
+
 ## What is not here
 
 These tools follow what [Windows-MCP](https://github.com/CursorTouch/Windows-MCP) does well. AI Bridge does not take its PowerShell, file, registry and process tools, because the agent already has its own tools for those, behind their own approvals. Nothing about your screen or your use of these tools leaves the computer, except what the agent sends its model.

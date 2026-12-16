@@ -67,6 +67,7 @@ pub mod review;
 pub mod rewind;
 pub mod router;
 pub mod scheduled;
+pub mod screen_lock;
 pub mod search;
 pub mod services;
 pub mod sessions;

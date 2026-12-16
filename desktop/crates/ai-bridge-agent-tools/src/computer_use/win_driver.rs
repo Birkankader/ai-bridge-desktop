@@ -724,6 +724,10 @@ impl Driver for WindowsDriver {
         super::win_apps::user_input_age()
     }
 
+    fn screen_locked(&self) -> bool {
+        ai_bridge_core::screen_lock::locked()
+    }
+
     async fn screenshot(&self, max_width: i64, max_height: i64) -> DriverResult<Screenshot> {
         let target = fit_inside(screen_metrics(), max_width, max_height);
         let data = tokio::task::spawn_blocking(move || capture_png(target))

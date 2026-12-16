@@ -1503,6 +1503,37 @@ The `computerUse` setting now also gives a built-in chat the screenshot, mouse a
 - **On the real desktop.** The debug helper was driven over stdio and only read: nothing was pressed, typed, scrolled or chosen in the user's windows. A browser window beside the one in front was pictured alone in 1.6 s, with its numbers on the right controls, and `window_menu` answered that Brave and the Claude app have no classic menu bar.
 - **Not verified.** A model driving these tools in a chat; actions on WinUI, WPF and Chromium controls; a window of higher rights.
 
+## Computer use on a locked screen — 2026-12-16
+
+[211](../features/211-computer_use_snapshot/en.md), section "While the screen is locked". The user asked whether computer use can work while the screen is off. A probe (local, not in the repository) drove the release helper over stdio against a WinForms window of its own (a classic menu, a button, two fields, a list and a magenta area) and an Edge window. It checked each action against the window's own record, not the tool's answer, in five states: unlocked; monitors off (`SC_MONITORPOWER`) and unlocked; 15 s and 90 s after Win+L (Windows turns the display off about 60 s after a lock); and after the unlock.
+
+- **Monitors off, unlocked.** Everything worked, the capture of the display included.
+- **Locked.** `OpenInputDesktop` failed with `ERROR_ACCESS_DENIED`, and the session's `WTSSessionInfoEx` flags said locked.
+  - The display capture (`BitBlt`) failed at once.
+  - `left_click` and `type` landed nothing. They failed after about 3 s with "The operation completed successfully." or "The wait operation timed out."
+  - `window_layout`, `snapshot`, `press_control`, `set_control_text`, `scroll_control` and `window_menu` all landed. `PrintWindow` of the WinForms window showed the text set while locked.
+- **Chromium.** A second run gave the Edge page a counter that changes five times a second, and pictured it twice, 1.2 s apart.
+  - In front and unlocked, the two pictures differed. Locked, they were the same bytes, so Chromium stops drawing behind the lock and `PrintWindow` returns its last frame. `SNAPSHOT_LOCKED` says so.
+  - Unlocked again, they were the same too, because by then other windows covered Edge. A separate check confirmed it: Edge in front drew anew, covered completely by a top-most window it did not, and in front again it did. This is Chromium's own occlusion tracking. It also limits the earlier "window behind yours" picture, for any browser or Electron app, locked or not.
+- **Not measured.** UI Automation on Chromium's controls behind the lock. A UAC prompt, which takes the input desktop without locking the session.
+
+What changed:
+
+- **`ai_bridge_core::screen_lock::locked`.** The office's check (`WTSQuerySessionInformationW`, `WTSSessionInfoEx`, `WTS_SESSIONSTATE_LOCK`) moved out of `office/desk.rs`, which now calls it, so the helper reads the lock the same way. It answers false off Windows and when Windows will not say.
+- **`Driver::screen_locked`.** False by default; `WindowsDriver` asks the core.
+- **The gate (`ComputerUse::run_step`).** While locked, `INPUT_TOOLS` and `SCREEN_TOOLS` (`screenshot`, `cursor_position`) are refused first, before the quiet wait and before a label is resolved. The answer, `SCREEN_LOCKED`, names the tools that still work and the **Keep the screen on and unlocked** setting. The Android tools are in neither list.
+- **`snapshot`.** While locked it adds `SNAPSHOT_LOCKED`. With `screenshot: true` it pictures a named window alone as before and never falls back to the display, so a window that will not draw gives a note and no picture.
+- **Sleep.** Nothing new: `keepAwake` already holds sleep off while a turn runs, without holding the display.
+
+### Verification
+
+- **Tests.** `FakeDriver` gets a `locked` flag. `a_locked_screen_refuses_the_mouse_keyboard_and_display_and_keeps_the_controls` checks:
+  - seven tools are refused with `SCREEN_LOCKED`, without the quiet wait and with nothing sent to the driver;
+  - a snapshot gives the note and no picture of the display, and `press_control` still presses;
+  - a named window is still pictured, and one that cannot be is not replaced by the display;
+  - once unlocked, the keyboard works again.
+- **`desktop-test` and `desktop-lint`.**
+
 ## Bypass mode — 2026-11-02
 
 `Run::bypass()` is true for `mode == "bypass"` on the root or the parent, unless plan mode holds. It takes the place of a session grant, so it goes through `policy::may_skip_approval`, and `force_card`, `.git` paths and hard-linked files still bring a card. `permission_granted` carries `scope:"mode"`, and for a command on Windows `network:true`, because the card's checkbox is otherwise the only way to get network; the sandbox itself stays. **Network in full access** (Settings › Permissions, `fullAccessNetwork` in the global settings file, read by `sandbox::full_access_network` for every command) turns that off: the command then runs in the sandbox without the network, `network:false`, and the mode line says so and names the setting. A missing key means on; a missing file, one that cannot be parsed or a value that is not a boolean means off, so a broken file never gives a command the network. With the sandbox off the setting changes nothing. MCP tool and resource calls skip their card the same way; MCP sampling keeps its own. The system message states the mode, and hooks read `permission_mode: "bypassPermissions"`.

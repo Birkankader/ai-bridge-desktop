@@ -60,6 +60,14 @@ const INPUT_TOOLS: [&str; 12] = [
     "open_app",
     "switch_window",
 ];
+/// The tools besides [`INPUT_TOOLS`] that need the screen itself, which a lock takes away.
+const SCREEN_TOOLS: [&str; 2] = ["screenshot", "cursor_position"];
+/// Why those are refused while the screen is locked. On a locked screen the mouse and the keyboard
+/// reach the lock screen's own desktop, which this program cannot use, and a capture of the display
+/// fails; the windows behind it still answer accessibility and draw themselves.
+const SCREEN_LOCKED: &str = "The screen is locked, so nothing was done: the mouse, the keyboard and screenshots of the display reach nothing until the user unlocks it. Behind the lock screen the windows still answer: snapshot with window lists a window's controls (with screenshot: true, a picture of that window alone), and press_control, set_control_text, scroll_control and window_menu act on them. If those cannot do it, ask the user to unlock the screen; Keep the screen on and unlocked, in Settings, keeps it from locking on its own while an agent works.";
+/// What a snapshot adds while the screen is locked.
+const SNAPSHOT_LOCKED: &str = "The screen is locked: until the user unlocks it, the mouse and keyboard tools are refused and there is no screenshot of the display. Act on these controls with press_control, set_control_text, scroll_control and window_menu; with window and screenshot: true, that window is pictured alone, but a browser or an Electron app stops drawing behind the lock, so its picture may be from before the lock.";
 /// How often wait_for looks again.
 const WAIT_FOR_EVERY: Duration = Duration::from_millis(400);
 
@@ -594,9 +602,13 @@ impl ComputerUse {
             current.snapshot = Some((id, controls));
         }
         let mut content = text(described.text);
+        let locked = self.driver.screen_locked();
+        if locked {
+            content.push(json!({ "type": "text", "text": SNAPSHOT_LOCKED }));
+        }
         if picture {
             // A named window is pictured alone, as it draws itself, so it shows where other
-            // windows cover it; the display is the fallback.
+            // windows cover it; the display is the fallback, which a locked screen does not have.
             let named = query
                 .names_a_window()
                 .then(|| {
@@ -614,13 +626,17 @@ impl ComputerUse {
                     .await
                 {
                     Ok(shot) => alone = Some((index, shot)),
-                    Err(reason) => content.push(json!({ "type": "text", "text": format!(
-                        "Could not picture {} alone ({reason}), so the screenshot shows the display.",
-                        desktop::window_name(window)
-                    ) })),
+                    Err(reason) => content.push(json!({ "type": "text", "text": if locked {
+                        format!("Could not picture {} alone ({reason}).", desktop::window_name(window))
+                    } else {
+                        format!(
+                            "Could not picture {} alone ({reason}), so the screenshot shows the display.",
+                            desktop::window_name(window)
+                        )
+                    } })),
                 }
             }
-            let (shot, boxes) = match alone {
+            let pictured = match alone {
                 Some((index, shot)) => {
                     let size = super::driver::ScreenSize {
                         width: shot.width,
@@ -633,28 +649,32 @@ impl ComputerUse {
                         shot.height
                     ) }));
                     let boxes = desktop::window_boxes(&snapshot, &described.labels, index, size);
-                    (shot, boxes)
+                    Some((shot, boxes))
                 }
+                // The answer says so already (SNAPSHOT_LOCKED).
+                None if locked => None,
                 None => {
                     let shot = self
                         .driver
                         .screenshot_area(view.area(), MAX_WIDTH, MAX_HEIGHT)
                         .await?;
                     let boxes = desktop::label_boxes(&snapshot, &described.labels, &view);
-                    (shot, boxes)
+                    Some((shot, boxes))
                 }
             };
-            let data = match desktop::annotate_png(&shot.data, &boxes) {
-                Ok(drawn) => drawn,
-                Err(_) => {
-                    content.push(json!({ "type": "text", "text": "The numbers could not be drawn on this screenshot." }));
-                    shot.data
-                }
-            };
-            content.insert(
-                0,
-                json!({ "type": "image", "data": data, "mimeType": "image/png" }),
-            );
+            if let Some((shot, boxes)) = pictured {
+                let data = match desktop::annotate_png(&shot.data, &boxes) {
+                    Ok(drawn) => drawn,
+                    Err(_) => {
+                        content.push(json!({ "type": "text", "text": "The numbers could not be drawn on this screenshot." }));
+                        shot.data
+                    }
+                };
+                content.insert(
+                    0,
+                    json!({ "type": "image", "data": data, "mimeType": "image/png" }),
+                );
+            }
         }
         current.desktop = Some((snapshot, described.labels));
         Ok(content)
@@ -844,6 +864,13 @@ impl ComputerUse {
         name: &str,
         args: &Args,
     ) -> Result<Vec<Value>, String> {
+        // Refused at once: on a locked screen these would fail only after their waits, with the
+        // system's words for some other error.
+        if (INPUT_TOOLS.contains(&name) || SCREEN_TOOLS.contains(&name))
+            && self.driver.screen_locked()
+        {
+            return Err(SCREEN_LOCKED.to_string());
+        }
         if matches!(
             name,
             "screenshot" | "window_layout" | "list_controls" | "snapshot" | "wait_for"
@@ -1269,6 +1296,8 @@ pub(crate) mod fake {
         pub done: Mutex<Option<DriverResult<crate::computer_use::background::Done>>>,
         /// What window_picture answers when it is not a picture of the window.
         pub picture_error: Mutex<Option<String>>,
+        /// What screen_locked answers.
+        pub locked: Mutex<bool>,
     }
 
     pub const SCREEN: ScreenSize = ScreenSize {
@@ -1292,6 +1321,7 @@ pub(crate) mod fake {
                 real_png: Mutex::new(false),
                 done: Mutex::new(None),
                 picture_error: Mutex::new(None),
+                locked: Mutex::new(false),
             })
         }
 
@@ -1528,6 +1558,9 @@ pub(crate) mod fake {
         }
         fn user_input_age(&self) -> Option<Duration> {
             self.input_ages.lock().unwrap().pop_front()
+        }
+        fn screen_locked(&self) -> bool {
+            *self.locked.lock().unwrap()
         }
         async fn cursor_position(&self) -> DriverResult<(i64, i64)> {
             Ok((960, 600))
@@ -2417,6 +2450,82 @@ mod tests {
                 "Could not picture \"Untitled - Notepad\" alone (it is not responding)"
             ))));
         assert_eq!(content[0]["type"], "image");
+    }
+
+    #[tokio::test]
+    async fn a_locked_screen_refuses_the_mouse_keyboard_and_display_and_keeps_the_controls() {
+        let driver = FakeDriver::with_desktop(vec![notepad()]);
+        *driver.real_png.lock().unwrap() = true;
+        *driver.locked.lock().unwrap() = true;
+        let cu = ComputerUse::new(driver.clone(), false);
+        // Refused at once, without the quiet wait (the user may be typing their PIN), and nothing
+        // reaches the driver.
+        driver
+            .input_ages
+            .lock()
+            .unwrap()
+            .extend([Duration::ZERO; 4]);
+        for (name, arguments) in [
+            ("screenshot", json!({})),
+            ("cursor_position", json!({})),
+            ("left_click", json!({ "x": 10, "y": 10 })),
+            ("type", json!({ "text": "x" })),
+            ("key", json!({ "keys": "enter" })),
+            ("open_app", json!({ "name": "Calculator" })),
+            ("switch_window", json!({ "window": "Calculator" })),
+        ] {
+            assert_eq!(
+                cu.run(name, &args(arguments)).await.unwrap_err(),
+                SCREEN_LOCKED,
+                "{name}"
+            );
+        }
+        assert_eq!(driver.input_ages.lock().unwrap().len(), 4);
+        assert!(driver.log().is_empty(), "{:?}", driver.log());
+
+        // The display is not captured; the snapshot says why, and its controls still work.
+        let content = cu
+            .run("snapshot", &args(json!({ "screenshot": true })))
+            .await
+            .unwrap();
+        assert!(content.iter().all(|c| c["type"] != "image"), "{content:?}");
+        assert!(content.iter().any(|c| c["text"] == SNAPSHOT_LOCKED));
+        cu.run("press_control", &args(json!({ "label": 2 })))
+            .await
+            .unwrap();
+        assert!(driver.log().contains(&"background [2] Press".to_string()));
+
+        // A named window is still pictured alone...
+        let content = cu
+            .run(
+                "snapshot",
+                &args(json!({ "window": "Notepad", "screenshot": true })),
+            )
+            .await
+            .unwrap();
+        assert_eq!(content[0]["type"], "image");
+        // ...and one that cannot be is not replaced by the display.
+        *driver.picture_error.lock().unwrap() = Some("it is minimized".into());
+        let content = cu
+            .run(
+                "snapshot",
+                &args(json!({ "window": "Notepad", "screenshot": true })),
+            )
+            .await
+            .unwrap();
+        assert!(content.iter().all(|c| c["type"] != "image"), "{content:?}");
+        assert!(content
+            .iter()
+            .any(|c| c["text"]
+                == "Could not picture \"Untitled - Notepad\" alone (it is minimized)."));
+
+        // Unlocked again, the keyboard is back.
+        *driver.locked.lock().unwrap() = false;
+        driver.input_ages.lock().unwrap().clear();
+        cu.run("key", &args(json!({ "keys": "enter" })))
+            .await
+            .unwrap();
+        assert!(driver.log().contains(&"keys enter".to_string()));
     }
 
     #[tokio::test]
