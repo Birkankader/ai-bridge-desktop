@@ -66,7 +66,7 @@ It answers as soon as the condition holds, or says that it timed out after 0.5 t
 
 `snapshot` with `screenshot: true` also returns a screenshot with a coloured box around each numbered control and its number at the box's corner. The agent sees the picture and the list together and can tell which number is which control. A model that does not read images gets only the list.
 
-When the snapshot names a window, the picture shows that window alone, as it draws itself, even where other windows cover it. If the window will not draw itself (it is minimized or not responding, for example), the picture is the display, and the agent is told why.
+When the snapshot names a window, the picture shows that window alone, as it draws itself, even where other windows cover it. If the window will not draw itself (it is minimized or not responding, for example), the picture is the display, and the agent is told why. An older app that does not know about display scaling (many WinForms and Win32 tools) is pictured at full size on a scaled display too, with the numbers on its controls. Before 0.86.1 it showed at half size in a corner, with the numbers beside its controls.
 
 ## Every display
 
