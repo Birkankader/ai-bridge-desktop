@@ -10,7 +10,8 @@
 //! coordinates and UI Automation rectangles are physical pixels on every display, whatever its scale.
 //!
 //! Nothing in this file runs in the automated tests: every function acts on the real desktop (the tests
-//! use a fake driver). The pure parts - the key table and the BGRA conversion - are tested.
+//! use a fake driver). The pure parts - the key table, the BGRA conversion and where a window's
+//! frame lies in the picture it draws of itself - are tested.
 
 use std::mem::size_of;
 use std::time::Duration;
@@ -25,6 +26,7 @@ use windows::Win32::Graphics::Gdi::{
     HGDIOBJ, SRCCOPY,
 };
 use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
+use windows::Win32::UI::HiDpi::{GetWindowDpiAwarenessContext, SetThreadDpiAwarenessContext};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYBD_EVENT_FLAGS,
     MOUSEINPUT, MOUSE_EVENT_FLAGS, VIRTUAL_KEY,
@@ -361,10 +363,57 @@ pub fn crop_bgra(bgra: &[u8], width: u32, area: (u32, u32, u32, u32)) -> Vec<u8>
     cut
 }
 
+/// Where `part` of a window (its offset from the window's top-left corner and its size, in physical
+/// pixels) lies in the picture the window drew of itself at `drawn` size, while its rectangle is
+/// `outer` large in physical pixels: `(x, y, width, height)` in the picture, never outside it and never
+/// empty. The same numbers when the two sizes agree, as for a window aware of the display's scale.
+/// Scaled when they do not: a window that is not aware of it draws itself at 96 DPI and the system
+/// stretches that bitmap on screen, so on a display at 200% it draws half the size of its rectangle.
+pub fn drawn_area(part: Rect, outer: ScreenSize, drawn: (u32, u32)) -> (u32, u32, u32, u32) {
+    let along = |start: i64, length: i64, whole: i64, drawn: u32| {
+        let drawn = i64::from(drawn.max(1));
+        let scale = |at: i64| {
+            if whole == drawn || whole <= 0 {
+                at
+            } else {
+                (at as f64 * drawn as f64 / whole as f64).round() as i64
+            }
+        };
+        let from = scale(start).clamp(0, drawn - 1);
+        let to = scale(start + length).clamp(from + 1, drawn);
+        (from as u32, (to - from) as u32)
+    };
+    let (x, width) = along(part.x, part.width, outer.width, drawn.0);
+    let (y, height) = along(part.y, part.height, outer.height, drawn.1);
+    (x, y, width, height)
+}
+
+/// The size of a window's rectangle in its own coordinates, which is the size `PrintWindow` makes it
+/// draw at, whatever this thread's awareness of the display's scale: for a window that is not aware of
+/// the scale it is smaller than its rectangle in this process's physical pixels. Read with this thread
+/// switched to the window's own awareness for the one call. `None` when Windows cannot say.
+fn own_size(hwnd: HWND) -> Option<(i32, i32)> {
+    // SAFETY: plain window queries; the thread's own awareness is put back before returning.
+    unsafe {
+        let previous = SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(hwnd));
+        if previous.0.is_null() {
+            return None;
+        }
+        let mut rect = RECT::default();
+        let read = GetWindowRect(hwnd, &mut rect);
+        SetThreadDpiAwarenessContext(previous);
+        read.ok()?;
+        let size = (rect.right - rect.left, rect.bottom - rect.top);
+        (size.0 > 0 && size.1 > 0).then_some(size)
+    }
+}
+
 /// One window as it draws itself, even where other windows cover it (`PrintWindow`), cut to the
 /// frame the user sees (the window's rectangle has invisible resize borders around it), as top-down
-/// BGRA with that frame in screen coordinates.
-fn print_window_bgra(hwnd: HWND) -> DriverResult<(Vec<u8>, Rect)> {
+/// BGRA of the size it comes with, and that frame in screen coordinates (physical pixels). The
+/// picture is smaller than the frame when the system scales the window up on screen (see
+/// [`drawn_area`]); it is scaled to its picture size with the rest.
+fn print_window_bgra(hwnd: HWND) -> DriverResult<(Vec<u8>, (u32, u32), Rect)> {
     // SAFETY: plain window queries, then GDI objects of our own released on every path.
     unsafe {
         if !IsWindow(Some(hwnd)).as_bool() {
@@ -391,20 +440,23 @@ fn print_window_bgra(hwnd: HWND) -> DriverResult<(Vec<u8>, Rect)> {
         let frame = super::win_tree::frame(hwnd)
             .and_then(|f| f.intersect(&outer_rect))
             .unwrap_or(outer_rect);
+        // The window draws itself at its own size, which is not its physical one when the system
+        // scales it: drawn into a bitmap of the physical size, it would fill only a corner of it.
+        let (drawn_width, drawn_height) = own_size(hwnd).unwrap_or((width, height));
         let screen_dc = GetDC(None);
         if screen_dc.is_invalid() {
             return Err("there was no screen to draw it on".to_string());
         }
         let memory_dc = CreateCompatibleDC(Some(screen_dc));
-        let bitmap = CreateCompatibleBitmap(screen_dc, width, height);
+        let bitmap = CreateCompatibleBitmap(screen_dc, drawn_width, drawn_height);
         let previous = SelectObject(memory_dc, HGDIOBJ(bitmap.0));
         let printed = PrintWindow(hwnd, memory_dc, PW_RENDERFULLCONTENT).as_bool();
-        let mut pixels = vec![0u8; width as usize * height as usize * 4];
+        let mut pixels = vec![0u8; drawn_width as usize * drawn_height as usize * 4];
         let mut info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: width,
-                biHeight: -height,
+                biWidth: drawn_width,
+                biHeight: -drawn_height,
                 biPlanes: 1,
                 biBitCount: 32,
                 biCompression: BI_RGB.0,
@@ -417,7 +469,7 @@ fn print_window_bgra(hwnd: HWND) -> DriverResult<(Vec<u8>, Rect)> {
                 memory_dc,
                 bitmap,
                 0,
-                height as u32,
+                drawn_height as u32,
                 Some(pixels.as_mut_ptr().cast()),
                 &mut info,
                 DIB_RGB_COLORS,
@@ -432,28 +484,30 @@ fn print_window_bgra(hwnd: HWND) -> DriverResult<(Vec<u8>, Rect)> {
         if !printed || lines == 0 {
             return Err("it would not draw itself for a picture".to_string());
         }
-        let cut = crop_bgra(
-            &pixels,
-            width as u32,
-            (
-                (frame.x - outer_rect.x) as u32,
-                (frame.y - outer_rect.y) as u32,
-                frame.width as u32,
-                frame.height as u32,
+        let area = drawn_area(
+            Rect::new(
+                frame.x - outer_rect.x,
+                frame.y - outer_rect.y,
+                frame.width,
+                frame.height,
             ),
+            outer_rect.size(),
+            (drawn_width as u32, drawn_height as u32),
         );
-        Ok((cut, frame))
+        let cut = crop_bgra(&pixels, drawn_width as u32, area);
+        Ok((cut, (area.2, area.3), frame))
     }
 }
 
-/// [`print_window_bgra`] scaled to fit inside max_width x max_height, as a PNG.
+/// [`print_window_bgra`] scaled to fit inside max_width x max_height, as a PNG. Its size follows
+/// the frame on screen, so the numbers drawn from the controls' physical rectangles sit on them.
 fn window_png(handle: usize, max_width: i64, max_height: i64) -> DriverResult<Screenshot> {
-    let (bgra, frame) = print_window_bgra(HWND(handle as _))?;
+    let (bgra, (width, height), frame) = print_window_bgra(HWND(handle as _))?;
     let target = fit_inside(frame.size(), max_width, max_height);
     let image = bgra_to_rgb_image(
         &bgra,
-        frame.width as u32,
-        frame.height as u32,
+        width,
+        height,
         (target.width as u32, target.height as u32),
     );
     Ok(Screenshot {
@@ -960,6 +1014,129 @@ mod tests {
         let firsts: Vec<u8> = cut.chunks_exact(4).map(|p| p[0]).collect();
         assert_eq!(firsts, [5, 6, 9, 10]);
         assert_eq!(crop_bgra(&bgra, 4, (0, 0, 4, 3)), bgra);
+    }
+
+    /// The probe window of the report: a WinForms window on a display at 200%, its rectangle 1072x918
+    /// physical pixels with invisible borders of 14 on the left, right and bottom.
+    const PROBE_FRAME: Rect = Rect {
+        x: 14,
+        y: 0,
+        width: 1044,
+        height: 904,
+    };
+    const PROBE_OUTER: ScreenSize = ScreenSize {
+        width: 1072,
+        height: 918,
+    };
+
+    #[test]
+    fn the_frame_of_a_window_that_draws_at_its_physical_size_is_cut_as_it_is() {
+        assert_eq!(
+            drawn_area(PROBE_FRAME, PROBE_OUTER, (1072, 918)),
+            (14, 0, 1044, 904)
+        );
+        // No frame inside the rectangle: the whole of it.
+        assert_eq!(
+            drawn_area(Rect::new(0, 0, 1072, 918), PROBE_OUTER, (1072, 918)),
+            (0, 0, 1072, 918)
+        );
+    }
+
+    #[test]
+    fn the_frame_of_a_window_the_system_scales_is_found_in_its_smaller_picture() {
+        // Not aware of the display's scale: it draws itself at 96 DPI, half its physical size.
+        assert_eq!(
+            drawn_area(PROBE_FRAME, PROBE_OUTER, (536, 459)),
+            (7, 0, 522, 452)
+        );
+        // At 150%, where the borders are not whole pixels of the drawn picture: rounded.
+        assert_eq!(
+            drawn_area(
+                Rect::new(11, 0, 783, 678),
+                ScreenSize {
+                    width: 805,
+                    height: 689
+                },
+                (536, 459)
+            ),
+            (7, 0, 522, 452)
+        );
+        // Aware of the system's scale only, on a display with a smaller one: a larger picture.
+        assert_eq!(
+            drawn_area(
+                Rect::new(7, 0, 522, 452),
+                ScreenSize {
+                    width: 536,
+                    height: 459
+                },
+                (1072, 918)
+            ),
+            (14, 0, 1044, 904)
+        );
+    }
+
+    #[test]
+    fn the_frame_found_in_a_drawn_picture_stays_inside_it_and_is_never_empty() {
+        let outer = ScreenSize {
+            width: 100,
+            height: 80,
+        };
+        assert_eq!(
+            drawn_area(Rect::new(-10, -10, 200, 200), outer, (50, 40)),
+            (0, 0, 50, 40)
+        );
+        assert_eq!(
+            drawn_area(Rect::new(99, 79, 1, 1), outer, (50, 40)),
+            (49, 39, 1, 1)
+        );
+        assert_eq!(
+            drawn_area(Rect::new(500, 500, 0, 0), outer, (50, 40)),
+            (49, 39, 1, 1)
+        );
+    }
+
+    /// A window drawn at half its physical size fills the whole picture, and what it drew lands
+    /// where it is on screen: where the numbers from its controls' physical rectangles go.
+    #[test]
+    fn a_window_drawn_at_half_size_fills_its_picture_where_it_is_on_screen() {
+        // Drawn 40x30 (a border of 2 on the left, right and bottom), physically 80x60; a red block at
+        // 10..20 x 8..14 of the drawn picture, the rest grey.
+        let (drawn_width, drawn_height) = (40u32, 30u32);
+        let bgra: Vec<u8> = (0..drawn_width * drawn_height)
+            .flat_map(|i| {
+                let (x, y) = (i % drawn_width, i / drawn_width);
+                if (10..20).contains(&x) && (8..14).contains(&y) {
+                    [0, 0, 255, 0]
+                } else {
+                    [128, 128, 128, 0]
+                }
+            })
+            .collect();
+        let frame = Rect::new(4, 0, 72, 56);
+        let area = drawn_area(
+            frame,
+            ScreenSize {
+                width: 80,
+                height: 60,
+            },
+            (drawn_width, drawn_height),
+        );
+        assert_eq!(area, (2, 0, 36, 28));
+        let cut = crop_bgra(&bgra, drawn_width, area);
+        let image = bgra_to_rgb_image(&cut, area.2, area.3, (72, 56));
+        // On screen the block is at 20..40 x 16..28 of the rectangle, 16..36 x 16..28 of the frame.
+        let red = |x: u32, y: u32| {
+            let [r, g, b] = image.get_pixel(x, y).0;
+            r > 200 && g < 60 && b < 60
+        };
+        assert!(red(17, 17) && red(34, 26) && red(26, 22));
+        assert!(!red(13, 22) && !red(39, 22) && !red(26, 13) && !red(26, 31));
+        // The bottom-right corner is the window's grey, not black.
+        assert!(image
+            .get_pixel(71, 55)
+            .0
+            .iter()
+            .all(|&c| (126..=130).contains(&c)));
     }
 
     /// The BitBlt/GetDIBits path on a memory bitmap the test paints itself (left half blue, right half

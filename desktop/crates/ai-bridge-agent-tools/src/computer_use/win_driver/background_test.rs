@@ -1,6 +1,7 @@
 //! press_control, set_control_text, scroll_control, window_menu and the window's own picture on a
 //! real window this test opens at the bottom of the windows, behind whatever the user has open. Only
-//! messages and UI Automation reach it: no mouse, no keys, and it never comes to the front.
+//! messages and UI Automation reach it: no mouse, no keys, and it never comes to the front. A second
+//! window, not aware of the display's scale, is pictured the same way.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -357,4 +358,117 @@ async fn acts_on_a_window_behind_the_others_without_the_mouse() {
 
     STOP.store(true, Ordering::SeqCst);
     owner.join().unwrap();
+}
+
+unsafe extern "system" fn plain_window_proc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    // SAFETY: the default handling of a message of this window.
+    unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
+}
+
+/// Opens a magenta window that is not aware of the display's scale (its thread is switched to
+/// unaware before it is made), at the bottom of the windows, pumping its messages until `stop`.
+fn open_unaware_window(stop: &'static AtomicBool) -> (usize, std::thread::JoinHandle<()>) {
+    use windows::Win32::Foundation::COLORREF;
+    use windows::Win32::Graphics::Gdi::CreateSolidBrush;
+    use windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_UNAWARE;
+    let (sent, handle) = std::sync::mpsc::channel::<usize>();
+    let owner = std::thread::spawn(move || {
+        // SAFETY: a window class and window of this thread, destroyed before it ends.
+        unsafe {
+            SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
+            let instance = GetModuleHandleW(None).unwrap();
+            let class = w!("AiBridgeUnawarePictureTest");
+            RegisterClassW(&WNDCLASSW {
+                lpfnWndProc: Some(plain_window_proc),
+                hInstance: instance.into(),
+                lpszClassName: class,
+                // COLORREF is 0x00BBGGRR.
+                hbrBackground: CreateSolidBrush(COLORREF(0x00ff_00ff)),
+                ..Default::default()
+            });
+            let hwnd = CreateWindowExW(
+                WS_EX_NOACTIVATE,
+                class,
+                w!("AI Bridge unaware picture test window"),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                60,
+                60,
+                320,
+                240,
+                None,
+                None,
+                Some(instance.into()),
+                None,
+            )
+            .unwrap();
+            let _ = SetWindowPos(
+                hwnd,
+                Some(HWND_BOTTOM),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+            sent.send(hwnd.0 as usize).unwrap();
+            let mut message = MSG::default();
+            while !stop.load(Ordering::SeqCst) {
+                while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                    let _ = TranslateMessage(&message);
+                    DispatchMessageW(&message);
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let _ = DestroyWindow(hwnd);
+        }
+    });
+    (handle.recv().unwrap(), owner)
+}
+
+/// On a display scaled above 100% the system stretches such a window, and it draws itself at its
+/// smaller size: its picture must still hold all of it, at the size of its frame on screen. (On a
+/// display at 100% nothing is scaled and this holds as it always did.)
+#[test]
+fn pictures_all_of_a_window_that_is_not_aware_of_the_display_scale() {
+    use windows::Win32::UI::HiDpi::{GetAwarenessFromDpiAwarenessContext, DPI_AWARENESS_UNAWARE};
+    static STOP: AtomicBool = AtomicBool::new(false);
+    // The process is made aware first: a window made unaware while the process has no awareness of
+    // its own yet takes the process's when it gets one, and would not be scaled at all.
+    let _driver = WindowsDriver::new().unwrap();
+    let (handle, owner) = open_unaware_window(&STOP);
+    std::thread::sleep(Duration::from_millis(300));
+    // SAFETY: plain queries of a window that is open until STOP.
+    let awareness = unsafe {
+        GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(HWND(handle as _)))
+    };
+    let frame = crate::computer_use::win_tree::frame(HWND(handle as _)).unwrap();
+    let picture = window_png(handle, 10_000, 10_000);
+    STOP.store(true, Ordering::SeqCst);
+    owner.join().unwrap();
+    assert_eq!(awareness, DPI_AWARENESS_UNAWARE, "the window is not aware");
+    let picture = picture.unwrap();
+    assert_eq!((picture.width, picture.height), (frame.width, frame.height));
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(&picture.data)
+        .unwrap();
+    let image = image::load_from_memory(&bytes).unwrap().to_rgb8();
+    let magenta = |x: f64, y: f64| {
+        let [r, g, b] = image
+            .get_pixel(
+                (x * f64::from(image.width())) as u32,
+                (y * f64::from(image.height())) as u32,
+            )
+            .0;
+        r > 200 && g < 60 && b > 200
+    };
+    // The client area below the title bar is magenta to the window's far corner; drawn into a
+    // picture of the physical size, it would fill only the top-left part and leave the rest black.
+    for (x, y) in [(0.5, 0.6), (0.9, 0.6), (0.5, 0.9), (0.9, 0.9), (0.1, 0.9)] {
+        assert!(magenta(x, y), "magenta at {x},{y} of the picture");
+    }
 }
