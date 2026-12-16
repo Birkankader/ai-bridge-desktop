@@ -166,6 +166,8 @@ pub struct ToolsetSnapshot {
     /// The Jira and Bitbucket tools, outside `definitions`: the requests carry
     /// `atlassian_tools` and `atlassian_run` in their place (`atlassian::agent_tools::surface`).
     pub hidden: Vec<Value>,
+    /// The groups a root chat has not loaded yet, outside `definitions` (`native::tool_groups`).
+    pub deferral: Option<crate::native::tool_groups::Deferral>,
 }
 impl ToolsetSnapshot {
     /// The name hooks match a call by: an MCP tool's `mcp__<server>__<tool>`, any other its own.
@@ -241,12 +243,16 @@ impl ToolsetSnapshot {
             generation: String::new(),
             code_mode: None,
             hidden: Vec::new(),
+            deferral: None,
         }
     }
     pub fn event(&self) -> Value {
         let mut event = json!({"type":"toolset_snapshot","toolsetId":self.id,"definitions":self.definitions,"mcp":self.routes.iter().map(|(n,r)|r.public(n)).collect::<Vec<_>>(),"resources":self.resources.iter().map(ResourceRoute::public).collect::<Vec<_>>(),"configGeneration":self.generation});
         if self.code_mode.is_some() {
             event["codeMode"] = json!(true);
+        }
+        if let Some(deferred) = self.deferral.as_ref().and_then(|d| d.public()) {
+            event["deferred"] = deferred;
         }
         event
     }

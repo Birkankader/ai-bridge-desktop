@@ -26,6 +26,7 @@ import { NativeSummaryModelRow } from './Model/NativeSummaryModelRow';
 import { NativePromptCacheKeyRow } from './Model/NativePromptCacheKeyRow';
 import { NativeSystemPromptRow } from './Model/NativeSystemPromptRow';
 import { NativeChildConcurrencyRow } from './Model/NativeChildConcurrencyRow';
+import { DeferToolsRow } from './Model/DeferToolsRow';
 import { FormatterPanel } from './Model/FormatterPanel';
 import { WebSearchPanel } from './Model/WebSearchPanel';
 import { NativeApiKeyRow } from './Model/NativeApiKeyRow';
@@ -281,6 +282,9 @@ export const SETTINGS_ENTRIES: SettingEntry[] = [
     advanced: true, group: 'groups.advanced', label: 'native.promptCacheKey', description: 'native.promptCacheKeyDescription',
     keywords: 'native prompt_cache_key promptCacheKey önbellek cache anahtar key session oturum x-session-affinity başlık gelişmiş advanced' },
   // Tools: what the built-in agent's own tools reach and run, beside the model it talks to.
+  { id: 'defer-tools', category: 'tools', kind: 'row', component: DeferToolsRow, settingKey: SettingKey.DEFER_TOOLS,
+    label: 'general.deferTools.label', description: 'general.deferTools.description',
+    keywords: 'deferTools load_tools araç tool yükle load gerektiğinde when needed token kredi credit maliyet cost istek request küçük small mcp ekran screen' },
   { id: 'web-search', category: 'tools', kind: 'panel', component: WebSearchPanel,
     label: 'webSearch.title', description: 'webSearch.description',
     keywords: 'web search arama internet serper google exa tavily searxng firecrawl jina cohere provider sağlayıcı fallback yedek scrape sayfa okuma page reading rerank ranking sıralama citation alıntı kaynak key anahtar api ~/.ai-bridge/native-web-search.json web_search' },

@@ -331,6 +331,85 @@ async fn a_handed_over_computer_runs_every_call_without_a_card_and_keeps_the_rec
 }
 
 #[tokio::test]
+async fn with_deferred_tools_the_screen_starts_only_when_its_group_is_loaded() {
+    let rig = TestRig::new();
+    let cwd = rig.project_dir("native-computer-use-deferred");
+    let session = "native-computer-use-deferred";
+    let helper = tempfile::tempdir().unwrap();
+    *super::super::lock(&rig.services.native.mcp.computer_use_fixture) =
+        Some(fixture(helper.path()));
+    let name = model_name(SERVER_ID, "screenshot");
+    let gateway = Gateway::new(vec![
+        Reply::tools(vec![("load", "load_tools", json!({"groups":["screen"]}))]),
+        Reply::tools(vec![("shot", &name, json!({}))]),
+        Reply::final_text("seen"),
+        Reply::final_text("again"),
+    ])
+    .await;
+    configure(&rig, &gateway, session, &cwd);
+    let file = rig.paths.settings_file();
+    std::fs::write(
+        file,
+        "export default {\"computerUse\":true,\"computerUseFullControl\":true,\"deferTools\":true};\n",
+    )
+    .unwrap();
+    for (text, run) in [("look", "deferred-1"), ("look again", "deferred-2")] {
+        rig.services
+            .native
+            .execute(turn(session, &cwd, text), run)
+            .await
+            .unwrap();
+    }
+
+    let records = rig.services.native.store.read(&cwd, session).unwrap();
+    // No helper ran before the model asked for the screen.
+    let loaded = records
+        .iter()
+        .position(|record| {
+            record["event"]["type"] == "tool_call" && record["event"]["name"] == "load_tools"
+        })
+        .unwrap();
+    assert!(records[..loaded]
+        .iter()
+        .all(|record| record["event"]["serverId"] != SERVER_ID
+            && record["event"]["method"].is_null()));
+    let result = records
+        .iter()
+        .find(|record| {
+            record["event"]["toolCallId"] == "load" && record["event"]["type"] == "tool_result"
+        })
+        .unwrap();
+    assert_eq!(result["event"]["content"]["loaded"][0]["group"], "screen");
+    assert_eq!(
+        result["event"]["content"]["loaded"][0]["tools"],
+        json!(["screenshot"])
+    );
+    let shot = records
+        .iter()
+        .find(|record| {
+            record["event"]["toolCallId"] == "shot" && record["event"]["type"] == "tool_result"
+        })
+        .unwrap();
+    assert_eq!(shot["event"]["isError"], false, "{shot}");
+
+    let requests = gateway.requests.lock().unwrap();
+    assert!(!offered(&requests, 0));
+    assert!(!requests[0]["messages"]
+        .to_string()
+        .contains("handed the computer over"));
+    assert!(requests[0]["tools"]
+        .to_string()
+        .contains("- screen: see and control this computer"));
+    assert!(offered(&requests, 1));
+    assert!(requests[1]["messages"]
+        .to_string()
+        .contains("handed the computer over"));
+    // The next turn starts the helper at once and sends the same list.
+    assert!(offered(&requests, 3));
+    assert_eq!(requests[3]["tools"], requests[2]["tools"]);
+}
+
+#[tokio::test]
 async fn a_project_cannot_hand_the_computer_over() {
     let rig = TestRig::new();
     let cwd = rig.project_dir("native-computer-use-project-hand-over");

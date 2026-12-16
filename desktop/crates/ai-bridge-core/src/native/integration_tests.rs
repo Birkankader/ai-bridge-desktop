@@ -67,6 +67,8 @@ mod task_plan_tests;
 mod team_stage0_tests;
 #[path = "title_patch_tests.rs"]
 mod title_patch_tests;
+#[path = "tool_groups_tests.rs"]
+mod tool_groups_tests;
 #[path = "turn_failures_tests.rs"]
 mod turn_failures_tests;
 #[path = "withdraw_tests.rs"]

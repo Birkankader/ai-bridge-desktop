@@ -41,6 +41,8 @@ export enum SettingKey {
   LEDGER_VIEW = 'ledgerView',
   // A new built-in chat reaches MCP tools through a small search and run surface. Global only.
   MCP_CODE_MODE = 'mcpCodeMode',
+  // A built-in chat's rarely used tools are sent only once it loads them. Global only.
+  DEFER_TOOLS = 'deferTools',
   // Experimental local computer-use MCP server.
   COMPUTER_USE = 'computerUse',
   // The built-in agent uses computer use without an approval for each action. Global only.
@@ -214,6 +216,7 @@ export interface SettingsState {
   [SettingKey.KEEP_SCREEN_AWAKE]: boolean;
   [SettingKey.LEDGER_VIEW]: boolean;
   [SettingKey.MCP_CODE_MODE]: boolean;
+  [SettingKey.DEFER_TOOLS]: boolean;
   [SettingKey.COMPUTER_USE]: boolean;
   [SettingKey.COMPUTER_USE_FULL_CONTROL]: boolean;
   [SettingKey.COMMAND_SANDBOX]: boolean;
@@ -272,6 +275,7 @@ export const DEFAULT_SETTINGS: SettingsState = {
   [SettingKey.KEEP_SCREEN_AWAKE]: false,
   [SettingKey.LEDGER_VIEW]: false,
   [SettingKey.MCP_CODE_MODE]: false,
+  [SettingKey.DEFER_TOOLS]: true,
   [SettingKey.COMPUTER_USE]: true,
   [SettingKey.COMPUTER_USE_FULL_CONTROL]: true,
   [SettingKey.COMMAND_SANDBOX]: false,

@@ -2775,6 +2775,7 @@ fn an_agent_file_names_mcp_tools_as_claude_code_does() {
             generation: String::new(),
             code_mode: None,
             hidden: vec![],
+            deferral: None,
         }
     };
     let agent = |tools: &[&str]| super::super::agents::AgentFile {

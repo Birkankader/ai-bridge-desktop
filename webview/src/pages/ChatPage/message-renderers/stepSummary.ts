@@ -766,6 +766,11 @@ export function describeNativeToolStep(options: DescribeNativeStepOptions): Step
     }
     case 'offer_new_chat':
       return base({ target: truncate(str(args.title), 120) || name });
+    case 'load_tools': {
+      // The groups of held-back tools the agent loaded: "load_tools  canvas, screen".
+      const groups = Array.isArray(args.groups) ? args.groups.filter((group): group is string => typeof group === 'string') : [];
+      return base({ detail: groups.length > 0 ? groups.join(', ') : str(args.groups) });
+    }
     default: {
       if (name.includes(' · ') || name.startsWith('mcp_') || name.startsWith('mcp__')) {
         return base({ icon: 'plug', sentence: sentence('mcp'), target: nativeToolName(name) });

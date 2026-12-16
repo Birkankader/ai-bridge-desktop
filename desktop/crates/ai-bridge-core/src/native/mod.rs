@@ -60,6 +60,7 @@ mod task_plan;
 pub mod teams;
 mod title;
 mod tool_approvals;
+pub mod tool_groups;
 pub mod tools;
 pub mod transcription;
 pub(crate) mod transfer;
@@ -2767,9 +2768,24 @@ impl NativeRuntime {
         // tool set; each call checks the setting again, so turning it off refuses the next call and
         // closes the connection at the next step.
         let mut computer_use = run.child.is_none() && !plan_mode && self.mcp.computer_use_on();
-        if computer_use {
+        let text_only = {
             let model = profile.public["model"].as_str().unwrap_or("");
-            let text_only = profile.public["imageInput"] != true || self.mcp.text_only_model(model);
+            profile.public["imageInput"] != true || self.mcp.text_only_model(model)
+        };
+        // A root chat's rarely used tools wait until it loads them (`tool_groups`), and the screen's
+        // helper program starts only then: a turn that never looks at the screen starts none.
+        let defer_tools = run.child.is_none() && self.defer_tools_on();
+        let loaded_groups = if defer_tools {
+            tool_groups::loaded_in(&lock(journal).records, &turn.attachments)
+        } else {
+            std::collections::BTreeSet::new()
+        };
+        let screen_waits =
+            computer_use && defer_tools && !loaded_groups.contains(tool_groups::SCREEN);
+        if screen_waits {
+            computer_use = false;
+        }
+        if computer_use {
             if let Err(error) = self
                 .mcp
                 .connect_computer_use(
@@ -2853,6 +2869,9 @@ impl NativeRuntime {
                 }
             }
             policy.narrow(&mut clients.snapshot);
+        }
+        if defer_tools {
+            tool_groups::defer(&mut clients.snapshot, &loaded_groups, screen_waits);
         }
         // The toolset the next requests carry is the newest one on record: an unchanged one is not
         // written again every turn (`mcp::SNAPSHOT_REPEAT_RECORDS`).
@@ -3672,6 +3691,7 @@ impl NativeRuntime {
                     // A Jira or Bitbucket tool behind atlassian_run is a tool of this request too.
                     let is_tool = |name: &str| {
                         offered(name)
+                            || tool_groups::holding(&clients.snapshot, name).is_some()
                             || (offered(crate::atlassian::agent_tools::RUN)
                                 && clients
                                     .snapshot
@@ -3833,6 +3853,12 @@ impl NativeRuntime {
                     )?;
                     continue;
                 }
+                // A held-back tool called by its name loads its group first: the call runs, and the
+                // next request offers the whole group (`tool_groups`).
+                if let Some(group) = tool_groups::holding(&clients.snapshot, name) {
+                    tool_groups::load(&mut clients.snapshot, &[group]);
+                    emit(clients.snapshot.event(), None)?;
+                }
                 // A Jira or Bitbucket tool called by its own name, as older chats did, runs while
                 // the chat has `atlassian_run` to reach it.
                 let offered = |wanted: &str| {
@@ -3972,6 +3998,74 @@ impl NativeRuntime {
                             )?;
                         }
                     }
+                    continue;
+                }
+                if name == tool_groups::LOAD {
+                    let groups = match tool_groups::requested(&args) {
+                        Ok(groups) => groups,
+                        Err(error) => {
+                            emit(
+                                json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":error},"isError":true,"outcome":"not_started"}),
+                                None,
+                            )?;
+                            continue;
+                        }
+                    };
+                    let verdict = self.hook_pre_tool(&hook_context, name, &args, id).await;
+                    cancelled(run)?;
+                    if let Some(reason) = hooks::apply::refusal(verdict, false) {
+                        emit(
+                            json!({"type":"tool_result","toolCallId":id,"name":name,"content":{"error":reason},"isError":true,"outcome":"not_started"}),
+                            None,
+                        )?;
+                        continue;
+                    }
+                    emit(
+                        json!({"type":"tool_call","toolCallId":id,"name":name,"arguments":args}),
+                        None,
+                    )?;
+                    let mut loading = tool_groups::load(&mut clients.snapshot, &groups);
+                    let mut changed = loading.changed();
+                    if loading.screen {
+                        match self
+                            .mcp
+                            .connect_computer_use(
+                                &mut clients,
+                                &turn.roots,
+                                text_only,
+                                run.cancel.clone(),
+                                &mut |event| emit(event, None),
+                            )
+                            .await
+                        {
+                            Ok(()) => {
+                                computer_use = true;
+                                // A console run's `--disallowed-tools` holds for the screen too.
+                                if let Some(policy) = self.headless_policy() {
+                                    policy.narrow(&mut clients.snapshot);
+                                }
+                                tool_groups::screen_connected(&mut clients.snapshot, &mut loading);
+                                changed = true;
+                            }
+                            Err(error) => {
+                                if run.cancel.load(Ordering::SeqCst) {
+                                    return Err(error);
+                                }
+                                loading.fail(tool_groups::SCREEN, error);
+                            }
+                        }
+                    }
+                    if changed {
+                        emit(clients.snapshot.event(), None)?;
+                    }
+                    let (response, failed) = loading.response(&clients.snapshot);
+                    emit(
+                        json!({"type":"tool_result","toolCallId":id,"name":name,"content":response,"isError":failed}),
+                        None,
+                    )?;
+                    self.hook_post_tool(&hook_context, name, &args, id, &response)
+                        .await;
+                    cancelled(run)?;
                     continue;
                 }
                 // `atlassian_tools` reads the turn's catalogue and asks no server.

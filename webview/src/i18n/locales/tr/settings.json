@@ -542,6 +542,11 @@
       "description": "Yeni bir yerleşik sohbeti, ilk yanıttan sonra sağlayıcısına gönderilen kısa bir istekle adlandırır.",
       "globalOnly": "Tüm projeler için kaydedilir; Tüm projeler sekmesinden değiştirin."
     },
+    "deferTools": {
+      "label": "Araçları gerektiğinde yükle",
+      "description": "Yerleşik ajanın seyrek kullandığı araçları ancak istediğinde gönderir; her istek küçülür.",
+      "globalOnly": "Tüm projeler için kaydedilir; Tüm projeler sekmesinden değiştirin."
+    },
     "promptSuggestions": {
       "label": "İstem önerileri",
       "description": "Yerleşik sohbetin yanıtından sonra göndereceğiniz mesajı önerir; Tab onu kutuya koyar.",

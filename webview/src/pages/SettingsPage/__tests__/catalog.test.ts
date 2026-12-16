@@ -152,7 +152,7 @@ describe('settings catalog', () => {
   });
 
   it('gives the tools, the memory and this computer a page each', () => {
-    expect(ids(entriesOf('tools'))).toEqual(['web-search', 'native-formatter']);
+    expect(ids(entriesOf('tools'))).toEqual(['defer-tools', 'web-search', 'native-formatter']);
     expect(ids(entriesOf('memory'))).toEqual(['memory']);
     expect(ids(entriesOf('system'))).toEqual(['keep-awake', 'keep-screen-awake', 'remote-access', 'aib-command', 'office', 'office-status', 'office-server']);
     // One box of rows each, so none takes a group of its own.
