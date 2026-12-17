@@ -69,7 +69,10 @@ impl WorktreeIntent {
 }
 
 pub struct PreparedWorktree {
+    /// Where the child works: the worktree, or the source's folder inside it (see `scope`).
     pub tree: PathBuf,
+    /// The source folder relative to its checkout's top, `/` between names; empty for the top.
+    pub scope: String,
     pub source_head: String,
     pub baseline_sha256: String,
     pub workspace: Value,
@@ -124,6 +127,11 @@ struct Baseline {
     tree_identity: String,
     git_pointer_sha256: String,
     common_dir: String,
+    /// The source folder relative to its checkout's top, `/` between names, when the chat's folder
+    /// is inside a larger repository: the child's tree is a worktree of the whole repository, it
+    /// works in this folder of it, and `files` are relative to that folder. Absent for the top.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    scope: String,
     index_sha256: String,
     captured_at: String,
     files: Vec<FileRecord>,
@@ -276,6 +284,50 @@ fn validate_ancestors(path: &Path) -> Result<(), String> {
         }
     }
     Ok(())
+}
+/// The canonical `source` relative to the canonical top of its checkout, `/` between names: empty
+/// when the chat's folder is the top, else the folder of a larger repository the chat was opened
+/// on, which the child works in.
+fn scope_in(top: &Path, source: &Path) -> Result<String, String> {
+    let inside = source
+        .strip_prefix(top)
+        .map_err(|_| "The project folder is not inside its Git checkout")?;
+    let names = inside
+        .components()
+        .map(|part| match part {
+            std::path::Component::Normal(name) => name
+                .to_str()
+                .map(str::to_owned)
+                .ok_or("The project folder's path inside its repository is not UTF-8"),
+            _ => Err("The project folder's path inside its repository is invalid"),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let scope = names.join("/");
+    if !scope.is_empty() {
+        snapshot::validate_path(&scope)?;
+    }
+    Ok(scope)
+}
+/// `tree` with `scope`'s names under it; `tree` itself for an empty scope (never with a trailing
+/// separator, which would make it another path to compare).
+fn under(tree: &Path, scope: &str) -> PathBuf {
+    scope
+        .split('/')
+        .filter(|name| !name.is_empty())
+        .fold(tree.to_path_buf(), |path, name| path.join(name))
+}
+/// Where a child works in `tree`: the tree, or the scope's folder in it, which must be a real one.
+fn execution_in(tree: &Path, scope: &str) -> Result<PathBuf, String> {
+    let root = under(tree, scope);
+    if !scope.is_empty() {
+        validate_ancestors(&root)?;
+        if !root.is_dir() {
+            return Err(format!(
+                "The task's folder {scope} is missing from its worktree"
+            ));
+        }
+    }
+    Ok(root)
 }
 fn canonical_intended(path: &Path) -> Result<PathBuf, String> {
     let mut missing = Vec::new();
@@ -549,6 +601,9 @@ impl Worktrees {
         if baseline.file_count != baseline.files.iter().filter(|f| f.sha256.is_some()).count() {
             return Err("Baseline counts are invalid".into());
         }
+        if !baseline.scope.is_empty() {
+            snapshot::validate_path(&baseline.scope)?;
+        }
         let mut names = BTreeSet::new();
         let mut total = 0u64;
         for f in &baseline.files {
@@ -614,16 +669,21 @@ impl Worktrees {
             return Err("Source root differs from immutable worktree owner".into());
         }
         let repo = Repo::inspect(&self.git, &source, GIT_LIMIT).await?;
-        if repo.top != source {
-            return Err("Delegation source must be the Git checkout top level".into());
-        }
+        // A chat opened on a folder inside a larger repository delegates that folder: the child
+        // gets a worktree of the whole repository and works in the same folder of it.
+        scope_in(&repo.top, &source)?;
         let data = fs::canonicalize(&self.root).map_err(|e| e.to_string())?;
-        if data.starts_with(&source)
+        if data.starts_with(&repo.top)
+            || repo.top.starts_with(&data)
             || source.starts_with(&data)
             || data.starts_with(&repo.common_dir)
             || repo.common_dir.starts_with(&data)
         {
-            return Err("Retained worktree overlaps source or Git metadata".into());
+            return Err(format!(
+                "AI Bridge's task worktrees ({}) and the Git repository {} overlap, so a task cannot get a worktree of it",
+                data.display(),
+                repo.top.display()
+            ));
         }
         let common_identity = tree_identity(&repo.common_dir)?;
         check(&cancel, deadline)?;
@@ -671,9 +731,7 @@ impl Worktrees {
             || fs::canonicalize(&source).map_err(|e| e.to_string())?
                 != fs::canonicalize(&owner.source_roots[0]).map_err(|e| e.to_string())?
         {
-            return Err(
-                "Delegation requires one source root equal to the checkout top level".into(),
-            );
+            return Err("Delegation requires one source root, the task's owner's".into());
         }
         let data_root = fs::canonicalize(&self.root).map_err(|e| e.to_string())?;
         let source_root = fs::canonicalize(&source).map_err(|e| e.to_string())?;
@@ -697,25 +755,33 @@ impl Worktrees {
         if tree_identity(&repo.common_dir)? != preflight.common_identity {
             return Err("Git common directory changed while waiting for preparation".into());
         }
-        if repo.top != fs::canonicalize(&source).map_err(|e| e.to_string())? {
-            return Err("Delegation source must be the Git checkout top level".into());
+        let scope = scope_in(&repo.top, &source_root)?;
+        if data_root.starts_with(&repo.top) || repo.top.starts_with(&data_root) {
+            return Err("App data and the source's Git checkout overlap".into());
         }
         if data_root.starts_with(&repo.common_dir) || repo.common_dir.starts_with(&data_root) {
             return Err("Retained package overlaps Git metadata".into());
         }
-        let evidence = Snapshot::enumerate(&self.git, &repo, GIT_LIMIT, cancel.clone(), deadline)
-            .await
-            .map_err(|e| format!("Source enumeration: {e}"))?;
+        let evidence = Snapshot::enumerate(
+            &self.git,
+            &repo,
+            &source_root,
+            GIT_LIMIT,
+            cancel.clone(),
+            deadline,
+        )
+        .await
+        .map_err(|e| format!("Source enumeration: {e}"))?;
         let package = self.package(intent)?;
         let blob_dir = package.join("blobs");
         create_private_dir(&blob_dir, false)?;
-        let repo_for_worker = repo.clone();
+        let root_for_worker = source_root.clone();
         let evidence_for_worker = evidence.clone();
         let blob_for_worker = blob_dir.clone();
         let cancel_for_worker = cancel.clone();
         let snapshot = tokio::task::spawn_blocking(move || {
             Snapshot::capture(
-                &repo_for_worker,
+                &root_for_worker,
                 &evidence_for_worker,
                 &blob_for_worker,
                 &cancel_for_worker,
@@ -738,7 +804,8 @@ impl Worktrees {
                 .ok_or("Source Git directory is not UTF-8")?
                 .to_owned(),
             child_git_dir: String::new(),
-            source_identity: tree_identity(&repo.top)?,
+            // The chat's own folder, which is the checkout's top unless a scope is set.
+            source_identity: tree_identity(&source_root)?,
             source_git_identity: tree_identity(&repo.git_dir)?,
             common_identity: tree_identity(&repo.common_dir)?,
             child_git_identity: String::new(),
@@ -749,6 +816,7 @@ impl Worktrees {
                 .to_str()
                 .ok_or("Git common directory is not UTF-8")?
                 .to_owned(),
+            scope: scope.clone(),
             index_sha256: evidence.index_sha256.clone(),
             captured_at: crate::time::iso_now(),
             files: snapshot.files.clone(),
@@ -766,7 +834,7 @@ impl Worktrees {
             repo.head.as_str(),
         ];
         check(&cancel, deadline)?;
-        if tree_identity(&repo.top)? != baseline.source_identity
+        if tree_identity(&source_root)? != baseline.source_identity
             || tree_identity(&repo.git_dir)? != baseline.source_git_identity
             || tree_identity(&repo.common_dir)? != preflight.common_identity
         {
@@ -806,8 +874,19 @@ impl Worktrees {
         if !child_index.exists() {
             return Err("Child index was not initialized in its own Git directory".into());
         }
+        if !scope.is_empty() {
+            self.check_out_beside(tree_str, &scope).await?;
+        }
+        // The snapshot's paths are relative to the source folder, so they go into the same folder
+        // of the tree, which exists even when the folder held nothing to copy.
+        let execution = under(&intent.tree(), &scope);
+        if !scope.is_empty() {
+            fs::create_dir_all(&execution)
+                .map_err(|e| format!("Could not make the task's folder in its worktree: {e}"))?;
+        }
+        let execution = execution_in(&intent.tree(), &scope)?;
         let snapshot_for_copy = snapshot.clone();
-        let tree_for_copy = intent.tree();
+        let tree_for_copy = execution.clone();
         let blob_for_copy = blob_dir.clone();
         let cancel_for_copy = cancel.clone();
         tokio::task::spawn_blocking(move || {
@@ -822,7 +901,7 @@ impl Worktrees {
         .map_err(|e| format!("Copy worker did not join: {e}"))??;
         check(&cancel, deadline)?;
         let snapshot_for_verify = snapshot.clone();
-        let tree_for_verify = intent.tree();
+        let tree_for_verify = execution.clone();
         let blob_for_verify = blob_dir.clone();
         let cancel_for_verify = cancel.clone();
         tokio::task::spawn_blocking(move || {
@@ -856,6 +935,7 @@ impl Worktrees {
         let evidence_after = Snapshot::enumerate(
             &self.git,
             &source_after,
+            &source_root,
             GIT_LIMIT,
             cancel.clone(),
             deadline,
@@ -863,7 +943,7 @@ impl Worktrees {
         .await?;
         if source_after != repo
             || evidence_after != evidence
-            || tree_identity(&repo.top)? != baseline.source_identity
+            || tree_identity(&source_root)? != baseline.source_identity
             || tree_identity(&repo.git_dir)? != baseline.source_git_identity
             || tree_identity(&repo.common_dir)? != baseline.common_identity
         {
@@ -880,9 +960,14 @@ impl Worktrees {
         write_new(&package.join("baseline.json"), &baseline_bytes)?;
         let workspace = json!({"kind":"worktree","schemaVersion":1,"worktreeId":intent.worktree_id,"state":"ready","sourceCwd":intent.source_cwd,"path":intent.intended_path,"sourceHead":repo.head,"baselineSha256":baseline_sha256,"preparedAt":baseline.captured_at,"fileCount":baseline.file_count,"totalBytes":baseline.total_bytes,"inheritedDirtyPathCount":baseline.inherited_dirty_path_count});
         write_atomic(&package.join("preparation.json"), &json_bytes(&workspace)?)?;
-        let receipt = json!({"schemaVersion":1,"worktreeId":intent.worktree_id,"baselineSha256":baseline_sha256,"sourceHead":repo.head,"sourceCwd":intent.source_cwd,"executionCwd":intent.intended_path,"preparedAt":baseline.captured_at});
+        let execution_cwd = execution
+            .to_str()
+            .ok_or("Worktree path is not UTF-8")?
+            .to_owned();
+        let receipt = json!({"schemaVersion":1,"worktreeId":intent.worktree_id,"baselineSha256":baseline_sha256,"sourceHead":repo.head,"sourceCwd":intent.source_cwd,"executionCwd":execution_cwd,"preparedAt":baseline.captured_at});
         Ok(PreparedWorktree {
-            tree: intent.tree(),
+            tree: execution,
+            scope,
             source_head: repo.head,
             baseline_sha256,
             workspace,
@@ -893,6 +978,55 @@ impl Worktrees {
                 repo.common_dir,
             ])?,
         })
+    }
+    /// The child of a folder inside a larger repository gets the rest of the repository as HEAD has
+    /// it, so what it builds or reads beside its folder is there: Git writes each entry of the
+    /// child's index outside `scope`, with the repository's filter drivers blanked, as for every
+    /// other Git command here. The folder's own files are copied from the source's disk after this,
+    /// and only they are the task's: nothing outside the folder is captured.
+    async fn check_out_beside(&self, tree: &str, scope: &str) -> Result<(), String> {
+        let listed = self
+            .git
+            .exec_raw(tree, &[], &["ls-files", "-z"], GIT_LIMIT)
+            .await
+            .map_err(|e| format!("Could not list the child index: {e}"))?
+            .stdout;
+        // Case is ignored, so nothing of the folder is written by Git on a file system that ignores
+        // it either; a sibling differing only in case stays out, which costs it nothing it owns.
+        let folder = scope.to_lowercase();
+        let inside = format!("{folder}/");
+        let mut beside = Vec::new();
+        for path in listed.split(|b| *b == 0).filter(|path| !path.is_empty()) {
+            let name = String::from_utf8_lossy(path).to_lowercase();
+            if name == folder || name.starts_with(&inside) {
+                continue;
+            }
+            beside.extend_from_slice(path);
+            beside.push(0);
+        }
+        if beside.is_empty() {
+            return Ok(());
+        }
+        let filters = self
+            .git
+            .blanked_filters(tree)
+            .await
+            .map_err(|e| format!("Could not check out the rest of the repository: {e}"))?;
+        let mut command = self
+            .git
+            .command(
+                tree,
+                &filters,
+                &["checkout-index", "--stdin", "-z", "-u"],
+                GIT_LIMIT,
+            )
+            .map_err(|e| format!("Could not check out the rest of the repository: {e}"))?;
+        command.options.input = Some(beside);
+        command
+            .exec_raw()
+            .await
+            .map_err(|e| format!("Git could not check out the rest of the repository: {e}"))?;
+        Ok(())
     }
     async fn verify_registration(
         &self,
@@ -1050,11 +1184,18 @@ impl Worktrees {
         intent: &WorktreeIntent,
         expected_baseline_sha256: &str,
     ) -> Result<PathBuf, String> {
-        let (_, actual) = self.baseline(intent)?;
+        let (baseline, actual) = self.baseline(intent)?;
         if actual != expected_baseline_sha256 {
             return Err("Worktree baseline differs from prepared receipt".into());
         }
-        self.verify_live(intent)
+        let tree = self.verify_live(intent)?;
+        execution_in(&tree, &baseline.scope)
+    }
+    /// Where the prepared child works, from its baseline: the tree, or the source's folder in it.
+    /// Nothing live is checked; [`Self::verify_live_prepared`] does that.
+    pub fn execution_root(&self, intent: &WorktreeIntent) -> Result<PathBuf, String> {
+        let (baseline, _) = self.baseline(intent)?;
+        Ok(under(&intent.tree(), &baseline.scope))
     }
     pub async fn capture(
         &self,
@@ -1113,12 +1254,22 @@ impl Worktrees {
         let tree = self.verify_live(intent)?;
         let (baseline, baseline_hash) = self.baseline(intent)?;
         self.verify_registration(intent, &baseline, false).await?;
+        // The task's files are those of its folder: the tree, or the source's folder in it.
+        let root = execution_in(&tree, &baseline.scope)?;
+        let canonical_root = fs::canonicalize(&root).map_err(|e| e.to_string())?;
         let repo = Repo::inspect(&self.git, &tree, GIT_LIMIT).await?;
-        let mut evidence =
-            Snapshot::enumerate(&self.git, &repo, GIT_LIMIT, cancel.clone(), deadline).await?;
+        let mut evidence = Snapshot::enumerate(
+            &self.git,
+            &repo,
+            &canonical_root,
+            GIT_LIMIT,
+            cancel.clone(),
+            deadline,
+        )
+        .await?;
         for p in checkpoint_paths {
             let rel = p
-                .strip_prefix(&tree)
+                .strip_prefix(&root)
                 .map_err(|_| "Checkpoint path outside child worktree")?;
             let name = rel
                 .to_str()
@@ -1132,13 +1283,13 @@ impl Worktrees {
         }
         let package = self.package(intent)?;
         let blob_dir = package.join("blobs");
-        let repo_for_worker = repo.clone();
+        let root_for_worker = canonical_root.clone();
         let evidence_for_worker = evidence.clone();
         let blob_for_worker = blob_dir.clone();
         let cancel_for_worker = cancel.clone();
         let current = tokio::task::spawn_blocking(move || {
             Snapshot::capture(
-                &repo_for_worker,
+                &root_for_worker,
                 &evidence_for_worker,
                 &blob_for_worker,
                 &cancel_for_worker,
@@ -1148,11 +1299,18 @@ impl Worktrees {
         .await
         .map_err(|e| format!("Result worker did not join: {e}"))??;
         let again = Repo::inspect(&self.git, &tree, GIT_LIMIT).await?;
-        let mut again_evidence =
-            Snapshot::enumerate(&self.git, &again, GIT_LIMIT, cancel.clone(), deadline).await?;
+        let mut again_evidence = Snapshot::enumerate(
+            &self.git,
+            &again,
+            &canonical_root,
+            GIT_LIMIT,
+            cancel.clone(),
+            deadline,
+        )
+        .await?;
         for p in checkpoint_paths {
             let rel = p
-                .strip_prefix(&tree)
+                .strip_prefix(&root)
                 .map_err(|_| "Checkpoint path outside child worktree")?;
             again_evidence.paths.insert(
                 rel.to_str()

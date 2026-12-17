@@ -54,6 +54,15 @@ project is not a Git repository** or **The Git repository has no commit to start
 rather than with Git's exit code. Make the project a repository with a first commit, or give the
 task `read_only`.
 
+The project may also be a folder inside a larger repository, such as one project of several in a
+repository that holds them all. Since 0.86.2 such a child gets a worktree of the whole repository
+and works in the same folder of it: only that folder is copied from your disk, with its unsaved
+changes, and the rest of the repository is there as its last commit has it, so a build that reads a
+neighbouring folder still works. Its file tools reach only that folder, its changes are kept
+relative to it and come back into your project folder, and a change a command makes outside it is
+not kept. Another project beside it with a `.git` of its own does not stop the task. Before 0.86.2
+such a task failed with **Delegation source must be the Git checkout top level**.
+
 ## Notes while working
 
 A child has one tool of its own, `report_progress`: what it is doing now and why, one short sentence

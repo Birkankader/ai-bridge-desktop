@@ -937,7 +937,12 @@ impl NativeRuntime {
             .as_ref()
             .ok()
             .and_then(|intent| intent.as_ref())
-            .map(|intent| vec![intent.tree()])
+            .map(|intent| {
+                vec![self
+                    .worktrees
+                    .execution_root(intent)
+                    .unwrap_or_else(|_| intent.tree())]
+            })
             .unwrap_or(roots);
         let mut detail = json!({"task":selected,"prompt":accepted["event"]["prompt"],"context":accepted["event"]["context"],"provider":accepted["event"]["provider"],"roots":detail_roots,"engineEvents":events,"nativeRunActive":self.active(child)});
         match &intent_result {

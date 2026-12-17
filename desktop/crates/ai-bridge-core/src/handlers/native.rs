@@ -1357,7 +1357,12 @@ async fn checkpoint_request(
                 .services
                 .native
                 .verified_native_task_tree(cwd, root, run, task, id, &intent)?],
-            Some(intent) => vec![intent.tree()],
+            Some(intent) => vec![ctx
+                .services
+                .native
+                .worktrees
+                .execution_root(&intent)
+                .unwrap_or_else(|_| intent.tree())],
             None => ctx
                 .services
                 .native

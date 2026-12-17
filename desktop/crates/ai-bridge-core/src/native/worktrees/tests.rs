@@ -659,3 +659,160 @@ fn retention_keeps_an_unreadable_owner_visible_and_never_follows_links() {
     assert!(service.delete_package(&link_id).is_err());
     assert!(outside.path().join("secret.txt").exists());
 }
+
+/// A chat opened on a folder of a larger repository: `proj` beside `other`, with a project of its
+/// own (`sibling`, its own `.git`) next to them.
+fn folder_fixture() -> (tempfile::TempDir, tempfile::TempDir, PathBuf, PathBuf) {
+    let home = tempfile::tempdir().unwrap();
+    let repo_home = tempfile::tempdir().unwrap();
+    let top = repo_home.path().join("repo");
+    let source = top.join("proj");
+    fs::create_dir_all(source.join("src")).unwrap();
+    fs::create_dir_all(top.join("other")).unwrap();
+    git(&top, &["init"]);
+    git(&top, &["config", "user.email", "fixture@example.invalid"]);
+    git(&top, &["config", "user.name", "Fixture"]);
+    fs::write(source.join("src").join("a.txt"), b"head a").unwrap();
+    fs::write(source.join("deleted.txt"), b"head deleted").unwrap();
+    fs::write(top.join("other").join("b.txt"), b"head b").unwrap();
+    fs::write(top.join("root.txt"), b"root").unwrap();
+    git(&top, &["add", "."]);
+    git(&top, &["commit", "-m", "fixture"]);
+    fs::write(source.join("src").join("a.txt"), b"dirty a").unwrap();
+    fs::remove_file(source.join("deleted.txt")).unwrap();
+    fs::write(source.join("new.txt"), b"untracked").unwrap();
+    fs::write(top.join("other").join("b.txt"), b"dirty b").unwrap();
+    let sibling = top.join("sibling");
+    fs::create_dir(&sibling).unwrap();
+    git(&sibling, &["init"]);
+    (home, repo_home, top, source)
+}
+
+#[tokio::test]
+async fn a_folder_inside_a_repository_is_delegated_as_that_folder() {
+    let (home, _repo_home, top, source) = folder_fixture();
+    let service = Worktrees::new(&Paths::new(home.path()));
+    let id = uuid::Uuid::new_v4().to_string();
+    let intent = service
+        .create_intent(
+            &id,
+            source.to_str().unwrap(),
+            &[source.clone()],
+            "root",
+            "run",
+            "child",
+            "child-run",
+            "call",
+        )
+        .unwrap();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let prepared = service
+        .prepare(&intent, cancel.clone(), deadline)
+        .await
+        .unwrap();
+    let folder = intent.tree().join("proj");
+    assert_eq!(prepared.scope, "proj");
+    assert_eq!(prepared.tree, folder);
+    assert_eq!(
+        prepared.receipt["executionCwd"],
+        json!(folder.to_str().unwrap())
+    );
+    // The folder holds the source's disk; only its own changes are inherited.
+    assert_eq!(prepared.workspace["inheritedDirtyPathCount"], json!(3));
+    assert_eq!(
+        fs::read(folder.join("src").join("a.txt")).unwrap(),
+        b"dirty a"
+    );
+    assert_eq!(fs::read(folder.join("new.txt")).unwrap(), b"untracked");
+    assert!(!folder.join("deleted.txt").exists());
+    // The rest of the repository is as HEAD has it, and the other project is not copied.
+    assert_eq!(
+        fs::read(intent.tree().join("other").join("b.txt")).unwrap(),
+        b"head b"
+    );
+    assert_eq!(fs::read(intent.tree().join("root.txt")).unwrap(), b"root");
+    assert!(!intent.tree().join("sibling").exists());
+    // So Git in the child sees the folder's inherited changes and nothing else.
+    let status = git(
+        &intent.tree(),
+        &["status", "--porcelain=v1", "--untracked-files=all"],
+    );
+    let mut lines: Vec<_> = status.lines().collect();
+    lines.sort_unstable();
+    assert_eq!(
+        lines,
+        [
+            " D proj/deleted.txt",
+            " M proj/src/a.txt",
+            "?? proj/new.txt"
+        ]
+    );
+    assert_eq!(
+        service
+            .verify_live_prepared(&intent, &prepared.baseline_sha256)
+            .unwrap(),
+        folder
+    );
+    assert_eq!(service.execution_root(&intent).unwrap(), folder);
+    // The task's changes are its folder's, relative to it; a change beside it is not kept.
+    fs::write(folder.join("src").join("a.txt"), b"child a").unwrap();
+    fs::write(intent.tree().join("other").join("b.txt"), b"child b").unwrap();
+    let captured = service
+        .capture(
+            &intent,
+            cancel,
+            Instant::now() + Duration::from_secs(60),
+            &[folder.join("src").join("a.txt")],
+        )
+        .await
+        .unwrap();
+    assert_eq!(captured.changes["changedFiles"], 1);
+    let page = service.changes_page(&intent, 0).unwrap();
+    let rows = page["files"].as_array().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["path"], "src/a.txt");
+    assert_eq!(rows[0]["change"], "modified");
+    // The source is as it was.
+    assert_eq!(
+        fs::read(source.join("src").join("a.txt")).unwrap(),
+        b"dirty a"
+    );
+    assert_eq!(
+        fs::read(top.join("other").join("b.txt")).unwrap(),
+        b"dirty b"
+    );
+}
+
+#[tokio::test]
+async fn a_repository_holding_the_app_data_is_refused_for_a_folder_of_it() {
+    let (_home, _repo_home, top, source) = folder_fixture();
+    let data = top.join("data");
+    fs::create_dir(&data).unwrap();
+    fs::write(top.join(".gitignore"), b"data/\n").unwrap();
+    let service = Worktrees::new(&Paths::new(&data));
+    let id = uuid::Uuid::new_v4().to_string();
+    let intent = service
+        .create_intent(
+            &id,
+            source.to_str().unwrap(),
+            &[source.clone()],
+            "root",
+            "run",
+            "child",
+            "child-run",
+            "call",
+        )
+        .unwrap();
+    let error = service
+        .prepare(
+            &intent,
+            Arc::new(AtomicBool::new(false)),
+            Instant::now() + Duration::from_secs(60),
+        )
+        .await
+        .err()
+        .unwrap();
+    assert!(error.contains("overlap"), "{error}");
+    assert!(!intent.tree().exists());
+}

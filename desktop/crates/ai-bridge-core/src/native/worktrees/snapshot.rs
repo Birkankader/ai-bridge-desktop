@@ -270,19 +270,27 @@ fn insert_path(
     Ok(())
 }
 impl Snapshot {
+    /// The paths under `root`, relative to it: the checkout's top, or a folder inside it. Git lists
+    /// only that folder when it runs there, so a folder of a larger repository is read alone and
+    /// nothing beside it (another project with its own `.git`, a link, a sparse entry) stops it.
     pub async fn enumerate(
         git: &SafeGit,
         repo: &Repo,
+        root: &Path,
         limits: Limits,
         cancel: Arc<AtomicBool>,
         deadline: Instant,
     ) -> Result<Evidence, String> {
-        let root = repo.top.clone();
+        if !root.starts_with(&repo.top) {
+            return Err("The snapshot folder is not inside its Git checkout".into());
+        }
+        let inside = root != repo.top;
+        let scan_root = root.to_path_buf();
         let scan_cancel = cancel.clone();
-        tokio::task::spawn_blocking(move || scan_nested_git(&root, &scan_cancel, deadline))
+        tokio::task::spawn_blocking(move || scan_nested_git(&scan_root, &scan_cancel, deadline))
             .await
             .map_err(|e| format!("Nested repository scan worker did not join: {e}"))??;
-        let cwd = repo.top.to_str().ok_or("Repository path is not UTF-8")?;
+        let cwd = root.to_str().ok_or("Repository path is not UTF-8")?;
         let filters = git.blanked_filters(cwd).await.map_err(|e| e.to_string())?;
         if !filters.is_empty() && filters.len() > 1024 {
             return Err("Too many Git filter settings".into());
@@ -299,20 +307,18 @@ impl Snapshot {
         )
         .await?;
         let flags = git_raw(git, cwd, &config, &["ls-files", "-v", "-z"], limits).await?;
-        let status = git_raw(
-            git,
-            cwd,
-            &config,
-            &[
-                "status",
-                "--porcelain=v1",
-                "-z",
-                "--untracked-files=all",
-                "--ignore-submodules=all",
-            ],
-            limits,
-        )
-        .await?;
+        let mut status_args = vec![
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "--untracked-files=all",
+            "--ignore-submodules=all",
+        ];
+        // `status` reports the whole repository wherever it runs; its paths count only here.
+        if inside {
+            status_args.extend(["--", "."]);
+        }
+        let status = git_raw(git, cwd, &config, &status_args, limits).await?;
         let mut paths = BTreeSet::new();
         let mut folded = BTreeMap::new();
         for record in nul_records(&head, "HEAD paths")? {
@@ -814,8 +820,9 @@ fn save_blob(
     })
 }
 impl Snapshot {
+    /// The bytes of every path `evidence` names under `root`, the folder it was enumerated in.
     pub fn capture(
-        repo: &Repo,
+        root: &Path,
         evidence: &Evidence,
         blob_dir: &Path,
         cancel: &AtomicBool,
@@ -826,7 +833,7 @@ impl Snapshot {
         for rel in &evidence.paths {
             check(cancel, deadline)?;
             validate_path(rel)?;
-            let path = repo.top.join(rel);
+            let path = root.join(rel);
             let Some(before) = supported_file(&path)? else {
                 files.push(FileRecord {
                     path: rel.clone(),
@@ -873,7 +880,7 @@ impl Snapshot {
             });
         }
         Ok(Self {
-            root: repo.top.clone(),
+            root: root.to_path_buf(),
             files,
             total_bytes: total,
         })

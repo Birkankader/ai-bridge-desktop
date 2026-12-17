@@ -515,7 +515,9 @@ impl NativeRuntime {
             .map_err(|_| "The merge record is invalid")?;
         let (exclusive, shared) = child_scope(&roots, ChildEffect::Git);
         let _lease = self.effects.acquire(&exclusive, &shared, cancel).await?;
-        let tree = intent.tree();
+        // The paths are relative to the folder the merge worked in, which is the project's folder
+        // in the merge worktree when the project is a folder of a larger repository.
+        let tree = self.worktrees.execution_root(&intent)?;
         let written: Vec<PathBuf> = record["written"]
             .as_array()
             .into_iter()
