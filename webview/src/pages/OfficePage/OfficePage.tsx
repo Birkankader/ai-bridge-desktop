@@ -11,13 +11,13 @@ import { useTranslation } from '@/i18n';
 import { Route } from '@/router/routes';
 import { SettingKey } from '@/types/settings';
 import { openSettingsAt } from '@/utils/openSettingsAt';
-import { AdminCrown } from './AdminCrown';
 import { ArrangePanel } from './ArrangePanel';
 import { Leaderboard } from './Leaderboard';
 import { chatBlock, OfficeChat } from './OfficeChat';
 import { readHistoryOpen, writeHistoryOpen } from './OfficeChatHistory';
 import { OfficeRoom, type ArrangeRequest, type PlaceThingRequest } from './OfficeRoom';
 import { LookPanel } from './LookPanel';
+import { useRoomLight } from './light';
 import { useRoomMotion } from './motion';
 import { MotionNote } from './MotionNote';
 import {
@@ -30,6 +30,7 @@ import {
   readShop,
   readTheme,
   readViewGifts,
+  readViewSnowmen,
   readVisitor,
   roomPeople,
   shownState,
@@ -51,14 +52,18 @@ import { RoomMenu, type GiftMenu } from './RoomMenu';
 import { RoomShopPanel, type PlaceTarget } from './RoomShopPanel';
 import type { ArrangeHandle, ArrangeListener } from './room/arrange';
 import { deskKey, PLACES } from './room/desk';
-import type { DeskSlot } from './room/items';
-import { compactArrangement, sameArrangement, type DeskArrangement } from './room/places';
+import { isCopy, type DeskKey } from './room/deskKeys';
+import { deskOutline } from './room/deskOutlines';
+import { deskSpot, type DeskSpot } from './room/deskSpots';
+import { compactArrangement, sameArrangement, type DeskArrangement, type DeskPlace } from './room/places';
 import { lookKey, readChoice, type LookChoice } from './room/look';
-import type { OfficeScene, PersonLabel, PlaceHandle, PlaceListener, RoomPick } from './room/OfficeScene';
+import type { OfficeScene, PersonLabel, PlaceHandle, PlaceListener, RoomPick, VisitorTalk } from './room/OfficeScene';
+import type { SnowAction } from './room/snowman';
+import { VISITOR_ID, VISITOR_WORDS, visitWord } from './room/visitor';
 import { wearKey } from './room/wear';
-import { ShopPanel } from './ShopPanel';
+import { deskOffer, ShopPanel } from './ShopPanel';
 import { useOffice } from './useOffice';
-import { useOfficeChat, useOfficeChatHistory, type OfficeChatMessage } from './useOfficeChat';
+import { HISTORY_MAX, useOfficeChat, useOfficeChatHistory, type OfficeChatHistory as ChatHistory, type OfficeChatMessage } from './useOfficeChat';
 
 type AsideTab = 'office' | 'shop' | 'look';
 /** The sides of the shop: things for the office, things for one's own desk, and clothes for one's figure. */
@@ -76,6 +81,13 @@ const DOT: Record<ShownState, string> = {
 
 /** The order of the people list: who works first, who sleeps last. */
 const ORDER: Record<ShownState, number> = { working: 0, active: 1, idle: 2, meeting: 3, away: 4, outOfOffice: 5, offline: 6 };
+
+const NO_VISITOR_LINES: { since: number; lines: OfficeChatMessage[] } = { since: 0, lines: [] };
+
+/** The first word of a name, as the visitor calls someone; the name itself when it has none. */
+export function firstName(name: string): string {
+  return name.trim().split(/\s+/)[0] || name;
+}
 
 /** A count that goes up every minute while `ticking`, so a label that says how long ago is said again. */
 function useMinute(ticking: boolean): number {
@@ -160,12 +172,14 @@ function VisitorLine({ visitor, locale }: { visitor: OfficeVisitor; locale: stri
 export function OfficePage() {
   const { t, i18n } = useTranslation('office');
   useStaticDocumentTitle(t('title'));
-  const { view, update, buy, equip, updateLook, arrange, buyRoomItem, placeRoomItem, sendGift } = useOffice();
+  const { view, update, buy, equip, updateLook, arrange, buyRoomItem, placeRoomItem, sendGift, buildSnowman } = useOffice();
   const { isDark } = useTheme();
   const { settings } = useSettings();
   // Still with reduced motion or low-resource mode, unless Play anyway was chosen on this computer.
   const motion = useRoomMotion(settings[SettingKey.LOW_RESOURCE_MODE] === true);
   const still = motion.still;
+  // By day or at night: the theme's, unless the room's own button chose otherwise on this computer.
+  const light = useRoomLight(isDark);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<AsideTab>('office');
   const [shopArea, setShopArea] = useState<ShopArea>('desk');
@@ -175,8 +189,8 @@ export function OfficePage() {
   // thing is chosen, where everything stands now, and what was just kept until the view says it too.
   const [arranging, setArranging] = useState(false);
   const [handle, setHandle] = useState<ArrangeHandle | null>(null);
-  const [slots, setSlots] = useState<DeskSlot[]>([]);
-  const [chosen, setChosen] = useState<DeskSlot | null>(null);
+  const [slots, setSlots] = useState<DeskKey[]>([]);
+  const [chosen, setChosen] = useState<DeskKey | null>(null);
   const [placed, setPlaced] = useState<DeskArrangement>({});
   const [kept, setKept] = useState<DeskArrangement | null>(null);
   const [arrangeBusy, setArrangeBusy] = useState(false);
@@ -187,7 +201,7 @@ export function OfficePage() {
   const [placeBusy, setPlaceBusy] = useState(false);
   const [placeError, setPlaceError] = useState<string | null>(null);
   // Where the thing being placed stands: among the desks or in the lounge.
-  const [placeFloor, setPlaceFloor] = useState<'office' | 'lounge'>('lounge');
+  const [placeFloor, setPlaceFloor] = useState<'office' | 'lounge'>('office');
   // What was clicked in the room, while its menu is open.
   const [menu, setMenu] = useState<RoomPick | null>(null);
   const locale = i18n.language;
@@ -210,14 +224,32 @@ export function OfficePage() {
   // The gifts under way, a new list only when one was sent or one is over.
   const giftsKey = JSON.stringify(readViewGifts(view));
   const gifts = useMemo(() => readViewGifts(view), [giftsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The snowmen at New Year, a new list only when one was rolled, moved, stacked, dressed or melted.
+  const snowmenKey = JSON.stringify(readViewSnowmen(view));
+  const snowmen = useMemo(() => readViewSnowmen(view), [snowmenKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const counts = stateCounts(people);
+  const mine = people.find(person => person.you);
+  // Where the chosen desk item would go on the user's own desk as it stands: its slot, or a copy of it
+  // at a free place; null when the desk has no room for it.
+  const keepsCopies = shop?.copies !== undefined;
+  const spot = useMemo(
+    () => (preview && preview.area === undefined ? deskSpot(preview.id, mine?.desk, kept ?? mine?.arrangement, deskOutline, keepsCopies) : undefined),
+    [preview, mine?.desk, mine?.arrangement, kept, keepsCopies],
+  );
+  // A desk item is tried on the desk only where it could go: never over what stands there.
+  const tried = preview && shop && preview.area === undefined
+    ? (() => {
+      const offer = deskOffer(shop, preview, spot);
+      return offer.room && (offer.buy !== null || offer.putOn) ? preview : null;
+    })()
+    : preview;
   // In the shop the chosen item stands on the user's own desk (or is worn by their figure) until they
   // choose another; on the figure tab the user's own figure wears the look being edited.
+  // What was kept goes first, so a thing tried at a place of the desk keeps it.
   const shown = useMemo(() => {
-    const base = tab === 'shop' && shopArea !== 'room' ? withPreview(people, preview) : tab === 'look' ? withLook(people, lookDraft) : people;
-    return kept ? withArrangement(base, kept) : base;
-  }, [people, preview, lookDraft, tab, shopArea, kept]);
-  const mine = people.find(person => person.you);
+    const base = kept ? withArrangement(people, kept) : people;
+    return tab === 'shop' && shopArea !== 'room' ? withPreview(base, tried, spot) : tab === 'look' ? withLook(base, lookDraft) : base;
+  }, [people, tried, spot, lookDraft, tab, shopArea, kept]);
   const me = mine?.id ?? null;
   const savedArrangement = mine?.arrangement;
   // A server that keeps arrangements, and the user in its room. Losing the connection for a while ends
@@ -225,6 +257,28 @@ export function OfficePage() {
   const keepsDesk = keepsArranging(view) && me !== null;
   const canArrange = connected && keepsDesk;
   const dirty = !sameArrangement(compactArrangement(savedArrangement ?? {}, PLACES), placed);
+
+  // A thing bought or put at a place of the desk stands there at once: the shop's answer has no
+  // arrangement, and the next presence brings it, when `kept` equals the view and is let go, as after a
+  // save. A copy taken off loses its place on the server, so here too.
+  const keepPlace = useCallback((slot: string, place: DeskPlace | null) => {
+    setKept(current => {
+      const base = current ?? savedArrangement ?? {};
+      if (place) return { ...base, [slot]: place };
+      if (!isCopy(slot) || !(slot in base)) return current;
+      return Object.fromEntries(Object.entries(base).filter(([key]) => key !== slot));
+    });
+  }, [savedArrangement]);
+  const buyItem = useCallback(async (item: string, spot?: DeskSpot | null) => {
+    const outcome = await buy(item, spot);
+    if (!outcome.refused && spot?.place) keepPlace(spot.slot, spot.place);
+    return outcome;
+  }, [buy, keepPlace]);
+  const equipItem = useCallback(async (slot: string, item: string | null, place?: DeskPlace | null) => {
+    const outcome = await equip(slot, item, place);
+    if (!outcome.refused && (place || item === null)) keepPlace(slot, item === null ? null : place ?? null);
+    return outcome;
+  }, [equip, keepPlace]);
 
   // The room calls these while the desk is arranged; they are made once.
   const listener = useMemo<ArrangeListener>(() => ({
@@ -306,9 +360,34 @@ export function OfficePage() {
   };
   const chatSource = view?.enabled ? view.url || null : null;
   const history = useOfficeChatHistory(chatSource, view?.me.id ?? null, historyOpen, clockOffsetOf(view));
+  // What the visitor says to the people they stop behind: over their figure, and in the chat's recent
+  // lines while they visit. Worked out on every computer alike, never sent to the office server.
+  const [visitorLines, setVisitorLines] = useState<{ since: number; lines: OfficeChatMessage[] }>(NO_VISITOR_LINES);
+  const visitorRef = useRef(visitor);
+  useEffect(() => {
+    visitorRef.current = visitor;
+    if (!visitor) setVisitorLines(NO_VISITOR_LINES);
+  }, [visitor]);
+  const onVisitorTalk = useCallback((talk: VisitorTalk) => {
+    const visiting = visitorRef.current;
+    if (!visiting) return;
+    const word = visitWord(visiting.since / 1000, talk.slot, VISITOR_WORDS);
+    const text = t(`visitor.words.${word}`, { name: firstName(talk.person.name) });
+    scene.current?.say(VISITOR_ID, text);
+    const id = -(talk.slot + 1);
+    setVisitorLines(current => {
+      const lines = current.since === visiting.since ? current.lines : [];
+      if (lines.some(line => line.id === id)) return current;
+      return { since: visiting.since, lines: [...lines, { id, user: VISITOR_ID, text, at: talk.at }].slice(-HISTORY_MAX) };
+    });
+  }, [t]);
+  const visiting = visitor && visitorLines.since === visitor.since ? visitorLines.lines : null;
+  const chatHistory: ChatHistory = visiting && visiting.length > 0
+    ? { ...history, lines: [...history.lines, ...visiting].sort((a, b) => a.at - b.at) }
+    : history;
   const nameOf = useCallback(
-    (id: string) => people.find(person => person.id === id)?.name || id,
-    [people],
+    (id: string) => (id === VISITOR_ID ? visitor?.name ?? id : people.find(person => person.id === id)?.name || id),
+    [people, visitor],
   );
   useEffect(() => {
     for (const person of roomPeople(view)) {
@@ -389,7 +468,25 @@ export function OfficePage() {
     }
   }, [placeRoomItem, t]);
   const onPick = useCallback((pick: RoomPick | null) => setMenu(pick), []);
-  const ownerName = menu?.thing ? people.find(person => person.id === menu.thing?.owner)?.name ?? null : null;
+  const owner = menu?.thing?.owner ?? menu?.snowman?.by ?? null;
+  const ownerName = owner !== null ? people.find(person => person.id === owner)?.name ?? null : null;
+
+  // What the user does with the snow goes to the office server; refused, what was done here goes back.
+  const snowAction = useCallback(async (action: SnowAction) => {
+    try {
+      const outcome = await buildSnowman(action);
+      if (outcome.refused) {
+        scene.current?.forgetSnow();
+        toast.error(t(`snow.refused.${outcome.refused}`, {
+          defaultValue: t(`shop.refused.${outcome.refused}`, { defaultValue: t('shop.refused.other') }),
+        }));
+      }
+    } catch (error) {
+      scene.current?.forgetSnow();
+      toast.error(error instanceof Error ? error.message : String(error));
+    }
+  }, [buildSnowman, t]);
+  const onSnowman = useCallback((action: SnowAction) => void snowAction(action), [snowAction]);
 
   // A gift to someone: the robot sets out with it once the office server took the tokens.
   const giveGift = useCallback(async (person: OfficePerson, item: string) => {
@@ -418,7 +515,10 @@ export function OfficePage() {
     for (const gift of gifts) {
       if (seen.has(gift.id) || gift.to !== me) continue;
       const from = people.find(person => person.id === gift.from)?.name ?? t('gifts.someone');
-      toast(t('gifts.received', { name: from, gift: t(`shop.items.${gift.item}`, { defaultValue: gift.item }) }), { icon: '🎁' });
+      const what = { name: from, gift: t(`shop.items.${gift.item}`, { defaultValue: gift.item }) };
+      toast(gift.tokens
+        ? t('gifts.receivedTokens', { ...what, tokens: formatTokens(gift.tokens, locale) })
+        : t('gifts.received', what), { icon: '🎁' });
     }
   }, [gifts, me]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -429,12 +529,13 @@ export function OfficePage() {
   const giftMenu: GiftMenu | null = gifts === null || !menu?.person ? null : {
     items: giftsForSale(shop),
     balance: shop?.wallet.balance ?? 0,
+    shares: shop?.wallet.received !== undefined,
     gifts,
     now: Date.now() + offset,
     locale,
     onSend: (person, item) => void giveGift(person, item),
   };
-  const plainLabel = useCallback((person: OfficePerson): PersonLabel => {
+  const label = useCallback((person: OfficePerson): PersonLabel => {
     const name = person.you ? t('youName', { name: person.name }) : person.name;
     const shown = shownState(person);
     const now = Date.now();
@@ -458,11 +559,6 @@ export function OfficePage() {
       : t('personTitle.noTime', { name: person.name, state });
     return { name, title };
   }, [t, locale, offset, minute]); // eslint-disable-line react-hooks/exhaustive-deps
-  // An office admin's label says so; the crown beside the name is the room's and the list's.
-  const label = useCallback((person: OfficePerson): PersonLabel => {
-    const plain = plainLabel(person);
-    return person.admin ? { ...plain, title: t('admin.personTitle', { title: plain.title }) } : plain;
-  }, [plainLabel, t]);
 
   const turnOn = () => {
     setBusy(true);
@@ -482,7 +578,8 @@ export function OfficePage() {
         <div className="relative min-h-[280px] min-w-0 flex-1">
           <OfficeRoom
             people={shown}
-            night={isDark}
+            night={light.night}
+            onToggleNight={light.toggle}
             still={still}
             label={label}
             focus={deskUpClose ? me : null}
@@ -495,6 +592,9 @@ export function OfficePage() {
             theme={theme}
             visitor={visitor}
             gifts={gifts}
+            onVisitorTalk={onVisitorTalk}
+            snowmen={snowmen}
+            onSnowman={blocked === null ? onSnowman : undefined}
           />
           {menu && (
             <RoomMenu
@@ -506,6 +606,7 @@ export function OfficePage() {
               onMove={thing => startPlacing({ item: thing.item, id: thing.id, place: thing.place })}
               onPutAway={thing => void putAway(thing)}
               gifts={giftMenu}
+              onDecorate={(snowman, part, on) => void snowAction({ action: 'decorate', id: snowman.id, part, on })}
               onClose={() => setMenu(null)}
             />
           )}
@@ -514,7 +615,8 @@ export function OfficePage() {
           <OfficeChat
             blocked={chatBlock(view)}
             say={say}
-            history={history}
+            history={chatHistory}
+            guest={visitor ? VISITOR_ID : null}
             historyOpen={historyOpen}
             onToggleHistory={toggleHistory}
             me={view?.me.id ?? null}
@@ -552,6 +654,7 @@ export function OfficePage() {
               night={isDark}
               keepsLooks={keepsLooks(view)}
               admin={shop?.admin === true}
+              newYear={theme === 'newyear'}
               draft={lookDraft}
               onDraft={setLookDraft}
               save={updateLook}
@@ -617,8 +720,9 @@ export function OfficePage() {
                   locale={locale}
                   selected={preview}
                   onSelect={setPreview}
-                  buy={buy}
-                  equip={equip}
+                  buy={buyItem}
+                  equip={equipItem}
+                  spot={spot}
                   onArrange={canArrange ? startArranging : undefined}
                   area={shopArea}
                 />
@@ -653,10 +757,7 @@ export function OfficePage() {
                       return (
                         <li key={person.id} className="flex items-center gap-2 rounded-[6px] px-1.5 py-1 text-xs text-text-secondary" title={title}>
                           <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[shown]}`} aria-hidden="true" />
-                          <span className="flex min-w-0 flex-1 items-center gap-1">
-                            <span className={`min-w-0 truncate ${person.you ? 'font-semibold text-text-primary' : ''}`}>{name}</span>
-                            {person.admin && <AdminCrown label={t('admin.mark')} />}
-                          </span>
+                          <span className={`min-w-0 flex-1 truncate ${person.you ? 'font-semibold text-text-primary' : ''}`}>{name}</span>
                           <span className="shrink-0 text-text-tertiary">{note ?? t(`states.${shown}`)}</span>
                         </li>
                       );

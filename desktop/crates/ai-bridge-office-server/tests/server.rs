@@ -348,7 +348,157 @@ async fn the_shop_sells_and_dresses_the_desk_over_real_http() {
         serde_json::from_slice(&std::fs::read(data.path().join("office.json")).unwrap()).unwrap();
     assert_eq!(saved["wallets"]["ayse"]["spent"], 900_000);
     assert_eq!(saved["wallets"]["ayse"]["owned"], json!(["monitor.dual"]));
+    assert!(
+        saved["wallets"]["ayse"].get("copies").is_none(),
+        "a wallet without copies is written as before them"
+    );
     assert_eq!(saved["looks"]["ayse"]["body"], "woman");
+}
+
+#[tokio::test]
+async fn a_desk_takes_copies_of_a_thing_over_real_http() {
+    use ai_bridge_office_server::catalog::Catalog;
+    use ai_bridge_office_server::protocol::day_key;
+
+    let data = tempfile::tempdir().unwrap();
+    let office = Office::open(data.path(), None)
+        .unwrap()
+        .with_catalog(Catalog::built_in(1));
+    let office = Arc::new(office);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(serve(office, listener, async {
+        let _ = stopped.await;
+    }));
+
+    let install = "5f1c2a90-0000-4000-8000-000000000003";
+    let today = day_key(jiff::Zoned::now().date());
+    let presence = json!({
+        "protocol": 1, "user": "ayse", "name": "Ayşe", "install": install,
+        "state": "working", "usage": { today: { "input": 2_000_000, "output": 0 } }
+    });
+    let first = post(address, "/v1/presence", &presence).await.json();
+    assert_eq!(first["shop"]["copies"], json!({}));
+    let buy = |fields: Value| {
+        let mut body =
+            json!({ "protocol": 1, "user": "ayse", "install": install, "item": "lamp.arm" });
+        body.as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        body
+    };
+    let bought = post(address, "/v1/shop/buy", &buy(json!({}))).await;
+    assert_eq!(bought.status, 200);
+    // An app from before copies names no slot: a second one is still `owned`.
+    let again = post(address, "/v1/shop/buy", &buy(json!({}))).await;
+    assert_eq!(again.status, 409);
+    assert_eq!(again.json()["code"], "owned");
+
+    let place = json!({ "x": -0.5, "z": 0.1, "turn": 0.25 });
+    let copy = post(
+        address,
+        "/v1/shop/buy",
+        &buy(json!({ "slot": "lamp.2", "place": place })),
+    )
+    .await;
+    assert_eq!(copy.status, 200, "{}", String::from_utf8_lossy(&copy.body));
+    let shop = &copy.json()["shop"];
+    assert_eq!(shop["owned"], json!(["lamp.arm"]));
+    assert_eq!(shop["copies"], json!({ "lamp.arm": 1 }));
+    assert_eq!(
+        shop["equipped"],
+        json!({ "lamp": "lamp.arm", "lamp.2": "lamp.arm" })
+    );
+    let room = post(address, "/v1/presence", &presence).await.json();
+    assert_eq!(room["people"][0]["desk"]["lamp.2"], "lamp.arm");
+    assert_eq!(room["arrangement"]["lamp.2"], place);
+    assert_eq!(room["people"][0]["arrangement"]["lamp.2"], place);
+
+    for (fields, status, code) in [
+        (json!({ "slot": "plant.2" }), 409, Some("wrongSlot")),
+        (json!({ "slot": "chair.2" }), 404, Some("unknownSlot")),
+        (json!({ "place": place }), 400, None),
+        (
+            json!({ "slot": "lamp.3", "place": { "x": 2, "z": 0, "turn": 0 } }),
+            400,
+            None,
+        ),
+        (
+            json!({ "item": "top.hoodie", "slot": "top", "place": place }),
+            400,
+            None,
+        ),
+    ] {
+        let refused = post(address, "/v1/shop/buy", &buy(fields.clone())).await;
+        assert_eq!(refused.status, status, "{fields}");
+        assert_eq!(refused.json()["code"].as_str(), code, "{fields}");
+    }
+    for n in 3..=9 {
+        let slot = format!("lamp.{n}");
+        let copy = post(address, "/v1/shop/buy", &buy(json!({ "slot": slot }))).await;
+        assert_eq!(copy.status, 200, "{slot}");
+    }
+    let tenth = post(address, "/v1/shop/buy", &buy(json!({ "slot": "lamp.9" }))).await;
+    assert_eq!(tenth.status, 409);
+    assert_eq!(tenth.json()["code"], "tooManyCopies");
+
+    // Equipping a copy slot takes no more than are owned; taking it off forgets its place.
+    let equip = |fields: Value| {
+        let mut body = json!({ "protocol": 1, "user": "ayse", "install": install });
+        body.as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        body
+    };
+    let not_bought = post(
+        address,
+        "/v1/shop/equip",
+        &equip(json!({ "slot": "lamp.2", "item": "lamp.globe" })),
+    )
+    .await;
+    assert_eq!(not_bought.json()["code"], "notOwned");
+    let off = post(
+        address,
+        "/v1/shop/equip",
+        &equip(json!({ "slot": "lamp.2", "item": null })),
+    )
+    .await;
+    assert_eq!(off.status, 200);
+    assert!(off.json()["shop"]["equipped"].get("lamp.2").is_none());
+    let room = post(address, "/v1/presence", &presence).await.json();
+    assert_eq!(room["arrangement"], json!({}));
+    let moved = post(
+        address,
+        "/v1/shop/equip",
+        &equip(json!({ "slot": "lamp.2", "item": "lamp.arm", "place": place })),
+    )
+    .await;
+    assert_eq!(
+        moved.status,
+        200,
+        "{}",
+        String::from_utf8_lossy(&moved.body)
+    );
+    let room = post(address, "/v1/presence", &presence).await.json();
+    assert_eq!(room["arrangement"]["lamp.2"], place);
+    let no_place = post(
+        address,
+        "/v1/shop/equip",
+        &equip(json!({ "slot": "lamp.2", "item": null, "place": place })),
+    )
+    .await;
+    assert_eq!(no_place.status, 400);
+
+    // The admin's overview counts every copy.
+    let admin = get(address, "/admin.json").await.json();
+    assert_eq!(admin["people"][0]["owned"], 9);
+
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+    let saved: Value =
+        serde_json::from_slice(&std::fs::read(data.path().join("office.json")).unwrap()).unwrap();
+    assert_eq!(saved["wallets"]["ayse"]["copies"], json!({ "lamp.arm": 8 }));
 }
 
 #[tokio::test]
@@ -638,13 +788,18 @@ async fn a_gift_goes_to_someone_at_their_desk_and_everyone_sees_it_over_real_htt
     let answer = sent.json();
     let made = &answer["gift"];
     let start = made["start"].as_u64().unwrap();
+    // Half its price went to the one it is for.
     assert_eq!(
         *made,
-        json!({ "id": 1, "item": "gift.tea", "from": "ayse", "to": "mehmet", "start": start, "lasts": 180 })
+        json!({
+            "id": 1, "item": "gift.tea", "from": "ayse", "to": "mehmet", "start": start, "lasts": 180,
+            "tokens": 5_000,
+        })
     );
     assert_eq!(answer["gifts"], json!([made]));
-    // One percent of a million.
+    // One percent of a million, all of it paid by the one who sent it.
     assert_eq!(answer["shop"]["wallet"]["spent"], 10_000);
+    assert_eq!(answer["shop"]["wallet"]["received"], 0);
     assert_eq!(answer["protocol"], 1);
 
     // The one it is for and the one who sent it both see it.
@@ -653,6 +808,14 @@ async fn a_gift_goes_to_someone_at_their_desk_and_everyone_sees_it_over_real_htt
             .await
             .json();
         assert_eq!(room["gifts"], json!([made]), "{user}");
+        if user == "mehmet" {
+            assert_eq!(
+                room["shop"]["wallet"],
+                json!({ "earned": 0, "spent": 0, "balance": 5_000, "received": 5_000 })
+            );
+            // Never usage: nothing of it counted today.
+            assert_eq!(room["shop"]["fairPlay"]["today"], 0);
+        }
     }
 
     let again = post(address, "/v1/gift", &gift("ayse", "mehmet", "gift.simit")).await;
@@ -707,4 +870,229 @@ async fn a_gift_goes_to_someone_at_their_desk_and_everyone_sees_it_over_real_htt
         serde_json::from_slice(&std::fs::read(data.path().join("office.json")).unwrap()).unwrap();
     assert_eq!(saved["gifts"][0], *made, "a gift under way is saved");
     assert_eq!(saved["nextGift"], 2);
+    assert_eq!(saved["wallets"]["mehmet"]["received"], 5_000);
+    assert!(saved["wallets"]["ayse"].get("received").is_none());
+}
+
+#[tokio::test]
+async fn snowmen_are_built_only_in_the_new_years_room_and_never_saved_over_real_http() {
+    use ai_bridge_office_server::scene::{Scene, ThemeChoice};
+
+    let data = tempfile::tempdir().unwrap();
+    let office = Arc::new(Office::open(data.path(), None).unwrap());
+    office.state().set_scene(
+        Scene {
+            theme: ThemeChoice::NewYear,
+            ..Scene::default()
+        },
+        1,
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server = tokio::spawn(serve(Arc::clone(&office), listener, async {
+        let _ = stopped.await;
+    }));
+
+    let install = "5f1c2a90-0000-4000-8000-000000000005";
+    let presence = |user: &str| json!({ "protocol": 1, "user": user, "name": user, "install": install, "state": "idle", "usage": {} });
+    let first = post(address, "/v1/presence", &presence("ayse"))
+        .await
+        .json();
+    assert_eq!(first["theme"], "newyear");
+    assert_eq!(first["snowmen"], json!([]), "snow, and nothing built yet");
+    post(address, "/v1/presence", &presence("mehmet")).await;
+
+    let snowman = |user: &str, fields: Value| {
+        let mut body = json!({ "protocol": 1, "user": user, "install": install });
+        for (key, value) in fields.as_object().unwrap() {
+            body[key] = value.clone();
+        }
+        body
+    };
+    let rolled = post(
+        address,
+        "/v1/snowman",
+        &snowman(
+            "ayse",
+            json!({ "action": "roll", "x": 3.123, "z": 0.844, "r": 0.3004 }),
+        ),
+    )
+    .await;
+    assert_eq!(
+        rolled.status,
+        200,
+        "{}",
+        String::from_utf8_lossy(&rolled.body)
+    );
+    let answer = rolled.json();
+    assert_eq!(answer["protocol"], 1);
+    let at = answer["snowmen"][0]["at"].as_u64().unwrap();
+    assert_eq!(
+        answer["snowmen"],
+        json!([{
+            "id": 1, "x": 3.12, "z": 0.84, "balls": [{ "r": 0.3, "x": 3.12, "z": 0.84 }],
+            "parts": [], "by": "ayse", "at": at,
+        }])
+    );
+    post(
+        address,
+        "/v1/snowman",
+        &snowman(
+            "mehmet",
+            json!({ "action": "roll", "x": 5, "z": 1, "r": 0.2 }),
+        ),
+    )
+    .await;
+    // Anyone stacks and dresses anyone's.
+    for fields in [
+        json!({ "action": "decorate", "id": 2, "part": "scarf", "on": true }),
+        json!({ "action": "decorate", "id": 2, "part": "eyes", "on": true }),
+        json!({ "action": "stack", "id": 2, "onto": 1 }),
+        json!({ "action": "move", "id": 1, "x": 4, "z": 2 }),
+    ] {
+        let reply = post(address, "/v1/snowman", &snowman("mehmet", fields.clone())).await;
+        assert_eq!(
+            reply.status,
+            200,
+            "{fields}: {}",
+            String::from_utf8_lossy(&reply.body)
+        );
+    }
+    let room = post(address, "/v1/presence", &presence("ayse"))
+        .await
+        .json();
+    let built = &room["snowmen"];
+    assert_eq!(built.as_array().unwrap().len(), 1);
+    assert_eq!(built[0]["id"], 1);
+    assert_eq!(
+        (built[0]["x"].clone(), built[0]["z"].clone()),
+        (json!(4.0), json!(2.0))
+    );
+    assert_eq!(built[0]["by"], "ayse");
+    assert_eq!(built[0]["parts"], json!(["eyes", "scarf"]));
+    assert_eq!(
+        built[0]["balls"],
+        json!([{ "r": 0.3, "x": 3.12, "z": 0.84 }, { "r": 0.2, "x": 5.0, "z": 1.0 }])
+    );
+
+    // The refusals and their statuses.
+    for (fields, status, code) in [
+        (
+            json!({ "action": "move", "id": 2, "x": 1, "z": 1 }),
+            404,
+            "unknownSnowman",
+        ),
+        (
+            json!({ "action": "decorate", "id": 9, "part": "hat", "on": true }),
+            404,
+            "unknownSnowman",
+        ),
+    ] {
+        let reply = post(address, "/v1/snowman", &snowman("ayse", fields)).await;
+        assert_eq!(reply.status, status);
+        assert_eq!(reply.json()["code"], code);
+        assert!(reply.json()["error"].is_string());
+    }
+    post(
+        address,
+        "/v1/snowman",
+        &snowman(
+            "ayse",
+            json!({ "action": "roll", "x": 1, "z": 1, "r": 0.1 }),
+        ),
+    )
+    .await;
+    post(
+        address,
+        "/v1/snowman",
+        &snowman(
+            "ayse",
+            json!({ "action": "roll", "x": 2, "z": 1, "r": 0.1 }),
+        ),
+    )
+    .await;
+    post(
+        address,
+        "/v1/snowman",
+        &snowman("ayse", json!({ "action": "stack", "id": 3, "onto": 4 })),
+    )
+    .await;
+    let tall = post(
+        address,
+        "/v1/snowman",
+        &snowman("ayse", json!({ "action": "stack", "id": 4, "onto": 1 })),
+    )
+    .await;
+    assert_eq!(tall.status, 409);
+    assert_eq!(tall.json()["code"], "tooTall");
+    let stranger = post(
+        address,
+        "/v1/snowman",
+        &json!({ "protocol": 1, "user": "ayse", "install": "other", "action": "roll", "x": 1, "z": 1, "r": 0.1 }),
+    )
+    .await;
+    assert_eq!(stranger.status, 403);
+    assert_eq!(stranger.json()["code"], "unknownInstall");
+    let malformed = post(
+        address,
+        "/v1/snowman",
+        &snowman(
+            "ayse",
+            json!({ "action": "roll", "x": 41, "z": 1, "r": 0.1 }),
+        ),
+    )
+    .await;
+    assert_eq!(malformed.status, 400);
+    assert!(malformed.json()["error"]
+        .as_str()
+        .unwrap()
+        .starts_with("x:"));
+    assert!(malformed.json().get("code").is_none());
+    assert_eq!(get(address, "/v1/snowman").await.status, 405);
+
+    // The season over: the snow melts, the presence has no `snowmen`, and nothing is built.
+    office.state().set_scene(
+        Scene {
+            theme: ThemeChoice::Off,
+            ..Scene::default()
+        },
+        2,
+    );
+    let spring = post(address, "/v1/presence", &presence("ayse"))
+        .await
+        .json();
+    assert!(spring.get("theme").is_none());
+    assert!(spring.get("snowmen").is_none(), "{spring}");
+    let refused = post(
+        address,
+        "/v1/snowman",
+        &snowman(
+            "ayse",
+            json!({ "action": "roll", "x": 1, "z": 1, "r": 0.1 }),
+        ),
+    )
+    .await;
+    assert_eq!(refused.status, 409);
+    assert_eq!(refused.json()["code"], "noSnow");
+    office.state().set_scene(
+        Scene {
+            theme: ThemeChoice::NewYear,
+            ..Scene::default()
+        },
+        3,
+    );
+    let again = post(address, "/v1/presence", &presence("ayse"))
+        .await
+        .json();
+    assert_eq!(
+        again["snowmen"],
+        json!([]),
+        "melted, not kept for the next winter"
+    );
+
+    stop.send(()).unwrap();
+    server.await.unwrap().unwrap();
+    let saved = std::fs::read_to_string(data.path().join("office.json")).unwrap();
+    assert!(!saved.contains("snowm"), "never on disk: {saved}");
 }

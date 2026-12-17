@@ -116,6 +116,12 @@ pub struct Buy {
     pub user: String,
     pub install: String,
     pub item: String,
+    /// The slot to put it in. `None` is the item's own slot, and then an item owned already is
+    /// refused, as it was before copies; with a slot a desk's thing owned already is bought once more.
+    pub slot: Option<String>,
+    /// Where it stands on the desk, kept as the place of `slot` in the buyer's arrangement. Only
+    /// with a `slot`.
+    pub place: Option<Place>,
 }
 
 /// A checked `POST /v1/shop/equip`: put an owned item in its slot, or with `item` `None` take the
@@ -127,6 +133,9 @@ pub struct Equip {
     pub install: String,
     pub slot: String,
     pub item: Option<String>,
+    /// Where the item stands on the desk, kept as the place of `slot` in the caller's arrangement.
+    /// Only with an `item`.
+    pub place: Option<Place>,
 }
 
 /// A checked `POST /v1/look`: the caller's new look, or with an empty one the look the app gives
@@ -143,8 +152,9 @@ pub struct UpdateLook {
 /// seat's width (1.7) along the desk, `x`, and half of its depth (0.8) toward the person, `z`.
 pub const MAX_PLACE_X: f64 = 0.85;
 pub const MAX_PLACE_Z: f64 = 0.4;
-/// The most slots one arrangement may name; the catalog has ten.
-pub const MAX_ARRANGEMENT_ENTRIES: usize = 16;
+/// The most slots one arrangement may name: the catalog has ten desk slots, and each of them eight
+/// copy slots for more of the same kind.
+pub const MAX_ARRANGEMENT_ENTRIES: usize = 64;
 
 /// Where the thing of one slot stands on its owner's desk top, in the seat's own frame: `x` along the
 /// desk from its middle, `z` toward the person, `turn` in radians about the vertical. The app draws
@@ -279,10 +289,23 @@ pub fn parse_leave(body: &[u8]) -> Result<Leave, String> {
 /// Reads and checks the body of `POST /v1/shop/buy`.
 pub fn parse_buy(body: &[u8]) -> Result<Buy, String> {
     let map = object(body)?;
+    let user = user(map.get("user"))?;
+    let install = install(map.get("install"))?;
+    let item = shop_id("item", map.get("item"))?;
+    let slot = match map.get("slot") {
+        None | Some(Value::Null) => None,
+        value => Some(shop_id("slot", value)?),
+    };
+    let place = optional_desk_place(map.get("place"))?;
+    if place.is_some() && slot.is_none() {
+        return Err("place: only with a slot, the one the item stands in".to_string());
+    }
     Ok(Buy {
-        user: user(map.get("user"))?,
-        install: install(map.get("install"))?,
-        item: shop_id("item", map.get("item"))?,
+        user,
+        install,
+        item,
+        slot,
+        place,
     })
 }
 
@@ -293,12 +316,28 @@ pub fn parse_equip(body: &[u8]) -> Result<Equip, String> {
         None | Some(Value::Null) => None,
         value => Some(shop_id("item", value)?),
     };
+    let user = user(map.get("user"))?;
+    let install = install(map.get("install"))?;
+    let slot = shop_id("slot", map.get("slot"))?;
+    let place = optional_desk_place(map.get("place"))?;
+    if place.is_some() && item.is_none() {
+        return Err("place: only with an item, the one put in the slot".to_string());
+    }
     Ok(Equip {
-        user: user(map.get("user"))?,
-        install: install(map.get("install"))?,
-        slot: shop_id("slot", map.get("slot"))?,
+        user,
+        install,
+        slot,
         item,
+        place,
     })
+}
+
+/// A desk's place in the field `place` of a shop request: absent or null is none.
+fn optional_desk_place(value: Option<&Value>) -> Result<Option<Place>, String> {
+    match value {
+        None | Some(Value::Null) => Ok(None),
+        Some(place) => desk_place("place", place).map(Some),
+    }
 }
 
 /// Reads and checks the body of `POST /v1/look`.
@@ -583,9 +622,9 @@ fn look(value: Option<&Value>) -> Result<Look, String> {
     Ok(look)
 }
 
-/// An arrangement: at most `MAX_ARRANGEMENT_ENTRIES` slots, each named as an item's slot is, each a
-/// place of finite numbers inside the desk top. Null or empty is the standard places; absent is an
-/// error, so a misspelt field never resets a desk.
+/// An arrangement: at most `MAX_ARRANGEMENT_ENTRIES` slots, each named as an item's slot is (a copy
+/// slot such as `lamp.2` included), each a place of finite numbers inside the desk top. Null or empty
+/// is the standard places; absent is an error, so a misspelt field never resets a desk.
 fn arrangement(value: Option<&Value>) -> Result<Arrangement, String> {
     let entries = match value {
         None => return Err("arrangement: missing".to_string()),
@@ -601,30 +640,32 @@ fn arrangement(value: Option<&Value>) -> Result<Arrangement, String> {
     let mut arrangement = Arrangement::new();
     for (slot, place) in entries {
         let slot = shop_id("arrangement", Some(&Value::String(slot.clone())))?;
-        let Value::Object(fields) = place else {
-            return Err(format!(
-                "arrangement.{slot}: must be an object with x, z and turn"
-            ));
-        };
-        let number = |field: &str, limit: f64| -> Result<f64, String> {
-            fields
-                .get(field)
-                .and_then(Value::as_f64)
-                .filter(|n| n.is_finite() && n.abs() <= limit)
-                .ok_or_else(|| {
-                    format!("arrangement.{slot}.{field}: must be a number from -{limit} to {limit}")
-                })
-        };
-        let place = Place {
-            x: number("x", MAX_PLACE_X)?,
-            z: number("z", MAX_PLACE_Z)?,
-            turn: number("turn", std::f64::consts::PI)?,
-            // A desk has one floor; a `floor` sent with a desk's place is not kept.
-            floor: None,
-        };
+        let place = desk_place(&format!("arrangement.{slot}"), place)?;
         arrangement.insert(slot, place);
     }
     Ok(arrangement)
+}
+
+/// One place on a desk top, named `field` in what an error says: an object of finite numbers `x`
+/// from -0.85 to 0.85, `z` from -0.4 to 0.4 and `turn` from -π to π. Its other fields are not kept.
+fn desk_place(field: &str, value: &Value) -> Result<Place, String> {
+    let Value::Object(fields) = value else {
+        return Err(format!("{field}: must be an object with x, z and turn"));
+    };
+    let number = |name: &str, limit: f64| -> Result<f64, String> {
+        fields
+            .get(name)
+            .and_then(Value::as_f64)
+            .filter(|n| n.is_finite() && n.abs() <= limit)
+            .ok_or_else(|| format!("{field}.{name}: must be a number from -{limit} to {limit}"))
+    };
+    Ok(Place {
+        x: number("x", MAX_PLACE_X)?,
+        z: number("z", MAX_PLACE_Z)?,
+        turn: number("turn", std::f64::consts::PI)?,
+        // A desk has one floor; a `floor` sent with a desk's place is not kept.
+        floor: None,
+    })
 }
 
 /// A slot `arrangement` names twice. `serde_json::Value` keeps only the last of a repeated key, so the
@@ -1160,7 +1201,9 @@ mod tests {
             Buy {
                 user: "bkader".into(),
                 install: "abc-1".into(),
-                item: "monitor.dual".into()
+                item: "monitor.dual".into(),
+                slot: None,
+                place: None,
             }
         );
         for bad in [
@@ -1180,6 +1223,65 @@ mod tests {
             "a".repeat(49)
         );
         assert!(parse_buy(long.as_bytes()).is_err());
+    }
+
+    fn buy_with(fields: Value) -> Result<Buy, String> {
+        let mut body = json!({ "protocol": 1, "user": "a", "install": "b", "item": "lamp.lava" });
+        body.as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        parse_buy(body.to_string().as_bytes())
+    }
+
+    #[test]
+    fn a_buy_may_name_a_slot_and_a_place_on_the_desk() {
+        let read = buy_with(json!({
+            "slot": "lamp.2",
+            "place": { "x": -0.6, "z": 0.1, "turn": 1.5, "floor": "office", "later": true },
+        }))
+        .unwrap();
+        assert_eq!(read.slot.as_deref(), Some("lamp.2"));
+        assert_eq!(
+            read.place,
+            Some(Place {
+                x: -0.6,
+                z: 0.1,
+                turn: 1.5,
+                floor: None,
+            }),
+            "only x, z and turn of a desk's place are kept"
+        );
+        let plain = buy_with(json!({ "slot": null, "place": null })).unwrap();
+        assert_eq!((plain.slot, plain.place), (None, None));
+        let slot_only = buy_with(json!({ "slot": "lamp" })).unwrap();
+        assert_eq!(slot_only.slot.as_deref(), Some("lamp"));
+        assert_eq!(slot_only.place, None);
+        for bad in [
+            json!({ "slot": "Lamp" }),
+            json!({ "slot": "" }),
+            json!({ "slot": 2 }),
+            json!({ "slot": "a".repeat(49) }),
+        ] {
+            assert!(
+                buy_with(bad.clone()).unwrap_err().starts_with("slot:"),
+                "{bad} was taken"
+            );
+        }
+        for bad in [
+            json!({ "place": { "x": 0, "z": 0, "turn": 0 } }),
+            json!({ "slot": "lamp.2", "place": [0, 0, 0] }),
+            json!({ "slot": "lamp.2", "place": "left" }),
+            json!({ "slot": "lamp.2", "place": { "x": 0.9, "z": 0, "turn": 0 } }),
+            json!({ "slot": "lamp.2", "place": { "x": 0, "z": -0.41, "turn": 0 } }),
+            json!({ "slot": "lamp.2", "place": { "x": 0, "z": 0, "turn": 3.2 } }),
+            json!({ "slot": "lamp.2", "place": { "x": 0, "z": 0 } }),
+            json!({ "slot": "lamp.2", "place": { "x": "0", "z": 0, "turn": 0 } }),
+        ] {
+            assert!(
+                buy_with(bad.clone()).unwrap_err().starts_with("place"),
+                "{bad} was taken"
+            );
+        }
     }
 
     #[test]
@@ -1250,6 +1352,35 @@ mod tests {
                 .unwrap_err()
                 .starts_with("slot:")
         );
+        assert_eq!(on.place, None);
+        // A copy slot is named as any slot is, and an item may come with its place on the desk.
+        let placed = parse_equip(
+            br#"{"protocol":1,"user":"a","install":"b","slot":"lamp.3","item":"lamp.arm","place":{"x":0.2,"z":-0.1,"turn":0}}"#,
+        )
+        .unwrap();
+        assert_eq!(placed.slot, "lamp.3");
+        assert_eq!(
+            placed.place,
+            Some(Place {
+                x: 0.2,
+                z: -0.1,
+                turn: 0.0,
+                floor: None,
+            })
+        );
+        for bad in [
+            r#"{"protocol":1,"user":"a","install":"b","slot":"lamp.3","item":null,"place":{"x":0,"z":0,"turn":0}}"#,
+            r#"{"protocol":1,"user":"a","install":"b","slot":"lamp.3","place":{"x":0,"z":0,"turn":0}}"#,
+            r#"{"protocol":1,"user":"a","install":"b","slot":"lamp.3","item":"lamp.arm","place":{"x":1,"z":0,"turn":0}}"#,
+            r#"{"protocol":1,"user":"a","install":"b","slot":"lamp.3","item":"lamp.arm","place":true}"#,
+        ] {
+            assert!(
+                parse_equip(bad.as_bytes())
+                    .unwrap_err()
+                    .starts_with("place"),
+                "{bad} was taken"
+            );
+        }
     }
 
     fn arrange_with(arrangement: Value) -> Result<Arrange, String> {
@@ -1321,12 +1452,19 @@ mod tests {
                 "{bad} was taken"
             );
         }
-        let many: Map<String, Value> = (0..17)
-            .map(|i| (format!("s{i}"), json!({ "x": 0, "z": 0, "turn": 0 })))
-            .collect();
-        assert!(arrange_with(Value::Object(many))
-            .unwrap_err()
-            .contains("at most 16"));
+        let places = |count: usize| -> Value {
+            Value::Object(
+                (0..count)
+                    .map(|i| (format!("s{i}"), json!({ "x": 0, "z": 0, "turn": 0 })))
+                    .collect(),
+            )
+        };
+        assert_eq!(
+            arrange_with(places(64)).unwrap().arrangement.len(),
+            64,
+            "a desk of many copies"
+        );
+        assert!(arrange_with(places(65)).unwrap_err().contains("at most 64"));
         // A number too large for a double is not JSON this server reads.
         assert!(parse_arrange(
             br#"{"protocol":1,"user":"a","install":"b","arrangement":{"mouse":{"x":1e999,"z":0,"turn":0}}}"#

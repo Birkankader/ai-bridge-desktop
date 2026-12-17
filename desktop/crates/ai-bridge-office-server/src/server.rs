@@ -1,5 +1,5 @@
 //! The HTTP side: one hyper HTTP/1.1 connection task per client, the routes of `/v1` (the room, the
-//! shop, looks, the office's things, gifts and interactions) and the admin page, and the background work (saving `office.json`, making the day's
+//! shop, looks, the office's things, gifts, interactions and snowmen) and the admin page, and the background work (saving `office.json`, making the day's
 //! snapshot).
 //!
 //! The state sits behind one `std::sync::Mutex`, held only for the few microseconds of a change and
@@ -36,6 +36,7 @@ use crate::config::AdminSecret;
 use crate::moderation::{self, Act, Rules};
 use crate::protocol::{self, MAX_BODY, PROTOCOL};
 use crate::scene::{self, Scene, ThemeChoice, VisitorRule};
+use crate::snow;
 use crate::state::{ArrangeAnswer, GiftAnswer, RoomAnswer};
 use crate::state::{Joined, Left, LookAnswer, Refusal, ShopAnswer, State};
 use crate::store;
@@ -332,6 +333,7 @@ enum Route {
     RoomPlace,
     Gift,
     Interact,
+    Snowman,
     Health,
     AdminPage,
     AdminJson,
@@ -342,6 +344,7 @@ enum Route {
     AdminAct,
     AdminRules,
     AdminScene,
+    AdminSnowClear,
     AdminPassword,
 }
 
@@ -398,6 +401,7 @@ impl Route {
             "/v1/room/place" => Some(Route::RoomPlace),
             "/v1/gift" => Some(Route::Gift),
             "/v1/interact" => Some(Route::Interact),
+            "/v1/snowman" => Some(Route::Snowman),
             "/v1/health" => Some(Route::Health),
             "/" => Some(Route::AdminPage),
             "/admin.json" => Some(Route::AdminJson),
@@ -408,6 +412,7 @@ impl Route {
             "/admin/act" => Some(Route::AdminAct),
             "/admin/rules" => Some(Route::AdminRules),
             "/admin/scene" => Some(Route::AdminScene),
+            "/admin/snow/clear" => Some(Route::AdminSnowClear),
             "/admin/password" => Some(Route::AdminPassword),
             _ => None,
         }
@@ -418,14 +423,14 @@ impl Route {
             Route::Presence | Route::Leave | Route::Buy | Route::Equip | Route::Look => Takes::Post,
             Route::Chat | Route::ChatWait => Takes::Post,
             Route::Arrange | Route::RoomBuy | Route::RoomPlace | Route::Interact => Takes::Post,
-            Route::Gift => Takes::Post,
+            Route::Gift | Route::Snowman => Takes::Post,
             Route::Health | Route::AdminPage | Route::AdminJson => Takes::Get,
             Route::AdminPerson | Route::AdminSettings => Takes::Get,
             Route::AdminLogin => Takes::Both,
             Route::AdminLogout | Route::AdminAct | Route::AdminRules | Route::AdminPassword => {
                 Takes::Post
             }
-            Route::AdminScene => Takes::Post,
+            Route::AdminScene | Route::AdminSnowClear => Takes::Post,
         }
     }
 }
@@ -520,6 +525,13 @@ where
             };
             chat::interact(office, peer, &body)
         }
+        Route::Snowman => {
+            let body = match read_body(request).await {
+                Ok(body) => body,
+                Err(answer) => return answer,
+            };
+            snowman(office, peer, &body)
+        }
         Route::Health => json_answer(
             StatusCode::OK,
             &json!({ "protocol": PROTOCOL, "ok": true, "version": env!("CARGO_PKG_VERSION") }),
@@ -533,6 +545,7 @@ where
         | Route::AdminAct
         | Route::AdminRules
         | Route::AdminScene
+        | Route::AdminSnowClear
         | Route::AdminPassword => admin_route(office, peer, route, request).await,
     }
 }
@@ -692,9 +705,12 @@ where
             }
         }
         Route::AdminSettings => {
-            let (rules, scene) = {
-                let state = office.state();
-                (state.rules().clone(), state.scene().clone())
+            let (rules, scene, snowmen) = {
+                let mut state = office.state();
+                // The snow of a room no longer dressed for the New Year has melted already.
+                let theme = scene::theme_on(state.scene().theme, now.today);
+                let snowmen = state.snowmen_for(theme).map_or(0, |snowmen| snowmen.len());
+                (state.rules().clone(), state.scene().clone(), snowmen)
             };
             let form = match office.secret() {
                 None => PasswordForm::Unset,
@@ -706,6 +722,7 @@ where
                 admin::settings_page(
                     &rules,
                     &scene,
+                    snowmen,
                     env!("CARGO_PKG_VERSION"),
                     form,
                     &csrf,
@@ -717,6 +734,7 @@ where
         Route::AdminAct => act(office, peer, &fields, now),
         Route::AdminRules => rules(office, peer, &fields, now),
         Route::AdminScene => set_scene(office, peer, &fields, now),
+        Route::AdminSnowClear => melt_snow(office, peer, now),
         Route::AdminPassword => password(office, &visitor, &fields, now).await,
         Route::AdminLogout => {
             if let Some(token) = &visitor.cookie {
@@ -930,6 +948,19 @@ fn set_scene(office: &Office, peer: SocketAddr, fields: &[(String, String)], now
     back("ok", "Tema, ziyaretçi ve hediyeler kaydedildi.")
 }
 
+/// `POST /admin/snow/clear`: melts every snowman in the office at once and goes back to the settings
+/// with how many melted.
+fn melt_snow(office: &Office, peer: SocketAddr, now: Now) -> Answer {
+    let melted = office.state().melt_snowmen(now.ms);
+    info!(melted, %peer, "admin melted the snowmen");
+    let text = if melted == 0 {
+        "Eritilecek kardan adam yoktu.".to_owned()
+    } else {
+        format!("{melted} kardan adam eritildi.")
+    };
+    redirect(&noticed("/admin/settings", "ok", &text))
+}
+
 /// `POST /admin/password`: a new password for the one who knows the old. Its salted hash replaces
 /// the old one in the password file, every session ends, and this browser gets a new one.
 async fn password(
@@ -1035,7 +1066,10 @@ fn presence(office: &Office, peer: SocketAddr, body: &[u8]) -> Answer {
         }
         state.ensure_snapshot(now.today, now.ms);
         let joined = state.presence(&presence, now.ms, now.today);
-        let answer = state.answer(&presence.user, now.ms);
+        let mut answer = state.answer(&presence.user, now.ms);
+        // Snow only in the New Year's room; any other melts it.
+        let theme = scene::theme_on(state.scene().theme, now.today);
+        answer.snowmen = state.snowmen_for(theme);
         (joined, answer, state.scene().clone())
     };
     let mut latest = office.chat().latest(now.ms);
@@ -1086,7 +1120,7 @@ fn leave(office: &Office, peer: SocketAddr, body: &[u8]) -> Answer {
 
 /// Buys an item or puts one on the desk. A refusal answers with its `code`, so a client can say it in
 /// the user's words: 403 for an install not in the room, 404 for an unknown item or slot, 409 for
-/// the rest.
+/// the rest; a place on the desk for clothes is a 400 without one.
 fn shop(office: &Office, peer: SocketAddr, route: Route, body: &[u8]) -> Answer {
     let (user, install, result) = if route == Route::Buy {
         let buy = match protocol::parse_buy(body) {
@@ -1124,11 +1158,21 @@ fn shop(office: &Office, peer: SocketAddr, route: Route, body: &[u8]) -> Answer 
     }
 }
 
-/// A refusal of the shop, the office's things or a gift with its `code`: 403 for an install not in
-/// the room, for a thing only an admin may have, for someone the admin shut out or silenced and for
-/// gifts the admin turned off, 404 for an unknown item, slot, thing or person, 429 for gifts sent too
-/// fast or too many in a day, 409 for the rest.
+/// A refusal of the shop, the office's things, a gift or a snowman with its `code` (see
+/// [`refused_because`]).
 fn refused(refusal: Refusal) -> Answer {
+    refused_because(refusal, refusal.reason())
+}
+
+/// A refusal with its `code` and `reason`: 403 for an install not in the room, for a thing only an
+/// admin may have, for someone the admin shut out or silenced and for gifts the admin turned off, 404
+/// for an unknown item, slot, thing, person or snowman, 429 for gifts or snowman requests too fast or
+/// too many in a day, 409 for the rest.
+fn refused_because(refusal: Refusal, reason: &str) -> Answer {
+    if refusal == Refusal::PlaceOffDesk {
+        // A request that cannot be, like a body that cannot be read: 400 without a code.
+        return error(StatusCode::BAD_REQUEST, reason);
+    }
     let status = match refusal {
         Refusal::UnknownInstall
         | Refusal::AdminOnly
@@ -1138,8 +1182,10 @@ fn refused(refusal: Refusal) -> Answer {
         Refusal::UnknownItem
         | Refusal::UnknownSlot
         | Refusal::UnknownThing
-        | Refusal::UnknownPerson => StatusCode::NOT_FOUND,
+        | Refusal::UnknownPerson
+        | Refusal::UnknownSnowman => StatusCode::NOT_FOUND,
         Refusal::TooFast | Refusal::GiftLimit => StatusCode::TOO_MANY_REQUESTS,
+        Refusal::PlaceOffDesk => StatusCode::BAD_REQUEST,
         Refusal::WrongSlot
         | Refusal::WrongArea
         | Refusal::Owned
@@ -1148,14 +1194,19 @@ fn refused(refusal: Refusal) -> Answer {
         | Refusal::NotYours
         | Refusal::RoomFull
         | Refusal::TooMany
+        | Refusal::TooManyCopies
+        | Refusal::TooManyPlaces
         | Refusal::SelfGift
         | Refusal::NotHere
         | Refusal::AlreadySent
-        | Refusal::DeskFull => StatusCode::CONFLICT,
+        | Refusal::DeskFull
+        | Refusal::SnowFull
+        | Refusal::TooTall
+        | Refusal::NoSnow => StatusCode::CONFLICT,
     };
     json_answer(
         status,
-        &json!({ "protocol": PROTOCOL, "error": refusal.reason(), "code": refusal.code() }),
+        &json!({ "protocol": PROTOCOL, "error": reason, "code": refusal.code() }),
     )
 }
 
@@ -1235,6 +1286,36 @@ fn gift(office: &Office, body: &[u8]) -> Answer {
         Err(refusal) => {
             debug!(user = %request.user, install = %request.install, code = refusal.code(), "gift refused");
             refused(refusal)
+        }
+    }
+}
+
+/// Rolls a snowball, moves a snowman, stacks one on another or dresses one, and answers with every
+/// snowman. A refusal answers as the shop's do (see [`refused_because`]): 403 `unknownInstall` or
+/// `banned`, 404 `unknownSnowman`, 409 `noSnow` while the room is not dressed for the New Year,
+/// `tooTall` or `snowFull`, 429 `tooFast`.
+fn snowman(office: &Office, peer: SocketAddr, body: &[u8]) -> Answer {
+    let build = match snow::parse_snowman(body) {
+        Ok(build) => build,
+        Err(reason) => return error(StatusCode::BAD_REQUEST, &reason),
+    };
+    let now = Now::system();
+    let result = {
+        let mut state = office.state();
+        let theme = scene::theme_on(state.scene().theme, now.today);
+        state.build_snowman(&build, theme, now.ms)
+    };
+    match result {
+        Ok(snowmen) => {
+            debug!(user = %build.user, action = build.action.name(), %peer, "snowman");
+            json_answer(
+                StatusCode::OK,
+                &json!({ "protocol": PROTOCOL, "snowmen": snowmen }),
+            )
+        }
+        Err(refusal) => {
+            debug!(user = %build.user, install = %build.install, code = refusal.code(), "snowman refused");
+            refused_because(refusal, snow::reason(refusal))
         }
     }
 }

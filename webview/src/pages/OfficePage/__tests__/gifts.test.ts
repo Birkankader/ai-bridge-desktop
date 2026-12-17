@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { giftBlock, giftsForSale, readViewGifts, type OfficePerson, type OfficeShop, type OfficeView } from '../officeTypes';
 import {
+  DEPART_AFTER,
   GIFT_LEAD,
   GIFT_TAIL,
+  HELD_FROM,
   giftEnd,
   giftsKey,
   giftTimes,
   giftWhere,
   levelAt,
   MAX_TRAVEL,
+  PIECES,
   readGifts,
   robotAt,
   robotDock,
@@ -17,6 +20,7 @@ import {
   SIP_SECONDS,
   sipAt,
   sipsOf,
+  takenAt,
   wayLength,
   type OfficeGift,
 } from '../room/gifts';
@@ -90,16 +94,17 @@ describe('the robot’s trip', () => {
     }
   });
 
-  it('puts the gift on the desk before it is due, and is back before the office server forgets it', () => {
+  it('sets out as soon as the gift is sent, and is back before the office server forgets it', () => {
     for (const people of [1, 6, 14]) {
       const { plan, homes } = room(people);
       for (const home of homes) {
         const g = gift();
         const times = giftTimes(g, wayLength(robotWay(plan, home)));
         expect(times.travel).toBeLessThanOrEqual(MAX_TRAVEL);
-        expect(times.depart).toBeGreaterThanOrEqual(START / 1000);
+        expect(times.depart).toBe(START / 1000 + DEPART_AFTER);
+        expect(times.arrive).toBeCloseTo(times.depart + times.travel, 9);
         expect(times.placed).toBeLessThan(times.served);
-        expect(times.served).toBe(START / 1000 + GIFT_LEAD);
+        expect(times.served).toBeLessThanOrEqual(START / 1000 + GIFT_LEAD);
         expect(times.finished).toBe(times.served + g.lasts);
         expect(times.back * 1000).toBeLessThanOrEqual(giftEnd(g));
       }
@@ -189,6 +194,19 @@ describe('drinking it', () => {
       last = level;
     }
     expect(levelAt(sips, times, sips[sips.length - 1] + SIP_SECONDS)).toBeCloseTo(0, 9);
+  });
+
+  it('eats baklava a piece a bite, each leaving the plate the moment it is picked up', () => {
+    const g = gift({ item: 'gift.baklava', lasts: 200 });
+    const t = giftTimes(g, 12);
+    const sips = sipsOf(g, t);
+    expect(sips.length).toBe(PIECES['gift.baklava']);
+    expect(takenAt(sips, t, t.served)).toBe(0);
+    sips.forEach((sip, i) => {
+      expect(takenAt(sips, t, sip + HELD_FROM * SIP_SECONDS - 0.01)).toBe(i);
+      expect(takenAt(sips, t, sip + HELD_FROM * SIP_SECONDS)).toBe(i + 1);
+    });
+    expect(takenAt(sips, t, t.finished)).toBe(sips.length);
   });
 });
 

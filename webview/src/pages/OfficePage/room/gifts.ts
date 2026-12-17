@@ -39,18 +39,23 @@ export interface OfficeGift {
   start: number;
   /** Seconds it lasts on the desk while it is drunk or eaten. */
   lasts: number;
+  /** The tokens that went to the recipient with it, half its price; absent from a server that gives none. */
+  tokens?: number;
 }
 
 /**
- * Seconds from `start` until the gift is on the desk (the robot's trip), and from when it is finished
- * until the robot is back with the empties at the latest: the office server's own numbers, which it
- * queues one person's gifts by.
+ * Seconds from `start` the office server allows for the robot's trip to the desk, and from when the gift
+ * is finished until the robot is back with the empties at the latest: the server's own numbers, which it
+ * queues one person's gifts by. The robot needs less of the first: it sets out {@link DEPART_AFTER} after
+ * `start` and the gift is on the desk as soon as it is there.
  */
 export const GIFT_LEAD = 30;
 export const GIFT_TAIL = 60;
+/** Seconds after `start` the robot leaves its dock with the gift. */
+export const DEPART_AFTER = 1;
 /** The robot's pace along the walkways, metres a second; a longer way is rolled faster, in at most {@link MAX_TRAVEL} seconds. */
-export const ROBOT_SPEED = 1.1;
-export const MAX_TRAVEL = 24;
+export const ROBOT_SPEED = 1.8;
+export const MAX_TRAVEL = 14;
 /** Seconds at the desk: the arm reaches out, the gift changes hands at {@link HAND_OVER}, the arm comes back. */
 export const REACH = 2.5;
 export const HAND_OVER = 1.2;
@@ -69,6 +74,14 @@ const MIN_SIPS = 3;
 const MAX_SIPS = 10;
 /** The first sip waits this long after the gift is on the desk, and the last ends this long before it is finished. */
 const SIP_MARGIN = 2;
+/** Seconds between the robot's arrival at the desk and the gift being there to have: the arm reaches out and back, and a moment. */
+const SERVE_AFTER = REACH + 1.5;
+
+/**
+ * The gifts eaten piece by piece, and how many pieces are on the plate: one bite takes one piece, so it
+ * is eaten in as many bites and the plate has one fewer from the moment a piece is picked up.
+ */
+export const PIECES: Partial<Record<GiftItem, number>> = { 'gift.baklava': 6 };
 
 /** Whether this version draws the gift `item`. */
 export function isGiftItem(item: string): item is GiftItem {
@@ -92,10 +105,11 @@ export function readGifts(value: unknown): OfficeGift[] | null {
   if (!Array.isArray(value)) return null;
   return value.flatMap(entry => {
     if (!entry || typeof entry !== 'object') return [];
-    const { id, item, from, to, start, lasts } = entry as Record<string, unknown>;
+    const { id, item, from, to, start, lasts, tokens } = entry as Record<string, unknown>;
     if (!isNumber(id) || !Number.isInteger(id) || id <= 0 || typeof item !== 'string' || !isGiftItem(item)) return [];
     if (typeof from !== 'string' || typeof to !== 'string' || !isNumber(start) || !isNumber(lasts) || lasts <= 0) return [];
-    return [{ id, item, from, to, start, lasts }];
+    const share = isNumber(tokens) && Number.isInteger(tokens) && tokens > 0 ? { tokens } : {};
+    return [{ id, item, from, to, start, lasts, ...share }];
   });
 }
 
@@ -171,14 +185,15 @@ export interface GiftTimes {
 export function giftTimes(gift: OfficeGift, length: number): GiftTimes {
   const start = gift.start / 1000;
   const travel = Math.min(MAX_TRAVEL, length / ROBOT_SPEED);
-  // The robot is at the desk a little before the gift is due, whatever the way, so the gift is on the
-  // desk at `served` on every computer.
-  const arrive = start + GIFT_LEAD - REACH - 1.5;
-  const served = start + GIFT_LEAD;
+  // The robot sets out as soon as the gift is sent and the gift is on the desk as soon as it is there,
+  // at the same moments on every computer; the whole trip fits in the office server's GIFT_LEAD.
+  const depart = start + DEPART_AFTER;
+  const arrive = depart + travel;
+  const served = arrive + SERVE_AFTER;
   const finished = served + gift.lasts;
   const fetchArrive = finished + travel;
   return {
-    depart: arrive - travel,
+    depart,
     arrive,
     placed: arrive + HAND_OVER,
     leave: arrive + REACH,
@@ -291,7 +306,8 @@ export function sipsOf(gift: OfficeGift, times: Pick<GiftTimes, 'served' | 'fini
   const first = times.served + SIP_MARGIN;
   const room = times.finished - SIP_MARGIN - SIP_SECONDS - first;
   if (room <= 0) return [first];
-  const count = Math.min(MAX_SIPS, Math.max(MIN_SIPS, Math.round(gift.lasts / SIP_EVERY)));
+  const pieces = isGiftItem(gift.item) ? PIECES[gift.item] : undefined;
+  const count = pieces ?? Math.min(MAX_SIPS, Math.max(MIN_SIPS, Math.round(gift.lasts / SIP_EVERY)));
   const width = room / count;
   const random = seeded(walkSeed(0x6966, gift.start / 1000, gift.id));
   const sips: number[] = [];
@@ -321,6 +337,15 @@ export function levelAt(sips: readonly number[], times: Pick<GiftTimes, 'finishe
     taken += smooth((phase - MOUTH_FROM) / (MOUTH_UNTIL - MOUTH_FROM));
   }
   return Math.max(0, 1 - taken / sips.length);
+}
+
+/**
+ * How many bites of a gift eaten piece by piece have taken their piece from the plate at `t`: a piece
+ * leaves the plate when the hand picks it up, and every one is gone once the gift is finished.
+ */
+export function takenAt(sips: readonly number[], times: Pick<GiftTimes, 'finished'>, t: number): number {
+  if (t >= times.finished) return sips.length;
+  return sips.filter(sip => t >= sip + HELD_FROM * SIP_SECONDS).length;
 }
 
 /** Where the gift is at `t`: on the robot's tray, on the desk (in the hand while a sip has it), or nowhere. */

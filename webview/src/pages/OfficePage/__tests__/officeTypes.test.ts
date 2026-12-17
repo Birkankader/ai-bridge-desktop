@@ -237,6 +237,32 @@ describe('clothes, the season and the visitor in the view', () => {
     expect(tried[1].wear).toBeUndefined();
   });
 
+  it('reads how many copies the user has, and none from a server that keeps one of each', () => {
+    expect(readShop(view({ shop: shop() }))?.copies).toBeUndefined();
+    expect(readShop(view({ shop: shop({ copies: {} }) }))?.copies).toEqual({});
+    const copies = { 'deco.duck': 2, 'lamp.lava': 0, 'plant.bonsai': 1.5, 'monitor.wide': '3' } as never;
+    expect(readShop(view({ shop: shop({ copies }) }))?.copies).toEqual({ 'deco.duck': 2 });
+  });
+
+  it('tries a copy at its place on the user’s own desk', () => {
+    const people = roomPeople(view({
+      shop: shop(),
+      people: [
+        { id: 'me', name: 'Me Myself', state: 'working', you: true, arrangement: { deco: { x: 0.5, z: 0, turn: 0 } } },
+        { id: 'ayse', name: 'Ayşe', state: 'idle' },
+      ],
+    }));
+    const duck = { id: 'deco.duck', slot: 'deco', price: 4 };
+    const tried = withPreview(people, duck, { slot: 'deco.2', place: { x: -0.3, z: 0.1, turn: 0 } });
+    expect(tried[0].desk).toEqual({ deco: 'deco.duck', 'deco.2': 'deco.duck' });
+    expect(tried[0].arrangement).toEqual({ deco: { x: 0.5, z: 0, turn: 0 }, 'deco.2': { x: -0.3, z: 0.1, turn: 0 } });
+    expect(tried[1].desk).toBeUndefined();
+    // Into its slot, its place left as it was.
+    const plain = withPreview(people, { id: 'monitor.wide', slot: 'monitor', price: 60 }, { slot: 'monitor', place: null });
+    expect(plain[0].desk).toEqual({ deco: 'deco.duck', monitor: 'monitor.wide' });
+    expect(plain[0].arrangement).toBe(people[0].arrangement);
+  });
+
   it('reads the season only when this version draws it', () => {
     expect(readTheme(null)).toBeNull();
     expect(readTheme(view())).toBeNull();

@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use crate::catalog::Area;
+use crate::catalog::{split_slot, Area, MAX_COPIES};
 use crate::protocol::{day_key, parse_day, Look, MAX_TOKENS};
 use crate::state::{shift, AdminPerson, RoomItem, State, CREDIT_DAYS};
 
@@ -187,9 +187,9 @@ pub enum Act {
     /// Make them an admin of the office, or no longer one.
     Admin(bool),
     Note(String),
-    /// Give a thing of the shop for nothing.
+    /// Give a thing of the shop for nothing; a desk's thing they own already is given as a copy.
     GiveItem(String),
-    /// Take a thing off their desk and out of what they own.
+    /// Take a thing, every copy of it, off their desk and out of what they own.
     TakeItem {
         item: String,
         refund: bool,
@@ -309,6 +309,8 @@ pub struct AdminDay {
 #[serde(rename_all = "camelCase")]
 pub struct AdminOwned {
     pub item: String,
+    /// How many of it they own: 1, or more for a desk's thing with copies.
+    pub count: u32,
     /// On the desk, or for clothes on the figure.
     pub equipped: bool,
     /// What it costs in the shop now.
@@ -339,7 +341,8 @@ pub struct AdminDetail {
     pub owned: Vec<AdminOwned>,
     pub things: Vec<AdminThing>,
     pub look: Look,
-    /// The shop's things they do not own, which the admin can give.
+    /// The shop's things the admin can give: what they do not own, and a desk's thing they own fewer
+    /// of than one may.
     pub giveable: Vec<String>,
     /// What the admin did to them, newest first.
     pub log: Vec<LogEntry>,
@@ -602,19 +605,34 @@ impl State {
                     // Put on, on the desk or the figure, when nothing is in its slot yet.
                     Area::Desk | Area::Wear => {
                         let wallet = self.wallets.entry(target.to_owned()).or_default();
-                        if !wallet.owned.insert(item.id.clone()) {
+                        if wallet.owned.insert(item.id.clone()) {
+                            wallet.equipped.entry(item.slot).or_insert(item.id);
+                            format!("{id} verildi.")
+                        } else if item.area == Area::Desk {
+                            // One more of a desk's thing: a copy, which the person puts in one
+                            // of its copy slots themselves.
+                            let copies = wallet.copies.get(&item.id).copied().unwrap_or(0);
+                            if copies >= MAX_COPIES {
+                                return Err(format!(
+                                    "Bundan zaten {} tane var; birinden en çok bu kadar olabilir.",
+                                    MAX_COPIES + 1
+                                ));
+                            }
+                            wallet.copies.insert(item.id, copies + 1);
+                            format!("{id} verildi; artık {} tane.", copies + 2)
+                        } else {
                             return Err("Bu eşya zaten onun.".to_owned());
                         }
-                        wallet.equipped.entry(item.slot).or_insert(item.id);
                     }
                     Area::Room => {
-                        let id = self.next_room_item_id();
+                        let number = self.next_room_item_id();
                         self.room_items.push(RoomItem {
-                            id,
+                            id: number,
                             item: item.id,
                             owner: target.to_owned(),
                             place: None,
                         });
+                        format!("{id} verildi.")
                     }
                     // Never owned: people send gifts to each other.
                     Area::Gift => {
@@ -624,7 +642,6 @@ impl State {
                         )
                     }
                 }
-                format!("{id} verildi.")
             }
             Act::TakeItem { item, refund } => {
                 let price = self.catalog().item(&item).map_or(0, |item| item.price);
@@ -633,13 +650,37 @@ impl State {
                     .get_mut(target)
                     .filter(|wallet| wallet.owned.contains(&item))
                     .ok_or_else(|| "Bu eşya onun değil.".to_owned())?;
+                // Every one of it: the first and its copies, off every slot that holds one.
+                let count = wallet.count_of(&item);
                 wallet.owned.remove(&item);
-                wallet.equipped.retain(|_, equipped| *equipped != item);
+                wallet.copies.remove(&item);
+                let mut emptied = Vec::new();
+                wallet.equipped.retain(|slot, equipped| {
+                    let keep = *equipped != item;
+                    if !keep {
+                        emptied.push(slot.clone());
+                    }
+                    keep
+                });
+                let back = price.saturating_mul(u64::from(count));
                 if refund {
-                    wallet.spent = wallet.spent.saturating_sub(price);
-                    format!("{item} geri alındı, {} token iade edildi.", dotted(price))
+                    wallet.spent = wallet.spent.saturating_sub(back);
+                }
+                // A copy slot's place goes with its thing, as when its owner takes it off.
+                for slot in emptied {
+                    if split_slot(&slot).1.is_some() {
+                        self.forget_place(target, &slot);
+                    }
+                }
+                let what = if count > 1 {
+                    format!("{item} ({count} tane)")
                 } else {
-                    format!("{item} geri alındı, iade yok.")
+                    item
+                };
+                if refund {
+                    format!("{what} geri alındı, {} token iade edildi.", dotted(back))
+                } else {
+                    format!("{what} geri alındı, iade yok.")
                 }
             }
             Act::ClearDesk => {
@@ -699,7 +740,9 @@ impl State {
                     wallet.spent = 0;
                     wallet.granted = 0;
                     wallet.taken = 0;
+                    wallet.received = 0;
                     wallet.owned.clear();
+                    wallet.copies.clear();
                     wallet.equipped.clear();
                 }
                 self.arrangements.remove(target);
@@ -756,6 +799,7 @@ impl State {
                     .iter()
                     .map(|item| AdminOwned {
                         item: item.clone(),
+                        count: wallet.count_of(item),
                         equipped: wallet.equipped.values().any(|equipped| equipped == item),
                         price: self.catalog().item(item).map_or(0, |item| item.price),
                         area: self.catalog().area_of(item),
@@ -783,8 +827,13 @@ impl State {
             .iter()
             .filter(|item| item.area != Area::Gift)
             .filter(|item| {
+                // A desk's thing until they own the most of it one may; clothes until they own one.
+                let most = match item.area {
+                    Area::Desk => MAX_COPIES + 1,
+                    _ => 1,
+                };
                 item.area == Area::Room
-                    || !wallet.is_some_and(|wallet| wallet.owned.contains(&item.id))
+                    || wallet.map_or(0, |wallet| wallet.count_of(&item.id)) < most
             })
             .filter(|item| !item.admin_only() || self.is_admin(id))
             .map(|item| item.id.clone())
@@ -1090,6 +1139,29 @@ mod tests {
     }
 
     #[test]
+    fn giving_taking_and_emptying_a_wallet_reach_tokens_that_came_with_gifts() {
+        let mut state = State::default();
+        presence(
+            &mut state,
+            "ada",
+            "0.84.0",
+            json!({ "2026-12-08": { "input": 1_000, "output": 0 } }),
+        );
+        state.wallets.get_mut("ada").unwrap().received = 500;
+        assert_eq!(state.wallet("ada").unwrap().balance(), 1_500);
+        state.act("ada", Act::Grant(100), NOW).unwrap();
+        assert_eq!(state.wallet("ada").unwrap().balance(), 1_600);
+        // A take larger than what counted and was given still takes from what came with gifts.
+        state.act("ada", Act::Take(1_400), NOW).unwrap();
+        assert_eq!(state.wallet("ada").unwrap().balance(), 200);
+        let person = state.admin_person("ada", NOW, "2026-12-08");
+        assert_eq!((person.balance, person.received), (200, 500));
+        state.act("ada", Act::ResetWallet, NOW).unwrap();
+        let wallet = state.wallet("ada").unwrap();
+        assert_eq!((wallet.balance(), wallet.received), (0, 0));
+    }
+
+    #[test]
     fn a_day_struck_out_counts_nothing_until_it_is_restored() {
         let mut state = State::default();
         presence(
@@ -1303,9 +1375,16 @@ mod tests {
             .act("ada", Act::GiveItem("lamp.lava".into()), NOW)
             .unwrap();
         assert_eq!(state.wallet("ada").unwrap().equipped["lamp"], "lamp.lava");
-        assert!(state
-            .act("ada", Act::GiveItem("lamp.lava".into()), NOW)
-            .is_err());
+        // Given again, a desk's thing is a copy, which waits for a copy slot.
+        assert_eq!(
+            state
+                .act("ada", Act::GiveItem("lamp.lava".into()), NOW)
+                .unwrap(),
+            "lamp.lava verildi; artık 2 tane."
+        );
+        let wallet = state.wallet("ada").unwrap();
+        assert_eq!(wallet.copies["lamp.lava"], 1);
+        assert_eq!(wallet.equipped.len(), 1);
         assert!(state
             .act("ada", Act::GiveItem("deco.nameplate".into()), NOW)
             .is_err());
@@ -1319,11 +1398,16 @@ mod tests {
         assert_eq!(detail.things.len(), 1);
         assert!(!detail.things[0].placed, "a given thing waits put away");
         assert_eq!(detail.owned[0].item, "lamp.lava");
+        assert_eq!(detail.owned[0].count, 2);
+        assert_eq!(detail.person.owned, 3, "two lamps and the sofa");
         assert_eq!(detail.days[0].day, "2026-12-08");
         assert_eq!(detail.days[0].raw, 20_000_000);
-        assert!(!detail.giveable.contains(&"lamp.lava".to_owned()));
+        assert!(
+            detail.giveable.contains(&"lamp.lava".to_owned()),
+            "one more may be given"
+        );
         assert!(!detail.giveable.contains(&"deco.nameplate".to_owned()));
-        assert_eq!(detail.log.len(), 3);
+        assert_eq!(detail.log.len(), 4);
 
         let thing = detail.things[0].id;
         state
@@ -1352,6 +1436,155 @@ mod tests {
         state.act("ada", Act::Forget, NOW).unwrap();
         assert!(state.admin_detail("ada", NOW, today()).is_none());
         assert!(state.wallet("ada").is_none());
+    }
+
+    #[test]
+    fn the_admin_gives_and_takes_every_copy_of_a_thing() {
+        let mut state = State::default();
+        state.set_catalog(crate::catalog::Catalog::built_in(1));
+        presence(
+            &mut state,
+            "ada",
+            "0.84.0",
+            json!({ "2026-12-08": { "input": 20_000_000, "output": 0 } }),
+        );
+        let buy = |slot: Option<&str>, place: Option<serde_json::Value>| {
+            let mut body =
+                json!({ "protocol": 1, "user": "ada", "install": "i1", "item": "lamp.arm" });
+            if let Some(slot) = slot {
+                body["slot"] = json!(slot);
+            }
+            if let Some(place) = place {
+                body["place"] = place;
+            }
+            parse_buy(body.to_string().as_bytes()).unwrap()
+        };
+        let price = state.catalog().item("lamp.arm").unwrap().price;
+        state.buy(&buy(None, None)).unwrap();
+        state
+            .buy(&buy(
+                Some("lamp.2"),
+                Some(json!({ "x": 0.5, "z": 0, "turn": 0 })),
+            ))
+            .unwrap();
+        state.buy(&buy(Some("lamp.3"), None)).unwrap();
+        state.buy(&buy(Some("lamp"), None)).unwrap();
+        let wallet = state.wallet("ada").unwrap();
+        assert_eq!(wallet.count_of("lamp.arm"), 4);
+        assert_eq!(wallet.spent, 4 * price);
+        let detail = state.admin_detail("ada", NOW, today()).unwrap();
+        assert_eq!(detail.owned.len(), 1);
+        assert_eq!(detail.owned[0].count, 4);
+        assert!(detail.owned[0].equipped);
+        assert_eq!(detail.person.owned, 4, "each copy is a thing");
+        state
+            .arrange(&crate::protocol::Arrange {
+                user: "ada".into(),
+                install: "i1".into(),
+                arrangement: [("lamp", 0.1), ("lamp.2", 0.5), ("lamp.3", -0.5)]
+                    .into_iter()
+                    .map(|(slot, x)| {
+                        (
+                            slot.to_owned(),
+                            crate::protocol::Place {
+                                x,
+                                z: 0.0,
+                                turn: 0.0,
+                                floor: None,
+                            },
+                        )
+                    })
+                    .collect(),
+            })
+            .unwrap();
+
+        // Taken with the tokens back: every one, the price of each, off every slot; the copy slots'
+        // places go with them, the lamp's own stays.
+        let done = state
+            .act(
+                "ada",
+                Act::TakeItem {
+                    item: "lamp.arm".into(),
+                    refund: true,
+                },
+                NOW,
+            )
+            .unwrap();
+        assert_eq!(
+            done,
+            format!(
+                "lamp.arm (4 tane) geri alındı, {} token iade edildi.",
+                dotted(4 * price)
+            )
+        );
+        let wallet = state.wallet("ada").unwrap();
+        assert_eq!(wallet.spent, 0);
+        assert!(wallet.owned.is_empty() && wallet.copies.is_empty() && wallet.equipped.is_empty());
+        let arrangement = state.arrangement_of("ada");
+        assert_eq!(arrangement.keys().collect::<Vec<_>>(), ["lamp"]);
+
+        // Given up to nine in all, then no more.
+        for n in 1..=9 {
+            let done = state
+                .act("ada", Act::GiveItem("deco.duck".into()), NOW)
+                .unwrap();
+            if n > 1 {
+                assert_eq!(done, format!("deco.duck verildi; artık {n} tane."));
+            }
+        }
+        assert_eq!(state.wallet("ada").unwrap().copies["deco.duck"], MAX_COPIES);
+        assert!(state
+            .act("ada", Act::GiveItem("deco.duck".into()), NOW)
+            .unwrap_err()
+            .contains("9 tane"));
+        let detail = state.admin_detail("ada", NOW, today()).unwrap();
+        assert!(!detail.giveable.contains(&"deco.duck".to_owned()));
+        assert!(detail.giveable.contains(&"deco.cat".to_owned()));
+        // Taken without the tokens back, nothing returns.
+        state
+            .buy(
+                &parse_buy(
+                    json!({ "protocol": 1, "user": "ada", "install": "i1", "item": "deco.cat" })
+                        .to_string()
+                        .as_bytes(),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        let spent = state.wallet("ada").unwrap().spent;
+        let done = state
+            .act(
+                "ada",
+                Act::TakeItem {
+                    item: "deco.duck".into(),
+                    refund: false,
+                },
+                NOW,
+            )
+            .unwrap();
+        assert_eq!(done, "deco.duck (9 tane) geri alındı, iade yok.");
+        assert_eq!(state.wallet("ada").unwrap().spent, spent);
+
+        // Clearing the desk takes the copy slots off too; emptying the wallet forgets the copies.
+        state
+            .buy(
+                &parse_buy(
+                    json!({ "protocol": 1, "user": "ada", "install": "i1", "item": "deco.cat", "slot": "deco.5" })
+                        .to_string()
+                        .as_bytes(),
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        assert_eq!(state.wallet("ada").unwrap().equipped["deco.5"], "deco.cat");
+        state.act("ada", Act::ClearDesk, NOW).unwrap();
+        let wallet = state.wallet("ada").unwrap();
+        assert!(wallet.equipped.is_empty());
+        assert_eq!(wallet.count_of("deco.cat"), 2, "still theirs");
+        assert!(state.arrangement_of("ada").is_empty());
+        state.act("ada", Act::ResetWallet, NOW).unwrap();
+        let wallet = state.wallet("ada").unwrap();
+        assert!(wallet.owned.is_empty() && wallet.copies.is_empty());
     }
 
     #[test]

@@ -42,6 +42,8 @@ interface Props {
   /** The name the room shows for a person id. */
   nameOf: (id: string) => string;
   locale: string;
+  /** The id of the office's visitor's lines, shown apart from what people said. */
+  guest?: string | null;
 }
 
 /** The hour and minute a line was said, in the app's language; null when its time cannot be read. */
@@ -57,7 +59,7 @@ export function chatTime(at: unknown, locale: string): { label: string; iso: str
  * follows the newest line while it is scrolled to its end, and stays where the user scrolled to
  * otherwise.
  */
-export function OfficeChatHistory({ id, lines, me, nameOf, locale }: Props) {
+export function OfficeChatHistory({ id, lines, me, nameOf, locale, guest = null }: Props) {
   const { t } = useTranslation('office');
   const list = useRef<HTMLOListElement>(null);
   const atEnd = useRef(true);
@@ -87,18 +89,20 @@ export function OfficeChatHistory({ id, lines, me, nameOf, locale }: Props) {
         >
           {lines.map(line => {
             const mine = me !== null && line.user === me;
+            const visitor = guest !== null && line.user === guest;
             const time = chatTime(line.at, locale);
             return (
-              <li key={line.id} data-office-chat-line={line.id} className="min-w-0 text-label leading-snug">
+              <li key={line.id} data-office-chat-line={line.id} data-office-chat-visitor={visitor || undefined} className="min-w-0 text-label leading-snug">
                 <span className={`font-medium ${mine ? 'text-accent-primary-hover' : 'text-text-primary'}`}>
                   {mine ? t('you') : nameOf(line.user)}
                 </span>
+                {visitor && <span className="ms-1.5 text-caption text-text-tertiary">{t('chat.history.visitor')}</span>}
                 {time && (
                   <time dateTime={time.iso} className="ms-1.5 text-caption tabular-nums text-text-tertiary">
                     {time.label}
                   </time>
                 )}
-                <p className="m-0 whitespace-pre-wrap break-words text-text-secondary">{line.text}</p>
+                <p className={`m-0 whitespace-pre-wrap break-words text-text-secondary ${visitor ? 'italic' : ''}`}>{line.text}</p>
               </li>
             );
           })}

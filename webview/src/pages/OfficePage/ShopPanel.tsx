@@ -4,7 +4,10 @@ import { Button } from '@/components/Button';
 import { useTranslation } from '@/i18n';
 import { AdminCrown } from './AdminCrown';
 import { formatTokens, type FairPlay, type OfficeShop, type ShopItem } from './officeTypes';
+import { MAX_COPY } from './room/deskKeys';
+import { deskCount, takeOffKey, type DeskSpot } from './room/deskSpots';
 import { DESK_SLOTS, itemSlot, type DeskSlot } from './room/items';
+import type { DeskPlace } from './room/places';
 import { drawThumbnails, keptThumbnail } from './room/thumbnails';
 import { WEAR_SLOTS, wearSlot, type WearSlot } from './room/wear';
 import type { ShopOutcome } from './useOffice';
@@ -19,8 +22,13 @@ interface Props {
   locale: string;
   selected: ShopItem | null;
   onSelect: (item: ShopItem | null) => void;
-  buy: (item: string) => Promise<ShopOutcome>;
-  equip: (slot: string, item: string | null) => Promise<ShopOutcome>;
+  buy: (item: string, spot?: DeskSpot | null) => Promise<ShopOutcome>;
+  equip: (slot: string, item: string | null, place?: DeskPlace | null) => Promise<ShopOutcome>;
+  /**
+   * Of the chosen desk item, where it would go on the user's desk: its slot, or a copy of it at a free
+   * place; null when the desk has no room for it. Absent, it goes into its slot as it always did.
+   */
+  spot?: DeskSpot | null;
   /** Starts arranging the user's desk; absent while the office server cannot keep an arrangement. */
   onArrange?: () => void;
   /** Things for the desk, or clothes for the figure (`wear`); the desk's by default. */
@@ -43,11 +51,49 @@ export function wearableItems(shop: OfficeShop | null): ShopItem[] {
 
 export type ItemStanding = 'equipped' | 'owned' | 'affordable' | 'short';
 
+/** Whether the user can pay for an item: what costs nothing is to be had with any balance, one in debt too. */
+function affordable(shop: OfficeShop, item: ShopItem): boolean {
+  return item.price <= 0 || shop.wallet.balance >= item.price;
+}
+
+/**
+ * What the shop offers for a chosen desk item: taking one off the desk, putting one the user has on it,
+ * and buying one (another, where the office server keeps more than one of a kind), each only while the
+ * desk has room for it.
+ */
+export function deskOffer(shop: OfficeShop, item: ShopItem, spot: DeskSpot | null | undefined): {
+  takeOff: boolean;
+  putOn: boolean;
+  buy: 'affordable' | 'short' | null;
+  another: boolean;
+  room: boolean;
+} {
+  const { owned, onDesk } = deskCount(item.id, shop.owned, shop.copies, shop.equipped);
+  const room = spot !== null;
+  const spare = owned > onDesk;
+  // One more of what the user has, only from a server that keeps copies, and not while one waits off the desk.
+  const buyable = owned === 0 || (shop.copies !== undefined && !spare && owned < MAX_COPY);
+  return {
+    takeOff: onDesk > 0,
+    putOn: spare,
+    buy: buyable ? (affordable(shop, item) ? 'affordable' : 'short') : null,
+    another: owned > 0,
+    room,
+  };
+}
+
 export function itemStanding(shop: OfficeShop, item: ShopItem): ItemStanding {
   if (shop.equipped[item.slot] === item.id) return 'equipped';
   if (shop.owned.includes(item.id)) return 'owned';
-  // What costs nothing is to be had with any balance, one in debt too.
-  return item.price <= 0 || shop.wallet.balance >= item.price ? 'affordable' : 'short';
+  return affordable(shop, item) ? 'affordable' : 'short';
+}
+
+/** How a desk item stands for the user, counting its copies: on the desk, theirs off it, or to buy. */
+export function deskStanding(shop: OfficeShop, item: ShopItem): ItemStanding {
+  const { owned, onDesk } = deskCount(item.id, shop.owned, shop.copies, shop.equipped);
+  if (onDesk > 0) return 'equipped';
+  if (owned > 0) return 'owned';
+  return affordable(shop, item) ? 'affordable' : 'short';
 }
 
 /** The mark on a thing the office server sells only to an office admin. */
@@ -114,7 +160,9 @@ export function WalletCard({ shop, locale }: { shop: OfficeShop; locale: string 
         {tokens(shop.wallet.balance)} <span className="text-sm font-medium text-text-secondary">{t('shop.unit')}</span>
       </p>
       <p className="m-0 mt-1 text-caption text-text-tertiary">
-        {t('shop.earned', { earned: tokens(shop.wallet.earned), spent: tokens(shop.wallet.spent) })}
+        {shop.wallet.received
+          ? t('shop.earnedWithGifts', { earned: tokens(shop.wallet.earned), received: tokens(shop.wallet.received), spent: tokens(shop.wallet.spent) })
+          : t('shop.earned', { earned: tokens(shop.wallet.earned), spent: tokens(shop.wallet.spent) })}
       </p>
       <p className="m-0 mt-2 text-caption leading-snug text-text-tertiary">
         {t(shop.fairPlay?.countsUnattended ? 'shop.howUnattendedCounts' : 'shop.how', { days: shop.creditDays ?? 31 })}
@@ -130,7 +178,7 @@ export function WalletCard({ shop, locale }: { shop: OfficeShop; locale: string 
  * the room, bought after a second click, put on the desk (worn) or taken off. Every purchase is the
  * office server's; this only asks.
  */
-export function ShopPanel({ shop, connected, night, locale, selected, onSelect, buy, equip, onArrange, area = 'desk' }: Props) {
+export function ShopPanel({ shop, connected, night, locale, selected, onSelect, buy, equip, onArrange, area = 'desk', spot }: Props) {
   const { t } = useTranslation('office');
   const wear = area === 'wear';
   // The words of the clothes shop where they differ from the desk's.
@@ -180,6 +228,11 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
   const slots = (wear ? WEAR_SLOTS : DESK_SLOTS).filter(slot => items.some(item => item.slot === slot));
   const shown = filter === 'all' ? items : items.filter(item => item.slot === filter);
   const standing = selected ? itemStanding(shop, selected) : null;
+  // A desk item's choices count the ones on the desk and the room left there; clothes stay one of each.
+  const offer = selected && !wear ? deskOffer(shop, selected, spot) : null;
+  const short = offer ? offer.buy === 'short' : standing === 'short';
+  const canBuy = offer ? offer.buy === 'affordable' : standing === 'affordable';
+  const blocked = offer ? !offer.room : false;
 
   const act = async (run: () => Promise<ShopOutcome>, done: (outcome: ShopOutcome) => string | null) => {
     setBusy(true);
@@ -200,9 +253,17 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
     }
   };
 
-  const onBuy = (item: ShopItem) => act(() => buy(item.id), () => t(say('bought'), { name: name(item.id) }));
-  const onPut = (item: ShopItem) => act(() => equip(item.slot, item.id), () => t(say('put'), { name: name(item.id) }));
-  const onTakeOff = (item: ShopItem) => act(() => equip(item.slot, null), () => {
+  // A desk item bought or put on is let go of: it stands on the desk now, and kept chosen it would try one
+  // more of it beside it. Clothes stay chosen, worn.
+  const placed = (text: string) => {
+    if (!wear) onSelect(null);
+    return text;
+  };
+  const onBuy = (item: ShopItem) => act(() => (!wear && spot ? buy(item.id, spot) : buy(item.id)), () => placed(t(say('bought'), { name: name(item.id) })));
+  const onPut = (item: ShopItem) => act(() => (!wear && spot?.place
+    ? equip(spot.slot, item.id, spot.place)
+    : equip(!wear && spot ? spot.slot : item.slot, item.id)), () => placed(t(say('put'), { name: name(item.id) })));
+  const onTakeOff = (item: ShopItem) => act(() => equip((wear ? null : takeOffKey(item.id, shop.equipped)) ?? item.slot, null), () => {
     onSelect(null);
     return t(say('takenOff'), { name: name(item.id) });
   });
@@ -240,7 +301,8 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
 
       <ul className="m-0 grid list-none grid-cols-2 gap-2 p-0" aria-label={t(say('title'))}>
         {shown.map(item => {
-          const state = itemStanding(shop, item);
+          const state = wear ? itemStanding(shop, item) : deskStanding(shop, item);
+          const count = wear ? 0 : deskCount(item.id, shop.owned, shop.copies, shop.equipped).owned;
           const chosen = selected?.id === item.id;
           const picture = pictures[item.id];
           return (
@@ -260,7 +322,7 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
                   {item.only === 'admin' && <AdminOnlyBadge />}
                   {(state === 'equipped' || state === 'owned') && (
                     <span className={`absolute end-1 top-1 rounded-full px-1.5 py-px text-2xs font-semibold ${state === 'equipped' ? 'bg-[#3fb468] text-white' : 'bg-surface-overlay/90 text-text-secondary'}`}>
-                      {t(wear && state === 'equipped' ? 'shop.wear.worn' : `shop.state.${state}`)}
+                      {t(wear && state === 'equipped' ? 'shop.wear.worn' : `shop.state.${state}`)}{count > 1 ? ` ×${count}` : ''}
                     </span>
                   )}
                 </span>
@@ -282,28 +344,28 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
             <p className="m-0 min-w-0 truncate text-sm font-semibold text-text-primary">{name(selected.id)}</p>
             <p className="m-0 shrink-0 text-xs tabular-nums text-text-secondary">{t(`shop.slots.${selected.slot}`)}</p>
           </div>
-          {standing === 'equipped' && (
+          {(offer ? offer.takeOff : standing === 'equipped') && (
             <Button variant="line" size="md" className="w-full" disabled={busy} onClick={() => void onTakeOff(selected)}>
               {t(say('takeOff'))}
             </Button>
           )}
-          {standing === 'owned' && (
-            <Button variant="primary" size="md" className="w-full" disabled={busy} onClick={() => void onPut(selected)}>
+          {(offer ? offer.putOn : standing === 'owned') && (
+            <Button variant="primary" size="md" className="w-full" disabled={busy || blocked} onClick={() => void onPut(selected)}>
               {t(say('putOn'))}
             </Button>
           )}
-          {standing === 'affordable' && selected.price <= 0 && (
+          {canBuy && selected.price <= 0 && (
             // Nothing leaves the wallet, so there is nothing to confirm.
-            <Button variant="primary" size="md" className="w-full" disabled={busy} onClick={() => void onBuy(selected)}>
-              {t('shop.buyFree')}
+            <Button variant="primary" size="md" className="w-full" disabled={busy || blocked} onClick={() => void onBuy(selected)}>
+              {t(offer?.another ? 'shop.buyAnotherFree' : 'shop.buyFree')}
             </Button>
           )}
-          {standing === 'affordable' && selected.price > 0 && !confirming && (
-            <Button variant="primary" size="md" className="w-full" disabled={busy} onClick={() => setConfirming(true)}>
-              {t('shop.buy', { price: tokens(selected.price) })}
+          {canBuy && selected.price > 0 && (!confirming || blocked) && (
+            <Button variant="primary" size="md" className="w-full" disabled={busy || blocked} onClick={() => setConfirming(true)}>
+              {t(offer?.another ? 'shop.buyAnother' : 'shop.buy', { price: tokens(selected.price) })}
             </Button>
           )}
-          {standing === 'affordable' && selected.price > 0 && confirming && (
+          {canBuy && selected.price > 0 && confirming && !blocked && (
             <div className="space-y-2">
               <p className="m-0 text-xs text-text-secondary">
                 {t('shop.confirm', { price: tokens(selected.price), after: tokens(shop.wallet.balance - selected.price) })}
@@ -318,7 +380,7 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
               </div>
             </div>
           )}
-          {standing === 'short' && (
+          {short && (
             <>
               <Button variant="line" size="md" className="w-full" disabled>
                 {t('shop.price', { price: tokens(selected.price) })}
@@ -331,7 +393,12 @@ export function ShopPanel({ shop, connected, night, locale, selected, onSelect, 
           {selected.only === 'admin' && (
             <p className="m-0 flex items-center gap-1 text-caption text-text-secondary"><AdminCrown />{t('shop.adminOnlyHint')}</p>
           )}
-          {standing !== 'equipped' && <p className="m-0 text-caption text-text-tertiary">{t(say('previewing'))}</p>}
+          {blocked && (offer?.putOn || offer?.buy) && (
+            <p className="m-0 text-caption leading-snug text-state-warning-fg" data-office-no-room>{t('shop.noRoom')}</p>
+          )}
+          {!blocked && (offer ? offer.buy !== null || offer.putOn : standing !== 'equipped') && (
+            <p className="m-0 text-caption text-text-tertiary">{t(say('previewing'))}</p>
+          )}
         </div>
       )}
       {message && (

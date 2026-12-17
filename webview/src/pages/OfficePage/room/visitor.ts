@@ -7,11 +7,17 @@ import { FIGURE_RADIUS, WALK_SPEED, walkSeed, type FloorPlan, type Home, type Po
 /**
  * The office's visitor: someone who is not one of the office, who comes on the days and hours the
  * office server's admin sets and walks the aisles all the while, stopping behind someone's chair to
- * look at their screen, at the water cooler, the bookshelf or a window. Like a walk of a person
+ * look at their screen and say a word of encouragement, at the water cooler, the bookshelf or a
+ * window. Two stops of three are behind the chair of someone at their desk. Like a walk of a person
  * (wander.ts) where the figure is follows only from the room and the moment on the server's clock, the
  * visit's start included, so every computer shows the visitor at the same place at the same moment.
  * Pure numbers, so it is tested without a renderer.
  */
+
+/** The id the visitor's speech bubbles and chat lines go by: no person's id has a colon. */
+export const VISITOR_ID = 'visitor:';
+/** How many words of encouragement the visitor has (`office:visitor.words.<n>`). */
+export const VISITOR_WORDS = 12;
 
 /** Seconds of one stop: the walk to a spot, then the time there. */
 export const VISIT_SLOT = 40;
@@ -28,6 +34,8 @@ export interface VisitSpot extends Point {
   face: number;
   /** The rung it is on, or null for a spot on a side walkway. */
   rung: number | null;
+  /** The person whose chair it is behind, for a spot behind a chair. */
+  person?: string;
 }
 
 /** Where the visitor is at a moment. */
@@ -40,17 +48,19 @@ export interface VisitorPose extends Point {
 }
 
 /**
- * The spots of the room worth a stop: behind every chair (`homes`, in the order of the seats), on the
- * walkway behind it, looking at the person's screen; the cooler and the bookshelf; under each back
- * window (`windows`, their middles along x), looking out.
+ * The spots of the room worth a stop: behind every chair (`homes`, in the order of the seats, each the
+ * chair of `people` at the same place when given), on the walkway behind it, looking at the person's
+ * screen; the cooler and the bookshelf; under each back window (`windows`, their middles along x),
+ * looking out.
  */
-export function visitSpots(plan: FloorPlan, homes: readonly Home[], windows: readonly number[]): VisitSpot[] {
+export function visitSpots(plan: FloorPlan, homes: readonly Home[], windows: readonly number[], people?: readonly string[]): VisitSpot[] {
   const spots: VisitSpot[] = [];
-  for (const home of homes) {
+  homes.forEach((home, i) => {
     const z = plan.rungs[home.rung];
-    if (z === undefined) continue;
-    spots.push({ x: home.chair.x, z, rung: home.rung, face: Math.atan2(0, home.chair.z - z) });
-  }
+    if (z === undefined) return;
+    const person = people?.[i];
+    spots.push({ x: home.chair.x, z, rung: home.rung, face: Math.atan2(0, home.chair.z - z), ...(person ? { person } : {}) });
+  });
   for (const sight of plan.sights) spots.push({ x: sight.x, z: sight.z, rung: null, face: sight.face ?? 0 });
   for (const x of windows) {
     if (x > plan.left + FIGURE_RADIUS && x < plan.right - FIGURE_RADIUS) spots.push({ x, z: plan.rungs[0], rung: 0, face: Math.PI });
@@ -93,16 +103,74 @@ export function visitWay(plan: FloorPlan, from: VisitSpot, to: VisitSpot): Point
  * the same spot, and a stop is found without the ones before it.
  */
 export function visitSpot(spots: readonly VisitSpot[], since: number, slot: number): VisitSpot | null {
+  return halfPick(spots, since, slot, slot % 2);
+}
+
+/** One of the spots at the even (`half` 0) or odd (1) places of `spots`, by the stop; any one of one. */
+function halfPick(spots: readonly VisitSpot[], since: number, slot: number, half: number): VisitSpot | null {
   if (spots.length === 0) return null;
   if (spots.length === 1) return spots[0];
-  const half = slot % 2;
   const count = Math.floor((spots.length - half + 1) / 2);
   const pick = Math.floor(seeded(walkSeed(0x5157, since, slot))() * count) % count;
   return spots[pick * 2 + half];
 }
 
+/**
+ * The spot of stop `slot` while the people of `present` are at their desks: two stops of three behind
+ * one of their chairs (the third at the cooler, the bookshelf or a window), and every other stop when
+ * only one of them is there. Two chairs in a row are at places of the list of another evenness, so the
+ * visitor never stops twice in a row at one spot while there is another. Without anyone at their desk
+ * it is {@link visitSpot} over the spots that are no chair.
+ */
+export function visitStop(spots: readonly VisitSpot[], present: ReadonlySet<string>, since: number, slot: number): VisitSpot | null {
+  const chairs = spots.filter(spot => spot.person !== undefined && present.has(spot.person));
+  const others = spots.filter(spot => spot.person === undefined);
+  if (chairs.length === 0) return visitSpot(others.length > 0 ? others : spots, since, slot);
+  if (others.length === 0) return visitSpot(chairs, since, slot);
+  const atChair = chairs.length === 1 ? slot % 2 === 0 : slot % 3 !== 2;
+  return atChair ? halfPick(chairs, since, slot, slot % 2) : halfPick(others, since, slot, 0);
+}
+
+/** Which of `count` words of encouragement the visitor says at stop `slot` of the visit that began at `since`. */
+export function visitWord(since: number, slot: number, count: number): number {
+  if (count <= 0) return 0;
+  return Math.floor(seeded(walkSeed(0x7a1c, since, slot))() * count) % count;
+}
+
 function angleTo(from: number, to: number): number {
   return ((((to - from + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
+}
+
+/** The stop of a visit `t` seconds of the server's clock falls in. */
+export function visitSlot(since: number, t: number): number {
+  return Math.max(0, Math.floor((t - since) / VISIT_SLOT));
+}
+
+/** The way of one stop and how long it is walked, in seconds. */
+function stopWalk(plan: FloorPlan, from: VisitSpot, to: VisitSpot): { way: Point[]; length: number; speed: number; walking: number } {
+  const way = visitWay(plan, from, to);
+  let length = 0;
+  for (let i = 0; i + 1 < way.length; i += 1) length += Math.hypot(way[i + 1].x - way[i].x, way[i + 1].z - way[i].z);
+  const speed = Math.max(WALK_SPEED, length / (VISIT_SLOT - LINGER));
+  return { way, length, speed, walking: length / speed };
+}
+
+/** The spot of each stop: a list (see {@link visitSpot}) or a function of the stop. */
+export type VisitSpots = readonly VisitSpot[] | ((slot: number) => VisitSpot | null);
+
+function spotOf(spots: VisitSpots, since: number, slot: number): VisitSpot | null {
+  return typeof spots === 'function' ? spots(slot) : visitSpot(spots, since, slot);
+}
+
+/**
+ * When the visitor is at the spot of stop `slot` (seconds on the server's clock), done walking; null when
+ * the room has nowhere to stop.
+ */
+export function visitArrival(plan: FloorPlan, spots: VisitSpots, since: number, slot: number): number | null {
+  const to = spotOf(spots, since, slot);
+  if (!to) return null;
+  const from = slot > 0 ? spotOf(spots, since, slot - 1) ?? to : to;
+  return since + slot * VISIT_SLOT + stopWalk(plan, from, to).walking;
 }
 
 /**
@@ -110,17 +178,13 @@ function angleTo(from: number, to: number): number {
  * each slot they walk from the last spot to the next and stay there, facing what they look at. Null
  * when the room has nowhere to stop.
  */
-export function visitorPose(plan: FloorPlan, spots: readonly VisitSpot[], since: number, t: number): VisitorPose | null {
-  const slot = Math.max(0, Math.floor((t - since) / VISIT_SLOT));
-  const to = visitSpot(spots, since, slot);
+export function visitorPose(plan: FloorPlan, spots: VisitSpots, since: number, t: number): VisitorPose | null {
+  const slot = visitSlot(since, t);
+  const to = spotOf(spots, since, slot);
   if (!to) return null;
-  const from = slot > 0 ? visitSpot(spots, since, slot - 1) ?? to : to;
+  const from = slot > 0 ? spotOf(spots, since, slot - 1) ?? to : to;
   const into = Math.max(0, t - since - slot * VISIT_SLOT);
-  const way = visitWay(plan, from, to);
-  let length = 0;
-  for (let i = 0; i + 1 < way.length; i += 1) length += Math.hypot(way[i + 1].x - way[i].x, way[i + 1].z - way[i].z);
-  const speed = Math.max(WALK_SPEED, length / (VISIT_SLOT - LINGER));
-  const walking = length / speed;
+  const { way, length, speed, walking } = stopWalk(plan, from, to);
   if (into < walking && length > 1e-6) {
     let left = into * speed;
     for (let i = 0; i + 1 < way.length; i += 1) {

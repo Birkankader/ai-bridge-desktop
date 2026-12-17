@@ -791,6 +791,77 @@ async fn the_admin_sets_the_theme_and_the_visitor_and_every_client_sees_them() {
 }
 
 #[tokio::test]
+async fn the_admin_melts_the_snowmen_from_the_settings_page() {
+    let data = tempfile::tempdir().unwrap();
+    let office = Office::open(data.path(), Some(secret("correct horse"))).unwrap();
+    let running = Running::start(office).await;
+    let address = running.address;
+    let session = log_in(address, "correct horse").await;
+    let csrf = get(address, "/admin/settings", Some(&session)).await.csrf();
+    let dressed = form(
+        address,
+        "/admin/scene",
+        Some(&session),
+        &[
+            ("csrf", &csrf),
+            ("theme", "newyear"),
+            ("visitor", ""),
+            ("from", "9"),
+            ("until", "18"),
+            ("gifts", "1"),
+        ],
+    )
+    .await;
+    assert_eq!(dressed.status, 303);
+
+    beat(address, "ada", "0.84.0", 0).await;
+    for x in ["1", "2"] {
+        let rolled = api(
+            address,
+            "/v1/snowman",
+            &json!({ "protocol": 1, "user": "ada", "install": install("ada"), "action": "roll", "x": x.parse::<f64>().unwrap(), "z": 1, "r": 0.2 }),
+        )
+        .await;
+        assert_eq!(rolled.status, 200, "{}", rolled.text());
+    }
+    let page = get(address, "/admin/settings", Some(&session)).await.text();
+    assert!(
+        page.contains("Şu an ofiste <b>2</b> kardan adam var."),
+        "{page}"
+    );
+    assert!(page.contains("action=\"/admin/snow/clear\""));
+
+    // Without the form's token nothing melts; with it, everything does at once.
+    let forged = form(address, "/admin/snow/clear", Some(&session), &[]).await;
+    assert_eq!(forged.status, 403);
+    assert_eq!(
+        get(address, "/admin/snow/clear", Some(&session))
+            .await
+            .status,
+        405
+    );
+    let melted = form(
+        address,
+        "/admin/snow/clear",
+        Some(&session),
+        &[("csrf", &csrf)],
+    )
+    .await;
+    assert_eq!(melted.status, 303, "{}", melted.text());
+    assert!(melted
+        .header("location")
+        .unwrap()
+        .starts_with("/admin/settings?ok="));
+    let answer = beat(address, "ada", "0.84.0", 0).await.json();
+    assert_eq!(answer["snowmen"], json!([]));
+    let page = get(address, "/admin/settings", Some(&session)).await.text();
+    assert!(page.contains("Şu an ofiste <b>0</b> kardan adam var."));
+    let admin = get(address, "/admin.json", Some(&session)).await.json();
+    assert_eq!(admin["log"][0]["what"], "Kardan adamlar eritildi: 2.");
+    running.stop().await;
+}
+
+#[tokio::test]
 async fn the_password_rests_only_as_a_salted_hash_and_can_be_changed() {
     let data = tempfile::tempdir().unwrap();
     let file = data.path().join("admin-password");

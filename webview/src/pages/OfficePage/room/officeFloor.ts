@@ -122,6 +122,15 @@ export function settleOffice(floor: OfficeFloor, place: RoomPlace, footprint: Fo
 }
 
 /**
+ * Whether a thing at `place` among the desks reaches past the front of a floor `depth` deep, less what
+ * it keeps off the wall: the room needs the floor in front of the last row for it. A place in the
+ * lounge never does.
+ */
+export function reachesPast(depth: number, place: RoomPlace, footprint: Footprint): boolean {
+  return isOfficePlace(place) && coverOf(place, footprint).maxZ > depth - GAP;
+}
+
+/**
  * While a thing is placed, the lounge and the desks' floor are one floor in the lounge's coordinates:
  * the desks' floor is the part left of the lounge, `x` from `-width` to 0. A point there is the place
  * among the desks it falls on, or the lounge's.

@@ -12,8 +12,10 @@ import {
   GLASSES,
   HAIR_COLORS,
   HAIR_STYLES,
+  dressed,
   lookKey,
   lookOf,
+  NO_SEASON_HAT,
   PANTS_COLORS,
   randomChoice,
   SHIRT_COLORS,
@@ -23,6 +25,7 @@ import {
   type LookChoice,
 } from './room/look';
 import { Portrait } from './room/portrait';
+import { SANTA_HAT } from './room/wear';
 import type { ShopOutcome } from './useOffice';
 
 interface Props {
@@ -36,6 +39,8 @@ interface Props {
   keepsLooks: boolean;
   /** The user is an office admin: the crown and the cape are theirs to wear. */
   admin?: boolean;
+  /** The room is dressed for New Year: everyone wears a Santa hat, which the user may take off. */
+  newYear?: boolean;
   /** The look being edited, drawn on the user's own figure in the room; null before editing. */
   draft: LookChoice | null;
   onDraft: (draft: LookChoice | null) => void;
@@ -62,9 +67,9 @@ export function withWorn(choice: LookChoice, piece: { key: string; value: string
   return next;
 }
 
-/** What of the crown and the cape a look wears: kept when the rest is picked at random. */
+/** What of the crown, the cape and the season's hat a look wears: kept when the rest is picked at random. */
 function worn(choice: LookChoice): LookChoice {
-  return Object.fromEntries([CROWN, CAPE].filter(piece => choice[piece.key] === piece.value).map(piece => [piece.key, piece.value]));
+  return Object.fromEntries([CROWN, CAPE, NO_SEASON_HAT].filter(piece => choice[piece.key] === piece.value).map(piece => [piece.key, piece.value]));
 }
 
 function Options({ label, values, value, name, onChange }: {
@@ -128,6 +133,12 @@ function Swatches({ label, colors, value, onChange }: {
   );
 }
 
+/** The figure as the room shows it: at New Year in a Santa hat unless it was taken off. */
+function portraitOf(id: string, choice: LookChoice, newYear: boolean): Look {
+  const look = lookOf(id, choice);
+  return newYear && look.seasonHat ? dressed(look, { hat: SANTA_HAT }) : look;
+}
+
 /** The figure from the front, drawn again when the look changes; nothing where WebGL cannot draw. */
 function FigurePortrait({ look, lookId, night, label }: { look: Look; lookId: string; night: boolean; label: string }) {
   // The portrait draws on a canvas of its own in this box, and takes it away when done.
@@ -166,7 +177,7 @@ function FigurePortrait({ look, lookId, night, label }: { look: Look; lookId: st
  * is drawn at once on the user's own figure, which only they see until they save; the office server
  * keeps the saved look and shows it to everyone.
  */
-export function LookPanel({ id, saved, connected, night, keepsLooks, admin = false, draft, onDraft, save }: Props) {
+export function LookPanel({ id, saved, connected, night, keepsLooks, admin = false, newYear = false, draft, onDraft, save }: Props) {
   const { t } = useTranslation('office');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
@@ -227,7 +238,25 @@ export function LookPanel({ id, saved, connected, night, keepsLooks, admin = fal
         </h2>
         <p className="m-0 text-caption leading-snug text-text-tertiary">{t('look.intro')}</p>
       </div>
-      <FigurePortrait look={lookOf(id, choice)} lookId={lookKey(choice)} night={night} label={t('look.portrait')} />
+      <FigurePortrait look={portraitOf(id, choice, newYear)} lookId={`${lookKey(choice)}|${newYear}`} night={night} label={t('look.portrait')} />
+      {newYear && (
+        <section aria-labelledby="office-look-season" className="space-y-2.5 rounded-[10px] border border-[#c8202b]/40 bg-[#c8202b]/10 p-2.5">
+          <div className="space-y-1">
+            <h3 id="office-look-season" className="m-0 text-xs font-semibold text-text-primary">{t('look.season.title')}</h3>
+            <p className="m-0 text-caption leading-snug text-text-tertiary">{t('look.season.hint')}</p>
+          </div>
+          <Options
+            label={t('look.season.hat')}
+            values={['on', 'off']}
+            value={choice[NO_SEASON_HAT.key] === NO_SEASON_HAT.value ? 'off' : 'on'}
+            name={v => t(`look.season.wear.${v}`)}
+            onChange={value => {
+              setMessage(null);
+              onDraft(withWorn(choice, NO_SEASON_HAT, value === 'off'));
+            }}
+          />
+        </section>
+      )}
 
       <Options label={t('look.body')} values={BODIES} value={choice.body} name={v => t(`look.bodies.${v}`)} onChange={set('body')} />
       <Swatches label={t('look.skin')} colors={SKIN_TONES} value={choice.skin} onChange={set('skin')} />

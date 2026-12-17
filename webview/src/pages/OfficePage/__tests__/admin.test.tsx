@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { crownMark, CROWN_PATH } from '../adminMark';
 import { LookPanel, withWorn } from '../LookPanel';
 import { readShop, roomPeople, type FairPlay, type OfficeShop, type OfficeView, type ShopItem } from '../officeTypes';
 import { PlacePanel } from '../PlacePanel';
@@ -118,12 +117,6 @@ describe('what the office server says of an admin', () => {
     expect(demoted[0].admin).toBeUndefined();
     // Alone before the server lists anyone.
     expect(roomPeople(view({ shop: shop() }))[0].admin).toBe(true);
-  });
-
-  it('draws the crown of a name as one small picture', () => {
-    const mark = crownMark();
-    expect(mark.getAttribute('aria-hidden')).toBe('true');
-    expect(mark.querySelector('path')?.getAttribute('d')).toBe(CROWN_PATH);
   });
 });
 

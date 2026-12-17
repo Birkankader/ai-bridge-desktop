@@ -564,15 +564,21 @@ pub fn person_page(
         if person.last_seen == 0 { "—".to_owned() } else { format!("{} ({})", clock(person.last_seen, tz), ago(now, person.last_seen)) },
     );
     page.push_str("<div class=\"stats\">\n");
+    // What came with gifts is shown only once something did.
+    let received = (person.received > 0).then_some((person.received, "hediyelerle gelen"));
     for (value, label) in [
-        (person.balance, "harcanabilir"),
-        (detail.earned, "sayılan (toplam)"),
-        (person.spent, "harcanan"),
-        (person.granted, "yöneticinin verdiği"),
-        (person.taken, "yöneticinin aldığı"),
-        (person.today_usage.tokens(), "bugün bildirilen"),
-        (person.today_counted, "bugün sayılan"),
-    ] {
+        Some((person.balance, "harcanabilir")),
+        Some((detail.earned, "sayılan (toplam)")),
+        Some((person.spent, "harcanan")),
+        received,
+        Some((person.granted, "yöneticinin verdiği")),
+        Some((person.taken, "yöneticinin aldığı")),
+        Some((person.today_usage.tokens(), "bugün bildirilen")),
+        Some((person.today_counted, "bugün sayılan")),
+    ]
+    .into_iter()
+    .flatten()
+    {
         let _ = writeln!(
             page,
             "<div class=\"stat\"><b>{}</b><span>{label}</span></div>",
@@ -760,11 +766,18 @@ pub fn person_page(
                 (true, Area::Wear) => "<span class=\"tag grey\">giyili</span>",
                 (true, _) => "<span class=\"tag grey\">masada</span>",
             };
+            // More than one of a desk's thing: taking it takes every one, each with its price back.
+            let count = if owned.count > 1 {
+                format!("<span class=\"tag grey\">{} tane</span>", owned.count)
+            } else {
+                String::new()
+            };
             let _ = writeln!(
                 page,
-                "<tr><td>{}{}</td><td class=\"num\">{}</td><td class=\"num\">{}<button class=\"small quiet\">İade ederek al</button></form> \
+                "<tr><td>{}{}{}</td><td class=\"num\">{}</td><td class=\"num\">{}<button class=\"small quiet\">İade ederek al</button></form> \
                  {}<button class=\"small danger\">İadesiz al</button></form></td></tr>",
                 escape(&owned.item),
+                count,
                 on,
                 thousands(owned.price),
                 act_form(id, csrf, "takeItem", &[("item", &owned.item), ("refund", "1")], "inline"),
@@ -787,7 +800,8 @@ pub fn person_page(
     let _ = writeln!(
         page,
         "{}<button class=\"quiet\">Masasını boşalt</button></form>{}<button class=\"quiet\">Görünümünü sıfırla</button></form>\
-         <p class=\"hint\">Masayı boşaltmak giysilere dokunmaz; görünümü sıfırlamak giysileri de çıkarır. İkisinde de eşyalar onun kalır.</p>",
+         <p class=\"hint\">Masayı boşaltmak giysilere dokunmaz; görünümü sıfırlamak giysileri de çıkarır. İkisinde de eşyalar onun kalır. \
+         Birkaç tanesi olan bir eşyayı almak hepsini alır; iade her biri için yapılır. Sahip olduğu bir masa eşyasını vermek bir tane daha verir.</p>",
         act_form(id, csrf, "clearDesk", &[], "row"),
         act_form(id, csrf, "resetLook", &[], "row"),
     );
@@ -851,7 +865,7 @@ pub enum PasswordForm {
 }
 
 /// The card of the office's theme, visitor and gifts: one form to `POST /admin/scene`.
-fn scene_card(page: &mut String, scene: &Scene, csrf: &str) {
+fn scene_card(page: &mut String, scene: &Scene, snowmen: usize, csrf: &str) {
     page.push_str("<section class=\"card\">\n<h2>Ofis teması, ziyaretçi ve hediyeler</h2>\n");
     let _ = write!(
         page,
@@ -902,18 +916,33 @@ fn scene_card(page: &mut String, scene: &Scene, csrf: &str) {
          <p class=\"hint\">Saatler sunucunun saatiyle, tam saat olarak: 9 ile 18, 09:00'da gelir ve 18:00'de gider demek; 24 gece yarısıdır.</p>\
          <h3>Hediyeler</h3>\
          <p><label><input type=\"checkbox\" name=\"gifts\" value=\"1\"{}> Hediyeler</label></p>\
-         <p class=\"hint\">Açıkken herkes başkasına token karşılığı çay, kahve, simit gibi hediyeler gönderebilir; kapalıyken yenisi gönderilemez.</p>\
-         <button>Kaydet</button></form>\n</section>",
+         <p class=\"hint\">Açıkken herkes başkasına token karşılığı çay, kahve, simit gibi hediyeler gönderebilir; kapalıyken yenisi gönderilemez. Hediyenin fiyatının yarısı, aşağı yuvarlanarak, alanın cüzdanına geçer.</p>\
+         <button>Kaydet</button></form>",
         visitor.from,
         visitor.until,
         if scene.gifts { " checked" } else { "" },
     );
+    // A form of its own: melting is done at once, never with a save of the settings above.
+    let _ = writeln!(
+        page,
+        "<h3>Kardan adamlar</h3>\
+         <p>Şu an ofiste <b>{}</b> kardan adam var.</p>\
+         <p class=\"hint\">Kardan adamları yalnızca oda yılbaşı temasındayken herkes yapabilir. Hiçbir yere kaydedilmezler: sunucu yeniden başlayınca ya da tema yılbaşından çıkınca erirler.</p>\
+         <form method=\"post\" action=\"/admin/snow/clear\">\
+         <input type=\"hidden\" name=\"csrf\" value=\"{}\">\
+         <button>Kardan adamları erit</button></form>\n</section>",
+        thousands(snowmen as u64),
+        escape(csrf),
+    );
 }
 
-/// The office's theme and visitor (`POST /admin/scene`), the rules of fair play and the password.
+/// The office's theme and visitor (`POST /admin/scene`), the snowmen standing now with the button
+/// that melts them (`POST /admin/snow/clear`), the rules of fair play and the password.
+#[allow(clippy::too_many_arguments)]
 pub fn settings_page(
     rules: &Rules,
     scene: &Scene,
+    snowmen: usize,
     version: &str,
     password: PasswordForm,
     csrf: &str,
@@ -929,7 +958,7 @@ pub fn settings_page(
     );
     notice.draw(&mut page);
 
-    scene_card(&mut page, scene, csrf);
+    scene_card(&mut page, scene, snowmen, csrf);
 
     page.push_str("<section class=\"card\">\n<h2>Hileye karşı kurallar</h2>\n");
     let _ = writeln!(
@@ -1185,6 +1214,7 @@ mod tests {
         let page = settings_page(
             &Rules::default(),
             &scene,
+            3,
             "1",
             PasswordForm::Change,
             "tok",
@@ -1204,9 +1234,26 @@ mod tests {
             .next()
             .unwrap();
         assert!(form.contains("name=\"gifts\""), "inside the scene's form");
+        // The snowmen in the same card, below the scene's form, with a form of their own.
+        assert!(
+            !form.contains("/admin/snow/clear"),
+            "never melted by a save"
+        );
+        assert!(page.contains("Şu an ofiste <b>3</b> kardan adam var."));
+        let melt = page[page.find("action=\"/admin/snow/clear\"").unwrap()..]
+            .split("</form>")
+            .next()
+            .unwrap();
+        assert!(melt.contains("name=\"csrf\" value=\"tok\""));
+        assert!(melt.contains("<button>Kardan adamları erit</button>"));
+        assert!(
+            page.find("/admin/snow/clear").unwrap() < page.find("Hileye karşı kurallar").unwrap(),
+            "in the season's card"
+        );
         let on = settings_page(
             &Rules::default(),
             &Scene::default(),
+            0,
             "1",
             PasswordForm::Change,
             "tok",
@@ -1261,6 +1308,26 @@ mod tests {
     }
 
     #[test]
+    fn tokens_that_came_with_gifts_are_shown_once_some_did() {
+        let (mut state, now, today) = office();
+        let page = |state: &mut State| {
+            let detail = state.admin_detail("evil", now, today).unwrap();
+            person_page(
+                &detail,
+                now,
+                &TimeZone::UTC,
+                "tok",
+                true,
+                &Notice::default(),
+            )
+        };
+        assert!(!page(&mut state).contains("hediyelerle gelen"), "none yet");
+        state.wallets.get_mut("evil").unwrap().received = 1_500_000;
+        assert!(page(&mut state)
+            .contains("<div class=\"stat\"><b>1.500.000</b><span>hediyelerle gelen</span></div>"));
+    }
+
+    #[test]
     fn the_hour_strip_is_on_the_servers_clock() {
         // Bits 0 and 22 (UTC) are 03:00 and 01:00 three hours ahead.
         let strip = hour_strip(1 | (1 << 22), 3);
@@ -1281,6 +1348,7 @@ mod tests {
         let page = settings_page(
             &rules,
             &Scene::default(),
+            0,
             "0.84.0",
             PasswordForm::Change,
             "tok",
@@ -1298,6 +1366,7 @@ mod tests {
                 counts_unattended: true,
             },
             &Scene::default(),
+            0,
             "1",
             PasswordForm::Unset,
             "tok",
@@ -1311,6 +1380,7 @@ mod tests {
         let fixed = settings_page(
             &rules,
             &Scene::default(),
+            0,
             "1",
             PasswordForm::Fixed,
             "tok",

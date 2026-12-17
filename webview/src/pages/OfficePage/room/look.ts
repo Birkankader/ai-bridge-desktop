@@ -35,6 +35,8 @@ export interface Look {
   crown: boolean;
   /** The royal cape with its ermine collar, an office admin's too. */
   cape: boolean;
+  /** Whether the season's hat goes on: at New Year everyone wears a Santa hat unless they took it off. */
+  seasonHat: boolean;
   /** What the figure wears from the shop, and the season's hat or suit: nothing until it is dressed ({@link dressed}). */
   wear: Wear;
 }
@@ -49,6 +51,11 @@ export type LookChoice = Record<string, string>;
 /** The choice and value of the crown and of the cape: worn while a look has exactly these. */
 export const CROWN = { key: 'crown', value: 'gold' } as const;
 export const CAPE = { key: 'cape', value: 'royal' } as const;
+/**
+ * The choice and value of a figure that took the season's hat off: everyone else wears it while the room
+ * is dressed for a season. Only a choice, so the office server keeps it without knowing what it means.
+ */
+export const NO_SEASON_HAT = { key: 'seasonHat', value: 'off' } as const;
 
 export const BODIES: readonly Body[] = ['woman', 'man', 'neutral'];
 export const HAIR_STYLES: readonly HairStyle[] = ['short', 'bob', 'bun', 'ponytail', 'curly', 'long', 'spiky', 'beanie', 'none'];
@@ -125,7 +132,7 @@ export function lookOf(id: string, choice?: LookChoice | null): Look {
   const deskThing = pick.one(['lamp', 'books', 'none', 'none'] as const);
   const look: Look = {
     body: 'neutral', skin, hair, hairStyle, shirt, pants, desk, chair, mug, glasses, beard: 'none', headphones, plant, deskThing,
-    crown: false, cape: false, wear: {},
+    crown: false, cape: false, seasonHat: true, wear: {},
   };
   if (!choice) return look;
   const body = oneOf(choice.body, BODIES) ?? look.body;
@@ -144,12 +151,14 @@ export function lookOf(id: string, choice?: LookChoice | null): Look {
     headphones: headphones2,
     crown: choice[CROWN.key] === CROWN.value,
     cape: choice[CAPE.key] === CAPE.value,
+    seasonHat: choice[NO_SEASON_HAT.key] !== NO_SEASON_HAT.value,
   };
 }
 
 /**
  * Every choice of a look, written out: where the figure editor starts from. The crown and the cape
- * are written only while worn, so a look without them says nothing of them.
+ * are written only while worn, and the season's hat only while taken off, so a look without them says
+ * nothing of them.
  */
 export function choiceOf(look: Look): LookChoice {
   return {
@@ -164,6 +173,7 @@ export function choiceOf(look: Look): LookChoice {
     headphones: look.headphones ? 'on' : 'off',
     ...(look.crown ? { [CROWN.key]: CROWN.value } : {}),
     ...(look.cape ? { [CAPE.key]: CAPE.value } : {}),
+    ...(look.seasonHat ? {} : { [NO_SEASON_HAT.key]: NO_SEASON_HAT.value }),
   };
 }
 

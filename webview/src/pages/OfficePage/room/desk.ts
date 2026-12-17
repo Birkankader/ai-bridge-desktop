@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { OfficeState } from '../officeTypes';
-import { buildItem, defaultPart, DESK_SLOTS, itemSlot, type DeskSlot, type ItemContext, type Part } from './items';
+import { baseSlot, deskKeys, type DeskKey } from './deskKeys';
+import { buildItem, defaultPart, itemSlot, type DeskSlot, type ItemContext, type Part } from './items';
 import type { Look } from './look';
 import type { Geometries, Materials, RoomPalette } from './materials';
 import { arrangementKey, onFootprint, type DeskArrangement, type DeskPlace, type Footprint } from './places';
@@ -8,23 +9,24 @@ import { DESK_HEIGHT, type Screens } from './props';
 
 /**
  * One person's things on their part of the desk: what everyone starts with, and in each slot
- * where they put something from the office's shop, that instead. Built for side +1 (the person
- * at +z, facing -z) like the rest of the seat.
+ * where they put something from the office's shop, that instead; a second thing of a kind and more
+ * in copies of the slot (`plant.2`, see deskKeys). Built for side +1 (the person at +z, facing -z)
+ * like the rest of the seat.
  */
 
-/** Per slot, the item the person put there, as the office server sends `desk`. */
+/** Per slot or copy of one, the item the person put there, as the office server sends `desk`. */
 export type DeskItems = Readonly<Record<string, string>>;
 
 export interface Desk {
   group: THREE.Group;
-  /** The thing of every slot that has one, a child of `group`. */
-  readonly parts: ReadonlyMap<DeskSlot, THREE.Object3D>;
+  /** The thing of every slot (and copy of one) that has one, a child of `group`. */
+  readonly parts: ReadonlyMap<DeskKey, THREE.Object3D>;
   /** Where the thing of a slot stands now. */
-  placeOf(slot: DeskSlot): DeskPlace | null;
+  placeOf(slot: DeskKey): DeskPlace | null;
   /** The outline of a slot's thing seen from above, in its own frame before it is turned. */
-  footprintOf(slot: DeskSlot): Footprint | null;
-  /** Moves the thing of a slot; whatever then stands on the mouse pad is lifted onto it. */
-  setPlace(slot: DeskSlot, place: DeskPlace): void;
+  footprintOf(slot: DeskKey): Footprint | null;
+  /** Moves the thing of a slot; whatever then stands on a mouse pad is lifted onto it. */
+  setPlace(slot: DeskKey, place: DeskPlace): void;
   /** Puts every thing back where the desk was built with it. */
   restore(): void;
   /** While arranging, everything stands on the desk: the mug too, which its owner holds while around. */
@@ -61,9 +63,9 @@ const MAT_THICKNESS = 0.004;
 
 /** A key that changes exactly when the desk would look different: its things, or where they stand. */
 export function deskKey(items: DeskItems | undefined, arrangement?: DeskArrangement): string {
-  const things = items ? DESK_SLOTS.map(slot => {
-    const id = items[slot];
-    return id && itemSlot(id) === slot ? `${slot}=${id}` : '';
+  const things = items ? deskKeys(items).map(key => {
+    const id = items[key];
+    return id && itemSlot(id) === baseSlot(key) ? `${key}=${id}` : '';
   }).filter(Boolean).join(';') : '';
   const places = arrangementKey(arrangement);
   return places ? `${things}|${places}` : things;
@@ -89,8 +91,9 @@ export function footprintOf(object: THREE.Object3D): Footprint {
 
 /**
  * Builds the desk with each thing in its slot's standard place ({@link PLACES}), or where the person
- * put it (`arrangement`, already read with `readArrangement`). A thing whose middle stands on the mouse
- * pad is lifted onto it: at the standard places that is the mouse, and on a desk mat the keyboard too.
+ * put it (`arrangement`, already read with `readArrangement`); a copy stands in its slot's standard place
+ * until it has one of its own. A thing whose middle stands on a mouse pad is lifted onto it: at the
+ * standard places that is the mouse, and on a desk mat the keyboard too.
  */
 export function buildDesk(
   look: Look,
@@ -110,39 +113,45 @@ export function buildDesk(
       return context.materials.own(material);
     },
   };
-  const parts = new Map<DeskSlot, Part>();
-  const objects = new Map<DeskSlot, THREE.Object3D>();
-  const footprints = new Map<DeskSlot, Footprint>();
-  const built = new Map<DeskSlot, DeskPlace>();
-  const places = new Map<DeskSlot, DeskPlace>();
-  for (const slot of DESK_SLOTS) {
-    const id = items?.[slot];
-    // An item this app cannot draw, or one in the wrong slot, leaves the slot as it was.
-    const part = (id && itemSlot(id) === slot ? buildItem(id, ctx) : null) ?? defaultPart(slot, ctx);
+  const parts = new Map<DeskKey, Part>();
+  const objects = new Map<DeskKey, THREE.Object3D>();
+  const footprints = new Map<DeskKey, Footprint>();
+  const built = new Map<DeskKey, DeskPlace>();
+  const places = new Map<DeskKey, DeskPlace>();
+  const isMat = (key: DeskKey) => baseSlot(key) === 'mousepad';
+  for (const key of deskKeys(items)) {
+    const slot: DeskSlot = baseSlot(key)!;
+    const id = items?.[key];
+    // An item this app cannot draw, or one in the wrong slot, leaves the slot as it was; a copy has
+    // nothing of its own to start with.
+    const part = (id && itemSlot(id) === slot ? buildItem(id, ctx) : null) ?? (key === slot ? defaultPart(slot, ctx) : null);
     if (!part) continue;
-    footprints.set(slot, footprintOf(part.object));
-    const place = arrangement?.[slot] ?? PLACES[slot];
-    built.set(slot, place);
-    places.set(slot, place);
+    footprints.set(key, footprintOf(part.object));
+    const place = arrangement?.[key] ?? PLACES[slot];
+    built.set(key, place);
+    places.set(key, place);
     part.object.position.set(place.x, DESK_HEIGHT, place.z);
     part.object.rotation.y = place.turn;
     group.add(part.object);
-    parts.set(slot, part);
-    objects.set(slot, part.object);
+    parts.set(key, part);
+    objects.set(key, part.object);
   }
-  /** Lifts onto the mat whatever has its middle on it; the mat itself lies on the desk. */
+  /** Lifts onto a mat whatever has its middle on it; the mats themselves lie on the desk. */
   const settle = () => {
-    const mat = places.get('mousepad');
-    const pad = footprints.get('mousepad');
-    for (const [slot, object] of objects) {
-      if (slot === 'mousepad') continue;
-      const place = places.get(slot);
-      const lifted = !!mat && !!pad && !!place && onFootprint(place, mat, pad);
+    const mats = [...objects.keys()].filter(isMat).flatMap(key => {
+      const place = places.get(key);
+      const pad = footprints.get(key);
+      return place && pad ? [{ place, pad }] : [];
+    });
+    for (const [key, object] of objects) {
+      if (isMat(key)) continue;
+      const place = places.get(key);
+      const lifted = !!place && mats.some(mat => onFootprint(place, mat.place, mat.pad));
       object.position.setY(DESK_HEIGHT + (lifted ? MAT_THICKNESS : 0));
     }
   };
   settle();
-  const put = (slot: DeskSlot, place: DeskPlace) => {
+  const put = (slot: DeskKey, place: DeskPlace) => {
     const object = objects.get(slot);
     if (!object) return;
     places.set(slot, place);

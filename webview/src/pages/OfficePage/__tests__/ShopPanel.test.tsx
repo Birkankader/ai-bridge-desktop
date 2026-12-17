@@ -97,6 +97,47 @@ describe('ShopPanel', () => {
     expect(screen.getByText('34M tokens more to go.')).toBeInTheDocument();
   });
 
+  it('buys another of a kind into a copy where the desk has room, and not where it has none', async () => {
+    const buy = vi.fn(() => Promise.resolve(outcome()));
+    const duck: ShopItem = { id: 'deco.duck', slot: 'deco', price: 4_000_000 };
+    const spot = { slot: 'deco.2', place: { x: 0.4, z: 0.1, turn: 0 } };
+    const many = shop({ copies: {} });
+    const { props, rerender } = renderPanel({ shop: many, selected: duck, buy, spot });
+    expect(screen.getByRole('button', { name: 'Take off the desk' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Buy another for 4M tokens' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Buy' }));
+    await waitFor(() => expect(buy).toHaveBeenCalledWith('deco.duck', spot));
+    // Bought, it stands on the desk and is let go of, so no one more is tried beside it.
+    await waitFor(() => expect(props.onSelect).toHaveBeenCalledWith(null));
+    expect(screen.getByRole('status')).toHaveTextContent('Rubber duck is yours and stands on your desk.');
+
+    rerender(<ShopPanel {...props} shop={many} selected={duck} buy={buy} spot={null} />);
+    expect(screen.getByRole('button', { name: 'Buy another for 4M tokens' })).toBeDisabled();
+    expect(screen.getByText(/There is no room for it on your desk/)).toBeInTheDocument();
+
+    // From an office server that keeps one of each, what the user has is not sold again.
+    rerender(<ShopPanel {...props} shop={shop()} selected={duck} buy={buy} spot={{ slot: 'deco', place: null }} />);
+    expect(screen.queryByRole('button', { name: /Buy another/ })).not.toBeInTheDocument();
+  });
+
+  it('counts the copies the user has and takes the last one off first', async () => {
+    const equip = vi.fn(() => Promise.resolve(outcome()));
+    const duck: ShopItem = { id: 'deco.duck', slot: 'deco', price: 4_000_000 };
+    renderPanel({ shop: shop({ copies: { 'deco.duck': 1 }, equipped: { deco: 'deco.duck', 'deco.2': 'deco.duck' } }), selected: duck, equip, spot: null });
+    expect(screen.getByText('On the desk ×2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Take off the desk' }));
+    await waitFor(() => expect(equip).toHaveBeenCalledWith('deco.2', null));
+  });
+
+  it('puts one the user has off the desk into a copy at its place', async () => {
+    const equip = vi.fn(() => Promise.resolve(outcome()));
+    const duck: ShopItem = { id: 'deco.duck', slot: 'deco', price: 4_000_000 };
+    const place = { x: -0.2, z: 0.05, turn: 0 };
+    renderPanel({ shop: shop({ copies: { 'deco.duck': 1 } }), selected: duck, equip, spot: { slot: 'deco.2', place } });
+    fireEvent.click(screen.getByRole('button', { name: 'Put on the desk' }));
+    await waitFor(() => expect(equip).toHaveBeenCalledWith('deco.2', 'deco.duck', place));
+  });
+
   it('offers to arrange the desk only when the office server keeps arrangements', () => {
     renderPanel();
     expect(screen.queryByRole('button', { name: 'Arrange my desk' })).not.toBeInTheDocument();

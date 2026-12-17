@@ -1414,15 +1414,23 @@ export enum MessageType {
   /** outbound backend→webview, to every window. The office's view changed; the payload is GET_OFFICE's. */
   OFFICE_CHANGED = 'OFFICE_CHANGED',
   /**
-   * inbound webview→backend. Buy `{ item }` from the office's shop with this user's tokens; the
-   * server puts it on their desk. ACK is the view of GET_OFFICE, with `refused` (the server's code:
-   * `notEnough`, `owned`, `unknownItem`, `unknownInstall`, …) and `reason` when the server said no;
-   * ERROR when the office is not connected or the server cannot be reached.
+   * inbound webview→backend. Buy `{ item, slot?, place? }` from the office's shop with this user's
+   * tokens; the server puts it on their desk. Without `slot` it goes in its own slot and an item owned
+   * already is refused (`owned`). With `slot` (the item's own, or for a desk's thing one of its copy
+   * slots `<slot>.2` to `<slot>.9`) a desk's thing owned already is bought once more, as a copy (nine
+   * in all at most, then `tooManyCopies`), and goes in that slot; `place` (`{ x, z, turn }` on the
+   * desk, only with a slot) is where it stands (`tooManyPlaces` past 64 arranged slots). The shop's
+   * `copies` counts the copies per item. ACK is the view of GET_OFFICE, with `refused` (the server's
+   * code: `notEnough`, `owned`, `tooManyCopies`, `tooManyPlaces`, `wrongSlot`, `unknownSlot`,
+   * `unknownItem`, `unknownInstall`, …) and `reason` when the server said no; ERROR when a field is not
+   * of its shape, the office is not connected or the server cannot be reached.
    */
   BUY_OFFICE_ITEM = 'BUY_OFFICE_ITEM',
   /**
-   * inbound webview→backend. Put an owned item `{ slot, item }` on this user's desk, or with `item`
-   * null take the slot's item off. ACK and ERROR as BUY_OFFICE_ITEM.
+   * inbound webview→backend. Put an owned item `{ slot, item, place? }` on this user's desk, in its
+   * own slot or a copy slot (in no more slots than the user owns of it, else `notOwned`), or with
+   * `item` null take the slot's item off (a copy slot's place goes with it). `place` (`{ x, z, turn }`,
+   * only with an item) is where it stands. ACK and ERROR as BUY_OFFICE_ITEM.
    */
   EQUIP_OFFICE_ITEM = 'EQUIP_OFFICE_ITEM',
   /**
@@ -1470,14 +1478,31 @@ export enum MessageType {
    * inbound webview→backend. Send `{ to, item }` to someone in the office: `to` is the person id the
    * room uses, `item` a gift of the shop (`gift.tea`, `gift.simit`, …), paid with this user's tokens.
    * The office's robot brings it to their desk, they drink or eat it over a few minutes and the robot
-   * takes the empties away, on every computer at the same moment. ACK is the view of GET_OFFICE with
-   * `gift` (`{ id, item, from, to, start, lasts }` as the server keeps it) and the view's `gifts` and
-   * `shop` as the server answered, or with `refused` and `reason` when the server said no (`notEnough`,
-   * `notHere`, `selfGift`, `alreadySent`, `deskFull`, `tooFast`, `giftLimit`, `giftsOff`,
-   * `unknownPerson`, `muted`, `noGifts` for a server older than gifts, …); ERROR when `to` or `item` is
-   * malformed, the office is not connected or the server cannot be reached.
+   * takes the empties away, on every computer at the same moment. Half the price, rounded down, goes
+   * to the one it is for at once (`tokens` on the gift, absent when none; their wallet's `received`).
+   * ACK is the view of GET_OFFICE with `gift` (`{ id, item, from, to, start, lasts, tokens? }` as the
+   * server keeps it) and the view's `gifts` and `shop` as the server answered, or with `refused` and
+   * `reason` when the server said no (`notEnough`, `notHere`, `selfGift`, `alreadySent`, `deskFull`,
+   * `tooFast`, `giftLimit`, `giftsOff`, `unknownPerson`, `muted`, `noGifts` for a server older than
+   * gifts, …); ERROR when `to` or `item` is malformed, the office is not connected or the server cannot
+   * be reached.
    */
   SEND_OFFICE_GIFT = 'SEND_OFFICE_GIFT',
+  /**
+   * inbound webview→backend. Build a snowman with everyone while the office is dressed for the New
+   * Year (the view's `snowmen` is a list then, null otherwise): `{ action: 'roll', x, z, r }` rolls a
+   * new one-ball snowman of radius `r` (0.06 to 0.32) at `x`, `z` on the desks' floor (the frame of a
+   * thing placed with `floor: 'office'`), `{ action: 'move', id, x, z }` moves one, `{ action:
+   * 'stack', id, onto }` puts the balls of `id` on `onto` (three balls at most), `{ action:
+   * 'decorate', id, part, on }` puts `part` (`eyes`, `nose`, `scarf`, `hat`) on or takes it off.
+   * Anyone may move, stack or dress anyone's; the server keeps them in memory only. ACK is the view
+   * of GET_OFFICE with `snowmen` (`[{ id, x, z, balls: [{ r, x, z }], parts, by, at }]`) as the server
+   * answered, or with `refused` and `reason` when the server said no (`noSnow`, `unknownSnowman`,
+   * `tooTall`, `snowFull`, `tooFast`, `unknownInstall`, `banned`, `noSnowmen` for a server older than
+   * snowmen); ERROR when a field has the wrong shape, the office is not connected or the server cannot
+   * be reached.
+   */
+  BUILD_OFFICE_SNOWMAN = 'BUILD_OFFICE_SNOWMAN',
   /**
    * inbound webview→backend. Say `{ text }` in the office's chat: one line of 1 to 280 characters,
    * shown to everyone in the room as a bubble over this user's figure and kept by the server in

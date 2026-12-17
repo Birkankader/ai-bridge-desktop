@@ -46,6 +46,8 @@
     "reset": "Reset view",
     "turnLeft": "Turn left",
     "turnRight": "Turn right",
+    "toDay": "Show the office by day",
+    "toNight": "Show the office at night",
     "noWebgl": "This computer could not draw the room. Everyone is listed beside it.",
     "alone": "Only you are here until the office server answers."
   },
@@ -65,6 +67,7 @@
   "gifts": {
     "menuLabel": "A gift for {{name}}",
     "menuCaption": "Send {{name}} a gift",
+    "menuCaptionShare": "Send {{name}} a gift: half its price goes to them",
     "send": "{{gift}}",
     "notEnough": "You need {{price}} tokens for this",
     "notHere": "{{name}} is not at their desk now",
@@ -72,6 +75,7 @@
     "full": "{{name}} already has as many gifts as a desk takes",
     "sent": "On its way to {{name}}: {{gift}}",
     "received": "{{name}} sent you a gift: {{gift}}",
+    "receivedTokens": "{{name}} sent you a gift: {{gift}}, and {{tokens}} tokens came with it",
     "someone": "Someone",
     "refused": {
       "selfGift": "You cannot send a gift to yourself.",
@@ -85,6 +89,29 @@
       "noGifts": "This office server cannot send gifts yet.",
       "muted": "An office admin has muted you in the office.",
       "notEnough": "You do not have enough tokens for that gift yet."
+    }
+  },
+  "snow": {
+    "hint": "Hold on the snow to roll a snowball, drag one onto another to stack them, hold one to dress it up. Drag to move, right-drag to turn.",
+    "menuLabel": "Snowman",
+    "ball": "A snowball",
+    "snowman": "A snowman",
+    "by": "{{what}}, rolled by {{name}}",
+    "yours": "{{what}}, rolled by you",
+    "parts": {
+      "eyes": "Coal eyes",
+      "nose": "Carrot nose",
+      "scarf": "Scarf",
+      "hat": "Hat"
+    },
+    "stackHint": "Drag it onto another snowball to make it taller",
+    "refused": {
+      "snowFull": "There is no room for another snowman in the office now.",
+      "tooTall": "A snowman is three snowballs tall at most.",
+      "unknownSnowman": "That snowman has melted.",
+      "noSnow": "The snow is gone: the office is no longer dressed for New Year.",
+      "tooFast": "That was a lot in a short time. Wait a little and try again.",
+      "noSnowmen": "This office server is older than snowmen, so none can be built."
     }
   },
   "motion": {
@@ -106,11 +133,21 @@
     "empty": "Nobody yet."
   },
   "visitor": {
-    "line": "{{name}} is visiting the office until {{until}}."
-  },
-  "admin": {
-    "mark": "Office admin",
-    "personTitle": "{{title}} Office admin."
+    "line": "{{name}} is visiting the office until {{until}}.",
+    "words": {
+      "0": "{{name}}, this is looking great. Keep going!",
+      "1": "Nice work, {{name}}. One step at a time.",
+      "2": "{{name}}, I can see the progress. Proud of you.",
+      "3": "Clean code, {{name}}! Whoever reads it next will thank you.",
+      "4": "{{name}}, have a sip of water and carry on. You are doing well.",
+      "5": "Every bug you fix makes us stronger, {{name}}.",
+      "6": "{{name}}, great focus today. Keep it up!",
+      "7": "Step by step, {{name}}. That is how big things get done.",
+      "8": "{{name}}, if you are stuck, ask. We are a team.",
+      "9": "That's the spirit, {{name}}!",
+      "10": "{{name}}, nothing beats seeing the tests pass, right?",
+      "11": "You are on a roll, {{name}}. Don't stop now."
+    }
   },
   "chat": {
     "label": "Say something to the office",
@@ -139,6 +176,7 @@
       "show": "Show recent messages",
       "hide": "Hide recent messages",
       "empty": "Nothing has been said in the last half hour.",
+      "visitor": "visiting",
       "unread_one": "{{count}} new message",
       "unread_other": "{{count}} new messages"
     }
@@ -206,13 +244,14 @@
       "audio": "Sound",
       "deco": "Ornament",
       "gadget": "Gadget"
-    }
+    },
+    "copy": "{{name}} {{number}}"
   },
   "place": {
     "title": "Placing: {{name}}",
     "moveTitle": "Moving: {{name}}",
-    "hint": "Drag it among the desks or in the lounge. Scroll over the room, or press Q and E, to turn it. The arrow keys move it (Shift for bigger steps).",
-    "roomHint": "Drag it among the desks or in the lounge, scroll to turn it.",
+    "hint": "It starts in a free spot among the desks. Drag it past the right wall or the last row, or choose Lounge, and the office grows to make room. Scroll over the room, or press Q and E, to turn it. The arrow keys move it (Shift for bigger steps).",
+    "roomHint": "Drag it among the desks, or past a wall to make the office bigger; scroll to turn it.",
     "everyone": "Everyone in the office sees it. Only you can move it or put it away.",
     "notConnected": "The office is not connected right now. Try again once it is.",
     "where": "Where it stands",
@@ -239,6 +278,7 @@
     "exact": "{{tokens}} tokens",
     "unit": "tokens",
     "earned": "{{earned}} earned · {{spent}} spent",
+    "earnedWithGifts": "{{earned}} earned · {{received}} from gifts · {{spent}} spent",
     "how": "The tokens the built-in agent uses for what you ask at your computer go into your wallet, counted from the last {{days}} days. What a scheduled task uses, and what is used while the computer has gone unused for half an hour, does not count. Spend them on things for your desk; everyone sees them in the room.",
     "howUnattendedCounts": "The tokens the built-in agent uses for what you ask go into your wallet, counted from the last {{days}} days. What a scheduled task uses does not count. Spend them on things for your desk; everyone sees them in the room.",
     "fair": {
@@ -278,6 +318,9 @@
     "free": "Free",
     "buy": "Buy for {{price}} tokens",
     "buyFree": "Take it for free",
+    "buyAnother": "Buy another for {{price}} tokens",
+    "buyAnotherFree": "Take another for free",
+    "noRoom": "There is no room for it on your desk. Take something off it, or move things closer together with Arrange my desk.",
     "confirm": "{{price}} tokens leave your wallet; {{after}} stay.",
     "confirmBuy": "Buy",
     "cancel": "Cancel",
@@ -301,6 +344,9 @@
       "notYours": "Only the one who bought it can move it.",
       "roomFull": "The office has no room for more things.",
       "tooMany": "You have as many things in the office as one person may have.",
+      "tooManyCopies": "Your desk already has as many of this kind as it holds.",
+      "tooManyPlaces": "Your desk has as many things arranged as it keeps. Take something off it first.",
+      "placeOffDesk": "That spot is off the desk. Put it back on the desk top.",
       "banned": "An office admin has closed the office to you.",
       "adminOnly": "Only an office admin can have this.",
       "noInteractions": "This office server cannot show that yet.",
@@ -522,6 +568,15 @@
       "wear": {
         "off": "Off",
         "on": "On"
+      }
+    },
+    "season": {
+      "title": "New Year",
+      "hint": "While the office is dressed for New Year everyone wears a Santa hat. Take yours off to show your own hat, or none. Everyone sees it once you save.",
+      "hat": "Santa hat",
+      "wear": {
+        "on": "On",
+        "off": "Off"
       }
     },
     "colour": "{{name}}: colour {{n}}",

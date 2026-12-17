@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Geometries, Materials } from './materials';
 import { mesh } from './props';
-import { isGiftItem, type GiftItem } from './gifts';
+import { isGiftItem, PIECES, type GiftItem } from './gifts';
 
 /**
  * The gifts as drawn: a tea in its tulip glass on a saucer, a Turkish coffee with a piece of lokum, an
@@ -20,6 +20,13 @@ export interface GiftModel {
   lifted: THREE.Object3D | null;
   /** How much is left, 1 full to 0 gone. */
   setLevel(level: number): void;
+  /**
+   * Of a gift eaten piece by piece, `left` of its `of` bites still on the plate: drawn in place of
+   * {@link setLevel}, so a piece leaves the plate the moment the hand picks it up.
+   */
+  setLeft?(left: number, of: number): void;
+  /** Of what the hand brings to the mouth from a plate, whether this bite is eaten: the hand comes back without it. */
+  setBitten?(bitten: boolean): void;
 }
 
 /**
@@ -293,15 +300,28 @@ function buildCake(materials: Materials, geometries: Geometries): GiftModel {
   };
 }
 
-/** Four diamonds of baklava with pistachio on a plate; one fewer with each part eaten. */
+/** The side of one diamond of baklava, on the plate and in the hand. */
+const BAKLAVA_SIDE = 0.024;
+
+/** The places of the diamonds on the plate: two rows of three, as many as {@link PIECES} says. */
+function baklavaSpots(count: number): Array<[number, number]> {
+  const spots: Array<[number, number]> = [];
+  for (let i = 0; i < count; i += 1) {
+    const row = Math.floor(i / 3);
+    const column = i % 3;
+    spots.push([(column - 1) * 0.036, row === 0 ? 0.02 : -0.02]);
+  }
+  return spots;
+}
+
+/** Diamonds of baklava with pistachio on a plate; one fewer with each bite, from when it is picked up. */
 function buildBaklava(materials: Materials, geometries: Geometries): GiftModel {
   const group = new THREE.Group();
   group.add(saucer(materials, geometries, 0.07, '#f2eee6'));
   const pieces: THREE.Group[] = [];
-  const spots = [[-0.022, -0.02], [0.022, -0.02], [-0.022, 0.022], [0.022, 0.022]] as const;
-  for (const [x, z] of spots) {
+  for (const [x, z] of baklavaSpots(PIECES['gift.baklava'] ?? 6)) {
     const piece = new THREE.Group();
-    const body = mesh(geometries.box(0.028, 0.016, 0.028), materials.matte('#d9a24a', true));
+    const body = mesh(geometries.box(BAKLAVA_SIDE, 0.016, BAKLAVA_SIDE), materials.matte('#d9a24a', true));
     body.position.y = 0.016;
     const nut = mesh(geometries.box(0.012, 0.004, 0.012), materials.matte('#7fae3f'));
     nut.position.y = 0.026;
@@ -311,14 +331,18 @@ function buildBaklava(materials: Materials, geometries: Geometries): GiftModel {
     group.add(piece);
     pieces.push(piece);
   }
+  const show = (share: number) => {
+    const left = Math.ceil(Math.min(1, Math.max(0, share)) * pieces.length - 1e-6);
+    pieces.forEach((piece, i) => {
+      piece.visible = i < left;
+    });
+  };
   return {
     group,
     lifted: null,
-    setLevel(level) {
-      const left = Math.ceil(Math.min(1, Math.max(0, level)) * pieces.length - 1e-6);
-      pieces.forEach((piece, i) => {
-        piece.visible = i < left;
-      });
+    setLevel: show,
+    setLeft(left, of) {
+      show(of > 0 ? left / of : 0);
     },
   };
 }
@@ -332,14 +356,18 @@ function buildBite(materials: Materials, geometries: Geometries, item: 'gift.cak
     const bite = mesh(geometries.box(0.016, 0.014, 0.016), materials.matte('#f3d9a4'));
     bite.position.set(0, 0.008, 0.05);
     group.add(fork, bite);
-  } else {
-    const body = mesh(geometries.box(0.028, 0.016, 0.028), materials.matte('#d9a24a', true));
-    body.rotation.y = Math.PI / 4;
-    const nut = mesh(geometries.box(0.012, 0.004, 0.012), materials.matte('#7fae3f'));
-    nut.position.y = 0.01;
-    group.add(body, nut);
+    // The fork comes back empty.
+    return { group, lifted: group, setLevel: () => {}, setBitten: bitten => { bite.visible = !bitten; } };
   }
-  return { group, lifted: group, setLevel: () => {} };
+  const piece = new THREE.Group();
+  const body = mesh(geometries.box(BAKLAVA_SIDE, 0.016, BAKLAVA_SIDE), materials.matte('#d9a24a', true));
+  body.rotation.y = Math.PI / 4;
+  const nut = mesh(geometries.box(0.012, 0.004, 0.012), materials.matte('#7fae3f'));
+  nut.position.y = 0.01;
+  piece.add(body, nut);
+  group.add(piece);
+  // A piece is eaten whole: the hand comes back with nothing.
+  return { group, lifted: group, setLevel: () => {}, setBitten: bitten => { piece.visible = !bitten; } };
 }
 
 /** The gift as it stands on a desk or the robot's tray. */

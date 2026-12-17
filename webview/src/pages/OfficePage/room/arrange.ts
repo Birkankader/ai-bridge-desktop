@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PLACES, type Desk } from './desk';
-import { DESK_SLOTS, type DeskSlot } from './items';
+import { baseSlot, isCopy, orderKeys, type DeskKey } from './deskKeys';
 import {
   clampPlace,
   compactArrangement,
@@ -22,9 +22,9 @@ import { DESK_HEIGHT } from './props';
 /** What the page hears while the desk is arranged. */
 export interface ArrangeListener {
   /** Arranging began, or the desk was built again: the slots whose thing stands on it. */
-  start?(slots: DeskSlot[], arrangement: DeskArrangement): void;
+  start?(slots: DeskKey[], arrangement: DeskArrangement): void;
   /** The thing chosen to move, or null. */
-  select?(slot: DeskSlot | null): void;
+  select?(slot: DeskKey | null): void;
   /** Something moved, turned or went back to its standard place. */
   change?(arrangement: DeskArrangement): void;
   /** Arranging ended on its own: the desk is gone from the room. */
@@ -34,12 +34,12 @@ export interface ArrangeListener {
 /** What the page asks of the desk being arranged. */
 export interface ArrangeHandle {
   /** The slots whose thing stands on the desk, in the order of the desk's slots. */
-  slots(): DeskSlot[];
-  select(slot: DeskSlot | null): void;
+  slots(): DeskKey[];
+  select(slot: DeskKey | null): void;
   /** Moves a thing by `right` and `up` as the screen shows them, in desk units. */
-  move(slot: DeskSlot, right: number, up: number): void;
+  move(slot: DeskKey, right: number, up: number): void;
   /** Turns a thing by `by` radians; a positive turn is anticlockwise seen from above. */
-  turn(slot: DeskSlot, by: number): void;
+  turn(slot: DeskKey, by: number): void;
   /** Every thing back in its standard place. */
   reset(): void;
   /** Where the things stand now: only the slots away from their standard place, rounded. */
@@ -83,7 +83,7 @@ class Ring {
     this.holder.visible = false;
   }
 
-  show(desk: Desk, slot: DeskSlot | null): void {
+  show(desk: Desk, slot: DeskKey | null): void {
     const place = slot ? desk.placeOf(slot) : null;
     const outline = slot ? desk.footprintOf(slot) : null;
     if (!place || !outline) {
@@ -116,12 +116,12 @@ export class DeskArranger implements ArrangeHandle {
   private frame: THREE.Object3D;
   private desk: Desk;
   /** Where each thing on the desk stands while arranging. */
-  private readonly places = new Map<DeskSlot, DeskPlace>();
+  private readonly places = new Map<DeskKey, DeskPlace>();
   /** Saved places of slots with nothing on the desk now; kept as they are unless reset. */
   private kept: Record<string, DeskPlace> = {};
-  private selected: DeskSlot | null = null;
-  private hovered: DeskSlot | null = null;
-  private drag: { slot: DeskSlot; pointer: number; dx: number; dz: number } | null = null;
+  private selected: DeskKey | null = null;
+  private hovered: DeskKey | null = null;
+  private drag: { slot: DeskKey; pointer: number; dx: number; dz: number } | null = null;
   private wheel = 0;
   private readonly raycaster = new THREE.Raycaster();
   private readonly plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -DESK_HEIGHT);
@@ -138,7 +138,7 @@ export class DeskArranger implements ArrangeHandle {
     this.frame = options.frame;
     this.desk = options.desk;
     for (const [slot, place] of Object.entries(options.saved ?? {})) {
-      if (!this.desk.parts.has(slot as DeskSlot)) this.kept[slot] = place;
+      if (!this.desk.parts.has(slot)) this.kept[slot] = place;
     }
     this.take(options.frame, options.desk);
     this.element.addEventListener('pointerdown', this.onPointerDown);
@@ -183,16 +183,16 @@ export class DeskArranger implements ArrangeHandle {
     this.highlight();
   }
 
-  slots(): DeskSlot[] {
-    return DESK_SLOTS.filter(slot => this.places.has(slot));
+  slots(): DeskKey[] {
+    return orderKeys(this.places.keys());
   }
 
-  select(slot: DeskSlot | null): void {
+  select(slot: DeskKey | null): void {
     if (this.disposed) return;
     this.choose(slot && this.places.has(slot) ? slot : null);
   }
 
-  move(slot: DeskSlot, right: number, up: number): void {
+  move(slot: DeskKey, right: number, up: number): void {
     const place = this.places.get(slot);
     if (!place || this.disposed) return;
     const { right: across, up: away } = this.screenAxes();
@@ -203,7 +203,7 @@ export class DeskArranger implements ArrangeHandle {
     });
   }
 
-  turn(slot: DeskSlot, by: number): void {
+  turn(slot: DeskKey, by: number): void {
     const place = this.places.get(slot);
     if (!place || this.disposed) return;
     this.put(slot, { ...place, turn: place.turn + by });
@@ -212,7 +212,11 @@ export class DeskArranger implements ArrangeHandle {
   reset(): void {
     if (this.disposed) return;
     this.kept = {};
-    for (const slot of this.places.keys()) this.place(slot, PLACES[slot]);
+    // A copy has no standard place of its own: it stays where it stands.
+    for (const slot of this.places.keys()) {
+      const base = baseSlot(slot);
+      if (base && !isCopy(slot)) this.place(slot, PLACES[base]);
+    }
     this.changed();
   }
 
@@ -321,11 +325,11 @@ export class DeskArranger implements ArrangeHandle {
   }
 
   /** The thing under the pointer: the nearest one drawn. */
-  private thingAt(event: { clientX: number; clientY: number }): DeskSlot | null {
+  private thingAt(event: { clientX: number; clientY: number }): DeskKey | null {
     this.aim(event);
     // A thing moved since the last frame was drawn has not been carried into its world matrix yet.
     this.frame.updateMatrixWorld(true);
-    const owners = new Map<THREE.Object3D, DeskSlot>();
+    const owners = new Map<THREE.Object3D, DeskKey>();
     for (const [slot, object] of this.desk.parts) owners.set(object, slot);
     for (const hit of this.raycaster.intersectObjects([...this.desk.parts.values()], true)) {
       let object: THREE.Object3D | null = hit.object;
@@ -359,12 +363,12 @@ export class DeskArranger implements ArrangeHandle {
   }
 
   /** Moves a thing as the user asked, kept on the desk top, and tells the page. */
-  private put(slot: DeskSlot, wanted: DeskPlace): void {
+  private put(slot: DeskKey, wanted: DeskPlace): void {
     this.place(slot, clampPlace(wanted, this.desk.footprintOf(slot)));
     this.changed();
   }
 
-  private place(slot: DeskSlot, place: DeskPlace): void {
+  private place(slot: DeskKey, place: DeskPlace): void {
     this.places.set(slot, place);
     this.desk.setPlace(slot, place);
   }
@@ -374,7 +378,7 @@ export class DeskArranger implements ArrangeHandle {
     this.listener.change?.(this.arrangement());
   }
 
-  private choose(slot: DeskSlot | null): void {
+  private choose(slot: DeskKey | null): void {
     if (slot === this.selected) return;
     this.selected = slot;
     this.highlight();

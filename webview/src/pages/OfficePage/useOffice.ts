@@ -2,6 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { useBridge } from '@/hooks/useBridge';
 import { MessageType } from '@/shared';
 import type { OfficeView } from './officeTypes';
+import { isCopy } from './room/deskKeys';
+import type { DeskSpot } from './room/deskSpots';
+import type { DeskPlace } from './room/places';
+import type { SnowAction } from './room/snowman';
 
 export interface OfficeChange {
   enabled?: boolean;
@@ -27,10 +31,13 @@ export interface UseOffice {
   error: string | null;
   /** Change the office's settings; resolves to the new view, rejects with the reason. */
   update: (change: OfficeChange) => Promise<OfficeView>;
-  /** Buy an item for the user's tokens; rejects when the server could not be asked. */
-  buy: (item: string) => Promise<ShopOutcome>;
-  /** Put an owned item on the desk, or with null take the slot's item off. */
-  equip: (slot: string, item: string | null) => Promise<ShopOutcome>;
+  /**
+   * Buy an item for the user's tokens, a desk item into its slot or where `spot` says (a copy slot and a
+   * place of the desk); rejects when the server could not be asked.
+   */
+  buy: (item: string, spot?: DeskSpot | null) => Promise<ShopOutcome>;
+  /** Put an owned item on the desk (at `place`, when given), or with null take the slot's item off. */
+  equip: (slot: string, item: string | null, place?: DeskPlace | null) => Promise<ShopOutcome>;
   /** Keep the user's look on the server, or with null go back to the automatic one. */
   updateLook: (look: Record<string, string> | null) => Promise<ShopOutcome>;
   /** Keep where the user put the things on their desk; an empty object puts them back in their standard places. */
@@ -41,6 +48,8 @@ export interface UseOffice {
   placeRoomItem: (id: number, place: { x: number; z: number; turn: number } | null) => Promise<ShopOutcome>;
   /** Send `item`, a gift of the shop, to the person `to`, paid with the user's tokens. */
   sendGift: (to: string, item: string) => Promise<ShopOutcome>;
+  /** Roll a snowball, move a snowman, put one on another or dress one up. */
+  buildSnowman: (action: SnowAction) => Promise<ShopOutcome>;
 }
 
 function isView(value: unknown): value is OfficeView {
@@ -102,9 +111,15 @@ export function useOffice(): UseOffice {
     return { view: answer, refused: typeof refused === 'string' ? refused : undefined };
   }, [send]);
 
-  const buy = useCallback((item: string) => shop(MessageType.BUY_OFFICE_ITEM, { item }), [shop]);
+  // A desk item goes into its slot unless `spot` says a copy of it or a place: only then are they sent,
+  // so an office server that keeps one of each is asked as it always was.
+  const buy = useCallback((item: string, spot?: DeskSpot | null) => shop(MessageType.BUY_OFFICE_ITEM, {
+    item,
+    ...(spot && (isCopy(spot.slot) || spot.place) ? { slot: spot.slot, ...(spot.place ? { place: spot.place } : {}) } : {}),
+  }), [shop]);
   const equip = useCallback(
-    (slot: string, item: string | null) => shop(MessageType.EQUIP_OFFICE_ITEM, { slot, item }),
+    (slot: string, item: string | null, place?: DeskPlace | null) =>
+      shop(MessageType.EQUIP_OFFICE_ITEM, { slot, item, ...(place ? { place } : {}) }),
     [shop],
   );
 
@@ -133,5 +148,10 @@ export function useOffice(): UseOffice {
     [shop],
   );
 
-  return { view, error, update, buy, equip, updateLook, arrange, buyRoomItem, placeRoomItem, sendGift };
+  const buildSnowman = useCallback(
+    (action: SnowAction) => shop(MessageType.BUILD_OFFICE_SNOWMAN, { ...action }),
+    [shop],
+  );
+
+  return { view, error, update, buy, equip, updateLook, arrange, buyRoomItem, placeRoomItem, sendGift, buildSnowman };
 }

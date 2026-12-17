@@ -28,7 +28,8 @@ const giftCatalog = catalog.items.filter(item => item.area === 'gift');
  */
 const REFUSALS = [
   'unknownInstall', 'unknownItem', 'unknownSlot', 'wrongSlot', 'wrongArea', 'owned', 'notOwned', 'notEnough',
-  'unknownThing', 'notYours', 'roomFull', 'tooMany', 'noInteractions', 'tooFast', 'adminOnly', 'banned',
+  'unknownThing', 'notYours', 'roomFull', 'tooMany', 'tooManyCopies', 'tooManyPlaces', 'placeOffDesk', 'noInteractions', 'tooFast',
+  'adminOnly', 'banned',
 ];
 
 function lookup(catalogJson: unknown, path: string): unknown {
@@ -82,6 +83,9 @@ const GIFT_REFUSALS = [
   'selfGift', 'notHere', 'alreadySent', 'deskFull', 'tooFast', 'giftLimit', 'giftsOff', 'unknownPerson', 'noGifts', 'muted', 'notEnough',
 ];
 
+/** What the office server (and the core, for a server older than snowmen) answers to a snowman refused. */
+const SNOW_REFUSALS = ['snowFull', 'tooTall', 'unknownSnowman', 'noSnow', 'tooFast', 'noSnowmen'];
+
 describe('the shop catalog and the gifts', () => {
   it('draws every gift the office server sells, and none it does not', () => {
     expect(giftCatalog.length).toBeGreaterThan(0);
@@ -119,6 +123,12 @@ describe('the shop catalog and the gifts', () => {
   it('names every refusal of a gift in English and Turkish', () => {
     for (const strings of [enOffice, trOffice]) {
       for (const code of GIFT_REFUSALS) expect(lookup(strings, `gifts.refused.${code}`), code).toEqual(expect.any(String));
+    }
+  });
+
+  it('names every refusal of the snow in English and Turkish', () => {
+    for (const strings of [enOffice, trOffice]) {
+      for (const code of SNOW_REFUSALS) expect(lookup(strings, `snow.refused.${code}`), code).toEqual(expect.any(String));
     }
   });
 });

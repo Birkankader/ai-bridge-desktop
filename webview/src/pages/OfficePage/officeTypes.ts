@@ -8,7 +8,9 @@ import { readInteraction, type Interaction } from './room/acts';
 import { giftEnd, isGiftItem, readGifts, type OfficeGift } from './room/gifts';
 import { readChoice, type LookChoice } from './room/look';
 import { readRoomPlace, type RoomPlace } from './room/lounge';
+import type { DeskSpot } from './room/deskSpots';
 import { readArrangement, type DeskArrangement } from './room/places';
+import { readSnowmen, type Snowman } from './room/snowman';
 import { isWearSlot, readWear, type Wear } from './room/wear';
 
 export type OfficeState = 'working' | 'idle' | 'offline';
@@ -115,10 +117,16 @@ export interface RoomThing {
 /** The shop as the office server sends it to this user. */
 export interface OfficeShop {
   items: ShopItem[];
-  wallet: { earned: number; spent: number; balance: number };
+  /** `received`: what came with gifts from others, absent from a server where a gift gives nothing. */
+  wallet: { earned: number; spent: number; balance: number; received?: number };
   owned: string[];
-  /** Per slot, the owned item on the desk or worn. */
+  /** Per slot, the owned item on the desk or worn; a second thing of a kind and more in copies of a slot (`plant.2`). */
   equipped: Record<string, string>;
+  /**
+   * Per item, how many more than the first of it the user has, for a desk with more than one;
+   * absent from an office server that keeps one of each.
+   */
+  copies?: Record<string, number>;
   /** How many days back tokens go into the wallet. */
   creditDays?: number;
   /** The user is an office admin: the shop lists the admin's own things and the figure may wear the crown and cape. */
@@ -190,6 +198,11 @@ export interface OfficeView {
    * or absent from a server without gifts, or one whose admin turned them off.
    */
   gifts?: unknown;
+  /**
+   * The snowmen people built (`{ id, x, z, balls, parts, by, at }`), as the office server keeps them
+   * while the office is dressed for New Year; null or absent otherwise, and from a server before snowmen.
+   */
+  snowmen?: unknown;
   serverNow: number | null;
   /**
    * How far the office server's clock is ahead of this computer's, in milliseconds, as the last
@@ -319,6 +332,11 @@ export function readViewGifts(view: OfficeView | null): OfficeGift[] | null {
   return readGifts(view?.gifts);
 }
 
+/** The view's snowmen as this version draws them; null while the office server keeps none. */
+export function readViewSnowmen(view: OfficeView | null): Snowman[] | null {
+  return readSnowmen(view?.snowmen);
+}
+
 /** The gifts the shop sells that this version can draw, drinks first, then by price. */
 export function giftsForSale(shop: OfficeShop | null): ShopItem[] {
   if (!shop) return [];
@@ -348,13 +366,20 @@ export function giftBlock(me: string | null, to: OfficePerson, gifts: readonly O
 }
 
 /** Of what is equipped, the slots of the desk only. */
-function deskPart(equipped: Record<string, string>): Record<string, string> | undefined {
+export function deskPart(equipped: Record<string, string>): Record<string, string> | undefined {
   return deskOf(Object.fromEntries(Object.entries(equipped).filter(([slot]) => !isWearSlot(slot))));
 }
 
 /** Of what is equipped, what is worn: the clothes this version can draw. */
 export function wearOf(equipped: Record<string, string> | undefined): Wear | undefined {
   return equipped ? readWear(Object.fromEntries(Object.entries(equipped).filter(([slot]) => isWearSlot(slot)))) : undefined;
+}
+
+/** The counts of copies the server sent, the ones it can read; undefined from a server that sends none. */
+function readCopies(value: unknown): Record<string, number> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, number] =>
+    isNumber(entry[1]) && Number.isInteger(entry[1]) && entry[1] > 0));
 }
 
 /** The view's shop when it has the shape this page reads, else null (a server without a shop). */
@@ -374,6 +399,7 @@ export function readShop(view: OfficeView | null): OfficeShop | null {
     earned: isNumber(shop.wallet.earned) ? shop.wallet.earned : 0,
     spent: isNumber(shop.wallet.spent) ? shop.wallet.spent : 0,
     balance: isNumber(shop.wallet.balance) ? shop.wallet.balance : 0,
+    ...(isNumber(shop.wallet.received) && shop.wallet.received >= 0 ? { received: shop.wallet.received } : {}),
   };
   const owned = Array.isArray(shop.owned) ? shop.owned.filter((id): id is string => typeof id === 'string') : [];
   return {
@@ -381,6 +407,7 @@ export function readShop(view: OfficeView | null): OfficeShop | null {
     wallet,
     owned,
     equipped: deskOf(shop.equipped) ?? {},
+    copies: readCopies(shop.copies),
     creditDays: isNumber(shop.creditDays) ? shop.creditDays : undefined,
     admin: shop.admin === true || undefined,
     fairPlay: readFairPlay(shop.fairPlay),
@@ -484,13 +511,21 @@ export function withArrangement(people: OfficePerson[], arrangement: DeskArrange
   return people.map(person => (person.you ? { ...person, arrangement: places } : person));
 }
 
-/** The people with one item tried on the user's own desk, or on their figure for clothes, as the shop previews it. */
-export function withPreview(people: OfficePerson[], preview: ShopItem | null): OfficePerson[] {
+/**
+ * The people with one item tried on the user's own desk, or on their figure for clothes, as the shop
+ * previews it: on the desk where it would go (`spot`: its slot, or a copy of it at a free place), in
+ * its slot when not given.
+ */
+export function withPreview(people: OfficePerson[], preview: ShopItem | null, spot?: DeskSpot | null): OfficePerson[] {
   if (!preview) return people;
   if (preview.area === 'wear') {
     return people.map(person => (person.you ? { ...person, wear: { ...person.wear, [preview.slot]: preview.id } } : person));
   }
-  return people.map(person => (person.you ? { ...person, desk: { ...person.desk, [preview.slot]: preview.id } } : person));
+  const key = spot?.slot ?? preview.slot;
+  const place = spot?.place;
+  return people.map(person => (person.you
+    ? { ...person, desk: { ...person.desk, [key]: preview.id }, arrangement: place ? { ...person.arrangement, [key]: place } : person.arrangement }
+    : person));
 }
 
 /**

@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import { crownMark } from '../adminMark';
 import { awayFromDesk, poseOf, shownState, staysSeated, type OfficePerson, type OfficeVisitor, type RoomThing, type ShownState } from '../officeTypes';
 import { actOf, actPhase, actStart, actWalk, followAct, isActKind, type ActKind, type ActTargets, type Interaction } from './acts';
 import { Bubbles } from './bubbles';
@@ -15,11 +14,13 @@ import {
   HELD_FROM,
   HELD_UNTIL,
   levelAt,
+  MOUTH_UNTIL,
   robotAt,
   robotDock,
   robotWay,
   sipAt,
   sipsOf,
+  takenAt,
   treatOf,
   wayLength,
   type GiftItem,
@@ -31,7 +32,7 @@ import { layoutFor, PAIRS_PER_DESK, seatNumbers, SEAT_WIDTH, SIDE_DEPTH, type La
 import { dressed, hashId, lookKey, lookOf, type Look } from './look';
 import { clampRoomPlace, LOUNGE_DEPTH, LOUNGE_WIDTH, loungePoint, windowsOf, type RoomPlace } from './lounge';
 import { blobTexture, DAY, Geometries, Materials, NIGHT, type RoomPalette } from './materials';
-import { coverOf, isOfficePlace, officeFloorOf, placeAt, pointOf, settleOffice, type OfficeFloor } from './officeFloor';
+import { coverOf, isOfficePlace, officeFloorOf, placeAt, pointOf, reachesPast, settleOffice, type OfficeFloor } from './officeFloor';
 import { onFootprint, turnedFootprint, TURN_STEP as THING_TURN, type Footprint } from './places';
 import { buildDock, buildRobot, type Robot } from './robot';
 import { buildRoomItem, canWater, liesFlat, roomItemSlot, type RoomItemContext, type RoomPart } from './roomItems';
@@ -54,8 +55,10 @@ import {
   type Screens,
 } from './props';
 import { buildSnow, buildTree, type Season, type Snow, type Tree } from './season';
+import { SnowField } from './snowField';
+import type { SnowAction, Snowman } from './snowman';
 import { nearestAngle, VIEW_AZIMUTH, VIEW_ELEVATION, viewBasis, viewDirection, wallFacesViewer } from './view';
-import { visitorLook, visitorPose, visitSpots, type VisitSpot } from './visitor';
+import { visitArrival, VISITOR_ID, visitorLook, visitorPose, visitSlot, visitSpots, visitStop, type VisitSpot } from './visitor';
 import {
   createFollower,
   floorPlan,
@@ -105,9 +108,18 @@ export interface PersonLabel {
   note?: string;
 }
 
+/** The office's visitor stopped behind someone at their desk and says a word of encouragement to them. */
+export interface VisitorTalk {
+  /** The person whose chair the visitor stands behind. */
+  person: OfficePerson;
+  /** Which stop of the visit it is, from 0, and when the visitor got there, in ms on the server's clock. */
+  slot: number;
+  at: number;
+}
+
 /** Something in the room that was clicked: a place to do something at, or a thing in the lounge. */
 export interface RoomPick {
-  /** `window.<n>`, `cooler`, `plant.back`, `plant.front`, `item.<id>` or `person.<id>`. */
+  /** `window.<n>`, `cooler`, `plant.back`, `plant.front`, `item.<id>`, `person.<id>` or `snowman.<id>`. */
   target: string;
   /** What can be done there; null for a thing in the lounge that is not a plant. */
   act: ActKind | null;
@@ -115,6 +127,8 @@ export interface RoomPick {
   thing: RoomThing | null;
   /** The person whose figure was clicked (`person.<id>`), if one was. */
   person?: OfficePerson | null;
+  /** The snowman that was clicked or held (`snowman.<id>`), if one was. */
+  snowman?: Snowman | null;
   /** Where it was clicked, in viewport pixels as the pointer event reports them. */
   x: number;
   y: number;
@@ -169,6 +183,8 @@ interface DrawnThing {
   footprint: Footprint;
   /** Where it stands as drawn: among the desks, the free spot nearest the server's place. */
   place: RoomPlace;
+  /** The server's place, which decides whether the room needs the lounge or the floor in front. */
+  kept: RoomPlace;
 }
 
 /** The office's visitor as drawn: who, the figure walking the aisles, its name, and its stops. */
@@ -176,9 +192,16 @@ interface VisitorFigure {
   info: OfficeVisitor;
   character: Character;
   labelObject: CSS2DObject;
-  /** The stops, for the plan they were made for. */
+  /** The spots worth a stop, for the plan they were made for. */
   spots: VisitSpot[];
   plan: FloorPlan | null;
+  /**
+   * The spot of each stop as this computer first worked it out, by who was at their desk then: a stop
+   * keeps its spot when someone comes or goes during it, so the visitor never jumps.
+   */
+  stops: Map<number, VisitSpot | null>;
+  /** Looks every second whether the visitor has reached someone to say a word to. */
+  timer: ReturnType<typeof setInterval>;
 }
 
 /** One gift as drawn: its robot, the gift on the tray or the desk, and what a sip lifts in the hand. */
@@ -229,7 +252,11 @@ interface Placing {
   materials: THREE.Material[];
   footprint: Footprint;
   place: RoomPlace;
+  /** Where it was last put, before it settled: past a wall, the room grows to have it there. Null until it is put. */
+  wanted: RoomPlace | null;
   drag: { pointer: number; dx: number; dz: number } | null;
+  /** The room grew or shrank during a drag: it is framed again when the drag ends, not under the pointer. */
+  reframe: boolean;
   wheel: number;
   /** The angle the room was seen from before. */
   azimuth: number;
@@ -302,6 +329,25 @@ const ARRANGE_RAISE = 0.04;
 /** A press that moves less than this many pixels and lets go within this many ms is a click. */
 const CLICK_SLOP = 6;
 const CLICK_MS = 700;
+/** Held still this long on deep snow, a press starts rolling a ball; on a snowman, it opens its menu. */
+const HOLD_ROLL_MS = 280;
+const HOLD_MENU_MS = 550;
+
+/** A press on the snow (held, it rolls a ball) or on a snowman (dragged, it moves; held, its menu opens). */
+interface SnowPress {
+  kind: 'roll' | 'snowman';
+  pointer: number;
+  /** Where it was pressed, in viewport pixels, and the floor under it in the room's coordinates. */
+  x: number;
+  y: number;
+  point: Point;
+  /** The snowman pressed, 0 for the snow. */
+  id: number;
+  timer: number;
+  moved: boolean;
+  /** Its menu opened while it was held. */
+  menu: boolean;
+}
 /** How much wheel turns the thing being placed by one step: one notch of a mouse wheel. */
 const WHEEL_NOTCH = 60;
 /** Seconds an act is kept after it was taken when its walk cannot be built. */
@@ -386,6 +432,10 @@ export class OfficeScene {
   private press: { x: number; y: number; at: number; pointer: number } | null = null;
   /** Told of every click in the room: what was clicked, or null for nothing. */
   onPick: ((pick: RoomPick | null) => void) | null = null;
+  /** Told when the visitor reaches someone at their desk, once a stop: the page says the word. */
+  onVisitorTalk: ((talk: VisitorTalk) => void) | null = null;
+  /** The stops of the visit at which the visitor said their word, so a figure built again says nothing twice. */
+  private visitorSaid: { since: number; slots: Set<number> } | null = null;
   /** Per person, what they asked to do, by when they get up for it. */
   private readonly acts = new Map<string, SceneAct[]>();
   /** What there is to do something at, made again when the room or the lounge changes. */
@@ -397,6 +447,15 @@ export class OfficeScene {
   private season: Season | null = null;
   private snow: Snow | null = null;
   private tree: Tree | null = null;
+  /** The snowmen the server keeps, null from a server that keeps none: then nobody rolls a ball. */
+  private snowmen: Snowman[] | null = null;
+  /** The snow on the floor, its plough and the snowmen, while the room is dressed for New Year. */
+  private snowField: SnowField | null = null;
+  private snowPress: SnowPress | null = null;
+  /** The ball being rolled: by which pointer, and since when (`performance.now()`). */
+  private rolling: { pointer: number; started: number } | null = null;
+  /** Told what the user did with the snow, for the page to ask the server. */
+  onSnowman: ((action: SnowAction) => void) | null = null;
   /** The office's visitor while one visits. */
   private visitor: VisitorFigure | null = null;
   private readonly visitorGroup = new THREE.Group();
@@ -837,6 +896,7 @@ export class OfficeScene {
     this.lounge.visible = !seat;
     this.visitorGroup.visible = !seat;
     this.robots.visible = !seat;
+    if (this.snowField) this.snowField.group.visible = !seat;
     for (const child of this.people.children) child.visible = !seat || child === seat.group;
     for (const other of this.seated.values()) {
       const sitter = other.character.root.parent;
@@ -887,10 +947,64 @@ export class OfficeScene {
     if (this.disposed || season === this.season) return;
     this.season = season;
     this.buildRoom();
+    this.refreshSnow();
     for (const seat of this.seated.values()) this.redress(seat, seat.person);
     if (this.visitor) this.buildVisitor(this.visitor.info);
     this.dirty = true;
     this.schedule(true);
+  }
+
+  /**
+   * The snowmen the office server keeps while the room is dressed for New Year, null from a server
+   * that keeps none.
+   */
+  setSnowmen(snowmen: readonly Snowman[] | null): void {
+    if (this.disposed) return;
+    this.snowmen = snowmen ? [...snowmen] : null;
+    if (!snowmen) this.endSnowPress();
+    this.snowField?.setSnowmen(this.snowmen ?? []);
+    this.dirty = true;
+    this.schedule(true);
+  }
+
+  /** What the user did with the snow and the server refused goes back as the server keeps it. */
+  forgetSnow(): void {
+    if (this.disposed || !this.snowField) return;
+    this.snowField.forget();
+    this.dirty = true;
+    this.schedule(true);
+  }
+
+  /**
+   * At New Year the snow on the floor among the desks, its plough and the snowmen, laid for the room
+   * as it is now (its plan and what stands among the desks); none in any other season.
+   */
+  private refreshSnow(): void {
+    if (this.disposed) return;
+    if (this.season !== 'newyear') {
+      this.endSnowPress();
+      this.snowField?.group.removeFromParent();
+      this.snowField?.dispose();
+      this.snowField = null;
+      return;
+    }
+    if (!this.snowField) {
+      this.snowField = new SnowField(this.materials, this.geometries);
+      this.snowField.group.visible = !this.arranging;
+      this.scene.add(this.snowField.group);
+      this.snowField.setSnowmen(this.snowmen ?? []);
+    }
+    const floor = this.plan.floor;
+    const blocks = this.officeCovers().map(cover => ({
+      minX: cover.minX + floor.minX, maxX: cover.maxX + floor.minX, minZ: cover.minZ + floor.minZ, maxZ: cover.maxZ + floor.minZ,
+    }));
+    // The gift robot's pad, while the office has gifts.
+    if (this.gifts !== null) {
+      const dock = robotDock(this.plan);
+      blocks.push({ minX: dock.x - 0.34, maxX: dock.x + 0.34, minZ: dock.z - 0.34, maxZ: dock.z + 0.34 });
+    }
+    this.snowField.lay(this.plan, blocks);
+    this.dirty = true;
   }
 
   /** The office's visitor while the server says one visits, walking the aisles; null for none. */
@@ -928,29 +1042,79 @@ export class OfficeScene {
     character.labelAnchor.add(labelObject);
     character.root.visible = false;
     this.visitorGroup.add(character.root);
-    this.visitor = { info, character, labelObject, spots: [], plan: null };
+    this.bubbles.anchor(VISITOR_ID, character.labelAnchor);
+    if (this.visitorSaid?.since !== info.since) this.visitorSaid = { since: info.since, slots: new Set() };
+    // A timer rather than the frames: a still room draws none while nothing changes.
+    const timer = setInterval(() => this.visitorTalks(), 1000);
+    this.visitor = { info, character, labelObject, spots: [], plan: null, stops: new Map(), timer };
   }
 
   private removeVisitor(): void {
     const visitor = this.visitor;
     if (!visitor) return;
     this.visitor = null;
+    clearInterval(visitor.timer);
+    this.bubbles.retain(this.seated.keys());
     visitor.labelObject.removeFromParent();
     visitor.character.root.removeFromParent();
     visitor.character.dispose();
+  }
+
+  /** The spots worth a stop in the room as it is, made again when the room changed. */
+  private visitorSpots(visitor: VisitorFigure): void {
+    if (visitor.plan === this.plan) return;
+    const seats = [...this.seated.values()];
+    visitor.spots = visitSpots(this.plan, seats.map(seat => seat.home), windowsOf(this.plan.floor, false).map(pane => pane.x), seats.map(seat => seat.person.id));
+    visitor.plan = this.plan;
+    visitor.stops.clear();
+  }
+
+  /** The spot of stop `slot`, worked out once by who is at their desk now. */
+  private visitorStop(visitor: VisitorFigure, slot: number): VisitSpot | null {
+    const kept = visitor.stops.get(slot);
+    if (kept !== undefined) return kept;
+    const present = new Set([...this.seated.values()].filter(seat => listensToVisitor(seat.person)).map(seat => seat.person.id));
+    const stop = visitStop(visitor.spots, present, visitor.info.since / 1000, slot);
+    visitor.stops.set(slot, stop);
+    for (const old of visitor.stops.keys()) if (old < slot - 3) visitor.stops.delete(old);
+    return stop;
+  }
+
+  /**
+   * Once the visitor has reached the chair of someone at their desk, tells the page, once a stop, so it
+   * shows their word over the visitor and in the chat. Nothing while the page is hidden: a stop reached
+   * meanwhile is told when the page shows again before the stop is over.
+   */
+  private visitorTalks(): void {
+    const visitor = this.visitor;
+    const said = this.visitorSaid;
+    if (!visitor || !said || this.disposed || !this.visible) return;
+    const now = this.now();
+    if (now * 1000 < visitor.info.since || now * 1000 >= visitor.info.until) return;
+    this.visitorSpots(visitor);
+    const since = visitor.info.since / 1000;
+    const slot = visitSlot(since, now);
+    if (said.slots.has(slot)) return;
+    const stop = this.visitorStop(visitor, slot);
+    if (!stop?.person) return;
+    const arrival = visitArrival(this.plan, at => this.visitorStop(visitor, at), since, slot);
+    if (arrival === null || now < arrival) return;
+    said.slots.add(slot);
+    for (const old of said.slots) if (old < slot - 3) said.slots.delete(old);
+    const seat = this.seated.get(stop.person);
+    if (!seat || !listensToVisitor(seat.person)) return;
+    this.onVisitorTalk?.({ person: seat.person, slot, at: Math.round(arrival * 1000) });
   }
 
   /** The visitor where they are at `now`, hidden outside the visit. */
   private moveVisitor(now: number, animate: boolean, elapsed: number, delta: number): void {
     const visitor = this.visitor;
     if (!visitor) return;
-    if (visitor.plan !== this.plan) {
-      const homes = [...this.seated.values()].map(seat => seat.home);
-      visitor.spots = visitSpots(this.plan, homes, windowsOf(this.plan.floor, false).map(pane => pane.x));
-      visitor.plan = this.plan;
-    }
+    this.visitorSpots(visitor);
     const ms = now * 1000;
-    const pose = ms >= visitor.info.since && ms < visitor.info.until ? visitorPose(this.plan, visitor.spots, visitor.info.since / 1000, now) : null;
+    const pose = ms >= visitor.info.since && ms < visitor.info.until
+      ? visitorPose(this.plan, slot => this.visitorStop(visitor, slot), visitor.info.since / 1000, now)
+      : null;
     const root = visitor.character.root;
     root.visible = pose !== null;
     if (!pose) return;
@@ -969,7 +1133,9 @@ export class OfficeScene {
    */
   setGifts(gifts: readonly OfficeGift[] | null): void {
     if (this.disposed) return;
+    const had = this.gifts !== null;
     this.gifts = gifts ? [...gifts] : null;
+    if (had !== (gifts !== null)) this.refreshSnow();
     const keep = new Map((this.gifts ?? []).map(gift => [gift.id, giftsKey([gift])]));
     for (const [id, drawn] of this.drawnGifts) {
       if (keep.get(id) === drawn.key) continue;
@@ -1078,7 +1244,8 @@ export class OfficeScene {
       const where = giftWhere(times, now);
       const level = levelAt(drawn.sips, times, now);
       const model = drawn.model;
-      model.setLevel(level);
+      if (model.setLeft) model.setLeft(drawn.sips.length - takenAt(drawn.sips, times, now), drawn.sips.length);
+      else model.setLevel(level);
       if (where === 'tray' && pose) {
         if (model.group.parent !== robot.tray) robot.tray.add(model.group);
         model.group.position.set(0, 0, 0);
@@ -1103,6 +1270,7 @@ export class OfficeScene {
       }
       drawn.held.group.visible = holding;
       drawn.held.setLevel(level);
+      drawn.held.setBitten?.(holding && sip.phase >= MOUTH_UNTIL);
       if (eating) {
         const held = HELD[drawn.item];
         this.treats.set(gift.to, {
@@ -1150,9 +1318,11 @@ export class OfficeScene {
   }
 
   /**
-   * Place a thing in the lounge: the lounge is drawn and framed, the thing stands where it was (or in a
-   * free spot) and follows a drag, turns with the wheel, and is moved and turned through the returned
-   * handle. Nothing is sent from here; the page reads the place. A new call ends the one before.
+   * Place a thing for the office: it stands where it was, or at a free spot among the desks (in the
+   * lounge when they have none), follows a drag, turns with the wheel, and is moved and turned through
+   * the returned handle. The room grows (the lounge, or the floor in front of the last row) only while
+   * the thing is put there. Nothing is sent from here; the page reads the place. A new call ends the
+   * one before.
    */
   placeThing(request: PlaceRequest, listener: PlaceListener): PlaceHandle | null {
     this.stopPlacing();
@@ -1169,15 +1339,18 @@ export class OfficeScene {
       materials: [],
       footprint: { minX: 0, maxX: 0, minZ: 0, maxZ: 0 },
       place: { x: LOUNGE_WIDTH / 2, z: LOUNGE_DEPTH / 2, turn: 0 },
+      wanted: null,
       drag: null,
+      reframe: false,
       wheel: 0,
       azimuth: this.turnGoal?.azimuth ?? this.azimuth,
     };
     this.buildGhost(placing);
     this.placing = placing;
     this.press = null;
+    // The thing moved leaves its spot first, so it may stand there again.
     this.drawThings();
-    this.putPlacing(placing, request.place ?? this.freePlace(placing.footprint));
+    this.putPlacing(placing, request.place ?? this.freeOfficePlace(placing.footprint, 0) ?? this.freePlace(placing.footprint));
     this.controls.enabled = false;
     this.setCursor('move');
     this.aimLounge(!this.still);
@@ -1270,35 +1443,44 @@ export class OfficeScene {
   }
 
   /**
+   * Whether the room needs the lounge (something stands there, or the thing being placed is put there)
+   * and the floor in front of the last row (something among the desks reaches past the front of the
+   * desks' floor as it is without it, by the server's place, or the thing being placed is put there).
+   * Only then is the office drawn bigger.
+   */
+  private floorNeeds(): { lounge: boolean; front: boolean } {
+    const base = this.officeFloor().depth - (this.frontRoom ? FRONT_ROOM : 0);
+    const standing = [...this.drawnThings.values()];
+    const placing = this.placing;
+    const wanted = placing?.wanted ?? null;
+    return {
+      lounge: standing.some(drawn => !isOfficePlace(drawn.kept)) || (wanted !== null && !isOfficePlace(wanted)),
+      front: standing.some(drawn => reachesPast(base, drawn.kept, drawn.footprint))
+        || (placing !== null && wanted !== null && reachesPast(base, wanted, placing.footprint)),
+    };
+  }
+
+  /** The lounge and the floor in front of the last row drawn again when what needs them changed. */
+  private fitFloor(): void {
+    const need = this.floorNeeds();
+    if (need.lounge !== this.loungeShown || need.front !== this.frontRoom) this.drawThings();
+  }
+
+  /**
    * Draws the office's things as the server sent them, in the lounge or among the desks, and the lounge
-   * itself while any stands there. Among the desks each stands at the free spot nearest its place, in
-   * the order they were bought, so every computer draws them alike.
+   * and the floor in front of the last row while something needs them ({@link floorNeeds}). Among the
+   * desks each stands at the free spot nearest its place, in the order they were bought, so every
+   * computer draws them alike.
    */
   private drawThings(): void {
     if (this.disposed) return;
     const moving = this.placing?.request.id;
-    const placed = this.things.filter(thing => thing.place && roomItemSlot(thing.item)).sort((a, b) => a.id - b.id);
-    const shown = placed.some(thing => !isOfficePlace(thing.place)) || this.placing !== null;
-    // The floor in front of the last row comes with the first thing among the desks, or while one is
-    // placed. Places there count from the back wall, so nothing that stands moves.
-    const front = placed.some(thing => isOfficePlace(thing.place)) || this.placing !== null;
-    if (shown !== this.loungeShown || front !== this.frontRoom) {
-      this.loungeShown = shown;
-      if (front !== this.frontRoom) {
-        this.frontRoom = front;
-        this.plan = floorPlan(this.layout, this.floorBounds(this.layout));
-      }
-      this.buildRoom();
-      this.reframe();
-    }
-    const floor = this.floorBounds(this.layout);
-    this.lounge.position.set(floor.maxX, 0, floor.minZ);
-    const office = this.officeFloor();
-    const covers: Bounds[] = [];
+    const placed = this.things.filter(thing => thing.id !== moving && thing.place && roomItemSlot(thing.item)).sort((a, b) => a.id - b.id);
+    // Built first, for their footprints; the floor they need decided next, then where they stand on it.
+    const standing: DrawnThing[] = [];
     const keep = new Set<number>();
     for (const thing of placed) {
-      if (thing.id === moving || !thing.place) continue;
-      keep.add(thing.id);
+      if (!thing.place) continue;
       let drawn = this.drawnThings.get(thing.id);
       if (drawn && drawn.item !== thing.item) {
         drawn.object.removeFromParent();
@@ -1311,22 +1493,14 @@ export class OfficeScene {
         if (!part) continue;
         const object = new THREE.Group();
         object.add(part.object);
-        drawn = { item: thing.item, object, part, materials, footprint: footprintOf(part.object), place: thing.place };
+        drawn = { item: thing.item, object, part, materials, footprint: footprintOf(part.object), place: thing.place, kept: thing.place };
         this.thingFootprints.set(thing.item, drawn.footprint);
         this.drawnThings.set(thing.id, drawn);
         this.lounge.add(object);
       }
-      let place: RoomPlace;
-      if (isOfficePlace(thing.place)) {
-        place = settleOffice(office, thing.place, drawn.footprint, covers) ?? thing.place;
-        covers.push(coverOf(place, drawn.footprint));
-      } else {
-        place = clampRoomPlace(thing.place, drawn.footprint);
-      }
-      drawn.place = place;
-      const at = pointOf(office, place);
-      drawn.object.position.set(at.x, 0, at.z);
-      drawn.object.rotation.y = place.turn;
+      drawn.kept = thing.place;
+      keep.add(thing.id);
+      standing.push(drawn);
     }
     for (const [id, drawn] of this.drawnThings) {
       if (keep.has(id)) continue;
@@ -1334,16 +1508,51 @@ export class OfficeScene {
       this.releaseParts(drawn.object, drawn.materials);
       this.drawnThings.delete(id);
     }
+    // Places among the desks count from the back wall, so nothing that stands moves as the floor grows.
+    const need = this.floorNeeds();
+    if (need.lounge !== this.loungeShown || need.front !== this.frontRoom) {
+      this.loungeShown = need.lounge;
+      if (need.front !== this.frontRoom) {
+        this.frontRoom = need.front;
+        this.plan = floorPlan(this.layout, this.floorBounds(this.layout));
+      }
+      this.buildRoom();
+      this.reframe();
+    }
+    const floor = this.floorBounds(this.layout);
+    this.lounge.position.set(floor.maxX, 0, floor.minZ);
+    const office = this.officeFloor();
+    const covers: Bounds[] = [];
+    for (const drawn of standing) {
+      const kept = drawn.kept;
+      let place: RoomPlace;
+      if (isOfficePlace(kept)) {
+        place = settleOffice(office, kept, drawn.footprint, covers) ?? kept;
+        covers.push(coverOf(place, drawn.footprint));
+      } else {
+        place = clampRoomPlace(kept, drawn.footprint);
+      }
+      drawn.place = place;
+      const at = pointOf(office, place);
+      drawn.object.position.set(at.x, 0, at.z);
+      drawn.object.rotation.y = place.turn;
+    }
     this.targets = null;
     this.pickables = [
       ...this.roomPickables,
       ...[...this.drawnThings].map(([id, drawn]) => ({ object: drawn.object, target: `item.${id}`, thing: id })),
     ];
+    // The snow keeps off what stands among the desks.
+    this.refreshSnow();
     this.schedule(true);
   }
 
   /** The room framed again after it changed size, and the camera back on what it was looking at. */
   private reframe(): void {
+    if (this.placing?.drag) {
+      this.placing.reframe = true;
+      return;
+    }
     this.fitted = false;
     this.fit();
     const arranged = this.arranging && this.seated.get(this.arranging.id);
@@ -1375,9 +1584,12 @@ export class OfficeScene {
 
   /**
    * Stands the thing being placed at `place`: inside the lounge, or among the desks at the free spot
-   * nearest it (where it was, when none is near), and tells the page.
+   * nearest it (where it was, when none is near), and tells the page. Put in the lounge or past the
+   * front of the desks' floor, the room grows first.
    */
   private putPlacing(placing: Placing, place: RoomPlace): void {
+    placing.wanted = place;
+    this.fitFloor();
     const office = this.officeFloor();
     const next = isOfficePlace(place) ? settleOffice(office, place, placing.footprint, this.officeCovers()) : clampRoomPlace(place, placing.footprint);
     if (!next) return;
@@ -1406,22 +1618,16 @@ export class OfficeScene {
   }
 
   /**
-   * A free spot among the desks for a thing turned `turn`: along the back wall first, then the side
-   * walls and the front; null when there is none.
+   * A free spot among the desks for a thing turned `turn`, the nearest to the middle of the back wall;
+   * when the floor as drawn has none, one on the floor in front of the last row, which the room then
+   * grows by; null when that has none either. A search reaches the whole floor, so one is enough.
    */
   private freeOfficePlace(footprint: Footprint, turn: number): RoomPlace | null {
-    const office = this.officeFloor();
     const covers = this.officeCovers();
-    const starts = [
-      { x: office.width / 2, z: 0.4 },
-      { x: office.width * 0.25, z: 0.4 },
-      { x: office.width * 0.75, z: 0.4 },
-      { x: 0.4, z: office.depth / 2 },
-      { x: office.width - 0.4, z: office.depth / 2 },
-      { x: office.width / 2, z: office.depth - 0.4 },
-    ];
-    for (const start of starts) {
-      const place = settleOffice(office, { ...start, turn, floor: 'office' }, footprint, covers);
+    const floors = [this.officeFloor()];
+    if (!this.frontRoom) floors.push(officeFloorOf(floorPlan(this.layout, this.floorBounds(this.layout, true))));
+    for (const office of floors) {
+      const place = settleOffice(office, { x: office.width / 2, z: 0.4, turn, floor: 'office' }, footprint, covers);
       if (place) return place;
     }
     return null;
@@ -1484,14 +1690,187 @@ export class OfficeScene {
     return null;
   }
 
-  /** Where a point of the page falls on the floor, in the lounge's own coordinates (the desks' floor left of it). */
-  private loungeAt(clientX: number, clientY: number): Point | null {
+  /** Where a point of the page falls on the floor, in the room's coordinates. */
+  private floorAt(clientX: number, clientY: number): Point | null {
     this.aim(clientX, clientY);
     const hit = this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    return hit ? { x: hit.x, z: hit.z } : null;
+  }
+
+  /** Where a point of the page falls on the floor, in the lounge's own coordinates (the desks' floor left of it). */
+  private loungeAt(clientX: number, clientY: number): Point | null {
+    const hit = this.floorAt(clientX, clientY);
     if (!hit) return null;
     const floor = this.floorBounds(this.layout);
     return { x: hit.x - floor.maxX, z: hit.z - floor.minZ };
   }
+
+  /** The snowman under a point of the page, while the server keeps snowmen. */
+  private snowmanUnder(clientX: number, clientY: number): Snowman | null {
+    if (!this.snowField || this.snowmen === null) return null;
+    this.aim(clientX, clientY);
+    return this.snowField.snowmanAt(this.raycaster);
+  }
+
+  /**
+   * A press that may be on a snowman or on deep snow, while the server keeps snowmen. On a snowman the
+   * room does not pan: dragged, the snowman moves (onto another, it goes on top); held, its menu opens.
+   * On deep snow it pans as ever, but held still a moment it starts rolling a ball there.
+   */
+  private pressSnow(event: PointerEvent): void {
+    this.endSnowPress();
+    const field = this.snowField;
+    if (!field || this.snowmen === null || !this.onSnowman) return;
+    const base = { pointer: event.pointerId, x: event.clientX, y: event.clientY, moved: false, menu: false };
+    const snowman = this.snowmanUnder(event.clientX, event.clientY);
+    if (snowman) {
+      this.controls.enabled = false;
+      this.press = null;
+      this.capture(event.pointerId);
+      const timer = window.setTimeout(() => this.holdSnowman(), HOLD_MENU_MS);
+      const grab = this.floorAt(event.clientX, event.clientY) ?? { x: 0, z: 0 };
+      this.snowPress = { ...base, kind: 'snowman', id: snowman.id, point: grab, timer };
+      return;
+    }
+    if (this.pickableAt(event.clientX, event.clientY)) return;
+    const point = this.floorAt(event.clientX, event.clientY);
+    if (!point || !field.canRoll(point)) return;
+    const timer = window.setTimeout(() => this.beginRolling(), HOLD_ROLL_MS);
+    this.snowPress = { ...base, kind: 'roll', id: 0, point, timer };
+  }
+
+  /** Held still on deep snow: a ball starts there and grows while the button stays down. */
+  private beginRolling(): void {
+    const press = this.snowPress;
+    const field = this.snowField;
+    if (this.disposed || !press || press.kind !== 'roll' || press.moved || !field) return;
+    this.controls.enabled = false;
+    this.press = null;
+    this.capture(press.pointer);
+    field.startBall(press.point);
+    this.rolling = { pointer: press.pointer, started: performance.now() };
+    window.addEventListener('keydown', this.onSnowKey);
+    this.setCursor('grabbing');
+    this.schedule(true);
+  }
+
+  /** Held still on a snowman: its menu opens (eyes, nose, scarf, hat). */
+  private holdSnowman(): void {
+    const press = this.snowPress;
+    if (this.disposed || !press || press.kind !== 'snowman' || press.moved) return;
+    press.menu = true;
+    this.openSnowmanMenu(press.id, press.x, press.y);
+  }
+
+  private openSnowmanMenu(id: number, x: number, y: number): void {
+    const snowman = this.snowmen?.find(found => found.id === id);
+    if (snowman) this.onPick?.({ target: `snowman.${id}`, act: null, thing: null, snowman, x, y });
+  }
+
+  /** The ball grows by how long it has been rolled. */
+  private growBall(): void {
+    if (this.rolling) this.snowField?.growBall((performance.now() - this.rolling.started) / 1000);
+  }
+
+  /** Moves what a press on the snow holds; true when the press is the snow's, not the room's. */
+  private moveSnow(event: PointerEvent): boolean {
+    const press = this.snowPress;
+    if (!press || press.pointer !== event.pointerId) return false;
+    if (this.rolling) return true;
+    if (!press.moved && Math.hypot(event.clientX - press.x, event.clientY - press.y) > CLICK_SLOP) {
+      press.moved = true;
+      window.clearTimeout(press.timer);
+      // On the snow, a press that moves pans the room.
+      if (press.kind === 'roll') {
+        this.snowPress = null;
+        return false;
+      }
+      if (!press.menu) {
+        this.snowField?.startDrag(press.id, press.point);
+        this.setCursor('grabbing');
+      }
+    }
+    if (press.moved && !press.menu) {
+      const point = this.floorAt(event.clientX, event.clientY);
+      if (point) this.snowField?.dragTo(point);
+      this.schedule(true);
+    }
+    return press.kind === 'snowman';
+  }
+
+  /** Lets go of what a press on the snow holds; true when the press was the snow's, not the room's. */
+  private releaseSnow(event: PointerEvent): boolean {
+    const press = this.snowPress;
+    if (!press || press.pointer !== event.pointerId) return false;
+    window.clearTimeout(press.timer);
+    this.snowPress = null;
+    if (this.rolling) {
+      this.growBall();
+      const roll = this.snowField?.endBall() ?? null;
+      this.stopRolling();
+      this.restoreControls();
+      if (roll) this.onSnowman?.({ action: 'roll', ...roll });
+      this.schedule(true);
+      return true;
+    }
+    // A click on the snow is a click in the room, as anywhere else.
+    if (press.kind === 'roll') return false;
+    this.restoreControls();
+    this.setCursor('');
+    if (press.moved && !press.menu) {
+      const action = this.snowField?.drop() ?? null;
+      if (action) this.onSnowman?.(action);
+    } else if (!press.menu) {
+      this.openSnowmanMenu(press.id, event.clientX, event.clientY);
+    }
+    this.schedule(true);
+    return true;
+  }
+
+  /** Whatever a press on the snow holds goes back: the ball being rolled is dropped, the snowman dragged goes back. */
+  private endSnowPress(): void {
+    const press = this.snowPress;
+    const rolling = this.rolling !== null;
+    if (press) window.clearTimeout(press.timer);
+    this.snowPress = null;
+    if (rolling) {
+      this.snowField?.dropBall();
+      this.stopRolling();
+    }
+    if (this.snowField?.dragging) this.snowField.cancelDrag();
+    if (rolling || press?.kind === 'snowman') {
+      this.restoreControls();
+      this.setCursor('');
+      this.schedule(true);
+    }
+  }
+
+  /** Keeps the pointer's moves and its release on the room while something is held; a pointer that is gone already is let be. */
+  private capture(pointer: number): void {
+    try {
+      this.renderer.domElement.setPointerCapture?.(pointer);
+    } catch {
+      // Released before the hold began: its release has come already, or comes elsewhere.
+    }
+  }
+
+  private stopRolling(): void {
+    this.rolling = null;
+    window.removeEventListener('keydown', this.onSnowKey);
+  }
+
+  /** The room pans and turns again, unless a desk is arranged or a thing placed. */
+  private restoreControls(): void {
+    if (!this.disposed) this.controls.enabled = !this.arranging && !this.placing;
+  }
+
+  /** Escape lets go of the ball being rolled. */
+  private readonly onSnowKey = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || !this.rolling) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.endSnowPress();
+  };
 
   private readonly onPointerDown = (event: PointerEvent) => {
     const placing = this.placing;
@@ -1512,6 +1891,7 @@ export class OfficeScene {
     this.press = event.button === 0 && !this.arranging
       ? { x: event.clientX, y: event.clientY, at: performance.now(), pointer: event.pointerId }
       : null;
+    if (this.press) this.pressSnow(event);
   };
 
   private readonly onPointerMove = (event: PointerEvent) => {
@@ -1522,14 +1902,19 @@ export class OfficeScene {
       if (point) this.putPlacing(placing, placeAt(this.officeFloor(), { x: point.x + placing.drag.dx, z: point.z + placing.drag.dz }, placing.place.turn));
       return;
     }
+    if (this.moveSnow(event)) return;
     if (this.arranging || event.buttons !== 0) return;
-    this.setCursor(this.pickableAt(event.clientX, event.clientY) ? 'pointer' : '');
+    this.setCursor(this.pickableAt(event.clientX, event.clientY) || this.snowmanUnder(event.clientX, event.clientY) ? 'pointer' : '');
   };
 
   private readonly onPointerUp = (event: PointerEvent) => {
     const placing = this.placing;
     if (placing) {
-      if (placing.drag?.pointer === event.pointerId) placing.drag = null;
+      if (placing.drag?.pointer === event.pointerId) this.endDrag(placing);
+      return;
+    }
+    if (this.releaseSnow(event)) {
+      this.press = null;
       return;
     }
     const press = this.press;
@@ -1542,8 +1927,17 @@ export class OfficeScene {
 
   private readonly onPointerCancel = () => {
     this.press = null;
-    if (this.placing) this.placing.drag = null;
+    this.endSnowPress();
+    if (this.placing) this.endDrag(this.placing);
   };
+
+  /** A drag of the thing being placed ends; a room that grew or shrank under it is framed again now. */
+  private endDrag(placing: Placing): void {
+    placing.drag = null;
+    if (!placing.reframe) return;
+    placing.reframe = false;
+    this.reframe();
+  }
 
   private readonly onPointerLeave = () => {
     if (!this.placing) this.setCursor('');
@@ -1642,7 +2036,9 @@ export class OfficeScene {
     cancelAnimationFrame(this.frame);
     this.stopArranging();
     this.stopPlacing();
+    this.endSnowPress();
     this.onPick = null;
+    this.onSnowman = null;
     const canvas = this.renderer.domElement;
     canvas.removeEventListener('pointerdown', this.onPointerDown);
     canvas.removeEventListener('pointermove', this.onPointerMove);
@@ -1681,6 +2077,11 @@ export class OfficeScene {
     this.snow?.dispose();
     this.snow = null;
     this.tree = null;
+    // Built again with the people (seatEveryone), on the materials made anew.
+    this.endSnowPress();
+    this.snowField?.group.removeFromParent();
+    this.snowField?.dispose();
+    this.snowField = null;
     for (const seat of this.seated.values()) {
       seat.labelObject.removeFromParent();
       seat.desk.dispose();
@@ -1726,13 +2127,13 @@ export class OfficeScene {
   }
 
   /** Bounds of the floor, walls included, for the people the layout has room for. */
-  private floorBounds(layout: Layout) {
+  private floorBounds(layout: Layout, front = this.frontRoom) {
     const { minX, maxX, minZ, maxZ } = layout.bounds;
     return {
       minX: minX - MARGIN_SIDE,
       maxX: maxX + MARGIN_SIDE,
       minZ: minZ - MARGIN_BACK,
-      maxZ: maxZ + MARGIN_FRONT + (this.frontRoom ? FRONT_ROOM : 0),
+      maxZ: maxZ + MARGIN_FRONT + (front ? FRONT_ROOM : 0),
     };
   }
 
@@ -1984,6 +2385,7 @@ export class OfficeScene {
     this.plan = plan;
     // The office's things among the desks stand anew in a room of another size, and the lounge beside it.
     if (roomChanged) this.drawThings();
+    else this.refreshSnow();
     const m = this.materials;
     const g = this.geometries;
     const p = this.palette;
@@ -2039,10 +2441,7 @@ export class OfficeScene {
       const note = document.createElement('span');
       note.className = 'office-name-note';
       note.hidden = true;
-      // An office admin's crown, shown by the label's class.
-      const crown = crownMark();
-      crown.classList.add('office-name-crown');
-      element.append(dot, crown, name, note);
+      element.append(dot, name, note);
       const labelObject = new CSS2DObject(element);
       labelObject.center.set(0.5, 1);
       character.labelAnchor.add(labelObject);
@@ -2068,7 +2467,7 @@ export class OfficeScene {
         sitter.add(this.marker);
       }
     });
-    this.bubbles.retain(people.map(person => person.id));
+    this.bubbles.retain([...people.map(person => person.id), ...(this.visitor ? [VISITOR_ID] : [])]);
     this.fit();
     if (this.focusId) this.aimAt(this.focusId, false);
   }
@@ -2082,9 +2481,10 @@ export class OfficeScene {
     }, person.arrangement);
   }
 
-  /** What a person's figure wears: what they chose and bought, and the season's hat over it. */
+  /** What a person's figure wears: what they chose and bought, and the season's hat over it unless they took it off. */
   private figureOf(person: OfficePerson): Look {
-    return dressed(lookOf(person.id, person.look), this.seasonWear(person.wear));
+    const look = lookOf(person.id, person.look);
+    return dressed(look, look.seasonHat ? this.seasonWear(person.wear) : person.wear);
   }
 
   /** The same string for the same figure: the choice, the clothes and the season. */
@@ -2140,7 +2540,6 @@ export class OfficeScene {
     seat.label.title = label.title;
     seat.label.dataset.state = shownState(person) satisfies ShownState;
     seat.label.classList.toggle('office-name-you', person.you === true);
-    seat.label.classList.toggle('office-name-admin', person.admin === true);
   }
 
   /**
@@ -2281,6 +2680,12 @@ export class OfficeScene {
     this.lastNow = now;
     if (this.turnGoal) this.stepTurn(animate ? 1 - Math.exp(-delta * 5) : 1);
     if (this.focusGoal) this.stepFocus(animate ? 1 - Math.exp(-delta * 5) : 1);
+    // A ball being rolled grows frame by frame, still or not.
+    const rolling = this.rolling !== null;
+    if (rolling) {
+      this.growBall();
+      this.dirty = true;
+    }
     if (animate || this.dirty) {
       this.moveGifts(now, elapsed);
       for (const seat of this.seated.values()) {
@@ -2307,6 +2712,7 @@ export class OfficeScene {
       // The snow and the tree's lights by the server's clock; still, they stand as they are now.
       this.snow?.update(now);
       this.tree?.update(now);
+      this.snowField?.update(now, elapsed);
       this.moveVisitor(now, animate, elapsed, delta);
       this.clock?.update();
       if (this.marker) {
@@ -2319,13 +2725,19 @@ export class OfficeScene {
       this.labels.render(this.scene, this.camera);
       this.dirty = false;
     }
-    if (animate) {
+    if (animate || rolling) {
       // A camera glide above asks for a frame of its own (the controls' change event); drop it, or
       // every glide would leave one more loop running.
       cancelAnimationFrame(this.frame);
       this.frame = requestAnimationFrame(next => this.tick(next));
     }
   }
+}
+
+/** Whether the visitor stops to say a word to someone: they are at their desk, awake and in no meeting. */
+function listensToVisitor(person: OfficePerson): boolean {
+  const shown = shownState(person);
+  return shown === 'working' || shown === 'active' || shown === 'idle';
 }
 
 /** Whether an object is drawn: it and everything it hangs from are visible. */

@@ -38,6 +38,8 @@ interface Props {
   /** The name the room shows for a person id. */
   nameOf: (id: string) => string;
   locale: string;
+  /** The id of the office's visitor's lines while they visit, shown apart from what people said. */
+  guest?: string | null;
 }
 
 /**
@@ -46,7 +48,7 @@ interface Props {
  * with the reason under it. The button at its start opens and closes the recent lines, and counts
  * the ones that came while they were closed.
  */
-export function OfficeChat({ blocked, say, history, historyOpen, onToggleHistory, me, nameOf, locale }: Props) {
+export function OfficeChat({ blocked, say, history, historyOpen, onToggleHistory, me, nameOf, locale, guest = null }: Props) {
   const { t } = useTranslation('office');
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -84,7 +86,7 @@ export function OfficeChat({ blocked, say, history, historyOpen, onToggleHistory
   return (
     <div className="pointer-events-none absolute inset-x-3 bottom-14 flex flex-col items-center gap-1">
       {historyOpen && (
-        <OfficeChatHistory id={historyId} lines={history.lines} me={me} nameOf={nameOf} locale={locale} />
+        <OfficeChatHistory id={historyId} lines={history.lines} me={me} nameOf={nameOf} locale={locale} guest={guest} />
       )}
       {problem && (
         <p

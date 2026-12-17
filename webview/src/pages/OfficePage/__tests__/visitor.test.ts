@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { layoutFor, SIDE_DEPTH, type Layout } from '../room/layout';
 import { windowsOf } from '../room/lounge';
-import { VISIT_SLOT, visitorLook, visitorPose, visitSpot, visitSpots, visitWay } from '../room/visitor';
+import { visitArrival, VISIT_SLOT, visitorLook, visitorPose, visitSpot, visitSpots, visitStop, visitWay, visitWord } from '../room/visitor';
 import { floorPlan, homeOf, isClear, WALK_SPEED, type Bounds } from '../room/wander';
 import { SANTA_HAT, SANTA_SUIT } from '../room/wear';
 
@@ -16,8 +16,9 @@ function room(people: number) {
   const layout = layoutFor(people);
   const plan = floorPlan(layout, floorOf(layout));
   const homes = layout.seats.map(seat => homeOf(seat, seat.deskZ + seat.side * CHAIR, plan));
-  const spots = visitSpots(plan, homes, windowsOf(plan.floor, false).map(pane => pane.x));
-  return { plan, homes, spots };
+  const ids = homes.map((_, index) => `p${index}`);
+  const spots = visitSpots(plan, homes, windowsOf(plan.floor, false).map(pane => pane.x), ids);
+  return { plan, homes, spots, ids };
 }
 
 /** 9:00 on a Tuesday, in seconds. */
@@ -74,6 +75,54 @@ describe('the office’s visitor', () => {
       expect(visitorPose(a.plan, a.spots, SINCE, t)).toEqual(visitorPose(b.plan, b.spots, SINCE, t));
     }
     expect(visitorPose(a.plan, [], SINCE, SINCE + 5)).toBeNull();
+  });
+
+  it('stops behind the chairs of the people at their desks two times of three, and talks to them', () => {
+    const { spots, ids } = room(6);
+    const present = new Set([ids[0], ids[2], ids[3]]);
+    let atChair = 0;
+    let last = visitStop(spots, present, SINCE, 0);
+    for (let slot = 0; slot < 300; slot += 1) {
+      const stop = visitStop(spots, present, SINCE, slot);
+      expect(stop).not.toBeNull();
+      if (slot > 0) expect(stop).not.toBe(last);
+      last = stop;
+      if (stop?.person !== undefined) {
+        expect(present.has(stop.person)).toBe(true);
+        atChair += 1;
+      }
+      expect(visitStop(spots, present, SINCE, slot)).toBe(stop);
+    }
+    expect(atChair).toBe(200);
+    // Nobody at a desk: never behind an empty chair. One person: every other stop, never twice running.
+    for (let slot = 0; slot < 50; slot += 1) expect(visitStop(spots, new Set(), SINCE, slot)?.person).toBeUndefined();
+    const alone = new Set([ids[1]]);
+    for (let slot = 0; slot < 50; slot += 1) expect(visitStop(spots, alone, SINCE, slot)?.person).toBe(slot % 2 === 0 ? ids[1] : undefined);
+    expect(visitStop([], present, SINCE, 1)).toBeNull();
+  });
+
+  it('says the same words at the same stop on every computer, and reaches the stop when the pose does', () => {
+    const words = Array.from({ length: 200 }, (_, slot) => visitWord(SINCE, slot, 12));
+    expect(words).toEqual(Array.from({ length: 200 }, (_, slot) => visitWord(SINCE, slot, 12)));
+    expect(words.every(word => Number.isInteger(word) && word >= 0 && word < 12)).toBe(true);
+    expect(new Set(words).size).toBeGreaterThan(6);
+    expect(visitWord(SINCE, 3, 0)).toBe(0);
+
+    const { plan, spots, ids } = room(6);
+    const present = new Set(ids);
+    const stopOf = (slot: number) => visitStop(spots, present, SINCE, slot);
+    for (let slot = 1; slot < 40; slot += 1) {
+      const arrival = visitArrival(plan, stopOf, SINCE, slot);
+      const spot = stopOf(slot);
+      expect(arrival).not.toBeNull();
+      expect(arrival!).toBeGreaterThanOrEqual(SINCE + slot * VISIT_SLOT);
+      expect(arrival!).toBeLessThan(SINCE + (slot + 1) * VISIT_SLOT);
+      const pose = visitorPose(plan, stopOf, SINCE, arrival! + 0.01);
+      expect(pose?.x).toBeCloseTo(spot!.x, 6);
+      expect(pose?.z).toBeCloseTo(spot!.z, 6);
+      expect(pose?.walk).toBe(0);
+    }
+    expect(visitArrival(plan, [], SINCE, 2)).toBeNull();
   });
 
   it('goes from one spot to another along the walkways', () => {

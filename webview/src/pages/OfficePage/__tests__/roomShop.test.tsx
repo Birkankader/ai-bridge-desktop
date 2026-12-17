@@ -139,6 +139,43 @@ describe('the menu of a click in the room', () => {
       expect(roomMenuEntries(pick, 'ada', null, null, t, actions, null)).toEqual([]);
       expect(roomMenuEntries(pick, 'ada', null, null, t, actions, menu({ items: [] }))).toEqual([]);
     });
+
+    it('says that half of the price goes to them, from a server that shares it', () => {
+      expect((roomMenuEntries(pick, 'ada', null, null, t, actions, menu())[0] as { caption: string }).caption).toContain('gifts.menuCaption ');
+      const shared = roomMenuEntries(pick, 'ada', null, null, t, actions, menu({ shares: true }));
+      expect((shared[0] as { caption: string }).caption).toContain('gifts.menuCaptionShare');
+    });
+  });
+
+  describe('on a snowman', () => {
+    const snowman = { id: 3, x: 1, z: 0.5, balls: [{ r: 0.3, x: 1, z: 0.5 }, { r: 0.2, x: 2, z: 0.5 }], parts: ['nose' as const], by: 'bea' };
+    const pick: RoomPick = { target: 'snowman.3', act: null, thing: null, snowman, ...at };
+
+    it('puts its eyes, nose, scarf and hat on and takes them off', () => {
+      const onDecorate = vi.fn();
+      const entries = roomMenuEntries(pick, 'ada', 'Bea', null, t, { ...actions, onDecorate });
+      expect(entries.map(entry => entry.id)).toEqual(['snowman', 'snow.eyes', 'snow.nose', 'snow.scarf', 'snow.hat', 'snow.stack']);
+      expect((entries[0] as { caption: string }).caption).toContain('snow.by');
+      expect(entries[1]).toMatchObject({ checked: false, disabled: false });
+      expect(entries[2]).toMatchObject({ checked: true });
+      (entries[1] as { onSelect: () => void }).onSelect();
+      expect(onDecorate).toHaveBeenLastCalledWith(snowman, 'eyes', true);
+      (entries[2] as { onSelect: () => void }).onSelect();
+      expect(onDecorate).toHaveBeenLastCalledWith(snowman, 'nose', false);
+    });
+
+    it('says whose it is, and how to make it taller only while it can be', () => {
+      const mine = roomMenuEntries(pick, 'bea', null, null, t, actions);
+      expect((mine[0] as { caption: string }).caption).toContain('snow.yours');
+      const tall = { ...snowman, balls: [...snowman.balls, { r: 0.12, x: 3, z: 0.5 }] };
+      expect(roomMenuEntries({ ...pick, snowman: tall }, 'ada', null, null, t, actions).map(entry => entry.id)).not.toContain('snow.stack');
+    });
+
+    it('changes nothing while the user cannot', () => {
+      const blocked = roomMenuEntries(pick, 'ada', null, 'not connected', t, { ...actions, onDecorate: vi.fn() });
+      expect(blocked[1]).toMatchObject({ disabled: true, title: 'not connected' });
+      expect(roomMenuEntries(pick, 'ada', null, null, t, actions)[1]).toMatchObject({ disabled: true });
+    });
   });
 });
 

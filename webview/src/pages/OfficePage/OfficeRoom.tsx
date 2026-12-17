@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowsPointingInIcon, ArrowUturnLeftIcon, ArrowUturnRightIcon } from '@heroicons/react/24/outline';
+import { ArrowsPointingInIcon, ArrowUturnLeftIcon, ArrowUturnRightIcon, MoonIcon, SunIcon } from '@heroicons/react/24/outline';
 import { useTranslation } from '@/i18n';
 import { ICON_BUTTON_CLASS } from '@/components/Button';
 import type { OfficePerson, OfficeTheme, OfficeVisitor, RoomThing } from './officeTypes';
 import type { ArrangeHandle, ArrangeListener } from './room/arrange';
 import type { OfficeGift } from './room/gifts';
-import { OfficeScene, type PersonLabel, type PlaceHandle, type PlaceListener, type PlaceRequest, type RoomPick } from './room/OfficeScene';
+import type { SnowAction, Snowman } from './room/snowman';
+import { OfficeScene, type PersonLabel, type PlaceHandle, type PlaceListener, type PlaceRequest, type RoomPick, type VisitorTalk } from './room/OfficeScene';
 import './office.css';
 
 /** Arrange one person's desk in the room: the camera comes close and its things can be moved. */
@@ -28,6 +29,8 @@ export interface PlaceThingRequest {
 interface Props {
   people: readonly OfficePerson[];
   night: boolean;
+  /** Shows the room by day while it shows the night, and the other way round; no button without it. */
+  onToggleNight?: () => void;
   /** Draw still frames only. */
   still: boolean;
   label: (person: OfficePerson) => PersonLabel;
@@ -49,8 +52,14 @@ interface Props {
   theme?: OfficeTheme | null;
   /** The office's visitor while one visits, null for none. */
   visitor?: OfficeVisitor | null;
+  /** Told when the visitor reaches someone at their desk, once a stop. */
+  onVisitorTalk?: (talk: VisitorTalk) => void;
   /** The gifts under way (the robot, the desk, the sips), null from a server without gifts. */
   gifts?: readonly OfficeGift[] | null;
+  /** The snowmen the office server keeps at New Year, null from a server that keeps none. */
+  snowmen?: readonly Snowman[] | null;
+  /** Told what the user does with the snow; without it nobody rolls a ball here. */
+  onSnowman?: (action: SnowAction) => void;
 }
 
 const NO_THINGS: readonly RoomThing[] = [];
@@ -61,8 +70,8 @@ const NO_THINGS: readonly RoomThing[] = [];
  * everyone beside it either way.
  */
 export function OfficeRoom({
-  people, night, still, label, focus = null, onScene, arrange = null, clockOffset = 0, roomThings = NO_THINGS, onPick, placing = null,
-  theme = null, visitor = null, gifts = null,
+  people, night, onToggleNight, still, label, focus = null, onScene, arrange = null, clockOffset = 0, roomThings = NO_THINGS, onPick, placing = null,
+  theme = null, visitor = null, gifts = null, onVisitorTalk, snowmen = null, onSnowman,
 }: Props) {
   const { t } = useTranslation('office');
   const box = useRef<HTMLDivElement>(null);
@@ -72,11 +81,16 @@ export function OfficeRoom({
   const optionsRef = useRef({ night, still });
   const onSceneRef = useRef(onScene);
   const onPickRef = useRef(onPick);
+  const onTalkRef = useRef(onVisitorTalk);
+  const onSnowmanRef = useRef(onSnowman);
   useEffect(() => {
     optionsRef.current = { night, still };
     onSceneRef.current = onScene;
     onPickRef.current = onPick;
+    onTalkRef.current = onVisitorTalk;
+    onSnowmanRef.current = onSnowman;
   });
+  const canBuild = onSnowman !== undefined;
 
   useEffect(() => {
     const element = box.current;
@@ -84,6 +98,7 @@ export function OfficeRoom({
     try {
       scene.current = new OfficeScene(element, optionsRef.current);
       scene.current.onPick = pick => onPickRef.current?.(pick);
+      scene.current.onVisitorTalk = talk => onTalkRef.current?.(talk);
       onSceneRef.current?.(scene.current);
     } catch (error) {
       console.warn('[office] the room could not be drawn', error);
@@ -128,6 +143,14 @@ export function OfficeRoom({
   }, [gifts]);
 
   useEffect(() => {
+    scene.current?.setSnowmen(snowmen);
+  }, [snowmen]);
+
+  useEffect(() => {
+    if (scene.current) scene.current.onSnowman = canBuild ? action => onSnowmanRef.current?.(action) : null;
+  }, [canBuild]);
+
+  useEffect(() => {
     scene.current?.focus(focus);
   }, [focus]);
 
@@ -163,9 +186,23 @@ export function OfficeRoom({
         <div className="pointer-events-none absolute bottom-3 start-3 end-3 flex items-end justify-between gap-2">
           {/* Two lines at most, so it stays under the chat bar (OfficeChat keeps above two lines of it). */}
           <span className="line-clamp-2 min-w-0 rounded-[14px] bg-surface-overlay/80 px-2.5 py-1 text-xs text-text-tertiary shadow-token-sm backdrop-blur-sm">
-            {placing ? t('place.roomHint') : arrange ? t('arrange.roomHint') : t('room.hint')}
+            {placing ? t('place.roomHint') : arrange ? t('arrange.roomHint') : theme === 'newyear' && snowmen !== null && canBuild ? t('snow.hint') : t('room.hint')}
           </span>
           <div className="pointer-events-auto flex items-center gap-1">
+            {onToggleNight && (
+              <button
+                type="button"
+                className={`${ICON_BUTTON_CLASS} bg-surface-overlay/80 shadow-token-sm backdrop-blur-sm`}
+                onClick={onToggleNight}
+                title={night ? t('room.toDay') : t('room.toNight')}
+                aria-label={night ? t('room.toDay') : t('room.toNight')}
+                data-office-light={night ? 'night' : 'day'}
+              >
+                {night
+                  ? <SunIcon className="h-4 w-4" aria-hidden="true" />
+                  : <MoonIcon className="h-4 w-4" aria-hidden="true" />}
+              </button>
+            )}
             <button
               type="button"
               className={`${ICON_BUTTON_CLASS} bg-surface-overlay/80 shadow-token-sm backdrop-blur-sm`}

@@ -64,9 +64,9 @@ function rig(yaw = 0, saved?: Record<string, DeskPlace>): Rig {
 function fakeDesk(frame: THREE.Object3D): Desk {
   const group = new THREE.Group();
   frame.add(group);
-  const parts = new Map<DeskSlot, THREE.Object3D>();
-  const places = new Map<DeskSlot, DeskPlace>();
-  const built = new Map<DeskSlot, DeskPlace>();
+  const parts = new Map<string, THREE.Object3D>();
+  const places = new Map<string, DeskPlace>();
+  const built = new Map<string, DeskPlace>();
   for (const [slot, [width, depth]] of Object.entries(SIZES) as Array<[DeskSlot, [number, number]]>) {
     const object = new THREE.Group();
     const box = new THREE.Mesh(new THREE.BoxGeometry(width, 0.08, depth), new THREE.MeshBasicMaterial());
@@ -81,7 +81,7 @@ function fakeDesk(frame: THREE.Object3D): Desk {
     object.rotation.y = place.turn;
   }
   const footprints = new Map([...parts].map(([slot, object]) => [slot, footprintOf(object)]));
-  const put = (slot: DeskSlot, place: DeskPlace) => {
+  const put = (slot: string, place: DeskPlace) => {
     const object = parts.get(slot);
     if (!object) return;
     places.set(slot, place);

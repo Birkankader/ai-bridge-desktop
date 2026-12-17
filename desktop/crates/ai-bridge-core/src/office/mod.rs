@@ -14,7 +14,8 @@
 //! the things on their desk (`arrange`), and for the things the user buys for the office's lounge and
 //! where they stand there (`room`): everyone sees them, and only their buyer moves them. A gift the
 //! user sends someone at their desk (`gift`) is paid from the wallet too, and the gifts under way are
-//! kept as the server sent them.
+//! kept as the server sent them. While the room is dressed for the New Year the user builds snowmen
+//! with everyone (`snowman`); the server keeps them in memory, and the app keeps its list as it came.
 //!
 //! While the user lets it (`shareStatus`, absent means on), a presence also says whether they are away
 //! from the computer and what their calendar holds now, as [`desk`] reads them from Windows and
@@ -69,6 +70,9 @@ const NOT_CONNECTED: &str = "The office is not connected, so nothing can be boug
 /// The code of a refusal from a server older than gifts (it answers 404 with no code).
 pub const NO_GIFTS: &str = "noGifts";
 const NO_GIFTS_REASON: &str = "This office server is older than gifts, so none can be sent.";
+/// The code of a refusal from a server older than snowmen (it answers 404 with no code).
+pub const NO_SNOWMEN: &str = "noSnowmen";
+const NO_SNOWMEN_REASON: &str = "This office server is older than snowmen, so none can be built.";
 const WRONG_ANSWER: &str = "The office server sent an answer this app does not understand.";
 
 /// What the user chose.
@@ -232,6 +236,9 @@ struct Inner {
     /// The gifts under way (`[{ id, item, from, to, start, lasts }]`) as the server sent them; null
     /// when it sends none: a server from before gifts, or one whose admin turned them off.
     gifts: Value,
+    /// The snowmen in the office (`[{ id, x, z, balls, parts, by, at }]`) as the server sent them;
+    /// null when it sends none: a server from before snowmen, or a room not dressed for the New Year.
+    snowmen: Value,
     server_now: Option<u64>,
     /// How far the server's clock is ahead of this computer's, in milliseconds, as the last answer
     /// measured it (its `now` against the middle of the request). The room runs on the server's
@@ -252,13 +259,20 @@ struct Inner {
 /// What the user asked of the office's shop.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ShopRequest {
+    /// Buy `item`. With `slot` (its own, or a copy slot such as `lamp.2`) a desk's thing owned
+    /// already is bought once more, as a copy; `place` (`{ x, z, turn }` on the desk, only with a
+    /// slot) is where it stands. Both go to the server only when given, and as they came: the server
+    /// checks them.
     Buy {
         item: String,
+        slot: Option<String>,
+        place: Option<Value>,
     },
-    /// `item` `None` takes the slot's item off.
+    /// `item` `None` takes the slot's item off; `place` (only with an item) is where it stands.
     Equip {
         slot: String,
         item: Option<String>,
+        place: Option<Value>,
     },
 }
 
@@ -290,6 +304,7 @@ struct PresenceAnswer {
     theme: Value,
     visitor: Value,
     gifts: Value,
+    snowmen: Value,
     now: Option<u64>,
     every: u64,
 }
@@ -373,6 +388,7 @@ impl Office {
                 theme: Value::Null,
                 visitor: Value::Null,
                 gifts: Value::Null,
+                snowmen: Value::Null,
                 server_now: None,
                 clock_offset: None,
                 every: DEFAULT_EVERY,
@@ -531,6 +547,7 @@ impl Office {
         view.insert("theme".into(), inner.theme.clone());
         view.insert("visitor".into(), inner.visitor.clone());
         view.insert("gifts".into(), inner.gifts.clone());
+        view.insert("snowmen".into(), inner.snowmen.clone());
         view.insert(
             "serverNow".into(),
             inner.server_now.map_or(Value::Null, Value::from),
@@ -599,6 +616,7 @@ impl Office {
             inner.theme = Value::Null;
             inner.visitor = Value::Null;
             inner.gifts = Value::Null;
+            inner.snowmen = Value::Null;
             inner.server_now = None;
             inner.clock_offset = None;
         }
@@ -734,6 +752,7 @@ impl Office {
                 inner.theme = answer.theme;
                 inner.visitor = answer.visitor;
                 inner.gifts = answer.gifts;
+                inner.snowmen = answer.snowmen;
                 inner.server_now = answer.now;
                 inner.clock_offset = answer.now.map(|now| clock_offset(now, sent, received));
                 inner.every = answer.every;
@@ -757,12 +776,24 @@ impl Office {
     /// when the server did it (its new shop is kept), `Ok(Some(_))` when it said no, an error when it
     /// could not be asked.
     pub async fn shop(&self, request: ShopRequest) -> Result<Option<Refused>, String> {
-        let (path, fields) = match request {
-            ShopRequest::Buy { item } => ("/v1/shop/buy", json!({ "item": item })),
-            ShopRequest::Equip { slot, item } => {
-                ("/v1/shop/equip", json!({ "slot": slot, "item": item }))
+        let (path, mut fields, place) = match request {
+            ShopRequest::Buy { item, slot, place } => {
+                let mut fields = json!({ "item": item });
+                if let Some(slot) = slot {
+                    fields["slot"] = Value::String(slot);
+                }
+                ("/v1/shop/buy", fields, place)
             }
+            ShopRequest::Equip { slot, item, place } => (
+                "/v1/shop/equip",
+                json!({ "slot": slot, "item": item }),
+                place,
+            ),
         };
+        // Only when given: a request without them is the one an app before copies sent.
+        if let Some(place) = place {
+            fields["place"] = place;
+        }
         let (url, answer) = match self.ask(path, fields).await? {
             Ok(done) => done,
             Err(refused) => return Ok(Some(refused)),
@@ -892,6 +923,33 @@ impl Office {
         Ok(Ok(gift.clone()))
     }
 
+    /// Builds a snowman with everyone on the server this install is connected to: `fields` (an
+    /// `action` and what it names, checked by the caller) go to `POST /v1/snowman` as they came.
+    /// `Ok(Ok(()))` when the server did it (its list of snowmen is kept), `Ok(Err(_))` when it said no
+    /// (`noSnowmen` when it is older than snowmen), an error when it could not be asked.
+    pub async fn snowman(&self, fields: Value) -> Result<Result<(), Refused>, String> {
+        let (url, body) = self.request(fields)?;
+        let (status, answer) = send(&url, "/v1/snowman", &body).await?;
+        if status == 404 && answer["code"].as_str().is_none() {
+            return Ok(Err(Refused {
+                code: NO_SNOWMEN.to_owned(),
+                reason: NO_SNOWMEN_REASON.to_owned(),
+            }));
+        }
+        if !(200..300).contains(&status) {
+            return refused(status, &answer).map(Err);
+        }
+        let snowmen = answer
+            .get("snowmen")
+            .filter(|snowmen| snowmen.is_array())
+            .ok_or_else(|| WRONG_ANSWER.to_owned())?;
+        let mut inner = self.lock();
+        if matches!(&inner.config, Ok(c) if c.on() && c.effective_url() == url) {
+            inner.snowmen = snowmen.clone();
+        }
+        Ok(Ok(()))
+    }
+
     /// Posts one of the user's choices, `fields` beside who is asking, to the server this install is
     /// connected to. `Ok(Ok(_))` with the server's address and answer when it did it, `Ok(Err(_))`
     /// when it said no, an error when it could not be asked.
@@ -994,6 +1052,7 @@ fn set_quiet(inner: &mut Inner, phase: Phase) {
     inner.theme = Value::Null;
     inner.visitor = Value::Null;
     inner.gifts = Value::Null;
+    inner.snowmen = Value::Null;
     inner.server_now = None;
     inner.clock_offset = None;
     inner.at = now_ms();
@@ -1165,6 +1224,12 @@ fn read_presence_answer(answer: Value) -> Result<PresenceAnswer, String> {
         Some(gifts @ Value::Array(_)) => gifts.clone(),
         _ => Value::Null,
     };
+    // A server from before snowmen sends no `snowmen`, and one sends none while the room is not
+    // dressed for the New Year.
+    let snowmen = match answer.get("snowmen") {
+        Some(snowmen @ Value::Array(_)) => snowmen.clone(),
+        _ => Value::Null,
+    };
     let every = answer["every"]
         .as_u64()
         .unwrap_or(DEFAULT_EVERY)
@@ -1179,6 +1244,7 @@ fn read_presence_answer(answer: Value) -> Result<PresenceAnswer, String> {
         theme,
         visitor,
         gifts,
+        snowmen,
         now: answer["now"].as_u64(),
         every,
     })

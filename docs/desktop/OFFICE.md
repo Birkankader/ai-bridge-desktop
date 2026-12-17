@@ -60,8 +60,8 @@ and are protected against abuse.
 
 | Piece | Where | What it does |
 |------|------|------|
-| Office server | `desktop/crates/ai-bridge-office-server` (binary `ai-bridge-office-server`) | Keeps who is in the room, their state, their daily token totals, the daily leaderboard snapshot, and each person's wallet, desk, clothes, look and arrangement of their desk. Masks the leaderboard per caller. Sells the desk shop's items, clothes and the office's things, and keeps where each of those stands. Says which season the room is dressed for and when the office's visitor is there (`src/scene.rs`). Sends gifts from one person to another, paid with tokens, one after another to a desk and within limits. Passes chat lines and what people do in the room between the people in the room, in memory only. Keeps the rules of fair play and decides which tokens count. Serves the admin pages, behind a login, where the office's admin sees everything with names and steps in |
-| Core client | `desktop/crates/ai-bridge-core/src/office/` | Counts this install's tokens per local day (not those of a schedule's turn or of a computer nobody is at), sends presence every few seconds, keeps the last room, leaderboard, shop, look and arrangement for the windows, and passes a purchase, a change of the desk, of the look, of where things stand on the desk or in the office on; sends the user's chat lines and what they do in the room and, while the office is on, waits for the others', keeping the recent lines in memory and counting the unread ones |
+| Office server | `desktop/crates/ai-bridge-office-server` (binary `ai-bridge-office-server`) | Keeps who is in the room, their state, their daily token totals, the daily leaderboard snapshot, and each person's wallet, desk, clothes, look and arrangement of their desk. Masks the leaderboard per caller. Sells the desk shop's items, clothes and the office's things, and keeps where each of those stands. Says which season the room is dressed for and when the office's visitor is there (`src/scene.rs`). Sends gifts from one person to another, paid with tokens, half of each price going to the one it is for, one after another to a desk and within limits. Keeps the snowmen people build while the room is dressed for the New Year, in memory only (`src/snow.rs`). Passes chat lines and what people do in the room between the people in the room, in memory only. Keeps the rules of fair play and decides which tokens count. Serves the admin pages, behind a login, where the office's admin sees everything with names and steps in |
+| Core client | `desktop/crates/ai-bridge-core/src/office/` | Counts this install's tokens per local day (not those of a schedule's turn or of a computer nobody is at), sends presence every few seconds, keeps the last room, leaderboard, shop, look, arrangement, gifts and snowmen for the windows, and passes a purchase, a change of the desk, of the look, of where things stand on the desk or in the office, a gift and what the user does to a snowman on; sends the user's chat lines and what they do in the room and, while the office is on, waits for the others', keeping the recent lines in memory and counting the unread ones |
 | Office page | `webview/src/pages/OfficePage/` (`/office`) | The room, drawn with Three.js, with what can be clicked in it, the leaderboard, the shop (the office's things and one's own desk, with arranging it), the figure editor and the chat bar with its bubbles and the recent lines |
 | Notice | `webview/src/pages/OfficePage/OfficeNotice.tsx` | Tells the user once that the office is on and what it sends |
 | Installer | `scripts/office-server/install.sh`, published as `install-office-server.sh` | Installs, updates and removes the server for the user who runs it, without root, and keeps it running with that user's crontab ([Installing the server](#installing-the-server)) |
@@ -121,6 +121,12 @@ at most, never on disk.
 When the user sends someone a gift, the gift's id and the id of the person it is for are sent the same way.
 Everyone in the office sees the robot carry it and who it is from. The server keeps the gift until the robot
 has taken the empties away, and for a day when the user sent each one, to count the limits.
+
+While the room is dressed for the New Year, when the user rolls a snowball, moves a snowman, stacks one
+on another or puts eyes, a nose, a scarf or a hat on one, what they did is sent the same way: the action,
+the snowman's number, and for a roll or a move where on the desks' floor (two numbers) and for a roll the
+ball's size. Everyone in the office sees the snowmen and who rolled each. The server keeps them in memory
+only, never on disk: a restart melts them, and so does the end of the season.
 
 When the user says something in the office's chat, that line is sent with the login name and the install
 id, and everyone in the room sees it over the user's figure and in the list of recent lines. The server
@@ -241,7 +247,8 @@ Answer `200`:
 - `people[].interaction`: the person's newest interaction (below) of the last 90 seconds, absent while there
   is none, so a computer that opens the room in the middle of one shows it too.
 - `people[].admin`: `true` for an admin of the office, absent for everyone else and from a server before
-  admins. Public: the room marks an admin's name with a crown.
+  admins. Public, though the room names an admin like everyone else: it decides only what their shop and
+  figure editor offer.
 - `people[].wear`: per slot (`top`, `scarf`, `hat`), what the person wears, absent while they wear
   nothing bought. Public, like their desk. The caller's own is in `shop.equipped` too.
 - `theme`: the season the room is dressed for, `newyear`, absent while there is none or from a server
@@ -250,12 +257,26 @@ Answer `200`:
   (today is one of their days and the server's clock is within their hours), absent otherwise. `since` and
   `until` are the visit's start and end on the server's clock; the visitor's walk follows from them.
 - `gifts`: every gift under way, in the order of their ids, each
-  `{ "id": 7, "item": "gift.tea", "from": "bkader", "to": "ayse", "start": <ms>, "lasts": 180 }`. Public,
-  as the robot that carries it is. `start` is when it was sent, or when the gift before it to the same desk
-  ends; the robot brings it within 30 seconds of `start`, it is drunk or eaten for `lasts` seconds, and the
-  robot takes the empties away in 60 more, after which the gift is gone from the list. An empty list while
+  `{ "id": 7, "item": "gift.tea", "from": "bkader", "to": "ayse", "start": <ms>, "lasts": 180, "tokens": 500000 }`.
+  Public, as the robot that carries it is. `start` is when it was sent, or when the gift before it to the
+  same desk ends; the robot brings it within 30 seconds of `start`, it is drunk or eaten for `lasts`
+  seconds, and the robot takes the empties away in 60 more, after which the gift is gone from the list.
+  `tokens` is what the gift brought the one it is for, half its price when it was sent; absent while it
+  brought nothing (a free gift, and a gift from a server before gifts brought tokens). An empty list while
   there is none; absent while the admin has turned gifts off and from a server before gifts, and the room
   then offers none.
+- `snowmen`: while the room is dressed for the New Year (`theme` `newyear`), every snowman in the office,
+  in the order of their ids, an empty list while none stands; absent otherwise, and from a server before
+  snowmen, and the room then offers none. Each is
+  `{ "id": 7, "x": 3.12, "z": 0.84, "balls": [ { "r": 0.3, "x": 3.12, "z": 0.84 } ], "parts": ["eyes", "nose"], "by": "bkader", "at": <ms> }`:
+  `id` the number the server gave it (from 1, never given twice while the server runs); `x` and `z` where
+  it stands on the desks' floor, in the frame of a thing placed with `"floor": "office"` (from 0 to 40 and
+  0 to 240, to the centimetre); `balls` one to three, the bottom one first, each with its radius `r` (0.06
+  to 0.32, to the millimetre) and where it was rolled (to the centimetre), so a stacked snowman leans the
+  way its balls were put together; `parts` what it wears, of `eyes`, `nose`, `scarf` and `hat`, in that
+  order; `by` who rolled its bottom ball; `at` when it last changed. Public, like the room's things. The
+  server keeps them in memory only: a restart melts them all, and so does a theme that is no longer the
+  New Year's.
 
 A person the admin closed the office to gets `403` with `code` `banned` instead, and so on every other
 request; nothing of their presence or usage is taken. The app then shows nothing of the room, says so, and
@@ -268,9 +289,10 @@ asks again every two minutes, so the office opens by itself when the admin opens
 ```json
 {
   "items": [ { "id": "monitor.dual", "slot": "monitor", "price": 90000000 } ],
-  "wallet": { "earned": 48000000, "spent": 3000000, "balance": 45000000 },
+  "wallet": { "earned": 48000000, "spent": 3000000, "balance": 45500000, "received": 500000 },
   "owned": [ "mousepad.basic" ],
-  "equipped": { "mousepad": "mousepad.basic" },
+  "equipped": { "mousepad": "mousepad.basic", "mousepad.2": "mousepad.basic" },
+  "copies": { "mousepad.basic": 1 },
   "creditDays": 31,
   "fairPlay": { "dailyCap": 30000000, "today": 4200000 }
 }
@@ -282,10 +304,17 @@ asks again every two minutes, so the office opens by itself when the admin opens
   and `food`); a thing for a desk has no `area`. The desk requests refuse a thing for the office with
   `wrongArea`, and the office's requests a thing for a desk or to wear. A gift is only ever sent
   (`/v1/gift`): buying it is `wrongArea`, putting it on a desk, wearing or arranging it `unknownSlot`.
-- `wallet`: the caller's tokens. `earned` is every token ever credited, `spent` what purchases took,
-  `balance` what is left to spend.
+- `wallet`: the caller's tokens. `earned` is every token ever credited, `spent` what purchases and the
+  gifts they sent took, `received` what came with the gifts others sent them (half of each price; 0 while
+  none, absent from a server before gifts brought tokens), `balance` what is left to spend: what was
+  earned and received, less what was spent. What came with gifts is never usage: it is in no leaderboard
+  and in nothing `fairPlay` counts.
 - `owned`: the items the caller bought. `equipped`: per slot, the owned item on their desk or worn (the
-  slots `top`, `scarf` and `hat`; no slot is both).
+  slots `top`, `scarf` and `hat`; no slot is both). A desk's slot has eight copy slots beside it,
+  `<slot>.2` to `<slot>.9` (`lamp.2`), which hold more of the same kind; clothes and gifts have none.
+- `copies`: per item of `owned`, how many more of it the caller owns than the first, at most 8 (nine of
+  one thing in all); `{}` while there are none. Only a desk's thing has copies. Absent from a server
+  before copies, which reads as none.
 - `creditDays`: how many days back usage is credited (below).
 - `fairPlay`: what counts for the caller ([Fair play](#fair-play)), absent from a server before the rules.
   `dailyCap`: the most tokens of one day that count, absent while there is no ceiling. `today`: the
@@ -303,11 +332,43 @@ asks again every two minutes, so the office opens by itself when the admin opens
 "shop": { … } }`. Takes the price from the wallet, adds the item to `owned` and puts it on the desk in its
 slot, replacing what was there (which stays owned). Something to wear is put on the same way.
 
+Two more fields are optional, for more than one of a kind on a desk:
+
+```json
+{ "protocol": 1, "user": "bkader", "install": "…", "item": "lamp.lava", "slot": "lamp.2",
+  "place": { "x": -0.6, "z": 0.1, "turn": 0.5 } }
+```
+
+- Without `slot`, as above: the item's own slot, and an item owned already is refused with `owned`, so
+  an app from before copies never buys a second by mistake. A `place` without a `slot` is `400`.
+- With `slot`, for a desk's thing: `slot` is the item's own slot or one of its copy slots (`lamp` or
+  `lamp.2` to `lamp.9` for a lamp), else `wrongSlot`; a name that is no desk's slot at all is
+  `unknownSlot`. An item not owned yet is bought as above. One owned already is bought once more, as a
+  copy: `copies` grows by one, up to 8, and one more is `tooManyCopies`. Either way the price is taken,
+  and the item goes in `slot`, replacing what was there (which stays owned).
+- `place` is where it stands on the desk, checked as one place of an arrangement ([below](#post-v1deskarrange)):
+  the caller's arrangement keeps it as the place of `slot`, made if they had none; the arrangement's limit
+  of 64 slots holds, and a place for a 65th is `tooManyPlaces`. Without `place` the slot's place stays as
+  it was.
+- With `slot`, for something to wear: `slot` must be its own slot (`wrongSlot` otherwise), clothes have
+  no copies (one owned already is still `owned`), and a `place` is `400`.
+- A thing for the office or a gift is `wrongArea`, as above.
+
+A server from before copies does not read `slot` or `place`: it buys into the item's own slot, and
+answers `owned` for an item owned already.
+
 ### `POST /v1/shop/equip`
 
 `{ "protocol": 1, "user": "bkader", "install": "…", "slot": "lamp", "item": "lamp.lava" }` → `200`, as
 above. Puts an owned item on the desk, or on the person for a slot to wear; `"item": null` (or no `item`)
 takes the slot's item off. Nothing is sold back.
+
+`slot` may be a copy slot (`lamp.2`), and the item's own slot must be its base (`lamp`), else
+`wrongSlot`. An item may stand in as many of its slots as the caller owns of it (one, and one more per
+copy): putting it in one more is `notOwned`. An optional `place`, checked as for a buy, is kept as the
+slot's place in the caller's arrangement; it is `400` with `"item": null` and for a slot to wear.
+Taking a copy slot's item off forgets that slot's place too; the own slot's place stays, for the next
+thing put there.
 
 `item` and `slot` are 1 to 48 characters of lower-case letters, digits and `.`; anything else is `400`. A
 request the shop says no to is `{ "protocol": 1, "error": "<reason>", "code": "<code>" }`:
@@ -316,19 +377,25 @@ request the shop says no to is `{ "protocol": 1, "error": "<reason>", "code": "<
 |------|------|------|
 | `unknownInstall` | 403 | The server does not know the install: it has sent no presence yet, or it left |
 | `unknownItem` | 404 | The server does not sell that id |
-| `unknownSlot` | 404 | No item of the server is in that slot |
+| `unknownSlot` | 404 | No item of the server goes in that slot: none of a desk's slots, their copy slots or the slots to wear |
 | `wrongSlot` | 409 | The item goes in another slot |
-| `owned` | 409 | The item was bought before |
-| `notOwned` | 409 | Equipping an item the caller has not bought |
+| `owned` | 409 | The item was bought before, and the buy names no slot or it is something to wear |
+| `notOwned` | 409 | Equipping an item the caller has not bought, or in more slots than they own of it |
 | `notEnough` | 409 | The balance is less than the price |
 | `wrongArea` | 409 | A thing for the office asked of a desk, or a thing for a desk asked of the office |
 | `unknownThing` | 404 | No thing in the office has that number |
 | `notYours` | 409 | Moving or putting away a thing someone else bought |
 | `roomFull` | 409 | The office holds 60 things already |
 | `tooMany` | 409 | The caller has 10 things in the office already, put away ones included |
+| `tooManyCopies` | 409 | Buying one more of a desk's thing the caller owns nine of already (the first and 8 copies) |
+| `tooManyPlaces` | 409 | A `place` for a slot the caller's arrangement does not name, while it names 64 slots already |
 | `adminOnly` | 403 | Buying, putting on the desk or placing a thing only an admin of the office may have |
 | `muted` | 403 | Saying something in the chat after the admin took the caller's voice there |
 | `banned` | 403 | Any request of a person the admin closed the office to |
+| `noSnow` | 409 | A snowman request while the room is not dressed for the New Year |
+| `unknownSnowman` | 404 | No snowman has that number |
+| `tooTall` | 409 | Stacking would make a snowman of more than three balls |
+| `snowFull` | 409 | A roll while 40 snowmen stand and every one of them is stacked or dressed |
 
 ### `POST /v1/look`
 
@@ -400,11 +467,13 @@ An arrangement says, per slot, where the thing in that slot stands on its owner'
 seat's own frame: the middle of the desk top is the origin, `x` runs along the desk, `z` toward the person,
 and `turn` is radians about the vertical, anticlockwise seen from above (three.js's `rotation.y`). A seat
 on the far side of a desk is that frame turned by π, so the numbers mean the same at every seat. The desk
-top of one person is 1.7 wide and 0.8 deep, so the server takes at most 16 slots, each named as a shop
+top of one person is 1.7 wide and 0.8 deep, so the server takes at most 64 slots, each named as a shop
 slot is (1 to 48 lower-case letters, digits and `.`), each named once, with `x` from -0.85 to 0.85, `z`
 from -0.4 to 0.4 and `turn` from -π to π, all finite numbers; anything else is `400`. Other fields of a
 place are not kept. A slot the arrangement does not name stands in the app's standard place, and the
-place of a slot belongs to whatever item is in it, the plain one included.
+place of a slot belongs to whatever item is in it, the plain one included. A copy slot (`lamp.2` to
+`lamp.9`) is arranged as any desk's slot is, and the shop's requests may set one slot's place too
+(`place` in a buy or an equip); a copy slot's place is forgotten when its item is taken off.
 
 ### `POST /v1/room/buy`
 
@@ -451,9 +520,15 @@ server older than interactions answers `404` with no `code`.
 
 `{ "protocol": 1, "user": "bkader", "install": "…", "to": "ayse", "item": "gift.tea" }` →
 `200 { "protocol": 1, "shop": { … }, "gift": { "id": 7, "item": "gift.tea", "from": "bkader", "to":
-"ayse", "start": 1765190000460, "lasts": 180 }, "gifts": [ … ] }`. Sends a gift of the shop to someone
-else in the office, paid with the caller's tokens: `shop` is the caller's after it, `gift` the new one and
-`gifts` every gift under way, as in a presence answer. `to` is checked like `user`.
+"ayse", "start": 1765190000460, "lasts": 180, "tokens": 500000 }, "gifts": [ … ] }`. Sends a gift of the
+shop to someone else in the office, paid with the caller's tokens: `shop` is the caller's after it, `gift`
+the new one and `gifts` every gift under way, as in a presence answer. `to` is checked like `user`.
+
+The caller pays the whole price, and half of it, rounded down, goes to the one it is for at once: it is
+added to their wallet's `received` (a wallet is made for them if they had none) and is the gift's
+`tokens`. A tea of 1,000,000 tokens brings its recipient 500,000; a free gift brings nothing. What came
+with a gift is spent like any other token but is never usage: it is in no leaderboard and does not count
+against the day's ceiling.
 
 A gift goes to a desk only while its person sits there as the room draws them: an install of theirs in
 the room, not shut out, and not away from the desk (someone whose agent is working sits at it whatever
@@ -476,7 +551,46 @@ that one ends, so the robot never brings two at once. The checks, in their order
 | `429` | `giftLimit` | The caller sent fifteen gifts in the last 24 hours |
 | `409` | `notEnough` | The caller's balance is below the price |
 
-A refused gift takes nothing. A server older than gifts answers `404` with no `code`.
+A refused gift takes nothing and brings nothing. A server older than gifts answers `404` with no `code`.
+
+### `POST /v1/snowman`
+
+`{ "protocol": 1, "user": "bkader", "install": "…", "action": "roll", "x": 3.12, "z": 0.84, "r": 0.3 }`
+→ `200 { "protocol": 1, "snowmen": [ … ] }`, every snowman as a presence answer has them. While the room
+is dressed for the New Year, people build snowmen on the desks' floor together; anyone may move, stack or
+dress anyone's. `action` is one of:
+
+- `roll` with `x`, `z` and `r`: a new snowman of one ball of radius `r`, rolled at `x`, `z`; the caller is
+  its `by`. The office holds 40 snowmen at most: a roll past that melts the snowman of one ball with
+  nothing on it that has stood unchanged the longest, and when every one has been stacked or dressed it
+  is `snowFull`.
+- `move` with `id`, `x` and `z`: the snowman stands at `x`, `z` now; its balls keep the places they were
+  rolled at.
+- `stack` with `id` and `onto`: the balls of `id` go on snowman `onto`, the largest at the bottom (of two
+  the same size, the one that was there first), each keeping where it was rolled; it wears what either
+  wore, keeps the place and the `by` of `onto`, and `id` is gone. More than three balls in all is
+  `tooTall`; `id` equal to `onto` is `400`.
+- `decorate` with `id`, `part` (`eyes`, `nose`, `scarf` or `hat`) and `on`: puts the part on, or with
+  `on` false takes it off.
+
+`x` is from 0 to 40 and `z` from 0 to 240, in the frame of a thing placed with `"floor": "office"`, and `r`
+from 0.06 to 0.32, all finite numbers; `id` and `onto` positive integers; `on` true or false. The server
+rounds a place to the centimetre and a radius to the millimetre. Anything else is `400`, as is an `action`
+it does not know; a field the action does not use is ignored, as are fields it does not know. `at` changes
+only when something did.
+
+| Answer | `code` | When |
+|------|------|------|
+| `403` | `unknownInstall`, `banned` | As for the shop. Someone the admin muted may still build |
+| `409` | `noSnow` | The room is not dressed for the New Year; every snowman has melted |
+| `429` | `tooFast` | The caller made 30 snowman requests in the last minute, or, for a roll, rolled 12 snowballs in the last ten minutes |
+| `404` | `unknownSnowman` | No snowman has `id` (or `onto`) |
+| `409` | `tooTall` | The stack would have more than three balls |
+| `409` | `snowFull` | As above |
+
+The checks come in that order, and a refused request counts against no limit. Snowmen are kept in memory
+only and never written to the data file, so they cost nothing to save; everyone sees a change at their
+next presence. A server older than snowmen answers `404` with no `code`.
 
 ### `POST /v1/leave`
 
@@ -497,11 +611,12 @@ runs the office: the room with names, everything of every person, and a way to s
 | `GET /` | The office at a glance: everyone with their state, app version, today's tokens (what counted, and what they reported), balance, things, how the admin set them apart and what looks off about them; the three periods of the leaderboard unmasked; the last acts of the admin |
 | `GET /admin.json` | The same as JSON |
 | `GET /admin/person?id=<id>` | One person: their installs, the last days hour by hour (the hours of the server's clock in which their tokens grew), per day what they reported and what counted, their things, their desk, their look, what they put in the office, and every form below |
-| `GET /admin/settings` | The season, the visitor and the gifts, the rules of fair play and the admin password |
+| `GET /admin/settings` | The season, the visitor and the gifts, how many snowmen stand now, the rules of fair play and the admin password |
 | `GET` `POST /admin/login`, `POST /admin/logout` | The login form and the way out |
 | `POST /admin/act` | One act on one person (below) |
 | `POST /admin/rules` | The daily ceiling, the oldest app that counts, and whether what is spent at a computer nobody is at counts (`dailyCap`, `minApp`, `countsUnattended` `1` for a ticked box) |
 | `POST /admin/scene` | The season (`theme`: `auto`, `off` or `newyear`) and the visitor (`visitor`: the name, empty for none; `day`: the ISO weekdays, `1` Monday to `7` Sunday, one field each; `from` and `until`: whole hours 0 to 24 of the server's clock, `from` before `until`), and whether people may send each other gifts (`gifts` `1` for a ticked box) |
+| `POST /admin/snow/clear` | Melts every snowman at once (**Kardan adamları erit**, beside their count on the settings page), with a line in the log when any melted |
 | `POST /admin/password` | A new admin password, with the current one |
 
 **Who gets in.** With an admin password set, only a browser that logged in with it, from anywhere. Without
@@ -534,19 +649,19 @@ a line in the log):
 
 | Act | What it does |
 |------|------|
-| Give tokens, take tokens | Adds to or takes from what the person has to spend (`granted`, `taken`); never part of the leaderboard |
+| Give tokens, take tokens | Adds to or takes from what the person has to spend (`granted`, `taken`), the tokens that came with gifts included; never part of the leaderboard |
 | Count the days again | Counts every kept day again by the ceiling in force now: what a day reported above it stops counting |
 | Strike a day out, or every day; count a day again | Nothing of a struck-out day counts, whatever comes later, for the wallet and for the leaderboard. Counting it again takes it up to the ceiling |
 | Stop earning | Nothing the person spends counts until it is started again (`frozen`) |
 | Hide from the leaderboard | Left out of every period (`hidden`) |
 | Mute | Cannot say anything in the chat (`muted`) |
 | Close the office | Not let in at all: every request is `banned`, and they are gone from the room (`banned`). Works on an id the server has never seen, too |
-| Make an admin, or no longer one | An admin's shop lists the admin's things, their figure may wear the crown and the cape, and the room marks their name |
+| Make an admin, or no longer one | An admin's shop lists the admin's things, their figure may wear the crown and the cape |
 | Note | The admin's own words about the person, shown on the admin pages only |
-| Give a thing, take a thing | Any thing of the shop for nothing; taking one takes it off the desk too, with or without the tokens back |
+| Give a thing, take a thing | Any thing of the shop for nothing; a desk's thing they own already is given as one more copy, up to nine of it in all. Taking one takes every copy of it and takes it off every slot of the desk that holds it, its own and the copy slots (whose places are forgotten), with or without the tokens back: the price once for each one taken |
 | Clear the desk, reset the figure | Everything off the desk and back in its standard place; the look forgotten and the clothes taken off (both stay theirs) |
 | Take a thing out of the office | One of the things they placed in the lounge, with or without the tokens back |
-| Empty the wallet | Tokens, what was spent and every thing |
+| Empty the wallet | Tokens, the tokens that came with gifts, what was spent and every thing |
 | Forget the person | Everything the server keeps of them. They come back as a newcomer at their next presence |
 
 Being an admin is a fact of the server (`admins` in `office.json`), set here and nowhere else: the first
@@ -584,7 +699,10 @@ other server, client or file knows them.
   drink, sound, ornament, gadget) and forty items, from a 2-million-token coffee to a 150-million-token row
   of three monitors, chosen for someone whose built-in agent uses about 10 million tokens on a busy day.
   `--price-percent` scales every price (100 means as listed; 50 halves them, 200 doubles them; 1 to 10000,
-  never below one token).
+  never below one token). An item owned is the person's for good. A desk's thing may be owned more than
+  once, up to nine of the very same item, each bought at its price: the first is in `owned`, the others
+  are its `copies`, and each can stand in a slot of its own (its own slot and the copy slots `lamp.2` to
+  `lamp.9`), so a desk can hold two lamps or three plants. Clothes are owned once.
 - **Clothes.** Twenty-one items to wear (`"area": "wear"`) in three slots: tops (a dress shirt, a hoodie,
   a Hawaiian shirt, a Christmas sweater, a leather jacket, the Türkiye national jersey, the Fenerbahçe,
   Galatasaray and Beşiktaş jerseys, a suit and tie, a tuxedo; 40 to 400 million tokens), scarves (wool,
@@ -833,7 +951,17 @@ that has no `office-server-v<ver>` yet.
   the lines and the interactions as the server sent them; the page tells them apart by `text`.
 - Gifts: `SEND_OFFICE_GIFT { to, item }` answers the view with `gift`, the server's gift as it sent it, or
   with `refused` and `reason` (the codes of `/v1/gift`, and `noGifts` when the server answered 404 with no
-  code). The view's `gifts` is the server's list as it sent it, null while the server sends none.
+  code). The view's `gifts` is the server's list as it sent it, null while the server sends none; a gift's
+  `tokens` and the wallet's `received` are absent from a server older than gifts that bring tokens, and the
+  page reads them as 0.
+- Snowmen: `BUILD_OFFICE_SNOWMAN { action, x?, z?, r?, id?, onto?, part?, on? }` checks only the shape of
+  each field (`action` one of `roll`, `move`, `stack`, `decorate`; `x`, `z`, `r` finite numbers; `id`,
+  `onto` positive whole numbers; `part` text; `on` true or false), passes the fields given on as they came
+  (a null one as if absent) and answers the view with the server's `snowmen` kept at once, or with
+  `refused` and `reason` (the codes of `/v1/snowman`, and `noSnowmen` when the server answered 404 with no
+  code); it fails with an error for a field of the wrong shape and while the office is not connected. The
+  view's `snowmen` is the presence answer's list as it sent it, null while the server sends none (a room not
+  dressed for the New Year, or a server from before snowmen). A paired device may send it.
 - Chat messages: `SEND_OFFICE_CHAT { text }` sends one line (checked as the server checks it) and answers
   `{ message }`, the message as the server keeps it, which also goes to every window as `OFFICE_CHAT`; or
   `{ refused, reason }` when the server said no (`tooFast`, `unknownInstall`, and `noChat` when the server
@@ -905,9 +1033,8 @@ The user's own figure is never away, and while they share their status it is at 
 are looking at the room; times are shown on this computer's clock (the
 server's minus `clockOffset`).
 
-An admin of the office (`people[].admin`) has a small crown before their name, over their head in the
-room and in the list beside it (`adminMark.ts`, `AdminCrown.tsx`), and their shop and figure editor offer
-the admin's own things: on the figure a golden crown with a red velvet cap and jewels, and a red royal
+An admin of the office (`people[].admin`) is named in the room and in the list like everyone else, with
+no mark before the name; their shop and figure editor offer the admin's own things: on the figure a golden crown with a red velvet cap and jewels, and a red royal
 cape with an ermine collar and a clasp; on the desk the ADMIN name plate, the ban hammer and the goblet;
 in the lounge the server rack with a crown on it. Unlike everything else in the room, which is put
 together from Three.js shapes in code, these are modelled in Blender: `room/models/admin_models.py` is
@@ -944,7 +1071,11 @@ change never makes a figure jump: it may sit out that one walk and is in step fr
 back goes from wherever the figure is on that computer, so the way back can differ by the few seconds the
 computers heard of it apart; the person then sits on every one.
 
-The light theme is daytime, the dark theme evening with desk lamps and a warm light over each desk. With
+The room is drawn by day while the app's theme is light and in the evening, with desk lamps and a warm
+light over each desk, while it is dark, until the sun or moon button in the room's corner chooses the other
+(`light.ts`): the choice is kept on this computer only (`aibridge:officeLight` = `day` or `night` in
+localStorage), every window of the app follows it, and pressing the button back to what the theme shows
+forgets it, so the room follows the theme again. With
 reduced motion (on Windows, Settings › Accessibility › Visual effects › Animation effects off, or
 "Adjust for best performance", common on remote and virtual desktops) or low-resource mode the room is
 drawn still, and a line over it says which; its **Play anyway** animates the room on this computer only
@@ -966,7 +1097,26 @@ from the person's look). An id this version does not know is drawn as the plain 
 breaks no older app. Screens follow the person's state like the plain monitor; RGB gear cycles its
 colours, a lava lamp's blobs rise and a desk clock tells the time. The Shop tab beside the room draws a
 picture of each item once with the same models, tries a chosen item on the user's own desk while the
-camera comes close to it, buys after a second click and puts owned items on or off the desk. The Figure
+camera comes close to it, buys after a second click and puts owned items on or off the desk.
+
+A desk's copy slots (`lamp.2`, `room/deskKeys.ts`) are drawn like its slots, each at its place in the
+arrangement, and hold nothing of their own while empty. While the server keeps copies (its shop has
+`copies`), a thing chosen for a slot that already holds something bought, the same thing or another of
+its kind, goes into the first free copy slot instead, at the free spot of the desk top nearest the slot's
+own place (`room/deskSpots.ts`): the thing's outline, measured once from its model (`room/deskOutlines.ts`),
+kept 1 cm from every other thing's outline (a mat only from mats, and everything else from all but mats)
+and 2 cm inside the desk top, searched on a 2 cm grid, ties going further back and then further left, so
+every computer finds the same spot. It is tried there, and **Buy another** buys it there, sending the copy
+slot and the spot as its `slot` and `place`; one the user owns that is off the desk is put there the same
+way. Where the desk has no free spot, or every copy slot is taken, it is not tried on the desk, and its
+buy and put-on buttons are off with a line that says the desk has no room for it; from the ninth of a thing
+on it is no longer sold. Bought or put on, a desk's thing is let go of, so the shop does not try one
+more beside it, and it stands at its place at once, though the shop's answer carries no arrangement and
+the next presence brings the place. The list counts what the user has (`×2`), and **Take off the desk**
+takes the last copy off first. A server without copies is asked as before: one of each, a thing in a slot replacing
+what stood there.
+
+The Figure
 tab (`LookPanel`) changes the user's own figure in the room at once, with a picture of it from the front
 (`room/portrait.ts`, drawn once a change), and only the user sees it until they save; **Surprise me**
 picks at random for the chosen build, and **Back to my automatic look** takes the saved look away.
@@ -1027,20 +1177,28 @@ to them, or the balance is below its price (`giftBlock`, the server's own rules)
 user's own figure opens nothing. A refusal is a toast; a gift that reaches the user is a toast too, with
 who sent it.
 
+Half of a gift's price goes to the person it is for, rounded down, the moment it is sent. From a server
+that does so (its shop's wallet says `received`), the menu's caption says that half goes to them, the
+toast of a gift that reaches the user names the tokens that came with it (the gift's `tokens`), and the
+wallet line of the shop says how much came from gifts beside what was earned and spent. Those tokens can
+be spent as any others but never count as usage: not on the leaderboard and not against fair play.
+
 Each gift has a robot of its own (`room/robot.ts`), white with a dark visor, glowing eyes and a tray on a
 boom over its head. Robots wait on a pad by the back wall, at the start of the left walkway, drawn only
 while the server has gifts on. Everything follows from the gift's `start` and the room (`room/gifts.ts`),
 so every computer shows the same robot at the same moment:
 
-- The robot leaves the pad in time to reach the desk 30 seconds after `start`, along the back walkway,
-  down the side walkway and along the desks' aisle, and stops beside the chair on the person's right. Its
-  boom slides out over the desk and down, sets the gift beside the keyboard and comes back.
+- The robot leaves the pad a second after `start` and rolls at 1.8 metres a second (a longer way faster,
+  so a trip takes at most 14 seconds) along the back walkway, down the side walkway and along the desks'
+  aisle, and stops beside the chair on the person's right. Its boom slides out over the desk and down,
+  sets the gift beside the keyboard and comes back, well within the 30 seconds the server allows it.
 - While the gift is on the desk the person stays in their chair; one up and walking comes back to it.
   They drink or eat it in sips spread over `lasts`, three to ten of them with a pause between each, at
   moments that follow from the gift: the right hand reaches the desk, lifts the glass or the plate to the
   mouth, tips it (a glass more, a forkful not at all), sets it down and rests beside it. What is left goes
   down sip by sip: the tea in its tulip glass, the coffee in its cup, the simit bite by bite, the slice of
-  cake smaller. A sip is let pass while the person is away from the desk, walking or doing something in
+  cake smaller, the baklava a piece at a time: six pieces, one for each bite, each leaving the plate as
+  the hand lifts it and gone once it reaches the mouth, as the cake's forkful is. A sip is let pass while the person is away from the desk, walking or doing something in
   the room.
 - When `lasts` is over the same robot comes back, takes the empties onto its tray, and goes back to the
   pad, before the server forgets the gift 60 seconds later.
@@ -1056,10 +1214,21 @@ the name the server sent over his head in a tag of its own. He has no desk, no s
 list or on the leaderboard. His visit is cut into 40-second stops from `since`: in each he walks from the
 last spot to the next along the walkways and stays there at least 10 seconds, facing what he looks at.
 The spots are behind every chair, on the walkway behind it, looking at that person's screen, the water
-cooler and the bookshelf, and under each window of the back wall; even stops are picked from the spots at
-even places of their list and odd ones from the rest, so he never stops twice in a row at one spot. Which
-spot follows from a hash of `since` and the stop, so every computer shows him at the same place at the
-same moment, and he is drawn only between `since` and `until` on the server's clock.
+cooler and the bookshelf, and under each window of the back wall. While people are at their desks
+(working, at the computer or around, not away, asleep, in a meeting or out of office), two stops of three
+are behind one of their chairs, and every other stop while only one of them is there; the rest are at the
+cooler, the bookshelf or a window. Stops in a row are picked from spots at places of their list of another
+evenness, so he never stops twice in a row at one spot while there is another. Which spot follows from a
+hash of `since` and the stop, so every computer shows him at the same place at the same moment, and he is
+drawn only between `since` and `until` on the server's clock.
+
+When he reaches a chair, he says a word of encouragement to the person in it, by their first name: one
+of twelve lines of the app's own (`office:visitor.words`, in the language of each computer), chosen by
+the same hash, so everyone sees the same line at the same moment. It shows as a speech bubble over his
+head and among the chat's recent lines, marked as the visitor's, for as long as the visit lasts; it is
+never sent to the server, and when he leaves his lines leave the chat with him. A computer says a line
+only while it shows the room, so one that opens the room in the middle of a visit has only the lines from
+then on.
 
 ### The season
 
@@ -1068,8 +1237,47 @@ snow falls over the whole room, the lounge included (at most 1,600 flakes, each 
 the server's clock, so the snow too is the same on every computer and stands still with the room); a
 slim tree with a glowing star, baubles, blinking lights and three presents stands in the front corner on
 the right, a corner the office's things keep free; everyone wears a Santa hat over what they wear (a
-crown stays a crown); and the visitor comes as Santa Claus, in a red suit with white fur and a belt, a
+crown stays a crown), except whoever took it off on the Figure tab (`seasonHat` `off` in their look, which
+every computer honours and which lasts until they put it back on); and the visitor comes as Santa Claus, in a red suit with white fur and a belt, a
 Santa hat and a white beard. When the theme goes, all of it goes, on every computer at the same push.
+
+### Snow on the floor and snowmen
+
+At New Year snow also lies on the floor among the desks (`room/snowfall.ts`, drawn by `room/plow.ts` and
+`room/snowField.ts`), in cells of 20 centimetres: deep and white outside the walkways (along the walls,
+under the windows, in front of the last row; drifting a little deeper against the walls), a thin grey
+trodden layer among the desks inside them, and none under a desk, the bookshelf, the cooler, a plant, the
+gift robots' pad or a thing for the office. On the walkways it builds up from nothing to half the depth
+of the deep snow between two runs of the plough.
+
+The plough is a small orange robot on tracks, with a wide blade, a lit visor and a turning beacon, that
+waits on a striped pad by the middle of the back wall. Every five minutes of the server's clock it sets
+out at half a metre a second (a long way faster, so a run takes at most four minutes): down the right
+walkway, across the front one, up the left one and along the back one, then across every walkway between
+the rows, and back to its pad, where it turns to face the room. Its blade clears a lane as wide as a
+walking figure needs, and snow heaps up on the blade as it goes. Each cell of a walkway knows when in a run
+the plough last passes it, so the depth of every cell, and where the plough is, follow from the server's
+clock alone: every computer shows the same snow and the plough at the same place, and none of it is sent.
+
+The snow the plough never clears is for snowmen, which the office server keeps while the office is
+dressed for New Year (`snowmen` in the presence answer, read by `readSnowmen` in `room/snowman.ts`; a
+server before snowmen sends none, and then the snow is only drawn):
+
+- **Rolling a ball.** Held still for a moment on deep snow, the left button starts a ball there instead of
+  moving the room; the ball turns and grows while the button stays down, from 6 to at most 32 centimetres
+  across its radius, and stops growing where the snow around has no room for it. Letting go asks the server
+  for it (`BUILD_OFFICE_SNOWMAN` `roll`, the place on the desks' floor and the radius); Escape drops it. The
+  snow is gone where a ball was rolled.
+- **Stacking.** A ball or a snowman taken by the mouse moves with it, held where it was taken; let go on
+  another one (a ring shows which), it goes on top of it (`stack`, the larger ball at the bottom), three
+  balls at most. Let go on free deep snow, it stands there (`move`); anywhere else, it goes back.
+- **Dressing.** A click on a snowman, or holding the button on it, opens its menu: who rolled it, and coal
+  eyes, a carrot nose, a scarf and a top hat to put on or take off (`decorate`). A snowman of two or three
+  balls has stick arms.
+
+What the user does shows at once and stays until the server's answer; a refusal (no room for another
+snowman, too tall, melted, no longer New Year, too many at once, or a server older than snowmen) is a
+toast, and the snowman goes back as the server has it. Anyone in the room may build, a muted person too.
 
 ### The lounge and the office's things
 
@@ -1079,24 +1287,28 @@ a bookcase), lighting (a floor lamp, an arc lamp) and fun (an aquarium, a jukebo
 arcade machine), drawn by `room/roomItems.ts`. They stand in the **lounge**, a carpeted floor of 6 by 6.4
 metres beside the desks' floor, on its right, from the back wall forward, with walls of its own and a
 window of its own; the desks' right wall opens into it (`room/lounge.ts`). It is drawn only while something
-stands in it or the user is placing something, so an office that bought nothing looks as before.
+stands in it or the thing being placed is in it, so an office that bought nothing looks as before.
 
 They can stand **among the desks** too (`room/officeFloor.ts`): anywhere on the desks' floor that is not
 a desk with its chairs and the room to stand up beside them, a walkway (with a figure's width to spare),
 the bookshelf, the cooler, a corner plant, the strip on the right that leads into the lounge, or the front
-right corner kept for the New Year tree. While something stands among the desks, or one is being placed,
-the room has 1.8 metres more floor in front of the last row, for a sofa or a table where the walkways
-leave none. A place there is kept from the back wall and the left wall, so things stay put when rows of
+right corner kept for the New Year tree. Only while a thing among the desks stands in front of the last
+row, or the one being placed is there, does the room have 1.8 metres more floor there, for a sofa or a
+table where the walkways leave none. A place there is kept from the back wall and the left wall, so things stay put when rows of
 desks are added in front; a thing whose place is no longer free (a new row took it, or another thing
 stands there) stands at the nearest free spot, found in rings of 10 cm around it, ties going further back
 and then further left, in the order the things were bought, so every computer draws it at the same spot.
 A thing among the desks is in the way of the walks like one in the lounge, and a plant there is watered
 from the walkway nearest it.
 
-Choosing a thing starts **placing** it (`PlacePanel`): the camera frames the desks' floor and the lounge
-together and the thing stands in a free spot with a yellow ring around its foot. **Among the desks** and
-**Lounge** in the panel move it to a free spot of the other floor; while it is placed, the two floors are
-one, so a drag carries it from one to the other. It follows a drag (taken by itself it keeps the offset
+Choosing a thing starts **placing** it (`PlacePanel`): it stands with a yellow ring around its foot at a
+free spot among the desks, on the floor the office has, the one nearest the middle of the back wall; only where
+the office has no such spot does it start on the strip in front of the last row, and then in the lounge.
+The office grows only when the user takes it outside: dragged past the right wall it goes into the
+lounge, past the last row onto the strip, each drawn as it is needed and gone again when the thing comes
+back, and the camera frames the room anew once the drag ends. **Among the desks** and **Lounge** in the
+panel move it to a free spot of the other floor; while it is placed, the floors are one, so a drag
+carries it from one to the other. It follows a drag (taken by itself it keeps the offset
 at which it was held; a press elsewhere in the lounge brings it there), the wheel over the room turns it
 15° a notch, Q and E and the panel's buttons turn it too, the arrows move it 10 cm (50 cm with Shift) as the
 screen shows the floor, and Escape cancels. In the lounge its outline, turned, stays inside the lounge with
@@ -1131,7 +1343,8 @@ the place maths are `room/places.ts`):
   turned as it was before.
 - **What moves** is every thing on the user's desk top, bought or plain: the monitor, keyboard and mouse,
   the mouse pad, the lamp, books or plant, the mug (shown while arranging even when its owner holds it)
-  and whatever else was bought.
+  and whatever else was bought, a second or third of a kind included, listed after its slot with its number
+  (**Plant 2**).
 - **Dragging** a thing with the mouse or a finger moves it along the desk top: the pointer's ray meets the
   plane of the desk top in the seat's own frame, so a seat on the far side works the same, and the thing
   keeps the offset at which it was taken. Its outline, turned, stays inside the person's desk top (1.7 by
@@ -1149,7 +1362,7 @@ the place maths are `room/places.ts`):
   that is the mouse, and on a desk mat the keyboard too. The rule is the same at build time and while
   arranging (`buildDesk`'s `settle`), so every app draws a desk the same way.
 - **The panel** lists the things on the desk to choose from, the two turn buttons, **Reset to the
-  standard places**, **Cancel**, **Save** and a hint on the gestures; nothing is laid over the room
+  standard places** (a copy has none, so it stays where it stands), **Cancel**, **Save** and a hint on the gestures; nothing is laid over the room
   but its usual hint, which says what a drag and the wheel do while arranging. **Save** is on only while
   the desk differs from what the server keeps, and sends only the slots away from their standard place,
   rounded to a millimetre and a thousandth of a radian; a saved place of a slot that has nothing on the

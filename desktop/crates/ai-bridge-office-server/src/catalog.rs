@@ -13,6 +13,24 @@ const CATALOG: &str = include_str!("catalog.json");
 /// The lowest and highest `--price-percent`.
 pub const MIN_PRICE_PERCENT: u32 = 1;
 pub const MAX_PRICE_PERCENT: u32 = 10_000;
+/// The most copies of one desk's thing a person may own beyond the first: nine of it in all, one for
+/// its own slot and one for each of the slot's copy slots.
+pub const MAX_COPIES: u32 = 8;
+
+/// Splits a slot's name into its base slot and, for a copy slot `<base>.<n>` (`n` one digit from 2
+/// to 9, as in `lamp.2`), the copy's number. Any other name is its own base, without a number.
+/// Whether the base is a slot of a desk is the catalog's to say ([`Catalog::has_slot`]): only a
+/// desk's slots have copy slots, never the clothes' and never a gift's.
+pub fn split_slot(slot: &str) -> (&str, Option<u8>) {
+    if let Some((base, number)) = slot.rsplit_once('.') {
+        if let [digit @ b'2'..=b'9'] = number.as_bytes() {
+            if !base.is_empty() {
+                return (base, Some(digit - b'0'));
+            }
+        }
+    }
+    (slot, None)
+}
 
 /// Where a thing of the shop goes.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -141,18 +159,23 @@ impl Catalog {
             .collect()
     }
 
-    /// Whether `slot` is a desk's slot.
+    /// Whether `slot` is a desk's slot: one the shop sells things for a desk in, or one of its copy
+    /// slots (`lamp.2` to `lamp.9`).
     pub fn has_slot(&self, slot: &str) -> bool {
+        let (base, _) = split_slot(slot);
         self.items
             .iter()
-            .any(|item| item.area == Area::Desk && item.slot == slot)
+            .any(|item| item.area == Area::Desk && item.slot == base)
     }
 
-    /// Whether `slot` is one something can be put on in: a desk's slot or one of the clothes'.
+    /// Whether `slot` is one something can be put on in: a desk's slot (a copy slot included) or one
+    /// of the clothes', which has no copies.
     pub fn has_equip_slot(&self, slot: &str) -> bool {
-        self.items
-            .iter()
-            .any(|item| item.area.equips() && item.slot == slot)
+        self.has_slot(slot)
+            || self
+                .items
+                .iter()
+                .any(|item| item.area == Area::Wear && item.slot == slot)
     }
 
     /// Where the thing `id` goes. A thing this build no longer sells counts as a desk's, as every
@@ -337,10 +360,36 @@ mod tests {
         assert_eq!(full.area_of("gift.simit"), Area::Gift);
         assert!(!full.has_slot("food"), "a gift is never on a desk");
         assert!(!full.has_equip_slot("food"));
+        // A desk's slot has copy slots, 2 to 9; the clothes' and a gift's have none.
+        assert!(full.has_slot("lamp.2") && full.has_slot("lamp.9"));
+        assert!(full.has_equip_slot("drink.3"));
+        for not in [
+            "lamp.1", "lamp.10", "lamp.0", "lamp.", "lamp.x", ".2", "chair.2",
+        ] {
+            assert!(!full.has_slot(not), "{not}");
+            assert!(!full.has_equip_slot(not), "{not}");
+        }
+        for not in ["top.2", "hat.9", "food.2", "seating.2"] {
+            assert!(!full.has_slot(not), "{not}");
+            assert!(!full.has_equip_slot(not), "{not}");
+        }
         let text = serde_json::to_value(full.item("gift.tea").unwrap()).unwrap();
         assert_eq!(
             text,
             serde_json::json!({ "id": "gift.tea", "slot": "drink", "area": "gift", "price": 1_000_000, "lasts": 180 })
         );
+    }
+
+    #[test]
+    fn a_slot_splits_into_its_base_and_its_copy() {
+        assert_eq!(split_slot("lamp"), ("lamp", None));
+        assert_eq!(split_slot("lamp.2"), ("lamp", Some(2)));
+        assert_eq!(split_slot("mousepad.9"), ("mousepad", Some(9)));
+        for own in [
+            "lamp.1", "lamp.0", "lamp.10", "lamp.22", "lamp.", ".2", "lamp.a",
+        ] {
+            assert_eq!(split_slot(own), (own, None), "{own}");
+        }
+        assert_eq!(split_slot("a.b.3"), ("a.b", Some(3)));
     }
 }

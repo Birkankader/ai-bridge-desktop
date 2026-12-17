@@ -8,6 +8,7 @@ import {
   officeFloorOf,
   placeAt,
   pointOf,
+  reachesPast,
   settleOffice,
   TREE_CORNER,
   type OfficePlace,
@@ -93,6 +94,27 @@ describe('the desks’ floor for the office’s things', () => {
     const { floor } = officeOf(4);
     const huge = { minX: -30, maxX: 30, minZ: -30, maxZ: 30 };
     expect(settleOffice(floor, { x: 1, z: 1, turn: 0 }, huge)).toBeNull();
+  });
+
+  it('has room for a small thing without growing, and grows only for one that needs the floor in front', () => {
+    for (const people of [1, 2, 4, 6, 9, 16]) {
+      // As OfficeScene's floorBounds makes it while nothing needs the floor in front of the last row.
+      const layout = layoutFor(people);
+      const { minX, maxX, minZ, maxZ } = layout.bounds;
+      const base = officeFloorOf(floorPlan(layout, { minX: minX - 1.6, maxX: maxX + 1.6, minZ: minZ - 1.7, maxZ: maxZ + 1.1 }));
+      const plant = settleOffice(base, { x: base.width / 2, z: 0.4, turn: 0 }, PLANT);
+      expect(plant, `${people}`).not.toBeNull();
+      expect(reachesPast(base.depth, plant!, PLANT), `${people}`).toBe(false);
+      // A sofa fits there only in a large office; otherwise it has room on the floor in front.
+      const sofa = settleOffice(base, { x: base.width / 2, z: 0.4, turn: 0 }, SOFA)
+        ?? settleOffice(officeOf(people).floor, { x: base.width / 2, z: 0.4, turn: 0 }, SOFA);
+      expect(sofa, `${people}`).not.toBeNull();
+      expect(reachesPast(base.depth, sofa!, SOFA), `${people}`).toBe(!fitsOffice(base, sofa!, SOFA));
+      expect(reachesPast(base.depth, { x: base.width / 2, z: base.depth + 0.5, turn: 0, floor: 'office' }, PLANT)).toBe(true);
+      expect(reachesPast(base.depth, { x: base.width / 2, z: base.depth - 0.1, turn: 0, floor: 'office' }, PLANT)).toBe(true);
+      // The lounge's places count from its own back wall: never past the desks' floor.
+      expect(reachesPast(base.depth, { x: 2, z: base.depth + 3, turn: 0 }, PLANT)).toBe(false);
+    }
   });
 
   it('is one floor with the lounge while a thing is placed', () => {

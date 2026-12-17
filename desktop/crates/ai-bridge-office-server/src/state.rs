@@ -13,14 +13,16 @@ use jiff::civil::Date;
 use jiff::Span;
 use serde::{Deserialize, Serialize};
 
-use crate::catalog::{Area, Catalog, Item};
+use crate::catalog::{split_slot, Area, Catalog, Item, MAX_COPIES};
 use crate::chat::Interaction;
 use crate::moderation::{self, Flag, LogEntry, Rules, Standing};
 use crate::protocol::{
-    day_key, Busy, Buy, Equip, InstallState, Look, Presence, UpdateLook, Usage, PROTOCOL,
+    day_key, Busy, Buy, Equip, InstallState, Look, Presence, UpdateLook, Usage,
+    MAX_ARRANGEMENT_ENTRIES, PROTOCOL,
 };
 use crate::protocol::{Arrange, Arrangement, Place, RoomBuy, RoomPlace, SendGift};
 use crate::scene::{Scene, VisitorRow};
+use crate::snow::{Snow, Snowman};
 
 /// How long after its last presence an install still counts as in the room.
 pub const ONLINE_MS: u64 = 45_000;
@@ -222,6 +224,11 @@ pub struct Wallet {
     pub credited: BTreeMap<String, u64>,
     #[serde(default)]
     pub owned: BTreeSet<String>,
+    /// Per desk's thing in `owned`, how many more of it the person owns than the first: each one
+    /// for a copy slot of the thing's own (`lamp.2` to `lamp.9`), at most [`MAX_COPIES`]. Absent
+    /// from the file while there are none, so a wallet without copies is written as before them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub copies: BTreeMap<String, u32>,
     /// Per slot, the owned item on the desk. A slot without one shows the desk as it was.
     #[serde(default)]
     pub equipped: BTreeMap<String, String>,
@@ -242,6 +249,16 @@ pub struct Wallet {
     /// Tokens the admin took.
     #[serde(default)]
     pub taken: u64,
+    /// Tokens that came with gifts others sent the person: half of each gift's price. Spent like
+    /// any other, never part of the leaderboard or of what counted. Absent from the file while
+    /// there are none, so a wallet without them is written as before them.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub received: u64,
+}
+
+/// Whether a number is 0, to leave a field out of the data file while it is.
+fn is_zero(value: &u64) -> bool {
+    *value == 0
 }
 
 impl Wallet {
@@ -252,8 +269,15 @@ impl Wallet {
             .saturating_sub(self.taken)
     }
 
+    /// What is left to spend: what counted, what the admin gave and what came with gifts, less what
+    /// the admin took and what was spent. What the admin took is taken after the gifts are added, so
+    /// a take still reaches tokens that came with gifts.
     pub fn balance(&self) -> u64 {
-        self.earned_in_all().saturating_sub(self.spent)
+        self.earned
+            .saturating_add(self.granted)
+            .saturating_add(self.received)
+            .saturating_sub(self.taken)
+            .saturating_sub(self.spent)
     }
 
     /// The tokens of `from` to `to` (both included) that counted.
@@ -261,6 +285,26 @@ impl Wallet {
         self.counted
             .range(from.to_string()..=to.to_string())
             .fold(0u64, |sum, (_, tokens)| sum.saturating_add(*tokens))
+    }
+
+    /// How many of `item` the person owns: none, or the first and its copies.
+    pub fn count_of(&self, item: &str) -> u32 {
+        if !self.owned.contains(item) {
+            return 0;
+        }
+        self.copies
+            .get(item)
+            .copied()
+            .unwrap_or(0)
+            .saturating_add(1)
+    }
+
+    /// How many things for the desk and the figure the person owns, each copy counted.
+    pub fn things(&self) -> usize {
+        self.owned
+            .iter()
+            .map(|item| self.count_of(item) as usize)
+            .sum()
     }
 }
 
@@ -295,6 +339,10 @@ pub struct Gift {
     pub start: u64,
     /// Seconds it lasts on the desk, copied from the catalog when it was sent.
     pub lasts: u64,
+    /// The tokens it brought its recipient: half its price when it was sent, rounded down. Absent
+    /// while none, as for a free gift and one saved before gifts brought any.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub tokens: u64,
 }
 
 impl Gift {
@@ -334,6 +382,13 @@ pub enum Refusal {
     RoomFull,
     /// The caller has [`MAX_ROOM_ITEMS_EACH`] things in the office already.
     TooMany,
+    /// The caller owns [`MAX_COPIES`] copies of the desk's thing already.
+    TooManyCopies,
+    /// The caller's arrangement names [`MAX_ARRANGEMENT_ENTRIES`] slots already, not this one.
+    TooManyPlaces,
+    /// A place on the desk for something that does not stand on one: clothes. A request that cannot
+    /// be, answered `400` like a body that cannot be read, without a code.
+    PlaceOffDesk,
     /// The thing is an admin's own, and the caller is not one.
     AdminOnly,
     /// The admin took the caller's voice in the chat.
@@ -356,6 +411,15 @@ pub enum Refusal {
     TooFast,
     /// The caller sent [`GIFTS_A_DAY`] gifts within [`GIFT_DAY_MS`].
     GiftLimit,
+    /// The office holds [`crate::snow::MAX_SNOWMEN`] snowmen already, every one of them stacked or
+    /// dressed.
+    SnowFull,
+    /// Stacking would make a snowman of more than [`crate::snow::MAX_BALLS`] balls.
+    TooTall,
+    /// No snowman has this id.
+    UnknownSnowman,
+    /// The room is not dressed for the New Year, so there is no snow.
+    NoSnow,
 }
 
 impl Refusal {
@@ -373,6 +437,10 @@ impl Refusal {
             Refusal::NotYours => "notYours",
             Refusal::RoomFull => "roomFull",
             Refusal::TooMany => "tooMany",
+            Refusal::TooManyCopies => "tooManyCopies",
+            Refusal::TooManyPlaces => "tooManyPlaces",
+            // Never sent: the answer is a plain 400 (`server::refused`). Named for the log.
+            Refusal::PlaceOffDesk => "placeOffDesk",
             Refusal::AdminOnly => "adminOnly",
             Refusal::Muted => "muted",
             Refusal::Banned => "banned",
@@ -384,6 +452,10 @@ impl Refusal {
             Refusal::DeskFull => "deskFull",
             Refusal::TooFast => "tooFast",
             Refusal::GiftLimit => "giftLimit",
+            Refusal::SnowFull => "snowFull",
+            Refusal::TooTall => "tooTall",
+            Refusal::UnknownSnowman => "unknownSnowman",
+            Refusal::NoSnow => "noSnow",
         }
     }
 
@@ -401,6 +473,9 @@ impl Refusal {
             Refusal::NotYours => "only the one who bought it may move it",
             Refusal::RoomFull => "the office holds as many things as it can",
             Refusal::TooMany => "you have as many things in the office as one person may",
+            Refusal::TooManyCopies => "you have as many of this thing as one person may",
+            Refusal::TooManyPlaces => "your desk's arrangement holds as many places as it may",
+            Refusal::PlaceOffDesk => "place: only a thing for a desk stands on one",
             Refusal::AdminOnly => "only the office's admin may have this",
             Refusal::Muted => "the office's admin has taken your voice in the chat",
             Refusal::Banned => "the office's admin has closed the office to you",
@@ -412,6 +487,10 @@ impl Refusal {
             Refusal::DeskFull => "they have as many gifts under way as one desk takes",
             Refusal::TooFast => "at most 3 gifts in 10 minutes; wait a little",
             Refusal::GiftLimit => "at most 15 gifts in 24 hours; wait a while",
+            Refusal::SnowFull => "the office holds as many snowmen as it can",
+            Refusal::TooTall => "a snowman has at most 3 balls",
+            Refusal::UnknownSnowman => "no such snowman in the office",
+            Refusal::NoSnow => "there is snow only while the office is dressed for the New Year",
         }
     }
 }
@@ -444,6 +523,8 @@ pub struct WalletView {
     pub earned: u64,
     pub spent: u64,
     pub balance: u64,
+    /// Tokens that came with gifts others sent; 0 while none.
+    pub received: u64,
 }
 
 /// The shop as the caller sees it: everything for sale with this server's prices, and their own
@@ -455,6 +536,8 @@ pub struct ShopView {
     pub wallet: WalletView,
     pub owned: Vec<String>,
     pub equipped: BTreeMap<String, String>,
+    /// Per item of `owned`, how many more of it the caller owns than the first; `{}` while none.
+    pub copies: BTreeMap<String, u32>,
     /// How many days back tokens go into a wallet.
     pub credit_days: i64,
     /// `true` for an admin of the office, whose shop also lists an admin's own things.
@@ -625,6 +708,11 @@ pub struct PresenceAnswer {
     /// off. Its presence says this server has gifts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gifts: Option<Vec<Gift>>,
+    /// Every snowman in the office, in the order of their ids, while the room is dressed for the
+    /// New Year (an empty list while none stands); absent otherwise. Added by the server's route, as
+    /// `theme` is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub snowmen: Option<Vec<Snowman>>,
 }
 
 /// The answer to `POST /v1/look`.
@@ -699,8 +787,8 @@ pub struct AdminPerson {
     /// Today's totals so far, every install summed.
     pub today_usage: Usage,
     pub installs: Vec<AdminInstall>,
-    /// Their wallet: what they can spend, what they spent and how many things they own (for their desk
-    /// and in the office).
+    /// Their wallet: what they can spend, what they spent and how many things they own (for their desk,
+    /// each copy counted, and in the office).
     pub balance: u64,
     pub spent: u64,
     pub owned: usize,
@@ -709,6 +797,8 @@ pub struct AdminPerson {
     /// What the admin gave and took.
     pub granted: u64,
     pub taken: u64,
+    /// Tokens that came with gifts others sent them.
+    pub received: u64,
     /// How the admin set the person apart.
     pub standing: Standing,
     /// Whether the person is an admin of the office.
@@ -847,6 +937,8 @@ pub struct State {
     pub(crate) gift_sends: BTreeMap<String, Vec<u64>>,
     /// The server's calendar day as the last request gave it, `YYYY-MM-DD`; empty before the first.
     pub(crate) day: String,
+    /// The snowmen of the New Year's room and what their limits count; in memory only, never saved.
+    pub(crate) snow: Snow,
     /// What the shop sells; not saved, it comes with the build and `--price-percent`.
     catalog: Catalog,
     /// Counts changes, so the writer knows whether there is something to save.
@@ -910,6 +1002,7 @@ impl State {
             next_gift,
             gift_sends: file.gift_sends,
             day: String::new(),
+            snow: Snow::default(),
             catalog: Catalog::default(),
             changes: 0,
         })
@@ -1181,7 +1274,10 @@ impl State {
     }
 
     /// Buys an item for the caller's tokens and puts it on: a desk's thing on their desk, clothes on
-    /// their figure.
+    /// their figure. Without a slot it goes in its own, and an item owned already is refused. With a
+    /// slot (its own, or for a desk's thing one of its copy slots) a desk's thing owned already is
+    /// bought once more, as a copy; it goes in that slot, replacing what was there, and with a place
+    /// stands there.
     pub fn buy(&mut self, buy: &Buy) -> Result<(), Refusal> {
         if !self.knows(&buy.user, &buy.install) {
             return Err(Refusal::UnknownInstall);
@@ -1194,8 +1290,22 @@ impl State {
         if !item.area.equips() {
             return Err(Refusal::WrongArea);
         }
+        let desk = item.area == Area::Desk;
+        if buy.place.is_some() && !desk {
+            return Err(Refusal::PlaceOffDesk);
+        }
+        let slot = match &buy.slot {
+            Some(slot) => {
+                self.fits(&item, slot)?;
+                slot.clone()
+            }
+            None => item.slot.clone(),
+        };
         if item.admin_only() && !self.is_admin(&buy.user) {
             return Err(Refusal::AdminOnly);
+        }
+        if buy.place.is_some() && !self.has_room_for_place(&buy.user, &slot) {
+            return Err(Refusal::TooManyPlaces);
         }
         if item.price == 0 {
             // Free things need no tokens, so no wallet to take them from either.
@@ -1204,20 +1314,36 @@ impl State {
         let Some(wallet) = self.wallets.get_mut(&buy.user) else {
             return Err(Refusal::NotEnough);
         };
-        if wallet.owned.contains(&item.id) {
-            return Err(Refusal::Owned);
+        let owned = wallet.owned.contains(&item.id);
+        if owned {
+            // A copy only of a desk's thing, and only for a slot the buyer named: an app from
+            // before copies buys none by mistake.
+            if !desk || buy.slot.is_none() {
+                return Err(Refusal::Owned);
+            }
+            if wallet.copies.get(&item.id).copied().unwrap_or(0) >= MAX_COPIES {
+                return Err(Refusal::TooManyCopies);
+            }
         }
         if wallet.balance() < item.price {
             return Err(Refusal::NotEnough);
         }
         wallet.spent = wallet.spent.saturating_add(item.price);
-        wallet.owned.insert(item.id.clone());
-        wallet.equipped.insert(item.slot, item.id);
+        if owned {
+            *wallet.copies.entry(item.id.clone()).or_insert(0) += 1;
+        } else {
+            wallet.owned.insert(item.id.clone());
+        }
+        wallet.equipped.insert(slot.clone(), item.id);
+        if let Some(place) = buy.place {
+            self.put_place(&buy.user, &slot, place);
+        }
         self.changes += 1;
         Ok(())
     }
 
-    /// Puts an owned item on the caller's desk or figure, or takes a slot's item off.
+    /// Puts an owned item on the caller's desk or figure, or takes a slot's item off. A desk's thing
+    /// may stand in its own slot and its copy slots, in as many of them as the caller owns of it.
     pub fn equip(&mut self, equip: &Equip) -> Result<(), Refusal> {
         if !self.knows(&equip.user, &equip.install) {
             return Err(Refusal::UnknownInstall);
@@ -1225,12 +1351,15 @@ impl State {
         if !self.catalog.has_equip_slot(&equip.slot) {
             return Err(Refusal::UnknownSlot);
         }
+        let (base, copy) = split_slot(&equip.slot);
         let Some(id) = &equip.item else {
             let taken_off = self
                 .wallets
                 .get_mut(&equip.user)
                 .is_some_and(|wallet| wallet.equipped.remove(&equip.slot).is_some());
-            if taken_off {
+            // A copy slot's place goes with its thing; the own slot's stays, for the next one.
+            let forgot = copy.is_some() && self.forget_place(&equip.user, &equip.slot);
+            if taken_off || forgot {
                 self.changes += 1;
             }
             return Ok(());
@@ -1240,22 +1369,90 @@ impl State {
             // A gift's slot (`drink`) may share a desk slot's name; nothing is ever put on in it.
             return Err(Refusal::UnknownSlot);
         }
-        if item.slot != equip.slot {
+        if item.slot != base {
             return Err(Refusal::WrongSlot);
+        }
+        if equip.place.is_some() && item.area != Area::Desk {
+            return Err(Refusal::PlaceOffDesk);
         }
         if item.admin_only() && !self.is_admin(&equip.user) {
             return Err(Refusal::AdminOnly);
+        }
+        if equip.place.is_some() && !self.has_room_for_place(&equip.user, &equip.slot) {
+            return Err(Refusal::TooManyPlaces);
         }
         let wallet = self
             .wallets
             .get_mut(&equip.user)
             .filter(|wallet| wallet.owned.contains(id))
             .ok_or(Refusal::NotOwned)?;
+        // The other slots that hold it already: one more than the caller owns is one not theirs.
+        let elsewhere = wallet
+            .equipped
+            .iter()
+            .filter(|(slot, held)| *held == id && **slot != equip.slot)
+            .count();
+        if elsewhere >= wallet.count_of(id) as usize {
+            return Err(Refusal::NotOwned);
+        }
+        let mut changed = false;
         if wallet.equipped.get(&equip.slot) != Some(id) {
             wallet.equipped.insert(equip.slot.clone(), id.clone());
+            changed = true;
+        }
+        if let Some(place) = equip.place {
+            changed |= self.put_place(&equip.user, &equip.slot, place);
+        }
+        if changed {
             self.changes += 1;
         }
         Ok(())
+    }
+
+    /// Whether `slot` is one `item` may be put in: a desk's thing in its own slot or one of its copy
+    /// slots, clothes in their own slot only.
+    fn fits(&self, item: &Item, slot: &str) -> Result<(), Refusal> {
+        if item.area == Area::Desk {
+            if !self.catalog.has_slot(slot) {
+                return Err(Refusal::UnknownSlot);
+            }
+            if split_slot(slot).0 != item.slot {
+                return Err(Refusal::WrongSlot);
+            }
+        } else if slot != item.slot {
+            return Err(Refusal::WrongSlot);
+        }
+        Ok(())
+    }
+
+    /// Whether `user`'s arrangement can take a place for `slot`: it names the slot already, or
+    /// fewer slots than it may.
+    fn has_room_for_place(&self, user: &str, slot: &str) -> bool {
+        self.arrangements.get(user).is_none_or(|arrangement| {
+            arrangement.contains_key(slot) || arrangement.len() < MAX_ARRANGEMENT_ENTRIES
+        })
+    }
+
+    /// Stands the thing in `user`'s `slot` at `place` in their arrangement. Whether it moved.
+    fn put_place(&mut self, user: &str, slot: &str, place: Place) -> bool {
+        self.arrangements
+            .entry(user.to_owned())
+            .or_default()
+            .insert(slot.to_owned(), place)
+            != Some(place)
+    }
+
+    /// Forgets where `user` stood the thing in `slot`; an arrangement left empty is the standard desk.
+    /// Whether there was a place to forget.
+    pub(crate) fn forget_place(&mut self, user: &str, slot: &str) -> bool {
+        let Some(arrangement) = self.arrangements.get_mut(user) else {
+            return false;
+        };
+        let forgot = arrangement.remove(slot).is_some();
+        if arrangement.is_empty() {
+            self.arrangements.remove(user);
+        }
+        forgot
     }
 
     /// Keeps the caller's new look, or with an empty one forgets theirs.
@@ -1289,8 +1486,8 @@ impl State {
     }
 
     /// Keeps where the caller put the things on their desk, or with an empty arrangement puts them back
-    /// in their standard places. Every slot must be one of a desk the shop sells for, never one of the
-    /// clothes.
+    /// in their standard places. Every slot must be one of a desk the shop sells for, or a copy slot of
+    /// one, never one of the clothes.
     pub fn arrange(&mut self, arrange: &Arrange) -> Result<(), Refusal> {
         if !self.knows(&arrange.user, &arrange.install) {
             return Err(Refusal::UnknownInstall);
@@ -1483,6 +1680,13 @@ impl State {
             .filter(|wallet| wallet.balance() >= item.price)
             .ok_or(Refusal::NotEnough)?;
         wallet.spent = wallet.spent.saturating_add(item.price);
+        // Half the price goes to the one it is for at once, rounded down; a free gift brings nothing
+        // and makes no wallet for them.
+        let tokens = item.price / 2;
+        if tokens > 0 {
+            let theirs = self.wallets.entry(gift.to.clone()).or_default();
+            theirs.received = theirs.received.saturating_add(tokens);
+        }
         let id = self.next_gift.max(1);
         self.next_gift = id.saturating_add(1);
         let sent = Gift {
@@ -1492,6 +1696,7 @@ impl State {
             to: gift.to.clone(),
             start,
             lasts: item.lasts.unwrap_or_default(),
+            tokens,
         };
         self.gifts.push(sent.clone());
         self.gift_sends
@@ -1595,6 +1800,7 @@ impl State {
                 earned: wallet.earned_in_all(),
                 spent: wallet.spent,
                 balance: wallet.balance(),
+                received: wallet.received,
             }),
             owned: wallet.map_or_else(Vec::new, |wallet| {
                 wallet
@@ -1606,6 +1812,18 @@ impl State {
             }),
             // Every slot put on, the desk's and the clothes'.
             equipped: self.equipped_of(caller, None),
+            copies: wallet.map_or_else(BTreeMap::new, |wallet| {
+                wallet
+                    .copies
+                    .iter()
+                    .filter(|(item, copies)| {
+                        **copies > 0
+                            && wallet.owned.contains(*item)
+                            && !self.out_of_reach(caller, item)
+                    })
+                    .map(|(item, copies)| (item.clone(), *copies))
+                    .collect()
+            }),
             credit_days: CREDIT_DAYS,
             admin: admin.then_some(true),
             fair_play: FairPlay {
@@ -1796,6 +2014,8 @@ impl State {
             theme: None,
             visitor: None,
             gifts: self.scene.gifts.then(|| self.gifts_at(now)),
+            // Only while the theme is the New Year's, which follows the clock too.
+            snowmen: None,
         }
     }
 
@@ -1903,7 +2123,7 @@ impl State {
                 .collect(),
             balance: wallet.map_or(0, Wallet::balance),
             spent: wallet.map_or(0, |wallet| wallet.spent),
-            owned: wallet.map_or(0, |wallet| wallet.owned.len())
+            owned: wallet.map_or(0, Wallet::things)
                 + self
                     .room_items
                     .iter()
@@ -1912,6 +2132,7 @@ impl State {
             today_counted: wallet.map_or(0, |wallet| wallet.counted_between(today, today)),
             granted: wallet.map_or(0, |wallet| wallet.granted),
             taken: wallet.map_or(0, |wallet| wallet.taken),
+            received: wallet.map_or(0, |wallet| wallet.received),
             standing: self.standing(id),
             admin: self.is_admin(id),
             left: person.is_none(),
@@ -2689,6 +2910,17 @@ mod tests {
             user: user.into(),
             install: install.into(),
             item: item.into(),
+            slot: None,
+            place: None,
+        }
+    }
+
+    /// A buy for `slot`, standing at `place` when one is given.
+    fn buy_in(user: &str, item: &str, slot: &str, place: Option<Place>) -> Buy {
+        Buy {
+            slot: Some(slot.into()),
+            place,
+            ..buy(user, "i1", item)
         }
     }
 
@@ -2698,6 +2930,7 @@ mod tests {
             install: install.into(),
             slot: slot.into(),
             item: item.map(str::to_owned),
+            place: None,
         }
     }
 
@@ -2878,6 +3111,358 @@ mod tests {
         assert!(state.shop_for("a").equipped.is_empty());
         assert!(row(&state.answer("a", T0), "a").unwrap().desk.is_none());
         assert_eq!(state.shop_for("a").owned.len(), 2, "taking off keeps it");
+    }
+
+    /// `a` in the room with a day's ceiling of tokens to spend at a hundredth of the prices, and `b`
+    /// with none.
+    fn rich_office() -> State {
+        let today = day("2026-12-08");
+        let mut state = State::default();
+        state.set_catalog(Catalog::built_in(1));
+        let usage = json!({ "2026-12-08": { "input": 1_000_000_000, "output": 0 } });
+        state.presence(&presence("a", "A", "i1", "working", usage), T0, today);
+        state.presence(&presence("b", "B", "i1", "idle", json!({})), T0, today);
+        state
+    }
+
+    #[test]
+    fn copies_of_a_desks_thing_are_bought_into_copy_slots_nine_in_all() {
+        let mut state = rich_office();
+        let price = state.catalog().item("plant.cactus").unwrap().price;
+        state.buy(&buy("a", "i1", "plant.cactus")).unwrap();
+        // An app from before copies names no slot, and the second is refused as it always was.
+        assert_eq!(
+            state.buy(&buy("a", "i1", "plant.cactus")),
+            Err(Refusal::Owned)
+        );
+        assert_eq!(state.shop_for("a").copies, BTreeMap::new());
+
+        let before = state.changes();
+        state
+            .buy(&buy_in("a", "plant.cactus", "plant.2", None))
+            .unwrap();
+        assert!(state.changes() > before);
+        let wallet = state.wallet("a").unwrap();
+        assert_eq!(wallet.spent, 2 * price, "the price is taken each time");
+        assert_eq!(wallet.count_of("plant.cactus"), 2);
+        let shop = state.shop_for("a");
+        assert_eq!(shop.owned, ["plant.cactus"]);
+        assert_eq!(shop.copies["plant.cactus"], 1);
+        assert_eq!(shop.equipped["plant"], "plant.cactus");
+        assert_eq!(shop.equipped["plant.2"], "plant.cactus");
+
+        for n in 3..=9 {
+            state
+                .buy(&buy_in("a", "plant.cactus", &format!("plant.{n}"), None))
+                .unwrap();
+        }
+        assert_eq!(state.shop_for("a").copies["plant.cactus"], MAX_COPIES);
+        assert_eq!(state.wallet("a").unwrap().count_of("plant.cactus"), 9);
+        // A tenth is one too many, whichever slot it would go in.
+        let spent = state.wallet("a").unwrap().spent;
+        assert_eq!(spent, 9 * price);
+        for slot in ["plant.9", "plant"] {
+            let refused = state.buy(&buy_in("a", "plant.cactus", slot, None));
+            assert_eq!(refused, Err(Refusal::TooManyCopies), "{slot}");
+            assert_eq!(Refusal::TooManyCopies.code(), "tooManyCopies");
+        }
+        assert_eq!(
+            state.wallet("a").unwrap().spent,
+            spent,
+            "a refusal takes nothing"
+        );
+
+        // Everyone sees every slot of the desk; the copies are the caller's own.
+        let seen_by_b = state.answer("b", T0);
+        let desk = row(&seen_by_b, "a").unwrap().desk.clone().unwrap();
+        assert_eq!(desk.len(), 9);
+        assert_eq!(desk["plant.9"], "plant.cactus");
+        let text = serde_json::to_value(&seen_by_b).unwrap();
+        assert_eq!(
+            text["shop"]["copies"],
+            json!({}),
+            "always there, empty for b"
+        );
+        let text = serde_json::to_value(state.answer("a", T0)).unwrap();
+        assert_eq!(text["shop"]["copies"], json!({ "plant.cactus": 8 }));
+        assert_eq!(text["shop"]["owned"], json!(["plant.cactus"]));
+    }
+
+    #[test]
+    fn a_slot_named_in_a_buy_must_be_the_items_own_or_a_copy_of_it() {
+        let mut state = rich_office();
+        assert_eq!(
+            state.buy(&buy_in("a", "lamp.arm", "plant.2", None)),
+            Err(Refusal::WrongSlot),
+            "another slot's copy"
+        );
+        assert_eq!(
+            state.buy(&buy_in("a", "lamp.arm", "plant", None)),
+            Err(Refusal::WrongSlot)
+        );
+        for slot in [
+            "lamp.1", "lamp.10", "chair", "chair.2", "top", "top.2", "food.2",
+        ] {
+            assert_eq!(
+                state.buy(&buy_in("a", "lamp.arm", slot, None)),
+                Err(Refusal::UnknownSlot),
+                "{slot}"
+            );
+        }
+        // Clothes go in their own slot and have no copies; a place on a desk is not theirs.
+        for slot in ["top.2", "hat", "lamp"] {
+            assert_eq!(
+                state.buy(&buy_in("a", "top.hoodie", slot, None)),
+                Err(Refusal::WrongSlot),
+                "{slot}"
+            );
+        }
+        assert_eq!(
+            state.buy(&buy_in("a", "top.hoodie", "top", Some(spot(0.0, 0.0, 0.0)))),
+            Err(Refusal::PlaceOffDesk)
+        );
+        state.buy(&buy_in("a", "top.hoodie", "top", None)).unwrap();
+        assert_eq!(
+            state.buy(&buy_in("a", "top.hoodie", "top", None)),
+            Err(Refusal::Owned)
+        );
+        // A gift and a thing for the office are never bought for a slot.
+        assert_eq!(
+            state.buy(&buy_in("a", "gift.tea", "drink.2", None)),
+            Err(Refusal::WrongArea)
+        );
+        assert_eq!(
+            state.buy(&buy_in("a", "seating.sofa", "lamp.2", None)),
+            Err(Refusal::WrongArea)
+        );
+        assert_eq!(state.wallet("a").unwrap().owned.len(), 1);
+        assert!(state.arrangement_of("a").is_empty());
+    }
+
+    #[test]
+    fn a_thing_bought_into_a_slot_with_a_place_stands_there() {
+        let mut state = rich_office();
+        state.buy(&buy("a", "i1", "lamp.arm")).unwrap();
+        // A new kind into a copy slot is owned as any first one is.
+        let left = spot(-0.6, 0.1, 0.5);
+        state
+            .buy(&buy_in("a", "lamp.globe", "lamp.2", Some(left)))
+            .unwrap();
+        assert_eq!(state.arrangement_of("a")["lamp.2"], left);
+        assert!(state.wallet("a").unwrap().copies.is_empty());
+        // A copy into a taken slot replaces what was there, which stays owned, and moves the place.
+        let right = spot(0.7, -0.2, -1.0);
+        state
+            .buy(&buy_in("a", "lamp.arm", "lamp.2", Some(right)))
+            .unwrap();
+        let shop = state.shop_for("a");
+        assert_eq!(shop.equipped["lamp"], "lamp.arm");
+        assert_eq!(shop.equipped["lamp.2"], "lamp.arm");
+        assert_eq!(shop.copies["lamp.arm"], 1);
+        assert_eq!(shop.owned, ["lamp.arm", "lamp.globe"]);
+        assert_eq!(state.arrangement_of("a")["lamp.2"], right);
+        // Without a place the slot's place is left as it is.
+        state.buy(&buy_in("a", "lamp.arm", "lamp.3", None)).unwrap();
+        state
+            .buy(&buy_in("a", "lamp.globe", "lamp.2", None))
+            .unwrap();
+        let arrangement = state.arrangement_of("a");
+        assert_eq!(arrangement.len(), 1);
+        assert_eq!(arrangement["lamp.2"], right);
+        // Everyone sees where it stands.
+        let seen_by_b = state.answer("b", T0);
+        let a = row(&seen_by_b, "a").unwrap();
+        assert_eq!(a.arrangement.as_ref().unwrap()["lamp.2"], right);
+        assert_eq!(a.desk.as_ref().unwrap()["lamp.3"], "lamp.arm");
+    }
+
+    #[test]
+    fn a_copy_slot_takes_an_item_only_while_one_of_it_is_left() {
+        let mut state = rich_office();
+        state.buy(&buy("a", "i1", "lamp.arm")).unwrap();
+        // One owned, and it stands in the lamp's slot already.
+        assert_eq!(
+            state.equip(&equip("a", "i1", "lamp.2", Some("lamp.arm"))),
+            Err(Refusal::NotOwned)
+        );
+        state.equip(&equip("a", "i1", "lamp", None)).unwrap();
+        state
+            .equip(&equip("a", "i1", "lamp.2", Some("lamp.arm")))
+            .unwrap();
+        assert_eq!(state.shop_for("a").equipped["lamp.2"], "lamp.arm");
+        let before = state.changes();
+        state
+            .equip(&equip("a", "i1", "lamp.2", Some("lamp.arm")))
+            .unwrap();
+        assert_eq!(
+            state.changes(),
+            before,
+            "the same item again changes nothing"
+        );
+
+        state.buy(&buy_in("a", "lamp.arm", "lamp.3", None)).unwrap();
+        // Two owned, in lamp.2 and lamp.3: a third slot is one more than there are.
+        assert_eq!(
+            state.equip(&equip("a", "i1", "lamp", Some("lamp.arm"))),
+            Err(Refusal::NotOwned)
+        );
+        state.equip(&equip("a", "i1", "lamp.3", None)).unwrap();
+        state
+            .equip(&equip("a", "i1", "lamp", Some("lamp.arm")))
+            .unwrap();
+        assert_eq!(
+            state.equip(&equip("a", "i1", "plant.2", Some("lamp.arm"))),
+            Err(Refusal::WrongSlot)
+        );
+        for slot in ["top.2", "lamp.10", "food.2"] {
+            assert_eq!(
+                state.equip(&equip("a", "i1", slot, Some("lamp.arm"))),
+                Err(Refusal::UnknownSlot),
+                "{slot}"
+            );
+        }
+
+        // An item put in a slot may come with its place.
+        let place = spot(0.3, 0.2, 0.0);
+        let mut placed = equip("a", "i1", "lamp.2", Some("lamp.arm"));
+        placed.place = Some(place);
+        let before = state.changes();
+        state.equip(&placed).unwrap();
+        assert!(state.changes() > before, "the place is new");
+        assert_eq!(state.arrangement_of("a")["lamp.2"], place);
+        placed.slot = "lamp".into();
+        state.equip(&placed).unwrap();
+        assert_eq!(state.arrangement_of("a")["lamp"], place);
+
+        // Clothes stand on no desk.
+        state.buy(&buy("a", "i1", "top.hoodie")).unwrap();
+        let mut worn = equip("a", "i1", "top", Some("top.hoodie"));
+        worn.place = Some(place);
+        assert_eq!(state.equip(&worn), Err(Refusal::PlaceOffDesk));
+    }
+
+    #[test]
+    fn taking_a_copy_slots_thing_off_forgets_its_place() {
+        let mut state = rich_office();
+        state.buy(&buy("a", "i1", "mouse.gaming")).unwrap();
+        let place = spot(-0.5, 0.2, 0.0);
+        state
+            .buy(&buy_in("a", "mouse.gaming", "mouse.2", Some(place)))
+            .unwrap();
+        state
+            .arrange(&arrange(
+                "a",
+                "i1",
+                &[("mouse", 0.1, 0.1, 0.0), ("mouse.2", -0.5, 0.2, 0.0)],
+            ))
+            .unwrap();
+        let before = state.changes();
+        state.equip(&equip("a", "i1", "mouse.2", None)).unwrap();
+        assert!(state.changes() > before);
+        let arrangement = state.arrangement_of("a");
+        assert!(!arrangement.contains_key("mouse.2"), "gone with its thing");
+        assert!(arrangement.contains_key("mouse"));
+        // The own slot's place stays, for whatever is put there next.
+        state.equip(&equip("a", "i1", "mouse", None)).unwrap();
+        assert_eq!(state.arrangement_of("a")["mouse"].x, 0.1);
+        assert!(state.shop_for("a").equipped.is_empty());
+        assert_eq!(state.wallet("a").unwrap().count_of("mouse.gaming"), 2);
+        // An empty copy slot's place, as an arrangement may hold one, goes too; the last one
+        // leaves the standard desk.
+        state
+            .arrange(&arrange("a", "i1", &[("mouse.4", 0.0, 0.0, 0.0)]))
+            .unwrap();
+        state.equip(&equip("a", "i1", "mouse.4", None)).unwrap();
+        assert!(state.arrangement_of("a").is_empty());
+        assert!(!state.arrangements.contains_key("a"));
+    }
+
+    #[test]
+    fn an_arrangement_takes_copy_slots_and_at_most_64_of_them() {
+        let mut state = rich_office();
+        let slots: Vec<String> = [
+            "audio", "deco", "drink", "gadget", "keyboard", "lamp", "monitor", "mouse", "mousepad",
+            "plant",
+        ]
+        .iter()
+        .flat_map(|base| {
+            std::iter::once((*base).to_owned()).chain((2..=9).map(move |n| format!("{base}.{n}")))
+        })
+        .take(MAX_ARRANGEMENT_ENTRIES)
+        .collect();
+        assert_eq!(slots.len(), 64);
+        let places: Vec<(&str, f64, f64, f64)> = slots
+            .iter()
+            .map(|slot| (slot.as_str(), 0.0, 0.0, 0.0))
+            .collect();
+        state.arrange(&arrange("a", "i1", &places)).unwrap();
+        assert_eq!(state.arrangement_of("a").len(), 64);
+        for slot in ["top.2", "food.2", "lamp.1"] {
+            assert_eq!(
+                state.arrange(&arrange("a", "i1", &[(slot, 0.0, 0.0, 0.0)])),
+                Err(Refusal::UnknownSlot),
+                "{slot}"
+            );
+        }
+        // Full: a place for a slot it does not name is refused, and nothing is bought.
+        let outside = "plant.9";
+        assert!(!slots.iter().any(|slot| slot == outside));
+        state.buy(&buy("a", "i1", "plant.cactus")).unwrap();
+        let spent = state.wallet("a").unwrap().spent;
+        assert_eq!(
+            state.buy(&buy_in(
+                "a",
+                "plant.cactus",
+                outside,
+                Some(spot(0.0, 0.0, 0.0))
+            )),
+            Err(Refusal::TooManyPlaces)
+        );
+        assert_eq!(Refusal::TooManyPlaces.code(), "tooManyPlaces");
+        assert_eq!(state.wallet("a").unwrap().spent, spent);
+        let mut placed = equip("a", "i1", outside, Some("plant.cactus"));
+        placed.place = Some(spot(0.0, 0.0, 0.0));
+        assert_eq!(state.equip(&placed), Err(Refusal::TooManyPlaces));
+        // A slot it names takes a new place.
+        state
+            .buy(&buy_in(
+                "a",
+                "deco.duck",
+                "deco.2",
+                Some(spot(0.4, 0.0, 0.0)),
+            ))
+            .unwrap();
+        assert_eq!(state.arrangement_of("a")["deco.2"].x, 0.4);
+        assert_eq!(state.arrangement_of("a").len(), 64);
+    }
+
+    #[test]
+    fn copies_are_saved_and_a_wallet_without_them_is_written_as_before() {
+        let mut state = rich_office();
+        state.buy(&buy("a", "i1", "deco.duck")).unwrap();
+        let bytes = state.to_file();
+        let text: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert!(
+            text["wallets"]["a"].get("copies").is_none(),
+            "no copies, no key: the same bytes as before them"
+        );
+        state
+            .buy(&buy_in("a", "deco.duck", "deco.2", None))
+            .unwrap();
+        let bytes = state.to_file();
+        let text: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(text["wallets"]["a"]["copies"], json!({ "deco.duck": 1 }));
+        let read = State::from_file(&bytes).unwrap();
+        assert_eq!(read.wallets, state.wallets);
+        // A file from before copies reads, with none.
+        let old = State::from_file(
+            br#"{"schemaVersion":1,"wallets":{"a":{"earned":10,"spent":4,"owned":["deco.duck"],"equipped":{"deco":"deco.duck"}}}}"#,
+        )
+        .unwrap();
+        let wallet = old.wallet("a").unwrap();
+        assert!(wallet.copies.is_empty());
+        assert_eq!(wallet.count_of("deco.duck"), 1);
+        assert_eq!(wallet.count_of("deco.cat"), 0);
     }
 
     fn update_look(user: &str, install: &str, look: &[(&str, &str)]) -> UpdateLook {
@@ -3521,12 +4106,14 @@ mod tests {
                 to: "b".into(),
                 start: T0,
                 lasts: 180,
+                tokens: price / 2,
             }
         );
         assert_eq!(tea.end(), T0 + whole(180));
         let shop = state.shop_for("a");
         assert_eq!(shop.wallet.spent, price);
         assert_eq!(shop.wallet.balance, earned(&state, "a") - price);
+        assert_eq!(shop.wallet.received, 0, "the sender gets nothing back");
         assert!(shop.owned.is_empty(), "a gift is never owned");
 
         // The next gift to the same desk starts when the one before it ends; one to another desk now.
@@ -3552,7 +4139,10 @@ mod tests {
         let text = serde_json::to_value(&answer).unwrap();
         assert_eq!(
             text["gifts"][0],
-            json!({ "id": 1, "item": "gift.tea", "from": "a", "to": "b", "start": T0, "lasts": 180 })
+            json!({
+                "id": 1, "item": "gift.tea", "from": "a", "to": "b", "start": T0, "lasts": 180,
+                "tokens": price / 2,
+            })
         );
         assert_eq!(
             text["shop"]["items"]
@@ -3567,6 +4157,159 @@ mod tests {
         // `lasts` is the catalog's when it was sent: a cheaper catalog later changes no gift under way.
         state.set_catalog(Catalog::built_in(1));
         assert_eq!(state.gifts_at(T0 + 3_000)[0].lasts, 180);
+    }
+
+    /// A gift of the shop at `price`, for the tests of what a gift brings its recipient.
+    fn gift_at(id: &str, price: u64) -> Item {
+        Item {
+            id: id.into(),
+            slot: "drink".into(),
+            area: Area::Gift,
+            price,
+            lasts: Some(60),
+            only: None,
+        }
+    }
+
+    #[test]
+    fn half_a_gifts_price_goes_to_the_one_it_is_for() {
+        let mut items = Catalog::built_in(100).items().to_vec();
+        items.push(gift_at("gift.odd", 1_000_001));
+        let mut state = office_of_five();
+        state.set_catalog(Catalog::of(items));
+        let ranking = state.ranking("2026-12-08", "2026-12-08");
+        let counted_of = |state: &State| {
+            state
+                .wallet("b")
+                .map(|wallet| wallet.counted.clone())
+                .unwrap_or_default()
+        };
+        let counted = counted_of(&state);
+
+        let odd = state.gift(&send("a", "i1", "b", "gift.odd"), T0).unwrap();
+        // The sender pays it all; the one it is for gets half, rounded down, at once.
+        assert_eq!(odd.tokens, 500_000);
+        let a = state.shop_for("a").wallet;
+        assert_eq!(a.spent, 1_000_001);
+        assert_eq!(a.balance, earned(&state, "a") - 1_000_001);
+        assert_eq!(a.received, 0);
+        let b = state.shop_for("b").wallet;
+        assert_eq!(
+            b,
+            WalletView {
+                earned: 0,
+                spent: 0,
+                balance: 500_000,
+                received: 500_000,
+            }
+        );
+        // Gifts are never usage: what counted and the leaderboard stay as they were.
+        assert_eq!(state.ranking("2026-12-08", "2026-12-08"), ranking);
+        assert_eq!(counted_of(&state), counted);
+        assert_eq!(state.wallet("b").unwrap().earned_in_all(), 0);
+
+        // What came with a gift is spent like any other token.
+        let mut cheap = Catalog::built_in(100).items().to_vec();
+        cheap.push(gift_at("gift.sip", 400_000));
+        state.set_catalog(Catalog::of(cheap));
+        let sip = state
+            .gift(&send("b", "i1", "c", "gift.sip"), T0 + 1)
+            .unwrap();
+        assert_eq!(sip.tokens, 200_000);
+        let b = state.shop_for("b").wallet;
+        assert_eq!(
+            (b.spent, b.balance, b.received),
+            (400_000, 100_000, 500_000)
+        );
+        assert_eq!(state.wallet("c").unwrap().received, 200_000);
+        let text = serde_json::to_value(state.shop_for("b")).unwrap();
+        assert_eq!(
+            text["wallet"],
+            json!({ "earned": 0, "spent": 400_000, "balance": 100_000, "received": 500_000 })
+        );
+    }
+
+    #[test]
+    fn a_recipient_without_a_wallet_gets_one_and_a_free_gift_brings_nothing() {
+        let mut items = Catalog::built_in(100).items().to_vec();
+        items.push(gift_at("gift.water", 0));
+        let mut state = office_of_five();
+        state.set_catalog(Catalog::of(items));
+        state.wallets.remove("b");
+        state.wallets.remove("e");
+
+        // Free: nothing for the one it is for, no wallet made for them, no `tokens` in the record.
+        let water = state.gift(&send("a", "i1", "b", "gift.water"), T0).unwrap();
+        assert_eq!(water.tokens, 0);
+        assert!(state.wallet("b").is_none());
+        let text = serde_json::to_value(&water).unwrap();
+        assert!(text.get("tokens").is_none(), "{text}");
+        assert_eq!(state.shop_for("b").wallet, WalletView::default());
+
+        let tea = state.gift(&send("c", "i1", "e", "gift.tea"), T0).unwrap();
+        let price = state.catalog().item("gift.tea").unwrap().price;
+        assert_eq!(tea.tokens, price / 2);
+        let wallet = state.wallet("e").expect("made with the gift");
+        assert_eq!(
+            (wallet.received, wallet.earned, wallet.spent),
+            (price / 2, 0, 0)
+        );
+        assert_eq!(wallet.balance(), price / 2);
+    }
+
+    #[test]
+    fn received_tokens_are_saved_and_a_wallet_without_them_is_written_as_before() {
+        let mut state = office_of_five();
+        let bytes = state.to_file();
+        let text: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert!(
+            text["wallets"]["a"].get("received").is_none(),
+            "none received, no key: the same bytes as before them"
+        );
+        let tea = state.gift(&send("a", "i1", "c", "gift.tea"), T0).unwrap();
+        let bytes = state.to_file();
+        let text: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(text["wallets"]["c"]["received"], tea.tokens);
+        assert!(text["wallets"]["a"].get("received").is_none());
+        assert_eq!(text["gifts"][0]["tokens"], tea.tokens);
+        let read = State::from_file(&bytes).unwrap();
+        assert_eq!(read.wallets, state.wallets);
+        assert_eq!(read.gifts, [tea]);
+        // A file from before gifts brought tokens reads, with none.
+        let old = State::from_file(
+            br#"{"schemaVersion":1,"wallets":{"a":{"earned":10,"spent":4}},"gifts":[{"id":1,"item":"gift.tea","from":"a","to":"b","start":1,"lasts":180}]}"#,
+        )
+        .unwrap();
+        let wallet = old.wallet("a").unwrap();
+        assert_eq!((wallet.received, wallet.balance()), (0, 6));
+        assert_eq!(old.gifts[0].tokens, 0);
+    }
+
+    #[test]
+    fn what_the_admin_takes_reaches_tokens_that_came_with_gifts() {
+        let wallet = Wallet {
+            earned: 100,
+            granted: 20,
+            taken: 150,
+            received: 50,
+            spent: 10,
+            ..Wallet::default()
+        };
+        // 100 + 20 + 50 - 150 - 10.
+        assert_eq!(wallet.balance(), 10);
+        assert_eq!(
+            wallet.earned_in_all(),
+            0,
+            "what counted alone, as before gifts"
+        );
+        let plain = Wallet {
+            earned: 100,
+            granted: 20,
+            taken: 30,
+            spent: 10,
+            ..Wallet::default()
+        };
+        assert_eq!(plain.balance(), plain.earned_in_all() - plain.spent);
     }
 
     #[test]

@@ -905,6 +905,10 @@ pub fn register_all(router: &mut Router) {
         )
         .register(MessageType::SEND_OFFICE_GIFT, office::send_office_gift)
         .register(
+            MessageType::BUILD_OFFICE_SNOWMAN,
+            office::build_office_snowman,
+        )
+        .register(
             MessageType::INTERACT_IN_OFFICE,
             office_chat::interact_in_office,
         )

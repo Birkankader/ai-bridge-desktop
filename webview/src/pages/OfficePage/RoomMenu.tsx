@@ -5,6 +5,8 @@ import { formatTokens, giftBlock, type OfficePerson, type RoomThing, type ShopIt
 import type { ActKind } from './room/acts';
 import type { OfficeGift } from './room/gifts';
 import type { RoomPick } from './room/OfficeScene';
+import { MOST_BALLS } from './room/snowfall';
+import { SNOW_PARTS, type SnowPart, type Snowman } from './room/snowman';
 
 /** What a click on a person offers: the gifts the shop sells and what stands in the way of each. */
 export interface GiftMenu {
@@ -12,6 +14,8 @@ export interface GiftMenu {
   items: ShopItem[];
   /** The user's tokens to spend. */
   balance: number;
+  /** Whether half of a gift's price goes to the one it is for, as the office server does since it says how much came with gifts. */
+  shares?: boolean;
   /** The gifts under way, to see who has one from the user already and whose desk is full. */
   gifts: readonly OfficeGift[];
   /** Now, on the office server's clock, in milliseconds. */
@@ -33,6 +37,8 @@ interface Props {
   onPutAway: (thing: RoomThing) => void;
   /** The gifts one can send a person; null from a server without gifts. */
   gifts?: GiftMenu | null;
+  /** Puts a part on a snowman or takes it off; without it a snowman's parts cannot be changed. */
+  onDecorate?: (snowman: Snowman, part: SnowPart, on: boolean) => void;
   onClose: () => void;
 }
 
@@ -60,7 +66,7 @@ function giftEntries(
       : block === 'pending' ? t('gifts.pending', { name: person.name })
         : block === 'full' ? t('gifts.full', { name: person.name })
           : null);
-  const entries: RailMenuEntry[] = [{ id: 'gifts', caption: t('gifts.menuCaption', { name: person.name }) }];
+  const entries: RailMenuEntry[] = [{ id: 'gifts', caption: t(gifts.shares ? 'gifts.menuCaptionShare' : 'gifts.menuCaption', { name: person.name }) }];
   let food = false;
   for (const item of gifts.items) {
     if (item.slot !== 'drink' && !food) {
@@ -82,6 +88,36 @@ function giftEntries(
   return entries;
 }
 
+/**
+ * The entries for a snowman clicked or held: who rolled it, its eyes, nose, scarf and hat to put on or
+ * take off, and while it is not three balls tall how to make it taller.
+ */
+function snowmanEntries(
+  snowman: Snowman,
+  me: string | null,
+  byName: string | null,
+  blocked: string | null,
+  t: (key: string, options?: Record<string, unknown>) => string,
+  onDecorate: Props['onDecorate'],
+): RailMenuEntry[] {
+  const what = t(snowman.balls.length > 1 ? 'snow.snowman' : 'snow.ball');
+  const caption = me !== null && snowman.by === me ? t('snow.yours', { what }) : byName ? t('snow.by', { what, name: byName }) : what;
+  const entries: RailMenuEntry[] = [{ id: 'snowman', caption }];
+  for (const part of SNOW_PARTS) {
+    const on = snowman.parts.includes(part);
+    entries.push({
+      id: `snow.${part}`,
+      label: t(`snow.parts.${part}`),
+      checked: on,
+      disabled: blocked !== null || !onDecorate,
+      title: blocked ?? undefined,
+      onSelect: () => onDecorate?.(snowman, part, !on),
+    });
+  }
+  if (snowman.balls.length < MOST_BALLS) entries.push({ id: 'snow.stack', caption: t('snow.stackHint') });
+  return entries;
+}
+
 /** The entries of the menu of a click in the room, as plain data: what was clicked and what can be done. */
 export function roomMenuEntries(
   pick: RoomPick,
@@ -89,10 +125,11 @@ export function roomMenuEntries(
   ownerName: string | null,
   blocked: string | null,
   t: (key: string, options?: Record<string, unknown>) => string,
-  actions: Pick<Props, 'onAct' | 'onMove' | 'onPutAway'>,
+  actions: Pick<Props, 'onAct' | 'onMove' | 'onPutAway' | 'onDecorate'>,
   gifts?: GiftMenu | null,
 ): RailMenuEntry[] {
   if (pick.person) return giftEntries(pick.person, me, blocked, gifts, t);
+  if (pick.snowman) return snowmanEntries(pick.snowman, me, ownerName, blocked, t, actions.onDecorate);
   const entries: RailMenuEntry[] = [];
   const thing = pick.thing;
   if (thing) {
@@ -133,12 +170,12 @@ export function roomMenuEntries(
 
 /**
  * The small menu at a click in the room: watch outside, drink water, water a plant, move one's own
- * thing, or send someone a gift.
+ * thing, send someone a gift, or dress up a snowman.
  */
-export function RoomMenu({ pick, me, ownerName, blocked, onAct, onMove, onPutAway, gifts = null, onClose }: Props) {
+export function RoomMenu({ pick, me, ownerName, blocked, onAct, onMove, onPutAway, gifts = null, onDecorate, onClose }: Props) {
   const { t } = useTranslation('office');
-  const items = roomMenuEntries(pick, me, ownerName, blocked, t, { onAct, onMove, onPutAway }, gifts);
+  const items = roomMenuEntries(pick, me, ownerName, blocked, t, { onAct, onMove, onPutAway, onDecorate }, gifts);
   if (items.length === 0) return null;
-  const label = pick.person ? t('gifts.menuLabel', { name: pick.person.name }) : t('menu.label');
+  const label = pick.person ? t('gifts.menuLabel', { name: pick.person.name }) : pick.snowman ? t('snow.menuLabel') : t('menu.label');
   return <RailMenu x={pick.x} y={pick.y} label={label} items={items} onClose={onClose} />;
 }

@@ -3,15 +3,15 @@ import { ArrowUturnLeftIcon, ArrowUturnRightIcon } from '@heroicons/react/24/out
 import { Button } from '@/components/Button';
 import { useTranslation } from '@/i18n';
 import type { ArrangeHandle } from './room/arrange';
-import type { DeskSlot } from './room/items';
+import { baseSlot, copyNumber, type DeskKey } from './room/deskKeys';
 import { BIG_STEP, STEP, TURN_STEP } from './room/places';
 
 interface Props {
   /** What moves the things in the room; null for a moment while the room starts or ends it. */
   handle: ArrangeHandle | null;
   /** The slots whose thing stands on the desk. */
-  slots: readonly DeskSlot[];
-  selected: DeskSlot | null;
+  slots: readonly DeskKey[];
+  selected: DeskKey | null;
   /** Whether the desk stands anywhere but where it is kept. */
   dirty: boolean;
   busy: boolean;
@@ -32,6 +32,15 @@ function roomHasFocus(): boolean {
   return !active || active === document.body || !!active.closest('.office-room');
 }
 
+/** The name of a thing on the desk by its key: its slot's, with its number for a second of a kind and more. */
+export function slotName(t: (key: string, options?: Record<string, unknown>) => string, key: DeskKey): string {
+  const slot = baseSlot(key);
+  if (!slot) return key;
+  const name = t(`arrange.slot.${slot}`);
+  const number = copyNumber(key);
+  return number > 1 ? t('arrange.copy', { name, number }) : name;
+}
+
 /**
  * What the keys do while a desk is arranged: arrows move the chosen thing (Shift for bigger steps), Q
  * and E turn it, Tab and Shift+Tab choose the next and the previous, Escape cancels. A pure choice of
@@ -39,9 +48,9 @@ function roomHasFocus(): boolean {
  */
 export function arrangeKey(
   event: Pick<KeyboardEvent, 'key' | 'shiftKey'>,
-  slots: readonly DeskSlot[],
-  selected: DeskSlot | null,
-): { move: [number, number] } | { turn: number } | { select: DeskSlot | null } | 'cancel' | null {
+  slots: readonly DeskKey[],
+  selected: DeskKey | null,
+): { move: [number, number] } | { turn: number } | { select: DeskKey | null } | 'cancel' | null {
   const step = event.shiftKey ? BIG_STEP : STEP;
   switch (event.key) {
     case 'ArrowLeft': return { move: [-step, 0] };
@@ -114,7 +123,7 @@ export function ArrangePanel({ handle, slots, selected, dirty, busy, error, onSa
                   ? 'border-accent-primary bg-accent-primary-subtle text-text-primary'
                   : 'border-border-subtle text-text-secondary hover:bg-surface-hover'}`}
               >
-                {t(`arrange.slot.${slot}`)}
+                {slotName(t, slot)}
               </button>
             </li>
           ))}

@@ -123,6 +123,25 @@ impl FakeServer {
                                 json!({"protocol": 1, "shop": duck_shop(true), "gift": gift, "gifts": [gift]}),
                             )
                         }
+                        // A server from before snowmen has no such route.
+                        "/v1/snowman" if answer["snowmen"].is_null() => {
+                            (404, json!({"error": "no such path"}))
+                        }
+                        "/v1/snowman" if asked["id"] == 9 => (
+                            404,
+                            json!({"protocol": 1, "error": "no such snowman in the office", "code": "unknownSnowman"}),
+                        ),
+                        "/v1/snowman" => (
+                            200,
+                            json!({
+                                "protocol": 1,
+                                "snowmen": [{
+                                    "id": 4, "x": asked["x"], "z": asked["z"],
+                                    "balls": [{ "r": asked["r"], "x": asked["x"], "z": asked["z"] }],
+                                    "parts": [], "by": asked["user"], "at": 1_765_190_040_000u64, "later": true,
+                                }],
+                            }),
+                        ),
                         // A server whose admin closed the office to whoever asks.
                         _ if answer["code"] == "banned" => (403, answer),
                         _ => (200, answer),
@@ -151,6 +170,7 @@ fn duck_shop(worn: bool) -> Value {
         "wallet": {"earned": 10, "spent": 4, "balance": 6},
         "owned": ["deco.duck"],
         "equipped": if worn { json!({"deco": "deco.duck"}) } else { json!({}) },
+        "copies": {"deco.duck": 1},
         "creditDays": 31,
     })
 }
@@ -355,6 +375,7 @@ async fn the_shop_passes_the_choice_on_and_keeps_the_servers_answer() {
         "wallet": {"earned": 10, "spent": 0, "balance": 10},
         "owned": [],
         "equipped": {},
+        "copies": {},
         "creditDays": 31,
         "later": {"kept": true},
     });
@@ -363,6 +384,8 @@ async fn the_shop_passes_the_choice_on_and_keeps_the_servers_answer() {
     let office = office_in(dir.path());
     let duck = || ShopRequest::Buy {
         item: "deco.duck".into(),
+        slot: None,
+        place: None,
     };
     office
         .update(OfficeUpdate {
@@ -379,9 +402,16 @@ async fn the_shop_passes_the_choice_on_and_keeps_the_servers_answer() {
     assert_eq!(office.view()["shop"], answer["shop"]);
     assert_eq!(office.shop(duck()).await, Ok(None));
     assert_eq!(office.view()["shop"], duck_shop(true));
+    assert_eq!(
+        office.view()["shop"]["copies"],
+        json!({ "deco.duck": 1 }),
+        "the server's shop reaches the page as it came, copies included"
+    );
     let refused = office
         .shop(ShopRequest::Buy {
             item: "monitor.dual".into(),
+            slot: None,
+            place: None,
         })
         .await
         .unwrap()
@@ -397,10 +427,29 @@ async fn the_shop_passes_the_choice_on_and_keeps_the_servers_answer() {
         .shop(ShopRequest::Equip {
             slot: "deco".into(),
             item: None,
+            place: None,
         })
         .await
         .unwrap();
     assert_eq!(office.view()["shop"], duck_shop(false));
+    // A copy for a copy slot, with its place on the desk: both go on as they came.
+    let place = json!({ "x": -0.5, "z": 0.1, "turn": 0.25, "later": true });
+    office
+        .shop(ShopRequest::Buy {
+            item: "deco.duck".into(),
+            slot: Some("deco.2".into()),
+            place: Some(place.clone()),
+        })
+        .await
+        .unwrap();
+    office
+        .shop(ShopRequest::Equip {
+            slot: "deco.3".into(),
+            item: Some("deco.duck".into()),
+            place: Some(place.clone()),
+        })
+        .await
+        .unwrap();
 
     let seen = server.seen();
     let presence = &seen[0].1;
@@ -419,6 +468,14 @@ async fn the_shop_passes_the_choice_on_and_keeps_the_servers_answer() {
     assert_eq!(seen[3].0, "/v1/shop/equip");
     assert_eq!(seen[3].1["slot"], "deco");
     assert_eq!(seen[3].1["item"], Value::Null);
+    assert!(seen[3].1.get("place").is_none(), "a place only when given");
+    assert_eq!(seen[4].0, "/v1/shop/buy");
+    assert_eq!(seen[4].1["slot"], "deco.2");
+    assert_eq!(seen[4].1["place"], place);
+    assert_eq!(seen[5].0, "/v1/shop/equip");
+    assert_eq!(seen[5].1["slot"], "deco.3");
+    assert_eq!(seen[5].1["item"], "deco.duck");
+    assert_eq!(seen[5].1["place"], place);
 
     // An error without a code is said as an error.
     let failed = send(&server.url, "/v1/shop/broken", &json!({}))
@@ -769,6 +826,126 @@ async fn gifts_a_server_leaves_out_are_null_again() {
 }
 
 #[tokio::test]
+async fn snowmen_are_built_and_kept_as_the_server_answers() {
+    let mut answer = room();
+    answer["theme"] = json!("newyear");
+    answer["snowmen"] = json!([{ "id": 1, "x": 3.12, "z": 0.84, "balls": [{ "r": 0.3, "x": 3.12, "z": 0.84 }], "parts": ["eyes"], "by": "ayse", "at": 5, "later": true }]);
+    let server = FakeServer::start(answer.clone()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    office
+        .update(OfficeUpdate {
+            url: Some(server.url.clone()),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    assert_eq!(office.view()["snowmen"], Value::Null);
+    let roll = json!({ "action": "roll", "x": 2.5, "z": 1, "r": 0.2 });
+    assert!(
+        office.snowman(roll.clone()).await.is_err(),
+        "not connected yet"
+    );
+
+    office.beat(false).await;
+    assert_eq!(
+        office.view()["snowmen"],
+        answer["snowmen"],
+        "as the server sent them"
+    );
+    let me = office.view()["me"]["id"].clone();
+    office.snowman(roll).await.unwrap().unwrap();
+    let built = json!([{
+        "id": 4, "x": 2.5, "z": 1, "balls": [{ "r": 0.2, "x": 2.5, "z": 1 }], "parts": [],
+        "by": me, "at": 1_765_190_040_000u64, "later": true,
+    }]);
+    assert_eq!(
+        office.view()["snowmen"],
+        built,
+        "the server's list, unchanged"
+    );
+    let seen = server.seen();
+    assert_eq!(seen[1].0, "/v1/snowman");
+    let mut keys: Vec<&str> = seen[1]
+        .1
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        ["action", "install", "protocol", "r", "user", "x", "z"],
+        "only what was given, beside who asks"
+    );
+    assert_eq!(seen[1].1["x"], 2.5);
+    assert_eq!(seen[1].1["z"], 1);
+
+    // A refusal comes back with its code and reason, and keeps what the page has.
+    let unknown = office
+        .snowman(json!({ "action": "move", "id": 9, "x": 1, "z": 1 }))
+        .await
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(
+        unknown,
+        Refused {
+            code: "unknownSnowman".into(),
+            reason: "no such snowman in the office".into(),
+        }
+    );
+    assert_eq!(office.view()["snowmen"], built);
+
+    // Turned off, the snowmen go with the room.
+    office
+        .update(OfficeUpdate {
+            enabled: Some(false),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    assert_eq!(office.view()["snowmen"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_server_without_snow_or_from_before_snowmen_sends_none() {
+    // Something this version does not understand is not taken either.
+    let mut answer = room();
+    answer["snowmen"] = json!({ "id": 1 });
+    let server = FakeServer::start(answer).await;
+    let dir = tempfile::tempdir().unwrap();
+    let office = office_in(dir.path());
+    office
+        .update(OfficeUpdate {
+            url: Some(server.url.clone()),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    office.beat(false).await;
+    assert_eq!(office.view()["status"]["phase"], "connected");
+    assert!(office.view().contains_key("snowmen"));
+    assert_eq!(office.view()["snowmen"], Value::Null);
+
+    // A server from before snowmen sends no `snowmen` and answers 404 with no code.
+    let old = FakeServer::start(room()).await;
+    office
+        .update(OfficeUpdate {
+            url: Some(old.url.clone()),
+            ..OfficeUpdate::default()
+        })
+        .unwrap();
+    office.beat(false).await;
+    assert_eq!(office.view()["snowmen"], Value::Null);
+    let refused = office
+        .snowman(json!({ "action": "roll", "x": 1, "z": 1, "r": 0.1 }))
+        .await
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(refused.code, NO_SNOWMEN);
+    assert_eq!(refused.code, "noSnowmen");
+    assert!(!refused.reason.is_empty());
+}
+
+#[tokio::test]
 async fn a_server_from_before_arranging_sends_no_arrangement() {
     let server = FakeServer::start(room()).await;
     let dir = tempfile::tempdir().unwrap();
@@ -978,7 +1155,9 @@ async fn an_office_closed_to_the_user_is_said_so_and_shows_nothing() {
     // Nothing can be bought or said from here: the office is not connected.
     assert!(office
         .shop(ShopRequest::Buy {
-            item: "deco.duck".into()
+            item: "deco.duck".into(),
+            slot: None,
+            place: None,
         })
         .await
         .is_err());

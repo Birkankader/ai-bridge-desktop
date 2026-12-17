@@ -13,6 +13,7 @@ pub mod moderation;
 pub mod protocol;
 pub mod scene;
 pub mod server;
+pub mod snow;
 pub mod state;
 pub mod store;
 

@@ -1,8 +1,8 @@
 //! The office, from its page, its notice and Settings: `GET_OFFICE` and `UPDATE_OFFICE`, its shop:
 //! `BUY_OFFICE_ITEM` and `EQUIP_OFFICE_ITEM`, the user's look: `UPDATE_OFFICE_LOOK`, where they put
 //! the things on their desk: `ARRANGE_OFFICE_DESK`, the things they buy for the office:
-//! `BUY_OFFICE_ROOM_ITEM` and `PLACE_OFFICE_ROOM_ITEM`, and the gifts they send:
-//! `SEND_OFFICE_GIFT`. The rules are in [`crate::office`].
+//! `BUY_OFFICE_ROOM_ITEM` and `PLACE_OFFICE_ROOM_ITEM`, the gifts they send: `SEND_OFFICE_GIFT`, and
+//! the snowmen they build: `BUILD_OFFICE_SNOWMAN`. The rules are in [`crate::office`].
 
 use crate::office::{OfficeUpdate, Refused, RoomRequest, ShopRequest};
 use crate::protocol::Envelope;
@@ -42,15 +42,39 @@ pub(super) async fn update_office(ctx: Ctx, request: Envelope) -> HandlerResult 
     Ok(())
 }
 
+/// `BUY_OFFICE_ITEM { item, slot?, place? }`: buy `item`; with `slot` (its own or a copy slot such
+/// as `lamp.2`) a desk's thing the user owns already is bought once more, and `place` (only with a
+/// slot) is where it stands on the desk. The office server checks the slot and the place's ranges.
 pub(super) async fn buy_office_item(ctx: Ctx, request: Envelope) -> HandlerResult {
     let Some(item) = request.payload_str("item").filter(|item| !item.is_empty()) else {
         ctx.error(&request, "item must be the id of an item");
         return Ok(());
     };
     let item = item.to_owned();
-    shop(ctx, request, ShopRequest::Buy { item }).await
+    let slot = match request.payload_value("slot") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(slot)) if !slot.is_empty() => Some(slot.clone()),
+        Some(_) => {
+            ctx.error(&request, "slot must be the id of a slot, or absent");
+            return Ok(());
+        }
+    };
+    let place = match desk_place(&request) {
+        Ok(place) => place,
+        Err(reason) => {
+            ctx.error(&request, reason);
+            return Ok(());
+        }
+    };
+    if place.is_some() && slot.is_none() {
+        ctx.error(&request, "place needs a slot, the one the item stands in");
+        return Ok(());
+    }
+    shop(ctx, request, ShopRequest::Buy { item, slot, place }).await
 }
 
+/// `EQUIP_OFFICE_ITEM { slot, item, place? }`: put an owned item in `slot` (a copy slot included), or
+/// with `item` null take the slot's item off; `place` (only with an item) is where it stands.
 pub(super) async fn equip_office_item(ctx: Ctx, request: Envelope) -> HandlerResult {
     let Some(slot) = request.payload_str("slot").filter(|slot| !slot.is_empty()) else {
         ctx.error(&request, "slot must be the id of a slot");
@@ -65,7 +89,39 @@ pub(super) async fn equip_office_item(ctx: Ctx, request: Envelope) -> HandlerRes
             return Ok(());
         }
     };
-    shop(ctx, request, ShopRequest::Equip { slot, item }).await
+    let place = match desk_place(&request) {
+        Ok(place) => place,
+        Err(reason) => {
+            ctx.error(&request, reason);
+            return Ok(());
+        }
+    };
+    if place.is_some() && item.is_none() {
+        ctx.error(&request, "place needs an item, the one put in the slot");
+        return Ok(());
+    }
+    shop(ctx, request, ShopRequest::Equip { slot, item, place }).await
+}
+
+/// The request's `place` on the desk: absent or null is none, else an object whose `x`, `z` and
+/// `turn` are finite numbers. It goes on as it came; the office server checks the ranges.
+fn desk_place(request: &Envelope) -> Result<Option<Value>, &'static str> {
+    match request.payload_value("place") {
+        None | Some(Value::Null) => Ok(None),
+        Some(place) => {
+            let finite = |key: &str| {
+                place
+                    .get(key)
+                    .and_then(Value::as_f64)
+                    .is_some_and(f64::is_finite)
+            };
+            if place.is_object() && ["x", "z", "turn"].into_iter().all(finite) {
+                Ok(Some(place.clone()))
+            } else {
+                Err("place must be an object with x, z and turn as numbers, or absent")
+            }
+        }
+    }
 }
 
 pub(super) async fn update_office_look(ctx: Ctx, request: Envelope) -> HandlerResult {
@@ -169,6 +225,53 @@ pub(super) async fn send_office_gift(ctx: Ctx, request: Envelope) -> HandlerResu
     }
     Ok(())
 }
+
+/// `BUILD_OFFICE_SNOWMAN { action, x?, z?, r?, id?, onto?, part?, on? }`: roll a snowball, move a
+/// snowman, stack one on another or dress one, while the office is dressed for the New Year. Only
+/// the shape of each field is checked here (`action` one of `roll`, `move`, `stack`, `decorate`;
+/// `x`, `z`, `r` numbers; `id`, `onto` positive whole numbers; `part` text; `on` true or false); the
+/// office server checks the rest. The fields given go on as they came (a null one as if absent) and
+/// the answer is the view, its `snowmen` as the server now has them, or with `refused` and `reason`.
+pub(super) async fn build_office_snowman(ctx: Ctx, request: Envelope) -> HandlerResult {
+    let action = request.payload_str("action");
+    let Some(action) = action.filter(|action| SNOWMAN_ACTIONS.contains(action)) else {
+        ctx.error(&request, "action must be roll, move, stack or decorate");
+        return Ok(());
+    };
+    let mut fields = Map::new();
+    fields.insert("action".into(), action.into());
+    for key in ["x", "z", "r", "id", "onto", "part", "on"] {
+        let Some(value) = request.payload_value(key).filter(|value| !value.is_null()) else {
+            continue;
+        };
+        let (fits, what) = match key {
+            "x" | "z" | "r" => (
+                value.as_f64().is_some_and(f64::is_finite),
+                "must be a number",
+            ),
+            "id" | "onto" => (
+                value.as_u64().is_some_and(|id| id > 0),
+                "must be a positive whole number",
+            ),
+            "part" => (value.is_string(), "must be text"),
+            _ => (value.is_boolean(), "must be true or false"),
+        };
+        if !fits {
+            ctx.error(&request, format!("{key} {what}"));
+            return Ok(());
+        }
+        fields.insert(key.into(), value.clone());
+    }
+    match ctx.services.office.snowman(Value::Object(fields)).await {
+        Ok(Ok(())) => reply(&ctx, &request, None, None),
+        Ok(Err(refused)) => reply(&ctx, &request, Some(refused), None),
+        Err(reason) => ctx.error(&request, reason),
+    }
+    Ok(())
+}
+
+/// What `BUILD_OFFICE_SNOWMAN` may ask for.
+const SNOWMAN_ACTIONS: [&str; 4] = ["roll", "move", "stack", "decorate"];
 
 async fn shop(ctx: Ctx, request: Envelope, ask: ShopRequest) -> HandlerResult {
     let result = ctx.services.office.shop(ask).await;
@@ -335,6 +438,96 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_slot_and_a_place_in_the_shop_are_checked_before_they_go_out() {
+        let rig = TestRig::new();
+        let router = rig.router();
+        let place = json!({ "x": -0.5, "z": 0.1, "turn": 0.25 });
+        for (id, kind, payload) in [
+            (
+                "b1",
+                "BUY_OFFICE_ITEM",
+                json!({ "item": "lamp.arm", "slot": 2 }),
+            ),
+            (
+                "b2",
+                "BUY_OFFICE_ITEM",
+                json!({ "item": "lamp.arm", "slot": "" }),
+            ),
+            (
+                "b3",
+                "BUY_OFFICE_ITEM",
+                json!({ "item": "lamp.arm", "place": place }),
+            ),
+            (
+                "b4",
+                "BUY_OFFICE_ITEM",
+                json!({ "item": "lamp.arm", "slot": "lamp.2", "place": "left" }),
+            ),
+            (
+                "b5",
+                "BUY_OFFICE_ITEM",
+                json!({ "item": "lamp.arm", "slot": "lamp.2", "place": { "x": 0, "z": 0 } }),
+            ),
+            (
+                "b6",
+                "BUY_OFFICE_ITEM",
+                json!({ "item": "lamp.arm", "slot": "lamp.2", "place": { "x": "0", "z": 0, "turn": 0 } }),
+            ),
+            (
+                "b7",
+                "BUY_OFFICE_ITEM",
+                json!({ "item": "lamp.arm", "slot": "lamp.2", "place": place }),
+            ),
+            (
+                "b8",
+                "BUY_OFFICE_ITEM",
+                json!({ "item": "lamp.arm", "slot": null, "place": null }),
+            ),
+            (
+                "e1",
+                "EQUIP_OFFICE_ITEM",
+                json!({ "slot": "lamp.2", "item": null, "place": place }),
+            ),
+            (
+                "e2",
+                "EQUIP_OFFICE_ITEM",
+                json!({ "slot": "lamp.2", "item": "lamp.arm", "place": [0, 0, 0] }),
+            ),
+            (
+                "e3",
+                "EQUIP_OFFICE_ITEM",
+                json!({ "slot": "lamp.2", "item": "lamp.arm", "place": place }),
+            ),
+        ] {
+            router
+                .handle("main", envelope(kind, Some(id), payload))
+                .await;
+        }
+        let sent = rig.sink.sent_to("main");
+        let error = |id: &str| {
+            let reply = sent
+                .iter()
+                .find(|e| e.request_id.as_deref() == Some(id))
+                .unwrap_or_else(|| panic!("no answer to {id}"));
+            assert_eq!(reply.kind, "ERROR", "{id}");
+            reply.payload.as_ref().unwrap()["error"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        for id in ["b1", "b2"] {
+            assert!(error(id).starts_with("slot"), "{id}");
+        }
+        for id in ["b3", "b4", "b5", "b6", "e1", "e2"] {
+            assert!(error(id).starts_with("place"), "{id}");
+        }
+        // What is well formed goes out, and here finds no connected office.
+        for id in ["b7", "b8", "e3"] {
+            assert!(error(id).contains("not connected"), "{id}");
+        }
+    }
+
+    #[tokio::test]
     async fn arranging_the_desk_takes_an_object_and_needs_a_connected_office() {
         let rig = TestRig::new();
         let router = rig.router();
@@ -481,5 +674,74 @@ mod tests {
         assert!(error("g7").contains("not connected"));
         // Nothing of it opens on the computer, so a paired device is not refused.
         assert_eq!(crate::remote::refusal("SEND_OFFICE_GIFT"), None);
+    }
+
+    #[tokio::test]
+    async fn a_snowman_request_says_what_is_wrong_and_needs_a_connected_office() {
+        let rig = TestRig::new();
+        let router = rig.router();
+        for (id, payload) in [
+            ("s1", json!({ "x": 1, "z": 1, "r": 0.2 })),
+            ("s2", json!({ "action": "melt" })),
+            ("s3", json!({ "action": 3 })),
+            (
+                "s4",
+                json!({ "action": "roll", "x": "1", "z": 1, "r": 0.2 }),
+            ),
+            (
+                "s5",
+                json!({ "action": "roll", "x": 1, "z": true, "r": 0.2 }),
+            ),
+            (
+                "s6",
+                json!({ "action": "roll", "x": 1, "z": 1, "r": [0.2] }),
+            ),
+            ("s7", json!({ "action": "move", "id": 0, "x": 1, "z": 1 })),
+            ("s8", json!({ "action": "move", "id": -2, "x": 1, "z": 1 })),
+            ("s9", json!({ "action": "stack", "id": 2, "onto": 1.5 })),
+            (
+                "s10",
+                json!({ "action": "decorate", "id": 2, "part": 4, "on": true }),
+            ),
+            (
+                "s11",
+                json!({ "action": "decorate", "id": 2, "part": "hat", "on": "yes" }),
+            ),
+            (
+                "s12",
+                json!({ "action": "roll", "x": 1, "z": 1, "r": 0.2, "id": null }),
+            ),
+        ] {
+            router
+                .handle("main", envelope("BUILD_OFFICE_SNOWMAN", Some(id), payload))
+                .await;
+        }
+        let sent = rig.sink.sent_to("main");
+        let error = |id: &str| {
+            let reply = sent
+                .iter()
+                .find(|e| e.request_id.as_deref() == Some(id))
+                .unwrap_or_else(|| panic!("no answer to {id}"));
+            assert_eq!(reply.kind, "ERROR", "{id}");
+            reply.payload.as_ref().unwrap()["error"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        for id in ["s1", "s2", "s3"] {
+            assert!(error(id).starts_with("action"), "{id}");
+        }
+        assert!(error("s4").starts_with("x "));
+        assert!(error("s5").starts_with("z "));
+        assert!(error("s6").starts_with("r "));
+        assert!(error("s7").starts_with("id "));
+        assert!(error("s8").starts_with("id "));
+        assert!(error("s9").starts_with("onto "));
+        assert!(error("s10").starts_with("part "));
+        assert!(error("s11").starts_with("on "));
+        // A null field is as if absent: the request is whole and only waits for a connected office.
+        assert!(error("s12").contains("not connected"));
+        // Nothing of it opens on the computer, so a paired device is not refused.
+        assert_eq!(crate::remote::refusal("BUILD_OFFICE_SNOWMAN"), None);
     }
 }
