@@ -1,0 +1,7 @@
+{
+  "title": "Fix a Rust parser bug",
+  "kind": "bugfix",
+  "language": "rust",
+  "prompt": "`cargo test` fails in this crate. Fix the parser so the tests pass and it behaves as its documentation says. Do not change the existing tests.",
+  "timeout": 900
+}

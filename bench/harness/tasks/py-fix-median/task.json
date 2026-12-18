@@ -1,0 +1,7 @@
+{
+  "title": "Fix a failing statistics test",
+  "kind": "bugfix",
+  "language": "python",
+  "prompt": "The test suite of this project fails. Find the bug in the library code and fix it, then run the tests with `python -m unittest` to confirm they pass. Do not change the tests.",
+  "timeout": 600
+}

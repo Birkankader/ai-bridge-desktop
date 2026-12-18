@@ -1,0 +1,7 @@
+{
+  "title": "Find state that leaks between tests through the library",
+  "kind": "bugfix",
+  "language": "python",
+  "prompt": "`python -m unittest` fails, but the failing test passes on its own. Fix the cause in the library code, not in the tests. The suite must pass whatever order its tests run in.",
+  "timeout": 1500
+}

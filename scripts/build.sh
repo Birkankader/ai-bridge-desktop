@@ -199,6 +199,14 @@ Office server (docs/desktop/OFFICE.md; its own binary, never part of the app's r
                    the release tagged office-server is replaced, and both addresses are read back.
                    Install command: curl -fsSL <that address> | bash (no root)
 
+Benchmark (bench/harness/README.md; the built-in agent against OpenCode on the same tasks):
+  harness-bench [options]
+                 Give each task of bench/harness/tasks to the installed app's aib and to opencode
+                 (same model and gateway, each in a home of its own, no approvals), grade what they
+                 leave with the task's hidden checks, and write report.md under ignore/harness-bench/.
+                 Needs AIB_BENCH_API_KEY. --self-test checks the checks without a model; -h lists
+                 the options (--tasks, --reps, --harness, --model, --profile, ...)
+
 Scripts:
   script-test    Run every scripts/test/*.test.sh: release-desktop, the updater configuration,
                    office-server-release and its installer, source-zip and the secret key scan of the
@@ -687,6 +695,12 @@ PY
       bash "$script_test" || script_test_status=1
     done
     exit "$script_test_status"
+    ;;
+
+  # --- Benchmark ---
+  harness-bench)
+    resolve_python
+    "${PYTHON[@]}" "$ROOT/bench/harness/run.py" "${@:2}"
     ;;
 
   # --- Maintenance ---

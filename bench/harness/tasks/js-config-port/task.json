@@ -1,0 +1,7 @@
+{
+  "title": "Change a setting everywhere it appears",
+  "kind": "config",
+  "language": "javascript",
+  "prompt": "Change the server's default port from 3000 to 8080 everywhere it is configured or documented in this project. Change nothing else.",
+  "timeout": 600
+}

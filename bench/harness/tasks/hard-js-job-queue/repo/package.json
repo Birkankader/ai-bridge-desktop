@@ -1,0 +1,11 @@
+{
+  "name": "taskline",
+  "version": "1.3.2",
+  "description": "An in-process queue for asynchronous jobs: concurrency, retries with backoff, cancellation",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "node --test"
+  }
+}

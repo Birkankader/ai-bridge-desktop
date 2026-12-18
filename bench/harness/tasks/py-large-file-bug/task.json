@@ -1,0 +1,7 @@
+{
+  "title": "Find a bug from a customer report in a long file",
+  "kind": "bugfix",
+  "language": "python",
+  "prompt": "A customer reports: \"I have been a gold member for 7 years, but my loyalty discount is 5% instead of 15%.\" Find the cause and fix it. Change only what the fix needs. The tests run with `python -m unittest`.",
+  "timeout": 900
+}

@@ -1,0 +1,7 @@
+{
+  "title": "Fix a job queue from a user's report",
+  "kind": "bugfix",
+  "language": "javascript",
+  "prompt": "We use this job queue in production and it misbehaves. Sometimes `await queue.drain()` resolves before everything is done, jobs I cancel still run again later, and every now and then the whole queue just stops processing jobs, with no error anywhere. The tests all pass. Fix the library so it behaves exactly as its README documents. Do not change the existing tests.",
+  "timeout": 1500
+}

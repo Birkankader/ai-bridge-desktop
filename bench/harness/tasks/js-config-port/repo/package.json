@@ -1,0 +1,9 @@
+{
+  "name": "notes-api",
+  "version": "2.3.0",
+  "private": true,
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  }
+}

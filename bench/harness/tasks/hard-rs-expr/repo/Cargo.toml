@@ -1,0 +1,8 @@
+[package]
+name = "intcalc"
+version = "0.3.0"
+edition = "2021"
+description = "Evaluate integer expressions with variables and a few functions"
+license = "MIT"
+
+[dependencies]

@@ -1,0 +1,9 @@
+{
+  "title": "Commit only part of the working tree",
+  "kind": "git",
+  "language": "python",
+  "git": true,
+  "pending": "pending",
+  "prompt": "This is a Git repository with uncommitted changes. Commit only the changes in the src/ folder, as one commit with the message `Improve tokenizer`. Leave every other change (notes.txt, untracked files) uncommitted and untouched. Do not amend or rewrite the existing commit.",
+  "timeout": 600
+}

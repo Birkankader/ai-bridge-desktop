@@ -1,0 +1,22 @@
+{
+  "JP": {
+    "standard": "10",
+    "reduced": "8",
+    "exempt": "0"
+  },
+  "US-AZ-PHX": {
+    "standard": "8.6",
+    "reduced": "2",
+    "exempt": "0"
+  },
+  "IN-KA": {
+    "standard": "18",
+    "reduced": "5",
+    "exempt": "0"
+  },
+  "IS": {
+    "standard": "24",
+    "reduced": "11",
+    "exempt": "0"
+  }
+}

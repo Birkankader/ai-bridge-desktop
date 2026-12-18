@@ -1,0 +1,7 @@
+{
+  "title": "Add a variant through several Rust modules",
+  "kind": "feature",
+  "language": "rust",
+  "prompt": "Add a `Triangle { a: f64, b: f64, c: f64 }` variant (the three side lengths) to the `Shape` enum, and support it everywhere the other shapes are supported: area (Heron's formula), perimeter, `Display` (formatted like the other shapes, e.g. `triangle 3 4 5`) and parsing from text (`triangle 3 4 5`). Parsing must reject side lengths that cannot form a triangle (including the degenerate case where one side equals the sum of the other two) with the parser's existing error type. Add tests for the new variant. `cargo test` must pass.",
+  "timeout": 900
+}

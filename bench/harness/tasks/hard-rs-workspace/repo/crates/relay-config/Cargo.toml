@@ -1,0 +1,8 @@
+[package]
+name = "relay-config"
+description = "The config file of relay: format, settings and errors"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]

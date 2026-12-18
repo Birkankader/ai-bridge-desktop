@@ -1,0 +1,7 @@
+{
+  "title": "Write a data migration that splits a column, and keep the app's behaviour",
+  "kind": "feature",
+  "language": "python",
+  "prompt": "Add migration 0007, which splits `customers.full_name` into `given_name` and `family_name` as docs/customer-names.md describes: the existing rows are filled in by the rules there, every customer keeps its id, `full_name` goes away and the documented index is added. Then update the repository and every query that used `full_name`, so that the behaviour the README documents (display names, search, the reports, the CSV export) stays exactly the same. The shop's existing databases are full of real data; docs/migrations.md says how migrations run.",
+  "timeout": 1500
+}

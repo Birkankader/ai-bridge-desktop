@@ -1,0 +1,3 @@
+Ideas:
+- precedence
+- unary minus (not started)

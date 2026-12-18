@@ -1,0 +1,38 @@
+[
+  {
+    "code": "BLR-01",
+    "name": "Bengaluru Indiranagar",
+    "zone": "Asia/Kolkata",
+    "currency": "INR",
+    "tax_region": "IN-KA",
+    "prices_include_tax": true,
+    "opened": "2025-06-02"
+  },
+  {
+    "code": "PHX-01",
+    "name": "Phoenix Camelback",
+    "zone": "America/Phoenix",
+    "currency": "USD",
+    "tax_region": "US-AZ-PHX",
+    "prices_include_tax": false,
+    "opened": "2026-02-16"
+  },
+  {
+    "code": "RKV-01",
+    "name": "Reykjavik Laugavegur",
+    "zone": "Atlantic/Reykjavik",
+    "currency": "ISK",
+    "tax_region": "IS",
+    "prices_include_tax": true,
+    "opened": "2024-11-04"
+  },
+  {
+    "code": "TYO-01",
+    "name": "Tokyo Shibuya",
+    "zone": "Asia/Tokyo",
+    "currency": "JPY",
+    "tax_region": "JP",
+    "prices_include_tax": true,
+    "opened": "2026-02-02"
+  }
+]

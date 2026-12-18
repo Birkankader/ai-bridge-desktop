@@ -1,0 +1,13 @@
+# Example configuration for relay. Copy it to relay.conf and edit it.
+
+[server]
+host = "relay.example.com"
+port = 7070
+
+[delivery]
+# The pause before the first retry; it doubles before each retry after that.
+backoff_ms = 250
+# How long one attempt may take.
+timeout_ms = 2000
+# Send a message only once when it is given twice.
+dedupe = false

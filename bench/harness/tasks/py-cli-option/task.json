@@ -1,0 +1,7 @@
+{
+  "title": "Add an option to a command line tool",
+  "kind": "feature",
+  "language": "python",
+  "prompt": "Add a `--top N` option to wordcount.py. With it, after the existing output the program prints the N most frequent words, one per line, as `<word> <count>`: most frequent first, words with the same count in alphabetical order. Words are counted case-insensitively and printed in lowercase, using the same idea of a word the program already uses. If there are fewer than N distinct words, print all of them. N must be a positive integer; for anything else the program must exit with argparse's usual error. Without --top, the output must stay exactly as it is now.",
+  "timeout": 600
+}

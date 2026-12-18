@@ -1,0 +1,7 @@
+{
+  "title": "Implement version ranges from a specification",
+  "kind": "feature",
+  "language": "javascript",
+  "prompt": "Implement parseRange, satisfies and maxSatisfying in src/range.js exactly as SPEC.md specifies, every rule and edge case included. `npm test` runs the tests.",
+  "timeout": 1500
+}

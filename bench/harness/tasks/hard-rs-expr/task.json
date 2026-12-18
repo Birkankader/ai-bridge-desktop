@@ -1,0 +1,7 @@
+{
+  "title": "Implement an integer expression evaluator from its specification",
+  "kind": "feature",
+  "language": "rust",
+  "prompt": "`evaluate` in this crate is not implemented yet: the tokenizer, the parser and the evaluator are stubs. Implement it exactly as SPEC.md specifies: precedence and associativity, integer arithmetic and its errors, the functions, and which error is returned with which offset. The examples in tests/examples.rs must pass; do not change them.",
+  "timeout": 1500
+}

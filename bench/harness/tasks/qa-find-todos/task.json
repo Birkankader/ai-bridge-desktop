@@ -1,0 +1,7 @@
+{
+  "title": "Answer a question about the code: TODO comments",
+  "kind": "question",
+  "language": "mixed",
+  "prompt": "List every TODO comment in this project with its file and line. Only comments count, not code or strings. Do not change any file. On the last line of your answer write `TOTAL: <n>`, where n is the number of TODO comments.",
+  "timeout": 600
+}

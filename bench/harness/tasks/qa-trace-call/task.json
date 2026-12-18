@@ -1,0 +1,7 @@
+{
+  "title": "Answer a question about the code: follow a call chain",
+  "kind": "question",
+  "language": "python",
+  "prompt": "Which function actually runs the SQL statement that deletes rows from the `invoices` table, and which HTTP handler function eventually leads to that deletion? Do not change any file. End your answer with exactly these two lines:\nDELETER: <file path>:<function name>\nHANDLER: <file path>:<function name>",
+  "timeout": 600
+}

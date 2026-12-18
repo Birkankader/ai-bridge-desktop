@@ -1,0 +1,218 @@
+[
+  {
+    "sku": "B001",
+    "name": "Croissant",
+    "category": "bakery",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "B002",
+    "name": "Melon pan",
+    "category": "bakery",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "B003",
+    "name": "Sourdough loaf",
+    "category": "bakery",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "B004",
+    "name": "Cinnamon roll",
+    "category": "bakery",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "V001",
+    "name": "Still water 500 ml",
+    "category": "beverages",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "V002",
+    "name": "Green tea 500 ml",
+    "category": "beverages",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "V003",
+    "name": "Cola 350 ml",
+    "category": "beverages",
+    "tax_class": "standard"
+  },
+  {
+    "sku": "V004",
+    "name": "Cold brew coffee",
+    "category": "beverages",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "V005",
+    "name": "Orange juice 1 l",
+    "category": "beverages",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "V006",
+    "name": "Energy drink",
+    "category": "beverages",
+    "tax_class": "standard"
+  },
+  {
+    "sku": "D001",
+    "name": "Milk 1 l",
+    "category": "dairy",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "D002",
+    "name": "Greek yogurt",
+    "category": "dairy",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "D003",
+    "name": "Cheddar slices",
+    "category": "dairy",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "D004",
+    "name": "Butter 200 g",
+    "category": "dairy",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "P001",
+    "name": "Bananas",
+    "category": "produce",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "P002",
+    "name": "Apples, bag of 4",
+    "category": "produce",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "P003",
+    "name": "Salad bowl",
+    "category": "produce",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "P004",
+    "name": "Cut fruit cup",
+    "category": "produce",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "S001",
+    "name": "Potato chips",
+    "category": "snacks",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "S002",
+    "name": "Chocolate bar",
+    "category": "snacks",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "S003",
+    "name": "Rice crackers",
+    "category": "snacks",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "S004",
+    "name": "Trail mix",
+    "category": "snacks",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "S005",
+    "name": "Chewing gum",
+    "category": "snacks",
+    "tax_class": "standard"
+  },
+  {
+    "sku": "R001",
+    "name": "Onigiri, salmon",
+    "category": "ready-meals",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "R002",
+    "name": "Egg sandwich",
+    "category": "ready-meals",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "R003",
+    "name": "Chicken bento",
+    "category": "ready-meals",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "R004",
+    "name": "Instant noodles",
+    "category": "ready-meals",
+    "tax_class": "reduced"
+  },
+  {
+    "sku": "H001",
+    "name": "Paper towels",
+    "category": "household",
+    "tax_class": "standard"
+  },
+  {
+    "sku": "H002",
+    "name": "Dish soap",
+    "category": "household",
+    "tax_class": "standard"
+  },
+  {
+    "sku": "H003",
+    "name": "Batteries AA, 4",
+    "category": "household",
+    "tax_class": "standard"
+  },
+  {
+    "sku": "H004",
+    "name": "Trash bags",
+    "category": "household",
+    "tax_class": "standard"
+  },
+  {
+    "sku": "C001",
+    "name": "Toothpaste",
+    "category": "personal-care",
+    "tax_class": "standard"
+  },
+  {
+    "sku": "C002",
+    "name": "Hand cream",
+    "category": "personal-care",
+    "tax_class": "standard"
+  },
+  {
+    "sku": "C003",
+    "name": "Face masks, 7",
+    "category": "personal-care",
+    "tax_class": "standard"
+  },
+  {
+    "sku": "N001",
+    "name": "Daily newspaper",
+    "category": "newspapers",
+    "tax_class": "exempt"
+  },
+  {
+    "sku": "N002",
+    "name": "Magazine",
+    "category": "newspapers",
+    "tax_class": "standard"
+  }
+]

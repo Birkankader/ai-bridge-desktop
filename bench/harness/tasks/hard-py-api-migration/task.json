@@ -1,0 +1,7 @@
+{
+  "title": "Change a registry function's signature at every kind of call site",
+  "kind": "refactor",
+  "language": "python",
+  "prompt": "Change the signature of `register` in opsctl/registry.py from `register(name, handler)` to `register(handler, *, name=None)`, where `name` defaults to `handler.__name__`. Update every caller, the tests and the docs, so that every command keeps exactly the name it is registered under today and behaves exactly as before. The tests run with `python -m unittest`.",
+  "timeout": 1500
+}

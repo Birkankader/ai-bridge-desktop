@@ -1,0 +1,7 @@
+{
+  "title": "Extract duplicated logic into one helper",
+  "kind": "refactor",
+  "language": "python",
+  "prompt": "The email address check is duplicated in accounts.py, newsletter.py and contacts.py. Move it into one function `is_valid_email(address: str) -> bool` in a new module `validation.py`, and make all three modules use that function instead of their own copy. Behaviour must stay exactly the same; the tests run with `python -m unittest`.",
+  "timeout": 600
+}

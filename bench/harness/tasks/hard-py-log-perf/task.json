@@ -1,0 +1,7 @@
+{
+  "title": "Make a log report fast without changing a single figure",
+  "kind": "performance",
+  "language": "python",
+  "prompt": "The nightly traffic report (`python -m logstat report <log>`) used to finish in seconds, but since the shop got busier it runs for hours on a day's log of about 200,000 requests. Make it fast. The report must stay exactly the same, every figure and every order, edge cases and ties included: the rules are in the README and the docstrings. The tests run with `python -m unittest`.",
+  "timeout": 1500
+}

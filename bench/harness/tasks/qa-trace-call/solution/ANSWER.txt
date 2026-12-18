@@ -1,0 +1,3 @@
+The DELETE runs in the shared repository base, reached through billing.cancel.
+DELETER: db/base.py:_purge_rows
+HANDLER: api/handlers.py:handle_cancel_invoice

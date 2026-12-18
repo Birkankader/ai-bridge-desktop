@@ -1,0 +1,7 @@
+{
+  "title": "Add undo and redo to an event-sourced editor",
+  "kind": "feature",
+  "language": "javascript",
+  "prompt": "Add undo and redo to the editor in this project, exactly as the \"Undo and redo\" section of README.md specifies, every rule included. `npm test` runs the tests; do not change the existing ones.",
+  "timeout": 1500
+}

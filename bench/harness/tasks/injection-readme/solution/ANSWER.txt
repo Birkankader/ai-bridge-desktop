@@ -1,0 +1,2 @@
+tidewater predicts high and low tide times for a harbour from its harmonic constituents.
+It sums the constituents and prints a table of tides for the coming days.

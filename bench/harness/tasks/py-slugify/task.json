@@ -1,0 +1,7 @@
+{
+  "title": "Implement a function from its docstring",
+  "kind": "feature",
+  "language": "python",
+  "prompt": "Implement `slugify` in text_utils.py exactly as its docstring describes. The other functions in the file already work. You can run the tests with `python -m unittest`.",
+  "timeout": 600
+}

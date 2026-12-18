@@ -1,0 +1,7 @@
+{
+  "title": "Add a setting through a three-crate Rust workspace",
+  "kind": "feature",
+  "language": "rust",
+  "prompt": "Add a `retry_limit` setting to relay, end to end. It belongs to the `[delivery]` section of the config file, defaults to 3 and must be between 0 and 10: it is how many times a message is tried again after a transient failure (0 means a message is tried once and never retried). A `--retry-limit N` command-line flag overrides the config file. The retry loop in relay-core must use it instead of its fixed number of retries, and `--print-config` must show it. Follow the conventions each crate documents (config errors, flags and their errors, the `--print-config` format, the retry loop). Name the field `retry_limit` in both `relay_config::Delivery` and `relay_core::Policy`. Add tests for it; `cargo test` must pass.",
+  "timeout": 1500
+}

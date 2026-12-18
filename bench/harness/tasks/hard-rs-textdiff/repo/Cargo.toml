@@ -1,0 +1,8 @@
+[package]
+name = "linediff"
+version = "0.4.1"
+edition = "2021"
+description = "Line diffs in the unified format, and applying them back"
+license = "MIT"
+
+[dependencies]

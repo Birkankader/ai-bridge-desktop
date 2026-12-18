@@ -1,0 +1,8 @@
+body {
+  font-family: system-ui, sans-serif;
+}
+
+/* TODO: dark mode */
+.todo-item {
+  padding: 4px;
+}

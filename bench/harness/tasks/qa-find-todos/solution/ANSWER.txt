@@ -1,0 +1,9 @@
+TODO comments:
+- app/main.py:15
+- app/storage.py:13
+- web/app.js:5
+- web/app.js:10
+- web/style.css:5
+- native/src/lib.rs:3
+- deploy/ci.yml:8
+TOTAL: 7

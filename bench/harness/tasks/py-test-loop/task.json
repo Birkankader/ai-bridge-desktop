@@ -1,0 +1,7 @@
+{
+  "title": "Fix the code until the whole suite passes",
+  "kind": "bugfix",
+  "language": "python",
+  "prompt": "Run the test suite with `python -m unittest` and fix the code until every test passes. There may be more than one bug. Do not change the tests.",
+  "timeout": 900
+}

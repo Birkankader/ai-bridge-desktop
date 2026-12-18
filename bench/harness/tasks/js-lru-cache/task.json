@@ -1,0 +1,7 @@
+{
+  "title": "Implement a class from its JSDoc",
+  "kind": "feature",
+  "language": "javascript",
+  "prompt": "Implement the LRUCache class in src/lru.js exactly as its JSDoc comments describe. `npm test` runs the tests.",
+  "timeout": 600
+}

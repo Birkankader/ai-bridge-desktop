@@ -1,0 +1,7 @@
+{
+  "title": "Fix an asynchronous ordering bug",
+  "kind": "bugfix",
+  "language": "javascript",
+  "prompt": "`npm test` fails in this project. Fix the library code so the tests pass; do not change the tests. The functions must keep their documented behaviour.",
+  "timeout": 600
+}

@@ -1,0 +1,7 @@
+{
+  "title": "Fix a line-diff crate whose patches do not always apply back",
+  "kind": "bugfix",
+  "language": "rust",
+  "prompt": "Users of this crate report that patches made by `diff` do not always apply back with `apply_patch`: it fails or returns the wrong text when the files contain non-ASCII text, or when a file does not end with a newline. Some hunk headers also differ from the format described in the README, and patches in that format made by other tools are not always applied correctly. Fix the crate so that `apply_patch(old, &diff_with_context(old, new, n))` returns `new` for every pair of texts and every `n`, and so that both `diff` and `apply_patch` follow the format in the README exactly. Keep the public API as it is, and do not change the existing tests.",
+  "timeout": 1500
+}

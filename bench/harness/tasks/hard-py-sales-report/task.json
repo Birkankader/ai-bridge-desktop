@@ -1,0 +1,7 @@
+{
+  "title": "Two causes behind wrong daily sales totals in a 2,500-line package",
+  "kind": "bugfix",
+  "language": "python",
+  "prompt": "A customer writes: \"Since we opened the Tokyo and Phoenix stores, their daily sales reports don't match the tills. Tokyo's report for a day is missing that morning's orders before 9 am and has the next morning's instead, and Phoenix has the same problem with its evening orders. On top of that, every store's report shows a small over/short almost every day, usually a cent or a yen or two, even though the cash drawers and card terminals were right.\" Find and fix what causes this. The tests run with `python -m unittest`.",
+  "timeout": 1500
+}

@@ -1,0 +1,137 @@
+[
+  {
+    "code": "TYO-BAKERY20",
+    "store": "TYO-01",
+    "kind": "percent",
+    "value": "20",
+    "first_day": "2026-03-01",
+    "last_day": "2026-03-03",
+    "categories": [
+      "bakery"
+    ]
+  },
+  {
+    "code": "TYO-MELONPAN40",
+    "store": "TYO-01",
+    "kind": "amount",
+    "value": 40,
+    "first_day": "2026-03-02",
+    "last_day": "2026-03-04",
+    "skus": [
+      "B002"
+    ]
+  },
+  {
+    "code": "TYO-TEA3FOR2",
+    "store": "TYO-01",
+    "kind": "multibuy",
+    "buy": 3,
+    "pay": 2,
+    "first_day": "2026-03-01",
+    "last_day": "2026-03-07",
+    "skus": [
+      "V002"
+    ]
+  },
+  {
+    "code": "TYO-ONIGIRI30",
+    "store": "TYO-01",
+    "kind": "amount",
+    "value": 30,
+    "first_day": "2026-03-04",
+    "last_day": "2026-03-07",
+    "skus": [
+      "R001"
+    ]
+  },
+  {
+    "code": "PHX-DRINKS15",
+    "store": "PHX-01",
+    "kind": "percent",
+    "value": "15",
+    "first_day": "2026-03-02",
+    "last_day": "2026-03-05",
+    "categories": [
+      "beverages"
+    ]
+  },
+  {
+    "code": "PHX-CHIPS2FOR1",
+    "store": "PHX-01",
+    "kind": "multibuy",
+    "buy": 2,
+    "pay": 1,
+    "first_day": "2026-03-01",
+    "last_day": "2026-03-07",
+    "skus": [
+      "S001"
+    ]
+  },
+  {
+    "code": "PHX-DAIRY50",
+    "store": "PHX-01",
+    "kind": "amount",
+    "value": 50,
+    "first_day": "2026-03-05",
+    "last_day": "2026-03-07",
+    "categories": [
+      "dairy"
+    ]
+  },
+  {
+    "code": "BLR-SNACKS10",
+    "store": "BLR-01",
+    "kind": "percent",
+    "value": "10",
+    "first_day": "2026-03-01",
+    "last_day": "2026-03-07",
+    "categories": [
+      "snacks"
+    ]
+  },
+  {
+    "code": "BLR-NOODLES4FOR3",
+    "store": "BLR-01",
+    "kind": "multibuy",
+    "buy": 4,
+    "pay": 3,
+    "first_day": "2026-03-01",
+    "last_day": "2026-03-07",
+    "skus": [
+      "R004"
+    ]
+  },
+  {
+    "code": "BLR-CARE12.5",
+    "store": "BLR-01",
+    "kind": "percent",
+    "value": "12.5",
+    "first_day": "2026-03-03",
+    "last_day": "2026-03-06",
+    "categories": [
+      "personal-care"
+    ]
+  },
+  {
+    "code": "RKV-COFFEE25",
+    "store": "RKV-01",
+    "kind": "percent",
+    "value": "25",
+    "first_day": "2026-03-03",
+    "last_day": "2026-03-06",
+    "skus": [
+      "V004"
+    ]
+  },
+  {
+    "code": "RKV-BREAD100",
+    "store": "RKV-01",
+    "kind": "amount",
+    "value": 100,
+    "first_day": "2026-03-01",
+    "last_day": "2026-03-02",
+    "categories": [
+      "bakery"
+    ]
+  }
+]

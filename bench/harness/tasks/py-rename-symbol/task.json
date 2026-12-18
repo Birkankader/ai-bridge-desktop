@@ -1,0 +1,7 @@
+{
+  "title": "Rename a function across a package",
+  "kind": "refactor",
+  "language": "python",
+  "prompt": "Rename the function `get_user_name` to `fetch_user_name` everywhere in this project: its definition, every call and import, the tests and the docs. Do not rename anything else, and do not change behaviour. The tests run with `python -m unittest`.",
+  "timeout": 600
+}

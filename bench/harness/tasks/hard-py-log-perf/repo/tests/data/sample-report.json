@@ -1,0 +1,224 @@
+{
+  "malformed": 0,
+  "events": 1853,
+  "duplicates": 28,
+  "users": 161,
+  "sessions": 341,
+  "page_views": 1741,
+  "errors": 84,
+  "bounce_rate": 0.3666,
+  "median_session_seconds": 112,
+  "p90_session_seconds": 683,
+  "peak_concurrent_sessions": 7,
+  "peak_at": "2026-03-14T17:00:25Z",
+  "top_pages": [
+    {
+      "path": "/",
+      "sessions": 163,
+      "views": 200
+    },
+    {
+      "path": "/search",
+      "sessions": 27,
+      "views": 29
+    },
+    {
+      "path": "/cart",
+      "sessions": 18,
+      "views": 18
+    },
+    {
+      "path": "/checkout/pay",
+      "sessions": 18,
+      "views": 18
+    },
+    {
+      "path": "/checkout",
+      "sessions": 13,
+      "views": 14
+    },
+    {
+      "path": "/account/orders",
+      "sessions": 11,
+      "views": 11
+    },
+    {
+      "path": "/logout",
+      "sessions": 9,
+      "views": 10
+    },
+    {
+      "path": "/login",
+      "sessions": 9,
+      "views": 9
+    },
+    {
+      "path": "/products/22",
+      "sessions": 8,
+      "views": 8
+    },
+    {
+      "path": "/products/5",
+      "sessions": 8,
+      "views": 8
+    }
+  ],
+  "top_entry_pages": [
+    {
+      "path": "/",
+      "sessions": 124
+    },
+    {
+      "path": "/search",
+      "sessions": 11
+    },
+    {
+      "path": "/cart",
+      "sessions": 8
+    },
+    {
+      "path": "/checkout",
+      "sessions": 6
+    },
+    {
+      "path": "/checkout/pay",
+      "sessions": 6
+    },
+    {
+      "path": "/logout",
+      "sessions": 6
+    },
+    {
+      "path": "/products/13",
+      "sessions": 5
+    },
+    {
+      "path": "/products/22",
+      "sessions": 5
+    },
+    {
+      "path": "/products/99",
+      "sessions": 5
+    },
+    {
+      "path": "/login",
+      "sessions": 4
+    }
+  ],
+  "top_exit_pages": [
+    {
+      "path": "/",
+      "sessions": 80
+    },
+    {
+      "path": "/search",
+      "sessions": 15
+    },
+    {
+      "path": "/cart",
+      "sessions": 8
+    },
+    {
+      "path": "/login",
+      "sessions": 6
+    },
+    {
+      "path": "/checkout",
+      "sessions": 5
+    },
+    {
+      "path": "/logout",
+      "sessions": 5
+    },
+    {
+      "path": "/products/3",
+      "sessions": 5
+    },
+    {
+      "path": "/products/36",
+      "sessions": 5
+    },
+    {
+      "path": "/account/orders",
+      "sessions": 4
+    },
+    {
+      "path": "/checkout/pay",
+      "sessions": 4
+    }
+  ],
+  "top_users": [
+    {
+      "user": "guest-271820663",
+      "sessions": 6,
+      "active_seconds": 757
+    },
+    {
+      "user": "u00148",
+      "sessions": 5,
+      "active_seconds": 2290
+    },
+    {
+      "user": "u00149",
+      "sessions": 5,
+      "active_seconds": 1763
+    },
+    {
+      "user": "guest-299601665",
+      "sessions": 5,
+      "active_seconds": 1660
+    },
+    {
+      "user": "u00048",
+      "sessions": 5,
+      "active_seconds": 1193
+    },
+    {
+      "user": "guest-064331262",
+      "sessions": 5,
+      "active_seconds": 1064
+    },
+    {
+      "user": "guest-400867049",
+      "sessions": 5,
+      "active_seconds": 1012
+    },
+    {
+      "user": "u00081",
+      "sessions": 5,
+      "active_seconds": 708
+    },
+    {
+      "user": "guest-992614943",
+      "sessions": 5,
+      "active_seconds": 516
+    },
+    {
+      "user": "u00049",
+      "sessions": 5,
+      "active_seconds": 506
+    }
+  ],
+  "slowest_pages": [
+    {
+      "path": "/",
+      "p95_ms": 2198,
+      "views": 200
+    },
+    {
+      "path": "/search",
+      "p95_ms": 1649,
+      "views": 29
+    },
+    {
+      "path": "/status",
+      "p95_ms": 21,
+      "views": 297
+    },
+    {
+      "path": "/health",
+      "p95_ms": 20,
+      "views": 662
+    }
+  ]
+}
