@@ -9,6 +9,7 @@ interface Props {
   results: MentionResult[];
   selectedIndex: number;
   isLoading: boolean;
+  onHighlight?: (index: number) => void;
   onSelect: (index: number) => void;
   onClose: () => void;
   /** Where the results change project; the menu draws a header before each run. Absent: a plain list. */
@@ -89,7 +90,7 @@ export function MentionDropdown(props: Props) {
   }, [selectedIndex]);
 
   return (
-    <div className="w-full bg-surface-overlay border border-border-default rounded-md shadow-lg overflow-hidden">
+    <div className="flex flex-col w-full bg-surface-overlay border border-border-default rounded-md shadow-lg overflow-hidden">
       {isLoading && results.length === 0 ? (
         <div className="px-3 py-2 text-xs text-text-tertiary">{t('chatInput.mentionDropdown.searching')}</div>
       ) : results.length === 0 ? (
@@ -97,7 +98,7 @@ export function MentionDropdown(props: Props) {
       ) : (
         <ul
           ref={listRef}
-          className="overflow-y-auto max-h-[200px]"
+          className={groups.length ? 'h-[min(200px,32vh)] overflow-y-auto' : 'max-h-[200px] overflow-y-auto'}
         >
           {results.map((result, index) => {
             const group = groupAt.get(index);
@@ -123,7 +124,9 @@ export function MentionDropdown(props: Props) {
                     onMouseDown={(e) => {
                       // Must be handled on mousedown so it runs before the textarea's onBlur
                       e.preventDefault();
-                      onSelect(index);
+                      // Mouse users see the target and workspace option before linking too.
+                      if (result.requiresLink && !selected && props.onHighlight) props.onHighlight(index);
+                      else onSelect(index);
                     }}
                   >
                     <span className="flex-shrink-0">
@@ -160,7 +163,7 @@ export function MentionDropdown(props: Props) {
         </div>
       )}
       {link?.project && (
-        <div data-mention-link className="flex flex-col gap-2 border-t border-border-default px-3 py-2.5 text-xs text-text-secondary">
+        <div data-mention-link className="order-first flex flex-col gap-2 border-b border-border-default px-3 py-2.5 text-xs text-text-secondary">
           <p className="m-0 leading-normal">{tw('mention.explain', { project: link.project.name })}</p>
           <p dir="ltr" className="m-0 break-all font-mono text-caption">
             {tw('mention.cli')} {addDirArg(link.project.path)}

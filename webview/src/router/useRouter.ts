@@ -6,6 +6,7 @@ export interface NavigateOptions {
   backgroundLocation?: Location;
   /** The agent whose settings to show, on the page that has an agent switch. */
   agent?: HarnessId;
+  settingId?: string;
 }
 
 export interface UseRouterReturn {
@@ -30,7 +31,7 @@ export function useRouter(): UseRouterReturn {
     const path = withWorkingDir(routeToPath(resolved));
     const carried = options?.backgroundLocation
       ?? (isSettingsRoute(resolved) ? location.state?.backgroundLocation : undefined);
-    const state = { ...(carried ? { backgroundLocation: carried } : {}), ...(options?.agent ? { agent: options.agent } : {}) };
+    const state = { ...(options?.settingId ? { settingId: options.settingId } : {}), ...(carried ? { backgroundLocation: carried } : {}), ...(options?.agent ? { agent: options.agent } : {}) };
     nav(path, Object.keys(state).length > 0 ? { state } : undefined);
   };
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { ChevronRightIcon, EllipsisHorizontalIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { ChevronRightIcon, EllipsisHorizontalIcon, ChatBubbleLeftEllipsisIcon } from '@heroicons/react/24/outline';
 import { IDENTITY_TILE_CLASS } from '@/components/Identity/identityLook';
 import { useTranslation } from '@/i18n';
 import { IDENTITY_COLORS, workingDirName } from '@/shared';
@@ -170,7 +170,7 @@ export function RailEnvironment({
             onClick={onToggle}
             onFocus={onFocusRow}
             onKeyDown={onToggleKeyDown}
-            className={`flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-[8px] ps-2.5 pe-2 text-start text-title font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus group-hover/env:pe-[64px] group-focus-within/env:pe-[64px] ${current ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary'}`}
+            className={`flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-[8px] ps-2.5 text-start text-title font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus pe-[64px] ${current ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary'}`}
           >
             <EnvironmentTile environment={environment} several={several} />
             <span className="truncate">{environment.name}</span>
@@ -195,11 +195,9 @@ export function RailEnvironment({
           </button>
         )}
         {!isEditing && (
-          // Drawn over the end of the heading only while it is pointed at or focused, so the
-          // name has the whole row the rest of the time.
-          <div className="rail-env-actions absolute inset-y-0 end-1 hidden items-center gap-0.5 group-hover/env:flex group-focus-within/env:flex">
+          <div className="rail-env-actions absolute inset-y-0 end-1 flex items-center gap-0.5">
             <button type="button" onClick={onNewChat} tabIndex={tabStop ? 0 : -1} aria-label={newChatLabel} title={newChatLabel} className={actionClass}>
-              <PlusIcon width={16} height={16} aria-hidden="true" />
+              <ChatBubbleLeftEllipsisIcon width={16} height={16} aria-hidden="true" />
             </button>
             <button ref={moreRef} type="button" onClick={openMenuFromButton} aria-haspopup="menu" tabIndex={tabStop ? 0 : -1} aria-label={t('rail.moreActions', { title: environment.name })} className={actionClass}>
               <EllipsisHorizontalIcon width={16} height={16} aria-hidden="true" />

@@ -25,13 +25,13 @@ export function useSettingsNavigation(): void {
 
   useEffect(() => {
     const open = (e: Event) => {
-      const { route, agent } = (e as CustomEvent<OpenSettingsDetail>).detail;
+      const { route, agent, settingId } = (e as CustomEvent<OpenSettingsDetail>).detail;
       // Opening one settings page from another keeps the chat behind them;
       // opening settings from settings must not name settings as the place to
       // return to.
       const background = location.state?.backgroundLocation
         ?? (isSettingsRoute(pathToRoute(location.pathname)) ? undefined : location);
-      navigate(route, { backgroundLocation: background, agent });
+      navigate(route, { backgroundLocation: background, agent, settingId });
     };
     const onClose = () => close();
     window.addEventListener(OPEN_SETTINGS_EVENT, open);

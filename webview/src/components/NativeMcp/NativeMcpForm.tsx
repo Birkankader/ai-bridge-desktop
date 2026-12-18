@@ -13,8 +13,8 @@ interface Props {
 
 const inputClass = 'w-full rounded border border-border-default bg-surface-base p-2 text-sm';
 const samples: Record<NativeMcpServerConfig['type'], NativeMcpServerConfig> = {
-  http: { type: 'http', url: 'https://example.com/mcp', headers: {} },
-  sse: { type: 'sse', url: 'https://example.com/sse', headers: {} },
+  http: { type: 'http', url: '', headers: {} },
+  sse: { type: 'sse', url: '', headers: {} },
   stdio: { type: 'stdio', command: '', args: [], cwd: '', env: {} },
 };
 
@@ -25,6 +25,12 @@ export function NativeMcpForm({ server, busy, onSave, onCancel }: Props) {
   const [kind, setKind] = useState<NativeMcpServerConfig['type']>(server?.config.type ?? 'http');
   const [json, setJson] = useState(JSON.stringify(server?.config ?? samples.http, null, 2));
   const [error, setError] = useState('');
+  // One source of truth for both editors. Preserve headers and optional fields.
+  let remote: Extract<NativeMcpServerConfig, { url: string }> | undefined;
+  try {
+    const parsed = JSON.parse(json);
+    if (kind !== 'stdio' && parsed?.type === kind) remote = parsed;
+  } catch { /* Keep an incomplete JSON draft untouched until it parses again. */ }
   const submit = async (event: React.FormEvent) => {
     event.preventDefault(); setError('');
     try {
@@ -33,7 +39,8 @@ export function NativeMcpForm({ server, busy, onSave, onCancel }: Props) {
       if (config.type === 'stdio') {
         if (!config.command || !config.cwd || !Array.isArray(config.args) || !config.env) throw new Error(t('nativeMcp.invalidConfig'));
       } else {
-        if (!config.url || !config.headers || Object.values(config.headers).some(binding => !binding || typeof binding.environmentVariable !== 'string')) {
+        if (typeof config.url !== 'string' || !config.url.trim()) throw new Error(t('mcpSetup.required'));
+        if (!config.headers || Object.values(config.headers).some(binding => !binding || typeof binding.environmentVariable !== 'string')) {
           throw new Error(t('nativeMcp.headerReferences'));
         }
       }
@@ -45,11 +52,21 @@ export function NativeMcpForm({ server, busy, onSave, onCancel }: Props) {
     <label className="block text-sm">{t('nativeMcp.transport')}<Select className="mt-1 w-full" ariaLabel={t('nativeMcp.transport')} value={kind} disabled={busy} onChange={value => {
       const type = value as NativeMcpServerConfig['type']; setKind(type); setJson(JSON.stringify(samples[type], null, 2));
     }} options={[{ value: 'http', label: 'Streamable HTTP' }, { value: 'sse', label: 'SSE' }, { value: 'stdio', label: 'stdio' }]} /></label>
-    <label className="block text-sm">{t('nativeMcp.publicConfig')}<textarea className={`${inputClass} min-h-56 font-mono`} value={json} spellCheck={false} disabled={busy} onChange={event => setJson(event.target.value)} /></label>
-    <p className="text-xs text-text-secondary">{t('nativeMcp.headerReferences')}</p>
-    <pre className="overflow-auto whitespace-pre-wrap break-all text-xs">{'"headers": { "Authorization": { "environmentVariable": "MCP_TOKEN", "prefix": "Bearer " } }'}</pre>
-    {kind === 'stdio' && <><p className="text-xs text-text-secondary">{t('nativeMcp.stdioConfig')}</p>
-      <pre className="overflow-auto whitespace-pre-wrap break-all text-xs">{'"env": { "TOKEN": { "source": "environment", "environmentVariable": "MCP_TOKEN" } }'}</pre></>}
+    {kind !== 'stdio' && (
+      <label className="block text-sm">{t('mcpSetup.url')}
+        <input type="url" dir="ltr" className={inputClass} placeholder={kind === 'http' ? 'https://example.com/mcp' : 'https://example.com/sse'}
+          disabled={busy || !remote} value={typeof remote?.url === 'string' ? remote.url : ''}
+          onChange={event => setJson(JSON.stringify({ ...remote, url: event.target.value }, null, 2))} />
+      </label>
+    )}
+    <details key={kind} open={kind === 'stdio'} className="space-y-2">
+      <summary className="cursor-pointer text-sm text-text-link">{t('mcpSetup.advanced')}</summary>
+      <label className="block text-sm">{t('nativeMcp.publicConfig')}<textarea className={`${inputClass} min-h-56 font-mono`} value={json} spellCheck={false} disabled={busy} onChange={event => setJson(event.target.value)} /></label>
+      <p className="text-xs text-text-secondary">{t('nativeMcp.headerReferences')}</p>
+      <pre className="overflow-auto whitespace-pre-wrap break-all text-xs">{'"headers": { "Authorization": { "environmentVariable": "MCP_TOKEN", "prefix": "Bearer " } }'}</pre>
+      {kind === 'stdio' && <><p className="text-xs text-text-secondary">{t('nativeMcp.stdioConfig')}</p>
+        <pre className="overflow-auto whitespace-pre-wrap break-all text-xs">{'"env": { "TOKEN": { "source": "environment", "environmentVariable": "MCP_TOKEN" } }'}</pre></>}
+    </details>
     <p className="text-xs text-text-secondary">{t('nativeMcp.saveInert')}</p>
     {error && <p role="alert" className="text-sm text-state-error-fg">{error}</p>}
     <div className="flex gap-2"><Button variant="line" size="lg" type="submit" disabled={busy}>{t('nativeMcp.save')}</Button>

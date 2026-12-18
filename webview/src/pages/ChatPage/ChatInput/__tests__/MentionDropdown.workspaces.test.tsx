@@ -24,7 +24,7 @@ function link(over: Partial<MentionLinkState> = {}): MentionLinkState {
   };
 }
 
-function renderMenu(over: { selectedIndex?: number; link?: MentionLinkState | null; list?: MentionResult[] } = {}) {
+function renderMenu(over: { onHighlight?: (index: number) => void; selectedIndex?: number; link?: MentionLinkState | null; list?: MentionResult[] } = {}) {
   const list = over.list ?? results;
   const onSelect = vi.fn();
   render(
@@ -33,6 +33,7 @@ function renderMenu(over: { selectedIndex?: number; link?: MentionLinkState | nu
       selectedIndex={over.selectedIndex ?? 0}
       isLoading={false}
       onSelect={onSelect}
+      onHighlight={over.onHighlight}
       onClose={vi.fn()}
       groups={mentionGroupsOf(list)}
       link={over.link === undefined ? link() : over.link}
@@ -64,6 +65,14 @@ describe('MentionDropdown: groups by project (board 2F)', () => {
   it('says it is linking while the link is made', () => {
     renderMenu({ selectedIndex: 2, link: link({ busy: true }) });
     expect(screen.getByText('Linking…')).toBeInTheDocument();
+  });
+
+  it('previews another project before linking it with the mouse', () => {
+    const onHighlight = vi.fn();
+    const { onSelect } = renderMenu({ onHighlight, link: null });
+    fireEvent.mouseDown(screen.getByRole('button', { name: /src\/data\/projects\.ts/ }));
+    expect(onHighlight).toHaveBeenCalledWith(2);
+    expect(onSelect).not.toHaveBeenCalled();
   });
 
   it('chooses a row on mouse down, which keeps the composer\'s focus', () => {

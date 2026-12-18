@@ -16,6 +16,7 @@ import { checked } from '@/utils/checked';
 
 interface SettingsContextValue {
   chatWithoutFolder: boolean;
+  projectError?: string;
   /** The folder of the chats without a project (the Chat side of the rail), once the core has said. */
   chatDir: string | null;
   settings: SettingsState;
@@ -48,6 +49,7 @@ export interface SettingsFileProblem {
 
 interface SettingsResponse {
   chatWithoutFolder?: boolean;
+  projectError?: string;
   chatDir?: string;
   status?: string;
   settings?: SettingsState;
@@ -380,6 +382,7 @@ export function SettingsProvider({ children }: SettingsProviderProps) {
   return (
     <SettingsContext.Provider value={{
       chatWithoutFolder,
+      projectError: mergedQuery.data?.projectError,
       chatDir,
       settings,
       scopeSettings,

@@ -1,4 +1,17 @@
 {
+  "mcpSetup": {
+    "details": "Storage and protocol support",
+    "url": "Server URL",
+    "required": "Enter the server URL.",
+    "advanced": "Advanced settings (JSON)"
+  },
+  "navigation": {
+    "back": "Back",
+    "clear": "Clear search",
+    "show": "Show results",
+    "shared": "Applies to all projects",
+    "edit": "Edit in All projects"
+  },
   "entryError": {
     "title": "This setting could not be shown.",
     "explanation": "The other settings on this page still work.",
@@ -133,7 +146,7 @@
   },
   "nativeMcp": {
     "runtime": "Agent runtime",
-    "description": "Global MCP servers for the built-in AI Bridge agent.",
+    "description": "Connect tools and data sources to the built-in agent. Server settings are saved on this computer for all projects.",
     "protocols": "Supported initialized/session protocols: {{versions}}.",
     "unsupported": "2026-only servers, elicitation, tasks, resource subscriptions/templates and WebSocket are not supported. Sampling is stdio-only and asks for approval per request. OAuth sign-in applies to remote HTTP/SSE servers only. Nontext tool content stays in the original journal and is not sent as model input.",
     "readyMeaning": "Ready means the last discovery succeeded. A chat keeps its connections between turns and closes them after 30 idle minutes, when it is deleted and when the app quits.",
@@ -141,7 +154,7 @@
     "codeModeDescription": "New chats get three small tools that search for and run MCP tools, instead of every tool's schema in every request. Useful with large servers. A chat keeps what it started with, and every call still asks for your approval.",
     "name": "Server name",
     "transport": "Transport",
-    "publicConfig": "Public configuration (JSON)",
+    "publicConfig": "Server configuration (JSON)",
     "invalidConfig": "Enter a server name and valid configuration for the selected transport.",
     "headerReferences": "Headers accept environment variable references only; resolved values are never displayed.",
     "stdioConfig": "Use an installed absolute executable and fixed absolute working directory outside project roots. Literal env values are public; use environment references for secrets.",
@@ -630,8 +643,9 @@
       }
     },
     "ledgerView": {
+      "classic": "Classic",
       "label": "Ledger view",
-      "description": "The redesigned interface; turn it off to return to the classic one."
+      "description": "Show a number and time beside each chat message. Turn off to return to the classic layout."
     },
     "softWrap": {
       "label": "Soft wrap",

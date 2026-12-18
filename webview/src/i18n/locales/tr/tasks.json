@@ -1,4 +1,5 @@
 {
+  "chooseProject": "Commitlerini özetlemek istediğiniz projeyi seçin.",
   "title": "Zamanlanmış görevler",
   "intro": "Bir görev, uygulama çalışırken seçtiğiniz zamanlarda istemini kendine ait bir sohbete gönderir. O sohbet sizden bir şey beklediğinde (bir onay, bir soru), siz açana kadar orada bekler.",
   "new": "Yeni görev",

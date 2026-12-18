@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { useWorkingDirOrNull } from '@/contexts/WorkingDirContext';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -23,6 +24,7 @@ import { buildRepeat, defaultRepeatDraft, isRepeatValid, repeatDraftFrom, type R
 import { formatAbsolute, formatRepeat, weekdayName } from '@/pages/ChatPage/ScheduledMessagesPanel/formatSchedule';
 import { sessionToPath, withWorkingDir } from '@/router/routes';
 import {
+  isSameWorkingDir,
   MessageType,
   SCHEDULED_REPEAT_WEEKDAYS,
   ScheduledMessageKind,
@@ -89,7 +91,13 @@ function TaskForm({ task, example, onDone }: { task?: ScheduledTask; example?: E
   const { projects, projectMeta } = useProjectsList();
   const [name, setName] = useState(task?.title ?? (example ? t(`examples.${example}.name`) : ''));
   const [prompt, setPrompt] = useState(task?.message ?? (example ? t(`examples.${example}.prompt`) : ''));
-  const [folder, setFolder] = useState(NO_FOLDER);
+  const activeDir = useWorkingDirOrNull()?.workingDirectory;
+  const [selectedExample, setExample] = useState(example);
+  const [chosenFolder, setFolder] = useState<string>();
+  const needsProject = !task && selectedExample === 'dailyChanges';
+  const current = activeDir && projects.find(project => isSameWorkingDir(project.path, activeDir));
+  const folder = chosenFolder ?? (needsProject && current ? current.path : NO_FOLDER);
+  const missingProject = needsProject && !folder;
   const [mode, setMode] = useState<Mode>(() => (MODES.includes(task?.inputMode as Mode) ? task!.inputMode as Mode : 'plan'));
   const [repeat, setRepeat] = useState<RepeatDraft>(() => (task
     ? repeatDraftFrom(task)
@@ -102,10 +110,11 @@ function TaskForm({ task, example, onDone }: { task?: ScheduledTask; example?: E
     ...projects.map(project => ({ value: project.path, label: `${displayNameOf(project, projectMeta)} · ${project.path}` })),
   ], [projects, projectMeta, t]);
   const fill = (chosen: Example) => {
+    setExample(chosen);
     setName(t(`examples.${chosen}.name`));
     setPrompt(t(`examples.${chosen}.prompt`));
   };
-  const valid = prompt.trim() !== '' && isRepeatValid(repeat) && repeat.choice !== 'none';
+  const valid = !missingProject && prompt.trim() !== '' && isRepeatValid(repeat) && repeat.choice !== 'none';
 
   const create = async (event: FormEvent) => {
     event.preventDefault();
@@ -211,6 +220,7 @@ function TaskForm({ task, example, onDone }: { task?: ScheduledTask; example?: E
           {task
             ? <p className="break-all py-1.5 text-sm text-text-secondary" title={t('form.folderFixed')}>{task.workingDir ?? '—'}</p>
             : <Select value={folder} options={folders} onChange={setFolder} ariaLabel={t('form.folder')} className={`${FIELD} text-start`} />}
+          {missingProject && <p role="status" className="text-xs text-state-warning-fg">{t('chooseProject')}</p>}
         </div>
         <div className="space-y-1.5">
           <span className={LABEL}>{t('form.mode')}</span>
@@ -348,7 +358,7 @@ export function ScheduledTasksPage() {
 
   return (
     <div className="flex h-full flex-col bg-surface-base">
-      <PageHeader title={t('title')} />
+      <PageHeader back title={t('title')} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl space-y-5 px-5 py-6">
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">

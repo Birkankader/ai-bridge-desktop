@@ -602,11 +602,12 @@ const startsWord = (text: string, word: string) => ` ${text.replace(/[^\p{L}\p{N
  * "ram" finds the low-resource row before a description that says "program".
  */
 function wordScore(word: string, label: string, keywords: string, rest: string): number {
+  if (label.split(/[^\p{L}\p{N}]+/u).includes(word)) return 7;
   if (startsWord(label, word)) return 6;
-  if (label.includes(word)) return 5;
+  if (word.length >= 4 && label.includes(word)) return 5;
   if (startsWord(keywords, word)) return 4;
   if (startsWord(rest, word)) return 2;
-  if (keywords.includes(word) || rest.includes(word)) return 1;
+  if (word.length >= 4 && (keywords.includes(word) || rest.includes(word))) return 1;
   return 0;
 }
 

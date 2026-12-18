@@ -1,3 +1,4 @@
+import { ProjectUnavailable } from '../ProjectUnavailable';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import type { ReviewSessionView } from '@/components/ReviewSheet/reviewSheetStore';
 import { useTranslation } from '@/i18n';
@@ -21,7 +22,7 @@ const VIEWS: readonly ReviewSessionView[] = ['conversation', 'turns', 'tree'];
  * The view is kept while the tab is hidden; the panes are not mounted then, so a hidden tab runs
  * no `git`.
  */
-export function ChangesPanel({ changes }: { changes: readonly SessionFileChange[] }) {
+export function ChangesPanel({ changes, projectUnavailable }: { projectUnavailable?: boolean; changes: readonly SessionFileChange[] }) {
   const { t } = useTranslation(['chat', 'review']);
   const ledger = useLedgerView();
   const open = usePanelOpen('changes');
@@ -79,7 +80,7 @@ export function ChangesPanel({ changes }: { changes: readonly SessionFileChange[
         onClose={() => setPanelOpen('changes', false)}
         footer={footer}
       >
-        {open && (
+        {open && (projectUnavailable && view === 'tree' ? <div className="w-full"><ProjectUnavailable /></div> : (
           <Suspense fallback={<p role="status" className="m-0 p-3 text-label text-text-secondary">{t('review:sheet.loading')}</p>}>
             <ChangesReview
               // A request selects its file again, even the one already on screen.
@@ -89,7 +90,7 @@ export function ChangesPanel({ changes }: { changes: readonly SessionFileChange[
               focusPath={request && (request.view ?? 'conversation') === view ? request.focusPath : undefined}
             />
           </Suspense>
-        )}
+        ))}
       </PanelChrome>
     </div>
   );

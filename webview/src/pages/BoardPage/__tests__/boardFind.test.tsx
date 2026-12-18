@@ -104,7 +104,7 @@ describe('what the quick filter and the search read', () => {
 describe('the quick filter on the issues board', () => {
   it('narrows the cards on screen without asking Jira, says how many it kept, and empties with Escape', async () => {
     jira();
-    render(<BoardPage />, { wrapper: makeQueryWrapper(createTestQueryClient()) });
+    render(<MemoryRouter><BoardPage /></MemoryRouter>, { wrapper: makeQueryWrapper(createTestQueryClient()) });
     await screen.findByText('İşlem kaydı');
     const searches = asked(MessageType.GET_JIRA_ISSUES);
 
@@ -133,7 +133,7 @@ describe('the quick filter on the issues board', () => {
 describe('the arrow keys on the issues board', () => {
   it('go up and down a lane, across to the next lane with a card, and to a lane\'s ends', async () => {
     jira();
-    render(<BoardPage />, { wrapper: makeQueryWrapper(createTestQueryClient()) });
+    render(<MemoryRouter><BoardPage /></MemoryRouter>, { wrapper: makeQueryWrapper(createTestQueryClient()) });
     await screen.findByText('Café menu');
     cardButton('PRJ-1').focus();
 
@@ -161,7 +161,7 @@ describe('coming back to the board', () => {
     // The query turns stale on a timer of its own, so the timers run ahead, not only the clock.
     vi.useFakeTimers({ shouldAdvanceTime: true });
     jira();
-    render(<BoardPage />, { wrapper: makeQueryWrapper(createTestQueryClient()) });
+    render(<MemoryRouter><BoardPage /></MemoryRouter>, { wrapper: makeQueryWrapper(createTestQueryClient()) });
     await screen.findByText('Café menu');
     expect(asked(MessageType.GET_JIRA_ISSUES)).toBe(1);
 

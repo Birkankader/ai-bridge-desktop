@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useAtlassianConnections } from '@/hooks/useAtlassianConnections';
 import { useStaticDocumentTitle } from '@/hooks';
 import { useTranslation } from '@/i18n';
@@ -14,7 +14,14 @@ import { PullRequestsTab } from './PullRequestsTab';
 export function BoardPage() {
   const { t } = useTranslation('board');
   useStaticDocumentTitle(t('title'));
-  const [tab, setTab] = useState<BoardTab>('issues');
+  const [params, setParams] = useSearchParams();
+  const tab: BoardTab = params.get('tab') === 'pullRequests' ? 'pullRequests' : 'issues';
+  const setTab = (next: BoardTab) => {
+    const query = new URLSearchParams(params);
+    if (next === 'issues') query.delete('tab');
+    else query.set('tab', next);
+    setParams(query, { replace: true });
+  };
   const bitbucket = useAtlassianConnections().data?.bitbucket;
 
   return (

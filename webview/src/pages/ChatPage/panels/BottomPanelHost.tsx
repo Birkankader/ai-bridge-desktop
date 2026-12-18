@@ -7,6 +7,8 @@ import { ChangesPanel } from './ChangesPanel';
 import { CanvasPanel } from './CanvasPanel';
 import { NotesPanel } from './NotesPanel';
 import { TerminalPanel } from './TerminalPanel';
+import { ProjectUnavailable } from '../ProjectUnavailable';
+import { PanelChrome } from './PanelChrome';
 import { FilesPanel } from './FilesPanel';
 import { GitPanel } from './GitPanel';
 import { PreviewPanel } from './PreviewPanel';
@@ -116,11 +118,12 @@ function SideDockTabs({ open, changes }: { open: BottomPanelId | null; changes: 
  * the chat's inline end (a docked task board), which the side dock sits beside. `changes` are the
  * files the conversation changed, as the changes bar above the composer counts them.
  */
-export function BottomPanelHost({ top = 0, end = 0, changes = NO_CHANGES }: { top?: number; end?: number; changes?: readonly SessionFileChange[] }) {
+export function BottomPanelHost({ top = 0, end = 0, changes = NO_CHANGES, projectUnavailable, sessionId }: { projectUnavailable?: boolean; sessionId?: string | null; top?: number; end?: number; changes?: readonly SessionFileChange[] }) {
   const { t } = useTranslation('chat');
   const dock = usePanelDock();
   const open = useOpenPanel();
   const width = useSideDockWidth();
+  const [noticeHeight, setNoticeHeight] = useState(180);
   const [everOpened, setEverOpened] = useState(open !== null);
   useEffect(() => {
     if (open !== null) setEverOpened(true);
@@ -175,12 +178,17 @@ export function BottomPanelHost({ top = 0, end = 0, changes = NO_CHANGES }: { to
     >
       {shown && resize}
       {shown && <SideDockTabs open={open} changes={changes} />}
-      <ChangesPanel changes={changes} />
+      <ChangesPanel changes={changes} projectUnavailable={projectUnavailable} />
       <CanvasPanel />
       <NotesPanel />
       <TerminalPanel />
-      <FilesPanel />
-      <GitPanel />
+      {projectUnavailable && (open === 'files' || open === 'git') && (
+        <PanelChrome id={open} height={noticeHeight} onHeight={setNoticeHeight} title={t(TITLE_KEY[open])} onClose={closePanels}>
+          <div className="w-full"><ProjectUnavailable /></div>
+        </PanelChrome>
+      )}
+      {!projectUnavailable && <FilesPanel key={sessionId} />}
+      {!projectUnavailable && <GitPanel />}
       <PreviewPanel />
     </div>
   );

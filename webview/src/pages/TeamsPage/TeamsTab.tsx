@@ -30,7 +30,13 @@ export function TeamsTab() {
   const toEditor = (id: string) => navigate(withWorkingDir(teamToPath(id)));
 
   const create = async () => {
-    const result = await teams.run(MessageType.CREATE_NATIVE_TEAM_TEMPLATE, { name: freeName(templates, t('newName')), agents: [] });
+    const name = freeName(templates, t('newName'));
+    if (!await confirm({
+      title: t('new'),
+      message: t('createNotice', { name }),
+      confirmLabel: t('createTeam'),
+    })) return;
+    const result = await teams.run(MessageType.CREATE_NATIVE_TEAM_TEMPLATE, { name, agents: [] });
     if (result.template) toEditor(result.template.id);
   };
   const duplicate = (template: NativeTeamTemplate) => {

@@ -35,6 +35,11 @@ interface Row {
  * the operating system's own editor, exactly like every other file link in the app.
  */
 export function FilesPanel() {
+  const dir = useWorkingDirOrNull();
+  return <ProjectFiles key={JSON.stringify([dir?.workingDirectory, dir?.workspaceId])} />;
+}
+
+function ProjectFiles() {
   const { t } = useTranslation('chat');
   const { send } = useBridgeContext();
   const workingDir = useWorkingDirOrNull()?.workingDirectory ?? null;
@@ -69,10 +74,7 @@ export function FilesPanel() {
   // The root is read when the panel is opened for a project; switching project starts over.
   useEffect(() => {
     if (!open || !workingDir) return;
-    setEntries({});
-    setExpanded(new Set());
-    setFocusPath(null);
-    setViewing(null);
+    // Refresh the listing without losing the expanded tree, viewer or scroll position.
     setError(null);
     void load('');
   }, [open, workingDir, load]);

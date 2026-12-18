@@ -1,4 +1,17 @@
 {
+  "mcpSetup": {
+    "details": "Kayıt yeri ve protokol desteği",
+    "url": "Sunucu adresi",
+    "required": "Sunucu adresini girin.",
+    "advanced": "Gelişmiş ayarlar (JSON)"
+  },
+  "navigation": {
+    "back": "Geri",
+    "clear": "Aramayı temizle",
+    "show": "Sonuçları göster",
+    "shared": "Tüm projeleri etkiler",
+    "edit": "Tüm projelerde düzenle"
+  },
   "entryError": {
     "title": "Bu ayar gösterilemedi.",
     "explanation": "Bu sayfadaki diğer ayarlar çalışmaya devam ediyor.",
@@ -133,7 +146,7 @@
   },
   "nativeMcp": {
     "runtime": "Ajan çalışma zamanı",
-    "description": "Yerleşik AI Bridge ajanı için genel MCP sunucuları.",
+    "description": "Yerleşik ajana araç ve veri kaynağı bağlayın. Sunucu ayarları bu bilgisayarda tüm projeler için saklanır.",
     "protocols": "Desteklenen başlatılmış/oturumlu protokoller: {{versions}}.",
     "unsupported": "Yalnızca 2026 protokolünü kullanan sunucular, elicitation, görevler, kaynak abonelikleri/şablonları ve WebSocket desteklenmez. Sampling yalnızca stdio sunucularında çalışır ve her istek için onay ister. OAuth ile oturum açma yalnızca uzak HTTP/SSE sunucuları için geçerlidir. Metin dışı araç içeriği özgün günlükte saklanır, modele girdi olarak gönderilmez.",
     "readyMeaning": "Hazır, son keşfin başarılı olduğunu gösterir. Sohbet, bağlantılarını turlar arasında açık tutar; 30 dakika boşta kaldığında, silindiğinde ve uygulama kapanırken kapatır.",
@@ -141,7 +154,7 @@
     "codeModeDescription": "Yeni sohbetler, her istekte tüm araç şemalarını taşımak yerine MCP araçlarını arayıp çalıştıran üç küçük araç alır. Büyük sunucularda işe yarar. Sohbet başladığı şekilde devam eder ve her çağrı yine onayınızı ister.",
     "name": "Sunucu adı",
     "transport": "Taşıma",
-    "publicConfig": "Herkese açık yapılandırma (JSON)",
+    "publicConfig": "Sunucu yapılandırması (JSON)",
     "invalidConfig": "Sunucu adını ve seçilen taşıma için geçerli yapılandırmayı girin.",
     "headerReferences": "Üstbilgiler yalnızca ortam değişkeni başvuruları kabul eder; çözümlenen değerler asla gösterilmez.",
     "stdioConfig": "Proje kökleri dışında kurulu bir mutlak yürütülebilir dosya ve sabit mutlak çalışma dizini kullanın. Sabit env değerleri herkese açıktır; sırlar için ortam değişkeni başvuruları kullanın.",
@@ -428,11 +441,11 @@
     "permissions": "İzinler",
     "commands": "Komutlar ve beceriler",
     "memory": "Hafıza",
-    "plugins": "Eklentiler ve hook'lar",
+    "plugins": "Eklentiler ve otomasyonlar (hooks)",
     "mcp": "MCP sunucuları",
     "shortcuts": "Klavye kısayolları",
     "appearance": "Görünüm",
-    "editor": "Düzenleyici ve diff",
+    "editor": "Düzenleyici ve değişiklikler (diff)",
     "integrations": "Entegrasyonlar",
     "usage": "Kullanım",
     "system": "Cihazlar ve sistem",
@@ -630,8 +643,9 @@
       }
     },
     "ledgerView": {
-      "label": "Defter görünümü",
-      "description": "Yeniden tasarlanmış arayüz; kapatınca klasik görünüme dönersiniz."
+      "classic": "Klasik",
+      "label": "Sohbet düzeni (Defter)",
+      "description": "Her mesajın yanında sıra numarası ve saat gösterir. Kapatınca klasik düzene dönersiniz."
     },
     "softWrap": {
       "label": "Uzun satırları kaydır",

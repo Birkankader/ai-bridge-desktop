@@ -148,7 +148,7 @@ function RoomCard({ view, onTurnOn, busy }: { view: OfficeView; onTurnOn: () => 
               <PowerIcon className="h-4 w-4" aria-hidden="true" />{t('off.turnOn')}
             </Button>
           ) : (
-            <Button variant="line" size="lg" onClick={() => void openSettingsAt(Route.SETTINGS_SYSTEM)}>
+            <Button variant="line" size="lg" onClick={() => void openSettingsAt(Route.SETTINGS_SYSTEM, { settingId: 'office-server' })}>
               <Cog6ToothIcon className="h-4 w-4" aria-hidden="true" />{t('noServer.open')}
             </Button>
           )}

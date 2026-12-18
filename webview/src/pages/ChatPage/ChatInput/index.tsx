@@ -1055,6 +1055,7 @@ export const ChatInput = memo(function ChatInput() {
               results={mention.results}
               selectedIndex={mention.selectedIndex}
               isLoading={mention.isLoading}
+              onHighlight={mention.highlightResult}
               onSelect={mention.selectResult}
               onClose={mention.close}
               groups={mention.groups}

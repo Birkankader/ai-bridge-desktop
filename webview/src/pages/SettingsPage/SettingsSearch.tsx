@@ -1,4 +1,6 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
+import { useAppShellOrNull } from '@/components/AppShell/AppShellContext';
+import { createContext, useEffect, useContext, useState, type ReactNode } from 'react';
 import { MagnifyingGlassIcon } from '@heroicons/react/20/solid';
 import { useRouter } from '@/router';
 import { useTranslation } from '@/i18n';
@@ -26,6 +28,15 @@ export function SettingsSearchProvider({ children }: { children: ReactNode }) {
   const [query, setQuery] = useState('');
   const [target, setTarget] = useState<{ id: string } | null>(null);
 
+  const location = useLocation();
+  useEffect(() => {
+    const id = location.state?.settingId;
+    if (typeof id === 'string' && /^[a-z0-9-]+$/.test(id)) {
+      setQuery('');
+      setTarget({ id });
+    }
+  }, [location.key, location.state]);
+
   const value: SettingsSearchValue = {
     query,
     setQuery,
@@ -51,14 +62,25 @@ export function useSettingsSearch(): SettingsSearchValue {
   return value;
 }
 
+export function useShowSettingsPage() {
+  const shell = useAppShellOrNull();
+  return () => {
+    if (!shell?.narrow) return;
+    shell.hideRail();
+    requestAnimationFrame(() => document.getElementById('settings-page')?.focus({ preventScroll: true }));
+  };
+}
+
 export function SettingsSearchInput() {
+  const shell = useAppShellOrNull();
+  const showPage = useShowSettingsPage();
   const { t } = useTranslation('settings');
   const { query, setQuery } = useSettingsSearch();
 
   // The same field as the chat rail's search, one row above the page list: a
   // magnifier, the query, and Escape emptying it. Escape never leaves Settings.
   return (
-    <label className="flex h-[32px] shrink-0 items-center gap-2.5 rounded-[8px] border border-border-default bg-surface-raised px-2.5 text-text-secondary focus-within:border-border-focus">
+    <div className="flex h-[32px] shrink-0 items-center gap-2.5 rounded-[8px] border border-border-default bg-surface-raised px-2.5 text-text-secondary focus-within:border-border-focus">
       <MagnifyingGlassIcon className="h-4 w-4 shrink-0" aria-hidden />
       <input
         id={SETTINGS_SEARCH_INPUT_ID}
@@ -69,12 +91,21 @@ export function SettingsSearchInput() {
         className="min-w-0 flex-1 bg-transparent text-title text-text-primary outline-none placeholder:text-text-secondary"
         onChange={(event) => setQuery(event.target.value)}
         onKeyDown={(event) => {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing && query.trim()) {
+            event.preventDefault();
+            showPage();
+          }
           if (event.key === 'Escape' && query) {
             event.stopPropagation();
             setQuery('');
           }
         }}
       />
-    </label>
+      {shell?.narrow && query.trim() && (
+        <button type="button" className="shrink-0 text-xs font-medium text-text-link" onClick={showPage}>
+          {t('navigation.show')}
+        </button>
+      )}
+    </div>
   );
 }

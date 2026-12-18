@@ -1,10 +1,11 @@
+import { useLocation } from 'react-router-dom';
 import { useEffect, useRef } from 'react';
 import { ArrowLeftIcon } from '@heroicons/react/24/outline';
-import { ROUTE_META, ICON_COMPONENTS } from '@/router/routes';
+import { Route, pathToRoute, ROUTE_META, ICON_COMPONENTS } from '@/router/routes';
 import { useRouter } from '@/router';
 import { useTranslation } from '@/i18n';
 import { availableCategories, type CategorySection, type SettingsCategory } from './catalog';
-import { SettingsSearchInput, useSettingsSearch } from './SettingsSearch';
+import { SettingsSearchInput, useShowSettingsPage, useSettingsSearch } from './SettingsSearch';
 import { useCloseSettings } from './useCloseSettings';
 
 /**
@@ -17,6 +18,9 @@ export function SettingsNavigation({ current }: { current: SettingsCategory }) {
   const { navigate } = useRouter();
   const { clear, query } = useSettingsSearch();
   const close = useCloseSettings();
+  const showPage = useShowSettingsPage();
+  const background = useLocation().state?.backgroundLocation;
+  const returnsToChat = !background || [Route.NEW_SESSION, Route.SESSION].includes(pathToRoute(background.pathname));
   const { t } = useTranslation('settings');
   const currentRef = useRef<HTMLButtonElement>(null);
   // A search replaces the page, so no page is marked while results are shown.
@@ -35,11 +39,11 @@ export function SettingsNavigation({ current }: { current: SettingsCategory }) {
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <button
         type="button"
-        onClick={close}
+        onClick={() => { showPage(); close(); }}
         className="flex h-[36px] shrink-0 items-center gap-2.5 rounded-[8px] px-2.5 text-start text-title font-semibold text-text-primary hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
       >
         <ArrowLeftIcon className="h-4 w-4 shrink-0 rtl:-scale-x-100" aria-hidden />
-        {t('layout.backToChat')}
+        {t(returnsToChat ? 'layout.backToChat' : 'navigation.back')}
       </button>
 
       <SettingsSearchInput />
@@ -67,6 +71,7 @@ export function SettingsNavigation({ current }: { current: SettingsCategory }) {
                       onClick={() => {
                         clear();
                         if (!isActive) navigate(category.route);
+                        showPage();
                       }}
                       className={[
                         'flex h-[32px] w-full items-center gap-2.5 rounded-[8px] px-2.5 text-start text-title transition-colors',

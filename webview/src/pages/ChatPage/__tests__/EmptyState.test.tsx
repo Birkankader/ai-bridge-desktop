@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ChatHarnessContext } from '@/hooks/useChatHarness';
 
 const provider = vi.hoisted(() => ({ value: { hasApiKey: true, endpoint: 'http://x', model: 'm' } as Record<string, unknown> | undefined }));
-const settings = vi.hoisted(() => ({ chatWithoutFolder: false, isLoading: true, settings: {} }));
+const settings = vi.hoisted(() => ({ chatWithoutFolder: false, projectError: '', isLoading: true, settings: {} }));
 vi.mock('@/contexts/SettingsContext', () => ({ useSettingsOrNull: () => settings }));
 
 const capabilities = vi.hoisted(() => ({ attachments: false }));
@@ -33,6 +33,7 @@ import { EmptyState } from '../EmptyState';
 
 afterEach(() => {
   settings.chatWithoutFolder = false;
+  settings.projectError = '';
   settings.isLoading = true;
   session.sessions = [];
   session.setInputMode.mockClear();
@@ -46,6 +47,13 @@ function mount(harness: 'native' | 'claude' = 'native') {
 }
 
 describe('the welcome screen', () => {
+  it('hides project actions when the restored folder is inaccessible', () => {
+    settings.projectError = 'Folder missing';
+    settings.isLoading = false;
+    mount();
+    expect(screen.queryByRole('button', { name: 'Explain this project' })).toBeNull();
+  });
+
   it('opens a conversation without project starters or the working directory', () => {
     settings.chatWithoutFolder = true;
     mount();

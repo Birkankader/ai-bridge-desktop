@@ -46,6 +46,7 @@ import { usePendingNativeQuestion } from '../../hooks/usePendingNativeQuestion';
 import { usePendingPermissions } from '../../hooks/usePendingPermissions';
 import { usePendingPlanApproval } from '../../hooks/usePendingPlanApproval';
 import { useNotificationSound } from '@/notifications';
+import { ProjectUnavailable } from './ProjectUnavailable';
 import { useSettings } from '@/contexts/SettingsContext';
 import { ChatHarnessContext, resolveChatHarness } from '@/hooks/useChatHarness';
 import { SettingKey } from '@/types/settings';
@@ -117,7 +118,8 @@ function ChatPageContent() {
   const { pending: pendingPermission, approve: approvePermission, approveForSession, approveForEveryChat, approveWithRule, deny: denyPermission } = usePendingPermissions();
   const { pending: pendingPlan, approve: approvePlan, deny: denyPlan } = usePendingPlanApproval();
   const { selection: soundSelection } = useNotificationSound();
-  const { settings } = useSettings();
+  const { settings, projectError } = useSettings();
+  const projectUnavailable = !!projectError;
   // A turn in this window shows in the taskbar; one that is not in front calls
   // for the user when it starts waiting or when it finishes.
   const waitingForUser = !!(pendingUserAnswer || pendingPlan || pendingPermission || nativeTasks?.pending.length);
@@ -517,6 +519,7 @@ function ChatPageContent() {
 
       <BannerArea>
 
+        {projectUnavailable && <ProjectUnavailable />}
         <SettingsFileWarningBanner />
         <UpdateBanner />
 
@@ -619,7 +622,7 @@ function ChatPageContent() {
       <CanvasWatcher />
       </div>
 
-      <BottomPanelHost top={headerHeight} end={boardEnd} changes={sessionChanges} />
+      <BottomPanelHost projectUnavailable={projectUnavailable} sessionId={currentSessionId} top={headerHeight} end={boardEnd} changes={sessionChanges} />
 
         {/* Input Area */}
         {/* Named so a collapsed review can sit clear of it: the review is drawn

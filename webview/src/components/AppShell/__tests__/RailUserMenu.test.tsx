@@ -105,8 +105,8 @@ describe('RailUserMenu - the button', () => {
     expect(button).toHaveAttribute('aria-expanded', 'false');
     expect(button).toHaveTextContent('BKBirkan Kader');
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    // The four rows it replaces are not drawn.
-    expect(screen.queryByRole('button', { name: /Settings|MCP servers|Scheduled messages|Background tasks/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Settings' })).toHaveAttribute('title', 'Settings (Ctrl+,)');
+    expect(screen.queryByRole('button', { name: /MCP servers|Scheduled messages|Background tasks/ })).not.toBeInTheDocument();
   });
 
   it('shows the home folder\'s name when the system gave no login name, and "Menu" when it gave nothing', () => {

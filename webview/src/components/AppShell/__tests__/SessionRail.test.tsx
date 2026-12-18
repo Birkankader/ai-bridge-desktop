@@ -580,7 +580,7 @@ describe('SessionRail — search, shortcuts and the foot of the rail (board 2A)'
   it('has one user menu at the foot instead of a row each (the scheduled-messages and background-task items need their contexts; see RailUserMenu)', () => {
     renderRail();
     expect(screen.queryByRole('button', { name: /MCP servers/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Settings/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Settings' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
     const menu = screen.getByRole('menu', { name: 'Menu' });
     // The two conversation panels are always there; without their contexts

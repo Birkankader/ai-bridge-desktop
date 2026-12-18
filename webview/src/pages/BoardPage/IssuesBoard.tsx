@@ -181,7 +181,7 @@ export function IssuesBoard() {
         </span>
         <h2 className="board-dialog__title mt-4">{t('setup.title')}</h2>
         <p className="mt-1.5 text-base leading-relaxed text-text-secondary">{jira?.url ? t('setup.noToken', { url: jira.url }) : t('setup.noAddress')}</p>
-        <Button variant="primary" size="lg" className="mt-4" onClick={() => void openSettingsAt(Route.SETTINGS_INTEGRATIONS)}>
+        <Button variant="primary" size="lg" className="mt-4" onClick={() => void openSettingsAt(Route.SETTINGS_INTEGRATIONS, { settingId: 'jira-connection' })}>
           {t('setup.open')}
         </Button>
       </div>

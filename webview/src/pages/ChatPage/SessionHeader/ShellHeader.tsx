@@ -39,8 +39,16 @@ export function ShellHeader() {
   const chatWorkspace = useChatWorkspace();
   const listedWorkspace = chatWorkspace && !chatWorkspace.workspace.hidden ? chatWorkspace : null;
   const workingDir = useWorkingDirOrNull();
-  const { railVisible, narrow, projects: { projects, projectMeta } } = useAppShell();
+  const { railVisible, narrow, showRail, projects: { projects, projectMeta } } = useAppShell();
 
+  const showEnvironment = () => {
+    showRail();
+    requestAnimationFrame(() => {
+      const current = document.querySelector<HTMLElement>('[data-rail-environment][aria-current="true"]');
+      current?.scrollIntoView?.({ block: 'nearest' });
+      current?.focus({ preventScroll: true });
+    });
+  };
   const workingDirectory = workingDir?.workingDirectory ?? null;
   const folderless = useSettingsOrNull()?.chatWithoutFolder;
   // No list holds a child chat, so its title comes from the task it runs.
@@ -62,26 +70,26 @@ export function ShellHeader() {
       <div className="flex min-w-0 flex-1 items-center justify-start gap-2.5">
         <h1 className="m-0 min-w-0 truncate text-title font-medium leading-tight" title={title}>{title}</h1>
         {listedWorkspace && (
-          <span
+          <button type="button" onClick={showEnvironment}
             data-workspace-chip
             data-no-window-drag
-            className="inline-flex max-w-[40%] shrink-0 items-center gap-1.5 rounded-full border border-border-default bg-surface-raised px-2 py-px text-label text-text-secondary max-[900px]:hidden"
+            className="inline-flex max-w-[40%] shrink-0 items-center gap-1.5 rounded-full border border-border-default bg-surface-raised px-2 py-px text-label text-text-secondary"
             title={listedWorkspace.projects.map((project) => project.name).join(', ')}
           >
             <WorkspaceGlyph size={14} projectCount={listedWorkspace.projects.length} outline="rgb(var(--surface-raised-rgb))" />
             <span className="sr-only">{tw('header.workspace')}: </span>
             <span className="truncate">{listedWorkspace.workspace.name}</span>
-          </span>
+          </button>
         )}
         {projectName && !listedWorkspace && !folderless && (
-          <span
+          <button type="button" onClick={showEnvironment}
             data-no-window-drag
-            className="max-w-[40%] shrink-0 truncate rounded-full border border-border-default bg-surface-raised px-2 py-px text-label text-text-secondary max-[900px]:hidden"
+            className="max-w-[40%] shrink-0 truncate rounded-full border border-border-default bg-surface-raised px-2 py-px text-label text-text-secondary"
             title={workingDirectory ?? undefined}
           >
             <span className="sr-only">{t('header.project')}: </span>
             {projectName}
-          </span>
+          </button>
         )}
       </div>
       <div className="flex shrink-0 items-center justify-end gap-1">

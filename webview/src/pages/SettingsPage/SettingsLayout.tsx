@@ -22,7 +22,7 @@ import { useTranslation } from '@/i18n';
  */
 export function SettingsLayout({ category }: { category: SettingsCategory }) {
   const { t } = useTranslation('settings');
-  const { query } = useSettingsSearch();
+  const { query, clear } = useSettingsSearch();
   const searching = query.trim() !== '';
   const results = searching ? findSettings(query, t) : [];
   // The scope tabs only where a value on screen has a scope to switch.
@@ -32,8 +32,8 @@ export function SettingsLayout({ category }: { category: SettingsCategory }) {
 
   return (
     <div className="workbench-settings flex h-full flex-col bg-surface-base">
-      <SettingsHeader category={category} />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <SettingsHeader category={category} query={query.trim()} onClear={clear} />
+      <div key={searching ? 'results' : category.id} id="settings-page" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto outline-none">
         <UpdateBanner />
         {showScopeTabs && <ScopeTabs />}
         <div className="workbench-settings-content workbench-settings-column">

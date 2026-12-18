@@ -7,6 +7,8 @@ const hoisted = vi.hoisted(() => ({
   target: null as { id: string } | null,
   entries: [] as SettingEntry[],
   blurred: vi.fn(),
+  scope: 'global',
+  setScope: vi.fn(),
 }));
 
 vi.mock('../catalog', () => ({
@@ -14,9 +16,11 @@ vi.mock('../catalog', () => ({
 }));
 vi.mock('../SettingsSearch', () => ({ useSettingsSearch: () => ({ target: hoisted.target }) }));
 vi.mock('@/contexts/SettingsContext', () => ({
-  useSettings: () => ({ scope: 'global', settings: { harness: 'native' }, scopeSettings: {} }),
+  useSettingsOrNull: () => ({ setScope: hoisted.setScope }),
+  useSettings: () => ({ scope: hoisted.scope, settings: { harness: 'native' }, scopeSettings: {} }),
 }));
-vi.mock('@/contexts/ClaudeSettingsContext', () => ({ useClaudeSettings: () => ({ scope: 'global' }) }));
+vi.mock('../Model/useNativeProvider', () => ({ useNativeProvider: () => ({ data: { profiles: [], name: 'Shared example' } }) }));
+vi.mock('@/contexts/ClaudeSettingsContext', () => ({ useClaudeSettingsOrNull: () => null, useClaudeSettings: () => ({ scope: 'global' }) }));
 vi.mock('@/contexts/WorkingDirContext', () => ({ useWorkingDirOrNull: () => null }));
 // Which agents are installed is another suite's subject: here every agent is.
 vi.mock('@/hooks/useHarnessStatuses', () => ({
@@ -55,6 +59,7 @@ const fold = () => screen.getByRole('button', { name: /^Advanced/ });
 const stored = () => window.localStorage.getItem(ADVANCED_OPEN_KEY);
 
 beforeEach(() => {
+  hoisted.scope = 'global';
   hoisted.entries = ENTRIES;
   hoisted.target = null;
   hoisted.blurred.mockReset();
@@ -64,6 +69,15 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('the Advanced box of a settings page', () => {
+  it('shows the shared profile read-only and switches to global before editing', () => {
+    hoisted.scope = 'project';
+    renderPage('model');
+    expect(screen.queryByLabelText('Native plain')).toBeNull();
+    expect(screen.getByText(/Shared example/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit in All projects' }));
+    expect(hoisted.setScope).toHaveBeenCalledWith('global');
+  });
+
   it('is closed at first, under the other boxes, with its rows out of the page', () => {
     renderPage();
     expect(fold()).toHaveAttribute('aria-expanded', 'false');

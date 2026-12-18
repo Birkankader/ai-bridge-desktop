@@ -312,6 +312,14 @@
   letter-spacing: -0.022em;
 }
 .workbench-welcome-hint { max-width: 46ch; margin-top: 14px; font-size: var(--font-heading); text-wrap: balance; animation: span-rise 0.7s var(--ease-out) 0.3s both; }
+@media (max-height: 720px) {
+  .workbench-empty:not([data-welcome]) { padding-block: 12px; }
+  .workbench-empty .workbench-welcome-brand { flex-direction: row; gap: 10px; }
+  .workbench-empty .workbench-welcome-brand .workbench-mark { width: 32px; height: 32px; }
+  .workbench-empty .workbench-welcome-brand h1 { font-size: var(--font-heading); }
+  .workbench-empty .workbench-welcome-hint,
+  .workbench-empty .workbench-starters { margin-top: 10px; }
+}
 .workbench-empty > .workbench-welcome-hint ~ * { animation: span-rise 0.7s var(--ease-out) 0.42s both; }
 
 .workbench-starters { gap: 10px; margin-top: 28px; }

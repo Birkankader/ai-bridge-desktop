@@ -1,10 +1,30 @@
+import { ArrowLeftIcon } from '@heroicons/react/24/outline';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useTranslation } from '@/i18n';
+import { Route, routeToPath, withWorkingDir } from '@/router/routes';
 import type { ReactNode } from 'react';
 import { useAppShellOrNull } from './AppShellContext';
 import { RailToggleButton } from './RailToggleButton';
 import { WindowControls } from './WindowControls';
 import { useLedgerView } from '@/hooks/useLedgerView';
 
+function BackButton() {
+  const { t } = useTranslation('settings');
+  const navigate = useNavigate();
+  const location = useLocation();
+  return (
+    <button type="button" title={t('navigation.back')} aria-label={t('navigation.back')}
+      className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-text-secondary hover:bg-surface-hover"
+      onClick={() => location.key === 'default'
+        ? navigate(withWorkingDir(routeToPath(Route.NEW_SESSION)), { replace: true })
+        : navigate(-1)}>
+      <ArrowLeftIcon className="h-4 w-4 rtl:-scale-x-100" />
+    </button>
+  );
+}
+
 interface Props {
+  back?: boolean;
   /**
    * The page's name, its one `h1`. Absent when the page's body has the `h1` itself (the Teams
    * area names the open tab in large type under the row).
@@ -25,7 +45,7 @@ interface Props {
  * away, or is a drawer, the toggle that brings it back is at the inline start, where it is on
  * every screen.
  */
-export function PageHeader({ title, titleHidden = false, children }: Props) {
+export function PageHeader({ title, titleHidden = false, children, back }: Props) {
   const shell = useAppShellOrNull();
   // The Ledger view draws the page's name beside its tabs too, as the mockup does.
   const ledger = useLedgerView();
@@ -36,6 +56,7 @@ export function PageHeader({ title, titleHidden = false, children }: Props) {
     <header data-window-drag data-page-header className="flex h-[44px] shrink-0 items-center border-b border-border-default bg-surface-sunken">
       <div className="flex min-w-0 flex-1 items-center gap-2 ps-2">
         {showToggle && <RailToggleButton />}
+        {back && shell && <BackButton />}
         {title !== undefined && (
           <h1 className={hidden ? 'sr-only' : 'm-0 min-w-0 flex-1 truncate ps-1 text-title font-medium leading-tight text-text-primary'}>
             {title}

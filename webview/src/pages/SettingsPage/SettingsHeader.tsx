@@ -10,7 +10,14 @@ import type { SettingsCategory } from './catalog';
  * centred column: with the window controls at the row's end that column was
  * never where the form's is.
  */
-export function SettingsHeader({ category }: { category: SettingsCategory }) {
+export function SettingsHeader({ category, query, onClear }: { category: SettingsCategory; query?: string; onClear?: () => void }) {
   const { t } = useTranslation('settings');
+  if (query) return (
+    <PageHeader title={`${t('search.results')} · ${query}`}>
+      <button type="button" onClick={onClear} className="ms-auto shrink-0 rounded px-2 py-1 text-xs text-text-link hover:bg-surface-hover">
+        {t('navigation.clear')}
+      </button>
+    </PageHeader>
+  );
   return <PageHeader title={t(category.label)} />;
 }

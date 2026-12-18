@@ -68,6 +68,17 @@ pub(super) async fn get_settings(ctx: Ctx, request: Envelope) -> HandlerResult {
         .is_some_and(|dir| crate::projects::working_dir::is_same_working_dir(dir, &chat_dir))
     {
         answer.insert("chatWithoutFolder".into(), true.into());
+    } else if let Some(dir) = working_dir {
+        // A restored window can still name a project that moved while the app was closed.
+        // Keep the diagnostic separate from settings so it can never be saved as a preference.
+        let error = match tokio::fs::metadata(dir).await {
+            Ok(meta) if meta.is_dir() => None,
+            Ok(_) => Some(std::io::ErrorKind::NotADirectory.to_string()),
+            Err(err) => Some(err.to_string()),
+        };
+        if let Some(error) = error {
+            answer.insert("projectError".into(), error.into());
+        }
     }
     ctx.ack(&request, answer);
 

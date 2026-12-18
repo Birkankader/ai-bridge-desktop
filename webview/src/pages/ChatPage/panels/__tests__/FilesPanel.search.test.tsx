@@ -56,6 +56,18 @@ afterEach(() => {
 });
 
 describe('searching the project from the file panel', () => {
+  it('keeps the viewer mounted when switching between files and notes', async () => {
+    render(<FilesPanel />);
+    fireEvent.click(await screen.findByText('tree-file.ts'));
+    const line = await screen.findByText(/second of tree-file\.ts/);
+    act(() => setPanelOpen('notes', true));
+    expect(line.closest('.hidden')).not.toBeNull();
+    await act(async () => { setPanelOpen('files', true); });
+    expect(line).toBeInTheDocument();
+    expect(line.closest('.hidden')).toBeNull();
+    expect(bridge.send.mock.calls.filter(([type]) => type === MessageType.READ_PROJECT_FILE)).toHaveLength(1);
+  });
+
   it('searches literally by default, shows file, line and text in place of the tree, and clearing brings the tree back', async () => {
     render(<FilesPanel />);
     expect(await screen.findByText('tree-file.ts')).toBeInTheDocument();

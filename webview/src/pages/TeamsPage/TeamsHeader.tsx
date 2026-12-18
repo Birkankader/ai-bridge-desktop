@@ -30,7 +30,7 @@ export function TeamsHeader({ tab }: { tab: TeamsAreaTab }) {
 
   return (
     // The Ledger view names the area in the row, as the Board does, and the tabs are a track.
-    <PageHeader title={ledger ? t('tabs.teams') : undefined}>
+    <PageHeader back title={ledger ? t('tabs.teams') : undefined}>
       <nav aria-label={t('tabs.label')} className={`app-tabs ${ledger ? 'app-tabs--segmented' : 'app-tabs--pills'} shrink-0`}>
         {TABS.map(item => {
           const current = item.id === tab;

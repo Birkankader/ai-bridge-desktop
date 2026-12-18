@@ -24,6 +24,12 @@ const rowModules = import.meta.glob('../*/*Row{,s}.tsx', { eager: true }) as Rec
 const SHARED_BUILDING_BLOCKS = new Set(['SettingRow', 'MessageColorRow', 'PathSettingRow', 'ModelListRow']);
 
 describe('settings catalog', () => {
+  it('does not find wake and update controls through the middle of kendiliğinden', () => {
+    const matches = findSettings('dil', tr);
+    expect(matches.some(entry => entry.category === 'appearance')).toBe(true);
+    expect(matches.some(entry => entry.category === 'chat')).toBe(true);
+    expect(matches.some(entry => ['system', 'about'].includes(entry.category))).toBe(false);
+  });
   it('has the categories in order, each on its own route', () => {
     expect(SETTINGS_CATEGORIES.map((c) => c.id)).toEqual([
       'model', 'tools', 'chat', 'permissions', 'commands', 'memory', 'plugins', 'mcp',

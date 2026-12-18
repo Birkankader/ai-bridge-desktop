@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { SettingSection } from './common';
 import { SettingFold } from './common/SettingFold';
 import { rememberAdvancedOpen, useAdvancedOpen } from './common/advancedFoldStore';
+import { useSettings } from '@/contexts/SettingsContext';
+import { SharedProfile } from './Model/SharedProfile';
 import { useScopeKey } from './common/useScopeKey';
 import { useTranslation } from '@/i18n';
 import { AgentTabs } from './AgentTabs';
@@ -121,6 +123,7 @@ function EntryBlocks({ entries, foldId }: { entries: SettingEntry[]; foldId: str
  */
 export function CategoryPage({ category }: { category: SettingsCategory }) {
   const scopeKey = useScopeKey();
+  const { scope } = useSettings();
   const entries = availableEntries(category.id);
   const agentEntries = entries.filter((entry) => entry.agent);
 
@@ -136,7 +139,9 @@ export function CategoryPage({ category }: { category: SettingsCategory }) {
         <AgentTabs entries={agentEntries}>
           {(shown, agent) => (
             <div key={`${scopeKey}:${agent}`}>
-              <EntryBlocks entries={shown} foldId={`${category.id}:${agent}`} />
+              {agent === 'native' && scope === 'project'
+                ? <SharedProfile />
+                : <EntryBlocks entries={shown} foldId={`${category.id}:${agent}`} />}
             </div>
           )}
         </AgentTabs>

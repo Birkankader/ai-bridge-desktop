@@ -1,4 +1,10 @@
 {
+  "missingFolder": {
+    "details": "Technical details",
+    "label": "Cannot access this folder.",
+    "choose": "Choose another folder",
+    "chat": "Start a chat without a project"
+  },
   "systemDictation": {
     "starting": "Opening the microphone…",
     "listening": "Listening. Your words are typed where you are writing.",

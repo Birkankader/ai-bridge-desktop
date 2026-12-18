@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MessageType, type AtlassianConnections, type JiraIssue } from '@/shared';
@@ -36,7 +37,7 @@ function dataTransfer(key?: string) {
 }
 
 function renderPage() {
-  return render(<BoardPage />, { wrapper: makeQueryWrapper(createTestQueryClient()) });
+  return render(<MemoryRouter><BoardPage /></MemoryRouter>, { wrapper: makeQueryWrapper(createTestQueryClient()) });
 }
 
 beforeEach(() => {
@@ -48,6 +49,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('the Jira board', () => {
+  it('reopens the saved pull requests tab and points to Bitbucket', async () => {
+    send.mockResolvedValue(connected());
+    render(<MemoryRouter initialEntries={['/board?tab=pullRequests']}><BoardPage /></MemoryRouter>,
+      { wrapper: makeQueryWrapper(createTestQueryClient()) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Integrations settings' }));
+    expect(settingsLink).toHaveBeenCalledWith(expect.anything(), { settingId: 'bitbucket-connection' });
+  });
+
   it('without a token says how to connect and asks Jira nothing', async () => {
     send.mockImplementation(async (type: string) => {
       if (type === MessageType.GET_ATLASSIAN_CONNECTIONS) return connected({ hasToken: false });
@@ -55,7 +64,7 @@ describe('the Jira board', () => {
     });
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Open Integrations settings' }));
-    expect(settingsLink).toHaveBeenCalled();
+    expect(settingsLink).toHaveBeenCalledWith(expect.anything(), { settingId: 'jira-connection' });
     expect(screen.getByText(/personal access token for https:\/\/jira.example.com/)).toBeTruthy();
     expect(send.mock.calls.map(call => call[0])).toEqual([MessageType.GET_ATLASSIAN_CONNECTIONS]);
   });

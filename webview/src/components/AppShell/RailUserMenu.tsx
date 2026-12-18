@@ -1,4 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
+import { shortcutLabel } from '@/shortcuts/registry';
 import { useLocation } from 'react-router-dom';
 import { BookOpenIcon, ChevronUpDownIcon, Cog6ToothIcon, MoonIcon, SparklesIcon, SunIcon } from '@heroicons/react/24/outline';
 import { Route, pathToRoute } from '@/router/routes';
@@ -216,6 +217,15 @@ export function RailUserMenu({ userName, homeDir, onNavigate }: Props) {
         <span className="min-w-0 flex-1 truncate text-title font-medium">{name}</span>
         {running > 0 && <span className="sr-only"> {t('rail.tasksRunning', { count: running })}</span>}
         <ChevronUpDownIcon width={16} height={16} aria-hidden="true" className="shrink-0 text-text-secondary" />
+      </button>
+      <button
+        type="button"
+        className={ICON_BUTTON_CLASS}
+        title={`${t('rail.settings')} (${shortcutLabel('open-settings')})`}
+        aria-label={t('rail.settings')}
+        onClick={() => { void openSettingsAt(Route.SETTINGS_MODEL); onNavigate(); }}
+      >
+        <Cog6ToothIcon width={17} height={17} aria-hidden="true" />
       </button>
       {ledger && <LedgerThemeButton />}
       {/* Reporting a bug is one click from every page, not a row folded into the menu. */}

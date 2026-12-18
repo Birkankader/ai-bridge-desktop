@@ -4,6 +4,8 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { MessageType, ScheduledMessageKind, ScheduledRepeatFrequency } from '@/shared';
 import { createTestQueryClient, makeQueryWrapper } from '@/hooks/queries/__tests__/testQueryClient';
 
+const context = vi.hoisted(() => ({ workingDirectory: '' }));
+vi.mock('@/contexts/WorkingDirContext', () => ({ useWorkingDirOrNull: () => context }));
 const { send } = vi.hoisted(() => ({ send: vi.fn() }));
 vi.mock('@/hooks/useBridge', () => ({ useBridge: () => ({ isConnected: true, send, subscribe: () => () => {} }) }));
 vi.mock('@/hooks/useProjectsList', () => ({
@@ -30,7 +32,7 @@ function renderPage() {
   return render(<MemoryRouter initialEntries={['/scheduled']}><Query><Where /><ScheduledTasksPage /></Query></MemoryRouter>);
 }
 
-beforeEach(() => { send.mockReset(); });
+beforeEach(() => { context.workingDirectory = ''; send.mockReset(); });
 afterEach(cleanup);
 
 describe('scheduled tasks', () => {
@@ -91,7 +93,20 @@ describe('scheduled tasks', () => {
     expect(screen.queryByText('No scheduled tasks yet.')).toBeNull();
     expect(screen.getByLabelText('Name')).toHaveValue("Yesterday's changes");
     expect((screen.getByLabelText('What to do') as HTMLTextAreaElement).value).toContain('commits');
+    expect(screen.getByRole('button', { name: 'Create task' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Pull request comments' }));
     expect(screen.getByRole('button', { name: 'Create task' })).toBeEnabled();
+  });
+
+  it('suggests the active project for a commit summary and cancels without scheduling', async () => {
+    context.workingDirectory = 'D:/code/app';
+    send.mockResolvedValue({ schedules: {} });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Start from this example' }));
+    expect(screen.getByRole('combobox', { name: 'Runs in' })).toHaveTextContent('D:/code/app');
+    expect(screen.getByRole('button', { name: 'Create task' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(send.mock.calls.some(call => call[0] === MessageType.SCHEDULE_MESSAGE)).toBe(false);
   });
 
   it('edits a task in place: the same chat, a new name, prompt, time and mode, and never its folder', async () => {

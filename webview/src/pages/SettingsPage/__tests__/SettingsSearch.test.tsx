@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { AppShellContext, type AppShellValue } from '@/components/AppShell/AppShellContext';
 import { Route } from '@/router';
 
 let mockRoute = Route.SETTINGS_MODEL;
@@ -41,14 +42,16 @@ import { SettingsLayout } from '../SettingsLayout';
 import { categoryForRoute } from '../catalog';
 
 /** The rail is the settings navigation now, so search and results render together. */
-function renderSettings() {
+function renderSettings(shell: AppShellValue | null = null, settingId?: string) {
   const category = categoryForRoute(mockRoute);
   return render(
-    <MemoryRouter>
-      <SettingsSearchProvider>
-        <SettingsNavigation current={category} />
-        <SettingsLayout category={category} />
-      </SettingsSearchProvider>
+    <MemoryRouter initialEntries={[{ pathname: '/settings', state: { settingId } }]}>
+      <AppShellContext.Provider value={shell}>
+        <SettingsSearchProvider>
+          <SettingsNavigation current={category} />
+          <SettingsLayout category={category} />
+        </SettingsSearchProvider>
+      </AppShellContext.Provider>
     </MemoryRouter>,
   );
 }
@@ -61,6 +64,34 @@ beforeEach(() => {
 });
 
 describe('settings search', () => {
+  it('closes the narrow drawer on selection or Enter and keeps the query visible until cleared', async () => {
+    const hideRail = vi.fn();
+    renderSettings({
+      narrow: true, railVisible: true, hideRail, railId: 'rail', toggleRail: vi.fn(), showRail: vi.fn(),
+      projects: {
+        projects: [], setProjects: vi.fn(), homeDir: null, userName: null,
+        favoritePaths: [], setFavoritePaths: vi.fn(), projectMeta: [], setProjectMeta: vi.fn(),
+        isLoading: false, loadFailed: false,
+      },
+    });
+    fireEvent.change(search(), { target: { value: 'ram' } });
+    fireEvent.keyDown(search(), { key: 'Enter' });
+    expect(hideRail).toHaveBeenCalledOnce();
+    await waitFor(() => expect(document.getElementById('settings-page')).toHaveFocus());
+    expect(screen.getByRole('heading', { name: 'Matching settings · ram' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(search()).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'Permissions' }));
+    expect(hideRail).toHaveBeenCalledTimes(2);
+    expect(navigate).toHaveBeenCalledWith(Route.SETTINGS_PERMISSIONS);
+    await waitFor(() => expect(document.getElementById('settings-page')).toHaveFocus());
+  });
+
+  it('focuses a setting passed by an outside page', () => {
+    renderSettings(null, 'low-resource');
+    expect(screen.getByRole('switch', { name: 'Low resource mode' })).toHaveFocus();
+  });
+
   it('shows a matching row in place, ready to change, under where it lives', () => {
     renderSettings();
     fireEvent.change(search(), { target: { value: 'ram' } });

@@ -1,4 +1,6 @@
 import { SettingRow } from './common';
+import { useSettings } from '@/contexts/SettingsContext';
+import { SharedProfile } from './Model/SharedProfile';
 import { useScopeKey } from './common/useScopeKey';
 import { useTranslation } from '@/i18n';
 import { HARNESS_LABELS } from '@/shared';
@@ -15,7 +17,9 @@ export function SearchResults({ results }: { results: SettingEntry[] }) {
   const { t } = useTranslation('settings');
   const { openEntry } = useSettingsSearch();
   const scopeKey = useScopeKey();
+  const { scope } = useSettings();
 
+  const shared = scope === 'project' && results.some(entry => entry.agent === 'native');
   if (results.length === 0) {
     return <p role="status" className="py-2 text-sm text-text-secondary">{t('search.empty')}</p>;
   }
@@ -24,7 +28,8 @@ export function SearchResults({ results }: { results: SettingEntry[] }) {
     // Keyed by scope like a page, so a draft being saved stays with its scope.
     <section key={scopeKey} aria-label={t('search.results')} className="workbench-setting-section">
       <div className="workbench-setting-section-body">
-        {results.map((entry) => {
+        {shared && <SharedProfile />}
+        {results.filter(entry => !shared || entry.agent !== 'native').map((entry) => {
           const category = categoryById(entry.category);
           const crumb = [t(category.label), entry.agent && HARNESS_LABELS[entry.agent], entry.group && t(entry.group)].filter(Boolean).join(' › ');
           const Row = entry.component;

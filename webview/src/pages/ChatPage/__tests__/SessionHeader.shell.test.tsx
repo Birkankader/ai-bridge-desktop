@@ -49,10 +49,12 @@ beforeEach(() => {
 
 describe('SessionHeader inside the app shell', () => {
   it('titles the screen with the session and names the project in a chip', () => {
-    inShell(<SessionHeader />);
+    const shell = inShell(<SessionHeader />);
     expect(screen.getByRole('heading', { level: 1, name: 'Search should rank short labels first' })).toBeInTheDocument();
     const chip = screen.getByText('ai-bridge');
-    expect(chip.closest('span[title]')).toHaveAttribute('title', '/home/me/ai-bridge');
+    fireEvent.click(chip);
+    expect(shell.showRail).toHaveBeenCalledOnce();
+    expect(chip.closest('button[title]')).toHaveAttribute('title', '/home/me/ai-bridge');
     // Said to assistive technology too, not just implied by position.
     expect(screen.getByText('Project:', { exact: false })).toHaveClass('sr-only');
   });

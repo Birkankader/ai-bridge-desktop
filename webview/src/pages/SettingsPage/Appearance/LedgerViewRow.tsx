@@ -19,7 +19,22 @@ export function LedgerViewRow() {
   const label = t('appearance.ledgerView.label');
 
   return (
-    <SettingRow label={label} description={t('appearance.ledgerView.description')}>
+    <SettingRow label={label} description={<>
+      {t('appearance.ledgerView.description')}
+      <span className="mt-2 flex flex-wrap gap-3 text-xs" aria-hidden="true">
+        {[false, true].map(ledger => (
+          <span key={String(ledger)} className="flex w-36 flex-col gap-1 rounded-md border border-border-default p-2">
+            {ledger ? label : t('appearance.ledgerView.classic')}
+            {['09:41', '09:42'].map((time, index) => (
+              <span key={time} className="flex h-4 items-center gap-2">
+                {ledger && <span className="font-mono text-text-secondary">0{index + 1} {time}</span>}
+                <span className={`h-2 rounded bg-text-secondary/40 ${ledger ? 'flex-1' : index ? 'w-3/4' : 'ms-auto w-1/2'}`} />
+              </span>
+            ))}
+          </span>
+        ))}
+      </span>
+    </>}>
       <SavedToggle
         value={settings[SettingKey.LEDGER_VIEW] === true}
         onSave={(checked) => save(SettingKey.LEDGER_VIEW, checked)}

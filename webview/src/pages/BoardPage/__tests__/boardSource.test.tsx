@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MessageType, type AtlassianConnections, type JiraIssue, type JiraSavedQuery, type JiraSprint } from '@/shared';
@@ -93,7 +94,7 @@ function core(patch: Partial<Jira> = {}, rest: Partial<Omit<Core, 'jira'>> = {})
 }
 
 function renderPage() {
-  return render(<BoardPage />, { wrapper: makeQueryWrapper(createTestQueryClient()) });
+  return render(<MemoryRouter><BoardPage /></MemoryRouter>, { wrapper: makeQueryWrapper(createTestQueryClient()) });
 }
 
 const sent = (type: MessageType) => send.mock.calls.filter(call => call[0] === type);

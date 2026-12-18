@@ -1,4 +1,6 @@
 {
+  "createNotice": "“{{name}}” hemen kaydedilecek. Ardından ajan ve adım ekleyebilirsiniz.",
+  "createTeam": "Ekibi oluştur",
   "title": "Ekipler",
   "intro": "Bir ekip, hangi ajanlarınızın bir işi üstleneceğini, aynı anda kaçının çalışacağını ve genellikle izleyecekleri adımları belirler. İşi kimin yaptığını değiştirir, neye izinleri olduğunu asla: her onay yine geçerlidir.",
   "new": "Yeni ekip",

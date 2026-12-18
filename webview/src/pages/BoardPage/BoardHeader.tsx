@@ -17,7 +17,7 @@ export function BoardHeader({ tab, onTab }: { tab: BoardTab; onTab: (tab: BoardT
   const ledger = useLedgerView();
 
   return (
-    <PageHeader title={t('title')} titleHidden>
+    <PageHeader back title={t('title')} titleHidden>
       <Tabs
         look="segmented"
         fill={!ledger}

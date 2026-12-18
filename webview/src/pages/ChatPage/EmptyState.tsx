@@ -112,7 +112,12 @@ export const EmptyState = () => {
           {t('emptyState.setupAgent')}
         </Button>
       )}
-      {!folderless && (
+      {/* The way to everything this screen does not name: the guide, by the job to be done. */}
+      <button type="button" onClick={openGuide}
+        className="mt-2 mb-1 shrink-0 rounded-[8px] px-2.5 py-1 text-xs text-text-secondary underline decoration-border-default underline-offset-4 transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus">
+        {t('emptyState.guide')}
+      </button>
+      {!folderless && !appSettings?.projectError && (
         <>
           <div className="workbench-starters" aria-label={t('starters.label')}>
             {/* A starter only fills the composer: the title says so instead of a line of its own. */}
@@ -133,11 +138,6 @@ export const EmptyState = () => {
         </>
       )}
       {gettingStarted}
-      {/* The way to everything this screen does not name: the guide, by the job to be done. */}
-      <button type="button" onClick={openGuide}
-        className="mt-4 rounded-[8px] px-2.5 py-1 text-xs text-text-secondary underline decoration-border-default underline-offset-4 transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-border-focus">
-        {t('emptyState.guide')}
-      </button>
     </div>
   );
 };

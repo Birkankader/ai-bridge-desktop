@@ -279,13 +279,41 @@ describe('@ offers files of projects the chat does not have', () => {
     expect(hook.result.current.results.some((r) => r.requiresLink)).toBe(false);
   });
 
-  it('explains linking in the footer for the highlighted unlinked project, with the save box on', async () => {
+  it('holds secondary matches when the local search finishes last', async () => {
+    const hook = setup({ onLinkProject: linkable() });
+    send.mockImplementationOnce(async () => {
+      await new Promise(resolve => setTimeout(resolve, 700));
+      return { requestId: 'r', files: [{ type: 'file', relativePath: 'projects.md' }] };
+    });
+    await type(hook, '@proj', 500);
+    expect(listCalls().some(call => call?.workingDir === SITE)).toBe(true);
+    expect(hook.result.current.results).toEqual([]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(hook.result.current.results[0].relativePath).toBe('projects.md');
+    expect(hook.result.current.groups.map(group => group.project.path)).toEqual([MAIN, SITE, POSTKIT]);
+    expect(hook.result.current.link).toBeNull();
+  });
+
+  it('keeps the same first group and file while secondary results arrive', async () => {
+    const hook = setup({ onLinkProject: linkable() });
+    await type(hook, '@proj', 200);
+    const first = hook.result.current.results[0];
+    expect(hook.result.current.groups[0].project.isMain).toBe(true);
+    expect(hook.result.current.results).toHaveLength(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(hook.result.current.results.length).toBeGreaterThan(1);
+    expect(hook.result.current.results[0].relativePath).toBe(first.relativePath);
+    expect(hook.result.current.groups[0].project.isMain).toBe(true);
+    expect(hook.result.current.link).toBeNull();
+  });
+
+  it('explains linking for the highlighted unlinked project, with the save box on', async () => {
     const hook = setup({ onLinkProject: linkable() });
     await type(hook, '@proj');
-    // The first unlinked project until the highlight moves onto one.
+    expect(hook.result.current.link).toBeNull();
+    act(() => { hook.result.current.highlightResult(1); });
     expect(hook.result.current.link).toMatchObject({ saveAsWorkspace: true, busy: false, error: null });
     expect(hook.result.current.link?.project?.name).toBe('personel-website');
-    act(() => { hook.result.current.handleKeyDown({ key: 'ArrowDown', preventDefault: vi.fn() } as never); });
     act(() => { hook.result.current.handleKeyDown({ key: 'ArrowDown', preventDefault: vi.fn() } as never); });
     expect(hook.result.current.link?.project?.name).toBe('postkit');
     expect(hook.result.current.link?.workspaceNames).toEqual(['ai-bridge', 'postkit']);

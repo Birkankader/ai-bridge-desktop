@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { PageHeader } from '../PageHeader';
 
 let shell: { railVisible: boolean; narrow: boolean } | null = { railVisible: true, narrow: false };
@@ -16,6 +17,18 @@ beforeEach(() => {
 });
 
 describe('PageHeader', () => {
+  it('returns to the preceding page even with the sidebar closed', () => {
+    shell = { narrow: true, railVisible: false };
+    render(<MemoryRouter initialEntries={['/chat', '/guide']}>
+      <Routes>
+        <Route path="/chat" element={<p>Original chat</p>} />
+        <Route path="/guide" element={<PageHeader back title="Guide" />} />
+      </Routes>
+    </MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'navigation.back' }));
+    expect(screen.getByText('Original chat')).toBeInTheDocument();
+  });
+
   it('is one row of one height that drags the window, with the title as the page\'s h1 in the chat title\'s type', () => {
     render(<PageHeader title="Guide" />);
     expect(header().className).toContain('h-[44px]');

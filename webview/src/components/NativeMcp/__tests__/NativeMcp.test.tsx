@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RuntimeMcpModal } from '@/components/McpModal/RuntimeMcpModal';
@@ -40,6 +40,8 @@ describe('native MCP route', () => {
     expect(within(runtime).getByRole('tab', { name: 'AI Bridge' })).toHaveAttribute('aria-selected', 'true');
     expect(state.send.mock.calls.map(([type]) => type)).toEqual([MessageType.GET_NATIVE_MCP_SERVERS]);
     expect(state.claude).not.toHaveBeenCalled();
+    expect(screen.getByText(/2026-only servers/)).not.toBeVisible();
+    fireEvent.click(screen.getByText('Storage and protocol support'));
     expect(screen.getByText(/2026-only servers/)).toBeVisible();
     const user = userEvent.setup();
     await user.click(within(runtime).getByRole('tab', { name: 'Claude Code' }));
@@ -99,6 +101,10 @@ describe('native MCP route', () => {
     await user.click(await screen.findByRole('button', { name: 'Add server' }));
     await user.type(screen.getByRole('textbox', { name: 'Server name' }), 'New service');
     await user.click(screen.getByRole('button', { name: 'Save disabled' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Enter the server URL.');
+    expect(state.send).not.toHaveBeenCalledWith(MessageType.CREATE_NATIVE_MCP_SERVER, expect.anything());
+    await user.type(screen.getByRole('textbox', { name: 'Server URL' }), 'https://example.com/mcp');
+    await user.click(screen.getByRole('button', { name: 'Save disabled' }));
     expect(await screen.findByText('New service')).toBeVisible();
     expect(state.send).toHaveBeenCalledWith(MessageType.CREATE_NATIVE_MCP_SERVER, { name: 'New service', config: { type: 'http', url: 'https://example.com/mcp', headers: {} } });
     expect(state.send.mock.calls.every(([type]) => [MessageType.GET_NATIVE_MCP_SERVERS, MessageType.CREATE_NATIVE_MCP_SERVER].includes(type))).toBe(true);
@@ -137,10 +143,13 @@ describe('native MCP route', () => {
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
     await user.clear(screen.getByRole('textbox', { name: 'Server name' }));
     await user.type(screen.getByRole('textbox', { name: 'Server name' }), 'Edited');
+    const url = screen.getByRole('textbox', { name: 'Server URL' });
+    await user.clear(url);
+    await user.type(url, 'https://other.example/mcp');
     await user.click(screen.getByRole('button', { name: 'Save disabled' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Configuration revision is stale');
     expect(screen.getByRole('textbox', { name: 'Server name' })).toHaveValue('Edited');
-    expect(state.send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_MCP_SERVER, { serverId: 'server-1', revision: 'revision-1', name: 'Edited', config: disabled.config });
+    expect(state.send).toHaveBeenCalledWith(MessageType.UPDATE_NATIVE_MCP_SERVER, { serverId: 'server-1', revision: 'revision-1', name: 'Edited', config: { ...disabled.config, url: 'https://other.example/mcp' } });
     expect(state.send.mock.calls.filter(([type]) => type === MessageType.UPDATE_NATIVE_MCP_SERVER)).toHaveLength(1);
   });
   it.each(['failed', 'ready'] as const)('ignores a stale discovery ID in a %s record so editing and retry remain available', async status => {

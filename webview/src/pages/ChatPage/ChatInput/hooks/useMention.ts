@@ -139,7 +139,7 @@ interface UseMentionParams {
 
 /** What the menu's footer shows about linking. */
 export interface MentionLinkState {
-  /** The project the highlighted (or else the first) unlinked row would link. */
+  /** The project the highlighted unlinked row would link. */
   project: WorkspaceProject | null;
   saveAsWorkspace: boolean;
   setSaveAsWorkspace: (value: boolean) => void;
@@ -182,6 +182,7 @@ interface UseMentionReturn {
   link: MentionLinkState | null;
   detectMention: (value: string, cursorPosition: number) => void;
   handleKeyDown: (e: React.KeyboardEvent<HTMLElement>) => boolean;
+  highlightResult: (index: number) => void;
   selectResult: (index: number) => void;
   close: () => void;
 }
@@ -261,12 +262,15 @@ export function useMention(params: UseMentionParams): UseMentionReturn {
 
   /** Merge the two result lists into what the menu shows, tagging the chat's own results when the menu is grouped. */
   const publish = useCallback((resetSelection: boolean) => {
+    // Secondary matches may resolve first. Keep them buffered until the local rows are ready.
+    if (!resetSelection && debounceTimerRef.current !== null) return;
     const own = chatProjectsRef.current;
     const chat = chatResultsRef.current;
     const unlinked = unlinkedResultsRef.current;
-    const grouped = own.length > 1 || unlinked.length > 0;
+    // Reserve the project header before slower secondary searches can add groups.
+    const grouped = own.length > 1 || !!onLinkProjectRef.current;
     const tagged = grouped && own.length === 1 ? chat.map(result => (result.project ? result : result.withProject(own[0]))) : chat;
-    setState(prev => ({
+    setState(prev => !resetSelection && prev.isLoading ? prev : ({
       ...prev,
       results: [...tagged, ...unlinked],
       selectedIndex: resetSelection ? 0 : prev.selectedIndex,
@@ -327,7 +331,9 @@ export function useMention(params: UseMentionParams): UseMentionReturn {
             publish(true);
           })
           .catch(() => {
-            setState(prev => ({ ...prev, isLoading: false }));
+            if (seq !== chatSeqRef.current) return;
+            chatResultsRef.current = [];
+            publish(true);
           });
         return;
       }
@@ -634,9 +640,8 @@ export function useMention(params: UseMentionParams): UseMentionReturn {
   const link = useMemo<MentionLinkState | null>(() => {
     if (!canLink) return null;
     const selected = state.results[state.selectedIndex];
-    const firstUnlinked = state.results.find(result => result.requiresLink);
-    if (!firstUnlinked) return null;
-    const project = (selected?.requiresLink ? selected : firstUnlinked).project ?? null;
+    if (!selected?.requiresLink) return null;
+    const project = selected.project ?? null;
     return {
       project,
       saveAsWorkspace,
@@ -658,6 +663,7 @@ export function useMention(params: UseMentionParams): UseMentionReturn {
     link,
     detectMention,
     handleKeyDown,
+    highlightResult: index => setState(prev => ({ ...prev, selectedIndex: index })),
     selectResult,
     close,
   };

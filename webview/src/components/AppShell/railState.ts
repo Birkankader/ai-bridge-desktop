@@ -60,6 +60,7 @@ export interface NewChatEventDetail {
  * exactly as "Open a folder…" under its + does. For a caller outside the rail (the getting-started
  * list on the welcome screen).
  */
+export const OPEN_FOLDERLESS_CHAT_EVENT = 'app-shell:open-folderless-chat';
 export const OPEN_FOLDER_EVENT = 'app-shell:open-folder';
 
 /** The binding for {@link NEW_CHAT_EVENT}: Ctrl+N, or Cmd+N on a Mac, as written on the "New chat" row. */

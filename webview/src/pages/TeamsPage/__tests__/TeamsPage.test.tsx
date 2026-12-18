@@ -175,6 +175,11 @@ describe('the list', () => {
     store = [team({ name: 'New team' })];
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'New team' }));
+    expect(bridge.send.mock.calls.some(call => call[0] === MessageType.CREATE_NATIVE_TEAM_TEMPLATE)).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(store).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'New team' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create team' }));
     await waitFor(() => expect(bridge.send).toHaveBeenCalledWith(MessageType.CREATE_NATIVE_TEAM_TEMPLATE, { name: 'New team 2', agents: [] }));
     await waitFor(() => expect(where()).toBe('/teams/new-1'));
     expect(await screen.findByDisplayValue('New team 2')).toBeInTheDocument();

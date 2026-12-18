@@ -62,6 +62,7 @@ import {
 } from './environments';
 import {
   NEW_CHAT_EVENT,
+  OPEN_FOLDERLESS_CHAT_EVENT,
   OPEN_FOLDER_EVENT,
   RAIL_MAX_PX,
   RAIL_MIN_PX,
@@ -360,6 +361,13 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
   }, []);
 
   // "Open a folder" asked for from outside the rail takes the same path as the row under +.
+  const openChatRef = useRef(actions.openChat);
+  openChatRef.current = actions.openChat;
+  useEffect(() => {
+    const open = () => { void openChatRef.current(); };
+    window.addEventListener(OPEN_FOLDERLESS_CHAT_EVENT, open);
+    return () => window.removeEventListener(OPEN_FOLDERLESS_CHAT_EVENT, open);
+  }, []);
   const openFolderRef = useRef(actions.openFolder);
   openFolderRef.current = actions.openFolder;
   useEffect(() => {
@@ -799,6 +807,11 @@ export function SessionRail({ onWidthChange }: { onWidthChange?: (width: number)
         <RailPinnedChats marks={marks} query={searchQuery} shows={pinShows} currentSessionId={currentSessionId} statusOf={statusOf} onNavigate={closeIfDrawer} />
         <div className="mt-2 flex h-[32px] shrink-0 items-center justify-between ps-2.5 pe-1">
           <h2 className="text-label font-medium text-text-tertiary">{chatMode ? t('rail.chats') : t('rail.environments')}</h2>
+          {!chatMode && environments.length > 0 && (
+            <button type="button" className="ms-auto truncate rounded px-1.5 py-1 text-xs text-text-link hover:bg-surface-hover" onClick={() => { void actions.openFolder(); }}>
+              {t('rail.openFolder')}
+            </button>
+          )}
           <button
             ref={addRef}
             type="button"

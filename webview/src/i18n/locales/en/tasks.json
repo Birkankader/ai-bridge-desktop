@@ -1,4 +1,5 @@
 {
+  "chooseProject": "Choose the project whose commits you want to summarize.",
   "title": "Scheduled tasks",
   "intro": "A task sends its prompt to a chat of its own at the times you choose, while the app is running. When that chat needs you (an approval, a question), it waits there until you open it.",
   "new": "New task",

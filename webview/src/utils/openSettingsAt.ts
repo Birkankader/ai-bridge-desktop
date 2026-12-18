@@ -25,6 +25,7 @@ export interface OpenSettingsDetail {
   route: Route;
   /** Whose settings to show, on the page that has an agent switch. */
   agent?: HarnessId;
+  settingId?: string;
 }
 
 /**
@@ -33,7 +34,7 @@ export interface OpenSettingsDetail {
  * @param route a settings route (e.g. `Route.SETTINGS_ABOUT`)
  * @param options.agent whose settings to show (e.g. `claude` after a Claude sign-in error)
  */
-export async function openSettingsAt(route: Route, options?: { agent?: HarnessId }): Promise<void> {
+export async function openSettingsAt(route: Route, options?: Omit<OpenSettingsDetail, 'route'>): Promise<void> {
   window.dispatchEvent(
     new CustomEvent<OpenSettingsDetail>(OPEN_SETTINGS_EVENT, { detail: { route, ...options } }),
   );

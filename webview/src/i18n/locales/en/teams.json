@@ -1,4 +1,6 @@
 {
+  "createNotice": "This saves “{{name}}” immediately. You can then add agents and steps.",
+  "createTeam": "Create team",
   "title": "Teams",
   "intro": "A team says which of your agents take on a job, how many work at once, and the steps they usually follow. It changes who does the work, never what they may do: every approval still applies.",
   "new": "New team",

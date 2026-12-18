@@ -1,4 +1,10 @@
 {
+  "missingFolder": {
+    "details": "Teknik ayrıntılar",
+    "label": "Bu klasöre ulaşılamıyor.",
+    "choose": "Başka klasör seç",
+    "chat": "Projesiz sohbet başlat"
+  },
   "systemDictation": {
     "starting": "Mikrofon açılıyor…",
     "listening": "Dinliyor. Söyledikleriniz yazdığınız yere yazılıyor.",
