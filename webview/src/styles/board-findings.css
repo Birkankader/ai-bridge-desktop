@@ -12,7 +12,7 @@
 
 .board-finding[data-severity='bug'], [data-kind='bug'] { --tone-rgb: var(--state-error-fg-rgb); }
 .board-finding[data-severity='risk'], [data-kind='risk'] { --tone-rgb: var(--state-warning-fg-rgb); }
-.board-finding[data-severity='nit'], [data-kind='nit'] { --tone-rgb: var(--text-tertiary-rgb); }
+.board-finding[data-severity='nit'], .board-finding[data-severity='unused'], [data-kind='nit'], [data-kind='unused'] { --tone-rgb: var(--text-tertiary-rgb); }
 .board-finding[data-severity='other'], [data-kind='other'] { --tone-rgb: var(--state-info-fg-rgb); }
 [data-kind='posted'] { --tone-rgb: var(--state-success-fg-rgb); }
 
@@ -326,7 +326,8 @@
   border-end-end-radius: 999px;
   background-color: rgb(var(--tone-rgb, var(--text-tertiary-rgb)) / 0.75);
 }
-.board-finding[data-severity='nit']::before { background-color: rgb(var(--tone-rgb) / 0.35); }
+.board-finding[data-severity='nit']::before,
+.board-finding[data-severity='unused']::before { background-color: rgb(var(--tone-rgb) / 0.35); }
 .board-finding:hover { background-color: rgb(var(--surface-hover-rgb) / 0.35); }
 .board-finding:focus { outline: none; }
 .board-finding:focus-visible { background-color: rgb(var(--surface-hover-rgb) / 0.5); box-shadow: inset 0 0 0 1px rgb(var(--border-focus-rgb) / 0.6); }
@@ -335,7 +336,10 @@
 .board-finding__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 22px; }
 .board-finding__severity { display: inline-flex; align-items: center; gap: 6px; font-size: var(--font-label); font-weight: 600; color: rgb(var(--tone-rgb)); }
 .board-finding__severity i { width: 7px; height: 7px; border-radius: 999px; background-color: rgb(var(--tone-rgb)); }
-.board-finding[data-severity='nit'] .board-finding__severity { font-weight: 500; color: rgb(var(--text-secondary-rgb)); }
+/* Unused code does not count against the score: its dot is hollow. */
+.board-finding[data-severity='unused'] .board-finding__severity i { background-color: transparent; box-shadow: inset 0 0 0 1.5px rgb(var(--tone-rgb)); }
+.board-finding[data-severity='nit'] .board-finding__severity,
+.board-finding[data-severity='unused'] .board-finding__severity { font-weight: 500; color: rgb(var(--text-secondary-rgb)); }
 .board-finding__where {
   border: 1px solid rgb(var(--border-subtle-rgb));
   border-radius: 5px;
@@ -393,7 +397,8 @@
   color: rgb(var(--text-primary-rgb));
   cursor: text;
 }
-.board-finding[data-severity='nit'] .board-finding__text-block { color: rgb(var(--text-secondary-rgb)); }
+.board-finding[data-severity='nit'] .board-finding__text-block,
+.board-finding[data-severity='unused'] .board-finding__text-block { color: rgb(var(--text-secondary-rgb)); }
 .board-finding[data-posted] .board-finding__severity,
 .board-finding[data-posted] .board-finding__text-block { opacity: 0.7; }
 .board-finding[data-said] .board-finding__text-block { opacity: 0.8; }

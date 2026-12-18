@@ -360,7 +360,8 @@
     "severity": {
       "bug": "bug",
       "risk": "risk",
-      "nit": "small thing"
+      "nit": "small thing",
+      "unused": "unused code"
     },
     "options": "Review options",
     "reviewedBy": "Reviewed by",
@@ -424,7 +425,11 @@
       "bug": "Bug",
       "risk": "Risk",
       "nit": "Small thing",
+      "unused": "Unused code",
       "other": "Other"
+    },
+    "kindHint": {
+      "unused": "Nothing uses this code; it can be removed. It does not lower the score."
     },
     "line": "line {{line}}",
     "lineOld": "old line {{line}}",
@@ -618,7 +623,10 @@
     "score": {
       "none": "No score yet",
       "label": "{{reviewer}} scores this {{score}} out of 100",
-      "caption": "agent's score"
+      "caption": "agent's score",
+      "partial": "Reviewed from the diff alone; the rest of the code was not read.",
+      "partialLabel": "(from the diff alone)",
+      "captionDiff": "from the diff alone"
     },
     "reviewer": {
       "model": "The model",
@@ -736,8 +744,11 @@
       "counts": {
         "bug": "Bugs: {{count}}",
         "risk": "Risks: {{count}}",
-        "nit": "Small things: {{count}}"
+        "nit": "Small things: {{count}}",
+        "unused": "Unused code: {{count}}"
       },
+      "partial": "Reviewed from the diff alone: the rest of the code was not read, so this score is less certain and can differ a lot from a review that reads the branch.",
+      "reviewBranch": "Review reading the branch",
       "stale": "This review is of an older commit. The branch changed since.",
       "none": "No review yet.",
       "running": "The first review is running. What it finds appears here.",
@@ -745,7 +756,9 @@
       "queued": "The review waits for its turn and starts by itself.",
       "queuedAgain": "A new review waits for its turn. What is shown here is from the one before.",
       "open": "Open the review drafts",
-      "fix": "Fix in a chat"
+      "fix": "Fix in a chat",
+      "own": "This score is the review made on this computer and is shared with nobody. Someone who reviewed the same pull request at another commit, from the diff alone or with another model may see a different score.",
+      "ownAt": "This score is the review of commit {{commit}} made on this computer and is shared with nobody. Someone who reviewed the same pull request at another commit, from the diff alone or with another model may see a different score."
     },
     "builds": {
       "passed": "Every build reported for the branch's latest commit passed.",

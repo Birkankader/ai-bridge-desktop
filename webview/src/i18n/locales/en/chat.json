@@ -1281,7 +1281,8 @@
     "severity": {
       "bug": "Bug",
       "risk": "Risk",
-      "nit": "Small"
+      "nit": "Small",
+      "unused": "Unused"
     },
     "title": "Git",
     "refresh": "Refresh",

@@ -16,11 +16,12 @@ const VERDICT_RING: Record<GitReview['verdict'], string> = {
 const SEVERITY_TONE: Record<string, string> = {
   bug: 'text-state-error-fg',
   risk: 'text-state-warning-fg',
+  unused: 'text-text-tertiary',
 };
 
-/** Bugs first, then risks, then the rest, each in the reviewer's order. */
+/** Bugs first, then risks, then small things, then unused code, each in the reviewer's order. */
 export function orderDrafts(drafts: readonly GitReviewDraft[]): GitReviewDraft[] {
-  const rank = (draft: GitReviewDraft) => (draft.severity === 'bug' ? 0 : draft.severity === 'risk' ? 1 : 2);
+  const rank = (draft: GitReviewDraft) => (draft.severity === 'bug' ? 0 : draft.severity === 'risk' ? 1 : draft.severity === 'unused' ? 3 : 2);
   return drafts.map((draft, index) => ({ draft, index }))
     .sort((a, b) => rank(a.draft) - rank(b.draft) || a.index - b.index)
     .map(({ draft }) => draft);
@@ -75,7 +76,7 @@ export function GitReviewResult({ review, files, onOpen, onClose }: {
           {drafts.map((draft, index) => {
             const path = draft.anchor?.path;
             const place = path ? (draft.anchor?.line ? `${path}:${draft.anchor.line}` : path) : null;
-            const severity = draft.severity && ['bug', 'risk', 'nit'].includes(draft.severity) ? draft.severity : 'nit';
+            const severity = draft.severity && ['bug', 'risk', 'nit', 'unused'].includes(draft.severity) ? draft.severity : 'nit';
             return (
               <li key={index} className="flex flex-col gap-0.5 rounded-sm px-1 py-0.5 hover:bg-surface-hover">
                 <span className="flex min-w-0 items-center gap-1.5 text-caption">

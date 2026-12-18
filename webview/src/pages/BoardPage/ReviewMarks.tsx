@@ -45,15 +45,20 @@ export function Avatar({ name, status, size = 22, label = name }: { name: string
 
 /**
  * The agent's number as a ring that fills to it. Without a number the ring is empty; `working`
- * circles it with the travelling arc (the agent is reading), `waiting` with a still one.
+ * circles it with the travelling arc (the agent is reading), `waiting` with a still one. `partial`
+ * is a review that read the diff alone.
  */
-export function ScoreRing({ score, tone, size = 'md', working, waiting, label, children }: {
+export function ScoreRing({ score, tone, size = 'md', working, waiting, partial, title, label, children }: {
   score?: number | null;
   tone: Tone | 'closed';
   /** `xl` is the Ledger page's ring beside the title, its number set by the stylesheet. */
   size?: 'sm' | 'md' | 'lg' | 'xl';
   working?: boolean;
   waiting?: boolean;
+  /** The review read the diff alone: the ring is drawn dashed. */
+  partial?: boolean;
+  /** The ring's tooltip. */
+  title?: string;
   /** What the ring says to a screen reader. Left out, the ring is decoration. */
   label?: string;
   /** Drawn in the middle instead of the number (the agent's mark while it reads). */
@@ -66,10 +71,12 @@ export function ScoreRing({ score, tone, size = 'md', working, waiting, label, c
   return (
     <span
       {...a11y}
+      title={title}
       data-tone={tone}
       data-size={size}
       data-score={known ? score : undefined}
       data-waiting={waiting && !working ? '' : undefined}
+      data-partial={partial ? '' : undefined}
       className={`board-ring ${working || waiting ? 'board-orbit' : ''}`}
       style={{ width: box, height: box, borderRadius: 999 }}
     >
@@ -83,6 +90,11 @@ export function ScoreRing({ score, tone, size = 'md', working, waiting, label, c
       </span>
     </span>
   );
+}
+
+/** Whether a review read the diff alone: the model without a checkout of the branch. */
+export function readDiffAlone(review?: Pick<BitbucketReviewRecord, 'source'> | null): boolean {
+  return review?.source === 'model';
 }
 
 /** A branch and where it goes, as two pills with an arrow that mirrors in right-to-left. */

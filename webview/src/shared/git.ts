@@ -61,7 +61,7 @@ export interface GitCommitMessageAnswer {
 /** One comment of a review of the working tree, as the core read the reviewer's reply. */
 export interface GitReviewDraft {
   text: string;
-  /** `bug`, `risk` or `nit`, as the reviewer wrote it. */
+  /** `bug`, `risk`, `nit` or `unused`, as the reviewer wrote it. */
   severity?: string;
   /** Where in the diff: a changed file and, when the diff shows it, a line on one side. */
   anchor?: {

@@ -360,7 +360,8 @@
     "severity": {
       "bug": "hata",
       "risk": "risk",
-      "nit": "küçük şey"
+      "nit": "küçük şey",
+      "unused": "kullanılmayan kod"
     },
     "options": "İnceleme seçenekleri",
     "reviewedBy": "İnceleyen",
@@ -424,7 +425,11 @@
       "bug": "Hata",
       "risk": "Risk",
       "nit": "Küçük şey",
+      "unused": "Kullanılmayan kod",
       "other": "Diğer"
+    },
+    "kindHint": {
+      "unused": "Bu kodu hiçbir yer kullanmıyor; silinebilir. Puanı düşürmez."
     },
     "line": "satır {{line}}",
     "lineOld": "eski satır {{line}}",
@@ -618,7 +623,10 @@
     "score": {
       "none": "Henüz puan yok",
       "label": "{{reviewer}} buna 100 üzerinden {{score}} verdi",
-      "caption": "ajanın puanı"
+      "caption": "ajanın puanı",
+      "partial": "Yalnızca diff'ten incelendi; kodun geri kalanı okunmadı.",
+      "partialLabel": "(yalnızca diff'ten)",
+      "captionDiff": "yalnızca diff'ten"
     },
     "reviewer": {
       "model": "Model",
@@ -736,8 +744,11 @@
       "counts": {
         "bug": "Hata: {{count}}",
         "risk": "Risk: {{count}}",
-        "nit": "Küçük şey: {{count}}"
+        "nit": "Küçük şey: {{count}}",
+        "unused": "Kullanılmayan kod: {{count}}"
       },
+      "partial": "Yalnızca diff'ten incelendi: kodun geri kalanı okunmadığı için bu puan daha az kesin ve dalı okuyan bir incelemeninkinden epey farklı çıkabilir.",
+      "reviewBranch": "Dalı okuyarak incelet",
       "stale": "Bu inceleme eski bir commit'e ait. Dal o zamandan beri değişti.",
       "none": "Henüz inceleme yok.",
       "running": "İlk inceleme sürüyor. Bulduğu şeyler burada görünecek.",
@@ -745,7 +756,9 @@
       "queued": "İnceleme sırasını bekliyor ve kendiliğinden başlar.",
       "queuedAgain": "Yeni bir inceleme sırasını bekliyor. Burada görünenler bir öncekine ait.",
       "open": "İnceleme taslaklarını aç",
-      "fix": "Sohbette düzelt"
+      "fix": "Sohbette düzelt",
+      "own": "Bu puan bu bilgisayarda yapılan incelemeye ait ve kimseyle paylaşılmaz. Aynı pull request'i başka bir commit'te, yalnızca diff'ten ya da başka bir modelle inceleyen biri farklı bir puan görebilir.",
+      "ownAt": "Bu puan bu bilgisayarda {{commit}} commit'i için yapılan incelemeye ait ve kimseyle paylaşılmaz. Aynı pull request'i başka bir commit'te, yalnızca diff'ten ya da başka bir modelle inceleyen biri farklı bir puan görebilir."
     },
     "builds": {
       "passed": "Dalın son commit'i için bildirilen bütün build'ler geçti.",

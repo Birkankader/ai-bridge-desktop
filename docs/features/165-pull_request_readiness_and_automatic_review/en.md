@@ -118,15 +118,17 @@ The reviewer answers with a number from 0 to 100: how ready the change is to mer
 | Score | Meaning the reviewer is asked to use |
 |---|---|
 | 90 to 100 | Nothing that must change |
-| 70 to 89 | Only small things remain |
-| 40 to 69 | Something should be fixed first |
-| 0 to 39 | A defect would reach users, or the change cannot be judged safe |
+| 80 to 89 | Only small things remain |
+| 40 to 79 | A risk should be fixed first |
+| 0 to 39 | A bug would reach users |
 
-Two rules of the app keep the number honest:
+Three rules of the app keep the number honest:
 
 - A review that names a **bug** is never scored above 60, whatever number the reviewer wrote.
+- A review that names neither a bug nor a **risk** is never scored below 80: small things and
+  **unused code** never lower it ([218](../218-review_scores_you_can_read/en.md)).
 - A reviewer that wrote no number gets one worked out from its comments: 100, less 30 for a bug,
-  10 for a risk and 2 for a small thing.
+  10 for a risk and 2 for a small thing; unused code takes nothing off.
 
 The verdict follows from the score: **ready** from 80 up with no bug, **blocked** below 50,
 **changes suggested** in between. The score is an opinion of a model that read a diff. It is shown

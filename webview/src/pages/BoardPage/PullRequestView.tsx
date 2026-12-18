@@ -24,7 +24,7 @@ import { GrowingTextarea } from './GrowingTextarea';
 import { MergeReadiness, scoreOf, scoreTone } from './MergeReadiness';
 import { pullRequestUrl } from './PullRequestDialog';
 import { reviewKey } from './readiness';
-import { Avatar, BranchPair, ScoreRing, ago, useReviewerName } from './ReviewMarks';
+import { Avatar, BranchPair, ScoreRing, ago, readDiffAlone, useReviewerName } from './ReviewMarks';
 import { usualDurations } from './ReviewProgress';
 import { APP_COPY, DraftsBar, ReviewDraftsTab } from './ReviewDraftsTab';
 import { clearReview, currentReview, seedReview, setReview, takeMarks, updateDraft, useReview } from './reviewDrafts';
@@ -242,11 +242,11 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
       setError(messageOf(caught));
     }
   };
-  const startReview = async () => {
+  const startReview = async (place: string | null = folder || null) => {
     setAsked(true);
     setError('');
     try {
-      setReview(pullRequest, await actions.review(pullRequest, folder || null, team?.template.id ?? null));
+      setReview(pullRequest, await actions.review(pullRequest, place, team?.template.id ?? null));
     } catch (caught) {
       setError(messageOf(caught));
     } finally {
@@ -403,6 +403,7 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
     </button>
   );
   const commit = data?.pullRequest.fromRef.latestCommit?.slice(0, 7);
+  const partialReview = readDiffAlone(live?.review);
   const ledgerHead = (
     <div className="board-pr-head" data-pr-head="">
       <p className="board-pr-head__mg">
@@ -433,9 +434,10 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
             size="xl"
             working={live?.state === 'reviewing'}
             waiting={live?.state === 'queued'}
-            label={score === null ? t('ready.score.none') : t('ready.score.label', { score, reviewer: reviewerName })}
+            partial={partialReview}
+            label={(score === null ? t('ready.score.none') : t('ready.score.label', { score, reviewer: reviewerName })) + (partialReview ? ` ${t('ready.score.partialLabel')}` : '')}
           />
-          <small aria-hidden="true">{t('ready.score.caption')}</small>
+          <small aria-hidden="true">{t(partialReview ? 'ready.score.captionDiff' : 'ready.score.caption')}</small>
         </span>
       )}
     </div>
@@ -490,6 +492,9 @@ export function PullRequestView({ pullRequest, onClose, initialTab = 'changes' }
                 onOpenReview={tab !== 'review' ? () => setTab('review') : undefined}
                 onFixBuilds={open ? () => setFixing('builds') : undefined}
                 onFixReview={open && tab !== 'review' && fixEntries.length > 0 ? () => setFixing('all') : undefined}
+                onReviewBranch={live?.review?.source === 'model' && !reviewing && live?.state !== 'queued' && open
+                  ? () => void startReview(folder && folder !== DIFF_ONLY ? folder : null)
+                  : undefined}
               />
             </div>
           )}

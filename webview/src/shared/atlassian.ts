@@ -633,7 +633,7 @@ export interface BitbucketReviewRecord {
   /** 0 to 100: how ready the change is to merge as it stands, in the reviewer's opinion. */
   score?: number;
   verdict?: BitbucketReviewVerdict;
-  counts?: { bug: number; risk: number; nit: number };
+  counts?: { bug: number; risk: number; nit: number; unused?: number };
   /** The commit of the branch that was reviewed. */
   commit?: string | null;
   /** Bitbucket's merge check as it answered when the review ended. */

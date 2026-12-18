@@ -736,6 +736,8 @@ html.ledger .board-pr-head__score > small {
 html.ledger .board-ring[data-size='xl'] { color: rgb(var(--text-primary-rgb)); }
 html.ledger .board-ring[data-size='xl'] .board-ring__track { stroke: rgb(var(--text-primary-rgb) / 0.1); }
 html.ledger .board-ring[data-size='xl'] .board-ring__value { filter: none; }
+html.ledger .board-ring[data-partial] .board-ring__track { stroke-dasharray: 2 2.4; }
+html.ledger .board-ring[data-partial] .board-ring__value { stroke-opacity: 0.6; }
 html.ledger .board-ring[data-size='xl'] .board-ring__number {
   font-size: calc(var(--font-hero) * 0.92);
   font-stretch: 118%;
@@ -1122,7 +1124,8 @@ html.ledger [data-pr-page] .board-finding__severity {
 }
 html.ledger [data-pr-page] .board-finding__severity i { display: none; }
 html.ledger [data-pr-page] .board-finding[data-severity='bug'] .board-finding__severity { color: rgb(var(--state-error-fg-rgb)); }
-html.ledger [data-pr-page] .board-finding[data-severity='nit'] .board-finding__severity { color: rgb(var(--text-tertiary-rgb)); font-weight: 600; }
+html.ledger [data-pr-page] .board-finding[data-severity='nit'] .board-finding__severity,
+html.ledger [data-pr-page] .board-finding[data-severity='unused'] .board-finding__severity { color: rgb(var(--text-tertiary-rgb)); font-weight: 600; }
 html.ledger [data-pr-page] .board-finding__where {
   padding: 0;
   border: 0;
@@ -1139,7 +1142,8 @@ html.ledger [data-pr-page] .board-finding__text-block {
   font-size: calc(var(--font-body) * 1.077);
   line-height: 1.58;
 }
-html.ledger [data-pr-page] .board-finding[data-severity='nit'] .board-finding__text-block { color: rgb(var(--text-primary-rgb)); }
+html.ledger [data-pr-page] .board-finding[data-severity='nit'] .board-finding__text-block,
+html.ledger [data-pr-page] .board-finding[data-severity='unused'] .board-finding__text-block { color: rgb(var(--text-primary-rgb)); }
 /* The choice: a square of the record, filled with ink when chosen. */
 html.ledger [data-pr-page] .board-finding__check {
   position: relative;

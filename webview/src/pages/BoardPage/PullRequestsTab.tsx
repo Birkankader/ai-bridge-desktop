@@ -26,7 +26,7 @@ import { ReadinessTag, scoreOf, scoreTone } from './MergeReadiness';
 import { PullRequestTalk } from './PullRequestTalk';
 import { PullRequestView } from './PullRequestView';
 import { readinessOf, reviewIsCurrent, reviewKey, type Readiness } from './readiness';
-import { Avatar, BranchPair, ReviewerMark, ScoreRing, ago, reviewTeamOf, useReviewerName } from './ReviewMarks';
+import { Avatar, BranchPair, ReviewerMark, ScoreRing, ago, readDiffAlone, reviewTeamOf, useReviewerName } from './ReviewMarks';
 import { ReviewProgress, usualDurations, useReviewClock, useStageWords, type UsualDurations } from './ReviewProgress';
 import { REVIEWS_QUERY_KEY, refOf, useAutoReview, useReviews, useSetAutoReview } from './useReviews';
 import { useRefreshOnReturn } from './useRefreshOnReturn';
@@ -85,7 +85,14 @@ function Row({ pullRequest, view, onOpen, onOpenTalk, language, usual }: {
             {pullRequest.updatedDate && <span>{ago(pullRequest.updatedDate, language)}</span>}
           </span>
         )}
-        <ScoreRing score={scoreOf(view)} tone={scoreTone(pullRequest, view)} working={working} waiting={waiting}>
+        <ScoreRing
+          score={scoreOf(view)}
+          tone={scoreTone(pullRequest, view)}
+          working={working}
+          waiting={waiting}
+          partial={readDiffAlone(view?.review)}
+          title={readDiffAlone(view?.review) ? t('ready.score.partial') : undefined}
+        >
           {working ? <ReviewerMark view={view} size="sm" /> : undefined}
         </ScoreRing>
         <span className="min-w-0 flex-1">

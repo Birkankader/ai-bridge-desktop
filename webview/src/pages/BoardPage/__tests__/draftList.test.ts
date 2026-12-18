@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BitbucketDiff } from '@/shared';
-import { anchorSide, codeAround, draftPath, groupByFile, kindCounts, kindOf, openDrafts, shownText } from '../draftList';
+import { KINDS, anchorSide, codeAround, draftPath, groupByFile, kindCounts, kindOf, openDrafts, shownText } from '../draftList';
 import type { Draft } from '../reviewDrafts';
 
 const draft = (id: number, severity: string | undefined, path?: string, line?: number, extra: Partial<Draft> = {}): Draft => ({
@@ -8,14 +8,15 @@ const draft = (id: number, severity: string | undefined, path?: string, line?: n
 });
 
 describe('the kinds of a finding', () => {
-  it('knows bug, risk and nit, and calls any other word of the reviewer other', () => {
-    expect(['bug', 'risk', 'nit', 'major', undefined].map(kindOf)).toEqual(['bug', 'risk', 'nit', 'other', 'other']);
+  it('knows bug, risk, nit and unused, and calls any other word of the reviewer other', () => {
+    expect(['bug', 'risk', 'nit', 'unused', 'major', undefined].map(kindOf)).toEqual(['bug', 'risk', 'nit', 'unused', 'other', 'other']);
+    expect([...KINDS]).toEqual(['bug', 'risk', 'nit', 'unused', 'other']);
   });
 
   it('counts only what is still a finding: neither posted nor discarded', () => {
-    const drafts = [draft(1, 'bug'), draft(2, 'bug', undefined, undefined, { posted: true }), draft(3, 'nit', undefined, undefined, { discarded: true }), draft(4, 'nit')];
-    expect(openDrafts(drafts).map(each => each.id)).toEqual([1, 4]);
-    expect(kindCounts(openDrafts(drafts))).toEqual({ bug: 1, risk: 0, nit: 1, other: 0 });
+    const drafts = [draft(1, 'bug'), draft(2, 'bug', undefined, undefined, { posted: true }), draft(3, 'nit', undefined, undefined, { discarded: true }), draft(4, 'nit'), draft(5, 'unused')];
+    expect(openDrafts(drafts).map(each => each.id)).toEqual([1, 4, 5]);
+    expect(kindCounts(openDrafts(drafts))).toEqual({ bug: 1, risk: 0, nit: 1, unused: 1, other: 0 });
   });
 });
 

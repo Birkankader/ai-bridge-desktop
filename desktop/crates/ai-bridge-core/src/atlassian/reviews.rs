@@ -6,7 +6,7 @@
 //!   "reviews": { "PRJ/app/7": {
 //!     "projectKey": "PRJ", "slug": "app", "id": 7, "commit": "abc123…",
 //!     "source": "model", "agent": "code-reviewer",
-//!     "score": 86, "verdict": "ready", "counts": { "bug": 0, "risk": 1, "nit": 2 },
+//!     "score": 86, "verdict": "ready", "counts": { "bug": 0, "risk": 1, "nit": 2, "unused": 0 },
 //!     "summary": "…", "drafts": [ { "id": 1, "text": "…", "severity": "risk", "anchor": { … } } ],
 //!     "merge": { "canMerge": true, "conflicted": false, "vetoes": [] },
 //!     "reviewedAt": "2026-11-13T09:00:00Z", "durationMs": 41250,
@@ -977,13 +977,15 @@ fn ahead_of(live: &HashMap<String, Live>, seq: u64) -> usize {
         .count()
 }
 
-/// How many drafts of each severity a review has. A severity the reviewer made up counts as a nit.
-fn counts(drafts: &[Value]) -> (u64, u64, u64) {
-    let mut found = (0, 0, 0);
+/// How many drafts of each severity a review has: bug, risk, nit and unused. Any other severity
+/// the reviewer made up counts as a nit.
+fn counts(drafts: &[Value]) -> (u64, u64, u64, u64) {
+    let mut found = (0, 0, 0, 0);
     for draft in drafts {
         match draft["severity"].as_str() {
             Some("bug") => found.0 += 1,
             Some("risk") => found.1 += 1,
+            Some("unused") => found.3 += 1,
             _ => found.2 += 1,
         }
     }
@@ -994,14 +996,15 @@ fn counts(drafts: &[Value]) -> (u64, u64, u64) {
 /// from it.
 ///
 /// The reviewer writes the number. One it did not write (or wrote as something else) is worked out
-/// from its comments: 100, less 30 for a bug, 10 for a risk and 2 for a small thing. A review with
-/// a bug is never above [`BUG_CEILING`], so the number and the comments cannot disagree on the
-/// thing that matters most.
+/// from its comments: 100, less 30 for a bug, 10 for a risk and 2 for a small thing; `unused` is
+/// not subtracted. The number cannot contradict the findings: with a bug it is never above
+/// [`BUG_CEILING`], and with neither a bug nor a risk it is never below [`READY_FROM`], however
+/// many small things there are; unused code never lowers it.
 ///
 /// `ready`: [`READY_FROM`] or more and no bug. `blocked`: below [`BLOCKED_BELOW`]. `changes`: the
 /// rest.
 pub fn judge(said: &Value, drafts: &[Value]) -> (u64, &'static str) {
-    let (bugs, risks, nits) = counts(drafts);
+    let (bugs, risks, nits, _) = counts(drafts);
     let worked_out = 100u64
         .saturating_sub(bugs * 30)
         .saturating_sub(risks * 10)
@@ -1012,6 +1015,9 @@ pub fn judge(said: &Value, drafts: &[Value]) -> (u64, &'static str) {
         .filter(|number| number.is_finite())
         .map(|number| number.round().clamp(0.0, 100.0) as u64)
         .unwrap_or(worked_out);
+    if bugs == 0 && risks == 0 {
+        score = score.max(READY_FROM);
+    }
     if bugs > 0 {
         score = score.min(BUG_CEILING);
     }
@@ -1067,7 +1073,7 @@ pub fn record(
         draft["id"] = json!(index as u64 + 1);
     }
     let (score, verdict) = judge(&drafts["score"], &list);
-    let (bugs, risks, nits) = counts(&list);
+    let (bugs, risks, nits, unused) = counts(&list);
     let mut record = json!({
         "projectKey": repo.project_key,
         "slug": repo.slug,
@@ -1078,7 +1084,7 @@ pub fn record(
         "agent": by.agent,
         "score": score,
         "verdict": verdict,
-        "counts": {"bug": bugs, "risk": risks, "nit": nits},
+        "counts": {"bug": bugs, "risk": risks, "nit": nits, "unused": unused},
         "summary": drafts["summary"],
         "drafts": list,
         "merge": merge,
@@ -1128,21 +1134,25 @@ mod tests {
         let nit = json!({"text":"x","severity":"nit"});
         let risk = json!({"text":"x","severity":"risk"});
         let bug = json!({"text":"x","severity":"bug"});
+        let unused = json!({"text":"x","severity":"unused"});
         assert_eq!(judge(&json!(92), &[]), (92, "ready"));
         assert_eq!(judge(&json!(92.4), &[nit.clone()]), (92, "ready"));
         assert_eq!(judge(&json!(70), &[risk.clone()]), (70, "changes"));
-        assert_eq!(judge(&json!(30), &[]), (30, "blocked"));
+        assert_eq!(judge(&json!(30), &[risk.clone()]), (30, "blocked"));
         // The reviewer said 95 and found a bug: the bug wins.
         assert_eq!(judge(&json!(95), &[bug.clone()]), (60, "changes"));
         assert_eq!(judge(&json!(250), &[]), (100, "ready"));
-        assert_eq!(judge(&json!(-3), &[]), (0, "blocked"));
+        assert_eq!(judge(&json!(-3), &[]), (80, "ready"));
         // No number: worked out from the comments.
         assert_eq!(judge(&Value::Null, &[]), (100, "ready"));
         assert_eq!(
             judge(&json!("high"), &[risk.clone(), nit.clone()]),
             (88, "ready")
         );
-        assert_eq!(judge(&Value::Null, &[bug.clone(), risk]), (60, "changes"));
+        assert_eq!(
+            judge(&Value::Null, &[bug.clone(), risk.clone()]),
+            (60, "changes")
+        );
         assert_eq!(
             judge(&Value::Null, &[bug.clone(), bug.clone()]),
             (40, "blocked")
@@ -1150,6 +1160,43 @@ mod tests {
         assert_eq!(
             judge(&Value::Null, &[bug.clone(), bug.clone(), bug.clone(), bug]),
             (5, "blocked")
+        );
+        // Unused code is not subtracted, and small things or unused code never bring it below 80.
+        assert_eq!(
+            judge(
+                &Value::Null,
+                &[unused.clone(), unused.clone(), risk.clone()]
+            ),
+            (90, "ready")
+        );
+        assert_eq!(
+            judge(&json!(40), &[nit.clone(), unused.clone()]),
+            (80, "ready")
+        );
+        assert_eq!(judge(&json!(45), &[risk.clone()]), (45, "blocked"));
+        assert_eq!(counts(&[nit, unused]), (0, 0, 1, 1));
+    }
+
+    #[test]
+    fn a_saved_review_counts_unused_code_apart() {
+        let saved = record(
+            &repo(),
+            7,
+            &json!({"title":"T","fromRef":{"latestCommit":"abc"}}),
+            json!({"summary":"Fine.","score":90,"drafts":[{"text":"unused fn","severity":"unused"},{"text":"rename","severity":"nit"}]}),
+            By {
+                source: "agent",
+                agent: None,
+                fallback: None,
+                audit: None,
+                team: None,
+            },
+            None,
+            "2026-11-13T09:00:00Z",
+        );
+        assert_eq!(
+            saved["counts"],
+            json!({"bug":0,"risk":0,"nit":1,"unused":1})
         );
     }
 
@@ -1220,7 +1267,10 @@ mod tests {
         assert_eq!(done["state"], "done");
         assert_eq!(done["review"]["score"], 91);
         assert_eq!(done["review"]["verdict"], "ready");
-        assert_eq!(done["review"]["counts"], json!({"bug":0,"risk":1,"nit":1}));
+        assert_eq!(
+            done["review"]["counts"],
+            json!({"bug":0,"risk":1,"nit":1,"unused":0})
+        );
         assert_eq!(done["review"]["drafts"][0]["id"], 1);
         assert_eq!(done["review"]["drafts"][1]["id"], 2);
         assert_eq!(done["review"]["merge"]["canMerge"], true);

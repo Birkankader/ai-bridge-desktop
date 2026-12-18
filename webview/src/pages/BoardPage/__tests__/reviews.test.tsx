@@ -173,7 +173,7 @@ describe('a pull request with a saved review', () => {
     const panel = await screen.findByRole('region', { name: 'Merge readiness' });
     expect(panel.getAttribute('data-merge-readiness')).toBe('ready');
     expect(within(panel).getByRole('heading', { name: 'Ready to merge' })).toBeTruthy();
-    expect(within(panel).getByRole('img', { name: 'code-reviewer scores this 91 out of 100' })).toBeTruthy();
+    expect(within(panel).getByRole('img', { name: 'code-reviewer scores this 91 out of 100 (from the diff alone)' })).toBeTruthy();
     const gates = within(panel).getAllByRole('listitem');
     expect(gates.map(gate => `${gate.getAttribute('data-gate')}:${gate.getAttribute('data-tone')}`))
       .toEqual(['conflicts:ready', 'checks:ready', 'builds:ready', 'reviewers:ready', 'agent:ready']);

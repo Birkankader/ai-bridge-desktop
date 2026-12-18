@@ -18,7 +18,8 @@
 //! argument of its process. A reviewer that fails leaves a report saying so, and the auditor
 //! reviews that part itself. When every reviewer failed there is no review in the checkout. When
 //! the auditor fails, the reports are merged as they are, unchecked: every `bug` and `risk`, then
-//! small things up to [`MERGED_COMMENTS`] comments in all, and the saved review says so.
+//! small things, then unused code, up to [`MERGED_COMMENTS`] comments in all, and the saved review
+//! says so.
 //!
 //! A reviewer that stopped because the gateway asked for a long wait ([`gateway_rest`]) stops the
 //! team: no auditor runs, and the review ends with the gateway's words, to be made again once the
@@ -294,8 +295,8 @@ async fn ask(
 }
 
 /// The reviewers' reports merged as they are, when the auditor could not check them: their
-/// summaries one after the other, every `bug` and `risk` once, then small things up to
-/// [`MERGED_COMMENTS`] comments in all, and the lowest of their scores.
+/// summaries one after the other, every `bug` and `risk` once, then small things, then unused
+/// code, up to [`MERGED_COMMENTS`] comments in all, and the lowest of their scores.
 fn merged(answers: &[Result<String, String>]) -> String {
     let reviews: Vec<Value> = answers
         .iter()
@@ -325,6 +326,7 @@ fn merged(answers: &[Result<String, String>]) -> String {
     let rank = |comment: &Value| match comment["severity"].as_str() {
         Some("bug") => 0,
         Some("risk") => 1,
+        Some("unused") => 3,
         _ => 2,
     };
     comments.sort_by_key(rank);
@@ -1136,5 +1138,35 @@ mod tests {
         let few: Value =
             serde_json::from_str(&merged(&[review("nit", 30), review("bug", 2)])).unwrap();
         assert_eq!(few["comments"].as_array().unwrap().len(), MERGED_COMMENTS);
+    }
+
+    #[test]
+    fn a_merge_sorts_bug_risk_nit_then_unused_and_cuts_unused_first() {
+        let review = |severity: &str, count: usize| {
+            let comments: Vec<Value> = (0..count)
+                .map(|n| json!({"severity": severity, "text": format!("{severity}{n}")}))
+                .collect();
+            Ok(json!({"summary": "", "comments": comments}).to_string())
+        };
+        let ordered: Value = serde_json::from_str(&merged(&[
+            review("unused", 1),
+            review("nit", 1),
+            review("risk", 1),
+            review("bug", 1),
+        ]))
+        .unwrap();
+        let severities: Vec<&str> = ordered["comments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["severity"].as_str().unwrap())
+            .collect();
+        assert_eq!(severities, ["bug", "risk", "nit", "unused"]);
+
+        let cut: Value =
+            serde_json::from_str(&merged(&[review("unused", 15), review("nit", 30)])).unwrap();
+        let comments = cut["comments"].as_array().unwrap();
+        assert_eq!(comments.len(), MERGED_COMMENTS);
+        assert!(comments.iter().all(|c| c["severity"] == "nit"));
     }
 }

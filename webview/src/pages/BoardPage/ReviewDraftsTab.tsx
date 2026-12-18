@@ -16,7 +16,7 @@ import type { BitbucketAnchor, BitbucketDiff, BitbucketReviewView } from '@/shar
 import { useCloneOptions } from './cloneOptions';
 import { splitPath } from './DiffView';
 import { anchorSide, choosableDrafts, codeAround, draftPath, groupByFile, KINDS, kindCounts, kindOf, openDrafts, shownText, type Kind } from './draftList';
-import { AgentPresence, ScoreRing, useSourceWords } from './ReviewMarks';
+import { AgentPresence, ScoreRing, readDiffAlone, useSourceWords } from './ReviewMarks';
 import { ReviewProgress, useReviewedWords, type UsualDurations } from './ReviewProgress';
 import { chooseDrafts, discardDraft, restoreDraft, takeDiscarded, updateDraft, type Draft, type Review } from './reviewDrafts';
 import type { Project } from '@/hooks/useProjectsList';
@@ -165,7 +165,7 @@ function ReviewHead({ pullRequest, review, live, reviewing, place, onStart, onDi
   return (
     <section className="board-findings-head" aria-label={t('findings.headLabel')} data-review-summary={review ? '' : undefined}>
       {review && typeof review.score === 'number' && (
-        <ScoreRing score={review.score} tone={tone} label={t('ready.score.label', { score: review.score, reviewer })} />
+        <ScoreRing score={review.score} tone={tone} partial={readDiffAlone(review)} label={t('ready.score.label', { score: review.score, reviewer }) + (readDiffAlone(review) ? ` ${t('ready.score.partialLabel')}` : '')} />
       )}
       <div className="min-w-0 flex-1">
         <h3 className="board-findings-head__verdict" data-verdict={verdict ?? undefined}>
@@ -399,7 +399,7 @@ function FindingRow({ draft, pullRequest, diff, me, withFile, codeOpen, editing,
         )}
       <div className="min-w-0">
         <div className="board-finding__head">
-          <span className="board-finding__severity" title={draft.severity && kind === 'other' ? draft.severity : undefined}>
+          <span className="board-finding__severity" title={kind === 'unused' ? t('findings.kindHint.unused') : draft.severity && kind === 'other' ? draft.severity : undefined}>
             <i aria-hidden="true" />{severityWord}
           </span>
           {where && anchor && (

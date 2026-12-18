@@ -1284,7 +1284,8 @@
     "severity": {
       "bug": "Hata",
       "risk": "Risk",
-      "nit": "Küçük"
+      "nit": "Küçük",
+      "unused": "Kullanılmayan"
     },
     "title": "Git",
     "refresh": "Yenile",

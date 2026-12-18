@@ -102,6 +102,8 @@ textarea.board-field { display: block; resize: vertical; }
 }
 .board-ring svg { display: block; rotate: -90deg; overflow: visible; }
 .board-ring__track { fill: none; stroke: rgb(var(--text-primary-rgb) / 0.09); }
+.board-ring[data-partial] .board-ring__track { stroke-dasharray: 2 2.4; }
+.board-ring[data-partial] .board-ring__value { stroke-opacity: 0.6; }
 .board-ring__value {
   fill: none;
   stroke: currentColor;

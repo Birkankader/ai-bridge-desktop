@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowTopRightOnSquareIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ClockIcon, ExclamationTriangleIcon, QuestionMarkCircleIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/react/16/solid';
+import { ArrowTopRightOnSquareIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, ClockIcon, ExclamationTriangleIcon, MagnifyingGlassIcon, QuestionMarkCircleIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/react/16/solid';
 import { getAdapter } from '@/adapters';
 import { useLedgerView } from '@/hooks/useLedgerView';
 import { useTranslation } from '@/i18n';
@@ -7,7 +7,7 @@ import type { BitbucketBuildStatus, BitbucketMergeCheck, BitbucketParticipant, B
 import { BranchGlyph } from './IssueMarks';
 import { pullRequestUrl } from './PullRequestDialog';
 import { gateToOpen, isApprovalVeto, isFailedBuild, readinessOf, reviewIsCurrent, type Gate, type GateId, type Readiness, type Tone } from './readiness';
-import { AgentPresence, Avatar, ScoreRing, useReviewerName, useSourceWords } from './ReviewMarks';
+import { AgentPresence, Avatar, ScoreRing, readDiffAlone, useReviewerName, useSourceWords } from './ReviewMarks';
 import { ReviewProgress, reviewNeedsWords, useReviewedWords, type UsualDurations } from './ReviewProgress';
 
 const PIER: Record<Tone, typeof CheckIcon> = {
@@ -210,8 +210,8 @@ function ReviewersDetail({ reviewers }: { reviewers: BitbucketParticipant[] }) {
  * What the app's own review found, short: the full review is on the Review drafts tab. A review of
  * the latest commit that asks for changes offers to fix them in a chat, beside the way to its drafts.
  */
-function AgentDetail({ pullRequest, view, language, showSummary, onOpenReview, onFix }: {
-  pullRequest: BitbucketPullRequest; view: BitbucketReviewView | null; language: string; showSummary: boolean; onOpenReview?: () => void; onFix?: () => void;
+function AgentDetail({ pullRequest, view, language, showSummary, onOpenReview, onFix, onReviewBranch }: {
+  pullRequest: BitbucketPullRequest; view: BitbucketReviewView | null; language: string; showSummary: boolean; onOpenReview?: () => void; onFix?: () => void; onReviewBranch?: () => void;
 }) {
   const { t } = useTranslation('board');
   const reviewedWords = useReviewedWords();
@@ -220,6 +220,8 @@ function AgentDetail({ pullRequest, view, language, showSummary, onOpenReview, o
   const state = view?.state ?? 'none';
   const error = view?.error?.trim();
   const counts = review?.counts;
+  const partial = readDiffAlone(review);
+  const shortCommit = review?.commit?.slice(0, 7);
   const summary = (review?.summary ?? '').split('\n').map(line => line.trim()).filter(Boolean).slice(0, SUMMARY_LINES).join('\n');
   const reviewed = reviewedWords(review?.reviewedAt, review?.durationMs, language);
   const fixable = Boolean(onFix && review && review.verdict && review.verdict !== 'ready' && reviewIsCurrent(pullRequest, view));
@@ -243,7 +245,18 @@ function AgentDetail({ pullRequest, view, language, showSummary, onOpenReview, o
                 {t(`gateDetail.agent.counts.${kind}`, { count: counts[kind] })}
               </span>
             ))}
+            {counts && (counts.unused ?? 0) > 0 && (
+              <span className="board-chip text-caption" data-count="unused" data-tone="pending" title={t('findings.kindHint.unused')}>
+                {t('gateDetail.agent.counts.unused', { count: counts.unused })}
+              </span>
+            )}
           </div>
+          {partial && (
+            <p className="board-gate-detail__title" data-tone="caution" data-detail-partial="">
+              <ExclamationTriangleIcon width={12} height={12} aria-hidden="true" />
+              <span className="min-w-0">{t('gateDetail.agent.partial')}</span>
+            </p>
+          )}
           {!reviewIsCurrent(pullRequest, view) && (
             <p className="board-gate-detail__title" data-tone="caution" data-detail-stale="">
               <ExclamationTriangleIcon width={12} height={12} aria-hidden="true" />
@@ -253,12 +266,19 @@ function AgentDetail({ pullRequest, view, language, showSummary, onOpenReview, o
           {showSummary && summary && <p className="board-gate-detail__summary" data-detail-summary="">{summary}</p>}
           <p className="board-gate-detail__note">
             {reviewed && <span>{reviewed}. </span>}
-            {sourceWords(review)}
+            {sourceWords(review)}{' '}
+            {t(review.commit ? 'gateDetail.agent.ownAt' : 'gateDetail.agent.own', { commit: shortCommit })}
           </p>
         </>
       )}
-      {(fixable || onOpenReview) && (
+      {(fixable || onOpenReview || onReviewBranch) && (
         <div className="flex flex-wrap gap-2">
+          {onReviewBranch && (
+            <button type="button" className={ACTION} onClick={onReviewBranch} data-review-branch="">
+              <MagnifyingGlassIcon width={12} height={12} aria-hidden="true" />
+              {t('gateDetail.agent.reviewBranch')}
+            </button>
+          )}
           {fixable && (
             <button type="button" className={ACTION} onClick={onFix} data-fix-review="">
               <WrenchScrewdriverIcon width={12} height={12} aria-hidden="true" />
@@ -289,7 +309,7 @@ function AgentDetail({ pullRequest, view, language, showSummary, onOpenReview, o
  * each gate as a small mark, and an arrow that opens the whole panel. The agent's gate does not
  * open by itself there, because the review is on the tab below it.
  */
-export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsError, review, language, usual, showSummary = true, compact = false, onOpenReview, onFixBuilds, onFixReview }: {
+export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsError, review, language, usual, showSummary = true, compact = false, onOpenReview, onFixBuilds, onFixReview, onReviewBranch }: {
   pullRequest: BitbucketPullRequest;
   merge?: BitbucketMergeCheck | null;
   mergeError?: string | null;
@@ -310,6 +330,8 @@ export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsE
   onFixBuilds?: () => void;
   /** Opens a new chat that fixes the comments and drafts, offered while the review asks for changes. */
   onFixReview?: () => void;
+  /** Starts a review that reads the branch, offered when the saved review read the diff alone. */
+  onReviewBranch?: () => void;
 }) {
   const { t } = useTranslation('board');
   const ledger = useLedgerView();
@@ -330,6 +352,7 @@ export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsE
     setOpened(gate => (gate === 'agent' ? null : gate));
   }, [compact]);
   const score = scoreOf(review);
+  const partial = readDiffAlone(review?.review);
   const working = review?.state === 'reviewing';
   const waiting = review?.state === 'queued';
   const failed = review?.state === 'failed';
@@ -357,7 +380,7 @@ export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsE
   if (openGate?.id === 'checks') detail = <ChecksDetail gate={openGate} merge={merge} mergeError={merge ? null : mergeError} url={url} />;
   if (openGate?.id === 'builds') detail = <BuildsDetail gate={openGate} builds={builds} buildsError={builds ? null : buildsError} onFix={onFixBuilds} />;
   if (openGate?.id === 'reviewers') detail = <ReviewersDetail reviewers={pullRequest.reviewers ?? []} />;
-  if (openGate?.id === 'agent') detail = <AgentDetail pullRequest={pullRequest} view={review} language={language} showSummary={showSummary} onOpenReview={onOpenReview} onFix={onFixReview} />;
+  if (openGate?.id === 'agent') detail = <AgentDetail pullRequest={pullRequest} view={review} language={language} showSummary={showSummary} onOpenReview={onOpenReview} onFix={onFixReview} onReviewBranch={onReviewBranch} />;
 
   if (compact && !expanded) {
     return (
@@ -460,7 +483,8 @@ export function MergeReadiness({ pullRequest, merge, mergeError, builds, buildsE
           size="lg"
           working={working}
           waiting={waiting}
-          label={score === null ? t('ready.score.none') : t('ready.score.label', { score, reviewer })}
+          partial={partial}
+          label={(score === null ? t('ready.score.none') : t('ready.score.label', { score, reviewer })) + (partial ? ` ${t('ready.score.partialLabel')}` : '')}
         />
         <div className="min-w-[200px] flex-1">
           <h3 className="board-ready__headline text-text-primary" data-readiness-headline>{t(`ready.headline.${readiness.headline}`)}</h3>
