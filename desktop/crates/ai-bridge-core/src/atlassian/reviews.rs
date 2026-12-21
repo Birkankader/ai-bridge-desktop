@@ -55,13 +55,18 @@ pub const MAX_REVIEWS: usize = 300;
 /// How often the windows are told that more of the model's reply came. A reply streams in many
 /// small pieces, and each telling reads the saved reviews.
 const RECEIVED_EVERY: Duration = Duration::from_millis(500);
-/// A review with a `bug` comment is never scored above this, however few the other comments.
+/// A review with a `bug` comment starts here, the most it can be, however few the other comments.
 const BUG_CEILING: u64 = 60;
+/// However many bugs, a review is never scored below this: past a few, more of them do not make a
+/// change less ready, and a thorough review finds more of them in a large change.
+const BUG_FLOOR: u64 = 20;
 /// From this score up, with no `bug` comment, the verdict is `ready`.
 const READY_FROM: u64 = 80;
-/// A review with a `risk` comment is never scored above this: a risk asks for a fix first, so it is
+/// A review with a `risk` comment and no bug starts here: a risk asks for a fix first, so it is
 /// never `ready`.
 const RISK_CEILING: u64 = READY_FROM - 1;
+/// However many risks, a review with no bug is never scored below this, so risks alone never block.
+const RISK_FLOOR: u64 = 60;
 /// Below this score the verdict is `blocked`.
 const BLOCKED_BELOW: u64 = 50;
 /// The findings the user dismissed that a pull request's reviews remember, the newest kept.
@@ -1146,30 +1151,39 @@ fn counts(drafts: &[Value]) -> (u64, u64, u64, u64) {
 
 /// The review's number from 0 to 100, "how ready is this to merge", and the verdict that follows
 /// from it, worked out from the comments alone, so the same findings always give the same number
-/// and verdict: 100, less 30 for a bug, 10 for a risk and 2 for a small thing; `unused` is not
-/// subtracted. With a bug it is never above [`BUG_CEILING`], with a risk never above
-/// [`RISK_CEILING`], and with neither never below [`READY_FROM`], however many small things there
-/// are; unused code never lowers it. A number the reviewer wrote is not read: for the same
-/// findings it was a different number from one run to the next, and so was the verdict.
+/// and verdict. The worst kind of comment sets the band and the number of comments moves it only
+/// inside that band, so a thorough review of a large change, which finds more, cannot take it lower
+/// than its worst finding says:
 ///
-/// `ready`: [`READY_FROM`] or more and no bug. `blocked`: below [`BLOCKED_BELOW`]. `changes`: the
-/// rest.
+/// * a bug: [`BUG_CEILING`], less 10 for each further bug, 2 for each risk and 1 for each small
+///   thing, never below [`BUG_FLOOR`];
+/// * a risk and no bug: [`RISK_CEILING`], less 3 for each further risk and 1 for each small thing,
+///   never below [`RISK_FLOOR`];
+/// * neither: 100, less 2 for each small thing, never below [`READY_FROM`].
+///
+/// Unused code never lowers it. A number the reviewer wrote is not read: for the same findings it
+/// was a different number from one run to the next, and so was the verdict.
+///
+/// `ready`: [`READY_FROM`] or more and no bug. `blocked`: below [`BLOCKED_BELOW`], which takes
+/// several bugs, or a bug with many other findings. `changes`: the rest.
 pub fn judge(drafts: &[Value]) -> (u64, &'static str) {
     let (bugs, risks, nits, _) = counts(drafts);
-    let mut score = 100u64
-        .saturating_sub(bugs * 30)
-        .saturating_sub(risks * 10)
-        .saturating_sub(nits * 2)
-        .max(5);
-    if bugs == 0 && risks == 0 {
-        score = score.max(READY_FROM);
-    }
-    if risks > 0 {
-        score = score.min(RISK_CEILING);
-    }
-    if bugs > 0 {
-        score = score.min(BUG_CEILING);
-    }
+    let score = if bugs > 0 {
+        BUG_CEILING
+            .saturating_sub((bugs - 1).saturating_mul(10))
+            .saturating_sub(risks.saturating_mul(2))
+            .saturating_sub(nits)
+            .max(BUG_FLOOR)
+    } else if risks > 0 {
+        RISK_CEILING
+            .saturating_sub((risks - 1).saturating_mul(3))
+            .saturating_sub(nits)
+            .max(RISK_FLOOR)
+    } else {
+        100u64
+            .saturating_sub(nits.saturating_mul(2))
+            .max(READY_FROM)
+    };
     let verdict = if score < BLOCKED_BELOW {
         "blocked"
     } else if score >= READY_FROM && bugs == 0 {
@@ -1289,16 +1303,24 @@ mod tests {
         assert_eq!(judge(&[nit.clone()]), (98, "ready"));
         // Small things alone never bring it below 80.
         assert_eq!(judge(&times(&nit, 15)), (80, "ready"));
-        // A risk asks for a fix first: never ready, and more of them weigh more.
+        // A risk asks for a fix first: never ready. More of them weigh a little more, and risks
+        // alone never block, however many a thorough review found.
         assert_eq!(judge(&[risk.clone()]), (79, "changes"));
-        assert_eq!(judge(&[risk.clone(), nit.clone()]), (79, "changes"));
-        assert_eq!(judge(&times(&risk, 3)), (70, "changes"));
-        assert_eq!(judge(&times(&risk, 6)), (40, "blocked"));
-        // A bug caps it.
+        assert_eq!(judge(&[risk.clone(), nit.clone()]), (78, "changes"));
+        assert_eq!(judge(&times(&risk, 3)), (73, "changes"));
+        assert_eq!(judge(&times(&risk, 9)), (60, "changes"));
+        assert_eq!(judge(&times(&risk, 30)), (60, "changes"));
+        // A bug caps it; one bug does not block, several do.
         assert_eq!(judge(&[bug.clone()]), (60, "changes"));
-        assert_eq!(judge(&[bug.clone(), risk.clone()]), (60, "changes"));
-        assert_eq!(judge(&times(&bug, 2)), (40, "blocked"));
-        assert_eq!(judge(&times(&bug, 4)), (5, "blocked"));
+        assert_eq!(judge(&[bug.clone(), risk.clone()]), (58, "changes"));
+        assert_eq!(judge(&times(&bug, 2)), (50, "changes"));
+        assert_eq!(judge(&times(&bug, 3)), (40, "blocked"));
+        let mut one_and_many_risks = times(&risk, 6);
+        one_and_many_risks.push(bug.clone());
+        assert_eq!(judge(&one_and_many_risks), (48, "blocked"));
+        // Past a few bugs, more of them do not take it lower.
+        assert_eq!(judge(&times(&bug, 5)), (20, "blocked"));
+        assert_eq!(judge(&times(&bug, 40)), (20, "blocked"));
         // Unused code is not subtracted.
         assert_eq!(
             judge(&[unused.clone(), unused.clone(), risk.clone()]),
@@ -1419,7 +1441,7 @@ mod tests {
         let done = reviews.view(&key);
         assert_eq!(done["state"], "done");
         // A risk and a small thing: worked out from them, whatever number the reviewer wrote.
-        assert_eq!(done["review"]["score"], 79);
+        assert_eq!(done["review"]["score"], 78);
         assert_eq!(done["review"]["verdict"], "changes");
         assert_eq!(
             done["review"]["counts"],

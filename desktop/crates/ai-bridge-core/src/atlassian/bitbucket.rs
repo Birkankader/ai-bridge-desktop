@@ -157,13 +157,22 @@ pub async fn users(server: &Server, filter: &str) -> Result<Value, String> {
     Ok(client::get(server, &path).await?.body)
 }
 
+/// The name of the user the token belongs to, from the `X-AUSERNAME` header of one small answer;
+/// none from a server that does not send it.
+pub async fn token_user_name(server: &Server) -> Result<Option<String>, String> {
+    Ok(
+        client::get(server, "/rest/api/1.0/dashboard/pull-requests?limit=1")
+            .await?
+            .user_name,
+    )
+}
+
 /// The user the token belongs to, as the server lists them (`name`, `slug`, `displayName`).
 /// Bitbucket names the user in its `X-AUSERNAME` answer header; a server that does not send it
 /// leaves the user unknown, which is an error for what needs one (a verdict).
 pub async fn whoami(server: &Server) -> Result<Value, String> {
-    let dashboard = client::get(server, "/rest/api/1.0/dashboard/pull-requests?limit=1").await?;
-    let name = dashboard
-        .user_name
+    let name = token_user_name(server)
+        .await?
         .ok_or("Bitbucket did not say which user the token belongs to.")?;
     let found = users(server, &name).await?;
     found["values"]

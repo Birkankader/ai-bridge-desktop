@@ -23,6 +23,8 @@ It starts at 100 and never goes below 5, and three rules hold whatever the sum s
 
 So the same findings always give the same number: one risk is 79, three risks are 70, one bug is 60, two bugs are 40 and blocked. A review that finds nothing that must change is ready, and one that asks for a fix is not, which a number written by the model did not always keep to.
 
+Since [220](../220-review_scores_by_the_worst_finding/en.md) the worst finding sets the band and the others move the number only inside it, because taking a fixed amount off for every finding took careful reviews of large changes to the bottom.
+
 The reviewer is told this, and that it should give each finding the kind it has, never a higher one to stress it.
 
 When you discard drafts, the number, the verdict and the counts are worked out again from the drafts that are left, so a finding you threw away no longer lowers the score. A draft you posted still counts. **Clear** throws away only the drafts you did not post.

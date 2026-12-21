@@ -36,7 +36,8 @@ The score can no longer contradict what the review found:
 In this release the reviewer still wrote the number and the app held it to these bounds. Since
 [219](../219-review_results_that_hold_still/en.md) the reviewer writes none: the app works it out
 from the findings (100, less 30 for a bug, 10 for a risk and 2 for a small thing, at least 5), so
-the same findings always give the same number.
+the same findings always give the same number. Since
+[220](../220-review_scores_by_the_worst_finding/en.md) the worst finding sets the band instead.
 
 ## Unused code is its own kind
 

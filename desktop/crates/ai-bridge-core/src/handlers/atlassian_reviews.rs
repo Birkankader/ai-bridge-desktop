@@ -1116,7 +1116,7 @@ mod tests {
             .payload
             .unwrap();
         assert_eq!(listed["reviews"][&key]["state"], "done");
-        assert_eq!(listed["reviews"][&key]["review"]["score"], 79);
+        assert_eq!(listed["reviews"][&key]["review"]["score"], 78);
 
         let before = rig.sink.broadcasts().len();
         let left = request(

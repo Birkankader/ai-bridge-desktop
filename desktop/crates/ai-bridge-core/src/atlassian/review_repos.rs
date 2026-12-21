@@ -14,8 +14,13 @@
 //! address Bitbucket Data Center documents (`<server>/scm/<PROJECT>/<repo>.git`). The token goes
 //! as `Authorization: Bearer`, the way Bitbucket documents its HTTP access tokens for git, set for
 //! the server's address only (`http.<server>/.extraHeader`) through git's `GIT_CONFIG_*`
-//! variables: never on a command line or in a file. Nothing asks for anything
-//! (`GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never`), and Git LFS files are not downloaded
+//! variables. A git older than 2.31 does not read those, so the server refuses the request and git
+//! asks a credential helper: the only one that runs is the app's own, set for the server's address,
+//! which answers with the token's user and the token as its password, as Bitbucket documents for
+//! git over HTTPS. It reads both from the environment; the token is never on a command line or in
+//! a file. No helper of the user's runs (one may open a window, or ask which helper to use, and
+//! wait for an answer nobody gives), nothing asks for anything (`GIT_TERMINAL_PROMPT=0`,
+//! `GCM_INTERACTIVE=never`, an empty `GIT_ASKPASS`), and Git LFS files are not downloaded
 //! (`GIT_LFS_SKIP_SMUDGE=1`).
 //!
 //! One copy is fetched into, and has a checkout made or removed, by one review at a time; the
@@ -125,6 +130,34 @@ fn lock_of(path: &Path) -> Arc<tokio::sync::Mutex<()>> {
     Arc::clone(locks.entry(path.to_owned()).or_default())
 }
 
+/// The app's credential helper, as git runs a helper that starts with `!`: through `sh`, with
+/// `get`, `store` or `erase` after it. It answers only `get`, with what the environment holds.
+const HELPER: &str = "!f() { test \"$1\" = get || return 0; echo \"username=$AI_BRIDGE_GIT_USER\"; echo \"password=$AI_BRIDGE_GIT_TOKEN\"; }; f";
+
+/// `scheme://host[:port]` of an address, which git matches a `credential.<url>.*` key by; none
+/// for an address without a host or with a user in it.
+fn origin(base: &str) -> Option<&str> {
+    let (scheme, rest) = base.split_once("://")?;
+    let end = rest.find('/').unwrap_or(rest.len());
+    let host = &rest[..end];
+    (!scheme.is_empty() && !host.is_empty() && !host.contains('@'))
+        .then(|| &base[..scheme.len() + 3 + end])
+}
+
+/// What git says when the server refused the fetch without a password it accepted.
+fn refused(said: &str) -> bool {
+    [
+        "could not read Username",
+        "could not read Password",
+        "Authentication failed",
+        "Logon failed",
+        "returned error: 401",
+        "returned error: 403",
+    ]
+    .iter()
+    .any(|sign| said.contains(sign))
+}
+
 /// What git printed when it failed, or the failure itself.
 fn words(error: &CommandError) -> String {
     let said = [error.stderr.trim(), error.stdout.trim()]
@@ -139,12 +172,21 @@ fn words(error: &CommandError) -> String {
     }
 }
 
+/// What a fetch signs in with: the server's address, its token, and the user the token belongs
+/// to, when the server named them.
+#[derive(Clone)]
+struct Auth {
+    base: String,
+    token: String,
+    user: Option<String>,
+}
+
 /// The app's copy of one repository.
 #[derive(Clone)]
 pub struct RepoCopy {
     path: PathBuf,
-    /// The server's address and its token, for the fetch.
-    auth: Option<(String, String)>,
+    /// For the fetch.
+    auth: Option<Auth>,
 }
 
 impl RepoCopy {
@@ -157,13 +199,23 @@ impl RepoCopy {
                 .as_deref()
                 .map(str::trim)
                 .filter(|token| !token.is_empty())
-                .map(|token| {
-                    (
-                        server.base.trim_end_matches('/').to_owned(),
-                        token.to_owned(),
-                    )
+                .map(|token| Auth {
+                    base: server.base.trim_end_matches('/').to_owned(),
+                    token: token.to_owned(),
+                    user: None,
                 }),
         }
+    }
+
+    /// The user the token belongs to (Bitbucket's `X-AUSERNAME`), whom the app's credential helper
+    /// names when the server refuses the `Authorization` header or git did not send it.
+    pub fn with_user(mut self, user: Option<String>) -> Self {
+        if let Some(auth) = &mut self.auth {
+            auth.user = user
+                .map(|name| name.trim().to_owned())
+                .filter(|name| !name.is_empty());
+        }
+        self
     }
 
     /// A copy at `path`, fetched with no token (a test's local repository).
@@ -182,17 +234,45 @@ impl RepoCopy {
         let mut env = Env::new()
             .with("GIT_TERMINAL_PROMPT", "0")
             .with("GCM_INTERACTIVE", "never")
+            .with("GIT_ASKPASS", "")
             .with("GIT_LFS_SKIP_SMUDGE", "1");
-        if let (true, Some((base, token))) = (network, &self.auth) {
+        if let (true, Some(auth)) = (network, &self.auth) {
             env = env
                 .with("GIT_CONFIG_COUNT", "1")
-                .with("GIT_CONFIG_KEY_0", format!("http.{base}/.extraHeader"))
+                .with(
+                    "GIT_CONFIG_KEY_0",
+                    format!("http.{}/.extraHeader", auth.base),
+                )
                 .with(
                     "GIT_CONFIG_VALUE_0",
-                    format!("Authorization: Bearer {token}"),
+                    format!("Authorization: Bearer {}", auth.token),
                 );
+            if let Some(user) = &auth.user {
+                env = env
+                    .with("AI_BRIDGE_GIT_USER", user.as_str())
+                    .with("AI_BRIDGE_GIT_TOKEN", auth.token.as_str());
+            }
         }
         env
+    }
+
+    /// What a fetch puts before its own arguments: the credential helpers git would ask are
+    /// cleared, and with the token's user known the app's own helper answers for the server's
+    /// address. A local command asks for no password and gets none of this.
+    fn credential_args(&self, network: bool) -> Vec<String> {
+        if !network {
+            return Vec::new();
+        }
+        let mut args = vec!["-c".to_owned(), "credential.helper=".to_owned()];
+        if let Some(auth) = self.auth.as_ref().filter(|auth| auth.user.is_some()) {
+            let key = origin(&auth.base).map_or_else(
+                || "credential.helper".to_owned(),
+                |origin| format!("credential.{origin}.helper"),
+            );
+            args.push("-c".to_owned());
+            args.push(format!("{key}={HELPER}"));
+        }
+        args
     }
 
     async fn git(&self, cwd: &Path, args: Vec<String>, network: bool) -> Result<String, String> {
@@ -201,7 +281,9 @@ impl RepoCopy {
         } else {
             LOCAL_TIMEOUT
         };
-        Command::new(GIT, args)
+        let mut all = self.credential_args(network);
+        all.extend(args);
+        Command::new(GIT, all)
             .with_options(CommandOptions {
                 cwd: Some(cwd.to_owned()),
                 timeout: Some(timeout),
@@ -266,6 +348,13 @@ impl RepoCopy {
         )
         .await
         .map(|_| ())
+        .map_err(|said| {
+            if refused(&said) {
+                format!("Bitbucket did not let git in with the token: {said}")
+            } else {
+                said
+            }
+        })
     }
 
     /// A checkout of `commit` at `into`, a folder that does not exist yet.
@@ -398,10 +487,42 @@ mod tests {
         );
         assert_eq!(fetch.get("GIT_TERMINAL_PROMPT"), Some("0"));
         assert_eq!(fetch.get("GCM_INTERACTIVE"), Some("never"));
+        assert_eq!(fetch.get("GIT_ASKPASS"), Some(""));
         assert_eq!(fetch.get("GIT_LFS_SKIP_SMUDGE"), Some("1"));
+        // Without the token's user the helper has nobody to name, and git asks no helper at all.
+        assert_eq!(fetch.get("AI_BRIDGE_GIT_TOKEN"), None);
+        assert_eq!(copy.credential_args(true), ["-c", "credential.helper="]);
         let local = copy.env(false);
         assert_eq!(local.get("GIT_CONFIG_VALUE_0"), None);
         assert_eq!(local.get("GIT_CONFIG_COUNT"), None);
+        assert!(copy.credential_args(false).is_empty());
+
+        // With the user, the helper answers for the server's address only, and reads the token
+        // from the environment: no argument holds it.
+        let named = copy.clone().with_user(Some(" j.doe ".into()));
+        let fetch = named.env(true);
+        assert_eq!(fetch.get("AI_BRIDGE_GIT_USER"), Some("j.doe"));
+        assert_eq!(fetch.get("AI_BRIDGE_GIT_TOKEN"), Some("secret"));
+        assert_eq!(
+            fetch.get("GIT_CONFIG_VALUE_0"),
+            Some("Authorization: Bearer secret")
+        );
+        let args = named.credential_args(true);
+        assert_eq!(args[..2], ["-c", "credential.helper="]);
+        assert_eq!(
+            args[3],
+            format!("credential.https://git.example.com.helper={HELPER}")
+        );
+        assert!(args.iter().all(|arg| !arg.contains("secret")));
+        assert_eq!(named.env(false).get("AI_BRIDGE_GIT_TOKEN"), None);
+        assert_eq!(
+            copy.clone()
+                .with_user(Some("  ".into()))
+                .env(true)
+                .get("AI_BRIDGE_GIT_USER"),
+            None
+        );
+
         let anonymous = RepoCopy::of(
             Path::new("/data"),
             &Server {
@@ -409,8 +530,95 @@ mod tests {
                 ..server
             },
             &repo("PRJ", "app"),
-        );
+        )
+        .with_user(Some("j.doe".into()));
         assert_eq!(anonymous.env(true).get("GIT_CONFIG_COUNT"), None);
+        assert_eq!(anonymous.env(true).get("AI_BRIDGE_GIT_USER"), None);
+        assert_eq!(
+            anonymous.credential_args(true),
+            ["-c", "credential.helper="]
+        );
+    }
+
+    #[test]
+    fn a_credential_key_names_the_servers_scheme_host_and_port() {
+        assert_eq!(
+            origin("https://git.example.com/ctx"),
+            Some("https://git.example.com")
+        );
+        assert_eq!(
+            origin("https://git.example.com:8443"),
+            Some("https://git.example.com:8443")
+        );
+        assert_eq!(origin("https://me@git.example.com/ctx"), None);
+        assert_eq!(origin("git.example.com/ctx"), None);
+        assert_eq!(origin("https:///ctx"), None);
+    }
+
+    #[test]
+    fn a_refused_fetch_says_so() {
+        assert!(refused(
+            "fatal: could not read Username for 'https://git.example.com': terminal prompts disabled"
+        ));
+        assert!(refused(
+            "Logon failed, use ctrl+c to cancel basic credential prompt."
+        ));
+        assert!(refused(
+            "fatal: unable to access 'https://git.example.com/scm/a.git/': The requested URL returned error: 403"
+        ));
+        assert!(!refused("fatal: couldn't find remote ref refs/heads/gone"));
+        assert!(!refused("Command timed out."));
+    }
+
+    /// The helper as git runs it, through `sh`: `git credential fill` gets the user and the token
+    /// from it for the server, and nothing for any other address, where no helper of the user's
+    /// answers either.
+    #[test]
+    fn the_apps_helper_answers_git_for_the_server_only() {
+        if !have_git() {
+            eprintln!("skipped: git is not installed");
+            return;
+        }
+        let server = Server {
+            product: super::super::Product::Bitbucket,
+            base: "https://git.example.com/ctx".into(),
+            token: Some("s3cret-token".into()),
+        };
+        let copy = RepoCopy::of(Path::new("/data"), &server, &repo("PRJ", "app"))
+            .with_user(Some("j.doe".into()));
+        let fill = |host: &str| {
+            use std::io::Write;
+            let mut command = std::process::Command::new("git");
+            command
+                .args(copy.credential_args(true))
+                .args(["credential", "fill"])
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped());
+            for (name, value) in copy.env(true).iter() {
+                command.env(name, value);
+            }
+            let mut child = command.spawn().expect("git runs");
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(format!("protocol=https\nhost={host}\n\n").as_bytes())
+                .unwrap();
+            child.wait_with_output().unwrap()
+        };
+        let ours = fill("git.example.com");
+        let said = String::from_utf8_lossy(&ours.stdout);
+        assert!(
+            ours.status.success(),
+            "{}",
+            String::from_utf8_lossy(&ours.stderr)
+        );
+        assert!(said.contains("username=j.doe"), "{said}");
+        assert!(said.contains("password=s3cret-token"), "{said}");
+        let other = fill("other.example.com");
+        assert!(!other.status.success());
+        assert!(!String::from_utf8_lossy(&other.stdout).contains("s3cret-token"));
     }
 
     fn have_git() -> bool {
