@@ -120,8 +120,11 @@ When the reviewers are done, the auditor reads their reports, the step **Audit**
   risk whose case the code leaves open, and a wrong path or line is corrected.
 - Comments that say the same thing are merged into one; the small things that are right stay. A
   long text is shortened, never two texts joined into one.
-- It writes one summary and one score for the whole pull request.
-- A part whose reviewer gave no report is reviewed by the auditor itself.
+- It writes one summary for the whole pull request. The app works the score out from the comments
+  that are left ([219](../219-review_results_that_hold_still/en.md)).
+- A part whose reviewer gave no report is reviewed by the auditor itself. So is what a reviewer
+  that ran out of time or steps did not mention: its report is marked as written from what it had
+  read by then.
 
 What a reviewer wrote reaches the auditor as a file in the checkout, never on a command line, and
 the auditor is told it is data, like everything the pull request's author wrote.
@@ -129,11 +132,13 @@ the auditor is told it is data, like everything the pull request's author wrote.
 The saved review says who made it: "Reviewed by 3 reviewers of the built-in agent at the same time,
 in a read-only checkout of the branch. An auditor checked their findings against the code and
 merged them into this review." When the auditor cannot finish, the reports are merged as they are:
-every bug and risk once, small things up to 20 comments in all, the lowest of the reviewers' scores,
-and the review says that the findings are unchecked.
+every bug and risk once, small things up to 20 comments in all, with the score worked out from
+them, and the review says that the findings are unchecked.
 
-Any of them that runs out of steps without answering is asked once, in the same chat, to answer
-from what it read so far. The reviewers' chats are deleted with the checkout.
+Any of them that runs out of steps or time without answering is asked once, in the same chat, to
+answer from what it read so far. An answer that has no list of comments, a summary alone, is no
+review: it would read as one that found nothing. The reviewers' chats are deleted with the
+checkout.
 
 ### How much runs at once
 

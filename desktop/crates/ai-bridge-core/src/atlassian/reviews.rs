@@ -6,7 +6,7 @@
 //!   "reviews": { "PRJ/app/7": {
 //!     "projectKey": "PRJ", "slug": "app", "id": 7, "commit": "abc123…",
 //!     "source": "model", "agent": "code-reviewer",
-//!     "score": 86, "verdict": "ready", "counts": { "bug": 0, "risk": 1, "nit": 2, "unused": 0 },
+//!     "score": 96, "verdict": "ready", "counts": { "bug": 0, "risk": 0, "nit": 2, "unused": 0 },
 //!     "summary": "…", "drafts": [ { "id": 1, "text": "…", "severity": "risk", "anchor": { … } } ],
 //!     "merge": { "canMerge": true, "conflicted": false, "vetoes": [] },
 //!     "reviewedAt": "2026-11-13T09:00:00Z", "durationMs": 41250,
@@ -55,14 +55,25 @@ pub const MAX_REVIEWS: usize = 300;
 /// How often the windows are told that more of the model's reply came. A reply streams in many
 /// small pieces, and each telling reads the saved reviews.
 const RECEIVED_EVERY: Duration = Duration::from_millis(500);
-/// A review with a `bug` comment is never scored above this, whatever number the reviewer wrote.
+/// A review with a `bug` comment is never scored above this, however few the other comments.
 const BUG_CEILING: u64 = 60;
-/// From this score up, with no `bug` comment, the reviewer's verdict is `ready`.
+/// From this score up, with no `bug` comment, the verdict is `ready`.
 const READY_FROM: u64 = 80;
+/// A review with a `risk` comment is never scored above this: a risk asks for a fix first, so it is
+/// never `ready`.
+const RISK_CEILING: u64 = READY_FROM - 1;
 /// Below this score the verdict is `blocked`.
 const BLOCKED_BELOW: u64 = 50;
 /// The findings the user dismissed that a pull request's reviews remember, the newest kept.
 pub const MAX_DISMISSED: usize = 40;
+/// How long a review the agent could not make (the diff was read alone instead, `fallback`) stands
+/// at its commit before the reviews the app starts by itself try the agent again. What stopped the
+/// agent (a fetch that failed once, a gateway that was down, an older version's fault) may be gone
+/// by then. Each try at the same commit that falls back again doubles the wait (`agentTries`), up
+/// to [`AGENT_AGAIN_MOST`], so a cause that stays costs a review of the diff less and less often.
+pub const AGENT_AGAIN_AFTER: Duration = Duration::from_secs(12 * 60 * 60);
+/// The longest wait between two tries of the agent at one commit.
+pub const AGENT_AGAIN_MOST: Duration = Duration::from_secs(4 * 24 * 60 * 60);
 
 /// What a running review is waiting for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -504,8 +515,10 @@ impl Reviews {
     }
 
     /// Whether an automatic review of this pull request at this commit would be new work: not
-    /// waiting or running, not saved for that commit, and not already failed for it.
-    pub fn wants(&self, key: &str, commit: Option<&str>) -> bool {
+    /// waiting or running, not saved for that commit, and not already failed for it. A review saved
+    /// for that commit that the agent could not make is new work again once it is
+    /// [`AGENT_AGAIN_AFTER`] old ([`agent_again`]); `now` is the time in milliseconds.
+    pub fn wants(&self, key: &str, commit: Option<&str>, now: i64) -> bool {
         match lock(&self.live).get(key) {
             Some(Live::Queued { .. } | Live::Reviewing(_)) => return false,
             Some(Live::Failed {
@@ -515,7 +528,8 @@ impl Reviews {
         }
         match (self.stored(key), commit) {
             (None, _) => true,
-            (Some(review), Some(commit)) => review["commit"] != commit,
+            (Some(review), Some(commit)) if review["commit"] != commit => true,
+            (Some(review), Some(_)) => agent_again(&review, now),
             // Without a commit to compare, a saved review is taken as current.
             (Some(_), None) => false,
         }
@@ -775,6 +789,17 @@ impl Reviews {
         let saved = {
             let _gate = lock(&self.gate);
             let mut read = self.read();
+            if let Some(old) = read
+                .reviews
+                .get(key)
+                .filter(|old| review["commit"].is_string() && old["commit"] == review["commit"])
+            {
+                carry_marks(old, &mut review);
+                // The agent could not read this commit again: the next try waits longer.
+                if review["fallback"].is_string() && old["fallback"].is_string() {
+                    review["agentTries"] = json!(old["agentTries"].as_u64().unwrap_or(1) + 1);
+                }
+            }
             // What the user dismissed of the earlier reviews stays dismissed.
             let earlier = read
                 .reviews
@@ -796,8 +821,10 @@ impl Reviews {
                 self.turn.notify_waiters();
                 Ok(review)
             }
+            // Named by its commit, so a disk that keeps refusing does not make the app review the
+            // pull request again at every look (a review asked for still runs).
             Err(error) => {
-                self.fail(key, None, &error);
+                self.fail(key, review["commit"].as_str(), &error);
                 Err(error)
             }
         }
@@ -840,9 +867,11 @@ impl Reviews {
         })
     }
 
-    /// The user discarded drafts: they leave the saved review; its score and summary stay. With
-    /// `remember` (discarded one by one, as not worth raising) they are kept in `dismissed`, and
-    /// the next reviews of the pull request are told so.
+    /// The user discarded drafts: they leave the saved review, and its number, verdict and counts
+    /// are worked out again from the drafts that are left, as they were from all of them (the
+    /// number is always the comments', so a finding the user threw away no longer lowers it). The
+    /// summary stays. With `remember` (discarded one by one, as not worth raising) they are kept in
+    /// `dismissed`, and the next reviews of the pull request are told so.
     pub fn discard(&self, key: &str, which: &[u64], remember: bool) -> Result<(), String> {
         let _gate = lock(&self.gate);
         let mut read = self.read();
@@ -859,6 +888,11 @@ impl Reviews {
         if gone.is_empty() {
             return Ok(());
         }
+        let (score, verdict) = judge(drafts);
+        let (bugs, risks, nits, unused) = counts(drafts);
+        review["score"] = json!(score);
+        review["verdict"] = json!(verdict);
+        review["counts"] = json!({"bug": bugs, "risk": risks, "nit": nits, "unused": unused});
         if remember {
             let mut all = review["dismissed"].as_array().cloned().unwrap_or_default();
             all.extend(gone.iter().map(dismissed_finding));
@@ -872,6 +906,34 @@ impl Reviews {
         self.stored(key)
             .and_then(|review| review["dismissed"].as_array().cloned())
             .unwrap_or_default()
+    }
+
+    /// The findings of the saved review of this pull request when it is of `commit`, each with its
+    /// text, kind and place, in its order: its drafts as they are now (the ones the user discarded
+    /// are gone from them, posted ones stay). A new review of the same commit is told them to check,
+    /// so it does not find the same things in other words or other kinds. None for another commit.
+    ///
+    /// A draft whose words the user dismissed in an earlier review is left out: the review is told
+    /// not to raise those, and must not be told to keep one at the same time.
+    pub fn earlier(&self, key: &str, commit: Option<&str>) -> Vec<Value> {
+        let Some(review) =
+            commit.and_then(|commit| self.stored(key).filter(|review| review["commit"] == commit))
+        else {
+            return Vec::new();
+        };
+        let dismissed: std::collections::HashSet<String> = review["dismissed"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(finding_words)
+            .collect();
+        review["drafts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(dismissed_finding)
+            .filter(|finding| !dismissed.contains(&finding_words(finding)))
+            .collect()
     }
 
     /// Drafts of the review saved at `reviewed_at` that somebody already said: each `(draft id,
@@ -917,24 +979,94 @@ impl Reviews {
     }
 }
 
-/// A discarded draft as `dismissed` keeps it: its text, kind and place.
+/// A draft as a finding to remember (one the user discarded, in `dismissed`) or to check again: its
+/// text, kind and place. The text of a draft on a file outside the diff starts with its place
+/// (`bitbucket::review_drafts` wrote it there for Bitbucket); the finding has the place once, in
+/// `path` and `line`, so a review that keeps it in the same words does not say the place twice.
 fn dismissed_finding(draft: &Value) -> Value {
-    let mut finding = json!({"text": draft["text"]});
+    let placed = !draft["anchor"].is_object();
+    let place = if placed {
+        &draft["place"]
+    } else {
+        &draft["anchor"]
+    };
+    let path = place["path"].as_str();
+    let line = path.and(place["line"].as_u64());
+    let text = match draft["text"].as_str() {
+        Some(text) if placed => json!(bare_text(text, path, line)),
+        _ => draft["text"].clone(),
+    };
+    let mut finding = json!({"text": text});
     if draft["severity"].is_string() {
         finding["severity"] = draft["severity"].clone();
     }
-    let place = if draft["anchor"].is_object() {
-        &draft["anchor"]
-    } else {
-        &draft["place"]
-    };
-    if place["path"].is_string() {
-        finding["path"] = place["path"].clone();
-        if place["line"].is_u64() {
-            finding["line"] = place["line"].clone();
+    if let Some(path) = path {
+        finding["path"] = json!(path);
+        if let Some(line) = line {
+            finding["line"] = json!(line);
         }
     }
     finding
+}
+
+/// The marks of the saved review of the same commit that its drafts keep in a new review of it:
+/// one the user posted (`posted`, `commentId`) or that somebody already said (`said`) stays so, for
+/// the draft in the same words at the same place, so it is not offered again as new. A review of
+/// the same commit is told to keep its findings in the same words, so they come back that way.
+fn carry_marks(old: &Value, review: &mut Value) {
+    let spot = |draft: &Value| {
+        let finding = dismissed_finding(draft);
+        (
+            finding_words(&finding),
+            finding["path"].clone(),
+            finding["line"].clone(),
+        )
+    };
+    let marked: Vec<_> = old["drafts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|draft| draft["posted"] == true || draft["said"].is_object())
+        .map(|draft| (spot(draft), draft))
+        .collect();
+    if marked.is_empty() {
+        return;
+    }
+    for draft in review["drafts"].as_array_mut().into_iter().flatten() {
+        let here = spot(draft);
+        if let Some((_, old)) = marked.iter().find(|(there, _)| *there == here) {
+            for field in ["posted", "commentId", "said"] {
+                if !old[field].is_null() {
+                    draft[field] = old[field].clone();
+                }
+            }
+        }
+    }
+}
+
+/// `text` without the place at its start (`path:line: ` or `path: `), when it has it there.
+fn bare_text<'a>(text: &'a str, path: Option<&str>, line: Option<u64>) -> &'a str {
+    let Some(path) = path else {
+        return text;
+    };
+    let place = match line {
+        Some(line) => format!("{path}:{line}: "),
+        None => format!("{path}: "),
+    };
+    text.strip_prefix(place.as_str()).unwrap_or(text)
+}
+
+/// What a finding says, to compare it with another: its text without its place, trimmed. A
+/// dismissed finding an older release saved still has the place in its text.
+fn finding_words(finding: &Value) -> String {
+    let path = finding["path"].as_str();
+    bare_text(
+        finding["text"].as_str().unwrap_or(""),
+        path,
+        path.and(finding["line"].as_u64()),
+    )
+    .trim()
+    .to_owned()
 }
 
 /// The newest [`MAX_DISMISSED`] of these, a text said twice kept once (its newest).
@@ -948,6 +1080,26 @@ fn newest_dismissed(all: Vec<Value>) -> Vec<Value> {
         .collect();
     kept.reverse();
     kept
+}
+
+/// Whether a saved review is one the agent could not make that is old enough to try the agent
+/// again: it read the diff alone in place of the agent (`fallback`), it was not asked of a team of
+/// the user's (the reviews the app starts by itself never take one), and it was saved
+/// [`AGENT_AGAIN_AFTER`] before `now` or earlier. One whose time cannot be read is old. A review of
+/// the diff alone that the user asked for has no `fallback` and stands.
+fn agent_again(review: &Value, now: i64) -> bool {
+    if !review["fallback"].is_string() || !review["team"].is_null() {
+        return false;
+    }
+    let tries = review["agentTries"].as_u64().unwrap_or(1).clamp(1, 16);
+    let wait = AGENT_AGAIN_AFTER
+        .saturating_mul(1u32 << (tries - 1))
+        .min(AGENT_AGAIN_MOST);
+    let after = i64::try_from(wait.as_millis()).unwrap_or(i64::MAX);
+    review["reviewedAt"]
+        .as_str()
+        .and_then(crate::time::millis_from_iso)
+        .is_none_or(|at| now.saturating_sub(at) >= after)
 }
 
 /// A review at its start: the first thing it waits for is the pull request.
@@ -993,30 +1145,27 @@ fn counts(drafts: &[Value]) -> (u64, u64, u64, u64) {
 }
 
 /// The review's number from 0 to 100, "how ready is this to merge", and the verdict that follows
-/// from it.
-///
-/// The reviewer writes the number. One it did not write (or wrote as something else) is worked out
-/// from its comments: 100, less 30 for a bug, 10 for a risk and 2 for a small thing; `unused` is
-/// not subtracted. The number cannot contradict the findings: with a bug it is never above
-/// [`BUG_CEILING`], and with neither a bug nor a risk it is never below [`READY_FROM`], however
-/// many small things there are; unused code never lowers it.
+/// from it, worked out from the comments alone, so the same findings always give the same number
+/// and verdict: 100, less 30 for a bug, 10 for a risk and 2 for a small thing; `unused` is not
+/// subtracted. With a bug it is never above [`BUG_CEILING`], with a risk never above
+/// [`RISK_CEILING`], and with neither never below [`READY_FROM`], however many small things there
+/// are; unused code never lowers it. A number the reviewer wrote is not read: for the same
+/// findings it was a different number from one run to the next, and so was the verdict.
 ///
 /// `ready`: [`READY_FROM`] or more and no bug. `blocked`: below [`BLOCKED_BELOW`]. `changes`: the
 /// rest.
-pub fn judge(said: &Value, drafts: &[Value]) -> (u64, &'static str) {
+pub fn judge(drafts: &[Value]) -> (u64, &'static str) {
     let (bugs, risks, nits, _) = counts(drafts);
-    let worked_out = 100u64
+    let mut score = 100u64
         .saturating_sub(bugs * 30)
         .saturating_sub(risks * 10)
         .saturating_sub(nits * 2)
         .max(5);
-    let mut score = said
-        .as_f64()
-        .filter(|number| number.is_finite())
-        .map(|number| number.round().clamp(0.0, 100.0) as u64)
-        .unwrap_or(worked_out);
     if bugs == 0 && risks == 0 {
         score = score.max(READY_FROM);
+    }
+    if risks > 0 {
+        score = score.min(RISK_CEILING);
     }
     if bugs > 0 {
         score = score.min(BUG_CEILING);
@@ -1072,7 +1221,7 @@ pub fn record(
     for (index, draft) in list.iter_mut().enumerate() {
         draft["id"] = json!(index as u64 + 1);
     }
-    let (score, verdict) = judge(&drafts["score"], &list);
+    let (score, verdict) = judge(&list);
     let (bugs, risks, nits, unused) = counts(&list);
     let mut record = json!({
         "projectKey": repo.project_key,
@@ -1130,50 +1279,54 @@ mod tests {
     }
 
     #[test]
-    fn the_number_follows_the_reviewer_and_a_bug_caps_it() {
+    fn the_number_is_worked_out_from_the_comments_and_the_same_comments_give_the_same_number() {
         let nit = json!({"text":"x","severity":"nit"});
         let risk = json!({"text":"x","severity":"risk"});
         let bug = json!({"text":"x","severity":"bug"});
         let unused = json!({"text":"x","severity":"unused"});
-        assert_eq!(judge(&json!(92), &[]), (92, "ready"));
-        assert_eq!(judge(&json!(92.4), &[nit.clone()]), (92, "ready"));
-        assert_eq!(judge(&json!(70), &[risk.clone()]), (70, "changes"));
-        assert_eq!(judge(&json!(30), &[risk.clone()]), (30, "blocked"));
-        // The reviewer said 95 and found a bug: the bug wins.
-        assert_eq!(judge(&json!(95), &[bug.clone()]), (60, "changes"));
-        assert_eq!(judge(&json!(250), &[]), (100, "ready"));
-        assert_eq!(judge(&json!(-3), &[]), (80, "ready"));
-        // No number: worked out from the comments.
-        assert_eq!(judge(&Value::Null, &[]), (100, "ready"));
+        let times = |draft: &Value, n: usize| vec![draft.clone(); n];
+        assert_eq!(judge(&[]), (100, "ready"));
+        assert_eq!(judge(&[nit.clone()]), (98, "ready"));
+        // Small things alone never bring it below 80.
+        assert_eq!(judge(&times(&nit, 15)), (80, "ready"));
+        // A risk asks for a fix first: never ready, and more of them weigh more.
+        assert_eq!(judge(&[risk.clone()]), (79, "changes"));
+        assert_eq!(judge(&[risk.clone(), nit.clone()]), (79, "changes"));
+        assert_eq!(judge(&times(&risk, 3)), (70, "changes"));
+        assert_eq!(judge(&times(&risk, 6)), (40, "blocked"));
+        // A bug caps it.
+        assert_eq!(judge(&[bug.clone()]), (60, "changes"));
+        assert_eq!(judge(&[bug.clone(), risk.clone()]), (60, "changes"));
+        assert_eq!(judge(&times(&bug, 2)), (40, "blocked"));
+        assert_eq!(judge(&times(&bug, 4)), (5, "blocked"));
+        // Unused code is not subtracted.
         assert_eq!(
-            judge(&json!("high"), &[risk.clone(), nit.clone()]),
-            (88, "ready")
+            judge(&[unused.clone(), unused.clone(), risk.clone()]),
+            (79, "changes")
         );
+        assert_eq!(judge(&[nit.clone(), unused.clone()]), (98, "ready"));
+        // The order of the comments does not matter, and a number the reviewer wrote is not read.
         assert_eq!(
-            judge(&Value::Null, &[bug.clone(), risk.clone()]),
-            (60, "changes")
+            judge(&[nit.clone(), bug.clone(), risk.clone()]),
+            judge(&[risk.clone(), nit.clone(), bug.clone()])
         );
-        assert_eq!(
-            judge(&Value::Null, &[bug.clone(), bug.clone()]),
-            (40, "blocked")
+        let said_95 = record(
+            &repo(),
+            7,
+            &json!({"fromRef":{"latestCommit":"abc"}}),
+            json!({"summary":"S","score":95,"drafts":[risk.clone()]}),
+            By {
+                source: "agent",
+                agent: None,
+                fallback: None,
+                audit: None,
+                team: None,
+            },
+            None,
+            "t",
         );
-        assert_eq!(
-            judge(&Value::Null, &[bug.clone(), bug.clone(), bug.clone(), bug]),
-            (5, "blocked")
-        );
-        // Unused code is not subtracted, and small things or unused code never bring it below 80.
-        assert_eq!(
-            judge(
-                &Value::Null,
-                &[unused.clone(), unused.clone(), risk.clone()]
-            ),
-            (90, "ready")
-        );
-        assert_eq!(
-            judge(&json!(40), &[nit.clone(), unused.clone()]),
-            (80, "ready")
-        );
-        assert_eq!(judge(&json!(45), &[risk.clone()]), (45, "blocked"));
+        assert_eq!(said_95["score"], 79);
+        assert_eq!(said_95["verdict"], "changes");
         assert_eq!(counts(&[nit, unused]), (0, 0, 1, 1));
     }
 
@@ -1240,11 +1393,11 @@ mod tests {
         let key = key(&repo(), 7);
         assert_eq!(key, "PRJ/app/7");
         assert_eq!(reviews.view(&key)["state"], "none");
-        assert!(reviews.wants(&key, Some("abc")));
+        assert!(reviews.wants(&key, Some("abc"), 0));
 
         assert!(reviews.queue(&key, "t0"));
         assert!(!reviews.queue(&key, "t0"), "one place in the line");
-        assert!(!reviews.wants(&key, Some("abc")));
+        assert!(!reviews.wants(&key, Some("abc"), 0));
         assert_eq!(reviews.view(&key)["state"], "queued");
         assert_eq!(
             reviews.claim(&key, "model", Some("code-reviewer"), "t1", 3),
@@ -1265,8 +1418,9 @@ mod tests {
             .unwrap();
         let done = reviews.view(&key);
         assert_eq!(done["state"], "done");
-        assert_eq!(done["review"]["score"], 91);
-        assert_eq!(done["review"]["verdict"], "ready");
+        // A risk and a small thing: worked out from them, whatever number the reviewer wrote.
+        assert_eq!(done["review"]["score"], 79);
+        assert_eq!(done["review"]["verdict"], "changes");
         assert_eq!(
             done["review"]["counts"],
             json!({"bug":0,"risk":1,"nit":1,"unused":0})
@@ -1275,10 +1429,158 @@ mod tests {
         assert_eq!(done["review"]["drafts"][1]["id"], 2);
         assert_eq!(done["review"]["merge"]["canMerge"], true);
         // The same commit is not reviewed again by itself; a new commit is.
-        assert!(!reviews.wants(&key, Some("abc")));
-        assert!(reviews.wants(&key, Some("def")));
-        assert!(!reviews.wants(&key, None));
+        assert!(!reviews.wants(&key, Some("abc"), 0));
+        assert!(reviews.wants(&key, Some("def"), 0));
+        assert!(!reviews.wants(&key, None, 0));
+        // A review of the agent's stands at its commit however old it is.
+        assert!(!reviews.wants(&key, Some("abc"), i64::MAX));
         assert_eq!(reviews.views().len(), 1);
+    }
+
+    #[test]
+    fn a_review_the_agent_could_not_make_is_tried_again_at_its_commit_after_a_while() {
+        let saved_at = "2026-12-01T00:00:00Z";
+        let then = crate::time::millis_from_iso(saved_at).unwrap();
+        let hours = |n: i64| then + n * 60 * 60 * 1000;
+        let team = json!({"id":"t-1","name":"Acme reviewers"});
+        let made = |fallback: Option<&str>, team: Option<&Value>| {
+            let dir = tempfile::tempdir().unwrap();
+            let reviews = Reviews::at(&dir.path().join(FILE_NAME));
+            let saved = record(
+                &repo(),
+                7,
+                &json!({"fromRef":{"latestCommit":"abc"}}),
+                json!({"summary":"S","drafts":[]}),
+                By {
+                    source: "model",
+                    agent: None,
+                    fallback,
+                    audit: None,
+                    team,
+                },
+                None,
+                saved_at,
+            );
+            reviews.finish("PRJ/app/7", saved).unwrap();
+            (dir, reviews)
+        };
+        // The agent could not read the branch: the diff was read alone instead.
+        let (_dir, fell_back) = made(Some("git fetch failed"), None);
+        assert!(!fell_back.wants("PRJ/app/7", Some("abc"), hours(11)));
+        assert!(fell_back.wants("PRJ/app/7", Some("abc"), hours(12)));
+        assert!(fell_back.wants("PRJ/app/7", Some("def"), hours(1)));
+        // It fell back again at the same commit: each try waits twice as long, four days at most.
+        let fall_again = |reviews: &Reviews| {
+            let saved = record(
+                &repo(),
+                7,
+                &json!({"fromRef":{"latestCommit":"abc"}}),
+                json!({"summary":"S","drafts":[]}),
+                By {
+                    source: "model",
+                    agent: None,
+                    fallback: Some("git fetch failed"),
+                    audit: None,
+                    team: None,
+                },
+                None,
+                saved_at,
+            );
+            reviews.finish("PRJ/app/7", saved).unwrap();
+        };
+        fall_again(&fell_back);
+        assert_eq!(fell_back.stored("PRJ/app/7").unwrap()["agentTries"], 2);
+        assert!(!fell_back.wants("PRJ/app/7", Some("abc"), hours(23)));
+        assert!(fell_back.wants("PRJ/app/7", Some("abc"), hours(24)));
+        for _ in 0..4 {
+            fall_again(&fell_back);
+        }
+        assert_eq!(fell_back.stored("PRJ/app/7").unwrap()["agentTries"], 6);
+        assert!(!fell_back.wants("PRJ/app/7", Some("abc"), hours(95)));
+        assert!(fell_back.wants("PRJ/app/7", Some("abc"), hours(96)));
+        // A new commit starts the count again.
+        let mut moved = record(
+            &repo(),
+            7,
+            &json!({"fromRef":{"latestCommit":"def"}}),
+            json!({"summary":"S","drafts":[]}),
+            By {
+                source: "model",
+                agent: None,
+                fallback: Some("git fetch failed"),
+                audit: None,
+                team: None,
+            },
+            None,
+            saved_at,
+        );
+        moved = fell_back.finish("PRJ/app/7", moved).unwrap();
+        assert!(moved.get("agentTries").is_none(), "{moved}");
+        // A review of the diff alone that the user asked for stands.
+        let (_dir, asked) = made(None, None);
+        assert!(!asked.wants("PRJ/app/7", Some("abc"), hours(100)));
+        // So does one a team of the user's was asked for: the app's own reviews never take a team.
+        let (_dir, of_team) = made(Some("git fetch failed"), Some(&team));
+        assert!(!of_team.wants("PRJ/app/7", Some("abc"), hours(100)));
+    }
+
+    #[test]
+    fn the_findings_of_the_review_of_the_same_commit_are_there_to_check_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let reviews = Reviews::at(&dir.path().join(FILE_NAME));
+        let key = key(&repo(), 7);
+        assert!(reviews.earlier(&key, Some("abc")).is_empty());
+        reviews.finish(&key, review("abc", "t")).unwrap();
+        assert_eq!(
+            reviews.earlier(&key, Some("abc")),
+            [
+                json!({"text":"rename","severity":"nit"}),
+                json!({"text":"check","severity":"risk"})
+            ]
+        );
+        // Another commit is another change: nothing to check again, and no commit to compare is none.
+        assert!(reviews.earlier(&key, Some("def")).is_empty());
+        assert!(reviews.earlier(&key, None).is_empty());
+
+        // A draft on a file outside the diff has its place at the start of its text: the finding
+        // has it once, in its place. Words the user dismissed are not told to keep, also from an
+        // older release that kept the place in the dismissed text.
+        let mut placed = review("abc", "t");
+        placed["drafts"] = json!([
+            {"id":1,"text":"src/x.rs:4: leaks the handle","severity":"risk","place":{"path":"src/x.rs","line":4}},
+            {"id":2,"text":"src/y.rs: no test","severity":"nit","place":{"path":"src/y.rs"}},
+            {"id":3,"text":"src/z.rs:9: dead branch","severity":"risk","place":{"path":"src/z.rs","line":9}},
+            {"id":4,"text":"rename","severity":"nit"}
+        ]);
+        placed["dismissed"] = json!([
+            {"text":"src/z.rs:9: dead branch","severity":"risk","path":"src/z.rs","line":9},
+            {"text":"rename","severity":"nit"}
+        ]);
+        reviews.finish(&key, placed).unwrap();
+        assert_eq!(
+            reviews.earlier(&key, Some("abc")),
+            [
+                json!({"text":"leaks the handle","severity":"risk","path":"src/x.rs","line":4}),
+                json!({"text":"no test","severity":"nit","path":"src/y.rs"})
+            ]
+        );
+    }
+
+    #[test]
+    fn a_review_again_of_the_same_commit_keeps_what_was_posted_and_said() {
+        let dir = tempfile::tempdir().unwrap();
+        let reviews = Reviews::at(&dir.path().join(FILE_NAME));
+        let key = key(&repo(), 7);
+        reviews.finish(&key, review("abc", "t")).unwrap();
+        reviews.mark_posted(&key, 2, Some(501)).unwrap();
+        // The same findings again, in the same words: the posted one is still posted.
+        let again = reviews.finish(&key, review("abc", "u")).unwrap();
+        assert!(again["drafts"][0]["posted"].is_null(), "{again}");
+        assert_eq!(again["drafts"][1]["posted"], true);
+        assert_eq!(again["drafts"][1]["commentId"], 501);
+        // Another commit is another change: nothing is carried.
+        let moved = reviews.finish(&key, review("def", "v")).unwrap();
+        assert!(moved["drafts"][1]["posted"].is_null(), "{moved}");
     }
 
     #[test]
@@ -1294,8 +1596,18 @@ mod tests {
         assert_eq!(drafts[0]["id"], 2);
         assert_eq!(drafts[0]["posted"], true);
         assert_eq!(drafts[0]["commentId"], 501);
-        // The score is the review's, not the drafts': it stays.
-        assert_eq!(reviews.stored(&key).unwrap()["score"], 91);
+        // The number is the comments' that are left: the risk is posted and stays, so it still
+        // counts; the nit is gone.
+        let left = reviews.stored(&key).unwrap();
+        assert_eq!(left["score"], 79);
+        assert_eq!(left["verdict"], "changes");
+        assert_eq!(left["counts"], json!({"bug":0,"risk":1,"nit":0,"unused":0}));
+        // The risk thrown away too: nothing is left to lower it.
+        reviews.discard(&key, &[2], false).unwrap();
+        let left = reviews.stored(&key).unwrap();
+        assert_eq!(left["score"], 100);
+        assert_eq!(left["verdict"], "ready");
+        assert_eq!(left["counts"], json!({"bug":0,"risk":0,"nit":0,"unused":0}));
         // Cleared, not dismissed: nothing is remembered.
         assert!(reviews.dismissed(&key).is_empty());
         // A review that is not there is nothing to change.
@@ -1373,8 +1685,8 @@ mod tests {
         let failed = reviews.view(&key);
         assert_eq!(failed["state"], "failed");
         assert_eq!(failed["error"], "The provider did not answer in time.");
-        assert!(!reviews.wants(&key, Some("abc")));
-        assert!(reviews.wants(&key, Some("def")));
+        assert!(!reviews.wants(&key, Some("abc"), 0));
+        assert!(reviews.wants(&key, Some("def"), 0));
         // The user starts one while another waits: the waiting one finds its place gone.
         assert!(reviews.queue(&key, "t"));
         reviews.start(&key, "agent", None, "t").unwrap();

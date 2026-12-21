@@ -46,6 +46,8 @@ the app. The prompt is the argument, the text piped to stdin, or both (the argum
   --max-turns <n>                 At most n model requests in a turn.
   --max-wait <seconds>            A provider that asks to wait longer (a 429's Retry-After) ends
                                   the turn with its words. Default: every wait is sat out.
+  --max-time <seconds>            Stop each turn after this long and print how it ended, chat id
+                                  included. Default: no limit.
   --append-system-prompt <text>   Text the model reads after its system prompt.
   --model <model>                 The chat's model from now on.
   --profile <id or name>          The chat's provider profile from now on.
@@ -89,6 +91,9 @@ pub struct Options {
     pub profile: Option<String>,
     pub model: Option<String>,
     pub policy: HeadlessPolicy,
+    /// `--max-time`: each turn is stopped after this long, as Ctrl+C stops it, so its chat and how
+    /// it ended are still printed.
+    pub max_time: Option<Duration>,
     /// A script of frames and faults that answers every request instead of a provider.
     pub simulate: Option<String>,
     /// How many turns a simulated run sends.
@@ -123,6 +128,7 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
     let mut profile = None;
     let mut model = None;
     let mut policy = HeadlessPolicy::default();
+    let mut max_time = None;
     let mut simulate = None;
     let mut turns = None;
     let mut simulate_home = None;
@@ -203,6 +209,18 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
                         format!("--max-wait needs a number of seconds, not {chosen}.")
                     })?);
             }
+            "--max-time" => {
+                let chosen = value(flag)?;
+                max_time = Some(Duration::from_secs(
+                    chosen
+                        .parse::<u64>()
+                        .ok()
+                        .filter(|seconds| *seconds > 0)
+                        .ok_or_else(|| {
+                            format!("--max-time needs a positive number of seconds, not {chosen}.")
+                        })?,
+                ));
+            }
             "--append-system-prompt" => {
                 let text = value(flag)?;
                 if !text.trim().is_empty() {
@@ -275,6 +293,7 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
         profile,
         model,
         policy,
+        max_time,
         simulate,
         turns: turns.unwrap_or(1),
         simulate_home,
@@ -620,8 +639,27 @@ pub async fn run_with(
         index += 1;
         let run = services.run_headless(CONNECTION, turn);
         tokio::pin!(run);
+        let out_of_time = async {
+            match options.max_time {
+                Some(limit) => tokio::time::sleep(limit).await,
+                None => std::future::pending().await,
+            }
+        };
         let (ended, stopped) = tokio::select! {
             result = &mut run => (result, false),
+            // The turn is stopped, not the process: its chat and how it ended are printed as
+            // always, and the next message from stdin still goes on.
+            () = out_of_time => {
+                say(&format!(
+                    "The turn ran for {} seconds, the most --max-time allows, and is stopped.",
+                    options.max_time.map_or(0, |limit| limit.as_secs())
+                ));
+                services.native.stop(&session);
+                let ended = tokio::time::timeout(STOP_PATIENCE, &mut run)
+                    .await
+                    .unwrap_or_else(|_| Err(HeadlessError::Failed("The turn did not stop in time.".into())));
+                (ended, false)
+            }
             () = crate::stop::stop_requested() => {
                 services.native.stop(&session);
                 let ended = tokio::time::timeout(STOP_PATIENCE, &mut run)
@@ -857,11 +895,14 @@ mod tests {
                 profile: None,
                 model: None,
                 policy: HeadlessPolicy::default(),
+                max_time: None,
                 simulate: None,
                 turns: 1,
                 simulate_home: None,
             }
         );
+        let timed = parse(&args(&["--cwd", &cwd, "--max-time", "90", "x"])).unwrap();
+        assert_eq!(timed.max_time, Some(Duration::from_secs(90)));
         // After `--` a prompt may look like a flag.
         let dashed = parse(&args(&["--cwd", &cwd, "--", "--json"])).unwrap();
         assert_eq!(dashed.prompt, "--json");
@@ -880,6 +921,8 @@ mod tests {
             args(&["--cwd", &cwd, "--max-turns", "0", "x"]),
             args(&["--cwd", &cwd, "--max-wait", "a minute", "x"]),
             args(&["--cwd", &cwd, "--max-wait", "-5", "x"]),
+            args(&["--cwd", &cwd, "--max-time", "0", "x"]),
+            args(&["--cwd", &cwd, "--max-time", "half an hour", "x"]),
             args(&["--cwd", &cwd, "--allowed-tools", "read_file(x)", "x"]),
             args(&["--cwd", &cwd, "--input-format", "stream-json"]),
             args(&[

@@ -19,8 +19,10 @@
 //!   [`WATCH_EVERY`], with no window needed), and the board hands over the ones it lists
 //!   (`QUEUE_BITBUCKET_REVIEWS`). These read the app's own copy, never a folder of the user's. One
 //!   runs at a time ([`AT_ONCE`]), in the order they were queued, each pull request once per
-//!   commit: a review is two to five processes of the agent asking the gateway the user's chats
-//!   ask, usually with the same key.
+//!   commit, and once more each [`reviews::AGENT_AGAIN_AFTER`] while the agent could not read it
+//!   and the diff was read instead: a review is two to five processes of the agent asking the
+//!   gateway the user's chats ask, usually with the same key. A review of a commit already reviewed
+//!   is told what the last one found, to check rather than find again in other words.
 //! * **Asked for** (`REVIEW_BITBUCKET_PULL_REQUEST`): the same, or with `workingDir` naming a
 //!   clone of the repository, the agent reads the branch in a checkout of that clone; with
 //!   `diffOnly`, the model reads the diff alone. With `teamId`, a team template of the user's
@@ -286,6 +288,9 @@ async fn review(
         let diff = diff?;
         context.issues = reading::issues(services, repo, id, &pull_request).await;
         context.dismissed = reviews.dismissed(key);
+        // What the last review of this very commit found is checked again, not found anew in
+        // other words: a review asked again, or one the agent makes after the diff was read alone.
+        context.earlier = reviews.earlier(key, commit.as_deref());
         let notes = reading::notes(&pull_request, &context, &diff);
         if notes.files.trim().is_empty() {
             return Err("The pull request has no diff to review.".to_owned());
@@ -520,6 +525,7 @@ async fn run(
     team: Option<&ReviewTeam>,
 ) -> Result<Value, String> {
     changed(services, key);
+    let before = services.atlassian_reviews.stored(key);
     let mut running = Running {
         services,
         key,
@@ -546,8 +552,23 @@ async fn run(
         },
     };
     changed(services, key);
-    notify(services, key, &result).await;
+    match (&result, &before) {
+        // Nothing new to tell: the app's retry of a review of the diff alone ends so while the
+        // agent still cannot read the branch.
+        (Ok(after), Some(before)) if same_outcome(before, after) => {
+            services.atlassian_reviews.forget_failure(key);
+        }
+        _ => notify(services, key, &result).await,
+    }
     result
+}
+
+/// Whether a review saved again says what the one before it said: the same commit, read the same
+/// way, with the same number and verdict.
+fn same_outcome(before: &Value, after: &Value) -> bool {
+    ["commit", "source", "score", "verdict"]
+        .iter()
+        .all(|field| before[*field] == after[*field])
 }
 
 /// Whether the user reads the app in English. Anything else, a missing setting included, is
@@ -703,7 +724,9 @@ async fn automatic(services: Arc<Services>, repo: Repo, id: u64, key: String) {
 fn enqueue(services: &Arc<Services>, repo: Repo, id: u64, commit: Option<&str>) -> Option<String> {
     let key = reviews::key(&repo, id);
     let reviews = &services.atlassian_reviews;
-    if !reviews.wants(&key, commit) || !reviews.queue(&key, &crate::time::iso_now()) {
+    if !reviews.wants(&key, commit, crate::time::now_millis())
+        || !reviews.queue(&key, &crate::time::iso_now())
+    {
         return None;
     }
     changed(services, &key);
@@ -911,7 +934,8 @@ pub(super) async fn review_pull_request(ctx: Ctx, request: Envelope) -> HandlerR
 }
 
 /// `DELETE_BITBUCKET_REVIEW_DRAFTS { projectKey, slug, id, draftIds, remember? }`: the user
-/// discarded drafts of the saved review. The review's number and summary stay. With `remember`
+/// discarded drafts of the saved review. Its number, verdict and counts are worked out again from
+/// the drafts that are left (posted ones count); its summary stays. With `remember`
 /// (discarded one by one as not worth raising), the next reviews of the pull request are told not
 /// to raise them again.
 pub(super) async fn delete_review_drafts(ctx: Ctx, request: Envelope) -> HandlerResult {
@@ -1092,7 +1116,7 @@ mod tests {
             .payload
             .unwrap();
         assert_eq!(listed["reviews"][&key]["state"], "done");
-        assert_eq!(listed["reviews"][&key]["review"]["score"], 88);
+        assert_eq!(listed["reviews"][&key]["review"]["score"], 79);
 
         let before = rig.sink.broadcasts().len();
         let left = request(
@@ -1107,7 +1131,7 @@ mod tests {
             left["review"]["review"]["drafts"],
             json!([{"text":"b","severity":"risk","id":2}])
         );
-        assert_eq!(left["review"]["review"]["score"], 88);
+        assert_eq!(left["review"]["review"]["score"], 79);
         let pushed = rig.sink.broadcasts().split_off(before);
         assert!(pushed
             .iter()
@@ -1125,6 +1149,8 @@ mod tests {
         busy: Arc<std::sync::atomic::AtomicUsize>,
         /// The `Retry-After` of those 429s, in seconds.
         wait: Arc<std::sync::atomic::AtomicU64>,
+        /// The bodies of the model requests that arrived, in order.
+        asked: Arc<std::sync::Mutex<Vec<String>>>,
     }
 
     fn sample_diff() -> Value {
@@ -1174,16 +1200,19 @@ mod tests {
         let limited = busy.clone();
         let wait = Arc::new(std::sync::atomic::AtomicU64::new(0));
         let asked = wait.clone();
+        let bodies = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let kept = bodies.clone();
         tokio::spawn(async move {
             while let Ok((mut socket, _)) = listener.accept().await {
                 let counted = counted.clone();
                 let limited = limited.clone();
                 let asked = asked.clone();
+                let kept = kept.clone();
                 let mut released = released.clone();
                 tokio::spawn(async move {
                     let mut bytes = Vec::new();
                     let mut chunk = [0_u8; 4096];
-                    let path = loop {
+                    let (path, body) = loop {
                         let read = socket.read(&mut chunk).await.unwrap_or(0);
                         if read == 0 {
                             return;
@@ -1202,7 +1231,10 @@ mod tests {
                             })
                             .unwrap_or(0);
                         if body.len() >= length {
-                            break head.split_whitespace().nth(1).unwrap_or("").to_owned();
+                            break (
+                                head.split_whitespace().nth(1).unwrap_or("").to_owned(),
+                                body.to_owned(),
+                            );
                         }
                     };
                     let left = limited.load(Ordering::SeqCst);
@@ -1226,6 +1258,7 @@ mod tests {
                         return;
                     }
                     let (kind, body) = if path.ends_with("/chat/completions") {
+                        kept.lock().unwrap().push(body);
                         counted.fetch_add(1, Ordering::SeqCst);
                         let _ = released.wait_for(|released| *released).await;
                         ("text/event-stream", stream())
@@ -1276,6 +1309,7 @@ mod tests {
             release,
             busy,
             wait,
+            asked: bodies,
         }
     }
 
@@ -1373,16 +1407,17 @@ mod tests {
         };
         until(|| told().len() == 2).await;
         let told = told();
+        // One small thing: 98, worked out from the comment; the 90 the model wrote is not read.
         assert_eq!(
             told,
             [
                 (
                     "Pull request incelendi".to_owned(),
-                    "PRJ/app/1 \u{b7} T\n90/100, birleştirmeye hazır".to_owned()
+                    "PRJ/app/1 \u{b7} T\n98/100, birleştirmeye hazır".to_owned()
                 ),
                 (
                     "Pull request incelendi".to_owned(),
-                    "PRJ/app/2 \u{b7} T\n90/100, birleştirmeye hazır".to_owned()
+                    "PRJ/app/2 \u{b7} T\n98/100, birleştirmeye hazır".to_owned()
                 ),
             ]
         );
@@ -1509,7 +1544,8 @@ mod tests {
 
         for key in keys.iter().chain(["PRJ/app/5"].iter()) {
             let saved = reviews.stored(key).unwrap();
-            assert_eq!(saved["score"], 90, "{key}");
+            // One small thing: 98, worked out from it, not the 90 the reviewer wrote.
+            assert_eq!(saved["score"], 98, "{key}");
             // The agent was to read the branch, and this test has no helper program for it: the
             // diff was read instead, and the review says why.
             assert_eq!(saved["source"], "model");
@@ -1598,6 +1634,46 @@ mod tests {
         assert_eq!(answer["source"], "model");
         assert!(answer["fallback"].is_string(), "{answer}");
         assert_eq!(pushed(&rig, "PRJ/app/7")[0]["source"], "agent");
+    }
+
+    #[tokio::test]
+    async fn a_review_again_at_the_same_commit_is_told_what_the_last_one_found() {
+        let fake = fake().await;
+        let rig = rig_with(&fake).await;
+        fake.release.send(true).unwrap();
+        let ask = || {
+            request(
+                &rig,
+                MessageType::REVIEW_BITBUCKET_PULL_REQUEST,
+                json!({"projectKey":"PRJ","slug":"app","id":6,"diffOnly":true}),
+            )
+        };
+        let first = ask().await.payload.unwrap();
+        assert_eq!(first["status"], "ok", "{first}");
+        let second = ask().await.payload.unwrap();
+        assert_eq!(second["status"], "ok", "{second}");
+        let asked = fake.asked.lock().unwrap().clone();
+        assert_eq!(asked.len(), 2);
+        // The first review had nothing before it; the second checks what the first found.
+        assert!(!asked[0].contains("same commit"), "{}", asked[0]);
+        assert!(
+            asked[1].contains("earlier review of this same commit"),
+            "{}",
+            asked[1]
+        );
+        assert!(
+            asked[1].contains("src/a.rs:2 (nit): rename this"),
+            "{}",
+            asked[1]
+        );
+        // The second said what the first said: the user is told once.
+        let told = rig
+            .host
+            .calls()
+            .into_iter()
+            .filter(|call| matches!(call, HostCall::ShowNotification(..)))
+            .count();
+        assert_eq!(told, 1);
     }
 
     #[tokio::test]
@@ -1759,7 +1835,7 @@ mod tests {
             "{error}"
         );
         // Not failed for good at its commit: the next look queues it again.
-        assert!(reviews.wants("PRJ/app/1", Some("abc1234")));
+        assert!(reviews.wants("PRJ/app/1", Some("abc1234"), 0));
         // The next one waits for the gateway and says until when, and asks it nothing meanwhile.
         until(|| reviews.view("PRJ/app/2")["restUntil"].is_string()).await;
         assert_eq!(reviews.view("PRJ/app/2")["state"], "queued");

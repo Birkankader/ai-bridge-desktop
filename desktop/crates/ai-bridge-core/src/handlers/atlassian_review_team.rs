@@ -34,7 +34,8 @@
 
 use super::atlassian_review_reading::{
     agent_args, answered, cut, failure, gateway_rest, review_system, write_new, Role,
-    AGENT_MAX_TURNS, ANSWER_LIMIT, ANSWER_NOW, ANSWER_TURNS, REVIEW_NOTES_DIR, TURN_LIMIT,
+    AGENT_MAX_TURNS, ANSWER_LIMIT, ANSWER_NOW, ANSWER_TURNS, REVIEW_NOTES_DIR, STOP_MARGIN,
+    TURN_LIMIT,
 };
 use crate::atlassian::bitbucket::{self, ChangedFile};
 use crate::atlassian::reviews::Stage;
@@ -205,8 +206,16 @@ fn part_name(index: usize) -> String {
 }
 
 /// What the auditor finds of one reviewer: its review, or that it gave none and why. A member of
-/// the user's team is named, so the auditor knows whose eyes a finding comes from.
-fn report_text(index: usize, count: usize, part: &Part, answer: &Result<String, String>) -> String {
+/// the user's team is named, so the auditor knows whose eyes a finding comes from. A review that
+/// was asked for after the reviewer ran out of time or requests (`cut_short`) says so: it was
+/// written from what had been read by then, and a part it says nothing of may be unread.
+fn report_text(
+    index: usize,
+    count: usize,
+    part: &Part,
+    answer: &Result<String, String>,
+    cut_short: bool,
+) -> String {
     let file = format!("{REVIEW_NOTES_DIR}/{}", part_name(index));
     let who = match &part.member {
         Some(member) => format!(
@@ -219,6 +228,11 @@ fn report_text(index: usize, count: usize, part: &Part, answer: &Result<String, 
         .as_ref()
         .map(|reply| bitbucket::review_json(reply))
     {
+        Ok(Some(review)) if cut_short => format!(
+            "Report of {}, whose part is in {file}. It ran out of time or requests and answered from what it had read by then, so its part may be only partly read: what it does not mention, check yourself.\n{}\n",
+            who.replacen("Reviewer", "reviewer", 1),
+            serde_json::to_string_pretty(&review).unwrap_or_default()
+        ),
         Ok(Some(review)) => format!(
             "Report of {}, whose part is in {file}:\n{}\n",
             who.replacen("Reviewer", "reviewer", 1),
@@ -248,7 +262,8 @@ pub(super) struct TeamAnswer {
 
 /// One chat of the agent in the checkout: its first turn, and when that gave no review, one more
 /// in the same chat that asks for it, unless the gateway asked for a long wait. The chat's id goes
-/// into `sessions`, so it can be deleted.
+/// into `sessions`, so it can be deleted. The answer says whether it came from that second turn
+/// (`true`): the agent was stopped before it had read all it meant to.
 async fn ask(
     turn: &Turn<'_>,
     checkout: &str,
@@ -257,10 +272,10 @@ async fn ask(
     system: &str,
     prompt: &str,
     sessions: &Mutex<Vec<String>>,
-) -> Result<String, String> {
+) -> Result<(String, bool), String> {
     let first = turn(
-        agent_args(checkout, None, model, max_turns, system, prompt),
-        TURN_LIMIT,
+        agent_args(checkout, None, model, max_turns, TURN_LIMIT, system, prompt),
+        TURN_LIMIT + STOP_MARGIN,
     )
     .await?;
     let session = first["sessionId"].as_str().map(str::to_owned);
@@ -271,7 +286,7 @@ async fn ask(
             .push(chat.clone());
     }
     match (answered(&first), session) {
-        (Some(answer), _) => Ok(answer),
+        (Some(answer), _) => Ok((answer, false)),
         // The gateway is out of quota for a while: asking again would only wait for it.
         (None, _) if gateway_rest(&failure(&first)).is_some() => Err(failure(&first)),
         // It ran out of requests, or ended in words: the answer is asked for once more.
@@ -282,13 +297,16 @@ async fn ask(
                     Some(&chat),
                     None,
                     ANSWER_TURNS,
+                    ANSWER_LIMIT,
                     system,
                     ANSWER_NOW,
                 ),
-                ANSWER_LIMIT,
+                ANSWER_LIMIT + STOP_MARGIN,
             )
             .await?;
-            answered(&again).ok_or_else(|| failure(&again))
+            answered(&again)
+                .map(|answer| (answer, true))
+                .ok_or_else(|| failure(&again))
         }
         (None, None) => Err(failure(&first)),
     }
@@ -296,7 +314,8 @@ async fn ask(
 
 /// The reviewers' reports merged as they are, when the auditor could not check them: their
 /// summaries one after the other, every `bug` and `risk` once, then small things, then unused
-/// code, up to [`MERGED_COMMENTS`] comments in all, and the lowest of their scores.
+/// code, up to [`MERGED_COMMENTS`] comments in all. The number is worked out from those comments
+/// when the review is saved, as for every review.
 fn merged(answers: &[Result<String, String>]) -> String {
     let reviews: Vec<Value> = answers
         .iter()
@@ -332,16 +351,7 @@ fn merged(answers: &[Result<String, String>]) -> String {
     comments.sort_by_key(rank);
     let important = comments.iter().filter(|comment| rank(comment) < 2).count();
     comments.truncate(important.max(MERGED_COMMENTS));
-    let mut review = json!({"summary": summary, "comments": comments});
-    if let Some(score) = reviews
-        .iter()
-        .filter_map(|review| review["score"].as_f64())
-        .filter(|score| score.is_finite())
-        .reduce(f64::min)
-    {
-        review["score"] = json!(score);
-    }
-    review.to_string()
+    json!({"summary": summary, "comments": comments}).to_string()
 }
 
 /// The reviewers of `parts` in `checkout` (where the review notes already are), at most `at_once`
@@ -428,10 +438,18 @@ pub(super) async fn review_as_team(
             }
         })
         .collect();
-    let answers: Vec<Result<String, String>> = futures_util::stream::iter(asked)
+    let asked: Vec<Result<(String, bool), String>> = futures_util::stream::iter(asked)
         .buffered(at_once.max(1))
         .collect()
         .await;
+    let cut_short: Vec<bool> = asked
+        .iter()
+        .map(|answer| matches!(answer, Ok((_, true))))
+        .collect();
+    let answers: Vec<Result<String, String>> = asked
+        .into_iter()
+        .map(|answer| answer.map(|(reply, _)| reply))
+        .collect();
     // The gateway asked for a long wait: the auditor would only wait for it too.
     if let Some(rest) = answers
         .iter()
@@ -457,7 +475,7 @@ pub(super) async fn review_as_team(
     for (index, (part, answer)) in parts.iter().zip(&answers).enumerate() {
         write_new(
             &reports.join(format!("reviewer-{}.txt", index + 1)),
-            &report_text(index + 1, count, part, answer),
+            &report_text(index + 1, count, part, answer, cut_short[index]),
         )?;
     }
     stage(Stage::Verify);
@@ -473,7 +491,9 @@ pub(super) async fn review_as_team(
     )
     .await
     {
-        Ok(reply) => Ok(TeamAnswer {
+        // An auditor stopped before it was done still answered from the reports and what it
+        // checked of them, which is more than the reports merged unchecked.
+        Ok((reply, _)) => Ok(TeamAnswer {
             reply,
             reviewers: total,
             audited: true,
@@ -905,6 +925,58 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_reviewer_stopped_at_its_time_limit_still_gives_its_answer_from_that_chat() {
+        let checkout = tempfile::tempdir().unwrap();
+        notes_in(checkout.path());
+        let fake = Fake::new();
+        let turn = fake.turn(|prompt, resumed| {
+            if prompt == AUDIT_PROMPT {
+                return result("audit", r#"{"summary":"Audited.","comments":[]}"#);
+            }
+            if !resumed {
+                // What `run` prints when its `--max-time` stopped the turn: no answer, but its chat.
+                return Ok(
+                    json!({"sessionId": "r1", "status": "cancelled", "result": "", "isError": true}),
+                );
+            }
+            assert_eq!(prompt, ANSWER_NOW);
+            result("r1", r#"{"summary":"Read it.","comments":[]}"#)
+        });
+        let sessions = Mutex::new(Vec::new());
+        let answer = review_as_team(
+            &turn,
+            checkout.path(),
+            &parts(1),
+            1,
+            None,
+            None,
+            &|_| {},
+            &|_, _| {},
+            &sessions,
+        )
+        .await
+        .unwrap();
+        assert!(answer.audited);
+        let report = std::fs::read_to_string(
+            checkout
+                .path()
+                .join(REVIEW_NOTES_DIR)
+                .join("reports")
+                .join("reviewer-1.txt"),
+        )
+        .unwrap();
+        assert!(report.contains("Read it."), "{report}");
+        // The auditor is told the part may be only partly read.
+        assert!(report.contains("may be only partly read"), "{report}");
+        let calls = fake.calls.lock().unwrap().clone();
+        let resumed: Vec<_> = calls
+            .iter()
+            .filter(|args| args.windows(2).any(|pair| pair == ["--resume", "r1"]))
+            .collect();
+        assert_eq!(resumed.len(), 1);
+    }
+
+    #[tokio::test]
     async fn a_reviewer_that_fails_leaves_its_part_to_the_auditor() {
         let checkout = tempfile::tempdir().unwrap();
         notes_in(checkout.path());
@@ -955,11 +1027,17 @@ mod tests {
                 .count(),
             1
         );
-        // A turn runs for at most its limit; the one that asks for the answer again, a shorter one.
+        // A turn stops itself at its limit (`--max-time`), the one that asks for the answer again
+        // at a shorter one; its process is ended only when it has not stopped a margin later.
         let limits = fake.limits.lock().unwrap().clone();
         for (args, limit) in calls.iter().zip(&limits) {
             let again = args.contains(&"--resume".to_owned());
-            assert_eq!(*limit, if again { ANSWER_LIMIT } else { TURN_LIMIT });
+            let own = if again { ANSWER_LIMIT } else { TURN_LIMIT };
+            assert_eq!(*limit, own + STOP_MARGIN);
+            let said = own.as_secs().to_string();
+            assert!(args
+                .windows(2)
+                .any(|pair| pair[0] == "--max-time" && pair[1] == said));
         }
     }
 
@@ -1110,7 +1188,8 @@ mod tests {
         assert_eq!(answer.reviewers, 2);
         let review: Value = serde_json::from_str(&answer.reply).unwrap();
         assert_eq!(review["summary"], "Bir.\n\nİki.");
-        assert_eq!(review["score"], 70.0);
+        // No reviewer's number is carried: the saved review works its own out from the comments.
+        assert!(review.get("score").is_none());
         // The same bug once, bugs and risks first.
         let severities: Vec<&str> = review["comments"]
             .as_array()

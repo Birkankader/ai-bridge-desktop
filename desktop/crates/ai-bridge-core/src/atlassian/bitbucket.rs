@@ -852,11 +852,11 @@ pub fn diff_entry_path(entry: &Value) -> Option<&str> {
     diff_path(entry)
 }
 
-/// An object with any of the keys a review answer has.
+/// An object with the list of comments a review answer has (empty when nothing was found). A reply
+/// with a summary alone is no review: the number is worked out from the comments, so it would read
+/// as a review that found nothing, when it is one that could not say ("I could not read it all").
 fn is_review(value: &Value) -> bool {
     value.get("comments").is_some_and(Value::is_array)
-        || value.get("summary").is_some_and(Value::is_string)
-        || value.get("score").is_some_and(Value::is_number)
 }
 
 /// The JSON object of a reviewer's reply. Usually the reply is that object, maybe in a code fence
@@ -1022,7 +1022,13 @@ pub fn review_drafts(reply: &str, diff: &Value) -> Result<Value, String> {
                         Some(line) => format!("{path}:{line}"),
                         None => path.clone(),
                     };
-                    draft["text"] = json!(format!("{place}: {text}"));
+                    // A finding an earlier review made here may come back with its place said.
+                    let prefix = format!("{place}: ");
+                    draft["text"] = if text.starts_with(&prefix) {
+                        json!(text)
+                    } else {
+                        json!(format!("{prefix}{text}"))
+                    };
                     draft["place"] = match line {
                         Some(line) => json!({"path": path, "line": line}),
                         None => json!({"path": path}),
@@ -1035,13 +1041,10 @@ pub fn review_drafts(reply: &str, diff: &Value) -> Result<Value, String> {
             break;
         }
     }
-    let mut read = json!({
+    // No number: `reviews::judge` works it out from the drafts. One a reviewer still writes is not
+    // read.
+    Ok(json!({
         "summary": body["summary"].as_str().unwrap_or("").trim(),
         "drafts": drafts,
-    });
-    // The reviewer's own number, as it wrote it; `reviews::judge` decides what it counts for.
-    if body["score"].is_number() {
-        read["score"] = body["score"].clone();
-    }
-    Ok(read)
+    }))
 }

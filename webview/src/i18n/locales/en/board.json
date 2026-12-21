@@ -601,7 +601,7 @@
       },
       "agent": {
         "name": "Agent review",
-        "ready": "{{score}}%, nothing to change",
+        "ready": "{{score}}%, nothing that must change",
         "changes": "{{score}}%, changes suggested",
         "blocked": "{{score}}%, fix before merging",
         "reviewing": "Reading now",

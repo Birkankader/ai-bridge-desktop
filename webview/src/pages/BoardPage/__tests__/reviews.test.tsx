@@ -179,7 +179,7 @@ describe('a pull request with a saved review', () => {
       .toEqual(['conflicts:ready', 'checks:ready', 'builds:ready', 'reviewers:ready', 'agent:ready']);
     // The light crosses every gate.
     expect(gates.every(gate => gate.hasAttribute('data-lit'))).toBe(true);
-    expect(within(panel).getByText('91%, nothing to change')).toBeTruthy();
+    expect(within(panel).getByText('91%, nothing that must change')).toBeTruthy();
     expect(within(panel).getByText('Approved: 1 of 1')).toBeTruthy();
   }, 10_000);
 

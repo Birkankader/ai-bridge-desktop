@@ -601,7 +601,7 @@
       },
       "agent": {
         "name": "Ajan incelemesi",
-        "ready": "%{{score}}, değişecek bir şey yok",
+        "ready": "%{{score}}, değişmesi gereken bir şey yok",
         "changes": "%{{score}}, değişiklik öneriyor",
         "blocked": "%{{score}}, önce düzeltilmeli",
         "reviewing": "Şu an okuyor",

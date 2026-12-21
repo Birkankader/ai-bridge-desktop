@@ -24,24 +24,19 @@ Now:
 
 ## The score follows the findings
 
-The reviewer still writes the number, but it can no longer contradict what it found:
+The score can no longer contradict what the review found:
 
 | What the review found | Score |
 |---|---|
-| A **bug** | never above 60 (as before) |
-| No bug and no **risk** | never below 80, however many small things, so the verdict is **ready** |
+| A **bug** | never above 60 |
+| A **risk** and no bug | never above 79, so never **ready** (since 219) |
+| No bug and no risk | never below 80, however many small things, so the verdict is **ready** |
 | Unused code | takes nothing off |
 
-The reviewer is asked to use these bands:
-
-| Score | Meaning |
-|---|---|
-| 90 to 100 | Nothing that must change |
-| 80 to 89 | Only small things remain |
-| 40 to 79 | A risk should be fixed first |
-| 0 to 39 | A bug would reach users |
-
-A reviewer that wrote no number still gets one worked out from its comments: 100, less 30 for a bug, 10 for a risk and 2 for a small thing; unused code takes nothing off.
+In this release the reviewer still wrote the number and the app held it to these bounds. Since
+[219](../219-review_results_that_hold_still/en.md) the reviewer writes none: the app works it out
+from the findings (100, less 30 for a bug, 10 for a risk and 2 for a small thing, at least 5), so
+the same findings always give the same number.
 
 ## Unused code is its own kind
 

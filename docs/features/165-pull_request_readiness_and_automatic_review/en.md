@@ -113,26 +113,23 @@ turn shows a still ring.
 
 ## The score
 
-The reviewer answers with a number from 0 to 100: how ready the change is to merge as it stands.
+The score is a number from 0 to 100: how ready the change is to merge as it stands. The reviewer
+does not write it. It only says what it found and how serious each finding is, and the app works
+the number out from that, so the same findings always give the same number
+([219](../219-review_results_that_hold_still/en.md)):
 
-| Score | Meaning the reviewer is asked to use |
-|---|---|
-| 90 to 100 | Nothing that must change |
-| 80 to 89 | Only small things remain |
-| 40 to 79 | A risk should be fixed first |
-| 0 to 39 | A bug would reach users |
-
-Three rules of the app keep the number honest:
-
-- A review that names a **bug** is never scored above 60, whatever number the reviewer wrote.
-- A review that names neither a bug nor a **risk** is never scored below 80: small things and
-  **unused code** never lower it ([218](../218-review_scores_you_can_read/en.md)).
-- A reviewer that wrote no number gets one worked out from its comments: 100, less 30 for a bug,
-  10 for a risk and 2 for a small thing; unused code takes nothing off.
+- It starts at 100 and takes off 30 for a **bug**, 10 for a **risk** and 2 for a **small thing**.
+  **Unused code** takes nothing off ([218](../218-review_scores_you_can_read/en.md)). It never
+  goes below 5.
+- A review with neither a bug nor a risk is never below 80.
+- A review with a risk is at most 79, so it is never "ready".
+- A review with a bug is at most 60.
 
 The verdict follows from the score: **ready** from 80 up with no bug, **blocked** below 50,
-**changes suggested** in between. The score is an opinion of a model that read a diff. It is shown
-as the agent's, never as Bitbucket's, and it never merges or blocks anything by itself.
+**changes suggested** in between. When you discard drafts, the number, the verdict and the counts
+are worked out again from the drafts that are left; a draft you posted still counts. The score is
+an opinion of a model that read a diff. It is shown as the agent's, never as Bitbucket's, and it
+never merges or blocks anything by itself.
 
 A score from an older commit is drawn in grey and counts for nothing until the pull request is
 reviewed again.

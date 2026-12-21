@@ -1051,7 +1051,7 @@ pub(super) async fn review_changes(ctx: Ctx, request: Envelope) -> HandlerResult
         }
     };
     let drafts = read["drafts"].as_array().cloned().unwrap_or_default();
-    let (score, verdict) = crate::atlassian::reviews::judge(&read["score"], &drafts);
+    let (score, verdict) = crate::atlassian::reviews::judge(&drafts);
     ctx.ack(
         &request,
         fields([

@@ -1926,6 +1926,18 @@ fn a_path_the_reviewer_wrote_loosely_still_finds_its_file_of_the_diff() {
 }
 
 #[test]
+fn a_finding_kept_in_the_same_words_does_not_say_its_place_twice() {
+    // A re-review keeps an earlier finding on a file outside the diff: its place is said once.
+    for text in ["t", "src/other.rs:9: t"] {
+        let reply =
+            json!({"summary":"S","comments":[{"text":text,"path":"src/other.rs","line":9}]})
+                .to_string();
+        let drafts = super::bitbucket::review_drafts(&reply, &sample_diff()).unwrap();
+        assert_eq!(drafts["drafts"][0]["text"], "src/other.rs:9: t", "{text}");
+    }
+}
+
+#[test]
 fn the_review_is_found_in_a_reply_whose_words_have_braces_of_their_own() {
     use super::bitbucket::review_json;
     // Words with code in them before the answer: the first `{` is not the answer's.
@@ -1940,7 +1952,14 @@ fn the_review_is_found_in_a_reply_whose_words_have_braces_of_their_own() {
     assert_eq!(review_json("{\"files\": 3}"), None);
     assert_eq!(review_json("no braces"), None);
     let drafts = super::bitbucket::review_drafts(reply, &sample_diff()).unwrap();
-    assert_eq!(drafts["score"], 70);
+    // The number a reviewer wrote is not carried: the app works it out from the drafts.
+    assert!(drafts.get("score").is_none(), "{drafts}");
+    // A summary alone, or a number alone, is no review: it would read as one that found nothing.
+    assert_eq!(
+        review_json("{\"summary\": \"I could not read it all.\"}"),
+        None
+    );
+    assert_eq!(review_json("{\"score\": 40}"), None);
     assert_eq!(
         super::bitbucket::review_drafts("{\"files\": 3}", &sample_diff()).unwrap_err(),
         "The reviewer's answer is not valid JSON."

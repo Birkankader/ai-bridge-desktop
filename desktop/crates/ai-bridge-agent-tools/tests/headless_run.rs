@@ -547,6 +547,54 @@ async fn max_turns_ends_the_turn_where_it_is_and_the_exit_says_so() {
     assert!(err.contains("stopped: The run's --max-turns 1"), "{err}");
 }
 
+/// A provider that takes each chat request and never answers it.
+async fn silent_gateway() -> String {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let endpoint = format!(
+        "http://{}/v1/chat/completions",
+        listener.local_addr().unwrap()
+    );
+    tokio::spawn(async move {
+        let mut held = Vec::new();
+        loop {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let (head, _) = read_request(&mut socket).await;
+            if !head.starts_with("post /v1/chat/completions") {
+                let refused =
+                    "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                socket.write_all(refused.as_bytes()).await.unwrap();
+                continue;
+            }
+            held.push(socket);
+        }
+    });
+    endpoint
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn max_time_stops_the_turn_and_prints_its_chat_which_goes_on_from_there() {
+    let rig = Rig::new();
+    rig.configure(&silent_gateway().await).await;
+    let (code, out, err) = rig
+        .run(
+            &["--max-time", "1", "--output-format", "json"],
+            "read it all",
+        )
+        .await;
+    assert_eq!(code, 1, "{err}");
+    assert!(err.contains("the most --max-time allows"), "{err}");
+    let result: Value = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(result["isError"], true);
+    let session = session_of(&err);
+    assert_eq!(result["sessionId"], session);
+    // The stopped chat takes the next turn, as a review asks a reviewer for its answer.
+    let (endpoint, _) = gateway(vec![answer("Here it is.")]).await;
+    rig.configure(&endpoint).await;
+    let (code, out, err) = rig.run(&["--resume", &session], "answer now").await;
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(out.trim(), "Here it is.");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_appended_system_prompt_reaches_every_request() {
     let rig = Rig::new();

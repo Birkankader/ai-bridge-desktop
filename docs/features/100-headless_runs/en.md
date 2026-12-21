@@ -34,6 +34,7 @@ The options are those of `claude -p`, so a script written for it needs only the 
 | `--disallowed-tools <list>` | Tools the model is not offered, and commands that are refused (below); `--disallowedTools` too |
 | `--max-turns <n>` | At most n model requests in the turn |
 | `--max-wait <seconds>` | The longest wait the run sits out when the provider asks for one (a 429's `Retry-After`); one that asks for longer ends the turn with the provider's words. Default: every wait is sat out |
+| `--max-time <seconds>` | The longest a turn may run: past it the turn is stopped as Stop stops it, and the result still names the chat, so `--resume` goes on from where it was. Default: no limit |
 | `--append-system-prompt <text>` | Text the model reads after its system prompt |
 | `--model <model>` | The chat's model from now on, as the model picker sets it |
 | `--profile <id or name>` | The chat's provider profile from now on |
@@ -56,7 +57,7 @@ Standard error has the chat's id (`session: <id>`), anything that was declined, 
 | Exit code | Meaning |
 |------|------|
 | 0 | The turn completed |
-| 1 | It did not: an error, a stop, `--max-turns` reached, a wait longer than `--max-wait`, or a chat in use elsewhere |
+| 1 | It did not: an error, a stop, `--max-turns` reached, a wait longer than `--max-wait`, a turn longer than `--max-time`, or a chat in use elsewhere |
 | 2 | The command line was wrong, `--resume` names no built-in chat in that folder, `--continue` found none, or `--profile` names no profile |
 
 ## Approvals
