@@ -19,6 +19,7 @@ describe('independent local settings', () => {
     expect(screen.getByText(/does not send product telemetry/)).toBeInTheDocument();
     // The one request AI Bridge makes of its own, and how to stop it.
     expect(screen.getByText(/asks GitHub \(github\.com\) for the latest version number once/)).toBeInTheDocument();
+    expect(screen.getByText(/the song comes from YouTube \(youtube-nocookie\.com\)/)).toBeInTheDocument();
     expect(screen.queryByText(/automatic plugin update service/)).toBeNull();
     expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();
