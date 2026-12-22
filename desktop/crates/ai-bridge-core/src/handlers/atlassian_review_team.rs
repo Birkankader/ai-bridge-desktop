@@ -377,8 +377,15 @@ fn merged(answers: &[Result<String, String>], one_summary: bool) -> String {
                 .map(move |comment| (report, comment))
         })
         .collect();
-    // Stable: among comments of one weight, the order of the reports stays.
-    comments.sort_by_key(|(_, comment)| rank(comment));
+    // Among comments of one weight, one that names its `cause` comes first, so of two that say the
+    // same thing it is the one kept: without it a review after a fix may leave the finding out
+    // (`reviews::hold_back`). Stable: otherwise the order of the reports stays.
+    comments.sort_by_key(|(_, comment)| {
+        let caused = comment["cause"]
+            .as_str()
+            .is_some_and(|cause| !cause.trim().is_empty());
+        (rank(comment), !caused)
+    });
     let mut lines = std::collections::HashMap::new();
     let mut said = std::collections::HashSet::new();
     comments.retain(|(report, comment)| {
@@ -1434,6 +1441,29 @@ mod tests {
         let few: Value =
             serde_json::from_str(&merged(&[review("nit", 30), review("bug", 2)], false)).unwrap();
         assert_eq!(few["comments"].as_array().unwrap().len(), MERGED_COMMENTS);
+    }
+
+    #[test]
+    fn a_merge_keeps_the_comment_that_names_the_cause_of_a_finding_said_twice() {
+        let report = |comments: Value| {
+            Ok::<_, String>(json!({"summary": "S", "comments": comments}).to_string())
+        };
+        let answers = [
+            report(json!([{"path":"a.rs","line":4,"severity":"risk","text":"may be null"}])),
+            report(json!([
+                {"path":"a.rs","line":4,"severity":"risk","text":"can now be null","cause":"b.rs"},
+                {"path":"c.rs","line":1,"severity":"bug","text":"panics"}
+            ])),
+        ];
+        let review: Value = serde_json::from_str(&merged(&answers, true)).unwrap();
+        // A heavier comment still comes first, and the cause goes with the comment that is kept.
+        assert_eq!(
+            review["comments"],
+            json!([
+                {"path":"c.rs","line":1,"severity":"bug","text":"panics"},
+                {"path":"a.rs","line":4,"severity":"risk","text":"can now be null","cause":"b.rs"}
+            ])
+        );
     }
 
     #[test]

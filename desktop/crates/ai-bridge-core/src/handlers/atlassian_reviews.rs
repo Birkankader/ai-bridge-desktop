@@ -24,8 +24,9 @@
 //!   gateway the user's chats ask, usually with the same key. A review of a pull request already
 //!   reviewed is told what the last one found, to check rather than find again in other words; one
 //!   of a later commit is also told which files changed since, and a new finding that is not a bug
-//!   in a file that did not change is left out (`reviews::hold_back`), so a review after a fix
-//!   says what became of the last one's findings and what the fix brought, not a new list.
+//!   in a file that did not change is left out unless a file that did is its `cause`
+//!   (`reviews::hold_back`), so a review after a fix says what became of the last one's findings
+//!   and what the fix brought, wherever it did, not a new list.
 //! * **Asked for** (`REVIEW_BITBUCKET_PULL_REQUEST`): the same, or with `workingDir` naming a
 //!   clone of the repository, the agent reads the branch in a checkout of that clone; with
 //!   `diffOnly`, the model reads the diff alone. With `teamId`, a team template of the user's
@@ -498,8 +499,8 @@ async fn review(
         stage(Stage::Drafts);
         let mut drafts = bitbucket::review_drafts(&reply, &diff)?;
         // After a review of an earlier commit that read the branch, a new finding that is not a
-        // bug in a file that has not changed since leaves: the reviewer was told so, and this is
-        // what holds it to that.
+        // bug in a file that has not changed since leaves, unless it names a file that did as its
+        // cause: the reviewer was told so, and this is what holds it to that.
         let held_back = match (&context.earlier, &context.since) {
             (Some(earlier), Some(since)) if context.follow_up => drafts["drafts"]
                 .as_array_mut()

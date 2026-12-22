@@ -401,7 +401,7 @@
     "previousTitle": "Bu inceleme, yerini aldığı incelemenin bulgularını tek tek kontrol etti: kodda hâlâ duranlar aynı sözlerle kaldı, düzeltilenler ya da yanlış çıkanlar listeden düştü.",
     "heldBack_one": "O incelemeden beri değişmeyen kodda çıkan {{count}} yeni küçük bulgu listeye alınmadı.",
     "heldBack_other": "O incelemeden beri değişmeyen kodda çıkan {{count}} yeni küçük bulgu listeye alınmadı.",
-    "heldBackTitle": "Önceki inceleme o kodu okumuştu. Sonraki inceleme, değişmeyen dosyalarda yalnızca somut bir örnekle gösterilebilen hataları ekler; yeni risk, küçük şey ve kullanılmayan kod bulguları alınmaz.",
+    "heldBackTitle": "Önceki inceleme o kodu okumuştu. Sonraki inceleme, değişmeyen dosyalarda yalnızca somut bir örnekle gösterilebilen hataları ve o incelemeden sonraki değişikliklerin yol açtığı sorunları ekler; diğer yeni risk, küçük şey ve kullanılmayan kod bulguları alınmaz.",
     "source": {
       "agent": "Dalı okudu",
       "diff": "Yalnızca fark",

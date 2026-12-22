@@ -30,8 +30,8 @@
 //! `score`, `verdict` and `reviewedAt`, and how many of its findings are `kept`, `gone` and how
 //! many of this one's are `new`), and the marks of that one's drafts go to the drafts in the same
 //! words on the same file, at a later commit too. A review after one of an earlier commit that
-//! read the branch leaves out a new finding that is not a bug in a file that has not changed since
-//! ([`hold_back`]); `heldBack` is how many it left out.
+//! read the branch leaves out a new finding that is not a bug in a file that has not changed since,
+//! unless a file that did change is its `cause` ([`hold_back`]); `heldBack` is how many it left out.
 //!
 //! A missing file means nothing was reviewed. A file that cannot be read means the same, and it is
 //! never rewritten until a review is saved, which first keeps the old bytes as
@@ -1029,8 +1029,8 @@ pub struct Earlier {
 impl Earlier {
     /// Whether a review now, asked of `team` (a team of the user's, by its id, or none), only
     /// follows this one up: it was of an earlier commit, it read the branch, and the same readers
-    /// read now. Such a review adds a finding in code that has not changed since only for a bug
-    /// ([`hold_back`]). Other readers (a team after the app's own reviewers, or the other way
+    /// read now. Such a review adds a finding in code that has not changed since only for a bug or
+    /// for what the changes since bring about there ([`hold_back`]). Other readers (a team after the app's own reviewers, or the other way
     /// round) read for the first time with their own eyes, and so does a review after one that
     /// read the diff alone: all of the pull request is theirs to review.
     pub fn followed_up_by(&self, team: Option<&str>) -> bool {
@@ -1124,10 +1124,13 @@ fn previous(old: &Value, review: &Value) -> Value {
 /// one of `earlier`'s findings), are not a `bug`, and are on a file that has not changed since
 /// that review (`changed`: every path that did) leave. That review read that code and the author
 /// acted on what it said; a later one that raises a new risk or small thing there each time makes
-/// a list that never ends. A `bug` stays wherever it is, and so does a comment on no file. The
-/// answer is how many left.
+/// a list that never ends. What the changes since bring about there is no such thing: that review
+/// could not have said it, so a draft whose `cause` is a file that did change stays, whatever its
+/// kind. A `bug` stays wherever it is, and so does a comment on no file. The answer is how many
+/// left.
 pub fn hold_back(drafts: &mut Vec<Value>, earlier: &[Value], changed: &[String]) -> usize {
     let known: Vec<(String, Option<String>)> = earlier.iter().map(finding_spot).collect();
+    let did_change = |path: &str| changed.iter().any(|each| each == path);
     let before = drafts.len();
     drafts.retain(|draft| {
         let here = spot(draft);
@@ -1136,7 +1139,8 @@ pub fn hold_back(drafts: &mut Vec<Value>, earlier: &[Value], changed: &[String])
         };
         draft["severity"] == "bug"
             || known.contains(&here)
-            || changed.iter().any(|each| each == path)
+            || did_change(path)
+            || draft["cause"].as_str().is_some_and(did_change)
     });
     before - drafts.len()
 }
@@ -1882,6 +1886,33 @@ mod tests {
         );
         // Nothing to leave out a second time.
         assert_eq!(hold_back(&mut drafts, &earlier, &changed), 0);
+    }
+
+    #[test]
+    fn a_review_after_a_fix_keeps_what_the_fix_brings_about_in_code_that_did_not_change() {
+        let changed = vec!["src/fixed.rs".to_owned()];
+        let on = |severity: &str, cause: Value| {
+            let mut draft = json!({"text":severity,"severity":severity,"anchor":{"path":"src/caller.rs","line":9}});
+            if !cause.is_null() {
+                draft["cause"] = cause;
+            }
+            draft
+        };
+        let mut drafts = vec![
+            // The fix brings it about: it stays, whatever its kind.
+            on("risk", json!("src/fixed.rs")),
+            on("nit", json!("src/fixed.rs")),
+            json!({"text":"src/far.rs:5: its last caller went","severity":"unused","place":{"path":"src/far.rs","line":5},"cause":"src/fixed.rs"}),
+            // The file named did not change since, or it is the finding's own, or none is named.
+            on("risk", json!("src/other.rs")),
+            on("risk", json!("src/caller.rs")),
+            on("risk", Value::Null),
+        ];
+        assert_eq!(hold_back(&mut drafts, &[], &changed), 3);
+        assert!(
+            drafts.len() == 3 && drafts.iter().all(|draft| draft["cause"] == "src/fixed.rs"),
+            "{drafts:?}"
+        );
     }
 
     #[test]

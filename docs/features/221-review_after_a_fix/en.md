@@ -10,8 +10,14 @@ A review of a later commit is now a follow-up of the review before it, when the 
 
 - The reviewer is given the findings of the last review and the files that changed since. Its first job is to check each of those findings: still there, or gone.
 - A finding that is still there stays **in the same words**, so you can see it is the same one. What you posted to Bitbucket and what somebody already said on the pull request stay marked on it.
-- In the files that changed since, the reviewer reviews as before.
-- In files that did **not** change since, a new finding is added only when it is a bug the reviewer can show with a concrete case. New risks, small things and unused code in unchanged code are left out, by the reviewer and then by the app itself, whatever the reviewer answered.
+- In the files that changed since, the reviewer reviews as before, and looks for what those changes affect in the rest of the code: what calls them, reads what they write or relies on how they behaved, in any file.
+- In files that did **not** change since, a new finding is added only when it is a bug the reviewer can show with a concrete case, or when your changes since bring it about. Other new risks, small things and unused code in unchanged code are left out, by the reviewer and then by the app itself, whatever the reviewer answered.
+
+### What a fix affects in other files
+
+Say your fix lets a method in `A.java` return `null`, and `B.java`, which you did not touch, uses the result without a check. The reviewer names the changed file that brings the finding about, here `A.java`, and says in the comment what changed there. The app looks that file up in the list of files that changed since the last review: when it is there, the finding stays, whatever its kind. A file that did not change, or none, does not count. When the auditor checks the reports it checks this too, and takes the name off when the problem was there before the fix.
+
+0.89.0 did not do this: it went by the file a finding was in alone, so a new risk a fix caused in an unchanged file was left out, and only counted in the line below. A bug was never left out.
 
 Under the verdict the review says what became of the last one:
 
@@ -90,6 +96,7 @@ In the window:
 ## Not done
 
 - Which files changed between two commits is asked of Bitbucket with a request that has not yet been run against a real server. When the answer is not what the app expects, it counts as "not known": the reviewer is still told the last findings and the app leaves nothing out.
+- What a change affects is found by reading and searching the code of that one repository. A use through reflection, a configuration file or another repository can be missed, and a review of the diff alone sees no other code at all.
 - A follow-up trusts that the review before it read the unchanged code well. To have everything read again, review the pull request with another team, or with the diff alone and then the app's copy.
 - A draft discarded in the same moment a new review is saved is not remembered as dismissed, so that review may raise it again.
 - Two reviews of the same commit can still differ, because a model does not answer the same way twice. What is the same: the score for the same findings, and the findings carried from one review to the next.

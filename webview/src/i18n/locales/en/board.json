@@ -401,7 +401,7 @@
     "previousTitle": "This review checked the findings of the review it replaced one by one: the ones the code still has stayed in the same words, and the ones that were fixed or shown wrong left the list.",
     "heldBack_one": "{{count}} new small finding in code that has not changed since that review was left out.",
     "heldBack_other": "{{count}} new small findings in code that has not changed since that review were left out.",
-    "heldBackTitle": "The review before read that code. A later review adds only bugs it can show with a concrete case to files that did not change; new risks, small things and unused code there are left out.",
+    "heldBackTitle": "The review before read that code. To files that did not change, a later review adds only bugs it can show with a concrete case and what the changes since bring about there; other new risks, small things and unused code are left out.",
     "source": {
       "agent": "Read the branch",
       "diff": "Diff only",

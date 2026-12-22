@@ -1064,7 +1064,9 @@ fn diff_file<'a>(diff: &'a Value, named: &str) -> Option<&'a str> {
         .or_else(|| only(&|side| side.ends_with(&tail)))
 }
 
-/// The reviewer's reply as drafts: `{ summary, drafts: [{ text, severity?, anchor?, place? }] }`.
+/// The reviewer's reply as drafts: `{ summary, drafts: [{ text, severity?, cause?, anchor?, place? }] }`.
+/// `cause` is the file whose change brings the finding about, when the reviewer named one, by the
+/// path the diff has for it (`reviews::hold_back` reads it).
 /// The reply is the JSON object the reviewer was asked for, possibly inside prose or a code fence.
 /// Every anchor is checked against the diff, so a draft the user posts lands where Bitbucket
 /// accepts it. A draft on a file the diff does not have has no anchor: it is posted on the pull
@@ -1088,6 +1090,10 @@ pub fn review_drafts(reply: &str, diff: &Value) -> Result<Value, String> {
         let mut draft = json!({"text": text});
         if let Some(severity) = comment["severity"].as_str() {
             draft["severity"] = json!(severity);
+        }
+        let (cause, _) = reviewer_path(comment["cause"].as_str().unwrap_or(""));
+        if !cause.is_empty() {
+            draft["cause"] = json!(diff_file(diff, &cause).unwrap_or(&cause));
         }
         let (path, line_in_path) = reviewer_path(comment["path"].as_str().unwrap_or(""));
         if !path.is_empty() {

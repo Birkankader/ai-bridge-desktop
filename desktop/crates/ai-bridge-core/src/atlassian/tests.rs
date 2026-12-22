@@ -1893,6 +1893,33 @@ fn a_comment_whose_line_type_is_wrong_or_missing_goes_to_the_line_the_change_has
 }
 
 #[test]
+fn a_finding_a_fix_brings_about_in_an_unchanged_file_stays_when_the_reviewer_names_the_fix() {
+    // The fix is in `src/a.rs`; its callers are in files it did not touch, one of them not even in
+    // the pull request. The cause may be written as loosely as a path.
+    let reply = json!({"summary": "S", "comments": [
+        {"path": "src/caller.rs", "line": 9, "severity": "risk", "text": "new() may now fail", "cause": "`./src/a.rs:2`"},
+        {"path": "gone.txt", "line": 1, "severity": "nit", "text": "said nowhere", "cause": "src/caller.rs"},
+        {"path": "src/caller.rs", "line": 30, "severity": "risk", "text": "was there before", "cause": " "},
+    ]});
+    let review = super::bitbucket::review_drafts(&reply.to_string(), &sample_diff()).unwrap();
+    let mut drafts = review["drafts"].as_array().unwrap().clone();
+    assert_eq!(drafts[0]["cause"], "src/a.rs");
+    assert_eq!(drafts[1]["cause"], "src/caller.rs");
+    assert!(drafts[2].get("cause").is_none(), "{drafts:?}");
+    let left = super::reviews::hold_back(&mut drafts, &[], &["src/a.rs".to_owned()]);
+    assert_eq!(left, 2);
+    assert_eq!(
+        drafts,
+        [json!({
+            "text": "src/caller.rs:9: new() may now fail",
+            "severity": "risk",
+            "cause": "src/a.rs",
+            "place": {"path": "src/caller.rs", "line": 9},
+        })]
+    );
+}
+
+#[test]
 fn a_diff_bitbucket_cut_short_says_so_to_the_reviewer() {
     let mut diff = sample_diff();
     assert!(!super::bitbucket::review_diff(&diff)

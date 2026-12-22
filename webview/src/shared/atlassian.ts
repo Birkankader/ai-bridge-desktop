@@ -539,6 +539,11 @@ export interface BitbucketReviewDraft {
   id?: number;
   text: string;
   severity?: string;
+  /**
+   * In a review after a fix: the changed file that brings the finding about, when the reviewer
+   * named one. It is why a new finding in a file that did not change is kept.
+   */
+  cause?: string;
   anchor?: BitbucketAnchor;
   /**
    * Where the reviewer said the draft is, when the diff has no such file and so no anchor can
@@ -650,7 +655,8 @@ export interface BitbucketReviewRecord {
   previous?: BitbucketReviewPrevious | null;
   /**
    * In a review after one of an earlier commit that read the branch: how many new findings that
-   * were not a bug, in files that have not changed since, the app left out. Absent when none.
+   * were not a bug, in files that have not changed since and with no changed file as their `cause`,
+   * the app left out. Absent when none.
    */
   heldBack?: number;
   summary: string;
